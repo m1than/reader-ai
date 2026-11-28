@@ -90,15 +90,14 @@ budget:
           caching off, 30 of 30 verdicts; SDK 1.895478 = recompute; results/paid/factcheck/" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
-  pending:
-    - { task: V.spike.retrieval-ablation, kind: decision, date: 2026-11-29,
-        what: "ADR-0039 B10 fact-check route rule not met: the route (L1 spans + context prefixes, top 10) is not
-          significantly worse than the whole-section proxy (whole chapter) but worse by a net 3 of 30 (> 2):
-          sufficient 27 vs 30 of 30, discordant 0/3, exact McNemar p = 0.25; claim verdict correct 29 vs 30. Cost per
-          check ≈ $0.0066 (route) vs $0.063 (whole chapter). SRV-PIPELINE's `fact_source` stays `section`; route
-          mode (V.kl-pipeline-checks) waits for the owner, since decision 22 chose the route",
-        ask: "Keep `section` for fact-check, or accept the route at net -3 of 30 (one change of the B10 rule or
-          of decision 22, through a proposed ADR)" }
+  pending: []
+  closed:
+    - { task: V.spike.retrieval-ablation, kind: decision, date: 2026-11-29, outcome: "rule applied, owner confirmed",
+        what: "ADR-0039 B10 fact-check route rule not met, so `section` stays: the route (L1 spans + context prefixes,
+          top 10) is not significantly worse than the whole-section proxy (whole chapter) but worse by a net 3 of 30
+          (> 2): sufficient 27 vs 30 of 30, discordant 0/3, exact McNemar p = 0.25; claim verdict correct 29 vs 30;
+          cost per check ≈ $0.0067 (route) vs $0.063 (whole chapter). The owner confirmed in the session on
+          2026-11-29; no spec or ADR status changed" }
   merge_gate: "2026-11-20: a Claude Code PreToolUse hook on the owner's machine forbids `gh pr merge` for the agent,
     contrary to AGENTS.md step 6. Until the owner removes it or changes AGENTS.md, every PR waits for the owner's merge."
   ci_gate: "owner 2026-11-20: GitHub Actions may fail for now; a red CI run is not a blocker. The agent still runs the local checks
@@ -1963,15 +1962,15 @@ tasks:
         (recall w5 0/1, 0/1, 1/1; sufficiency 1/1, 0/0, 3/1). (5) Exact scan stays: vector step p95 31.35 ms at 9,104
         spans (<= 150 ms).
         (6) Fact-check route vs whole-section (whole-chapter proxy): rule NOT met, route not adopted: 27 vs 30
-        sufficient, 0/3, p = 0.25, net -3 (> 2); claims 29 vs 30 correct. fact_source stays `section`; owner
-        decision pending (owner_review.pending).
+        sufficient, 0/3, p = 0.25, net -3 (> 2); claims 29 vs 30 correct. fact_source stays `section`: rule
+        applied, owner confirmed 2026-11-29 (owner_review.closed).
         Also: chunks vs spans sufficiency at 10 cards: chunks better on fact-check (0/9 vs V0, p = 0.0039), not
         significantly vs V1 (1/2); thematic sufficiency is near zero for every arm (1-4 of 30).
         Spend: $10.1418 of the owner's $12.51 (test_budget_usd), all runs by the owner via paid.sh.
         Unblocks: SRV-INGEST promotes FR-INGEST-47 and deletes FR-INGEST-48 (summaries overlay kind leaves the CHECK
         set), sets budgets.index_usd_per_pack 5.75 (V.kl-ingest-packs); SRV-SEARCH keeps RRF off and the form filter
-        out of the routes; V.spike.judge-gate no longer waits on this spike; V.kl-pipeline-checks route mode waits
-        for the owner's fact-check decision.",
+        out of the routes; V.spike.judge-gate no longer waits on this spike; V.kl-pipeline-checks route mode
+        (FR-PIPELINE-26) is deferred (not built; revisit after V.kl-live).",
       approval: { usd: 12.51, funding: test_budget_usd, by: owner, date: 2026-11-27,
         was: "12.00, 2026-11-26, staged",
         why: "stage-1 measured cost +15% from the CLI's cache writes of each span at 2x the input price; prefixes

@@ -14,19 +14,19 @@ Sufficiency is judge.eval (Sonnet 5.5) on the top 10 cards; recall@10 on gold pa
 | `form` filter (V0 → V3) | 0/0 · 0/0 · 1/0 | 1/0 · 0/0 · 3/0 p 0.25 | **Dropped** |
 | RRF hybrid, w 5 (V0 → H) | 0/1 · 0/1 · 1/1 | 1/1 · 0/0 · 3/1 p 0.625 | **Dropped**, stays off |
 | Exact scan vs HNSW | vector step p95 31.35 ms at 9,104 spans (≤ 150 ms) | — | **Exact scan stays** |
-| Fact-check route (spans + prefixes, top 10) vs whole-section (whole-chapter proxy) | — | route 27, baseline 30 of 30; 0/3, p 0.25, **net −3** | **Rule not met**: `section` stays; owner decides |
+| Fact-check route (spans + prefixes, top 10) vs whole-section (whole-chapter proxy) | — | route 27, baseline 30 of 30; 0/3, p 0.25, **net −3** | **Rule not met**: `section` stays (owner confirmed) |
 
 - **Prefixes:** cost per pack **$4.7897** (9,104 spans; 9,158 Haiku calls incl. 84 failed; ≈ 72 min of runs at
   concurrency 4) plus the span re-embedding (30.1 min, local, free). `budgets.index_usd_per_pack` = **$5.75**
   (cost + 20%, B7). The summaries overlay is not built, so nothing of its $0.4545 enters the cap.
 - **Fact-check route:** not significantly worse, but worse by a net 3 of 30, above the allowed 2, so SRV-PIPELINE's
-  `fact_source` stays `section` and the task blocks for the owner with both measurements (B10, decision 22):
-  sufficient 27 vs 30 of 30; claim verdict correct 29 vs 30; cost per check ≈ $0.0067 (route, 1.3 k-token cards)
-  vs $0.063 (whole chapter, ≈ 31 k tokens). Recorded in `docs/progress.yaml` `owner_review.pending`.
+  `fact_source` stays `section` (B10, decision 22): sufficient 27 vs 30 of 30; claim verdict correct 29 vs 30; cost
+  per check ≈ $0.0067 (route, 1.3 k-token cards) vs $0.063 (whole chapter, ≈ 31 k tokens). Rule applied, owner
+  confirmed (2026-11-29); recorded in `docs/progress.yaml` `owner_review.closed`.
 - **Unblocks:** V.kl-ingest-packs (SRV-INGEST promotes FR-INGEST-47, deletes FR-INGEST-48 and its overlay kind,
   sets the index cap); V.kl-search-find (no RRF, no form filter in the routes, exact scan); V.spike.judge-gate (no
-  longer waits on this spike; still needs the judge slots and lane). V.kl-pipeline-checks' route mode waits for the
-  owner's fact-check decision.
+  longer waits on this spike; still needs the judge slots and lane). V.kl-pipeline-checks' route mode (FR-PIPELINE-26) is
+  deferred, not built; revisit after V.kl-live.
 - **Spend:** $10.1418 of the owner's $12.51 from `test_budget_usd`, every paid run by the owner through `paid.sh`:
   stage1 $0.4493, prefixes $4.3404, summaries $0.4545, judge $3.0021, factcheck $1.8955.
 
