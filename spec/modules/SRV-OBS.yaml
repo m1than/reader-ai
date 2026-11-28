@@ -2524,6 +2524,11 @@ kl_job_kinds:
   - { kind: obs.align, args: "{proposal_id: uuid, step: int 0..100}", key: [proposal_id, step], max_attempts: 1,
       timeout_s: 180, enqueued_by: "POST /api/obs/labels (step 0) and each step (the next)", note: "a lost step leaves the row running until obs.retention sets step_lost" }
 
+# SRV-INGEST FR-INGEST-40-r3-bump (V/kl-r3-bump, 2026-11-28): `reader.ingest.CONVERTER_VERSION` is r3, so the
+# `r3_converter` fixture is removed and test_ingest_obs_db.py (FR-OBS-13) and test_ingest_runs_enqueue_db.py
+# (FR-OBS-20) drop its usefixtures mark; their oracles are unchanged.
+r3_bump_test_note: "FR-OBS-13's and FR-OBS-20's [db] tests import the r3 fixture artifacts under the stack's own converter version (r3 since FR-INGEST-40-r3-bump); no oracle changed."
+
 # ADR-0039 wording that this spec reads in a defined way (notes, not amendments).
 kl_adr_notes:
   - "B7 labels item 6 and B7b: alignment's `judge.find` re-runs run on the worker on the `eval` line, not on the `worker-judge` lane. B7b places the online judge on the lane; an offline re-run of a candidate is evaluation work paid by the owner (B7 `judge.align` row: owner, `eval` line, worker), so this reads the ADR, not amends it; nothing of it is recorded as a judge output."
