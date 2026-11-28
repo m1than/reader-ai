@@ -5,18 +5,26 @@
 #   sees it; restore -> the same cards; MLflow stopped -> search still answers; then e2e/live/obs.sh's checks, the
 #   owner find's text-free span subtree included (--with-obs).
 #
-#   bash e2e/live/kl.sh --out DIR (--pdf PATH | --material ID) [--project NAME] [--cascade] [--with-obs]
-#        [--with-eval --config READER_YAML --eval-set SET_YAML --eval-cap-usd USD [--eval-profile mcp|tutor]
-#         [--reference-sufficiency SHARE]]
+#   bash e2e/live/kl.sh --out DIR (--pdf PATH | --material ID) [--config READER_YAML] [--project NAME] [--cascade]
+#        [--with-obs] [--with-eval --config READER_YAML --eval-set SET_YAML --eval-cap-usd USD
+#         [--eval-profile mcp|tutor] [--reference-sufficiency SHARE]]
 #
+# Only the owner runs it: like obs.sh and upload.sh it uses the live library's `docker compose exec` helpers (psql for
+# this run's session row, manifest counts and evaluation rows; Caddy's public root) and `docker compose stop/start
+# mlflow`. The mode bit is not set in the repository: run it with `bash`.
 # Zero credit by default: the shipped search policy's gate is `never_judge`, so no `find` calls a model; the check
 # refuses to start under another gate. The only paid step is --with-eval (the Haiku evaluation, POST /api/obs/eval):
-# its spend cap is printed before anything runs, must not exceed docs/progress.yaml `budget.live_runs_usd`, and
-# reader.yaml's `budgets.eval_usd_per_run` (read from --config) must be set and not above it.
+# its spend cap is printed before anything runs and must not exceed docs/progress.yaml `budget.live_runs_usd` minus
+# `budget.spent_usd` (the remaining amount is printed); the server-side cap `budgets.eval_usd_per_run` is read from
+# --config, which must be the reader.yaml the stack was started with, and must be set and not above the cap. B9's
+# calls-per-answer target and its judged-path find p95 are reported deferred; sufficiency without
+# --reference-sufficiency is a substituted absolute share (see e2e/live/lib/kl_live.py).
+# --config also lets the find step compare the stack's policy_version with this checkout's and stop on a mismatch.
 # --pdf is the material to upload (outside the repository; never committed); an already imported PDF or --material
-# is reused. --cascade lets the remove step delete the courses that use the material (the restore brings them back);
-# without it a material in use skips remove and restore. Stopping MLflow uses `docker compose stop/start mlflow` and
-# always starts it again. DIR must be outside the repository; OUT/kl-results.json holds numbers and ids only.
+# is reused. --cascade lets the remove step delete the courses that use the material; the restore brings them back
+# (in its transaction, right after the material, FR-INGEST-31), so they are touched by the run too. Each run that removes and restores adds 2 manifest entries to the owner's history.
+# Without --cascade a material in use skips remove and restore. MLflow is always started again. DIR must be outside
+# the repository; OUT/kl-results.json holds numbers and ids only and is written even when a step fails.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
@@ -58,7 +66,8 @@ mkdir -p "$OUT"
 if [[ " ${ARGS[*]-} " == *" --with-eval "* ]]; then
   printf 'PAID STEP: the Haiku evaluation (POST /api/obs/eval) spends Agent SDK credit; spend cap %s USD.\n' \
     "${EVAL_CAP:-unset}"
-  printf 'The cap is checked against docs/progress.yaml budget.live_runs_usd and reader.yaml budgets.eval_usd_per_run first.\n\n'
+  printf 'Checked first: cap <= budget.live_runs_usd - budget.spent_usd (docs/progress.yaml; remaining printed), and\n'
+  printf 'reader.yaml budgets.eval_usd_per_run (--config, the file the stack started with) set and <= cap.\n\n'
 fi
 
 section "knowledge layers (V.kl-live)"

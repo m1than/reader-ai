@@ -6,29 +6,43 @@ Prints one `PASS name`, `FAIL name<TAB>detail`, `SKIP name<TAB>why` or `INFO {js
 Steps (zero credit: the shipped search policy has `gate.mode: never_judge`, so `find` makes no model call; a policy
 with another gate mode stops the run before the first find):
 1. upload: the PDF (--pdf, outside the repository; copyrighted material is never committed) goes through
-   `POST /api/materials/uploads` to ready, becomes searchable (time recorded against SRV-SEARCH NFR-SEARCH-3's 60 min)
-   and adds exactly one manifest entry (SRV-INGEST FR-INGEST-39); the material has one active pack. A material that
-   is already imported (same sha256, or --material) is reused and the entry count is skipped;
+   `POST /api/materials/uploads` to a terminal state, becomes searchable (time recorded against SRV-SEARCH
+   NFR-SEARCH-3's 60 min) and adds exactly one manifest entry (SRV-INGEST FR-INGEST-39); the material has one active
+   pack. A material that is already imported (same sha256, or --material) is reused and the entry count is skipped;
 2. find: a BIP-32 question on the owner channel (`POST /api/find`) returns cards of the material whose ids are PDF
-   span locators `spn:<sha256>:p<page>:<start>-<end>` with cites carrying a locator and a quote hash;
-3. remove: `DELETE /api/materials/{id}` adds one manifest entry, the material has no active pack, `find` returns no
-   card of it and `POST /api/open` on its first card answers 404; a material used by courses is removed only with
-   --cascade (the restore brings its courses back, FR-INGEST-31), else steps 3-4 are skipped;
-4. restore: `POST /api/materials/{id}/restore` adds one manifest entry and `find` returns the same card ids in the
-   same order;
+   span locators `spn:<sha256>:p<page>:<start>-<end>` with cites carrying a locator and a quote hash. With --config,
+   the response's policy_version must equal the one computed here from this checkout and that reader.yaml (the stack
+   runs this checkout); a mismatch stops the run;
+3. remove: `DELETE /api/materials/{id}` (confirm = the display title NFC-normalised, cut to 40 code points and
+   trimmed, FR-INGEST-31) adds one manifest entry, the material has no active pack, `find` returns no card of it and
+   `POST /api/open` on its first card answers 404. A material used by courses is removed only with --cascade: its
+   courses are deleted with it and the restore brings them back in its transaction (FR-INGEST-31); otherwise steps 3-4 are
+   skipped. Every remove/restore run adds 2 manifest entries to the owner's history;
+4. restore: `POST /api/materials/{id}/restore` (always attempted once the remove succeeded; on failure the material
+   id and the command to restore it by hand are printed) adds one manifest entry and `find` returns the same card
+   ids in the same order;
 5. MLflow stopped: `docker compose stop mlflow` (only when it runs), `find` still answers with the same cards, then
    `docker compose start mlflow` (also on failure) and wait for it to be healthy (ADR-0032: tracing never gates the
    app);
 6. --with-eval (PAID, opt-in): the Haiku evaluation `POST /api/obs/eval` over the pinned set (--eval-set), after the
-   spend cap checks: --eval-cap-usd is printed first, must not exceed docs/progress.yaml `budget.live_runs_usd`, and
-   reader.yaml's `budgets.eval_usd_per_run` (the server's cap, read from --config) must be set and not above it. The
-   targets of ADR-0039 B9 are read from the run's Postgres rows (reader.obs.eval.metrics): sufficiency share >= 90%
-   (of --reference-sufficiency when given: the strong model's share), calls per answer median <= 3, at most 2,000
-   tokens per answer, find p95 < 2.5 s; the ledger's spend for the run must stay within the cap.
+   spend cap checks: --eval-cap-usd is printed first and must not exceed docs/progress.yaml `budget.live_runs_usd`
+   minus `budget.spent_usd` (the remaining amount is printed); reader.yaml's `budgets.eval_usd_per_run` (the
+   server's cap, read from --config, which must be the file the stack started with) must be set and not above it.
+   ADR-0039 B9 from the run's Postgres rows (reader.obs.eval.metrics), each line saying what it is:
+   - tokens: at most 2,000 per answer (B9, met or not);
+   - find p95 < 2.5 s: measured under `never_judge`, so it EXCLUDES the judged path that B9's p95 includes;
+     reported as substituted, B9's own p95 as deferred (SKIP) until the judge runs;
+   - sufficiency: with --reference-sufficiency (the strong model's share on the same set) B9's relative target
+     (>= 90% of it); without it, an absolute share >= 0.9 is checked as a SUBSTITUTED definition and B9's target is
+     reported deferred (SKIP);
+   - calls per answer: deferred (SKIP): the evaluation has no caller model yet (caller `none`, a constant 1.0 in
+     reader.obs.eval.metrics), so the median is not measured;
+   - the ledger's spend for the run must stay within the cap.
 
-Owner session: one row created for this run and deleted by its id hash afterwards (plan_live.session_sql). The live
-library's psql helper reads counts and the evaluation rows; nothing is deleted except this run's session row. The
-uploaded material is kept: it is the material under test. OUT/kl-results.json holds numbers and ids only.
+Owner session: one row created for this run (--session-min, default 8 h) and deleted by its id hash afterwards
+(plan_live.session_sql); an expired session stops the run with a clear line. The live library's psql helper reads
+counts and the evaluation rows; nothing is deleted except this run's session row. The uploaded material is kept: it
+is the material under test. OUT/kl-results.json (numbers and ids only) is written even when a step fails.
 """
 
 from __future__ import annotations
@@ -42,6 +56,7 @@ import secrets
 import statistics
 import sys
 import time
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -63,12 +78,18 @@ SHA = re.compile(r"^[0-9a-f]{64}$")
 LOCATOR = re.compile(r"^spn:(?P<sha>[0-9a-f]{64}):p[1-9][0-9]{0,4}:(?:0|[1-9][0-9]{0,9})-(?:0|[1-9][0-9]{0,9})"
                      r"(?:#(?:0|[1-9][0-9]{0,5}))?$")
 BIP32 = re.compile(r"BIP[- ]?0*32\b", re.IGNORECASE)
+OPEN_STATES = ("queued", "claimed", "converting", "sending")  # SRV-INGEST uploads not yet ready or failed
 OWNER = "(SELECT id FROM users WHERE role = 'owner' ORDER BY created_at LIMIT 1)"
+CONFIRM_CHARS = 40  # SRV-INGEST FR-INGEST-31 (reader.ingest.manage.confirm_matches)
 NFR_SEARCH_3_S = 3600  # SRV-SEARCH NFR-SEARCH-3: the full-pilot embed within 60 min (re-measured on spans here)
 FIND_P95_MS = 2500  # ADR-0039 B9
 TOKENS_MAX = 2000  # ADR-0039 B9: at most 2,000 tokens per answer
 CALLS_MEDIAN_MAX = 3  # ADR-0039 B9
-SUFFICIENCY_SHARE = 0.9  # ADR-0039 B9: 90% (of the strong model's when --reference-sufficiency is given)
+SUFFICIENCY_SHARE = 0.9  # ADR-0039 B9: 90% of the strong model's sufficiency
+
+
+class Stop(Exception):
+    """A condition under which the remaining steps would measure the wrong thing."""
 
 
 def skip(name: str, why: str) -> None:
@@ -76,7 +97,7 @@ def skip(name: str, why: str) -> None:
 
 
 def info(obj: Any) -> None:
-    print(f"INFO {json.dumps(obj)}", flush=True)
+    print(f"INFO {json.dumps(obj, ensure_ascii=False)}", flush=True)
 
 
 def rows(project: str, sql: str) -> list[list[str]] | None:
@@ -94,10 +115,18 @@ def one_more(before: int | None, after: int | None) -> bool:
     return before is not None and after is not None and after - before == 1
 
 
+def expired(r: httpx.Response) -> None:
+    """401 anywhere, or 404 from an owner-only route that always exists: this run's session is gone."""
+    if r.status_code == 401 or (r.status_code == 404 and r.request.url.path in ("/api/find", "/api/materials")):
+        raise Stop(f"the run's owner session expired or was removed ({r.request.url.path} answered "
+                   f"{r.status_code}); rerun with a larger --session-min")
+
+
 def find(c: httpx.Client, q: str = QUESTION) -> tuple[int, dict[str, Any], float]:
     t0 = time.monotonic()
     r = c.post("/api/find", json={"q": q})
     ms = round((time.monotonic() - t0) * 1000, 1)
+    expired(r)
     return r.status_code, (r.json() if r.status_code == 200 else {"error": r.text[:80]}), ms
 
 
@@ -117,13 +146,21 @@ def wait_cards(c: httpx.Client, sha: str, limit_s: float) -> tuple[list[str], fl
 
 
 def material(c: httpx.Client, *, sha: str | None = None, mid: str | None = None) -> dict[str, Any] | None:
-    listed = c.get("/api/materials").json().get("materials", [])
+    r = c.get("/api/materials")
+    expired(r)
+    listed = r.json().get("materials", [])
     return next((m for m in listed if (sha and m.get("sha256") == sha) or (mid and m.get("id") == mid)), None)
 
 
 def active_packs(c: httpx.Client, mid: str) -> list[dict[str, Any]] | None:
     r = c.get(f"/api/materials/{mid}/packs")
+    expired(r)
     return [p for p in r.json().get("packs", []) if p.get("active")] if r.status_code == 200 else None
+
+
+def confirm_text(title: str) -> str:
+    """What the server compares `confirm` with (FR-INGEST-31): NFC, cut to 40 code points, trimmed."""
+    return unicodedata.normalize("NFC", title)[:CONFIRM_CHARS].strip()
 
 
 def step_upload(c: httpx.Client, a: argparse.Namespace, res: dict[str, Any]) -> dict[str, Any] | None:
@@ -149,16 +186,20 @@ def step_upload(c: httpx.Client, a: argparse.Namespace, res: dict[str, Any]) -> 
     r = c.post("/api/materials/uploads", params={"language": a.language}, content=body, timeout=900,
                headers={"Content-Type": "application/pdf", "X-Reader-Filename": pdf.name})
     del body
+    expired(r)
     if not report("upload: the PDF is accepted (201)", r.status_code == 201, str(r.status_code)):
         return None
     uid = r.json()["id"]
     res["upload_id"] = uid
+    # Ends on any terminal state: ready, failed, or the upload gone (404: cancelled or discarded elsewhere).
     state, deadline = "queued", time.monotonic() + a.ready_wait_s
-    while state not in ("ready", "failed") and time.monotonic() < deadline:
+    while state in OPEN_STATES and time.monotonic() < deadline:
         time.sleep(15)
         got = c.get(f"/api/materials/uploads/{uid}")
-        state = got.json().get("state", "?") if got.status_code == 200 else "?"
+        expired(got)
+        state = str(got.json().get("state", "?")) if got.status_code == 200 else f"gone ({got.status_code})"
     res["seconds_to_ready"] = round(time.monotonic() - t0, 1)
+    res["upload_state"] = state
     if not report("upload: the upload reaches ready", state == "ready", state):
         return None
     ids, seconds = wait_cards(c, sha, a.index_wait_s)
@@ -173,11 +214,31 @@ def step_upload(c: httpx.Client, a: argparse.Namespace, res: dict[str, Any]) -> 
     return material(c, sha=sha)
 
 
-def step_find(c: httpx.Client, sha: str, res: dict[str, Any]) -> list[str]:
+def local_policy_version(config: str) -> str | None:
+    """FR-OBS-21's policy_version of this checkout with the slots of `config` (the stack's reader.yaml)."""
+    from reader.search import policy as policy_mod
+
+    return policy_mod.policy_version(slots=policy_mod.effective_slots(Path(config)))
+
+
+def step_find(c: httpx.Client, a: argparse.Namespace, sha: str, res: dict[str, Any]) -> list[str]:
     status, body, ms = find(c)
     res["find_ms"] = ms
     if not report("find: POST /api/find answers 200", status == 200, str(status)):
         return []
+    served = str(body.get("policy_version", ""))
+    res["policy_version"] = served
+    name = "find: the stack's policy_version equals this checkout's"
+    if a.config:
+        try:
+            local = local_policy_version(a.config)
+        except Exception as error:  # an unreadable config: the comparison cannot run
+            skip(name, f"not computed here ({type(error).__name__})")
+        else:
+            if not report(name, served == local, f"{served[:12]} != {str(local)[:12]}"):
+                raise Stop("the stack does not run this checkout's search policy; the checks would measure another")
+    else:
+        skip(name, "needs --config (the reader.yaml the stack started with)")
     report("find: no judge ran (zero credit)", body.get("judge_ran") is False, str(body.get("judge_skip")))
     ids = mine(body, sha)
     res["bip32_cards"] = len(ids)
@@ -193,6 +254,12 @@ def step_find(c: httpx.Client, sha: str, res: dict[str, Any]) -> list[str]:
     return ids
 
 
+def restore_by_hand(url: str, mid: str) -> None:
+    info({"restore_failed_material_id": mid,
+          "restore_by_hand": f"POST {url}/api/materials/{mid}/restore with body {{}}, Content-Type "
+                             f"application/json, Origin {url} and an owner session cookie (signed in as the owner)"})
+
+
 def step_remove_restore(c: httpx.Client, a: argparse.Namespace, m: dict[str, Any], ids: list[str],
                         res: dict[str, Any]) -> None:
     sha, mid = m["sha256"], m["id"]
@@ -204,10 +271,14 @@ def step_remove_restore(c: httpx.Client, a: argparse.Namespace, m: dict[str, Any
     if not ids:
         skip("remove: search no longer sees the material", "no card of the material to compare")
         return
+    info({"remove_material_id": mid, "cascade_courses": len(courses)})
     before = entries(a.project)
-    r = c.request("DELETE", f"/api/materials/{mid}", json={"confirm": m["title"], "cascade": bool(courses)})
-    if not report("remove: DELETE /api/materials/{id} answers 200", r.status_code == 200, str(r.status_code)):
+    r = c.request("DELETE", f"/api/materials/{mid}",
+                  json={"confirm": confirm_text(str(m["title"])), "cascade": bool(courses)})
+    if not report("remove: DELETE /api/materials/{id} answers 200", r.status_code == 200,
+                  f"{r.status_code} {r.text[:60] if r.status_code == 400 else ''}"):
         return
+    restored = False
     try:
         after = entries(a.project)
         report("remove: one manifest entry", one_more(before, after), f"{before} -> {after}")
@@ -218,9 +289,13 @@ def step_remove_restore(c: httpx.Client, a: argparse.Namespace, m: dict[str, Any
         report("remove: open on its span answers 404", opened.status_code == 404, str(opened.status_code))
     finally:
         before = entries(a.project)
-        r = c.post(f"/api/materials/{mid}/restore", json={})
-        restored = report("restore: POST /api/materials/{id}/restore answers 200", r.status_code == 200,
-                          str(r.status_code))
+        try:
+            r = c.post(f"/api/materials/{mid}/restore", json={})
+            restored = report("restore: POST /api/materials/{id}/restore answers 200", r.status_code == 200,
+                              str(r.status_code))
+        finally:
+            if not restored:
+                restore_by_hand(a.url, mid)
     if not restored:
         return
     after = entries(a.project)
@@ -257,15 +332,18 @@ def _number(value: Any) -> float | None:
 
 
 def eval_caps(a: argparse.Namespace) -> bool:
-    """The paid step's caps, checked before any request."""
+    """The paid step's caps, checked before any request: the cap fits what is left of the live budget, and the
+    server's own per-run cap is set and not above it."""
     yaml = YAML(typ="safe")
-    live = _number(((yaml.load(PROGRESS.read_text(encoding="utf-8")) or {}).get("budget") or {}).get("live_runs_usd"))
+    budget = (yaml.load(PROGRESS.read_text(encoding="utf-8")) or {}).get("budget") or {}
+    live, spent = _number(budget.get("live_runs_usd")), _number(budget.get("spent_usd"))
+    remaining = None if live is None or spent is None else round(live - spent, 4)
     config = yaml.load(Path(a.config).read_text(encoding="utf-8")) or {}
     server = _number((config.get("budgets") or {}).get("eval_usd_per_run"))
     info({"paid_step": "haiku evaluation", "spend_cap_usd": a.eval_cap_usd, "server_cap_usd": server,
-          "live_runs_usd": live})
-    ok = report("eval: --eval-cap-usd is within docs/progress.yaml budget.live_runs_usd",
-                live is not None and 0 < a.eval_cap_usd <= live, f"{a.eval_cap_usd} > {live}")
+          "live_runs_usd": live, "spent_usd": spent, "remaining_usd": remaining})
+    ok = report("eval: --eval-cap-usd is within the remaining live budget (live_runs_usd - spent_usd)",
+                remaining is not None and 0 < a.eval_cap_usd <= remaining, f"{a.eval_cap_usd} > {remaining}")
     return report("eval: reader.yaml budgets.eval_usd_per_run is set and within --eval-cap-usd",
                   server is not None and 0 < server <= a.eval_cap_usd, f"{server}") and ok
 
@@ -275,6 +353,7 @@ def step_eval(c: httpx.Client, a: argparse.Namespace, res: dict[str, Any]) -> No
 
     set_text = Path(a.eval_set).read_text(encoding="utf-8")
     r = c.post("/api/obs/eval", json={"set": set_text, "budget_profile": a.eval_profile})
+    expired(r)
     code = r.json().get("error", "") if r.status_code != 202 else ""
     if not report("eval: POST /api/obs/eval is accepted (202)", r.status_code == 202, f"{r.status_code} {code}"):
         return
@@ -304,24 +383,41 @@ def step_eval(c: httpx.Client, a: argparse.Namespace, res: dict[str, Any]) -> No
     metrics = evaluation.metrics(records, scores)
     res["eval_metrics"] = metrics
     info({"eval_metrics": metrics})
+    b9: dict[str, str] = {}
+    res["b9"] = b9
+    # Sufficiency: B9's target is relative to the strong model's share on the same set.
     threshold = json.loads(POLICY.read_text(encoding="utf-8"))["thresholds"]["judge.eval.sufficiency.pass_threshold"]
     done = {r[0] for r in recs if r[5] == "done"}
     suff = {rid: v for rid, slot, v in raw if slot == "judge.eval.sufficiency" and rid in done}
     share = sum(float(v) >= threshold for v in suff.values()) / len(done) if done else 0.0
-    target = SUFFICIENCY_SHARE * (a.reference_sufficiency if a.reference_sufficiency is not None else 1.0)
     res["sufficiency_share"] = round(share, 4)
-    report(f"eval: sufficiency share >= {target:.3f} (B9)", share >= target, f"{share:.3f}")
-    calls = metrics.get("calls_per_answer")
-    report(f"eval: calls per answer median <= {CALLS_MEDIAN_MAX} (B9)", calls is not None and calls <= CALLS_MEDIAN_MAX,
-           str(calls))
+    if a.reference_sufficiency is not None:
+        target = SUFFICIENCY_SHARE * a.reference_sufficiency
+        met = report(f"eval: sufficiency share >= 90% of the strong model's ({target:.3f}) (B9)", share >= target,
+                     f"{share:.3f}")
+        b9["sufficiency"] = "met" if met else "not met"
+    else:
+        report(f"eval: SUBSTITUTED absolute sufficiency share >= {SUFFICIENCY_SHARE} (not B9's relative target)",
+               share >= SUFFICIENCY_SHARE, f"{share:.3f}")
+        skip("eval: sufficiency >= 90% of the strong model's (B9)", "deferred: needs --reference-sufficiency")
+        b9["sufficiency"] = "substituted (absolute share); B9's relative target deferred"
+    skip(f"eval: calls per answer median <= {CALLS_MEDIAN_MAX} (B9)",
+         "deferred: no caller model in the evaluation yet (caller none; calls_per_answer is the constant 1.0)")
+    b9["calls_per_answer"] = "deferred (no caller model)"
     tokens = [r.tokens for r in records if r.state == "done"]
-    report(f"eval: at most {TOKENS_MAX} tokens per answer (B9)", bool(tokens) and max(tokens) <= TOKENS_MAX,
-           str(max(tokens) if tokens else None))
+    met = report(f"eval: at most {TOKENS_MAX} tokens per answer (B9)", bool(tokens) and max(tokens) <= TOKENS_MAX,
+                 str(max(tokens) if tokens else None))
+    b9["tokens"] = "met" if met else "not met"
     p95 = metrics.get("find_ms.p95")
-    report(f"eval: find p95 < {FIND_P95_MS} ms (B9)", p95 is not None and p95 < FIND_P95_MS, str(p95))
-    spent = rows(a.project, "SELECT coalesce(sum(CASE WHEN s.kind = 'settle' THEN s.settled_usd WHEN s.kind = 'reserve'"
-                            " AND NOT EXISTS (SELECT 1 FROM agent_spend x WHERE x.reservation_id = s.id) THEN s.usd"
-                            f" ELSE 0 END), 0) FROM agent_spend s WHERE s.run_id::text = '{eid}';")
+    report(f"eval: SUBSTITUTED find p95 < {FIND_P95_MS} ms under never_judge (judged path excluded)",
+           p95 is not None and p95 < FIND_P95_MS, str(p95))
+    skip(f"eval: find p95 < {FIND_P95_MS} ms with the judged path (B9)",
+         "deferred: the shipped gate never judges, so the judged path is not measured")
+    b9["find_p95"] = "substituted (never_judge, judged path excluded); B9's p95 deferred"
+    info({"b9": b9})
+    spent = rows(a.project, "SELECT coalesce(sum(CASE WHEN s.kind = 'settle' THEN s.settled_usd WHEN s.kind = "
+                            "'reserve' AND NOT EXISTS (SELECT 1 FROM agent_spend x WHERE x.reservation_id = s.id)"
+                            f" THEN s.usd ELSE 0 END), 0) FROM agent_spend s WHERE s.run_id::text = '{eid}';")
     usd = float(spent[0][0]) if spent else None
     res["eval_spent_usd"] = usd
     report("eval: the ledger's spend is within --eval-cap-usd", usd is not None and usd <= a.eval_cap_usd, str(usd))
@@ -336,7 +432,7 @@ def run(c: httpx.Client, a: argparse.Namespace, res: dict[str, Any]) -> None:
     packs = active_packs(c, m["id"])
     report("upload: the material has exactly one active pack", packs is not None and len(packs) == 1,
            str(None if packs is None else len(packs)))
-    ids = step_find(c, m["sha256"], res)
+    ids = step_find(c, a, m["sha256"], res)
     step_remove_restore(c, a, m, ids, res)
     if ids:
         step_mlflow_stopped(c, a, m["sha256"], ids, res)
@@ -352,12 +448,13 @@ def main() -> int:
     ap.add_argument("--project", default="reader")
     ap.add_argument("--url", default="https://localhost")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--config", default="", help="the reader.yaml `reader up` used (needed by --with-eval)")
+    ap.add_argument("--config", default="", help="the reader.yaml the stack started with (policy check, --with-eval)")
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--pdf", help="the PDF to upload (outside the repository)")
     src.add_argument("--material", help="an imported material's id, reused without an upload")
     ap.add_argument("--language", default="ru")
-    ap.add_argument("--cascade", action="store_true", help="remove the material together with its courses")
+    ap.add_argument("--cascade", action="store_true",
+                    help="remove the material with its courses; the restore brings them back")
     ap.add_argument("--ready-wait-s", type=float, default=4 * 3600.0)
     ap.add_argument("--index-wait-s", type=float, default=2 * 3600.0)
     ap.add_argument("--session-min", type=int, default=8 * 60)
@@ -373,30 +470,31 @@ def main() -> int:
         ap.error("--with-eval needs --eval-set, --config and --eval-cap-usd > 0")
     out = Path(a.out)
     res: dict[str, Any] = {}
-    if a.with_eval and not eval_caps(a):
+    try:
+        if a.with_eval and not eval_caps(a):
+            return 1
+        gate = json.loads(POLICY.read_text(encoding="utf-8"))["gate"]["mode"]
+        if not report("the search policy's gate is never_judge (find spends nothing)", gate == "never_judge", gate):
+            return 1
+        root = out / "caddy-root.crt"
+        if not report("Caddy local root fetched", fetch_root(a.project, root) is not None):
+            return 1
+        token = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip("=")
+        insert, delete = session_sql(token, a.session_min)
+        if report("this run's owner session created", psql(a.project, insert)[0] == 0):
+            try:
+                with httpx.Client(base_url=a.url, verify=str(root), timeout=120, cookies={COOKIE: token},
+                                  headers={"Origin": a.url}) as c:
+                    run(c, a, res)
+            except Stop as stop:
+                report("the run continues", False, str(stop))
+            finally:
+                report("this run's owner session deleted", psql(a.project, delete)[0] == 0)
+                del token
+        return 1 if plan_live.failures else 0
+    finally:
+        (out / "kl-results.json").write_text(json.dumps(res, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(f"fails={plan_live.failures}")
-        return 1
-    gate = json.loads(POLICY.read_text(encoding="utf-8"))["gate"]["mode"]
-    if not report("the search policy's gate is never_judge (find spends nothing)", gate == "never_judge", gate):
-        print(f"fails={plan_live.failures}")
-        return 1
-    root = out / "caddy-root.crt"
-    if not report("Caddy local root fetched", fetch_root(a.project, root) is not None):
-        print(f"fails={plan_live.failures}")
-        return 1
-    token = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip("=")
-    insert, delete = session_sql(token, a.session_min)
-    if report("this run's owner session created", psql(a.project, insert)[0] == 0):
-        try:
-            with httpx.Client(base_url=a.url, verify=str(root), timeout=120, cookies={COOKIE: token},
-                              headers={"Origin": a.url}) as c:
-                run(c, a, res)
-        finally:
-            report("this run's owner session deleted", psql(a.project, delete)[0] == 0)
-            del token
-    (out / "kl-results.json").write_text(json.dumps(res, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(f"fails={plan_live.failures}")
-    return 1 if plan_live.failures else 0
 
 
 if __name__ == "__main__":

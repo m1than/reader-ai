@@ -24,6 +24,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -380,23 +381,34 @@ def find_checks(c: httpx.Client, owner: str, with_credit: bool) -> None:
              f"policy gate.mode is {gate}: a judge call may spend credit; rerun with --with-credit")
         return
     canary = "findcanary" + secrets.token_hex(6)
+    # Identity, not time: a fresh identifier makes this request's `reader.find.filter.identifiers_sha256` unique, and
+    # the trace is the one MLflow's full-text search finds by that hash (SRV-SEARCH extracts identifiers with the
+    # policy's rules; reader.obs.find hashes them).
+    rfc = f"RFC-{10000 + secrets.randbelow(90000)}"
+    q = f"{FIND_Q} {rfc} {canary}"
+    rules = json.loads(POLICY.read_text(encoding="utf-8"))["question_rules"]["identifier"]
+    extracted = list(dict.fromkeys(m.group(0) for p in rules for m in re.finditer(p, q)))
+    from reader.obs.find import identifiers_sha256
+
+    marker = identifiers_sha256(extracted)
     asked = time.time()
-    r = c.post(f"{APP}/api/find", headers={"Cookie": f"{COOKIE}={owner}", "Origin": APP},
-               json={"q": f"{FIND_Q} {canary}"})
+    r = c.post(f"{APP}/api/find", headers={"Cookie": f"{COOKIE}={owner}", "Origin": APP}, json={"q": q})
     if not rep(r.status_code == 200, "find: POST /api/find as the owner is 200", str(r.status_code)):
         return
     body = r.json()
     if gate == "never_judge":
         rep(body.get("judge_ran") is False, "find: no judge ran (zero credit)", str(body.get("judge_skip")))
     trace: dict[str, Any] | None = None
+    search = {"locations": [{"type": "MLFLOW_EXPERIMENT", "mlflow_experiment": {"experiment_id": "0"}}],
+              "filter": f"trace.text ILIKE '%{marker}%'", "max_results": 5}
     while trace is None and time.time() < asked + NFR_OBS_1_S:
-        for t in search_traces(c, owner, 20):
-            got = get_trace(c, owner, t["trace_id"])
-            spans = (got or {}).get("trace", {}).get("spans", [])
-            tops = [s for s in spans if s.get("name") == "find"]
-            if tops and int(tops[0].get("start_time_unix_nano", 0)) >= int((asked - 5) * 1e9):
+        s = c.post(f"{DASH}/ajax-api/3.0/mlflow/traces/search", json=search,
+                   headers={"Cookie": f"{COOKIE}={owner}", "Origin": DASH})
+        found = s.json().get("traces", []) if s.status_code == 200 else []
+        if len(found) == 1:
+            got = get_trace(c, owner, found[0]["trace_id"])
+            if got is not None and any(sp.get("name") == "find.select" for sp in got["trace"]["spans"]):
                 trace = got
-                break
         if trace is None:
             time.sleep(2)
     if not rep(trace is not None, f"find: its trace is in MLflow within {NFR_OBS_1_S} s (NFR-OBS-1)"):

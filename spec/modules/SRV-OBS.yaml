@@ -1594,7 +1594,8 @@ requirements:
       With tracing off the jobs still score and store rows but post nothing and write no Run. Postgres is the
       record (ADR-0038 Decision 4). Declared: on the one worker at concurrency 1, a tutor job can wait behind
       one `obs.eval` record (a find plus up to five judge calls on the strong model, unmeasured; at Haiku's
-      measured 1.82-2.10 s it would be about 10-12 s), within its 180 s timeout. [unit, db, image] (V.kl-live: test_images_kl.py runs the shipped `obs.judge_score`
+      measured 1.82-2.10 s it would be about 10-12 s), within its 180 s timeout. [unit, db, image]
+      (V.kl-live: test_images_kl.py runs the shipped `obs.judge_score`
       post and the eval Run writer against MLflow 3.18.0: two `obs.eval` record traces carry LLM_JUDGE
       assessments, which the Quality dashboard reads; the Run in experiment 0 has `reader.kind` = eval and lists
       both record traces; the set's `bench` dataset is the Run's input, pinned directly or through the declared
