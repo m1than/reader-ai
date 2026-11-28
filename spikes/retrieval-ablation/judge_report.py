@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 RES = HERE / "results"
 TYPES = ("exact", "thematic", "fact-check")
 PREFIXED = {"V1_prefix", "V2_summaries"}
+ROUTE_VARIANT = "V1_prefix"  # the fact-check route as it would be served: spans + the kept context prefixes
 PAIRS = [("C_chunks", "V0_spans"), ("V0_spans", "V1_prefix"), ("V1_prefix", "V2_summaries"),
          ("V0_spans", "V3_form"), ("V0_spans", "H_w5"), ("C_chunks", "V1_prefix")]
 
@@ -58,10 +59,11 @@ def main() -> None:
             tests.append({"base": base, "new": new, "type": t, "paired": len(qs), "gains": g, "losses": lo,
                           "net": g - lo, "p_exact": round(p, 4), "significant_gain": p < 0.05 and g > lo,
                           "significantly_worse": p < 0.05 and lo > g})
-    # fact-check route (L1 spans, V0 as served) against the whole-chapter proxy of today's whole-section check
+    # fact-check route (L1 spans with the steps kept: context prefixes, V1, after the 2026-11-29 decision) against
+    # the whole-chapter proxy of today's whole-section check
     fc = latest_ok(RES / "paid/factcheck/calls.jsonl")
     whole = {r["qid"]: r for r in fc.values()}
-    route = {q: s for q, s in suff.get("V0_spans", {}).items() if types[q] == "fact-check"}
+    route = {q: s for q, s in suff.get(ROUTE_VARIANT, {}).items() if types[q] == "fact-check"}
     qs = [q for q in route if q in whole]
     g = sum(route[q] and not whole[q]["sufficient"] for q in qs)
     lo = sum(whole[q]["sufficient"] and not route[q] for q in qs)

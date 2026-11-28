@@ -1,11 +1,36 @@
-# Spike retrieval-ablation — free arms measured, paid arms projected (2026-11-26)
+# Spike retrieval-ablation — RESULT (free arms 2026-11-26, paid arms 2026-11-26..28, decisions 2026-11-29)
 
 **Question (ADR-0039 B10; docs/plans/adr-0039-execution.md V.spike.retrieval-ablation):** which retrieval steps earn
-their place on one source. This run covers the arms that need no model call: V0 spans against today's chunks, the
-`form` filter, RRF hybrid on spans, exact vs HNSW vector-step latency, the span re-embedding wall time. Context
-prefixes (V1), L2 summaries (V2), judge-scored sufficiency and the fact-check route against the whole-section
-baseline need model calls; they are **projected only** (below) and wait for the owner's spend approval.
-**Model calls made: 0. USD spent: 0.**
+their place on one source.
+
+## Decisions (ADR-0039 B10: keep a step only if its gain on its question type is significant, exact McNemar p < 0.05)
+
+Sufficiency is judge.eval (Sonnet 5.5) on the top 10 cards; recall@10 on gold pages; 30 questions per type.
+
+| Step | Recall@10 (exact / thematic / fact-check; gains/losses, p) | Sufficiency (same) | Decision |
+| --- | --- | --- | --- |
+| Context prefixes (V0 → V1), FR-INGEST-47 | 3/0 p 0.25 · 3/0 p 0.25 · 1/1 p 1.0 | 2/1 p 1.0 · 1/1 p 1.0 · **8/0 p 0.0078** | **Kept** (fact-check, net 8) |
+| L2 summaries (V1 → V2), FR-INGEST-48 | 0/0 · 0/0 · 0/0 | 1/0 · 1/0 · 0/0 | **Dropped** |
+| `form` filter (V0 → V3) | 0/0 · 0/0 · 1/0 | 1/0 · 0/0 · 3/0 p 0.25 | **Dropped** |
+| RRF hybrid, w 5 (V0 → H) | 0/1 · 0/1 · 1/1 | 1/1 · 0/0 · 3/1 p 0.625 | **Dropped**, stays off |
+| Exact scan vs HNSW | vector step p95 31.35 ms at 9,104 spans (≤ 150 ms) | — | **Exact scan stays** |
+| Fact-check route (spans + prefixes, top 10) vs whole-section (whole-chapter proxy) | — | route 27, baseline 30 of 30; 0/3, p 0.25, **net −3** | **Rule not met**: `section` stays; owner decides |
+
+- **Prefixes:** cost per pack **$4.7897** (9,104 spans; 9,158 Haiku calls incl. 84 failed; ≈ 72 min of runs at
+  concurrency 4) plus the span re-embedding (30.1 min, local, free). `budgets.index_usd_per_pack` = **$5.75**
+  (cost + 20%, B7). The summaries overlay is not built, so nothing of its $0.4545 enters the cap.
+- **Fact-check route:** not significantly worse, but worse by a net 3 of 30, above the allowed 2, so SRV-PIPELINE's
+  `fact_source` stays `section` and the task blocks for the owner with both measurements (B10, decision 22):
+  sufficient 27 vs 30 of 30; claim verdict correct 29 vs 30; cost per check ≈ $0.0067 (route, 1.3 k-token cards)
+  vs $0.063 (whole chapter, ≈ 31 k tokens). Recorded in `docs/progress.yaml` `owner_review.pending`.
+- **Unblocks:** V.kl-ingest-packs (SRV-INGEST promotes FR-INGEST-47, deletes FR-INGEST-48 and its overlay kind,
+  sets the index cap); V.kl-search-find (no RRF, no form filter in the routes, exact scan); V.spike.judge-gate (no
+  longer waits on this spike; still needs the judge slots and lane). V.kl-pipeline-checks' route mode waits for the
+  owner's fact-check decision.
+- **Spend:** $10.1418 of the owner's $12.51 from `test_budget_usd`, every paid run by the owner through `paid.sh`:
+  stage1 $0.4493, prefixes $4.3404, summaries $0.4545, judge $3.0021, factcheck $1.8955.
+
+Free arms below were measured first with no model call; the paid arms follow in the order they ran.
 
 ## Method
 
@@ -409,6 +434,30 @@ parsed verdict (coverage incomplete; no stop).
 - **Factcheck** is ready (no gate beyond the caps): 30 calls, caching off, ≈ $2.02 against its $2.42 cap; total
   after both: ≈ $10.28 of $12.51.
 
+## `judge` run 2 and `factcheck` (owner's runs, 2026-11-28): complete
+
+- **judge run 2:** the 21 items only, all parsed (`parse_reason` ok for 21 of 21 with the tolerant parser), $0.1493;
+  stage $3.002066 (recompute agrees) for 451 calls; 430 of 430 verdicts.
+- **factcheck:** 30 Sonnet 5.5 calls, caching off, 0 failures, 14.0 s, **$1.895478** (projected $2.02); 30 of 30
+  parsed; every whole-chapter card set judged sufficient, every claim verdict correct (14 holds, 16 fails).
+
+Sufficient answers out of 30 per type (`results/judge.json`):
+
+| Variant | exact | thematic | fact-check | claim verdict correct (fact-check) |
+| --- | --- | --- | --- | --- |
+| C_chunks (today, 10 chunks) | 23 | 4 | 28 | 29 |
+| V0_spans | 17 | 1 | 19 | 25 |
+| V3_form | 18 | 1 | 22 | — |
+| H_w5 (RRF) | 17 | 1 | 21 | — |
+| **V1_prefix** | 18 | 1 | **27** | 29 |
+| V2_summaries | 19 | 2 | 27 | — |
+| Whole chapter (fact-check proxy) | — | — | 30 | 30 |
+
+Exact McNemar, sufficiency (gains/losses, p): C → V0 1/7 0.0703 · 1/4 0.375 · 0/9 **0.0039**; V0 → V1 2/1 1.0 ·
+1/1 1.0 · 8/0 **0.0078**; V1 → V2 1/0 · 1/0 · 0/0 (p 1.0); V0 → V3 1/0 · 0/0 · 3/0 0.25; V0 → H 1/1 · 0/0 · 3/1
+0.625; C → V1 1/6 0.125 · 0/3 0.25 · 1/2 1.0; fact-check route (V1) → whole chapter 0/3, p 0.25. Decisions: see the
+top of this file.
+
 ## Paid runner (approved by the owner 2026-11-26, $12.00 staged; raised to $12.51 on 2026-11-27; the owner runs it)
 
 `paid.sh <stage> [concurrency]` follows `spikes/tutor-call/run.sh`: the Keychain item is piped on stdin into a
@@ -459,3 +508,12 @@ prompt tokens (Haiku's higher tier) stops the stage.
   load, and its exact-scan p95 will be somewhat higher.
 - Instruction sizes of prefix, summary and judge prompts are assumptions; they move the totals by under 1%
   (prefix, summary) and about 15% (judge).
+- A context prefix is written from the whole chapter, so a prefixed card can state a fact that its span does not;
+  the fact-check sufficiency gain (8/0) counts that as the prefix's value, which is what Contextual Retrieval
+  intends, but a citation still has to point at a span that holds the fact (claim support, ADR-0009).
+- The whole-section baseline is a proxy (the question's whole chapter as one card); today's pipeline sends the
+  lesson's section, which is usually smaller than the chapter.
+- One judge (Sonnet 5.5) and one run per item; no second judge and no owner labels yet (B7 labels).
+- Thematic sufficiency is near zero for every arm (1–4 of 30): ten cards do not hold a section-wide explanation,
+  so B10 can say nothing about steps for the thematic route at this card count; the L2 → L3 route of B6 is the
+  intended path for it.

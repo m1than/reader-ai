@@ -20,11 +20,11 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 16.8513     # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 18.8961     # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
                          # (+ V.freshness live web-search call 0.012588, 2026-11-23)
-                         # (+ V.spike.retrieval-ablation stage1 0.4493, 2026-11-26; prefixes run 1 2.1445 and
-                         #    run 2 2.1959, summaries runs 1-3 0.0266 + 0.3289 + 0.0991, 2026-11-27;
-                         #    judge run 1 2.8528, 2026-11-28)
+                         # (+ V.spike.retrieval-ablation 10.1418 in all: stage1 0.4493, 2026-11-26; prefixes
+                         #    2.1445 + 2.1959, summaries 0.0266 + 0.3289 + 0.0991, 2026-11-27; judge 2.8528 + 0.1493,
+                         #    factcheck 1.8955, 2026-11-28)
                          # = main's 5.4518 (agent-sdk-container 0.0568 + compile-cost 5.395) + trace-backend 0.0058
                          #   + tutor-call 0.0383 (from test_budget_usd) + V.live L02 compile 1.2587
                          #   + V.live tutor ≤ 0.90 (upper bound at the $0.30 cap: no allowed interface showed agent_spend)
@@ -82,9 +82,23 @@ budget:
         what: "paid arm judge, run 1 (owner; exit 3, coverage incomplete): 430 Sonnet 5.5 calls, caching off,
           0 failed calls, 409 of 430 verdicts parsed (21 answers without a parseable JSON verdict, re-judged on
           resume); SDK 2.8528 = recompute; results/paid/judge/" }
+    - { task: V.spike.retrieval-ablation, usd: 0.1493, date: 2026-11-28, funding: test_budget_usd,
+        what: "paid arm judge, run 2 (owner; exit 0): the 21 unparsed items re-judged, 430 of 430 verdicts; SDK
+          0.149266; stage total 3.002066 = recompute; results/paid/judge/" }
+    - { task: V.spike.retrieval-ablation, usd: 1.8955, date: 2026-11-28, funding: test_budget_usd,
+        what: "paid arm factcheck (owner; exit 0): 30 Sonnet 5.5 calls, whole chapter per fact-check question,
+          caching off, 30 of 30 verdicts; SDK 1.895478 = recompute; results/paid/factcheck/" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
-  pending: []
+  pending:
+    - { task: V.spike.retrieval-ablation, kind: decision, date: 2026-11-29,
+        what: "ADR-0039 B10 fact-check route rule not met: the route (L1 spans + context prefixes, top 10) is not
+          significantly worse than the whole-section proxy (whole chapter) but worse by a net 3 of 30 (> 2):
+          sufficient 27 vs 30 of 30, discordant 0/3, exact McNemar p = 0.25; claim verdict correct 29 vs 30. Cost per
+          check ≈ $0.0066 (route) vs $0.063 (whole chapter). SRV-PIPELINE's `fact_source` stays `section`; route
+          mode (V.kl-pipeline-checks) waits for the owner, since decision 22 chose the route",
+        ask: "Keep `section` for fact-check, or accept the route at net -3 of 30 (one change of the B10 rule or
+          of decision 22, through a proposed ADR)" }
   merge_gate: "2026-11-20: a Claude Code PreToolUse hook on the owner's machine forbids `gh pr merge` for the agent,
     contrary to AGENTS.md step 6. Until the owner removes it or changes AGENTS.md, every PR waits for the owner's merge."
   ci_gate: "owner 2026-11-20: GitHub Actions may fail for now; a red CI run is not a blocker. The agent still runs the local checks
@@ -1935,15 +1949,29 @@ tasks:
         and 6 words (facts), limit below 8. Nothing sent to MLflow yet. No test: no spec ID covers the checker; the
         reviewer places its PDF-free rules (schema, counts, ids, fact length, origin identity, pin) in a unit test
         under the SRV-OBS amendment, and the verbatim part stays a local pre-freeze gate" }
-  - { id: V.spike.retrieval-ablation, stage: V, kind: spike, status: blocked, needs: [V.kl-eval-set],
+  - { id: V.spike.retrieval-ablation, stage: V, kind: spike, status: done, needs: [V.kl-eval-set],
       branch: V/spike-retrieval-ablation,
-      reason: "2026-11-26 free arms done with 0 model calls (spikes/retrieval-ablation/RESULT.md): recall@10 of 30
-        per type (exact/thematic/fact-check) chunks 27/20/29, V0 spans 25/17/29, +form 25/17/30, +RRF w5 24/16/29;
-        no McNemar p < 0.05, so the form filter and RRF are not kept; exact scan stays (vector step p95 31.35 ms at
-        9,104 spans; HNSW 0.98 ms, top-50 overlap 0.81); span re-embedding 26.8 min. V0 misses only 5 exact and 1
-        fact-check question, so by recall only thematic can keep a prefix or summary. Paid arms projected: prefixes
-        $3.73 with the chapter cached ($31.02 without), summaries $0.16, judge.eval sufficiency $3.94 (Sonnet),
-        fact-check whole-section baseline $2.02; total $9.85",
+      result: "2026-11-29, spikes/retrieval-ablation/RESULT.md (results/judge.json, recall.json, mcnemar.json).
+        ADR-0039 B10 decisions on the 90-question set (exact McNemar per type, 30 each):
+        (1) context prefixes (FR-INGEST-47): KEPT. Sufficiency V0 -> V1 on fact-check 8 gains / 0 losses, p = 0.0078
+        (net 8 >= 6); exact 2/1, thematic 1/1 not significant; recall@10 V0 25/17/29 -> V1 28/20/29 (3/0, 3/0, 1/1;
+        p 0.25, 0.25, 1.0). Cost per pack $4.7897 (9,104 spans, 9,158 Haiku calls, ≈ 72 min at concurrency 4), plus
+        the span re-embedding 30.1 min (local, free): budgets.index_usd_per_pack $5.75 (cost + 20%).
+        (2) L2 summaries (FR-INGEST-48): DROPPED. V1 -> V2 sufficiency 1/0, 1/0, 0/0; recall 0/0 on every type;
+        $0.4545 per pack measured (would have been $0.55 capped).
+        (3) form filter: DROPPED (recall 0/0, 0/0, 1/0; sufficiency 1/0, 0/0, 3/0). (4) RRF hybrid on spans: DROPPED
+        (recall w5 0/1, 0/1, 1/1; sufficiency 1/1, 0/0, 3/1). (5) Exact scan stays: vector step p95 31.35 ms at 9,104
+        spans (<= 150 ms).
+        (6) Fact-check route vs whole-section (whole-chapter proxy): rule NOT met, route not adopted: 27 vs 30
+        sufficient, 0/3, p = 0.25, net -3 (> 2); claims 29 vs 30 correct. fact_source stays `section`; owner
+        decision pending (owner_review.pending).
+        Also: chunks vs spans sufficiency at 10 cards: chunks better on fact-check (0/9 vs V0, p = 0.0039), not
+        significantly vs V1 (1/2); thematic sufficiency is near zero for every arm (1-4 of 30).
+        Spend: $10.1418 of the owner's $12.51 (test_budget_usd), all runs by the owner via paid.sh.
+        Unblocks: SRV-INGEST promotes FR-INGEST-47 and deletes FR-INGEST-48 (summaries overlay kind leaves the CHECK
+        set), sets budgets.index_usd_per_pack 5.75 (V.kl-ingest-packs); SRV-SEARCH keeps RRF off and the form filter
+        out of the routes; V.spike.judge-gate no longer waits on this spike; V.kl-pipeline-checks route mode waits
+        for the owner's fact-check decision.",
       approval: { usd: 12.51, funding: test_budget_usd, by: owner, date: 2026-11-27,
         was: "12.00, 2026-11-26, staged",
         why: "stage-1 measured cost +15% from the CLI's cache writes of each span at 2x the input price; prefixes
@@ -1952,12 +1980,6 @@ tasks:
           total unchanged at $12.51; 2026-11-27 later: summaries cap $0.36 -> $0.50 after run 2 stopped at
           $0.36 with 405 of 495 nodes (leaf answers averaged 251 output tokens against the asked 30 words, inner
           848), total unchanged at $12.51" },
-      ask: "The owner runs spikes/retrieval-ablation/paid.sh. Done: stage1 ($0.4493, 2026-11-26) and prefixes
-        (2026-11-27, two runs, $4.3404; all 9,104 spans, 30 as prefix: none), summaries (three runs, $0.4545; 495
-        nodes, 5 none), v12 by the agent (recall@10 exact/thematic/fact-check: V1 28/20/29, V2 28/20/29 vs V0
-        25/17/29; not significant), judge run 1 (2026-11-28, $2.8528, 409 of 430 verdicts). Next (owner): resume
-        `paid.sh judge` (only the 21 unjudged items, ≈ $0.16, tolerant verdict parser), then `paid.sh factcheck`
-        (≈ $2.02 of $2.42); the agent then applies B10 (judge_report.py)",
       note: "ADR-0039 B10 on SRV-INGEST spans.jsonl and the live search: V0 spans, +context prefix, +L2 summaries,
         +form filter, +RRF hybrid; the fact-check route against today's whole-section fact-check. Keep a step if its
         gain on its type is significant: exact McNemar p < 0.05 (at least a net 6 of 30, more with discordant losses);
