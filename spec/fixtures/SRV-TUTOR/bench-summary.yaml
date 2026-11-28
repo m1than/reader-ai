@@ -26,7 +26,8 @@ tutor_summary:
                       error_code: { enum_or_null: SRV-TUTOR error codes } }, max: 1000 }
     insufficient_share: { float: [0, 1] }
     verified_block_share: { float: [0, 1] }
-    grounded_given_gold_in_top8: { in_top8: top8_cell, not_in_top8: top8_cell }
+    grounded_given_gold_in_find: { in_find: top8_cell, not_in_find: top8_cell }   # the bench writes this (V.kl-tutor-find)
+    grounded_given_gold_in_top8: { in_top8: top8_cell, not_in_top8: top8_cell }   # the committed 2026-11-23 summary only
     per_chapter: { keys: "^([1-9]|1[0-9]|2[0-3])$", values: { pair: { int: [0, 1000] } } }
     output_tokens_mean: { float: [0, 1000000] }
     thinking_tokens_nonzero: { count: { int: [0, 1000] }, values: { list: { int: [0, 1000000] }, max: 1000 } }
