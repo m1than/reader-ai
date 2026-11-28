@@ -384,6 +384,31 @@ tokens per verdict (≈ $5.33 if every verdict used the 600-token cap, which the
 10 min at concurrency 4. **factcheck:** 30 calls, ≈ 0.98 M input tokens, **≈ $2.02** against its $2.42 cap.
 Total: spent $5.2442 + judge cap $4.73 + factcheck cap $2.42 = $12.39 ≤ $12.51.
 
+## `judge` run 1 (owner's run, 2026-11-28; `results/paid/judge/`): 409 of 430 verdicts
+
+430 Sonnet 5.5 calls, caching off (0 cache-write tokens), 0 failed calls, 147.7 s at concurrency 4 (p50 1.16 s,
+p95 2.67 s per call), **$2.8528** (projected $3.39; mean output 59 tokens). Exit 3 because 21 items have no
+parsed verdict (coverage incomplete; no stop).
+
+- **The 21 unjudged items:** every call succeeded (`subtype` success, no error, billed, $0.1558 together); the
+  answer could not be parsed. Their answers were 98–284 output tokens against 59 on average, so they hold prose
+  around or instead of the verdict; the first parser read the whole answer as JSON and kept no reason, and the
+  answer text was not stored, so the exact reason is not known. Spread: 8 exact, 7 fact-check, 6 thematic; by arm
+  C_chunks 3, V0 4, V3_form 4, H_w5 8, V1 3, V2 5 (an item can serve several arms).
+- **Why the B10 rules cannot be applied on 409 yet:** the paired comparisons lose up to 2 pairs per type, and the
+  decisive one is on the edge. Preliminary, on the pairs present (`judge_report.py`, `results/judge.json`): V0 →
+  V1 on fact-check is 7 gains, 0 losses over 29 pairs, p = 0.0156; one more pair judged as a loss would make it
+  7–1, p = 0.070, not significant. So the missing items can change a decision and are not balanced across arms.
+- **Fix and resume:** the parser now takes the first JSON object with a `sufficient` key anywhere in the answer
+  (prose or a code fence around it no longer fails), records a `parse_reason` enum for every verdict (no_json_verdict,
+  sufficient_not_bool, claim_not_enum, facts_not_ints, ok), and keeps the answer of an unparsed verdict only in the
+  gitignored text directory for diagnosis. A resumed `paid.sh judge` judges only items without a parsed verdict
+  (the 409 are skipped). Projection: 21 calls, **≈ $0.16** (run 1 spent $0.1558 on them), against $1.88 left in
+  the stage cap and $4.41 left of the $12.51 total ($8.0970 spent). `dry_run.sh` 45 of 45 checks, including a
+  verdict inside prose and a resume that judges only the unparsed items.
+- **Factcheck** is ready (no gate beyond the caps): 30 calls, caching off, ≈ $2.02 against its $2.42 cap; total
+  after both: ≈ $10.28 of $12.51.
+
 ## Paid runner (approved by the owner 2026-11-26, $12.00 staged; raised to $12.51 on 2026-11-27; the owner runs it)
 
 `paid.sh <stage> [concurrency]` follows `spikes/tutor-call/run.sh`: the Keychain item is piped on stdin into a

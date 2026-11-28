@@ -30,7 +30,7 @@ run() {  # run <case> <stage> <cap> [env...]
   local case="$1" stage="$2" cap="$3"; shift 3
   mkdir -p "$S/$case/num" "$S/$case/text"
   # full runs chain like the real stages: each starts from the texts the earlier stages wrote
-  if [[ "$case" =~ ^(full-|cap-judge|cap-factcheck|judge-cached) && -d "$S/text-seed" ]]; then cp "$S"/text-seed/* "$S/$case/text/" 2>/dev/null || true; fi
+  if [[ "$case" =~ ^(full-|cap-judge|cap-factcheck|judge-) && -d "$S/text-seed" ]]; then cp "$S"/text-seed/* "$S/$case/text/" 2>/dev/null || true; fi
   docker run --rm --network none --platform linux/arm64 --read-only \
     --tmpfs /home/worker:uid=1000,size=512m --tmpfs /tmp:uid=1000,size=512m --cap-drop ALL \
     --security-opt no-new-privileges -e STAGE_CAP_USD="$cap" -e TOTAL_LEFT_USD=12.00 -e CONCURRENCY=4 \
@@ -66,8 +66,19 @@ check "judge: prompt caching off (no cache writes)" '[[ $(sum .tokens.cache_writ
 # a CLI that ignores DISABLE_PROMPT_CACHING writes every judge prompt to the cache: the stage stops after 3
 rc=$(run judge-cached judge 12.00 -e STUB_USD=0.0004 -e STUB_IGNORE_DISABLE=1)
 check "judge: stops when caching is not disabled" '[[ $rc == 3 && $(sum .stopped judge-cached judge) == 3\ consecutive\ judge* ]]'
+# verdicts wrapped in prose and a code fence parse
+rc=$(run judge-prose judge 12.00 -e STUB_USD=0.0004 -e STUB_JUDGE_PROSE=1)
+check "judge: a verdict inside prose parses" '[[ $rc == 0 && $(sum .judged judge-prose judge) == 477 ]]'
+# answers without a verdict stay unjudged (exit 3, reason no_json_verdict); a rerun judges only those
+rc=$(run judge-resume judge 12.00 -e STUB_USD=0.0004 -e STUB_JUDGE_BROKEN=20)
+u=$(( $(sum .items judge-resume judge) - $(sum .judged judge-resume judge) ))
+check "judge: unparsed answers leave coverage incomplete ($u items)" \
+  '[[ $rc == 3 && $u -gt 0 && $(jq -s "map(select(.parse_ok == false and .parse_reason == \"no_json_verdict\")) | length" "$S/judge-resume/num/judge/calls.jsonl") == $u ]]'
+rc=$(run judge-resume judge 12.00 -e STUB_USD=0.0004)
+check "judge: the rerun judges only the $u unparsed items" \
+  '[[ $rc == 0 && $(sum .calls_this_run judge-resume judge) == $u && $(sum .coverage_complete judge-resume judge) == true ]]'
 check "no committed row holds free text" \
-  '! cat "$S"/full-*/num/*/calls.jsonl | jq -r "to_entries[] | select(.value|type==\"string\") | .key" | sort -u | grep -vxE "model|error|subtype|id|kind|qid|type|claim" >/dev/null'
+  '! cat "$S"/full-*/num/*/calls.jsonl "$S"/judge-resume/num/*/calls.jsonl | jq -r "to_entries[] | select(.value|type==\"string\") | .key" | sort -u | grep -vxE "model|error|subtype|id|kind|qid|type|claim|parse_reason" >/dev/null'
 
 # rerun of a passed stage1: no calls, still passes
 rm -rf "$S/rerun"; mkdir -p "$S/rerun"; cp -R "$S/full-stage1/num" "$S/full-stage1/text" "$S/rerun/"

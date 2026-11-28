@@ -502,17 +502,37 @@ async def summaries(led: Ledger, conc: int) -> dict:
 
 # ---------------------------------------------------------------- judge.eval sufficiency
 def parse_judge(text: str) -> dict:
-    """Only booleans, fact indices and the claim enum are kept; anything else is a parse failure."""
-    bad = {"sufficient": False, "facts_present": [], "claim": None, "parse_ok": False}
+    """Only booleans, fact indices and the claim enum are kept; anything else is a parse failure with a reason code
+    (`parse_reason`, an enum; the text itself is never committed). The verdict is the first JSON object in the
+    answer that has a `sufficient` key, so prose or a code fence around it no longer fails the parse (the judge's
+    first run left 21 of 430 answers unparsed, 98-284 output tokens each, under the earlier whole-text parse)."""
+    def bad(reason: str) -> dict:
+        return {"sufficient": False, "facts_present": [], "claim": None, "parse_ok": False, "parse_reason": reason}
+
     try:
-        d = json.loads(text.strip().removeprefix("```json").removesuffix("```").strip())
+        decoder, d = json.JSONDecoder(), None
+        for at in (i for i, ch in enumerate(text) if ch == "{"):
+            try:
+                cand, _ = decoder.raw_decode(text, at)
+            except ValueError:
+                continue
+            if isinstance(cand, dict) and "sufficient" in cand:
+                d = cand
+                break
+        if d is None:
+            return bad("no_json_verdict")
         claim = d.get("claim")
-        if not isinstance(d.get("sufficient"), bool) or (claim is not None and claim not in CLAIMS):
-            return bad
-        return {"sufficient": d["sufficient"], "facts_present": sorted({int(x) for x in d.get("facts_present") or []}),
-                "claim": claim, "parse_ok": True}
+        if not isinstance(d.get("sufficient"), bool):
+            return bad("sufficient_not_bool")
+        if claim is not None and claim not in CLAIMS:
+            return bad("claim_not_enum")
+        facts = d.get("facts_present") or []
+        if not isinstance(facts, list) or not all(isinstance(x, int) and not isinstance(x, bool) for x in facts):
+            return bad("facts_not_ints")
+        return {"sufficient": d["sufficient"], "facts_present": sorted(set(facts)), "claim": claim,
+                "parse_ok": True, "parse_reason": "ok"}
     except (ValueError, TypeError, AttributeError, ArithmeticError, RecursionError):
-        return bad
+        return bad("parse_exception")
 
 
 async def judge_calls(led: Ledger, items: list[tuple[str, dict, list[str]]], conc: int) -> dict:
@@ -536,6 +556,9 @@ async def judge_calls(led: Ledger, items: list[tuple[str, dict, list[str]]], con
                 text, got = await call(STRONG, JUDGE_SYSTEM, prompt, 0.5, 600, cache=False)
                 row = got | base | {"parse_ok": False}
                 verdict = parse_judge(text)
+                if not verdict["parse_ok"]:  # for diagnosis only, in the gitignored text directory
+                    append_text(TXT / "judge_unparsed.jsonl", {"id": key, "reason": verdict["parse_reason"],
+                                                                "answer": text})
                 verdict["facts_present"] = [i for i in verdict["facts_present"] if 0 <= i < len(q["expected_facts"])]
                 if q["type"] == "fact-check":
                     # "undecided" or no claim counts as not correct (the route did not settle the claim)

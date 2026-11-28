@@ -20,10 +20,11 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 13.9985     # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 16.8513     # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
                          # (+ V.freshness live web-search call 0.012588, 2026-11-23)
                          # (+ V.spike.retrieval-ablation stage1 0.4493, 2026-11-26; prefixes run 1 2.1445 and
-                         #    run 2 2.1959, summaries runs 1-3 0.0266 + 0.3289 + 0.0991, 2026-11-27)
+                         #    run 2 2.1959, summaries runs 1-3 0.0266 + 0.3289 + 0.0991, 2026-11-27;
+                         #    judge run 1 2.8528, 2026-11-28)
                          # = main's 5.4518 (agent-sdk-container 0.0568 + compile-cost 5.395) + trace-backend 0.0058
                          #   + tutor-call 0.0383 (from test_budget_usd) + V.live L02 compile 1.2587
                          #   + V.live tutor ≤ 0.90 (upper bound at the $0.30 cap: no allowed interface showed agent_spend)
@@ -77,6 +78,10 @@ budget:
     - { task: V.spike.retrieval-ablation, usd: 0.0991, date: 2026-11-27, funding: test_budget_usd,
         what: "paid arm summaries, run 3 (owner; exit 0): 103 calls, all 495 nodes done (5 with no summary);
           SDK 0.09906665; stage total 0.45451816 = recompute 0.454549; results/paid/summaries/" }
+    - { task: V.spike.retrieval-ablation, usd: 2.8528, date: 2026-11-28, funding: test_budget_usd,
+        what: "paid arm judge, run 1 (owner; exit 3, coverage incomplete): 430 Sonnet 5.5 calls, caching off,
+          0 failed calls, 409 of 430 verdicts parsed (21 answers without a parseable JSON verdict, re-judged on
+          resume); SDK 2.8528 = recompute; results/paid/judge/" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
@@ -1950,8 +1955,9 @@ tasks:
       ask: "The owner runs spikes/retrieval-ablation/paid.sh. Done: stage1 ($0.4493, 2026-11-26) and prefixes
         (2026-11-27, two runs, $4.3404; all 9,104 spans, 30 as prefix: none), summaries (three runs, $0.4545; 495
         nodes, 5 none), v12 by the agent (recall@10 exact/thematic/fact-check: V1 28/20/29, V2 28/20/29 vs V0
-        25/17/29; not significant). Next (owner): `paid.sh judge` (430 calls, caching off, ≈ $3.39 of its $4.73
-        cap), then `paid.sh factcheck` (≈ $2.02 of $2.42)",
+        25/17/29; not significant), judge run 1 (2026-11-28, $2.8528, 409 of 430 verdicts). Next (owner): resume
+        `paid.sh judge` (only the 21 unjudged items, ≈ $0.16, tolerant verdict parser), then `paid.sh factcheck`
+        (≈ $2.02 of $2.42); the agent then applies B10 (judge_report.py)",
       note: "ADR-0039 B10 on SRV-INGEST spans.jsonl and the live search: V0 spans, +context prefix, +L2 summaries,
         +form filter, +RRF hybrid; the fact-check route against today's whole-section fact-check. Keep a step if its
         gain on its type is significant: exact McNemar p < 0.05 (at least a net 6 of 30, more with discordant losses);

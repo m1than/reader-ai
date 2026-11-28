@@ -88,6 +88,13 @@ for line in sys.stdin:
             text = ""
         elif "expected_facts" in prompt:
             text = '{"sufficient": true, "facts_present": [0], "claim": "holds"}'
+            # STUB_JUDGE_PROSE=1: the verdict inside prose and a code fence; STUB_JUDGE_BROKEN=n: every n-th judge
+            # call (by prompt hash) answers prose with no JSON verdict at all
+            if os.environ.get("STUB_JUDGE_PROSE") == "1":
+                text = "Assessment follows.\n```json\n" + text + "\n```\nThe cards cover fact 0."
+            n = int(os.environ.get("STUB_JUDGE_BROKEN") or 0)
+            if n and int(hashlib.sha256(prompt.encode()).hexdigest(), 16) % n == 0:
+                text = "The cards are relevant but I cannot give a structured verdict."
         else:
             text = "контекст фрагмента"
         usage = {"input_tokens": len(prompt.encode()) // 3, "output_tokens": 20,
