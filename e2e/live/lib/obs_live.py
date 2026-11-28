@@ -11,6 +11,10 @@ Caddy's public root is read the way `reader trust` reads it and used for this ru
 Zero credit unless --with-credit: then one tutor question carrying a canary is asked (it stays in the owner's tutor
 history), and its trace is checked for the job → agent.call → claude_code.interaction → claude_code.llm_request
 chain, VEC-OBS-2's keys and the canary's absence (the live stack has no stub provider).
+
+FR-OBS-36 [live] (V.kl-live): one owner `find` with a canary in the query, zero credit under the shipped policy's
+`gate.mode: never_judge` (another gate mode skips it unless --with-credit); its trace must hold the find subtree with
+documents, be found by `?q=<policy_version>` and never hold the canary.
 """
 
 from __future__ import annotations
@@ -327,6 +331,101 @@ def lessons_checks(c: httpx.Client, owner: str, project: str) -> None:
         f"{rows_total} != {ledger}")
 
 
+POLICY = HERE.parents[2] / "server" / "src" / "reader" / "search" / "policy" / "policy.json"
+FIND_SPANS = ("find", "find.route", "find.preselect", "find.select")
+FIND_TYPES = {"find": "TOOL", "find.route": "ROUTER", "find.retrieve": "RETRIEVER", "find.preselect": "RERANKER",
+              "find.select": "RERANKER"}
+FIND_Q = "Что такое BIP-32 и как устроены иерархические детерминированные кошельки?"
+
+
+def _any(value: Any) -> Any:
+    """An attribute value as MLflow 3.18's get returns it (as test_images_kl.py decodes it): a kvlist is a dict, an
+    array (`mlflow.spanOutputs`) a list, a JSON string its value."""
+    if isinstance(value, dict) and len(value) == 1:
+        (kind, inner), = value.items()
+        if kind == "kvlist_value":
+            return {i["key"]: _any(i["value"]) for i in inner.get("values", [])}
+        if kind == "array_value":
+            return [_any(i) for i in inner.get("values", [])]
+        if kind.endswith("_value"):
+            return _any(inner)
+    if isinstance(value, dict) and set(value) == {"values"} and isinstance(value["values"], list):
+        items = value["values"]
+        if all(isinstance(i, dict) and "key" in i for i in items):
+            return {i["key"]: _any(i["value"]) for i in items}
+        return [_any(i) for i in items]
+    if isinstance(value, str) and value[:1] in "{[\"":
+        try:
+            return json.loads(value)
+        except json.JSONDecodeError:
+            return value
+    return value
+
+
+def _find_attr(span: dict[str, Any], key: str) -> Any:
+    raw = span.get("attributes") or {}
+    if isinstance(raw, list):
+        raw = {a.get("key"): a.get("value") for a in raw if isinstance(a, dict)}
+    return _any(raw.get(key))
+
+
+def find_checks(c: httpx.Client, owner: str, with_credit: bool) -> None:
+    """SRV-OBS FR-OBS-36 [live]: one owner-channel `find` with a canary in the query. Zero credit under the shipped
+    policy (`gate.mode` never_judge: no judge call); with another gate mode it runs only with --with-credit. The
+    request's trace holds the find subtree, documents on the select span, the policy version as text
+    (`?q=<policy_version>`, FR-OBS-16) and never the canary."""
+    gate = json.loads(POLICY.read_text(encoding="utf-8"))["gate"]["mode"]
+    if gate != "never_judge" and not with_credit:
+        skip("find: the owner-channel find's trace (FR-OBS-36)",
+             f"policy gate.mode is {gate}: a judge call may spend credit; rerun with --with-credit")
+        return
+    canary = "findcanary" + secrets.token_hex(6)
+    asked = time.time()
+    r = c.post(f"{APP}/api/find", headers={"Cookie": f"{COOKIE}={owner}", "Origin": APP},
+               json={"q": f"{FIND_Q} {canary}"})
+    if not rep(r.status_code == 200, "find: POST /api/find as the owner is 200", str(r.status_code)):
+        return
+    body = r.json()
+    if gate == "never_judge":
+        rep(body.get("judge_ran") is False, "find: no judge ran (zero credit)", str(body.get("judge_skip")))
+    trace: dict[str, Any] | None = None
+    while trace is None and time.time() < asked + NFR_OBS_1_S:
+        for t in search_traces(c, owner, 20):
+            got = get_trace(c, owner, t["trace_id"])
+            spans = (got or {}).get("trace", {}).get("spans", [])
+            tops = [s for s in spans if s.get("name") == "find"]
+            if tops and int(tops[0].get("start_time_unix_nano", 0)) >= int((asked - 5) * 1e9):
+                trace = got
+                break
+        if trace is None:
+            time.sleep(2)
+    if not rep(trace is not None, f"find: its trace is in MLflow within {NFR_OBS_1_S} s (NFR-OBS-1)"):
+        return
+    spans = trace["trace"]["spans"]
+    names = {s["name"] for s in spans}
+    rep(set(FIND_SPANS) <= names, "find: the subtree find, find.route, find.preselect, find.select",
+        ",".join(sorted(set(FIND_SPANS) - names)))
+    wrong = [s["name"] for s in spans if s["name"] in FIND_TYPES
+             and _find_attr(s, "mlflow.spanType") != FIND_TYPES[s["name"]]]
+    rep(not wrong, "find: span types TOOL, ROUTER, RETRIEVER, RERANKER", ",".join(wrong))
+    name = "find: find.select renders its documents with empty page_content"
+    if body.get("cards"):
+        select = next((s for s in spans if s["name"] == "find.select"), {})
+        docs = _find_attr(select, "mlflow.spanOutputs") or []
+        ok = len(docs) == min(25, len(body["cards"])) and all(d.get("page_content") == "" for d in docs)
+        rep(ok, name, f"{len(docs)} documents for {len(body['cards'])} cards")
+    else:
+        skip(name, "the find returned no card")
+    rep(canary not in json.dumps(trace, ensure_ascii=False), "find: the query canary is absent from the trace JSON")
+    policy = str(body.get("policy_version", ""))
+    r = c.post(f"{DASH}/ajax-api/3.0/mlflow/traces/search", headers={"Cookie": f"{COOKIE}={owner}", "Origin": DASH},
+               json={"locations": [{"type": "MLFLOW_EXPERIMENT", "mlflow_experiment": {"experiment_id": "0"}}],
+                     "filter": f"trace.text ILIKE '%{policy}%'", "max_results": 50})
+    found = [t.get("trace_id") for t in (r.json().get("traces", []) if r.status_code == 200 else [])]
+    rep(len(policy) == 64 and (trace["trace"].get("trace_info") or {}).get("trace_id") in found,
+        "find: ?q=<policy_version> finds the trace (FR-OBS-16)", str(r.status_code))
+
+
 JAEGER = "https://localhost:8444"
 
 
@@ -392,6 +491,7 @@ def main() -> int:
                 target = dashboard_target(c, owner)
                 lessons_checks(c, owner, a.project)
                 catalog_checks(c, owner)
+                find_checks(c, owner, a.with_credit)
                 jaeger_checks(c, owner, learner, target)
                 (out / "summary-trace-ids.json").write_text(json.dumps(ids))
                 (out / "dashboard-trace.json").write_text(json.dumps(target))

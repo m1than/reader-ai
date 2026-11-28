@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# V.kl-live: the knowledge-layer live check (ADR-0039; SRV-INGEST packs and manifest, SRV-SEARCH find/open, SRV-OBS
+# FR-OBS-36) against `reader up` from this checkout, with the ingest watcher running:
+#   upload -> one manifest entry; a BIP-32 question -> cards with locators; remove the material -> search no longer
+#   sees it; restore -> the same cards; MLflow stopped -> search still answers; then e2e/live/obs.sh's checks, the
+#   owner find's text-free span subtree included (--with-obs).
+#
+#   bash e2e/live/kl.sh --out DIR (--pdf PATH | --material ID) [--project NAME] [--cascade] [--with-obs]
+#        [--with-eval --config READER_YAML --eval-set SET_YAML --eval-cap-usd USD [--eval-profile mcp|tutor]
+#         [--reference-sufficiency SHARE]]
+#
+# Zero credit by default: the shipped search policy's gate is `never_judge`, so no `find` calls a model; the check
+# refuses to start under another gate. The only paid step is --with-eval (the Haiku evaluation, POST /api/obs/eval):
+# its spend cap is printed before anything runs, must not exceed docs/progress.yaml `budget.live_runs_usd`, and
+# reader.yaml's `budgets.eval_usd_per_run` (read from --config) must be set and not above it.
+# --pdf is the material to upload (outside the repository; never committed); an already imported PDF or --material
+# is reused. --cascade lets the remove step delete the courses that use the material (the restore brings them back);
+# without it a material in use skips remove and restore. Stopping MLflow uses `docker compose stop/start mlflow` and
+# always starts it again. DIR must be outside the repository; OUT/kl-results.json holds numbers and ids only.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
+source "$ROOT/e2e/live/lib.sh"
+OUT=""
+PROJECT="reader"
+OBS=0
+EVAL_CAP=""
+ARGS=()
+USAGE="usage: $0 --out DIR (--pdf PATH | --material ID) [--project NAME] [--cascade] [--with-obs]
+       [--with-eval --config READER_YAML --eval-set SET_YAML --eval-cap-usd USD [--eval-profile P]
+        [--reference-sufficiency SHARE]]"
+abs() { printf '%s/%s' "$(cd "$(dirname "$1")" && pwd -P)" "$(basename "$1")"; }
+while (($#)); do
+  case "$1" in
+    --out) OUT="$2"; shift 2 ;;
+    --project) PROJECT="$2"; ARGS+=(--project "$2"); shift 2 ;;
+    --pdf) [[ -f "$2" ]] || { echo "$2: no such file" >&2; exit 2; }; ARGS+=(--pdf "$(abs "$2")"); shift 2 ;;
+    --material) ARGS+=(--material "$2"); shift 2 ;;
+    --cascade) ARGS+=(--cascade); shift ;;
+    --with-obs) OBS=1; shift ;;
+    --with-eval) ARGS+=(--with-eval); shift ;;
+    --config) [[ -f "$2" ]] || { echo "$2: no such file" >&2; exit 2; }; ARGS+=(--config "$(abs "$2")"); shift 2 ;;
+    --eval-set) [[ -f "$2" ]] || { echo "$2: no such file" >&2; exit 2; }; ARGS+=(--eval-set "$(abs "$2")"); shift 2 ;;
+    --eval-cap-usd) EVAL_CAP="$2"; ARGS+=(--eval-cap-usd "$2"); shift 2 ;;
+    --eval-profile) ARGS+=(--eval-profile "$2"); shift 2 ;;
+    --reference-sufficiency) ARGS+=(--reference-sufficiency "$2"); shift 2 ;;
+    *) echo "$USAGE" >&2; exit 2 ;;
+  esac
+done
+[[ -n "$OUT" ]] || { echo "$USAGE  (--out is required)" >&2; exit 2; }
+parent="$(cd "$(dirname "$OUT")" 2>/dev/null && pwd -P)" || { echo "the parent of $OUT must exist" >&2; exit 2; }
+OUT="$parent/$(basename "$OUT")"
+case "$OUT/" in
+  "$ROOT/"*) echo "$OUT must be outside the repository" >&2; exit 2 ;;
+esac
+mkdir -p "$OUT"
+
+if [[ " ${ARGS[*]-} " == *" --with-eval "* ]]; then
+  printf 'PAID STEP: the Haiku evaluation (POST /api/obs/eval) spends Agent SDK credit; spend cap %s USD.\n' \
+    "${EVAL_CAP:-unset}"
+  printf 'The cap is checked against docs/progress.yaml budget.live_runs_usd and reader.yaml budgets.eval_usd_per_run first.\n\n'
+fi
+
+section "knowledge layers (V.kl-live)"
+check "api answers /api/healthz" curl -fsSk "$READER_URL/api/healthz"
+rc=0
+(cd "$ROOT" && uv run --project server python -I e2e/live/lib/kl_live.py --out "$OUT" --url "$READER_URL" \
+  ${ARGS[@]+"${ARGS[@]}"}) >"$OUT/kl.txt" 2>&1 || rc=$?
+SKIPPED=()
+while IFS= read -r l; do
+  case "$l" in
+    PASS\ *) printf '  \033[32mPASS\033[0m %s\n' "${l#PASS }"; LIVE_PASS=$((LIVE_PASS + 1)) ;;
+    FAIL\ *) printf '  \033[31mFAIL\033[0m %s\n' "${l#FAIL }"; LIVE_FAIL=$((LIVE_FAIL + 1)); LIVE_FAILED+=("${l#FAIL }") ;;
+    SKIP\ *) printf '  \033[33mSKIP\033[0m %s\n' "${l#SKIP }"; SKIPPED+=("${l#SKIP }") ;;
+    INFO\ *) printf '  INFO %s\n' "${l#INFO }" ;;
+  esac
+done <"$OUT/kl.txt"
+((rc == 0)) || [[ $LIVE_FAIL -gt 0 ]] || check "kl_live.py exited cleanly (see $OUT/kl.txt)" false
+printf '\nSKIP: %d check(s) could not run on this stack (not counted as passes)\n' "${#SKIPPED[@]}"
+
+if ((OBS)); then
+  echo
+  # obs.sh prints its own summary and exits 1 on a failure; this script's summary follows either way.
+  obs_rc=0
+  bash "$ROOT/e2e/live/obs.sh" --out "$OUT/obs" --project "$PROJECT" --no-browser || obs_rc=$?
+  ((obs_rc == 0)) || check "obs.sh passed (FR-OBS-36's find subtree included)" false
+fi
+summary
