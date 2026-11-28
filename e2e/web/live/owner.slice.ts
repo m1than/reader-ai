@@ -26,7 +26,9 @@
 //            run-generated request is rejected on the screen. The run's handles and ids go to
 //            READER_LIVE_OUT/signup-created.json; web_live.py deletes exactly those accounts by id afterwards. SKIP
 //            only when the pending cap is full or the first options call answers 429 rate_limited. Spends nothing.
-//   tutor-bench  SRV-TUTOR's bench (VEC-TUTOR-7): questions-v2 with v03 → t01 (40) over the HTTP API; ≈ $1.8.
+//   tutor-bench  SRV-TUTOR's bench (VEC-TUTOR-7): questions-v2 with v03 → t01 (40) over the HTTP API; ≈ $1.9, the
+//            driver stops before a question that could take the recorded spend over $12 (40 × question_cap_usd).
+//            READER_TUTOR_BENCH_DRY=1: only the predictor (POST /api/find) for the 40, no question asked, $0.
 // Written: READER_LIVE_OUT/slice-results.json with numbers, states and ids only — never book text, a question, a
 // snippet or an answer. Screenshots go to READER_LIVE_OUT/screenshots and READER_LIVE_OUT/ui, and the `ui` step also
 // writes the L02 revision, the lesson list and the tutor history (they hold book text and questions) to
@@ -38,7 +40,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  benchSet, hitsGold, mergeRuns, recordsFile, summary, summaryFile, type BenchHeader, type BenchRecord,
+  benchSet, FIND_BUDGET, findPages, hitsGold, mayAsk, mergeRuns, recordsFile, SPEND_CAP_USD, summary, summaryFile,
+  type BenchHeader, type BenchRecord,
 } from '../../../web/src/tutor/bench.ts';
 
 const OUT = resolve(process.env.READER_LIVE_OUT ?? 'out');
@@ -811,7 +814,7 @@ test('signup: a second request is rejected on the screen and is gone', async ({ 
 // writes its own record file to READER_TUTOR_BENCH_DIR (default: the run's OUT) and asks only questions no earlier
 // run file there recorded; READER_TUTOR_BENCH_FROM skips further by index. A 429 whose body code is
 // daily_budget_exhausted stops the run (resume the next UTC day); the summary merges every run file. Numbers, states
-// and ids only.
+// and ids only. The spend cap (VEC-TUTOR-7) is checked before every ask over every record in the directory, unmerged.
 test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
   only('tutor-bench');
   test.setTimeout(150 * 60_000);
@@ -829,6 +832,29 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
   const runFile = resolve(dir, `tutor-bench-${new Date().toISOString().replace(/[:.]/g, '')}.json`);
   const records: BenchRecord[] = [];
   let stoppedAt: string | null = null;
+  let stoppedBy: 'daily_cap' | 'spend_cap' | null = null;
+  // The retrieval predictor (NFR-TUTOR-3, VEC-TUTOR-7): a gold page among the pages of find's L1 cards on the owner
+  // channel at the tutor's budget. Spends nothing while the gate is never_judge.
+  const goldInFind = async (q: { question: string; gold_pages: number[] }) => {
+    const res = await post('/api/find', { q: q.question, budget: FIND_BUDGET });
+    expect(res.status(), 'POST /api/find').toBe(200);
+    const body = (await res.json()) as { cards: { id: string; layer: string }[] };
+    return hitsGold(findPages(body.cards), q.gold_pages);
+  };
+  if (process.env.READER_TUTOR_BENCH_DRY === '1') {
+    // The free pre-flight: the branch's find answers and the predictor for the 40; nothing asked, nothing written there.
+    const materials = (await (await api.get('/api/materials')).json()) as { materials: { status: string }[] };
+    const flags: boolean[] = [];
+    for (const q of set) flags.push(await goldInFind(q));
+    results.tutor_bench_dry = {
+      n: set.length, gold_in_find: flags.filter(Boolean).length,
+      imported_materials: materials.materials.filter((m) => m.status === 'imported').length,
+      spend_cap_usd: SPEND_CAP_USD, recorded_usd: +[...prior.flat()].reduce((a, r) => a + r.usd, 0).toFixed(6),
+      may_ask: mayAsk([...prior.flat()]),
+    };
+    save();
+    return;
+  }
   // SRV-TUTOR FR-TUTOR-15: the records file is VEC-OBS-5 bench_results.tutor (the MLflow upload) and the summary
   // VEC-TUTOR-8 (a report): a header of ids and a bare commit sha, then numbers, states and flags only.
   const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf-8' }).trim();
@@ -843,14 +869,21 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
     writeFileSync(resolve(dir, `summary-tutor-bench-${header.date}.json`),
       `${JSON.stringify(summaryFile(header, merged, setIds, prior.length + 1), null, 2)}\n`);
     results.tutor_bench = {
-      lesson_id: lessonId, dir_runs: prior.length + 1, from, stopped_at: stoppedAt, asked_this_run: records.length,
+      lesson_id: lessonId, dir_runs: prior.length + 1, from, stopped_at: stoppedAt, stopped_by: stoppedBy,
+      asked_this_run: records.length, spend_cap_usd: SPEND_CAP_USD,
+      recorded_usd: +[...prior.flat(), ...records].reduce((a, r) => a + r.usd, 0).toFixed(6),
       summary: summary(merged, setIds),
     };
     save();
   };
   for (const q of set.slice(from).filter((x) => !done.has(x.id))) {
-    // The retrieval predictor (NFR-TUTOR-3): is a gold page among the tutor's 8 hits? POST /api/search spends nothing.
-    const goldInTop8 = hitsGold((await search(q.question, 8)).results.map((h) => h.page), q.gold_pages);
+    // The spend cap (VEC-TUTOR-7): every record of every run in the directory and of this run, unmerged.
+    if (!mayAsk([...prior.flat(), ...records])) {
+      stoppedAt = q.id;
+      stoppedBy = 'spend_cap';
+      break;
+    }
+    const goldFound = await goldInFind(q);
     const body = { question: q.question };
     const t = now();
     let res = await post(`/api/lessons/${lessonId}/ask`, body);
@@ -862,6 +895,7 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
       const code = ((await res.json().catch(() => ({}))) as { error?: string }).error;
       expect(code, `ask ${q.id}: a 429 other than the daily cap`).toBe('daily_budget_exhausted');
       stoppedAt = q.id;
+      stoppedBy = 'daily_cap';
       break;
     }
     expect(res.status(), `ask ${q.id}`).toBe(202);
@@ -880,7 +914,7 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
       usd: got.usage?.usd ?? 0, output_tokens: got.usage?.output_tokens ?? 0, thinking_tokens: got.usage?.thinking_tokens ?? null,
       grounded: got.grounded === true, insufficient: got.answer?.insufficient === true, blocks: blocks.length,
       blocks_with_verified_quote: blocks.filter((b) => b.supported).length,
-      gold_in_top8: goldInTop8, gold_cited: hitsGold(blocks.flatMap((b) => b.citations.map((c) => c.page)), q.gold_pages),
+      gold_in_find: goldFound, gold_cited: hitsGold(blocks.flatMap((b) => b.citations.map((c) => c.page)), q.gold_pages),
     });
     report();
   }

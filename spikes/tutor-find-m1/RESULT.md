@@ -37,6 +37,12 @@ round 1, m1.py runs at HEAD: variant (a) keeps the pre-revision rule inlined as 
 chunk spans), and variant (c) is the shipped `reader.tutor.jobs.candidate_ids`, asserted equal to the recorded rule.
 Not re-run since (no spend either way; the re-run against the Green function is part of P1's preparation).
 
+**Re-run against the Green function (2026-11-28, P1 preparation, on 3c01bd2 + unit 4; `m1.py measure` over the
+same work dir, own pgvector container, 0 model calls):** every count, byte figure and flag of every question equals
+`results.json` (all four variants, `gold_in_find` 28, L1 cards 25.4, card cost 400.6); only timings and
+`policy_version` differ (the shipped policy.json changed after 1dc2990: the tutor channel's 10,500 budget,
+unit 2; find was called with budget 10,500 in both runs). `results.json` is kept as recorded.
+
 | Variant | gold in sources | sources (mean) | source bytes (mean) | gold spans (mean) | gold bytes (mean) | prompt bytes (max) |
 |---|---|---|---|---|---|---|
 | (a) search(k=8), single spans (today) | 21 | 8.0 | 3,214 | 1.15 | 567 | 8,517 |
