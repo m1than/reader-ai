@@ -2331,7 +2331,7 @@ tasks:
         `bash e2e/live/kl.sh --out DIR --pdf <pilot PDF> --with-obs [--cascade]`, later with `--with-eval --config
         reader.yaml --eval-set <pinned brain-eval-v1> --eval-cap-usd N` once budgets.eval_usd_per_run, the eval
         line and the brain-eval-v1 pin exist (until then POST /api/obs/eval answers 400 cap_missing).",
-      what:"upload -> one manifest entry; a BIP-32 question -> cards with locators; remove the pack -> search no longer
+      what: "upload -> one manifest entry; a BIP-32 question -> cards with locators; remove the pack -> search no longer
         sees it; restore -> the same cards; MLflow stopped -> search still answers; Haiku evaluation meets the brain/v1
         targets (90% sufficiency, median <= 3 calls, <= 2,000 tokens, find p95 < 2.5 s); moved here from
         V.kl-obs-spans (code review round 1), in server/tests/obs/test_images_kl.py (opt-in READER_TEST_IMAGE_BUILD=1)
