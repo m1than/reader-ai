@@ -1967,10 +1967,11 @@ tasks:
         Also: chunks vs spans sufficiency at 10 cards: chunks better on fact-check (0/9 vs V0, p = 0.0039), not
         significantly vs V1 (1/2); thematic sufficiency is near zero for every arm (1-4 of 30).
         Spend: $10.1418 of the owner's $12.51 (test_budget_usd), all runs by the owner via paid.sh.
-        Unblocks: SRV-INGEST promotes FR-INGEST-47 and deletes FR-INGEST-48 (summaries overlay kind leaves the CHECK
-        set), sets budgets.index_usd_per_pack 5.75 (V.kl-ingest-packs); SRV-SEARCH keeps RRF off and the form filter
-        out of the routes; V.spike.judge-gate no longer waits on this spike; V.kl-pipeline-checks route mode
-        (FR-PIPELINE-26) is deferred (not built; revisit after V.kl-live).",
+        Unblocks: SRV-INGEST deletes FR-INGEST-48 (summaries overlay kind leaves the CHECK set; V.kl-ingest-packs);
+        SRV-SEARCH keeps RRF off and the form filter out of the routes; V.spike.judge-gate no longer waits on this
+        spike. Deferred (owner, 2026-11-29), revisited together after V.kl-live: V.kl-pipeline-checks route mode
+        (FR-PIPELINE-26) and the FR-INGEST-47 prefixes (V.kl-prefixes; their gain counts only through the route,
+        and for search and the tutor it is unproven), so budgets.index_usd_per_pack is not set now ($5.75 if built).",
       approval: { usd: 12.51, funding: test_budget_usd, by: owner, date: 2026-11-27,
         was: "12.00, 2026-11-26, staged",
         why: "stage-1 measured cost +15% from the CLI's cache writes of each span at 2x the input price; prefixes
@@ -2128,10 +2129,10 @@ tasks:
         held at r2 (r3 code present, gated by FR-INGEST-40/INV-INGEST-16 (e)-(i)). Code reviews: deep-reviewer (Fable)
         units 1-2 round 1 changes (7), fixes + unit A changes (6), fixes + unit B changes (3), units C-E changes (5),
         final fixes approve (ffc86d4). Open in this task: the r3 bump after gates (e)-(i). The conditional overlays
-        are decided (V.spike.retrieval-ablation, 2026-11-29, ADR-0039 B10): FR-INGEST-47 context prefixes KEPT
-        (fact-check sufficiency 8/0, p 0.0078; budgets.index_usd_per_pack $5.75), implemented by V.kl-prefixes
-        (in progress); FR-INGEST-48 L2 summaries DROPPED (no significant gain on any type), so it is deleted from
-        the revision and the summaries overlay kind leaves the CHECK set",
+        are decided (V.spike.retrieval-ablation, 2026-11-29, ADR-0039 B10): FR-INGEST-48 L2 summaries DROPPED (no
+        significant gain on any type), so it is deleted from the revision and the summaries overlay kind leaves the
+        CHECK set; FR-INGEST-47 context prefixes passed B10 on fact-check (8/0, p 0.0078) but are DEFERRED, not
+        built now (owner, 2026-11-29): see V.kl-prefixes",
       branch: V/kl-ingest-packs,
       notes: "Phase 2 on V/kl-ingest-packs. Unit 1 done: locator ids and quote hashes (FR-INGEST-33, -34,
         VEC-INGEST-8). Unit 2 done: base packs, overlays, manifest with CAS, request_activation/try_activate,
@@ -2329,6 +2330,17 @@ tasks:
         estimate, not a bound; ADR-0005's $4.35 is the reported target); fact-check through the fact-check
         route if the ablation keeps it; Admiralty credibility 1–6 per claim. FR-PIPELINE-4, -5, -6, -8;
         NFR-PIPELINE-1; VEC-PIPELINE-1/2; INV-PIPELINE-1, -2, -3, -5. Supersedes V.cost-optimize lever 7" }
+  - { id: V.kl-prefixes, stage: V, kind: module, track: engineering, status: todo, needs: [V.kl-live],
+      branch: V/kl-prefixes,
+      deferred: "DEFERRED, not built now (owner, in the session, 2026-11-29). SRV-INGEST FR-INGEST-47 context-prefix
+        overlay (with SRV-SEARCH's paired prefix embedding and card context). Draft revision on V/kl-prefixes
+        (27092f5), spec status draft; no spec or ADR approval. Why deferred: the measured gain is on fact-check
+        sufficiency (V0 -> V1 8/0, exact McNemar p 0.0078), which counts only through the fact-check route, and the
+        route was not adopted (`section` stays, rule applied, owner confirmed); for search and the tutor the gain is
+        unproven (recall and sufficiency on thematic 3/0 and 1/1, p 0.25 and 1.0; exact 3/0 and 2/1); cost ≈ $4.79
+        per pack (index cap $5.75 if built) plus a 30-min re-embedding.
+        Trigger: revisit together with the fact-check route (V.kl-pipeline-checks route mode, FR-PIPELINE-26)
+        after V.kl-live; evidence in spikes/retrieval-ablation/RESULT.md" }
   - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: todo, needs: [V.kl-search-find],
       what: "SRV-TUTOR revision (~100–200 lines): retrieval through find on the tutor channel with its own maximum in
         policy, starting at today's 21,000-byte source budget, full span text for personal-use cards, NFR-TUTOR-3

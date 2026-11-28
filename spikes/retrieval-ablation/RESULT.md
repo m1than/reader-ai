@@ -9,7 +9,7 @@ Sufficiency is judge.eval (Sonnet 5.5) on the top 10 cards; recall@10 on gold pa
 
 | Step | Recall@10 (exact / thematic / fact-check; gains/losses, p) | Sufficiency (same) | Decision |
 | --- | --- | --- | --- |
-| Context prefixes (V0 → V1), FR-INGEST-47 | 3/0 p 0.25 · 3/0 p 0.25 · 1/1 p 1.0 | 2/1 p 1.0 · 1/1 p 1.0 · **8/0 p 0.0078** | **Kept** (fact-check, net 8) |
+| Context prefixes (V0 → V1), FR-INGEST-47 | 3/0 p 0.25 · 3/0 p 0.25 · 1/1 p 1.0 | 2/1 p 1.0 · 1/1 p 1.0 · **8/0 p 0.0078** | Passes B10 on fact-check (net 8); **deferred, not built now** (owner) |
 | L2 summaries (V1 → V2), FR-INGEST-48 | 0/0 · 0/0 · 0/0 | 1/0 · 1/0 · 0/0 | **Dropped** |
 | `form` filter (V0 → V3) | 0/0 · 0/0 · 1/0 | 1/0 · 0/0 · 3/0 p 0.25 | **Dropped** |
 | RRF hybrid, w 5 (V0 → H) | 0/1 · 0/1 · 1/1 | 1/1 · 0/0 · 3/1 p 0.625 | **Dropped**, stays off |
@@ -17,14 +17,17 @@ Sufficiency is judge.eval (Sonnet 5.5) on the top 10 cards; recall@10 on gold pa
 | Fact-check route (spans + prefixes, top 10) vs whole-section (whole-chapter proxy) | — | route 27, baseline 30 of 30; 0/3, p 0.25, **net −3** | **Rule not met**: `section` stays (owner confirmed) |
 
 - **Prefixes:** cost per pack **$4.7897** (9,104 spans; 9,158 Haiku calls incl. 84 failed; ≈ 72 min of runs at
-  concurrency 4) plus the span re-embedding (30.1 min, local, free). `budgets.index_usd_per_pack` = **$5.75**
-  (cost + 20%, B7). The summaries overlay is not built, so nothing of its $0.4545 enters the cap.
+  concurrency 4) plus the span re-embedding (30.1 min, local, free); `budgets.index_usd_per_pack` would be
+  **$5.75** (cost + 20%, B7). **Deferred, not built now (owner, 2026-11-29):** the gain is on fact-check
+  sufficiency, which counts only through the fact-check route, and the route was not adopted; for search and the
+  tutor it is unproven (thematic 3/0 and 1/1, p 0.25 and 1.0). Revisited together with the route after V.kl-live
+  (task V.kl-prefixes; draft revision on branch V/kl-prefixes). The summaries overlay is dropped.
 - **Fact-check route:** not significantly worse, but worse by a net 3 of 30, above the allowed 2, so SRV-PIPELINE's
   `fact_source` stays `section` (B10, decision 22): sufficient 27 vs 30 of 30; claim verdict correct 29 vs 30; cost
   per check ≈ $0.0067 (route, 1.3 k-token cards) vs $0.063 (whole chapter, ≈ 31 k tokens). Rule applied, owner
   confirmed (2026-11-29); recorded in `docs/progress.yaml` `owner_review.closed`.
-- **Unblocks:** V.kl-ingest-packs (SRV-INGEST promotes FR-INGEST-47, deletes FR-INGEST-48 and its overlay kind,
-  sets the index cap); V.kl-search-find (no RRF, no form filter in the routes, exact scan); V.spike.judge-gate (no
+- **Unblocks:** V.kl-ingest-packs (SRV-INGEST deletes FR-INGEST-48 and its overlay kind; FR-INGEST-47 waits with
+  V.kl-prefixes); V.kl-search-find (no RRF, no form filter in the routes, exact scan); V.spike.judge-gate (no
   longer waits on this spike; still needs the judge slots and lane). V.kl-pipeline-checks' route mode (FR-PIPELINE-26) is
   deferred, not built; revisit after V.kl-live.
 - **Spend:** $10.1418 of the owner's $12.51 from `test_budget_usd`, every paid run by the owner through `paid.sh`:
