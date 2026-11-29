@@ -176,24 +176,106 @@
      "source_bytes_mean": 12804,
      "prompt_bytes_max": 21306,
      "gold_bytes_mean": 922,
+     "gold_page_coverage_mean": null,
      "questions_cap_dropped": 0,
-     "dropped_mean": 0
+     "dropped_mean": 0,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 0,
+      "less_gold_p1_grounded": 0,
+      "less_gold_ids": [],
+      "gold_bytes_mean": 1318
+     }
+    },
+    "p": {
+     "gold_in_sources": 28,
+     "source_bytes_mean": 3723,
+     "prompt_bytes_max": 9778,
+     "gold_bytes_mean": 385,
+     "gold_page_coverage_mean": 0.121,
+     "questions_cap_dropped": 0,
+     "dropped_mean": 0,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 27,
+      "less_gold_p1_grounded": 20,
+      "less_gold_ids": [
+       "v01",
+       "v02",
+       "v04",
+       "v06",
+       "v08",
+       "v09",
+       "v10",
+       "v11",
+       "v13",
+       "v14",
+       "v16",
+       "v17",
+       "v18",
+       "v19",
+       "v20",
+       "v23",
+       "v24",
+       "v25",
+       "v27",
+       "v28",
+       "v33",
+       "v34",
+       "v35",
+       "v36",
+       "v37",
+       "v39",
+       "t01"
+      ],
+      "gold_bytes_mean": 550
+     }
     },
     "e": {
      "gold_in_sources": 28,
      "source_bytes_mean": 19268,
      "prompt_bytes_max": 21186,
      "gold_bytes_mean": 1876,
+     "gold_page_coverage_mean": 0.553,
      "questions_cap_dropped": 0,
-     "dropped_mean": 0
+     "dropped_mean": 0,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 13,
+      "less_gold_p1_grounded": 9,
+      "less_gold_ids": [
+       "v01",
+       "v08",
+       "v09",
+       "v11",
+       "v13",
+       "v16",
+       "v17",
+       "v20",
+       "v24",
+       "v25",
+       "v28",
+       "v36",
+       "v39"
+      ],
+      "gold_bytes_mean": 2681
+     }
     },
     "h": {
      "gold_in_sources": 28,
      "source_bytes_mean": 19307,
      "prompt_bytes_max": 21318,
      "gold_bytes_mean": 1753,
+     "gold_page_coverage_mean": 0.503,
      "questions_cap_dropped": 0,
-     "dropped_mean": 0
+     "dropped_mean": 0,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 0,
+      "less_gold_p1_grounded": 0,
+      "less_gold_ids": [],
+      "gold_bytes_mean": 2504
+     }
     }
    },
    "15000": {
@@ -206,24 +288,106 @@
      "source_bytes_mean": 19885,
      "prompt_bytes_max": 28940,
      "gold_bytes_mean": 1373,
+     "gold_page_coverage_mean": null,
      "questions_cap_dropped": 4,
-     "dropped_mean": 0.3
+     "dropped_mean": 0.3,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 0,
+      "less_gold_p1_grounded": 0,
+      "less_gold_ids": [],
+      "gold_bytes_mean": 1868
+     }
+    },
+    "p": {
+     "gold_in_sources": 31,
+     "source_bytes_mean": 7488,
+     "prompt_bytes_max": 15482,
+     "gold_bytes_mean": 703,
+     "gold_page_coverage_mean": 0.165,
+     "questions_cap_dropped": 0,
+     "dropped_mean": 0,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 23,
+      "less_gold_p1_grounded": 19,
+      "less_gold_ids": [
+       "v01",
+       "v02",
+       "v04",
+       "v06",
+       "v08",
+       "v09",
+       "v10",
+       "v11",
+       "v13",
+       "v14",
+       "v17",
+       "v18",
+       "v20",
+       "v23",
+       "v24",
+       "v25",
+       "v27",
+       "v28",
+       "v33",
+       "v34",
+       "v35",
+       "v39",
+       "t01"
+      ],
+      "gold_bytes_mean": 937
+     }
     },
     "e": {
      "gold_in_sources": 31,
      "source_bytes_mean": 19090,
      "prompt_bytes_max": 21268,
      "gold_bytes_mean": 1941,
+     "gold_page_coverage_mean": 0.472,
      "questions_cap_dropped": 0,
-     "dropped_mean": 0
+     "dropped_mean": 0,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 11,
+      "less_gold_p1_grounded": 9,
+      "less_gold_ids": [
+       "v01",
+       "v08",
+       "v09",
+       "v11",
+       "v13",
+       "v17",
+       "v20",
+       "v24",
+       "v25",
+       "v28",
+       "v39"
+      ],
+      "gold_bytes_mean": 2602
+     }
     },
     "h": {
      "gold_in_sources": 31,
      "source_bytes_mean": 19309,
      "prompt_bytes_max": 21291,
      "gold_bytes_mean": 1477,
+     "gold_page_coverage_mean": 0.306,
      "questions_cap_dropped": 0,
-     "dropped_mean": 0
+     "dropped_mean": 0,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 5,
+      "less_gold_p1_grounded": 4,
+      "less_gold_ids": [
+       "v01",
+       "v09",
+       "v17",
+       "v24",
+       "v39"
+      ],
+      "gold_bytes_mean": 2041
+     }
     }
    },
    "21000": {
@@ -236,24 +400,104 @@
      "source_bytes_mean": 24624,
      "prompt_bytes_max": 28963,
      "gold_bytes_mean": 1778,
+     "gold_page_coverage_mean": null,
      "questions_cap_dropped": 37,
-     "dropped_mean": 15.7
+     "dropped_mean": 15.7,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 6,
+      "less_gold_p1_grounded": 5,
+      "less_gold_ids": [
+       "v01",
+       "v02",
+       "v09",
+       "v17",
+       "v20",
+       "v39"
+      ],
+      "gold_bytes_mean": 2299
+     }
+    },
+    "p": {
+     "gold_in_sources": 34,
+     "source_bytes_mean": 14747,
+     "prompt_bytes_max": 21280,
+     "gold_bytes_mean": 1220,
+     "gold_page_coverage_mean": 0.215,
+     "questions_cap_dropped": 9,
+     "dropped_mean": 0.9,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 13,
+      "less_gold_p1_grounded": 10,
+      "less_gold_ids": [
+       "v01",
+       "v02",
+       "v09",
+       "v11",
+       "v13",
+       "v17",
+       "v20",
+       "v23",
+       "v27",
+       "v28",
+       "v33",
+       "v35",
+       "v39"
+      ],
+      "gold_bytes_mean": 1527
+     }
     },
     "e": {
      "gold_in_sources": 34,
      "source_bytes_mean": 18938,
      "prompt_bytes_max": 21280,
      "gold_bytes_mean": 2097,
+     "gold_page_coverage_mean": 0.381,
      "questions_cap_dropped": 9,
-     "dropped_mean": 0.9
+     "dropped_mean": 0.9,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 9,
+      "less_gold_p1_grounded": 7,
+      "less_gold_ids": [
+       "v01",
+       "v09",
+       "v11",
+       "v13",
+       "v17",
+       "v20",
+       "v27",
+       "v28",
+       "v39"
+      ],
+      "gold_bytes_mean": 2678
+     }
     },
     "h": {
      "gold_in_sources": 34,
      "source_bytes_mean": 19334,
      "prompt_bytes_max": 21322,
      "gold_bytes_mean": 1559,
+     "gold_page_coverage_mean": 0.261,
      "questions_cap_dropped": 9,
-     "dropped_mean": 0.9
+     "dropped_mean": 0.9,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 8,
+      "less_gold_p1_grounded": 7,
+      "less_gold_ids": [
+       "v01",
+       "v02",
+       "v09",
+       "v13",
+       "v17",
+       "v20",
+       "v28",
+       "v39"
+      ],
+      "gold_bytes_mean": 2005
+     }
     }
    },
    "42000": {
@@ -266,24 +510,107 @@
      "source_bytes_mean": 25210,
      "prompt_bytes_max": 28937,
      "gold_bytes_mean": 2003,
+     "gold_page_coverage_mean": null,
      "questions_cap_dropped": 40,
-     "dropped_mean": 34.2
+     "dropped_mean": 34.2,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 8,
+      "less_gold_p1_grounded": 7,
+      "less_gold_ids": [
+       "v01",
+       "v02",
+       "v09",
+       "v11",
+       "v13",
+       "v17",
+       "v20",
+       "v27"
+      ],
+      "gold_bytes_mean": 2471
+     }
+    },
+    "p": {
+     "gold_in_sources": 34,
+     "source_bytes_mean": 17155,
+     "prompt_bytes_max": 21322,
+     "gold_bytes_mean": 1570,
+     "gold_page_coverage_mean": 0.264,
+     "questions_cap_dropped": 25,
+     "dropped_mean": 8.5,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 11,
+      "less_gold_p1_grounded": 10,
+      "less_gold_ids": [
+       "v01",
+       "v02",
+       "v09",
+       "v11",
+       "v13",
+       "v17",
+       "v20",
+       "v27",
+       "v28",
+       "v33",
+       "v35"
+      ],
+      "gold_bytes_mean": 1878
+     }
     },
     "e": {
      "gold_in_sources": 34,
      "source_bytes_mean": 18988,
      "prompt_bytes_max": 21322,
      "gold_bytes_mean": 1906,
+     "gold_page_coverage_mean": 0.32,
      "questions_cap_dropped": 25,
-     "dropped_mean": 8.5
+     "dropped_mean": 8.5,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 10,
+      "less_gold_p1_grounded": 9,
+      "less_gold_ids": [
+       "v01",
+       "v09",
+       "v11",
+       "v13",
+       "v17",
+       "v20",
+       "v27",
+       "v28",
+       "v33",
+       "v35"
+      ],
+      "gold_bytes_mean": 2277
+     }
     },
     "h": {
      "gold_in_sources": 34,
      "source_bytes_mean": 19464,
      "prompt_bytes_max": 21335,
      "gold_bytes_mean": 1703,
+     "gold_page_coverage_mean": 0.285,
      "questions_cap_dropped": 25,
-     "dropped_mean": 8.4
+     "dropped_mean": 8.4,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 10,
+      "less_gold_p1_grounded": 9,
+      "less_gold_ids": [
+       "v01",
+       "v02",
+       "v09",
+       "v11",
+       "v13",
+       "v17",
+       "v20",
+       "v27",
+       "v28",
+       "v33"
+      ],
+      "gold_bytes_mean": 2043
+     }
     }
    },
    "150000": {
@@ -296,32 +623,132 @@
      "source_bytes_mean": 25210,
      "prompt_bytes_max": 28937,
      "gold_bytes_mean": 2003,
+     "gold_page_coverage_mean": null,
      "questions_cap_dropped": 40,
-     "dropped_mean": 34.2
+     "dropped_mean": 34.2,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 8,
+      "less_gold_p1_grounded": 7,
+      "less_gold_ids": [
+       "v01",
+       "v02",
+       "v09",
+       "v11",
+       "v13",
+       "v17",
+       "v20",
+       "v27"
+      ],
+      "gold_bytes_mean": 2471
+     }
+    },
+    "p": {
+     "gold_in_sources": 34,
+     "source_bytes_mean": 17155,
+     "prompt_bytes_max": 21322,
+     "gold_bytes_mean": 1570,
+     "gold_page_coverage_mean": 0.264,
+     "questions_cap_dropped": 25,
+     "dropped_mean": 8.5,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 11,
+      "less_gold_p1_grounded": 10,
+      "less_gold_ids": [
+       "v01",
+       "v02",
+       "v09",
+       "v11",
+       "v13",
+       "v17",
+       "v20",
+       "v27",
+       "v28",
+       "v33",
+       "v35"
+      ],
+      "gold_bytes_mean": 1878
+     }
     },
     "e": {
      "gold_in_sources": 34,
      "source_bytes_mean": 18988,
      "prompt_bytes_max": 21322,
      "gold_bytes_mean": 1906,
+     "gold_page_coverage_mean": 0.32,
      "questions_cap_dropped": 25,
-     "dropped_mean": 8.5
+     "dropped_mean": 8.5,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 10,
+      "less_gold_p1_grounded": 9,
+      "less_gold_ids": [
+       "v01",
+       "v09",
+       "v11",
+       "v13",
+       "v17",
+       "v20",
+       "v27",
+       "v28",
+       "v33",
+       "v35"
+      ],
+      "gold_bytes_mean": 2277
+     }
     },
     "h": {
      "gold_in_sources": 34,
      "source_bytes_mean": 19464,
      "prompt_bytes_max": 21335,
      "gold_bytes_mean": 1703,
+     "gold_page_coverage_mean": 0.285,
      "questions_cap_dropped": 25,
-     "dropped_mean": 8.4
+     "dropped_mean": 8.4,
+     "vs_c10500": {
+      "n": 28,
+      "less_gold": 10,
+      "less_gold_p1_grounded": 9,
+      "less_gold_ids": [
+       "v01",
+       "v02",
+       "v09",
+       "v11",
+       "v13",
+       "v17",
+       "v20",
+       "v27",
+       "v28",
+       "v33"
+      ],
+      "gold_bytes_mean": 2043
+     }
     }
+   }
+  },
+  "quote_windows": {
+   "5": {
+    "windows": 230560,
+    "over_3_spans": 43,
+    "share": 0.0002
+   },
+   "15": {
+    "windows": 221239,
+    "over_3_spans": 4082,
+    "share": 0.0185
+   },
+   "30": {
+    "windows": 207282,
+    "over_3_spans": 18176,
+    "share": 0.0877
    }
   },
   "find": {
    "gold_in_find": 28,
    "l1_cards_mean": 25.4,
    "l1_card_cost_mean_tokens": 400.6,
-   "ms_p50": 52,
+   "ms_p50": 53,
    "degraded": 0
   },
   "build_threshold_met": true,
@@ -343,7 +770,7 @@
    "find": {
     "cards": 23,
     "l1_cards": 23,
-    "ms": 62,
+    "ms": 59,
     "degraded": false,
     "gold_in_find": true
    },
@@ -467,6 +894,21 @@
       "prompt_bytes": 20953,
       "dropped": 0
      },
+     "p": {
+      "sources": 22,
+      "spans": 23,
+      "source_bytes": 7642,
+      "sources_json_bytes": 8510,
+      "prompt_bytes": 8805,
+      "primaries_kept": 23,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 747,
+      "gold_page_coverage": 0.113,
+      "density": 0.098,
+      "passage_bytes_mean": 347,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 22,
       "spans": 61,
@@ -510,6 +952,21 @@
       "gold_bytes": 1317,
       "prompt_bytes": 28522,
       "dropped": 1
+     },
+     "p": {
+      "sources": 29,
+      "spans": 30,
+      "source_bytes": 12827,
+      "sources_json_bytes": 13973,
+      "prompt_bytes": 14268,
+      "primaries_kept": 30,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 747,
+      "gold_page_coverage": 0.113,
+      "density": 0.058,
+      "passage_bytes_mean": 442,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 29,
@@ -555,6 +1012,21 @@
       "prompt_bytes": 28664,
       "dropped": 29
      },
+     "p": {
+      "sources": 33,
+      "spans": 34,
+      "source_bytes": 19322,
+      "sources_json_bytes": 20628,
+      "prompt_bytes": 20923,
+      "primaries_kept": 34,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 387,
+      "gold_page_coverage": 0.097,
+      "density": 0.02,
+      "passage_bytes_mean": 586,
+      "primaries_dropped": 6
+     },
      "e": {
       "sources": 33,
       "spans": 34,
@@ -599,6 +1071,21 @@
       "prompt_bytes": 28481,
       "dropped": 57
      },
+     "p": {
+      "sources": 23,
+      "spans": 24,
+      "source_bytes": 18731,
+      "sources_json_bytes": 19648,
+      "prompt_bytes": 19943,
+      "primaries_kept": 24,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 387,
+      "gold_page_coverage": 0.097,
+      "density": 0.021,
+      "passage_bytes_mean": 814,
+      "primaries_dropped": 24
+     },
      "e": {
       "sources": 23,
       "spans": 29,
@@ -642,6 +1129,21 @@
       "gold_bytes": 387,
       "prompt_bytes": 28481,
       "dropped": 57
+     },
+     "p": {
+      "sources": 23,
+      "spans": 24,
+      "source_bytes": 18731,
+      "sources_json_bytes": 19648,
+      "prompt_bytes": 19943,
+      "primaries_kept": 24,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 387,
+      "gold_page_coverage": 0.097,
+      "density": 0.021,
+      "passage_bytes_mean": 814,
+      "primaries_dropped": 24
      },
      "e": {
       "sources": 23,
@@ -692,7 +1194,7 @@
    "find": {
     "cards": 26,
     "l1_cards": 26,
-    "ms": 50,
+    "ms": 51,
     "degraded": false,
     "gold_in_find": true
    },
@@ -816,6 +1318,21 @@
       "prompt_bytes": 13549,
       "dropped": 0
      },
+     "p": {
+      "sources": 24,
+      "spans": 26,
+      "source_bytes": 2594,
+      "sources_json_bytes": 3538,
+      "prompt_bytes": 3768,
+      "primaries_kept": 26,
+      "gold_in_sources": true,
+      "gold_spans": 8,
+      "gold_bytes": 1322,
+      "gold_page_coverage": 0.351,
+      "density": 0.51,
+      "passage_bytes_mean": 108,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 19,
       "spans": 81,
@@ -859,6 +1376,21 @@
       "gold_bytes": 3005,
       "prompt_bytes": 21936,
       "dropped": 0
+     },
+     "p": {
+      "sources": 33,
+      "spans": 37,
+      "source_bytes": 5287,
+      "sources_json_bytes": 6595,
+      "prompt_bytes": 6825,
+      "primaries_kept": 37,
+      "gold_in_sources": true,
+      "gold_spans": 9,
+      "gold_bytes": 1603,
+      "gold_page_coverage": 0.425,
+      "density": 0.303,
+      "passage_bytes_mean": 160,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 26,
@@ -904,6 +1436,21 @@
       "prompt_bytes": 28741,
       "dropped": 17
      },
+     "p": {
+      "sources": 42,
+      "spans": 47,
+      "source_bytes": 12774,
+      "sources_json_bytes": 14443,
+      "prompt_bytes": 14673,
+      "primaries_kept": 47,
+      "gold_in_sources": true,
+      "gold_spans": 9,
+      "gold_bytes": 1603,
+      "gold_page_coverage": 0.425,
+      "density": 0.125,
+      "passage_bytes_mean": 304,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 36,
       "spans": 70,
@@ -948,6 +1495,21 @@
       "prompt_bytes": 28717,
       "dropped": 27
      },
+     "p": {
+      "sources": 45,
+      "spans": 50,
+      "source_bytes": 16276,
+      "sources_json_bytes": 18065,
+      "prompt_bytes": 18295,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 9,
+      "gold_bytes": 1603,
+      "gold_page_coverage": 0.425,
+      "density": 0.098,
+      "passage_bytes_mean": 362,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 40,
       "spans": 59,
@@ -991,6 +1553,21 @@
       "gold_bytes": 2338,
       "prompt_bytes": 28717,
       "dropped": 27
+     },
+     "p": {
+      "sources": 45,
+      "spans": 50,
+      "source_bytes": 16276,
+      "sources_json_bytes": 18065,
+      "prompt_bytes": 18295,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 9,
+      "gold_bytes": 1603,
+      "gold_page_coverage": 0.425,
+      "density": 0.098,
+      "passage_bytes_mean": 362,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 40,
@@ -1041,7 +1618,7 @@
    "find": {
     "cards": 24,
     "l1_cards": 24,
-    "ms": 49,
+    "ms": 54,
     "degraded": false,
     "gold_in_find": true
    },
@@ -1165,6 +1742,21 @@
       "prompt_bytes": 13350,
       "dropped": 0
      },
+     "p": {
+      "sources": 24,
+      "spans": 24,
+      "source_bytes": 4391,
+      "sources_json_bytes": 5337,
+      "prompt_bytes": 5641,
+      "primaries_kept": 24,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 231,
+      "gold_page_coverage": 0.052,
+      "density": 0.053,
+      "passage_bytes_mean": 183,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 24,
       "spans": 81,
@@ -1208,6 +1800,21 @@
       "gold_bytes": 278,
       "prompt_bytes": 22627,
       "dropped": 0
+     },
+     "p": {
+      "sources": 32,
+      "spans": 33,
+      "source_bytes": 8990,
+      "sources_json_bytes": 10257,
+      "prompt_bytes": 10561,
+      "primaries_kept": 33,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 231,
+      "gold_page_coverage": 0.052,
+      "density": 0.026,
+      "passage_bytes_mean": 281,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 32,
@@ -1253,6 +1860,21 @@
       "prompt_bytes": 28752,
       "dropped": 15
      },
+     "p": {
+      "sources": 41,
+      "spans": 43,
+      "source_bytes": 16401,
+      "sources_json_bytes": 18028,
+      "prompt_bytes": 18332,
+      "primaries_kept": 43,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 1067,
+      "gold_page_coverage": 0.242,
+      "density": 0.065,
+      "passage_bytes_mean": 400,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 41,
       "spans": 54,
@@ -1297,6 +1919,21 @@
       "prompt_bytes": 28216,
       "dropped": 47
      },
+     "p": {
+      "sources": 35,
+      "spans": 36,
+      "source_bytes": 18873,
+      "sources_json_bytes": 20259,
+      "prompt_bytes": 20563,
+      "primaries_kept": 36,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 1067,
+      "gold_page_coverage": 0.242,
+      "density": 0.057,
+      "passage_bytes_mean": 539,
+      "primaries_dropped": 14
+     },
      "e": {
       "sources": 35,
       "spans": 41,
@@ -1340,6 +1977,21 @@
       "gold_bytes": 1114,
       "prompt_bytes": 28216,
       "dropped": 47
+     },
+     "p": {
+      "sources": 35,
+      "spans": 36,
+      "source_bytes": 18873,
+      "sources_json_bytes": 20259,
+      "prompt_bytes": 20563,
+      "primaries_kept": 36,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 1067,
+      "gold_page_coverage": 0.242,
+      "density": 0.057,
+      "passage_bytes_mean": 539,
+      "primaries_dropped": 14
      },
      "e": {
       "sources": 35,
@@ -1390,7 +2042,7 @@
    "find": {
     "cards": 27,
     "l1_cards": 27,
-    "ms": 62,
+    "ms": 63,
     "degraded": false,
     "gold_in_find": false
    },
@@ -1514,6 +2166,21 @@
       "prompt_bytes": 19271,
       "dropped": 0
      },
+     "p": {
+      "sources": 27,
+      "spans": 27,
+      "source_bytes": 1970,
+      "sources_json_bytes": 3039,
+      "prompt_bytes": 3312,
+      "primaries_kept": 27,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 73,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 25,
       "spans": 100,
@@ -1557,6 +2224,21 @@
       "gold_bytes": 0,
       "prompt_bytes": 26710,
       "dropped": 0
+     },
+     "p": {
+      "sources": 35,
+      "spans": 37,
+      "source_bytes": 5647,
+      "sources_json_bytes": 7040,
+      "prompt_bytes": 7313,
+      "primaries_kept": 37,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 161,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 33,
@@ -1602,6 +2284,21 @@
       "prompt_bytes": 28527,
       "dropped": 23
      },
+     "p": {
+      "sources": 43,
+      "spans": 47,
+      "source_bytes": 13549,
+      "sources_json_bytes": 15264,
+      "prompt_bytes": 15537,
+      "primaries_kept": 47,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 315,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 42,
       "spans": 60,
@@ -1646,6 +2343,21 @@
       "prompt_bytes": 28597,
       "dropped": 31
      },
+     "p": {
+      "sources": 46,
+      "spans": 50,
+      "source_bytes": 17860,
+      "sources_json_bytes": 19695,
+      "prompt_bytes": 19968,
+      "primaries_kept": 50,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 388,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 45,
       "spans": 57,
@@ -1689,6 +2401,21 @@
       "gold_bytes": 0,
       "prompt_bytes": 28597,
       "dropped": 31
+     },
+     "p": {
+      "sources": 46,
+      "spans": 50,
+      "source_bytes": 17860,
+      "sources_json_bytes": 19695,
+      "prompt_bytes": 19968,
+      "primaries_kept": 50,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 388,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 45,
@@ -1739,7 +2466,7 @@
    "find": {
     "cards": 26,
     "l1_cards": 26,
-    "ms": 66,
+    "ms": 54,
     "degraded": false,
     "gold_in_find": true
    },
@@ -1863,6 +2590,21 @@
       "prompt_bytes": 10620,
       "dropped": 0
      },
+     "p": {
+      "sources": 18,
+      "spans": 26,
+      "source_bytes": 3085,
+      "sources_json_bytes": 3811,
+      "prompt_bytes": 4094,
+      "primaries_kept": 26,
+      "gold_in_sources": true,
+      "gold_spans": 5,
+      "gold_bytes": 1557,
+      "gold_page_coverage": 0.319,
+      "density": 0.505,
+      "passage_bytes_mean": 171,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 16,
       "spans": 103,
@@ -1906,6 +2648,21 @@
       "gold_bytes": 4252,
       "prompt_bytes": 18866,
       "dropped": 0
+     },
+     "p": {
+      "sources": 26,
+      "spans": 36,
+      "source_bytes": 6812,
+      "sources_json_bytes": 7861,
+      "prompt_bytes": 8144,
+      "primaries_kept": 36,
+      "gold_in_sources": true,
+      "gold_spans": 6,
+      "gold_bytes": 2087,
+      "gold_page_coverage": 0.428,
+      "density": 0.306,
+      "passage_bytes_mean": 262,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 24,
@@ -1951,6 +2708,21 @@
       "prompt_bytes": 27492,
       "dropped": 0
      },
+     "p": {
+      "sources": 33,
+      "spans": 46,
+      "source_bytes": 14085,
+      "sources_json_bytes": 15420,
+      "prompt_bytes": 15703,
+      "primaries_kept": 46,
+      "gold_in_sources": true,
+      "gold_spans": 9,
+      "gold_bytes": 3726,
+      "gold_page_coverage": 0.397,
+      "density": 0.265,
+      "passage_bytes_mean": 427,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 31,
       "spans": 74,
@@ -1995,6 +2767,21 @@
       "prompt_bytes": 28906,
       "dropped": 16
      },
+     "p": {
+      "sources": 34,
+      "spans": 49,
+      "source_bytes": 18951,
+      "sources_json_bytes": 20341,
+      "prompt_bytes": 20624,
+      "primaries_kept": 49,
+      "gold_in_sources": true,
+      "gold_spans": 10,
+      "gold_bytes": 5197,
+      "gold_page_coverage": 0.553,
+      "density": 0.274,
+      "passage_bytes_mean": 557,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 33,
       "spans": 54,
@@ -2038,6 +2825,21 @@
       "gold_bytes": 6023,
       "prompt_bytes": 28906,
       "dropped": 16
+     },
+     "p": {
+      "sources": 34,
+      "spans": 49,
+      "source_bytes": 18951,
+      "sources_json_bytes": 20341,
+      "prompt_bytes": 20624,
+      "primaries_kept": 49,
+      "gold_in_sources": true,
+      "gold_spans": 10,
+      "gold_bytes": 5197,
+      "gold_page_coverage": 0.553,
+      "density": 0.274,
+      "passage_bytes_mean": 557,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 33,
@@ -2088,7 +2890,7 @@
    "find": {
     "cards": 26,
     "l1_cards": 26,
-    "ms": 91,
+    "ms": 51,
     "degraded": false,
     "gold_in_find": true
    },
@@ -2212,6 +3014,21 @@
       "prompt_bytes": 11414,
       "dropped": 0
      },
+     "p": {
+      "sources": 26,
+      "spans": 26,
+      "source_bytes": 2856,
+      "sources_json_bytes": 3885,
+      "prompt_bytes": 4129,
+      "primaries_kept": 26,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 348,
+      "gold_page_coverage": 0.09,
+      "density": 0.122,
+      "passage_bytes_mean": 110,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 26,
       "spans": 107,
@@ -2255,6 +3072,21 @@
       "gold_bytes": 893,
       "prompt_bytes": 21274,
       "dropped": 0
+     },
+     "p": {
+      "sources": 35,
+      "spans": 35,
+      "source_bytes": 6392,
+      "sources_json_bytes": 7781,
+      "prompt_bytes": 8025,
+      "primaries_kept": 35,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 840,
+      "gold_page_coverage": 0.216,
+      "density": 0.131,
+      "passage_bytes_mean": 183,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 35,
@@ -2300,6 +3132,21 @@
       "prompt_bytes": 28735,
       "dropped": 13
      },
+     "p": {
+      "sources": 45,
+      "spans": 46,
+      "source_bytes": 15259,
+      "sources_json_bytes": 17048,
+      "prompt_bytes": 17292,
+      "primaries_kept": 46,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 840,
+      "gold_page_coverage": 0.216,
+      "density": 0.055,
+      "passage_bytes_mean": 339,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 45,
       "spans": 55,
@@ -2344,6 +3191,21 @@
       "prompt_bytes": 28903,
       "dropped": 30
      },
+     "p": {
+      "sources": 45,
+      "spans": 46,
+      "source_bytes": 18637,
+      "sources_json_bytes": 20427,
+      "prompt_bytes": 20671,
+      "primaries_kept": 46,
+      "gold_in_sources": true,
+      "gold_spans": 3,
+      "gold_bytes": 2528,
+      "gold_page_coverage": 0.353,
+      "density": 0.136,
+      "passage_bytes_mean": 414,
+      "primaries_dropped": 3
+     },
      "e": {
       "sources": 45,
       "spans": 46,
@@ -2387,6 +3249,21 @@
       "gold_bytes": 4588,
       "prompt_bytes": 28903,
       "dropped": 30
+     },
+     "p": {
+      "sources": 45,
+      "spans": 46,
+      "source_bytes": 18637,
+      "sources_json_bytes": 20427,
+      "prompt_bytes": 20671,
+      "primaries_kept": 46,
+      "gold_in_sources": true,
+      "gold_spans": 3,
+      "gold_bytes": 2528,
+      "gold_page_coverage": 0.353,
+      "density": 0.136,
+      "passage_bytes_mean": 414,
+      "primaries_dropped": 3
      },
      "e": {
       "sources": 45,
@@ -2437,7 +3314,7 @@
    "find": {
     "cards": 25,
     "l1_cards": 25,
-    "ms": 50,
+    "ms": 52,
     "degraded": false,
     "gold_in_find": true
    },
@@ -2561,6 +3438,21 @@
       "prompt_bytes": 16899,
       "dropped": 0
      },
+     "p": {
+      "sources": 23,
+      "spans": 25,
+      "source_bytes": 3761,
+      "sources_json_bytes": 4675,
+      "prompt_bytes": 4961,
+      "primaries_kept": 25,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 349,
+      "gold_page_coverage": 0.041,
+      "density": 0.093,
+      "passage_bytes_mean": 164,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 22,
       "spans": 125,
@@ -2604,6 +3496,21 @@
       "gold_bytes": 2487,
       "prompt_bytes": 23126,
       "dropped": 0
+     },
+     "p": {
+      "sources": 30,
+      "spans": 33,
+      "source_bytes": 7235,
+      "sources_json_bytes": 8431,
+      "prompt_bytes": 8717,
+      "primaries_kept": 33,
+      "gold_in_sources": true,
+      "gold_spans": 3,
+      "gold_bytes": 927,
+      "gold_page_coverage": 0.108,
+      "density": 0.128,
+      "passage_bytes_mean": 241,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 29,
@@ -2649,6 +3556,21 @@
       "prompt_bytes": 28863,
       "dropped": 13
      },
+     "p": {
+      "sources": 39,
+      "spans": 43,
+      "source_bytes": 14914,
+      "sources_json_bytes": 16477,
+      "prompt_bytes": 16763,
+      "primaries_kept": 43,
+      "gold_in_sources": true,
+      "gold_spans": 5,
+      "gold_bytes": 2588,
+      "gold_page_coverage": 0.23,
+      "density": 0.174,
+      "passage_bytes_mean": 382,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 38,
       "spans": 119,
@@ -2693,6 +3615,21 @@
       "prompt_bytes": 28587,
       "dropped": 41
      },
+     "p": {
+      "sources": 39,
+      "spans": 43,
+      "source_bytes": 18993,
+      "sources_json_bytes": 20555,
+      "prompt_bytes": 20841,
+      "primaries_kept": 43,
+      "gold_in_sources": true,
+      "gold_spans": 4,
+      "gold_bytes": 2059,
+      "gold_page_coverage": 0.183,
+      "density": 0.108,
+      "passage_bytes_mean": 487,
+      "primaries_dropped": 7
+     },
      "e": {
       "sources": 39,
       "spans": 43,
@@ -2736,6 +3673,21 @@
       "gold_bytes": 3129,
       "prompt_bytes": 28587,
       "dropped": 41
+     },
+     "p": {
+      "sources": 39,
+      "spans": 43,
+      "source_bytes": 18993,
+      "sources_json_bytes": 20555,
+      "prompt_bytes": 20841,
+      "primaries_kept": 43,
+      "gold_in_sources": true,
+      "gold_spans": 4,
+      "gold_bytes": 2059,
+      "gold_page_coverage": 0.183,
+      "density": 0.108,
+      "passage_bytes_mean": 487,
+      "primaries_dropped": 7
      },
      "e": {
       "sources": 39,
@@ -2786,7 +3738,7 @@
    "find": {
     "cards": 23,
     "l1_cards": 23,
-    "ms": 52,
+    "ms": 50,
     "degraded": false,
     "gold_in_find": true
    },
@@ -2910,6 +3862,21 @@
       "prompt_bytes": 16569,
       "dropped": 0
      },
+     "p": {
+      "sources": 20,
+      "spans": 23,
+      "source_bytes": 6946,
+      "sources_json_bytes": 7740,
+      "prompt_bytes": 8015,
+      "primaries_kept": 23,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 420,
+      "gold_page_coverage": 0.097,
+      "density": 0.06,
+      "passage_bytes_mean": 347,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 20,
       "spans": 56,
@@ -2953,6 +3920,21 @@
       "gold_bytes": 591,
       "prompt_bytes": 26473,
       "dropped": 0
+     },
+     "p": {
+      "sources": 28,
+      "spans": 31,
+      "source_bytes": 12316,
+      "sources_json_bytes": 13437,
+      "prompt_bytes": 13712,
+      "primaries_kept": 31,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 420,
+      "gold_page_coverage": 0.097,
+      "density": 0.034,
+      "passage_bytes_mean": 440,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 28,
@@ -2998,6 +3980,21 @@
       "prompt_bytes": 28478,
       "dropped": 25
      },
+     "p": {
+      "sources": 31,
+      "spans": 34,
+      "source_bytes": 19585,
+      "sources_json_bytes": 20826,
+      "prompt_bytes": 21101,
+      "primaries_kept": 34,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 420,
+      "gold_page_coverage": 0.097,
+      "density": 0.021,
+      "passage_bytes_mean": 632,
+      "primaries_dropped": 6
+     },
      "e": {
       "sources": 31,
       "spans": 34,
@@ -3042,6 +4039,21 @@
       "prompt_bytes": 28385,
       "dropped": 58
      },
+     "p": {
+      "sources": 26,
+      "spans": 27,
+      "source_bytes": 19367,
+      "sources_json_bytes": 20434,
+      "prompt_bytes": 20709,
+      "primaries_kept": 27,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 745,
+      "primaries_dropped": 22
+     },
      "e": {
       "sources": 26,
       "spans": 27,
@@ -3085,6 +4097,21 @@
       "gold_bytes": 0,
       "prompt_bytes": 28385,
       "dropped": 58
+     },
+     "p": {
+      "sources": 26,
+      "spans": 27,
+      "source_bytes": 19367,
+      "sources_json_bytes": 20434,
+      "prompt_bytes": 20709,
+      "primaries_kept": 27,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 745,
+      "primaries_dropped": 22
      },
      "e": {
       "sources": 26,
@@ -3135,7 +4162,7 @@
    "find": {
     "cards": 25,
     "l1_cards": 25,
-    "ms": 56,
+    "ms": 51,
     "degraded": false,
     "gold_in_find": true
    },
@@ -3259,6 +4286,21 @@
       "prompt_bytes": 12575,
       "dropped": 0
      },
+     "p": {
+      "sources": 24,
+      "spans": 25,
+      "source_bytes": 4404,
+      "sources_json_bytes": 5353,
+      "prompt_bytes": 5631,
+      "primaries_kept": 25,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 696,
+      "gold_page_coverage": 0.217,
+      "density": 0.158,
+      "passage_bytes_mean": 184,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 23,
       "spans": 61,
@@ -3302,6 +4344,21 @@
       "gold_bytes": 2040,
       "prompt_bytes": 21433,
       "dropped": 0
+     },
+     "p": {
+      "sources": 32,
+      "spans": 33,
+      "source_bytes": 9494,
+      "sources_json_bytes": 10763,
+      "prompt_bytes": 11041,
+      "primaries_kept": 33,
+      "gold_in_sources": true,
+      "gold_spans": 3,
+      "gold_bytes": 1345,
+      "gold_page_coverage": 0.177,
+      "density": 0.142,
+      "passage_bytes_mean": 297,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 31,
@@ -3347,6 +4404,21 @@
       "prompt_bytes": 28602,
       "dropped": 19
      },
+     "p": {
+      "sources": 39,
+      "spans": 42,
+      "source_bytes": 18754,
+      "sources_json_bytes": 20307,
+      "prompt_bytes": 20585,
+      "primaries_kept": 42,
+      "gold_in_sources": true,
+      "gold_spans": 4,
+      "gold_bytes": 2326,
+      "gold_page_coverage": 0.182,
+      "density": 0.124,
+      "passage_bytes_mean": 481,
+      "primaries_dropped": 1
+     },
      "e": {
       "sources": 39,
       "spans": 42,
@@ -3391,6 +4463,21 @@
       "prompt_bytes": 28170,
       "dropped": 51
      },
+     "p": {
+      "sources": 29,
+      "spans": 30,
+      "source_bytes": 19091,
+      "sources_json_bytes": 20241,
+      "prompt_bytes": 20519,
+      "primaries_kept": 30,
+      "gold_in_sources": true,
+      "gold_spans": 4,
+      "gold_bytes": 2326,
+      "gold_page_coverage": 0.182,
+      "density": 0.122,
+      "passage_bytes_mean": 658,
+      "primaries_dropped": 19
+     },
      "e": {
       "sources": 29,
       "spans": 30,
@@ -3434,6 +4521,21 @@
       "gold_bytes": 2326,
       "prompt_bytes": 28170,
       "dropped": 51
+     },
+     "p": {
+      "sources": 29,
+      "spans": 30,
+      "source_bytes": 19091,
+      "sources_json_bytes": 20241,
+      "prompt_bytes": 20519,
+      "primaries_kept": 30,
+      "gold_in_sources": true,
+      "gold_spans": 4,
+      "gold_bytes": 2326,
+      "gold_page_coverage": 0.182,
+      "density": 0.122,
+      "passage_bytes_mean": 658,
+      "primaries_dropped": 19
      },
      "e": {
       "sources": 29,
@@ -3484,7 +4586,7 @@
    "find": {
     "cards": 27,
     "l1_cards": 27,
-    "ms": 57,
+    "ms": 54,
     "degraded": false,
     "gold_in_find": true
    },
@@ -3608,6 +4710,21 @@
       "prompt_bytes": 11563,
       "dropped": 0
      },
+     "p": {
+      "sources": 27,
+      "spans": 27,
+      "source_bytes": 2145,
+      "sources_json_bytes": 3215,
+      "prompt_bytes": 3469,
+      "primaries_kept": 27,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 134,
+      "gold_page_coverage": 0.095,
+      "density": 0.062,
+      "passage_bytes_mean": 79,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 27,
       "spans": 115,
@@ -3651,6 +4768,21 @@
       "gold_bytes": 228,
       "prompt_bytes": 15427,
       "dropped": 0
+     },
+     "p": {
+      "sources": 34,
+      "spans": 37,
+      "source_bytes": 3894,
+      "sources_json_bytes": 5256,
+      "prompt_bytes": 5510,
+      "primaries_kept": 37,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 134,
+      "gold_page_coverage": 0.095,
+      "density": 0.034,
+      "passage_bytes_mean": 115,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 33,
@@ -3696,6 +4828,21 @@
       "prompt_bytes": 23071,
       "dropped": 4
      },
+     "p": {
+      "sources": 44,
+      "spans": 48,
+      "source_bytes": 9297,
+      "sources_json_bytes": 11067,
+      "prompt_bytes": 11321,
+      "primaries_kept": 48,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 134,
+      "gold_page_coverage": 0.095,
+      "density": 0.014,
+      "passage_bytes_mean": 211,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 42,
       "spans": 80,
@@ -3740,6 +4887,21 @@
       "prompt_bytes": 24897,
       "dropped": 8
      },
+     "p": {
+      "sources": 46,
+      "spans": 50,
+      "source_bytes": 11841,
+      "sources_json_bytes": 13691,
+      "prompt_bytes": 13945,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 134,
+      "gold_page_coverage": 0.095,
+      "density": 0.011,
+      "passage_bytes_mean": 257,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 46,
       "spans": 67,
@@ -3783,6 +4945,21 @@
       "gold_bytes": 134,
       "prompt_bytes": 24897,
       "dropped": 8
+     },
+     "p": {
+      "sources": 46,
+      "spans": 50,
+      "source_bytes": 11841,
+      "sources_json_bytes": 13691,
+      "prompt_bytes": 13945,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 134,
+      "gold_page_coverage": 0.095,
+      "density": 0.011,
+      "passage_bytes_mean": 257,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 46,
@@ -3833,7 +5010,7 @@
    "find": {
     "cards": 25,
     "l1_cards": 25,
-    "ms": 51,
+    "ms": 54,
     "degraded": false,
     "gold_in_find": false
    },
@@ -3957,6 +5134,21 @@
       "prompt_bytes": 13594,
       "dropped": 0
      },
+     "p": {
+      "sources": 23,
+      "spans": 25,
+      "source_bytes": 3811,
+      "sources_json_bytes": 4724,
+      "prompt_bytes": 4951,
+      "primaries_kept": 25,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 166,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 23,
       "spans": 86,
@@ -4000,6 +5192,21 @@
       "gold_bytes": 0,
       "prompt_bytes": 22418,
       "dropped": 0
+     },
+     "p": {
+      "sources": 32,
+      "spans": 34,
+      "source_bytes": 8541,
+      "sources_json_bytes": 9812,
+      "prompt_bytes": 10039,
+      "primaries_kept": 34,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 267,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 32,
@@ -4045,6 +5252,21 @@
       "prompt_bytes": 28916,
       "dropped": 30
      },
+     "p": {
+      "sources": 42,
+      "spans": 44,
+      "source_bytes": 17642,
+      "sources_json_bytes": 19310,
+      "prompt_bytes": 19537,
+      "primaries_kept": 44,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 725,
+      "gold_page_coverage": 0.204,
+      "density": 0.041,
+      "passage_bytes_mean": 420,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 42,
       "spans": 55,
@@ -4089,6 +5311,21 @@
       "prompt_bytes": 27749,
       "dropped": 53
      },
+     "p": {
+      "sources": 34,
+      "spans": 35,
+      "source_bytes": 19286,
+      "sources_json_bytes": 20633,
+      "prompt_bytes": 20860,
+      "primaries_kept": 35,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 725,
+      "gold_page_coverage": 0.204,
+      "density": 0.038,
+      "passage_bytes_mean": 567,
+      "primaries_dropped": 15
+     },
      "e": {
       "sources": 34,
       "spans": 35,
@@ -4132,6 +5369,21 @@
       "gold_bytes": 725,
       "prompt_bytes": 27749,
       "dropped": 53
+     },
+     "p": {
+      "sources": 34,
+      "spans": 35,
+      "source_bytes": 19286,
+      "sources_json_bytes": 20633,
+      "prompt_bytes": 20860,
+      "primaries_kept": 35,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 725,
+      "gold_page_coverage": 0.204,
+      "density": 0.038,
+      "passage_bytes_mean": 567,
+      "primaries_dropped": 15
      },
      "e": {
       "sources": 34,
@@ -4182,7 +5434,7 @@
    "find": {
     "cards": 24,
     "l1_cards": 24,
-    "ms": 51,
+    "ms": 69,
     "degraded": false,
     "gold_in_find": true
    },
@@ -4306,6 +5558,21 @@
       "prompt_bytes": 17640,
       "dropped": 0
      },
+     "p": {
+      "sources": 23,
+      "spans": 24,
+      "source_bytes": 5787,
+      "sources_json_bytes": 6700,
+      "prompt_bytes": 6984,
+      "primaries_kept": 24,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 527,
+      "gold_page_coverage": 0.135,
+      "density": 0.091,
+      "passage_bytes_mean": 252,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 22,
       "spans": 68,
@@ -4349,6 +5616,21 @@
       "gold_bytes": 801,
       "prompt_bytes": 25917,
       "dropped": 0
+     },
+     "p": {
+      "sources": 30,
+      "spans": 32,
+      "source_bytes": 10868,
+      "sources_json_bytes": 12062,
+      "prompt_bytes": 12346,
+      "primaries_kept": 32,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 527,
+      "gold_page_coverage": 0.135,
+      "density": 0.048,
+      "passage_bytes_mean": 362,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 29,
@@ -4394,6 +5676,21 @@
       "prompt_bytes": 28702,
       "dropped": 17
      },
+     "p": {
+      "sources": 37,
+      "spans": 41,
+      "source_bytes": 19209,
+      "sources_json_bytes": 20685,
+      "prompt_bytes": 20969,
+      "primaries_kept": 41,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 527,
+      "gold_page_coverage": 0.135,
+      "density": 0.027,
+      "passage_bytes_mean": 519,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 37,
       "spans": 41,
@@ -4438,6 +5735,21 @@
       "prompt_bytes": 28438,
       "dropped": 58
      },
+     "p": {
+      "sources": 27,
+      "spans": 28,
+      "source_bytes": 18646,
+      "sources_json_bytes": 19717,
+      "prompt_bytes": 20001,
+      "primaries_kept": 28,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 527,
+      "gold_page_coverage": 0.135,
+      "density": 0.028,
+      "passage_bytes_mean": 691,
+      "primaries_dropped": 22
+     },
      "e": {
       "sources": 27,
       "spans": 28,
@@ -4481,6 +5793,21 @@
       "gold_bytes": 527,
       "prompt_bytes": 28438,
       "dropped": 58
+     },
+     "p": {
+      "sources": 27,
+      "spans": 28,
+      "source_bytes": 18646,
+      "sources_json_bytes": 19717,
+      "prompt_bytes": 20001,
+      "primaries_kept": 28,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 527,
+      "gold_page_coverage": 0.135,
+      "density": 0.028,
+      "passage_bytes_mean": 691,
+      "primaries_dropped": 22
      },
      "e": {
       "sources": 27,
@@ -4531,7 +5858,7 @@
    "find": {
     "cards": 27,
     "l1_cards": 27,
-    "ms": 104,
+    "ms": 55,
     "degraded": false,
     "gold_in_find": true
    },
@@ -4655,6 +5982,21 @@
       "prompt_bytes": 14879,
       "dropped": 0
      },
+     "p": {
+      "sources": 26,
+      "spans": 27,
+      "source_bytes": 1622,
+      "sources_json_bytes": 2654,
+      "prompt_bytes": 2899,
+      "primaries_kept": 27,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 46,
+      "gold_page_coverage": 0.014,
+      "density": 0.028,
+      "passage_bytes_mean": 62,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 23,
       "spans": 93,
@@ -4698,6 +6040,21 @@
       "gold_bytes": 2921,
       "prompt_bytes": 24381,
       "dropped": 0
+     },
+     "p": {
+      "sources": 37,
+      "spans": 38,
+      "source_bytes": 3949,
+      "sources_json_bytes": 5421,
+      "prompt_bytes": 5666,
+      "primaries_kept": 38,
+      "gold_in_sources": true,
+      "gold_spans": 3,
+      "gold_bytes": 610,
+      "gold_page_coverage": 0.183,
+      "density": 0.154,
+      "passage_bytes_mean": 107,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 32,
@@ -4743,6 +6100,21 @@
       "prompt_bytes": 28963,
       "dropped": 10
      },
+     "p": {
+      "sources": 43,
+      "spans": 47,
+      "source_bytes": 12108,
+      "sources_json_bytes": 13825,
+      "prompt_bytes": 14070,
+      "primaries_kept": 47,
+      "gold_in_sources": true,
+      "gold_spans": 4,
+      "gold_bytes": 1571,
+      "gold_page_coverage": 0.47,
+      "density": 0.13,
+      "passage_bytes_mean": 282,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 40,
       "spans": 84,
@@ -4787,6 +6159,21 @@
       "prompt_bytes": 28140,
       "dropped": 24
      },
+     "p": {
+      "sources": 46,
+      "spans": 50,
+      "source_bytes": 16927,
+      "sources_json_bytes": 18763,
+      "prompt_bytes": 19008,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 5,
+      "gold_bytes": 3168,
+      "gold_page_coverage": 0.391,
+      "density": 0.187,
+      "passage_bytes_mean": 368,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 46,
       "spans": 69,
@@ -4830,6 +6217,21 @@
       "gold_bytes": 3168,
       "prompt_bytes": 28140,
       "dropped": 24
+     },
+     "p": {
+      "sources": 46,
+      "spans": 50,
+      "source_bytes": 16927,
+      "sources_json_bytes": 18763,
+      "prompt_bytes": 19008,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 5,
+      "gold_bytes": 3168,
+      "gold_page_coverage": 0.391,
+      "density": 0.187,
+      "passage_bytes_mean": 368,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 46,
@@ -4880,7 +6282,7 @@
    "find": {
     "cards": 23,
     "l1_cards": 23,
-    "ms": 49,
+    "ms": 52,
     "degraded": false,
     "gold_in_find": false
    },
@@ -5004,6 +6406,21 @@
       "prompt_bytes": 19119,
       "dropped": 0
      },
+     "p": {
+      "sources": 22,
+      "spans": 23,
+      "source_bytes": 5858,
+      "sources_json_bytes": 6731,
+      "prompt_bytes": 7018,
+      "primaries_kept": 23,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 266,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 20,
       "spans": 53,
@@ -5047,6 +6464,21 @@
       "gold_bytes": 1306,
       "prompt_bytes": 28940,
       "dropped": 5
+     },
+     "p": {
+      "sources": 31,
+      "spans": 32,
+      "source_bytes": 11453,
+      "sources_json_bytes": 12684,
+      "prompt_bytes": 12971,
+      "primaries_kept": 32,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 622,
+      "gold_page_coverage": 0.158,
+      "density": 0.054,
+      "passage_bytes_mean": 369,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 30,
@@ -5092,6 +6524,21 @@
       "prompt_bytes": 28850,
       "dropped": 29
      },
+     "p": {
+      "sources": 36,
+      "spans": 38,
+      "source_bytes": 19561,
+      "sources_json_bytes": 20993,
+      "prompt_bytes": 21280,
+      "primaries_kept": 38,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 622,
+      "gold_page_coverage": 0.158,
+      "density": 0.032,
+      "passage_bytes_mean": 543,
+      "primaries_dropped": 4
+     },
      "e": {
       "sources": 36,
       "spans": 38,
@@ -5136,6 +6583,21 @@
       "prompt_bytes": 28092,
       "dropped": 50
      },
+     "p": {
+      "sources": 28,
+      "spans": 31,
+      "source_bytes": 19722,
+      "sources_json_bytes": 20836,
+      "prompt_bytes": 21123,
+      "primaries_kept": 31,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 622,
+      "gold_page_coverage": 0.158,
+      "density": 0.032,
+      "passage_bytes_mean": 704,
+      "primaries_dropped": 18
+     },
      "e": {
       "sources": 28,
       "spans": 31,
@@ -5179,6 +6641,21 @@
       "gold_bytes": 622,
       "prompt_bytes": 28092,
       "dropped": 50
+     },
+     "p": {
+      "sources": 28,
+      "spans": 31,
+      "source_bytes": 19722,
+      "sources_json_bytes": 20836,
+      "prompt_bytes": 21123,
+      "primaries_kept": 31,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 622,
+      "gold_page_coverage": 0.158,
+      "density": 0.032,
+      "passage_bytes_mean": 704,
+      "primaries_dropped": 18
      },
      "e": {
       "sources": 28,
@@ -5229,7 +6706,7 @@
    "find": {
     "cards": 27,
     "l1_cards": 27,
-    "ms": 52,
+    "ms": 66,
     "degraded": false,
     "gold_in_find": true
    },
@@ -5353,6 +6830,21 @@
       "prompt_bytes": 13314,
       "dropped": 0
      },
+     "p": {
+      "sources": 24,
+      "spans": 27,
+      "source_bytes": 2601,
+      "sources_json_bytes": 3558,
+      "prompt_bytes": 3829,
+      "primaries_kept": 27,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 181,
+      "gold_page_coverage": 0.043,
+      "density": 0.07,
+      "passage_bytes_mean": 108,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 24,
       "spans": 168,
@@ -5396,6 +6888,21 @@
       "gold_bytes": 698,
       "prompt_bytes": 21786,
       "dropped": 0
+     },
+     "p": {
+      "sources": 33,
+      "spans": 36,
+      "source_bytes": 6380,
+      "sources_json_bytes": 7696,
+      "prompt_bytes": 7967,
+      "primaries_kept": 36,
+      "gold_in_sources": true,
+      "gold_spans": 3,
+      "gold_bytes": 574,
+      "gold_page_coverage": 0.137,
+      "density": 0.09,
+      "passage_bytes_mean": 193,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 32,
@@ -5441,6 +6948,21 @@
       "prompt_bytes": 28660,
       "dropped": 3
      },
+     "p": {
+      "sources": 40,
+      "spans": 46,
+      "source_bytes": 13520,
+      "sources_json_bytes": 15127,
+      "prompt_bytes": 15398,
+      "primaries_kept": 46,
+      "gold_in_sources": true,
+      "gold_spans": 3,
+      "gold_bytes": 574,
+      "gold_page_coverage": 0.137,
+      "density": 0.042,
+      "passage_bytes_mean": 338,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 40,
       "spans": 68,
@@ -5485,6 +7007,21 @@
       "prompt_bytes": 28441,
       "dropped": 22
      },
+     "p": {
+      "sources": 41,
+      "spans": 47,
+      "source_bytes": 19115,
+      "sources_json_bytes": 20762,
+      "prompt_bytes": 21033,
+      "primaries_kept": 47,
+      "gold_in_sources": true,
+      "gold_spans": 3,
+      "gold_bytes": 574,
+      "gold_page_coverage": 0.137,
+      "density": 0.03,
+      "passage_bytes_mean": 466,
+      "primaries_dropped": 3
+     },
      "e": {
       "sources": 41,
       "spans": 47,
@@ -5528,6 +7065,21 @@
       "gold_bytes": 574,
       "prompt_bytes": 28441,
       "dropped": 22
+     },
+     "p": {
+      "sources": 41,
+      "spans": 47,
+      "source_bytes": 19115,
+      "sources_json_bytes": 20762,
+      "prompt_bytes": 21033,
+      "primaries_kept": 47,
+      "gold_in_sources": true,
+      "gold_spans": 3,
+      "gold_bytes": 574,
+      "gold_page_coverage": 0.137,
+      "density": 0.03,
+      "passage_bytes_mean": 466,
+      "primaries_dropped": 3
      },
      "e": {
       "sources": 41,
@@ -5578,7 +7130,7 @@
    "find": {
     "cards": 22,
     "l1_cards": 22,
-    "ms": 53,
+    "ms": 51,
     "degraded": false,
     "gold_in_find": true
    },
@@ -5702,6 +7254,21 @@
       "prompt_bytes": 17425,
       "dropped": 0
      },
+     "p": {
+      "sources": 21,
+      "spans": 22,
+      "source_bytes": 8669,
+      "sources_json_bytes": 9502,
+      "prompt_bytes": 9778,
+      "primaries_kept": 22,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 561,
+      "gold_page_coverage": 0.136,
+      "density": 0.065,
+      "passage_bytes_mean": 413,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 21,
       "spans": 50,
@@ -5745,6 +7312,21 @@
       "gold_bytes": 736,
       "prompt_bytes": 28357,
       "dropped": 0
+     },
+     "p": {
+      "sources": 29,
+      "spans": 30,
+      "source_bytes": 14053,
+      "sources_json_bytes": 15206,
+      "prompt_bytes": 15482,
+      "primaries_kept": 30,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 561,
+      "gold_page_coverage": 0.136,
+      "density": 0.04,
+      "passage_bytes_mean": 485,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 29,
@@ -5790,6 +7372,21 @@
       "prompt_bytes": 28949,
       "dropped": 30
      },
+     "p": {
+      "sources": 33,
+      "spans": 34,
+      "source_bytes": 19193,
+      "sources_json_bytes": 20505,
+      "prompt_bytes": 20781,
+      "primaries_kept": 34,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 561,
+      "gold_page_coverage": 0.136,
+      "density": 0.029,
+      "passage_bytes_mean": 582,
+      "primaries_dropped": 6
+     },
      "e": {
       "sources": 33,
       "spans": 34,
@@ -5834,6 +7431,21 @@
       "prompt_bytes": 27869,
       "dropped": 64
      },
+     "p": {
+      "sources": 26,
+      "spans": 27,
+      "source_bytes": 19566,
+      "sources_json_bytes": 20608,
+      "prompt_bytes": 20884,
+      "primaries_kept": 27,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 561,
+      "gold_page_coverage": 0.136,
+      "density": 0.029,
+      "passage_bytes_mean": 753,
+      "primaries_dropped": 23
+     },
      "e": {
       "sources": 26,
       "spans": 27,
@@ -5877,6 +7489,21 @@
       "gold_bytes": 561,
       "prompt_bytes": 27869,
       "dropped": 64
+     },
+     "p": {
+      "sources": 26,
+      "spans": 27,
+      "source_bytes": 19566,
+      "sources_json_bytes": 20608,
+      "prompt_bytes": 20884,
+      "primaries_kept": 27,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 561,
+      "gold_page_coverage": 0.136,
+      "density": 0.029,
+      "passage_bytes_mean": 753,
+      "primaries_dropped": 23
      },
      "e": {
       "sources": 26,
@@ -5927,7 +7554,7 @@
    "find": {
     "cards": 26,
     "l1_cards": 26,
-    "ms": 57,
+    "ms": 51,
     "degraded": false,
     "gold_in_find": true
    },
@@ -6051,6 +7678,21 @@
       "prompt_bytes": 10538,
       "dropped": 0
      },
+     "p": {
+      "sources": 22,
+      "spans": 26,
+      "source_bytes": 2437,
+      "sources_json_bytes": 3315,
+      "prompt_bytes": 3540,
+      "primaries_kept": 26,
+      "gold_in_sources": true,
+      "gold_spans": 5,
+      "gold_bytes": 837,
+      "gold_page_coverage": 0.181,
+      "density": 0.343,
+      "passage_bytes_mean": 111,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 18,
       "spans": 81,
@@ -6094,6 +7736,21 @@
       "gold_bytes": 1090,
       "prompt_bytes": 15358,
       "dropped": 0
+     },
+     "p": {
+      "sources": 32,
+      "spans": 36,
+      "source_bytes": 4708,
+      "sources_json_bytes": 5994,
+      "prompt_bytes": 6219,
+      "primaries_kept": 36,
+      "gold_in_sources": true,
+      "gold_spans": 5,
+      "gold_bytes": 837,
+      "gold_page_coverage": 0.181,
+      "density": 0.178,
+      "passage_bytes_mean": 147,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 28,
@@ -6139,6 +7796,21 @@
       "prompt_bytes": 24704,
       "dropped": 0
      },
+     "p": {
+      "sources": 41,
+      "spans": 47,
+      "source_bytes": 10778,
+      "sources_json_bytes": 12436,
+      "prompt_bytes": 12661,
+      "primaries_kept": 47,
+      "gold_in_sources": true,
+      "gold_spans": 6,
+      "gold_bytes": 1396,
+      "gold_page_coverage": 0.302,
+      "density": 0.13,
+      "passage_bytes_mean": 263,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 37,
       "spans": 73,
@@ -6183,6 +7855,21 @@
       "prompt_bytes": 27435,
       "dropped": 8
      },
+     "p": {
+      "sources": 43,
+      "spans": 50,
+      "source_bytes": 14852,
+      "sources_json_bytes": 16597,
+      "prompt_bytes": 16822,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 6,
+      "gold_bytes": 1396,
+      "gold_page_coverage": 0.302,
+      "density": 0.094,
+      "passage_bytes_mean": 345,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 40,
       "spans": 64,
@@ -6226,6 +7913,21 @@
       "gold_bytes": 1719,
       "prompt_bytes": 27435,
       "dropped": 8
+     },
+     "p": {
+      "sources": 43,
+      "spans": 50,
+      "source_bytes": 14852,
+      "sources_json_bytes": 16597,
+      "prompt_bytes": 16822,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 6,
+      "gold_bytes": 1396,
+      "gold_page_coverage": 0.302,
+      "density": 0.094,
+      "passage_bytes_mean": 345,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 40,
@@ -6276,7 +7978,7 @@
    "find": {
     "cards": 26,
     "l1_cards": 26,
-    "ms": 50,
+    "ms": 53,
     "degraded": false,
     "gold_in_find": true
    },
@@ -6400,6 +8102,21 @@
       "prompt_bytes": 13956,
       "dropped": 0
      },
+     "p": {
+      "sources": 24,
+      "spans": 26,
+      "source_bytes": 2649,
+      "sources_json_bytes": 3602,
+      "prompt_bytes": 3818,
+      "primaries_kept": 26,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 442,
+      "gold_page_coverage": 0.113,
+      "density": 0.167,
+      "passage_bytes_mean": 110,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 24,
       "spans": 85,
@@ -6443,6 +8160,21 @@
       "gold_bytes": 1628,
       "prompt_bytes": 21660,
       "dropped": 0
+     },
+     "p": {
+      "sources": 33,
+      "spans": 35,
+      "source_bytes": 6266,
+      "sources_json_bytes": 7579,
+      "prompt_bytes": 7795,
+      "primaries_kept": 35,
+      "gold_in_sources": true,
+      "gold_spans": 4,
+      "gold_bytes": 1242,
+      "gold_page_coverage": 0.237,
+      "density": 0.198,
+      "passage_bytes_mean": 190,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 32,
@@ -6488,6 +8220,21 @@
       "prompt_bytes": 28928,
       "dropped": 14
      },
+     "p": {
+      "sources": 44,
+      "spans": 46,
+      "source_bytes": 12715,
+      "sources_json_bytes": 14468,
+      "prompt_bytes": 14684,
+      "primaries_kept": 46,
+      "gold_in_sources": true,
+      "gold_spans": 5,
+      "gold_bytes": 1694,
+      "gold_page_coverage": 0.213,
+      "density": 0.133,
+      "passage_bytes_mean": 289,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 43,
       "spans": 72,
@@ -6532,6 +8279,21 @@
       "prompt_bytes": 28465,
       "dropped": 24
      },
+     "p": {
+      "sources": 47,
+      "spans": 50,
+      "source_bytes": 17288,
+      "sources_json_bytes": 19163,
+      "prompt_bytes": 19379,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 7,
+      "gold_bytes": 3563,
+      "gold_page_coverage": 0.447,
+      "density": 0.206,
+      "passage_bytes_mean": 368,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 46,
       "spans": 57,
@@ -6575,6 +8337,21 @@
       "gold_bytes": 3976,
       "prompt_bytes": 28465,
       "dropped": 24
+     },
+     "p": {
+      "sources": 47,
+      "spans": 50,
+      "source_bytes": 17288,
+      "sources_json_bytes": 19163,
+      "prompt_bytes": 19379,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 7,
+      "gold_bytes": 3563,
+      "gold_page_coverage": 0.447,
+      "density": 0.206,
+      "passage_bytes_mean": 368,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 46,
@@ -6625,7 +8402,7 @@
    "find": {
     "cards": 23,
     "l1_cards": 23,
-    "ms": 51,
+    "ms": 57,
     "degraded": false,
     "gold_in_find": true
    },
@@ -6749,6 +8526,21 @@
       "prompt_bytes": 14412,
       "dropped": 0
      },
+     "p": {
+      "sources": 21,
+      "spans": 23,
+      "source_bytes": 5614,
+      "sources_json_bytes": 6448,
+      "prompt_bytes": 6788,
+      "primaries_kept": 23,
+      "gold_in_sources": true,
+      "gold_spans": 4,
+      "gold_bytes": 972,
+      "gold_page_coverage": 0.291,
+      "density": 0.173,
+      "passage_bytes_mean": 267,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 20,
       "spans": 81,
@@ -6792,6 +8584,21 @@
       "gold_bytes": 2188,
       "prompt_bytes": 21993,
       "dropped": 0
+     },
+     "p": {
+      "sources": 28,
+      "spans": 32,
+      "source_bytes": 10683,
+      "sources_json_bytes": 11801,
+      "prompt_bytes": 12141,
+      "primaries_kept": 32,
+      "gold_in_sources": true,
+      "gold_spans": 5,
+      "gold_bytes": 1505,
+      "gold_page_coverage": 0.45,
+      "density": 0.141,
+      "passage_bytes_mean": 382,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 27,
@@ -6837,6 +8644,21 @@
       "prompt_bytes": 28572,
       "dropped": 22
      },
+     "p": {
+      "sources": 38,
+      "spans": 42,
+      "source_bytes": 18502,
+      "sources_json_bytes": 20020,
+      "prompt_bytes": 20360,
+      "primaries_kept": 42,
+      "gold_in_sources": true,
+      "gold_spans": 5,
+      "gold_bytes": 1505,
+      "gold_page_coverage": 0.45,
+      "density": 0.081,
+      "passage_bytes_mean": 487,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 37,
       "spans": 52,
@@ -6881,6 +8703,21 @@
       "prompt_bytes": 28697,
       "dropped": 46
      },
+     "p": {
+      "sources": 34,
+      "spans": 37,
+      "source_bytes": 19625,
+      "sources_json_bytes": 20982,
+      "prompt_bytes": 21322,
+      "primaries_kept": 37,
+      "gold_in_sources": true,
+      "gold_spans": 3,
+      "gold_bytes": 668,
+      "gold_page_coverage": 0.2,
+      "density": 0.034,
+      "passage_bytes_mean": 577,
+      "primaries_dropped": 13
+     },
      "e": {
       "sources": 34,
       "spans": 37,
@@ -6924,6 +8761,21 @@
       "gold_bytes": 1505,
       "prompt_bytes": 28697,
       "dropped": 46
+     },
+     "p": {
+      "sources": 34,
+      "spans": 37,
+      "source_bytes": 19625,
+      "sources_json_bytes": 20982,
+      "prompt_bytes": 21322,
+      "primaries_kept": 37,
+      "gold_in_sources": true,
+      "gold_spans": 3,
+      "gold_bytes": 668,
+      "gold_page_coverage": 0.2,
+      "density": 0.034,
+      "passage_bytes_mean": 577,
+      "primaries_dropped": 13
      },
      "e": {
       "sources": 34,
@@ -6974,7 +8826,7 @@
    "find": {
     "cards": 25,
     "l1_cards": 25,
-    "ms": 83,
+    "ms": 50,
     "degraded": false,
     "gold_in_find": false
    },
@@ -7098,6 +8950,21 @@
       "prompt_bytes": 9713,
       "dropped": 0
      },
+     "p": {
+      "sources": 25,
+      "spans": 25,
+      "source_bytes": 2598,
+      "sources_json_bytes": 3589,
+      "prompt_bytes": 3806,
+      "primaries_kept": 25,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 104,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 19,
       "spans": 97,
@@ -7141,6 +9008,21 @@
       "gold_bytes": 199,
       "prompt_bytes": 13890,
       "dropped": 0
+     },
+     "p": {
+      "sources": 34,
+      "spans": 35,
+      "source_bytes": 4647,
+      "sources_json_bytes": 6000,
+      "prompt_bytes": 6217,
+      "primaries_kept": 35,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 162,
+      "gold_page_coverage": 0.051,
+      "density": 0.035,
+      "passage_bytes_mean": 137,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 29,
@@ -7186,6 +9068,21 @@
       "prompt_bytes": 18221,
       "dropped": 5
      },
+     "p": {
+      "sources": 45,
+      "spans": 48,
+      "source_bytes": 8396,
+      "sources_json_bytes": 10193,
+      "prompt_bytes": 10410,
+      "primaries_kept": 48,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 162,
+      "gold_page_coverage": 0.051,
+      "density": 0.019,
+      "passage_bytes_mean": 187,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 38,
       "spans": 97,
@@ -7230,6 +9127,21 @@
       "prompt_bytes": 18440,
       "dropped": 7
      },
+     "p": {
+      "sources": 46,
+      "spans": 50,
+      "source_bytes": 9236,
+      "sources_json_bytes": 11075,
+      "prompt_bytes": 11292,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 554,
+      "gold_page_coverage": 0.175,
+      "density": 0.06,
+      "passage_bytes_mean": 201,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 39,
       "spans": 104,
@@ -7273,6 +9185,21 @@
       "gold_bytes": 591,
       "prompt_bytes": 18440,
       "dropped": 7
+     },
+     "p": {
+      "sources": 46,
+      "spans": 50,
+      "source_bytes": 9236,
+      "sources_json_bytes": 11075,
+      "prompt_bytes": 11292,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 554,
+      "gold_page_coverage": 0.175,
+      "density": 0.06,
+      "passage_bytes_mean": 201,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 39,
@@ -7323,7 +9250,7 @@
    "find": {
     "cards": 26,
     "l1_cards": 26,
-    "ms": 55,
+    "ms": 52,
     "degraded": false,
     "gold_in_find": false
    },
@@ -7447,6 +9374,21 @@
       "prompt_bytes": 17732,
       "dropped": 0
      },
+     "p": {
+      "sources": 26,
+      "spans": 26,
+      "source_bytes": 3957,
+      "sources_json_bytes": 4986,
+      "prompt_bytes": 5262,
+      "primaries_kept": 26,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 152,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 25,
       "spans": 88,
@@ -7490,6 +9432,21 @@
       "gold_bytes": 0,
       "prompt_bytes": 22484,
       "dropped": 0
+     },
+     "p": {
+      "sources": 30,
+      "spans": 34,
+      "source_bytes": 8449,
+      "sources_json_bytes": 9646,
+      "prompt_bytes": 9922,
+      "primaries_kept": 34,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 282,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 29,
@@ -7535,6 +9492,21 @@
       "prompt_bytes": 27759,
       "dropped": 19
      },
+     "p": {
+      "sources": 38,
+      "spans": 43,
+      "source_bytes": 16545,
+      "sources_json_bytes": 18064,
+      "prompt_bytes": 18340,
+      "primaries_kept": 43,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 435,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 37,
       "spans": 53,
@@ -7579,6 +9551,21 @@
       "prompt_bytes": 28095,
       "dropped": 44
      },
+     "p": {
+      "sources": 33,
+      "spans": 35,
+      "source_bytes": 19124,
+      "sources_json_bytes": 20457,
+      "prompt_bytes": 20733,
+      "primaries_kept": 35,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 1197,
+      "gold_page_coverage": 0.322,
+      "density": 0.063,
+      "passage_bytes_mean": 580,
+      "primaries_dropped": 15
+     },
      "e": {
       "sources": 33,
       "spans": 35,
@@ -7622,6 +9609,21 @@
       "gold_bytes": 1197,
       "prompt_bytes": 28095,
       "dropped": 44
+     },
+     "p": {
+      "sources": 33,
+      "spans": 35,
+      "source_bytes": 19124,
+      "sources_json_bytes": 20457,
+      "prompt_bytes": 20733,
+      "primaries_kept": 35,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 1197,
+      "gold_page_coverage": 0.322,
+      "density": 0.063,
+      "passage_bytes_mean": 580,
+      "primaries_dropped": 15
      },
      "e": {
       "sources": 33,
@@ -7672,7 +9674,7 @@
    "find": {
     "cards": 26,
     "l1_cards": 26,
-    "ms": 50,
+    "ms": 52,
     "degraded": false,
     "gold_in_find": true
    },
@@ -7796,6 +9798,21 @@
       "prompt_bytes": 14417,
       "dropped": 0
      },
+     "p": {
+      "sources": 24,
+      "spans": 26,
+      "source_bytes": 2912,
+      "sources_json_bytes": 3863,
+      "prompt_bytes": 4098,
+      "primaries_kept": 26,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 164,
+      "gold_page_coverage": 0.043,
+      "density": 0.056,
+      "passage_bytes_mean": 121,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 23,
       "spans": 80,
@@ -7839,6 +9856,21 @@
       "gold_bytes": 978,
       "prompt_bytes": 21685,
       "dropped": 0
+     },
+     "p": {
+      "sources": 33,
+      "spans": 36,
+      "source_bytes": 5208,
+      "sources_json_bytes": 6521,
+      "prompt_bytes": 6756,
+      "primaries_kept": 36,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 164,
+      "gold_page_coverage": 0.043,
+      "density": 0.031,
+      "passage_bytes_mean": 158,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 33,
@@ -7884,6 +9916,21 @@
       "prompt_bytes": 28820,
       "dropped": 9
      },
+     "p": {
+      "sources": 45,
+      "spans": 48,
+      "source_bytes": 11779,
+      "sources_json_bytes": 13569,
+      "prompt_bytes": 13804,
+      "primaries_kept": 48,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 164,
+      "gold_page_coverage": 0.043,
+      "density": 0.014,
+      "passage_bytes_mean": 262,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 44,
       "spans": 76,
@@ -7928,6 +9975,21 @@
       "prompt_bytes": 28885,
       "dropped": 17
      },
+     "p": {
+      "sources": 47,
+      "spans": 50,
+      "source_bytes": 13973,
+      "sources_json_bytes": 15843,
+      "prompt_bytes": 16078,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 1043,
+      "gold_page_coverage": 0.118,
+      "density": 0.075,
+      "passage_bytes_mean": 297,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 47,
       "spans": 68,
@@ -7971,6 +10033,21 @@
       "gold_bytes": 2775,
       "prompt_bytes": 28885,
       "dropped": 17
+     },
+     "p": {
+      "sources": 47,
+      "spans": 50,
+      "source_bytes": 13973,
+      "sources_json_bytes": 15843,
+      "prompt_bytes": 16078,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 1043,
+      "gold_page_coverage": 0.118,
+      "density": 0.075,
+      "passage_bytes_mean": 297,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 47,
@@ -8021,7 +10098,7 @@
    "find": {
     "cards": 24,
     "l1_cards": 24,
-    "ms": 50,
+    "ms": 51,
     "degraded": false,
     "gold_in_find": true
    },
@@ -8145,6 +10222,21 @@
       "prompt_bytes": 17664,
       "dropped": 0
      },
+     "p": {
+      "sources": 22,
+      "spans": 24,
+      "source_bytes": 6166,
+      "sources_json_bytes": 7035,
+      "prompt_bytes": 7288,
+      "primaries_kept": 24,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 255,
+      "gold_page_coverage": 0.051,
+      "density": 0.041,
+      "passage_bytes_mean": 280,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 21,
       "spans": 50,
@@ -8188,6 +10280,21 @@
       "gold_bytes": 479,
       "prompt_bytes": 26367,
       "dropped": 0
+     },
+     "p": {
+      "sources": 29,
+      "spans": 32,
+      "source_bytes": 11889,
+      "sources_json_bytes": 13039,
+      "prompt_bytes": 13292,
+      "primaries_kept": 32,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 255,
+      "gold_page_coverage": 0.051,
+      "density": 0.021,
+      "passage_bytes_mean": 410,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 29,
@@ -8233,6 +10340,21 @@
       "prompt_bytes": 28710,
       "dropped": 25
      },
+     "p": {
+      "sources": 32,
+      "spans": 35,
+      "source_bytes": 19554,
+      "sources_json_bytes": 20822,
+      "prompt_bytes": 21075,
+      "primaries_kept": 35,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 1091,
+      "gold_page_coverage": 0.244,
+      "density": 0.056,
+      "passage_bytes_mean": 611,
+      "primaries_dropped": 6
+     },
      "e": {
       "sources": 32,
       "spans": 35,
@@ -8277,6 +10399,21 @@
       "prompt_bytes": 28114,
       "dropped": 57
      },
+     "p": {
+      "sources": 28,
+      "spans": 29,
+      "source_bytes": 19414,
+      "sources_json_bytes": 20519,
+      "prompt_bytes": 20772,
+      "primaries_kept": 29,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 1091,
+      "gold_page_coverage": 0.244,
+      "density": 0.056,
+      "passage_bytes_mean": 693,
+      "primaries_dropped": 21
+     },
      "e": {
       "sources": 28,
       "spans": 29,
@@ -8320,6 +10457,21 @@
       "gold_bytes": 1091,
       "prompt_bytes": 28114,
       "dropped": 57
+     },
+     "p": {
+      "sources": 28,
+      "spans": 29,
+      "source_bytes": 19414,
+      "sources_json_bytes": 20519,
+      "prompt_bytes": 20772,
+      "primaries_kept": 29,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 1091,
+      "gold_page_coverage": 0.244,
+      "density": 0.056,
+      "passage_bytes_mean": 693,
+      "primaries_dropped": 21
      },
      "e": {
       "sources": 28,
@@ -8370,7 +10522,7 @@
    "find": {
     "cards": 27,
     "l1_cards": 27,
-    "ms": 55,
+    "ms": 51,
     "degraded": false,
     "gold_in_find": true
    },
@@ -8494,6 +10646,21 @@
       "prompt_bytes": 18989,
       "dropped": 0
      },
+     "p": {
+      "sources": 27,
+      "spans": 27,
+      "source_bytes": 2058,
+      "sources_json_bytes": 3126,
+      "prompt_bytes": 3364,
+      "primaries_kept": 27,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 91,
+      "gold_page_coverage": 0.03,
+      "density": 0.044,
+      "passage_bytes_mean": 76,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 26,
       "spans": 65,
@@ -8537,6 +10704,21 @@
       "gold_bytes": 2097,
       "prompt_bytes": 25339,
       "dropped": 0
+     },
+     "p": {
+      "sources": 36,
+      "spans": 36,
+      "source_bytes": 4956,
+      "sources_json_bytes": 6383,
+      "prompt_bytes": 6621,
+      "primaries_kept": 36,
+      "gold_in_sources": true,
+      "gold_spans": 3,
+      "gold_bytes": 531,
+      "gold_page_coverage": 0.051,
+      "density": 0.107,
+      "passage_bytes_mean": 138,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 36,
@@ -8582,6 +10764,21 @@
       "prompt_bytes": 28909,
       "dropped": 21
      },
+     "p": {
+      "sources": 45,
+      "spans": 46,
+      "source_bytes": 13063,
+      "sources_json_bytes": 14851,
+      "prompt_bytes": 15089,
+      "primaries_kept": 46,
+      "gold_in_sources": true,
+      "gold_spans": 6,
+      "gold_bytes": 2777,
+      "gold_page_coverage": 0.268,
+      "density": 0.213,
+      "passage_bytes_mean": 290,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 45,
       "spans": 66,
@@ -8626,6 +10823,21 @@
       "prompt_bytes": 28796,
       "dropped": 33
      },
+     "p": {
+      "sources": 47,
+      "spans": 49,
+      "source_bytes": 18352,
+      "sources_json_bytes": 20221,
+      "prompt_bytes": 20459,
+      "primaries_kept": 49,
+      "gold_in_sources": true,
+      "gold_spans": 7,
+      "gold_bytes": 3809,
+      "gold_page_coverage": 0.367,
+      "density": 0.208,
+      "passage_bytes_mean": 390,
+      "primaries_dropped": 1
+     },
      "e": {
       "sources": 47,
       "spans": 50,
@@ -8669,6 +10881,21 @@
       "gold_bytes": 5019,
       "prompt_bytes": 28796,
       "dropped": 33
+     },
+     "p": {
+      "sources": 47,
+      "spans": 49,
+      "source_bytes": 18352,
+      "sources_json_bytes": 20221,
+      "prompt_bytes": 20459,
+      "primaries_kept": 49,
+      "gold_in_sources": true,
+      "gold_spans": 7,
+      "gold_bytes": 3809,
+      "gold_page_coverage": 0.367,
+      "density": 0.208,
+      "passage_bytes_mean": 390,
+      "primaries_dropped": 1
      },
      "e": {
       "sources": 47,
@@ -8719,7 +10946,7 @@
    "find": {
     "cards": 27,
     "l1_cards": 27,
-    "ms": 61,
+    "ms": 51,
     "degraded": false,
     "gold_in_find": false
    },
@@ -8843,6 +11070,21 @@
       "prompt_bytes": 16593,
       "dropped": 0
      },
+     "p": {
+      "sources": 26,
+      "spans": 27,
+      "source_bytes": 1676,
+      "sources_json_bytes": 2707,
+      "prompt_bytes": 2970,
+      "primaries_kept": 27,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 64,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 24,
       "spans": 59,
@@ -8886,6 +11128,21 @@
       "gold_bytes": 0,
       "prompt_bytes": 22309,
       "dropped": 0
+     },
+     "p": {
+      "sources": 36,
+      "spans": 38,
+      "source_bytes": 3314,
+      "sources_json_bytes": 4746,
+      "prompt_bytes": 5009,
+      "primaries_kept": 38,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 92,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 33,
@@ -8931,6 +11188,21 @@
       "prompt_bytes": 28928,
       "dropped": 10
      },
+     "p": {
+      "sources": 47,
+      "spans": 50,
+      "source_bytes": 9525,
+      "sources_json_bytes": 11399,
+      "prompt_bytes": 11662,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 392,
+      "gold_page_coverage": 0.115,
+      "density": 0.041,
+      "passage_bytes_mean": 203,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 45,
       "spans": 85,
@@ -8975,6 +11247,21 @@
       "prompt_bytes": 28928,
       "dropped": 10
      },
+     "p": {
+      "sources": 47,
+      "spans": 50,
+      "source_bytes": 9525,
+      "sources_json_bytes": 11399,
+      "prompt_bytes": 11662,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 392,
+      "gold_page_coverage": 0.115,
+      "density": 0.041,
+      "passage_bytes_mean": 203,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 45,
       "spans": 85,
@@ -9018,6 +11305,21 @@
       "gold_bytes": 392,
       "prompt_bytes": 28928,
       "dropped": 10
+     },
+     "p": {
+      "sources": 47,
+      "spans": 50,
+      "source_bytes": 9525,
+      "sources_json_bytes": 11399,
+      "prompt_bytes": 11662,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 392,
+      "gold_page_coverage": 0.115,
+      "density": 0.041,
+      "passage_bytes_mean": 203,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 45,
@@ -9068,7 +11370,7 @@
    "find": {
     "cards": 22,
     "l1_cards": 22,
-    "ms": 50,
+    "ms": 53,
     "degraded": false,
     "gold_in_find": true
    },
@@ -9192,6 +11494,21 @@
       "prompt_bytes": 21306,
       "dropped": 0
      },
+     "p": {
+      "sources": 22,
+      "spans": 22,
+      "source_bytes": 7197,
+      "sources_json_bytes": 8067,
+      "prompt_bytes": 8327,
+      "primaries_kept": 22,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 976,
+      "gold_page_coverage": 0.109,
+      "density": 0.136,
+      "passage_bytes_mean": 327,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 22,
       "spans": 47,
@@ -9235,6 +11552,21 @@
       "gold_bytes": 3270,
       "prompt_bytes": 28744,
       "dropped": 5
+     },
+     "p": {
+      "sources": 30,
+      "spans": 30,
+      "source_bytes": 13035,
+      "sources_json_bytes": 14224,
+      "prompt_bytes": 14484,
+      "primaries_kept": 30,
+      "gold_in_sources": true,
+      "gold_spans": 3,
+      "gold_bytes": 2066,
+      "gold_page_coverage": 0.232,
+      "density": 0.158,
+      "passage_bytes_mean": 434,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 27,
@@ -9280,6 +11612,21 @@
       "prompt_bytes": 27892,
       "dropped": 32
      },
+     "p": {
+      "sources": 34,
+      "spans": 34,
+      "source_bytes": 19365,
+      "sources_json_bytes": 20713,
+      "prompt_bytes": 20973,
+      "primaries_kept": 34,
+      "gold_in_sources": true,
+      "gold_spans": 3,
+      "gold_bytes": 2066,
+      "gold_page_coverage": 0.232,
+      "density": 0.107,
+      "passage_bytes_mean": 570,
+      "primaries_dropped": 5
+     },
      "e": {
       "sources": 34,
       "spans": 34,
@@ -9324,6 +11671,21 @@
       "prompt_bytes": 27936,
       "dropped": 62
      },
+     "p": {
+      "sources": 23,
+      "spans": 23,
+      "source_bytes": 19641,
+      "sources_json_bytes": 20549,
+      "prompt_bytes": 20809,
+      "primaries_kept": 23,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 1492,
+      "gold_page_coverage": 0.308,
+      "density": 0.076,
+      "passage_bytes_mean": 854,
+      "primaries_dropped": 27
+     },
      "e": {
       "sources": 23,
       "spans": 23,
@@ -9367,6 +11729,21 @@
       "gold_bytes": 2066,
       "prompt_bytes": 27936,
       "dropped": 62
+     },
+     "p": {
+      "sources": 23,
+      "spans": 23,
+      "source_bytes": 19641,
+      "sources_json_bytes": 20549,
+      "prompt_bytes": 20809,
+      "primaries_kept": 23,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 1492,
+      "gold_page_coverage": 0.308,
+      "density": 0.076,
+      "passage_bytes_mean": 854,
+      "primaries_dropped": 27
      },
      "e": {
       "sources": 23,
@@ -9417,7 +11794,7 @@
    "find": {
     "cards": 27,
     "l1_cards": 27,
-    "ms": 53,
+    "ms": 52,
     "degraded": false,
     "gold_in_find": true
    },
@@ -9541,6 +11918,21 @@
       "prompt_bytes": 11862,
       "dropped": 0
      },
+     "p": {
+      "sources": 26,
+      "spans": 27,
+      "source_bytes": 1534,
+      "sources_json_bytes": 2566,
+      "prompt_bytes": 2852,
+      "primaries_kept": 27,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 43,
+      "gold_page_coverage": 0.013,
+      "density": 0.028,
+      "passage_bytes_mean": 59,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 25,
       "spans": 85,
@@ -9584,6 +11976,21 @@
       "gold_bytes": 826,
       "prompt_bytes": 20051,
       "dropped": 0
+     },
+     "p": {
+      "sources": 37,
+      "spans": 39,
+      "source_bytes": 2655,
+      "sources_json_bytes": 4128,
+      "prompt_bytes": 4414,
+      "primaries_kept": 39,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 43,
+      "gold_page_coverage": 0.013,
+      "density": 0.016,
+      "passage_bytes_mean": 72,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 36,
@@ -9629,6 +12036,21 @@
       "prompt_bytes": 25923,
       "dropped": 7
      },
+     "p": {
+      "sources": 46,
+      "spans": 49,
+      "source_bytes": 8752,
+      "sources_json_bytes": 10587,
+      "prompt_bytes": 10873,
+      "primaries_kept": 49,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 43,
+      "gold_page_coverage": 0.013,
+      "density": 0.005,
+      "passage_bytes_mean": 190,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 46,
       "spans": 91,
@@ -9673,6 +12095,21 @@
       "prompt_bytes": 28318,
       "dropped": 10
      },
+     "p": {
+      "sources": 47,
+      "spans": 50,
+      "source_bytes": 10744,
+      "sources_json_bytes": 12619,
+      "prompt_bytes": 12905,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 43,
+      "gold_page_coverage": 0.013,
+      "density": 0.004,
+      "passage_bytes_mean": 229,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 47,
       "spans": 88,
@@ -9716,6 +12153,21 @@
       "gold_bytes": 826,
       "prompt_bytes": 28318,
       "dropped": 10
+     },
+     "p": {
+      "sources": 47,
+      "spans": 50,
+      "source_bytes": 10744,
+      "sources_json_bytes": 12619,
+      "prompt_bytes": 12905,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 43,
+      "gold_page_coverage": 0.013,
+      "density": 0.004,
+      "passage_bytes_mean": 229,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 47,
@@ -9766,7 +12218,7 @@
    "find": {
     "cards": 28,
     "l1_cards": 28,
-    "ms": 52,
+    "ms": 67,
     "degraded": false,
     "gold_in_find": false
    },
@@ -9890,6 +12342,21 @@
       "prompt_bytes": 15894,
       "dropped": 0
      },
+     "p": {
+      "sources": 28,
+      "spans": 28,
+      "source_bytes": 1275,
+      "sources_json_bytes": 2385,
+      "prompt_bytes": 2656,
+      "primaries_kept": 28,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 46,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 27,
       "spans": 91,
@@ -9933,6 +12400,21 @@
       "gold_bytes": 0,
       "prompt_bytes": 20237,
       "dropped": 0
+     },
+     "p": {
+      "sources": 39,
+      "spans": 40,
+      "source_bytes": 2248,
+      "sources_json_bytes": 3800,
+      "prompt_bytes": 4071,
+      "primaries_kept": 40,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 58,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 37,
@@ -9978,6 +12460,21 @@
       "prompt_bytes": 20273,
       "dropped": 11
      },
+     "p": {
+      "sources": 49,
+      "spans": 50,
+      "source_bytes": 4725,
+      "sources_json_bytes": 6677,
+      "prompt_bytes": 6948,
+      "primaries_kept": 50,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 96,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 45,
       "spans": 105,
@@ -10022,6 +12519,21 @@
       "prompt_bytes": 20273,
       "dropped": 11
      },
+     "p": {
+      "sources": 49,
+      "spans": 50,
+      "source_bytes": 4725,
+      "sources_json_bytes": 6677,
+      "prompt_bytes": 6948,
+      "primaries_kept": 50,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 96,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 45,
       "spans": 105,
@@ -10065,6 +12577,21 @@
       "gold_bytes": 0,
       "prompt_bytes": 20273,
       "dropped": 11
+     },
+     "p": {
+      "sources": 49,
+      "spans": 50,
+      "source_bytes": 4725,
+      "sources_json_bytes": 6677,
+      "prompt_bytes": 6948,
+      "primaries_kept": 50,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 96,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 45,
@@ -10115,7 +12642,7 @@
    "find": {
     "cards": 26,
     "l1_cards": 26,
-    "ms": 58,
+    "ms": 84,
     "degraded": false,
     "gold_in_find": false
    },
@@ -10239,6 +12766,21 @@
       "prompt_bytes": 13653,
       "dropped": 0
      },
+     "p": {
+      "sources": 26,
+      "spans": 26,
+      "source_bytes": 3620,
+      "sources_json_bytes": 4650,
+      "prompt_bytes": 4952,
+      "primaries_kept": 26,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 139,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 23,
       "spans": 76,
@@ -10282,6 +12824,21 @@
       "gold_bytes": 1122,
       "prompt_bytes": 21268,
       "dropped": 0
+     },
+     "p": {
+      "sources": 35,
+      "spans": 35,
+      "source_bytes": 7750,
+      "sources_json_bytes": 9139,
+      "prompt_bytes": 9441,
+      "primaries_kept": 35,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 1122,
+      "gold_page_coverage": 0.28,
+      "density": 0.145,
+      "passage_bytes_mean": 221,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 31,
@@ -10327,6 +12884,21 @@
       "prompt_bytes": 28206,
       "dropped": 19
      },
+     "p": {
+      "sources": 45,
+      "spans": 45,
+      "source_bytes": 16288,
+      "sources_json_bytes": 18075,
+      "prompt_bytes": 18377,
+      "primaries_kept": 45,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 1122,
+      "gold_page_coverage": 0.28,
+      "density": 0.069,
+      "passage_bytes_mean": 362,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 45,
       "spans": 55,
@@ -10371,6 +12943,21 @@
       "prompt_bytes": 28765,
       "dropped": 44
      },
+     "p": {
+      "sources": 43,
+      "spans": 43,
+      "source_bytes": 19156,
+      "sources_json_bytes": 20863,
+      "prompt_bytes": 21165,
+      "primaries_kept": 43,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 2261,
+      "gold_page_coverage": 0.565,
+      "density": 0.118,
+      "passage_bytes_mean": 445,
+      "primaries_dropped": 7
+     },
      "e": {
       "sources": 43,
       "spans": 43,
@@ -10414,6 +13001,21 @@
       "gold_bytes": 2261,
       "prompt_bytes": 28765,
       "dropped": 44
+     },
+     "p": {
+      "sources": 43,
+      "spans": 43,
+      "source_bytes": 19156,
+      "sources_json_bytes": 20863,
+      "prompt_bytes": 21165,
+      "primaries_kept": 43,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 2261,
+      "gold_page_coverage": 0.565,
+      "density": 0.118,
+      "passage_bytes_mean": 445,
+      "primaries_dropped": 7
      },
      "e": {
       "sources": 43,
@@ -10464,7 +13066,7 @@
    "find": {
     "cards": 26,
     "l1_cards": 26,
-    "ms": 51,
+    "ms": 52,
     "degraded": false,
     "gold_in_find": false
    },
@@ -10588,6 +13190,21 @@
       "prompt_bytes": 12257,
       "dropped": 0
      },
+     "p": {
+      "sources": 25,
+      "spans": 26,
+      "source_bytes": 2752,
+      "sources_json_bytes": 3745,
+      "prompt_bytes": 4021,
+      "primaries_kept": 26,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 110,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 24,
       "spans": 76,
@@ -10631,6 +13248,21 @@
       "gold_bytes": 0,
       "prompt_bytes": 17581,
       "dropped": 0
+     },
+     "p": {
+      "sources": 34,
+      "spans": 37,
+      "source_bytes": 5369,
+      "sources_json_bytes": 6726,
+      "prompt_bytes": 7002,
+      "primaries_kept": 37,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 158,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 33,
@@ -10676,6 +13308,21 @@
       "prompt_bytes": 25219,
       "dropped": 4
      },
+     "p": {
+      "sources": 44,
+      "spans": 48,
+      "source_bytes": 11135,
+      "sources_json_bytes": 12893,
+      "prompt_bytes": 13169,
+      "primaries_kept": 48,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 253,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 43,
       "spans": 74,
@@ -10720,6 +13367,21 @@
       "prompt_bytes": 28369,
       "dropped": 8
      },
+     "p": {
+      "sources": 46,
+      "spans": 50,
+      "source_bytes": 14250,
+      "sources_json_bytes": 16093,
+      "prompt_bytes": 16369,
+      "primaries_kept": 50,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 310,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 45,
       "spans": 65,
@@ -10763,6 +13425,21 @@
       "gold_bytes": 0,
       "prompt_bytes": 28369,
       "dropped": 8
+     },
+     "p": {
+      "sources": 46,
+      "spans": 50,
+      "source_bytes": 14250,
+      "sources_json_bytes": 16093,
+      "prompt_bytes": 16369,
+      "primaries_kept": 50,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 310,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 45,
@@ -10813,7 +13490,7 @@
    "find": {
     "cards": 27,
     "l1_cards": 27,
-    "ms": 52,
+    "ms": 77,
     "degraded": false,
     "gold_in_find": false
    },
@@ -10937,6 +13614,21 @@
       "prompt_bytes": 13174,
       "dropped": 0
      },
+     "p": {
+      "sources": 26,
+      "spans": 27,
+      "source_bytes": 2458,
+      "sources_json_bytes": 3491,
+      "prompt_bytes": 3721,
+      "primaries_kept": 27,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 95,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 25,
       "spans": 151,
@@ -10980,6 +13672,21 @@
       "gold_bytes": 0,
       "prompt_bytes": 21211,
       "dropped": 0
+     },
+     "p": {
+      "sources": 33,
+      "spans": 37,
+      "source_bytes": 5024,
+      "sources_json_bytes": 6341,
+      "prompt_bytes": 6571,
+      "primaries_kept": 37,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 152,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 30,
@@ -11025,6 +13732,21 @@
       "prompt_bytes": 28169,
       "dropped": 13
      },
+     "p": {
+      "sources": 42,
+      "spans": 48,
+      "source_bytes": 12718,
+      "sources_json_bytes": 14399,
+      "prompt_bytes": 14629,
+      "primaries_kept": 48,
+      "gold_in_sources": true,
+      "gold_spans": 4,
+      "gold_bytes": 2996,
+      "gold_page_coverage": 0.231,
+      "density": 0.236,
+      "passage_bytes_mean": 303,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 42,
       "spans": 61,
@@ -11069,6 +13791,21 @@
       "prompt_bytes": 28492,
       "dropped": 19
      },
+     "p": {
+      "sources": 44,
+      "spans": 50,
+      "source_bytes": 16182,
+      "sources_json_bytes": 17943,
+      "prompt_bytes": 18173,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 5,
+      "gold_bytes": 4464,
+      "gold_page_coverage": 0.344,
+      "density": 0.276,
+      "passage_bytes_mean": 368,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 44,
       "spans": 55,
@@ -11112,6 +13849,21 @@
       "gold_bytes": 5155,
       "prompt_bytes": 28492,
       "dropped": 19
+     },
+     "p": {
+      "sources": 44,
+      "spans": 50,
+      "source_bytes": 16182,
+      "sources_json_bytes": 17943,
+      "prompt_bytes": 18173,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 5,
+      "gold_bytes": 4464,
+      "gold_page_coverage": 0.344,
+      "density": 0.276,
+      "passage_bytes_mean": 368,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 44,
@@ -11162,7 +13914,7 @@
    "find": {
     "cards": 26,
     "l1_cards": 26,
-    "ms": 56,
+    "ms": 54,
     "degraded": false,
     "gold_in_find": true
    },
@@ -11286,6 +14038,21 @@
       "prompt_bytes": 18078,
       "dropped": 0
      },
+     "p": {
+      "sources": 25,
+      "spans": 26,
+      "source_bytes": 3414,
+      "sources_json_bytes": 4406,
+      "prompt_bytes": 4621,
+      "primaries_kept": 26,
+      "gold_in_sources": true,
+      "gold_spans": 5,
+      "gold_bytes": 582,
+      "gold_page_coverage": 0.045,
+      "density": 0.17,
+      "passage_bytes_mean": 137,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 24,
       "spans": 60,
@@ -11329,6 +14096,21 @@
       "gold_bytes": 3008,
       "prompt_bytes": 27359,
       "dropped": 0
+     },
+     "p": {
+      "sources": 34,
+      "spans": 35,
+      "source_bytes": 6915,
+      "sources_json_bytes": 8266,
+      "prompt_bytes": 8481,
+      "primaries_kept": 35,
+      "gold_in_sources": true,
+      "gold_spans": 5,
+      "gold_bytes": 582,
+      "gold_page_coverage": 0.045,
+      "density": 0.084,
+      "passage_bytes_mean": 203,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 34,
@@ -11374,6 +14156,21 @@
       "prompt_bytes": 28129,
       "dropped": 21
      },
+     "p": {
+      "sources": 43,
+      "spans": 45,
+      "source_bytes": 15355,
+      "sources_json_bytes": 17068,
+      "prompt_bytes": 17283,
+      "primaries_kept": 45,
+      "gold_in_sources": true,
+      "gold_spans": 6,
+      "gold_bytes": 1705,
+      "gold_page_coverage": 0.131,
+      "density": 0.111,
+      "passage_bytes_mean": 357,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 43,
       "spans": 49,
@@ -11418,6 +14215,21 @@
       "prompt_bytes": 28012,
       "dropped": 40
      },
+     "p": {
+      "sources": 43,
+      "spans": 46,
+      "source_bytes": 19251,
+      "sources_json_bytes": 20967,
+      "prompt_bytes": 21182,
+      "primaries_kept": 46,
+      "gold_in_sources": true,
+      "gold_spans": 7,
+      "gold_bytes": 2990,
+      "gold_page_coverage": 0.229,
+      "density": 0.155,
+      "passage_bytes_mean": 448,
+      "primaries_dropped": 3
+     },
      "e": {
       "sources": 43,
       "spans": 46,
@@ -11461,6 +14273,21 @@
       "gold_bytes": 4767,
       "prompt_bytes": 28012,
       "dropped": 40
+     },
+     "p": {
+      "sources": 43,
+      "spans": 46,
+      "source_bytes": 19251,
+      "sources_json_bytes": 20967,
+      "prompt_bytes": 21182,
+      "primaries_kept": 46,
+      "gold_in_sources": true,
+      "gold_spans": 7,
+      "gold_bytes": 2990,
+      "gold_page_coverage": 0.229,
+      "density": 0.155,
+      "passage_bytes_mean": 448,
+      "primaries_dropped": 3
      },
      "e": {
       "sources": 43,
@@ -11511,7 +14338,7 @@
    "find": {
     "cards": 26,
     "l1_cards": 26,
-    "ms": 58,
+    "ms": 52,
     "degraded": false,
     "gold_in_find": true
    },
@@ -11635,6 +14462,21 @@
       "prompt_bytes": 12680,
       "dropped": 0
      },
+     "p": {
+      "sources": 22,
+      "spans": 26,
+      "source_bytes": 2845,
+      "sources_json_bytes": 3722,
+      "prompt_bytes": 3976,
+      "primaries_kept": 26,
+      "gold_in_sources": true,
+      "gold_spans": 7,
+      "gold_bytes": 1535,
+      "gold_page_coverage": 0.189,
+      "density": 0.54,
+      "passage_bytes_mean": 129,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 18,
       "spans": 73,
@@ -11678,6 +14520,21 @@
       "gold_bytes": 6028,
       "prompt_bytes": 18546,
       "dropped": 0
+     },
+     "p": {
+      "sources": 30,
+      "spans": 36,
+      "source_bytes": 5881,
+      "sources_json_bytes": 7081,
+      "prompt_bytes": 7335,
+      "primaries_kept": 36,
+      "gold_in_sources": true,
+      "gold_spans": 12,
+      "gold_bytes": 3376,
+      "gold_page_coverage": 0.274,
+      "density": 0.574,
+      "passage_bytes_mean": 196,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 27,
@@ -11723,6 +14580,21 @@
       "prompt_bytes": 26037,
       "dropped": 0
      },
+     "p": {
+      "sources": 36,
+      "spans": 47,
+      "source_bytes": 12969,
+      "sources_json_bytes": 14418,
+      "prompt_bytes": 14672,
+      "primaries_kept": 47,
+      "gold_in_sources": true,
+      "gold_spans": 16,
+      "gold_bytes": 6056,
+      "gold_page_coverage": 0.492,
+      "density": 0.467,
+      "passage_bytes_mean": 360,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 33,
       "spans": 64,
@@ -11767,6 +14639,21 @@
       "prompt_bytes": 28399,
       "dropped": 9
      },
+     "p": {
+      "sources": 39,
+      "spans": 50,
+      "source_bytes": 17376,
+      "sources_json_bytes": 18950,
+      "prompt_bytes": 19204,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 16,
+      "gold_bytes": 6056,
+      "gold_page_coverage": 0.492,
+      "density": 0.349,
+      "passage_bytes_mean": 446,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 36,
       "spans": 59,
@@ -11810,6 +14697,21 @@
       "gold_bytes": 6736,
       "prompt_bytes": 28399,
       "dropped": 9
+     },
+     "p": {
+      "sources": 39,
+      "spans": 50,
+      "source_bytes": 17376,
+      "sources_json_bytes": 18950,
+      "prompt_bytes": 19204,
+      "primaries_kept": 50,
+      "gold_in_sources": true,
+      "gold_spans": 16,
+      "gold_bytes": 6056,
+      "gold_page_coverage": 0.492,
+      "density": 0.349,
+      "passage_bytes_mean": 446,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 36,
@@ -11860,7 +14762,7 @@
    "find": {
     "cards": 26,
     "l1_cards": 26,
-    "ms": 50,
+    "ms": 52,
     "degraded": false,
     "gold_in_find": true
    },
@@ -11984,6 +14886,21 @@
       "prompt_bytes": 14506,
       "dropped": 0
      },
+     "p": {
+      "sources": 26,
+      "spans": 26,
+      "source_bytes": 2575,
+      "sources_json_bytes": 3604,
+      "prompt_bytes": 3832,
+      "primaries_kept": 26,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 476,
+      "gold_page_coverage": 0.099,
+      "density": 0.185,
+      "passage_bytes_mean": 99,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 25,
       "spans": 55,
@@ -12027,6 +14944,21 @@
       "gold_bytes": 1502,
       "prompt_bytes": 21073,
       "dropped": 0
+     },
+     "p": {
+      "sources": 35,
+      "spans": 36,
+      "source_bytes": 5213,
+      "sources_json_bytes": 6604,
+      "prompt_bytes": 6832,
+      "primaries_kept": 36,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 476,
+      "gold_page_coverage": 0.099,
+      "density": 0.091,
+      "passage_bytes_mean": 149,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 35,
@@ -12072,6 +15004,21 @@
       "prompt_bytes": 28896,
       "dropped": 10
      },
+     "p": {
+      "sources": 42,
+      "spans": 45,
+      "source_bytes": 13729,
+      "sources_json_bytes": 15403,
+      "prompt_bytes": 15631,
+      "primaries_kept": 45,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 476,
+      "gold_page_coverage": 0.099,
+      "density": 0.035,
+      "passage_bytes_mean": 327,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 42,
       "spans": 52,
@@ -12116,6 +15063,21 @@
       "prompt_bytes": 28836,
       "dropped": 33
      },
+     "p": {
+      "sources": 39,
+      "spans": 42,
+      "source_bytes": 18089,
+      "sources_json_bytes": 19650,
+      "prompt_bytes": 19878,
+      "primaries_kept": 42,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 476,
+      "gold_page_coverage": 0.099,
+      "density": 0.026,
+      "passage_bytes_mean": 464,
+      "primaries_dropped": 8
+     },
      "e": {
       "sources": 39,
       "spans": 42,
@@ -12159,6 +15121,21 @@
       "gold_bytes": 1502,
       "prompt_bytes": 28836,
       "dropped": 33
+     },
+     "p": {
+      "sources": 39,
+      "spans": 42,
+      "source_bytes": 18089,
+      "sources_json_bytes": 19650,
+      "prompt_bytes": 19878,
+      "primaries_kept": 42,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 476,
+      "gold_page_coverage": 0.099,
+      "density": 0.026,
+      "passage_bytes_mean": 464,
+      "primaries_dropped": 8
      },
      "e": {
       "sources": 39,
@@ -12209,7 +15186,7 @@
    "find": {
     "cards": 25,
     "l1_cards": 25,
-    "ms": 50,
+    "ms": 57,
     "degraded": false,
     "gold_in_find": true
    },
@@ -12333,6 +15310,21 @@
       "prompt_bytes": 18036,
       "dropped": 0
      },
+     "p": {
+      "sources": 23,
+      "spans": 25,
+      "source_bytes": 3977,
+      "sources_json_bytes": 4888,
+      "prompt_bytes": 5068,
+      "primaries_kept": 25,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 282,
+      "gold_page_coverage": 0.064,
+      "density": 0.071,
+      "passage_bytes_mean": 173,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 23,
       "spans": 52,
@@ -12376,6 +15368,21 @@
       "gold_bytes": 842,
       "prompt_bytes": 28760,
       "dropped": 1
+     },
+     "p": {
+      "sources": 32,
+      "spans": 34,
+      "source_bytes": 7851,
+      "sources_json_bytes": 9122,
+      "prompt_bytes": 9302,
+      "primaries_kept": 34,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 557,
+      "gold_page_coverage": 0.063,
+      "density": 0.071,
+      "passage_bytes_mean": 245,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 32,
@@ -12421,6 +15428,21 @@
       "prompt_bytes": 28447,
       "dropped": 23
      },
+     "p": {
+      "sources": 41,
+      "spans": 44,
+      "source_bytes": 16297,
+      "sources_json_bytes": 17927,
+      "prompt_bytes": 18107,
+      "primaries_kept": 44,
+      "gold_in_sources": true,
+      "gold_spans": 3,
+      "gold_bytes": 1297,
+      "gold_page_coverage": 0.122,
+      "density": 0.08,
+      "passage_bytes_mean": 397,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 41,
       "spans": 60,
@@ -12465,6 +15487,21 @@
       "prompt_bytes": 28231,
       "dropped": 44
      },
+     "p": {
+      "sources": 36,
+      "spans": 39,
+      "source_bytes": 18607,
+      "sources_json_bytes": 20038,
+      "prompt_bytes": 20218,
+      "primaries_kept": 39,
+      "gold_in_sources": true,
+      "gold_spans": 3,
+      "gold_bytes": 1297,
+      "gold_page_coverage": 0.122,
+      "density": 0.07,
+      "passage_bytes_mean": 517,
+      "primaries_dropped": 11
+     },
      "e": {
       "sources": 36,
       "spans": 39,
@@ -12508,6 +15545,21 @@
       "gold_bytes": 1297,
       "prompt_bytes": 28231,
       "dropped": 44
+     },
+     "p": {
+      "sources": 36,
+      "spans": 39,
+      "source_bytes": 18607,
+      "sources_json_bytes": 20038,
+      "prompt_bytes": 20218,
+      "primaries_kept": 39,
+      "gold_in_sources": true,
+      "gold_spans": 3,
+      "gold_bytes": 1297,
+      "gold_page_coverage": 0.122,
+      "density": 0.07,
+      "passage_bytes_mean": 517,
+      "primaries_dropped": 11
      },
      "e": {
       "sources": 36,
@@ -12558,7 +15610,7 @@
    "find": {
     "cards": 26,
     "l1_cards": 26,
-    "ms": 51,
+    "ms": 83,
     "degraded": false,
     "gold_in_find": true
    },
@@ -12682,6 +15734,21 @@
       "prompt_bytes": 12255,
       "dropped": 0
      },
+     "p": {
+      "sources": 23,
+      "spans": 26,
+      "source_bytes": 3022,
+      "sources_json_bytes": 3939,
+      "prompt_bytes": 4126,
+      "primaries_kept": 26,
+      "gold_in_sources": true,
+      "gold_spans": 2,
+      "gold_bytes": 612,
+      "gold_page_coverage": 0.215,
+      "density": 0.203,
+      "passage_bytes_mean": 131,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 21,
       "spans": 73,
@@ -12725,6 +15792,21 @@
       "gold_bytes": 5075,
       "prompt_bytes": 19679,
       "dropped": 0
+     },
+     "p": {
+      "sources": 30,
+      "spans": 35,
+      "source_bytes": 7525,
+      "sources_json_bytes": 8725,
+      "prompt_bytes": 8912,
+      "primaries_kept": 35,
+      "gold_in_sources": true,
+      "gold_spans": 6,
+      "gold_bytes": 2965,
+      "gold_page_coverage": 0.36,
+      "density": 0.394,
+      "passage_bytes_mean": 251,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 28,
@@ -12770,6 +15852,21 @@
       "prompt_bytes": 28691,
       "dropped": 5
      },
+     "p": {
+      "sources": 39,
+      "spans": 45,
+      "source_bytes": 14695,
+      "sources_json_bytes": 16256,
+      "prompt_bytes": 16443,
+      "primaries_kept": 45,
+      "gold_in_sources": true,
+      "gold_spans": 8,
+      "gold_bytes": 4376,
+      "gold_page_coverage": 0.531,
+      "density": 0.298,
+      "passage_bytes_mean": 377,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 38,
       "spans": 62,
@@ -12814,6 +15911,21 @@
       "prompt_bytes": 28725,
       "dropped": 27
      },
+     "p": {
+      "sources": 37,
+      "spans": 42,
+      "source_bytes": 19367,
+      "sources_json_bytes": 20859,
+      "prompt_bytes": 21046,
+      "primaries_kept": 42,
+      "gold_in_sources": true,
+      "gold_spans": 7,
+      "gold_bytes": 5219,
+      "gold_page_coverage": 0.633,
+      "density": 0.269,
+      "passage_bytes_mean": 523,
+      "primaries_dropped": 8
+     },
      "e": {
       "sources": 37,
       "spans": 42,
@@ -12857,6 +15969,21 @@
       "gold_bytes": 6486,
       "prompt_bytes": 28725,
       "dropped": 27
+     },
+     "p": {
+      "sources": 37,
+      "spans": 42,
+      "source_bytes": 19367,
+      "sources_json_bytes": 20859,
+      "prompt_bytes": 21046,
+      "primaries_kept": 42,
+      "gold_in_sources": true,
+      "gold_spans": 7,
+      "gold_bytes": 5219,
+      "gold_page_coverage": 0.633,
+      "density": 0.269,
+      "passage_bytes_mean": 523,
+      "primaries_dropped": 8
      },
      "e": {
       "sources": 37,
@@ -12907,7 +16034,7 @@
    "find": {
     "cards": 27,
     "l1_cards": 27,
-    "ms": 56,
+    "ms": 54,
     "degraded": false,
     "gold_in_find": false
    },
@@ -13031,6 +16158,21 @@
       "prompt_bytes": 14660,
       "dropped": 0
      },
+     "p": {
+      "sources": 26,
+      "spans": 27,
+      "source_bytes": 2303,
+      "sources_json_bytes": 3327,
+      "prompt_bytes": 3580,
+      "primaries_kept": 27,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 89,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 24,
       "spans": 78,
@@ -13074,6 +16216,21 @@
       "gold_bytes": 0,
       "prompt_bytes": 25616,
       "dropped": 0
+     },
+     "p": {
+      "sources": 33,
+      "spans": 36,
+      "source_bytes": 7101,
+      "sources_json_bytes": 8406,
+      "prompt_bytes": 8659,
+      "primaries_kept": 36,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 215,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 32,
@@ -13119,6 +16276,21 @@
       "prompt_bytes": 28953,
       "dropped": 20
      },
+     "p": {
+      "sources": 41,
+      "spans": 45,
+      "source_bytes": 14998,
+      "sources_json_bytes": 16622,
+      "prompt_bytes": 16875,
+      "primaries_kept": 45,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 366,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 39,
       "spans": 60,
@@ -13163,6 +16335,21 @@
       "prompt_bytes": 28937,
       "dropped": 37
      },
+     "p": {
+      "sources": 36,
+      "spans": 42,
+      "source_bytes": 19045,
+      "sources_json_bytes": 20473,
+      "prompt_bytes": 20726,
+      "primaries_kept": 42,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 529,
+      "primaries_dropped": 8
+     },
      "e": {
       "sources": 36,
       "spans": 46,
@@ -13206,6 +16393,21 @@
       "gold_bytes": 0,
       "prompt_bytes": 28937,
       "dropped": 37
+     },
+     "p": {
+      "sources": 36,
+      "spans": 42,
+      "source_bytes": 19045,
+      "sources_json_bytes": 20473,
+      "prompt_bytes": 20726,
+      "primaries_kept": 42,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 529,
+      "primaries_dropped": 8
      },
      "e": {
       "sources": 36,
@@ -13256,7 +16458,7 @@
    "find": {
     "cards": 24,
     "l1_cards": 24,
-    "ms": 50,
+    "ms": 56,
     "degraded": false,
     "gold_in_find": true
    },
@@ -13380,6 +16582,21 @@
       "prompt_bytes": 17718,
       "dropped": 0
      },
+     "p": {
+      "sources": 24,
+      "spans": 24,
+      "source_bytes": 5796,
+      "sources_json_bytes": 6745,
+      "prompt_bytes": 7002,
+      "primaries_kept": 24,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 471,
+      "gold_page_coverage": 0.098,
+      "density": 0.081,
+      "passage_bytes_mean": 242,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 23,
       "spans": 73,
@@ -13423,6 +16640,21 @@
       "gold_bytes": 1781,
       "prompt_bytes": 26070,
       "dropped": 0
+     },
+     "p": {
+      "sources": 31,
+      "spans": 32,
+      "source_bytes": 11378,
+      "sources_json_bytes": 12607,
+      "prompt_bytes": 12864,
+      "primaries_kept": 32,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 471,
+      "gold_page_coverage": 0.098,
+      "density": 0.041,
+      "passage_bytes_mean": 367,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 31,
@@ -13468,6 +16700,21 @@
       "prompt_bytes": 27786,
       "dropped": 26
      },
+     "p": {
+      "sources": 38,
+      "spans": 39,
+      "source_bytes": 19400,
+      "sources_json_bytes": 20908,
+      "prompt_bytes": 21165,
+      "primaries_kept": 39,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 471,
+      "gold_page_coverage": 0.098,
+      "density": 0.024,
+      "passage_bytes_mean": 511,
+      "primaries_dropped": 2
+     },
      "e": {
       "sources": 38,
       "spans": 39,
@@ -13512,6 +16759,21 @@
       "prompt_bytes": 28780,
       "dropped": 56
      },
+     "p": {
+      "sources": 25,
+      "spans": 27,
+      "source_bytes": 18292,
+      "sources_json_bytes": 19285,
+      "prompt_bytes": 19542,
+      "primaries_kept": 27,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 1998,
+      "gold_page_coverage": 0.417,
+      "density": 0.109,
+      "passage_bytes_mean": 732,
+      "primaries_dropped": 22
+     },
      "e": {
       "sources": 25,
       "spans": 27,
@@ -13555,6 +16817,21 @@
       "gold_bytes": 2469,
       "prompt_bytes": 28780,
       "dropped": 56
+     },
+     "p": {
+      "sources": 25,
+      "spans": 27,
+      "source_bytes": 18292,
+      "sources_json_bytes": 19285,
+      "prompt_bytes": 19542,
+      "primaries_kept": 27,
+      "gold_in_sources": true,
+      "gold_spans": 1,
+      "gold_bytes": 1998,
+      "gold_page_coverage": 0.417,
+      "density": 0.109,
+      "passage_bytes_mean": 732,
+      "primaries_dropped": 22
      },
      "e": {
       "sources": 25,
@@ -13605,7 +16882,7 @@
    "find": {
     "cards": 25,
     "l1_cards": 25,
-    "ms": 50,
+    "ms": 73,
     "degraded": false,
     "gold_in_find": false
    },
@@ -13729,6 +17006,21 @@
       "prompt_bytes": 15137,
       "dropped": 0
      },
+     "p": {
+      "sources": 22,
+      "spans": 25,
+      "source_bytes": 4941,
+      "sources_json_bytes": 5815,
+      "prompt_bytes": 6039,
+      "primaries_kept": 25,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 225,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 21,
       "spans": 60,
@@ -13772,6 +17064,21 @@
       "gold_bytes": 0,
       "prompt_bytes": 24982,
       "dropped": 0
+     },
+     "p": {
+      "sources": 30,
+      "spans": 33,
+      "source_bytes": 10997,
+      "sources_json_bytes": 12190,
+      "prompt_bytes": 12414,
+      "primaries_kept": 33,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 367,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 29,
@@ -13817,6 +17124,21 @@
       "prompt_bytes": 28438,
       "dropped": 19
      },
+     "p": {
+      "sources": 33,
+      "spans": 39,
+      "source_bytes": 19614,
+      "sources_json_bytes": 20933,
+      "prompt_bytes": 21157,
+      "primaries_kept": 39,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 594,
+      "primaries_dropped": 2
+     },
      "e": {
       "sources": 33,
       "spans": 39,
@@ -13861,6 +17183,21 @@
       "prompt_bytes": 27741,
       "dropped": 54
      },
+     "p": {
+      "sources": 19,
+      "spans": 25,
+      "source_bytes": 19647,
+      "sources_json_bytes": 20409,
+      "prompt_bytes": 20633,
+      "primaries_kept": 25,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 1034,
+      "primaries_dropped": 24
+     },
      "e": {
       "sources": 19,
       "spans": 25,
@@ -13904,6 +17241,21 @@
       "gold_bytes": 0,
       "prompt_bytes": 27741,
       "dropped": 54
+     },
+     "p": {
+      "sources": 19,
+      "spans": 25,
+      "source_bytes": 19647,
+      "sources_json_bytes": 20409,
+      "prompt_bytes": 20633,
+      "primaries_kept": 25,
+      "gold_in_sources": false,
+      "gold_spans": 0,
+      "gold_bytes": 0,
+      "gold_page_coverage": null,
+      "density": 0.0,
+      "passage_bytes_mean": 1034,
+      "primaries_dropped": 24
      },
      "e": {
       "sources": 19,
@@ -14078,6 +17430,21 @@
       "prompt_bytes": 12753,
       "dropped": 0
      },
+     "p": {
+      "sources": 20,
+      "spans": 26,
+      "source_bytes": 3003,
+      "sources_json_bytes": 3800,
+      "prompt_bytes": 4066,
+      "primaries_kept": 26,
+      "gold_in_sources": true,
+      "gold_spans": 4,
+      "gold_bytes": 555,
+      "gold_page_coverage": 0.132,
+      "density": 0.185,
+      "passage_bytes_mean": 150,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 20,
       "spans": 64,
@@ -14121,6 +17488,21 @@
       "gold_bytes": 1269,
       "prompt_bytes": 20995,
       "dropped": 0
+     },
+     "p": {
+      "sources": 30,
+      "spans": 36,
+      "source_bytes": 6336,
+      "sources_json_bytes": 7532,
+      "prompt_bytes": 7798,
+      "primaries_kept": 36,
+      "gold_in_sources": true,
+      "gold_spans": 4,
+      "gold_bytes": 555,
+      "gold_page_coverage": 0.132,
+      "density": 0.088,
+      "passage_bytes_mean": 211,
+      "primaries_dropped": 0
      },
      "e": {
       "sources": 30,
@@ -14166,6 +17548,21 @@
       "prompt_bytes": 28948,
       "dropped": 15
      },
+     "p": {
+      "sources": 40,
+      "spans": 46,
+      "source_bytes": 13814,
+      "sources_json_bytes": 15408,
+      "prompt_bytes": 15674,
+      "primaries_kept": 46,
+      "gold_in_sources": true,
+      "gold_spans": 5,
+      "gold_bytes": 1322,
+      "gold_page_coverage": 0.159,
+      "density": 0.096,
+      "passage_bytes_mean": 345,
+      "primaries_dropped": 0
+     },
      "e": {
       "sources": 40,
       "spans": 54,
@@ -14210,6 +17607,21 @@
       "prompt_bytes": 28866,
       "dropped": 31
      },
+     "p": {
+      "sources": 41,
+      "spans": 47,
+      "source_bytes": 18568,
+      "sources_json_bytes": 20205,
+      "prompt_bytes": 20471,
+      "primaries_kept": 47,
+      "gold_in_sources": true,
+      "gold_spans": 5,
+      "gold_bytes": 1322,
+      "gold_page_coverage": 0.159,
+      "density": 0.071,
+      "passage_bytes_mean": 453,
+      "primaries_dropped": 3
+     },
      "e": {
       "sources": 41,
       "spans": 47,
@@ -14253,6 +17665,21 @@
       "gold_bytes": 2093,
       "prompt_bytes": 28866,
       "dropped": 31
+     },
+     "p": {
+      "sources": 41,
+      "spans": 47,
+      "source_bytes": 18568,
+      "sources_json_bytes": 20205,
+      "prompt_bytes": 20471,
+      "primaries_kept": 47,
+      "gold_in_sources": true,
+      "gold_spans": 5,
+      "gold_bytes": 1322,
+      "gold_page_coverage": 0.159,
+      "density": 0.071,
+      "passage_bytes_mean": 453,
+      "primaries_dropped": 3
      },
      "e": {
       "sources": 41,

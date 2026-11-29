@@ -27,7 +27,10 @@ one source per passage, ordered by the rank of the card that brought its spans i
   g:  every primary first, then rounds k = 1, 2, ...: card by card, the span k after and then k before it in
       reading order (crossing pages), each if it still fits, until a round adds nothing;
   h:  every primary first, then card by card the next span in reading order (c's neighbour, which may sit on the
-      next page) if it fits, then card by card the card's whole page if it still fits.
+      next page) if it fits, then card by card the card's whole page if it still fits;
+  p:  (budgets only) the primaries alone under the same byte budget, for reference.
+Option (a): each question again at the find budgets in BUDGETS (the tutor channel's default and max raised in
+memory), with c, p, e, h; and quote_windows (n-word windows over page text covering more than 3 spans).
 Output: counts, bytes, pages-hit flags and question ids only; never span text or span ids.
 """
 
@@ -149,7 +152,7 @@ async def measure(art: Path, work: Path, p1: dict[str, bool]) -> dict[str, Any]:
     from reader.search.find import Caller, Deps, find
     from reader.search.policy import estimate
     from reader.tutor import params as tutor_params
-    from reader.tutor.answer import Span, build_prompt, cut_bytes
+    from reader.tutor.answer import Span, build_prompt, cut_bytes, normalize
     from reader.tutor.jobs import candidate_ids
 
     def candidate_span_ids(hits: list[Any]) -> list[str]:
@@ -193,6 +196,7 @@ async def measure(art: Path, work: Path, p1: dict[str, bool]) -> dict[str, Any]:
             for b in BUDGETS}
         caller = Caller(owner, ("owner",), True)
         records: list[dict[str, Any]] = []
+        quote_windows: dict[str, Any] = {}
         costs: list[float] = []
         async with w.engine.connect() as conn:
             pack = await views.active_pack(conn, owner, sc.MAT_RU)
@@ -208,6 +212,17 @@ async def measure(art: Path, work: Path, p1: dict[str, bool]) -> dict[str, Any]:
                 page_rows.setdefault(r.page, []).append(i)
             page_bytes = {p: sum(nbytes[i] for i in idx) for p, idx in page_rows.items()}
             chunk_of = old_chunk_of(rows)
+            # FR-TUTOR-8's citation cap: how often does a window of n consecutive words on one page (a page
+            # passage, normalised as the tutor checks quotes) cover more than spans_per_block_max spans?
+            for n_words in (5, 15, 30):
+                total = over = 0
+                for idx in page_rows.values():
+                    owner_of = [i for i in idx for _ in normalize(cut[i]).split()]
+                    for s in range(max(len(owner_of) - n_words + 1, 0)):
+                        total += 1
+                        over += len(set(owner_of[s : s + n_words])) > tutor_params.SPANS_PER_BLOCK_MAX
+                quote_windows[str(n_words)] = {"windows": total, "over_3_spans": over,
+                                               "share": round(over / total, 4) if total else None}
 
             def passages(origin: dict[int, int]) -> list[list[int]]:
                 """Runs of consecutive selected rows on one page, ordered by their best (lowest) origin rank."""
@@ -255,6 +270,8 @@ async def measure(art: Path, work: Path, p1: dict[str, bool]) -> dict[str, Any]:
                     if i not in origin and not add(question, origin, [i], rank):
                         break
                 prim = [i for i in prim if i in origin]  # a prefix of the cards, so ranks are unchanged
+                if name == "p":  # primaries only, under the same byte budget (reference)
+                    return origin
                 if name == "h":  # every primary, then each card's next span, then each card's whole page
                     for rank, i in enumerate(prim):
                         if i in nxt:
@@ -350,7 +367,7 @@ async def measure(art: Path, work: Path, p1: dict[str, bool]) -> dict[str, Any]:
                         "l1_cards": len(bl1), "gold_in_find": any(rows[i].page in gold for i in bprim),
                         "c": {"candidates": len(bc), **await sources(bc, q["question"], gold)}}
                     brec["c"]["dropped"] = len(dict.fromkeys(bc)) - len(sent_ids.pop())
-                    for name in ("e", "h"):
+                    for name in ("p", "e", "h"):
                         ws = wide_score(q["question"], wide(name, q["question"], bprim, bnxt), bprim, gold)
                         ws["primaries_dropped"] = len(bprim) - ws["primaries_kept"]
                         brec[name] = ws
@@ -393,16 +410,28 @@ async def measure(art: Path, work: Path, p1: dict[str, bool]) -> dict[str, Any]:
         row: dict[str, Any] = {
             "l1_cards_mean": round(mean(b["l1_cards"] for b in bs), 1), "gold_in_find": found_n,
             "ceiling": round(found_n / len(bs), 3), "point_estimate": round(0.714 * found_n / len(bs), 3)}
-        for v in ("c", "e", "h"):
+        for v in ("c", "p", "e", "h"):
             vals = [b[v] for b in bs]
+            hit = [x for x in vals if x["gold_in_sources"]]
             row[v] = {"gold_in_sources": sum(x["gold_in_sources"] for x in vals),
                       "source_bytes_mean": round(mean(x["source_bytes"] for x in vals)),
                       "prompt_bytes_max": max(x["prompt_bytes"] for x in vals),
-                      "gold_bytes_mean": round(mean(x["gold_bytes"] for x in vals))}
+                      "gold_bytes_mean": round(mean(x["gold_bytes"] for x in vals)),
+                      "gold_page_coverage_mean": round(mean(x["gold_page_coverage"] for x in hit), 3)
+                      if v != "c" else None}
             drop = [x["dropped"] if v == "c" else x["primaries_dropped"] for x in vals]
-            row[v]["questions_cap_dropped"] = sum(d > 0 for d in drop)  # c: any source; e/h: any primary
+            row[v]["questions_cap_dropped"] = sum(d > 0 for d in drop)  # c: any source; p/e/h: any primary
             row[v]["dropped_mean"] = round(mean(drop), 1)
+            # against the shipped tutor: (c) at 10,500 on its 28 in-find questions
+            base = [(r["c"]["gold_bytes"], r["budgets"][str(budget)][v]["gold_bytes"], r.get("p1_grounded"), r["id"])
+                    for r in records if r["find"]["gold_in_find"]]
+            less = [(g, qid) for cb, wb, g, qid in base if wb < cb]
+            row[v]["vs_c10500"] = {"n": len(base), "less_gold": len(less),
+                                   "less_gold_p1_grounded": sum(bool(g) for g, _ in less),
+                                   "less_gold_ids": [qid for _, qid in less],
+                                   "gold_bytes_mean": round(mean(wb for _, wb, _, _ in base))}
         summary["budgets"][str(budget)] = row
+    summary["quote_windows"] = quote_windows
     summary["find"] = {
         "gold_in_find": sum(r["find"]["gold_in_find"] for r in records),
         "l1_cards_mean": round(mean(r["find"]["l1_cards"] for r in records), 1),

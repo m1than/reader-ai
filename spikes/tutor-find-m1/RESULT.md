@@ -141,8 +141,8 @@ numbers are unchanged). Ceiling = gold_found / 40; point estimate = P1's in-find
 | 150,000 | 49.8 | 35 | 0.875 | 0.625 | as 42,000 | as 42,000 | as 42,000 |
 
 "bytes" is the mean source text sent; "Q dropped" counts questions where the cap dropped at least one source
-((c)) or primary ((e), (h)). Largest prompt: (c) 28,963 bytes, (e)/(h) 21,335 bytes. Mean gold bytes sent at
-21,000: (c) 1,778, (e) 2,097, (h) 1,559.
+((c)) or primary ((e), (h)). Largest prompt at 21,000: (c) 28,963 bytes, (e) 21,280, (h) 21,322 (at 42,000:
+(e) 21,322, (h) 21,335). Mean gold bytes sent at 21,000 (over all 40): (c) 1,778, (e) 2,097, (h) 1,559.
 
 - Above 42,000 nothing changes: find's `k_max` 50 caps the cards (49.8 mean).
 - **21,000 tokens is the knee:** 34 gold pages found (+6), all still sent by every rule; the cap drops
@@ -154,3 +154,38 @@ numbers are unchanged). Ceiling = gold_found / 40; point estimate = P1's in-find
 - At 21,000 (h) sends less gold text than (e) (1,559 against 2,097): with more cards the next spans use the budget
   before pages. Rule and budget interact; `kl_revision_wide` open question 1 should be decided at the chosen
   budget.
+
+## Against the shipped tutor, per question (2026-11-29, deep-reviewer round 1 blocker 1)
+
+**Correction.** The "never below (c)" and "coverage 0.26 → 0.50" claims for (h) hold at the 10,500 find budget
+only. At larger budgets the primaries fill much of the 21,000 bytes and the pages fit less often. Baseline: the
+shipped (c) at 10,500 on its 28 in-find questions. (p) = primaries only under the same 21,000-byte budget, for reference. Same run,
+`summary.budgets.<b>.<v>.vs_c10500`; 0 model calls.
+
+| find budget | rule | gold found | mean gold bytes (the 28) | in-find Qs below (c)@10,500 (P1-grounded) | coverage | mean source bytes | Qs dropping primaries (mean) |
+|---|---|---|---|---|---|---|---|
+| 10,500 | (p) | 28 | 550 | 27 (20) | 0.121 | 3,723 | 0 (0) |
+| 10,500 | (e) | 28 | 2,681 | 13 (9) | 0.553 | 19,268 | 0 (0) |
+| 10,500 | (h) | 28 | 2,504 | 0 (0) | 0.503 | 19,307 | 0 (0) |
+| 15,000 | (p) | 31 | 937 | 23 (19) | 0.165 | 7,488 | 0 (0) |
+| 15,000 | (e) | 31 | 2,602 | 11 (9) | 0.472 | 19,090 | 0 (0) |
+| 15,000 | (h) | 31 | 2,041 | 5 (4) | 0.306 | 19,309 | 0 (0) |
+| 21,000 | (p) | 34 | 1,527 | 13 (10) | 0.215 | 14,747 | 9 (0.9) |
+| 21,000 | (e) | 34 | 2,678 | 9 (7) | 0.381 | 18,938 | 9 (0.9) |
+| 21,000 | (h) | 34 | 2,005 | 8 (7) | 0.261 | 19,334 | 9 (0.9) |
+
+"mean gold bytes (the 28)": gold-page bytes sent, averaged over the 28 questions (c)@10,500 found ((c)@10,500
+itself: 1,318 over those 28, coverage 0.260); "coverage": over every
+question with a gold page sent at that budget. Regressions by id: (h)@21,000 v01, v02, v09, v13, v17, v20, v28,
+v39; (h)@15,000 v01, v09, v17, v24, v39; (e)@21,000 v01, v09, v11, v13, v17, v20, v27, v28, v39; (e)@15,000
+v01, v08, v09, v11, v13, v17, v20, v24, v25, v28, v39.
+
+- No (rule, budget) both maximises gold text and minimises regressions: (e)@21,000 sends the most gold text
+  (2,678) and finds the most gold pages (34) with 9 regressions (7 P1-grounded); (h)@15,000 has the fewest
+  regressions (5, 4 P1-grounded) with 2,041 bytes and 31 found. (e)@15,000 and (h)@21,000 are each dominated
+  (by (e)@21,000 and (h)@15,000 respectively).
+
+**Quote windows over span boundaries** (the citation cap, FR-TUTOR-8): over every page of the book, windows of n
+consecutive normalised words covering more than 3 spans: n = 5: 43 of 230,560 (0.02 %); n = 15: 4,082 of
+221,239 (1.85 %); n = 30: 18,176 of 207,282 (8.77 %). Real quotes are not uniform windows; this bounds how often
+a quote crossing more than 3 spans could arise.
