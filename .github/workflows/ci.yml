@@ -91,6 +91,9 @@ jobs:
             https://github.com/docker/compose/releases/download/v5.6.1/docker-compose-linux-aarch64
           chmod +x ~/.docker/cli-plugins/docker-compose
           docker info -f '{{json .DriverStatus}}'; docker compose version
+          # tests/sandbox/test_image.py inspects the kernel's pinned base image, which a build alone does not keep in
+          # the image store; the owner's Mac has it pulled.
+          if [ "${{ matrix.shard }}" = sandbox ]; then docker pull -q "$(awk 'toupper($1)=="FROM"{print $2}' sandbox/Dockerfile)"; fi
       - name: pytest
         working-directory: server
         run: |
