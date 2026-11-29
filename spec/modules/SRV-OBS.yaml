@@ -1458,7 +1458,13 @@ requirements:
       declared: a sha256 of a short identifier or a short span is a correlation id, not secrecy; a guess can be
       confirmed by hashing it. Status OK, or ERROR without a description on an exception (FR-OBS-12 h). The mcp
       role stays untraced (FR-OBS-1), so stage-7 MCP calls get these spans only when SRV-MCP adds that role.
-      [unit; image and live in V.kl-live]
+      [unit, image, live] (V.kl-live: test_images_kl.py drives VEC-OBS-7's find under a job root through the
+      real exporter into MLflow 3.18.0 and finds `find.route` stored as ROUTER, the RETRIEVER and RERANKER
+      documents in `mlflow.spanOutputs` with empty `page_content`, the `judge.find` job root linked to
+      `find.judge_wait`, the trace found by `trace.text ILIKE '%<policy_version>%'` (the UI's `?q=`, read in
+      the 3.18.0 bundle) and the stored size of one find recorded; e2e/live/lib/obs_live.py makes one owner
+      `find` under the shipped `never_judge` gate, zero credit, and finds the subtree with documents and no
+      query canary in the trace JSON.)
   - id: FR-OBS-37
     text: >-
       Pack-build and link-run spans (ADR-0039 B9), next to `ingest.chunk` and `embed.batch`, opened by SRV-INGEST
@@ -1474,7 +1480,9 @@ requirements:
       ledger amounts, shown for reading only: it is never `reader.cost_usd` and derives no `mlflow.llm.cost`,
       because each model call already carries its cost on its own `agent.call` (FR-OBS-12 c), and MLflow sums
       span costs without dedup (measured, round 4). No span, name or attribute carries span, heading or term
-      text. [unit; image in V.kl-live]
+      text. [unit, image] (V.kl-live: test_images_kl.py exports a `pack.build` under an `ingest.import` job
+      root with one `agent.call` child into MLflow 3.18.0; the trace's cost and the span cost metric equal the
+      `agent.call` (ledger) amount, and `pack.build` carries `reader.build.usd` without `mlflow.llm.cost`.)
   - id: FR-OBS-38
     text: >-
       The `judge_inputs` store (ADR-0039 B7 labels item 2, B7b). `reader.obs.judge_inputs.SINK` implements
@@ -1586,7 +1594,12 @@ requirements:
       With tracing off the jobs still score and store rows but post nothing and write no Run. Postgres is the
       record (ADR-0038 Decision 4). Declared: on the one worker at concurrency 1, a tutor job can wait behind
       one `obs.eval` record (a find plus up to five judge calls on the strong model, unmeasured; at Haiku's
-      measured 1.82-2.10 s it would be about 10-12 s), within its 180 s timeout. [unit, db; image in V.kl-live]
+      measured 1.82-2.10 s it would be about 10-12 s), within its 180 s timeout. [unit, db, image]
+      (V.kl-live: test_images_kl.py runs the shipped `obs.judge_score`
+      post and the eval Run writer against MLflow 3.18.0: two `obs.eval` record traces carry LLM_JUDGE
+      assessments, which the Quality dashboard reads; the Run in experiment 0 has `reader.kind` = eval and lists
+      both record traces; the set's `bench` dataset is the Run's input, pinned directly or through the declared
+      fallback, whichever MLflow takes, and the test records which.)
   - id: FR-OBS-40
     text: >-
       Judge labelling reads for the owner tab of `/settings` (paired WEB-MANAGE FR-MANAGE-6). Owner-only routes
@@ -2034,11 +2047,13 @@ test_levels:
   FR-OBS-35: "image (burst, opt-in)"
   # Code review round 1 (V.kl-obs-spans): the [image] checks of FR-OBS-36, -37, -39 (ROUTER stored, documents
   # rendered, the cross-experiment dataset input, LLM_JUDGE on the Quality dashboard) and FR-OBS-36's [live] find
-  # check move to V.kl-live, where SRV-SEARCH's find exists to produce the spans; until then these levels hold.
-  FR-OBS-36: unit
-  FR-OBS-37: unit
+  # check move to V.kl-live, where SRV-SEARCH's find exists to produce the spans. V.kl-live (2026-11-28) promotes
+  # them: server/tests/obs/test_images_kl.py (opt-in READER_TEST_IMAGE_BUILD=1) and e2e/live/lib/obs_live.py's find
+  # check (e2e/live/obs.sh), FR-OBS-16's eval Run and `?q=<policy_version>` included.
+  FR-OBS-36: "unit + image + live"
+  FR-OBS-37: "unit + image"
   FR-OBS-38: "unit + db"
-  FR-OBS-39: "unit + db"
+  FR-OBS-39: "unit + db + image"
   FR-OBS-40: "unit + db"
   FR-OBS-41: "unit + db"
   FR-OBS-42: "unit + db"

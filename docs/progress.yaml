@@ -2411,6 +2411,33 @@ tasks:
         CONVERTER_VERSION stays docling-2.151.1+r2 (the bump waits for gate (g)).",
       what: "spec revisions for FR-INGEST-40 gates (e), (f), (h), (i) and the final CONVERTER_VERSION r3 step" }
   - { id: V.kl-live, stage: V, kind: live, status: todo, needs: [V.kl-pipeline-checks, V.kl-tutor-find],
+      branch: V/kl-live,
+      notes: "2026-11-28 preparation (zero credit; the run itself waits for the owner's stack and for the needs):
+        e2e/live/kl.sh + e2e/live/lib/kl_live.py (upload -> one manifest entry and NFR-SEARCH-3's ready-to-searchable
+        time; BIP-32 find -> PDF span locators with quote hashes; remove -> one entry, no card, open 404; restore ->
+        one entry, the same card ids in order; compose stop/start mlflow -> find still answers; refuses to start
+        unless the shipped policy gate is never_judge; --with-eval is the only paid step: its cap is printed
+        first, must be <= budget.live_runs_usd - budget.spent_usd (remaining printed), and reader.yaml
+        budgets.eval_usd_per_run (--config, the file the stack started with) must be set and <= it; B9 read from
+        the obs_eval_* rows through reader.obs.eval.metrics: tokens <= 2,000 checked as B9; DEFERRED, not met:
+        calls per answer (no caller model in the eval yet, calls_per_answer is a constant 1.0) and find p95 with
+        the judged path (under never_judge the measured p95 EXCLUDES the judged path that B9 includes; reported as
+        a substituted check); sufficiency is B9's relative target only with --reference-sufficiency, otherwise a
+        SUBSTITUTED absolute share >= 0.9 with B9's target deferred. With --config the find step stops when the
+        stack's policy_version differs from this checkout's. Remove confirms with the NFC title cut to 40 code
+        points (FR-INGEST-31); a failed restore prints the material id and the call to restore it; each
+        remove/restore run adds 2 manifest entries). obs_live.py gains FR-OBS-36's
+        [live] owner find (its trace matched by identity: a fresh RFC identifier makes the request's
+        identifiers_sha256 unique and MLflow's full-text search finds it; subtree, span types, select documents with empty page_content, no query canary,
+        ?q=<policy_version> as `trace.text ILIKE`, the UI's own search read in the 3.18.0 bundle). SRV-OBS test
+        levels promoted (FR-OBS-36 unit+image+live, -37 unit+image, -39 unit+db+image) with
+        server/tests/obs/test_images_kl.py, run green locally against MLflow 3.18.0 (3 passed, 21 s, test
+        containers only): one find's stored span JSON 72,597 bytes (FR-OBS-36's estimate about 70 KB); the eval
+        dataset input was taken directly (the declared fallback was not needed); MLflow 3.18 returns
+        mlflow.spanOutputs as an OTLP array of kvlists, not a JSON string (both decoders handle it). Owner run:
+        `bash e2e/live/kl.sh --out DIR --pdf <pilot PDF> --with-obs [--cascade]`, later with `--with-eval --config
+        reader.yaml --eval-set <pinned brain-eval-v1> --eval-cap-usd N` once budgets.eval_usd_per_run, the eval
+        line and the brain-eval-v1 pin exist (until then POST /api/obs/eval answers 400 cap_missing).",
       what: "upload -> one manifest entry; a BIP-32 question -> cards with locators; remove the pack -> search no longer
         sees it; restore -> the same cards; MLflow stopped -> search still answers; Haiku evaluation meets the brain/v1
         targets (90% sufficiency, median <= 3 calls, <= 2,000 tokens, find p95 < 2.5 s); moved here from
