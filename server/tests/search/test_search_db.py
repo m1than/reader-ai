@@ -203,7 +203,8 @@ async def test_two_owners_of_the_same_bytes_build_their_own_rows(w: World) -> No
 
 
 async def test_predicate_failures_are_overlay_superseded(w: World) -> None:
-    from ingest.packseed import R3, add_pack
+    from ingest.packseed import R3, activate_pack, add_pack
+    from reader.ingest import manifest
 
     jobs = need("reader.search.jobs")
     await add_material(w, "ivan", MAT_RU, RU_SPANS)
@@ -211,9 +212,9 @@ async def test_predicate_failures_are_overlay_superseded(w: World) -> None:
     head = await embed_args(w, owner, MAT_RU)
     wrong = jobs.EmbedArgs(owner_id=owner, pack_id=head.pack_id, overlay_id="f" * 64)
     assert await _raises(w, wrong) == "overlay_superseded"
-    async with w.engine.begin() as conn:  # a newer sealed pack outside the head entry
+    async with w.engine.begin() as conn:  # a newer sealed pack outside the head entry, with NO pending row
         newer = await add_pack(conn, owner, MAT_RU, R3, [(1, "text", "Новый текст про блок." + FILL_RU)])
-        assert (await jobs.buildable_pack(conn, owner, MAT_RU)).pack_id == head.pack_id
+        assert await _pack_ids(conn, owner, MAT_RU) == (head.pack_id, None)
         newer_args = await jobs.args_for(conn, owner, newer)
     assert await _raises(w, newer_args) == "overlay_superseded"
     assert await scalar(w.engine, SPV) == 0
@@ -223,6 +224,129 @@ async def test_predicate_failures_are_overlay_superseded(w: World) -> None:
         await conn.execute(text("UPDATE overlays SET collected_at = now() WHERE overlay_id = :v"),
                            {"v": head.overlay_id})
     assert await _raises(w, head) == "overlay_superseded"
+
+    # an OLDER sealed pack beside a newer head is refused, even with a pending row (kl_r3_embed.buildable)
+    await add_material(w, "ivan", MAT_EN, EN_SPANS, config_id="book-en")
+    async with w.engine.begin() as conn:
+        older = (await jobs.buildable_pack(conn, owner, MAT_EN)).pack_id
+        r3 = await add_pack(conn, owner, MAT_EN, R3, [(1, "text", R3_TEXT)])
+        await activate_pack(conn, owner, r3)
+        await manifest.request_activation(conn, owner, older, {})
+        assert await _pack_ids(conn, owner, MAT_EN) == (r3, None)
+        older_args = await jobs.args_for(conn, owner, older)
+    assert await _raises(w, older_args) == "overlay_superseded"
+    assert await scalar(w.engine, SPV + " WHERE overlay_id = :v", v=older_args.overlay_id) == 0
+
+
+# ---- kl_r3_embed (V.kl-r3-embed): a successor pack waiting to replace the head pack -----------------------
+
+EN_SPANS = [(1, "Miners validate blocks." + FILL_EN)]
+R3_TEXT = "Blocks link by hash." + FILL_EN
+
+
+async def _pack_ids(conn: Any, owner: uuid.UUID, sha: str) -> tuple[str | None, str | None]:
+    head, successor = await need("reader.search.jobs").buildable_packs(conn, owner, sha)
+    return (None if head is None else head.pack_id, None if successor is None else successor.pack_id)
+
+
+async def _successor(conn: Any, owner: uuid.UUID, sha: str, version: str, body: str = R3_TEXT) -> str:
+    """A re-converted pack as the import leaves it: sealed, its profile built, its activation requested."""
+    from ingest.packseed import add_pack
+    from reader.ingest import manifest, overlays
+
+    pid = await add_pack(conn, owner, sha, version, [(1, "text", body)])
+    profile = await overlays.build_profile(conn, owner, pid, {"language": "en"})
+    await manifest.request_activation(conn, owner, pid, {"profile": profile})
+    return pid
+
+
+async def test_a_successor_waiting_for_its_vectors_is_buildable(
+    w: World, embed_server: EmbedServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import reader.ingest
+    from ingest.packseed import R3, activate_pack
+    from reader.ingest import manifest
+
+    r4_version = "docling-2.151.1+r4"  # a later converter revision as data (PARSE_CONFIGS order is the rank)
+    monkeypatch.setitem(reader.ingest.PARSE_CONFIGS, r4_version,
+                        {**reader.ingest.PARSE_CONFIGS[R3], "converter_version": r4_version})
+    jobs = need("reader.search.jobs")
+    owner = w.users["ivan"]
+    await _ingested(w, "ivan", MAT_EN, EN_SPANS)  # the r2 head, embedded
+    r2 = await embed_args(w, owner, MAT_EN)
+    async with w.engine.begin() as conn:
+        r3 = await _successor(conn, owner, MAT_EN, R3)
+        r3_args = await jobs.args_for(conn, owner, r3)
+    calls: list[tuple[str, Any]] = []
+    real_request, real_try = manifest.request_activation, manifest.try_activate
+
+    async def request(conn: Any, o: Any, pid: str, named: Any) -> None:
+        calls.append(("request", (pid, dict(named))))
+        await real_request(conn, o, pid, named)
+
+    async def attempt(conn: Any, o: Any, pid: str) -> Any:
+        outcome = await real_try(conn, o, pid)
+        calls.append(("try", (pid, outcome)))
+        return outcome
+
+    monkeypatch.setattr(manifest, "request_activation", request)
+    monkeypatch.setattr(manifest, "try_activate", attempt)
+    await run_embed(w, r3_args)  # the successor builds (it died overlay_superseded before this revision)
+    assert calls == [("request", (r3, {"vectors": r3_args.overlay_id})), ("try", (r3, "seqmap_missing"))]
+    assert await scalar(w.engine, SPV + " WHERE overlay_id = :v", v=r3_args.overlay_id) == 1
+    assert await scalar(w.engine, "SELECT state FROM overlays WHERE overlay_id = :v",
+                        v=r3_args.overlay_id) == "sealed"
+    assert await _head_vectors(w, "ivan", MAT_EN) == r2.overlay_id  # the r2 head keeps serving
+    async with w.engine.connect() as conn:
+        assert await _pack_ids(conn, owner, MAT_EN) == (r2.pack_id, r3)
+    passages = len(embed_server.encoder.calls)
+    await run_embed(w, r2)  # the head's key is still buildable; its sealed overlay makes no embed call
+    assert len(embed_server.encoder.calls) == passages
+
+    async with w.engine.begin() as conn:  # r3 and r4 both pending above the r2 head: r4 is the successor
+        r4 = await _successor(conn, owner, MAT_EN, r4_version,"Blocks link by hash, again." + FILL_EN)
+        assert await _pack_ids(conn, owner, MAT_EN) == (r2.pack_id, r4)
+    assert await _raises(w, r3_args) == "overlay_superseded"
+    async with w.engine.begin() as conn:  # a soft-deleted material has no successor
+        await conn.execute(text("UPDATE materials SET deleted_at = now() WHERE sha256 = :s"), {"s": MAT_EN})
+        assert (await _pack_ids(conn, owner, MAT_EN))[1] is None
+        await conn.execute(text("UPDATE materials SET deleted_at = NULL WHERE sha256 = :s"), {"s": MAT_EN})
+    async with w.engine.begin() as conn:  # the successor appended: it is the head, nothing above it
+        await activate_pack(conn, owner, r4)
+        assert await _pack_ids(conn, owner, MAT_EN) == (r4, None)
+    assert await _raises(w, r2) == "overlay_superseded"
+
+
+async def test_a_successor_purged_during_its_build_leaves_nothing(
+    w: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ingest.packseed import R3
+    from reader.ingest import gc
+    from reader.search import embed_client
+
+    jobs = need("reader.search.jobs")
+    owner = w.users["ivan"]
+    await _ingested(w, "ivan", MAT_EN, EN_SPANS)
+    r2 = await embed_args(w, owner, MAT_EN)
+    async with w.engine.begin() as conn:
+        r3 = await _successor(conn, owner, MAT_EN, R3)
+        args = await jobs.args_for(conn, owner, r3)
+    real = embed_client.embed
+
+    async def embed_and_purge(kind: str, texts: Any, timeout: float) -> Any:  # noqa: ASYNC109
+        got = await real(kind, texts, timeout)
+        async with w.engine.begin() as other:  # a second connection commits the purge after the embed calls
+            assert await gc.purge(other, owner, r3, gc.SEAMS[0]) is True
+        return got
+
+    monkeypatch.setattr(embed_client, "embed", embed_and_purge)
+    assert await _raises(w, args) == "overlay_superseded"
+    assert await scalar(w.engine, SPV + " WHERE overlay_id = :v", v=args.overlay_id) == 0
+    overlay_rows = "SELECT count(*) FROM overlays WHERE overlay_id = :v"
+    assert await scalar(w.engine, overlay_rows, v=args.overlay_id) == 0
+    assert await scalar(w.engine, "SELECT count(*) FROM pending_activations WHERE pack_id = :p", p=r3) == 0
+    assert await _head_vectors(w, "ivan", MAT_EN) == r2.overlay_id
+    assert await scalar(w.engine, "SELECT count(*) FROM job_keys") == 0  # the r2 key untouched
 
 
 async def test_newest_live_pack_by_converter_order_outside_the_head(w: World) -> None:
@@ -742,3 +866,73 @@ async def test_sealed_or_collected_current_overlays_are_left_alone(w: World, pg:
         await jobs.on_worker_start(queue)  # the current overlay was collected: skipped although none
         await jobs.ensure(queue, owner, MAT_RU)
         assert await scalar(w.engine, keys) == 0
+
+
+# ---- kl_r3_embed.status_ensure: both keys of a material ---------------------------------------------------
+
+EMBED_KEYS = "SELECT key FROM job_keys WHERE kind = 'search.embed' ORDER BY key"
+
+
+async def test_status_and_ensure_over_the_head_and_successor_keys(w: World, pg: Pg) -> None:
+    from ingest.packseed import R3
+
+    jobs, uploads = need("reader.search.jobs"), need("reader.ingest.uploads")
+    owner = w.users["ivan"]
+    async with _queue(w, pg) as queue:
+        await _ingested(w, "ivan", MAT_EN, EN_SPANS)  # the r2 head, embedded and active
+        r2 = await embed_args(w, owner, MAT_EN)
+        async with w.engine.connect() as conn:  # without a successor, the head key alone
+            assert await jobs.embed_keys(conn, owner, MAT_EN) == [jobs.job_key(r2)]
+        async with w.engine.begin() as conn:
+            r3 = await jobs.args_for(conn, owner, await _successor(conn, owner, MAT_EN, R3))
+        r2_key, r3_key = jobs.job_key(r2), jobs.job_key(r3)
+        async with w.engine.connect() as conn:
+            assert await jobs.embed_keys(conn, owner, MAT_EN) == [r2_key, r3_key]
+            assert await uploads.embed_key(conn, MAT_EN) == r3_key  # the status key while r3 is unsealed
+        assert await jobs.search_status(queue, owner, MAT_EN) == "none"  # never ready from the head alone
+        await jobs.on_worker_start(queue)
+        async with w.engine.connect() as conn:
+            assert [r[0] for r in await conn.execute(text(EMBED_KEYS))] == [r3_key]  # r2's overlay is sealed
+        assert await jobs.search_status(queue, owner, MAT_EN) == "queued"
+        assert await jobs.ensure(queue, owner, MAT_EN) == "queued"
+
+        await _kill(w, r3_key)  # a dead successor key stays dead at worker start, shows dead
+        await jobs.on_worker_start(queue)
+        assert await jobs.search_status(queue, owner, MAT_EN) == "dead"
+        assert await jobs.ensure(queue, owner, MAT_EN) == "queued"  # ensure requeues it
+        await _kill(w, r3_key)
+        async with w.engine.connect() as conn:  # the restore seam requeues it too
+            await jobs.ensure_material(conn, owner, MAT_EN, queue)
+        assert await jobs.search_status(queue, owner, MAT_EN) == "queued"
+
+        await run_embed(w, r3)  # sealed; the activation waits on the seq map: the head key serves again
+        assert await scalar(w.engine, "SELECT reason FROM pending_activations WHERE pack_id = :p",
+                            p=r3.pack_id) == "seqmap_missing"
+        assert await jobs.search_status(queue, owner, MAT_EN) == "ready"
+        async with w.engine.connect() as conn:
+            assert await uploads.embed_key(conn, MAT_EN) == r2_key
+            assert await jobs.embed_keys(conn, owner, MAT_EN) == [r2_key, r3_key]
+            assert await jobs.embed_keys(conn, owner, MAT_RU) == []  # no buildable pack, no key
+
+
+async def test_both_overlays_unsealed_queue_both_keys(w: World, pg: Pg) -> None:
+    from ingest.packseed import R3
+
+    jobs = need("reader.search.jobs")
+    owner = w.users["ivan"]
+    async with _queue(w, pg) as queue:
+        await add_material(w, "ivan", MAT_EN, EN_SPANS, config_id="book-en")  # the r2 head, no vectors yet
+        r2 = await embed_args(w, owner, MAT_EN)
+        async with w.engine.begin() as conn:
+            r3 = await jobs.args_for(conn, owner, await _successor(conn, owner, MAT_EN, R3))
+        async with w.engine.connect() as conn:
+            assert await jobs.embed_keys(conn, owner, MAT_EN) == [jobs.job_key(r2), jobs.job_key(r3)]
+        await jobs.on_worker_start(queue)
+        async with w.engine.connect() as conn:
+            got = sorted(r[0] for r in await conn.execute(text(EMBED_KEYS)))
+        assert got == sorted([jobs.job_key(r2), jobs.job_key(r3)])
+        assert await jobs.search_status(queue, owner, MAT_EN) == "queued"  # the successor's key
+        await run_embed(w, r2)  # the head seals first; the successor still waits for its vectors
+        assert await jobs.search_status(queue, owner, MAT_EN) == "queued"
+        async with w.engine.connect() as conn:
+            assert (await jobs.status_args(conn, owner, MAT_EN)).pack_id == r3.pack_id

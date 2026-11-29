@@ -193,6 +193,17 @@ def test_status_map_matches_the_fixture() -> None:
         assert params.status_from(row["job"], row["overlay"]) == row["status"], row
 
 
+def test_status_pick_reads_the_successor_only_while_its_overlay_is_unsealed() -> None:
+    """kl_r3_embed.status_ensure: the status key is the successor's while its overlay is none or building."""
+    jobs = need("reader.search.jobs")
+    head, successor = object(), object()
+    for state, expected in (("none", successor), ("building", successor), ("sealed", head),
+                            ("collected", head)):
+        assert jobs.status_pick(head, successor, state) is expected, state
+    for state in ("none", "building", "sealed", "collected"):
+        assert jobs.status_pick(head, None, state) is head
+
+
 # FR-SEARCH-7: the Hit contract test against SRV-TUTOR's Protocol is removed with the tutor's search() path
 # (kl_tutor_find.legacy_search, V.kl-tutor-find); search() keeps serving POST /api/search.
 

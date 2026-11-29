@@ -509,6 +509,46 @@ async def test_delete_busy_cases(pg: Pg, tmp_path: Path) -> None:
         assert await audit(w) == [("material.delete", SYN, {"courses": 0})]
 
 
+async def test_delete_is_busy_while_either_embed_key_runs(pg: Pg, tmp_path: Path) -> None:
+    """kl_r3_embed.busy (FR-INGEST-31 revised): the head pack's and a successor's embed keys both count."""
+    from sqlalchemy import text
+
+    from .packseed import R3, add_pack, seal
+
+    async with world(pg, tmp_path) as w:
+        await course_columns(w)
+        await imported(w)
+        owner = w.users["ivan"]
+        async with w.engine.begin() as conn:  # the r2 head, and an r3 successor waiting for its activation
+            ingest_id = (await conn.execute(text("SELECT id FROM ingests WHERE owner_id = :o"),
+                                            {"o": owner})).scalar_one()
+            await seal(conn, owner, ingest_id, MATERIAL_SHA)
+            r3 = await add_pack(conn, owner, MATERIAL_SHA, R3, [(1, "text", "A re-converted span.")])
+            await need("reader.ingest.manifest").request_activation(conn, owner, r3, {})
+            head_key, successor_key = await need("reader.search.jobs").embed_keys(conn, owner, MATERIAL_SHA)
+
+        async def answer() -> tuple[int, Any]:
+            async with client(w) as c:
+                response = await delete(c, SYN, {"confirm": SYN})
+            return response.status_code, response.json()
+
+        async def clear() -> None:
+            await execute(w, "DELETE FROM procrastinate_jobs")
+            await execute(w, "DELETE FROM job_keys")
+
+        await running_key(w, "search.embed", head_key)  # the head's key running, the successor's queued
+        await execute(
+            w, "INSERT INTO job_keys (kind, key, args, attempts) VALUES ('search.embed', :k, '{}', 0)",
+            k=successor_key,
+        )
+        assert await answer() == (409, {"error": "material_busy"})
+        await clear()
+        await running_key(w, "search.embed", successor_key)  # the successor's key running
+        assert await answer() == (409, {"error": "material_busy"})
+        await clear()
+        assert (await answer())[0] == 200  # neither running
+
+
 async def test_delete_then_restore_an_unused_material(pg: Pg, tmp_path: Path) -> None:
     async with world(pg, tmp_path) as w:
         await course_columns(w)

@@ -1254,6 +1254,9 @@ requirements:
       waits. Deleted materials leave search because they leave the head entry. [db] test_manage_db.py: the
       delete–restore cycle of an activated material leaves exactly two more manifest entries, the restored one with
       the brain_version of the entry before the delete.
+      **Promoted revision (V.kl-r3-embed):** `kl_r3_embed.busy`'s text revises the busy sentence: "a running embed
+      key" is either of the material's embed keys (the head pack's and a waiting successor's,
+      `reader.search.jobs.embed_keys`). test_manage_db.py.
   - id: FR-INGEST-32
     text: >-
       **Routes delete nothing, and no live course on a deleted material** (revision 3, unit 5: P6 replaces the
@@ -1644,6 +1647,9 @@ requirements:
       FR-SEARCH-5's paired change). A dead embed leaves it so until Retry or `ensure` requeues the key, or the next
       worker start's sweep activates the pending row; the sweep may activate it earlier than the embed. This is a
       delay, not an invariant: nothing relies on an active pack being embedded.
+      **Promoted revision (V.kl-r3-embed):** `kl_r3_embed.activate_done`'s text adds the `ingest activate_done
+      <outcome>` log line where `try_activate` or restore's skip deletes a pending row. test_manifest_db.py,
+      test_restore_db.py.
   # Phase 2 unit 3 (seq map, re-anchoring, resolver, citation rewrite, restore and rollback): FR-INGEST-40..43.
   - id: FR-INGEST-40
     text: >-
@@ -2711,8 +2717,10 @@ proposed_requirements:
       `docker compose exec worker python -I -m reader.search.ensure <pilot material id>` prints `ready` (SRV-SEARCH
       FR-SEARCH-9: `ready` = the current vector overlay sealed and in the active entry; `queued` or `running` means
       wait and run it again; a dead key is requeued by the command itself and prints `queued`), and `GET /api/materials/<pilot id>/packs` lists
-      one pack, `docling-2.151.1+r2`, `active: true`. Then the r3 pack waits for its own embed (`vectors_missing`)
-      and never enters the head without vectors. Skipping this check costs no correctness (FR-INGEST-39's
+      one pack, `docling-2.151.1+r2`, `active: true`. Then the r3 pack, once imported in step (4), waits for its
+      own embed and never enters the head without vectors: the import only requests its activation, so its pending
+      row's reason stays empty until the r3 embed ends (`try_activate` from the embed job) or a worker-start sweep
+      (which stores `vectors_missing` while the r3 vectors are unsealed) (kl_r3_embed.r3_bump_steps). Skipping this check costs no correctness (FR-INGEST-39's
       activation delay): the r3 pack could replace a vector-less legacy element, the one dark window lasts up to one
       embed longer and the legacy embed is wasted (round 1, open question (i) answered);
       (4) `reader-ingest <pilot material id>` converts
@@ -2721,8 +2729,13 @@ proposed_requirements:
       `GET /api/compiles` lists no open run, its `open_runs` predicate in reader/pipeline/routes.py; round 1, blocking 3, option (a)): a run whose draft was written with the
       legacy pack's aliases and whose later step loads the r3 pack would mix id forms in one notebook. SRV-PIPELINE's
       INV-PIPELINE-3 revision states the property per step, so such a run is still well-formed, only wasteful;
-      (5) watch the r3 pack's pending activation pass `vectors_missing` (one embed, 26.8 min measured),
-      `seqmap_missing` (`ingest.seqmap`) and `anchors_missing` (`ingest.reanchor`) to `appended`. A refused seq map
+      (5) watch the r3 pack's activation end (kl_r3_embed.r3_bump_steps): `docker compose exec worker python -I -m
+      reader.search.ensure <pilot material id>` prints `queued` or `running` during the r3 embed (one embed, 26.8
+      min measured; a run that finds the key dead already requeues it and prints `queued`), then `ready` once the
+      r3 vectors seal (the r2 pack still serves); the worker log shows `ingest activate_waiting seqmap_missing`
+      (`ingest.seqmap`), then `ingest activate_waiting anchors_missing` (`ingest.reanchor`), then `ingest
+      activate_done appended`; confirm with `GET /api/materials/<pilot id>/packs`: the `docling-2.151.1+r3` pack
+      `active: true`. A refused seq map
       (`ingest seqmap_refused <reason>:<seq>` in the worker log) blocks the task for the owner (P2 (3)); the legacy
       pack keeps serving meanwhile. Browser uploads convert under r3 from step (2) on.
     tests_planned:
@@ -3012,11 +3025,16 @@ r3_gates_revision:  # the review record of V/kl-r3-gates' revision, the same blo
     on V/slice-integration too.
   code_review_round_1: "deep-reviewer (Fable) on cb82561: VERDICT approve, no blocking. Non-blocking, applied: (1) FR-LESSON-1 step 7b and FR-LESSON-32's span_refs walked free-key maps (a tradeoff's rejected_because): the walk now visits only the schema's span holders (claims[].citations, citations, source_ref, source_refs, the lab reference); VEC-LESSON-3 case rejected-because-span-key (valid, no span ref); (2) test_citing_packs_db.py pins FR-INGEST-49's sealed and purged filters with an unsealed and a purged pack holding the same (locator, hash); (3) test_source_and_reports.py: a model-supplied quote_sha256 on a lab reference is overwritten for a known alias and dropped with the span for an unknown one (FR-PIPELINE-7); (4) the redundant check: kept for readability; (5) SRV-FRESH Picked.ref raises AssertionError explicitly (survives python -O); (6) the recorded deviations: accepted."
 
-# ---- V.kl-r3-embed (2026-11-29) — DRAFT, paired with SRV-SEARCH `kl_r3_embed` (the r3 successor pack's embed;
-# the blocker the code review of PR #48 found). Spec text only; reviewed and promoted with SRV-SEARCH's block and
-# its Red tests. FR-INGEST-39's activation contract is unchanged: no precondition, order or result changes.
+# ---- V.kl-r3-embed (2026-11-29), paired with SRV-SEARCH `kl_r3_embed` (the r3 successor pack's embed; the blocker
+# the code review of PR #48 found). Approved with SRV-SEARCH's block (its review record holds both rounds); activate_done
+# and busy are promoted into FR-INGEST-39 and FR-INGEST-31 with their Red tests, r3_bump_steps is applied to the
+# proposed FR-INGEST-40-r3-bump text. FR-INGEST-39's activation contract is unchanged: no precondition, order or
+# result changes.
 kl_r3_embed:
-  status: draft
+  status: approved
+  approved_by: agent
+  approved_at: 2026-11-29
+  review: "with SRV-SEARCH kl_r3_embed: deep-reviewer (Fable) round 1 on 068b3f7 changes (2 blocking, fixed in de260a8), round 2 on de260a8/1000618 approve; its non-blocking wording of step (5) applied"
   task: V.kl-r3-embed
   activate_done:
     revises: FR-INGEST-39   # one sentence added after "On `no_change` or an append the pending row is deleted."
@@ -3060,8 +3078,8 @@ kl_r3_embed:
       reason stays empty until the r3 embed ends (`try_activate` from the embed job) or a worker-start sweep (which
       stores `vectors_missing` while the r3 vectors are unsealed)." Step (5) becomes: "watch the r3 pack's
       activation end: `docker compose exec worker python -I -m reader.search.ensure <pilot material id>` prints
-      `queued` or `running` during the r3 embed (one embed, 26.8 min measured; `dead` → run it again, it requeues
-      and prints `queued`), then `ready` once the r3 vectors seal (the r2 pack still serves); the worker log shows
+      `queued` or `running` during the r3 embed (one embed, 26.8 min measured; a run that finds the key dead
+      already requeues it and prints `queued`), then `ready` once the r3 vectors seal (the r2 pack still serves); the worker log shows
       `ingest activate_waiting seqmap_missing`, then `ingest activate_waiting anchors_missing`, then `ingest
       activate_done appended`; confirm with `GET /api/materials/<pilot id>/packs`: the `docling-2.151.1+r3` pack
       `active: true`." The rest of step (5) (a refused seq map blocks the task; uploads convert under r3) is

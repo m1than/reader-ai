@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -220,6 +221,58 @@ async def test_activation_contract(pg: Pg, tmp_path: Path) -> None:
             await conn.execute(text("UPDATE materials SET deleted_at = now() WHERE sha256 = :s"),
                                {"s": OTHER})
             assert await manifest.try_activate(conn, owner, b) == "deleted"
+
+
+async def test_activate_done_is_logged_with_the_outcome_only(
+    pg: Pg, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """kl_r3_embed.activate_done (FR-INGEST-39): a consumed pending row logs `ingest activate_done <x>`."""
+    manifest = need("reader.ingest.manifest")
+    caplog.set_level(logging.INFO, logger="reader.ingest")
+
+    seen: list[str] = []
+
+    def lines() -> list[str]:
+        seen.extend(r.getMessage() for r in caplog.records)
+        found = [r.getMessage() for r in caplog.records if r.getMessage().startswith("ingest activate")]
+        caplog.clear()
+        return found
+
+    async with world(pg, tmp_path) as w:
+        owner = w.users["ivan"]
+        a = await imported(w)
+        async with w.engine.begin() as conn:
+            v = await vectors(conn, owner, a)
+            await manifest.request_activation(conn, owner, a, {"vectors": v})
+            caplog.clear()
+            assert await manifest.try_activate(conn, owner, a) == "appended"
+            assert lines() == ["ingest activate_done appended"]
+            await manifest.request_activation(conn, owner, a, {"vectors": v})
+            assert await manifest.try_activate(conn, owner, a) == "no_change"
+            assert lines() == ["ingest activate_done no_change"]
+        r3 = await r3_pack(w)
+        caplog.clear()
+        async with w.engine.begin() as conn:  # a waiting row logs only its reason
+            assert await manifest.try_activate(conn, owner, r3) == "vectors_missing"
+        assert lines() == ["ingest activate_waiting vectors_missing"]
+        legacy = await w.scalar("SELECT ingest_id FROM base_packs WHERE pack_id = :p", p=a)
+        async with w.engine.begin() as conn:
+            v3 = await vectors(conn, owner, r3)
+            await manifest.request_activation(conn, owner, r3, {"vectors": v3})
+            await conn.execute(text(
+                "INSERT INTO seq_maps (owner_id, from_ingest_id, to_pack_id, state, span_count)"
+                " VALUES (:o, :i, :p, 'accepted', 8)"), {"o": owner, "i": legacy, "p": r3})
+            await conn.execute(text(
+                "INSERT INTO anchor_runs (owner_id, from_pack_id, to_pack_id, mapped, orphaned,"
+                " finished_at) VALUES (:o, :f, :t, 8, 0, now())"), {"o": owner, "f": a, "t": r3})
+            caplog.clear()
+            assert await manifest.try_activate(conn, owner, r3) == "appended"
+            await manifest.request_activation(conn, owner, a, {"vectors": v})
+            assert await manifest.try_activate(conn, owner, a) == "superseded"
+        assert lines() == ["ingest activate_done appended", "ingest activate_done superseded"]
+        activation = " ".join(m for m in seen if m.startswith("ingest activate"))
+        for ident in (a, r3, MATERIAL_SHA, a[:12], r3[:12], MATERIAL_SHA[:12]):
+            assert ident not in activation
 
 
 async def test_conflict_is_stored_and_the_sweep_appends(pg: Pg, tmp_path: Path, monkeypatch: Any) -> None:
