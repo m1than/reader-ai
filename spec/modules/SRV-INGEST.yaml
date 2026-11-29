@@ -2962,3 +2962,27 @@ r3_gates_revision:  # the review record of V/kl-r3-gates' revision, the same blo
     `CONVERTER_VERSION` stays `docling-2.151.1+r2` until gate (g) (V.kl-tutor-find, SRV-TUTOR FR-TUTOR-8) is Green
     on V/slice-integration too.
   code_review_round_1: "deep-reviewer (Fable) on cb82561: VERDICT approve, no blocking. Non-blocking, applied: (1) FR-LESSON-1 step 7b and FR-LESSON-32's span_refs walked free-key maps (a tradeoff's rejected_because): the walk now visits only the schema's span holders (claims[].citations, citations, source_ref, source_refs, the lab reference); VEC-LESSON-3 case rejected-because-span-key (valid, no span ref); (2) test_citing_packs_db.py pins FR-INGEST-49's sealed and purged filters with an unsealed and a purged pack holding the same (locator, hash); (3) test_source_and_reports.py: a model-supplied quote_sha256 on a lab reference is overwritten for a known alias and dropped with the span for an unknown one (FR-PIPELINE-7); (4) the redundant check: kept for readability; (5) SRV-FRESH Picked.ref raises AssertionError explicitly (survives python -O); (6) the recorded deviations: accepted."
+
+# ---- Paired with SRV-TUTOR kl_hash_revision (V.kl-tutor-hash), DRAFT 2026-11-29: not approved, not in force. Gate
+# (g) split out of V.kl-tutor-find (owner decision 2026-11-29). span_rows is the text of kl_tutor_find.span_rows on
+# V/kl-tutor-find, unchanged, so that branch's later merge sees identical code and tests; on promotion it enters
+# INV-INGEST-16 with test_span_rows_db.py, with the same INV-INGEST-16 wording as that branch.
+kl_tutor_hash:
+  status: draft
+  span_rows:
+    text: >-
+      `reader.ingest.views.active_span_rows(conn: AsyncConnection, owner_id: uuid.UUID, ids: Sequence[str]) ->
+      dict[str, tuple[int, str, str]]`: span id → (page, text, quote_sha256), under exactly the rules of
+      `active_span_texts` (the owner's active packs only; a locator reads the active pack's span with that locator; a
+      legacy id reads its seq in a legacy active pack, else goes through FR-INGEST-42's resolver, `active` or
+      `reanchored` only, taking the mapped span's page, text and `Resolved.quote_sha256`). `quote_sha256` is the
+      stored column; where it is null, `locator.quote_sha256(text)` of the stored text, as `opening.load_book` does
+      (FR-INGEST-34's formula). `active_span_texts` becomes its projection to (page, text), so SRV-SEARCH's callers
+      do not change; it stays under INV-INGEST-16's reader scan. [db]
+    tests_planned:
+      - "add server/tests/ingest/test_span_rows_db.py [db] (the V/kl-tutor-find file, unchanged; @trace INV-INGEST-16): on a legacy r2 pack a stored hash is returned and a null stored hash gives sha256 of the stored text; a sealed, never activated pack's span and another owner's ids are absent; active_span_texts equals the (page, text) projection; after the r3 pack replaces the legacy one (seq map, re-anchoring, try_activate appended) a locator and its mapped legacy id both return the r3 span's stored hash; a legacy id mapped to a span only in the superseded sealed pack (`inactive`) returns nothing"
+  gate_g: >-
+    FR-INGEST-40 gate (g) and FR-INGEST-40-r3-bump's precondition "(g, V.kl-tutor-find)" are met by SRV-TUTOR
+    kl_hash_revision (FR-TUTOR-8's `quote_sha256` on today's search path) once it is promoted, Green and merged into
+    V/slice-integration; V.kl-tutor-find's find switch is no longer a precondition of the bump. The approved
+    r3_gates_revision texts that name V.kl-tutor-find stay as written (review records).

@@ -520,3 +520,87 @@ review: "draft 2026-11-22. deep-reviewer round 1 (bfb7047): changes — B1 think
 # What changed in approved text (applied): `tutor_questions` adds `cleared_at timestamptz null` (tutor_0002);
 # FR-TUTOR-2's GETs omit cleared rows (the single GET answers 404); the question text CHECK allows '' only when
 # `cleared_at` is set.
+
+# ---- Citation hash revision (V.kl-tutor-hash), DRAFT 2026-11-29: not approved, not in force. SRV-INGEST FR-INGEST-40
+# gate (g) split out of V.kl-tutor-find (owner decision 2026-11-29: the tutor's find switch is held until it beats
+# the old tutor; the r3 bump must not wait for it). The subset of kl_revision (V/kl-tutor-find) that gate (g) needs,
+# on today's retrieval path (search(), FR-TUTOR-5 as approved). Pattern as kl_revision: the texts below replace the
+# approved texts of the revised ids only when promoted together with their Red tests (T5).
+kl_hash_revision:
+  task: V.kl-tutor-hash
+  adr: [ADR-0039]
+  status: draft
+  why: >-
+    The live gap: SRV-SEARCH's `search()` already returns span locators for every pack, the legacy r2 pack included
+    (reader/search/store.py `search`, its backfilled locators, FR-INGEST-40), so the tutor stores citations that
+    name a locator **without** `quote_sha256` today (reader/tutor/jobs.py `_citations`). FR-INGEST-34 says every
+    citation naming a locator carries its quote hash; FR-INGEST-40 gate (g) holds the r3 bump until it does.
+  scope: >-
+    Only the citation hash: the stored hash loaded with the span, rendered beside a locator, never beside a legacy
+    id. Retrieval is unchanged: `search(k = retrieve_k)`, chunk candidates, `retrieve_k`, the alias, byte and quote
+    rules, the prompt, the call and the caps stay as approved (FR-TUTOR-5 to -7). Not in scope (kl_revision's, held
+    with the find switch): find on the tutor channel, `candidate_ids`, dropping legacy candidates before loading,
+    FR-TUTOR-22's rewrite target, the bench (NFR-TUTOR-1..3, VEC-TUTOR-7, -8, -9), `Question.role`.
+  revised_ids: [FR-TUTOR-5, FR-TUTOR-8, INV-TUTOR-2, VEC-TUTOR-1]
+  paired: >-
+    SRV-INGEST `kl_tutor_hash.span_rows`: `views.active_span_rows` (page, text, quote_sha256) and
+    `active_span_texts` as its projection, the same text and test as SRV-INGEST kl_tutor_find.span_rows on
+    V/kl-tutor-find.
+  merge_with_kl_tutor_find: >-
+    Code and tests are taken unchanged from V/kl-tutor-find where they apply (views.active_span_rows,
+    answer.Span/Source.quote_sha256, answer.citations, LOCATOR_PREFIX, store.spans_by_ids, test_span_rows_db.py,
+    the test_spans_active_pack_db.py hunks, answers.yaml, web/src/tutor/api.ts and its AskPanel test), so the
+    later merge sees identical hunks there. The only file of this revision that V/kl-tutor-find lacks is
+    test_tutor_hash_db.py (it drives today's `Deps.search`); that merge deletes it, test_tutor_find_db.py's hash
+    case covering the same rule through find. kl_revision's texts of FR-TUTOR-8 and INV-TUTOR-2 are supersets of
+    these.
+  revisions:
+    - id: FR-TUTOR-5
+      text: >-
+        As approved, except the paired change's last sentences: `tutor/store.spans_by_ids` loads (page, text,
+        quote_sha256) through `reader.ingest.views.active_span_rows` (SRV-INGEST INV-INGEST-16, the paired
+        `kl_tutor_hash.span_rows`), under exactly the rules of `active_span_texts` stated above (active packs only;
+        a legacy id through FR-INGEST-42's resolver, `active` or `reanchored` only; anything else dropped). Each
+        candidate span keeps its loaded hash through the byte cut (FR-TUTOR-6 cuts the text sent, never the hash).
+        Citations keep the id the search gave; FR-TUTOR-8 adds the hash. [db] test_spans_active_pack_db.py
+      tests_planned:
+        - "change server/tests/tutor/test_spans_active_pack_db.py [db] (the V/kl-tutor-find hunks, unchanged): every spans_by_ids oracle becomes (page, text, quote_sha256), on the r2 pack, the r3 pack, the resolver path (the mapped r3 span's hash) and the owner and junk-id cases; @trace adds FR-TUTOR-8"
+    - id: FR-TUTOR-8
+      text: >-
+        As approved, except each kept alias renders through `answer.citations` from the sent source as `{span,
+        page, material_title}` plus `quote_sha256` exactly when the span id is a span locator (`spn:` prefix,
+        FR-INGEST-33): the cited span's hash as `views.active_span_rows` returned it with the span (the stored
+        column, or where it is null the sha256 of the stored text, FR-INGEST-34's formula), never computed from
+        model text, the quote or the cut text. A legacy `<sha>:<seq>` id never carries `quote_sha256`, because the
+        resolver discards such a hash (spanref.py `_one`) and FR-INGEST-41 rewrites the id and the hash together:
+        fail-closed by omission, so a legacy candidate (none from today's `search()`, which returns locators; a
+        stored or faked legacy id) is still sent and cited, without a hash. A locator whose source has no hash is
+        cited without one; unreachable, since every loaded span has a hash. This is SRV-INGEST FR-INGEST-40's r3
+        gate (g). The web reads `quote_sha256` as an optional field (`web/src/tutor/api.ts`) and never shows it;
+        answers stored before the revision keep their citations unchanged. [unit] [db]
+      tests_planned:
+        - "change spec/fixtures/SRV-TUTOR/answers.yaml (VEC-TUTOR-1, the V/kl-tutor-find version unchanged): the sent ids become locators with page and stored quote_sha256 (sha256 of each text), material_title, expected `citations` on two cases, and the case hash-in-model-text-ignored"
+        - "change server/tests/tutor/test_tutor_unit.py [unit] (V/kl-tutor-find hunks, unchanged): _sent reads page and quote_sha256; test_answer_vectors checks answer.citations against the rule and the listed citations, every citation keyed {span, page, material_title, quote_sha256}; test_quote_words_bound's source id is a locator"
+        - "add to server/tests/tutor/test_tutor_unit.py [unit] (V/kl-tutor-find, unchanged): test_the_citation_hash_is_the_stored_one_never_computed: a 3,000-byte span with a fixed stored hash, through build_prompt and citations, is cut when sent and cited with the stored hash (mutant: hash of the cut text)"
+        - "add server/tests/tutor/test_tutor_hash_db.py [db] (new, on Deps.search): a fake search returning the active r2 pack's backfilled locators (one span's stored hash set null, triggers off) → each stored citation's quote_sha256 equals material_spans.quote_sha256 of its span, the null one sha256 of its stored text; the same with an active r3 pack (accepted seq map first, FR-INGEST-39); a span over 2,000 bytes cited with its stored hash; a fake search returning the legacy `<sha>:<seq>` ids (conftest's FakeSearch) → the stored citations carry no quote_sha256"
+        - "change web/src/tutor/api.ts's Citation and add to web/src/tutor/AskPanel.test.tsx [unit] (V/kl-tutor-find, unchanged): an answer with and without quote_sha256 validates and renders the same citations, the hash never shown"
+    - id: INV-TUTOR-2
+      text: >-
+        As approved, plus: for any model output (the model never sees a hash), every stored or shown citation that
+        carries `quote_sha256` names a span locator and carries the hash loaded with that span, and every citation
+        naming a locator whose source has a hash carries it; no citation carries `quote_sha256` beside a legacy
+        `<sha>:<seq>` id. [unit]
+      tests_planned:
+        - "change the INV-TUTOR-2 Hypothesis property in server/tests/tutor/test_tutor_unit.py (V/kl-tutor-find, unchanged; check-function level): generated outputs, hex strings in quotes and text included, over sent sets of locators with and without an added legacy source carrying a hash; a citation with quote_sha256 names a locator and equals its source's hash, one without names a non-locator"
+    - id: VEC-TUTOR-1
+      text: >-
+        As approved, with the sent sources as span locators carrying page and stored hash, and citations listed
+        where a case pins them (spec/fixtures/SRV-TUTOR/answers.yaml, the V/kl-tutor-find version). [unit]
+  after_promotion: >-
+    FR-INGEST-40 gate (g) is met on V/slice-integration by this revision (V.kl-tutor-hash), not V.kl-tutor-find; the
+    r3_gates_revision records in SRV-INGEST, SRV-LESSON, SRV-PIPELINE, SRV-FRESH and WEB-NOTEBOOK that name
+    V.kl-tutor-find for (g) are review records and stay as written; SRV-INGEST FR-INGEST-40-r3-bump's precondition
+    reads (g) as this revision (kl_tutor_hash note there).
+  open_questions:
+    - "1. Keep legacy candidates (sent, cited without hash; this draft, no retrieval change) or drop them before loading as kl_revision does? Dropping changes FR-TUTOR-5 and every [db] test whose FakeSearch returns <sha>:<seq> ids."
+    - "2. Bring the web's optional quote_sha256 (api.ts) now or leave it to V.kl-tutor-find? valibot's v.object strips unknown keys, so the web works either way."
