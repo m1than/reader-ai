@@ -1710,7 +1710,10 @@ requirements:
       `reader/obs/summary.py`, `reader/freshness/store.py`) reads through `active_view`, since a second `ingests`
       row per material would otherwise double their sources (code review of unit B, 2026-11-27). (d) is met by
       V.kl-active-view-readers (the paired readers, `reader.ingest.views`).
-      **The r3 bump is held (coordinator, code review round 1 of V.kl-active-view-readers, 2026-11-27):**
+      **The r3 bump is held (coordinator, code review round 1 of V.kl-active-view-readers, 2026-11-27; lifted
+      2026-11-28, V/kl-r3-gates: `CONVERTER_VERSION` is `docling-2.151.1+r3` and `LEGACY_VERSIONS` stays
+      `("docling-2.151.1+r2",)` per FR-INGEST-40-r3-bump, whose owner steps re-convert the pilot after the merge;
+      branch V/kl-r3-bump merges only after V.kl-tutor-find, gate (g)). The held state, as it was:**
       `CONVERTER_VERSION` stays `docling-2.151.1+r2`, so new imports stay r2 and nothing changes in behaviour when
       this revision and its readers merge; all r3 code (artifact format 2, locators, quote hashes, packs) stays, and
       r3 is reachable only through that constant (tests that import r3 name it explicitly). The reader scan (d) is
@@ -2687,7 +2690,8 @@ proposed_requirements:
   # reader.search.jobs seals the vector overlay, then request_activation({vectors}) and try_activate in the run
   # transaction, and try_activate refuses `vectors_missing` (test_manifest_db.py::test_activation_contract,
   # test_search_active_pack_db.py). FR-INGEST-49, the read helper gate (e) needs, is promoted into `requirements`
-  # (r3_gates_revision, unit e).
+  # (r3_gates_revision, unit e). FR-INGEST-40-r3-bump is in effect from V/kl-r3-bump (2026-11-28; see
+  # r3_gates_revision.promotion and FR-INGEST-40's hold paragraph); its text below stays as approved.
   - id: FR-INGEST-40-r3-bump
     text: >-
       **The held r3 bump, the last step of gates (a)-(i).** Precondition: SRV-LESSON's revision (gate (e)),
@@ -2985,5 +2989,9 @@ r3_gates_revision:  # the review record of V/kl-r3-gates' revision, the same blo
     (replacing the revised ids' approved text, which stays in proposed_revisions verbatim as reviewed) only together
     with their Red tests, one module per unit (the SRV-SEARCH pattern; T5). FR-INGEST-40-r3-bump stays proposed:
     `CONVERTER_VERSION` stays `docling-2.151.1+r2` until gate (g) (V.kl-tutor-find, SRV-TUTOR FR-TUTOR-8) is Green
-    on V/slice-integration too.
+    on V/slice-integration too. In effect 2026-11-28 on V/kl-r3-bump (branched from V/kl-tutor-find, which carries
+    gate (g)): FR-INGEST-40's hold paragraph records the lift (the id form `-r3-bump` is not a requirement id, so the
+    step's approved text stays in proposed_requirements verbatim, traced through FR-INGEST-40); its tests_planned
+    changes as Red, then the constant as Green. The branch merges into V/slice-integration only after
+    V.kl-tutor-find has merged.
   code_review_round_1: "deep-reviewer (Fable) on cb82561: VERDICT approve, no blocking. Non-blocking, applied: (1) FR-LESSON-1 step 7b and FR-LESSON-32's span_refs walked free-key maps (a tradeoff's rejected_because): the walk now visits only the schema's span holders (claims[].citations, citations, source_ref, source_refs, the lab reference); VEC-LESSON-3 case rejected-because-span-key (valid, no span ref); (2) test_citing_packs_db.py pins FR-INGEST-49's sealed and purged filters with an unsealed and a purged pack holding the same (locator, hash); (3) test_source_and_reports.py: a model-supplied quote_sha256 on a lab reference is overwritten for a known alias and dropped with the span for an unknown one (FR-PIPELINE-7); (4) the redundant check: kept for readability; (5) SRV-FRESH Picked.ref raises AssertionError explicitly (survives python -O); (6) the recorded deviations: accepted."

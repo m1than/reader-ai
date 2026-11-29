@@ -43,7 +43,7 @@ from .conftest import (
     world,
 )
 
-pytestmark = [pytest.mark.anyio, pytest.mark.usefixtures("r3_converter")]  # r3 artifacts, deliberately
+pytestmark = pytest.mark.anyio
 
 HERE = Path(__file__).resolve().parent
 CANARY_NAME = "QUOKKAZEBRA-name.pdf"
@@ -130,7 +130,8 @@ MISSING = b'{"error":"missing"}\n'
 
 def host_args(state: str = "ready", busy: str = "none", strays: int = 0) -> list[str]:
     return [
-        "--host-state", state, "--strays", str(strays), "--converter-version", "docling-2.151.1+r2",
+        "--host-state", state, "--strays", str(strays),
+        "--converter-version", need("reader.ingest").CONVERTER_VERSION,
         "--watcher-sha", WATCHER_SHA, "--busy", busy,
     ]
 
@@ -727,7 +728,7 @@ async def test_next_peek_and_claim(pg: Pg, tmp_path: Path) -> None:
         assert await cmd(w, "next", "--claim", "--wait", "1", *host_args()) == (0, b'{"upload":null}\n')
         sql = "SELECT state, strays, converter_version, watcher_sha, busy FROM ingest_hosts"
         host = (await w.rows(sql))[0]
-        assert tuple(host) == ("ready", 0, "docling-2.151.1+r2", WATCHER_SHA, "none")
+        assert tuple(host) == ("ready", 0, need("reader.ingest").CONVERTER_VERSION, WATCHER_SHA, "none")
 
 
 async def test_next_peek_waits_for_a_notify(pg: Pg, tmp_path: Path) -> None:
@@ -922,7 +923,7 @@ async def test_converter_route(pg: Pg, tmp_path: Path) -> None:
             "strays": 2,
             "busy": "none",
             "stale": False,
-            "converter_version": "docling-2.151.1+r2",
+            "converter_version": need("reader.ingest").CONVERTER_VERSION,
         }
         await cmd(w, "next", "--peek", "--wait", "1", *host_args(busy="cli_running"))
         async with api(w, converter_source_sha256="d" * 64) as c:

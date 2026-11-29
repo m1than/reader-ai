@@ -2517,7 +2517,41 @@ tasks:
         (span holders only, unsealed/purged packs pinned, model-written reference hash, explicit raise), 4 kept,
         6 accepted (r3_gates_revision.code_review_round_1; 056a881). Left for the bump task: CONVERTER_VERSION r3 once gate (g) (V.kl-tutor-find) is Green on
         V/slice-integration.
-        CONVERTER_VERSION stays docling-2.151.1+r2 (the bump waits for gate (g)).",
+        CONVERTER_VERSION stays docling-2.151.1+r2 (the bump waits for gate (g)).
+        Bump prepared 2026-11-28 on branch V/kl-r3-bump (from origin/V/kl-tutor-find, which carries integration
+        plus gate (g)): Red ede8c6f (test_ingest_artifact.py asserts r3; the r3_converter fixture and its 5
+        usefixtures marks removed; test_upload_db.py host-state cases take ingest.CONVERTER_VERSION; FR-INGEST-40's
+        hold paragraph records the lift, the step's text stays in proposed_requirements since `-r3-bump` is not a
+        requirement id; SRV-OBS r3_bump_test_note for the two FR-OBS tests), Green 65e2389 (CONVERTER_VERSION =
+        docling-2.151.1+r3, LEGACY_VERSIONS stays (docling-2.151.1+r2,)). Ingest tests: 659 passed, 10 skipped.",
+      merge_order: "V/kl-r3-bump merges into V/slice-integration ONLY AFTER V.kl-tutor-find (gate (g)) has merged;
+        before that, do not merge it anywhere. After the merge the owner runs owner_steps_after_merge; until then the
+        live stack keeps converting under r2 with its r2 venv.",
+      owner_steps_after_merge: [
+        "0. Before you start: no upload is converting and no compile is open. `reader status` shows the watcher idle
+          (busy none). In the signed-in browser, https://localhost/api/compiles returns {\"runs\": []} (the
+          open_runs predicate, reader/pipeline/routes.py). If a run is listed, let it finish or cancel it first.",
+        "1. `git -C ~/Developer/reader-ai pull` on main/the integration branch with the bump, then
+          `reader-ingest --setup` from that checkout (the only networked step). Expected: exit 0, and it has
+          created venv-docling-2.151.1+r3 (Docling 2.151.1 with torch, several GB).",
+        "2. `reader up` with the new images. Expected: the stack is healthy; receive and the import now expect r3 (an
+          artifact from the old r2 venv is refused `version_mismatch`); the watcher is restarted on the new checkout
+          (OPS-CLI FR-CLI-23 restarts an idle watcher whose sha changed). https://localhost/api/materials/converter
+          then reports converter_version docling-2.151.1+r3. Browser uploads convert under r3 from here on.",
+        "3. Check that the pilot's legacy pack is searchable: `docker compose exec worker python -I -m
+          reader.search.ensure bashir-2025` prints `ready` (the current vector overlay sealed and in the active
+          entry). `queued` or `running`: wait and run it again (a dead key is requeued by the command itself and
+          prints `queued`). Then https://localhost/api/materials/bashir-2025/packs lists exactly one pack,
+          converter_version docling-2.151.1+r2, active: true. Skipping this check costs no correctness, only a
+          longer dark window and a wasted legacy embed.",
+        "4. `reader-ingest bashir-2025` converts the pilot again under r3 (measured 702 s, 4.36 GB peak). From this
+          step until step 5 ends `appended`, start NO compile run of the pilot's lessons.",
+        "5. Watch the r3 pack's pending activation pass vectors_missing (one embed, 26.8 min measured), then
+          seqmap_missing (ingest.seqmap), then anchors_missing (ingest.reanchor), to appended. Expected end:
+          /api/materials/bashir-2025/packs shows the r3 pack (docling-2.151.1+r3) active: true; the r2 pack, while still listed, active: false. If the worker
+          log shows `ingest seqmap_refused <reason>:<seq>`, stop and tell the agent (the task blocks for you, P2 (3));
+          the legacy pack keeps serving meanwhile. After appended, compiles may run again."
+      ],
       what: "spec revisions for FR-INGEST-40 gates (e), (f), (h), (i) and the final CONVERTER_VERSION r3 step" }
   - { id: V.kl-live, stage: V, kind: live, status: todo, needs: [V.kl-pipeline-checks, V.kl-tutor-find],
       branch: V/kl-live,
