@@ -1506,6 +1506,19 @@ kl_tutor_find:
     tests_planned:
       - "change server/tests/search/test_policy_unit.py [unit]: tutor budget_default == budget_max == the owner channel's budget_max"
       - "change server/tests/search/test_find_unit.py:133 [unit]: the tutor channel's default budget is 10500 (was 5250)"
+  policy_change_wide:
+    status: draft  # paired with SRV-TUTOR kl_revision_wide (2026-11-29), not approved, not in force
+    text: >-
+      `policy.json` `channels.tutor.budget_default` = `budget_max` 10,500 → 21,000, and `channels.owner.budget_max`
+      10,500 → 21,000 (its default 2,000 unchanged), so the owner channel's maximum stays equal to the tutor's and
+      the tutor bench's predictor (POST /api/find, SRV-TUTOR NFR-TUTOR-3, VEC-TUTOR-7) stays exact. Owner's choice
+      (2026-11-29) after spikes/tutor-find-m1 "Option (a)" (0 calls): at 21,000 find returns 44.8 L1 cards and a
+      gold page for 34 of 40 questions (28 at 10,500); 42,000 and 150,000 add one found page and none sent; k_max
+      50 caps the cards. Moves `policy_version` (FR-OBS-21); no judge outputs exist while the gate is `never_judge`.
+      No route or k changes; the mcp and pipeline channels are unchanged.
+    tests_planned:
+      - "change server/tests/search/test_policy_unit.py [unit]: channels as above; tutor budget_default == budget_max == the owner channel's budget_max == 21000"
+      - "change server/tests/search/test_find_unit.py [unit]: the tutor channel's default budget is 21000; an owner request with budget 30000 is clamped to 21000"
   judge_ship_condition:
     text: >-
       kl_open_points 5 gains condition (c): a `gate.mode` other than `never_judge` may not ship until the tutor has a

@@ -2266,13 +2266,25 @@ tasks:
       owner_choice: "2026-11-29 (owner, in the session), option 'wider context': keep find for choosing pages and
         spans, but send the tutor a wider passage around each found span (the whole page or the old chunk window),
         within the 21,000-byte source budget and the 29,000-byte prompt cap. Reading of the miss: retrieval misses
-        (not_in_find 0 of 12) are out of this option's reach; it targets the 8 in-find questions not grounded.",
+        (not_in_find 0 of 12) are out of this option's reach; it targets the 8 in-find questions not grounded.
+        Then (2026-11-29, after M1 option (a): a 21,000-token find budget finds 34 of 40 gold pages, ceiling 0.85):
+        build rule (h) with the tutor find budget 21,000 (paired SRV-SEARCH policy_change_wide, moves
+        policy_version), then one paid bench P2 by the owner (about $1.5).",
+      owner_merge_rule: "owner 2026-11-29, this task only: merge iff P2 (all 40 recorded) has grounded_share above
+        the old chunk tutor's 0.625 (2026-11-23 bench, e2e/live/results/2026-11-23-tutor-bench.json) and
+        NFR-TUTOR-1 and NFR-TUTOR-2 hold. NFR-TUTOR-3 keeps its 0.8 threshold, stays proposed and is recorded as
+        unmet if missed; never promoted or re-thresholded by the agent (SRV-TUTOR kl_revision_wide.owner_merge_rule).",
+      hash_split: "the citation-hash part (quote_sha256, r3 gate (g)) is being split into V/kl-tutor-hash on
+        integration by another agent; this branch keeps its quote_sha256 code and tests compatible and never
+        removes them (kl_revision_wide.hash_split).",
       reason: "NFR-TUTOR-3 missed in P1 (0.50). Next, by the owner's choice 'wider context': M1 wide variants
         (done 2026-11-29, spikes/tutor-find-m1 RESULT.md 'Wider context', results-wide.json, 0 calls, $0): rule (h)
         (primaries, then next spans, then whole pages while 21,000 bytes allow) never below today's (c) in gold
         text, gold-page coverage 0.26 -> 0.50, 19.3 KB sources; no rule adds a gold page (28 of 40), so with P1's
-        0 of 12 the ceiling is 0.70 (kl_revision_wide.ceiling). SRV-TUTOR kl_revision_wide drafted (status draft,
-        open_questions 1-5). Next: deep-reviewer, approval, Red, Green, then the paid bench P2 run by the owner.",
+        0 of 12 the ceiling is 0.70 at 10,500. Option (a) (RESULT.md 'Option (a)'): 21,000 tokens finds 34 of 40,
+        ceiling 0.85, point estimate 0.61. kl_revision_wide redrafted for (h) at 21,000 (status draft; paired
+        SRV-SEARCH policy_change_wide and SRV-INGEST active_page_rows). Next: deep-reviewer, approval, Red, Green,
+        then the paid bench P2 run by the owner.",
       ask: "None now. Later: the owner runs P2 once the wide revision is built; its procedure and spend cap are
         written with the build (kl_revision_wide.measurement_plan.paid).",
       p1_procedure: "(0) Spend: hard cap $12.00 = 40 x question_cap_usd from budget.test_budget_usd, ENFORCED BY THE DRIVER
