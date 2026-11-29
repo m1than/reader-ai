@@ -2625,10 +2625,12 @@ tasks:
         try_activate stores vectors_missing and no path re-enqueues the r3 key; status says ready. Drafted (status
         draft, not approved): SRV-SEARCH kl_r3_embed (FR-SEARCH-5 successor clause: the newest live pack above the
         head pack by version_rank with a pending_activations row; FR-SEARCH-9 status key and both keys enqueued,
-        worker start requeues a dead overlay_superseded successor key; test_search_db.py:214-218 corrected to an
-        older pack; a [db] chain test r2 -> r3 -> embed -> seqmap -> reanchor -> appended, search never dark) and
-        SRV-INGEST kl_r3_embed (`ingest activate_done <outcome>` log line; embed_key paired note). Next: the
-        coordinator's deep-reviewer round, then Red and Green. PR #48 waits for this task.",
+        test_search_db.py:214-218 corrected to an older pack; a [db] chain test r2 -> r3 -> embed -> seqmap ->
+        reanchor -> appended, search never dark) and SRV-INGEST kl_r3_embed (`ingest activate_done <outcome>` log
+        line; embed_key paired note; busy over both embed keys; r3 bump owner steps (3) and (5) signals).
+        Deep-reviewer round 1 on 068b3f7: changes, 2 blocking (worker-start requeue dropped: error_code holds the
+        exception class; busy reads both keys), applied with the non-blocking notes in de260a8. Next: round 2,
+        then Red and Green. PR #48 waits for this task.",
       what: "SRV-SEARCH buildable predicate and ensure for a pack waiting to replace the head pack (r3 re-conversion)" }
   - { id: V.kl-live, stage: V, kind: live, status: todo, needs: [V.kl-pipeline-checks, V.kl-tutor-find],
       branch: V/kl-live,
