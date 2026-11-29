@@ -1804,6 +1804,10 @@ invariants:
       ADR-0039 amendment (V.kl-obs-spans, 2026-11-26): Unchanged in substance: 'those FR-OBS-12 and FR-OBS-18
       derive' becomes 'those FR-OBS-12, -18 and -36 derive'; the Hypothesis strategies gain the new keys, families
       and hostile card ids.
+      Test note (V/fix-analytics-flake, 2026-11-29): unchanged in substance. test_analytics.py and
+      test_allowlist.py import each other at module level as modules, not inside a @given body: a first import there
+      declared the other file's @given tests inside a running one and failed Hypothesis' nested_given health check
+      when either property test ran alone. Strategies, example counts and assertions are unchanged.
   - id: INV-OBS-2
     text: >-
       Canary. With book-text, question, answer, system-prompt, run_token and secret canaries placed in a request path
