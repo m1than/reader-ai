@@ -831,6 +831,15 @@ kl_revision_wide:
     SRV-INGEST kl_tutor_find.page_rows promoted with them. NFR-TUTOR-1, -2, -3 stay proposed until P2
     (owner_merge_rule). Green test corrections, no oracle changed: two en dashes in a test docstring
     (ruff RUF002) written out as words.
+  code_review_round_1: "deep-reviewer (Fable) on 26613e9: VERDICT changes, 1 blocking, test-only (the shipped code
+    correct); applied without a further round: (1, blocking) FR-TUTOR-8's planned case of a passage with two
+    primaries, the lower-ranked one first in reading order (ranks 5 then 2): a non-first kept alias cites the
+    rank-2 span (kills `rep = primaries[0]`); pins: step-2 rows keep the rank of the first card that took them
+    (VEC-TUTOR-9 cases [D3 page after E1] and [E1, B1]); a stored hash that differs from sha256(text) is returned
+    as stored (SRV-INGEST page_rows); an exact-boundary case at sources_bytes_max; the M1 Green re-run's JSON
+    committed. Assumption stated: a cell never changes the passages because build_prompt cuts question + cell +
+    JSON overhead to question_cell_bytes_max; that holds while the overhead stays within its 1,000 bytes, i.e.
+    for nbformat cell ids of at most 64 characters (nbformat 4.5's id limit) and the fixed kind names."
   adr: [ADR-0039, ADR-0010, ADR-0005]
   why: >-
     P1 (the owner's paid bench, 2026-11-29, on 40c77fb; e2e/live/results/2026-11-29-tutor-bench.json): 40 of 40

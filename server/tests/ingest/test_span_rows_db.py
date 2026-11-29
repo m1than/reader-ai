@@ -113,6 +113,10 @@ async def test_page_rows_of_the_active_pack(pg: Pg, tmp_path: Path) -> None:
                 "UPDATE material_spans SET quote_sha256 = NULL WHERE ingest_id = :i AND seq = 1"), {"i": il})
             await conn.execute(text(
                 "UPDATE material_spans SET locator = NULL WHERE ingest_id = :i AND seq = 2"), {"i": il})
+            # code review round 1: a stored hash that is not sha256(text) is returned as stored
+            await conn.execute(text(
+                "UPDATE material_spans SET quote_sha256 = :h WHERE ingest_id = :i AND seq = 3"),
+                {"i": il, "h": "f" * 64})
         await synthetic_pack(w, sha, R3, [(1, "NEW")])  # sealed, never activated
         other = sha_of("page-rows-other")
         await activate(w, await synthetic_pack(w, other, R2, [(1, "x")]))
@@ -125,6 +129,7 @@ async def test_page_rows_of_the_active_pack(pg: Pg, tmp_path: Path) -> None:
                 (loc0, 0, 1, "a"), (loc1, 1, 1, "b")]
             assert [r.seq for r in got] == [0, 1, 3]  # reading order; seq 2 has no locator
             assert got[0].quote_sha256 == (stored0 or q("a")) and got[1].quote_sha256 == q("b")
+            assert got[2].quote_sha256 == "f" * 64 != q("e")
             assert (await views.active_span_rows(conn, owner, [loc1]))[loc1][2] == got[1].quote_sha256
             assert "NEW" not in {r.text for r in got} and "x" not in {r.text for r in got}
             assert await views.active_page_rows(conn, owner, sha, []) == []

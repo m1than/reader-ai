@@ -199,5 +199,6 @@ budget, each question's (e) passages from the shipped `passages(cards, active_pa
 variant (e), in order: `equals_shipped` 40 of 40 at 10,500, 15,000, 21,000, 42,000 and 150,000. Every other count,
 byte figure and flag equals `results-wide.json` (all variants, all budgets, the quote windows); only the find
 timing (p50 60 ms against 53 ms) and `policy_version` differ (the shipped policy changed). `results-wide.json` is
-kept as recorded; at 21,000 rule (e): 34 of 40 gold pages sent, mean source bytes 18,938, largest prompt 21,280
+kept as recorded; the re-run's own JSON (with `equals_shipped`) is not committed: it was written to a scratch path,
+and `m1.py measure` at this commit reproduces it. At 21,000 rule (e): 34 of 40 gold pages sent, mean source bytes 18,938, largest prompt 21,280
 bytes, primaries dropped on 9 questions.

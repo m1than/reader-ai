@@ -596,6 +596,35 @@ def test_citations_per_block_are_capped_at_three() -> None:
     assert [s for s, _ in _cites(unsupported, src)] == [q3[0].span_id, p[2].span_id]
 
 
+def test_a_non_quote_alias_cites_its_lowest_ranked_primary_not_its_first() -> None:
+    """FR-TUTOR-8 (code review round 1): a passage with two primaries, the lower-ranked one first in reading order
+    (ranks 5 then 2): as a non-first kept alias it cites the rank-2 span."""
+    answer = need("reader.tutor.answer")
+    p = _passage(["alpha beta gamma delta", "epsilon zeta eta theta"], ranks={0: 5, 1: 2})
+    q = _passage(["kappa lambda mu nu xi"], page=62, ranks={0: 0})
+    src = answer.build_prompt("q", None, [q, p]).sources
+    block = _ask(src, "kappa lambda mu nu xi", ["s1", "s2"])
+    assert block.supported
+    assert [s for s, _ in _cites(block, src)] == [q[0].span_id, p[1].span_id]
+
+
+def test_sources_bytes_max_is_inclusive(monkeypatch: pytest.MonkeyPatch) -> None:
+    """FR-TUTOR-5 (code review round 1): a selection whose sources JSON is exactly sources_bytes_max keeps the
+    page; one byte less leaves the page out."""
+    jobs = need("reader.tutor.jobs")
+    answer = need("reader.tutor.answer")
+    params = need("reader.tutor.params")
+    ids, rows = _fixture_rows()
+    cards = [_card(ids["B1"], [])]
+    whole = jobs.passages(cards, rows)
+    assert [[s.span_id for s in p] for p in whole] == [[ids["B1"], ids["B2"]]]
+    exact = answer.sources_bytes(whole)
+    monkeypatch.setattr(params, "SOURCES_BYTES_MAX", exact)
+    assert [[s.span_id for s in p] for p in jobs.passages(cards, rows)] == [[ids["B1"], ids["B2"]]]
+    monkeypatch.setattr(params, "SOURCES_BYTES_MAX", exact - 1)
+    assert [[s.span_id for s in p] for p in jobs.passages(cards, rows)] == [[ids["B1"]]]
+
+
 def test_a_quote_in_the_kept_part_of_a_cut_span_carries_the_full_spans_stored_hash() -> None:
     """FR-TUTOR-8, INV-TUTOR-2: the hash names the stored span; never a hash of the cut text or the quote."""
     answer = need("reader.tutor.answer")

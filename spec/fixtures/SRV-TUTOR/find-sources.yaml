@@ -40,6 +40,12 @@ cases:
   - name: a-seq-gap-splits-a-page-into-two-passages-of-one-rank
     cards: [{id: D3}, {id: E1}]
     expect: [[D1], [D3], [E1]]
+  - name: page-rows-keep-the-rank-of-the-card-that-took-them
+    cards: [{id: E1}, {id: D3}]
+    expect: [[E1], [D1], [D3]]
+  - name: a-later-cards-page-comes-after-an-earlier-cards-passage
+    cards: [{id: E1}, {id: B1}]
+    expect: [[E1], [B1, B2]]
   - name: non-l1-and-repeated-cards-are-ignored
     cards: [{id: E1, layer: L0}, {id: B1}, {id: B1}, {id: E1, layer: L2}]
     expect: [[B1, B2]]

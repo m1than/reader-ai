@@ -2993,6 +2993,7 @@ kl_tutor_find:
     tests_planned:
       - "add to server/tests/ingest/test_span_rows_db.py [db]: on an r3 pack the rows of two pages in seq order with locators and stored hashes; on a legacy r2 pack a null stored hash → sha256 of the stored text, a null locator row omitted; another owner's rows, another material's rows and a superseded pack's rows absent; no active pack, empty pages and a page without rows → []"
       - "add to server/tests/ingest/test_span_rows_db.py [db]: active_span_rows and active_page_rows return the same hash for the same span, stored and null-stored (the shared helper; mutant: a second inline fallback that hashes the cut text)"
+      - "add to the same case [db] (SRV-TUTOR kl_revision_wide code review round 1): a stored hash that differs from sha256 of the stored text is returned as stored, never recomputed"
 
 r3_gates_revision:  # the review record of V/kl-r3-gates' revision, the same block in each spec it touches
   task: V.kl-r3-gates
