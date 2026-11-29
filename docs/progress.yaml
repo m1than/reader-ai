@@ -2619,9 +2619,10 @@ tasks:
         hold paragraph records the lift, the step's text stays in proposed_requirements since `-r3-bump` is not a
         requirement id; SRV-OBS r3_bump_test_note for the two FR-OBS tests), Green 65e2389 (CONVERTER_VERSION =
         docling-2.151.1+r3, LEGACY_VERSIONS stays (docling-2.151.1+r2,)). Ingest tests: 659 passed, 10 skipped.",
-      merge_order: "V/kl-r3-bump merges into V/slice-integration ONLY AFTER V.kl-tutor-find (gate (g)) has merged;
-        before that, do not merge it anywhere. After the merge the owner runs owner_steps_after_merge; until then the
-        live stack keeps converting under r2 with its r2 venv.",
+      merge_order: "Gate (g) MET: V.kl-tutor-find merged into V/slice-integration (cb10355); the split branch
+        V/kl-tutor-hash is superseded and not merged. V/kl-r3-bump is brought up to date with V/slice-integration
+        and goes through a draft PR into V/slice-integration (GitHub CI is the gate). After the merge the owner runs
+        owner_steps_after_merge; until then the live stack keeps converting under r2 with its r2 venv.",
       owner_steps_after_merge: [
         "0. Before you start: no upload is converting and no compile is open. `reader status` shows the watcher idle
           (busy none). In the signed-in browser, https://localhost/api/compiles returns {\"runs\": []} (the
