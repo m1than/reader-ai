@@ -205,8 +205,8 @@ describe('the spend cap is enforced by the runner (NFR-TUTOR-1: ≤ 40 × questi
     expect(Object.keys(p).sort()).toEqual(Object.keys(record()).sort());
     expect(p).toMatchObject({ id: q.id, chapter: q.chapter, question_id: null, state: null, usd: 0, grounded: false,
       gold_in_find: true, gold_cited: false });
-    expect(mayAsk([record({ usd: 11.4 })])).toBe(true);
-    expect(mayAsk([record({ usd: 11.4 }), p])).toBe(false); // 11.40 + 0.30 + 0.30 > 12
+    expect(mayAsk([record({ usd: 11.45 })])).toBe(true);
+    expect(mayAsk([record({ usd: 11.45 }), p])).toBe(false); // 11.45 + 0.30 + 0.30 > 12
     // a crash leaves it in the run file: on resume it is in the merged ids (never re-asked) and not grounded
     const merged = mergeRuns([[p]]);
     expect(merged.map((r) => r.id)).toEqual([q.id]);

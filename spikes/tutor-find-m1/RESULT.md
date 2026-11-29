@@ -35,7 +35,6 @@ a gold page reach the tutor's sources, after FR-TUTOR-6's 29,000-byte drop rule,
 The recorded numbers below come from commit 1dc2990 (before the tutor's Green). Since SRV-TUTOR's code review
 round 1, m1.py runs at HEAD: variant (a) keeps the pre-revision rule inlined as recorded (search k = 8, primaries then
 chunk spans), and variant (c) is the shipped `reader.tutor.jobs.candidate_ids`, asserted equal to the recorded rule.
-Not re-run since (no spend either way; the re-run against the Green function is part of P1's preparation).
 
 **Re-run against the Green function (2026-11-28, P1 preparation, on 3c01bd2 + unit 4; `m1.py measure` over the
 same work dir, own pgvector container, 0 model calls):** every count, byte figure and flag of every question equals

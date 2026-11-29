@@ -64,16 +64,23 @@ export interface BenchRecord {
 export const hitsGold = (pages: number[], gold: number[]): boolean => pages.some((p) => gold.includes(p));
 
 // SRV-INGEST's page locator: spn:<sha256>:p<page>:<start>-<end>[#…]; line locators, sec: and legacy ids have no page.
-const PAGE_LOCATOR = /^spn:[0-9a-f]{64}:p([1-9][0-9]{0,4}):[0-9]+-[0-9]+/;
+const PAGE_LOCATOR = /^spn:([0-9a-f]{64}):p([1-9][0-9]{0,4}):[0-9]+-[0-9]+/;
 
-/** The pages of a find response's L1 card ids, in response order (VEC-TUTOR-7's predictor). */
-export const findPages = (cards: ReadonlyArray<{ id: string; layer: string }>): number[] =>
+/** The pages of a find response's L1 card ids, in response order, of `material` only when given (VEC-TUTOR-7). */
+export const findPages = (cards: ReadonlyArray<{ id: string; layer: string }>, material?: string): number[] =>
   cards.flatMap((c) => {
     const m = c.layer === 'L1' ? PAGE_LOCATOR.exec(c.id) : null;
-    return m ? [Number(m[1])] : [];
+    return m && (material === undefined || m[1] === material) ? [Number(m[2])] : [];
   });
 
-const TERMINAL_STATES = new Set(['answered', 'failed', 'insufficient', 'expired', 'refused']);
+/** The record written before a question is asked (VEC-TUTOR-7): counted as asked, not grounded and $0.30 to the cap. */
+export const pendingRecord = (q: { id: string; chapter: number }, gold_in_find: boolean): BenchRecord => ({
+  id: q.id, chapter: q.chapter, question_id: null, state: null, wall_s: 0, usd: 0, output_tokens: 0,
+  thinking_tokens: null, grounded: false, insufficient: false, blocks: 0, blocks_with_verified_quote: 0,
+  gold_in_find, gold_cited: false,
+});
+
+const TERMINAL_STATES = new Set(['answered', 'failed', 'expired', 'refused']);
 const micro = (usd: number) => Math.round(usd * 1e6);
 /**
  * The driver's spend cap (VEC-TUTOR-7): may one more question be asked? `records` are every record of every run file

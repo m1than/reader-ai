@@ -40,8 +40,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  benchSet, FIND_BUDGET, findPages, hitsGold, mayAsk, mergeRuns, recordsFile, SPEND_CAP_USD, summary, summaryFile,
-  type BenchHeader, type BenchRecord,
+  benchSet, FIND_BUDGET, findPages, hitsGold, mayAsk, mergeRuns, pendingRecord, recordsFile, SPEND_CAP_USD, summary,
+  summaryFile, type BenchHeader, type BenchRecord,
 } from '../../../web/src/tutor/bench.ts';
 
 const OUT = resolve(process.env.READER_LIVE_OUT ?? 'out');
@@ -823,23 +823,25 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
   const setIds = set.map((q) => q.id);
   const dir = resolve(process.env.READER_TUTOR_BENCH_DIR || OUT);
   mkdirSync(dir, { recursive: true });
-  const prior = readdirSync(dir)
-    .filter((f) => /^tutor-bench-.+\.json$/.test(f))
-    .sort()
-    .map((f) => (JSON.parse(readFileSync(resolve(dir, f), 'utf-8')) as { records: BenchRecord[] }).records);
-  const done = new Set(mergeRuns(prior).map((r) => r.id));
   const from = Number(process.env.READER_TUTOR_BENCH_FROM ?? '0');
   const runFile = resolve(dir, `tutor-bench-${new Date().toISOString().replace(/[:.]/g, '')}.json`);
+  // Every other run file in the directory (the ledger), read again before each ask so concurrent runs see each other.
+  const otherRuns = () => readdirSync(dir)
+    .filter((f) => /^tutor-bench-.+\.json$/.test(f) && resolve(dir, f) !== runFile)
+    .sort()
+    .map((f) => (JSON.parse(readFileSync(resolve(dir, f), 'utf-8')) as { records: BenchRecord[] }).records);
+  let prior = otherRuns();
   const records: BenchRecord[] = [];
   let stoppedAt: string | null = null;
   let stoppedBy: 'daily_cap' | 'spend_cap' | null = null;
   // The retrieval predictor (NFR-TUTOR-3, VEC-TUTOR-7): a gold page among the pages of find's L1 cards on the owner
-  // channel at the tutor's budget. Spends nothing while the gate is never_judge.
+  // channel at the tutor's budget, of the course material only. Spends nothing while the gate is never_judge.
   const goldInFind = async (q: { question: string; gold_pages: number[] }) => {
     const res = await post('/api/find', { q: q.question, budget: FIND_BUDGET });
     expect(res.status(), 'POST /api/find').toBe(200);
-    const body = (await res.json()) as { cards: { id: string; layer: string }[] };
-    return hitsGold(findPages(body.cards), q.gold_pages);
+    const found = (await res.json()) as { cards: { id: string; layer: string }[]; judge_ran: boolean };
+    expect(found.judge_ran, 'find ran no judge (gate never_judge, $0)').toBe(false);
+    return hitsGold(findPages(found.cards, plan().material.sha256), q.gold_pages);
   };
   if (process.env.READER_TUTOR_BENCH_DRY === '1') {
     // The free pre-flight: the branch's find answers and the predictor for the 40; nothing asked, nothing written there.
@@ -876,7 +878,10 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
     };
     save();
   };
-  for (const q of set.slice(from).filter((x) => !done.has(x.id))) {
+  for (const q of set.slice(from)) {
+    // The ledger again: a question any run file recorded (a pending one included) is never asked twice.
+    prior = otherRuns();
+    if (mergeRuns([...prior, records]).some((r) => r.id === q.id)) continue;
     // The spend cap (VEC-TUTOR-7): every record of every run in the directory and of this run, unmerged.
     if (!mayAsk([...prior.flat(), ...records])) {
       stoppedAt = q.id;
@@ -884,6 +889,10 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
       break;
     }
     const goldFound = await goldInFind(q);
+    // Fail-closed: the pending record is on disk before the ask, so a throw or a timeout leaves it counted ($0.30).
+    const slot = records.length;
+    records.push(pendingRecord(q, goldFound));
+    report();
     const body = { question: q.question };
     const t = now();
     let res = await post(`/api/lessons/${lessonId}/ask`, body);
@@ -894,12 +903,15 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
     if (res.status() === 429) {
       const code = ((await res.json().catch(() => ({}))) as { error?: string }).error;
       expect(code, `ask ${q.id}: a 429 other than the daily cap`).toBe('daily_budget_exhausted');
+      records.splice(slot, 1); // nothing was asked: the next UTC day asks it
       stoppedAt = q.id;
       stoppedBy = 'daily_cap';
       break;
     }
     expect(res.status(), `ask ${q.id}`).toBe(202);
     const qid = ((await res.json()) as { question_id: string }).question_id;
+    records[slot] = { ...records[slot]!, question_id: qid };
+    report();
     type Got = { state: string; grounded?: boolean;
       answer?: { insufficient: boolean; blocks: { supported: boolean; citations: { page: number }[] }[] };
       usage?: { usd: number; output_tokens: number; thinking_tokens: number | null } };
@@ -909,13 +921,13 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
       got = (await (await api.get(`/api/lessons/${lessonId}/questions/${qid}`)).json()) as Got;
     }
     const blocks = got.answer?.blocks ?? [];
-    records.push({
+    records[slot] = {
       id: q.id, chapter: q.chapter, question_id: qid, state: got.state, wall_s: +((now() - t) / 1000).toFixed(2),
       usd: got.usage?.usd ?? 0, output_tokens: got.usage?.output_tokens ?? 0, thinking_tokens: got.usage?.thinking_tokens ?? null,
       grounded: got.grounded === true, insufficient: got.answer?.insufficient === true, blocks: blocks.length,
       blocks_with_verified_quote: blocks.filter((b) => b.supported).length,
       gold_in_find: goldFound, gold_cited: hitsGold(blocks.flatMap((b) => b.citations.map((c) => c.page)), q.gold_pages),
-    });
+    };
     report();
   }
   report();

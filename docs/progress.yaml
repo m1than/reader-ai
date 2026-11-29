@@ -2252,9 +2252,12 @@ tasks:
         (~/reader-live/p1/slice-results.json and the summary-tutor-bench-<date>.json in ~/reader-live/p1-bench);
         they hold numbers, states and ids only.",
       p1_procedure: "(0) Spend: hard cap $12.00 = 40 x question_cap_usd from budget.test_budget_usd, ENFORCED BY THE DRIVER
-        (web/src/tutor/bench.ts mayAsk, unit-tested): before every question it sums every record of every run file
-        in --tutor-bench-dir plus this run (unmerged; a question without a terminal state counts $0.30) and stops
-        (slice-results.json tutor_bench.stopped_by = spend_cap) if one more $0.30 question could pass $12; beneath
+        (web/src/tutor/bench.ts mayAsk, unit-tested; fail-closed since code review round 2): before every question
+        it re-reads every run file in --tutor-bench-dir, sums all their records and this run's (unmerged; a question
+        without a terminal state counts $0.30) and stops (slice-results.json tutor_bench.stopped_by = spend_cap) if
+        one more $0.30 question could pass $12; before each ask it writes a pending record to its run file, so a
+        crash, a throw or a timeout after the ask leaves that question counted as asked ($0.30, never re-asked, not
+        grounded); beneath
         it the server's own caps hold ($0.30 per question, $3.00 per user per UTC day, the latter stopping the run
         with stopped_by = daily_cap). Projection: last bench mean $0.0267 at 3,214 source bytes; M1 (c) sends 12,804
         bytes on average, about +5,000 tokens at the 1-hour cache-write price $4/Mtok, so about $0.047 per
@@ -2269,13 +2272,16 @@ tasks:
           bash e2e/live/slice.sh --config \"$CFG\" --out ~/reader-live/p1-dry --no-ingest --steps tutor-bench
           --tutor-bench-dir ~/reader-live/p1-bench --tutor-bench-dry;
           jq .tutor_bench_dry ~/reader-live/p1-dry/slice-results.json.
-          Expected: n 40, gold_in_find about 28 (M1: 28), imported_materials 1, may_ask true. If gold_in_find is far
-          from 28 or the step fails, stop and send the file: the stack is not running the branch's find.
+          Expected: n 40, gold_in_find about 28 (M1: 28; pages of the course material only), imported_materials 1,
+          may_ask true; every find answered judge_ran false (asserted). If gold_in_find is far from 28 or the step
+          fails, stop and send the file: the stack is not running the branch's find.
         (3) The bench (paid, at most $12):
           bash e2e/live/slice.sh --config \"$CFG\" --out ~/reader-live/p1 --no-ingest --steps tutor-bench
           --tutor-bench-dir ~/reader-live/p1-bench.
           If tutor_bench.stopped_by is daily_cap, run the same command again after 00:00 UTC (only unrecorded
-          questions are asked; the cap check counts every earlier run). If it is spend_cap, do not rerun.
+          questions are asked; the cap check counts every earlier run). If it is spend_cap, do not rerun. Never
+          change --tutor-bench-dir between runs or days: that directory is the cap's ledger (a new directory starts
+          the count at $0 again), and never run two benches at once.
         (4) Back to the usual stack afterwards: `reader up --config \"$CFG\"` from that worktree's own venv.
         How the result decides (summary-tutor-bench-<date>.json, nfr block; gate_n_met must be true, i.e. all 40
         recorded): NFR-TUTOR-3 passes at grounded_share >= 0.8 (32 of 40); NFR-TUTOR-2 at mean_usd <= 0.06 over
