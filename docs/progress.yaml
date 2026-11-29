@@ -2357,8 +2357,14 @@ tasks:
         approved): SRV-TUTOR kl_hash_revision (FR-TUTOR-5, -8, INV-TUTOR-2, VEC-TUTOR-1 subset) and SRV-INGEST
         kl_tutor_hash (span_rows, gate (g)). The r3 bump (FR-INGEST-40-r3-bump) waits for this task, no longer for
         V.kl-tutor-find. Deep-reviewer round 1 on 01b3061: changes, 2 blocking applied (the stored hashless locator
-        class stated, option (a); needs corrected), non-blocking applied. Next: deep-reviewer round 2, then
-        Red/Green with code and tests taken unchanged from V/kl-tutor-find.",
+        class stated, option (a); needs corrected), non-blocking applied. Round 2 on 89dc131: VERDICT approve;
+        approved by agent 2026-11-29 (SRV-TUTOR kl_hash_revision, SRV-INGEST kl_tutor_hash).",
+      owner_check: "Once, read-only, by the owner (the agent never touches the live stack): count the stored tutor
+        citations that name a locator without a hash (kl_hash_revision.stored_hashless_class). Expected 0.
+        docker compose -p reader exec -T postgres psql -U postgres -d postgres -At -c
+        \"SELECT count(*) FROM tutor_questions q, jsonb_array_elements(q.answer -> 'blocks') b,
+        jsonb_array_elements(b -> 'citations') c WHERE q.answer IS NOT NULL
+        AND c ->> 'span' LIKE 'spn:%' AND NOT (c ? 'quote_sha256')\"",
       what: "SRV-TUTOR FR-TUTOR-8 quote_sha256 on the existing search path (FR-INGEST-40 gate (g))" }
   - { id: V.kl-r3-gates, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kl-search-find],
       branch: V/kl-r3-gates,

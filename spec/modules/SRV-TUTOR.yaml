@@ -521,7 +521,7 @@ review: "draft 2026-11-22. deep-reviewer round 1 (bfb7047): changes — B1 think
 # FR-TUTOR-2's GETs omit cleared rows (the single GET answers 404); the question text CHECK allows '' only when
 # `cleared_at` is set.
 
-# ---- Citation hash revision (V.kl-tutor-hash), DRAFT 2026-11-29: not approved, not in force. SRV-INGEST FR-INGEST-40
+# ---- Citation hash revision (V.kl-tutor-hash), approved by agent 2026-11-29 (deep-reviewer round 2). SRV-INGEST FR-INGEST-40
 # gate (g) split out of V.kl-tutor-find (owner decision 2026-11-29: the tutor's find switch is held until it beats
 # the old tutor; the r3 bump must not wait for it). The subset of kl_revision (V/kl-tutor-find) that gate (g) needs,
 # on today's retrieval path (search(), FR-TUTOR-5 as approved). Pattern as kl_revision: the texts below replace the
@@ -529,7 +529,11 @@ review: "draft 2026-11-22. deep-reviewer round 1 (bfb7047): changes — B1 think
 kl_hash_revision:
   task: V.kl-tutor-hash
   adr: [ADR-0039]
-  status: draft
+  round_1: "deep-reviewer (Fable) on 01b3061: changes, 2 blocking, applied in a2f4d08 and 89dc131: (1) the stored hashless locator citations (between V.kl-search-find and this revision) are never repaired: option (a), the class stated in FR-TUTOR-8, stored_hashless_class and SRV-INGEST gate_g, INV-TUTOR-2 scoped to citations written from this revision on, an owner note and a defer; (2) progress.yaml needs [V.kl-search-find], the r3 bump waits for this task. Open questions answered: legacy candidates kept; the web's optional quote_sha256 left to V.kl-tutor-find. Non-blocking applied: FR-TUTOR-22's wait stated safe; gate_g lists the bump's normative sentences amended in place at the rebase; test_tutor_hash_db.py kept out of surviving requirement text and dod.yaml; the [db] test reads ids from material_spans.locator and asserts every citation of every block; SRV-INGEST kl_tutor_hash.landing"
+  round_2: "deep-reviewer (Fable) on 89dc131: VERDICT approve. Non-blocking: the live count of stored hashless locator citations is an owner check (docs/progress.yaml V.kl-tutor-hash, expected 0)"
+  status: approved
+  approved_by: agent
+  approved_at: 2026-11-29
   why: >-
     The live gap: SRV-SEARCH's `search()` already returns span locators for every pack, the legacy r2 pack included
     (reader/search/store.py `search`, its backfilled locators, FR-INGEST-40), so the tutor stores citations that
