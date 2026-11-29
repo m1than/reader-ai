@@ -809,3 +809,121 @@ kl_open_points:
   - "1. The 0.8 gate likely fails: by the baseline's rates it needs g ≥ 39.4, i.e. variant (c) of M1 with a gold page in the sources for 40 of 40 questions (chunks gave 26). The build proceeds when (c) is no worse than (a) and than 26 of 40; below 40 of 40 the agent blocks for the owner before P1 (the likely path), unless the owner gives an explicit go."
   - "2. Judge on the tutor channel: not wired (Deps.judge None, no judge_ctx; a [unit] test pins the shipped never_judge gate against the judge-less default deps). Before any gate.mode other than never_judge: a worker-side Waiter (SRV-EVENTS Jobs in the job context) and VEC-TUTOR-3 asserting question_cap_usd ≥ attempts_max × (tutor reserve + judge_find_floor_usd), today 2 × (0.148 + 0.002) = $0.30, no headroom. Recorded as condition (c) of SRV-SEARCH kl_open_points 5 (kl_tutor_find)."
   - "3. The material scope is a Corpus constructor argument, not a request field, so it is not in find's request hash (the pivot seed). Harmless only while Links is empty and no response is cached: the scope must enter the hash before SRV-KB's links or any response cache keyed by that hash."
+
+# ---- Wide-context revision (V.kl-tutor-find, after P1), DRAFT 2026-11-29: not approved, not in force. The texts
+# below would replace the in-force texts of the revised ids (kl_revision's promoted texts) only when approved and
+# promoted with their Red tests (T5). Until then kl_revision stays the behaviour.
+kl_revision_wide:
+  task: V.kl-tutor-find
+  status: draft
+  adr: [ADR-0039, ADR-0010, ADR-0005]
+  why: >-
+    P1 (the owner's paid bench, 2026-11-29, on 40c77fb; e2e/live/results/2026-11-29-tutor-bench.json): 40 of 40
+    answered, grounded 0.50 (NFR-TUTOR-3's 0.8 missed), 20 of 28 with a gold page in find (0.714), 0 of 12
+    without; NFR-TUTOR-1 (p95 5.62 s) and NFR-TUTOR-2 (mean $0.0221) met. The owner chose "wider context"
+    (2026-11-29, in the session): keep find for choosing pages and spans, send a wider passage around each found
+    span, within the 21,000-byte source budget and the 29,000-byte prompt cap. NFR-TUTOR-1..3 stay unpromoted.
+  measurement: >-
+    spikes/tutor-find-m1 RESULT.md "Wider context" (results-wide.json, 0 model calls): of five rules, (h) every
+    primary, then each card's next span, then each card's whole page in rank order while it fits, is never below
+    the shipped rule (c) in gold-page bytes on any question, above it on 13; mean gold bytes 922 → 1,753, gold-page
+    coverage 0.26 → 0.50, density 0.109 → 0.131, 9 gold pages sent whole (c: 0); for the 8 found-but-ungrounded P1
+    questions 750 → 1,870 gold bytes, 3 of them get the whole gold page. Mean source bytes 12,804 → 19,307; largest
+    sources array 20,986 bytes, largest prompt 21,318 bytes. Whole pages in card order with the drop rule only
+    (e0) lose 12 gold pages and are ruled out; whole pages after the primaries (e) send the most gold text (1,876)
+    but less than (c) on 13 questions.
+  ceiling: >-
+    No widening rule adds a gold page (pages and chunks are page-local; ±k found none): gold_in_sources stays 28 of
+    40. With P1's 0 of 12 grounded without a gold page, NFR-TUTOR-3 tops out at 28 of 40 = 0.70; 0.8 needs at
+    least 4 grounded answers among the 12 retrieval misses (the 2026-11-23 chunk tutor had 4 of 14) or more found
+    gold pages (option (a), a larger find budget). The owner is told before the paid run (proposed_owner_notes).
+  revised_ids: [FR-TUTOR-5, FR-TUTOR-6, FR-TUTOR-8, INV-TUTOR-2, VEC-TUTOR-1, VEC-TUTOR-9, NFR-TUTOR-2, NFR-TUTOR-3]
+  kept_unchanged: >-
+    find on channel tutor (no budget, no k, no judge, course-material scope); policy channels.tutor budget 10,500;
+    prompt_bytes_max 29,000, so VEC-TUTOR-3's reserve ($0.148 per attempt) and the caps; the system prompt
+    answer-v1.md and its prompt_sha256 (a source is still {"id", "page", "text"}, "numbered excerpts"); sources_max
+    88 (passages: at most 31 cards, so at most 62 passages); span_bytes_max 2,000 per span; the citation shape
+    {span, page, material_title, quote_sha256} and the r3 gate (g) rule: quote_sha256 is the cited span's stored
+    hash, only beside a locator.
+  proposed_bounds:
+    sources_bytes_max: "21000: the sources array's JSON (ensure_ascii=False) in bytes, = prompt_bytes_max − question_cell_bytes_max (29,000 − 8,000; bounds.sources_max comment, REF-TUTOR-9). Enforced at selection, so a question with a 4,000-byte cell sends the same passages as one without; prompt_bytes_max stays the final check"
+  proposed_revisions:
+    - id: FR-TUTOR-5
+      text: >-
+        As in force (kl_revision), except what is sent: **passages**, chosen by rule (h). The handler reads the
+        active pack of the course material (`views.active_pack`) and its spans on every page that holds a candidate
+        (`views.pack_spans`, one read per page set, reading order; quote_sha256 the stored hash, else
+        `locator.quote_sha256` of the stored text, as `views.active_span_rows`; a span without a locator is never
+        selected). Each L1 card has a rank (its index among the L1 cards in response order). Selection, each step
+        in rank order, each addition taken whole only if the sources still fit `sources_bytes_max` and
+        `prompt_bytes_max`, else skipped (never truncated; the next card is tried): (1) every card's own span
+        (a primary); (2) each card's first `spn:` next (as in force); (3) every span of the card's page. A span
+        keeps the rank of the first step that took it. Passages are the maximal runs of selected spans with
+        consecutive seq on one page; their order is by the lowest rank among their spans, then reading order. If
+        (1) alone exceeds the budget, primaries are taken in rank order until the next one does not fit (the drop
+        rule's order). No card, or no selected span → `failed` / `sources_unavailable`, no model call. [unit, db]
+      tests_planned:
+        - "change server/tests/tutor/test_tutor_unit.py [unit]: VEC-TUTOR-9 over the revised fixture (selection steps 1–3, a page skipped when it does not fit and a later smaller page taken, a next span on the following page forms its own passage, passage order by rank, the sources JSON never above 21,000 bytes)"
+        - "add to server/tests/tutor/test_tutor_find_db.py [db]: over a sealed r2 pack and an r3 pack, the passages sent are the active pack's spans of the cards' pages only (no span of another material, owner or a superseded pack), with a 4,000-byte cell the same passages as without"
+    - id: FR-TUTOR-6
+      text: >-
+        As approved, except one alias per **passage**: the source's "page" is the passage's page and its "text" the
+        passage's spans' stored texts, each cut to `span_bytes_max`, joined by "\n". The handler keeps, per alias,
+        the passage's spans in reading order: (locator, page, stored quote_sha256, primary flag, the span's range in
+        the passage's normalised text, below). The drop rule stays as a backstop and, with sources_bytes_max
+        enforced at selection, never binds.
+      tests_planned:
+        - "change server/tests/tutor/test_tutor_unit.py [unit]: build_prompt with passages (one alias each, text joined by newline, each span cut to 2,000 bytes); the prompt boundary test at 29,000 bytes kept"
+    - id: FR-TUTOR-8
+      text: >-
+        As in force, except how a quote maps back to spans. The passage's normalised text is the join, with one
+        space, of the `normalize()` forms (NFC, whitespace collapsed) of its spans' texts as sent (cut to
+        span_bytes_max), empty ones skipped; it equals
+        `normalize()` of the sent text, because the "\n" separator is whitespace and a starter that composes with
+        nothing, so NFC never crosses it; each span's range in it is known. A block is supported iff its quote's
+        normalised form (5–30 words) is a substring of its first kept alias's normalised passage. The quote's span
+        set is the spans whose ranges intersect its first occurrence there (the separating space alone does not
+        count), so a quote inside one span cites that span and a quote across spans of one passage, unsupported
+        today, is supported and cites each span it covers; a quote across two passages stays unsupported.
+        Citations: for a supported block, one citation per span of the quote's span set, then one per other kept
+        alias; for an unsupported block, one per kept alias. An alias's citation (when not the quote's) names the
+        passage's representative span: its first primary in rank order, else its first span. Every citation is
+        {span, page, material_title, quote_sha256} with the span's locator and its stored hash from the load
+        (never computed from the quote or the cut text: the hash names the stored span, the quote is located in
+        it by the range), only beside a locator (r3 gate (g), unchanged).
+      tests_planned:
+        - "add to server/tests/tutor/test_tutor_unit.py [unit]: a quote inside one span of a 3-span passage cites that span only with its stored hash; a quote across two spans cites both, in reading order, each with its own stored hash; a quote across two passages is unsupported; a quote in the kept part of a span cut at 2,000 bytes maps to that span and carries the full span's stored hash (mutant: hash of the cut text or of the quote); a non-first kept alias cites its passage's first primary; whitespace and NFC differences between quote and text still match"
+        - "add to server/tests/tutor/test_tutor_find_db.py [db]: every citation's quote_sha256 equals material_spans.quote_sha256 of the span it names, on an r2 legacy pack (backfilled hashes) and an r3 pack, with passages of several spans"
+    - id: INV-TUTOR-2
+      text: >-
+        As in force, plus: every cited span belongs to the passage of an alias in the sent set, and for a
+        supported block the quote's first occurrence in that passage's normalised text lies within the union of
+        the ranges of the spans its citations name. [unit]
+      tests_planned:
+        - "change the INV-TUTOR-2 Hypothesis property in server/tests/tutor/test_tutor_unit.py (check-function level): generated passages of 1–6 spans (Cyrillic, ASCII, combining marks, empty spans) and quotes drawn as word runs of their normalised text: the cited spans' ranges cover the quote, every quote_sha256 equals the generated stored hash of the span it names, no citation names a span outside the sent passages"
+    - id: VEC-TUTOR-1
+      text: "As in force, except the fixture's sources become passages and its expected citations follow FR-TUTOR-8's span set (cases: one span, across two spans, across passages)."
+      tests_planned:
+        - "change spec/fixtures/SRV-TUTOR/answers.yaml and server/tests/tutor/test_tutor_unit.py [unit]"
+    - id: VEC-TUTOR-9
+      text: "spec/fixtures/SRV-TUTOR/find-sources.yaml becomes: L1 cards (ids, next) plus page rows (locator, seq, page, byte size) → the selected spans by step and the passages in order, under sources_bytes_max."
+      tests_planned:
+        - "change spec/fixtures/SRV-TUTOR/find-sources.yaml and its [unit] case"
+    - id: NFR-TUTOR-2
+      text: "As approved, threshold $0.06 unchanged. P1 measured $0.0221 mean at 12.8 KB of sources; (h) sends about 6.5 KB more at the mean, at most +$0.026 at one token per byte at the 1-hour cache-write price, about $0.048. Re-measured by P2."
+      tests_planned: ["bench P2 [live] (paid, the owner's run)"]
+    - id: NFR-TUTOR-3
+      text: "As in force (kl_revision's text, predictor gold_in_find), threshold 0.8 unchanged; measured by P2 on this revision. The ceiling (above) is stated to the owner before P2."
+      tests_planned: ["bench P2 [live] (paid, the owner's run)"]
+  proposed_owner_notes:
+    - "The tutor now gets, for each passage that search finds, the next passage and, while the 21,000-byte budget allows, the whole page around it. On the 40 bench questions it sees about twice as much of the page with the answer (free check, no model calls). The extra text costs at most about 2.6 cents more per question (P1: 2.2 cents)."
+    - "Limit: for 12 of the 40 questions search does not find the page with the answer, and a wider passage does not change that. In P1 none of those 12 was answered from the book, so even a perfect result on the other 28 gives 0.70, not 0.80. Reaching 0.80 also needs a better search for those questions (a larger search budget) or a lower target; the paid run P2 shows how far wider context alone goes."
+  measurement_plan:
+    free: "Done: spikes/tutor-find-m1 'Wider context' (0 calls, $0). Before P2: m1.py re-run against the Green selection function, asserted equal to variant (h) per question."
+    paid: "P2: the same 40-question bench through slice.sh step tutor-bench on the built revision, run by the owner (the agent never restarts the owner's stack or spends), in a new bench directory, with the driver's cap set to the budget left for this task (the procedure is written with the build); about $1.9 expected at $0.048 per question."
+  open_questions:
+    - "1. Rule (h) or (e)? (h) never loses gold text against today's tutor; (e) sends more whole gold pages (13 against 9) but less gold text on 13 questions. Neither adds a gold page."
+    - "2. Citations per block: a quote across k spans now yields k citations (k ≤ 30 by quote_words). Cap it at spans_per_block_max (3), or keep all?"
+    - "3. Which span names a non-quote alias: the passage's first primary (proposed) or every span of the passage?"
+    - "4. Pages are read through views.active_pack + pack_spans in the handler; or a paired SRV-INGEST read (views.active_page_rows) that applies active_span_rows's hash fallback in one place?"
+    - "5. Given the 0.70 ceiling, should P2 wait for a combined change with option (a) (a larger find budget), so one paid run measures both?"

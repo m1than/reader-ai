@@ -66,3 +66,58 @@ unit 2; find was called with budget 10,500 in both runs). `results.json` is kept
   (21/26 · 28 + 4/14 · 12 ≈ 26.0 grounded, 0.65) the 0.8 gate would likely fail; P1 (paid, about $1.07–1.84)
   waits for the owner's explicit go or a change (a larger budget, variant (d), the judge, or the gate).
 - Variant (d) adds nothing to `gold_in_sources` here, so "previous span" stays deferred.
+
+## Wider context (2026-11-29, after P1)
+
+**Why.** P1 (the owner's paid bench, 2026-11-29, `e2e/live/results/2026-11-29-tutor-bench.json`) grounded 20 of 40
+(0.50): 20 of 28 with a gold page in find, 0 of 12 without. The owner chose "wider context": keep find for
+choosing pages and spans, send a wider passage around each found span, within the 21,000-byte sources budget and
+the 29,000-byte prompt cap. This run asks how much of the gold page each widening rule gets into the sources.
+**Model calls: 0. USD: 0.** Same work dir, artifact and code path as above (own pgvector container); the a–d
+numbers re-ran identical to `results.json`. Output: `results-wide.json` (ids, counts, bytes, flags; the P1 join
+reads only each record's id and `grounded` flag from the owner's run file, `--p1`).
+
+**Variants** (passage = consecutive spans on one page, each cut to 2,000 bytes, joined by `\n`, one source per
+passage, ordered by the rank of the card that brought it in; budget = the sources array's JSON ≤ 21,000 bytes and
+the whole prompt ≤ 29,000): (e0) each card's whole page in card order, lowest passage dropped first; (e) every
+primary, then each card's whole page in rank order if it still fits; (f) every primary, then each card's
+2026-11-23 chunk (the removed `chunk_spans`, frozen in m1.py) if it fits; (g) every primary, then rounds of ±k
+spans around each card (crossing pages) while they fit; (h) every primary, then each card's next span (c's
+rule), then each card's whole page in rank order if it still fits.
+
+**Measures.** `gold page coverage`: over questions with a gold page in the sources, the sent bytes on gold pages ÷
+the full bytes of the gold pages touched. `density`: sent bytes on gold pages ÷ all sent bytes (same questions).
+`8 missed`: the 8 questions P1 found but did not ground (v07, v11, v16, v19, v23, v36, v39, t01).
+
+| Variant | gold in sources | primaries kept | sources | source bytes | gold bytes | gold page coverage | density | 8 missed: gold bytes / coverage | gold page sent whole (of 28) | gold bytes below (c) (of 28) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| (c) shipped | 28 | 25.4 | 49.2 | 12,804 | 922 | 0.260 | 0.109 | 750 / 0.170 | 0 | — |
+| (d) +previous | 28 | 25.4 | 71.7 | 20,564 | 1,263 | 0.333 | 0.093 | 972 / 0.232 | — | — |
+| (e0) pages, drop rule | **16** | 7.2 | 4.9 | 18,174 | 1,841 | 1.000 | 0.255 | 1,980 / 0.500 | — | — |
+| (e) primaries, then pages | 28 | 25.4 | 22.6 | 19,268 | **1,876** | **0.553** | **0.139** | **2,113 / 0.537** | **13** | 13 |
+| (f) primaries, then chunks | 28 | 25.4 | 23.4 | 19,496 | 1,555 | 0.463 | 0.113 | 1,700 / 0.426 | 5 | 12 |
+| (g) primaries, then ±k | 28 | 25.4 | 26.7 | 19,824 | 1,286 | 0.332 | 0.092 | 866 / 0.234 | 1 | 1 |
+| (h) primaries, next, then pages | 28 | 25.4 | 23.8 | 19,307 | 1,753 | 0.503 | 0.131 | 1,870 / 0.452 | 9 | **0** |
+
+Largest sources array: 20,953–21,000 bytes; largest prompt 21,186–21,330 bytes (all within the caps).
+
+- **No widening adds a gold page** (28 of 40 in every fill variant): pages and chunks are page-local, and ±k
+  reaches no new gold page. Widening addresses only the in-find misses; the 12 retrieval misses stay.
+- **(e0) is ruled out:** whole pages in card order drop 18 of 25 primaries on average and lose 12 gold pages.
+- **(e)** sends the most gold text (13 gold pages whole) but on 13 questions sends less gold text than (c): the
+  top cards' pages use the budget before a low-ranked card's next span (4 of the 8 missed questions lose bytes).
+- **(h)** never sends less gold text than (c) on any question (it keeps (c)'s set first) and sends more on 13,
+  9 gold pages whole; 3 of the 8 missed questions (v19, v23, t01) get their whole gold page (from 0.19–0.30).
+- (f), the old chunk window, is between (e) and (g); (g) spreads the budget thinly (density 0.092).
+- Bytes: (h) sends about 6,500 more source bytes than (c) at the mean (12,804 → 19,307). At P1's measured cost
+  (mean $0.0221 at (c)'s 12.8 KB) and the 1-hour cache-write price ($4/Mtok, ≤ 1 token per byte), the upper
+  bound is about +$0.026 per question, about $0.048; within NFR-TUTOR-2's $0.06. Re-measured by the paid run.
+
+**Verdict.** (h) is the recommended rule: never worse than the shipped (c) per question on gold text, about twice
+its gold-page coverage, within both caps. (e) is the alternative if whole pages matter more than low-ranked
+neighbours. Whether the extra gold text raises grounding is only measured by a paid bench.
+**Ceiling:** every fill variant keeps `gold_in_sources` at 28 of 40. If the 12 questions without a gold page stay
+at P1's 0 of 12, grounding tops out at 28 of 40 = 0.70 even with all 28 found questions grounded; NFR-TUTOR-3's
+32 of 40 then needs at least 4 more found gold pages (retrieval: option (a), a larger find budget) or grounded
+answers from non-gold pages (the 2026-11-23 chunk tutor had 4 of 14). Wider context alone cannot meet 0.8 on
+this set.

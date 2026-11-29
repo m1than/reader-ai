@@ -20,8 +20,9 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 8.7542      # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 9.63773     # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
                          # (+ V.freshness live web-search call 0.012588, 2026-11-23)
+                         # (+ V.kl-tutor-find P1 bench 0.88353, 2026-11-29)
                          # = main's 5.4518 (agent-sdk-container 0.0568 + compile-cost 5.395) + trace-backend 0.0058
                          #   + tutor-call 0.0383 (from test_budget_usd) + V.live L02 compile 1.2587
                          #   + V.live tutor ≤ 0.90 (upper bound at the $0.30 cap: no allowed interface showed agent_spend)
@@ -51,6 +52,13 @@ budget:
         what: "spikes/web-search § 5b live call, run by the owner (cap $0.10): one WebSearch run on Haiku 5.5, 3 upstream
           requests, 1 search ($0.01 fee included); SDK total_cost_usd = the recording proxy's sum;
           spikes/web-search/results/20261123T214429/live.json. Whether the fee draws from the Agent SDK credit: unknown" }
+    - { task: V.kl-tutor-find, usd: 0.00, date: 2026-11-29, funding: test_budget_usd,
+        what: "three earlier P1 attempts by the owner (bench dirs p1-bench, p1b-bench, p1-1959-bench): 40 of 40 failed
+          each, $0 in every record; cause owner-side, a malformed Keychain token (upstream 401)" }
+    - { task: V.kl-tutor-find, usd: 0.88353, date: 2026-11-29, funding: test_budget_usd,
+        what: "P1, the SRV-TUTOR bench run by the owner on the branch stack (40c77fb), 40 questions, driver cap $12.00:
+          the sum of the run file's records' usd (40 answered), equal to the summary's total_usd; mean $0.022088;
+          e2e/live/results/2026-11-29-tutor-bench.json" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
@@ -2243,14 +2251,30 @@ tasks:
         estimate, not a bound; ADR-0005's $4.35 is the reported target); fact-check through the fact-check
         route if the ablation keeps it; Admiralty credibility 1–6 per claim. FR-PIPELINE-4, -5, -6, -8;
         NFR-PIPELINE-1; VEC-PIPELINE-1/2; INV-PIPELINE-1, -2, -3, -5. Supersedes V.cost-optimize lever 7" }
-  - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: blocked, needs: [V.kl-search-find],
+  - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: in_progress, needs: [V.kl-search-find],
       branch: V/kl-tutor-find,
-      reason: "Build done (units 1-4, LOCAL CI PASS). P1, the paid bench that gates done and the merge, is run by the
-        owner on the branch's stack (the agent never restarts the owner's stack or spends). M1 variant (c): 28 of
-        40, below the P1 threshold of 40 of 40, so P1 runs only as the owner's own run; that run is the record.",
-      ask: "Owner runs P1 (exact procedure in p1_procedure). Afterwards: send the agent the two output paths
-        (~/reader-live/p1/slice-results.json and the summary-tutor-bench-<date>.json in ~/reader-live/p1-bench);
-        they hold numbers, states and ids only.",
+      p1_result: "2026-11-29, run by the owner on the branch stack at 40c77fb (bench dir ~/reader-live/p1-2008-bench;
+        summary committed as e2e/live/results/2026-11-29-tutor-bench.json, numbers only): 40 of 40 answered,
+        gate_n_met; grounded_share 0.50 (20 of 40), insufficient_share 0.375, verified_block_share 0.82,
+        gold_cited_share 0.625; grounded_given_gold_in_find: in_find 20 of 28 (0.714), not_in_find 0 of 12;
+        latency p50 4.11 s, p95 5.62 s; mean_usd 0.022088, total 0.88353 (ledger). NFR-TUTOR-1 met (p95 <= 30 s),
+        NFR-TUTOR-2 met (mean <= $0.06), NFR-TUTOR-3 MISSED (0.50 < 0.8). Baseline (2026-11-23 chunk tutor): 0.625
+        overall, 21 of 26 with a gold page in the top 8, 4 of 14 without. The run's gold_in_find equals M1's
+        per question (40 of 40 agree). Three earlier attempts (p1-bench, p1b-bench, p1-1959-bench) failed 40 of 40
+        at $0 on a malformed Keychain token (upstream 401), owner-side. NFR-TUTOR-1..3 are NOT promoted (P1
+        gates them all together with done; NFR-TUTOR-3 missed).",
+      owner_choice: "2026-11-29 (owner, in the session), option 'wider context': keep find for choosing pages and
+        spans, but send the tutor a wider passage around each found span (the whole page or the old chunk window),
+        within the 21,000-byte source budget and the 29,000-byte prompt cap. Reading of the miss: retrieval misses
+        (not_in_find 0 of 12) are out of this option's reach; it targets the 8 in-find questions not grounded.",
+      reason: "NFR-TUTOR-3 missed in P1 (0.50). Next, by the owner's choice 'wider context': M1 wide variants
+        (done 2026-11-29, spikes/tutor-find-m1 RESULT.md 'Wider context', results-wide.json, 0 calls, $0): rule (h)
+        (primaries, then next spans, then whole pages while 21,000 bytes allow) never below today's (c) in gold
+        text, gold-page coverage 0.26 -> 0.50, 19.3 KB sources; no rule adds a gold page (28 of 40), so with P1's
+        0 of 12 the ceiling is 0.70 (kl_revision_wide.ceiling). SRV-TUTOR kl_revision_wide drafted (status draft,
+        open_questions 1-5). Next: deep-reviewer, approval, Red, Green, then the paid bench P2 run by the owner.",
+      ask: "None now. Later: the owner runs P2 once the wide revision is built; its procedure and spend cap are
+        written with the build (kl_revision_wide.measurement_plan.paid).",
       p1_procedure: "(0) Spend: hard cap $12.00 = 40 x question_cap_usd from budget.test_budget_usd, ENFORCED BY THE DRIVER
         (web/src/tutor/bench.ts mayAsk, unit-tested; fail-closed since code review round 2): before every question
         it re-reads every run file in --tutor-bench-dir, sums all their records and this run's (unmerged; a question
