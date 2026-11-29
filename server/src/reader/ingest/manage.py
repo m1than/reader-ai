@@ -176,9 +176,11 @@ async def busy(conn: AsyncConnection, owner: uuid.UUID, row: Material) -> bool:
         return True
     if await job_status_of(conn, KIND, await uploads.import_key(conn, row.sha256)) == "running":
         return True
-    embed = await uploads.embed_key(conn, row.sha256)
-    if embed is not None and await job_status_of(conn, uploads.EMBED_KIND, embed) == "running":
-        return True
+    from reader.search.jobs import embed_keys  # lazily: reader.search pulls httpx
+
+    for embed in await embed_keys(conn, owner, row.sha256):  # the head's and a successor's (kl_r3_embed.busy)
+        if await job_status_of(conn, uploads.EMBED_KIND, embed) == "running":
+            return True
     for check in BUSY_CHECKS:
         if await check(conn, owner, row.id):
             return True

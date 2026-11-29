@@ -2629,8 +2629,14 @@ tasks:
         reanchor -> appended, search never dark) and SRV-INGEST kl_r3_embed (`ingest activate_done <outcome>` log
         line; embed_key paired note; busy over both embed keys; r3 bump owner steps (3) and (5) signals).
         Deep-reviewer round 1 on 068b3f7: changes, 2 blocking (worker-start requeue dropped: error_code holds the
-        exception class; busy reads both keys), applied with the non-blocking notes in de260a8. Next: round 2,
-        then Red and Green. PR #48 waits for this task.",
+        exception class; busy reads both keys), applied with the non-blocking notes in de260a8. Round 2 on
+        de260a8/1000618: VERDICT approve; its step (5) wording applied; approved by agent (both blocks
+        status approved), promoted into FR-SEARCH-5/-9 and FR-INGEST-31/-39, FR-INGEST-40-r3-bump steps (3)
+        and (5) rewritten. Red 8d032c1 (the chain test failed overlay_superseded at the r3 embed, as the
+        reviewer's repro). Green: search/jobs.py buildable_packs (head, successor), status_pick, status_args,
+        embed_keys, ensure / ensure_material / on_worker_start over both keys; manifest.pending_packs and the
+        `ingest activate_done <outcome>` line in _done; manage.busy over embed_keys. The reviewer's repro
+        prints EMBED r3 ok, try_activate seqmap_missing. PR #48 waits for this task's merge.",
       what: "SRV-SEARCH buildable predicate and ensure for a pack waiting to replace the head pack (r3 re-conversion)" }
   - { id: V.kl-live, stage: V, kind: live, status: todo, needs: [V.kl-pipeline-checks, V.kl-tutor-find],
       branch: V/kl-live,

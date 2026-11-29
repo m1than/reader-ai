@@ -219,6 +219,7 @@ async def _wait(conn: AsyncConnection, owner_id: uuid.UUID, pid: str, reason: st
 async def _done(conn: AsyncConnection, owner_id: uuid.UUID, pid: str, outcome: str) -> str:
     await conn.execute(text("DELETE FROM pending_activations WHERE owner_id = :o AND pack_id = :p"),
                        {"o": owner_id, "p": pid})
+    log.info("ingest activate_done %s", outcome)  # kl_r3_embed.activate_done: the code only (INV-INGEST-5)
     return outcome
 
 
@@ -305,6 +306,11 @@ async def _pending(
         " WHERE owner_id = :o AND material_sha256 = :s"),
         {"o": owner_id, "s": sha})
     return {str(r[0]): (dict(r[1]), r[2]) for r in rows}
+
+
+async def pending_packs(conn: AsyncConnection, owner_id: uuid.UUID, sha: str) -> set[str]:
+    """The material's packs with a pending activation row (SRV-SEARCH's successor clause reads it)."""
+    return set(await _pending(conn, owner_id, sha))
 
 
 async def _anchor_inline(conn: AsyncConnection, owner_id: uuid.UUID, old: str, new: str) -> None:
