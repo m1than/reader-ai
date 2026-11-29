@@ -1716,10 +1716,12 @@ requirements:
       `reader/obs/summary.py`, `reader/freshness/store.py`) reads through `active_view`, since a second `ingests`
       row per material would otherwise double their sources (code review of unit B, 2026-11-27). (d) is met by
       V.kl-active-view-readers (the paired readers, `reader.ingest.views`).
-      **The r3 bump is held (coordinator, code review round 1 of V.kl-active-view-readers, 2026-11-27; lifted
-      2026-11-28, V/kl-r3-gates: `CONVERTER_VERSION` is `docling-2.151.1+r3` and `LEGACY_VERSIONS` stays
-      `("docling-2.151.1+r2",)` per FR-INGEST-40-r3-bump, whose owner steps re-convert the pilot after the merge;
-      branch V/kl-r3-bump merges only after V.kl-tutor-find, gate (g)). The held state, as it was:**
+      **The r3 bump: lifted 2026-11-28, V/kl-r3-gates (FR-INGEST-40-r3-bump).** `CONVERTER_VERSION` is
+      `docling-2.151.1+r3` and `LEGACY_VERSIONS` stays `("docling-2.151.1+r2",)`. Gate (g) was met when
+      V.kl-tutor-find merged (cb10355). The successor pack's embed, found missing by the bump's code review, was met
+      when V.kl-r3-embed merged (bf8ad45). The owner re-converts the pilot after the merge (FR-INGEST-40-r3-bump's
+      owner steps). **The hold as recorded before the lift (coordinator, code review round 1 of
+      V.kl-active-view-readers, 2026-11-27):**
       `CONVERTER_VERSION` stays `docling-2.151.1+r2`, so new imports stay r2 and nothing changes in behaviour when
       this revision and its readers merge; all r3 code (artifact format 2, locators, quote hashes, packs) stays, and
       r3 is reachable only through that constant (tests that import r3 name it explicitly). The reader scan (d) is
@@ -2734,8 +2736,9 @@ proposed_requirements:
       legacy pack's aliases and whose later step loads the r3 pack would mix id forms in one notebook. SRV-PIPELINE's
       INV-PIPELINE-3 revision states the property per step, so such a run is still well-formed, only wasteful;
       (5) watch the r3 pack's activation end (kl_r3_embed.r3_bump_steps): `docker compose exec worker python -I -m
-      reader.search.ensure <pilot material id>` prints `queued` or `running` during the r3 embed (one embed, 26.8
-      min measured; a run that finds the key dead already requeues it and prints `queued`), then `ready` once the
+      reader.search.ensure <pilot material id>` prints `queued` or `running` during the r3 embed (one embed:
+      NFR-SEARCH-3 estimates 22–36 min at 8 CPUs, ±40 % run to run, bounded by the 60 min threshold and the 3,600 s
+      job timeout; r3 not active about 60 min after step (4) ends → stop and tell the agent; a run that finds the key dead already requeues it and prints `queued`), then `ready` once the
       r3 vectors seal (the r2 pack still serves); the worker log shows `ingest activate_waiting seqmap_missing`
       (`ingest.seqmap`), then `ingest activate_waiting anchors_missing` (`ingest.reanchor`), then `ingest
       activate_done appended`; confirm with `GET /api/materials/<pilot id>/packs`: the `docling-2.151.1+r3` pack
