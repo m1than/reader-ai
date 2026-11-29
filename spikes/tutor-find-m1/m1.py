@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import hashlib
 import json
 import os
@@ -59,6 +60,7 @@ VARIANTS = ("a", "b", "c", "d")
 WIDE = ("e0", "e", "f", "g", "h")
 RETRIEVE_K = 8  # variant (a): the pre-revision tutor's search k (bounds.retrieve_k, removed by the revision)
 SOURCES_BUDGET = 21_000  # bounds.prompt_bytes_max − bounds.question_cell_bytes_max (29,000 − 8,000)
+BUDGETS = (10_500, 15_000, 21_000, 42_000, 150_000)  # option (a): tutor find budgets; 150,000 = the largest channel max (pipeline)
 CHUNK = (1200, 200, 80)  # the 2026-11-23 chunk parameters (size, overlap, min), as in spikes/tutor-chunks
 
 
@@ -184,6 +186,11 @@ async def measure(art: Path, work: Path, p1: dict[str, bool]) -> dict[str, Any]:
         windows = await sc.scalar(w.engine, "SELECT count(*) FROM search_span_vectors")
         loaded_policy = policy_mod.policy()
         version = policy_mod.policy_version(loaded_policy)
+        channels = loaded_policy.data["channels"]
+        budget_policies = {  # in memory only: the tutor channel's default and max raised to each budget
+            b: dataclasses.replace(loaded_policy, data={**loaded_policy.data, "channels": {
+                **channels, "tutor": {**channels["tutor"], "budget_default": b, "budget_max": b}}})
+            for b in BUDGETS}
         caller = Caller(owner, ("owner",), True)
         records: list[dict[str, Any]] = []
         costs: list[float] = []
@@ -244,9 +251,10 @@ async def measure(art: Path, work: Path, p1: dict[str, bool]) -> dict[str, Any]:
                         for j in last:
                             del origin[j]
                     return origin
-                for rank, i in enumerate(prim):
-                    origin.setdefault(i, rank)
-                assert fits(question, origin), "primaries alone exceed the budget"
+                for rank, i in enumerate(prim):  # primaries in rank order until one does not fit (drop order)
+                    if i not in origin and not add(question, origin, [i], rank):
+                        break
+                prim = [i for i in prim if i in origin]  # a prefix of the cards, so ranks are unchanged
                 if name == "h":  # every primary, then each card's next span, then each card's whole page
                     for rank, i in enumerate(prim):
                         if i in nxt:
@@ -328,6 +336,25 @@ async def measure(art: Path, work: Path, p1: dict[str, bool]) -> dict[str, Any]:
                     rec[name].update({k: ws[k] for k in ("primaries_kept", "gold_page_coverage", "density")})
                 for name in WIDE:
                     rec[name] = wide_score(q["question"], wide(name, q["question"], prim, nxt), prim, gold)
+                rec["budgets"] = {}
+                for budget, bpol in budget_policies.items():  # option (a): a larger tutor find budget
+                    resp = await find(caller, "tutor", q["question"], budget=budget, deps=Deps(
+                        corpus=StoreCorpus(conn, bpol), policy=bpol, policy_version=lambda: version))
+                    bl1 = [cd for cd in resp["cards"] if cd["layer"] == "L1" and cd["id"].startswith("spn:")]
+                    bprim = list(dict.fromkeys(index[cd["id"]] for cd in bl1 if cd["id"] in index))
+                    bnext = [next((n for n in cd["next"] if n.startswith("spn:")), None) for cd in bl1]
+                    bnxt = {index[cd["id"]]: index[n] for cd, n in zip(bl1, bnext, strict=True)
+                            if n in index and cd["id"] in index}
+                    bc = candidate_ids(resp["cards"])
+                    brec: dict[str, Any] = {
+                        "l1_cards": len(bl1), "gold_in_find": any(rows[i].page in gold for i in bprim),
+                        "c": {"candidates": len(bc), **await sources(bc, q["question"], gold)}}
+                    brec["c"]["dropped"] = len(dict.fromkeys(bc)) - len(sent_ids.pop())
+                    for name in ("e", "h"):
+                        ws = wide_score(q["question"], wide(name, q["question"], bprim, bnxt), bprim, gold)
+                        ws["primaries_dropped"] = len(bprim) - ws["primaries_kept"]
+                        brec[name] = ws
+                    rec["budgets"][str(budget)] = brec
                 if q["id"] in p1:
                     rec["p1_grounded"] = p1[q["id"]]
                 records.append(rec)
@@ -359,6 +386,23 @@ async def measure(art: Path, work: Path, p1: dict[str, bool]) -> dict[str, Any]:
             summary[v]["p1_in_find_ungrounded"] = {
                 "n": len(missed), "gold_bytes_mean": round(mean(r["gold_bytes"] for r in missed)),
                 "gold_page_coverage_mean": round(mean(r["gold_page_coverage"] or 0 for r in missed), 3)}
+    summary["budgets"] = {}
+    for budget in BUDGETS:
+        bs = [r["budgets"][str(budget)] for r in records]
+        found_n = sum(b["gold_in_find"] for b in bs)
+        row: dict[str, Any] = {
+            "l1_cards_mean": round(mean(b["l1_cards"] for b in bs), 1), "gold_in_find": found_n,
+            "ceiling": round(found_n / len(bs), 3), "point_estimate": round(0.714 * found_n / len(bs), 3)}
+        for v in ("c", "e", "h"):
+            vals = [b[v] for b in bs]
+            row[v] = {"gold_in_sources": sum(x["gold_in_sources"] for x in vals),
+                      "source_bytes_mean": round(mean(x["source_bytes"] for x in vals)),
+                      "prompt_bytes_max": max(x["prompt_bytes"] for x in vals),
+                      "gold_bytes_mean": round(mean(x["gold_bytes"] for x in vals))}
+            drop = [x["dropped"] if v == "c" else x["primaries_dropped"] for x in vals]
+            row[v]["questions_cap_dropped"] = sum(d > 0 for d in drop)  # c: any source; e/h: any primary
+            row[v]["dropped_mean"] = round(mean(drop), 1)
+        summary["budgets"][str(budget)] = row
     summary["find"] = {
         "gold_in_find": sum(r["find"]["gold_in_find"] for r in records),
         "l1_cards_mean": round(mean(r["find"]["l1_cards"] for r in records), 1),

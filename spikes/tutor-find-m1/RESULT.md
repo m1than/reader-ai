@@ -121,3 +121,36 @@ at P1's 0 of 12, grounding tops out at 28 of 40 = 0.70 even with all 28 found qu
 32 of 40 then needs at least 4 more found gold pages (retrieval: option (a), a larger find budget) or grounded
 answers from non-gold pages (the 2026-11-23 chunk tutor had 4 of 14). Wider context alone cannot meet 0.8 on
 this set.
+
+## Option (a): larger tutor find budgets, with rules (c), (e), (h) (2026-11-29)
+
+**Model calls: 0. USD: 0.** Same run (`results-wide.json`, `summary.budgets`, per question `budgets`). find is
+called with the tutor channel's budget_default and budget_max raised in memory to 10,500 (shipped), 15,000,
+21,000, 42,000 and 150,000 (the largest channel max, pipeline); the shipped policy file is unchanged. (c) goes
+through the shipped `build_prompt` (29,000-byte drop rule only); (e) and (h) through the 21,000-byte sources
+budget, with primaries taken in rank order until one does not fit (at 10,500 every primary fits, so the earlier
+numbers are unchanged). Ceiling = gold_found / 40; point estimate = P1's in-find rate 0.714 × gold_found / 40
+(assumes 0 grounded without a gold page, as in P1).
+
+| find budget | L1 cards | gold found | ceiling | point est. | (c) gold sent / bytes / Q dropped (mean) | (e) gold sent / bytes / Q primaries dropped (mean) | (h) gold sent / bytes / Q primaries dropped (mean) |
+|---|---|---|---|---|---|---|---|
+| 10,500 | 25.4 | 28 | 0.700 | 0.500 | 28 / 12,804 / 0 (0) | 28 / 19,268 / 0 (0) | 28 / 19,307 / 0 (0) |
+| 15,000 | 34.7 | 31 | 0.775 | 0.553 | 31 / 19,885 / 4 (0.3) | 31 / 19,090 / 0 (0) | 31 / 19,309 / 0 (0) |
+| 21,000 | 44.8 | 34 | 0.850 | 0.607 | 34 / 24,624 / 37 (15.7) | 34 / 18,938 / 9 (0.9) | 34 / 19,334 / 9 (0.9) |
+| 42,000 | 49.8 | 35 | 0.875 | 0.625 | 34 / 25,210 / 40 (34.2) | 34 / 18,988 / 25 (8.5) | 34 / 19,464 / 25 (8.4) |
+| 150,000 | 49.8 | 35 | 0.875 | 0.625 | as 42,000 | as 42,000 | as 42,000 |
+
+"bytes" is the mean source text sent; "Q dropped" counts questions where the cap dropped at least one source
+((c)) or primary ((e), (h)). Largest prompt: (c) 28,963 bytes, (e)/(h) 21,335 bytes. Mean gold bytes sent at
+21,000: (c) 1,778, (e) 2,097, (h) 1,559.
+
+- Above 42,000 nothing changes: find's `k_max` 50 caps the cards (49.8 mean).
+- **21,000 tokens is the knee:** 34 gold pages found (+6), all still sent by every rule; the cap drops
+  primaries on 9 questions under (e)/(h) (0.9 mean) without losing a gold page. At 42,000 one more gold page is
+  found but the cap loses it (34 sent).
+- Only from 21,000 does the ceiling (0.85) clear 0.8. At P1's in-find rate the point estimate is 0.61 at best,
+  so 0.8 also needs the in-find rate to rise from 0.714 to at least 0.94 (32 / 34): that is what the wider
+  context has to deliver, and only a paid run measures it.
+- At 21,000 (h) sends less gold text than (e) (1,559 against 2,097): with more cards the next spans use the budget
+  before pages. Rule and budget interact; `kl_revision_wide` open question 1 should be decided at the chosen
+  budget.
