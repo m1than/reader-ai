@@ -20,12 +20,13 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 19.77963    # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 20.91746    # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
                          # (+ V.freshness live web-search call 0.012588, 2026-11-23)
                          # (+ V.spike.retrieval-ablation 10.1418 in all: stage1 0.4493, 2026-11-26; prefixes
                          #    2.1445 + 2.1959, summaries 0.0266 + 0.3289 + 0.0991, 2026-11-27; judge 2.8528 + 0.1493,
                          #    factcheck 1.8955, 2026-11-28)
                          # (+ V.kl-tutor-find P1 bench 0.88353, 2026-11-29)
+                         # (+ V.kl-tutor-find P2 bench 1.13783, 2026-11-29)
                          # = main's 5.4518 (agent-sdk-container 0.0568 + compile-cost 5.395) + trace-backend 0.0058
                          #   + tutor-call 0.0383 (from test_budget_usd) + V.live L02 compile 1.2587
                          #   + V.live tutor ≤ 0.90 (upper bound at the $0.30 cap: no allowed interface showed agent_spend)
@@ -62,6 +63,11 @@ budget:
         what: "P1, the SRV-TUTOR bench run by the owner on the branch stack (40c77fb), 40 questions, driver cap $12.00:
           the sum of the run file's records' usd (40 answered), equal to the summary's total_usd; mean $0.022088;
           e2e/live/results/2026-11-29-tutor-bench.json" }
+    - { task: V.kl-tutor-find, usd: 1.13783, date: 2026-11-29, funding: test_budget_usd,
+        what: "P2, the SRV-TUTOR bench on the wide revision (rule (e), find budget 21,000) run by the owner on the
+          branch stack (26613e9, run p2-2149, bench dir ~/reader-live/p2-2149-bench), 40 questions, driver cap
+          $12.00: the sum of the run file's records' usd (40 answered), equal to the summary's total_usd; mean
+          $0.028446; the dry run $0; e2e/live/results/2026-11-29-tutor-bench-p2.json" }
     - { task: V.spike.retrieval-ablation, usd: 0.4493, date: 2026-11-26, funding: test_budget_usd,
         what: "paid arm stage1: 822 calls; results/paid/stage1/ (run by the owner; SDK total 0.44929147, recomputed
           from tokens with pricing.yaml 0.449298; cap $0.47 of the owner's staged $12.00)" }
@@ -2349,7 +2355,7 @@ tasks:
         per pack (index cap $5.75 if built) plus a 30-min re-embedding.
         Trigger: revisit together with the fact-check route (V.kl-pipeline-checks route mode, FR-PIPELINE-26)
         after V.kl-live; evidence in spikes/retrieval-ablation/RESULT.md" }
-  - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: blocked, needs: [V.kl-search-find],
+  - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: in_progress, needs: [V.kl-search-find],
       branch: V/kl-tutor-find,
       p1_result: "2026-11-29, run by the owner on the branch stack at 40c77fb (bench dir ~/reader-live/p1-2008-bench;
         summary committed as e2e/live/results/2026-11-29-tutor-bench.json, numbers only): 40 of 40 answered,
@@ -2393,9 +2399,21 @@ tasks:
         Merged origin/V/slice-integration (bf54e83); BASE=origin/V/slice-integration tools/ci-local.sh: every step
         PASS except pytest (3,849 passed, 428 errors, all DB TimeoutError under a parallel CI run); the 428 re-run
         with --lf: 428 passed.
-        P2, the paid bench that decides the merge (owner_merge_rule), is the owner's run on the branch stack.",
-      ask: "Owner runs P2 (exact procedure in p2_procedure, new bench dir ~/reader-live/p2-bench, cap $12, about
-        $1.5-1.9), then sends the agent the summary and run file paths (numbers, states and ids only).",
+        P2 measured (p2_result): the owner's merge rule is met; the merge waits for the code review's approve
+        (deep-reviewer, round 1 in progress). On the merge: task done, NFR-TUTOR-1 and -2 promoted with P2 as their
+        measurement (kl_revision_wide.owner_merge_rule: 'On a merge ... promoted ... when they hold'), NFR-TUTOR-3
+        recorded unmet and left proposed.",
+      ask: "None now (P2 done). The owner's `implemented` flip stays after the stage live check.",
+      p2_result: "2026-11-29, run p2-2149 by the owner on the branch stack at 26613e9 (bench dir
+        ~/reader-live/p2-2149-bench; summary committed as e2e/live/results/2026-11-29-tutor-bench-p2.json, numbers
+        only). Dry run ($0): gold_in_find 34 of 40, imported_materials 1, may_ask true. Bench: 40 of 40 answered,
+        gate_n_met; grounded_share 0.70 (28 of 40), insufficient_share 0.225, verified_block_share 0.9167,
+        gold_cited_share 0.70; grounded_given_gold_in_find: in_find 26 of 34 (0.765), not_in_find 2 of 6; latency
+        p50 5.14 s, p95 7.19 s; mean_usd 0.028446, total 1.13783 (ledger). NFR-TUTOR-1 met, NFR-TUTOR-2 met,
+        NFR-TUTOR-3 UNMET (0.70 < 0.8; threshold unchanged, stays proposed). Owner merge rule (gate_n_met,
+        grounded_share 0.70 > 0.625, NFR-TUTOR-1, NFR-TUTOR-2): MET. Against P1 (0.50) and the 2026-11-23 chunk
+        tutor (0.625): +0.20 and +0.075. The owner ran P2 before code review round 1 finished; the merge waits for
+        its approve.",
       p1_procedure: "(0) Spend: hard cap $12.00 = 40 x question_cap_usd from budget.test_budget_usd, ENFORCED BY THE DRIVER
         (web/src/tutor/bench.ts mayAsk, unit-tested; fail-closed since code review round 2): before every question
         it re-reads every run file in --tutor-bench-dir, sums all their records and this run's (unmerged; a question

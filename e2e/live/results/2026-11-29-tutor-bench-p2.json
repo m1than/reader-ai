@@ -1,0 +1,36 @@
+{
+  "kind": "tutor",
+  "date": "2026-11-29",
+  "branch": "V/kl-tutor-find",
+  "commit": "26613e9434bf",
+  "lesson_id": "fe25f465-efd3-4c2b-a967-840be1a13472",
+  "set": "tutor-bench-v2",
+  "runs": 1,
+  "n": 40,
+  "states": { "answered": 40 },
+  "failed": [],
+  "grounded_share": 0.7,
+  "insufficient_share": 0.225,
+  "verified_block_share": 0.9167,
+  "gold_cited_share": 0.7,
+  "grounded_given_gold_in_find": {
+    "in_find": { "n": 34, "grounded": 26, "share": 0.7647 },
+    "not_in_find": { "n": 6, "grounded": 2, "share": 0.3333 }
+  },
+  "per_chapter": {
+    "1": [2, 2], "2": [1, 1], "3": [2, 1], "4": [3, 3], "5": [2, 2], "6": [2, 1], "7": [1, 0], "8": [2, 2],
+    "9": [2, 0], "10": [2, 2], "11": [1, 1], "12": [2, 1], "13": [2, 2], "14": [2, 0], "15": [1, 1], "16": [1, 0],
+    "17": [2, 1], "18": [2, 1], "19": [2, 2], "20": [1, 1], "21": [1, 1], "22": [2, 2], "23": [2, 1]
+  },
+  "latency_s": { "p50": 5.14, "p95": 7.19, "max": 9.73 },
+  "mean_usd": 0.028446,
+  "total_usd": 1.13783,
+  "output_tokens_mean": 483.6,
+  "thinking_tokens_nonzero": { "count": 4, "values": [191, 194, 126, 656] },
+  "nfr": {
+    "gate_n_met": true,
+    "NFR-TUTOR-1_p95_le_30s": true,
+    "NFR-TUTOR-2_mean_le_0.06": true,
+    "NFR-TUTOR-3_grounded_ge_0.8": false
+  }
+}
