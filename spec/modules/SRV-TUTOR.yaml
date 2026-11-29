@@ -810,12 +810,17 @@ kl_open_points:
   - "2. Judge on the tutor channel: not wired (Deps.judge None, no judge_ctx; a [unit] test pins the shipped never_judge gate against the judge-less default deps). Before any gate.mode other than never_judge: a worker-side Waiter (SRV-EVENTS Jobs in the job context) and VEC-TUTOR-3 asserting question_cap_usd ≥ attempts_max × (tutor reserve + judge_find_floor_usd), today 2 × (0.148 + 0.002) = $0.30, no headroom. Recorded as condition (c) of SRV-SEARCH kl_open_points 5 (kl_tutor_find)."
   - "3. The material scope is a Corpus constructor argument, not a request field, so it is not in find's request hash (the pivot seed). Harmless only while Links is empty and no response is cached: the scope must enter the hash before SRV-KB's links or any response cache keyed by that hash."
 
-# ---- Wide-context revision (V.kl-tutor-find, after P1), DRAFT 2026-11-29: not approved, not in force. The texts
-# below would replace the in-force texts of the revised ids (kl_revision's promoted texts) only when approved and
-# promoted with their Red tests (T5). Until then kl_revision stays the behaviour.
+# ---- Wide-context revision (V.kl-tutor-find, after P1), approved by agent 2026-11-29 (deep-reviewer round 3). The
+# texts below replace the in-force texts of the revised ids (kl_revision's promoted texts) only when promoted with
+# their Red tests (T5); until then kl_revision stays the behaviour.
 kl_revision_wide:
   task: V.kl-tutor-find
-  status: draft
+  round_1: "deep-reviewer (Fable) on 95b93ac: changes, 7 blocking (1: (h)'s evidence held at 10,500 only, re-measured per question against (c)@10,500; 2: the per-step selection rule; 3: the SRV-INGEST page read as its own block with a shared hash helper; 4: SRV-SEARCH pins, open/walk clamp and the copyright argument; 5: the merge rule outside bench code; 6: the merge rule's states; 7: the hash-split contract), applied in 1bc6b87 and e7f24ae with rule (e)@21,000 chosen by the coordinator on the measured table (delegated by the owner)"
+  round_2: "deep-reviewer (Fable) on e7f24ae: changes, 2 blocking (no unpaired SRV-OBS attribute, P2 reads verified_block_share only; the prompt cap is implied, so selection does not depend on the question or cell), applied in 3abe698 with the non-blocking items"
+  round_3: "deep-reviewer (Fable) on 3abe698: VERDICT approve; its one non-blocking item (FR-TUTOR-6: the prompt bound implied by sources_bytes_max and question_cell_bytes_max) applied"
+  status: approved
+  approved_by: agent
+  approved_at: 2026-11-29
   adr: [ADR-0039, ADR-0010, ADR-0005]
   why: >-
     P1 (the owner's paid bench, 2026-11-29, on 40c77fb; e2e/live/results/2026-11-29-tutor-bench.json): 40 of 40
@@ -931,8 +936,9 @@ kl_revision_wide:
         As approved, except one alias per **passage**: the source's "page" is the passage's page and its "text" the
         passage's spans' stored texts, each cut to `span_bytes_max`, joined by "\n". The handler keeps, per alias,
         the passage's spans in reading order: (locator, page, stored quote_sha256, primary flag, the span's range in
-        the passage's normalised text, below). The drop rule stays as a backstop; since FR-TUTOR-5's test already
-        checks the whole prompt against prompt_bytes_max, it does not bind on passages FR-TUTOR-5 selected.
+        the passage's normalised text, below). The drop rule stays as a backstop; the prompt bound is implied by
+        sources_bytes_max and question_cell_bytes_max (8,000 + 21,000 = 29,000), so it does not bind on passages
+        FR-TUTOR-5 selected.
       tests_planned:
         - "change server/tests/tutor/test_tutor_unit.py [unit]: build_prompt with passages (one alias each, text joined by newline, each span cut to 2,000 bytes); the prompt boundary test at 29,000 bytes kept"
     - id: FR-TUTOR-8

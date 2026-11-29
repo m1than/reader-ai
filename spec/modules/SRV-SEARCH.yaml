@@ -1507,7 +1507,7 @@ kl_tutor_find:
       - "change server/tests/search/test_policy_unit.py [unit]: tutor budget_default == budget_max == the owner channel's budget_max"
       - "change server/tests/search/test_find_unit.py:133 [unit]: the tutor channel's default budget is 10500 (was 5250)"
   policy_change_wide:
-    status: draft  # paired with SRV-TUTOR kl_revision_wide (2026-11-29), not approved, not in force
+    status: approved  # paired with SRV-TUTOR kl_revision_wide; approved by agent 2026-11-29 with it (deep-reviewer round 3)
     text: >-
       `policy.json` `channels.tutor.budget_default` = `budget_max` 10,500 → 21,000, and `channels.owner.budget_max`
       10,500 → 21,000 (its default 2,000 unchanged), so the owner channel's maximum stays equal to the tutor's and

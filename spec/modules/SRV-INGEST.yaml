@@ -2971,7 +2971,7 @@ kl_tutor_find:
     tests_planned:
       - "add to server/tests/ingest/test_views_db.py (or the existing views test) [db]: on an r3 pack the hash equals material_spans.quote_sha256; on a legacy r2 pack with a null stored hash it equals sha256 of the stored text; a legacy id mapped to an r3 pack returns the mapped span's hash; another owner's span and an inactive pack's span are absent; active_span_texts returns the same (page, text) as before"
   page_rows:
-    status: draft  # paired with SRV-TUTOR kl_revision_wide FR-TUTOR-5 (2026-11-29), not approved, not in force
+    status: approved  # paired with SRV-TUTOR kl_revision_wide FR-TUTOR-5; approved by agent 2026-11-29 with it (deep-reviewer round 3)
     text: >-
       `reader.ingest.views.active_page_rows(conn: AsyncConnection, owner_id: uuid.UUID, material_sha256: str,
       pages: Sequence[int]) -> list[PageRow]`, `PageRow(locator: str, seq: int, page: int, text: str,
