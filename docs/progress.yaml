@@ -2355,7 +2355,7 @@ tasks:
         per pack (index cap $5.75 if built) plus a 30-min re-embedding.
         Trigger: revisit together with the fact-check route (V.kl-pipeline-checks route mode, FR-PIPELINE-26)
         after V.kl-live; evidence in spikes/retrieval-ablation/RESULT.md" }
-  - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: in_progress, needs: [V.kl-search-find],
+  - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: done, needs: [V.kl-search-find],
       branch: V/kl-tutor-find,
       p1_result: "2026-11-29, run by the owner on the branch stack at 40c77fb (bench dir ~/reader-live/p1-2008-bench;
         summary committed as e2e/live/results/2026-11-29-tutor-bench.json, numbers only): 40 of 40 answered,
@@ -2387,10 +2387,18 @@ tasks:
         recorded unmet (proposed, 0.8 unchanged, never promoted or re-thresholded by the agent), NFR-TUTOR-1/-2
         promoted with P2 as their measurement; `implemented` stays the owner's. Otherwise no merge: task blocked
         with the P2 numbers and an ask (SRV-TUTOR kl_revision_wide.owner_merge_rule).",
-      hash_split: "the citation hash (r3 gate (g)) is drafted separately as kl_hash_revision on V/kl-tutor-hash;
+      hash_split: "the citation hash (r3 gate (g)) was drafted separately as kl_hash_revision on V/kl-tutor-hash;
         the contract (shared files, this branch's side wins, test_tutor_hash_db.py deleted on merge, spans_by_ids
-        kept) is SRV-TUTOR kl_revision_wide.hash_split; this branch never removes its quote_sha256 code.",
-      reason: "NFR-TUTOR-3 missed in P1 (0.50). M1 (spikes/tutor-find-m1 RESULT.md, 0 calls, $0): no widening
+        kept) is SRV-TUTOR kl_revision_wide.hash_split. CLOSED 2026-11-29: V/kl-tutor-hash is superseded and not
+        merged; FR-INGEST-40's r3 gate (g) is met by this task's FR-TUTOR-8 (merged in cb10355).",
+      pr: "https://github.com/m1than/reader-ai/pull/46",
+      merged: "2026-11-29: V/kl-tutor-find merged into V/slice-integration at cb10355 after GitHub CI run
+        46292867296 green (all 11 jobs). Code review: round 1 on 26613e9 (deep-reviewer, Fable) VERDICT changes,
+        1 blocking, test-only (the two-primaries representative case), fixed in 31739b5 with its pins, no further
+        round (coordinator). Close-out on V/kl-tutor-close: NFR-TUTOR-1 and -2 promoted with P2 as their
+        measurement (SRV-TUTOR nfr `measured`, kl_revision_wide.promoted), NFR-TUTOR-3 recorded UNMET and left
+        proposed (0.70 < 0.8, threshold unchanged); `implemented` stays the owner's after the stage live check.",
+      history: "NFR-TUTOR-3 missed in P1 (0.50). M1 (spikes/tutor-find-m1 RESULT.md, 0 calls, $0): no widening
         adds a gold page; a 21,000-token find budget finds 34 of 40 (28 at 10,500), ceiling 0.85, point estimate
         0.61; per question against the shipped (c)@10,500 (review blocker 1): (e)@21,000 2,678 gold bytes, 9
         regressions (7 P1-grounded); (h)@21,000 2,005, 8 (7); (e)@15,000 2,602, 11 (9); (h)@15,000 2,041, 5 (4).
@@ -2399,11 +2407,7 @@ tasks:
         Merged origin/V/slice-integration (bf54e83); BASE=origin/V/slice-integration tools/ci-local.sh: every step
         PASS except pytest (3,849 passed, 428 errors, all DB TimeoutError under a parallel CI run); the 428 re-run
         with --lf: 428 passed.
-        P2 measured (p2_result): the owner's merge rule is met; the merge waits for the code review's approve
-        (deep-reviewer, round 1 in progress). On the merge: task done, NFR-TUTOR-1 and -2 promoted with P2 as their
-        measurement (kl_revision_wide.owner_merge_rule: 'On a merge ... promoted ... when they hold'), NFR-TUTOR-3
-        recorded unmet and left proposed.",
-      ask: "None now (P2 done). The owner's `implemented` flip stays after the stage live check.",
+        P2 measured (p2_result): the owner's merge rule is met; merged after code review round 1 (merged).",
       p2_result: "2026-11-29, run p2-2149 by the owner on the branch stack at 26613e9 (bench dir
         ~/reader-live/p2-2149-bench; summary committed as e2e/live/results/2026-11-29-tutor-bench-p2.json, numbers
         only). Dry run ($0): gold_in_find 34 of 40, imported_materials 1, may_ask true. Bench: 40 of 40 answered,
