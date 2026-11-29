@@ -60,8 +60,9 @@ async def _run(w: Any, qid: uuid.UUID, provider: Any, monkeypatch: pytest.Monkey
         return PROMPT_VERSION if name == "reader.tutor" else None
 
     monkeypatch.setattr(prompts, "version_of", version_of)
-    # Two find cards, the first with a next span: 2 candidates (cards), 3 spans sent (code review round 2:
-    # distinct counts, so swapping the two attributes fails).
+    # Two find cards: 2 candidates (cards). In test_answer_spans_root_keys_and_assessments seq 0 and 1 share a page,
+    # so the first card's whole page brings 3 spans in 2 passages (kl_revision_wide; code review round 2: distinct
+    # counts, so swapping the two attributes fails).
     kind = need("reader.tutor.jobs").make_kind(deps(w, provider, FakeFind(cards=[(0, 1), (2, None)])))
     args = kind.args.model_validate({"question_id": str(qid)})
     with obs_setup("worker") as (handle, memory):
@@ -85,7 +86,8 @@ def _no_canary(spans: list[Any], enqueued: list[Any]) -> None:
 async def test_answer_spans_root_keys_and_assessments(
     pg: Pg, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    marked = [(page, f"{body} {BOOK}") for page, body in SPANS]  # every span carries the book canary
+    # every span carries the book canary; seq 0 and 1 share page 61 (one passage of two spans)
+    marked = [(page, f"{body} {BOOK}") for page, body in zip((61, 61, 63), (b for _, b in SPANS), strict=True)]
     w = await world(pg, tmp_path, {"ivan": marked, "anna": marked})
     qid = await insert_question(w, question=f"Why {QUESTION}?")
     blocks = [

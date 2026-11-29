@@ -3,12 +3,14 @@
 # (lab cell, citations) → tutor. Precondition: `reader up --config PATH` and a healthy stack.
 #
 #   bash e2e/live/slice.sh --config PATH --out DIR [--steps LIST] [--no-ingest] [--reset-owner-passkeys]
-#                          [--tutor-bench-dir DIR] [--tutor-bench-from N]
+#                          [--tutor-bench-dir DIR] [--tutor-bench-from N] [--tutor-bench-dry]
 #
 #   --steps   default: routes,import,embed,bench,compile,lesson,tutor,ui,auth,signup (see e2e/web/live/owner.slice.ts).
 #             `routes` alone, `bench`, `ui`, `auth` or `signup` spends nothing; `compile` spends up to the run cap ($8), `tutor` up to
 #             3 × $0.30; `tutor-bench` (not in the default) asks SRV-TUTOR's 40 bench questions without a cell:
-#             about 40 × $0.046 ≈ $1.8, at most 40 × $0.30, stopping at the $3 daily cap.
+#             about 40 × $0.046 ≈ $1.8, at most 40 × $0.30 (the driver stops before a question that could take the
+#             spend recorded in --tutor-bench-dir over $12), stopping at the $3 daily cap.
+#   --tutor-bench-dry  tutor-bench reads only its predictor (POST /api/find) for the 40 questions; asks nothing ($0).
 #   --tutor-bench-dir  where tutor-bench keeps one record file per run (default: OUT), resolved to an absolute path
 #             and refused inside the repository (record files are numbers only, but stay with the run's outputs);
 #             point day 2 at day 1's directory to resume: only questions not yet recorded there are asked, and the
@@ -28,7 +30,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-USAGE="usage: $0 --config PATH --out DIR [--steps LIST] [--no-ingest] [--reset-owner-passkeys] [--tutor-bench-dir DIR] [--tutor-bench-from N]"
+USAGE="usage: $0 --config PATH --out DIR [--steps LIST] [--no-ingest] [--reset-owner-passkeys] [--tutor-bench-dir DIR] [--tutor-bench-from N] [--tutor-bench-dry]"
 CONFIG=""
 STEPS="routes,import,embed,bench,compile,lesson,tutor,ui,auth,signup"
 OUT=""
@@ -45,6 +47,7 @@ while (($#)); do
     # SRV-TUTOR's bench resume: read by web_live.py's slice_inputs, which passes them to Playwright.
     --tutor-bench-dir) BENCH_DIR="$2"; shift 2 ;;
     --tutor-bench-from) [[ "$2" =~ ^[0-9]+$ ]] || { echo "$USAGE" >&2; exit 2; }; export READER_TUTOR_BENCH_FROM="$2"; shift 2 ;;
+    --tutor-bench-dry) export READER_TUTOR_BENCH_DRY=1; shift ;;
     *) echo "$USAGE" >&2; exit 2 ;;
   esac
 done

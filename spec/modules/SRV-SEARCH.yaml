@@ -1166,7 +1166,7 @@ proposed_bounds:
   quote_max_chars: "300 — ADR-0008 Decision 4, ADR-0015, B8"
   quotes_per_card_max: "1 — initial: a non-L1 card quotes at most one citation; over the pilot's 494 outline entries that is ≤ 148,200 quoted characters, about 7% of the material's ≈ 2.11 M characters (9,463 spans × 223 mean, spikes/retrieval-ablation)"
   walk_quote_fraction_max: "0.10 — initial: the per-pack quote allowance (FR-SEARCH-30) grants quotes in outline order until the distinct quoted code points reach 10% of the pack's span text, so any walk sees at most that (INV-SEARCH-12); for the pilot about 7% is expected from the line above, so the allowance should not bind there"
-  channel_budgets: "tokens by the estimator: mcp default 2000 / max 2000 (owner decision 17); owner default 2000 / max 10500 (the tutor's maximum, so the internal owner channel can reproduce tutor-sized reads; the B9 target is ≤ 2,000 and the evaluation harness passes its budget explicitly); tutor default = max 10500 (V.kl-tutor-find, kl_tutor_find.policy_change: the earlier default 5,250 counted span text only, but an L1 card costs 400.6 estimator tokens on the pilot, SRV-TUTOR M1, so 10,500 holds about 25 cards; SRV-TUTOR's 21,000-byte source cap still binds what is sent, B8 'starts at its current source budget'); pipeline default = max 150000 (= SRV-PIPELINE bounds.source_max_chars 300,000 / 2.0)"
+  channel_budgets: "tokens by the estimator: mcp default 2000 / max 2000 (owner decision 17); owner default 2000 / max 21000 (the tutor's maximum, so the internal owner channel can reproduce tutor-sized reads; the B9 target is ≤ 2,000 and the evaluation harness passes its budget explicitly); tutor default = max 21000 (V.kl-tutor-find: kl_tutor_find.policy_change 5,250 → 10,500, an L1 card costs 400.6 estimator tokens on the pilot, SRV-TUTOR M1; then kl_tutor_find.policy_change_wide 10,500 → 21,000, promoted 2026-11-29: 44.8 cards and 34 of 40 gold pages found against 28; SRV-TUTOR's 21,000-byte sources budget still binds what is sent); pipeline default = max 150000 (= SRV-PIPELINE bounds.source_max_chars 300,000 / 2.0)"
   budget_min: "400 — the estimate of the response envelope with no cards (two 64-hex versions and the fixed keys, ≈ 220 characters, ≈ 110 tokens) plus the smallest card (an L2 card with empty text: its id, one citation with a locator and a quote hash, and a source id, four 64-hex values and the fixed keys, ≈ 460 characters, ≈ 230 tokens), rounded up; a unit test pins budget_min ≥ that computed sum; below it → budget_invalid"
   owner_judge_run_cap_usd: "0.01 — initial; schema minimum 0.002 (SRV-AGENT bounds.judge_find_floor_usd), so one judge call always fits its own run"
   open_depth_max: "4 — B8 initial value"
@@ -1506,6 +1506,30 @@ kl_tutor_find:
     tests_planned:
       - "change server/tests/search/test_policy_unit.py [unit]: tutor budget_default == budget_max == the owner channel's budget_max"
       - "change server/tests/search/test_find_unit.py:133 [unit]: the tutor channel's default budget is 10500 (was 5250)"
+  policy_change_wide:
+    status: approved  # paired with SRV-TUTOR kl_revision_wide; approved by agent 2026-11-29 with it (deep-reviewer round 3)
+    text: >-
+      `policy.json` `channels.tutor.budget_default` = `budget_max` 10,500 → 21,000, and `channels.owner.budget_max`
+      10,500 → 21,000 (its default 2,000 unchanged), so the owner channel's maximum stays equal to the tutor's and
+      the tutor bench's predictor (POST /api/find, SRV-TUTOR NFR-TUTOR-3, VEC-TUTOR-7) stays exact. Budget chosen
+      (owner, 2026-11-29) after spikes/tutor-find-m1 "Option (a)" (0 calls): at 21,000 find returns 44.8 L1 cards and a
+      gold page for 34 of 40 questions (28 at 10,500); 42,000 and 150,000 add one found page and none sent; k_max
+      50 caps the cards. The tutor's rule (e) at this budget is the coordinator's choice on M1's measured table,
+      delegated by the owner 2026-11-29 (SRV-TUTOR kl_revision_wide.choice). Moves `policy_version` (FR-OBS-21); no
+      judge outputs exist while the gate is `never_judge`. No route or k changes; the mcp (2,000) and pipeline
+      channels are unchanged. Every owner-channel call clamps at the new maximum: `POST /api/find`, `open` and
+      `walk` on the owner channel accept a budget up to 21,000 (FR-SEARCH-22's clamp, unchanged code). Copyright:
+      the larger budgets reach no one new: the owner channel is owner-only (FR-SEARCH-8, a learner gets 404) and
+      the tutor answers the course's owner; a pack the caller is not entitled to still yields only MCP-row cards,
+      at any budget; INV-SEARCH-12's personal-use allowance (10 % per pack) is counted per pack, independent of the
+      budget; the mcp channel stays at 2,000. When promoted this revises proposed_bounds.channel_budgets (owner max
+      10500 → 21000; tutor default = max 10500 → 21000).
+    tests_planned:
+      - "change server/tests/search/test_policy_unit.py [unit]: channels as above; tutor budget_default == budget_max == the owner channel's budget_max == 21000"
+      - "change server/tests/search/test_find_unit.py [unit]: the tutor channel's default budget is 21000; an owner request with budget 30000 is clamped to 21000"
+      - "change server/tests/search/test_find_routes_db.py:86 [db]: POST /api/find's clamped owner budget is 21000 (was 10500)"
+      - "change server/tests/search/test_open_db.py:128 [db]: open's clamped owner budget is 21000 (was 10500)"
+      - "change spec/fixtures/SRV-TUTOR/bench.yaml:29 (comment): the predictor's POST /api/find budget 21000"
   judge_ship_condition:
     text: >-
       kl_open_points 5 gains condition (c): a `gate.mode` other than `never_judge` may not ship until the tutor has a

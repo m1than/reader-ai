@@ -11,7 +11,11 @@ from typing import Any
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
+from . import test_analytics as analytics
 from .conftest import FIXTURES, catalogs, load_yaml, require
+
+# `analytics` is imported at module level and as a module (INV-OBS-1 test note): it declares @given tests, so a first
+# import inside a @given body fails Hypothesis' nested_given health check; the module form survives the import cycle.
 
 VEC = load_yaml(FIXTURES / "attributes.yaml")
 VEC7 = load_yaml(FIXTURES / "find-spans.yaml")
@@ -353,15 +357,14 @@ def _check_clean(out: Any, allowed: Any, given: dict[str, Any] | None = None) ->
     name_ok = out.name == "reader.unlisted" or allowed.span_class(out.name) is not None
     assert name_ok, out.name
     klass = allowed.span_class(out.name)
-    from .test_analytics import decoded, oracle_derive
-
     base = {k: v for k, v in out.attributes.items() if not k.startswith("mlflow.") and k != "session.id"}
     source = base if given is None else given
     # The oracle (VEC-OBS-1 read independently), applied to what went in: exactly the valid listed keys survive,
     # plus only the MLflow keys VEC-OBS-4 derives from them (FR-OBS-12, INV-OBS-1).
     clean = oracle_clean(klass, source) if klass else {}
     assert base == clean
-    assert decoded(dict(out.attributes)) == oracle_derive(klass, out.name, clean, out.parent is None)
+    assert analytics.decoded(dict(out.attributes)) == analytics.oracle_derive(klass, out.name, clean,
+                                                                              out.parent is None)
     assert list(out.events) == []
     assert out.status.description is None
     assert all(dict(link.attributes or {}) == {} for link in out.links)

@@ -68,7 +68,7 @@ def _tutor(**over: Any) -> dict[str, Any]:
     ids = [q["id"] for q in load_yaml(FIXTURES / "bench-tutor-v2.yaml")["questions"]]
     records = [{"id": i, "chapter": 1, "question_id": None, "state": "answered", "wall_s": 3.0, "usd": 0.01,
                 "output_tokens": 10, "thinking_tokens": None, "grounded": True, "insufficient": False,
-                "blocks": 1, "blocks_with_verified_quote": 1, "gold_in_top8": True, "gold_cited": True}
+                "blocks": 1, "blocks_with_verified_quote": 1, "gold_in_find": True, "gold_cited": True}
                for i in ids]
     base = {"kind": "tutor", "date": "2026-11-23", "branch": "V/slice-integration", "commit": "bba0a99",
             "lesson_id": LESSON, "set": "tutor-bench-v2", "records": records}
@@ -152,6 +152,18 @@ def test_duplicate_unregistered_or_no_ids_are_bench_invalid(change: str) -> None
         with pytest.raises(bench.BenchError) as e:
             bench.validate(set_text, bad)
         assert e.value.code == "bench_invalid", (set_text[:20], change)
+
+
+def test_a_tutor_record_with_the_old_predictor_key_is_bench_invalid() -> None:
+    """VEC-OBS-5 paired SRV-TUTOR change (V.kl-tutor-find): tutor_record carries gold_in_find, not gold_in_top8."""
+    bench = require("reader.obs.bench")
+    assert bench.validate(TUTOR_SET, _tutor()).kind == "tutor"
+    old = _tutor()
+    for r in old["records"]:
+        r["gold_in_top8"] = r.pop("gold_in_find")
+    with pytest.raises(bench.BenchError) as e:
+        bench.validate(TUTOR_SET, old)
+    assert e.value.code == "bench_invalid"
 
 
 @pytest.mark.anyio

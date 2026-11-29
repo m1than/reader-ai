@@ -21,7 +21,11 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
+from . import test_allowlist as allowlist
 from .conftest import FIXTURES, load_yaml, obs_setup, require
+
+# `allowlist` is imported at module level and as a module (INV-OBS-1 test note): it declares @given tests, so a first
+# import inside a @given body fails Hypothesis' nested_given health check; the module form survives the import cycle.
 
 VEC4 = load_yaml(FIXTURES / "analytics.yaml")
 UUID_A = "3f2c1a9e-0b4d-4c8e-9f12-6a7b8c9d0e1f"
@@ -158,15 +162,13 @@ def test_no_preview_key_is_forbidden_and_every_preview_key_is_a_root_key() -> No
 
 
 def _export(name: str, attrs: dict[str, Any], parent: bool = False) -> dict[str, Any]:
-    from .test_allowlist import Capture, _exporter, _span
-
-    capture = Capture()
-    span = _span(name, attrs)
+    capture = allowlist.Capture()
+    span = allowlist._span(name, attrs)
     if parent:
         from opentelemetry.trace import SpanContext, TraceFlags
 
         span._parent = SpanContext(0x1234, 0x9999, False, TraceFlags(1))
-    _exporter(capture).export([span])
+    allowlist._exporter(capture).export([span])
     (out,) = capture.spans
     return dict(out.attributes)
 
@@ -325,14 +327,10 @@ _HOSTILE_DOCS = st.one_of(
     kind=st.sampled_from(["tutor.answer", "pipeline.stage", "ingest.import", CANARY]),
 )
 def test_hostile_inputs_derive_only_valid_keys(name: str, attrs: dict[str, Any], kind: str) -> None:
-    from .test_allowlist import oracle_clean
-
     attrs = {**attrs, "reader.job.kind": kind}
     out = _export(name, attrs)
-    from .test_allowlist import cats
-
-    klass = require("reader.obs.attributes").AllowList(cats()).span_class(name)
-    clean = oracle_clean(klass, attrs)
+    klass = require("reader.obs.attributes").AllowList(allowlist.cats()).span_class(name)
+    clean = allowlist.oracle_clean(klass, attrs)
     assert decoded(out) == oracle_derive(klass, name, clean, root=True)
     for key in JSON_KEYS:
         if key in out:

@@ -14,7 +14,7 @@ const vec8 = () => readYaml<{ tutor_summary: Shape }>('spec/fixtures/SRV-TUTOR/b
 
 const record = (): bench.BenchRecord => ({
   id: 'v01', chapter: 1, question_id: null, state: 'answered', wall_s: 5, usd: 0.05, output_tokens: 300, thinking_tokens: 0,
-  grounded: true, insufficient: false, blocks: 2, blocks_with_verified_quote: 2, gold_in_top8: true, gold_cited: true,
+  grounded: true, insufficient: false, blocks: 2, blocks_with_verified_quote: 2, gold_in_find: true, gold_cited: true,
 });
 const HEADER = { date: '2026-11-25', branch: 'V/obs-mlflow-phase2-impl', commit: 'ffa821f', lesson_id: '20000000-0000-4000-8000-0000000000bb' };
 
@@ -46,6 +46,9 @@ describe('summary (FR-TUTOR-15, VEC-TUTOR-8)', () => {
     const s = build(HEADER, [record()], ['v01']);
     for (const k of Object.keys(vec8().required)) expect(s).toHaveProperty(k);
     for (const k of Object.keys(s)) expect(allowed().has(k)).toBe(true);
+    // ADR-0039 revision (V.kl-tutor-find): the predictor is gold_in_find; the old key is only the 2026-11-23 file's
+    expect(Object.keys(s.grounded_given_gold_in_find as object).sort()).toEqual(['in_find', 'not_in_find']);
+    expect(s).not.toHaveProperty('grounded_given_gold_in_top8');
   });
 
   test('the committed 2026-11-23 summary is migrated to the numbers-only shape', () => {

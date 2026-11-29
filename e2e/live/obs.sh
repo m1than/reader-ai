@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SRV-OBS live check (spec/modules/SRV-OBS.yaml, [live]) against `reader up` with the `observability` profile:
-# the owner gate on https://localhost:8443, the blocked paths, the headers, the summary's trace links, and in the
-# browser the trace link, the span tree, CSP and one UI write.
+# the owner gate on https://localhost:8443, the blocked paths, the headers, the summary's trace links, one owner
+# `find`'s text-free span subtree (FR-OBS-36, zero credit under the shipped never_judge gate), and in the browser the
+# trace link, the span tree, CSP and one UI write.
 #
 #   bash e2e/live/obs.sh --out DIR [--project NAME] [--no-browser] [--with-credit]
 #

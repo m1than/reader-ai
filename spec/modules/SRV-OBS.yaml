@@ -1458,7 +1458,13 @@ requirements:
       declared: a sha256 of a short identifier or a short span is a correlation id, not secrecy; a guess can be
       confirmed by hashing it. Status OK, or ERROR without a description on an exception (FR-OBS-12 h). The mcp
       role stays untraced (FR-OBS-1), so stage-7 MCP calls get these spans only when SRV-MCP adds that role.
-      [unit; image and live in V.kl-live]
+      [unit, image, live] (V.kl-live: test_images_kl.py drives VEC-OBS-7's find under a job root through the
+      real exporter into MLflow 3.18.0 and finds `find.route` stored as ROUTER, the RETRIEVER and RERANKER
+      documents in `mlflow.spanOutputs` with empty `page_content`, the `judge.find` job root linked to
+      `find.judge_wait`, the trace found by `trace.text ILIKE '%<policy_version>%'` (the UI's `?q=`, read in
+      the 3.18.0 bundle) and the stored size of one find recorded; e2e/live/lib/obs_live.py makes one owner
+      `find` under the shipped `never_judge` gate, zero credit, and finds the subtree with documents and no
+      query canary in the trace JSON.)
   - id: FR-OBS-37
     text: >-
       Pack-build and link-run spans (ADR-0039 B9), next to `ingest.chunk` and `embed.batch`, opened by SRV-INGEST
@@ -1474,7 +1480,9 @@ requirements:
       ledger amounts, shown for reading only: it is never `reader.cost_usd` and derives no `mlflow.llm.cost`,
       because each model call already carries its cost on its own `agent.call` (FR-OBS-12 c), and MLflow sums
       span costs without dedup (measured, round 4). No span, name or attribute carries span, heading or term
-      text. [unit; image in V.kl-live]
+      text. [unit, image] (V.kl-live: test_images_kl.py exports a `pack.build` under an `ingest.import` job
+      root with one `agent.call` child into MLflow 3.18.0; the trace's cost and the span cost metric equal the
+      `agent.call` (ledger) amount, and `pack.build` carries `reader.build.usd` without `mlflow.llm.cost`.)
   - id: FR-OBS-38
     text: >-
       The `judge_inputs` store (ADR-0039 B7 labels item 2, B7b). `reader.obs.judge_inputs.SINK` implements
@@ -1586,7 +1594,12 @@ requirements:
       With tracing off the jobs still score and store rows but post nothing and write no Run. Postgres is the
       record (ADR-0038 Decision 4). Declared: on the one worker at concurrency 1, a tutor job can wait behind
       one `obs.eval` record (a find plus up to five judge calls on the strong model, unmeasured; at Haiku's
-      measured 1.82-2.10 s it would be about 10-12 s), within its 180 s timeout. [unit, db; image in V.kl-live]
+      measured 1.82-2.10 s it would be about 10-12 s), within its 180 s timeout. [unit, db, image]
+      (V.kl-live: test_images_kl.py runs the shipped `obs.judge_score`
+      post and the eval Run writer against MLflow 3.18.0: two `obs.eval` record traces carry LLM_JUDGE
+      assessments, which the Quality dashboard reads; the Run in experiment 0 has `reader.kind` = eval and lists
+      both record traces; the set's `bench` dataset is the Run's input, pinned directly or through the declared
+      fallback, whichever MLflow takes, and the test records which.)
   - id: FR-OBS-40
     text: >-
       Judge labelling reads for the owner tab of `/settings` (paired WEB-MANAGE FR-MANAGE-6). Owner-only routes
@@ -1804,6 +1817,10 @@ invariants:
       ADR-0039 amendment (V.kl-obs-spans, 2026-11-26): Unchanged in substance: 'those FR-OBS-12 and FR-OBS-18
       derive' becomes 'those FR-OBS-12, -18 and -36 derive'; the Hypothesis strategies gain the new keys, families
       and hostile card ids.
+      Test note (V/fix-analytics-flake, 2026-11-29): unchanged in substance. test_analytics.py and
+      test_allowlist.py import each other at module level as modules, not inside a @given body: a first import there
+      declared the other file's @given tests inside a running one and failed Hypothesis' nested_given health check
+      when either property test ran alone. Strategies, example counts and assertions are unchanged.
   - id: INV-OBS-2
     text: >-
       Canary. With book-text, question, answer, system-prompt, run_token and secret canaries placed in a request path
@@ -1917,7 +1934,7 @@ vectors:
     source: "Hand-derived from FR-OBS-12..15 and -18 (V.obs-analytics; design review rounds 1-3): the derivation tables (span types, trace tags, previews, forbidden preview keys, llm cost, session, linked prompts), the handler-set root keys, the assessment catalogue and the prompt list; its attribute, span-name and key entries are merged into VEC-OBS-1. ADR-0039 amendment (V.kl-obs-spans, 2026-11-26): spec/fixtures/SRV-OBS/analytics.yaml gains: `span_types` find TOOL, find.route ROUTER, find.retrieve RETRIEVER, find.preselect RERANKER, find.judge_wait CHAIN, find.select RERANKER, pack.build CHAIN, link.run CHAIN; `retriever_documents` (FR-OBS-36's derivation, only for spans carrying `reader.doc.*` keys); `trace_tags` gain reader.policy_version and reader.eval_id; `assessments` gain `source_type` and the LLM_JUDGE entries of FR-OBS-14 (writer `obs.judge_score`); `prompts` gain the judge prompt files of FR-OBS-15 as edited; `job_kinds` gain obs.eval, obs.eval_run, obs.eval_sample, obs.judge_score and obs.align."
     file: spec/fixtures/SRV-OBS/analytics.yaml
   - id: VEC-OBS-5
-    source: "Phase 2 (FR-OBS-20..25, ADR-0038): the patterns, Run params/metrics/tags, pinned bench sets, dataset record, upload result schemas (search, tutor records), label catalogue, alert codes and the worker → MLflow write list, measured as raw REST in spikes/obs-stack rounds 8, 10 and 12. ADR-0039 amendment (V.kl-obs-spans, 2026-11-26): spec/fixtures/SRV-OBS/phase2.yaml gains: `eval_sets` (FR-OBS-22); `eval_record`; `judge_inputs.output` (keys keep, drop, sufficiency; ordinals 1..50; a finite number in [0, 1] or null); `labels.judge_slots` (FR-OBS-24 scope) and the judge target; `align` {refusals: [verbatim_8, whole_input, demonstration, no_change, guard_inputs_missing, too_few_labels, slot_unsupported, eval_cap, provider_error, output_invalid, step_lost, section_delimiter, frame_changed, base_changed, all_guard_refused, no_training_errors, threshold_missing, policy_changed], drop_kinds [dropped_missing, dropped_guard], data_delimiter_replacement {READER-INSTRUCTIONS: READER_INSTRUCTIONS_DATA}, rerun_deadline_s 8.3, max_missing_share 0.2, scoring_step_budget_s 150, section_delimiters [`<<<READER-INSTRUCTIONS`, `READER-INSTRUCTIONS>>>`], demonstration_markers, limits: {train 70, heldout 30, min_split 10, rounds 3, proposing_steps 2, every 50}}; Run keys for kind eval (params incl. caller, metrics, tags); `writes` entries for `obs.judge_score` (traces/{id}/assessments POST and the GET before it, source LLM_JUDGE), `obs.eval_run` (datasets/search, datasets/create, datasets/{id}/records for brain-eval-v1, and the runs, traces/search, link-to-run and log-inputs writes of obs.runs and obs.bench) and `obs.label`'s judge names. No new endpoint: each is one already measured in rounds 8, 10 and 12 or ADR-0035's; only the cross-experiment log-inputs is new (FR-OBS-39 c)."
+    source: "Phase 2 (FR-OBS-20..25, ADR-0038): the patterns, Run params/metrics/tags, pinned bench sets, dataset record, upload result schemas (search, tutor records), label catalogue, alert codes and the worker → MLflow write list, measured as raw REST in spikes/obs-stack rounds 8, 10 and 12. ADR-0039 amendment (V.kl-obs-spans, 2026-11-26): spec/fixtures/SRV-OBS/phase2.yaml gains: `eval_sets` (FR-OBS-22); `eval_record`; `judge_inputs.output` (keys keep, drop, sufficiency; ordinals 1..50; a finite number in [0, 1] or null); `labels.judge_slots` (FR-OBS-24 scope) and the judge target; `align` {refusals: [verbatim_8, whole_input, demonstration, no_change, guard_inputs_missing, too_few_labels, slot_unsupported, eval_cap, provider_error, output_invalid, step_lost, section_delimiter, frame_changed, base_changed, all_guard_refused, no_training_errors, threshold_missing, policy_changed], drop_kinds [dropped_missing, dropped_guard], data_delimiter_replacement {READER-INSTRUCTIONS: READER_INSTRUCTIONS_DATA}, rerun_deadline_s 8.3, max_missing_share 0.2, scoring_step_budget_s 150, section_delimiters [`<<<READER-INSTRUCTIONS`, `READER-INSTRUCTIONS>>>`], demonstration_markers, limits: {train 70, heldout 30, min_split 10, rounds 3, proposing_steps 2, every 50}}; Run keys for kind eval (params incl. caller, metrics, tags); `writes` entries for `obs.judge_score` (traces/{id}/assessments POST and the GET before it, source LLM_JUDGE), `obs.eval_run` (datasets/search, datasets/create, datasets/{id}/records for brain-eval-v1, and the runs, traces/search, link-to-run and log-inputs writes of obs.runs and obs.bench) and `obs.label`'s judge names. No new endpoint: each is one already measured in rounds 8, 10 and 12 or ADR-0035's; only the cross-experiment log-inputs is new (FR-OBS-39 c). Paired change from SRV-TUTOR (ADR-0039 revision, V.kl-tutor-find, 2026-11-28; reviewed in SRV-TUTOR's kl_revision): `bench_results.tutor.tutor_record` key `gold_in_top8` → `gold_in_find` (NFR-TUTOR-3's predictor through POST /api/find, VEC-TUTOR-7); the shipped copy server/src/reader/obs/phase2.yaml follows; no other key, pattern or range changes. A records file written before the change (gold_in_top8) is refused as an unknown key; the 2026-11-23 run's records file was never committed (FR-TUTOR-15), so nothing uploaded or committed is affected."
     file: spec/fixtures/SRV-OBS/phase2.yaml
   - id: VEC-OBS-6
     source: "Phase 2 (FR-OBS-26): the declarative MLflow bootstrap (experiments, descriptions, tags, dataset names, LoggedModel naming, Run tag keys), deploy/otel/mlflow-setup.yaml at Green; setup's drift check measured in spikes/obs-stack round 10. ADR-0039 amendment (V.kl-obs-spans, 2026-11-26): spec/fixtures/SRV-OBS/mlflow-setup.yaml (and deploy/otel/mlflow-setup.yaml) gain FR-OBS-26's additions."
@@ -2034,11 +2051,13 @@ test_levels:
   FR-OBS-35: "image (burst, opt-in)"
   # Code review round 1 (V.kl-obs-spans): the [image] checks of FR-OBS-36, -37, -39 (ROUTER stored, documents
   # rendered, the cross-experiment dataset input, LLM_JUDGE on the Quality dashboard) and FR-OBS-36's [live] find
-  # check move to V.kl-live, where SRV-SEARCH's find exists to produce the spans; until then these levels hold.
-  FR-OBS-36: unit
-  FR-OBS-37: unit
+  # check move to V.kl-live, where SRV-SEARCH's find exists to produce the spans. V.kl-live (2026-11-28) promotes
+  # them: server/tests/obs/test_images_kl.py (opt-in READER_TEST_IMAGE_BUILD=1) and e2e/live/lib/obs_live.py's find
+  # check (e2e/live/obs.sh), FR-OBS-16's eval Run and `?q=<policy_version>` included.
+  FR-OBS-36: "unit + image + live"
+  FR-OBS-37: "unit + image"
   FR-OBS-38: "unit + db"
-  FR-OBS-39: "unit + db"
+  FR-OBS-39: "unit + db + image"
   FR-OBS-40: "unit + db"
   FR-OBS-41: "unit + db"
   FR-OBS-42: "unit + db"

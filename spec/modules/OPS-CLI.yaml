@@ -43,7 +43,12 @@ review: "deep-reviewer (Fable), 2026-11-20. Spec round 1 changes (B1–B10: name
   settings override, read with `docker compose exec -T postgres psql -U postgres -d postgres -At -c \"SELECT key,
   value FROM settings_overrides ORDER BY key\"` (30 s) and evaluated against the loaded reader.yaml by
   `reader.config.effective.status_lines`; a failed read prints `overrides: unavailable` and never changes the exit
-  code; `status --json` adds `overrides` (the same lines). Tests: server/tests/cli/test_overrides.py."
+  code; `status --json` adds `overrides` (the same lines). Tests: server/tests/cli/test_overrides.py. GitHub
+  Actions on Linux (V/ci-speed, 2026-11-29, coordinator review applied): the three `test_spawner_*` tests in
+  server/tests/cli/test_runner.py call `os.posix_spawn(..., setsid=True)`, which the runner's Linux CPython build
+  refuses (`NotImplementedError: posix_spawn: setsid unavailable on this platform`); the host CLI runs only on
+  macOS (ADR-0012), so they carry `skipif(sys.platform != \"darwin\")` with that reason. Test-harness change paired
+  with this note, no oracle changed: on the owner's Mac they run as before."
 layer: ops
 track: engineering
 adr: [ADR-0011, ADR-0012, ADR-0020, ADR-0022, ADR-0023, ADR-0024, ADR-0025, ADR-0026]

@@ -65,8 +65,8 @@ def test_shipped_policy_validates_and_carries_the_initial_values() -> None:
     assert data["routes"] == {f"{c}.{t}": _expected_route(c, t) for c in CHANNELS for t in TYPES}
     assert data["channels"] == {
         "mcp": {"budget_default": 2000, "budget_max": 2000},
-        "owner": {"budget_default": 2000, "budget_max": 10500},
-        "tutor": {"budget_default": 10500, "budget_max": 10500},
+        "owner": {"budget_default": 2000, "budget_max": 21000},
+        "tutor": {"budget_default": 21000, "budget_max": 21000},
         "pipeline": {"budget_default": 150000, "budget_max": 150000},
     }
     tutor = data["channels"]["tutor"]  # V.kl-tutor-find: default = maximum = the owner's maximum

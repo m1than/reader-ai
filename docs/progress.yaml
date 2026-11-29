@@ -20,8 +20,13 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 8.7542      # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 20.91746    # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
                          # (+ V.freshness live web-search call 0.012588, 2026-11-23)
+                         # (+ V.spike.retrieval-ablation 10.1418 in all: stage1 0.4493, 2026-11-26; prefixes
+                         #    2.1445 + 2.1959, summaries 0.0266 + 0.3289 + 0.0991, 2026-11-27; judge 2.8528 + 0.1493,
+                         #    factcheck 1.8955, 2026-11-28)
+                         # (+ V.kl-tutor-find P1 bench 0.88353, 2026-11-29)
+                         # (+ V.kl-tutor-find P2 bench 1.13783, 2026-11-29)
                          # = main's 5.4518 (agent-sdk-container 0.0568 + compile-cost 5.395) + trace-backend 0.0058
                          #   + tutor-call 0.0383 (from test_budget_usd) + V.live L02 compile 1.2587
                          #   + V.live tutor ≤ 0.90 (upper bound at the $0.30 cap: no allowed interface showed agent_spend)
@@ -51,9 +56,62 @@ budget:
         what: "spikes/web-search § 5b live call, run by the owner (cap $0.10): one WebSearch run on Haiku 5.5, 3 upstream
           requests, 1 search ($0.01 fee included); SDK total_cost_usd = the recording proxy's sum;
           spikes/web-search/results/20261123T214429/live.json. Whether the fee draws from the Agent SDK credit: unknown" }
+    - { task: V.kl-tutor-find, usd: 0.00, date: 2026-11-29, funding: test_budget_usd,
+        what: "three earlier P1 attempts by the owner (bench dirs p1-bench, p1b-bench, p1-1959-bench): 40 of 40 failed
+          each, $0 in every record; cause owner-side, a malformed Keychain token (upstream 401)" }
+    - { task: V.kl-tutor-find, usd: 0.88353, date: 2026-11-29, funding: test_budget_usd,
+        what: "P1, the SRV-TUTOR bench run by the owner on the branch stack (40c77fb), 40 questions, driver cap $12.00:
+          the sum of the run file's records' usd (40 answered), equal to the summary's total_usd; mean $0.022088;
+          e2e/live/results/2026-11-29-tutor-bench.json" }
+    - { task: V.kl-tutor-find, usd: 1.13783, date: 2026-11-29, funding: test_budget_usd,
+        what: "P2, the SRV-TUTOR bench on the wide revision (rule (e), find budget 21,000) run by the owner on the
+          branch stack (26613e9, run p2-2149, bench dir ~/reader-live/p2-2149-bench), 40 questions, driver cap
+          $12.00: the sum of the run file's records' usd (40 answered), equal to the summary's total_usd; mean
+          $0.028446; the dry run $0; e2e/live/results/2026-11-29-tutor-bench-p2.json" }
+    - { task: V.spike.retrieval-ablation, usd: 0.4493, date: 2026-11-26, funding: test_budget_usd,
+        what: "paid arm stage1: 822 calls; results/paid/stage1/ (run by the owner; SDK total 0.44929147, recomputed
+          from tokens with pricing.yaml 0.449298; cap $0.47 of the owner's staged $12.00)" }
+    - { task: V.spike.retrieval-ablation, usd: 2.1445, date: 2026-11-27, funding: test_budget_usd,
+        what: "paid arm prefixes, run 1 (owner; exit 3 after 3,992 of 8,282 calls, a false cache-rule stop): SDK total
+          2.14448713 = pricing.yaml base-tier recompute 2.144487; the runner's 2.836783 applied the above_100k tier to
+          usage summed over the CLI's continuation requests (67 rows); includes 54 failed, billed calls (0.145);
+          results/paid/prefixes/" }
+    - { task: V.spike.retrieval-ablation, usd: 2.1959, date: 2026-11-27, funding: test_budget_usd,
+        what: "paid arm prefixes, run 2 (owner; exit 0): 4,344 calls (4,290 new + 54 retries), SDK 2.19591864;
+          stage total 4.34040577 = recompute 4.340415 (micro); 30 failed retries recorded as prefix: none;
+          results/paid/prefixes/" }
+    - { task: V.spike.retrieval-ablation, usd: 0.0266, date: 2026-11-27, funding: test_budget_usd,
+        what: "paid arm summaries, run 1 (owner; exit 3, 10 consecutive failed calls): 23 leaf calls, 5 succeeded;
+          18 answers ran past the 200-token output cap and were continued to 4 requests; SDK 0.02656115 = recompute;
+          results/paid/summaries/" }
+    - { task: V.spike.retrieval-ablation, usd: 0.3289, date: 2026-11-27, funding: test_budget_usd,
+        what: "paid arm summaries, run 2 (owner; exit 3 at the $0.36 stage cap): 427 calls, 405 of 495 nodes done
+          (11 as no summary after a failed retry); 38 failed calls this run, all leaves (56 in the stage with run
+          1's 18); 45 retries;
+          SDK 0.32889036; stage total 0.35545151 = recompute 0.355473; results/paid/summaries/" }
+    - { task: V.spike.retrieval-ablation, usd: 0.0991, date: 2026-11-27, funding: test_budget_usd,
+        what: "paid arm summaries, run 3 (owner; exit 0): 103 calls, all 495 nodes done (5 with no summary);
+          SDK 0.09906665; stage total 0.45451816 = recompute 0.454549; results/paid/summaries/" }
+    - { task: V.spike.retrieval-ablation, usd: 2.8528, date: 2026-11-28, funding: test_budget_usd,
+        what: "paid arm judge, run 1 (owner; exit 3, coverage incomplete): 430 Sonnet 5.5 calls, caching off,
+          0 failed calls, 409 of 430 verdicts parsed (21 answers without a parseable JSON verdict, re-judged on
+          resume); SDK 2.8528 = recompute; results/paid/judge/" }
+    - { task: V.spike.retrieval-ablation, usd: 0.1493, date: 2026-11-28, funding: test_budget_usd,
+        what: "paid arm judge, run 2 (owner; exit 0): the 21 unparsed items re-judged, 430 of 430 verdicts; SDK
+          0.149266; stage total 3.002066 = recompute; results/paid/judge/" }
+    - { task: V.spike.retrieval-ablation, usd: 1.8955, date: 2026-11-28, funding: test_budget_usd,
+        what: "paid arm factcheck (owner; exit 0): 30 Sonnet 5.5 calls, whole chapter per fact-check question,
+          caching off, 30 of 30 verdicts; SDK 1.895478 = recompute; results/paid/factcheck/" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
+  closed:
+    - { task: V.spike.retrieval-ablation, kind: decision, date: 2026-11-29, outcome: "rule applied, owner confirmed",
+        what: "ADR-0039 B10 fact-check route rule not met, so `section` stays: the route (L1 spans + context prefixes,
+          top 10) is not significantly worse than the whole-section proxy (whole chapter) but worse by a net 3 of 30
+          (> 2): sufficient 27 vs 30 of 30, discordant 0/3, exact McNemar p = 0.25; claim verdict correct 29 vs 30;
+          cost per check ≈ $0.0067 (route) vs $0.063 (whole chapter). The owner confirmed in the session on
+          2026-11-29; no spec or ADR status changed" }
   merge_gate: "2026-11-20: a Claude Code PreToolUse hook on the owner's machine forbids `gh pr merge` for the agent,
     contrary to AGENTS.md step 6. Until the owner removes it or changes AGENTS.md, every PR waits for the owner's merge."
   ci_gate: "owner 2026-11-20: GitHub Actions may fail for now; a red CI run is not a blocker. The agent still runs the local checks
@@ -1904,7 +1962,38 @@ tasks:
         and 6 words (facts), limit below 8. Nothing sent to MLflow yet. No test: no spec ID covers the checker; the
         reviewer places its PDF-free rules (schema, counts, ids, fact length, origin identity, pin) in a unit test
         under the SRV-OBS amendment, and the verbatim part stays a local pre-freeze gate" }
-  - { id: V.spike.retrieval-ablation, stage: V, kind: spike, status: todo, needs: [V.kl-eval-set],
+  - { id: V.spike.retrieval-ablation, stage: V, kind: spike, status: done, needs: [V.kl-eval-set],
+      branch: V/spike-retrieval-ablation,
+      result: "2026-11-29, spikes/retrieval-ablation/RESULT.md (results/judge.json, recall.json, mcnemar.json).
+        ADR-0039 B10 decisions on the 90-question set (exact McNemar per type, 30 each):
+        (1) context prefixes (FR-INGEST-47): KEPT. Sufficiency V0 -> V1 on fact-check 8 gains / 0 losses, p = 0.0078
+        (net 8 >= 6); exact 2/1, thematic 1/1 not significant; recall@10 V0 25/17/29 -> V1 28/20/29 (3/0, 3/0, 1/1;
+        p 0.25, 0.25, 1.0). Cost per pack $4.7897 (9,104 spans, 9,158 Haiku calls, ≈ 72 min at concurrency 4), plus
+        the span re-embedding 30.1 min (local, free): budgets.index_usd_per_pack $5.75 (cost + 20%).
+        (2) L2 summaries (FR-INGEST-48): DROPPED. V1 -> V2 sufficiency 1/0, 1/0, 0/0; recall 0/0 on every type;
+        $0.4545 per pack measured (would have been $0.55 capped).
+        (3) form filter: DROPPED (recall 0/0, 0/0, 1/0; sufficiency 1/0, 0/0, 3/0). (4) RRF hybrid on spans: DROPPED
+        (recall w5 0/1, 0/1, 1/1; sufficiency 1/1, 0/0, 3/1). (5) Exact scan stays: vector step p95 31.35 ms at 9,104
+        spans (<= 150 ms).
+        (6) Fact-check route vs whole-section (whole-chapter proxy): rule NOT met, route not adopted: 27 vs 30
+        sufficient, 0/3, p = 0.25, net -3 (> 2); claims 29 vs 30 correct. fact_source stays `section`: rule
+        applied, owner confirmed 2026-11-29 (owner_review.closed).
+        Also: chunks vs spans sufficiency at 10 cards: chunks better on fact-check (0/9 vs V0, p = 0.0039), not
+        significantly vs V1 (1/2); thematic sufficiency is near zero for every arm (1-4 of 30).
+        Spend: $10.1418 of the owner's $12.51 (test_budget_usd), all runs by the owner via paid.sh.
+        Unblocks: SRV-INGEST deletes FR-INGEST-48 (summaries overlay kind leaves the CHECK set; V.kl-ingest-packs);
+        SRV-SEARCH keeps RRF off and the form filter out of the routes; V.spike.judge-gate no longer waits on this
+        spike. Deferred (owner, 2026-11-29), revisited together after V.kl-live: V.kl-pipeline-checks route mode
+        (FR-PIPELINE-26) and the FR-INGEST-47 prefixes (V.kl-prefixes; their gain counts only through the route,
+        and for search and the tutor it is unproven), so budgets.index_usd_per_pack is not set now ($5.75 if built).",
+      approval: { usd: 12.51, funding: test_budget_usd, by: owner, date: 2026-11-27,
+        was: "12.00, 2026-11-26, staged",
+        why: "stage-1 measured cost +15% from the CLI's cache writes of each span at 2x the input price; prefixes
+          cap $4.01 -> $4.72 (re-projection $4.29 + 10%), other caps unchanged; 2026-11-27 later: summaries cap
+          $0.19 -> $0.36 (re-projection $0.28 + 20% + run 1's $0.0266; input billed as 1-hour cache writes at 2x),
+          total unchanged at $12.51; 2026-11-27 later: summaries cap $0.36 -> $0.50 after run 2 stopped at
+          $0.36 with 405 of 495 nodes (leaf answers averaged 251 output tokens against the asked 30 words, inner
+          848), total unchanged at $12.51" },
       note: "ADR-0039 B10 on SRV-INGEST spans.jsonl and the live search: V0 spans, +context prefix, +L2 summaries,
         +form filter, +RRF hybrid; the fact-check route against today's whole-section fact-check. Keep a step if its
         gain on its type is significant: exact McNemar p < 0.05 (at least a net 6 of 30, more with discordant losses);
@@ -1914,6 +2003,9 @@ tasks:
         and V.cost-optimize lever 7. Spends Agent SDK credit: budget.ledger, the owner asked first" }
   - { id: V.spike.judge-gate, stage: V, kind: spike, status: todo,
       needs: [V.spike.retrieval-ablation, V.kl-agent-judges, V.kl-deploy-judge-lane],
+      ablation: "V.spike.retrieval-ablation done 2026-11-29 (that need is met): cards are L1 spans with context
+        prefixes (mean ≈ 3,350 characters in the top 10), no RRF, no form filter, exact scan; the pipeline channel
+        keeps `section` fact-checks (route mode deferred), so the judged channels to measure are tutor and MCP",
       note: "ADR-0039 B10, on the internal owner channel and per channel budget (MCP 2,000 tokens; tutor at its source
         budget with the judge input at the 3,000-token cap): Haiku judge.find p95 and judged-path completion on the deployed worker-judge lane, one CLI spawned per call (measured SDK
         call 1.82–2.10 s on Haiku including the spawn, n = 3 short prompts, spikes/agent-sdk-container), the steps other
@@ -2050,8 +2142,11 @@ tasks:
       merged: "2026-11-27: merged into V/slice-integration together with V.kl-active-view-readers, CONVERTER_VERSION
         held at r2 (r3 code present, gated by FR-INGEST-40/INV-INGEST-16 (e)-(i)). Code reviews: deep-reviewer (Fable)
         units 1-2 round 1 changes (7), fixes + unit A changes (6), fixes + unit B changes (3), units C-E changes (5),
-        final fixes approve (ffc86d4). Open in this task: the conditional overlays (prefixes FR-INGEST-47, L2
-        summaries FR-INGEST-48) after the retrieval ablation decides; the r3 bump after gates (e)-(i)",
+        final fixes approve (ffc86d4). Open in this task: the r3 bump after gates (e)-(i). The conditional overlays
+        are decided (V.spike.retrieval-ablation, 2026-11-29, ADR-0039 B10): FR-INGEST-48 L2 summaries DROPPED (no
+        significant gain on any type), so it is deleted from the revision and the summaries overlay kind leaves the
+        CHECK set; FR-INGEST-47 context prefixes passed B10 on fact-check (8/0, p 0.0078) but are DEFERRED, not
+        built now (owner, 2026-11-29): see V.kl-prefixes",
       branch: V/kl-ingest-packs,
       notes: "Phase 2 on V/kl-ingest-packs. Unit 1 done: locator ids and quote hashes (FR-INGEST-33, -34,
         VEC-INGEST-8). Unit 2 done: base packs, overlays, manifest with CAS, request_activation/try_activate,
@@ -2223,11 +2318,17 @@ tasks:
         judged per card (true only if read and kept), judge_ran per response, judged/unjudged token counts in the trace;
         per-channel response budgets; cache key with caller identity, roles and manifest version.
         FR-SEARCH-3, -4, -5, -7, -8, -9, -20; INV-SEARCH-4; NFR-SEARCH-1; VEC-SEARCH-1, -2, -5" }
-  - { id: V.kl-pipeline-checks, stage: V, kind: module, track: ai, status: in_progress, needs: [V.kl-search-find],
+  - { id: V.kl-pipeline-checks, stage: V, kind: module, track: ai, status: done, needs: [V.kl-search-find],
       code_review: "deep-reviewer (Fable) code rounds 1-3 changes (5, 3, 1 blockers), round 4 approve (2026-11-27;
         mutants killed). Section mode merged into V/slice-integration 2026-11-27 (LOCAL CI PASS after merging the
-        SRV-OBS and deploy-lane changes). Remaining in this task: route mode (fact_check.source: route), which waits
-        for V.kl-search-find and the retrieval-ablation fact-check rule",
+        SRV-OBS and deploy-lane changes)",
+      final: "2026-11-29: done in section mode. Route mode (FR-PIPELINE-26, fact_check.source: route) is DEFERRED,
+        not built: the retrieval-ablation fact-check rule (ADR-0039 B10) is not met. The route (L1 spans with context
+        prefixes, top 10) against the whole-section proxy: sufficient 27 vs 30 of 30, discordant 0/3, exact McNemar
+        p = 0.25, net -3 (> 2); claim verdicts 29 vs 30; cost per check ≈ $0.0067 vs $0.063
+        (spikes/retrieval-ablation/RESULT.md). Rule applied, owner confirmed 2026-11-29; fact_source stays
+        `section` (no spec or ADR status change). Revisit after V.kl-live, with the live cost per lesson and the
+        stage's own fact-check measurements",
       note: "2026-11-27, branch V/kl-pipeline-checks: spec revision owner-approved after deep-reviewer (Fable) rounds
         1–5 with the round-5 fix; promoted with Red tests, Green in section mode (rules → lab → fact-check → review,
         up to 3 loops under loop_fits_limit, rule checks, lab references, Admiralty credibility, old-order runs
@@ -2243,16 +2344,154 @@ tasks:
         estimate, not a bound; ADR-0005's $4.35 is the reported target); fact-check through the fact-check
         route if the ablation keeps it; Admiralty credibility 1–6 per claim. FR-PIPELINE-4, -5, -6, -8;
         NFR-PIPELINE-1; VEC-PIPELINE-1/2; INV-PIPELINE-1, -2, -3, -5. Supersedes V.cost-optimize lever 7" }
-  - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: blocked, needs: [V.kl-search-find],
+  - { id: V.kl-prefixes, stage: V, kind: module, track: engineering, status: todo, needs: [V.kl-live],
+      branch: V/kl-prefixes,
+      deferred: "DEFERRED, not built now (owner, in the session, 2026-11-29). SRV-INGEST FR-INGEST-47 context-prefix
+        overlay (with SRV-SEARCH's paired prefix embedding and card context). Draft revision on V/kl-prefixes
+        (27092f5), spec status draft; no spec or ADR approval. Why deferred: the measured gain is on fact-check
+        sufficiency (V0 -> V1 8/0, exact McNemar p 0.0078), which counts only through the fact-check route, and the
+        route was not adopted (`section` stays, rule applied, owner confirmed); for search and the tutor the gain is
+        unproven (recall and sufficiency on thematic 3/0 and 1/1, p 0.25 and 1.0; exact 3/0 and 2/1); cost ≈ $4.79
+        per pack (index cap $5.75 if built) plus a 30-min re-embedding.
+        Trigger: revisit together with the fact-check route (V.kl-pipeline-checks route mode, FR-PIPELINE-26)
+        after V.kl-live; evidence in spikes/retrieval-ablation/RESULT.md" }
+  - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: in_progress, needs: [V.kl-search-find],
       branch: V/kl-tutor-find,
-      reason: "Build done (units 1-3, LOCAL CI PASS), but the paid bench P1 that gates done and the merge is not
-        unlocked: M1 variant (c) put a gold page into the tutor's sources for 28 of 40 questions, below the P1
-        threshold of 40 of 40 (by the 2026-11-23 bench's rates, 0.8 grounded needs g >= 39.4).",
-      ask: "Owner's decision before any spend: (1) go for P1 as built, the 40-question NFR-TUTOR-1..3 bench through
-        the owner slice suite's tutor-bench step, expected about $1.07-1.84, hard cap 40 x $0.30 = $12 from
-        budget.test_budget_usd; or instead (2) a larger tutor budget, (3) more neighbouring passages (M1 variant
-        (d), previous + next, also 28 of 40), (4) the judge on the tutor channel (needs the worker-side Waiter and
-        VEC-TUTOR-3 headroom, kl_open_points 2), or (5) a different grounding target than 0.8.",
+      p1_result: "2026-11-29, run by the owner on the branch stack at 40c77fb (bench dir ~/reader-live/p1-2008-bench;
+        summary committed as e2e/live/results/2026-11-29-tutor-bench.json, numbers only): 40 of 40 answered,
+        gate_n_met; grounded_share 0.50 (20 of 40), insufficient_share 0.375, verified_block_share 0.82,
+        gold_cited_share 0.625; grounded_given_gold_in_find: in_find 20 of 28 (0.714), not_in_find 0 of 12;
+        latency p50 4.11 s, p95 5.62 s; mean_usd 0.022088, total 0.88353 (ledger). NFR-TUTOR-1 met (p95 <= 30 s),
+        NFR-TUTOR-2 met (mean <= $0.06), NFR-TUTOR-3 MISSED (0.50 < 0.8). Baseline (2026-11-23 chunk tutor): 0.625
+        overall, 21 of 26 with a gold page in the top 8, 4 of 14 without. The run's gold_in_find equals M1's
+        per question (40 of 40 agree). Three earlier attempts (p1-bench, p1b-bench, p1-1959-bench) failed 40 of 40
+        at $0 on a malformed Keychain token (upstream 401), owner-side. NFR-TUTOR-1..3 are NOT promoted (P1
+        gates them all together with done; NFR-TUTOR-3 missed).",
+      owner_choice: "2026-11-29 (owner, in the session), option 'wider context': keep find for choosing pages and
+        spans, but send the tutor a wider passage around each found span (the whole page or the old chunk window),
+        within the 21,000-byte source budget and the 29,000-byte prompt cap. Reading of the miss: retrieval misses
+        (not_in_find 0 of 12) are out of this option's reach; it targets the 8 in-find questions not grounded.
+        Then (2026-11-29, after M1 option (a): a 21,000-token find budget finds 34 of 40 gold pages, ceiling 0.85):
+        a tutor find budget of 21,000 (paired SRV-SEARCH policy_change_wide, moves policy_version), then one paid
+        bench P2 by the owner (about $1.5). After deep-reviewer round 1 (95b93ac, changes, 7 blocking; blocker 1:
+        (h)'s evidence held at 10,500 only) the owner said 'accepting all' and delegated the rule/budget choice to
+        the coordinator on the measured numbers: rule (e) at 21,000 (coordinator's choice on the measured table,
+        delegated by the owner 2026-11-29; not an owner approval of the spec): most gold-page text (2,678 bytes on
+        the 28 against (c)@10,500's 1,318) and 34 gold pages found, with 9 in-find regressions (7 P1-grounded);
+        (h)@15,000 had the fewest regressions (5) with 2,041 bytes.",
+      owner_merge_rule: "owner 2026-11-29, this task only: merge iff P2 has nfr.gate_n_met (40 terminal records;
+        failed, expired and pending count as not grounded) and grounded_share above the old chunk tutor's 0.625
+        (2026-11-23 bench, e2e/live/results/2026-11-23-tutor-bench.json) and the NFR-TUTOR-1 and NFR-TUTOR-2 flags
+        are true; computed by the agent from the summary when recording P2, not by bench code. Supersedes
+        kl_revision.gates' merge clause for this task only. Merge with NFR-TUTOR-3 unmet: task done, NFR-TUTOR-3
+        recorded unmet (proposed, 0.8 unchanged, never promoted or re-thresholded by the agent), NFR-TUTOR-1/-2
+        promoted with P2 as their measurement; `implemented` stays the owner's. Otherwise no merge: task blocked
+        with the P2 numbers and an ask (SRV-TUTOR kl_revision_wide.owner_merge_rule).",
+      hash_split: "the citation hash (r3 gate (g)) is drafted separately as kl_hash_revision on V/kl-tutor-hash;
+        the contract (shared files, this branch's side wins, test_tutor_hash_db.py deleted on merge, spans_by_ids
+        kept) is SRV-TUTOR kl_revision_wide.hash_split; this branch never removes its quote_sha256 code.",
+      reason: "NFR-TUTOR-3 missed in P1 (0.50). M1 (spikes/tutor-find-m1 RESULT.md, 0 calls, $0): no widening
+        adds a gold page; a 21,000-token find budget finds 34 of 40 (28 at 10,500), ceiling 0.85, point estimate
+        0.61; per question against the shipped (c)@10,500 (review blocker 1): (e)@21,000 2,678 gold bytes, 9
+        regressions (7 P1-grounded); (h)@21,000 2,005, 8 (7); (e)@15,000 2,602, 11 (9); (h)@15,000 2,041, 5 (4).
+        kl_revision_wide (rule (e) at 21,000): deep-reviewer rounds 1-3 (changes 7, changes 2, approve), approved by
+        agent; built 2026-11-29 (Red 19014a4, Green 8905875; M1 re-run against the Green function, RESULT.md).
+        Merged origin/V/slice-integration (bf54e83); BASE=origin/V/slice-integration tools/ci-local.sh: every step
+        PASS except pytest (3,849 passed, 428 errors, all DB TimeoutError under a parallel CI run); the 428 re-run
+        with --lf: 428 passed.
+        P2 measured (p2_result): the owner's merge rule is met; the merge waits for the code review's approve
+        (deep-reviewer, round 1 in progress). On the merge: task done, NFR-TUTOR-1 and -2 promoted with P2 as their
+        measurement (kl_revision_wide.owner_merge_rule: 'On a merge ... promoted ... when they hold'), NFR-TUTOR-3
+        recorded unmet and left proposed.",
+      ask: "None now (P2 done). The owner's `implemented` flip stays after the stage live check.",
+      p2_result: "2026-11-29, run p2-2149 by the owner on the branch stack at 26613e9 (bench dir
+        ~/reader-live/p2-2149-bench; summary committed as e2e/live/results/2026-11-29-tutor-bench-p2.json, numbers
+        only). Dry run ($0): gold_in_find 34 of 40, imported_materials 1, may_ask true. Bench: 40 of 40 answered,
+        gate_n_met; grounded_share 0.70 (28 of 40), insufficient_share 0.225, verified_block_share 0.9167,
+        gold_cited_share 0.70; grounded_given_gold_in_find: in_find 26 of 34 (0.765), not_in_find 2 of 6; latency
+        p50 5.14 s, p95 7.19 s; mean_usd 0.028446, total 1.13783 (ledger). NFR-TUTOR-1 met, NFR-TUTOR-2 met,
+        NFR-TUTOR-3 UNMET (0.70 < 0.8; threshold unchanged, stays proposed). Owner merge rule (gate_n_met,
+        grounded_share 0.70 > 0.625, NFR-TUTOR-1, NFR-TUTOR-2): MET. Against P1 (0.50) and the 2026-11-23 chunk
+        tutor (0.625): +0.20 and +0.075. The owner ran P2 before code review round 1 finished; the merge waits for
+        its approve.",
+      p1_procedure: "(0) Spend: hard cap $12.00 = 40 x question_cap_usd from budget.test_budget_usd, ENFORCED BY THE DRIVER
+        (web/src/tutor/bench.ts mayAsk, unit-tested; fail-closed since code review round 2): before every question
+        it re-reads every run file in --tutor-bench-dir, sums all their records and this run's (unmerged; a question
+        without a terminal state counts $0.30) and stops (slice-results.json tutor_bench.stopped_by = spend_cap) if
+        one more $0.30 question could pass $12; before each ask it writes a pending record to its run file, so a
+        crash, a throw or a timeout after the ask leaves that question counted as asked ($0.30, never re-asked, not
+        grounded); beneath
+        it the server's own caps hold ($0.30 per question, $3.00 per user per UTC day, the latter stopping the run
+        with stopped_by = daily_cap). Projection: last bench mean $0.0267 at 3,214 source bytes; M1 (c) sends 12,804
+        bytes on average, about +5,000 tokens at the 1-hour cache-write price $4/Mtok, so about $0.047 per
+        question, about $1.9 for the 40 (within one UTC day's $3 unless tutor questions were already asked today).
+        (1) Restart the stack on this branch (the owner, not the agent; volumes and data are kept, `reader down`
+        does not remove volumes; `reader` must be this worktree's, since `reader up` builds from the repository of
+        the `reader` it runs):
+          cd /Users/m1than/Developer/reader-ai-kl-tutor-find && git pull --ff-only origin V/kl-tutor-find;
+          export PATH=\"$PWD/server/.venv/bin:$PATH\"; CFG=<your reader.yaml path>;
+          reader down --config \"$CFG\"; reader up --config \"$CFG\".
+        (2) Free dry run, $0 (the predictor only, POST /api/find for the 40, no question asked):
+          bash e2e/live/slice.sh --config \"$CFG\" --out ~/reader-live/p1-dry --no-ingest --steps tutor-bench
+          --tutor-bench-dir ~/reader-live/p1-bench --tutor-bench-dry;
+          jq .tutor_bench_dry ~/reader-live/p1-dry/slice-results.json.
+          Expected: n 40, gold_in_find about 28 (M1: 28; pages of the course material only), imported_materials 1,
+          may_ask true; every find answered judge_ran false (asserted). If gold_in_find is far from 28 or the step
+          fails, stop and send the file: the stack is not running the branch's find.
+        (3) The bench (paid, at most $12):
+          bash e2e/live/slice.sh --config \"$CFG\" --out ~/reader-live/p1 --no-ingest --steps tutor-bench
+          --tutor-bench-dir ~/reader-live/p1-bench.
+          If tutor_bench.stopped_by is daily_cap, run the same command again after 00:00 UTC (only unrecorded
+          questions are asked; the cap check counts every earlier run). If it is spend_cap, do not rerun. Never
+          change --tutor-bench-dir between runs or days: that directory is the cap's ledger (a new directory starts
+          the count at $0 again), and never run two benches at once.
+        (4) Back to the usual stack afterwards: `reader up --config \"$CFG\"` from that worktree's own venv.
+        First check the summary: if the counts in `states` sum to less than `n`, a pending record exists (a
+        question asked whose result was never recorded: a crash, a throw or a timeout); report that, with the
+        file, instead of reading the NFR block as final (that question counts as not grounded and $0.30).
+        How the result decides (summary-tutor-bench-<date>.json, nfr block; gate_n_met must be true, i.e. all 40
+        recorded): NFR-TUTOR-3 passes at grounded_share >= 0.8 (32 of 40); NFR-TUTOR-2 at mean_usd <= 0.06 over
+        answered and spent-expired questions; NFR-TUTOR-1 at p95 <= 30 s. All three pass: the agent commits the
+        summary to e2e/live/results/, records the spend, promotes NFR-TUTOR-1..3 with the run as their
+        measurement, and the task can merge. Expected by the 2026-11-23 conditional rates (0.81 grounded with a gold
+        page found, 0.29 without) at 28 of 40: about 26 of 40 = 0.65, a likely NFR-TUTOR-3 miss.
+        On a miss: the threshold is not changed by the agent; the task stays blocked; grounded_given_gold_in_find
+        says whose miss it is (in_find share below 0.8: the tutor or prompt; not_in_find: retrieval) and the owner
+        picks: (a) a larger tutor find budget, (b) more neighbouring passages (M1 (d) also 28 of 40), (c) the judge
+        on the tutor channel (needs the worker-side Waiter and VEC-TUTOR-3 headroom, kl_open_points 2), (d) a
+        different grounding target than 0.8 (the owner's call; a spec change). An NFR-TUTOR-2 miss (mean > $0.06): fewer neighbours (M1 (b), primaries
+        only, also 28 of 40, 3,723 bytes) or V.cost-optimize's uncached send. An NFR-TUTOR-1 miss: investigator on
+        the latency before any change.",
+      p2_procedure: "P2 = the same bench on the wide revision (rule (e), tutor find budget 21,000; SRV-TUTOR
+        kl_revision_wide). (0) Spend: hard cap $12.00 = 40 x question_cap_usd from budget.test_budget_usd, enforced
+        by the driver over the bench directory, which is a NEW one, ~/reader-live/p2-bench (P1's directory holds
+        P1's ledger; the new directory starts at $0, so P2 alone is capped at $12). Projection: P1 mean $0.0221 at
+        12.8 KB of sources; (e) sends about 18.9 KB, at most +$0.025 a question: about $0.047, about $1.5-1.9 for
+        the 40. (1) Restart the stack on this branch (the owner, not the agent):
+          cd /Users/m1than/Developer/reader-ai-kl-tutor-find && git pull --ff-only origin V/kl-tutor-find;
+          export PATH=\"$PWD/server/.venv/bin:$PATH\"; CFG=<your reader.yaml path>;
+          reader down --config \"$CFG\"; reader up --config \"$CFG\".
+        (2) Free dry run, $0 (POST /api/find with budget 21000 for the 40, no question asked):
+          bash e2e/live/slice.sh --config \"$CFG\" --out ~/reader-live/p2-dry --no-ingest --steps tutor-bench
+          --tutor-bench-dir ~/reader-live/p2-bench --tutor-bench-dry;
+          jq .tutor_bench_dry ~/reader-live/p2-dry/slice-results.json.
+          Expected: n 40, gold_in_find about 34 (M1 at 21,000: 34; P1's stack at 10,500: 28), imported_materials 1,
+          may_ask true, judge_ran false everywhere. About 28 means the stack still runs the old policy (10,500):
+          stop and send the file.
+        (3) The bench (paid, at most $12):
+          bash e2e/live/slice.sh --config \"$CFG\" --out ~/reader-live/p2 --no-ingest --steps tutor-bench
+          --tutor-bench-dir ~/reader-live/p2-bench.
+          daily_cap: rerun the same command after 00:00 UTC; spend_cap: do not rerun; never change the directory
+          between runs, never run two benches at once.
+        (4) Back to the usual stack: `reader up --config \"$CFG\"` from that worktree's own venv. Send the agent
+          ~/reader-live/p2-bench/summary-tutor-bench-<date>.json and the run file (numbers, states and ids only).
+        The merge decision (owner_merge_rule, computed by the agent from the summary, not by bench code): first, if
+        the counts in `states` sum to less than n, a pending record exists: report it, no decision. Merge iff
+        nfr.gate_n_met AND grounded_share > 0.625 (the 2026-11-23 chunk tutor, e2e/live/results/2026-11-23-tutor-bench.json)
+        AND nfr.NFR-TUTOR-1_p95_le_30s AND nfr.NFR-TUTOR-2_mean_le_0.06. On a merge: the summary goes to
+        e2e/live/results/, the spend to the ledger, NFR-TUTOR-1 and -2 are promoted with P2 as their measurement,
+        NFR-TUTOR-3 is recorded met or unmet (0.8 unchanged; never re-thresholded by the agent), the task is done;
+        `implemented` stays the owner's. Otherwise: no merge, the task is blocked with the P2 numbers and an ask.",
       note: "2026-11-28, phase 1: SRV-TUTOR revision drafted (kl_revision, status draft, not approved) with the paired
         SRV-SEARCH note kl_tutor_find. find on channel tutor scoped to the course material (StoreCorpus
         material_sha256), L1 card ids then each card's next span, FR-TUTOR-6's 29,000-byte drop rule kept;
@@ -2296,7 +2535,17 @@ tasks:
         mapped span (m46), m1.py runs at HEAD (RESULT.md: numbers from 1dc2990), the cost owner note, gates (the
         gold_in_find promotion lands before P1; P1 gates the merge; the approval covers the code only), stale
         texts; optional item 9 not applied. Merged origin/V/slice-integration (r3 gates, SRV-INGEST conflict:
-        both review blocks kept). Blocked for the owner's P1 go (reason, ask)",
+        both review blocks kept). Unit 4 (P1 preparation, before P1 as the code review's gates require): VEC-TUTOR-7
+        and -8 promoted with Red (be4bea7) and Green: bench.ts gold_in_find (pages of find's L1 page locators,
+        POST /api/find budget 10,500 = policy channels.tutor.budget_max), summary grounded_given_gold_in_find
+        (grounded_given_gold_in_top8 kept optional for the committed 2026-11-23 summary only), paired SRV-OBS
+        VEC-OBS-5 tutor_record key (fixture and shipped copy, an old-key record is bench_invalid);
+        owner.slice.ts reads the predictor through /api/find; the $12 spend cap was only documented before
+        (the server caps $0.30/question and $3/day bounded it), now the driver enforces it (mayAsk over every
+        unmerged record in the bench dir, unit-tested, plus a source check that it runs before every ask); a free
+        dry run (slice.sh --tutor-bench-dry). NFR-TUTOR-1..3 stay proposed until P1. Free checks run: web unit
+        tests, owner.slice.ts typecheck (strict, outside CI's tsconfig), M1 re-run at HEAD (own container, 0 calls):
+        every count equal to results.json. Waiting for the owner's P1 run (reason, ask, p1_procedure)",
       what: "SRV-TUTOR revision (~100–200 lines): retrieval through find on the tutor channel with its own maximum in
         policy, starting at today's 21,000-byte source budget, full span text for personal-use cards, NFR-TUTOR-3
         grounding re-measured as a gate; L5 boost once learner
@@ -2400,6 +2649,33 @@ tasks:
       ],
       what: "spec revisions for FR-INGEST-40 gates (e), (f), (h), (i) and the final CONVERTER_VERSION r3 step" }
   - { id: V.kl-live, stage: V, kind: live, status: todo, needs: [V.kl-pipeline-checks, V.kl-tutor-find],
+      branch: V/kl-live,
+      notes: "2026-11-28 preparation (zero credit; the run itself waits for the owner's stack and for the needs):
+        e2e/live/kl.sh + e2e/live/lib/kl_live.py (upload -> one manifest entry and NFR-SEARCH-3's ready-to-searchable
+        time; BIP-32 find -> PDF span locators with quote hashes; remove -> one entry, no card, open 404; restore ->
+        one entry, the same card ids in order; compose stop/start mlflow -> find still answers; refuses to start
+        unless the shipped policy gate is never_judge; --with-eval is the only paid step: its cap is printed
+        first, must be <= budget.live_runs_usd - budget.spent_usd (remaining printed), and reader.yaml
+        budgets.eval_usd_per_run (--config, the file the stack started with) must be set and <= it; B9 read from
+        the obs_eval_* rows through reader.obs.eval.metrics: tokens <= 2,000 checked as B9; DEFERRED, not met:
+        calls per answer (no caller model in the eval yet, calls_per_answer is a constant 1.0) and find p95 with
+        the judged path (under never_judge the measured p95 EXCLUDES the judged path that B9 includes; reported as
+        a substituted check); sufficiency is B9's relative target only with --reference-sufficiency, otherwise a
+        SUBSTITUTED absolute share >= 0.9 with B9's target deferred. With --config the find step stops when the
+        stack's policy_version differs from this checkout's. Remove confirms with the NFC title cut to 40 code
+        points (FR-INGEST-31); a failed restore prints the material id and the call to restore it; each
+        remove/restore run adds 2 manifest entries). obs_live.py gains FR-OBS-36's
+        [live] owner find (its trace matched by identity: a fresh RFC identifier makes the request's
+        identifiers_sha256 unique and MLflow's full-text search finds it; subtree, span types, select documents with empty page_content, no query canary,
+        ?q=<policy_version> as `trace.text ILIKE`, the UI's own search read in the 3.18.0 bundle). SRV-OBS test
+        levels promoted (FR-OBS-36 unit+image+live, -37 unit+image, -39 unit+db+image) with
+        server/tests/obs/test_images_kl.py, run green locally against MLflow 3.18.0 (3 passed, 21 s, test
+        containers only): one find's stored span JSON 72,597 bytes (FR-OBS-36's estimate about 70 KB); the eval
+        dataset input was taken directly (the declared fallback was not needed); MLflow 3.18 returns
+        mlflow.spanOutputs as an OTLP array of kvlists, not a JSON string (both decoders handle it). Owner run:
+        `bash e2e/live/kl.sh --out DIR --pdf <pilot PDF> --with-obs [--cascade]`, later with `--with-eval --config
+        reader.yaml --eval-set <pinned brain-eval-v1> --eval-cap-usd N` once budgets.eval_usd_per_run, the eval
+        line and the brain-eval-v1 pin exist (until then POST /api/obs/eval answers 400 cap_missing).",
       what: "upload -> one manifest entry; a BIP-32 question -> cards with locators; remove the pack -> search no longer
         sees it; restore -> the same cards; MLflow stopped -> search still answers; Haiku evaluation meets the brain/v1
         targets (90% sufficiency, median <= 3 calls, <= 2,000 tokens, find p95 < 2.5 s); moved here from

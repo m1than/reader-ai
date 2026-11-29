@@ -39,17 +39,41 @@ class Span:
     page: int
     text: str
     quote_sha256: str | None = None
+    rank: int | None = None  # the find card's rank when the span is that card's own span (a primary)
+
+
+@dataclass(frozen=True)
+class Part:
+    """A span inside a sent passage: its id, page, stored hash and range in the passage's normalised text."""
+
+    span_id: str
+    page: int
+    quote_sha256: str | None
+    start: int
+    stop: int
 
 
 @dataclass(frozen=True)
 class Source:
-    """A span as sent: its alias in the prompt, its text after the byte cut, the stored span's hash."""
+    """A passage as sent (FR-TUTOR-6, kl_revision_wide): its alias, page and text (the spans' texts, each
+    cut, joined by a newline); `span_id` / `quote_sha256` name its representative span (its first find
+    primary in rank order, else its first span); `parts` map ranges of the normalised text back to spans."""
 
     alias: str
     span_id: str
     page: int
     text: str
     quote_sha256: str | None = None
+    parts: tuple[Part, ...] = ()
+    norm: str = ""
+
+    def spans(self) -> tuple[Part, ...]:
+        if self.parts:
+            return self.parts
+        return (Part(self.span_id, self.page, self.quote_sha256, 0, len(normalize(self.text))),)
+
+    def normalised(self) -> str:
+        return self.norm if self.parts else normalize(self.text)
 
 
 @dataclass(frozen=True)
@@ -71,6 +95,7 @@ class Block:
     kept: tuple[str, ...]  # aliases of the sent set, deduplicated, in the model's order
     quote: str
     supported: bool
+    cited: tuple[Part, ...] = ()  # a supported block: the spans its quote covers, in reading order
 
 
 @dataclass(frozen=True)
@@ -116,12 +141,36 @@ def _shrink(text: str, excess: int) -> str:
     return cut_bytes(text, max(len(text.encode("utf-8")) - max(excess, 1), 0))
 
 
-def build_prompt(question: str, cell: Cell | None, spans: Sequence[Span]) -> Prompt:
-    """FR-TUTOR-6: the user prompt as one JSON document, sized after escaping, lowest ranks dropped first."""
-    sources = [
-        Source(f"s{i + 1}", s.span_id, s.page, cut_bytes(s.text, params.SPAN_BYTES_MAX), s.quote_sha256)
-        for i, s in enumerate(spans[: params.SOURCES_MAX])
-    ]
+def source(alias: str, item: Span | Sequence[Span]) -> Source:
+    """FR-TUTOR-6 (kl_revision_wide): one passage (or one span) as sent. Each span is cut to span_bytes_max;
+    the normalised text is the join, with one space, of the spans' normalised texts, empty ones skipped: it
+    equals normalize() of the sent text: the newline separator is whitespace and composes with nothing."""
+    spans = [item] if isinstance(item, Span) else list(item)
+    cut = [cut_bytes(s.text, params.SPAN_BYTES_MAX) for s in spans]
+    parts: list[Part] = []
+    norms: list[str] = []
+    at = 0
+    for span, body in zip(spans, cut, strict=True):
+        if norm := normalize(body):
+            parts.append(Part(span.span_id, span.page, span.quote_sha256, at, at + len(norm)))
+            norms.append(norm)
+            at += len(norm) + 1
+    primaries = [s for s in spans if s.rank is not None]
+    rep = min(primaries, key=lambda s: s.rank or 0) if primaries else spans[0]
+    return Source(alias, rep.span_id, spans[0].page, "\n".join(cut), rep.quote_sha256, tuple(parts),
+                  " ".join(norms))
+
+
+def sources_bytes(items: Sequence[Span | Sequence[Span]]) -> int:
+    """The JSON size of the sources array these passages make (FR-TUTOR-5's selection budget)."""
+    sent = [source(f"s{i + 1}", item) for i, item in enumerate(items)]
+    return len(json.dumps(_doc("", None, sent)["sources"], ensure_ascii=False).encode("utf-8"))
+
+
+def build_prompt(question: str, cell: Cell | None, spans: Sequence[Span | Sequence[Span]]) -> Prompt:
+    """FR-TUTOR-6: the user prompt as one JSON document, sized after escaping, lowest ranks dropped first.
+    Each item is one source: a span, or a passage of spans (kl_revision_wide)."""
+    sources = [source(f"s{i + 1}", item) for i, item in enumerate(spans[: params.SOURCES_MAX])]
     if not sources:
         raise TutorError("sources_unavailable")
     question = cut_bytes(question, params.QUESTION_BYTES_MAX)
@@ -180,10 +229,20 @@ def normalize(text: str) -> str:
     return " ".join(unicodedata.normalize("NFC", text).split())
 
 
-def _supported(quote: str, source: Source) -> bool:
+def _covered(quote: str, source: Source) -> tuple[Part, ...] | None:
+    """FR-TUTOR-8: the spans a quote of quote_words words covers at its first occurrence in the source's
+    normalised text, or None (not found, outside the word bounds, or more than spans_per_block_max spans)."""
     words = normalize(quote).split()
     low, high = params.QUOTE_WORDS
-    return low <= len(words) <= high and " ".join(words) in normalize(source.text)
+    if not low <= len(words) <= high:
+        return None
+    needle = " ".join(words)
+    at = source.normalised().find(needle)
+    if at < 0:
+        return None
+    stop = at + len(needle)
+    covered = tuple(p for p in source.spans() if p.start < stop and p.stop > at)
+    return covered if 0 < len(covered) <= params.SPANS_PER_BLOCK_MAX else None
 
 
 def check(output: Mapping[str, Any], sent: Sequence[Source]) -> Checked:
@@ -192,23 +251,30 @@ def check(output: Mapping[str, Any], sent: Sequence[Source]) -> Checked:
     blocks = []
     for raw in output["blocks"]:
         kept = tuple(dict.fromkeys(a for a in raw["spans"] if a in by_alias))
-        supported = bool(kept) and _supported(raw["quote"], by_alias[kept[0]])
-        blocks.append(Block(raw["text"], kept, raw["quote"], supported))
+        covered = _covered(raw["quote"], by_alias[kept[0]]) if kept else None
+        blocks.append(Block(raw["text"], kept, raw["quote"], covered is not None, covered or ()))
     insufficient = bool(output["insufficient"])
     return Checked(tuple(blocks), insufficient, not insufficient and all(b.supported for b in blocks))
 
 
-def citations(kept: Sequence[str], sent: Sequence[Source], title: str) -> list[dict[str, Any]]:
-    """FR-TUTOR-8: one citation per kept alias, from the sent span only (never from model text). The stored
-    quote hash goes only beside a locator: a legacy `<sha>:<seq>` id never carries one (fail-closed)."""
+def citations(
+    kept: Sequence[str], sent: Sequence[Source], title: str, cited: Sequence[Part] = ()
+) -> list[dict[str, Any]]:
+    """FR-TUTOR-8: at most spans_per_block_max citations, from the sent spans only (never from model text):
+    the spans a supported quote covers, then each other kept alias's representative span (for an unsupported
+    block, each kept alias's). The stored quote hash goes only beside a locator: a legacy `<sha>:<seq>` id
+    never carries one (fail-closed)."""
     by_alias = {s.alias: s for s in sent}
-    out: list[dict[str, Any]] = []
-    for alias in kept:
+    refs = [(p.span_id, p.page, p.quote_sha256) for p in cited]
+    for alias in kept[1:] if cited else kept:
         source = by_alias[alias]
-        cited: dict[str, Any] = {"span": source.span_id, "page": source.page, "material_title": title}
-        if source.quote_sha256 is not None and source.span_id.startswith(LOCATOR_PREFIX):
-            cited["quote_sha256"] = source.quote_sha256
-        out.append(cited)
+        refs.append((source.span_id, source.page, source.quote_sha256))
+    out: list[dict[str, Any]] = []
+    for span_id, page, quote_sha256 in refs[: params.SPANS_PER_BLOCK_MAX]:
+        entry: dict[str, Any] = {"span": span_id, "page": page, "material_title": title}
+        if quote_sha256 is not None and span_id.startswith(LOCATOR_PREFIX):
+            entry["quote_sha256"] = quote_sha256
+        out.append(entry)
     return out
 
 

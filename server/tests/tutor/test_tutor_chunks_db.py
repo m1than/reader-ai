@@ -1,8 +1,8 @@
-"""SRV-TUTOR [db], revision 2026-11-23 after the first live run, and the ADR-0039 revision (V.kl-tutor-find): a
-find response sends every L1 card's span, then each card's next span (deduplicated, one alias each), so a fact one
-span beside a card can be cited; GET reports a question's usage.
+"""SRV-TUTOR [db], revision 2026-11-23 after the first live run, the ADR-0039 revision and kl_revision_wide
+(V.kl-tutor-find): a find response sends every L1 card's span, then each card's whole page as one passage
+(deduplicated, one alias each), so a fact beside a card's span can be cited; GET reports a question's usage.
 
-The world's spans are seq 0, 1 and 2; a fake find returns cards (seq, next seq).
+The world's spans are seq 0, 1 and 2; a fake find returns cards (seq, next seq); the card's next is not used.
 
 @trace FR-TUTOR-2 FR-TUTOR-5 FR-TUTOR-6 FR-TUTOR-8
 """
@@ -37,23 +37,25 @@ from .conftest import (
 pytestmark = pytest.mark.anyio
 
 
-async def test_a_card_sends_its_next_span_after_the_primaries(pg: Pg, tmp_path: Path) -> None:
-    w = await world(pg, tmp_path)
+async def test_a_card_sends_its_whole_page_after_the_primaries(pg: Pg, tmp_path: Path) -> None:
+    """kl_revision_wide (rule (e)): seq 0 and 1 share page 61; the card for seq 0 brings its whole page as one
+    passage (s1), the card for seq 2 its own (s2); a quote only in seq 1 cites seq 1 through s1."""
+    same_page = [(61, SPANS[0][1]), (61, SPANS[1][1]), (63, SPANS[2][1])]
+    w = await world(pg, tmp_path, {"ivan": same_page})
     qid = await insert_question(w)
-    # The quote is only in seq 1, the next span of the card for seq 0: s3 after the primaries 0 and 2.
-    blocks = [{"text": "The target moves.", "spans": ["s3"], "quote": "The target is adjusted every 2016 blocks"}]
+    blocks = [{"text": "The target moves.", "spans": ["s1"], "quote": "The target is adjusted every 2016 blocks"}]
     provider = FakeProvider([Reply(text=answer_json(blocks))])
     await run_handler(w, qid, deps(w, provider, FakeFind(cards=[(0, 1), (2, None)])))
     async with w.engine.connect() as conn:
         ids = await locators(conn, w.users["ivan"], MAT)
     sent = json.loads(provider.calls[0].prompt)["sources"]
-    assert [s["id"] for s in sent] == ["s1", "s2", "s3"]
-    assert [s["text"] for s in sent] == [SPANS[0][1], SPANS[2][1], SPANS[1][1]]
-    assert [s["page"] for s in sent] == [SPANS[0][0], SPANS[2][0], SPANS[1][0]]
+    assert [s["id"] for s in sent] == ["s1", "s2"]
+    assert [s["text"] for s in sent] == [f"{SPANS[0][1]}\n{SPANS[1][1]}", SPANS[2][1]]
+    assert [s["page"] for s in sent] == [61, 63]
     state, stored, grounded, _, _ = await question_row(w, qid)
     assert (state, grounded) == ("answered", True)
     assert [(c["span"], c["page"], c["material_title"]) for c in stored["blocks"][0]["citations"]] == [
-        (ids[1], SPANS[1][0], "Book of ivan")]
+        (ids[1], 61, "Book of ivan")]
 
 
 async def test_spans_shared_by_cards_are_sent_once_primaries_first(pg: Pg, tmp_path: Path) -> None:

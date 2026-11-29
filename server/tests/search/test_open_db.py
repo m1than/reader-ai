@@ -125,7 +125,7 @@ async def test_budget_clamp_and_shareable_continuation(w: World) -> None:
     await add_material(w, "ivan", MAT_EN, SPANS, config_id="book-en", outline=OUTLINE)
     ids = await locators(w, "ivan", MAT_EN)
     clamped = await call(w, "ivan", ids[3], budget=10**6)
-    assert clamped["budget"] == 10500
+    assert clamped["budget"] == 21000
     personal = clamped["cards"][0]
     assert len(personal["text"]) <= 1200 and "more" not in personal  # personal-use: cut at the card budget
     await set_profile(w, "ivan", MAT_EN, "shareable")

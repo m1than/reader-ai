@@ -144,7 +144,7 @@ bench_results:
       insufficient: bool
       blocks: { int: [0, 1000] }
       blocks_with_verified_quote: { int: [0, 1000] }
-      gold_in_top8: bool
+      gold_in_find: bool
       gold_cited: bool
     rule: "every record id is a record id of the uploaded set; scores are recomputed from the records (R4)"
 upload: { max_bytes: 262144, content_type: application/json }

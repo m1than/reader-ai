@@ -93,3 +93,46 @@ async def test_span_rows_hashes_and_scope(pg: Pg, tmp_path: Path) -> None:
             (state,) = await need("reader.ingest.spanref").resolve(conn, owner, [(f"{sha}:3", None)])
         assert state.state == "inactive"
         assert (await rows(w, [f"{sha}:3", only_old]))[0] == {}
+
+
+async def test_page_rows_of_the_active_pack(pg: Pg, tmp_path: Path) -> None:
+    """kl_tutor_find.page_rows (SRV-TUTOR kl_revision_wide FR-TUTOR-5): `active_page_rows` returns the active
+    pack's rows of the given pages in reading order, the stored hash or sha256 of the stored text through the
+    helper `active_span_rows` shares, rows without a locator omitted, nothing of another owner, material or a
+    pack that is not active."""
+    views = need("reader.ingest.views")
+    async with world(pg, tmp_path) as w:
+        owner = w.users["ivan"]
+        sha = sha_of("page-rows")
+        legacy = await synthetic_pack(w, sha, R2, [(1, "a"), (1, "b"), (2, "c"), (3, "e")])
+        await activate(w, legacy)
+        il = await ingest_of(w, legacy)
+        async with w.engine.begin() as conn:  # sealed rows are immutable: triggers off
+            await conn.execute(text("SET LOCAL session_replication_role = replica"))
+            await conn.execute(text(
+                "UPDATE material_spans SET quote_sha256 = NULL WHERE ingest_id = :i AND seq = 1"), {"i": il})
+            await conn.execute(text(
+                "UPDATE material_spans SET locator = NULL WHERE ingest_id = :i AND seq = 2"), {"i": il})
+            # code review round 1: a stored hash that is not sha256(text) is returned as stored
+            await conn.execute(text(
+                "UPDATE material_spans SET quote_sha256 = :h WHERE ingest_id = :i AND seq = 3"),
+                {"i": il, "h": "f" * 64})
+        await synthetic_pack(w, sha, R3, [(1, "NEW")])  # sealed, never activated
+        other = sha_of("page-rows-other")
+        await activate(w, await synthetic_pack(w, other, R2, [(1, "x")]))
+        loc0, stored0 = (await w.rows(
+            "SELECT locator, quote_sha256 FROM material_spans WHERE ingest_id = :i AND seq = 0", i=il))[0]
+        loc1 = await w.scalar("SELECT locator FROM material_spans WHERE ingest_id = :i AND seq = 1", i=il)
+        async with w.engine.connect() as conn:
+            got = await views.active_page_rows(conn, owner, sha, [3, 2, 1])
+            assert [(r.locator, r.seq, r.page, r.text) for r in got][:2] == [
+                (loc0, 0, 1, "a"), (loc1, 1, 1, "b")]
+            assert [r.seq for r in got] == [0, 1, 3]  # reading order; seq 2 has no locator
+            assert got[0].quote_sha256 == (stored0 or q("a")) and got[1].quote_sha256 == q("b")
+            assert got[2].quote_sha256 == "f" * 64 != q("e")
+            assert (await views.active_span_rows(conn, owner, [loc1]))[loc1][2] == got[1].quote_sha256
+            assert "NEW" not in {r.text for r in got} and "x" not in {r.text for r in got}
+            assert await views.active_page_rows(conn, owner, sha, []) == []
+            assert await views.active_page_rows(conn, owner, sha, [7]) == []
+            assert await views.active_page_rows(conn, w.users["anna"], sha, [1]) == []
+            assert await views.active_page_rows(conn, owner, sha_of("page-rows-none"), [1]) == []

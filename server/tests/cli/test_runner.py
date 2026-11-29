@@ -99,7 +99,13 @@ CHILD = (
     "os.write(4,b'1' if ok and not extra else b'0')\n"
 )
 
+# The host CLI runs only on macOS (ADR-0012); Linux CPython builds refuse posix_spawn(setsid=True).
+MACOS_ONLY = pytest.mark.skipif(
+    sys.platform != "darwin", reason="host CLI is macOS-only (ADR-0012): posix_spawn setsid unavailable here"
+)
 
+
+@MACOS_ONLY
 def test_spawner_hands_the_bundle_over_fd_3_and_reads_readiness_on_fd_4() -> None:
     from reader.cli.runner import PosixSpawner
 
@@ -109,6 +115,7 @@ def test_spawner_hands_the_bundle_over_fd_3_and_reads_readiness_on_fd_4() -> Non
     assert proc.wait_ready(10) is True
 
 
+@MACOS_ONLY
 def test_spawner_readiness_times_out_without_a_byte() -> None:
     from reader.cli.runner import PosixSpawner
 
@@ -121,6 +128,7 @@ def test_spawner_readiness_times_out_without_a_byte() -> None:
         proc.terminate()
 
 
+@MACOS_ONLY
 def test_spawner_readiness_fails_when_the_child_exits_without_a_byte() -> None:
     from reader.cli.runner import PosixSpawner
 

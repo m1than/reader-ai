@@ -29,7 +29,7 @@ from reader.agent.errors import AgentError
 from reader.agent.pricing import resolve_model
 from reader.agent.provider import Provider, StageCall
 from reader.config import ReaderConfig, load_config
-from reader.ingest import locator
+from reader.ingest import locator, views
 from reader.jobs.model import JobContext, JobKind, idempotency_key
 from reader.lessons.access import can_open
 from reader.obs import feedback, prompts
@@ -42,13 +42,13 @@ from reader.search.find import Deps as FindDeps
 from reader.search.policy import Policy
 from reader.tutor import params, store
 from reader.tutor.answer import (
-    LOCATOR_PREFIX,
     Span,
     build_prompt,
     check,
     citations,
     floor_usd,
     parse,
+    sources_bytes,
     system_prompt,
 )
 from reader.tutor.errors import TRANSIENT, TutorError, TutorTransient, outcome
@@ -63,25 +63,65 @@ class AnswerArgs(BaseModel):
     question_id: uuid.UUID
 
 
-def _is_locator(span_id: str) -> bool:
+def _page_of(card_id: str, material_sha256: str) -> int | None:
+    """The page a card's locator names (its `p<page>`), for a locator of the course material only."""
     try:
-        locator.parse(span_id)
+        parsed = locator.parse(card_id)
     except locator.LocatorError:
-        return False
-    return True
+        return None
+    return parsed.page if parsed.material_sha256 == material_sha256 else None
 
 
-def candidate_ids(cards: Sequence[Mapping[str, Any]]) -> list[str]:
-    """FR-TUTOR-5, VEC-TUTOR-9: the L1 cards' ids in response order, then each L1 card's first `next` id that
-    is a span locator, no repeats; the budget drops from the end, so next spans go before any primary. An id
-    that is not a locator (a legacy `<sha>:<seq>` id) is dropped here, before loading, so it is never sent."""
+def _runs(taken: Mapping[str, tuple[int, views.PageRow]]) -> list[list[views.PageRow]]:
+    """Maximal runs of taken rows with consecutive seq on one page, ordered by their lowest rank, then reading
+    order."""
+    runs: list[list[tuple[int, views.PageRow]]] = []
+    for rank, row in sorted(taken.values(), key=lambda item: item[1].seq):
+        last = runs[-1][-1][1] if runs else None
+        if last is not None and last.seq + 1 == row.seq and last.page == row.page:
+            runs[-1].append((rank, row))
+        else:
+            runs.append([(rank, row)])
+    runs.sort(key=lambda run: (min(rank for rank, _ in run), run[0][1].seq))
+    return [[row for _, row in run] for run in runs]
+
+
+def _spans(runs: Sequence[Sequence[views.PageRow]], primary: Mapping[str, int]) -> list[list[Span]]:
+    return [[Span(r.locator, r.page, r.text, r.quote_sha256, primary.get(r.locator)) for r in run]
+            for run in runs]
+
+
+def passages(cards: Sequence[Mapping[str, Any]], rows: Sequence[views.PageRow]) -> list[list[Span]]:
+    """FR-TUTOR-5 rule (e), VEC-TUTOR-9: each L1 card's own span in rank order while the sources fit (the
+    first that does not ends the step), then each kept card's whole page in rank order, added whole if it
+    fits, else skipped. "Fit": the sources' JSON within sources_bytes_max and at most sources_max passages.
+    A card whose id is not a row's locator (a legacy id, another pack) is skipped; its `next` is not used."""
+    by_id = {r.locator: r for r in rows}
+    by_page: dict[int, list[views.PageRow]] = {}
+    for row in sorted(rows, key=lambda r: r.seq):
+        by_page.setdefault(row.page, []).append(row)
+    taken: dict[str, tuple[int, views.PageRow]] = {}
+    primary: dict[str, int] = {}
+
+    def fits(trial: Mapping[str, tuple[int, views.PageRow]]) -> bool:
+        runs = _runs(trial)
+        return len(runs) <= params.SOURCES_MAX and sources_bytes(_spans(runs, {})) <= params.SOURCES_BYTES_MAX
+
     l1 = [card for card in cards if card.get("layer") == "L1"]
-    ordered = [str(card["id"]) for card in l1]
-    for card in l1:
-        after = next((str(n) for n in card.get("next", ()) if str(n).startswith(LOCATOR_PREFIX)), None)
-        if after is not None:
-            ordered.append(after)
-    return [i for i in dict.fromkeys(ordered) if _is_locator(i)]
+    for rank, card in enumerate(l1):
+        own = by_id.get(str(card["id"]))
+        if own is None or own.locator in taken:
+            continue
+        trial = {**taken, own.locator: (rank, own)}
+        if not fits(trial):
+            break
+        taken = trial
+        primary[own.locator] = rank
+    for loc, rank in list(primary.items()):
+        new = {r.locator: (rank, r) for r in by_page[by_id[loc].page] if r.locator not in taken}
+        if new and fits(trial := {**taken, **new}):
+            taken = trial
+    return _spans(_runs(taken), primary)
 
 
 class Find(Protocol):
@@ -128,8 +168,9 @@ def job_key(question_id: uuid.UUID) -> str:
     return idempotency_key(JOB_KINDS[0], {"question_id": str(question_id)})
 
 
-async def _retrieve(deps: Deps, conn: AsyncConnection, q: store.Question) -> tuple[list[Span], bool]:
-    """FR-TUTOR-5: find on channel `tutor` over the course's material, then the candidates' stored spans."""
+async def _retrieve(deps: Deps, conn: AsyncConnection, q: store.Question) -> tuple[list[list[Span]], bool]:
+    """FR-TUTOR-5: find on channel `tutor` over the course's material, then passages of the active pack's
+    rows on the cards' pages (rule (e))."""
     if q.material_sha256 is None:
         raise TutorError("sources_unavailable")
     with child_span("tutor.retrieve") as retrieved:  # SRV-OBS FR-OBS-13: counts only
@@ -144,13 +185,16 @@ async def _retrieve(deps: Deps, conn: AsyncConnection, q: store.Question) -> tup
             log.warning("tutor_find_error question=%s code=%s", q.id, error.code)
             raise TutorError("tutor_failed") from None
         cards = found["cards"]
-        span_ids = candidate_ids(cards)[: params.SOURCES_MAX]  # beyond the alias cap: not sent
-        retrieved.set({"reader.retrieval.hits": len(span_ids), "reader.retrieval.candidates": len(cards)})
-    loaded = await store.spans_by_ids(conn, q.owner_id, span_ids) if span_ids else {}
-    spans = [Span(s, *loaded[s]) for s in span_ids if s in loaded]
-    if not spans:
+        l1 = [card for card in cards if card.get("layer") == "L1"]
+        pages = {p for card in l1 if (p := _page_of(str(card["id"]), q.material_sha256)) is not None}
+        rows = (await views.active_page_rows(conn, q.owner_id, q.material_sha256, sorted(pages))
+                if pages else [])
+        chosen = passages(cards, rows)
+        retrieved.set({"reader.retrieval.hits": sum(len(p) for p in chosen),
+                       "reader.retrieval.candidates": len(l1)})
+    if not chosen:
         raise TutorError("sources_unavailable")
-    return spans, bool(found["degraded"])
+    return chosen, bool(found["degraded"])
 
 
 async def _answer(deps: Deps, conn: AsyncConnection, q: store.Question, ctx: JobContext) -> dict[str, Any]:
@@ -209,7 +253,7 @@ async def _answer(deps: Deps, conn: AsyncConnection, q: store.Question, ctx: Job
                     "text": b.text,
                     "supported": b.supported,
                     "quote": b.quote,
-                    "citations": citations(b.kept, prompt.sources, q.course_title),
+                    "citations": citations(b.kept, prompt.sources, q.course_title, b.cited),
                 }
                 for b in checked.blocks
             ],

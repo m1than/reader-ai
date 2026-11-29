@@ -149,6 +149,7 @@ async def test_the_find_call_and_its_one_policy_pair(pg: Pg, tmp_path: Path, emb
     assert found.policy is loaded and found.corpus.policy is loaded
     assert found.policy_version() == version
     assert found.corpus.material_sha256 == MAT
+    assert loaded.channel("tutor")["budget_default"] == 21000  # kl_revision_wide: no budget passed, the policy's
 
 
 async def test_other_materials_and_other_owners_are_never_sent(
@@ -217,20 +218,42 @@ async def test_embed_down_is_degraded_retrieval(
     assert (state, stored["retrieval"]) == ("answered", "degraded")
 
 
-async def test_bytes_drop_neighbours_before_the_last_primary(pg: Pg, tmp_path: Path) -> None:
+async def test_whole_pages_follow_the_primaries_within_the_sources_budget(pg: Pg, tmp_path: Path) -> None:
+    """FR-TUTOR-5 (kl_revision_wide, rule (e)): 8 cards, one per page, each page of two spans of about 1,985
+    bytes: every primary is sent, then whole pages in rank order while the sources JSON stays ≤ 21,000 bytes."""
     params = need("reader.tutor.params")
-    big = [(page, f"p{page} " + "nonce " * 330) for page in range(1, 17)]  # 16 spans of about 1,985 bytes
+    big = [(page, f"p{page}{x} " + "nonce " * 330) for page in range(1, 9) for x in "ab"]
     w = await world(pg, tmp_path, {"ivan": big})
-    cards = [(seq, seq + 1) for seq in range(0, 16, 2)]  # 8 primaries (even seqs), each with its next (odd)
     provider = FakeProvider()
     qid = await insert_question(w, question="Nonce?")
-    await run_handler(w, qid, deps(w, provider, FakeFind(cards=cards)))
-    sent = [s["page"] for s in _sent(provider)]
-    primaries = [seq + 1 for seq in range(0, 16, 2)]  # pages of the primaries, in response order
-    assert sent[:8] == primaries  # every primary, the last one included
-    assert 8 < len(sent) < 16  # the bytes bind: the last neighbours are dropped
-    assert sent[8:] == [p + 1 for p in primaries][: len(sent) - 8]
+    await run_handler(w, qid, deps(w, provider, FakeFind(cards=[(seq, None) for seq in range(0, 16, 2)])))
+    sent = _sent(provider)
+    assert [s["page"] for s in sent] == list(range(1, 9))  # every primary, in rank order
+    assert [len(s["text"].split("\n")) for s in sent] == [2, 2, 1, 1, 1, 1, 1, 1]  # pages 1 and 2 fit whole
+    assert sent[0]["text"].startswith("p1a ") and sent[0]["text"].split("\n")[1].startswith("p1b ")
+    assert len(json.dumps(sent, ensure_ascii=False).encode()) <= params.SOURCES_BYTES_MAX
     assert len(provider.calls[0].prompt.encode()) <= params.PROMPT_BYTES_MAX
+
+
+async def test_a_quote_across_two_spans_of_a_page_cites_both_stored_hashes(pg: Pg, tmp_path: Path) -> None:
+    """FR-TUTOR-8 (kl_revision_wide): a quote across two spans of one passage is supported and cites each span
+    with material_spans.quote_sha256 (an r2 pack, backfilled hashes)."""
+    page = [(61, "Each block carries a nonce."), (61, "Miners vary the nonce until the hash is low."),
+            (63, SPANS[2][1])]
+    w = await world(pg, tmp_path, {"ivan": page})
+    blocks = [{"text": "x", "spans": ["s1"], "quote": "carries a nonce. Miners vary"}]
+    provider = FakeProvider([Reply(text=answer_json(blocks))])
+    qid = await insert_question(w)
+    await run_handler(w, qid, deps(w, provider, FakeFind(cards=[(0, None)])))
+    assert [s["text"] for s in _sent(provider)] == [f"{page[0][1]}\n{page[1][1]}"]
+    state, stored, grounded, _, _ = await question_row(w, qid)
+    assert (state, grounded) == ("answered", True)
+    async with w.engine.connect() as conn:
+        ids = await locators(conn, w.users["ivan"], MAT)
+    hashes = dict(await rows(w.engine, "SELECT locator, quote_sha256 FROM material_spans WHERE owner_id = :o",
+                             o=w.users["ivan"]))
+    assert [(c["span"], c["page"], c["quote_sha256"]) for c in stored["blocks"][0]["citations"]] == [
+        (ids[0], 61, hashes[ids[0]]), (ids[1], 61, hashes[ids[1]])]
 
 
 # ---- FR-TUTOR-5, -8: legacy ids never reach the loader
@@ -239,28 +262,35 @@ async def test_bytes_drop_neighbours_before_the_last_primary(pg: Pg, tmp_path: P
 async def test_legacy_ids_from_find_never_reach_the_loader(
     pg: Pg, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """kl_revision_wide: a legacy card id is no page row's locator, so it is skipped; the page read receives
+    pages only, and spans_by_ids (FR-TUTOR-22's legacy case) is never called by the handler."""
     store = need("reader.tutor.store")
+    views = need("reader.ingest.views")
     w = await world(pg, tmp_path)
     async with w.engine.connect() as conn:
         ids = await locators(conn, w.users["ivan"], MAT)
     legacy = f"{MAT}:0"
     raw = [{"id": legacy, "layer": "L1", "next": [ids[1]]}, {"id": ids[2], "layer": "L1", "next": [f"{MAT}:1"]}]
-    real = store.spans_by_ids
-    asked: list[list[str]] = []
+    real = views.active_page_rows
+    pages: list[list[int]] = []
 
-    async def spy(conn: Any, owner: uuid.UUID, span_ids: Any) -> Any:
-        asked.append(list(span_ids))
-        return await real(conn, owner, span_ids)
+    async def spy(conn: Any, owner: uuid.UUID, material: str, wanted: Any) -> Any:
+        pages.append(sorted(wanted))
+        return await real(conn, owner, material, wanted)
 
-    monkeypatch.setattr(store, "spans_by_ids", spy)
-    blocks = [{"text": "x", "spans": ["s1", "s2"], "quote": "The target is adjusted every 2016 blocks"}]
+    async def never(*_args: Any) -> Any:
+        raise AssertionError("spans_by_ids is FR-TUTOR-22's legacy case only")
+
+    monkeypatch.setattr(views, "active_page_rows", spy)
+    monkeypatch.setattr(store, "spans_by_ids", never)
+    blocks = [{"text": "x", "spans": ["s1", "s2"], "quote": "An attacker who is z blocks behind"}]
     provider = FakeProvider([Reply(text=answer_json(blocks))])
     qid = await insert_question(w)
     await run_handler(w, qid, deps(w, provider, FakeFind(raw=raw)))
-    assert asked == [[ids[2], ids[1]]]  # the loader never receives a legacy id
+    assert pages == [[SPANS[2][0]]]  # only the locator card's page
     stored = (await question_row(w, qid))[1]
     citations = [c for b in stored["blocks"] for c in b["citations"]]
-    assert [c["span"] for c in citations] == [ids[2], ids[1]]
+    assert [c["span"] for c in citations] == [ids[2]]  # s2 was never sent
     assert all(c["span"].startswith("spn:") and len(c["quote_sha256"]) == 64 for c in citations)
 
 

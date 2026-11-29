@@ -83,7 +83,7 @@ async def test_find_and_open_happy_paths(w: World) -> None:
         assert {c["source"]["id"] for c in body["cards"]} == {f"src:{MAT_EN}"}
         sized = await c.post("/api/find", json={"q": "wallet", "k": 1, "budget": 99999, "filters": {}})
         assert sized.status_code == 200 and len(sized.json()["cards"]) == 1
-        assert sized.json()["budget"] == 10500  # the owner channel's maximum, clamped
+        assert sized.json()["budget"] == 21000  # the owner channel's maximum, clamped
         first = body["cards"][0]["id"]
         opened = await c.post("/api/open", json={"id": first})
         assert opened.status_code == 200, opened.text
