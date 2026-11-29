@@ -2981,8 +2981,19 @@ kl_tutor_hash:
       do not change; it stays under INV-INGEST-16's reader scan. [db]
     tests_planned:
       - "add server/tests/ingest/test_span_rows_db.py [db] (the V/kl-tutor-find file, unchanged; @trace INV-INGEST-16): on a legacy r2 pack a stored hash is returned and a null stored hash gives sha256 of the stored text; a sealed, never activated pack's span and another owner's ids are absent; active_span_texts equals the (page, text) projection; after the r3 pack replaces the legacy one (seq map, re-anchoring, try_activate appended) a locator and its mapped legacy id both return the r3 span's stored hash; a legacy id mapped to a span only in the superseded sealed pack (`inactive`) returns nothing"
+  landing: >-
+    This block's span_rows records the landing of `active_span_rows` on V/slice-integration (promoted into
+    INV-INGEST-16 with test_span_rows_db.py by V.kl-tutor-hash). When V/kl-tutor-find merges later, its
+    kl_tutor_find.span_rows block gains "landed by V.kl-tutor-hash (kl_tutor_hash)" and adds nothing.
   gate_g: >-
     FR-INGEST-40 gate (g) and FR-INGEST-40-r3-bump's precondition "(g, V.kl-tutor-find)" are met by SRV-TUTOR
     kl_hash_revision (FR-TUTOR-8's `quote_sha256` on today's search path) once it is promoted, Green and merged into
-    V/slice-integration; V.kl-tutor-find's find switch is no longer a precondition of the bump. The approved
-    r3_gates_revision texts that name V.kl-tutor-find stay as written (review records).
+    V/slice-integration; V.kl-tutor-find's find switch is no longer a precondition of the bump. The bump's
+    normative sentences are amended in place at that rebase to name V.kl-tutor-hash: FR-INGEST-40's hold paragraph
+    ((g) SRV-TUTOR FR-TUTOR-8), r3_gates_revision.promotion in each spec that carries it (SRV-INGEST, SRV-LESSON,
+    SRV-PIPELINE, SRV-FRESH, WEB-NOTEBOOK), docs/progress.yaml's merge order where it names (g), and
+    FR-INGEST-40-r3-bump's precondition. Review records (round and code-review entries, past task notes) stay as
+    written. Not repaired, stated in SRV-TUTOR kl_hash_revision.stored_hashless_class: tutor locator citations
+    stored before that revision carry no hash; FR-INGEST-41 skips locator rows and FR-INGEST-42 answers a hashless
+    locator `invalid`; no reader resolves stored tutor citations today, and the class is expected empty on the
+    owner's fresh (2026-11-29) database.

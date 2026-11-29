@@ -2347,7 +2347,7 @@ tasks:
         grounding re-measured as a gate; L5 boost once learner
         state exists (S6.SRV-RECALL). FR-TUTOR-5; NFR-TUTOR-1, -2, -3; INV-TUTOR-2. Supersedes V.tutor-retrieval where
         both change tutor retrieval" }
-  - { id: V.kl-tutor-hash, stage: V, kind: module, track: ai, status: in_progress, needs: [V.kl-r3-gates],
+  - { id: V.kl-tutor-hash, stage: V, kind: module, track: ai, status: in_progress, needs: [V.kl-search-find],
       branch: V/kl-tutor-hash,
       note: "2026-11-29. Owner decision: the tutor's find switch (V.kl-tutor-find) is held until it beats the old
         tutor; the r3 bump must not wait for it. This task splits FR-INGEST-40 gate (g) out: on today's search()
@@ -2355,8 +2355,10 @@ tasks:
         never beside a legacy id (fail-closed by omission). Live gap: search() already returns locators for the
         legacy pack, so tutor/jobs.py stores locator citations without a hash today. Drafted (status draft, not
         approved): SRV-TUTOR kl_hash_revision (FR-TUTOR-5, -8, INV-TUTOR-2, VEC-TUTOR-1 subset) and SRV-INGEST
-        kl_tutor_hash (span_rows, gate (g)). Next: deep-reviewer, then Red/Green with code and tests taken unchanged
-        from V/kl-tutor-find.",
+        kl_tutor_hash (span_rows, gate (g)). The r3 bump (FR-INGEST-40-r3-bump) waits for this task, no longer for
+        V.kl-tutor-find. Deep-reviewer round 1 on 01b3061: changes, 2 blocking applied (the stored hashless locator
+        class stated, option (a); needs corrected), non-blocking applied. Next: deep-reviewer round 2, then
+        Red/Green with code and tests taken unchanged from V/kl-tutor-find.",
       what: "SRV-TUTOR FR-TUTOR-8 quote_sha256 on the existing search path (FR-INGEST-40 gate (g))" }
   - { id: V.kl-r3-gates, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kl-search-find],
       branch: V/kl-r3-gates,
