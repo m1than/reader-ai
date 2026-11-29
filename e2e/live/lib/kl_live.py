@@ -216,9 +216,13 @@ def step_upload(c: httpx.Client, a: argparse.Namespace, res: dict[str, Any]) -> 
 
 def local_policy_version(config: str) -> str | None:
     """FR-OBS-21's policy_version of this checkout with the slots of `config` (the stack's reader.yaml)."""
-    from reader.search import policy as policy_mod
+    import importlib
 
-    return policy_mod.policy_version(slots=policy_mod.effective_slots(Path(config)))
+    # Imported by name: checked outside server/src, mypy resolves `reader.search.policy` to the data directory
+    # reader/search/policy/ (a namespace package) instead of policy.py; Python itself loads policy.py.
+    policy_mod = importlib.import_module("reader.search.policy")
+    version: str = policy_mod.policy_version(slots=policy_mod.effective_slots(Path(config)))
+    return version
 
 
 def step_find(c: httpx.Client, a: argparse.Namespace, sha: str, res: dict[str, Any]) -> list[str]:
