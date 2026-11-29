@@ -20,8 +20,11 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 8.7542      # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 18.8961     # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
                          # (+ V.freshness live web-search call 0.012588, 2026-11-23)
+                         # (+ V.spike.retrieval-ablation 10.1418 in all: stage1 0.4493, 2026-11-26; prefixes
+                         #    2.1445 + 2.1959, summaries 0.0266 + 0.3289 + 0.0991, 2026-11-27; judge 2.8528 + 0.1493,
+                         #    factcheck 1.8955, 2026-11-28)
                          # = main's 5.4518 (agent-sdk-container 0.0568 + compile-cost 5.395) + trace-backend 0.0058
                          #   + tutor-call 0.0383 (from test_budget_usd) + V.live L02 compile 1.2587
                          #   + V.live tutor ≤ 0.90 (upper bound at the $0.30 cap: no allowed interface showed agent_spend)
@@ -51,9 +54,50 @@ budget:
         what: "spikes/web-search § 5b live call, run by the owner (cap $0.10): one WebSearch run on Haiku 5.5, 3 upstream
           requests, 1 search ($0.01 fee included); SDK total_cost_usd = the recording proxy's sum;
           spikes/web-search/results/20261123T214429/live.json. Whether the fee draws from the Agent SDK credit: unknown" }
+    - { task: V.spike.retrieval-ablation, usd: 0.4493, date: 2026-11-26, funding: test_budget_usd,
+        what: "paid arm stage1: 822 calls; results/paid/stage1/ (run by the owner; SDK total 0.44929147, recomputed
+          from tokens with pricing.yaml 0.449298; cap $0.47 of the owner's staged $12.00)" }
+    - { task: V.spike.retrieval-ablation, usd: 2.1445, date: 2026-11-27, funding: test_budget_usd,
+        what: "paid arm prefixes, run 1 (owner; exit 3 after 3,992 of 8,282 calls, a false cache-rule stop): SDK total
+          2.14448713 = pricing.yaml base-tier recompute 2.144487; the runner's 2.836783 applied the above_100k tier to
+          usage summed over the CLI's continuation requests (67 rows); includes 54 failed, billed calls (0.145);
+          results/paid/prefixes/" }
+    - { task: V.spike.retrieval-ablation, usd: 2.1959, date: 2026-11-27, funding: test_budget_usd,
+        what: "paid arm prefixes, run 2 (owner; exit 0): 4,344 calls (4,290 new + 54 retries), SDK 2.19591864;
+          stage total 4.34040577 = recompute 4.340415 (micro); 30 failed retries recorded as prefix: none;
+          results/paid/prefixes/" }
+    - { task: V.spike.retrieval-ablation, usd: 0.0266, date: 2026-11-27, funding: test_budget_usd,
+        what: "paid arm summaries, run 1 (owner; exit 3, 10 consecutive failed calls): 23 leaf calls, 5 succeeded;
+          18 answers ran past the 200-token output cap and were continued to 4 requests; SDK 0.02656115 = recompute;
+          results/paid/summaries/" }
+    - { task: V.spike.retrieval-ablation, usd: 0.3289, date: 2026-11-27, funding: test_budget_usd,
+        what: "paid arm summaries, run 2 (owner; exit 3 at the $0.36 stage cap): 427 calls, 405 of 495 nodes done
+          (11 as no summary after a failed retry); 38 failed calls this run, all leaves (56 in the stage with run
+          1's 18); 45 retries;
+          SDK 0.32889036; stage total 0.35545151 = recompute 0.355473; results/paid/summaries/" }
+    - { task: V.spike.retrieval-ablation, usd: 0.0991, date: 2026-11-27, funding: test_budget_usd,
+        what: "paid arm summaries, run 3 (owner; exit 0): 103 calls, all 495 nodes done (5 with no summary);
+          SDK 0.09906665; stage total 0.45451816 = recompute 0.454549; results/paid/summaries/" }
+    - { task: V.spike.retrieval-ablation, usd: 2.8528, date: 2026-11-28, funding: test_budget_usd,
+        what: "paid arm judge, run 1 (owner; exit 3, coverage incomplete): 430 Sonnet 5.5 calls, caching off,
+          0 failed calls, 409 of 430 verdicts parsed (21 answers without a parseable JSON verdict, re-judged on
+          resume); SDK 2.8528 = recompute; results/paid/judge/" }
+    - { task: V.spike.retrieval-ablation, usd: 0.1493, date: 2026-11-28, funding: test_budget_usd,
+        what: "paid arm judge, run 2 (owner; exit 0): the 21 unparsed items re-judged, 430 of 430 verdicts; SDK
+          0.149266; stage total 3.002066 = recompute; results/paid/judge/" }
+    - { task: V.spike.retrieval-ablation, usd: 1.8955, date: 2026-11-28, funding: test_budget_usd,
+        what: "paid arm factcheck (owner; exit 0): 30 Sonnet 5.5 calls, whole chapter per fact-check question,
+          caching off, 30 of 30 verdicts; SDK 1.895478 = recompute; results/paid/factcheck/" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
+  closed:
+    - { task: V.spike.retrieval-ablation, kind: decision, date: 2026-11-29, outcome: "rule applied, owner confirmed",
+        what: "ADR-0039 B10 fact-check route rule not met, so `section` stays: the route (L1 spans + context prefixes,
+          top 10) is not significantly worse than the whole-section proxy (whole chapter) but worse by a net 3 of 30
+          (> 2): sufficient 27 vs 30 of 30, discordant 0/3, exact McNemar p = 0.25; claim verdict correct 29 vs 30;
+          cost per check ≈ $0.0067 (route) vs $0.063 (whole chapter). The owner confirmed in the session on
+          2026-11-29; no spec or ADR status changed" }
   merge_gate: "2026-11-20: a Claude Code PreToolUse hook on the owner's machine forbids `gh pr merge` for the agent,
     contrary to AGENTS.md step 6. Until the owner removes it or changes AGENTS.md, every PR waits for the owner's merge."
   ci_gate: "owner 2026-11-20: GitHub Actions may fail for now; a red CI run is not a blocker. The agent still runs the local checks
@@ -1904,7 +1948,38 @@ tasks:
         and 6 words (facts), limit below 8. Nothing sent to MLflow yet. No test: no spec ID covers the checker; the
         reviewer places its PDF-free rules (schema, counts, ids, fact length, origin identity, pin) in a unit test
         under the SRV-OBS amendment, and the verbatim part stays a local pre-freeze gate" }
-  - { id: V.spike.retrieval-ablation, stage: V, kind: spike, status: todo, needs: [V.kl-eval-set],
+  - { id: V.spike.retrieval-ablation, stage: V, kind: spike, status: done, needs: [V.kl-eval-set],
+      branch: V/spike-retrieval-ablation,
+      result: "2026-11-29, spikes/retrieval-ablation/RESULT.md (results/judge.json, recall.json, mcnemar.json).
+        ADR-0039 B10 decisions on the 90-question set (exact McNemar per type, 30 each):
+        (1) context prefixes (FR-INGEST-47): KEPT. Sufficiency V0 -> V1 on fact-check 8 gains / 0 losses, p = 0.0078
+        (net 8 >= 6); exact 2/1, thematic 1/1 not significant; recall@10 V0 25/17/29 -> V1 28/20/29 (3/0, 3/0, 1/1;
+        p 0.25, 0.25, 1.0). Cost per pack $4.7897 (9,104 spans, 9,158 Haiku calls, ≈ 72 min at concurrency 4), plus
+        the span re-embedding 30.1 min (local, free): budgets.index_usd_per_pack $5.75 (cost + 20%).
+        (2) L2 summaries (FR-INGEST-48): DROPPED. V1 -> V2 sufficiency 1/0, 1/0, 0/0; recall 0/0 on every type;
+        $0.4545 per pack measured (would have been $0.55 capped).
+        (3) form filter: DROPPED (recall 0/0, 0/0, 1/0; sufficiency 1/0, 0/0, 3/0). (4) RRF hybrid on spans: DROPPED
+        (recall w5 0/1, 0/1, 1/1; sufficiency 1/1, 0/0, 3/1). (5) Exact scan stays: vector step p95 31.35 ms at 9,104
+        spans (<= 150 ms).
+        (6) Fact-check route vs whole-section (whole-chapter proxy): rule NOT met, route not adopted: 27 vs 30
+        sufficient, 0/3, p = 0.25, net -3 (> 2); claims 29 vs 30 correct. fact_source stays `section`: rule
+        applied, owner confirmed 2026-11-29 (owner_review.closed).
+        Also: chunks vs spans sufficiency at 10 cards: chunks better on fact-check (0/9 vs V0, p = 0.0039), not
+        significantly vs V1 (1/2); thematic sufficiency is near zero for every arm (1-4 of 30).
+        Spend: $10.1418 of the owner's $12.51 (test_budget_usd), all runs by the owner via paid.sh.
+        Unblocks: SRV-INGEST deletes FR-INGEST-48 (summaries overlay kind leaves the CHECK set; V.kl-ingest-packs);
+        SRV-SEARCH keeps RRF off and the form filter out of the routes; V.spike.judge-gate no longer waits on this
+        spike. Deferred (owner, 2026-11-29), revisited together after V.kl-live: V.kl-pipeline-checks route mode
+        (FR-PIPELINE-26) and the FR-INGEST-47 prefixes (V.kl-prefixes; their gain counts only through the route,
+        and for search and the tutor it is unproven), so budgets.index_usd_per_pack is not set now ($5.75 if built).",
+      approval: { usd: 12.51, funding: test_budget_usd, by: owner, date: 2026-11-27,
+        was: "12.00, 2026-11-26, staged",
+        why: "stage-1 measured cost +15% from the CLI's cache writes of each span at 2x the input price; prefixes
+          cap $4.01 -> $4.72 (re-projection $4.29 + 10%), other caps unchanged; 2026-11-27 later: summaries cap
+          $0.19 -> $0.36 (re-projection $0.28 + 20% + run 1's $0.0266; input billed as 1-hour cache writes at 2x),
+          total unchanged at $12.51; 2026-11-27 later: summaries cap $0.36 -> $0.50 after run 2 stopped at
+          $0.36 with 405 of 495 nodes (leaf answers averaged 251 output tokens against the asked 30 words, inner
+          848), total unchanged at $12.51" },
       note: "ADR-0039 B10 on SRV-INGEST spans.jsonl and the live search: V0 spans, +context prefix, +L2 summaries,
         +form filter, +RRF hybrid; the fact-check route against today's whole-section fact-check. Keep a step if its
         gain on its type is significant: exact McNemar p < 0.05 (at least a net 6 of 30, more with discordant losses);
@@ -1914,6 +1989,9 @@ tasks:
         and V.cost-optimize lever 7. Spends Agent SDK credit: budget.ledger, the owner asked first" }
   - { id: V.spike.judge-gate, stage: V, kind: spike, status: todo,
       needs: [V.spike.retrieval-ablation, V.kl-agent-judges, V.kl-deploy-judge-lane],
+      ablation: "V.spike.retrieval-ablation done 2026-11-29 (that need is met): cards are L1 spans with context
+        prefixes (mean ≈ 3,350 characters in the top 10), no RRF, no form filter, exact scan; the pipeline channel
+        keeps `section` fact-checks (route mode deferred), so the judged channels to measure are tutor and MCP",
       note: "ADR-0039 B10, on the internal owner channel and per channel budget (MCP 2,000 tokens; tutor at its source
         budget with the judge input at the 3,000-token cap): Haiku judge.find p95 and judged-path completion on the deployed worker-judge lane, one CLI spawned per call (measured SDK
         call 1.82–2.10 s on Haiku including the spawn, n = 3 short prompts, spikes/agent-sdk-container), the steps other
@@ -2050,8 +2128,11 @@ tasks:
       merged: "2026-11-27: merged into V/slice-integration together with V.kl-active-view-readers, CONVERTER_VERSION
         held at r2 (r3 code present, gated by FR-INGEST-40/INV-INGEST-16 (e)-(i)). Code reviews: deep-reviewer (Fable)
         units 1-2 round 1 changes (7), fixes + unit A changes (6), fixes + unit B changes (3), units C-E changes (5),
-        final fixes approve (ffc86d4). Open in this task: the conditional overlays (prefixes FR-INGEST-47, L2
-        summaries FR-INGEST-48) after the retrieval ablation decides; the r3 bump after gates (e)-(i)",
+        final fixes approve (ffc86d4). Open in this task: the r3 bump after gates (e)-(i). The conditional overlays
+        are decided (V.spike.retrieval-ablation, 2026-11-29, ADR-0039 B10): FR-INGEST-48 L2 summaries DROPPED (no
+        significant gain on any type), so it is deleted from the revision and the summaries overlay kind leaves the
+        CHECK set; FR-INGEST-47 context prefixes passed B10 on fact-check (8/0, p 0.0078) but are DEFERRED, not
+        built now (owner, 2026-11-29): see V.kl-prefixes",
       branch: V/kl-ingest-packs,
       notes: "Phase 2 on V/kl-ingest-packs. Unit 1 done: locator ids and quote hashes (FR-INGEST-33, -34,
         VEC-INGEST-8). Unit 2 done: base packs, overlays, manifest with CAS, request_activation/try_activate,
@@ -2223,11 +2304,17 @@ tasks:
         judged per card (true only if read and kept), judge_ran per response, judged/unjudged token counts in the trace;
         per-channel response budgets; cache key with caller identity, roles and manifest version.
         FR-SEARCH-3, -4, -5, -7, -8, -9, -20; INV-SEARCH-4; NFR-SEARCH-1; VEC-SEARCH-1, -2, -5" }
-  - { id: V.kl-pipeline-checks, stage: V, kind: module, track: ai, status: in_progress, needs: [V.kl-search-find],
+  - { id: V.kl-pipeline-checks, stage: V, kind: module, track: ai, status: done, needs: [V.kl-search-find],
       code_review: "deep-reviewer (Fable) code rounds 1-3 changes (5, 3, 1 blockers), round 4 approve (2026-11-27;
         mutants killed). Section mode merged into V/slice-integration 2026-11-27 (LOCAL CI PASS after merging the
-        SRV-OBS and deploy-lane changes). Remaining in this task: route mode (fact_check.source: route), which waits
-        for V.kl-search-find and the retrieval-ablation fact-check rule",
+        SRV-OBS and deploy-lane changes)",
+      final: "2026-11-29: done in section mode. Route mode (FR-PIPELINE-26, fact_check.source: route) is DEFERRED,
+        not built: the retrieval-ablation fact-check rule (ADR-0039 B10) is not met. The route (L1 spans with context
+        prefixes, top 10) against the whole-section proxy: sufficient 27 vs 30 of 30, discordant 0/3, exact McNemar
+        p = 0.25, net -3 (> 2); claim verdicts 29 vs 30; cost per check ≈ $0.0067 vs $0.063
+        (spikes/retrieval-ablation/RESULT.md). Rule applied, owner confirmed 2026-11-29; fact_source stays
+        `section` (no spec or ADR status change). Revisit after V.kl-live, with the live cost per lesson and the
+        stage's own fact-check measurements",
       note: "2026-11-27, branch V/kl-pipeline-checks: spec revision owner-approved after deep-reviewer (Fable) rounds
         1–5 with the round-5 fix; promoted with Red tests, Green in section mode (rules → lab → fact-check → review,
         up to 3 loops under loop_fits_limit, rule checks, lab references, Admiralty credibility, old-order runs
@@ -2243,6 +2330,17 @@ tasks:
         estimate, not a bound; ADR-0005's $4.35 is the reported target); fact-check through the fact-check
         route if the ablation keeps it; Admiralty credibility 1–6 per claim. FR-PIPELINE-4, -5, -6, -8;
         NFR-PIPELINE-1; VEC-PIPELINE-1/2; INV-PIPELINE-1, -2, -3, -5. Supersedes V.cost-optimize lever 7" }
+  - { id: V.kl-prefixes, stage: V, kind: module, track: engineering, status: todo, needs: [V.kl-live],
+      branch: V/kl-prefixes,
+      deferred: "DEFERRED, not built now (owner, in the session, 2026-11-29). SRV-INGEST FR-INGEST-47 context-prefix
+        overlay (with SRV-SEARCH's paired prefix embedding and card context). Draft revision on V/kl-prefixes
+        (27092f5), spec status draft; no spec or ADR approval. Why deferred: the measured gain is on fact-check
+        sufficiency (V0 -> V1 8/0, exact McNemar p 0.0078), which counts only through the fact-check route, and the
+        route was not adopted (`section` stays, rule applied, owner confirmed); for search and the tutor the gain is
+        unproven (recall and sufficiency on thematic 3/0 and 1/1, p 0.25 and 1.0; exact 3/0 and 2/1); cost ≈ $4.79
+        per pack (index cap $5.75 if built) plus a 30-min re-embedding.
+        Trigger: revisit together with the fact-check route (V.kl-pipeline-checks route mode, FR-PIPELINE-26)
+        after V.kl-live; evidence in spikes/retrieval-ablation/RESULT.md" }
   - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: todo, needs: [V.kl-search-find],
       what: "SRV-TUTOR revision (~100–200 lines): retrieval through find on the tutor channel with its own maximum in
         policy, starting at today's 21,000-byte source budget, full span text for personal-use cards, NFR-TUTOR-3
