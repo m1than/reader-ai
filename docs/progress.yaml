@@ -2618,6 +2618,18 @@ tasks:
         V/slice-integration.
         CONVERTER_VERSION stays docling-2.151.1+r2 (the bump waits for gate (g)).",
       what: "spec revisions for FR-INGEST-40 gates (e), (f), (h), (i) and the final CONVERTER_VERSION r3 step" }
+  - { id: V.kl-r3-embed, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kl-search-find],
+      branch: V/kl-r3-embed,
+      note: "2026-11-29. Blocker from the code review of PR #48 (V/kl-r3-bump): with the r2 legacy pack active and
+        embedded, an r3 pack's search.embed dies overlay_superseded (buildable_pack returns the head pack only),
+        try_activate stores vectors_missing and no path re-enqueues the r3 key; status says ready. Drafted (status
+        draft, not approved): SRV-SEARCH kl_r3_embed (FR-SEARCH-5 successor clause: the newest live pack above the
+        head pack by version_rank with a pending_activations row; FR-SEARCH-9 status key and both keys enqueued,
+        worker start requeues a dead overlay_superseded successor key; test_search_db.py:214-218 corrected to an
+        older pack; a [db] chain test r2 -> r3 -> embed -> seqmap -> reanchor -> appended, search never dark) and
+        SRV-INGEST kl_r3_embed (`ingest activate_done <outcome>` log line; embed_key paired note). Next: the
+        coordinator's deep-reviewer round, then Red and Green. PR #48 waits for this task.",
+      what: "SRV-SEARCH buildable predicate and ensure for a pack waiting to replace the head pack (r3 re-conversion)" }
   - { id: V.kl-live, stage: V, kind: live, status: todo, needs: [V.kl-pipeline-checks, V.kl-tutor-find],
       branch: V/kl-live,
       notes: "2026-11-28 preparation (zero credit; the run itself waits for the owner's stack and for the needs):

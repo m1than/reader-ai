@@ -3011,3 +3011,31 @@ r3_gates_revision:  # the review record of V/kl-r3-gates' revision, the same blo
     `CONVERTER_VERSION` stays `docling-2.151.1+r2` until gate (g) (V.kl-tutor-find, SRV-TUTOR FR-TUTOR-8) is Green
     on V/slice-integration too.
   code_review_round_1: "deep-reviewer (Fable) on cb82561: VERDICT approve, no blocking. Non-blocking, applied: (1) FR-LESSON-1 step 7b and FR-LESSON-32's span_refs walked free-key maps (a tradeoff's rejected_because): the walk now visits only the schema's span holders (claims[].citations, citations, source_ref, source_refs, the lab reference); VEC-LESSON-3 case rejected-because-span-key (valid, no span ref); (2) test_citing_packs_db.py pins FR-INGEST-49's sealed and purged filters with an unsealed and a purged pack holding the same (locator, hash); (3) test_source_and_reports.py: a model-supplied quote_sha256 on a lab reference is overwritten for a known alias and dropped with the span for an unknown one (FR-PIPELINE-7); (4) the redundant check: kept for readability; (5) SRV-FRESH Picked.ref raises AssertionError explicitly (survives python -O); (6) the recorded deviations: accepted."
+
+# ---- V.kl-r3-embed (2026-11-29) — DRAFT, paired with SRV-SEARCH `kl_r3_embed` (the r3 successor pack's embed;
+# the blocker the code review of PR #48 found). Spec text only; reviewed and promoted with SRV-SEARCH's block and
+# its Red tests. FR-INGEST-39's activation contract is unchanged: no precondition, order or result changes.
+kl_r3_embed:
+  status: draft
+  task: V.kl-r3-embed
+  activate_done:
+    revises: FR-INGEST-39   # one sentence added after "On `no_change` or an append the pending row is deleted."
+    text: >-
+      When `try_activate` (or restore's skip) deletes a pending row it logs `ingest activate_done <outcome>` at
+      INFO, with `<outcome>` one of `appended`, `no_change`, `superseded`, `skipped` (restore step 3) — the code
+      only, like `ingest activate_waiting <reason>` (no pack id, material or text; INV-OBS-1). With
+      `activate_waiting` it makes every pending row's fate visible in the worker log, so the owner can watch
+      FR-INGEST-40-r3-bump step (5) end in `ingest activate_done appended` instead of inferring it from
+      `GET /api/materials/<id>/packs`. [db]
+    tests_planned:
+      - "add to server/tests/ingest/test_manifest_db.py [db] (caplog): an append logs `ingest activate_done appended` once; a repeat logs `ingest activate_done no_change`; a pending row under a newer head logs `ingest activate_done superseded`; a waiting row logs only `ingest activate_waiting <reason>`; no record carries a pack id or material sha256"
+      - "add to server/tests/ingest/test_restore_db.py [db] (caplog): restore skipping an older pending row logs `ingest activate_done skipped`"
+  embed_key:
+    revises: none   # a paired note on FR-INGEST-12's upload view and Retry; their code is unchanged
+    text: >-
+      `uploads.embed_key(conn, sha256)` keeps calling `reader.search.jobs.embed_key`, which now returns SRV-SEARCH's
+      status key (kl_r3_embed.status_ensure): the successor pack's key while its vector overlay is unsealed, else
+      the head pack's. The upload view's search status, its Retry (requeue_dead) and the busy check therefore name the
+      r3 key during a re-conversion's embed, so a dead r3 embed is visible and retryable from the Import page.
+    tests_planned:
+      - "covered by SRV-SEARCH kl_r3_embed.status_ensure's test (uploads.embed_key returns the r3 key while unsealed, the r2 key after)"
