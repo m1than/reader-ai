@@ -95,6 +95,14 @@ export const mayAsk = (records: ReadonlyArray<BenchRecord>, cap = SPEND_CAP_USD)
   return spent + micro(QUESTION_CAP_USD) <= micro(cap);
 };
 
+/**
+ * The check made after this run's pending record (at `slot`) is on disk and the directory re-read: every other
+ * run's records and this run's others, with the own pending record standing for the one more question.
+ */
+export const mayAskWithPending = (
+  others: ReadonlyArray<ReadonlyArray<BenchRecord>>, mine: ReadonlyArray<BenchRecord>, slot: number, cap = SPEND_CAP_USD,
+): boolean => mayAsk([...others.flat(), ...mine.filter((_, i) => i !== slot)], cap);
+
 /** The records of several runs (oldest first), one per question id: a later run's record replaces an earlier one. */
 export const mergeRuns = (runs: BenchRecord[][]): BenchRecord[] => {
   const byId = new Map<string, BenchRecord>();

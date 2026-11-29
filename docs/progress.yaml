@@ -2283,6 +2283,9 @@ tasks:
           change --tutor-bench-dir between runs or days: that directory is the cap's ledger (a new directory starts
           the count at $0 again), and never run two benches at once.
         (4) Back to the usual stack afterwards: `reader up --config \"$CFG\"` from that worktree's own venv.
+        First check the summary: if the counts in `states` sum to less than `n`, a pending record exists (a
+        question asked whose result was never recorded: a crash, a throw or a timeout); report that, with the
+        file, instead of reading the NFR block as final (that question counts as not grounded and $0.30).
         How the result decides (summary-tutor-bench-<date>.json, nfr block; gate_n_met must be true, i.e. all 40
         recorded): NFR-TUTOR-3 passes at grounded_share >= 0.8 (32 of 40); NFR-TUTOR-2 at mean_usd <= 0.06 over
         answered and spent-expired questions; NFR-TUTOR-1 at p95 <= 30 s. All three pass: the agent commits the

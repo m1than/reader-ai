@@ -40,7 +40,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  benchSet, FIND_BUDGET, findPages, hitsGold, mayAsk, mergeRuns, pendingRecord, recordsFile, SPEND_CAP_USD, summary,
+  benchSet, FIND_BUDGET, findPages, hitsGold, mayAsk, mayAskWithPending, mergeRuns, pendingRecord, recordsFile, SPEND_CAP_USD, summary,
   summaryFile, type BenchHeader, type BenchRecord,
 } from '../../../web/src/tutor/bench.ts';
 
@@ -882,17 +882,21 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
     // The ledger again: a question any run file recorded (a pending one included) is never asked twice.
     prior = otherRuns();
     if (mergeRuns([...prior, records]).some((r) => r.id === q.id)) continue;
-    // The spend cap (VEC-TUTOR-7): every record of every run in the directory and of this run, unmerged.
-    if (!mayAsk([...prior.flat(), ...records])) {
+    const goldFound = await goldInFind(q);
+    // Fail-closed: the pending record is on disk before the cap check and the ask, so a concurrent run's check sees
+    // it, and a throw or a timeout after the ask leaves it counted ($0.30, never re-asked).
+    const slot = records.length;
+    records.push(pendingRecord(q, goldFound));
+    report();
+    // The spend cap (VEC-TUTOR-7): every record of every run in the directory, re-read now, and of this run, unmerged;
+    // the own pending record stands for the one more question.
+    prior = otherRuns();
+    if (!mayAskWithPending(prior, records, slot)) {
+      records.splice(slot, 1);
       stoppedAt = q.id;
       stoppedBy = 'spend_cap';
       break;
     }
-    const goldFound = await goldInFind(q);
-    // Fail-closed: the pending record is on disk before the ask, so a throw or a timeout leaves it counted ($0.30).
-    const slot = records.length;
-    records.push(pendingRecord(q, goldFound));
-    report();
     const body = { question: q.question };
     const t = now();
     let res = await post(`/api/lessons/${lessonId}/ask`, body);

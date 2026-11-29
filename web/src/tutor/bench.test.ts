@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { readText, readYaml } from '../app/testing/fixtures';
 import {
-  BenchError, benchSet, FIND_BUDGET, findPages, GATE_N, hitsGold, mayAsk, mergeRuns, p95, pendingRecord, QUESTION_CAP_USD,
+  BenchError, benchSet, FIND_BUDGET, findPages, GATE_N, hitsGold, mayAsk, mayAskWithPending, mergeRuns, p95, pendingRecord, QUESTION_CAP_USD,
   recordsFile, SPEND_CAP_USD, summary, THRESHOLDS, type BenchQuestion, type BenchRecord,
 } from './bench';
 
@@ -217,26 +217,42 @@ describe('the spend cap is enforced by the runner (NFR-TUTOR-1: ≤ 40 × questi
     expect(file.records[0]).toMatchObject({ state: null, usd: 0 });
   });
 
-  test('the owner slice suite re-reads the directory, writes a pending record and checks the cap before every ask', () => {
+  test('two runs starting at once: each checks the cap with its own pending record written, seeing the other\'s', () => {
+    const q = benchSet(v2(), fixed())[0]!;
+    const base = [record({ id: 'x0', usd: 11.45 })];
+    const mine = [pendingRecord(q, true)];
+    const theirs = pendingRecord({ id: 'x9', chapter: 1 }, false);
+    // alone: 11.45 + 0.30 (own pending, the one more question) ≤ 12
+    expect(mayAskWithPending([base], mine, 0)).toBe(true);
+    // the other run's pending record is on disk too: 11.45 + 0.30 + 0.30 > 12, so this run refuses
+    expect(mayAskWithPending([base, [theirs]], mine, 0)).toBe(false);
+    // the own pending record is not counted twice; a record of this run before it is counted
+    expect(mayAskWithPending([[record({ usd: 11.7 })]], mine, 0)).toBe(true); // 11.70 + 0.30 = 12.00
+    expect(mayAskWithPending([[record({ usd: 11.7 })]], [record({ id: 'x2', usd: 0.01 }), ...mine], 1)).toBe(false);
+  });
+
+  test('the owner slice suite writes a pending record, then re-reads the directory and checks the cap before every ask', () => {
     const src = readText('e2e/web/live/owner.slice.ts');
     const body = src.slice(src.indexOf("test('tutor-bench:"));
     const ask = body.indexOf('/ask`');
     const loop = body.indexOf('for (const q of set.slice(from))');
-    const reread = body.indexOf('prior = otherRuns();', loop);
-    const check = body.indexOf('mayAsk([...prior.flat(), ...records])', loop);
     const pending = body.indexOf('records.push(pendingRecord(q, goldFound));', loop);
     const written = body.indexOf('report();', pending);
+    const reread = body.indexOf('prior = otherRuns();', pending);
+    const check = body.indexOf('mayAskWithPending(prior, records, slot)', pending);
+    const refused = body.indexOf('records.splice(slot, 1)', check);
     expect(loop).toBeGreaterThan(0);
-    for (const at of [reread, check, pending, written]) {
+    for (const at of [pending, written, reread, check, refused]) {
       expect(at).toBeGreaterThan(loop);
       expect(at).toBeLessThan(ask);
     }
-    expect(reread).toBeLessThan(check);
-    expect(check).toBeLessThan(pending);
     expect(pending).toBeLessThan(written);
+    expect(written).toBeLessThan(reread);
+    expect(reread).toBeLessThan(check);
+    expect(check).toBeLessThan(refused);
     expect(body.indexOf('records[slot] = {', ask)).toBeGreaterThan(ask); // the pending record is replaced after polling
-    expect(body).toContain('records.splice(slot, 1)'); // removed only on a 429 (nothing asked)
-    expect(body).toContain('judge_ran');
+    expect(body.indexOf('records.splice(slot, 1)', ask)).toBeGreaterThan(ask); // and removed on a 429 (nothing asked)
+    expect(body).toContain('expect(found.judge_ran');
     expect(body).toContain('findPages(found.cards, plan().material.sha256)');
     expect(body).toContain("stoppedBy = 'spend_cap'");
     expect(body).toContain('budget: FIND_BUDGET');
