@@ -1,0 +1,42 @@
+{
+ "concurrency": 4,
+ "items": 30,
+ "judged": 30,
+ "coverage_complete": true,
+ "stage": "factcheck",
+ "cap_usd": "2.42",
+ "calls": 30,
+ "calls_this_run": 30,
+ "usd_stage_total": "1.895477999999999944",
+ "usd_this_run": "1.895477999999999944",
+ "usd_recomputed_total": "1.895478",
+ "usd_reported_same_rows": "1.895477999999999944",
+ "stopped": null,
+ "run_wall_s": 14.0,
+ "tokens": {
+  "input": 942814,
+  "output": 985,
+  "cache_write": 0,
+  "cache_read": 0
+ },
+ "wall_s_per_call_p50": 1.78,
+ "wall_s_per_call_p95": 1.95,
+ "failed_calls": 0,
+ "tmpfs_bytes": {
+  "/home/worker": {
+   "total": 536870912,
+   "used": 32768,
+   "free": 536838144
+  },
+  "/tmp": {
+   "total": 536870912,
+   "used": 4096,
+   "free": 536866816
+  }
+ },
+ "at": "2026-11-28T20:15:20+00:00",
+ "home_bytes_per_call": 1092,
+ "home_extrapolated_bytes_9104_calls": 9943996,
+ "home_tmpfs_ok": true,
+ "ledger_row": "- { task: V.spike.retrieval-ablation, usd: 1.895477999999999944, date: 2026-11-28, funding: test_budget_usd, what: \"paid arm factcheck: 30 calls this run, 30 in total; spikes/retrieval-ablation/results/paid/factcheck/\" }"
+}
