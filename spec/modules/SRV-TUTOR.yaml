@@ -214,6 +214,9 @@ requirements:
       from the r2 ingest to the active r3 pack, a legacy id whose mapped (locator, quote hash) is an r3 span loads
       that span's page and text; a legacy id whose mapped span is neither active nor reanchored (its hash matches
       no span) and a legacy id the map does not hold are dropped.
+      **Promoted revision (V.kl-tutor-hash, 2026-11-29):** this id's text in `kl_hash_revision.revisions`
+      (spans_by_ids loads (page, text, quote_sha256) through `views.active_span_rows`; the hash survives the byte
+      cut) extends the text above; SRV-INGEST FR-INGEST-40 gate (g).
   - id: FR-TUTOR-6
     text: >-
       Prompt. The system prompt is the versioned file `reader/tutor/prompts/answer-v1.md` (≤ `system_bytes_max`);
@@ -257,6 +260,11 @@ requirements:
       chunk's neighbouring spans are sent as separate sources) is unsupported; the bench's `verified_block_share`
       watches for it. `grounded` is true iff `insufficient` is false and every block is supported. Each kept alias is
       rendered as a citation `{span, page, material_title}` read from the database (FR-TUTOR-9). [unit]
+      **Promoted revision (V.kl-tutor-hash, 2026-11-29):** this id's text in `kl_hash_revision.revisions` (a
+      citation naming a span locator also carries the sent span's stored `quote_sha256`, never beside a legacy id,
+      fail-closed by omission; stored hashless locator citations are not repaired,
+      `kl_hash_revision.stored_hashless_class`) extends the text above; SRV-INGEST FR-INGEST-40 gate (g).
+      `answer.citations` renders the citations of a block from the sent sources. [unit] [db]
   - id: FR-TUTOR-9
     text: >-
       Storage. On success the row becomes `answered` with `answer = {"blocks": [{"text", "supported", "quote",
@@ -386,6 +394,10 @@ invariants:
       ids of other users' materials, quotes absent from the source, malformed shapes), every stored or shown citation
       names a span of the sent set, its page and title come from the database, and a block is supported only with a
       verified quote. [unit]
+      **Promoted revision (V.kl-tutor-hash, 2026-11-29):** plus this id's text in `kl_hash_revision.revisions`
+      (for citations written from this revision on, a citation's `quote_sha256` is the hash loaded with its span,
+      whatever the model wrote, and never beside a legacy id); test_tutor_unit.py's property at the
+      check-function level, over sent sets mixing locators and a legacy id.
   - id: INV-TUTOR-3
     text: >-
       Injection (VEC-TUTOR-2, each case with a model output): question, cell or source text that asks to cite unsent or
@@ -452,6 +464,7 @@ vectors:
   - id: VEC-TUTOR-1
     source: hand-written model outputs over a sent set of aliases; expected kept citations, quote checks, supported flags, grounded
     file: spec/fixtures/SRV-TUTOR/answers.yaml
+    revision: "V.kl-tutor-hash (2026-11-29, promoted): the sent sources are span locators with page and stored quote_sha256; citations listed where a case pins them (kl_hash_revision.revisions VEC-TUTOR-1)"
   - id: VEC-TUTOR-2
     source: hand-written injection attempts in the question, the cell and a source span, each with a model output
     file: spec/fixtures/SRV-TUTOR/injection.yaml
@@ -618,6 +631,11 @@ kl_hash_revision:
   after_promotion: >-
     FR-INGEST-40 gate (g) is met on V/slice-integration by this revision (V.kl-tutor-hash), not V.kl-tutor-find; see
     SRV-INGEST kl_tutor_hash.gate_g for which sentences are amended in place and which records stay as written.
+  promoted: >-
+    2026-11-29 with the Red tests: FR-TUTOR-5, -8, INV-TUTOR-2 and VEC-TUTOR-1 (each names its text here as
+    normative), with SRV-INGEST INV-INGEST-16 (active_span_rows). Red: test_tutor_unit.py (Source takes no hash,
+    answer.citations missing), test_spans_active_pack_db.py and test_span_rows_db.py (no active_span_rows),
+    test_tutor_hash_db.py (locator citations stored without quote_sha256; its legacy-id case already holds).
   decisions: >-
     Deep-reviewer round 1 (01b3061): legacy candidates are kept (sent, cited without a hash; no retrieval change);
     the web's optional quote_sha256 is left to V.kl-tutor-find; option (a) for the stored hashless class.

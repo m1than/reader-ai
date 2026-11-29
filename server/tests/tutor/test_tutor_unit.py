@@ -29,14 +29,24 @@ INJECTION = fixture("injection.yaml")
 COST = fixture("cost.yaml")
 STATUS = fixture("status-map.yaml")["cases"]
 CATALOGUE = fixture("errors.yaml")["codes"]
+LEGACY = "a" * 64 + ":3"
 
 
 def _sent() -> list[Any]:
     answer = need("reader.tutor.answer")
     return [
-        answer.Source(alias, value["span"], 60 + i, value["text"])
-        for i, (alias, value) in enumerate(ANSWERS["sent"].items())
+        answer.Source(alias, value["span"], value["page"], value["text"], value["quote_sha256"])
+        for alias, value in ANSWERS["sent"].items()
     ]
+
+
+def _citation(source: Any, title: str) -> dict[str, Any]:
+    """FR-TUTOR-8 (revision): the sent span's id, page and stored hash, the material title; no hash beside a
+    non-locator id."""
+    out = {"span": source.span_id, "page": source.page, "material_title": title}
+    if source.span_id.startswith("spn:"):
+        out["quote_sha256"] = source.quote_sha256
+    return out
 
 
 # ---- bounds and the catalogue
@@ -130,10 +140,19 @@ def test_answer_vectors(case: dict[str, Any]) -> None:
             answer.parse(raw)
         assert failure.value.code == expect["error"]
         return
-    checked = answer.check(answer.parse(raw), _sent())
+    sent = _sent()
+    checked = answer.check(answer.parse(raw), sent)
     assert [list(b.kept) for b in checked.blocks] == [b["kept"] for b in expect["blocks"]]
     assert [b.supported for b in checked.blocks] == [b["supported"] for b in expect["blocks"]]
     assert checked.grounded is expect["grounded"]
+    title = ANSWERS["material_title"]
+    by_alias = {s.alias: s for s in sent}
+    for block, want in zip(checked.blocks, expect["blocks"], strict=True):
+        cited = answer.citations(block.kept, sent, title)
+        assert cited == [_citation(by_alias[a], title) for a in block.kept]  # every case follows the rule
+        if "citations" in want:
+            assert cited == want["citations"]
+        assert all(set(c) == {"span", "page", "material_title", "quote_sha256"} for c in cited)
 
 
 def test_parse_bounds() -> None:
@@ -160,7 +179,7 @@ def test_parse_bounds() -> None:
 def test_quote_words_bound() -> None:
     answer = need("reader.tutor.answer")
     text = " ".join(f"w{i}" for i in range(40))
-    source = answer.Source("s1", "a" * 64 + ":0", 1, text)
+    source = answer.Source("s1", f"spn:{'a' * 64}:p1:0-10", 1, text)
     for n, ok in ((4, False), (5, True), (30, True), (31, False)):
         quote = " ".join(f"w{i}" for i in range(n))
         out = {"blocks": [{"text": "x", "spans": ["s1"], "quote": quote}], "insufficient": False}
@@ -169,17 +188,25 @@ def test_quote_words_bound() -> None:
 
 # ---- INV-TUTOR-2: grounding by code, for any output
 
-_ALIAS = st.sampled_from(["s1", "s2", "s3", "s9", "s0", "S1", "a" * 64 + ":1", "b" * 64 + ":7", "", "s1 "])
+_ALIAS = st.sampled_from(["s1", "s2", "s3", "s4", "s9", "s0", "S1", "a" * 64 + ":1", "b" * 64 + ":7", "", "s1 "])
+_HEX = st.text(alphabet="0123456789abcdef", min_size=64, max_size=64)
 _BLOCK = st.fixed_dictionaries(
-    {"text": st.text(min_size=1, max_size=50), "spans": st.lists(_ALIAS, max_size=3), "quote": st.text(max_size=80)}
+    {"text": st.one_of(st.text(min_size=1, max_size=50), _HEX), "spans": st.lists(_ALIAS, max_size=3),
+     "quote": st.one_of(st.text(max_size=80), _HEX)}
 )
 
 
 @settings(max_examples=300, deadline=None)
-@given(blocks=st.lists(_BLOCK, min_size=1, max_size=5), insufficient=st.booleans(), pick=st.integers(0, 40))
-def test_grounding_property(blocks: list[dict[str, Any]], insufficient: bool, pick: int) -> None:
+@given(blocks=st.lists(_BLOCK, min_size=1, max_size=5), insufficient=st.booleans(), pick=st.integers(0, 40),
+       legacy=st.booleans())
+def test_grounding_property(blocks: list[dict[str, Any]], insufficient: bool, pick: int, legacy: bool) -> None:
+    """INV-TUTOR-2 at the check-function level; the revision: a citation's hash is the sent span's, whatever the
+    output holds, and over a sent set that mixes locators and a legacy id (as if FR-TUTOR-5's filter were
+    bypassed) no citation carries quote_sha256 beside the legacy id."""
     answer = need("reader.tutor.answer")
     sent = _sent()
+    if legacy:
+        sent.append(answer.Source("s4", LEGACY, 70, "A legacy span text that a bypassed filter let through.", "f" * 64))
     by_alias = {s.alias: s for s in sent}
     # Sometimes plant a real excerpt so supported blocks occur.
     words = sent[0].text.split()
@@ -193,7 +220,33 @@ def test_grounding_property(blocks: list[dict[str, Any]], insufficient: bool, pi
             first = by_alias[block.kept[0]]
             assert answer.normalize(block.quote) in answer.normalize(first.text)
             assert 5 <= len(answer.normalize(block.quote).split()) <= 30
+        for citation, alias in zip(answer.citations(block.kept, sent, "T"), block.kept, strict=True):
+            source = by_alias[alias]
+            assert (citation["span"], citation["page"], citation["material_title"]) == (
+                source.span_id, source.page, "T")
+            if "quote_sha256" in citation:
+                assert citation["span"].startswith("spn:")
+                assert citation["quote_sha256"] == source.quote_sha256
+            else:
+                assert not source.span_id.startswith("spn:")
     assert checked.grounded == (not insufficient and all(b.supported for b in checked.blocks))
+
+
+def _loc(page: int) -> str:
+    return f"spn:{'a' * 64}:p{page}:0-10"
+
+
+def test_the_citation_hash_is_the_stored_one_never_computed() -> None:
+    """FR-TUTOR-8, INV-TUTOR-2 (code review round 1): a span longer than span_bytes_max is cut when sent, and its
+    citation still carries the stored hash, not a hash of the cut or the full text."""
+    answer = need("reader.tutor.answer")
+    params = need("reader.tutor.params")
+    stored = "e" * 64
+    prompt = answer.build_prompt("q", None, [answer.Span(_loc(1), 1, "w " * 1500, stored)])
+    (source,) = prompt.sources
+    assert len(source.text.encode()) <= params.SPAN_BYTES_MAX < len(("w " * 1500).encode())
+    assert answer.citations(("s1",), prompt.sources, "T") == [
+        {"span": _loc(1), "page": 1, "material_title": "T", "quote_sha256": stored}]
 
 
 @given(st.text())
