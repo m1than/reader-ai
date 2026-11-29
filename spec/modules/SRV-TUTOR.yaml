@@ -534,12 +534,18 @@ vectors:
       Promoted revision (ADR-0039, V.kl-tutor-find, 2026-11-28; NFR-TUTOR-3's predictor from kl_revision): before
       each question the driver reads `POST /api/find {q, budget: 10500}` on the owner channel (spends nothing while
       the gate is `never_judge`; 10,500 is policy `channels.tutor.budget_max`, within `channels.owner.budget_max`)
-      and records `gold_in_find`: a gold page among the pages of the response's L1 card ids (the locator's
-      `p<page>`; L0/L2 cards, line locators, `sec:` and legacy ids carry no page), replacing `gold_in_top8` and the
-      `POST /api/search` call. **Spend cap enforced by the driver:** before each ask, the sum over every record of
-      every run file in READER_TUTOR_BENCH_DIR plus this run (not merged, so a question recorded twice counts twice;
-      a record without a terminal state counts as a whole `question_cap_usd`) plus one `question_cap_usd` must stay
-      within 40 × `question_cap_usd` = $12.00, else the run stops (`stopped_by: spend_cap`) before asking; the
+      and records `gold_in_find`: a gold page among the pages of the response's L1 card ids of the course material
+      (the locator's `p<page>` where its sha256 is the material's; L0/L2 cards, other materials, line locators,
+      `sec:` and legacy ids carry no page), replacing `gold_in_top8` and the `POST /api/search` call; every find
+      response must answer `judge_ran: false`. **Spend cap enforced by the driver (fail-closed):** before each ask
+      the driver re-reads every run file in READER_TUTOR_BENCH_DIR (so concurrent runs on one directory see each
+      other) and asks only if the sum over all their records and this run's (not merged, so a question recorded
+      twice counts twice; a record without a terminal state counts as a whole `question_cap_usd`) plus one
+      `question_cap_usd` stays within 40 × `question_cap_usd` = $12.00, else the run stops (`stopped_by:
+      spend_cap`); a question another run file recorded meanwhile is skipped. Before each ask it writes a
+      **pending record** (state null, usd 0, counted as $0.30) to its run file and replaces it after polling; it
+      removes it only on a 429 (nothing asked). A pending record left by a crash, a throw or a test timeout counts as
+      asked: on resume it is never re-asked, it stays in the 40 as not grounded, and the cap counts it as $0.30. The
       server's own caps (per question, per user per UTC day) still apply beneath it. A dry run
       (READER_TUTOR_BENCH_DRY=1, `slice.sh --tutor-bench-dry`) reads only the predictor for the 40 and asks
       nothing ($0). [unit] web/src/tutor/bench.test.ts

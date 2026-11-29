@@ -2,8 +2,8 @@
 import { describe, expect, test } from 'vitest';
 import { readText, readYaml } from '../app/testing/fixtures';
 import {
-  BenchError, benchSet, FIND_BUDGET, findPages, GATE_N, hitsGold, mayAsk, mergeRuns, p95, QUESTION_CAP_USD, SPEND_CAP_USD,
-  summary, THRESHOLDS, type BenchQuestion, type BenchRecord,
+  BenchError, benchSet, FIND_BUDGET, findPages, GATE_N, hitsGold, mayAsk, mergeRuns, p95, pendingRecord, QUESTION_CAP_USD,
+  recordsFile, SPEND_CAP_USD, summary, THRESHOLDS, type BenchQuestion, type BenchRecord,
 } from './bench';
 
 type Bench = { set: { source: string; replace: Record<string, string> }; fixed: { source: string; id: string }[]; gate_n: number };
@@ -146,6 +146,17 @@ describe('the predictor through POST /api/find (VEC-TUTOR-7, NFR-TUTOR-3)', () =
     expect(hitsGold(findPages(cards), [7])).toBe(true);
     expect(hitsGold(findPages(cards), [99, 98])).toBe(false);
   });
+
+  test('with the material given, only its locators count (another material\'s page is not a gold page)', () => {
+    const other = 'b'.repeat(64);
+    const cards = [
+      { id: `spn:${other}:p7:0-40`, layer: 'L1' },
+      { id: `spn:${sha}:p12:0-40`, layer: 'L1' },
+    ];
+    expect(findPages(cards)).toEqual([7, 12]);
+    expect(findPages(cards, sha)).toEqual([12]);
+    expect(findPages(cards, other)).toEqual([7]);
+  });
 });
 
 describe('the spend cap is enforced by the runner (NFR-TUTOR-1: ≤ 40 × question_cap_usd)', () => {
@@ -184,12 +195,49 @@ describe('the spend cap is enforced by the runner (NFR-TUTOR-1: ≤ 40 × questi
     expect(mayAsk(mergeRuns([day1, again]))).toBe(true); // why the runner must not pass merged records
   });
 
-  test('the owner slice suite checks the cap before every ask and passes every run\'s records', () => {
+  test('an insufficient state is not terminal for the cap: it counts at least a whole question cap', () => {
+    expect(mayAsk([record({ usd: 11.45 }), record({ id: 'x1', state: 'insufficient', usd: 0 })])).toBe(false);
+  });
+
+  test('a pending record (written before the ask) counts as a whole question cap and as asked', () => {
+    const q = benchSet(v2(), fixed())[0]!;
+    const p = pendingRecord(q, true);
+    expect(Object.keys(p).sort()).toEqual(Object.keys(record()).sort());
+    expect(p).toMatchObject({ id: q.id, chapter: q.chapter, question_id: null, state: null, usd: 0, grounded: false,
+      gold_in_find: true, gold_cited: false });
+    expect(mayAsk([record({ usd: 11.4 })])).toBe(true);
+    expect(mayAsk([record({ usd: 11.4 }), p])).toBe(false); // 11.40 + 0.30 + 0.30 > 12
+    // a crash leaves it in the run file: on resume it is in the merged ids (never re-asked) and not grounded
+    const merged = mergeRuns([[p]]);
+    expect(merged.map((r) => r.id)).toEqual([q.id]);
+    expect(summary(merged, ids()).grounded_share).toBe(0);
+    // and the records file still validates its keys (VEC-OBS-5 allows a null state)
+    const file = recordsFile({ date: '2026-11-29', branch: 'V/kl-tutor-find', commit: 'd468dbf',
+      lesson_id: '20000000-0000-4000-8000-0000000000bb' }, [p]);
+    expect(file.records[0]).toMatchObject({ state: null, usd: 0 });
+  });
+
+  test('the owner slice suite re-reads the directory, writes a pending record and checks the cap before every ask', () => {
     const src = readText('e2e/web/live/owner.slice.ts');
     const body = src.slice(src.indexOf("test('tutor-bench:"));
-    const check = body.indexOf('mayAsk([...prior.flat(), ...records])');
-    expect(check).toBeGreaterThan(0);
-    expect(check).toBeLessThan(body.indexOf('/ask`'));
+    const ask = body.indexOf('/ask`');
+    const loop = body.indexOf('for (const q of set.slice(from))');
+    const reread = body.indexOf('prior = otherRuns();', loop);
+    const check = body.indexOf('mayAsk([...prior.flat(), ...records])', loop);
+    const pending = body.indexOf('records.push(pendingRecord(q, goldFound));', loop);
+    const written = body.indexOf('report();', pending);
+    expect(loop).toBeGreaterThan(0);
+    for (const at of [reread, check, pending, written]) {
+      expect(at).toBeGreaterThan(loop);
+      expect(at).toBeLessThan(ask);
+    }
+    expect(reread).toBeLessThan(check);
+    expect(check).toBeLessThan(pending);
+    expect(pending).toBeLessThan(written);
+    expect(body.indexOf('records[slot] = {', ask)).toBeGreaterThan(ask); // the pending record is replaced after polling
+    expect(body).toContain('records.splice(slot, 1)'); // removed only on a 429 (nothing asked)
+    expect(body).toContain('judge_ran');
+    expect(body).toContain('findPages(found.cards, plan().material.sha256)');
     expect(body).toContain("stoppedBy = 'spend_cap'");
     expect(body).toContain('budget: FIND_BUDGET');
     expect(body).toContain("post('/api/find'");
