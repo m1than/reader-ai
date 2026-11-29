@@ -861,8 +861,8 @@ kl_revision_wide:
     test_tutor_hash_db.py (hash branch only, on Deps.search) is deleted on the merge; test_tutor_find_db.py's hash
     cases cover its rule through find. The hash branch's named tests that stay: test_the_citation_hash_is_the_stored_one_never_computed,
     the INV-TUTOR-2 property, test_answer_vectors, the AskPanel optional-hash case. (4) store.spans_by_ids and
-    test_spans_active_pack_db.py stay (FR-TUTOR-22's legacy branch and the primaries' load), until FR-INGEST-41 has
-    run. This branch never removes or renames quote_sha256, citations()'s locator guard or active_span_rows's hash.
+    test_spans_active_pack_db.py stay for FR-TUTOR-22's legacy case only (FR-TUTOR-5 loads primaries and pages
+    through views.active_page_rows, not spans_by_ids), until FR-INGEST-41 has run. This branch never removes or renames quote_sha256, citations()'s locator guard or active_span_rows's hash.
   measurement: >-
     spikes/tutor-find-m1 RESULT.md (results-wide.json, 0 model calls). At the shipped 10,500 find budget,
     "Wider context": (e) sends mean gold-page bytes 1,876 (c: 922), coverage 0.553 (c: 0.260), 13 gold pages whole.
@@ -883,46 +883,47 @@ kl_revision_wide:
     find on channel tutor (no budget argument, no k, no judge, course-material scope; the budget comes from policy);
     prompt_bytes_max 29,000, so VEC-TUTOR-3's reserve ($0.148 per attempt) and the caps; the system prompt
     answer-v1.md and its prompt_sha256 (a source is still {"id", "page", "text"}, "numbered excerpts"); sources_max
-    88 (under rule (e) every passage holds a primary, so at most k_max 50 passages; it never binds); span_bytes_max
+    88 (under rule (e) every passage normally holds a primary, so about k_max 50 passages at most; a guard); span_bytes_max
     2,000 per span; spans_per_block_max 3; the citation shape {span, page, material_title, quote_sha256} and the
     r3 gate (g) rule (hash_split).
   proposed_bounds:
     find_budget: "policy channels.tutor budget_default = budget_max = 21,000 estimator tokens (from 10,500; choice above; M1: 34 of 40 gold pages found against 28; nothing sent gains above it). Paired SRV-SEARCH change (kl_tutor_find.policy_change_wide): it moves policy_version, and channels.owner.budget_max 10,500 → 21,000 so the bench predictor (POST /api/find on the owner channel, NFR-TUTOR-3, VEC-TUTOR-7) stays the tutor's maximum; the owner channel's default (2,000) is unchanged"
-    sources_bytes_max: "21000: the sources array's JSON (ensure_ascii=False) in bytes, = prompt_bytes_max − question_cell_bytes_max (29,000 − 8,000; bounds.sources_max comment, REF-TUTOR-9). Enforced at selection together with prompt_bytes_max on the actual prompt (question and cell as cut by FR-TUTOR-6): with a full cell (question + cell + overhead up to 8,000 bytes) prompt_bytes_max can bind before sources_bytes_max, so a question with a long cell may send fewer passages than one without; without a cell sources_bytes_max binds first"
+    sources_bytes_max: "21000: the sources array's JSON (ensure_ascii=False) in bytes, = prompt_bytes_max − question_cell_bytes_max (29,000 − 8,000; bounds.sources_max comment, REF-TUTOR-9). Enforced at selection. build_prompt cuts question + cell + JSON overhead to ≤ question_cell_bytes_max first, so the prompt is at most 8,000 + 21,000 = 29,000 bytes: prompt_bytes_max is implied by the two bounds and stays only as a backstop, and a question with a cell sends the same passages as one without"
   proposed_revisions:
     - id: FR-TUTOR-3
       text: >-
-        As in force, except the counts for passages (FR-TUTOR-5's last sentence), and the `tutor.citations` child
-        adds `reader.citations.unsupported` counts by reason: `no_alias` (no kept alias), `quote_words` (outside
-        5–30 words), `not_in_passage` (not a substring of the first kept alias's passage, which includes a quote
-        across two passages), `over_spans` (more than spans_per_block_max spans, FR-TUTOR-8). No text in them.
-        The bench record does not change; P2's reading of unsupported blocks uses these attributes.
+        As in force, except the counts for passages (FR-TUTOR-5's last sentence). `tutor.citations` keeps FR-OBS-13's
+        {total, valid}; no new attribute. P2 reads unsupported blocks only through the bench's
+        `verified_block_share`; blocks unsupported by the 3-span cap (FR-TUTOR-8; at most 8.8 % of 30-word
+        windows, M1) are not told apart from other unsupported blocks for now (a known limit, proposed_owner_notes).
       tests_planned:
-        - "change server/tests/tutor/test_tutor_obs_db.py [db]: one answer with a block of each reason → the counts by reason on tutor.citations, no question, quote or span text in any attribute"
+        - "change server/tests/tutor/test_tutor_obs_db.py [db]: tutor.retrieve's candidates and hits for passages (FR-TUTOR-5's test list)"
     - id: FR-TUTOR-5
       text: >-
         As in force (kl_revision), except what is sent: **passages**, chosen by rule (e) (choice above). find on
         channel tutor runs with the policy's 21,000-token budget (proposed_bounds.find_budget). The handler reads,
         through the paired SRV-INGEST read `views.active_page_rows(conn, owner, material_sha256, pages)` (SRV-INGEST
-        kl_tutor_find.page_rows), the active pack's rows of every page that holds an L1 card's span, in reading order,
+        kl_tutor_find.page_rows), the active pack's rows of every page named by an L1 card's locator (its `p<page>`
+        part, locator.parse), in reading order,
         each (locator, seq, page, text, quote_sha256). Each L1 card has a rank (its index among the L1 cards in
         response order); a card whose id is not the locator of one of those rows (another pack, a legacy id, a row
         without a locator) is skipped in every step. The budget test for an addition: the sources' JSON stays ≤
-        `sources_bytes_max` AND the whole prompt (question and cell as cut by FR-TUTOR-6) stays ≤ `prompt_bytes_max`
-        AND the passage count stays ≤ `sources_max`. Step 1, primaries: each card's own span in rank order; the
+        `sources_bytes_max` AND the passage count stays ≤ `sources_max` (the prompt then stays ≤ prompt_bytes_max,
+        proposed_bounds.sources_bytes_max; the question and the cell take no part in selection). Step 1, primaries: each card's own span in rank order; the
         first one that fails the test ends step 1, and the cards after it take no part in step 2 (the drop rule's
         order; M1: 9 of 40 questions at 21,000, 0.9 primaries on average). Step 2, pages: for each card kept in step
         1, in rank order, every row of its page not yet taken, added as a whole if it passes the test, else skipped
         (never truncated) and the next card is tried. A span keeps the rank of the card that first took it.
         Passages are the maximal runs of taken rows with consecutive seq on one page; their order is by the lowest
-        rank among their rows, then reading order. Under rule (e) every passage holds a primary, so at most k_max
-        (50) passages and `sources_max` never binds; it stays in the test as a guard. The card's `next` is not used.
+        rank among their rows, then reading order. Under rule (e) every passage normally holds a primary (a page
+        split by a row without a locator can leave a run without one), so about k_max (50) passages at most and
+        `sources_max` stays in the test as a guard. The card's `next` is not used.
         No card, or no taken row → `failed` / `sources_unavailable`, no model call. The FR-TUTOR-3 counts:
         `reader.retrieval.candidates` = the L1 cards; `reader.retrieval.hits` = the span ids sent (the rows of all
         passages); the answered row's `sources` (jobs.py) = the passages (aliases) sent. [unit, db]
       tests_planned:
-        - "change server/tests/tutor/test_tutor_unit.py [unit]: VEC-TUTOR-9 over the revised fixture: step 1 in rank order stops at the first primary that does not fit and the later cards take no part in step 2; step 2 adds a whole page in rank order, skips a page that does not fit and takes a later smaller one; a card whose id is missing from the page rows is skipped; passage order by rank, then reading order; the sources JSON never above 21,000 bytes, the prompt never above 29,000 bytes; with a 4,000-byte cell and a 3,000-byte question the prompt cap binds first and fewer passages are sent; the passage count never above 88"
-        - "add server/tests/tutor/test_tutor_unit.py [unit] property (Hypothesis): for generated cards and page rows, the kept primaries are a prefix of the cards in rank order, every passage is consecutive seq on one page and holds a primary, and both byte caps hold"
+        - "change server/tests/tutor/test_tutor_unit.py [unit]: VEC-TUTOR-9 over the revised fixture: step 1 in rank order stops at the first primary that does not fit and the later cards take no part in step 2; step 2 adds a whole page in rank order, skips a page that does not fit and takes a later smaller one; a card whose id is missing from the page rows is skipped; passage order by rank, then reading order; the sources JSON never above 21,000 bytes; with a 4,000-byte cell and a 3,000-byte question the same passages as without a cell, and the prompt ≤ 29,000 bytes; the passage count never above 88"
+        - "add server/tests/tutor/test_tutor_unit.py [unit] property (Hypothesis): for generated cards and page rows, the kept primaries are a prefix of the cards in rank order, every passage is consecutive seq on one page, the sources JSON ≤ 21,000 bytes and the prompt (any question and cell) ≤ 29,000 bytes"
         - "add to server/tests/tutor/test_tutor_find_db.py [db]: over a sealed r2 pack and an r3 pack, the passages sent are the active pack's rows of the cards' pages only (no row of another material, owner or a superseded pack); the handler's find call carries no budget and the policy pair's tutor default is 21000"
         - "change server/tests/tutor/test_tutor_obs_db.py [db]: tutor.retrieve's candidates = the fake find's L1 card count, hits = the span ids in all sent passages; the answered row's sources = the passage count"
     - id: FR-TUTOR-6
@@ -948,8 +949,8 @@ kl_revision_wide:
         does a quote whose span set has more than `spans_per_block_max` (3) spans (fail-closed: truncating it
         would cite a quote partly outside the cited spans). M1 (RESULT.md, quote windows over every page of the
         pilot): windows of 5 / 15 / 30 words cover more than 3 spans in 0.02 % / 1.85 % / 8.77 % of positions, so
-        the cap can turn up to about 9 % of maximal-length quotes unsupported; the FR-TUTOR-3 `over_spans` count
-        watches it in P2.
+        the cap can turn up to about 9 % of maximal-length quotes unsupported; P2 sees it only inside
+        `verified_block_share` (FR-TUTOR-3).
         Citations, at most `spans_per_block_max` (3) per block: for a supported block, the quote's span set in
         reading order, then one per other kept alias, cut to 3; for an unsupported block, one per kept alias (≤ 3
         already). An alias's citation (when not the quote's) names the passage's representative span: its first
@@ -975,7 +976,7 @@ kl_revision_wide:
       tests_planned:
         - "change spec/fixtures/SRV-TUTOR/answers.yaml and server/tests/tutor/test_tutor_unit.py [unit]"
     - id: VEC-TUTOR-9
-      text: "spec/fixtures/SRV-TUTOR/find-sources.yaml becomes: L1 cards (ids) plus page rows (locator, seq, page, byte size) and a question/cell size → the primaries kept in step 1, the pages taken or skipped in step 2, and the passages in order, under sources_bytes_max, prompt_bytes_max and sources_max."
+      text: "spec/fixtures/SRV-TUTOR/find-sources.yaml becomes: L1 cards (ids) plus page rows (locator, seq, page, byte size) → the primaries kept in step 1, the pages taken or skipped in step 2, and the passages in order, under sources_bytes_max and sources_max."
       tests_planned:
         - "change spec/fixtures/SRV-TUTOR/find-sources.yaml and its [unit] case"
     - id: VEC-TUTOR-7
@@ -989,7 +990,9 @@ kl_revision_wide:
       text: "As in force (kl_revision's text, predictor gold_in_find), threshold 0.8 unchanged; measured by P2 on this revision and recorded as met or unmet; not promoted by this revision while unmet. The merge of this task follows owner_merge_rule, not this NFR."
       tests_planned: ["bench P2 [live] (paid, the owner's run)"]
   proposed_owner_notes:
-    - "Search budget doubled (10,500 → 21,000 tokens): on the 40 bench questions search finds the page with the answer for 34 instead of 28, and the tutor gets the whole page around the best passages while 21,000 bytes allow. On those questions it sees about twice as much text from the answer's page (free check, no model calls), but on 9 of them less than today (7 of which were answered from the book in P1). The extra text costs at most about 2.5 cents more per question (P1: 2.2 cents)."
+    - "Search budget doubled (10,500 → 21,000 tokens): on the 40 bench questions search finds the page with the answer for 34 instead of 28, and the tutor gets the whole page around the best passages while 21,000 bytes allow. On the 28 questions today's tutor already finds, it sees about twice as much text from the answer's page (free check, no model calls), but on 9 of them less than today (7 of which were answered from the book in P1). The extra text costs at most about 2.5 cents more per question (P1: 2.2 cents)."
+    - "How it was chosen: the first draft used another rule (next passage, then pages); the free re-measurement showed it held up only at the old search budget, so it was replaced by 'whole pages after the found passages'. The coordinator chose that rule and the 21,000 budget from the measured table, as you delegated ('accepting all', 2026-11-29)."
+    - "Known limit: an answer whose quote runs over more than 3 of the book's short text pieces (paragraphs or lines) is counted as not backed by a quote (at most about 9 % of the longest quotes could be affected). The bench does not yet say how many answers this hits."
     - "The best possible result is 0.85; at the last run's rate it would be about 0.61. You decided the tutor merges if the next paid run beats the old tutor's 0.625 with speed and cost targets met; the 0.8 target stays and is recorded as unmet if missed. If it does not beat 0.625, it is not merged and the task waits for you."
   measurement_plan:
     free: "Done: spikes/tutor-find-m1 'Wider context', 'Option (a)' and 'Against the shipped tutor, per question' (0 calls, $0). Before P2: m1.py re-run against the Green selection function at the shipped 21,000 policy, asserted equal to variant (e) at budget 21,000 per question."
@@ -1001,7 +1004,7 @@ kl_revision_wide:
     - "1. Rule and budget: (e) at 21,000 (choice above, the coordinator's on the measured table, delegated by the owner 2026-11-29)."
     - "2. Citations per block: capped at spans_per_block_max 3; a quote over more than 3 spans is unsupported (FR-TUTOR-8; measured share in M1)."
     - "3. A non-quote alias cites its passage's first find primary, else its first span (FR-TUTOR-8), stated as unverified."
-    - "4. Page rows through a paired SRV-INGEST read views.active_page_rows, a thin wrapper over pack_spans with one shared hash helper (FR-TUTOR-5; SRV-INGEST kl_tutor_find.page_rows)."
+    - "4. Page rows through a paired SRV-INGEST read views.active_page_rows, one ANY(:pages) query with one shared hash helper (FR-TUTOR-5; SRV-INGEST kl_tutor_find.page_rows)."
     - "5. Combined: (e) with the 21,000-token budget, one paid run P2 (owner)."
     - "6. The owner channel's budget_max is raised to 21,000 (SRV-SEARCH policy_change_wide), so the bench predictor stays exact; computing gold_in_find from the tutor's own find would need a new bench record key."
   open_questions: []

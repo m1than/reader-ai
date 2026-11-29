@@ -2977,18 +2977,19 @@ kl_tutor_find:
       pages: Sequence[int]) -> list[PageRow]`, `PageRow(locator: str, seq: int, page: int, text: str,
       quote_sha256: str)` (frozen dataclass): the rows of the owner's **active** pack of that material
       (`active_pack(conn, owner_id, material_sha256)`, i.e. `material_spans.ingest_id` = that pack's ingest_id AND
-      `owner_id` = the caller's) whose page is in `pages`, in reading order (seq). A thin wrapper over `pack_spans`
-      (one query `page = ANY(:pages)` instead of a range, same columns). Empty: no active pack, an empty `pages`, or
+      `owner_id` = the caller's) whose page is in `pages`, in reading order (seq). Implementation: one query of
+      its own, `pack_spans`' SELECT with `page = ANY(:pages)` in place of the range (not a wrapper calling
+      `pack_spans` per page). Empty: no active pack, an empty `pages`, or
       no row on those pages → `[]`. A row whose stored `locator` is null (a legacy pack never backfilled) is
       omitted, since only a locator may be sent and cited (SRV-TUTOR FR-TUTOR-5/-8). `quote_sha256` comes from one
       private helper `_row_hash(stored: str | None, text: str) -> str` (the stored column, else
       `locator.quote_sha256(text)`, FR-INGEST-34's formula), which `active_span_rows` uses too, so the fallback
-      lives in one place. INV-INGEST-16's helper list gains `active_page_rows`; it reads only through
+      lives in one place. INV-INGEST-16's text gains `active_page_rows` in its list of read helpers (its scan test
+      has no helper list and is unchanged); it reads only through
       `active_pack` and the pack's ingest id, so a superseded pack's rows are never returned. [db]
     tests_planned:
       - "add to server/tests/ingest/test_span_rows_db.py [db]: on an r3 pack the rows of two pages in seq order with locators and stored hashes; on a legacy r2 pack a null stored hash → sha256 of the stored text, a null locator row omitted; another owner's rows, another material's rows and a superseded pack's rows absent; no active pack, empty pages and a page without rows → []"
-      - "add to server/tests/ingest/test_span_rows_db.py [unit-level, same file]: active_span_rows and active_page_rows return the same hash for the same span (the shared helper; mutant: a second inline fallback that hashes the cut text)"
-      - "change server/tests/ingest/test_readers_scan_unit.py [unit]: INV-INGEST-16's helper list includes active_page_rows (the scan itself unchanged)"
+      - "add to server/tests/ingest/test_span_rows_db.py [db]: active_span_rows and active_page_rows return the same hash for the same span, stored and null-stored (the shared helper; mutant: a second inline fallback that hashes the cut text)"
 
 r3_gates_revision:  # the review record of V/kl-r3-gates' revision, the same block in each spec it touches
   task: V.kl-r3-gates
