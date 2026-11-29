@@ -5,15 +5,18 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   trace:
     name: trace (specd-lite)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: lts/*
           cache: npm
@@ -21,6 +24,8 @@ jobs:
       - run: npm ci --prefix tools
       - name: T0–T10 trace-check
         run: node tools/trace/check.mjs
+      - name: SRV-OBS bench file matches its sources (compose-bench --check)
+        run: node spec/fixtures/SRV-OBS/compose-bench.mjs --check
       - name: Write hook gates (H1–H4) hold in every worktree
         run: node --test tools/hooks/pre-write.test.mjs
       - name: OPS-DOD tools (T10, report, waivers, P8)
@@ -33,8 +38,8 @@ jobs:
     name: server — ruff, mypy
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: server/uv.lock
@@ -73,15 +78,17 @@ jobs:
           - { shard: pipeline, dirs: tests/pipeline tests/kernels }
           - { shard: sandbox, dirs: tests/sandbox }
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: server/uv.lock
-      # Docker as on the owner's Mac (Docker Desktop): the containerd image store, where BuildKit's base images are
-      # visible to `docker image inspect` (tests/sandbox/test_image.py), and the same Compose release, whose
-      # `config --format json` the deploy tests compare field by field.
+      # Docker as on the owner's Mac (Docker Desktop): the containerd image store, and the same Compose release,
+      # whose `config --format json` the deploy tests compare field by field.
       - name: Docker like the owner's Mac (containerd image store, Compose v5.6.1)
+        env:
+          # sha256 of docker-compose-linux-aarch64 from the v5.6.1 release's published .sha256 file
+          COMPOSE_SHA256: 42cfa75f51ad0ccf290bad37899e0038a8c10a0069e85233ecc1d53e3ff1347d
         run: |
           f=/etc/docker/daemon.json; [ -s "$f" ] || echo '{}' | sudo tee "$f" >/dev/null
           sudo jq '.features["containerd-snapshotter"] = true' "$f" | sudo tee "$f.new" >/dev/null
@@ -89,6 +96,7 @@ jobs:
           mkdir -p ~/.docker/cli-plugins
           curl -fsSL -o ~/.docker/cli-plugins/docker-compose \
             https://github.com/docker/compose/releases/download/v5.6.1/docker-compose-linux-aarch64
+          echo "$COMPOSE_SHA256  $HOME/.docker/cli-plugins/docker-compose" | sha256sum -c -
           chmod +x ~/.docker/cli-plugins/docker-compose
           docker info -f '{{json .DriverStatus}}'; docker compose version
           # tests/sandbox/test_image.py inspects the kernel's pinned base image, which a build alone does not keep in
@@ -104,8 +112,8 @@ jobs:
     name: web — typecheck, vitest, storybook build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: web/.nvmrc   # the Node major is a decision (ADR-0020), not lts/* floating
           cache: npm

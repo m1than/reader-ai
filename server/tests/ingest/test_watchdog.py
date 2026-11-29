@@ -424,6 +424,14 @@ def test_a_mid_run_kill_failure_is_logged(tmp_path: Path, caplog: pytest.LogCapt
     assert "kill" in child.events
 
 
+# The real SystemInspect loads /usr/lib/libSystem.B.dylib and parses BSD `ps`; the converter is macOS-only.
+MACOS_ONLY = pytest.mark.skipif(
+    sys.platform != "darwin",
+    reason="host converter is macOS-only (ADR-0012, ADR-0021): SystemInspect needs libSystem",
+)
+
+
+@MACOS_ONLY
 def test_a_failing_ps_at_build_time_refuses_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     cli = need("reader.ingest.host.cli")
     wd = need("reader.ingest.host.watchdog")
@@ -477,6 +485,7 @@ def test_an_empty_snapshot_without_a_start_time_while_the_child_object_lives_is_
     assert ended.check() is None
 
 
+@MACOS_ONLY
 def test_ps_that_fails_or_prints_nothing_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     wd = need("reader.ingest.host.watchdog")
     line = "  1     0 Mon Nov 24 10:00:00 2026   100 /sbin/launchd\n"
@@ -503,6 +512,7 @@ def test_child_alive_reads_the_child_process() -> None:
     assert cli.child_alive(SimpleNamespace(pid=proc.pid)) is False  # reaped: kill(pid, 0) finds nothing
 
 
+@MACOS_ONLY
 def test_a_missing_start_time_refuses_the_run(tmp_path: Path) -> None:
     cli = need("reader.ingest.host.cli")
     child = SlowChild()
