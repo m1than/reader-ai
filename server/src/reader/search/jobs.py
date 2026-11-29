@@ -85,7 +85,7 @@ async def _deleted(conn: AsyncConnection, owner_id: uuid.UUID, material_sha256: 
 async def _newest_live(conn: AsyncConnection, owner_id: uuid.UUID, material_sha256: str) -> views.Pack | None:
     """The material's newest sealed pack that is neither purged nor collected, by converter-version order."""
     live = [p for p in await views.live_packs(conn, owner_id) if p.material_sha256 == material_sha256]
-    return max(live, key=lambda p: (packs.version_rank(p.converter_version), p.pack_id), default=None)
+    return max(live, key=_rank, default=None)
 
 
 async def buildable_pack(
@@ -101,13 +101,34 @@ async def buildable_pack(
     return await _newest_live(conn, owner_id, material_sha256)
 
 
+def _rank(pack: views.Pack) -> tuple[int, str]:
+    return packs.version_rank(pack.converter_version), pack.pack_id
+
+
+async def buildable_packs(
+    conn: AsyncConnection, owner_id: uuid.UUID, material_sha256: str
+) -> tuple[views.Pack | None, views.Pack | None]:
+    """FR-SEARCH-5 (kl_r3_embed.buildable): (head, successor). The head is `buildable_pack`; the successor,
+    only beside a pack of the head entry of a material that is not deleted, is the newest live pack ranked
+    above the head pack that has a pending activation row."""
+    head = await buildable_pack(conn, owner_id, material_sha256)
+    if head is None or await views.active_pack(conn, owner_id, material_sha256) is None:
+        return head, None
+    if await _deleted(conn, owner_id, material_sha256):
+        return head, None
+    pending = await manifest.pending_packs(conn, owner_id, material_sha256)
+    above = [p for p in await views.live_packs(conn, owner_id)
+             if p.material_sha256 == material_sha256 and p.pack_id in pending and _rank(p) > _rank(head)]
+    return head, max(above, key=_rank, default=None)
+
+
 async def buildable(conn: AsyncConnection, owner_id: uuid.UUID, pack_id: str) -> views.Pack | None:
-    """FR-SEARCH-5's `buildable` for one pack: the pack itself when it satisfies the predicate."""
+    """FR-SEARCH-5's `buildable` for one pack: the pack itself when it is the head or the successor."""
     sha = await packs.material_of(conn, owner_id, pack_id)
     if sha is None:
         return None
-    pack = await buildable_pack(conn, owner_id, sha)
-    return pack if pack is not None and pack.pack_id == pack_id else None
+    found = [p for p in await buildable_packs(conn, owner_id, sha) if p is not None and p.pack_id == pack_id]
+    return found[0] if found else None
 
 
 async def overlay_state(conn: AsyncConnection, owner_id: uuid.UUID, overlay_id: str) -> str:
@@ -227,15 +248,42 @@ JOB_KINDS: Final[tuple[JobKind, ...]] = (
 # ---- status and ensure (FR-SEARCH-9) ------------------------------------------------------------------
 
 
+def status_pick[T](head: T, successor: T | None, successor_state: str) -> T:
+    """kl_r3_embed.status_ensure: the successor's key while its overlay is none or building, else the
+    head's."""
+    return successor if successor is not None and successor_state in ("none", "building") else head
+
+
+async def _all_args(conn: AsyncConnection, owner_id: uuid.UUID, material_sha256: str) -> list[EmbedArgs]:
+    """The current keys of the material's head pack and of its successor, in that order."""
+    return [await args_for(conn, owner_id, p.pack_id)
+            for p in await buildable_packs(conn, owner_id, material_sha256) if p is not None]
+
+
+async def status_args(conn: AsyncConnection, owner_id: uuid.UUID, material_sha256: str) -> EmbedArgs | None:
+    """The status key (`status_pick` over the head's and the successor's keys); None without a buildable
+    pack."""
+    keys = await _all_args(conn, owner_id, material_sha256)
+    if not keys:
+        return None
+    successor = keys[1] if len(keys) > 1 else None
+    state = "none" if successor is None else await overlay_state(conn, owner_id, successor.overlay_id)
+    return status_pick(keys[0], successor, state)
+
+
 async def current_args(conn: AsyncConnection, owner_id: uuid.UUID, material_sha256: str) -> EmbedArgs | None:
-    """The key of the material's buildable pack's current vector overlay; None without a buildable pack."""
-    pack = await buildable_pack(conn, owner_id, material_sha256)
-    return None if pack is None else await args_for(conn, owner_id, pack.pack_id)
+    """The material's current key as status reads it (the status key)."""
+    return await status_args(conn, owner_id, material_sha256)
+
+
+async def embed_keys(conn: AsyncConnection, owner_id: uuid.UUID, material_sha256: str) -> list[str]:
+    """Both current keys (head first), as SRV-INGEST's busy check reads them (kl_r3_embed.busy)."""
+    return [job_key(args) for args in await _all_args(conn, owner_id, material_sha256)]
 
 
 async def embed_key(conn: AsyncConnection, owner_id: uuid.UUID, material_sha256: str) -> str | None:
-    """The current key as SRV-INGEST's status, Retry and busy check read it (paired)."""
-    args = await current_args(conn, owner_id, material_sha256)
+    """The status key as SRV-INGEST's upload view and Retry read it (paired)."""
+    args = await status_args(conn, owner_id, material_sha256)
     return None if args is None else job_key(args)
 
 
@@ -287,12 +335,15 @@ async def enqueue_current(queue: Any, args: EmbedArgs) -> Any:
 async def ensure(queue: Any, owner_id: uuid.UUID, material_sha256: str) -> str:
     """The CLI's ensure: the resulting status, or `no_ingest` without a buildable pack."""
     async with queue.engine.connect() as conn:
-        args = await current_args(conn, owner_id, material_sha256)
-        state = "none" if args is None else await overlay_state(conn, owner_id, args.overlay_id)
-    if args is None:
+        keys = [(a, await overlay_state(conn, owner_id, a.overlay_id))
+                for a in await _all_args(conn, owner_id, material_sha256)]
+    if not keys:
         return "no_ingest"
-    await _ensure_args(queue, args, state)
-    return await _status(queue, args)
+    for args, state in keys:
+        await _ensure_args(queue, args, state)
+    async with queue.engine.connect() as conn:
+        shown = await status_args(conn, owner_id, material_sha256)
+    return "no_ingest" if shown is None else await _status(queue, shown)
 
 
 async def ensure_material(
@@ -312,24 +363,22 @@ async def ensure_material(
     catalog = getattr(queue, "catalog", None)  # a queue without this kind (or a test double) is skipped
     if catalog is None or catalog.get(KIND) is None:
         return
-    args = await current_args(conn, owner_id, material_sha256)
-    if args is not None:
+    for args in await _all_args(conn, owner_id, material_sha256):
         await _ensure_args(queue, args, await overlay_state(conn, owner_id, args.overlay_id))
 
 
 async def on_worker_start(queue: Any) -> None:
-    """FR-SEARCH-9 at worker start: for every buildable pack (legacy packs included) whose current vector
-    overlay is neither sealed nor collected, enqueue its key when the job status is `none`. Dead keys stay
-    dead (only `ensure` requeues them). The worker's start-hook handler guards the whole hook."""
+    """FR-SEARCH-9 at worker start: for every buildable pack (head and successor, legacy packs included)
+    whose current vector overlay is neither sealed nor collected, enqueue its key when the job status is
+    `none`. Dead keys stay dead (only `ensure` and Retry requeue them). The worker's start-hook handler guards
+    the hook."""
     keys: list[EmbedArgs] = []
     async with queue.engine.connect() as conn:
         pairs = dict.fromkeys((p.owner_id, p.material_sha256) for p in await views.live_packs(conn))
         for owner_id, material_sha256 in pairs:
-            args = await current_args(conn, owner_id, material_sha256)
-            if args is not None and await overlay_state(conn, owner_id, args.overlay_id) not in (
-                "sealed", "collected"
-            ):
-                keys.append(args)
+            for args in await _all_args(conn, owner_id, material_sha256):
+                if await overlay_state(conn, owner_id, args.overlay_id) not in ("sealed", "collected"):
+                    keys.append(args)
     for args in keys:
         if str(await queue.job_status(KIND, job_key(args))) == "none":
             await queue.enqueue(KIND, args)

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -122,7 +123,7 @@ async def test_restore_without_a_worker_stores_the_wait_and_commits(pg: Pg, tmp_
 
 
 async def test_one_seq_map_suffices_and_restore_skips_older_rows(
-    pg: Pg, tmp_path: Path, monkeypatch: Any
+    pg: Pg, tmp_path: Path, monkeypatch: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
     versions(monkeypatch)
     jobs = need("reader.ingest.jobs")
@@ -150,9 +151,13 @@ async def test_one_seq_map_suffices_and_restore_skips_older_rows(
         assert got == [("active", "a"), ("inactive", "b")]
         assert await w.scalar("SELECT count(*) FROM pending_activations WHERE pack_id = :p", p=r3b) == 1
         await delete(w, other)
+        caplog.set_level(logging.INFO, logger="reader.ingest")
+        caplog.clear()
         await restore(w, other)  # r3b's row is older than the last element's pack: skipped and deleted
         assert set(await head_packs(w)) == {r4, r4b}
         assert await w.scalar("SELECT count(*) FROM pending_activations WHERE pack_id = :p", p=r3b) == 0
+        # kl_r3_embed.activate_done: the skip is an activation outcome, logged as its code only
+        assert "ingest activate_done skipped" in [r.getMessage() for r in caplog.records]
 
 
 async def replace_existing(w: World, old: str, new: str) -> str:

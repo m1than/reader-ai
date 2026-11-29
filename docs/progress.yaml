@@ -2653,6 +2653,26 @@ tasks:
           the legacy pack keeps serving meanwhile. After appended, compiles may run again."
       ],
       what: "spec revisions for FR-INGEST-40 gates (e), (f), (h), (i) and the final CONVERTER_VERSION r3 step" }
+  - { id: V.kl-r3-embed, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kl-search-find],
+      branch: V/kl-r3-embed,
+      note: "2026-11-29. Blocker from the code review of PR #48 (V/kl-r3-bump): with the r2 legacy pack active and
+        embedded, an r3 pack's search.embed dies overlay_superseded (buildable_pack returns the head pack only),
+        try_activate stores vectors_missing and no path re-enqueues the r3 key; status says ready. Drafted (status
+        draft, not approved): SRV-SEARCH kl_r3_embed (FR-SEARCH-5 successor clause: the newest live pack above the
+        head pack by version_rank with a pending_activations row; FR-SEARCH-9 status key and both keys enqueued,
+        test_search_db.py:214-218 corrected to an older pack; a [db] chain test r2 -> r3 -> embed -> seqmap ->
+        reanchor -> appended, search never dark) and SRV-INGEST kl_r3_embed (`ingest activate_done <outcome>` log
+        line; embed_key paired note; busy over both embed keys; r3 bump owner steps (3) and (5) signals).
+        Deep-reviewer round 1 on 068b3f7: changes, 2 blocking (worker-start requeue dropped: error_code holds the
+        exception class; busy reads both keys), applied with the non-blocking notes in de260a8. Round 2 on
+        de260a8/1000618: VERDICT approve; its step (5) wording applied; approved by agent (both blocks
+        status approved), promoted into FR-SEARCH-5/-9 and FR-INGEST-31/-39, FR-INGEST-40-r3-bump steps (3)
+        and (5) rewritten. Red 8d032c1 (the chain test failed overlay_superseded at the r3 embed, as the
+        reviewer's repro). Green: search/jobs.py buildable_packs (head, successor), status_pick, status_args,
+        embed_keys, ensure / ensure_material / on_worker_start over both keys; manifest.pending_packs and the
+        `ingest activate_done <outcome>` line in _done; manage.busy over embed_keys. The reviewer's repro
+        prints EMBED r3 ok, try_activate seqmap_missing. PR #48 waits for this task's merge.",
+      what: "SRV-SEARCH buildable predicate and ensure for a pack waiting to replace the head pack (r3 re-conversion)" }
   - { id: V.kl-live, stage: V, kind: live, status: todo, needs: [V.kl-pipeline-checks, V.kl-tutor-find],
       branch: V/kl-live,
       notes: "2026-11-28 preparation (zero credit; the run itself waits for the owner's stack and for the needs):
