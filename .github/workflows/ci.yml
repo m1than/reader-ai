@@ -29,29 +29,72 @@ jobs:
         if: github.event_name == 'pull_request'
         run: node tools/trace/guard-tests.mjs --base origin/${{ github.base_ref }}
 
-  layers:
-    name: tests per layer
-    runs-on: ubuntu-latest
+  server-lint:
+    name: server — ruff, mypy
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
-      # Layer steps switch on once the layer has a manifest.
-      - if: hashFiles('server/pyproject.toml') != ''
-        uses: astral-sh/setup-uv@v6
-      - if: hashFiles('server/pyproject.toml') != ''
-        name: server — ruff, mypy, pytest
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: server/uv.lock
+      - name: ruff, mypy
         working-directory: server
         run: |
           uv sync --frozen
           uv run ruff check .
-          # src/ and tests/ appear with the first approved server spec; until then there is nothing to check.
-          if [ -d src ]; then uv run mypy src; fi
-          if [ -d tests ]; then uv run pytest; fi
-      - if: hashFiles('web/package.json') != ''
-        uses: actions/setup-node@v4
+          uv run mypy src
+      # The pytest matrix below must cover every test directory; tools/ci-local.sh runs them all in one pytest.
+      - name: every server/tests directory is in one pytest shard
+        run: |
+          shards=$(grep -oE 'dirs: [^}]*' .github/workflows/ci.yml | grep -oE 'tests/[A-Za-z0-9_]+')
+          for d in server/tests/[!_]*/; do
+            n=$(printf '%s\n' "$shards" | grep -cx "tests/$(basename "$d")" || true)
+            [ "$n" = 1 ] || { echo "server/tests/$(basename "$d") is in $n pytest shards of ci.yml"; exit 1; }
+          done
+          ! ls server/tests/test_*.py 2>/dev/null || { echo "top-level server/tests/test_*.py is in no shard"; exit 1; }
+
+  pytest:
+    name: server — pytest ${{ matrix.shard }}
+    # The owner's Mac is arm64 and the kernel image is built --platform linux/arm64 (ADR-0012, OPS-SANDBOX):
+    # an arm64 runner builds and runs it natively; on amd64 the build fails without emulation.
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      # Directories grouped by their measured duration on the runner (run 46284507562), about 3 min each.
+      matrix:
+        include:
+          - { shard: search, dirs: tests/search tests/config tests/cli }
+          - { shard: agent, dirs: tests/agent }
+          - { shard: ingest, dirs: tests/ingest tests/plan }
+          - { shard: auth, dirs: tests/auth tests/tutor }
+          - { shard: lessons, dirs: tests/lessons tests/freshness tests/deploy }
+          - { shard: jobs, dirs: tests/jobs tests/obs }
+          - { shard: pipeline, dirs: tests/pipeline tests/kernels }
+          - { shard: sandbox, dirs: tests/sandbox }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: server/uv.lock
+      - name: pytest
+        working-directory: server
+        run: |
+          uv sync --frozen
+          uv run pytest --durations=15 ${{ matrix.dirs }}
+
+  web:
+    name: web — typecheck, vitest, storybook build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version-file: web/.nvmrc   # the Node major is a decision (ADR-0020), not lts/* floating
-      - if: hashFiles('web/package.json') != ''
-        name: web — typecheck, vitest, storybook build
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: typecheck, vitest, storybook build
         working-directory: web
         run: |
           npm ci
