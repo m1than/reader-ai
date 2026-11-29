@@ -54,6 +54,23 @@ class PackSpan:
 
 
 @dataclass(frozen=True)
+class PageRow:
+    """A row of the active pack on a page (`active_page_rows`): its locator, reading order, page, stored text
+    and quote hash (the stored one, or the sha256 of the stored text)."""
+
+    locator: str
+    seq: int
+    page: int
+    text: str
+    quote_sha256: str
+
+
+def _row_hash(stored: str | None, body: str) -> str:
+    """FR-INGEST-34's quote hash of a stored span: the stored column, else the sha256 of its stored text."""
+    return locator.quote_sha256(body) if stored is None else stored
+
+
+@dataclass(frozen=True)
 class OutlineEntry:
     seq: int
     level: int
@@ -258,9 +275,29 @@ async def active_span_rows(
                 {"i": pack.ingest_id, "o": owner_id, "l": ref})).first()
         if row is not None:
             body = str(row[1])
-            found[ref] = (int(row[0]), body, locator.quote_sha256(body) if row[2] is None else str(row[2]))
+            found[ref] = (int(row[0]), body, _row_hash(None if row[2] is None else str(row[2]), body))
     resolved = await spanref.resolve(conn, owner_id, [(r, None) for r in mapped])
     for ref, got in zip(mapped, resolved, strict=True):
         if got.text is not None and got.page is not None and got.state in ("active", "reanchored"):
-            found[ref] = (got.page, got.text, got.quote_sha256 or locator.quote_sha256(got.text))
+            found[ref] = (got.page, got.text, _row_hash(got.quote_sha256 or None, got.text))
     return found
+
+
+async def active_page_rows(
+    conn: AsyncConnection, owner_id: uuid.UUID, material_sha256: str, pages: Sequence[int]
+) -> list[PageRow]:
+    """The owner's active pack of the material: its rows on `pages`, in reading order (SRV-INGEST
+    kl_tutor_find.page_rows, SRV-TUTOR FR-TUTOR-5). A row without a stored locator is omitted; the hash
+    follows `active_span_rows` through `_row_hash`."""
+    wanted = sorted({int(p) for p in pages})
+    if not wanted:
+        return []
+    pack = await active_pack(conn, owner_id, material_sha256)
+    if pack is None:
+        return []
+    rows = await conn.execute(text(
+        "SELECT locator, seq, page, text, quote_sha256 FROM material_spans"
+        " WHERE ingest_id = :i AND owner_id = :o AND page = ANY(:p) AND locator IS NOT NULL ORDER BY seq"),
+        {"i": pack.ingest_id, "o": owner_id, "p": wanted})
+    return [PageRow(str(r[0]), int(r[1]), int(r[2]), str(r[3]),
+                    _row_hash(None if r[4] is None else str(r[4]), str(r[3]))) for r in rows]

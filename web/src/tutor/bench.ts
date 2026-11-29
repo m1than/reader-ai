@@ -8,7 +8,7 @@ export const REPLACE: Readonly<Record<string, string>> = { v03: 't01' }; // v03'
 export const THRESHOLDS = { p95_s: 30, mean_usd: 0.06, grounded_share: 0.8 } as const; // NFR-TUTOR-1, -2, -3
 export const QUESTION_CAP_USD = 0.3; // SRV-TUTOR bounds.question_cap_usd
 export const SPEND_CAP_USD = GATE_N * QUESTION_CAP_USD; // NFR-TUTOR-1's bench spend bound, $12, enforced by mayAsk
-export const FIND_BUDGET = 10500; // SRV-SEARCH policy channels.tutor.budget_max: the predictor's POST /api/find budget
+export const FIND_BUDGET = 21000; // SRV-SEARCH policy channels.tutor.budget_max: the predictor's POST /api/find budget
 
 export class BenchError extends Error {
   override name = 'BenchError';

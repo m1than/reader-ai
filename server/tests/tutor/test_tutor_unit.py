@@ -259,10 +259,10 @@ _SPAN_TEXT = st.lists(st.sampled_from(["a", "b", "ж", "з", " ", "\n", "\t", "�
 @given(texts=st.lists(_SPAN_TEXT, min_size=1, max_size=6), start=st.integers(0, 80), length=st.integers(1, 32),
        lead=st.booleans())
 def test_quote_mapping_property(texts: list[str], start: int, length: int, lead: bool) -> None:
-    """INV-TUTOR-2 (kl_revision_wide), at the check-function level: over generated passages of 1–6 spans
+    """INV-TUTOR-2 (kl_revision_wide), at the check-function level: over generated passages of 1 to 6 spans
     (Cyrillic, ASCII, combining marks, a span that begins with a combining mark right after the newline
     separator, empty and whitespace-only spans) the join of the spans' normalised texts equals normalize() of
-    the sent text; a quote drawn from it is supported iff it has 5–30 words and covers at most 3 spans, and its
+    the sent text; a quote drawn from it is supported iff it has 5 to 30 words and covers at most 3 spans, and its
     citations are exactly the covered spans with their stored hashes, never a span outside the passage."""
     answer = need("reader.tutor.answer")
     params = need("reader.tutor.params")

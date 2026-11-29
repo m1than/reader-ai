@@ -829,7 +829,8 @@ kl_revision_wide:
     in proposed_revisions below are normative for these ids and replace kl_revision's texts of them (the
     kl_revision pattern); bounds.sources_bytes_max added; paired SRV-SEARCH kl_tutor_find.policy_change_wide and
     SRV-INGEST kl_tutor_find.page_rows promoted with them. NFR-TUTOR-1, -2, -3 stay proposed until P2
-    (owner_merge_rule).
+    (owner_merge_rule). Green test corrections, no oracle changed: two en dashes in a test docstring
+    (ruff RUF002) written out as words.
   adr: [ADR-0039, ADR-0010, ADR-0005]
   why: >-
     P1 (the owner's paid bench, 2026-11-29, on 40c77fb; e2e/live/results/2026-11-29-tutor-bench.json): 40 of 40
