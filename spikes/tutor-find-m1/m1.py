@@ -153,7 +153,18 @@ async def measure(art: Path, work: Path, p1: dict[str, bool]) -> dict[str, Any]:
     from reader.search.policy import estimate
     from reader.tutor import params as tutor_params
     from reader.tutor.answer import Span, build_prompt, cut_bytes, normalize
-    from reader.tutor.jobs import candidate_ids
+    from reader.tutor.jobs import passages as shipped_passages
+
+    def candidate_ids(cards: list[dict[str, Any]]) -> list[str]:
+        """Variant (c) frozen as shipped before kl_revision_wide (VEC-TUTOR-9 at 40c77fb): the L1 card ids in
+        order, then each L1 card's first `spn:` next id, no repeats, locators only."""
+        l1 = [card for card in cards if card.get("layer") == "L1"]
+        ordered = [str(card["id"]) for card in l1]
+        for card in l1:
+            after = next((str(n) for n in card.get("next", ()) if str(n).startswith("spn:")), None)
+            if after is not None:
+                ordered.append(after)
+        return [i for i in dict.fromkeys(ordered) if i.startswith("spn:")]
 
     def candidate_span_ids(hits: list[Any]) -> list[str]:
         """Variant (a) frozen as recorded at 1dc2990 (the tutor's pre-revision rule, removed from reader.tutor):
@@ -368,9 +379,16 @@ async def measure(art: Path, work: Path, p1: dict[str, bool]) -> dict[str, Any]:
                         "c": {"candidates": len(bc), **await sources(bc, q["question"], gold)}}
                     brec["c"]["dropped"] = len(dict.fromkeys(bc)) - len(sent_ids.pop())
                     for name in ("p", "e", "h"):
-                        ws = wide_score(q["question"], wide(name, q["question"], bprim, bnxt), bprim, gold)
+                        origin = wide(name, q["question"], bprim, bnxt)
+                        ws = wide_score(q["question"], origin, bprim, gold)
                         ws["primaries_dropped"] = len(bprim) - ws["primaries_kept"]
                         brec[name] = ws
+                        if name == "e":  # the Green function (kl_revision_wide) sends exactly variant (e)
+                            pages_of = sorted({rows[i].page for i in bprim})
+                            page_rows_ = await views.active_page_rows(conn, owner, sc.MAT_RU, pages_of)
+                            shipped = [[s.span_id for s in p] for p in shipped_passages(resp["cards"], page_rows_)]
+                            mine = [[order[i] for i in run] for run in passages(origin)]
+                            brec["e"]["equals_shipped"] = shipped == mine
                     rec["budgets"][str(budget)] = brec
                 if q["id"] in p1:
                     rec["p1_grounded"] = p1[q["id"]]
@@ -422,6 +440,8 @@ async def measure(art: Path, work: Path, p1: dict[str, bool]) -> dict[str, Any]:
             drop = [x["dropped"] if v == "c" else x["primaries_dropped"] for x in vals]
             row[v]["questions_cap_dropped"] = sum(d > 0 for d in drop)  # c: any source; p/e/h: any primary
             row[v]["dropped_mean"] = round(mean(drop), 1)
+            if v == "e":
+                row[v]["equals_shipped"] = sum(bool(x.get("equals_shipped")) for x in vals)
             # against the shipped tutor: (c) at 10,500 on its 28 in-find questions
             base = [(r["c"]["gold_bytes"], r["budgets"][str(budget)][v]["gold_bytes"], r.get("p1_grounded"), r["id"])
                     for r in records if r["find"]["gold_in_find"]]

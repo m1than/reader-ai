@@ -2251,7 +2251,7 @@ tasks:
         estimate, not a bound; ADR-0005's $4.35 is the reported target); fact-check through the fact-check
         route if the ablation keeps it; Admiralty credibility 1–6 per claim. FR-PIPELINE-4, -5, -6, -8;
         NFR-PIPELINE-1; VEC-PIPELINE-1/2; INV-PIPELINE-1, -2, -3, -5. Supersedes V.cost-optimize lever 7" }
-  - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: in_progress, needs: [V.kl-search-find],
+  - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: blocked, needs: [V.kl-search-find],
       branch: V/kl-tutor-find,
       p1_result: "2026-11-29, run by the owner on the branch stack at 40c77fb (bench dir ~/reader-live/p1-2008-bench;
         summary committed as e2e/live/results/2026-11-29-tutor-bench.json, numbers only): 40 of 40 answered,
@@ -2290,11 +2290,11 @@ tasks:
         adds a gold page; a 21,000-token find budget finds 34 of 40 (28 at 10,500), ceiling 0.85, point estimate
         0.61; per question against the shipped (c)@10,500 (review blocker 1): (e)@21,000 2,678 gold bytes, 9
         regressions (7 P1-grounded); (h)@21,000 2,005, 8 (7); (e)@15,000 2,602, 11 (9); (h)@15,000 2,041, 5 (4).
-        kl_revision_wide redrafted for (e) at 21,000 with review round 1's blockers 2-7 and non-blocking items
-        (status draft; paired SRV-SEARCH policy_change_wide and SRV-INGEST page_rows). Next: deep-reviewer round
-        2, approval, Red, Green, then the paid bench P2 run by the owner.",
-      ask: "None now. Later: the owner runs P2 once the wide revision is built; its procedure and spend cap are
-        written with the build (kl_revision_wide.measurement_plan.paid).",
+        kl_revision_wide (rule (e) at 21,000): deep-reviewer rounds 1-3 (changes 7, changes 2, approve), approved by
+        agent; built 2026-11-29 (Red 19014a4, Green 8905875; M1 re-run against the Green function, RESULT.md).
+        P2, the paid bench that decides the merge (owner_merge_rule), is the owner's run on the branch stack.",
+      ask: "Owner runs P2 (exact procedure in p2_procedure, new bench dir ~/reader-live/p2-bench, cap $12, about
+        $1.5-1.9), then sends the agent the summary and run file paths (numbers, states and ids only).",
       p1_procedure: "(0) Spend: hard cap $12.00 = 40 x question_cap_usd from budget.test_budget_usd, ENFORCED BY THE DRIVER
         (web/src/tutor/bench.ts mayAsk, unit-tested; fail-closed since code review round 2): before every question
         it re-reads every run file in --tutor-bench-dir, sums all their records and this run's (unmerged; a question
@@ -2343,6 +2343,36 @@ tasks:
         different grounding target than 0.8 (the owner's call; a spec change). An NFR-TUTOR-2 miss (mean > $0.06): fewer neighbours (M1 (b), primaries
         only, also 28 of 40, 3,723 bytes) or V.cost-optimize's uncached send. An NFR-TUTOR-1 miss: investigator on
         the latency before any change.",
+      p2_procedure: "P2 = the same bench on the wide revision (rule (e), tutor find budget 21,000; SRV-TUTOR
+        kl_revision_wide). (0) Spend: hard cap $12.00 = 40 x question_cap_usd from budget.test_budget_usd, enforced
+        by the driver over the bench directory, which is a NEW one, ~/reader-live/p2-bench (P1's directory holds
+        P1's ledger; the new directory starts at $0, so P2 alone is capped at $12). Projection: P1 mean $0.0221 at
+        12.8 KB of sources; (e) sends about 18.9 KB, at most +$0.025 a question: about $0.047, about $1.5-1.9 for
+        the 40. (1) Restart the stack on this branch (the owner, not the agent):
+          cd /Users/m1than/Developer/reader-ai-kl-tutor-find && git pull --ff-only origin V/kl-tutor-find;
+          export PATH=\"$PWD/server/.venv/bin:$PATH\"; CFG=<your reader.yaml path>;
+          reader down --config \"$CFG\"; reader up --config \"$CFG\".
+        (2) Free dry run, $0 (POST /api/find with budget 21000 for the 40, no question asked):
+          bash e2e/live/slice.sh --config \"$CFG\" --out ~/reader-live/p2-dry --no-ingest --steps tutor-bench
+          --tutor-bench-dir ~/reader-live/p2-bench --tutor-bench-dry;
+          jq .tutor_bench_dry ~/reader-live/p2-dry/slice-results.json.
+          Expected: n 40, gold_in_find about 34 (M1 at 21,000: 34; P1's stack at 10,500: 28), imported_materials 1,
+          may_ask true, judge_ran false everywhere. About 28 means the stack still runs the old policy (10,500):
+          stop and send the file.
+        (3) The bench (paid, at most $12):
+          bash e2e/live/slice.sh --config \"$CFG\" --out ~/reader-live/p2 --no-ingest --steps tutor-bench
+          --tutor-bench-dir ~/reader-live/p2-bench.
+          daily_cap: rerun the same command after 00:00 UTC; spend_cap: do not rerun; never change the directory
+          between runs, never run two benches at once.
+        (4) Back to the usual stack: `reader up --config \"$CFG\"` from that worktree's own venv. Send the agent
+          ~/reader-live/p2-bench/summary-tutor-bench-<date>.json and the run file (numbers, states and ids only).
+        The merge decision (owner_merge_rule, computed by the agent from the summary, not by bench code): first, if
+        the counts in `states` sum to less than n, a pending record exists: report it, no decision. Merge iff
+        nfr.gate_n_met AND grounded_share > 0.625 (the 2026-11-23 chunk tutor, e2e/live/results/2026-11-23-tutor-bench.json)
+        AND nfr.NFR-TUTOR-1_p95_le_30s AND nfr.NFR-TUTOR-2_mean_le_0.06. On a merge: the summary goes to
+        e2e/live/results/, the spend to the ledger, NFR-TUTOR-1 and -2 are promoted with P2 as their measurement,
+        NFR-TUTOR-3 is recorded met or unmet (0.8 unchanged; never re-thresholded by the agent), the task is done;
+        `implemented` stays the owner's. Otherwise: no merge, the task is blocked with the P2 numbers and an ask.",
       note: "2026-11-28, phase 1: SRV-TUTOR revision drafted (kl_revision, status draft, not approved) with the paired
         SRV-SEARCH note kl_tutor_find. find on channel tutor scoped to the course material (StoreCorpus
         material_sha256), L1 card ids then each card's next span, FR-TUTOR-6's 29,000-byte drop rule kept;

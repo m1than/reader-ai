@@ -189,3 +189,15 @@ v01, v08, v09, v11, v13, v17, v20, v24, v25, v28, v39.
 consecutive normalised words covering more than 3 spans: n = 5: 43 of 230,560 (0.02 %); n = 15: 4,082 of
 221,239 (1.85 %); n = 30: 18,176 of 207,282 (8.77 %). Real quotes are not uniform windows; this bounds how often
 a quote crossing more than 3 spans could arise.
+
+## Re-run against the Green function (2026-11-29, kl_revision_wide built)
+
+`m1.py measure` at 8905875 (the wide unit's Green: `reader.tutor.jobs.passages` over `views.active_page_rows`,
+the shipped policy with tutor and owner budgets 21,000; own pgvector container, same work dir, 0 model calls,
+$0). Variant (c) now runs the pre-wide rule frozen in m1.py (the shipped `candidate_ids` was removed). For every
+budget, each question's (e) passages from the shipped `passages(cards, active_page_rows(...))` equal the spike's
+variant (e), in order: `equals_shipped` 40 of 40 at 10,500, 15,000, 21,000, 42,000 and 150,000. Every other count,
+byte figure and flag equals `results-wide.json` (all variants, all budgets, the quote windows); only the find
+timing (p50 60 ms against 53 ms) and `policy_version` differ (the shipped policy changed). `results-wide.json` is
+kept as recorded; at 21,000 rule (e): 34 of 40 gold pages sent, mean source bytes 18,938, largest prompt 21,280
+bytes, primaries dropped on 9 questions.
