@@ -2268,23 +2268,31 @@ tasks:
         within the 21,000-byte source budget and the 29,000-byte prompt cap. Reading of the miss: retrieval misses
         (not_in_find 0 of 12) are out of this option's reach; it targets the 8 in-find questions not grounded.
         Then (2026-11-29, after M1 option (a): a 21,000-token find budget finds 34 of 40 gold pages, ceiling 0.85):
-        build rule (h) with the tutor find budget 21,000 (paired SRV-SEARCH policy_change_wide, moves
-        policy_version), then one paid bench P2 by the owner (about $1.5).",
-      owner_merge_rule: "owner 2026-11-29, this task only: merge iff P2 (all 40 recorded) has grounded_share above
-        the old chunk tutor's 0.625 (2026-11-23 bench, e2e/live/results/2026-11-23-tutor-bench.json) and
-        NFR-TUTOR-1 and NFR-TUTOR-2 hold. NFR-TUTOR-3 keeps its 0.8 threshold, stays proposed and is recorded as
-        unmet if missed; never promoted or re-thresholded by the agent (SRV-TUTOR kl_revision_wide.owner_merge_rule).",
-      hash_split: "the citation-hash part (quote_sha256, r3 gate (g)) is being split into V/kl-tutor-hash on
-        integration by another agent; this branch keeps its quote_sha256 code and tests compatible and never
-        removes them (kl_revision_wide.hash_split).",
-      reason: "NFR-TUTOR-3 missed in P1 (0.50). Next, by the owner's choice 'wider context': M1 wide variants
-        (done 2026-11-29, spikes/tutor-find-m1 RESULT.md 'Wider context', results-wide.json, 0 calls, $0): rule (h)
-        (primaries, then next spans, then whole pages while 21,000 bytes allow) never below today's (c) in gold
-        text, gold-page coverage 0.26 -> 0.50, 19.3 KB sources; no rule adds a gold page (28 of 40), so with P1's
-        0 of 12 the ceiling is 0.70 at 10,500. Option (a) (RESULT.md 'Option (a)'): 21,000 tokens finds 34 of 40,
-        ceiling 0.85, point estimate 0.61. kl_revision_wide redrafted for (h) at 21,000 (status draft; paired
-        SRV-SEARCH policy_change_wide and SRV-INGEST active_page_rows). Next: deep-reviewer, approval, Red, Green,
-        then the paid bench P2 run by the owner.",
+        a tutor find budget of 21,000 (paired SRV-SEARCH policy_change_wide, moves policy_version), then one paid
+        bench P2 by the owner (about $1.5). After deep-reviewer round 1 (95b93ac, changes, 7 blocking; blocker 1:
+        (h)'s evidence held at 10,500 only) the owner said 'accepting all' and delegated the rule/budget choice to
+        the coordinator on the measured numbers: rule (e) at 21,000 (coordinator's choice on the measured table,
+        delegated by the owner 2026-11-29; not an owner approval of the spec): most gold-page text (2,678 bytes on
+        the 28 against (c)@10,500's 1,318) and 34 gold pages found, with 9 in-find regressions (7 P1-grounded);
+        (h)@15,000 had the fewest regressions (5) with 2,041 bytes.",
+      owner_merge_rule: "owner 2026-11-29, this task only: merge iff P2 has nfr.gate_n_met (40 terminal records;
+        failed, expired and pending count as not grounded) and grounded_share above the old chunk tutor's 0.625
+        (2026-11-23 bench, e2e/live/results/2026-11-23-tutor-bench.json) and the NFR-TUTOR-1 and NFR-TUTOR-2 flags
+        are true; computed by the agent from the summary when recording P2, not by bench code. Supersedes
+        kl_revision.gates' merge clause for this task only. Merge with NFR-TUTOR-3 unmet: task done, NFR-TUTOR-3
+        recorded unmet (proposed, 0.8 unchanged, never promoted or re-thresholded by the agent), NFR-TUTOR-1/-2
+        promoted with P2 as their measurement; `implemented` stays the owner's. Otherwise no merge: task blocked
+        with the P2 numbers and an ask (SRV-TUTOR kl_revision_wide.owner_merge_rule).",
+      hash_split: "the citation hash (r3 gate (g)) is drafted separately as kl_hash_revision on V/kl-tutor-hash;
+        the contract (shared files, this branch's side wins, test_tutor_hash_db.py deleted on merge, spans_by_ids
+        kept) is SRV-TUTOR kl_revision_wide.hash_split; this branch never removes its quote_sha256 code.",
+      reason: "NFR-TUTOR-3 missed in P1 (0.50). M1 (spikes/tutor-find-m1 RESULT.md, 0 calls, $0): no widening
+        adds a gold page; a 21,000-token find budget finds 34 of 40 (28 at 10,500), ceiling 0.85, point estimate
+        0.61; per question against the shipped (c)@10,500 (review blocker 1): (e)@21,000 2,678 gold bytes, 9
+        regressions (7 P1-grounded); (h)@21,000 2,005, 8 (7); (e)@15,000 2,602, 11 (9); (h)@15,000 2,041, 5 (4).
+        kl_revision_wide redrafted for (e) at 21,000 with review round 1's blockers 2-7 and non-blocking items
+        (status draft; paired SRV-SEARCH policy_change_wide and SRV-INGEST page_rows). Next: deep-reviewer round
+        2, approval, Red, Green, then the paid bench P2 run by the owner.",
       ask: "None now. Later: the owner runs P2 once the wide revision is built; its procedure and spend cap are
         written with the build (kl_revision_wide.measurement_plan.paid).",
       p1_procedure: "(0) Spend: hard cap $12.00 = 40 x question_cap_usd from budget.test_budget_usd, ENFORCED BY THE DRIVER

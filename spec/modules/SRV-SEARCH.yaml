@@ -1511,14 +1511,25 @@ kl_tutor_find:
     text: >-
       `policy.json` `channels.tutor.budget_default` = `budget_max` 10,500 → 21,000, and `channels.owner.budget_max`
       10,500 → 21,000 (its default 2,000 unchanged), so the owner channel's maximum stays equal to the tutor's and
-      the tutor bench's predictor (POST /api/find, SRV-TUTOR NFR-TUTOR-3, VEC-TUTOR-7) stays exact. Owner's choice
-      (2026-11-29) after spikes/tutor-find-m1 "Option (a)" (0 calls): at 21,000 find returns 44.8 L1 cards and a
+      the tutor bench's predictor (POST /api/find, SRV-TUTOR NFR-TUTOR-3, VEC-TUTOR-7) stays exact. Budget chosen
+      (owner, 2026-11-29) after spikes/tutor-find-m1 "Option (a)" (0 calls): at 21,000 find returns 44.8 L1 cards and a
       gold page for 34 of 40 questions (28 at 10,500); 42,000 and 150,000 add one found page and none sent; k_max
-      50 caps the cards. Moves `policy_version` (FR-OBS-21); no judge outputs exist while the gate is `never_judge`.
-      No route or k changes; the mcp and pipeline channels are unchanged.
+      50 caps the cards. The tutor's rule (e) at this budget is the coordinator's choice on M1's measured table,
+      delegated by the owner 2026-11-29 (SRV-TUTOR kl_revision_wide.choice). Moves `policy_version` (FR-OBS-21); no
+      judge outputs exist while the gate is `never_judge`. No route or k changes; the mcp (2,000) and pipeline
+      channels are unchanged. Every owner-channel call clamps at the new maximum: `POST /api/find`, `open` and
+      `walk` on the owner channel accept a budget up to 21,000 (FR-SEARCH-22's clamp, unchanged code). Copyright:
+      the larger budgets reach no one new: the owner channel is owner-only (FR-SEARCH-8, a learner gets 404) and
+      the tutor answers the course's owner; a pack the caller is not entitled to still yields only MCP-row cards,
+      at any budget; INV-SEARCH-12's personal-use allowance (10 % per pack) is counted per pack, independent of the
+      budget; the mcp channel stays at 2,000. When promoted this revises proposed_bounds.channel_budgets (owner max
+      10500 → 21000; tutor default = max 10500 → 21000).
     tests_planned:
       - "change server/tests/search/test_policy_unit.py [unit]: channels as above; tutor budget_default == budget_max == the owner channel's budget_max == 21000"
       - "change server/tests/search/test_find_unit.py [unit]: the tutor channel's default budget is 21000; an owner request with budget 30000 is clamped to 21000"
+      - "change server/tests/search/test_find_routes_db.py:86 [db]: POST /api/find's clamped owner budget is 21000 (was 10500)"
+      - "change server/tests/search/test_open_db.py:128 [db]: open's clamped owner budget is 21000 (was 10500)"
+      - "change spec/fixtures/SRV-TUTOR/bench.yaml:29 (comment): the predictor's POST /api/find budget 21000"
   judge_ship_condition:
     text: >-
       kl_open_points 5 gains condition (c): a `gate.mode` other than `never_judge` may not ship until the tutor has a

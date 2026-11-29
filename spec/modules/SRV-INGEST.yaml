@@ -2970,6 +2970,25 @@ kl_tutor_find:
       do not change; it stays under INV-INGEST-16's reader scan. [db]
     tests_planned:
       - "add to server/tests/ingest/test_views_db.py (or the existing views test) [db]: on an r3 pack the hash equals material_spans.quote_sha256; on a legacy r2 pack with a null stored hash it equals sha256 of the stored text; a legacy id mapped to an r3 pack returns the mapped span's hash; another owner's span and an inactive pack's span are absent; active_span_texts returns the same (page, text) as before"
+  page_rows:
+    status: draft  # paired with SRV-TUTOR kl_revision_wide FR-TUTOR-5 (2026-11-29), not approved, not in force
+    text: >-
+      `reader.ingest.views.active_page_rows(conn: AsyncConnection, owner_id: uuid.UUID, material_sha256: str,
+      pages: Sequence[int]) -> list[PageRow]`, `PageRow(locator: str, seq: int, page: int, text: str,
+      quote_sha256: str)` (frozen dataclass): the rows of the owner's **active** pack of that material
+      (`active_pack(conn, owner_id, material_sha256)`, i.e. `material_spans.ingest_id` = that pack's ingest_id AND
+      `owner_id` = the caller's) whose page is in `pages`, in reading order (seq). A thin wrapper over `pack_spans`
+      (one query `page = ANY(:pages)` instead of a range, same columns). Empty: no active pack, an empty `pages`, or
+      no row on those pages → `[]`. A row whose stored `locator` is null (a legacy pack never backfilled) is
+      omitted, since only a locator may be sent and cited (SRV-TUTOR FR-TUTOR-5/-8). `quote_sha256` comes from one
+      private helper `_row_hash(stored: str | None, text: str) -> str` (the stored column, else
+      `locator.quote_sha256(text)`, FR-INGEST-34's formula), which `active_span_rows` uses too, so the fallback
+      lives in one place. INV-INGEST-16's helper list gains `active_page_rows`; it reads only through
+      `active_pack` and the pack's ingest id, so a superseded pack's rows are never returned. [db]
+    tests_planned:
+      - "add to server/tests/ingest/test_span_rows_db.py [db]: on an r3 pack the rows of two pages in seq order with locators and stored hashes; on a legacy r2 pack a null stored hash → sha256 of the stored text, a null locator row omitted; another owner's rows, another material's rows and a superseded pack's rows absent; no active pack, empty pages and a page without rows → []"
+      - "add to server/tests/ingest/test_span_rows_db.py [unit-level, same file]: active_span_rows and active_page_rows return the same hash for the same span (the shared helper; mutant: a second inline fallback that hashes the cut text)"
+      - "change server/tests/ingest/test_readers_scan_unit.py [unit]: INV-INGEST-16's helper list includes active_page_rows (the scan itself unchanged)"
 
 r3_gates_revision:  # the review record of V/kl-r3-gates' revision, the same block in each spec it touches
   task: V.kl-r3-gates

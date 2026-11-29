@@ -823,87 +823,115 @@ kl_revision_wide:
     without; NFR-TUTOR-1 (p95 5.62 s) and NFR-TUTOR-2 (mean $0.0221) met. The owner chose "wider context"
     (2026-11-29, in the session): keep find for choosing pages and spans, send a wider passage around each found
     span, within the 21,000-byte source budget and the 29,000-byte prompt cap. NFR-TUTOR-1..3 stay unpromoted.
-    After M1's option-(a) run the owner chose (2026-11-29, in the session): build rule (h) with a tutor find
-    budget of 21,000 tokens, then one more paid bench P2 run by the owner (about $1.5).
+    After M1's option-(a) run the owner chose a tutor find budget of 21,000 tokens and one more paid bench P2 run
+    by the owner (about $1.5). After deep-reviewer round 1 (95b93ac) corrected the per-question evidence, the
+    owner said "accepting all" (2026-11-29, in the session) and delegated the (rule, budget) choice on the measured
+    numbers to the coordinator.
+  choice: >-
+    **Rule (e) at a 21,000-token find budget**: the coordinator's choice on the measured table, delegated by the
+    owner 2026-11-29 (not an owner approval of this spec). Criterion as delegated: the most mean gold-page bytes,
+    then the fewest in-find regressions against the shipped (c)@10,500, then fewer P1-grounded regressions, then
+    fewer source bytes. Among (e)/(h) × 15,000/21,000 (RESULT.md "Against the shipped tutor, per question"):
+    (e)@21,000 2,678 bytes, 9 regressions (7 P1-grounded), 34 found; (e)@15,000 2,602, 11 (9), 31; (h)@15,000
+    2,041, 5 (4), 31; (h)@21,000 2,005, 8 (7), 34. (e)@21,000 has the most gold text and the most found pages;
+    (h)@15,000 has the fewest regressions; no option leads on both, so the first criterion decides. Rule (e):
+    every primary, then each card's whole page, in rank order, within the byte budget.
   owner_merge_rule: >-
-    Owner, 2026-11-29, for this task only: the tutor merges iff P2 (gate_n_met, all 40 recorded) has
-    grounded_share above the old chunk tutor's measured 0.625 (25 of 40; V.live bench 2026-11-23,
-    e2e/live/results/2026-11-23-tutor-bench.json) AND NFR-TUTOR-1 (p95 ≤ 30 s) AND NFR-TUTOR-2 (mean ≤ $0.06)
-    hold. NFR-TUTOR-3's threshold stays 0.8; it stays proposed and is recorded as unmet if P2 is below 0.8 (never
-    promoted, never re-thresholded by the agent). The merge rule does not set `implemented`.
+    Owner, 2026-11-29, for this task only: the tutor merges iff P2 has gate_n_met (40 records, each in a terminal
+    state; a failed, expired or pending record counts as not grounded) AND grounded_share above the old chunk
+    tutor's measured 0.625 (25 of 40; V.live bench 2026-11-23, e2e/live/results/2026-11-23-tutor-bench.json) AND
+    the summary's NFR-TUTOR-1 flag (p95 ≤ 30 s) AND NFR-TUTOR-2 flag (mean ≤ $0.06) are true. Computed by the
+    agent from those summary fields when recording P2 (stated in the P2 procedure and docs/progress.yaml; not built
+    into bench code). It supersedes the merge clause of kl_revision.gates ("P1 gates done, the merge and
+    `implemented`") for this task only; `implemented` stays the owner's flip after the stage live check. On a merge
+    with NFR-TUTOR-3 unmet the task is `done` with NFR-TUTOR-3 recorded unmet (proposed, threshold 0.8 unchanged,
+    never promoted or re-thresholded by the agent); NFR-TUTOR-1 and -2 are promoted with P2 as their measurement
+    when they hold. P2 grounded_share ≤ 0.625, or either NFR flag false, or gate_n_met false → no merge; the task
+    is `blocked` with the P2 numbers and an ask to the owner.
   hash_split: >-
-    The citation-hash part (FR-TUTOR-8 quote_sha256, SRV-INGEST FR-INGEST-40 r3 gate (g)) is being split into a
-    separate change on integration by another agent (V/kl-tutor-hash). This revision keeps the branch's
-    quote_sha256 code and its tests as they are and only adds the passage → span mapping on top of them, so the
-    two changes merge without a conflict in meaning: never remove or rename `quote_sha256`, `citations()`'s
-    locator guard or `views.active_span_rows`'s hash.
+    The citation hash (FR-INGEST-40 gate (g)) is drafted separately as kl_hash_revision on V/kl-tutor-hash
+    (01b3061, its merge_with_kl_tutor_find). Contract with this branch: (1) files both branches touch:
+    server/src/reader/ingest/views.py (active_span_rows), server/src/reader/tutor/answer.py (Span/Source
+    quote_sha256, citations, LOCATOR_PREFIX), server/src/reader/tutor/store.py (spans_by_ids),
+    server/tests/tutor/test_tutor_unit.py, server/tests/tutor/test_spans_active_pack_db.py,
+    server/tests/ingest/test_span_rows_db.py, spec/fixtures/SRV-TUTOR/answers.yaml, web/src/tutor/api.ts and
+    AskPanel.test.tsx; the hash branch takes those hunks unchanged from this branch. (2) This revision's FR-TUTOR-8
+    and INV-TUTOR-2 are supersets of kl_hash_revision's (the stored hash beside a locator only, never computed;
+    plus the passage → span mapping), so on the merge this branch's side wins in every shared hunk. (3)
+    test_tutor_hash_db.py (hash branch only, on Deps.search) is deleted on the merge; test_tutor_find_db.py's hash
+    cases cover its rule through find. The hash branch's named tests that stay: test_the_citation_hash_is_the_stored_one_never_computed,
+    the INV-TUTOR-2 property, test_answer_vectors, the AskPanel optional-hash case. (4) store.spans_by_ids and
+    test_spans_active_pack_db.py stay (FR-TUTOR-22's legacy branch and the primaries' load), until FR-INGEST-41 has
+    run. This branch never removes or renames quote_sha256, citations()'s locator guard or active_span_rows's hash.
   measurement: >-
-    spikes/tutor-find-m1 RESULT.md "Wider context" (results-wide.json, 0 model calls): of five rules, (h) every
-    primary, then each card's next span, then each card's whole page in rank order while it fits, is never below
-    the shipped rule (c) in gold-page bytes on any question, above it on 13; mean gold bytes 922 → 1,753, gold-page
-    coverage 0.26 → 0.50, density 0.109 → 0.131, 9 gold pages sent whole (c: 0); for the 8 found-but-ungrounded P1
-    questions 750 → 1,870 gold bytes, 3 of them get the whole gold page. Mean source bytes 12,804 → 19,307; largest
-    sources array 20,986 bytes, largest prompt 21,318 bytes. Whole pages in card order with the drop rule only
-    (e0) lose 12 gold pages and are ruled out; whole pages after the primaries (e) send the most gold text (1,876)
-    but less than (c) on 13 questions. These figures are at the shipped 10,500-token find budget.
-    Option (a) (RESULT.md "Option (a)", same run): at a 21,000-token find budget find returns 44.8 L1 cards (25.4
-    at 10,500) and a gold page for 34 of 40 (28); rule (h) sends all 34, mean source bytes 19,334, largest prompt
-    21,322 bytes, at most 50 passages; the 21,000-byte budget leaves out at least one primary on 9 questions
-    (0.9 mean), never a gold page; mean gold bytes 1,559. Above 21,000 nothing is gained (42,000: 35 found, 34
-    sent; find's k_max 50 caps the cards). At 21,000 the shipped (c) under its 29,000-byte drop rule sends more
-    gold text than (h) on 15 of 34 (it uses up to 29,000 bytes of prompt); (h) keeps the 21,000-byte sources budget.
+    spikes/tutor-find-m1 RESULT.md (results-wide.json, 0 model calls). At the shipped 10,500 find budget,
+    "Wider context": (e) sends mean gold-page bytes 1,876 (c: 922), coverage 0.553 (c: 0.260), 13 gold pages whole.
+    "Option (a)": at 21,000 find returns 44.8 L1 cards (25.4) and a gold page for 34 of 40 (28); every rule sends
+    all 34. "Against the shipped tutor, per question" (review round 1 blocker 1): (e)@21,000 sends 2,678 gold bytes
+    on (c)@10,500's 28 in-find questions (c: 1,318), coverage 0.381, mean source bytes 18,938, largest prompt
+    21,280 bytes; it sends less gold text than (c)@10,500 on 9 of the 28 (v01, v09, v11, v13, v17, v20, v27, v28,
+    v39; 7 grounded in P1), and leaves out at least one primary on 9 of 40 questions (0.9 mean), never a gold page.
+    Primaries alone at 21,000 fill 14,747 bytes on average, so pages fit for the top cards only.
   ceiling: >-
-    No widening rule adds a gold page (pages and chunks are page-local). At the chosen 21,000-token budget a gold
-    page is sent for 34 of 40: the ceiling with 0 grounded among the other 6 is 34 / 40 = 0.85; at P1's in-find
-    rate (0.714) the point estimate is 0.61. 0.8 needs the in-find rate at 0.94 (32 of 34) or more. The owner's
-    merge rule (above) compares P2 with 0.625, not 0.8.
-  revised_ids: [FR-TUTOR-5, FR-TUTOR-6, FR-TUTOR-8, INV-TUTOR-2, VEC-TUTOR-1, VEC-TUTOR-7, VEC-TUTOR-9, NFR-TUTOR-2,
-    NFR-TUTOR-3]
+    No widening rule adds a gold page (pages are page-local). At 21,000 a gold page is sent for 34 of 40: the
+    ceiling with 0 grounded among the other 6 is 0.85; at P1's in-find rate (0.714) the point estimate is 0.61. 0.8
+    needs the in-find rate at 0.94 (32 of 34). The regressions on 9 questions (7 grounded in P1) are the risk to
+    the owner's merge rule (above 0.625).
+  revised_ids: [FR-TUTOR-3, FR-TUTOR-5, FR-TUTOR-6, FR-TUTOR-8, INV-TUTOR-2, VEC-TUTOR-1, VEC-TUTOR-7, VEC-TUTOR-9,
+    NFR-TUTOR-2, NFR-TUTOR-3]
   kept_unchanged: >-
     find on channel tutor (no budget argument, no k, no judge, course-material scope; the budget comes from policy);
     prompt_bytes_max 29,000, so VEC-TUTOR-3's reserve ($0.148 per attempt) and the caps; the system prompt
     answer-v1.md and its prompt_sha256 (a source is still {"id", "page", "text"}, "numbered excerpts"); sources_max
-    88 (passages: each holds a primary or a next span, so at most 2 × k_max 50 = 100 in theory; M1 measured at
-    most 50 at 21,000, and selection stops at 88 passages); span_bytes_max 2,000 per span; spans_per_block_max 3;
-    the citation shape {span, page, material_title, quote_sha256} and the r3 gate (g) rule: quote_sha256 is the
-    cited span's stored hash, only beside a locator (hash_split).
+    88 (under rule (e) every passage holds a primary, so at most k_max 50 passages; it never binds); span_bytes_max
+    2,000 per span; spans_per_block_max 3; the citation shape {span, page, material_title, quote_sha256} and the
+    r3 gate (g) rule (hash_split).
   proposed_bounds:
-    find_budget: "policy channels.tutor budget_default = budget_max = 21,000 estimator tokens (from 10,500; owner 2026-11-29, M1 option (a): 34 of 40 gold pages found against 28; nothing gained above). Paired SRV-SEARCH change (kl_tutor_find.policy_change_wide): it moves policy_version, and channels.owner.budget_max 10,500 → 21,000 so the bench predictor (POST /api/find on the owner channel, NFR-TUTOR-3, VEC-TUTOR-7) stays the tutor's maximum; the owner channel's default (2,000) is unchanged"
-    sources_bytes_max: "21000: the sources array's JSON (ensure_ascii=False) in bytes, = prompt_bytes_max − question_cell_bytes_max (29,000 − 8,000; bounds.sources_max comment, REF-TUTOR-9). Enforced at selection, so a question with a 4,000-byte cell sends the same passages as one without; prompt_bytes_max stays the final check"
+    find_budget: "policy channels.tutor budget_default = budget_max = 21,000 estimator tokens (from 10,500; choice above; M1: 34 of 40 gold pages found against 28; nothing sent gains above it). Paired SRV-SEARCH change (kl_tutor_find.policy_change_wide): it moves policy_version, and channels.owner.budget_max 10,500 → 21,000 so the bench predictor (POST /api/find on the owner channel, NFR-TUTOR-3, VEC-TUTOR-7) stays the tutor's maximum; the owner channel's default (2,000) is unchanged"
+    sources_bytes_max: "21000: the sources array's JSON (ensure_ascii=False) in bytes, = prompt_bytes_max − question_cell_bytes_max (29,000 − 8,000; bounds.sources_max comment, REF-TUTOR-9). Enforced at selection together with prompt_bytes_max on the actual prompt (question and cell as cut by FR-TUTOR-6): with a full cell (question + cell + overhead up to 8,000 bytes) prompt_bytes_max can bind before sources_bytes_max, so a question with a long cell may send fewer passages than one without; without a cell sources_bytes_max binds first"
   proposed_revisions:
+    - id: FR-TUTOR-3
+      text: >-
+        As in force, except the counts for passages (FR-TUTOR-5's last sentence), and the `tutor.citations` child
+        adds `reader.citations.unsupported` counts by reason: `no_alias` (no kept alias), `quote_words` (outside
+        5–30 words), `not_in_passage` (not a substring of the first kept alias's passage, which includes a quote
+        across two passages), `over_spans` (more than spans_per_block_max spans, FR-TUTOR-8). No text in them.
+        The bench record does not change; P2's reading of unsupported blocks uses these attributes.
+      tests_planned:
+        - "change server/tests/tutor/test_tutor_obs_db.py [db]: one answer with a block of each reason → the counts by reason on tutor.citations, no question, quote or span text in any attribute"
     - id: FR-TUTOR-5
       text: >-
-        As in force (kl_revision), except what is sent: **passages**, chosen by rule (h). The handler reads the
-        active pack of the course material (`views.active_pack`) and its spans on every page that holds a candidate
-        (`views.pack_spans`, one read per page set, reading order; quote_sha256 the stored hash, else
-        `locator.quote_sha256` of the stored text, as `views.active_span_rows`; a span without a locator is never
-        selected). Each L1 card has a rank (its index among the L1 cards in response order). Selection, each step
-        in rank order, each addition taken whole only if the sources still fit `sources_bytes_max` and
-        `prompt_bytes_max`, else skipped (never truncated; the next card is tried): (1) every card's own span
-        (a primary); (2) each card's first `spn:` next (as in force); (3) every span of the card's page. A span
-        keeps the rank of the first step that took it. Passages are the maximal runs of selected spans with
-        consecutive seq on one page; their order is by the lowest rank among their spans, then reading order. If
-        (1) alone exceeds the budget, primaries are taken in rank order until the next one does not fit (the drop
-        rule's order; M1: 9 of 40 questions at 21,000), and steps 2–3 then run over the primaries taken. Selection
-        also stops at `sources_max` passages. The page rows come from the paired SRV-INGEST read
-        `views.active_page_rows(conn, owner, material_sha256, pages)` (open question 4 answered): the active pack's
-        spans of those pages in reading order with (locator, seq, page, text, quote_sha256), the hash by the same
-        rule as `active_span_rows` (stored, else sha256 of the stored text), so the fallback lives in one place and
-        the hash split (V/kl-tutor-hash) changes one function. No card, or no selected span → `failed` /
-        `sources_unavailable`, no model call. [unit, db]
+        As in force (kl_revision), except what is sent: **passages**, chosen by rule (e) (choice above). find on
+        channel tutor runs with the policy's 21,000-token budget (proposed_bounds.find_budget). The handler reads,
+        through the paired SRV-INGEST read `views.active_page_rows(conn, owner, material_sha256, pages)` (SRV-INGEST
+        kl_tutor_find.page_rows), the active pack's rows of every page that holds an L1 card's span, in reading order,
+        each (locator, seq, page, text, quote_sha256). Each L1 card has a rank (its index among the L1 cards in
+        response order); a card whose id is not the locator of one of those rows (another pack, a legacy id, a row
+        without a locator) is skipped in every step. The budget test for an addition: the sources' JSON stays ≤
+        `sources_bytes_max` AND the whole prompt (question and cell as cut by FR-TUTOR-6) stays ≤ `prompt_bytes_max`
+        AND the passage count stays ≤ `sources_max`. Step 1, primaries: each card's own span in rank order; the
+        first one that fails the test ends step 1, and the cards after it take no part in step 2 (the drop rule's
+        order; M1: 9 of 40 questions at 21,000, 0.9 primaries on average). Step 2, pages: for each card kept in step
+        1, in rank order, every row of its page not yet taken, added as a whole if it passes the test, else skipped
+        (never truncated) and the next card is tried. A span keeps the rank of the card that first took it.
+        Passages are the maximal runs of taken rows with consecutive seq on one page; their order is by the lowest
+        rank among their rows, then reading order. Under rule (e) every passage holds a primary, so at most k_max
+        (50) passages and `sources_max` never binds; it stays in the test as a guard. The card's `next` is not used.
+        No card, or no taken row → `failed` / `sources_unavailable`, no model call. The FR-TUTOR-3 counts:
+        `reader.retrieval.candidates` = the L1 cards; `reader.retrieval.hits` = the span ids sent (the rows of all
+        passages); the answered row's `sources` (jobs.py) = the passages (aliases) sent. [unit, db]
       tests_planned:
-        - "change server/tests/tutor/test_tutor_unit.py [unit]: VEC-TUTOR-9 over the revised fixture (selection steps 1–3 in rank order; a page skipped when it does not fit and a later smaller page taken; a next span on the following page forms its own passage; passage order by rank; the sources JSON never above 21,000 bytes and the prompt never above 29,000 bytes, with and without a 4,000-byte cell; primaries beyond the budget left out from the lowest rank and steps 2–3 skip them; at most 88 passages)"
-        - "add server/tests/tutor/test_tutor_unit.py [unit] property (Hypothesis): for generated cards and page rows, the selection is a superset of the primaries it keeps, every passage is consecutive seq on one page, and both byte caps hold"
-        - "add to server/tests/tutor/test_tutor_find_db.py [db]: over a sealed r2 pack and an r3 pack, the passages sent are the active pack's spans of the cards' pages only (no span of another material, owner or a superseded pack), with a 4,000-byte cell the same passages as without"
-        - "add server/tests/ingest/test_span_rows_db.py [db] (paired SRV-INGEST): active_page_rows returns the active pack's rows of the pages in reading order, the stored hash or the text-hash fallback, nothing from an inactive pack or another owner"
-        - "change server/tests/search/test_policy_unit.py and test_find_unit.py [unit] (paired SRV-SEARCH): the tutor channel's budget_default == budget_max == 21000 == the owner channel's budget_max; find on channel tutor with no budget uses 21000"
+        - "change server/tests/tutor/test_tutor_unit.py [unit]: VEC-TUTOR-9 over the revised fixture: step 1 in rank order stops at the first primary that does not fit and the later cards take no part in step 2; step 2 adds a whole page in rank order, skips a page that does not fit and takes a later smaller one; a card whose id is missing from the page rows is skipped; passage order by rank, then reading order; the sources JSON never above 21,000 bytes, the prompt never above 29,000 bytes; with a 4,000-byte cell and a 3,000-byte question the prompt cap binds first and fewer passages are sent; the passage count never above 88"
+        - "add server/tests/tutor/test_tutor_unit.py [unit] property (Hypothesis): for generated cards and page rows, the kept primaries are a prefix of the cards in rank order, every passage is consecutive seq on one page and holds a primary, and both byte caps hold"
+        - "add to server/tests/tutor/test_tutor_find_db.py [db]: over a sealed r2 pack and an r3 pack, the passages sent are the active pack's rows of the cards' pages only (no row of another material, owner or a superseded pack); the handler's find call carries no budget and the policy pair's tutor default is 21000"
+        - "change server/tests/tutor/test_tutor_obs_db.py [db]: tutor.retrieve's candidates = the fake find's L1 card count, hits = the span ids in all sent passages; the answered row's sources = the passage count"
     - id: FR-TUTOR-6
       text: >-
         As approved, except one alias per **passage**: the source's "page" is the passage's page and its "text" the
         passage's spans' stored texts, each cut to `span_bytes_max`, joined by "\n". The handler keeps, per alias,
         the passage's spans in reading order: (locator, page, stored quote_sha256, primary flag, the span's range in
-        the passage's normalised text, below). The drop rule stays as a backstop and, with sources_bytes_max
-        enforced at selection, never binds.
+        the passage's normalised text, below). The drop rule stays as a backstop; since FR-TUTOR-5's test already
+        checks the whole prompt against prompt_bytes_max, it does not bind on passages FR-TUTOR-5 selected.
       tests_planned:
         - "change server/tests/tutor/test_tutor_unit.py [unit]: build_prompt with passages (one alias each, text joined by newline, each span cut to 2,000 bytes); the prompt boundary test at 29,000 bytes kept"
     - id: FR-TUTOR-8
@@ -918,18 +946,22 @@ kl_revision_wide:
         count), so a quote inside one span cites that span and a quote across spans of one passage, unsupported
         today, is supported and cites each span it covers; a quote across two passages stays unsupported, and so
         does a quote whose span set has more than `spans_per_block_max` (3) spans (fail-closed: truncating it
-        would cite a quote partly outside the cited spans; M1's mean span is 342 bytes, a 30-word quote about
-        200–400 bytes, so 4+ spans are rare).
+        would cite a quote partly outside the cited spans). M1 (RESULT.md, quote windows over every page of the
+        pilot): windows of 5 / 15 / 30 words cover more than 3 spans in 0.02 % / 1.85 % / 8.77 % of positions, so
+        the cap can turn up to about 9 % of maximal-length quotes unsupported; the FR-TUTOR-3 `over_spans` count
+        watches it in P2.
         Citations, at most `spans_per_block_max` (3) per block: for a supported block, the quote's span set in
         reading order, then one per other kept alias, cut to 3; for an unsupported block, one per kept alias (≤ 3
         already). An alias's citation (when not the quote's) names the passage's representative span: its first
         find primary in rank order, else its first span (open question 3 answered: it names what find chose and
-        keeps the count bounded; every span of a page passage would be up to ~15 citations). Every citation is
+        keeps the count bounded; every span of a page passage would be up to ~15 citations). That representative
+        is a pointer to the passage, not a verified claim: no quote was checked against it (as today for a
+        non-first kept alias, whose citation was never quote-checked either). Every citation is
         {span, page, material_title, quote_sha256} with the span's locator and its stored hash from the load
         (never computed from the quote or the cut text: the hash names the stored span, the quote is located in
         it by the range), only beside a locator (r3 gate (g), unchanged).
       tests_planned:
-        - "add to server/tests/tutor/test_tutor_unit.py [unit]: a quote inside one span of a 3-span passage cites that span only with its stored hash; a quote across two spans cites both, in reading order, each with its own stored hash; a quote across two passages is unsupported; a quote across 4 spans is unsupported; a supported 3-span quote plus 2 other kept aliases yields exactly 3 citations (the quote's spans); a quote in the kept part of a span cut at 2,000 bytes maps to that span and carries the full span's stored hash (mutant: hash of the cut text or of the quote); a non-first kept alias cites its passage's first primary, and a passage without a primary its first span; a legacy-id row never gets quote_sha256 (the existing guard kept); whitespace and NFC differences between quote and text still match"
+        - "add to server/tests/tutor/test_tutor_unit.py [unit]: a quote inside one span of a 3-span passage cites that span only with its stored hash; a quote across two spans cites both, in reading order, each with its own stored hash; a quote across two passages is unsupported; a quote across 4 spans is unsupported; a supported 3-span quote plus 2 other kept aliases yields exactly 3 citations (the quote's spans); a quote in the kept part of a span cut at 2,000 bytes maps to that span and carries the full span's stored hash (mutant: hash of the cut text or of the quote); a non-first kept alias cites its passage's first primary in rank order (a passage with two primaries, the lower-ranked one first in reading order), and a passage without a primary its first span (a guard: rule (e) never forms one); a legacy-id row never gets quote_sha256 (the existing guard kept); whitespace and NFC differences between quote and text still match"
         - "add to server/tests/tutor/test_tutor_find_db.py [db]: every citation's quote_sha256 equals material_spans.quote_sha256 of the span it names, on an r2 legacy pack (backfilled hashes) and an r3 pack, with passages of several spans"
     - id: INV-TUTOR-2
       text: >-
@@ -937,39 +969,39 @@ kl_revision_wide:
         supported block the quote's first occurrence in that passage's normalised text lies within the union of
         the ranges of the spans its citations name. [unit]
       tests_planned:
-        - "change the INV-TUTOR-2 Hypothesis property in server/tests/tutor/test_tutor_unit.py (check-function level): generated passages of 1–6 spans (Cyrillic, ASCII, combining marks, empty spans) and quotes drawn as word runs of their normalised text: the cited spans' ranges cover the quote, every quote_sha256 equals the generated stored hash of the span it names, no citation names a span outside the sent passages"
+        - "change the INV-TUTOR-2 Hypothesis property in server/tests/tutor/test_tutor_unit.py (check-function level): generated passages of 1–6 spans (Cyrillic, ASCII, combining marks, a span that begins with a combining mark right after the newline separator, empty and whitespace-only spans; the join of normalised spans asserted equal to normalize() of the sent text) and quotes drawn as word runs of their normalised text: the cited spans' ranges cover the quote, every quote_sha256 equals the generated stored hash of the span it names, no citation names a span outside the sent passages"
     - id: VEC-TUTOR-1
       text: "As in force, except the fixture's sources become passages and its expected citations follow FR-TUTOR-8's span set (cases: one span, across two spans, across passages)."
       tests_planned:
         - "change spec/fixtures/SRV-TUTOR/answers.yaml and server/tests/tutor/test_tutor_unit.py [unit]"
     - id: VEC-TUTOR-9
-      text: "spec/fixtures/SRV-TUTOR/find-sources.yaml becomes: L1 cards (ids, next) plus page rows (locator, seq, page, byte size) → the selected spans by step and the passages in order, under sources_bytes_max."
+      text: "spec/fixtures/SRV-TUTOR/find-sources.yaml becomes: L1 cards (ids) plus page rows (locator, seq, page, byte size) and a question/cell size → the primaries kept in step 1, the pages taken or skipped in step 2, and the passages in order, under sources_bytes_max, prompt_bytes_max and sources_max."
       tests_planned:
         - "change spec/fixtures/SRV-TUTOR/find-sources.yaml and its [unit] case"
     - id: VEC-TUTOR-7
-      text: "As in force, except the predictor's POST /api/find budget is 21000 (= the tutor's budget_max, paired with the owner channel's budget_max 21,000), and the summary states the owner's merge rule beside the nfr block: `merge_rule: grounded_share > 0.625 and NFR-TUTOR-1 and NFR-TUTOR-2` as a boolean, NFR-TUTOR-3 still reported against 0.8."
+      text: "As in force, except the predictor's POST /api/find budget is 21000 (web/src/tutor/bench.ts FIND_BUDGET; = the tutor's budget_max, paired with the owner channel's budget_max 21,000). Nothing else in the bench changes: the owner's merge rule is computed by the agent from the summary (owner_merge_rule), not by bench code."
       tests_planned:
-        - "change web/src/tutor/bench.ts and bench.test.ts [unit]: the find budget 21000; summary.nfr gains merge_rule (true at 0.65 with both NFRs met, false at 0.625, false when NFR-TUTOR-2 fails), NFR-TUTOR-3_grounded_ge_0.8 unchanged"
+        - "change web/src/tutor/bench.ts and bench.test.ts [unit]: FIND_BUDGET 21000 (the predictor's request body); spec/fixtures/SRV-TUTOR/bench.yaml:29's comment budget 10500 → 21000"
     - id: NFR-TUTOR-2
-      text: "As approved, threshold $0.06 unchanged. P1 measured $0.0221 mean at 12.8 KB of sources; (h) at 21,000 sends about 19.3 KB at the mean, about 6.5 KB more, at most +$0.026 at one token per byte at the 1-hour cache-write price, about $0.048. Re-measured by P2."
+      text: "As approved, threshold $0.06 unchanged. P1 measured $0.0221 mean at 12.8 KB of sources; (e) at 21,000 sends about 18.9 KB at the mean, about 6.1 KB more, at most +$0.025 at one token per byte at the 1-hour cache-write price, about $0.047. Re-measured by P2; promoted with P2 as its measurement when it holds."
       tests_planned: ["bench P2 [live] (paid, the owner's run)"]
     - id: NFR-TUTOR-3
       text: "As in force (kl_revision's text, predictor gold_in_find), threshold 0.8 unchanged; measured by P2 on this revision and recorded as met or unmet; not promoted by this revision while unmet. The merge of this task follows owner_merge_rule, not this NFR."
       tests_planned: ["bench P2 [live] (paid, the owner's run)"]
   proposed_owner_notes:
-    - "The tutor now gets, for each passage that search finds, the next passage and, while the 21,000-byte budget allows, the whole page around it. On the 40 bench questions it sees about twice as much of the page with the answer (free check, no model calls). The extra text costs at most about 2.6 cents more per question (P1: 2.2 cents)."
-    - "Search budget doubled (10,500 → 21,000 tokens): on the 40 bench questions search now finds the page with the answer for 34 instead of 28. The best possible result is then 0.85; at the last run's rate it would be about 0.61. You decided the tutor merges if the next paid run beats the old tutor's 0.625 with speed and cost targets met; the 0.8 target stays and is recorded as unmet if missed."
+    - "Search budget doubled (10,500 → 21,000 tokens): on the 40 bench questions search finds the page with the answer for 34 instead of 28, and the tutor gets the whole page around the best passages while 21,000 bytes allow. On those questions it sees about twice as much text from the answer's page (free check, no model calls), but on 9 of them less than today (7 of which were answered from the book in P1). The extra text costs at most about 2.5 cents more per question (P1: 2.2 cents)."
+    - "The best possible result is 0.85; at the last run's rate it would be about 0.61. You decided the tutor merges if the next paid run beats the old tutor's 0.625 with speed and cost targets met; the 0.8 target stays and is recorded as unmet if missed. If it does not beat 0.625, it is not merged and the task waits for you."
   measurement_plan:
-    free: "Done: spikes/tutor-find-m1 'Wider context' and 'Option (a)' (0 calls, $0). Before P2: m1.py re-run against the Green selection function at the shipped 21,000 policy, asserted equal to variant (h) at budget 21,000 per question."
-    paid: "P2: the same 40-question bench through slice.sh step tutor-bench on the built revision, run by the owner (the agent never restarts the owner's stack or spends), in a new bench directory, with the driver's cap $12.00 (40 × question_cap_usd, from budget.test_budget_usd); about $1.5–1.9 expected (owner's estimate $1.5; upper estimate $0.048 per question). The procedure is written with the build."
+    free: "Done: spikes/tutor-find-m1 'Wider context', 'Option (a)' and 'Against the shipped tutor, per question' (0 calls, $0). Before P2: m1.py re-run against the Green selection function at the shipped 21,000 policy, asserted equal to variant (e) at budget 21,000 per question."
+    paid: "P2: the same 40-question bench through slice.sh step tutor-bench on the built revision, run by the owner (the agent never restarts the owner's stack or spends), in a new bench directory, with the driver's cap $12.00 (40 × question_cap_usd, from budget.test_budget_usd); about $1.5–1.9 expected (owner's estimate $1.5; upper estimate $0.047 per question). The procedure, written with the build into docs/progress.yaml, ends with the merge decision: from the summary, merge iff nfr.gate_n_met and grounded_share > 0.625 and nfr.NFR-TUTOR-1_p95_le_30s and nfr.NFR-TUTOR-2_mean_le_0.06 (owner_merge_rule); the states summing to less than n means a pending record, reported instead."
   paired_changes:
     - { spec: SRV-SEARCH, change: "kl_tutor_find.policy_change_wide: policy.json channels.tutor budget_default = budget_max 10,500 → 21,000 and channels.owner.budget_max 10,500 → 21,000 (moves policy_version)" }
-    - { spec: SRV-INGEST, change: "views.active_page_rows (FR-TUTOR-5): the active pack's rows of given pages with the active_span_rows hash rule" }
+    - { spec: SRV-INGEST, change: "kl_tutor_find.page_rows: views.active_page_rows with the shared hash helper (FR-TUTOR-5)" }
   answered_questions:
-    - "1. Rule: (h), the owner's choice (2026-11-29)."
-    - "2. Citations per block: capped at spans_per_block_max 3; a quote over more than 3 spans is unsupported (FR-TUTOR-8)."
-    - "3. A non-quote alias cites its passage's first find primary, else its first span (FR-TUTOR-8)."
-    - "4. Page rows through a paired SRV-INGEST read views.active_page_rows, so the hash fallback lives in one place (FR-TUTOR-5)."
-    - "5. Combined: (h) with the 21,000-token budget, one paid run P2 (owner)."
-  open_questions:
-    - "1. Raising channels.owner.budget_max to 21,000 keeps the bench predictor exact; the alternative is to leave the owner channel at 10,500 and compute gold_in_find from the tutor's own find in the bench record. The draft takes the first (smaller change)."
+    - "1. Rule and budget: (e) at 21,000 (choice above, the coordinator's on the measured table, delegated by the owner 2026-11-29)."
+    - "2. Citations per block: capped at spans_per_block_max 3; a quote over more than 3 spans is unsupported (FR-TUTOR-8; measured share in M1)."
+    - "3. A non-quote alias cites its passage's first find primary, else its first span (FR-TUTOR-8), stated as unverified."
+    - "4. Page rows through a paired SRV-INGEST read views.active_page_rows, a thin wrapper over pack_spans with one shared hash helper (FR-TUTOR-5; SRV-INGEST kl_tutor_find.page_rows)."
+    - "5. Combined: (e) with the 21,000-token budget, one paid run P2 (owner)."
+    - "6. The owner channel's budget_max is raised to 21,000 (SRV-SEARCH policy_change_wide), so the bench predictor stays exact; computing gold_in_find from the tutor's own find would need a new bench record key."
+  open_questions: []
