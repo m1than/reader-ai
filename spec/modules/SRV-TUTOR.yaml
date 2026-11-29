@@ -636,6 +636,9 @@ kl_hash_revision:
     normative), with SRV-INGEST INV-INGEST-16 (active_span_rows). Red: test_tutor_unit.py (Source takes no hash,
     answer.citations missing), test_spans_active_pack_db.py and test_span_rows_db.py (no active_span_rows),
     test_tutor_hash_db.py (locator citations stored without quote_sha256; its legacy-id case already holds).
+    Green 2026-11-29: views.py and answer.py taken unchanged from V/kl-tutor-find (active_span_rows,
+    Span/Source.quote_sha256, LOCATOR_PREFIX, citations); store.spans_by_ids returns the rows; jobs.py renders
+    citations through answer.citations on the search path. No test changed in Green.
   decisions: >-
     Deep-reviewer round 1 (01b3061): legacy candidates are kept (sent, cited without a hash; no retrieval change);
     the web's optional quote_sha256 is left to V.kl-tutor-find; option (a) for the stored hashless class.

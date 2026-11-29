@@ -2358,7 +2358,9 @@ tasks:
         kl_tutor_hash (span_rows, gate (g)). The r3 bump (FR-INGEST-40-r3-bump) waits for this task, no longer for
         V.kl-tutor-find. Deep-reviewer round 1 on 01b3061: changes, 2 blocking applied (the stored hashless locator
         class stated, option (a); needs corrected), non-blocking applied. Round 2 on 89dc131: VERDICT approve;
-        approved by agent 2026-11-29 (SRV-TUTOR kl_hash_revision, SRV-INGEST kl_tutor_hash).",
+        approved by agent 2026-11-29 (SRV-TUTOR kl_hash_revision, SRV-INGEST kl_tutor_hash). Red ed8756e (ids
+        promoted with their tests), Green after it: tests/tutor, tests/search and test_span_rows_db.py 488 passed,
+        8 skipped (opt-in). Not merged; the coordinator merges.",
       owner_check: "Once, read-only, by the owner (the agent never touches the live stack): count the stored tutor
         citations that name a locator without a hash (kl_hash_revision.stored_hashless_class). Expected 0.
         docker compose -p reader exec -T postgres psql -U postgres -d postgres -At -c

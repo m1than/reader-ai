@@ -3,7 +3,7 @@
 
 Every transition is `UPDATE … WHERE state = 'queued'`, so the api's finalisation and the worker's last write
 cannot both win. Span texts are read from the owner's active packs through SRV-INGEST's
-`reader.ingest.views.active_span_texts` (INV-INGEST-16).
+`reader.ingest.views.active_span_rows` (INV-INGEST-16), with their stored quote hashes.
 """
 
 from __future__ import annotations
@@ -156,12 +156,12 @@ async def queued_of(conn: AsyncConnection, owner_id: uuid.UUID) -> list[tuple[uu
 
 async def spans_by_ids(
     conn: AsyncConnection, owner_id: uuid.UUID, span_ids: Sequence[str]
-) -> dict[str, tuple[int, str]]:
-    """span id (`<material_sha256>:<seq>` or a locator) → (page, text), from the owner's active packs only
-    (FR-TUTOR-5's paired change, SRV-INGEST INV-INGEST-16)."""
+) -> dict[str, tuple[int, str, str]]:
+    """span id (`<material_sha256>:<seq>` or a locator) → (page, text, quote_sha256), from the owner's active
+    packs only (FR-TUTOR-5, -8; SRV-INGEST INV-INGEST-16)."""
     from reader.ingest import views
 
-    return await views.active_span_texts(conn, owner_id, span_ids)
+    return await views.active_span_rows(conn, owner_id, span_ids)
 
 
 def _source(value: object) -> str:

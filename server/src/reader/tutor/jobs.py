@@ -14,7 +14,7 @@ import logging
 import os
 import time
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,7 +34,7 @@ from reader.lessons.access import can_open
 from reader.obs import feedback, prompts
 from reader.obs.spans import annotate_job, child_span, session_marker
 from reader.tutor import params, store
-from reader.tutor.answer import Span, build_prompt, check, floor_usd, parse, system_prompt
+from reader.tutor.answer import Span, build_prompt, check, citations, floor_usd, parse, system_prompt
 from reader.tutor.errors import TRANSIENT, TutorError, TutorTransient, outcome
 
 log = logging.getLogger("reader.tutor")
@@ -117,10 +117,6 @@ def job_key(question_id: uuid.UUID) -> str:
     return idempotency_key(JOB_KINDS[0], {"question_id": str(question_id)})
 
 
-def _citations(kept: tuple[str, ...], by_alias: Mapping[str, Any], title: str) -> list[dict[str, Any]]:
-    return [{"span": by_alias[a].span_id, "page": by_alias[a].page, "material_title": title} for a in kept]
-
-
 async def _answer(deps: Deps, conn: AsyncConnection, q: store.Question, ctx: JobContext) -> dict[str, Any]:
     """Retrieval, prompt, one call, check: the fields of the `answered` row. Raises on every other outcome."""
     if q.material_sha256 is None:
@@ -134,7 +130,7 @@ async def _answer(deps: Deps, conn: AsyncConnection, q: store.Question, ctx: Job
     if not span_ids:
         raise TutorError("sources_unavailable")
     loaded = await store.spans_by_ids(conn, q.owner_id, span_ids)
-    spans = [Span(s, loaded[s][0], loaded[s][1]) for s in span_ids if s in loaded]
+    spans = [Span(s, *loaded[s]) for s in span_ids if s in loaded]
     cell = None
     if q.cell_id is not None:
         cells = await asyncio.to_thread(store.revision_cells, deps.blobs_root, q.revision_sha256)
@@ -180,7 +176,6 @@ async def _answer(deps: Deps, conn: AsyncConnection, q: store.Question, ctx: Job
     await feedback.record(ctx, "tutor.citations_valid", total > 0 and valid == total, counts)
     if total:
         await feedback.record(ctx, "tutor.citation_share", valid / total)
-    by_alias = {s.alias: s for s in prompt.sources}
     return {
         "answer": {
             "blocks": [
@@ -188,7 +183,7 @@ async def _answer(deps: Deps, conn: AsyncConnection, q: store.Question, ctx: Job
                     "text": b.text,
                     "supported": b.supported,
                     "quote": b.quote,
-                    "citations": _citations(b.kept, by_alias, q.course_title),
+                    "citations": citations(b.kept, prompt.sources, q.course_title),
                 }
                 for b in checked.blocks
             ],
