@@ -218,8 +218,9 @@ def slice_inputs(out: Path, steps: str) -> dict[str, str]:
         "READER_SLICE_QUESTIONS": str(questions_path.resolve()),
         "READER_SLICE_TUTOR_FIXED": str(fixed_path.resolve()),
     }
-    # The tutor bench's resume (slice.sh --tutor-bench-from/--tutor-bench-dir): passed on only when set.
-    for name in ("READER_TUTOR_BENCH_FROM", "READER_TUTOR_BENCH_DIR"):
+    # The tutor bench's resume (slice.sh --tutor-bench-from/--tutor-bench-dir) and its free dry run
+    # (--tutor-bench-dry): passed on only when set.
+    for name in ("READER_TUTOR_BENCH_FROM", "READER_TUTOR_BENCH_DIR", "READER_TUTOR_BENCH_DRY"):
         if os.environ.get(name):
             inputs[name] = os.environ[name]
     return inputs

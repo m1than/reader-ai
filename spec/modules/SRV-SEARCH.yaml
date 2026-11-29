@@ -386,8 +386,13 @@ requirements:
       none is applied. `reader.search.corpus.StoreCorpus(conn, policy)` is the production `Corpus` port: it leaves
       out of the scan every pack whose L1 the channel may not serve this caller, returns L1 cards with the span's
       full text (find serves the cut) and, as neighbours, an L1 card's next span and section from the same
-      `Book`. The compatibility `Hit` has no `chunk_id`; its page and snippet come from
-      `views.active_span_texts`. test_search_db.py, test_search_unit.py (Hit contract), test_search_props.py.
+      `Book`. **V.kl-tutor-find (kl_tutor_find.corpus_scope and legacy_search, promoted 2026-11-28):**
+      `StoreCorpus(conn, policy, material_sha256=None)`: a corpus scoped to one material (the tutor's; routes never
+      set it) passes it to `store.candidates` and skips every active pack of another material, before its Book or
+      entitlement is read (test_search_db.py, two active materials and a `load_book` spy); the tutor no longer calls
+      `search()` and SRV-TUTOR's `Hit` Protocol is gone, so the Hit contract test is removed; `search()` keeps
+      serving `POST /api/search` until V.kl-live. The compatibility `Hit` has no `chunk_id`; its page and snippet come from
+      `views.active_span_texts`. test_search_db.py, test_search_props.py.
   - id: FR-SEARCH-8
     text: >-
       **The route.** `POST /api/search` with JSON `{"q": str, "k": int?, "material": str?}` (a body, so the query never
@@ -1161,7 +1166,7 @@ proposed_bounds:
   quote_max_chars: "300 — ADR-0008 Decision 4, ADR-0015, B8"
   quotes_per_card_max: "1 — initial: a non-L1 card quotes at most one citation; over the pilot's 494 outline entries that is ≤ 148,200 quoted characters, about 7% of the material's ≈ 2.11 M characters (9,463 spans × 223 mean, spikes/retrieval-ablation)"
   walk_quote_fraction_max: "0.10 — initial: the per-pack quote allowance (FR-SEARCH-30) grants quotes in outline order until the distinct quoted code points reach 10% of the pack's span text, so any walk sees at most that (INV-SEARCH-12); for the pilot about 7% is expected from the line above, so the allowance should not bind there"
-  channel_budgets: "tokens by the estimator: mcp default 2000 / max 2000 (owner decision 17); owner default 2000 / max 10500 (the tutor's maximum, so the internal owner channel can reproduce tutor-sized reads; the B9 target is ≤ 2,000 and the evaluation harness passes its budget explicitly); tutor default 5250 / max 10500 (5,250 tokens = 10,500 characters ≈ 21,000 bytes of Cyrillic, the unit SRV-TUTOR enforces: its 21,000-byte source cap, B8 'starts at its current source budget'); pipeline default = max 150000 (= SRV-PIPELINE bounds.source_max_chars 300,000 / 2.0)"
+  channel_budgets: "tokens by the estimator: mcp default 2000 / max 2000 (owner decision 17); owner default 2000 / max 10500 (the tutor's maximum, so the internal owner channel can reproduce tutor-sized reads; the B9 target is ≤ 2,000 and the evaluation harness passes its budget explicitly); tutor default = max 10500 (V.kl-tutor-find, kl_tutor_find.policy_change: the earlier default 5,250 counted span text only, but an L1 card costs 400.6 estimator tokens on the pilot, SRV-TUTOR M1, so 10,500 holds about 25 cards; SRV-TUTOR's 21,000-byte source cap still binds what is sent, B8 'starts at its current source budget'); pipeline default = max 150000 (= SRV-PIPELINE bounds.source_max_chars 300,000 / 2.0)"
   budget_min: "400 — the estimate of the response envelope with no cards (two 64-hex versions and the fixed keys, ≈ 220 characters, ≈ 110 tokens) plus the smallest card (an L2 card with empty text: its id, one citation with a locator and a quote hash, and a source id, four 64-hex values and the fixed keys, ≈ 460 characters, ≈ 230 tokens), rounded up; a unit test pins budget_min ≥ that computed sum; below it → budget_invalid"
   owner_judge_run_cap_usd: "0.01 — initial; schema minimum 0.002 (SRV-AGENT bounds.judge_find_floor_usd), so one judge call always fits its own run"
   open_depth_max: "4 — B8 initial value"
@@ -1461,7 +1466,7 @@ kl_open_points:
   - "2. Until SRV-AGENT sends `<request_id>:<code>`, budget, saturated and quota_refused degrade as error (interim parse rule, FR-SEARCH-28)."
   - "3. When k binds together with the budget, no approximation bound is claimed (FR-SEARCH-27); B8 keeps k optional."
   - "4. Unmeasured values are marked initial in policy (expand_decay, objective weights, thresholds, quotes_per_card_max, walk_quote_fraction_max, owner_judge_run_cap_usd); the evaluation reports their effect, none gates a merge; judge-gate and the paid ablation arms replace the ones they measure."
-  - "5. The owner channel's judge context has no daily budget (`daily_budget_usd` null) until a per-user daily judge budget for the `mcp` line exists (SRV-MCP, stage 7); each owner request is capped by owner_judge_run_cap_usd and the shipped gate (never_judge) makes no judge call until judge-gate (FR-SEARCH-28, unit 5). Ship gate (code review of unit 5, round 4): a `gate.mode` other than `never_judge` may not ship until (a) the owner channel has a daily judge budget passed to `Waiter(daily_budget_usd=…)` by the routes — the amount is the owner's decision, not the agent's — and (b) policy_version tracks judge-slot changes within a process (done: FR-SEARCH-34 `current()` re-binds when the effective slots differ from the bound ones)."
+  - "5. The owner channel's judge context has no daily budget (`daily_budget_usd` null) until a per-user daily judge budget for the `mcp` line exists (SRV-MCP, stage 7); each owner request is capped by owner_judge_run_cap_usd and the shipped gate (never_judge) makes no judge call until judge-gate (FR-SEARCH-28, unit 5). Ship gate (code review of unit 5, round 4): a `gate.mode` other than `never_judge` may not ship until (a) the owner channel has a daily judge budget passed to `Waiter(daily_budget_usd=…)` by the routes — the amount is the owner's decision, not the agent's — and (b) policy_version tracks judge-slot changes within a process (done: FR-SEARCH-34 `current()` re-binds when the effective slots differ from the bound ones). Draft (V.kl-tutor-find): (c) the tutor's worker-side Waiter and its cost in SRV-TUTOR VEC-TUTOR-3 (kl_tutor_find.judge_ship_condition)."
 
 proposed_owner_notes:
   - "Spans vs chunks (spikes/retrieval-ablation): at 10 cards, spans hit 71 of 90 against today's chunks' 76; the difference is not significant (thematic 17 vs 20, exact 25 vs 27, fact-check equal), and spans carry 3.8× less text. With the same amount of text spans hit 83. find selects under a token budget, not 10 cards, so the thematic route should not lose in practice; NFR-SEARCH-2's floor is 68 (the spike's 71 minus a margin of 3)."
@@ -1475,3 +1480,46 @@ proposed_defers:
   - "The caller of `greedy.set_cover` (atlas gaps, purchase proposals): SRV-KB, stage 7."
   - "Dropping search_chunks and search_embeds: a migration after V.kl-live."
   - "A response cache: not built; reproducibility rests on brain_version, policy_version and recorded judge outputs."
+
+# ---- Paired with SRV-TUTOR's ADR-0039 revision (V.kl-tutor-find), approved with it (2026-11-28). policy_change
+# (unit 2), corpus_scope and legacy_search (unit 3) are promoted into FR-SEARCH-7 / proposed_bounds with their tests;
+# judge_ship_condition is kl_open_points 5 (c).
+kl_tutor_find:
+  corpus_scope:
+    text: >-
+      FR-SEARCH-7's `StoreCorpus(conn, policy, material_sha256=None)`: an internal caller (the tutor) may scope the
+      candidates to one material; the value is passed to `store.candidates(material_sha256=…)`, which already takes
+      it. A scoped corpus also skips every active pack of another material before loading its Book or computing its
+      entitlement. Not a request field and not in the request hash (SRV-TUTOR kl_open_points 3: the scope must
+      enter the hash before Links are non-empty or any response cache is keyed by it); routes never set it.
+    tests_planned:
+      - "add to server/tests/search/test_find_db.py or test_search_db.py [db]: with two active materials, a StoreCorpus scoped to one returns only that material's cards and loads no Book of the other (spy); unscoped returns both"
+  policy_change:
+    text: >-
+      `policy.json` `channels.tutor.budget_default` 5,250 → 10,500 (= `budget_max`, unchanged; the owner channel's
+      maximum stays equal to it). proposed_bounds.channel_budgets' "5,250 tokens ≈ 21,000 bytes" counted span text only;
+      a card's JSON costs about 330 tokens before its title and text (`cards.cost`, SRV-TUTOR proposed_bounds find_budget), so
+      the tutor's source budget needs the maximum. This moves `policy_version` (FR-OBS-21 over `declared()`): judge
+      outputs recorded under the old version are not replayed for new requests (none exist while the gate is
+      `never_judge`). M1 (spikes/tutor-find-m1): mean L1 card cost 400.6 tokens, about 25 cards in 10,500.
+      Promoted into proposed_bounds.channel_budgets with the tests below (2026-11-28; Red 8e53a2f, Green 6e7bd41).
+    tests_planned:
+      - "change server/tests/search/test_policy_unit.py [unit]: tutor budget_default == budget_max == the owner channel's budget_max"
+      - "change server/tests/search/test_find_unit.py:133 [unit]: the tutor channel's default budget is 10500 (was 5250)"
+  judge_ship_condition:
+    text: >-
+      kl_open_points 5 gains condition (c): a `gate.mode` other than `never_judge` may not ship until the tutor has a
+      worker-side Waiter (SRV-EVENTS Jobs reachable from its job) with its judge_ctx {line tutor, the question's run}
+      and SRV-TUTOR VEC-TUTOR-3 asserts question_cap_usd ≥ attempts_max × (tutor reserve + judge_find_floor_usd)
+      (today 2 × (0.148 + 0.002) = $0.30, no headroom). Until then the tutor's find runs with no judge (SRV-TUTOR
+      FR-TUTOR-5), pinned by SRV-TUTOR's [unit] test on the shipped gate and the tutor's default deps.
+  legacy_search:
+    text: >-
+      FR-SEARCH-7's "it is removed with that task" is narrowed: V.kl-tutor-find removes the **tutor's** call path (the
+      tutor's `Hit` Protocol, `candidate_span_ids` and its `search` dependency) and the Hit contract test against
+      `reader.tutor.jobs.Hit`. `search()` itself keeps serving `POST /api/search` (FR-SEARCH-8), which the owner slice
+      bench (questions-v2, VEC-SEARCH-3, NFR-SEARCH-1's reported recall) still reads; it is removed with that route
+      when those benches read `/api/find`, proposed for V.kl-live together with dropping search_chunks and
+      search_embeds (proposed_defers).
+    tests_planned:
+      - "remove the Hit contract case from server/tests/search/test_search_unit.py (with SRV-TUTOR's FR-TUTOR-5 Red)"

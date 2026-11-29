@@ -2341,7 +2341,116 @@ tasks:
         per pack (index cap $5.75 if built) plus a 30-min re-embedding.
         Trigger: revisit together with the fact-check route (V.kl-pipeline-checks route mode, FR-PIPELINE-26)
         after V.kl-live; evidence in spikes/retrieval-ablation/RESULT.md" }
-  - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: todo, needs: [V.kl-search-find],
+  - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: blocked, needs: [V.kl-search-find],
+      branch: V/kl-tutor-find,
+      reason: "Build done (units 1-4, LOCAL CI PASS). P1, the paid bench that gates done and the merge, is run by the
+        owner on the branch's stack (the agent never restarts the owner's stack or spends). M1 variant (c): 28 of
+        40, below the P1 threshold of 40 of 40, so P1 runs only as the owner's own run; that run is the record.",
+      ask: "Owner runs P1 (exact procedure in p1_procedure). Afterwards: send the agent the two output paths
+        (~/reader-live/p1/slice-results.json and the summary-tutor-bench-<date>.json in ~/reader-live/p1-bench);
+        they hold numbers, states and ids only.",
+      p1_procedure: "(0) Spend: hard cap $12.00 = 40 x question_cap_usd from budget.test_budget_usd, ENFORCED BY THE DRIVER
+        (web/src/tutor/bench.ts mayAsk, unit-tested; fail-closed since code review round 2): before every question
+        it re-reads every run file in --tutor-bench-dir, sums all their records and this run's (unmerged; a question
+        without a terminal state counts $0.30) and stops (slice-results.json tutor_bench.stopped_by = spend_cap) if
+        one more $0.30 question could pass $12; before each ask it writes a pending record to its run file, so a
+        crash, a throw or a timeout after the ask leaves that question counted as asked ($0.30, never re-asked, not
+        grounded); beneath
+        it the server's own caps hold ($0.30 per question, $3.00 per user per UTC day, the latter stopping the run
+        with stopped_by = daily_cap). Projection: last bench mean $0.0267 at 3,214 source bytes; M1 (c) sends 12,804
+        bytes on average, about +5,000 tokens at the 1-hour cache-write price $4/Mtok, so about $0.047 per
+        question, about $1.9 for the 40 (within one UTC day's $3 unless tutor questions were already asked today).
+        (1) Restart the stack on this branch (the owner, not the agent; volumes and data are kept, `reader down`
+        does not remove volumes; `reader` must be this worktree's, since `reader up` builds from the repository of
+        the `reader` it runs):
+          cd /Users/m1than/Developer/reader-ai-kl-tutor-find && git pull --ff-only origin V/kl-tutor-find;
+          export PATH=\"$PWD/server/.venv/bin:$PATH\"; CFG=<your reader.yaml path>;
+          reader down --config \"$CFG\"; reader up --config \"$CFG\".
+        (2) Free dry run, $0 (the predictor only, POST /api/find for the 40, no question asked):
+          bash e2e/live/slice.sh --config \"$CFG\" --out ~/reader-live/p1-dry --no-ingest --steps tutor-bench
+          --tutor-bench-dir ~/reader-live/p1-bench --tutor-bench-dry;
+          jq .tutor_bench_dry ~/reader-live/p1-dry/slice-results.json.
+          Expected: n 40, gold_in_find about 28 (M1: 28; pages of the course material only), imported_materials 1,
+          may_ask true; every find answered judge_ran false (asserted). If gold_in_find is far from 28 or the step
+          fails, stop and send the file: the stack is not running the branch's find.
+        (3) The bench (paid, at most $12):
+          bash e2e/live/slice.sh --config \"$CFG\" --out ~/reader-live/p1 --no-ingest --steps tutor-bench
+          --tutor-bench-dir ~/reader-live/p1-bench.
+          If tutor_bench.stopped_by is daily_cap, run the same command again after 00:00 UTC (only unrecorded
+          questions are asked; the cap check counts every earlier run). If it is spend_cap, do not rerun. Never
+          change --tutor-bench-dir between runs or days: that directory is the cap's ledger (a new directory starts
+          the count at $0 again), and never run two benches at once.
+        (4) Back to the usual stack afterwards: `reader up --config \"$CFG\"` from that worktree's own venv.
+        First check the summary: if the counts in `states` sum to less than `n`, a pending record exists (a
+        question asked whose result was never recorded: a crash, a throw or a timeout); report that, with the
+        file, instead of reading the NFR block as final (that question counts as not grounded and $0.30).
+        How the result decides (summary-tutor-bench-<date>.json, nfr block; gate_n_met must be true, i.e. all 40
+        recorded): NFR-TUTOR-3 passes at grounded_share >= 0.8 (32 of 40); NFR-TUTOR-2 at mean_usd <= 0.06 over
+        answered and spent-expired questions; NFR-TUTOR-1 at p95 <= 30 s. All three pass: the agent commits the
+        summary to e2e/live/results/, records the spend, promotes NFR-TUTOR-1..3 with the run as their
+        measurement, and the task can merge. Expected by the 2026-11-23 conditional rates (0.81 grounded with a gold
+        page found, 0.29 without) at 28 of 40: about 26 of 40 = 0.65, a likely NFR-TUTOR-3 miss.
+        On a miss: the threshold is not changed by the agent; the task stays blocked; grounded_given_gold_in_find
+        says whose miss it is (in_find share below 0.8: the tutor or prompt; not_in_find: retrieval) and the owner
+        picks: (a) a larger tutor find budget, (b) more neighbouring passages (M1 (d) also 28 of 40), (c) the judge
+        on the tutor channel (needs the worker-side Waiter and VEC-TUTOR-3 headroom, kl_open_points 2), (d) a
+        different grounding target than 0.8 (the owner's call; a spec change). An NFR-TUTOR-2 miss (mean > $0.06): fewer neighbours (M1 (b), primaries
+        only, also 28 of 40, 3,723 bytes) or V.cost-optimize's uncached send. An NFR-TUTOR-1 miss: investigator on
+        the latency before any change.",
+      note: "2026-11-28, phase 1: SRV-TUTOR revision drafted (kl_revision, status draft, not approved) with the paired
+        SRV-SEARCH note kl_tutor_find. find on channel tutor scoped to the course material (StoreCorpus
+        material_sha256), L1 card ids then each card's next span, FR-TUTOR-6's 29,000-byte drop rule kept;
+        policy channels.tutor.budget_default 5,250 -> 10,500 (card JSON ~330 tokens before text; moves
+        policy_version); FR-TUTOR-8 citation quote_sha256 (FR-INGEST-40 gate (g)) and FR-TUTOR-22 REWRITERS
+        (FR-INGEST-41 target); judge not wired (Deps.judge None); L5 boost deferred; the tutor's search() path
+        removed, search() and /api/search later (V.kl-live). Measurement: M1 free [local] predictor
+        gold_in_sources; P1 paid bench (last run $1.087, <= $12) waits for the owner. Round 1 (deep-reviewer,
+        Fable, on 3e225f3): changes, 6 blocking, all applied in 3b564b8: threshold g >= 39.4, so P1 only if M1
+        variant (c) hits 40 of 40 (the block-for-owner branch is likely); M1 screen over variants (a) search(k=8)
+        spans, (b) primaries, (c) +next, (d) +previous+next; M1 gates promotion, P1 gates done/merge (deviation in
+        owner notes); judge ship condition (c) in SRV-SEARCH, no judge_ctx until the Waiter; SRV-INGEST draft
+        views.active_span_rows; traceability and NFC length at ask; no quote_sha256 beside a legacy id. Round 2
+        (on 3b564b8/f0d2fa5): changes, 1 blocking, applied in 19bb784. Round 3 (on 19bb784): approve; its two nits
+        applied (this note; INV-TUTOR-2's Hypothesis case stated at the check-function level). Two thresholds on
+        M1: the build threshold (variant (c) gold_in_sources >= variant (a) and >= 26 of 40) gates promotion with
+        Red and the build; the P1 threshold (variant (c) 40 of 40, or the owner's explicit go) gates the paid
+        bench P1, which gates done and the merge. Phase 2: M1 in spikes/tutor-find-m1/ (0 model calls, $0;
+        shipped seed/index/search/find/build_prompt over a throwaway pgvector, real bge-m3 vectors): gold page in
+        the sent sources (a) search(k=8) 21, (b) find primaries 28, (c) +next 28, (d) +previous+next 28 of 40;
+        mean L1 card cost 400.6 tokens (estimate 437); the 29,000-byte drop never bound for (c). Build threshold
+        met (28 >= 21 and >= 26): promote and build. P1 threshold not met (28 of 40, not 40): P1 waits for the
+        owner's go. SRV-TUTOR kl_revision approved by agent (1e8e1ef). Built: unit 1 SRV-INGEST
+        views.active_span_rows (INV-INGEST-16, Red 2762f06, Green a753dfa); unit 2 policy.json tutor
+        budget_default 10,500 (Red 8e53a2f, Green 6e7bd41); unit 3 SRV-TUTOR retrieval through find (Red
+        01d01b2, Green 1becdfd): FR-TUTOR-1/-3/-5/-8/-22, INV-TUTOR-2/-4, VEC-TUTOR-1/-9 promoted
+        (kl_revision.promoted), bounds.retrieve_k removed; find on channel tutor with one (policy, version) pair,
+        StoreCorpus scoped to the course material (paired SRV-SEARCH corpus_scope, test_search_db.py), no budget,
+        no k, no judge (Deps.judge None, pinned against the shipped never_judge gate); candidates = L1 card ids
+        then each card's first spn: next, non-locators dropped before loading; PolicyError/FindError ->
+        tutor_failed; citations carry quote_sha256 from views.active_span_rows (never beside a legacy id, by
+        omission); NFC length at ask (1,000 x U+0958 -> question_invalid); tutor.citations.REWRITERS for
+        FR-INGEST-41; INV-TUTOR-4 canary through the real find; search() stays for POST /api/search until
+        V.kl-live; the web reads quote_sha256 as optional. Green test correction: the r3 case records the
+        accepted seq map (FR-INGEST-39 holds r3 overlays at seqmap_missing otherwise). Still proposed until P1:
+        NFR-TUTOR-1..3, VEC-TUTOR-7/-8 (bench.ts gold_in_find, SRV-OBS VEC-OBS-5 key, owner.slice.ts predictor
+        through /api/find); spikes/tutor-find-m1/m1.py variant (a) still imports the removed candidate_span_ids
+        and RETRIEVE_K (fixed in code review round 1). Code review round 1 (deep-reviewer, Fable, on 4be9d68): changes, 1 blocking, all applied (findings and fixes in
+        SRV-TUTOR kl_revision.code_review_round_1): the citation hash pinned as the stored one ([unit] and [db],
+        mutant m35), the card's text and title never sent (m33, m47), SRV-INGEST test_span_rows_db.py's inactive
+        mapped span (m46), m1.py runs at HEAD (RESULT.md: numbers from 1dc2990), the cost owner note, gates (the
+        gold_in_find promotion lands before P1; P1 gates the merge; the approval covers the code only), stale
+        texts; optional item 9 not applied. Merged origin/V/slice-integration (r3 gates, SRV-INGEST conflict:
+        both review blocks kept). Unit 4 (P1 preparation, before P1 as the code review's gates require): VEC-TUTOR-7
+        and -8 promoted with Red (be4bea7) and Green: bench.ts gold_in_find (pages of find's L1 page locators,
+        POST /api/find budget 10,500 = policy channels.tutor.budget_max), summary grounded_given_gold_in_find
+        (grounded_given_gold_in_top8 kept optional for the committed 2026-11-23 summary only), paired SRV-OBS
+        VEC-OBS-5 tutor_record key (fixture and shipped copy, an old-key record is bench_invalid);
+        owner.slice.ts reads the predictor through /api/find; the $12 spend cap was only documented before
+        (the server caps $0.30/question and $3/day bounded it), now the driver enforces it (mayAsk over every
+        unmerged record in the bench dir, unit-tested, plus a source check that it runs before every ask); a free
+        dry run (slice.sh --tutor-bench-dry). NFR-TUTOR-1..3 stay proposed until P1. Free checks run: web unit
+        tests, owner.slice.ts typecheck (strict, outside CI's tsconfig), M1 re-run at HEAD (own container, 0 calls):
+        every count equal to results.json. Waiting for the owner's P1 run (reason, ask, p1_procedure)",
       what: "SRV-TUTOR revision (~100–200 lines): retrieval through find on the tutor channel with its own maximum in
         policy, starting at today's 21,000-byte source budget, full span text for personal-use cards, NFR-TUTOR-3
         grounding re-measured as a gate; L5 boost once learner

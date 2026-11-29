@@ -2269,8 +2269,11 @@ invariants:
       entry's pack, as `Pack(owner_id, pack_id, ingest_id, material_sha256, converter_version)`), `pack_of_ingest`
       (any state; a stored ingest id may name a superseded pack), `live_packs`, `material_has_pack`, `pack_spans`
       (optionally a page range), `span_ids`, `page_stats`, `span_chars`, `pack_outline`, `ingest_facts` and
-      `active_span_texts` (span id → page and text from active packs only; a legacy id in a non-legacy active pack
-      goes through FR-INGEST-42's resolver). **Span ids minted from a pack** are its locators (FR-INGEST-33), except
+      `active_span_rows` (span id → (page, text, quote_sha256) from active packs only; a legacy id in a non-legacy
+      active pack goes through FR-INGEST-42's resolver, `active` or `reanchored` only, taking the mapped span's
+      hash; the stored hash, or where it is null `locator.quote_sha256` of the stored text, FR-INGEST-34's
+      formula; promoted by V.kl-tutor-find, paired with SRV-TUTOR FR-TUTOR-5/-8; test_span_rows_db.py [db]) and its
+      (page, text) projection `active_span_texts`. **Span ids minted from a pack** are its locators (FR-INGEST-33), except
       for a pack of a `LEGACY_VERSIONS` converter, whose spans keep `<material_sha256>:<seq>` (the form its
       published citations and the seq map hold). Foreign-key declarations in other modules' migrations
       (`REFERENCES ingests`) are the only exception, listed by file in the test. Other modules read `base_packs`
@@ -2945,6 +2948,28 @@ proposed_owner_notes:
 #   4. L2 summaries need an `ingest.summary` slot that SRV-AGENT lacks (only if the ablation keeps summaries).
 #   5. Outline ids use sibling-ordinal paths (`sec:<sha>:3/2/1`), not title slugs (ADR-0039 B8's example).
 #   6. The test-vector rule is measured on the pilot span dump before promotion.
+
+# ---- Paired with SRV-TUTOR's ADR-0039 revision (V.kl-tutor-find), approved with it (2026-11-28). span_rows is
+# promoted into INV-INGEST-16 with test_span_rows_db.py; gate (g) lands with FR-TUTOR-8's Red tests. Green
+# correction (test data, no oracle weakened): the inactive-pack case reads a span of a sealed, never activated pack
+# of another material, because a span with the same page and text has the same locator in both packs of one
+# material (FR-INGEST-33), so it is the active one's; and an extra r3 span makes the seq map refuse. Green landed
+# 2026-11-28 (V.kl-tutor-find unit 1). SRV-TUTOR code review round 1 (2026-11-28): test_span_rows_db.py also pins
+# that a legacy id whose mapped span exists only in a superseded sealed pack (FR-INGEST-42 `inactive`) returns
+# nothing. Gate (g) is met by SRV-TUTOR FR-TUTOR-8 (V.kl-tutor-find unit 3).
+kl_tutor_find:
+  span_rows:
+    text: >-
+      `reader.ingest.views.active_span_rows(conn: AsyncConnection, owner_id: uuid.UUID, ids: Sequence[str]) ->
+      dict[str, tuple[int, str, str]]`: span id → (page, text, quote_sha256), under exactly the rules of
+      `active_span_texts` (the owner's active packs only; a locator reads the active pack's span with that locator; a
+      legacy id reads its seq in a legacy active pack, else goes through FR-INGEST-42's resolver, `active` or
+      `reanchored` only, taking the mapped span's page, text and `Resolved.quote_sha256`). `quote_sha256` is the
+      stored column; where it is null, `locator.quote_sha256(text)` of the stored text, as `opening.load_book` does
+      (FR-INGEST-34's formula). `active_span_texts` becomes its projection to (page, text), so SRV-SEARCH's callers
+      do not change; it stays under INV-INGEST-16's reader scan. [db]
+    tests_planned:
+      - "add to server/tests/ingest/test_views_db.py (or the existing views test) [db]: on an r3 pack the hash equals material_spans.quote_sha256; on a legacy r2 pack with a null stored hash it equals sha256 of the stored text; a legacy id mapped to an r3 pack returns the mapped span's hash; another owner's span and an inactive pack's span are absent; active_span_texts returns the same (page, text) as before"
 
 r3_gates_revision:  # the review record of V/kl-r3-gates' revision, the same block in each spec it touches
   task: V.kl-r3-gates

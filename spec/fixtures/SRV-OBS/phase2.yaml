@@ -156,7 +156,7 @@ bench_results:
       insufficient: bool
       blocks: { int: [0, 1000] }
       blocks_with_verified_quote: { int: [0, 1000] }
-      gold_in_top8: bool
+      gold_in_find: bool   # SRV-TUTOR NFR-TUTOR-3's predictor through POST /api/find (V.kl-tutor-find; was gold_in_top8)
       gold_cited: bool
     rule: "every record id is a record id of the uploaded set; scores are recomputed from the records (R4)"
 # The tutor SUMMARY's numbers-only shape (a report, not an upload) lives with its owner:
