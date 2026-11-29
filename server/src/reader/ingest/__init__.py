@@ -12,7 +12,7 @@ from typing import Any, Final
 
 # FR-INGEST-10: the `r` number rises with any change to FR-INGEST-5..9 or the parse config; r3 is revision 3's
 # artifact format 2 (locators, quote hashes, parse_config, pack_id; FR-INGEST-40 step 1). The held bump to r3,
-# lifted once gates (a)-(i) landed (FR-INGEST-40-r3-bump): new imports are r3; r2 packs stay as LEGACY_VERSIONS.
+# lifted once gates (a)-(i) landed (FR-INGEST-40-r3-bump): new imports are r3; r2 stays in LEGACY_VERSIONS.
 CONVERTER_VERSION: Final = "docling-2.151.1+r3"
 
 # FR-INGEST-35: the parse config of each converter version, pinned literals in converter-version order.
