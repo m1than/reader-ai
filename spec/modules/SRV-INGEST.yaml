@@ -3021,12 +3021,13 @@ kl_r3_embed:
   activate_done:
     revises: FR-INGEST-39   # one sentence added after "On `no_change` or an append the pending row is deleted."
     text: >-
-      When `try_activate` (or restore's skip) deletes a pending row it logs `ingest activate_done <outcome>` at
-      INFO, with `<outcome>` one of `appended`, `no_change`, `superseded`, `skipped` (restore step 3) — the code
-      only, like `ingest activate_waiting <reason>` (no pack id, material or text; INV-OBS-1). With
-      `activate_waiting` it makes every pending row's fate visible in the worker log, so the owner can watch
-      FR-INGEST-40-r3-bump step (5) end in `ingest activate_done appended` instead of inferring it from
-      `GET /api/materials/<id>/packs`. [db]
+      When `try_activate` or restore's skip (step 3) deletes a pending row it logs `ingest activate_done
+      <outcome>` at INFO, with `<outcome>` one of `appended`, `no_change`, `superseded`, `skipped` — the code only,
+      like `ingest activate_waiting <reason>`: no pack id, material, title or text (INV-INGEST-5: only counts, page
+      numbers, codes, hashes and timings are logged). A purge's deletion of its pack's pending row (FR-INGEST-45) is
+      not an activation outcome and logs nothing here. Because the line names no pack, it tells the owner that
+      some activation ended `appended`, not which; `GET /api/materials/<id>/packs` (the r3 pack `active: true`)
+      stays the confirming check (kl_r3_embed.r3_bump_steps). [db]
     tests_planned:
       - "add to server/tests/ingest/test_manifest_db.py [db] (caplog): an append logs `ingest activate_done appended` once; a repeat logs `ingest activate_done no_change`; a pending row under a newer head logs `ingest activate_done superseded`; a waiting row logs only `ingest activate_waiting <reason>`; no record carries a pack id or material sha256"
       - "add to server/tests/ingest/test_restore_db.py [db] (caplog): restore skipping an older pending row logs `ingest activate_done skipped`"
@@ -3035,7 +3036,35 @@ kl_r3_embed:
     text: >-
       `uploads.embed_key(conn, sha256)` keeps calling `reader.search.jobs.embed_key`, which now returns SRV-SEARCH's
       status key (kl_r3_embed.status_ensure): the successor pack's key while its vector overlay is unsealed, else
-      the head pack's. The upload view's search status, its Retry (requeue_dead) and the busy check therefore name the
-      r3 key during a re-conversion's embed, so a dead r3 embed is visible and retryable from the Import page.
+      the head pack's. The upload view's search status and its Retry (requeue_dead) therefore name the r3 key
+      during a re-conversion's embed: the Import page shows `indexing` while the r3 embed is queued or running (or
+      `failed` with the code `SearchError` if its key is dead, retryable from there), while the r2 pack still
+      serves search. The busy check reads both keys (`busy` below), not this one.
     tests_planned:
       - "covered by SRV-SEARCH kl_r3_embed.status_ensure's test (uploads.embed_key returns the r3 key while unsealed, the r2 key after)"
+  busy:
+    revises: FR-INGEST-31   # the busy sentence "an open upload or a running import or embed key for it"
+    text: >-
+      FR-INGEST-31's busy rule (and FR-INGEST-45's purge, which reads the same `manage.busy`): "a running import
+      or embed key" means the import key or **either** of the material's embed keys — the head pack's and, when a
+      successor pack waits to replace it, the successor's (SRV-SEARCH kl_r3_embed: `reader.search.jobs.embed_keys`)
+      — with job status `running`. `manage.busy` reads `embed_keys` instead of the single `uploads.embed_key`, so a
+      delete or purge during either embed answers 409 `material_busy`. [db]
+    tests_planned:
+      - "add to server/tests/ingest/test_manage_db.py [db]: the r2 head's embed key running and an r3 successor's key queued → busy, DELETE answers 409 material_busy; the r2 key succeeded and the r3 key running → 409 material_busy; neither running → not busy"
+  r3_bump_steps:
+    revises: FR-INGEST-40-r3-bump   # owner steps (3) and (5) only; the change and its tests are unchanged
+    text: >-
+      Step (3)'s last sentence becomes: "Then the r3 pack, once imported in step (4), waits for its own embed
+      and never enters the head without vectors: the import only requests its activation, so its pending row's
+      reason stays empty until the r3 embed ends (`try_activate` from the embed job) or a worker-start sweep (which
+      stores `vectors_missing` while the r3 vectors are unsealed)." Step (5) becomes: "watch the r3 pack's
+      activation end: `docker compose exec worker python -I -m reader.search.ensure <pilot material id>` prints
+      `queued` or `running` during the r3 embed (one embed, 26.8 min measured; `dead` → run it again, it requeues
+      and prints `queued`), then `ready` once the r3 vectors seal (the r2 pack still serves); the worker log shows
+      `ingest activate_waiting seqmap_missing`, then `ingest activate_waiting anchors_missing`, then `ingest
+      activate_done appended`; confirm with `GET /api/materials/<pilot id>/packs`: the `docling-2.151.1+r3` pack
+      `active: true`." The rest of step (5) (a refused seq map blocks the task; uploads convert under r3) is
+      unchanged.
+    tests_planned:
+      - "none (owner steps; the signals are pinned by SRV-SEARCH kl_r3_embed's chain test and activate_done's tests)"

@@ -1575,7 +1575,8 @@ kl_r3_embed:
   status: draft
   task: V.kl-r3-embed
   adr: [ADR-0039, ADR-0028]
-  scope: "FR-SEARCH-5's buildable predicate (a waiting successor pack); FR-SEARCH-9's status key, ensure, ensure_material and worker start over both keys of a material, with the dead-key rule for the successor; SRV-INGEST FR-INGEST-39's `ingest activate_done` log line (paired); the test correction of test_search_db.py:214–218"
+  scope: "FR-SEARCH-5's buildable predicate (a waiting successor pack); FR-SEARCH-9's status key, ensure, ensure_material and worker start over both keys of a material (dead keys requeued only by ensure and Retry, as today); SRV-INGEST FR-INGEST-39's `ingest activate_done` log line, FR-INGEST-31's busy check over both keys and FR-INGEST-40-r3-bump's owner steps (3) and (5) (paired); the test correction of test_search_db.py:214–218"
+  round_1: "deep-reviewer (Fable) on 068b3f7: changes, 2 blocking, applied: (1) the worker-start requeue of a dead successor key is dropped (job_keys.error_code holds the exception class name, `SearchError`, so `overlay_superseded` was not selectable, jobs/queue.py, FR-EVENTS-17; its cost claim was wrong too); a dead successor shows `dead` under the status key and `reader.search.ensure` or the Import page's Retry requeues it; (2) FR-INGEST-31's busy check reads both embed keys (SRV-INGEST kl_r3_embed.busy). Open questions answered: the successor needs any pending row (kept); `ready` after the successor's seal is accepted with step (5) naming the signals and /packs as the confirming check. Non-blocking applied: a purged-successor build test; both embeds on the concurrency-1 lane with a status test; activate_done narrowed and its log rule cited (INV-INGEST-5); step (5)'s exact signals and step (3)'s wording; a pure `status_pick` selector with a [unit] test; (b) reworded; the Import page's view during the successor's embed"
   buildable:
     revises: FR-SEARCH-5   # the **Buildable predicate** sentence of its proposed_revisions text; the rest unchanged
     text: >-
@@ -1584,10 +1585,11 @@ kl_r3_embed:
       FR-SEARCH-9). Let *live* mean sealed, not purged, not collected, of this owner. For a material that is not
       soft-deleted: (a) **head**: the material's pack in the owner's head entry, if any; else the material's newest
       live pack by converter-version order (`packs.version_rank`, ties by pack id; never `sealed_at`), as today;
-      (b) **successor**, only when (a) is the head entry's pack: the material's newest live pack whose
-      `version_rank` is **strictly greater** than the head pack's **and** that has a `pending_activations` row
-      (SRV-INGEST FR-INGEST-39: an import requested its activation and no append, `no_change` or `superseded` has
-      deleted the row since); else none. A pack is buildable when it is (a) or (b). (a) is today's
+      (b) **successor**, only when (a) is the head entry's pack: among the material's live packs ranked
+      **strictly above** the head pack's `version_rank` **with** a `pending_activations` row, the newest
+      (`version_rank`, ties by pack id). The row is any pending row whatever its reason (SRV-INGEST FR-INGEST-39: an
+      import requested the activation and no append, `no_change` or `superseded` has deleted the row since); with
+      no such pack, none. A pack is buildable when it is (a) or (b). (a) is today's
       `buildable_pack` unchanged (including its deleted-material rule); a soft-deleted material has no successor
       (restore calls `ensure` for a row left waiting on vectors, FR-INGEST-39 restore step 4). Refused, with `overlay_superseded` and no row, as today: a pack older than the
       head pack (with or without a pending row: `try_activate` would return `superseded`); a pack newer than the
@@ -1601,39 +1603,47 @@ kl_r3_embed:
       later preconditions (`seqmap_missing` → `ingest.seqmap`, `anchors_missing` → `ingest.reanchor`), each of
       whose ends calls `try_activate` again, until `appended`. The head pack's own key is untouched by a successor:
       search keeps reading the head entry's overlay (FR-SEARCH-7), so the material is never dark during the
-      successor's build. [db]
+      successor's build. A successor purged during its build makes `try_activate` return `pack_purged`, which rolls
+      the run back as today (FR-SEARCH-5 step (4)). [db]
     tests_planned:
       - "change server/tests/search/test_search_db.py::test_predicate_failures_are_overlay_superseded (lines 214–218): the predicate case uses an OLDER sealed pack beside a newer head, as FR-SEARCH-5's tests_planned say — an r3 pack activated as the head (packseed.activate_pack) and the material's r2 pack sealed beside it, with a pending_activations row (request_activation {}) → buildable_packs names (r3, None) and the r2 key → overlay_superseded, zero rows; plus a NEWER r3 pack beside the r2 head with NO pending row → overlay_superseded, zero rows (the clause that keeps)"
       - "add to server/tests/search/test_search_db.py [db]: the successor clause — r2 head embedded, an r3 pack sealed with request_activation {profile} (as the import, ingest/store.py) → buildable_packs == (r2, r3), the r3 key builds (rows written, overlay sealed, request_activation {vectors} and try_activate called once in the run transaction, spies) and try_activate returns seqmap_missing; the r2 key is still buildable and a rerun of it makes no embed call; with r3 and r4 both pending above the r2 head only r4 is the successor and the r3 key → overlay_superseded; a soft-deleted material has no successor; after the successor is appended (head = r3) buildable_packs == (r3, None) and the r2 key → overlay_superseded"
+      - "add to server/tests/search/test_search_db.py [db]: a successor purged during its build (gc.purge committed on a second connection after the embed calls, before the job's writes) → try_activate returns pack_purged and the job raises overlay_superseded: zero search_span_vectors rows and no overlays row of the r3 vectors overlay, no pending_activations row re-created for r3, the r2 head entry, its vectors overlay and the r2 key's job status unchanged"
       - "add server/tests/search/test_search_r3_chain_db.py [db], the whole chain with the real handlers (handle_embed, ingest's _seqmap and _reanchor handlers, manifest.try_activate; the follow-ups that try_activate enqueues through enqueue_known are captured by a recording queue and run in order): r2 imported and embedded, active with its vectors overlay → an r3 pack imported over the same pages (seal + request_activation {profile}) → the r3 embed job seals its overlay, try_activate → seqmap_missing and ingest.seqmap enqueued → the seq-map handler accepts, try_activate → anchors_missing and ingest.reanchor enqueued → the reanchor handler writes anchor_runs and try_activate → appended. Then the head entry names the r3 pack with exactly the r3 vectors overlay id (and the import's profile id), no pending row is left, search_status is ready on the r3 key. Search never dark: after every step search(owner, q) returns a non-empty list (the r2 locator before `appended`, the r3 locator after), and find on channel owner returns at least one card at each step. caplog holds `ingest activate_waiting seqmap_missing`, `ingest activate_waiting anchors_missing` and `ingest activate_done appended` (SRV-INGEST kl_r3_embed.activate_done) and no query or span text"
   status_ensure:
     revises: FR-SEARCH-9   # the proposed_revisions text's status, ensure and worker-start sentences
     text: >-
       **Status and ensure over both keys.** A material has up to two current keys: the head pack's and the
       successor's (FR-SEARCH-5's `buildable_packs`), each `[owner_id, the pack's current vector overlay id]` computed
-      as today through SRV-INGEST's function with `profile_for_pack`'s `fts_config` for that pack. **Status key**
-      (`status_args(conn, owner_id, material_sha256)`): the successor's key when a successor exists and its current
-      vector overlay is neither sealed nor collected; else the head pack's key. `search_status`, the CLI
-      `reader.search.ensure` and SRV-INGEST's `uploads.embed_key` (status, Retry, busy check; paired) read the
-      status key, so while a newer pack waits for its vectors the material reports that key's VEC-SEARCH-4 status
-      (`queued`, `running` or `dead`), **never `ready` from the head key alone**; once the successor's overlay is
-      sealed (its activation waiting on `seqmap_missing` or `anchors_missing`) the head key's status serves again
-      (`ready`: the head pack is searchable and the successor no longer needs this module). **Enqueue:** `ensure`,
-      `ensure_material` and `on_worker_start` walk both keys of each material, each under today's rule (a key whose
-      current overlay is sealed or collected is skipped). `ensure` and `ensure_material` requeue a dead key of either
-      (as today). `on_worker_start` enqueues a key whose job status is `none` (as today) and additionally **requeues
-      a dead successor key whose recorded error code is `overlay_superseded`**: that is the refusal this revision
-      narrows, so a key that died under the old predicate (or raced a head change) gets one more attempt per worker
-      start; the attempt re-checks the predicate first (step (1), before any embed call), so a key that is still not
-      buildable dies again at the cost of one job run and no embed. Other dead codes stay dead until `ensure` (the
-      existing rule: a permanent failure is not retried on every restart). `ensure` prints the status key's status
-      after its enqueues. A material with no buildable pack prints `no_ingest` (exit 1), as before. [db]
+      as today through SRV-INGEST's function with `profile_for_pack`'s `fts_config` for that pack. `embed_keys(conn,
+      owner_id, material_sha256)` returns both (head first, then the successor's when one exists). **Status key**
+      (`status_args(conn, owner_id, material_sha256)`), chosen by a pure selector `status_pick(head, successor,
+      successor_overlay_state)`: the successor's key when a successor exists and its current vector overlay state is
+      `none` or `building`; else (state `sealed` or `collected`, or no successor) the head pack's key.
+      `search_status`, the CLI `reader.search.ensure` and SRV-INGEST's `uploads.embed_key` (the upload view's status
+      and Retry; paired) read the status key, so while a newer pack waits for its vectors the material reports that
+      key's VEC-SEARCH-4 status (`queued`, `running` or `dead`), **never `ready` from the head key alone**; once the
+      successor's overlay is sealed (its activation waiting on `seqmap_missing` or `anchors_missing`) the head key's
+      status serves again (`ready`: the head pack is searchable and the successor no longer needs this module; the
+      switch itself is watched through SRV-INGEST's log and `/packs`, FR-INGEST-40-r3-bump step (5) as revised in
+      SRV-INGEST kl_r3_embed). SRV-INGEST's busy check reads both keys through `embed_keys` (SRV-INGEST
+      kl_r3_embed.busy). **Enqueue:** `ensure`, `ensure_material` and `on_worker_start` walk both keys of each
+      material, each under today's rule (a key whose current overlay is sealed or collected is skipped).
+      `on_worker_start` enqueues a key whose job status is `none` and leaves a dead key dead (as today, for both
+      keys); `ensure` and `ensure_material` requeue a dead key of either (as today), and so does the Import page's
+      Retry for the status key (SRV-INGEST FR-INGEST-12). A successor key that died (any code: job_keys records the
+      exception class, FR-EVENTS-17) therefore shows `dead` under the status key until the owner runs
+      `reader.search.ensure` or Retry. When the head pack's overlay is also unsealed (the legacy dark window) and a
+      successor is pending, both keys are queued on the concurrency-1 main lane and run one after the other (local
+      CPU only, no paid call); the status key is the successor's. `ensure` prints the status key's status after its
+      enqueues. A material with no buildable pack prints `no_ingest` (exit 1), as before. [db] [unit]
     tests_planned:
       - "change server/tests/search/test_search_db.py [db]: with the r2 head embedded and an r3 successor pending (no r3 job yet), on_worker_start enqueues exactly the r3 key (the r2 overlay is sealed); search_status and ensure report the r3 key's status (queued), not ready; after the r3 overlay seals with the activation waiting on seqmap_missing, search_status reports ready (the head key); ensure on a dead r3 key requeues it and prints queued; ensure_material (the restore seam) enqueues the successor's key; uploads.embed_key returns the r3 key while it is unsealed and the r2 key after"
-      - "add to server/tests/search/test_search_db.py [db]: on_worker_start requeues a dead successor key whose error code is overlay_superseded (seeded: the r3 key run once under a head that made it non-buildable, then the successor clause holds) and leaves a dead successor key with another recorded code dead; a dead head key stays dead at worker start (unchanged rule)"
-      - "change server/tests/search/test_search_unit.py [unit]: status_args picks the successor's key only when its overlay state is none or building (sealed, active and collected → the head key), over a table of the five overlay states"
+      - "add to server/tests/search/test_search_db.py [db]: a dead successor key stays dead at worker start and search_status reports dead; ensure requeues it and prints queued; embed_keys returns (r2 key, r3 key) in that order and (r2 key) alone without a successor"
+      - "add to server/tests/search/test_search_db.py [db]: both overlays unsealed (the r2 head without vectors, an r3 successor pending) → on_worker_start enqueues both keys, search_status reports the r3 key's status (queued), and after the r2 key seals it still reports the r3 key until that seals"
+      - "change server/tests/search/test_search_unit.py [unit]: status_pick over the four overlay states of the successor (none, building → the successor's key; sealed, collected → the head key) and with no successor → the head key"
   open_points:
-    - "1. The successor clause requires a pending_activations row. A newer sealed pack whose row is gone without an append (only `superseded` deletes it, and then a newer head exists) is not a successor, by design. A newer pack whose import committed the seal but not the row cannot exist: the import writes both in one transaction (ingest/store.py)."
-    - "2. on_worker_start's requeue of a dead `overlay_superseded` successor key costs one job run per worker start while the key stays non-buildable; the alternative is no worker-start requeue and an owner `reader.search.ensure` after the fix lands (the live stack has no r3 import yet: PR #48 is not merged)."
-    - "3. Status after the successor's overlay seals reports the head key (`ready`) while the activation still waits on the seq map and re-anchoring; the owner watches `ingest activate_done appended` (paired log line) and `GET /api/materials/<id>/packs` for the switch, as FR-INGEST-40-r3-bump step (5) says."
+    - "1. (Answered round 1: keep.) The successor clause requires any pending_activations row. A newer sealed pack whose row is gone without an append (only `superseded` deletes it, and then a newer head exists; purge deletes it with the pack) is not a successor, by design. A newer pack whose import committed the seal but not the row cannot exist: the import writes both in one transaction (ingest/store.py)."
+    - "2. (Answered round 1: dropped.) No worker-start requeue of a dead successor key; the live stack has no r3 import yet (PR #48 is not merged), so no key died under the old predicate there."
+    - "3. (Answered round 1: accepted.) Status after the successor's overlay seals reports the head key (`ready`) while the activation still waits on the seq map and re-anchoring; FR-INGEST-40-r3-bump step (5) names the log signals and `/packs` as the confirming check (SRV-INGEST kl_r3_embed.r3_bump_steps)."
     - "4. NFR-SEARCH-3 (full-pilot embed ≤ 60 min) now also bounds the successor's embed; it is measured at the owner's step (5) (26.8 min at 13 CPUs in spikes/retrieval-ablation), unchanged threshold."
