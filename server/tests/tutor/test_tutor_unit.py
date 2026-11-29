@@ -66,6 +66,8 @@ def test_bounds_match_the_spec() -> None:
     assert params.QUESTION_CELL_BYTES_MAX == params.QUESTION_BYTES_MAX + params.CELL_BYTES_MAX + 1000
     assert params.SOURCES_MAX == b["sources_max"]
     assert params.PROMPT_BYTES_MAX == b["prompt_bytes_max"]
+    assert params.SOURCES_BYTES_MAX == b["sources_bytes_max"]  # kl_revision_wide
+    assert params.SOURCES_BYTES_MAX == params.PROMPT_BYTES_MAX - params.QUESTION_CELL_BYTES_MAX
     assert params.SYSTEM_BYTES_MAX == b["system_bytes_max"]
     assert list(params.QUOTE_WORDS) == b["quote_words"]
     assert params.SPANS_PER_BLOCK_MAX == b["spans_per_block_max"]
@@ -157,6 +159,21 @@ def test_answer_vectors(case: dict[str, Any]) -> None:
         assert all(set(c) == {"span", "page", "material_title", "quote_sha256"} for c in cited)
 
 
+@pytest.mark.parametrize("case", ANSWERS["passage_cases"], ids=lambda c: c["name"])
+def test_answer_vectors_over_passages(case: dict[str, Any]) -> None:
+    """VEC-TUTOR-1 (kl_revision_wide): sources as passages; citations follow FR-TUTOR-8's span set."""
+    answer = need("reader.tutor.answer")
+    sent = ANSWERS["sent"]
+    spans = {k: answer.Span(v["span"], v["page"], v["text"], v["quote_sha256"]) for k, v in sent.items()}
+    prompt = answer.build_prompt("q", None, [[spans[k] for k in p] for p in ANSWERS["passages"]])
+    output = json.loads(json.dumps(case["output"]).replace('"p1"', '"s1"').replace('"p2"', '"s2"'))
+    (block,) = answer.check(answer.parse(json.dumps(output)), prompt.sources).blocks
+    assert block.supported is case["expect"]["supported"]
+    cited = answer.citations(block.kept, prompt.sources, ANSWERS["material_title"], block.cited)
+    assert cited == [{"span": sent[k]["span"], "page": sent[k]["page"], "material_title": ANSWERS["material_title"],
+                      "quote_sha256": sent[k]["quote_sha256"]} for k in case["expect"]["cited"]]
+
+
 def test_parse_bounds() -> None:
     answer = need("reader.tutor.answer")
     errors = need("reader.tutor.errors")
@@ -232,6 +249,52 @@ def test_grounding_property(blocks: list[dict[str, Any]], insufficient: bool, pi
             else:
                 assert not source.span_id.startswith("spn:")
     assert checked.grounded == (not insufficient and all(b.supported for b in checked.blocks))
+
+
+_SPAN_TEXT = st.lists(st.sampled_from(["a", "b", "ж", "з", " ", "\n", "\t", "́", "é", "é", "w1"]),
+                      max_size=14).map("".join)
+
+
+@settings(max_examples=300, deadline=None)
+@given(texts=st.lists(_SPAN_TEXT, min_size=1, max_size=6), start=st.integers(0, 80), length=st.integers(1, 32),
+       lead=st.booleans())
+def test_quote_mapping_property(texts: list[str], start: int, length: int, lead: bool) -> None:
+    """INV-TUTOR-2 (kl_revision_wide), at the check-function level: over generated passages of 1–6 spans
+    (Cyrillic, ASCII, combining marks, a span that begins with a combining mark right after the newline
+    separator, empty and whitespace-only spans) the join of the spans' normalised texts equals normalize() of
+    the sent text; a quote drawn from it is supported iff it has 5–30 words and covers at most 3 spans, and its
+    citations are exactly the covered spans with their stored hashes, never a span outside the passage."""
+    answer = need("reader.tutor.answer")
+    params = need("reader.tutor.params")
+    if lead:
+        texts = [texts[0], "́" + texts[-1]]
+    p = _passage(texts)
+    prompt = answer.build_prompt("q", None, [p])
+    (source,) = prompt.sources
+    norms = [answer.normalize(answer.cut_bytes(t, params.SPAN_BYTES_MAX)) for t in texts]
+    joined = " ".join(n for n in norms if n)
+    assert joined == answer.normalize(source.text)
+    ranges, at = [], 0
+    for span, n in zip(p, norms, strict=True):
+        if n:
+            ranges.append((span, at, at + len(n)))
+            at += len(n) + 1
+    words = joined.split()
+    if not words:
+        return
+    s = start % len(words)
+    quote = " ".join(words[s : s + length])
+    block = _ask(prompt.sources, quote, ["s1"])
+    first = joined.find(quote)
+    covered = [span for span, a, b in ranges if a < first + len(quote) and b > first]
+    low, high = params.QUOTE_WORDS
+    expect = low <= len(quote.split()) <= high and len(covered) <= params.SPANS_PER_BLOCK_MAX
+    assert block.supported is expect
+    cited = _cites(block, prompt.sources)
+    if expect:
+        assert cited == [(span.span_id, span.quote_sha256) for span in covered]
+    assert {sid for sid, _ in cited} <= {span.span_id for span in p}
+    assert all(h == next(x.quote_sha256 for x in p if x.span_id == sid) for sid, h in cited)
 
 
 @given(st.text())
@@ -358,13 +421,82 @@ def _card(card_id: str, nxt: list[str], layer: str = "L1") -> dict[str, Any]:
     return {"id": card_id, "layer": layer, "next": nxt}
 
 
+def _row_loc(page: int, seq: int) -> str:
+    return f"spn:{'a' * 64}:p{page}:{seq * 10}-{seq * 10 + 5}"
+
+
+def _fixture_rows() -> tuple[dict[str, str], list[Any]]:
+    """VEC-TUTOR-9's rows as views.PageRow, and key → id (LEGACY, MISSING included)."""
+    views = need("reader.ingest.views")
+    ids = {k: _row_loc(page, seq) for k, (page, seq, _) in FIND_SOURCES["rows"].items()}
+    ids |= {"LEGACY": LEGACY, "MISSING": _row_loc(9, 99)}
+    rows = [views.PageRow(ids[k], seq, page, "x" * size, "e" * 64)
+            for k, (page, seq, size) in sorted(FIND_SOURCES["rows"].items(), key=lambda kv: kv[1][1])]
+    return ids, rows
+
+
 @pytest.mark.parametrize("case", FIND_SOURCES["cases"], ids=lambda c: c["name"])
-def test_find_sources_vectors(case: dict[str, Any]) -> None:
-    """VEC-TUTOR-9: a find response's cards → the candidate span ids, in order."""
+def test_find_sources_vectors(case: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    """VEC-TUTOR-9 (kl_revision_wide, rule (e)): cards and page rows → the passages sent, in order."""
     jobs = need("reader.tutor.jobs")
-    ids = FIND_SOURCES["ids"]
-    cards = [_card(ids[c["id"]], [ids[n] for n in c["next"]], c["layer"]) for c in case["cards"]]
-    assert jobs.candidate_ids(cards) == [ids[k] for k in case["expect"]]
+    params = need("reader.tutor.params")
+    if "budget" in case:
+        monkeypatch.setattr(params, "SOURCES_BYTES_MAX", case["budget"])
+    if "sources_max" in case:
+        monkeypatch.setattr(params, "SOURCES_MAX", case["sources_max"])
+    ids, rows = _fixture_rows()
+    key = {v: k for k, v in ids.items()}
+    cards = [_card(ids[c["id"]], [], c.get("layer", "L1")) for c in case["cards"]]
+    got = jobs.passages(cards, rows)
+    assert [[key[s.span_id] for s in passage] for passage in got] == case["expect"]
+
+
+def test_passages_carry_the_rows_hash_page_and_primary_rank() -> None:
+    """FR-TUTOR-5: every sent span is the row's (locator, page, stored hash); primaries carry their card's rank."""
+    jobs = need("reader.tutor.jobs")
+    ids, rows = _fixture_rows()
+    got = jobs.passages([_card(ids["B2"], []), _card(ids["E1"], [])], rows)
+    assert [[(s.span_id, s.page, s.quote_sha256, s.rank) for s in p] for p in got] == [
+        [(ids["B1"], 2, "e" * 64, None), (ids["B2"], 2, "e" * 64, 0)], [(ids["E1"], 5, "e" * 64, 1)]]
+
+
+@settings(max_examples=150, deadline=None)
+@given(sizes=st.lists(st.tuples(st.integers(1, 6), st.integers(1, 2400)), min_size=1, max_size=40),
+       picks=st.lists(st.integers(0, 39), max_size=60))
+def test_passage_selection_property(sizes: list[tuple[int, int]], picks: list[int]) -> None:
+    """FR-TUTOR-5 (rule (e)), for generated rows and cards: the kept primaries are a prefix of the cards in rank
+    order, every passage is consecutive seq on one page, the sources JSON stays within sources_bytes_max and the
+    prompt within prompt_bytes_max for any question and cell; the cell never changes the passages."""
+    jobs = need("reader.tutor.jobs")
+    answer = need("reader.tutor.answer")
+    params = need("reader.tutor.params")
+    views = need("reader.ingest.views")
+    rows, page = [], 1
+    for seq, (step, size) in enumerate(sizes):
+        page += step // 4  # mostly the same page, sometimes the next
+        rows.append(views.PageRow(_row_loc(page, seq), seq, page, "ж" * (size // 2), "e" * 64))
+    cards = [_card(rows[p % len(rows)].locator, []) for p in picks]
+    got = jobs.passages(cards, rows)
+    seq_of = {r.locator: r.seq for r in rows}
+    page_of = {r.locator: r.page for r in rows}
+    for passage in got:
+        seqs = [seq_of[s.span_id] for s in passage]
+        assert seqs == list(range(seqs[0], seqs[0] + len(seqs)))
+        assert len({page_of[s.span_id] for s in passage}) == 1
+    first: dict[str, int] = {}
+    for rank, card in enumerate(cards):
+        first.setdefault(card["id"], rank)
+    order = sorted(first.values())
+    sent = sorted(s.rank for p in got for s in p if s.rank is not None)
+    assert sent == order[: len(sent)]  # the primaries kept are a prefix of the cards in rank order
+    assert len(got) <= params.SOURCES_MAX
+    if got:
+        plain = answer.build_prompt("q", None, got)
+        sources = json.loads(plain.text)["sources"]
+        assert len(json.dumps(sources, ensure_ascii=False).encode()) <= params.SOURCES_BYTES_MAX
+        full = answer.build_prompt("\u0001" * 1000, answer.Cell("c", "explain", "\u0002" * 4000), got)
+        assert len(full.text.encode()) <= params.PROMPT_BYTES_MAX
+        assert [s.text for s in full.sources] == [s.text for s in plain.sources]  # the cell changes nothing
 
 
 def test_the_citation_hash_is_the_stored_one_never_computed() -> None:
@@ -380,38 +512,117 @@ def test_the_citation_hash_is_the_stored_one_never_computed() -> None:
         {"span": _loc(1), "page": 1, "material_title": "T", "quote_sha256": stored}]
 
 
-def test_legacy_ids_in_a_find_response_are_never_candidates() -> None:
-    """FR-TUTOR-5/-8 (revision): a legacy `<sha>:<seq>` id as a card id or a next id is dropped before loading,
-    so no alias can name it and no citation can carry quote_sha256 beside it."""
+def test_legacy_ids_in_a_find_response_are_never_sent() -> None:
+    """FR-TUTOR-5/-8: a legacy `<sha>:<seq>` card id is no row's locator, so it is skipped: no alias can name it
+    and no citation can carry quote_sha256 beside it. The card's `next` is not used (rule (e))."""
     jobs = need("reader.tutor.jobs")
-    legacy_next = "b" * 64 + ":9"
-    cards = [_card(LEGACY, [_loc(1)]), _card(_loc(2), [legacy_next, _loc(3)])]
-    found = jobs.candidate_ids(cards)
-    assert found == [_loc(2), _loc(1), _loc(3)]
-    assert LEGACY not in found and legacy_next not in found
+    ids, rows = _fixture_rows()
+    got = jobs.passages([_card(LEGACY, [ids["A1"]]), _card(ids["E1"], [LEGACY, ids["B1"]])], rows)
+    assert [[s.span_id for s in p] for p in got] == [[ids["E1"]]]
 
 
-@pytest.mark.parametrize("span_text", ["a b c", "w " * 1000], ids=["small-spans", "bytes-bind"])
-def test_every_primary_is_sent_before_any_neighbour(span_text: str) -> None:
-    """FR-TUTOR-5/-6 (revision): 25 L1 cards, each with its next span; the primaries come first, so the byte
-    budget drops neighbours of the lowest ranks before any primary."""
+# ---- FR-TUTOR-6 / -8 (kl_revision_wide): passages as sources, quotes mapped back to spans
+
+
+def _passage(texts: list[str], page: int = 61, ranks: dict[int, int] | None = None) -> list[Any]:
+    answer = need("reader.tutor.answer")
+    return [answer.Span(_row_loc(page, i), page, t, hashlib.sha256(f"{page}:{i}".encode()).hexdigest(),
+                        (ranks or {}).get(i)) for i, t in enumerate(texts)]
+
+
+def _ask(sources: Any, quote: str, spans: list[str]) -> Any:
+    answer = need("reader.tutor.answer")
+    out = {"blocks": [{"text": "x", "spans": spans, "quote": quote}], "insufficient": False}
+    return answer.check(out, sources).blocks[0]
+
+
+def _cites(block: Any, sources: Any) -> list[tuple[str, str]]:
+    answer = need("reader.tutor.answer")
+    return [(c["span"], c["quote_sha256"]) for c in answer.citations(block.kept, sources, "T", block.cited)]
+
+
+def test_a_passage_is_one_source_of_its_spans_joined_by_newline() -> None:
+    answer = need("reader.tutor.answer")
+    params = need("reader.tutor.params")
+    p = _passage(["first span text here", "w " * 1500, "third span"])
+    prompt = answer.build_prompt("q", None, [p, _passage(["other page text"], page=62)])
+    decoded = json.loads(prompt.text)["sources"]
+    assert [s["id"] for s in decoded] == ["s1", "s2"]
+    assert [s["page"] for s in decoded] == [61, 62]
+    first, second, third = decoded[0]["text"].split("\n")
+    assert (first, third) == ("first span text here", "third span")
+    assert len(second.encode()) <= params.SPAN_BYTES_MAX  # each span cut on its own
+    assert len(prompt.sources) == 2
+
+
+def test_a_quote_maps_back_to_the_spans_it_covers_with_their_stored_hashes() -> None:
+    """FR-TUTOR-8: inside one span → that span; across two spans of a passage → both, in reading order; across
+    two passages, or over more than 3 spans → unsupported."""
+    answer = need("reader.tutor.answer")
+    p = _passage(["alpha beta gamma delta epsilon", "zeta eta theta iota kappa", "lambda mu", "nu xi", "omicron pi"])
+    prompt = answer.build_prompt("q", None, [p, _passage(["rho sigma tau upsilon phi"], page=62)])
+    src = prompt.sources
+    inside = _ask(src, "beta  gamma\ndelta epsilon zeta", ["s1"])  # crosses into span 1
+    assert inside.supported and _cites(inside, src) == [(p[0].span_id, p[0].quote_sha256),
+                                                       (p[1].span_id, p[1].quote_sha256)]
+    one = _ask(src, "alpha beta gamma delta epsilon", ["s1"])
+    assert one.supported and _cites(one, src) == [(p[0].span_id, p[0].quote_sha256)]
+    three = _ask(src, "kappa lambda mu nu xi", ["s1"])  # spans 1, 2, 3: exactly the cap
+    assert three.supported and [s for s, _ in _cites(three, src)] == [p[1].span_id, p[2].span_id, p[3].span_id]
+    four = _ask(src, "kappa lambda mu nu xi omicron", ["s1"])  # spans 1..4: over the cap
+    assert not four.supported
+    across = _ask(src, "nu xi omicron pi rho sigma", ["s1"])  # into the next passage
+    assert not across.supported
+
+
+def test_citations_per_block_are_capped_at_three() -> None:
+    """FR-TUTOR-8: the quote's spans first, then one representative per other kept alias, cut to 3."""
+    answer = need("reader.tutor.answer")
+    params = need("reader.tutor.params")
+    p = _passage(["alpha beta gamma", "delta epsilon zeta", "eta theta iota"], ranks={2: 0})
+    q2 = _passage(["kappa lambda mu nu xi"], page=62, ranks={0: 1})
+    q3 = _passage(["omicron pi rho sigma tau"], page=63)
+    src = answer.build_prompt("q", None, [p, q2, q3]).sources
+    block = _ask(src, "beta gamma delta epsilon zeta eta", ["s1", "s2", "s3"])
+    assert block.supported
+    cited = _cites(block, src)
+    assert len(cited) == params.SPANS_PER_BLOCK_MAX == 3
+    assert [s for s, _ in cited] == [p[0].span_id, p[1].span_id, p[2].span_id]
+    other = _ask(src, "kappa lambda mu nu xi", ["s2", "s1", "s3"])
+    # the quote's span, then s1's first primary (rank 0: its third span), then s3's first span (no primary)
+    assert [s for s, _ in _cites(other, src)] == [q2[0].span_id, p[2].span_id, q3[0].span_id]
+    unsupported = _ask(src, "not in any source at all", ["s3", "s1"])
+    assert not unsupported.supported
+    assert [s for s, _ in _cites(unsupported, src)] == [q3[0].span_id, p[2].span_id]
+
+
+def test_a_quote_in_the_kept_part_of_a_cut_span_carries_the_full_spans_stored_hash() -> None:
+    """FR-TUTOR-8, INV-TUTOR-2: the hash names the stored span; never a hash of the cut text or the quote."""
+    answer = need("reader.tutor.answer")
+    long = "nonce " * 600  # 3,600 bytes, cut to 2,000 when sent
+    p = _passage(["short opening span here", long])
+    src = answer.build_prompt("q", None, [p]).sources
+    block = _ask(src, "here nonce nonce nonce nonce", ["s1"])
+    assert block.supported
+    assert _cites(block, src) == [(p[0].span_id, p[0].quote_sha256), (p[1].span_id, p[1].quote_sha256)]
+    hashes = {h for _, h in _cites(block, src)}
+    assert hashlib.sha256(long.encode()).hexdigest() not in hashes
+    assert answer.normalize(block.quote) not in {h for h in hashes}
+
+
+def test_a_cell_never_changes_the_passages_sent() -> None:
+    """FR-TUTOR-6: with passages selected within sources_bytes_max, a 3,000-byte question and a 4,000-byte cell
+    keep every passage, and the prompt stays within prompt_bytes_max."""
     jobs = need("reader.tutor.jobs")
     answer = need("reader.tutor.answer")
     params = need("reader.tutor.params")
-    cards = [_card(_loc(2 * i + 1), [_loc(2 * i + 2), f"sec:{'a' * 64}:1"]) for i in range(25)]
-    ordered = jobs.candidate_ids(cards)
-    primaries = [c["id"] for c in cards]
-    assert ordered[:25] == primaries  # every primary, in response order
-    assert ordered[25:] == [c["next"][0] for c in cards]  # then each card's next span, in the same order
-    spans = [answer.Span(s, 60, span_text, "e" * 64) for s in ordered[: params.SOURCES_MAX]]
-    prompt = answer.build_prompt("q", None, spans)
-    sent = [s.span_id for s in prompt.sources]
-    if span_text == "a b c":
-        assert sent == ordered  # small spans: neither the alias cap nor the bytes bind
-    else:
-        assert sent[:25] == primaries[: len(sent)]
-        assert len(sent) < 50  # 50 x ~1,000 bytes > the sources budget: neighbours dropped first
-        assert len(prompt.text.encode()) <= params.PROMPT_BYTES_MAX
+    views = need("reader.ingest.views")
+    rows = [views.PageRow(_row_loc(1 + i // 2, i), i, 1 + i // 2, '"' * 990, "e" * 64) for i in range(30)]
+    got = jobs.passages([_card(r.locator, []) for r in rows], rows)
+    plain = answer.build_prompt("q", None, got)
+    full = answer.build_prompt("я" * 1500, answer.Cell("c", "explain", "\u0002" * 4000), got)
+    assert len(full.sources) == len(plain.sources) == len(got)
+    assert len(full.text.encode()) <= params.PROMPT_BYTES_MAX
 
 
 # ---- FR-TUTOR-5 (revision): the judge pin and the import boundary

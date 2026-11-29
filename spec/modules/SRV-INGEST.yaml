@@ -2272,7 +2272,10 @@ invariants:
       `active_span_rows` (span id → (page, text, quote_sha256) from active packs only; a legacy id in a non-legacy
       active pack goes through FR-INGEST-42's resolver, `active` or `reanchored` only, taking the mapped span's
       hash; the stored hash, or where it is null `locator.quote_sha256` of the stored text, FR-INGEST-34's
-      formula; promoted by V.kl-tutor-find, paired with SRV-TUTOR FR-TUTOR-5/-8; test_span_rows_db.py [db]) and its
+      formula; promoted by V.kl-tutor-find, paired with SRV-TUTOR FR-TUTOR-5/-8; test_span_rows_db.py [db]),
+      `active_page_rows` (the active pack's rows of given pages in reading order as `PageRow(locator, seq, page,
+      text, quote_sha256)`, null-locator rows omitted, the same hash rule through one shared helper; kl_tutor_find
+      .page_rows, promoted 2026-11-29 with SRV-TUTOR kl_revision_wide; test_span_rows_db.py [db]) and its
       (page, text) projection `active_span_texts`. **Span ids minted from a pack** are its locators (FR-INGEST-33), except
       for a pack of a `LEGACY_VERSIONS` converter, whose spans keep `<material_sha256>:<seq>` (the form its
       published citations and the seq map hold). Foreign-key declarations in other modules' migrations

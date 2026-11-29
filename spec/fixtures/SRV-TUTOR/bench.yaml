@@ -26,8 +26,8 @@ outcomes: >-
 records: [id, chapter, wall_s, usd, output_tokens, thinking_tokens, state, grounded, insufficient, blocks,
   blocks_with_verified_quote, gold_in_find, gold_cited]
 # gold_in_find (ADR-0039 revision, V.kl-tutor-find; NFR-TUTOR-3's predictor): a gold page among the pages of the L1
-#   card ids of POST /api/find {q, budget: 10500} on the owner channel (spends nothing while the gate is never_judge),
-#   asked just before the question. It omits the tutor's neighbour spans and its material scope (exact while the owner
+#   card ids of POST /api/find {q, budget: 21000} on the owner channel (spends nothing while the gate is never_judge;
+#   10500 until kl_revision_wide), asked just before the question. It omits the tutor's pages and its material scope (exact while the owner
 #   has one active material). M1 (spikes/tutor-find-m1): a gold page in the sent sources for 28 of 40. The
 #   2026-11-23 run used gold_in_top8 (top 8 of POST /api/search): 26 of 40. gold_cited: a page cited by the answer is
 #   a gold page.

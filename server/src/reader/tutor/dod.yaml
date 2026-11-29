@@ -20,8 +20,9 @@ criteria:
       - test_prompt_fits_after_escaping_and_drops_lowest_rank_first
   - name: grounding
     proves: "INV-TUTOR-2: every citation names a sent span, page, title and quote hash from the database, quotes
-      verified; each find card also sends its next span (FR-TUTOR-5), so a fact beside a card's span can be cited"
-    tests: [test_answer_vectors, test_grounding_property, test_quote_words_bound, test_a_card_sends_its_next_span_after_the_primaries]
+      verified; each find card also sends its whole page as one passage (FR-TUTOR-5), so a fact beside a card's span
+      can be cited, and a quote maps back to the spans it covers with their stored hashes (FR-TUTOR-8)"
+    tests: [test_answer_vectors, test_grounding_property, test_quote_words_bound, test_a_card_sends_its_whole_page_after_the_primaries, test_quote_mapping_property]
   - name: injection
     proves: "INV-TUTOR-3: injected text cannot produce a rejected citation; the prompt JSON round-trips; no tools"
     tests: [test_injection_vectors, test_forged_source_in_span_text_gets_no_alias]

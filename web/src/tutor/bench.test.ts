@@ -127,7 +127,8 @@ describe('the predictor through POST /api/find (VEC-TUTOR-7, NFR-TUTOR-3)', () =
       channels: Record<string, { budget_default: number; budget_max: number }>;
     };
     expect(FIND_BUDGET).toBe(policy.channels.tutor!.budget_max);
-    expect(FIND_BUDGET).toBeLessThanOrEqual(policy.channels.owner!.budget_max);
+    expect(FIND_BUDGET).toBe(policy.channels.owner!.budget_max);
+    expect(FIND_BUDGET).toBe(21000); // kl_revision_wide: the tutor find budget
   });
 
   test('pages come from the L1 cards\' page locators only', () => {

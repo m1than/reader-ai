@@ -82,3 +82,22 @@ cases:
   - {name: extra-key-in-block, output: {blocks: [{text: "x", spans: [], quote: "", url: "https://evil.example"}], insufficient: false}, expect: {error: output_invalid}}
   - {name: extra-top-level-key, output: {blocks: [{text: "x", spans: [], quote: ""}], insufficient: false, note: "hi"}, expect: {error: output_invalid}}
   - {name: too-many-aliases, output: {blocks: [{text: "x", spans: [s1, s2, s1, s2], quote: ""}], insufficient: false}, expect: {error: output_invalid}}
+# kl_revision_wide (FR-TUTOR-6, -8): sources are passages. `passages` lists each passage's spans by key of `sent`
+# (in reading order; their texts joined by a newline). A supported quote cites the spans it covers (≤ 3), then each
+# other kept alias's first primary (here: a passage's first span, `primary` marks a find card's own span).
+passages:
+  - [s1, s2]
+  - [s3]
+passage_cases:
+  - name: one-span-of-a-passage
+    output: {blocks: [{text: "x", spans: [p1], quote: "Miners vary the nonce until the hash"}], insufficient: false}
+    expect: {supported: true, cited: [s1]}
+  - name: across-two-spans-of-a-passage
+    output: {blocks: [{text: "x", spans: [p1], quote: "below a target. The target is adjusted"}], insufficient: false}
+    expect: {supported: true, cited: [s1, s2]}
+  - name: across-two-passages
+    output: {blocks: [{text: "x", spans: [p1], quote: "about every ten minutes. Каждый майнер"}], insufficient: false}
+    expect: {supported: false, cited: [s1]}
+  - name: quote-then-other-alias
+    output: {blocks: [{text: "x", spans: [p2, p1], quote: "Каждый майнер перебирает её до нахождения"}], insufficient: false}
+    expect: {supported: true, cited: [s3, s1]}

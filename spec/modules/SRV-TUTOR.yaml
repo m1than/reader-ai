@@ -107,6 +107,9 @@ bounds:
                                 # question_cap_usd (≤ $0.15 each); sources get 29000 − 8000 = 21000 = 8 × 2625, i.e.
                                 # 8 median whole chunks (2206); at p90 (3119) the neighbours of the lowest ranks are
                                 # dropped first, primaries last (FR-TUTOR-5)
+  sources_bytes_max: 21000      # kl_revision_wide: the sources array's JSON at selection (FR-TUTOR-5), = prompt_bytes_max
+                                # − question_cell_bytes_max, so the prompt bound is implied and a cell never changes
+                                # the passages sent
   system_bytes_max: 2000        # the versioned system prompt file (1,440 bytes); a test asserts its size
   quote_words: [5, 30]          # structural: a verifiable excerpt, short enough not to copy the source wholesale
   spans_per_block_max: 3        # structural
@@ -821,6 +824,12 @@ kl_revision_wide:
   status: approved
   approved_by: agent
   approved_at: 2026-11-29
+  promoted: >-
+    2026-11-29 (wide unit, Red then Green): FR-TUTOR-3, -5, -6, -8, INV-TUTOR-2, VEC-TUTOR-1, -7, -9 — the texts
+    in proposed_revisions below are normative for these ids and replace kl_revision's texts of them (the
+    kl_revision pattern); bounds.sources_bytes_max added; paired SRV-SEARCH kl_tutor_find.policy_change_wide and
+    SRV-INGEST kl_tutor_find.page_rows promoted with them. NFR-TUTOR-1, -2, -3 stay proposed until P2
+    (owner_merge_rule).
   adr: [ADR-0039, ADR-0010, ADR-0005]
   why: >-
     P1 (the owner's paid bench, 2026-11-29, on 40c77fb; e2e/live/results/2026-11-29-tutor-bench.json): 40 of 40
