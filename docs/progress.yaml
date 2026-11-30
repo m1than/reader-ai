@@ -2356,6 +2356,12 @@ tasks:
         resume, null rows only after a later success with a probe rule); round 3 approve (2026-11-30).
         kl_prefixes_revision (SRV-INGEST, SRV-SEARCH; paired SRV-CONFIG FR-CONFIG-27, SRV-AGENT FR-AGENT-24)
         approved by agent.",
+      state: "2026-11-30: spec approved (kl_prefixes_revision); NO Red tests and NO code yet. Next: Red per the
+        tests_planned of FR-INGEST-47, -13-, -36-, -39-, -44-, -45-prefixes, FR-SEARCH-3-, -5-, -9-prefixes,
+        FR-CONFIG-27, FR-AGENT-24; then Green (config row + schema regen, judges.line_caps, migration
+        ingest_0005_prefixes, reader/ingest/prefixes.py + prompts/context_prefix.md, manifest desired_overlay and
+        prefix_mismatch, search jobs overlay_for(prefix_overlay_id=) and prefixed windows with window-only fts, GC
+        and purge rows); then the code deep-reviewer round. Tests use fake providers only (no credit).",
       owner_asks: "1. Confirm building the retrieval half alone (prefix embedded, not shown on cards; the
         significant 8/0 gain was measured with both halves) or ask for FR-SEARCH-35 (open point 5, owner note 4).
         2. Who may start prefix spend once the cap is in reader.yaml: the agent runs no `reader up` while the cap
@@ -2382,7 +2388,16 @@ tasks:
       spec_review: "deep-reviewer (Fable) round 1 changes (5 blocking: cost and caps for the cached path, the B10
         measure change named, step-start resolution of policy and brain, locator dedup on legacy packs,
         daily_budget_usd None), fixed in ef706aa; round 2 approve (2026-11-30); kl_route_revision approved by agent.
-        Owner-visible: B10 on the per-claim fact_check outcome (spike: sufficiency net −3, claim verdicts net −1)." }
+        Owner-visible: B10 on the per-claim fact_check outcome (spike: sufficiency net −3, claim verdicts net −1).",
+      state: "2026-11-30, 31ed0ee: Red test_fact_source.py [unit] and test_stages.py route case; Green partial:
+        reader/pipeline/fact_source.py (items, query_of, budgets, guard_cut, render, apply_incomplete, route_key,
+        prepare, route_source), pipeline Span.locator, stages.py loads `route`; pipeline unit tests, ruff, mypy
+        pass. NOT DONE (next session): steps.py wiring (Runtime.find with the production default, step-start
+        prepare, route key stored as the row's input_sha256, `_reusable` WHERE exclusion of route.reusable false,
+        cancel/budget_refused re-reads before the model call, the incomplete rule after validation, loop_plan
+        judge.find entries), test_fact_source_db.py [db] from FR-PIPELINE-26 tests_planned + kl_route_revision
+        tests_added, the code deep-reviewer round, e2e/live/factcheck-route.sh and e2e/live/lib/factcheck_live.py
+        per kl_route_revision.owner_script." }
   - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: done, needs: [V.kl-search-find],
       branch: V/kl-tutor-find,
       p1_result: "2026-11-29, run by the owner on the branch stack at 40c77fb (bench dir ~/reader-live/p1-2008-bench;
