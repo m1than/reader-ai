@@ -779,7 +779,8 @@ requirements:
       run_cap_usd, lesson_id, daily_budget_usd): the caller's when given (tutor: line `tutor` and the question's run;
       pipeline: line `compile` and the compile run; `obs.eval` passes its own). On the owner channel without one,
       `find` builds {line `mcp`, run_id: a fresh uuid4 per request, run_cap_usd: policy `owner_judge_run_cap_usd`,
-      lesson_id: null, daily_budget_usd: the user's effective daily budget}. Degrades without a row or job: no
+      lesson_id: null, daily_budget_usd: the waiter's `daily_budget_usd`, which `post_find` sets from reader.yaml
+      (the 2026-11-30 paragraph below)}. Degrades without a row or job: no
       provider handle for the caller → `no_provider`; no context on another channel, or the slot missing from config
       → `error`. (4) **Request:** the process-wide listener (one connection per process holding `LISTEN judge_done`,
       dispatching payloads to waiting requests by request id; it is started before the first request and restarted on
@@ -810,35 +811,50 @@ requirements:
       recorded lookup, `no_provider`, the context (missing on a channel other than owner, or missing keys →
       `error`; a context whose line `judge_requests` refuses, such as `eval`, fails the insert → `error`). The row's
       created_at and deadline both come from the insert's `now()` (deadline = `now()` + `make_interval(secs =>
-      timeout_s)`); the wait is bounded by the monotonic clock from just before the insert. **Deviation (daily
-      budget):** no per-user daily judge budget for the `mcp` line exists in config yet (SRV-MCP's per-token cap
-      lands in stage 7), so the owner-channel context carries the waiter's `daily_budget_usd`, None in production:
-      each owner request stays capped by `owner_judge_run_cap_usd`, and the owner channel is reachable only by the
-      owner (FR-SEARCH-8); kl_open_points 5. Caller.provider comes from the effective config (the user has a
-      provider entry). test_judge_wait_db.py.
+      timeout_s)`); the wait is bounded by the monotonic clock from just before the insert. ~~Deviation (daily
+      budget): None in production~~ — superseded 2026-11-30 by the owner-channel daily judge budget paragraph
+      below (kl_open_points 5). Caller.provider comes from the effective config (the user has a provider entry).
+      test_judge_wait_db.py.
       **Code review of unit 5, round 4:** `Listener.pending()` counts the registered requests; a request leaves it
       on every exit (applied, timeout, cancellation, a lost connection). A LISTEN connection lost mid-wait resolves
       every waiting request at once with `error` (not at its timeout), leaves none registered, and the next request
       restarts the listener. The api's lifespan calls `stop(engine)` at shutdown, closing the LISTEN connection
       (paired SRV-AUTH `reader.api.app`). test_judge_wait_db.py.
       **Owner-channel daily judge budget (V.judge-gate ship gate (a), 2026-11-30; replaces the deviation above):**
-      `post_find` (FR-SEARCH-8) builds its `Waiter` with `daily_budget_usd` = reader.yaml
-      `budgets.owner_judge_daily_usd` (SRV-CONFIG FR-CONFIG-27), read from the same config load as the request's
-      provider check (one `load_config` per request, so an edited reader.yaml applies at the next request); a missing
-      key, a missing `budgets` section or an unreadable or invalid reader.yaml gives None. **Fail closed:** when
-      the waiter builds the owner-channel context (no caller context) and its `daily_budget_usd` is None, the
-      request degrades `judge_skip: budget` (`degraded` true) at the context check, after the recorded lookup and
-      the provider check: no `judge_requests` row, no job, no call, one log line `judge_wait daily_budget_missing`
-      (no query or card text). A recorded output is still applied (`judge_source: recorded`, $0, no call). The
+      `post_find` (FR-SEARCH-8) builds its `Waiter` with `daily_budget_usd` =
+      `reader.config.effective.owner_judge_daily_usd(config)` (SRV-CONFIG FR-CONFIG-27, reader.yaml
+      `budgets.owner_judge_daily_usd`). The route reads the caller's provider flag and the budget from one
+      `load_config` per request (`_caller` and the budget share that load; before, `_has_provider` loaded on its
+      own), so an edited reader.yaml applies at the next request; the waiter's slot check and `policy_mod.current()`
+      still read the config themselves. A missing key or a missing `budgets` section gives None; an unreadable or
+      invalid reader.yaml also gives None and provider false (observable outcome: the waiter's slot check degrades
+      `error` first, never `budget`). **Fail closed:** a context whose line is `mcp` and whose `daily_budget_usd` is
+      None — the owner-channel context the waiter builds without a budget, or a caller-given `mcp` context without
+      one (none exists today; SRV-MCP, stage 7, must pass its own) — degrades `judge_skip: budget` (`degraded` true)
+      at the context check, after the recorded lookup and the provider check: no `judge_requests` row, no job, no
+      call, one log line `judge_wait daily_budget_missing` (no query or card text). A recorded output is still
+      applied (`judge_source: recorded`, $0, no call). The
       amount rides in the row's `daily_budget_usd` to the lane, which passes it to the ledger (SRV-AGENT FR-AGENT-12:
       a `judge.find` call counts in its line's daily scope, so the owner's live judge spend on line `mcp` per UTC
       day is bounded by it; over it the ledger refuses `daily_budget_exhausted` before the call, and the lane's
-      bare notification degrades `error`, kl_open_points 2). A caller-given context (tutor, pipeline, `obs.eval`)
-      is used unchanged, its `daily_budget_usd` included. The amount is the owner's (owner, 2026-11-30: $3.00 a
-      day); no default in code or in deploy/reader.example.yaml enables spending. This changes no `gate.mode`: the
-      shipped gate stays `never_judge` until V.spike.judge-gate measures it. test_judge_wait_db.py (fail-closed
-      degrade, recorded hit without a budget, the amount carried into the row), test_find_routes_db.py (the route
-      passes the configured amount, and None when the key is absent or reader.yaml is invalid).
+      bare notification degrades `error`, kl_open_points 2). Until SRV-AGENT sends codes, the log line
+      `judge_wait daily_budget_missing` is what tells "no budget configured" (`budget`) from an exhausted one
+      (`error`). The bound is per owner user per UTC day; a reserve taken before 00:00 UTC that settles after it
+      counts in the new day, so a day can exceed the amount by at most the reserves in flight (at most 4 on the
+      lane, each at most `owner_judge_run_cap_usd`). A caller-given context on another line (tutor, pipeline,
+      `obs.eval`) is used unchanged, its `daily_budget_usd` included. The amount is the owner's (owner, 2026-11-30:
+      $3.00 a day); no default in code or in deploy/reader.example.yaml enables spending. This changes no
+      `gate.mode`: the shipped gate stays `never_judge` until V.spike.judge-gate measures it. Tests:
+      test_judge_wait_db.py — the owner channel without a budget degrades `budget` with no row and no job; a
+      caller-given `mcp` context with a null budget does too; a recorded hit is applied without a budget; the
+      configured amount is carried into the row; the existing owner-channel live-path tests construct their waiter
+      with a budget (the helper's default becomes `Decimal("3")`), since without one they would now degrade.
+      test_find_routes_db.py — a spy on `reader.search.routes.Waiter` (the shipped gate never calls the waiter, so
+      the response cannot show it; the test's app has `state.jobs` set, as the api's has) captures
+      `daily_budget_usd`: Decimal 3.00 with the key in reader.yaml, None without it; the route's one config read,
+      `reader.search.routes.judge_settings(handle) -> (provider, daily_budget_usd)`, gives (false, None) for an
+      invalid or missing reader.yaml and (true, 3.00) for the owner with a provider; `post_open`'s provider flag
+      comes from the same function (test_find_routes_db.py).
   - id: FR-SEARCH-33   # ADR-0039 revision, promoted in phase 2 (unit 5)
     text: >-
       **Tracing and readers for SRV-OBS.** `find` opens FR-OBS-36's subtree through `reader.obs.find` helpers with

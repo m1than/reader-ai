@@ -302,7 +302,10 @@ requirements:
       2.0, review 4.0. Paired SRV-OBS change (2026-11-24): a tenth section `observability` (SRV-CONFIG FR-CONFIG-17),
       so the example has all ten sections. Paired SRV-FRESH change (2026-11-23): the freshness check's three tasks
       `freshness_scan: { model: sonnet }`, `freshness_web: { model: haiku }`, `freshness_report: { model: sonnet }`
-      (caps are SRV-FRESH's own bounds, not task budgets).
+      (caps are SRV-FRESH's own bounds, not task budgets). Paired SRV-CONFIG FR-CONFIG-27 change (2026-11-30,
+      V/judge-gate): the `budgets` line is followed by a comment naming `owner_judge_daily_usd` (the owner channel's
+      daily judge budget; absent, the owner channel never calls the judge); the key itself stays out of the example,
+      so a copied example spends nothing; no test of this module changes.
   - id: FR-DEPLOY-13
     text: >-
       Observability (paired SRV-OBS change, ADR-0032 accepted 2026-11-24; this item amends FR-DEPLOY-1, -3, -5, -6, -7,
