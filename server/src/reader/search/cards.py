@@ -54,6 +54,12 @@ class Card:
     more: bool = False
     entitled: bool = True  # FR-SEARCH-30: the caller owns the pack or holds an own copy of its sha256
     pack_id: str = ""
+    context: str | None = None  # FR-SEARCH-35: an L1 card's context prefix, on card_context channels only
+
+
+def judged_text(card: Card, body: str) -> str:
+    """FR-SEARCH-35: what the judge reads for a card: context + newline + text when it carries a context."""
+    return body if card.context is None else card.context + "\n" + body
 
 
 def to_json(card: Card, judged: bool) -> dict[str, Any]:
@@ -72,6 +78,8 @@ def to_json(card: Card, judged: bool) -> dict[str, Any]:
     }
     if card.more:
         body["more"] = True
+    if card.context is not None:
+        body["context"] = card.context
     return body
 
 

@@ -33,8 +33,9 @@ from .conftest import (
 )
 from .test_find_unit import Corpus, Judge, _card, _policy
 
+pytestmark = pytest.mark.anyio
 CANARY = "PREFIXCANARY"
-SPANS = [(1, "Первый абзац книги о реках и горах."), (2, "Второй абзац про озёра и леса."),
+SPANS =[(1, "Первый абзац книги о реках и горах."), (2, "Второй абзац про озёра и леса."),
          (3, "Третий абзац о морях."), (4, "Четвёртый абзац без контекста.")]
 OUTLINE = [(1, "Глава", 1)]
 
@@ -227,7 +228,7 @@ async def test_the_embed_names_the_desired_prefix_overlay_and_embeds_prefix_plus
     async with w.engine.connect() as conn:
         assert (await jobs.args_for(conn, owner, pack.pack_id)).overlay_id == await jobs.overlay_for(
             conn, owner, pack.pack_id, prefix_overlay_id=None)
-    rows = {locs[0]: "горы реки контекст", locs[1]: None}
+    rows = {locs[0]: "зефир облако", locs[1]: None}  # words no span holds
     oid = await prefixes_overlay(w, "ivan", MAT_RU, rows, head=False)
     async with w.engine.begin() as conn:
         await manifest.request_activation(conn, owner, pack.pack_id, {"prefixes": oid})
@@ -242,11 +243,11 @@ async def test_the_embed_names_the_desired_prefix_overlay_and_embeds_prefix_plus
     by_loc = {s.locator: s.text for s in await spans_of(w, pack)}
     for loc, a, b, emb in rows:
         window = by_loc[loc][a:b]
-        expected = hash_vector(("горы реки контекст\n" + window) if loc == locs[0] else window)
+        expected = hash_vector(("зефир облако\n" + window) if loc == locs[0] else window)
         got = json.loads(emb)
         assert max(abs(x - y) for x, y in zip(got, expected, strict=True)) < 1e-5
     hit = await scalar_json(w, "SELECT count(*) FROM search_span_vectors WHERE overlay_id = :i"
-                               " AND fts @@ plainto_tsquery('russian', 'контекст')", i=args.overlay_id)
+                               " AND fts @@ plainto_tsquery('russian', 'зефир')", i=args.overlay_id)
     assert hit == 0  # full text never matches model text
     head = await scalar_json(w, "SELECT entry FROM manifest_entries ORDER BY seq DESC LIMIT 1")
     element = next(e for e in head["packs"] if e["pack_id"] == pack.pack_id)

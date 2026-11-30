@@ -11,7 +11,7 @@ import json
 import logging
 import os
 import textwrap
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from decimal import Decimal
 from pathlib import Path
@@ -48,11 +48,14 @@ class Fake:
         self.calls: list[Any] = []
         self.reply = reply or (lambda call, n: f"{CANARY} context {n}")
         self.cache_read = cache_read or (lambda call: 10**6)
+        self.hook: Callable[[int], Awaitable[None]] | None = None  # runs before the reply of call n
 
     async def run(self, call: Any) -> Any:
         provider = need("reader.agent.provider")
         pricing = need("reader.agent.pricing")
         self.calls.append(call)
+        if self.hook is not None:
+            await self.hook(len(self.calls))
         got = self.reply(call, len(self.calls))
         if isinstance(got, BaseException):
             raise got
@@ -288,8 +291,10 @@ async def test_the_last_batch_probes_and_seals_or_stops(pg: Pg, tmp_path: Path, 
         def failing_probe(call: Any, n: int) -> Any:
             if span_of(call).startswith(bad):
                 return None
-            probes.append(span_of(call))
-            return None  # the probe fails too
+            if int(span_of(call).split()[1]) < 25:  # a span of batch 0, which has its text row: the probe
+                probes.append(span_of(call))
+                return None  # the probe fails too
+            return f"{CANARY} {n}"
 
         fake.reply = failing_probe
         await batch(w, oid, 1)
@@ -334,7 +339,7 @@ async def test_ten_spans_failing_twice_stop_without_null_rows(pg: Pg, tmp_path: 
         await begin(w, pid)
         oid = await overlay_of(w, pid)
         fake.reply = lambda call, n: agent_error("sdk_error")
-        await batch(w, oid, 0)
+        await w.work()  # batch 0 runs on the worker and ends succeeded, stopped
         assert (await build_row(w, oid))[2] == "failures"
         assert await text_rows(w, oid) == {}
         assert len(fake.calls) == 2 * 10  # no probe: no text row to probe
@@ -453,7 +458,7 @@ async def test_a_deleted_material_and_a_removed_cap_stop_and_resume_continues(
         await begin(w, pid)
         oid = await overlay_of(w, pid)
         configure(w, tmp_path, cap=None)
-        await batch(w, oid, 0)
+        await w.work()
         assert fake.calls == [] and (await build_row(w, oid))[2] == "not_configured"
         configure(w, tmp_path)
         queue = prefixes.DeferringQueue(w.jobs)
@@ -461,14 +466,18 @@ async def test_a_deleted_material_and_a_removed_cap_stop_and_resume_continues(
             assert await prefixes.resume(conn, owner, MATERIAL_SHA, queue) == 1
         await queue.flush()
         assert await build_row(w, oid) == (0, 1, None)
-        await batch(w, oid, 0, resume=1)
-        async with w.engine.begin() as conn:
-            await conn.execute(text("UPDATE materials SET deleted_at = now() WHERE sha256 = :s"),
-                               {"s": MATERIAL_SHA})
-            await manifest.remove_material(conn, owner, MATERIAL_SHA)
-        calls = len(fake.calls)
-        await batch(w, oid, 1, resume=1)
-        assert len(fake.calls) == calls and await build_row(w, oid) == (1, 1, "superseded")
+
+        async def delete_during_batch_0(n: int) -> None:
+            if n == 25:
+                async with w.engine.begin() as conn:
+                    await conn.execute(text("UPDATE materials SET deleted_at = now() WHERE sha256 = :s"),
+                                       {"s": MATERIAL_SHA})
+                    await manifest.remove_material(conn, owner, MATERIAL_SHA)
+
+        fake.hook = delete_during_batch_0
+        await w.work()  # batch 0 finishes its 25 calls; batch 1 meets the deleted material
+        fake.hook = None
+        assert len(fake.calls) == 25 and await build_row(w, oid) == (1, 1, "superseded")
         async with w.engine.begin() as conn:
             await conn.execute(text("UPDATE materials SET deleted_at = NULL WHERE sha256 = :s"),
                                {"s": MATERIAL_SHA})

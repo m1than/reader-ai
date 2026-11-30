@@ -285,7 +285,15 @@ def make_kinds(blobs_root: Path) -> tuple[JobKind, ...]:
                 key=("owner_id", "from_pack_id", "to_pack_id"), handler=_reanchor, transient=_TRANSIENT),
         *_gc_kinds(blobs_root),
         _RECONCILE,
+        _prefix_kind(),
     )
+
+
+def _prefix_kind() -> JobKind:
+    """FR-INGEST-47's `ingest.prefix` (imported here: reader.ingest.prefixes owns the kind)."""
+    from reader.ingest.prefixes import JOB_KIND
+
+    return JOB_KIND
 
 
 async def after_end(engine: Any, payload: Mapping[str, Any], outcome: str) -> None:
@@ -346,16 +354,19 @@ async def enqueue_followups(conn: AsyncConnection, owner: uuid.UUID, pid: str) -
     return done
 
 
-async def enqueue_known(kind: str, args: Mapping[str, Any]) -> bool:
-    """Enqueue `kind` when a worker runs and its catalog serves it; else log and return False (the
-    worker-start sweep enqueues the follow-up again, FR-INGEST-40)."""
+async def enqueue_known(kind: str, args: Mapping[str, Any], queue: Any = None) -> bool:
+    """Enqueue `kind` through `queue` (the prefix command's deferring queue, FR-INGEST-47), else when a worker
+    runs and its catalog serves it; else log and return False (the worker-start sweep enqueues the follow-up
+    again, FR-INGEST-40)."""
     from reader.jobs import JobError, running
 
-    try:
-        jobs = running()
-    except JobError:  # the api (a restore route): no worker runs in this process
-        store.log.info("ingest enqueue_skipped no_worker %s", kind)
-        return False
+    jobs = queue
+    if jobs is None:
+        try:
+            jobs = running()
+        except JobError:  # the api (a restore route): no worker runs in this process
+            store.log.info("ingest enqueue_skipped no_worker %s", kind)
+            return False
     if jobs.catalog.get(kind) is None:
         store.log.warning("ingest kind_unwired %s", kind)
         return False

@@ -4,7 +4,9 @@ route's other L1 cards after them as `r1`…`rN`, and one rule for items judged 
 
 The pure parts (items, queries, budgets, the guard cut, rendering, the incomplete rule, the reuse key) are
 separate from `route_source`, which runs the find phase. Only ids, counts and stage names are logged
-(INV-PIPELINE-4); a card's context prefix is never rendered (it is retrieval text, not evidence).
+(INV-PIPELINE-4). A route card's context prefix (SRV-SEARCH FR-SEARCH-35) is rendered on its own escaped line
+between the header and the span text, as the measured V1 arm's judge read it (kl_route_revision amendment_1);
+it is never an alias's span text, a quote or part of the report.
 """
 
 from __future__ import annotations
@@ -58,6 +60,7 @@ class Card:
     span_id: str  # the card id: the span's locator
     page: int
     text: str
+    context: str | None = None  # the find card's context prefix (amendment_1)
 
 
 def _spans_of(refs: Any) -> list[str]:
@@ -102,7 +105,8 @@ def span_block(alias: str, span: Span) -> str:
 
 
 def card_block(alias: str, card: Card) -> str:
-    return f"{OPEN} {alias} p.{card.page} L1 {CLOSE}\n{_escape(card.text)}"
+    context = "" if card.context is None else _escape(card.context) + "\n"
+    return f"{OPEN} {alias} p.{card.page} L1 {CLOSE}\n{context}{_escape(card.text)}"
 
 
 def card_cost(card: Card) -> int:
@@ -240,9 +244,10 @@ def production_phase(jobs: Callable[[], Any]) -> Callable[[AsyncConnection, Prep
     return phase
 
 
-def _cards(response: Mapping[str, Any]) -> list[tuple[str, str]]:
+def _cards(response: Mapping[str, Any]) -> list[tuple[str, str, str | None]]:
     cards = response.get("cards", [])
-    return [(str(c["id"]), str(c.get("text", ""))) for c in cards if c.get("layer") == "L1"]
+    return [(str(c["id"]), str(c.get("text", "")), None if c.get("context") is None else str(c["context"]))
+            for c in cards if c.get("layer") == "L1"]
 
 
 async def route_source(
@@ -277,7 +282,7 @@ async def route_source(
     start = CLOCK[0]()
     remaining = sum(1 for i in entries if query_of(i.text))
     finds: list[dict[str, Any]] = []
-    per_item: list[list[tuple[str, str]]] = []
+    per_item: list[list[tuple[str, str, str | None]]] = []
     incomplete: set[Key] = set()
     seen: set[str] = set()
     degraded = False
@@ -289,7 +294,7 @@ async def route_source(
             "judge_skip": None, "skipped": None, "brain_version": None,
         }
         query = query_of(item.text)
-        got: list[tuple[str, str]] = []
+        got: list[tuple[str, str, str | None]] = []
         if not query:
             entry["skipped"] = "empty"
         elif CLOCK[0]() - start >= FIND_PHASE_S:
@@ -319,17 +324,18 @@ async def route_source(
                         degraded = True
                     if response.get("brain_version") not in (None, prep.brain_version):
                         reusable = False
-                    for card_id, text in _cards(response):
+                    for card_id, text, context in _cards(response):
                         if card_id in cited_locators or card_id in seen:
                             continue
                         seen.add(card_id)
-                        got.append((card_id, text))
+                        got.append((card_id, text, context))
                     entry["cards"] = len(got)
-                    rendered += sum(card_cost(Card(c, 0, t)) for c, t in got)
+                    rendered += sum(card_cost(Card(c, 0, t, x)) for c, t, x in got)
         finds.append(entry)
         per_item.append(got)
-    rows = await views.active_span_rows(conn, owner_id, sorted({c for group in per_item for c, _ in group}))
-    resolved = [[Card(c, rows[c][0], t) for c, t in group if c in rows] for group in per_item]
+    ids = sorted({c for group in per_item for c, _, _ in group})
+    rows = await views.active_span_rows(conn, owner_id, ids)
+    resolved = [[Card(c, rows[c][0], t, x) for c, t, x in group if c in rows] for group in per_item]
     room = SOURCE_MAX_CHARS - len(render(list(cited.items()), []).text)
     kept, cut = guard_cut(resolved, room)
     for i in cut:

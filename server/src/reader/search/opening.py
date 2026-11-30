@@ -54,8 +54,10 @@ class Book:
     then its child nodes. Spans before the first node and the top nodes are the source card's children."""
 
     def __init__(self, material_sha256: str, pack_id: str, spans: Sequence[Span], nodes: Sequence[Node],
-                 profile: Mapping[str, Any] | None, policy: Policy) -> None:
+                 profile: Mapping[str, Any] | None, policy: Policy,
+                 contexts: Mapping[str, str] | None = None) -> None:
         self.sha, self.pack_id, self.policy = material_sha256, pack_id, policy
+        self.contexts: Mapping[str, str] = contexts or {}  # FR-SEARCH-35: the head's prefix rows, by locator
         self.spans, self.nodes = list(spans), list(nodes)
         values = profile or {}
         self.source = Source(id=f"src:{material_sha256}", role=values.get("role"), as_of=values.get("as_of"),
@@ -146,8 +148,10 @@ class Book:
         after = [self.spans[j + 1].locator] if j + 1 < len(self.spans) else []
         sec = self.section[j]
         title = self.paths[self.node_index[sec]] if sec in self.node_index else ""
-        return self._card(span.locator, "L1", title, served, (Cite(span.locator, span.quote_sha256),),
+        card = self._card(span.locator, "L1", title, served, (Cite(span.locator, span.quote_sha256),),
                           [*after, sec], channel, entitled, more)
+        context = self.contexts.get(span.locator) if self.policy.card_context(channel) else None
+        return card if context is None else replace(card, context=context)
 
     def node_card(self, i: int, channel: str, entitled: bool) -> Card:
         node = self.nodes[i]
@@ -202,7 +206,18 @@ async def load_book(conn: AsyncConnection, pack: views.Pack, policy: Policy) -> 
     nodes = [Node(locator.outline_id(pack.material_sha256, p), o.level, o.title, o.page)
              for o, p in zip(outline, paths, strict=True)]
     profile = await packs.profile_for_pack(conn, pack.owner_id, pack.pack_id)
-    return Book(pack.material_sha256, pack.pack_id, spans, nodes, profile, policy)
+    return Book(pack.material_sha256, pack.pack_id, spans, nodes, profile, policy,
+                await _contexts(conn, pack, [s.locator for s in spans]))
+
+
+async def _contexts(conn: AsyncConnection, pack: views.Pack, locators: Sequence[str]) -> dict[str, str]:
+    """FR-SEARCH-35: the prefix rows of the head element's prefixes overlay for this pack, read once."""
+    from reader.ingest import prefixes
+
+    view = await manifest.active_view(conn, pack.owner_id)
+    oid = next((e["overlays"].get("prefixes") for e in view.entry["packs"] if e["pack_id"] == pack.pack_id),
+               None)
+    return {} if oid is None else await prefixes.prefix_of(conn, pack.owner_id, str(oid), locators)
 
 
 async def entitled(conn: AsyncConnection, user_id: uuid.UUID, pack: views.Pack) -> bool:

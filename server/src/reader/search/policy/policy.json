@@ -1,10 +1,10 @@
 {
   "version": 1,
   "channels": {
-    "mcp": {"budget_default": 2000, "budget_max": 2000},
-    "owner": {"budget_default": 2000, "budget_max": 21000},
-    "tutor": {"budget_default": 21000, "budget_max": 21000},
-    "pipeline": {"budget_default": 150000, "budget_max": 150000}
+    "mcp": {"budget_default": 2000, "budget_max": 2000, "card_context": true},
+    "owner": {"budget_default": 2000, "budget_max": 21000, "card_context": true},
+    "tutor": {"budget_default": 21000, "budget_max": 21000, "card_context": false},
+    "pipeline": {"budget_default": 150000, "budget_max": 150000, "card_context": true}
   },
   "routes": {
     "mcp.exact": {"layers": ["L1"], "filters": {"role": null, "form": null, "reliability_min": null, "newest_as_of": false}, "rrf": false},

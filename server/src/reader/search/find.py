@@ -457,8 +457,8 @@ async def _cascade(
                   docs=[_doc(card_shape.to_json(by_id[c], False)) for c in preselection[:DOC_CAP]])
     if skip is None:
         l1 = policy.data["card_budgets"]["L1"]
-        inputs = [(c, card_shape.cut(by_id[c].text, l1) if by_id[c].layer == "L1" else by_id[c].text)
-                  for c in preselection]
+        inputs = [(c, card_shape.judged_text(by_id[c], card_shape.cut(by_id[c].text, l1))
+                   if by_id[c].layer == "L1" else by_id[c].text) for c in preselection]
         limit = min(factor * cards_budget, policy.data["judge"]["input_cap_tokens"])
         judged_slice = judge_slice(request.query, inputs, limit)
         if not judged_slice:

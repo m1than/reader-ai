@@ -20,14 +20,16 @@ log = logging.getLogger("reader.ingest")
 LOCK_NAMESPACE: Final = 0x524B504B  # "RKPK", as SRV-LESSON's "RCPO"
 UPLOAD_LICENSE: Final = "personal-use"  # an upload's license (the materials listing states the same)
 
-# SRV-SEARCH's `ensure_material(conn, owner_id, material_sha256)` (paired, FR-SEARCH-9), imported lazily.
-SearchEnsure = Callable[[AsyncConnection, uuid.UUID, str], Awaitable[None]]
+# SRV-SEARCH's `ensure_material(conn, owner_id, material_sha256, queue=None)` (paired, FR-SEARCH-9), imported
+# lazily; `queue` is the prefix command's deferring queue (FR-INGEST-47), None everywhere else.
+SearchEnsure = Callable[..., Awaitable[None]]
 
 
-async def _search_ensure(conn: AsyncConnection, owner_id: uuid.UUID, material_sha256: str) -> None:
+async def _search_ensure(conn: AsyncConnection, owner_id: uuid.UUID, material_sha256: str,
+                         queue: Any = None) -> None:
     from reader.search.jobs import ensure_material
 
-    await ensure_material(conn, owner_id, material_sha256)
+    await ensure_material(conn, owner_id, material_sha256, queue=queue)
 
 
 SEARCH_ENSURE: list[SearchEnsure] = [_search_ensure]
