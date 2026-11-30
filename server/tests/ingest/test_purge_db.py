@@ -15,7 +15,7 @@ from sqlalchemy import text
 
 from .conftest import MATERIAL_SHA, Pg, World, client, need, world
 from .test_gc_db import Calls, delete, named, pack, plan_and_report, rows_of, waiting
-from .test_manage_db import add_owner
+from .test_manage_db import add_owner, execute, running_key
 from .test_overlays_db import activate, vectors
 from .test_seqmap_db import R2, R3, sha_of
 from .test_spanref_db import loc, q, states
@@ -277,6 +277,39 @@ async def test_purge_refuses_a_busy_material_and_an_active_pack_in_use(
             assert await w.scalar("SELECT count(*) FROM job_keys WHERE kind = 'ingest.purge'") == 0
             got = await c.post(f"{base}/{r3}/purge", json={"confirm": "synthetic"})
             assert (got.status_code, got.json()) == (202, {"pack_id": r3, "enqueued": True})
+
+
+async def test_purge_is_busy_while_either_embed_key_runs(pg: Pg, tmp_path: Path) -> None:
+    """SRV-INGEST kl_r3_embed.busy: the purge route reads both embed keys (the head's and a successor's)."""
+    async with world(pg, tmp_path) as w:
+        legacy = await pack(w, MATERIAL_SHA, R2, material_id="synthetic")
+        await activate(w, legacy)  # the r2 head with vectors
+        r3 = await pack(w, MATERIAL_SHA, R3, material_id="synthetic")  # the import's pending row: a successor
+        async with w.engine.connect() as conn:
+            keys = await need("reader.search.jobs").embed_keys(conn, w.users["ivan"], MATERIAL_SHA)
+        assert len(keys) == 2 and len(set(keys)) == 2
+        head_key, successor_key = keys
+        purges = "SELECT count(*) FROM job_keys WHERE kind = 'ingest.purge'"
+
+        async def answer() -> tuple[int, Any]:
+            async with client(w, jobs=w.jobs) as c:
+                got = await c.post(f"/api/materials/synthetic/packs/{r3}/purge",
+                                   json={"confirm": "synthetic"})
+            return got.status_code, got.json()
+
+        async def clear() -> None:
+            await execute(w, "DELETE FROM procrastinate_jobs")
+            await execute(w, "DELETE FROM job_keys")
+
+        await running_key(w, "search.embed", head_key)
+        assert await answer() == (409, {"error": "material_busy"})
+        assert await w.scalar(purges) == 0
+        await clear()
+        await running_key(w, "search.embed", successor_key)
+        assert await answer() == (409, {"error": "material_busy"})
+        assert await w.scalar(purges) == 0
+        await clear()
+        assert await answer() == (202, {"pack_id": r3, "enqueued": True})
 
 
 async def test_a_dead_purge_is_requeued_by_the_next_request(

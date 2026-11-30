@@ -5,6 +5,9 @@ Prints one `PASS name`, `FAIL name<TAB>detail`, `SKIP name<TAB>why` or `INFO {js
 
 Steps (zero credit: the shipped search policy has `gate.mode: never_judge`, so `find` makes no model call; a policy
 with another gate mode stops the run before the first find):
+0. tutor citations (SRV-TUTOR kl_citation_hash_check): one read-only SELECT counts the stored tutor citations whose
+   span is a locator and that carry no valid quote_sha256 (expected 0; FR-TUTOR-8), beside the locator, other-id and
+   answer counts; counts only, no text. SKIP when no stored citation names a locator;
 1. upload: the PDF (--pdf, outside the repository; copyrighted material is never committed) goes through
    `POST /api/materials/uploads` to a terminal state, becomes searchable (time recorded against SRV-SEARCH
    NFR-SEARCH-3's 60 min) and adds exactly one manifest entry (SRV-INGEST FR-INGEST-39); the material has one active
@@ -41,7 +44,8 @@ with another gate mode stops the run before the first find):
 
 Owner session: one row created for this run (--session-min, default 8 h) and deleted by its id hash afterwards
 (plan_live.session_sql); an expired session stops the run with a clear line. The live library's psql helper reads
-counts and the evaluation rows; nothing is deleted except this run's session row. The uploaded material is kept: it
+counts (the tutor citation counts included) and the evaluation rows; nothing is deleted except this run's
+session row. The uploaded material is kept: it
 is the material under test. OUT/kl-results.json (numbers and ids only) is written even when a step fails.
 """
 
@@ -112,6 +116,50 @@ def rows(project: str, sql: str) -> list[list[str]] | None:
 def entries(project: str) -> int | None:
     got = rows(project, f"SELECT count(*) FROM manifest_entries WHERE owner_id = {OWNER};")
     return int(got[0][0]) if got and got[0][0].isdigit() else None
+
+
+def _array(expr: str) -> str:
+    """`expr` when it is a JSON array, else an empty one (a malformed stored value counts as no citation)."""
+    return f"CASE WHEN jsonb_typeof({expr}) = 'array' THEN {expr} ELSE '[]'::jsonb END"
+
+
+# SRV-TUTOR kl_citation_hash_check: one read-only SELECT over the stored answers (FR-TUTOR-9's shape), counts
+# only: locator citations without a valid quote_sha256 | locator citations | other citations | answers with one.
+# Constant text only: _array's arguments are literals here.
+CITATIONS_SQL = (
+    "SELECT count(*) FILTER (WHERE c->>'span' LIKE 'spn:%'"
+    " AND coalesce(c->>'quote_sha256', '') !~ '^[0-9a-f]{64}$'),"
+    " count(*) FILTER (WHERE c->>'span' LIKE 'spn:%'),"
+    " count(*) FILTER (WHERE c->>'span' IS NULL OR c->>'span' NOT LIKE 'spn:%'),"
+    " count(DISTINCT q.id)"
+    " FROM tutor_questions q"
+    " CROSS JOIN LATERAL jsonb_array_elements(" + _array("q.answer->'blocks'") + ") b"
+    " CROSS JOIN LATERAL jsonb_array_elements(" + _array("b->'citations'") + ") c"
+    " WHERE q.answer IS NOT NULL;"
+)
+CITATION_KEYS = ("missing", "locator", "other", "answers")
+CITATIONS_CHECK = "tutor citations: every stored locator citation carries quote_sha256"
+
+
+def citation_counts(got: list[list[str]] | None) -> dict[str, int] | None:
+    """CITATIONS_SQL's one psql row as named counts; None for anything else."""
+    if not got or len(got) != 1 or len(got[0]) != len(CITATION_KEYS) or not all(v.isdigit() for v in got[0]):
+        return None
+    return dict(zip(CITATION_KEYS, map(int, got[0]), strict=True))
+
+
+def step_tutor_citations(a: argparse.Namespace, res: dict[str, Any]) -> None:
+    """Zero credit, read-only: every stored tutor citation that names a locator carries its quote hash."""
+    counts = citation_counts(rows(a.project, CITATIONS_SQL))
+    res["tutor_citations"] = counts
+    if counts is None:
+        report("tutor citations: the stored answers were counted", False, "psql failed")
+        return
+    info({"tutor_citations": counts})  # the counts on PASS too (report prints a detail only on FAIL)
+    if counts["locator"] == 0:
+        skip(CITATIONS_CHECK, f"no stored citation names a locator {json.dumps(counts)}")
+    else:
+        report(CITATIONS_CHECK, counts["missing"] == 0, json.dumps(counts))
 
 
 def one_more(before: int | None, after: int | None) -> bool:
@@ -452,6 +500,7 @@ def step_eval(c: httpx.Client, a: argparse.Namespace, res: dict[str, Any]) -> No
 
 
 def run(c: httpx.Client, a: argparse.Namespace, res: dict[str, Any]) -> None:
+    step_tutor_citations(a, res)
     m = step_upload(c, a, res)
     if m is None or not SHA.fullmatch(str(m.get("sha256", ""))):
         report("the material under test is listed with its sha256", False)
