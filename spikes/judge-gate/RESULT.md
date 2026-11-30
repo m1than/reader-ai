@@ -1,4 +1,4 @@
-# Spike judge-gate — whether and when the online judge runs (prepared 2026-11-30, NOT RUN)
+# Spike judge-gate — whether and when the online judge runs (prepared and run 2026-11-30)
 
 **Status: harness prepared, not run. Model calls: 0. USD: 0.** The owner runs it (below). This file gets the
 measured results after the run; until then nothing here is a measurement of the judge.
@@ -96,4 +96,26 @@ change it). Shipping any other gate also needs the owner's `budgets.owner_judge_
 
 ## Results
 
-Not run yet.
+Owner run 2026-11-30, `results/20261130T113510Z/` (`summary.json`, `rows.jsonl`): `judge.find` on Haiku, 90
+questions per channel, reference on the 67 questions the best margin judges, 0 errors. Spend $0.907851 against the
+$2.50 cap. This is an upper bound: every `judge.find` call settled at max(SDK cost, reserve) under the ledger's
+`multiple_2xx` warning (SRV-AGENT FR-AGENT-9), because each call made more than one upstream 2xx request.
+
+| channel (budget) | always judge, T 8.0 s | never judge (∞) | pick vs always | best margin + 2.2 s | reference (judge before selection) |
+|---|---|---|---|---|---|
+| MCP (2,000) | 12 of 90, p95 8.28 s | 9 of 90, p95 1.07 s | 1 gain / 4 losses, p 0.375; net exact −2, thematic −1 | 10, p95 2.85 s | 20 vs 11 after selection: 3 gains / 12 losses, **p 0.035**; net fact-check −7 |
+| tutor (21,000) | 38 of 90, p95 8.31 s | 36 of 90, p95 0.74 s | 2 gains / 4 losses, p 0.688; net exact +1, fact-check −1, thematic −2 | 37, p95 2.53 s | 38 vs 36: 1 gain / 3 losses, p 0.625 |
+
+- **Decision rule.** In both channels the cheapest variant is `never_judge` (0 judge calls). It is not
+  significantly worse than always-judge, no type loses more than a net 2, and find p95 is under 2.5 s. With the
+  judge, find p95 stays under 2.5 s only at timeouts up to about 2.0 s, and none of those variants beats never judging
+  by more than 1 question. The judge after the selection gains nothing that the rule can detect.
+- **Owner block (MCP).** The reference order is significantly better than the judge after the selection on MCP
+  (20 vs 11 of 90, p 0.035; fact-check net −7 of 30). By the rule the task blocks for the owner with both
+  measurements. The reference cannot ship as measured: its input (up to ≈ 24,000 characters) exceeds the lane's
+  3,000-token cap, and its latency was not measured.
+- **Judge's own slice sufficiency** (reference calls): mean 0.68 for both MCP and tutor.
+- **Memory.** `worker-judge` peak 717.5 MiB (cgroup `memory.peak`), 716.4 MiB (`docker stats`), at concurrency 4.
+- **The MCP budget is the bottleneck.** Even with always-judge, MCP gets 12 of 90 sufficient against the tutor's 38 of 90
+  on the same grader. The paid evaluation (V.kl-eval-run, the same day, Sonnet grader) agrees: sufficiency share
+  0.144 on the MCP profile.
