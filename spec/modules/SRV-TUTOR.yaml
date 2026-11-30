@@ -1040,3 +1040,22 @@ kl_revision_wide:
     - "5. Combined: (e) with the 21,000-token budget, one paid run P2 (owner)."
     - "6. The owner channel's budget_max is raised to 21,000 (SRV-SEARCH policy_change_wide), so the bench predictor stays exact; computing gold_in_find from the tutor's own find would need a new bench record key."
   open_questions: []
+
+# ---- V.kl-followups (2026-11-30): an owner-run, zero-credit, read-only count of stored tutor citations whose span is
+# a locator and that carry no valid quote_sha256 (FR-TUTOR-8 as revised; FR-TUTOR-9's stored answer shape). No
+# requirement or code under server/src changes; the check lives in the live library (e2e/live/lib/kl_live.py).
+kl_citation_hash_check:
+  task: V.kl-followups
+  text: >-
+    `e2e/live/lib/kl_live.py` step `tutor citations` (run by `bash e2e/live/kl.sh`, the owner's live check; it reads
+    through the live library's `docker compose exec postgres psql` helper, which only the owner runs) counts, over every
+    `tutor_questions` row with a stored answer, the citations of `answer.blocks[].citations[]` (FR-TUTOR-9): those whose
+    `span` is a locator (`spn:` prefix), those among them whose `quote_sha256` is absent or not 64 lowercase hex, those
+    with a legacy or other id, and the answers holding at least one citation. One SELECT, no write, no model call, no
+    question, answer or span text read out: counts only. Expected: 0 locator citations without a hash (FR-TUTOR-8 renders
+    the stored hash beside every locator; answers stored before the revision cite legacy ids until FR-INGEST-41 rewrites
+    the id and the hash together). PASS when that count is 0, FAIL with the counts otherwise, SKIP when no stored
+    citation names a locator; the counts go to kl-results.json as `tutor_citations`. A non-array `blocks` or
+    `citations` value counts as no citation (never a query error).
+  tests_planned:
+    - "add server/tests/tutor/test_live_citations_db.py [db]: the helper's exact SQL (kl_live.CITATIONS_SQL) against a migrated Postgres: answered rows with a locator citation carrying its hash, a locator citation without one, one with a malformed hash, a legacy-id citation, an answer whose blocks is not an array, a queued row without an answer → (missing 2, locator 3, other 1, answers 2); kl_live.citation_counts parses the psql line and refuses a malformed one (None); [unit] step_tutor_citations over a stubbed psql row prints PASS at 0 missing, FAIL (one failure counted) at 2 missing or when psql fails, SKIP with no locator citation"

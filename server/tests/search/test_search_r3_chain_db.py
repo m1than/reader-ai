@@ -86,14 +86,31 @@ async def client(w: World) -> AsyncIterator[httpx.AsyncClient]:
         yield c
 
 
-async def searchable(w: World) -> None:
-    """Search and find on the owner channel both answer from the material (never dark)."""
+async def searchable(w: World) -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
+    """Search and find on the owner channel both answer from the material (never dark): the (pack id, locator)
+    of each search candidate behind the hits and the find cards' (spn, quote_sha256) cites."""
     store = need("reader.search.store")
-    assert (await store.search(w.engine, w.users["ivan"], QUERY, k=5)).results
+    hits = (await store.search(w.engine, w.users["ivan"], QUERY, k=5)).results
+    assert hits
+    async with w.engine.connect() as conn:
+        found_hits = (await store.candidates(conn, w.users["ivan"], QUERY, limit=5)).hits
+    named = {(h.pack_id, h.locator) for h in found_hits}
+    assert {h.span_id for h in hits} <= {loc for _, loc in named}
     async with client(w) as c:
         found = await c.post("/api/find", json={"q": QUERY})
     assert found.status_code == 200, found.text
-    assert found.json()["cards"]
+    cards = found.json()["cards"]
+    assert cards
+    return named, {(c["spn"], c["quote_sha256"]) for card in cards for c in card["cite"]}
+
+
+async def spans_of(w: World, pid: str) -> set[tuple[str, str]]:
+    """The pack's stored (locator, quote_sha256) pairs."""
+    views = need("reader.ingest.views")
+    async with w.engine.connect() as conn:
+        (pack,) = [p for p in await views.live_packs(conn, w.users["ivan"]) if p.pack_id == pid]
+        rows = await views.pack_spans(conn, pack)
+    return {(str(r.locator), str(r.quote_sha256)) for r in rows}
 
 
 async def head_packs(w: World) -> dict[str, dict[str, str]]:
@@ -122,21 +139,32 @@ async def test_an_r3_successor_runs_through_to_appended_and_search_is_never_dark
     await embed_material(w, r2_ingest, MAT_EN)  # owner step (3): the legacy pack searchable
     (r2,) = await head_packs(w)
     assert "vectors" in (await head_packs(w))[r2]
-    await searchable(w)
+    r2_spans = await spans_of(w, r2)
+
+    async def served_by(pid: str, stored: set[tuple[str, str]]) -> set[tuple[str, str]]:
+        """Every search candidate comes from pack `pid` and names one of its stored locators."""
+        named, cites = await searchable(w)
+        assert {p for p, _ in named} == {pid}
+        assert {loc for _, loc in named} <= {loc for loc, _ in stored}
+        return cites
+
+    await served_by(r2, r2_spans)
 
     async with w.engine.begin() as conn:  # the r3 import: seal, profile, request_activation (no try_activate)
         r3 = await add_pack(conn, owner, MAT_EN, R3, [(page, "text", body) for page, body in SPANS])
         profile = await overlays.build_profile(conn, owner, r3, {"language": "en"})
         await manifest.request_activation(conn, owner, r3, {"profile": profile})
         args = await jobs.args_for(conn, owner, r3)  # what the import enqueues
-    await searchable(w)
+    r3_spans = await spans_of(w, r3)
+    assert r3_spans and all(loc.startswith("spn:") for loc, _ in r3_spans)
+    await served_by(r2, r2_spans)
 
     await run_embed(w, args)  # the r3 embed: seals its overlay, then try_activate in the run transaction
     reason = "SELECT reason FROM pending_activations WHERE pack_id = :p"
     assert await scalar(w.engine, reason, p=r3) == "seqmap_missing"
     assert [k for k, _ in recorder.queued] == [SEQMAP_KIND]
     assert list(await head_packs(w)) == [r2]
-    await searchable(w)
+    await served_by(r2, r2_spans)  # r3's vectors exist, but search still reads the head's
 
     async def run(kind_name: str, payload: dict[str, Any]) -> None:
         kind = kinds[kind_name]
@@ -146,12 +174,13 @@ async def test_an_r3_successor_runs_through_to_appended_and_search_is_never_dark
     await run(*recorder.queued[0])  # the seq map accepts, try_activate waits on the anchors
     assert await scalar(w.engine, reason, p=r3) == "anchors_missing"
     assert [k for k, _ in recorder.queued] == [SEQMAP_KIND, REANCHOR_KIND]
-    await searchable(w)
+    await served_by(r2, r2_spans)
 
     await run(*recorder.queued[1])  # the re-anchoring run, then try_activate appends
     assert await head_packs(w) == {r3: {"profile": profile, "vectors": args.overlay_id}}
     assert await scalar(w.engine, "SELECT count(*) FROM pending_activations") == 0
-    await searchable(w)
+    cites = await served_by(r3, r3_spans)  # the activated r3 pack's locators, no r2 candidate left
+    assert cites and cites <= r3_spans  # each find cite is an r3 (locator, stored quote_sha256) pair
     async with w.engine.connect() as conn:
         status = await jobs.status_args(conn, owner, MAT_EN)
     assert (status.pack_id, status.overlay_id) == (r3, args.overlay_id)

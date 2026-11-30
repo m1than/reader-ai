@@ -2695,6 +2695,19 @@ tasks:
         `ingest activate_done <outcome>` line in _done; manage.busy over embed_keys. The reviewer's repro
         prints EMBED r3 ok, try_activate seqmap_missing. PR #48 waits for this task's merge.",
       what: "SRV-SEARCH buildable predicate and ensure for a pack waiting to replace the head pack (r3 re-conversion)" }
+  - { id: V.kl-followups, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kl-r3-embed, V.kl-tutor-find],
+      branch: V/kl-followups,
+      note: "2026-11-30. Test pins for V.kl-r3-embed (bf8ad45) and an owner-run zero-credit tutor citation check; no
+        server/src change. (1) SRV-SEARCH kl_r3_embed.followup_pins: the r3 chain test asserts that every search
+        candidate names the r2 pack (and one of its stored locators) before `appended`, the activated r3 pack and its
+        stored spn: locators after, and every find cite is an r3 (locator, stored quote_sha256) pair; the status test
+        asserts ensure answers queued (never ready) while the r3 overlay has no vector rows and ready, from the head
+        key, with no job_keys change once the r3 overlay sealed. SRV-INGEST kl_r3_embed.busy.followup_pins: a purge
+        test (409 material_busy while the head's or the successor's embed key runs, 202 when neither). (2) SRV-TUTOR
+        kl_citation_hash_check: e2e/live/lib/kl_live.py step 0 `tutor citations` (one read-only SELECT through the
+        live psql helper, counts only; PASS at 0 locator citations without a valid quote_sha256, SKIP with none),
+        run by the owner's `bash e2e/live/kl.sh`; server/tests/tutor/test_live_citations_db.py.",
+      what: "test pins for the successor-pack embed fix; owner-run count of tutor citations without quote_sha256" }
   - { id: V.kl-live, stage: V, kind: live, status: todo, needs: [V.kl-pipeline-checks, V.kl-tutor-find],
       branch: V/kl-live,
       notes: "2026-11-30 owner run 2 (zero credit), --material bashir-2025 --config --cascade: PASS 24 of 24, exit 0.

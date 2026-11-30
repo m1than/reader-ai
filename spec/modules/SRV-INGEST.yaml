@@ -3081,6 +3081,8 @@ kl_r3_embed:
       delete or purge during either embed answers 409 `material_busy`. [db]
     tests_planned:
       - "add to server/tests/ingest/test_manage_db.py [db]: the r2 head's embed key running and an r3 successor's key queued → busy, DELETE answers 409 material_busy; the r2 key succeeded and the r3 key running → 409 material_busy; neither running → not busy"
+    followup_pins:   # V.kl-followups (2026-11-30): a test pin only; the text above is unchanged
+      - "add to server/tests/ingest/test_purge_db.py [db]: FR-INGEST-45's purge route over the same busy check — an r2 head with vectors and an r3 successor waiting (pending row): embed_keys names exactly the two keys (head first); the head's key running → POST /packs/<r3>/purge answers 409 material_busy and no ingest.purge key exists; the successor's key running → 409 material_busy; neither running → 202 enqueued"
   r3_bump_steps:
     revises: FR-INGEST-40-r3-bump   # owner steps (3) and (5) only; the change and its tests are unchanged
     text: >-
