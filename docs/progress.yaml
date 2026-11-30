@@ -2440,11 +2440,19 @@ tasks:
         runtime(), --spend-up-to over count x cap, exit codes 2/3/4, SRV-SEARCH test lines). Amendment review
         round 3 on 8a6121e: VERDICT approve; N1 (catalog read-through, requeue_dead recorded), N2, N4 applied.
         Amendments 1-3 approved by agent.",
-      owner_visible: "amendment_2 (owner decision 2 narrowed in effect): card context only on the owner and MCP
-        channels; the tutor, the fact-check route and every judge see none (none renders it today). For the
-        pilot (personal-use, never_judge) it reaches only the owner's own find; the card half of the measured
-        8/0 gain is not used by any production consumer yet. Follow-up: an SRV-TUTOR prompt change rendering
-        context, then card_context true for the tutor. The policy_version move re-runs fact_check finds once.",
+      owner_visible: "amendment_4 (lead decision on owner decision 2 'both halves', 2026-11-30; replaces
+        amendment_2's narrowing): card context on the owner, MCP and pipeline channels; the fact-check route
+        renders each card's context line before its text, as V1 measured, and pays for it in its budget. The
+        fact-check prompt is unchanged, so a supported verdict may rest on the model-written context line; the
+        owner run reports route-mode supported-on-false beside section mode. The tutor sees none (follow-up: an
+        SRV-TUTOR prompt change, then card_context true for the tutor). Route worst-case cost with context about
+        $9.3 against the $9.00 cap: the run may stop before 30 pairs, and a partial run makes no B10
+        recommendation (section stays). The policy_version move re-runs fact_check finds once, in route mode only.",
+      amendment_4: "2026-11-30: SRV-SEARCH amendment_4 (card_context pipeline true), SRV-PIPELINE kl_route_revision
+        amendment_1 (route cards render context; context is material, option (a); owner script cost recomputed,
+        partial-run rule; step (a) via the owner command), SRV-INGEST amendment_4 (serving rule, notes 4-6).
+        Review round 1 (deep-reviewer, Fable, on 3caa2a5): changes, 2 blocking (context as evidence undecided;
+        cost not recomputed), fixed with the non-blocking items; round 2 pending.",
       green_units: "2026-11-30: migration ingest_0005_prefixes + overlays.KINDS without summaries (Red b377784,
         Green 4bc177f; ingest suite 664 passed). Remaining Green: reader/ingest/prefixes.py + prompts/
         context_prefix.md + the command (deferring queue), manifest desired_overlay and prefix_mismatch,
