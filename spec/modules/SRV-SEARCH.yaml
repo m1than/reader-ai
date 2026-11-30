@@ -1131,7 +1131,7 @@ review: "draft 2026-11-21. deep-reviewer round 1 (30a4120): changes (B1 ADR for 
 kl_prefixes_revision:  # the same block as SRV-INGEST's kl_prefixes_revision (evidence, open points, owner notes there)
   task: V.kl-prefixes
   decided: "retrieval-ablation paid arms (c3d846f, 2026-11-29): context prefixes KEPT (fact-check sufficiency 8/0, p 0.0078), L2 summaries DROPPED (no route gains L2 from a summary overlay; FR-SEARCH-7's L2-summary candidates and cards.l2_text's summary argument are never fed), form filter and RRF stay out, exact scan stays. The measured V1 arm embedded prefix + span and judged cards with the prefix; this revision implements both halves (FR-SEARCH-3-prefixes, FR-SEARCH-35; owner decision 2, 2026-11-30)"
-  scope: "FR-SEARCH-3-, -5-, -9-prefixes; bound prefix_embed_chars_max 600 (structural). FR-SEARCH-35 and INV-SEARCH-2-prefixes built by owner decision 2 (SRV-INGEST kl_prefixes_revision amendment_1, under review)"
+  scope: "FR-SEARCH-3-, -5-, -9-prefixes; bound prefix_embed_chars_max 600 (structural). FR-SEARCH-35 and INV-SEARCH-2-prefixes built by owner decision 2 (SRV-INGEST kl_prefixes_revision amendment_1; amendment_2 adds the per-channel `card_context` field and the explicit queue); SRV-INGEST's enqueue_known/try_activate gain `queue=None` and `ensure_material` is called with the command's queue (amendment_2 A1)"
   status: approved
   approved_by: agent
   approved_at: 2026-11-30
@@ -1462,7 +1462,7 @@ proposed_requirements:
       - "change server/tests/search/test_search_db.py: after a prefixes request, ensure enqueues exactly one key whose overlay names that prefix id, and status maps that key; a language change while prefixes are pending enqueues the key with both the new fts_config and the pending prefix id"
   - id: FR-SEARCH-35
     text: >-
-      **Built (owner decision 2, 2026-11-30; kl_prefixes_revision amendment_1).** **The prefix on the card** (ADR-0039 B1: an L1 card is its span text plus its context prefix). An L1 card that
+      **Built (owner decision 2, 2026-11-30; kl_prefixes_revision amendment_1, amendment_2 A2).** **The prefix on the card** (ADR-0039 B1: an L1 card is its span text plus its context prefix). **Only channels that render it get it (amendment_2, A2):** policy.json's channel record gains `card_context: bool` (schema: required), true for `owner` and `mcp` (their callers read the card JSON, context included), false for `tutor` and `pipeline` (SRV-TUTOR's prompt and SRV-PIPELINE FR-PIPELINE-26 render no context, so on those channels a context would only take budget and cut cards); on a channel with `card_context` false no card carries `context`, its cost and its judge input are unchanged, and that channel's cards, their order and the budget cut are identical with and without a prefixes overlay over the same candidates. The field is part of the policy file, so adding it moves `policy_version` once. On a channel with `card_context` true, an L1 card that
       FR-SEARCH-30 lets the caller receive carries `context`: the prefix text of its span in the head element's
       prefixes overlay (read through `prefix_of`), omitted when the pack's head element names no prefixes overlay or
       the row's text is null. `context` is never cut and counts in the card's cost (FR-SEARCH-22) next to the L1
@@ -1472,17 +1472,17 @@ proposed_requirements:
       `cards_for_variants`), so `find_input_sha256` changes with the prefix overlay (paired SRV-AGENT note:
       `render_find_input` takes the rendered text). The `search()` compatibility Hit carries no context. On MCP a
       prefix is served only with a shareable pack's L1 card (FR-SEARCH-30: no personal-use L1 card there). The
-      pipeline channel's cards carry `context` too; SRV-PIPELINE FR-PIPELINE-26 does not render it. Implementation:
+      pipeline and tutor channels' cards carry no `context` (`card_context` false, above). Implementation:
       `cards.Card` gains `context: str | None` (in `to_json` only when set, so `cost` counts it); the corpus reads
       the head element's prefixes overlay once per pack per request through `prefix_of` for the L1 cards it
       builds; the judge's card text is `context + "\n" + text` when set.
     tests_planned:
-      - "add server/tests/search/test_cards_prefix_db.py [db] (synthetic text): an owner-channel L1 card of a pack with active prefixes carries context equal to the row text and its cost includes it; a null row or no prefixes overlay → no context key; the L1 text and its cut are unchanged; L2 cards, quotes and cite never contain it; on mcp a personal-use pack yields no card with context and a shareable one does; a non-entitled caller on tutor gets no context; the judge input of a judged card is context + newline + text; caplog and find spans contain no prefix text (canary)"
+      - "add server/tests/search/test_cards_prefix_db.py [db] (synthetic text): an owner-channel L1 card of a pack with active prefixes carries context equal to the row text and its cost includes it; a null row or no prefixes overlay → no context key; the L1 text and its cut are unchanged; L2 cards, quotes and cite never contain it; on mcp a personal-use pack yields no card with context and a shareable one does; the tutor and pipeline channels (card_context false) never carry context, and the pipeline channel's card ids, order and costs from one fixed candidate set are identical with and without an active prefixes overlay (amendment_2, A2); policy.json's schema requires card_context on every channel; the judge input of a judged card is context + newline + text; caplog and find spans contain no prefix text (canary)"
   - id: INV-SEARCH-2-prefixes
     text: >-
       **Built with FR-SEARCH-35.** Extends INV-SEARCH-2: every `context` a card carries equals the stored prefix row of its own span locator in the
       prefixes overlay of the caller's head entry for that pack, and appears only on an L1 card the caller may
-      receive (FR-SEARCH-30). An L1 card's `text` stays a prefix of its span's text (the context is a separate field).
+      receive (FR-SEARCH-30) on a channel whose `card_context` is true. An L1 card's `text` stays a prefix of its span's text (the context is a separate field).
     tests_planned:
       - "change server/tests/search/test_search_props.py: over generated packs with and without a prefixes overlay, every emitted context equals prefix_of for the card's locator in the head's overlay, only on eligible L1 cards"
 
