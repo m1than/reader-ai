@@ -2697,7 +2697,12 @@ tasks:
       what: "SRV-SEARCH buildable predicate and ensure for a pack waiting to replace the head pack (r3 re-conversion)" }
   - { id: V.kl-live, stage: V, kind: live, status: todo, needs: [V.kl-pipeline-checks, V.kl-tutor-find],
       branch: V/kl-live,
-      notes: "2026-11-30 owner run 1 (zero credit) on integration dfe5797, r3 pack active, --material bashir-2025
+      notes: "2026-11-30 owner run 2 (zero credit), --material bashir-2025 --config --cascade: PASS 24 of 24, exit 0.
+        Remove (2 cascade courses): 200, one manifest entry, no active pack, find no longer sees the material, open on
+        its span 404. Restore: 200, one manifest entry, the same 4 cards in the same order, restore to searchable
+        0.3 s. MLflow stopped: find still answers (371 ms). Only the upload-entry check stays SKIPPED (--material
+        reuses the import). Remaining for V.kl-live: --with-eval (B9).
+        2026-11-30 owner run 1 (zero credit) on integration dfe5797, r3 pack active, --material bashir-2025
         --config --with-obs, no --cascade: kl PASS 16 of 16, obs PASS 54 of 54, exit 0. BIP-32 find -> 4 cards, all
         spn: locators with quote hashes, one names BIP-32; find 600 ms (median 504.5 ms over 2), 409 ms with MLflow
         stopped; exactly one active pack; policy_version ba4b88e1… equals the checkout's; owner find's trace subtree
