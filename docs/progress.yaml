@@ -1243,12 +1243,32 @@ tasks:
         noted in V.ingest-code-hyphen); FR-INGEST-6's parenthesis reworded; the idempotence test also asserts the
         validator accepts; the dead `\\r\\n` replace kept (mirrors the spec)." }
   # Follow-ups from the final slice PR (2026-11-23)
-  - { id: V.tutor-retrieval, stage: V, kind: fix, track: ai, status: todo, needs: [V.live],
+  - { id: V.tutor-retrieval, stage: V, kind: fix, track: ai, status: in_progress, needs: [V.live],
       what: "NFR-TUTOR-3 fails on the live bench: grounded 0.625 against 0.8. Grounding given gold in the top 8 is 0.808
         (21/26), but only 26 of 40 questions get a gold page into the top 8; search recall@10 is 0.675. Candidates, each
         measured on questions-v2 with the bench: k > 8 within prompt_bytes_max, a reranker, the RAG ideas in
         V.cost-optimize (lever 7). Spec change to SRV-TUTOR / SRV-SEARCH with review; the bench is paid
-        (budget.test_budget_usd)." }
+        (budget.test_budget_usd).",
+      branch: V/tutor-retrieval,
+      screen_2026_11_30: "Free screen (spikes/tutor-retrieval/RESULT.md, screen.py + explore.py; 0 model calls, $0,
+        local CPU, throwaway pgvector via testcontainers, never the owner's stack). Baseline P2 (rule (e), find budget
+        21,000): gold_in_find 34, gold_in_sources 34 (reproduced; rule e asserted equal to the shipped passages on
+        40 x 16 configurations). Threshold fixed up front: gold_in_sources >= 37 of 40 AND <= 2 of P2's 34 found
+        questions with less gold-page text AND within the 21,000/29,000-byte caps. Results (sources, regressions):
+        candidates_max 100 / 200 at 21,000: 31, 27 (harmful, ratio greedy fills with cheap cards); relevance-only
+        objective (lexeme_weight 0) or relevance_weight 5: 35, 0 (+v22, the only clean gain); budget 15,000: 31;
+        42,000: 34-35, 11-12; 42,000 + candidates_max 100: 36, 13 (gold bytes 2,467 -> 1,669); snippets one per page
+        cut to 300 bytes at 42,000/100: 37, 25; at 150,000/200: 38, 29 (gold bytes 586); neighbour-page widening:
+        +0 (no page fits after rule e); PRF without a model: 32-35; numpy only: section-title prior 23-30, neighbour
+        smoothing 29-33, page prior 31-33 in the top 45 (dense 34). NO VARIANT MEETS THE THRESHOLD: the 21,000-byte
+        sources budget binds, every extra gold page costs gold text elsewhere. Decision: no spec change, no Red/Green,
+        no paid P3. Arithmetic: at P2's conditional rates (0.765 found, 0.333 not) 0.8 needs about 43 found of 40,
+        so recall alone cannot meet NFR-TUTOR-3; f = 40 gives about 0.765. Not measured: context prefixes
+        (V.kl-prefixes on V/kl-factcheck-route; re-run screen.py with the prefixed vectors once they exist), a local
+        reranker (model download, new service). Next levers: prefixes; the in-find rate (8 of 34 found questions
+        ungrounded at P2: investigator on those records); or the owner's call on sources_bytes_max (reserve math,
+        REF-TUTOR-9). The relevance-only objective (+1, 0 regressions) is a ride-along candidate for the next
+        SRV-SEARCH change (global objective, moves policy_version, needs the other channels' recall checked)." }
   - { id: V.agent-thinking, stage: V, kind: fix, track: ai, status: todo, needs: [V.live],
       what: "4 tutor answers in the live bench carried thinking tokens (88–533) although MAX_THINKING_TOKENS=0 is set,
         contradicting SRV-AGENT FR-AGENT-13 (thinking off). Investigate with the investigator (SDK/CLI version, the
