@@ -31,6 +31,14 @@ class Runtime:
     prompts: Prompts
     config: ReaderConfig
     jobs: Callable[[], Any]  # the Jobs a step enqueues through
+    find: Any = None  # FR-PIPELINE-26 route mode's find port; None: fact_source.ProductionFind(jobs)
+
+    def find_port(self) -> Any:
+        if self.find is None:
+            from reader.pipeline.fact_source import ProductionFind
+
+            self.find = ProductionFind(self.jobs)
+        return self.find
 
 
 _RUNTIME: list[Runtime | None] = [None]

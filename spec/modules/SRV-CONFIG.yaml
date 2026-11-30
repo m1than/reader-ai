@@ -410,7 +410,7 @@ invariants:
 proposed_fields:
   - { path: budgets.index_usd_per_pack, type: Decimal, required: false, constraint: "YAML number only; finite, > 0", note: "SRV-AGENT FR-AGENT-19's cap of the `index` line per prefix overlay (SRV-INGEST FR-INGEST-47); absent = no prefix build" }
 proposed_requirements:
-  - id: FR-CONFIG-27
+  - id: FR-CONFIG-28  # renumbered: V.kl-eval-run's FR-CONFIG-27 (budgets.eval_usd_per_run) lands first
     text: >-
       `budgets.index_usd_per_pack` (optional; YAML number only, finite, > 0, the rules of `budgets.monthly_usd`
       in FR-CONFIG-3 and its number limits) is a file setting: it is not in FR-CONFIG-26's `OVERRIDABLE`, so an

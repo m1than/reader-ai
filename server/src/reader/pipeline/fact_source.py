@@ -218,6 +218,31 @@ async def prepare(conn: AsyncConnection, owner_id: uuid.UUID) -> Prep:
     return Prep(policy, version, view.brain_version)
 
 
+class ProductionFind:
+    """The Runtime's default find port (kl_route_revision choice 2): SRV-SEARCH `find` on the pipeline
+    channel, question type fact_check, with one StoreCorpus per find phase (its book cache is per
+    instance)."""
+
+    def __init__(self, jobs: Callable[[], Any]) -> None:
+        self.jobs = jobs
+        self._corpus: dict[int, Any] = {}
+
+    async def __call__(self, conn: AsyncConnection, caller: Any, query: str, *, budget: int,
+                       judge_ctx: Mapping[str, Any], prep: Prep) -> Any:
+        from reader.search.corpus import StoreCorpus
+        from reader.search.find import Deps, find
+        from reader.search.judge_wait import Waiter
+
+        corpus = self._corpus.setdefault(id(prep), StoreCorpus(conn, prep.policy))
+        if len(self._corpus) > 1:  # keep only the current phase's corpus
+            self._corpus = {id(prep): corpus}
+        judge = Waiter(engine=conn.engine, enqueue=self.jobs().enqueue, policy=prep.policy)
+        deps = Deps(corpus=corpus, judge=judge, policy=prep.policy,
+                    policy_version=lambda: prep.policy_version)
+        return await find(caller, "pipeline", query, deps=deps, budget=budget, judge_ctx=judge_ctx,
+                          question_type="fact_check")
+
+
 def _cards(response: Mapping[str, Any]) -> list[tuple[str, str]]:
     cards = response.get("cards", [])
     return [(str(c["id"]), str(c.get("text", ""))) for c in cards if c.get("layer") == "L1"]

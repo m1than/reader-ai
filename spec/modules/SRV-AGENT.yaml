@@ -814,20 +814,21 @@ defers:
   - "Telemetry through Rotel (SRV-OBS); budget events and notifications (SRV-EVENTS outbox, SRV-NOTIFY)."
 
 # ---- Paired with SRV-INGEST kl_prefixes_revision (V.kl-prefixes, 2026-11-30; DRAFT until its deep-reviewer
-# approve), with SRV-CONFIG FR-CONFIG-27. Promoted into `requirements` with its Red test (H2).
+# approve), with SRV-CONFIG FR-CONFIG-28. Promoted into `requirements` with its Red test (H2).
 proposed_requirements:
-  - id: FR-AGENT-24
+  - id: FR-AGENT-25  # renumbered: V.kl-eval-run's FR-AGENT-24 (the eval cap) lands first
     text: >-
       `judges.line_caps(config)` returns `index_usd_per_pack` = reader.yaml `budgets.index_usd_per_pack`
-      (SRV-CONFIG FR-CONFIG-27; None when absent), a file setting as FR-AGENT-19 states, read from the
-      `ReaderConfig` the provider holds (a change needs a restart); `index_usd_per_pair_run` and `eval_usd_per_run`
-      stay None, so their lines still refuse `cap_missing` until their SRV-CONFIG rows land. This lifts the first
+      (SRV-CONFIG FR-CONFIG-28; None when absent), a file setting as FR-AGENT-19 states, read from the
+      `ReaderConfig` the provider holds (a change needs a restart), beside FR-AGENT-24's `eval_usd_per_run`
+      (V.kl-eval-run); `index_usd_per_pair_run` stays None, so its line still refuses `cap_missing` until its
+      SRV-CONFIG row lands. This lifts the first
       `index` cap of the defers list ("set from retrieval-ablation": $5.75 measured, kl_prefixes_revision open
       point 1); the value itself lives only in the owner's reader.yaml. FR-AGENT-19's "rebuilds share the cap"
       holds per prefix overlay id: SRV-INGEST's overlay id also hashes the resolved model and the builder version,
       so a new model or builder version is a new scope with a fresh cap (SRV-INGEST FR-INGEST-47).
     tests_planned:
-      - "add server/tests/agent/test_line_caps.py [unit]: a config without budgets → all three None; with budgets.index_usd_per_pack 5.75 → index_usd_per_pack Decimal('5.75'), the other two None; AgentProvider built with the default line_caps reserves an ingest.context_prefix call under that cap (run cap min(call cap, 5.75)) and refuses cap_missing without it, before any reservation (a fake ledger)"
+      - "add server/tests/agent/test_index_cap.py [unit]: a config without budgets → index_usd_per_pack and index_usd_per_pair_run None; with budgets.index_usd_per_pack 5.75 → index_usd_per_pack Decimal('5.75'), index_usd_per_pair_run None, eval_usd_per_run as FR-AGENT-24 gives it; the provider's line-cap lookup (`_line_cap`) for ingest.context_prefix with the default line_caps returns (5.75, index_budget_exhausted), and without the cap raises cap_missing (no reservation)"
 
 owner_notes:
   - "ADR-0025 hypothesis 1 passed against a stub (spikes/agent-proxy-handshake, zero credit). FR-AGENT-11 checks the real upstream (≈ $0.03) under the owner's $30 test budget (budget.test_budget_usd, 2026-11-22), which covers live checks and live L02 compiles without further consent; every spend goes to the ledger and the per-run cap still applies."

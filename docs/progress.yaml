@@ -2354,15 +2354,22 @@ tasks:
         floor, failure and null-row rules, every StageCall field with deadline and last-attempt stop, the ledger
         settle-rule effect on the $5.75 cap, evidence strings); round 2 changes (2 blocking: reversible stops and
         resume, null rows only after a later success with a probe rule); round 3 approve (2026-11-30).
-        kl_prefixes_revision (SRV-INGEST, SRV-SEARCH; paired SRV-CONFIG FR-CONFIG-27, SRV-AGENT FR-AGENT-24)
+        kl_prefixes_revision (SRV-INGEST, SRV-SEARCH; paired SRV-CONFIG FR-CONFIG-28, SRV-AGENT FR-AGENT-25)
         approved by agent.",
       state: "2026-11-30: spec approved (kl_prefixes_revision); NO Red tests and NO code yet. Next: Red per the
         tests_planned of FR-INGEST-47, -13-, -36-, -39-, -44-, -45-prefixes, FR-SEARCH-3-, -5-, -9-prefixes,
-        FR-CONFIG-27, FR-AGENT-24; then Green (config row + schema regen, judges.line_caps, migration
+        FR-CONFIG-28, FR-AGENT-25 (renumbered after V.kl-eval-run's -27/-24); then Green (config row + schema regen, judges.line_caps, migration
         ingest_0005_prefixes, reader/ingest/prefixes.py + prompts/context_prefix.md, manifest desired_overlay and
         prefix_mismatch, search jobs overlay_for(prefix_overlay_id=) and prefixed windows with window-only fts, GC
         and purge rows); then the code deep-reviewer round. Tests use fake providers only (no credit).",
-      owner_asks: "1. Confirm building the retrieval half alone (prefix embedded, not shown on cards; the
+      owner_decisions: { decided_by: owner, date: 2026-11-30, via: coordinator, text: "1. Cost: wave cap $19 (the
+          whole remaining live budget); prefixes cap $5.75 + comparison cap $9.00 (60 calls), with the Haiku eval
+          (≤ $1.50) and the judge-gate spike (≤ $2.50) also from the $19, so the comparison must stop at its cap; the
+          ≈ $1 early stop of the prefix build is a known risk, no top-up now. 2. Card context: YES, both halves:
+          FR-SEARCH-35 joins the prefixes revision (deep-reviewer approve on the amendment first). 3. Spend start: only
+          an explicit owner command starts or resumes a prefix build; `reader up` and worker start never spend. 4. B10
+          measure: the pipeline's own per-claim fact_check verdict decides section → route." }
+      owner_asks: "(answered 2026-11-30, see owner_decisions) 1. Confirm building the retrieval half alone (prefix embedded, not shown on cards; the
         significant 8/0 gain was measured with both halves) or ask for FR-SEARCH-35 (open point 5, owner note 4).
         2. Who may start prefix spend once the cap is in reader.yaml: the agent runs no `reader up` while the cap
         is set, or the cap line is kept only for the build run (owner note 5). 3. The cap may be reached about $1
