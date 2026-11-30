@@ -2417,7 +2417,10 @@ tasks:
         resume, null rows only after a later success with a probe rule); round 3 approve (2026-11-30).
         kl_prefixes_revision (SRV-INGEST, SRV-SEARCH; paired SRV-CONFIG FR-CONFIG-29, SRV-AGENT FR-AGENT-25)
         approved by agent.",
-      state: "2026-11-30: spec approved (kl_prefixes_revision); NO Red tests and NO code yet. Next: Red per the
+      state_now: "2026-11-30: step 3 BUILT and code review APPROVED (round 2 on 756c9c2; see step3, code_review);
+        card_context amendment (amendment_4) approved by deep-reviewer round 2. Nothing spent. Next: the owner runs
+        e2e/live/factcheck-route.sh (prefix build \\$5.75, then the comparison \\$9.00); the lead integrates.",
+      state: "2026-11-30 (superseded by state_now): spec approved (kl_prefixes_revision); NO Red tests and NO code yet. Next: Red per the
         tests_planned of FR-INGEST-47, -13-, -36-, -39-, -44-, -45-prefixes, FR-SEARCH-3-, -5-, -9-prefixes,
         FR-CONFIG-29, FR-AGENT-25 (renumbered after V.kl-eval-run's -27/-24); then Green (config row + schema regen, judges.line_caps, migration
         ingest_0005_prefixes, reader/ingest/prefixes.py + prompts/context_prefix.md, manifest desired_overlay and
@@ -2465,6 +2468,17 @@ tasks:
         SRV-INGEST kl_prefixes_revision.implementation (the worker seal's search seam runs in the kind's
         after_end, after the commit). Owner script 4fc19c4 (e2e/live/factcheck-route.sh,
         e2e/live/lib/factcheck_live.py): never run by the agent.",
+      code_review: "deep-reviewer (Fable) round 1 on 4fc19c4: changes, 3 blocking (owner harness: failed calls
+        uncounted against the \\$9.00 cap and a malformed reply aborting the run; --skip-prefixes skipping the
+        prefixes-active check; three untested FR-INGEST-47 clauses: dead embed requeue after commit, resume after a
+        budget stop, the command's resume) and 14 non-blocking; fixed in 756c9c2 (with status `job`, ConfigError
+        transient, after_flush only ingest.prefix, probe prefers the pending unit, next_batch GREATEST, schedule_in,
+        GC guard narrowed, SRV-OBS job_args ingest.prefix, pinned lists). Round 2 on 756c9c2: VERDICT approve;
+        nits applied (DeferringQueue.flushed initialised, the wait exits after 30 minutes without status).
+        Follow-ups (not built): _contexts loads all prefix rows per pack (perf); cards.read / judge_labels show text
+        without context (SRV-OBS, latent under never_judge); policy.channel typing; extra FR-SEARCH-35 find-span,
+        quote and cite assertions; the 10-span probe-with-text-row and in-batch gone test cases; the route find
+        phase's judge spend is not added to the harness's spent (zero under never_judge).",
       green_units: "2026-11-30: migration ingest_0005_prefixes + overlays.KINDS without summaries (Red b377784,
         Green 4bc177f; ingest suite 664 passed). Remaining Green: reader/ingest/prefixes.py + prompts/
         context_prefix.md + the command (deferring queue), manifest desired_overlay and prefix_mismatch,
@@ -2552,7 +2566,11 @@ tasks:
         dedup under the guard cut (conservative), SQLAlchemyError in _try_prepare after a paid call, the
         pass-on-source_too_large assertion only on the deadline branch, choice 1's stale route_source signature,
         two tests_planned lines naming test_fact_source_db.py for unit cases.",
-      state: "2026-11-30: route code built and APPROVED by code review round 3 (a52e42c). Next: e2e/live/factcheck-route.sh and e2e/live/lib/factcheck_live.py per
+      state_now: "2026-11-30: route code approved (a52e42c); route cards now render their context (kl_route_revision
+        amendment_1, approved; code in V.kl-prefixes' reviewed commits); the owner script e2e/live/factcheck-route.sh
+        + e2e/live/lib/factcheck_live.py written and reviewed (approve, 756c9c2), never run by the agent. Next: the
+        owner's run; the B10 data change to `route` only from its committed numbers (b10 must not be incomplete).",
+      state: "2026-11-30 (superseded by state_now): route code built and APPROVED by code review round 3 (a52e42c). Next: e2e/live/factcheck-route.sh and e2e/live/lib/factcheck_live.py per
         kl_route_revision.owner_script (after the prefix build, V.kl-prefixes)." }
   - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: done, needs: [V.kl-search-find],
       branch: V/kl-tutor-find,

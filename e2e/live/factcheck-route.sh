@@ -102,9 +102,12 @@ if ((SKIP == 0)); then
     || { echo "the prefix build did not start (see the outcome above)" >&2; exit 1; }
   echo "(a) waiting until the prefixes and their vectors are active (status every 5 minutes, at most 10 hours)"
   active=0
+  misses=0
   for _ in $(seq 1 120); do
     line="$(status_line)"
     echo "  $(date -u +%H:%M:%S) ${line:-status unavailable (retrying)}" | tee -a "$OUT/prefixes.txt"
+    if [[ -z "$line" ]]; then misses=$((misses + 1)); else misses=0; fi
+    ((misses < 6)) || { echo "status unavailable for 30 minutes: is the stack up?" >&2; exit 1; }
     if [[ "$line" == *'"active":true'* ]]; then active=1; break; fi
     if [[ "$line" == *'"stopped":"'* || "$line" == *'"job":"dead"'* || "$line" == *'"job":"none"'* ]]; then
       echo "the prefix build stopped (see the line above): fix the cause, then run the command's resume" >&2

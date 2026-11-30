@@ -240,6 +240,7 @@ class DeferringQueue:
     def __init__(self, jobs: Any) -> None:
         self.jobs = jobs
         self.records: list[tuple[str, str, Any]] = []
+        self.flushed: list[tuple[str, Result]] = []
 
     @property
     def catalog(self) -> Any:
@@ -267,7 +268,7 @@ class DeferringQueue:
         """The recorded calls, in order; each result's kind name is kept in `self.flushed`."""
         records, self.records = self.records, []
         out: list[Result] = []
-        self.flushed: list[tuple[str, Result]] = []
+        self.flushed = []
         for op, kind, value in records:
             if op == "enqueue":
                 args, schedule_in = value
