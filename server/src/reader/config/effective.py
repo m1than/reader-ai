@@ -95,6 +95,11 @@ def file_settings(config: ReaderConfig) -> Settings:
     )
 
 
+def file_eval_cap(config: ReaderConfig) -> Decimal | None:
+    """FR-CONFIG-27: reader.yaml's `budgets.eval_usd_per_run` (file only, no override; None if absent)."""
+    return config.budgets.eval_usd_per_run if config.budgets else None
+
+
 def file_value(file: Settings, key: str) -> Any:
     """The file's value of an overridable key as JSON (None for a task not in the file)."""
     if key == SIGNUP:

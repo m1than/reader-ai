@@ -3,6 +3,22 @@
     "Budgets": {
       "additionalProperties": false,
       "properties": {
+        "eval_usd_per_run": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eval Usd Per Run"
+        },
         "monthly_usd": {
           "anyOf": [
             {

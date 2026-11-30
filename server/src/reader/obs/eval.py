@@ -6,8 +6,8 @@ Judges that read text run in the worker; only scores reach MLflow, as LLM_JUDGE 
 it). `obs.eval` scores one record (max one attempt: no judge call is ever repeated), `obs.eval_run` closes a
 run (the last record's check 0, or the deadline check) and writes its Run through FR-OBS-20's steps,
 `obs.eval_sample` starts a sample run. Ports (`PORTS`) stand for SRV-SEARCH's find and card reader and
-SRV-AGENT's eval-line Provider; their defaults refuse with NotWired until those land on this branch. Model
-text is dropped in memory.
+SRV-AGENT's eval-line Provider; the default `Wired` (FR-OBS-44) binds find and the Provider, while sample
+mode's card reader still refuses with NotWired. Model text is dropped in memory.
 """
 
 from __future__ import annotations
@@ -16,11 +16,15 @@ import hashlib
 import json
 import logging
 import math
+import os
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, Final, Literal, Protocol
 
 import httpx
@@ -74,6 +78,9 @@ class TraceMissing(Exception):
     """404 for the score's trace: transient while attempts remain."""
 
 
+Views = list[tuple[str, str | None]]  # (card id, text the payer may read under B8, or None)
+
+
 @dataclass(frozen=True)
 class FindResult:
     card_ids: list[str]
@@ -85,9 +92,7 @@ class FindResult:
     judge_skip: str | None
     gate: str | None
     find_ms: int
-
-
-Views = list[tuple[str, str | None]]  # (card id, text the payer may read under B8, or None)
+    views: Views | None = None  # FR-OBS-44: the returned cards' text, so no second read is needed
 
 
 class EvalPorts(Protocol):
@@ -104,12 +109,100 @@ class EvalPorts(Protocol):
     def versions(self) -> tuple[str | None, str | None, str | None]: ...
 
 
-class Unwired:
+DEFAULT_CONFIG: Final = "/etc/reader/reader.yaml"
+ENGINE: ContextVar[Any] = ContextVar("reader_obs_eval_engine")  # the record job's engine (FR-OBS-44 c)
+USER_SQL: Final = "SELECT handle, role FROM users WHERE id = :o"
+FIND_CHANNEL: Final = "owner"  # ADR-0039 B9's internal owner channel
+
+
+def _config() -> Any:
+    from reader.config import load_config
+
+    return load_config(Path(os.environ.get("READER_CONFIG", DEFAULT_CONFIG)))
+
+
+class _Recording:
+    """SRV-SEARCH's corpus, recording each candidate's pack id (FindResult.pack_ids)."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+        self.packs: dict[str, str] = {}
+
+    async def candidates(self, caller: Any, channel: str, route: Any, query: str, filters: Mapping[str, Any],
+                         identifiers: Sequence[str]) -> Any:
+        found = await self.inner.candidates(caller, channel, route, query, filters, identifiers)
+        self.packs.update({c.id: c.pack_id for c in found.cards})
+        return found
+
+    async def neighbours(
+        self, caller: Any, channel: str, cards: Sequence[Any]
+    ) -> Mapping[str, Sequence[Any]]:
+        near: Mapping[str, Sequence[Any]] = await self.inner.neighbours(caller, channel, cards)
+        for group in near.values():
+            self.packs.update({c.id: c.pack_id for c in group})
+        return near
+
+
+class Wired:
+    """FR-OBS-44 (c): SRV-SEARCH's find on the owner channel and SRV-AGENT's worker Provider on the `eval`
+    line, resolved at call time. Sample mode's card reader stays unwired."""
+
     def model(self, slot: str) -> str:
-        raise NotWired("SRV-AGENT slot binding")
+        from reader.agent.pricing import resolve_model
+
+        task = _config().tasks.get(slot)
+        if task is None:
+            raise NotWired(f"reader.yaml task {slot}")
+        return resolve_model(task.model)
+
+    def corpus(self, conn: Any, policy: Any) -> Any:
+        from reader.search.corpus import StoreCorpus
+
+        return StoreCorpus(conn, policy)
+
+    @asynccontextmanager
+    async def provider(self, engine: Any) -> AsyncIterator[Any]:
+        """The worker Provider, as the tutor job builds it; closed after the one call."""
+        from reader.agent.provider import AgentProvider, HttpProxyClient
+
+        proxy = HttpProxyClient()
+        try:
+            yield AgentProvider(engine, _config(), proxy)
+        finally:
+            await proxy.aclose()
 
     async def find(self, conn: Any, owner: uuid.UUID, question: str, profile: str) -> FindResult:
-        raise NotWired("SRV-SEARCH find")
+        import time
+
+        from reader.search import cards as card_shape
+        from reader.search import find as find_mod
+        from reader.search import policy as policy_mod
+
+        user = (await conn.execute(text(USER_SQL), {"o": owner})).first()
+        if user is None:
+            raise NotWired("owner users row")
+        provider = any(u.handle == user.handle and u.providers for u in _config().users)
+        policy, version = policy_mod.current()
+        corpus = _Recording(self.corpus(conn, policy))
+        began = time.monotonic()
+        found = await find_mod.find(
+            find_mod.Caller(owner, (str(user.role),), provider), FIND_CHANNEL, question,
+            deps=find_mod.Deps(corpus=corpus, judge=None, policy=policy, policy_version=lambda: version),
+            budget=int(policy.channel(profile)["budget_default"]),
+        )
+        took = int((time.monotonic() - began) * 1000)
+        bodies = list(found["cards"])
+        ids = [str(b["id"]) for b in bodies]
+        sizes = [(policy_mod.estimate(card_shape.text_of(b)), bool(b.get("judged"))) for b in bodies]
+        skip = found.get("judge_skip")
+        return FindResult(
+            card_ids=ids, pack_ids=sorted({corpus.packs[c] for c in ids if corpus.packs.get(c)}),
+            tokens=policy_mod.estimate(card_shape.text_of(found)),
+            judged_tokens=sum(t for t, j in sizes if j), unjudged_tokens=sum(t for t, j in sizes if not j),
+            judge_ran=bool(found["judge_ran"]), judge_skip=skip,
+            gate="separated" if skip == "gate" else "not_separated", find_ms=took,
+            views=[(str(b["id"]), str(b["text"])) for b in bodies],
+        )
 
     async def cards(self, conn: Any, owner: uuid.UUID, card_ids: list[str]) -> Views:
         raise NotWired("SRV-SEARCH card reader")
@@ -117,13 +210,45 @@ class Unwired:
     async def judge(
         self, slot: str, system: str, user_message: str, run_id: uuid.UUID, owner: uuid.UUID
     ) -> str:
-        raise NotWired("SRV-AGENT eval line")
+        from reader.agent import judges as agent_judges
+        from reader.agent.errors import AgentError
+        from reader.agent.provider import StageCall
+
+        engine = ENGINE.get()
+        cap, _ = eval_budget()
+        spec = agent_judges.JUDGE_SLOTS[slot]
+        if cap is None or spec.max_output_tokens is None or spec.floor_usd is None:
+            raise NotWired("eval cap")
+        async with engine.connect() as conn:
+            user = (await conn.execute(text(USER_SQL), {"o": owner})).first()
+        if user is None:
+            raise NotWired("owner users row")
+        call = StageCall(
+            owner_id=owner, handle=str(user.handle),
+            run_id=agent_judges.scope_run_id(owner, "eval_run", str(run_id)), lesson_id=None, stage=slot,
+            task=slot, attempt=1, system=system, prompt=user_message,
+            max_output_tokens=spec.max_output_tokens, floor_usd=spec.floor_usd, run_cap_usd=cap,
+            thinking_off=True, abort_on_retry=True,
+        )
+        try:
+            async with self.provider(engine) as provider:
+                result = await provider.run(call)
+        except AgentError as refused:
+            if refused.code == "eval_budget_exhausted":
+                raise EvalCapReached() from None
+            raise
+        return str(result.text)
 
     def versions(self) -> tuple[str | None, str | None, str | None]:
-        return None, None, None
+        from reader.search import policy as policy_mod
+
+        try:
+            return None, policy_mod.current()[1], None
+        except policy_mod.PolicyError:
+            return None, None, None
 
 
-PORTS: EvalPorts = Unwired()
+PORTS: EvalPorts = Wired()
 
 
 def tracing_on() -> bool:
@@ -134,13 +259,24 @@ def tracing_on() -> bool:
 
 
 def eval_budget() -> tuple[Decimal | None, Mapping[str, Decimal]]:
-    """The `eval` cap per run (reader.yaml `budgets.eval_usd_per_run`, SRV-CONFIG paired) and each slot's
-    floor reserve (SRV-AGENT FR-AGENT-9). Until SRV-CONFIG's schema carries the cap, it is None: every start
-    is refused `cap_missing`, as SRV-AGENT refuses an eval-line call without one. Wiring sets `BUDGET`."""
-    return BUDGET
+    """FR-OBS-44 (b): the `eval` cap per run (reader.yaml `budgets.eval_usd_per_run`, SRV-AGENT's
+    line_caps) and each judge.eval slot's floor reserve (FR-AGENT-24), read on each call. An unreadable or
+    invalid reader.yaml gives (None, {}): every start is refused `cap_missing`. `BUDGET` set overrides."""
+    if BUDGET is not None:
+        return BUDGET
+    from reader.agent import judges as agent_judges
+
+    try:
+        config = _config()
+    except Exception as failure:  # unreadable or invalid: fail closed
+        log.info("obs eval_config_unavailable code=%s", type(failure).__name__)
+        return None, {}
+    floors = {s: slot.floor_usd for s, slot in agent_judges.JUDGE_SLOTS.items()
+              if s in EVAL_SLOTS and slot.floor_usd is not None}
+    return agent_judges.line_caps(config).get("eval_usd_per_run"), floors
 
 
-BUDGET: tuple[Decimal | None, Mapping[str, Decimal]] = (None, {})
+BUDGET: tuple[Decimal | None, Mapping[str, Decimal]] | None = None
 
 
 def _questions(set_text: str) -> list[dict[str, Any]]:
@@ -300,6 +436,7 @@ async def handle_record(args: EvalArgs, conn: Any, ctx: Any) -> None:
     if row is None or row.state != "queued" or row.run_state not in ("queued", "running"):
         return  # a record of a closed or capped run, or one already scored: no call
     await conn.execute(text(RUNNING_SQL), {"e": args.eval_id})
+    ENGINE.set(conn.engine)  # FR-OBS-44 (c): the judge port's Provider uses the record job's engine
     owner = row.owner_id
     trace = f"{derive_trace_id(int(ctx.job_id), str(ctx.key)):032x}"
     facts: list[str] = []
@@ -323,7 +460,8 @@ async def handle_record(args: EvalArgs, conn: Any, ctx: Any) -> None:
         question, card_ids, pack_ids = str(source.query), list(source.card_ids), list(source.pack_ids)
         found = None
         trace = source.find_trace_id or source.judge_trace_id
-    views = await PORTS.cards(conn, owner, card_ids)
+    views = found.views if found is not None and found.views is not None else await PORTS.cards(
+        conn, owner, card_ids)
     shown = [(cid, body) for cid, body in views if body is not None]  # B8: the payer's entitlement only
     skipped = len(views) - len(shown)
     invalid = 0

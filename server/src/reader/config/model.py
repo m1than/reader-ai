@@ -104,6 +104,7 @@ class Budgets(BaseModel):
     model_config = _FROZEN
     monthly_usd: Positive
     warn_at: Fraction | None = None
+    eval_usd_per_run: Positive | None = None  # FR-CONFIG-27: the `eval` line's cap per run; file only
 
 
 class Material(BaseModel):

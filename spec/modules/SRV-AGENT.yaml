@@ -234,6 +234,9 @@ bounds:
   judge_find_floor_usd: 0.002   # FR-AGENT-9's formula on Haiku at the cap: (1,000 + ceil(7,500 / 2.0)) x $0.20/M
                                 # + 512 x $0.50/M = $0.0012; rounded up
   judge_find_input_tokens_max: 3000  # B6 step 6 initial cap, by FR-AGENT-9's estimator; re-checked by the lane
+  judge_eval_max_output_tokens: 256  # FR-AGENT-24, initial value: FR-OBS-43's {"score": n} is under 20 tokens; the
+                                     # retrieval-ablation judge averaged 59 output tokens (prose allowed there)
+  judge_eval_floor_usd: 0.002        # FR-AGENT-24: the minimum reserve (judge.find's); each call reserves its estimate
   lane_issue_timeout_s: 1.0     # the lane's agent-proxy client timeout (the worker keeps 10 s)
   client_quota: { worker: 28, worker-judge: 4 }   # 28 + 4 = run_tokens_max 32. worker: concurrency 1 (FR-EVENTS-9),
                                    # 28 keeps today's evict-oldest headroom; worker-judge: its concurrency (B7b)
@@ -712,6 +715,26 @@ requirements:
     tests_planned:
       - "test_loop_fits_db.py [db]: true when the sum fits exactly; false when the run cap, one task budget or the monthly cap would be crossed by the sum though each call alone fits; open reservations count; nothing is written"
       - "test_loop_fits_db.py [db]: loop_fits_limit over VEC-AGENT-1's `loop_limits` cases — None, `run`, `task`, `month`, and `run` before `task` before `month` when several refuse; loop_fits agrees with it on every case"
+  - id: FR-AGENT-24
+    text: >-
+      The `eval` cap's value and the `judge.eval.*` call shape (V.kl-eval-run, 2026-11-30; paired SRV-CONFIG
+      FR-CONFIG-27 and SRV-OBS FR-OBS-44; amends FR-AGENT-18 and -19 only as stated here). (a) `judges.line_caps(config)`
+      returns reader.yaml's `budgets.eval_usd_per_run` (a file setting, read from the loaded config the Provider
+      holds; no override exists, FR-CONFIG-27) for `eval_usd_per_run`, None when `budgets` or the key is absent
+      (so `cap_missing`, FR-AGENT-19, unchanged); `index_usd_per_pack` and `index_usd_per_pair_run` stay None
+      until their tasks. (b) Each `judge.eval.<name>` slot gains `max_output_tokens` =
+      `bounds.judge_eval_max_output_tokens` (256) and `floor_usd` = `bounds.judge_eval_floor_usd` ($0.002); the
+      line, lane, v1 binding and `judge.align` are unchanged. The floor is the minimum reserve, not a worst case:
+      every call still reserves max(floor, FR-AGENT-9's estimate for its resolved model and prompt), and the
+      `eval` cap is enforced per call against that reserve (FR-AGENT-19), so the floor only feeds SRV-OBS's
+      start pre-check (records × judges × floor ≤ cap, FR-OBS-39 a), which can refuse a run that cannot fit and
+      never admits spend above the cap. [unit] server/tests/agent/test_eval_line_cap.py: line_caps over a config
+      without `budgets`, with `budgets` but no key, and with `eval_usd_per_run: 1.50` (Decimal("1.50"), index
+      keys None); every judge.eval slot has max output 256 and floor 0.002, judge.align and judge.find
+      unchanged. [db] server/tests/agent/test_lines_db.py: the Provider built with the default `line_caps` and a
+      config whose `eval_usd_per_run` is set runs a `judge.eval.sufficiency` call (reserved on line `eval`, run
+      id = the caller's scope id) and refuses the next call of the same scope with `eval_budget_exhausted` once
+      the cap is spent; with the key absent it refuses `cap_missing` before any reservation.
 
 invariants:
   - id: INV-AGENT-1
@@ -807,7 +830,7 @@ vectors:
 defers:
   - "Shared packs (SRV-SHARE): `judges.forget_pack` deletes one owner's rows; when a pack can be shared across owners, SRV-SHARE states whether a purge forgets every owner's rows citing it."
   - "The per-token daily judge cap on MCP (SRV-MCP, stage 7): FR-AGENT-12's scope is per user; an atomic per-token scope is specified with SRV-MCP."
-  - "The `index` and `eval` cap values: set from `retrieval-ablation` and `judge-gate` (ADR-0039 B10); until then `cap_missing` refuses those lines."
+  - "The `index` cap values: set from `retrieval-ablation` and `judge-gate` (ADR-0039 B10); until then `cap_missing` refuses that line. The `eval` cap is read from reader.yaml since FR-AGENT-24 (its value is the owner's; the first run's measured cost revises the example's initial value, ADR-0039 B7)."
   - "`anthropic-api` keys, Bedrock and Vertex providers (ADR-0005); the slice serves `anthropic-subscription` only."
   - "`GET /api/spend` and a spend view (SRV-PIPELINE's run route shows the run's spend)."
   - "The separate web-fetch proxy for fact-checking `changed` cells (ADR-0025 rule 5) and agent tools in kernel-agent."

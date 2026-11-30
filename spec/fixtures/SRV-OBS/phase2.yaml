@@ -184,12 +184,12 @@ judge_inputs:
   output: { keep: { list: { int: [1, 50] } }, drop: { list: { int: [1, 50] } }, sufficiency: { float: [0, 1], null: true } }
   max_cards: 50
 
-# ADR-0039 FR-OBS-22, -39: the evaluation sets `obs.eval` may run, by file sha256. brain-eval-v1 is pinned when the
-# owner accepts V.kl-eval-set's set; until then `sha256` is null and every eval start is refused set_not_pinned.
+# ADR-0039 FR-OBS-22, -39: the evaluation sets `obs.eval` may run, by file sha256. brain-eval-v1 is pinned
+# (FR-OBS-44 a): compose_eval.py's output from V.kl-eval-set's owner-accepted set (frozen 2026-11-26).
 eval_sets:
   brain-eval-v1:
     file: spec/fixtures/SRV-OBS/brain-eval-v1.yaml
-    sha256: null
+    sha256: c2450703e5b27129fdd42f5d85fb2c5fb3acee20455104419f786b049dd74630
     question_types: [exact, thematic, fact_check]
 eval_record:
   inputs: { question_id: question_id, question: { pinned: true }, question_type: { enum: [exact, thematic, fact_check] },
