@@ -31,14 +31,14 @@ class Runtime:
     prompts: Prompts
     config: ReaderConfig
     jobs: Callable[[], Any]  # the Jobs a step enqueues through
-    find: Any = None  # FR-PIPELINE-26 route mode's find port; None: fact_source.ProductionFind(jobs)
+    # FR-PIPELINE-26 route mode's find port: (conn, prep) -> that find phase's find; None: the production
+    # default, fact_source.production_phase(jobs). Nothing phase-bound is kept on this process-wide object.
+    find: Callable[..., Any] | None = None
 
-    def find_port(self) -> Any:
-        if self.find is None:
-            from reader.pipeline.fact_source import ProductionFind
+    def find_phase(self, conn: Any, prep: Any) -> Callable[..., Any]:
+        from reader.pipeline.fact_source import production_phase
 
-            self.find = ProductionFind(self.jobs)
-        return self.find
+        return (self.find or production_phase(self.jobs))(conn, prep)
 
 
 _RUNTIME: list[Runtime | None] = [None]

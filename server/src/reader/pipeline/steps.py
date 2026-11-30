@@ -256,19 +256,32 @@ async def _cancelled(conn: AsyncConnection, run_id: uuid.UUID) -> bool:
     return row.scalar() is not None
 
 
-async def _prepare(conn: AsyncConnection, run: RunRow) -> fact_source.Prep:
-    """kl_route_revision choice 2: policy, its version and the brain version, once per step; a failure is
-    transient (no row, no find, no model call)."""
+async def _try_prepare(conn: AsyncConnection, run: RunRow) -> fact_source.Prep | None:
+    """kl_route_revision choice 2: policy, its version and the brain version, or None when they cannot be
+    resolved (the policy or reader.yaml is invalid, the manifest or the database fails)."""
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from reader.ingest.manifest import ManifestError
+    from reader.search.policy import PolicyError
+
     try:
         return await fact_source.prepare(conn, run.owner_id)
-    except Exception as error:
+    except (PolicyError, ManifestError, SQLAlchemyError, OSError) as error:
         log.warning("compile_route_prepare_failed run=%s error=%s", run.id, type(error).__name__)
-        raise InputNotReady() from None
+        return None
+
+
+async def _prepare(conn: AsyncConnection, run: RunRow) -> fact_source.Prep:
+    """At step start a failure is transient: no row, no find, no model call."""
+    prep = await _try_prepare(conn, run)
+    if prep is None:
+        raise InputNotReady()
+    return prep
 
 
 async def _route(
     conn: AsyncConnection, rt: Runtime, run: RunRow, current: Mapping[str, Any], lesson: Lesson,
-    prep: fact_source.Prep,
+    prep: fact_source.Prep, key: str,
 ) -> fact_source.Routed:
     from reader.search.find import Caller
 
@@ -276,10 +289,13 @@ async def _route(
     provider = any(u.handle == handle and u.providers for u in rt.config.users)
     judge_ctx = {"line": "compile", "run_id": run.id, "run_cap_usd": run.cap_usd, "lesson_id": run.lesson_id,
                  "daily_budget_usd": None}  # kl_route_revision choice 2
-    return await fact_source.route_source(
-        conn, rt.find_port(), owner_id=run.owner_id, caller=Caller(run.owner_id, ("owner",), provider),
-        judge_ctx=judge_ctx, notebook=current, lesson_aliases=lesson.source.aliases, prep=prep,
+    routed = await fact_source.route_source(
+        conn, rt.find_phase(conn, prep), owner_id=run.owner_id,
+        caller=Caller(run.owner_id, ("owner",), provider), judge_ctx=judge_ctx, notebook=current,
+        lesson_aliases=lesson.source.aliases, prep=prep,
     )
+    routed.record["key"] = key  # choice 5: the reuse key lives on the report; the row keeps the job's hash
+    return routed
 
 
 async def _stale(conn: AsyncConnection, run_id: uuid.UUID) -> tuple[str, str | None] | None:
@@ -302,15 +318,21 @@ async def _handle(conn: AsyncConnection, run: RunRow) -> str:
     return str(handle)
 
 
-async def _reusable(conn: AsyncConnection, run: RunRow, stage: str, input_sha: str) -> StepRow | None:
+async def _reusable(
+    conn: AsyncConnection, run: RunRow, stage: str, input_sha: str, *, route: bool = False
+) -> StepRow | None:
+    """A completed step of the lesson with this input, in this run or an earlier one (FR-PIPELINE-5). `route`:
+    `input_sha` is FR-PIPELINE-26's route key, stored on the report as `route.key` (kl_route_revision choice
+    5); the row's own `input_sha256` stays the job's args hash, which SRV-OBS and the run end read."""
+    match = "s.report -> 'route' ->> 'key' = :h" if route else "s.input_sha256 = :h"
     row = (
         await conn.execute(
             text(
-                "SELECT s.id, s.step, s.stage, s.input_sha256, s.output_sha256, s.report, s.reused_from,"
+                "SELECT s.id, s.step, s.stage, s.input_sha256, s.output_sha256, s.report, s.reused_from,"  # noqa: S608 (`match` is one of two fixed texts)
                 " s.model FROM compile_steps s JOIN compile_runs r ON r.id = s.run_id WHERE r.lesson_id = :l"
-                " AND s.owner_id = :o AND s.stage = :s AND s.input_sha256 = :h"  # this run or an earlier one
+                " AND s.owner_id = :o AND s.stage = :s AND " + match
                 # kl_route_revision choice 5: a route step marked non-reusable is never a source of reuse
-                " AND coalesce(s.report -> 'route' ->> 'reusable', 'true') <> 'false'"
+                + " AND coalesce(s.report -> 'route' ->> 'reusable', 'true') <> 'false'"
                 " ORDER BY s.id LIMIT 1"
             ),
             {"l": run.lesson_id, "o": run.owner_id, "s": stage, "h": input_sha},
@@ -339,7 +361,9 @@ async def _reusable_check(
     )
     model = stage_model(rt, stage)
     route = stage == "fact_check" and rt.pipeline.fact_source == "route"
-    prep = await _prepare(conn, run) if route else None
+    prep = await _try_prepare(conn, run) if route else None
+    if route and prep is None:  # unresolvable here (after a paid call): plan the check, never fail the step
+        return False
     for (notebook_sha,) in rows.all():
         if notebook_sha is None:
             continue
@@ -348,7 +372,7 @@ async def _reusable_check(
                                               rt.prompts, model)
         else:
             input_sha = input_sha256(stage, lesson.source.sha256, [str(notebook_sha)], rt.prompts, model)
-        if await _reusable(conn, run, stage, input_sha) is not None:
+        if await _reusable(conn, run, stage, input_sha, route=route) is not None:
             return True
     return False
 
@@ -539,14 +563,14 @@ async def handle(args: Any, conn: AsyncConnection, ctx: JobContext) -> None:
     notebook: dict[str, Any] | None
     reused_from: int | None = None
     cost = Decimal(0)
-    stored_key = args.input_sha256  # the row's input_sha256; route mode stores FR-PIPELINE-26's key
     prep: fact_source.Prep | None = None
+    reuse_key = args.input_sha256  # route mode: FR-PIPELINE-26's key, kept on the report (choice 5)
     if stage == "fact_check" and rt.pipeline.fact_source == "route":
         prep = await _prepare(conn, run)
-        stored_key = fact_source.route_key(latest or "", prep.brain_version, prep.policy_version,
-                                           rt.prompts, model)
+        reuse_key = fact_source.route_key(latest or "", prep.brain_version, prep.policy_version,
+                                          rt.prompts, model)
     if model is not None:
-        reuse = await _reusable(conn, run, stage, stored_key)
+        reuse = await _reusable(conn, run, stage, reuse_key, route=prep is not None)
         if reuse is not None:
             reused_from, report = reuse.id, runs.judgement(reuse.report)
             notebook = (
@@ -559,7 +583,7 @@ async def handle(args: Any, conn: AsyncConnection, ctx: JobContext) -> None:
                 routed: fact_source.Routed | None = None
                 if prep is not None:
                     assert current is not None  # noqa: S101
-                    routed = await _route(conn, rt, run, current, lesson, prep)
+                    routed = await _route(conn, rt, run, current, lesson, prep, reuse_key)
                     stale = await _stale(conn, run.id)
                     if stale is not None:  # FR-PIPELINE-5: re-read after the finds, before the model call
                         log.info("compile_step_stale run=%s step=%s why=%s", run.id, args.step, stale[0])
@@ -656,7 +680,7 @@ async def handle(args: Any, conn: AsyncConnection, ctx: JobContext) -> None:
                 "r": run.id,
                 "n": args.step,
                 "s": stage,
-                "h": stored_key,
+                "h": args.input_sha256,
                 "out": sha,
                 "rep": json.dumps(report, ensure_ascii=False),
                 "ru": reused_from,

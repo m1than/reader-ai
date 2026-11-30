@@ -24,7 +24,14 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from reader.pipeline.prompts import Prompts, canonical_sha256
 from reader.pipeline.reports import Key, Verdict, claim_keys
-from reader.pipeline.source import CLOSE, OPEN, SOURCE_MAX_CHARS, Source, Span
+from reader.pipeline.source import (
+    CLOSE,
+    OPEN,
+    SOURCE_MAX_CHARS,
+    Source,
+    Span,
+    _escape,  # FR-PIPELINE-2's escape, one definition
+)
 
 log = logging.getLogger("reader.pipeline")
 
@@ -33,7 +40,8 @@ QUERY_MAX: Final = 1000  # FR-SEARCH-22: 1 to 1000 characters
 # bounds.fact_find_phase_s = stage_job_timeout_s 1,200 - proxy_upstream_timeout_s 900 - a 50 s parse margin
 FIND_PHASE_S: Final = 250
 SEPARATOR: Final = "\n\n"
-LONGEST_ALIAS: Final = "r999"
+# 300,000 characters hold fewer than 100,000 card blocks, so no alias is longer than this one
+LONGEST_ALIAS: Final = "r99999"
 CLOCK: list[Callable[[], float]] = [time.monotonic]  # a seam for the deadline tests
 
 
@@ -87,28 +95,6 @@ def find_budget(rendered_chars: int, n: int) -> int:
 
 def budget_min(policy: Any) -> int:
     return int(policy.data["budget_min"])
-
-
-def budget_sequence(
-    queries: Sequence[Any], *, rendered: int, budget_min: int, card_chars: Callable[[int], int]
-) -> list[int | None]:
-    """Each item's find budget in order (None: below budget_min, no find); `card_chars(i)` is what item i's
-    kept cards add. An item skipped leaves the divisor before the next budget is computed."""
-    out: list[int | None] = []
-    remaining = len(queries)
-    for i in range(len(queries)):
-        budget = find_budget(rendered, remaining)
-        remaining -= 1
-        if budget < budget_min:
-            out.append(None)
-            continue
-        out.append(budget)
-        rendered += card_chars(i)
-    return out
-
-
-def _escape(value: str) -> str:
-    return value.replace("⟦", "[").replace("⟧", "]")
 
 
 def span_block(alias: str, span: Span) -> str:
@@ -226,29 +212,32 @@ async def prepare(conn: AsyncConnection, owner_id: uuid.UUID) -> Prep:
     return Prep(policy, version, view.brain_version)
 
 
-class ProductionFind:
-    """The Runtime's default find port (kl_route_revision choice 2): SRV-SEARCH `find` on the pipeline
-    channel, question type fact_check, with one StoreCorpus per find phase (its book cache is per
-    instance)."""
+FindFn = Callable[..., Any]  # (conn, caller, query, *, budget, judge_ctx, prep) -> response, or FindError
 
-    def __init__(self, jobs: Callable[[], Any]) -> None:
-        self.jobs = jobs
-        self._corpus: dict[int, Any] = {}
 
-    async def __call__(self, conn: AsyncConnection, caller: Any, query: str, *, budget: int,
-                       judge_ctx: Mapping[str, Any], prep: Prep) -> Any:
+def production_phase(jobs: Callable[[], Any]) -> Callable[[AsyncConnection, Prep], FindFn]:
+    """The Runtime's default find port (kl_route_revision choice 2): called once per find phase, it returns
+    that phase's find, SRV-SEARCH `find` on the pipeline channel with question type fact_check, over one
+    StoreCorpus bound to the phase's connection (its book cache lives and dies with the phase)."""
+
+    def phase(conn: AsyncConnection, prep: Prep) -> FindFn:
         from reader.search.corpus import StoreCorpus
         from reader.search.find import Deps, find
         from reader.search.judge_wait import Waiter
 
-        corpus = self._corpus.setdefault(id(prep), StoreCorpus(conn, prep.policy))
-        if len(self._corpus) > 1:  # keep only the current phase's corpus
-            self._corpus = {id(prep): corpus}
-        judge = Waiter(engine=conn.engine, enqueue=self.jobs().enqueue, policy=prep.policy)
-        deps = Deps(corpus=corpus, judge=judge, policy=prep.policy,
+        judge = Waiter(engine=conn.engine, enqueue=jobs().enqueue, policy=prep.policy)
+        deps = Deps(corpus=StoreCorpus(conn, prep.policy), judge=judge, policy=prep.policy,
                     policy_version=lambda: prep.policy_version)
-        return await find(caller, "pipeline", query, deps=deps, budget=budget, judge_ctx=judge_ctx,
-                          question_type="fact_check")
+
+        async def one(conn: AsyncConnection, caller: Any, query: str, *, budget: int,
+                      judge_ctx: Mapping[str, Any], prep: Prep) -> Any:
+            del conn, prep  # bound above, for the whole phase
+            return await find(caller, "pipeline", query, deps=deps, budget=budget, judge_ctx=judge_ctx,
+                              question_type="fact_check")
+
+        return one
+
+    return phase
 
 
 def _cards(response: Mapping[str, Any]) -> list[tuple[str, str]]:

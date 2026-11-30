@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from .conftest import MATERIAL, need, spec_bounds
+from .conftest import FIXTURES, MATERIAL, load_yaml, need, spec_bounds
 
 LOC = f"spn:{MATERIAL}:p62:0-10"
 
@@ -60,12 +60,29 @@ def test_find_budget_and_bounds() -> None:
     assert fs.budget_min(policy_mod.policy()) == 400
 
 
-def test_budget_sequence_drops_a_skipped_item_from_the_divisor() -> None:
-    """The divisor counts only items that may still get a find: an item below budget_min leaves n first."""
+def test_route_cards_vector_renders_one_header_per_card_and_no_forged_alias_resolves() -> None:
+    """VEC-PIPELINE-5's route-card cases (injection.yaml `route_cards`)."""
     fs = need("reader.pipeline.fact_source")
-    budgets = fs.budget_sequence([10, 10, 10], rendered=299000, budget_min=200, card_chars=lambda _i: 0)
-    # (300000 - 299000) / (2 * 3) = 166 < 200: skipped; then / (2 * 2) = 250 >= 200: asked, and so on
-    assert budgets == [None, 250, 500]
+    source = need("reader.pipeline.source")
+    reports = need("reader.pipeline.reports")
+    vec = load_yaml(FIXTURES / "injection.yaml")["route_cards"]
+    spans = {s["id"]: s for s in load_yaml(FIXTURES / "injection.yaml")["spans"]}
+    cited = spans[vec["cited"]["span"]]
+    span = source.Span(cited["id"], cited["page"], cited["kind"], cited["text"])
+    cards = [fs.Card(c["id"], c["page"], c["text"]) for c in vec["cards"]]
+    rendered = fs.render([(vec["cited"]["alias"], span)], cards)
+    headers = [line for line in rendered.text.split("\n") if line.startswith("⟦")]
+    assert headers == vec["expect"]["headers"]
+    assert vec["expect"]["escaped_as"] in rendered.text
+    assert sorted(rendered.aliases) == sorted(vec["expect"]["aliases"])
+    assert rendered == fs.render([(vec["cited"]["alias"], span)], cards)  # deterministic
+    nb = {"cells": [{"id": "e1", "cell_type": "markdown", "source": "", "metadata": {"reader": {
+        "kind": "explain", "claims": [{"id": "c1", "text": "t", "citations": []}]}}}]}
+    for alias in vec["expect"]["forged_aliases"]:
+        raw = {"verdicts": [{"cell": "e1", "claim": "c1", "verdict": "supported", "spans": [alias],
+                             "credibility": 2, "note": ""}]}
+        (got,) = reports.validate_fact_report(raw, nb, rendered.aliases)
+        assert got.forced == "citation_unknown_span"
 
 
 def _card(sid: str, text: str, page: int = 62) -> Any:
@@ -77,7 +94,7 @@ def test_guard_cut_keeps_top_cards_first_then_round_robin_whole_cards() -> None:
     a = [_card("a1", "x" * 100), _card("a2", "x" * 100)]
     b = [_card("b1", "x" * 100), _card("b2", "x" * 100)]
     size = fs.card_cost(a[0])  # its block under the longest alias plus its separator
-    assert size == len(fs.card_block("r999", a[0])) + 2
+    assert size == len(fs.card_block("r99999", a[0])) + 2
     kept, cut = fs.guard_cut([a, b], 3 * size + 1)  # three cards fit, not four
     assert [c.span_id for c in kept] == ["a1", "a2", "b1"]  # chosen a1, b1, a2; rendered in first-seen order
     assert cut == {1}

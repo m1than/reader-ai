@@ -2420,19 +2420,33 @@ tasks:
         brain mismatch, degraded-then-clean reuse, reusable fact_check plans no judge.find). Non-blocking: shared
         card attribution, LONGEST_ALIAS width, dropped rowless cards, _prepare inside _decide after a paid call,
         narrow the except, reuse source.py's escape, align choice signatures.",
+      code_review_round_1_fixes: "2026-11-30: (1) Runtime.find is a per-phase factory (conn, prep) -> find;
+        fact_source.production_phase builds one StoreCorpus on the phase's connection per call; nothing cached on
+        the Runtime; [db] test_two_route_steps_through_the_production_find_port (two compiles through the
+        production port, embed down, a StoreCorpus spy: one corpus per phase, distinct connections). (2) the row
+        keeps the job-args hash (choice 5 revised, no SRV-OBS change): the route key is stored as
+        report.route.key and `_reusable(route=True)` / `_reusable_check` match it there; test asserts the row's
+        input_sha256 has its job_keys row. (3) tests added in test_fact_source_db.py: exact per-find budgets,
+        the budget branch through route_source (budget_sequence deleted with its unit test), empty-text item and
+        the 1,000-character query cut, degraded flavours (judge skip, failed embed) with budget_refused null,
+        degraded-then-clean reuse, brain mismatch, the incomplete rule on guard / deadline / budget with
+        unsupported, supported, contradicted and a forced unsupported, cancel between finds and model call,
+        PolicyError at step start (transient, no row, no find, no model call), FindError rerun, revise mapping
+        of a cited in-lesson route card to s5, INV-PIPELINE-3 (report spans among rendered lines, citations
+        unchanged), judge.find plan with the slot (sizes, floor, planned_judge_usd), reusable fact_check (and a
+        PolicyError while planning after the paid call plans the check); VEC-PIPELINE-5 `route_cards` in
+        injection.yaml with its unit test. Non-blocking applied: LONGEST_ALIAS r99999, narrowed except
+        (PolicyError, ManifestError, SQLAlchemyError, OSError), `_try_prepare` in `_reusable_check` (no failure
+        after a paid call), source.py's `_escape` reused. Not changed: shared card attribution, rowless cards
+        counted in the budget (conservative). Pipeline suite + obs summary: 271 passed, 1 skipped.",
       spec_review: "deep-reviewer (Fable) round 1 changes (5 blocking: cost and caps for the cached path, the B10
         measure change named, step-start resolution of policy and brain, locator dedup on legacy packs,
         daily_budget_usd None), fixed in ef706aa; round 2 approve (2026-11-30); kl_route_revision approved by agent.
         Owner-visible: B10 on the per-claim fact_check outcome (spike: sufficiency net −3, claim verdicts net −1).",
-      state: "2026-11-30, 31ed0ee: Red test_fact_source.py [unit] and test_stages.py route case; Green partial:
-        reader/pipeline/fact_source.py (items, query_of, budgets, guard_cut, render, apply_incomplete, route_key,
-        prepare, route_source), pipeline Span.locator, stages.py loads `route`; pipeline unit tests, ruff, mypy
-        pass. NOT DONE (next session): steps.py wiring (Runtime.find with the production default, step-start
-        prepare, route key stored as the row's input_sha256, `_reusable` WHERE exclusion of route.reusable false,
-        cancel/budget_refused re-reads before the model call, the incomplete rule after validation, loop_plan
-        judge.find entries), test_fact_source_db.py [db] from FR-PIPELINE-26 tests_planned + kl_route_revision
-        tests_added, the code deep-reviewer round, e2e/live/factcheck-route.sh and e2e/live/lib/factcheck_live.py
-        per kl_route_revision.owner_script." }
+      state: "2026-11-30: route code built (steps.py wiring, fact_source.py, test_fact_source*.py); code review
+        round 1 blockers fixed (code_review_round_1_fixes). Next: code review round 2 (deep-reviewer, complex
+        area, max 4 rounds), then e2e/live/factcheck-route.sh and e2e/live/lib/factcheck_live.py per
+        kl_route_revision.owner_script (after the prefix build, V.kl-prefixes)." }
   - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: done, needs: [V.kl-search-find],
       branch: V/kl-tutor-find,
       p1_result: "2026-11-29, run by the owner on the branch stack at 40c77fb (bench dir ~/reader-live/p1-2008-bench;
