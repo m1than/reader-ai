@@ -150,6 +150,9 @@ requirements:
       `judge.find` sets 86,400 (bounds); a value ≤ 0 → `kind_bounds_invalid`. (e) Reserved names: a kind may not be
       named `jobs.sweep`, `jobs.judge_reap`, `jobs.judge_gc` or any name ending in `.tick` (`kind_name_reserved`),
       because those are the periodic tasks' names (FR-EVENTS-15, -34).
+      Paired SRV-INGEST change (V.kl-prefixes, 2026-11-30; SRV-INGEST FR-INGEST-47): `JOB_KINDS` adds
+      `ingest.prefix` after `ingest.reconcile` (the context-prefix batch kind; started only by the owner command
+      `python -m reader.ingest.prefixes`, never by a start hook); test_jobs_unit.py's declared kind list gains it.
       Paired SRV-INGEST change (V.kl-ingest-packs, 2026-11-27; SRV-INGEST FR-INGEST-40's merge gate):
       `reader.ingest.jobs.JOB_KINDS` adds `ingest.seqmap`, `ingest.reanchor`, `ingest.gc` (a daily periodic entry,
       `ingest.gc.tick`), `ingest.gc_pack`, `ingest.gc_overlay`, `ingest.purge` and `ingest.reconcile` after
