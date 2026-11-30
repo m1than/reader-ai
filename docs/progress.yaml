@@ -2019,6 +2019,20 @@ tasks:
         owner channel has a daily judge budget passed by the routes to Waiter(daily_budget_usd=...) — the amount is
         the owner's decision, ask before setting it — and (b) policy_version follows judge-slot changes within a
         process: done in V.kl-search-find (FR-SEARCH-34 current() re-binds when the effective slots differ)" }
+  - { id: V.judge-gate-budget, stage: V, kind: module, track: engineering, status: in_progress,
+      needs: [V.kl-search-find], branch: V/judge-gate,
+      owner_decision: { decided_by: owner, date: 2026-11-30, usd_per_day: 3.00,
+        what: "the owner channel's daily judge budget (ship gate (a) of V.spike.judge-gate), relayed to this task by
+          the coordinator from the owner's session; the owner sets it in his reader.yaml:
+          `budgets: { monthly_usd: 200, warn_at: 0.8, owner_judge_daily_usd: 3.00 }`",
+        wave_cap: "this wave's paid total $12 (prefixes <= $5.75, Haiku eval, the judge-gate spike, 1-2 tutor
+          benches); the judge-gate spike's cap <= $2.50 unless its measurements show more is needed" },
+      what: "Ship gate (a) of V.spike.judge-gate / SRV-SEARCH kl_open_points 5: SRV-CONFIG FR-CONFIG-27
+        (`budgets.owner_judge_daily_usd`, optional, no default, file setting only) and SRV-SEARCH FR-SEARCH-28's
+        owner-channel daily budget (post_find passes it to Waiter(daily_budget_usd=...); missing => the owner
+        channel never calls the judge, judge_skip budget). Also prepares the V.spike.judge-gate harness
+        (spikes/judge-gate/, owner-run, no credit spent here). The shipped policy.json gate stays never_judge: it
+        flips only after the spike measures it (next step)" }
   - { id: V.kl-agent-judges, stage: V, kind: module, track: ai, status: done, needs: [V.owner.adr-0039],
       branch: V/kl-agent-judges,
       review: "spec: deep-reviewer (Fable) round 1 changes (10 blockers fixed), round 2 approve (2026-11-26). Code:
