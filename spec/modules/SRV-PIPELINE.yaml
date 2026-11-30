@@ -1274,3 +1274,4 @@ kl_route_revision:  # V.kl-factcheck-route (2026-11-30): FR-PIPELINE-26's route 
     counts as wrong under both scorings. Total cap $14.75,
     inside the remaining live budget (40 − 20.92 = $19.08).
   review: "deep-reviewer (Fable): round 1 changes (5 blocking, fixed in ef706aa), round 2 approve (2026-11-30); approved by agent. Code needs its own deep-reviewer approve (complex area)"
+  red: "2026-11-30: Red tests server/tests/pipeline/test_fact_source.py [unit] (items, query_of, find_budget, guard_cut, render, the incomplete rule, the budget sequence) and test_fact_source_db.py [db] (the route on the job machinery with a fake find); test_stages.py's source case changed (route loads)"

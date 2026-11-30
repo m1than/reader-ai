@@ -1441,7 +1441,9 @@ proposed_requirements:
       - "change server/tests/search/test_search_unit.py: a 700-character stored prefix is cut to ≤ 600 at whitespace; with a prefix every passage is prefix + newline + window and ≤ 1,200 characters; a span whose prefix row is null is embedded as its windows alone; fts lexemes come from the window only"
   - id: FR-SEARCH-5-prefixes
     text: >-
-      Revises FR-SEARCH-5: the `prefix_overlay_id` input of a vector overlay is
+      Revises FR-SEARCH-5: `jobs.overlay_for(conn, owner_id, pack_id, *, prefix_overlay_id=<desired>)` is the one
+      function that owns the vector overlay id (SRV-INGEST's activate-sealed passes an explicit prefix id). The
+      `prefix_overlay_id` input of a vector overlay is by default
       `reader.ingest.manifest.desired_overlay(conn, owner_id, pack_id, "prefixes")` (the pending row's prefixes id,
       else the head element's for that pack, else null; SRV-INGEST FR-INGEST-47), computed when the key is enqueued
       and again in step (1), where a difference fails with `overlay_superseded` as any other input change. A named
