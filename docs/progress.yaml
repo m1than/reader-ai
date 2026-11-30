@@ -2366,8 +2366,12 @@ tasks:
         through SRV-SEARCH find, `fact_check.source: route`) with the context prefixes it retrieves over
         (V.kl-prefixes); `section` stays the committed value until the owner's measured run
         (e2e/live/factcheck-route.sh: prefix build for bashir-2025 under the $5.75 cap, then the 30-question
-        section-vs-route comparison under a $6.00 cap) applies ADR-0039 B10's rule. Spec: SRV-PIPELINE
-        kl_route_revision. The agent spends no credit." }
+        section-vs-route comparison under a $9.00 cap; total cap $14.75) applies ADR-0039 B10's rule. Spec:
+        SRV-PIPELINE kl_route_revision. The agent spends no credit.",
+      spec_review: "deep-reviewer (Fable) round 1 changes (5 blocking: cost and caps for the cached path, the B10
+        measure change named, step-start resolution of policy and brain, locator dedup on legacy packs,
+        daily_budget_usd None), fixed in ef706aa; round 2 approve (2026-11-30); kl_route_revision approved by agent.
+        Owner-visible: B10 on the per-claim fact_check outcome (spike: sufficiency net −3, claim verdicts net −1)." }
   - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: done, needs: [V.kl-search-find],
       branch: V/kl-tutor-find,
       p1_result: "2026-11-29, run by the owner on the branch stack at 40c77fb (bench dir ~/reader-live/p1-2008-bench;
