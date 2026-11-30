@@ -261,6 +261,7 @@ ROOT: Final = record({
     "budgets": Field(record({
         "monthly_usd": Field(decimal()),
         "warn_at": Field(decimal(ONE), required=False),
+        "eval_usd_per_run": Field(decimal(), required=False),  # FR-CONFIG-27
     }), required=False),
     "kernels": Field(items(text(), unique=True), required=False),
     "materials": Field(items(record({

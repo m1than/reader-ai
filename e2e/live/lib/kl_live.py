@@ -57,6 +57,7 @@ import statistics
 import sys
 import time
 import unicodedata
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -86,6 +87,9 @@ FIND_P95_MS = 2500  # ADR-0039 B9
 TOKENS_MAX = 2000  # ADR-0039 B9: at most 2,000 tokens per answer
 CALLS_MEDIAN_MAX = 3  # ADR-0039 B9
 SUFFICIENCY_SHARE = 0.9  # ADR-0039 B9: 90% of the strong model's sufficiency
+# The judges this check posts: B9's targets read only sufficiency, so the paid run judges only it (one call per
+# record; V.kl-eval-run's estimate in docs/progress.yaml).
+EVAL_JUDGES = ("judge.eval.sufficiency",)
 
 
 class Stop(Exception):
@@ -344,10 +348,18 @@ def eval_caps(a: argparse.Namespace) -> bool:
     remaining = None if live is None or spent is None else round(live - spent, 4)
     config = yaml.load(Path(a.config).read_text(encoding="utf-8")) or {}
     server = _number((config.get("budgets") or {}).get("eval_usd_per_run"))
-    info({"paid_step": "haiku evaluation", "spend_cap_usd": a.eval_cap_usd, "server_cap_usd": server,
-          "live_runs_usd": live, "spent_usd": spent, "remaining_usd": remaining})
+    tasks = config.get("tasks") or {}
+    entries = {j: tasks.get(j) if isinstance(tasks.get(j), dict) else {} for j in EVAL_JUDGES}
+    models = {j: str(e.get("model") or "") for j, e in entries.items()}  # model aliases, no secret
+    if any("haiku" in m for m in models.values()):
+        print("WARN eval: a judge is bound to haiku; ADR-0039 B7 binds judge.eval.* to a strong Claude model",
+              flush=True)
+    info({"paid_step": "evaluation for the haiku-class mcp budget (B9)", "spend_cap_usd": a.eval_cap_usd, "server_cap_usd": server,
+          "live_runs_usd": live, "spent_usd": spent, "remaining_usd": remaining, "judge_models": models})
     ok = report("eval: --eval-cap-usd is within the remaining live budget (live_runs_usd - spent_usd)",
                 remaining is not None and 0 < a.eval_cap_usd <= remaining, f"{a.eval_cap_usd} > {remaining}")
+    ok = report("eval: reader.yaml binds a model to every judge this check posts",
+                all(models.values()), ", ".join(j for j, m in models.items() if not m)) and ok
     return report("eval: reader.yaml budgets.eval_usd_per_run is set and within --eval-cap-usd",
                   server is not None and 0 < server <= a.eval_cap_usd, f"{server}") and ok
 
@@ -356,7 +368,8 @@ def step_eval(c: httpx.Client, a: argparse.Namespace, res: dict[str, Any]) -> No
     from reader.obs import eval as evaluation
 
     set_text = Path(a.eval_set).read_text(encoding="utf-8")
-    r = c.post("/api/obs/eval", json={"set": set_text, "budget_profile": a.eval_profile})
+    r = c.post("/api/obs/eval", json={"set": set_text, "budget_profile": a.eval_profile,
+                                      "judges": list(EVAL_JUDGES)})
     expired(r)
     code = r.json().get("error", "") if r.status_code != 202 else ""
     if not report("eval: POST /api/obs/eval is accepted (202)", r.status_code == 202, f"{r.status_code} {code}"):
@@ -393,6 +406,10 @@ def step_eval(c: httpx.Client, a: argparse.Namespace, res: dict[str, Any]) -> No
     threshold = json.loads(POLICY.read_text(encoding="utf-8"))["thresholds"]["judge.eval.sufficiency.pass_threshold"]
     done = {r[0] for r in recs if r[5] == "done"}
     suff = {rid: v for rid, slot, v in raw if slot == "judge.eval.sufficiency" and rid in done}
+    res["sufficiency_scored"] = len(suff)
+    info({"sufficiency_scored": len(suff), "records_done": len(done), "records": len(recs)})
+    report("eval: every done record has a sufficiency score (a judge outage is not low sufficiency)",
+           bool(done) and len(suff) == len(done), f"{len(suff)} of {len(done)}")
     share = sum(float(v) >= threshold for v in suff.values()) / len(done) if done else 0.0
     res["sufficiency_share"] = round(share, 4)
     if a.reference_sufficiency is not None:
@@ -419,9 +436,16 @@ def step_eval(c: httpx.Client, a: argparse.Namespace, res: dict[str, Any]) -> No
          "deferred: the shipped gate never judges, so the judged path is not measured")
     b9["find_p95"] = "substituted (never_judge, judged path excluded); B9's p95 deferred"
     info({"b9": b9})
+    # The eval line's ledger rows carry the run's scope id (SRV-AGENT FR-AGENT-19: scope_run_id(owner, eval_run,
+    # eval id), SRV-OBS FR-OBS-44 c), not the eval id itself.
+    from reader.agent.judges import scope_run_id
+
+    owner = rows(a.project, f"SELECT owner_id FROM obs_eval_runs WHERE id = '{eid}';")
+    scope = str(scope_run_id(uuid.UUID(owner[0][0]), "eval_run", eid)) if owner else None
     spent = rows(a.project, "SELECT coalesce(sum(CASE WHEN s.kind = 'settle' THEN s.settled_usd WHEN s.kind = "
                             "'reserve' AND NOT EXISTS (SELECT 1 FROM agent_spend x WHERE x.reservation_id = s.id)"
-                            f" THEN s.usd ELSE 0 END), 0) FROM agent_spend s WHERE s.run_id::text = '{eid}';")
+                            f" THEN s.usd ELSE 0 END), 0) FROM agent_spend s WHERE s.run_id::text = '{scope}';"
+                 ) if scope else None
     usd = float(spent[0][0]) if spent else None
     res["eval_spent_usd"] = usd
     report("eval: the ledger's spend is within --eval-cap-usd", usd is not None and usd <= a.eval_cap_usd, str(usd))

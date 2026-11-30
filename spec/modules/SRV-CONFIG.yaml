@@ -70,6 +70,7 @@ fields:
   - { path: budgets, type: mapping, required: false, constraint: "" }
   - { path: budgets.monthly_usd, type: Decimal, required: true, constraint: "YAML number only; finite, > 0" }
   - { path: budgets.warn_at, type: Decimal, required: false, constraint: "YAML number only; finite, 0 < x <= 1" }
+  - { path: budgets.eval_usd_per_run, type: Decimal, required: false, constraint: "YAML number only; finite, > 0 (FR-CONFIG-27); file only, not overridable" }
   - { path: kernels, type: "list of str", required: false, constraint: "non-empty items, unique" }
   - { path: materials, type: "list of mapping", required: false, constraint: "ids unique" }
   - { path: "materials[].id", type: str, required: true, constraint: "non-empty" }
@@ -367,6 +368,24 @@ requirements:
       a task budget override appears in a new run's `compile_runs.task_budgets` (SRV-PIPELINE `create_run`); an
       `observability.retention_days` override reaches the retention job's cutoff and the obs summary's trace
       cutoff (SRV-OBS FR-OBS-11, FR-OBS-1).
+  - id: FR-CONFIG-27
+    text: >-
+      **The evaluation cap** (paired SRV-AGENT FR-AGENT-24 and SRV-OBS FR-OBS-44; V.kl-eval-run, 2026-11-30;
+      ADR-0039 B7 "the new caps are file settings"). `budgets` gains one optional key `eval_usd_per_run`, the
+      same number rule as `budgets.monthly_usd` (a YAML number only; finite, > 0; Decimal): the USD cap of one
+      evaluation run on SRV-AGENT's `eval` line. Absent means no cap, and SRV-AGENT then refuses every `eval`-line
+      call `cap_missing` (fail closed). It is a file setting only: it is not in `OVERRIDABLE` (FR-CONFIG-26), so
+      `POST /api/settings/budgets.eval_usd_per_run` answers 400 `not_overridable`. `budgets` stays a mapping whose
+      `monthly_usd` is required. The index caps (`index_usd_per_pack`, `index_usd_per_pair_run`) are not added
+      here; they stay `unknown_key` until their own task. The field table gains the row; `Budgets` gains
+      `eval_usd_per_run: Positive | None = None` (and the loader's record rule the key); the committed JSON
+      Schema is regenerated (FR-CONFIG-4). Its one reader is `reader.config.effective.file_eval_cap(config)`, so
+      FR-CONFIG-26's source scan (no `.budgets` access outside that module) still holds. Codes as
+      for `monthly_usd`: a string or boolean is `wrong_type`, 0 or a negative number `out_of_range`, `.nan`
+      `not_finite`. [unit] server/tests/config/test_eval_cap_config.py: absent → None; `budgets: { monthly_usd: 200,
+      eval_usd_per_run: 1.50 }` → Decimal("1.50"); the refusals above with their key path
+      `budgets.eval_usd_per_run`; `budgets.index_usd_per_pack` → `unknown_key`; the model and the committed schema
+      agree; the key is not overridable.
 
 invariants:
   - id: INV-CONFIG-1
