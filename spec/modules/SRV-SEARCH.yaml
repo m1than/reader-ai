@@ -1131,7 +1131,7 @@ review: "draft 2026-11-21. deep-reviewer round 1 (30a4120): changes (B1 ADR for 
 kl_prefixes_revision:  # the same block as SRV-INGEST's kl_prefixes_revision (evidence, open points, owner notes there)
   task: V.kl-prefixes
   decided: "retrieval-ablation paid arms (c3d846f, 2026-11-29): context prefixes KEPT (fact-check sufficiency 8/0, p 0.0078), L2 summaries DROPPED (no route gains L2 from a summary overlay; FR-SEARCH-7's L2-summary candidates and cards.l2_text's summary argument are never fed), form filter and RRF stay out, exact scan stays. The measured V1 arm embedded prefix + span and judged cards with the prefix, so both halves are implemented (FR-SEARCH-3-prefixes, FR-SEARCH-35)"
-  scope: "FR-SEARCH-3-, -5-, -9-prefixes, FR-SEARCH-35, INV-SEARCH-2-prefixes; bound prefix_embed_chars_max 600 (structural)"
+  scope: "FR-SEARCH-3-, -5-, -9-prefixes; bound prefix_embed_chars_max 600 (structural). FR-SEARCH-35 and INV-SEARCH-2-prefixes stay drafted and DEFERRED (SRV-INGEST kl_prefixes_revision open point 5): no card carries `context` in this revision"
   status: draft
   review: "pending: deep-reviewer (Fable) with SRV-INGEST's kl_prefixes_revision"
 
@@ -1458,7 +1458,7 @@ proposed_requirements:
       - "change server/tests/search/test_search_db.py: after a prefixes request, ensure enqueues exactly one key whose overlay names that prefix id, and status maps that key; a language change while prefixes are pending enqueues the key with both the new fts_config and the pending prefix id"
   - id: FR-SEARCH-35
     text: >-
-      **The prefix on the card** (ADR-0039 B1: an L1 card is its span text plus its context prefix). An L1 card that
+      **DEFERRED (kl_prefixes_revision; not built with FR-SEARCH-3-prefixes).** **The prefix on the card** (ADR-0039 B1: an L1 card is its span text plus its context prefix). An L1 card that
       FR-SEARCH-30 lets the caller receive carries `context`: the prefix text of its span in the head element's
       prefixes overlay (read through `prefix_of`), omitted when the pack's head element names no prefixes overlay or
       the row's text is null. `context` is never cut and counts in the card's cost (FR-SEARCH-22) next to the L1
@@ -1472,7 +1472,7 @@ proposed_requirements:
       - "add server/tests/search/test_cards_prefix_db.py [db] (synthetic text): an owner-channel L1 card of a pack with active prefixes carries context equal to the row text and its cost includes it; a null row or no prefixes overlay → no context key; the L1 text and its cut are unchanged; L2 cards, quotes and cite never contain it; on mcp a personal-use pack yields no card with context and a shareable one does; a non-entitled caller on tutor gets no context; the judge input of a judged card is context + newline + text; caplog and find spans contain no prefix text (canary)"
   - id: INV-SEARCH-2-prefixes
     text: >-
-      Extends INV-SEARCH-2: every `context` a card carries equals the stored prefix row of its own span locator in the
+      **DEFERRED with FR-SEARCH-35.** Extends INV-SEARCH-2: every `context` a card carries equals the stored prefix row of its own span locator in the
       prefixes overlay of the caller's head entry for that pack, and appears only on an L1 card the caller may
       receive (FR-SEARCH-30). An L1 card's `text` stays a prefix of its span's text (the context is a separate field).
     tests_planned:
