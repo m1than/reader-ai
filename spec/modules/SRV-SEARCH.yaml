@@ -845,7 +845,8 @@ requirements:
       `obs.eval`) is used unchanged, its `daily_budget_usd` included. The amount is the owner's (owner, 2026-11-30:
       $3.00 a day); no default in code or in deploy/reader.example.yaml enables spending. This changes no
       `gate.mode`: the shipped gate stays `never_judge` until V.spike.judge-gate measures it. Tests:
-      test_judge_wait_db.py — the owner channel without a budget degrades `budget` with no row and no job; a
+      test_judge_wait_db.py — the owner channel without a budget degrades `budget` with no row and no job, and
+      without a provider as well it degrades `no_provider` with no `daily_budget_missing` line (code review 1); a
       caller-given `mcp` context with a null budget does too; a recorded hit is applied without a budget; the
       configured amount is carried into the row; the existing owner-channel live-path tests construct their waiter
       with a budget (the helper's default becomes `Decimal("3")`), since without one they would now degrade.

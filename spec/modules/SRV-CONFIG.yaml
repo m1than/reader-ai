@@ -378,8 +378,10 @@ requirements:
       decimal places, a change of at most 5e-7); `Budgets.owner_judge_daily_usd: Decimal | None = None` with the
       same constraint, and the committed JSON Schema is regenerated (FR-CONFIG-4). No default: absent means no
       budget, and SRV-SEARCH's owner channel then never calls the judge (FR-SEARCH-28, fail closed). The amount
-      applies per owner user and UTC day (SRV-AGENT's daily ledger scope is per user), so with N owner-role users
-      the instance can spend N times it. `budgets.monthly_usd` stays required whenever the `budgets` section is
+      applies per user and UTC day (SRV-AGENT's daily ledger scope is per user), so with N users who hold a provider
+      entry and reach the owner channel the instance can spend N times it (today only the owner holds one; SRV-MCP,
+      stage 7, validates its own amount). A value below 5e-7 is stored as 0 in `numeric(12,6)` and the ledger then
+      refuses every call (fail closed, degrading `error`, not `budget`). `budgets.monthly_usd` stays required whenever the `budgets` section is
       present. The key is a file setting only: it is not in FR-CONFIG-26's `OVERRIDABLE` (an override → 400
       `not_overridable`) and not a row of FR-CONFIG-25's view; whether it joins them is the owner's choice
       (ADR-0039: the new caps are file settings). **Reader:** one file-only accessor

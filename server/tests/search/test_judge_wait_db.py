@@ -293,7 +293,13 @@ async def test_the_owner_channel_without_a_daily_budget_never_calls_the_judge(
     assert await count(w, "SELECT count(*) FROM judge_requests") == 0
     lines = [r.getMessage() for r in caplog.records]
     assert "judge_wait daily_budget_missing" in lines
-    assert not any("secret query" in line or "card text" in line for line in lines)
+    assert not any("secret query" in line or "card text number" in line for line in lines)
+    caplog.clear()
+    with caplog.at_level("INFO", logger="reader.search"):  # the provider check comes first (code review 1)
+        first = await run(w, waiter(w, lane, daily_budget_usd=None), cards3(), provider=False, query="other")
+    assert first["judge_skip"] == "no_provider"
+    assert "judge_wait daily_budget_missing" not in [r.getMessage() for r in caplog.records]
+    assert lane.calls == []
 
 
 async def test_a_caller_given_mcp_context_without_a_budget_degrades_too(w: World) -> None:

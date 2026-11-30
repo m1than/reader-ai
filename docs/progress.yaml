@@ -2040,7 +2040,19 @@ tasks:
         oracle, log line tells unconfigured from exhausted, the old deviation struck, per owner user, fail closed for
         any mcp-line context with a null budget, bound 0 < x <= 999999 for numeric(12,6), test helper default
         budget, OPS-DEPLOY FR-DEPLOY-12 paired note, day-boundary overshoot); round 2 VERDICT: approve (2026-11-30)",
-      commits: "0c48cbf spec draft; 14bba1b Red (spec + tests); d082ad5 Green; 9438448 spike harness",
+      code_review: "deep-reviewer (Fable) round 1 VERDICT: approve (2026-11-30; no blocking; mutants killed: the
+        mcp-null check removed or widened or moved before the recorded lookup, None from the route, either bound
+        dropped, the key in OVERRIDABLE, a value in the example). Non-blocking applied: the provider-before-budget
+        order pinned (no_provider without a budget, no log line), a real card-text canary in the log check, spec
+        wording: the bound is per user holding a provider entry, and a value below 5e-7 stores as 0 (fail closed,
+        error). Left: SRV-MCP validates its own amount (stage 7)",
+      checks: "trace 0 errors; guard-tests P7/P8 pass; ruff, mypy --strict clean; web pass; affected pytest
+        (tests/config, test_judge_wait_db, test_find_routes_db) 413 passed. Full local pytest: 3454 passed, 4 failed,
+        855 errors, all testcontainers infrastructure (Postgres container start TimeoutError, DiskFullError in the
+        shared Docker VM with other sessions' containers running), none in the changed modules; rerun
+        tools/ci-local.sh once Docker disk is freed",
+      commits: "0c48cbf spec draft; 14bba1b Red (spec + tests); d082ad5 Green; 9438448 spike harness; fba8297
+        progress; code-review fixes in the following commit",
       spike_harness: "spikes/judge-gate/ (run.sh, driver.py, analyze.py, estimate.py, RESULT.md). Owner command:
         `bash spikes/judge-gate/run.sh` (cap $2.50, refuses above; `--dry-run` prints only). Estimate upper $2.17
         (expected $2.01) at the maximum call count: 180 live judge.find, 180 reference, 720 Haiku grades; sources in
