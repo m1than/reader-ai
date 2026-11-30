@@ -3,6 +3,22 @@
     "Budgets": {
       "additionalProperties": false,
       "properties": {
+        "index_usd_per_pack": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Index Usd Per Pack"
+        },
         "monthly_usd": {
           "anyOf": [
             {

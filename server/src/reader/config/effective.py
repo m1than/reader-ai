@@ -83,6 +83,11 @@ def signup_in_file(config: ReaderConfig) -> bool:
     return "signup" in config.sharing
 
 
+def index_cap(config: ReaderConfig) -> Decimal | None:
+    """FR-CONFIG-29: `budgets.index_usd_per_pack`, a file setting (not overridable)."""
+    return None if config.budgets is None else config.budgets.index_usd_per_pack
+
+
 def file_settings(config: ReaderConfig) -> Settings:
     mode, _ = file_signup(config)
     budgets = config.budgets

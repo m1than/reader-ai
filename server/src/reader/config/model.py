@@ -104,6 +104,7 @@ class Budgets(BaseModel):
     model_config = _FROZEN
     monthly_usd: Positive
     warn_at: Fraction | None = None
+    index_usd_per_pack: Positive | None = None  # FR-CONFIG-29: a file setting, not overridable
 
 
 class Material(BaseModel):

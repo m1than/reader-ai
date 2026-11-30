@@ -99,9 +99,13 @@ def cap_key(task: str, line: str | None) -> str | None:
 
 
 def line_caps(config: ReaderConfig) -> Mapping[str, Decimal | None]:
-    """The index and eval caps: all None (so `cap_missing`) until SRV-CONFIG's schema rows land and its paired
-    change supplies them through `reader.config.effective`, the only reader of overridable keys."""
-    return dict.fromkeys(CAP_KEYS)
+    """The index and eval caps (file settings, FR-AGENT-19): `index_usd_per_pack` from reader.yaml
+    (FR-AGENT-25); the others None (so `cap_missing`) until their SRV-CONFIG rows land."""
+    from reader.config.effective import index_cap
+
+    caps: dict[str, Decimal | None] = dict.fromkeys(CAP_KEYS)
+    caps["index_usd_per_pack"] = index_cap(config)
+    return caps
 
 
 def scope_run_id(owner_id: uuid.UUID, kind: str, version_id: str) -> uuid.UUID:

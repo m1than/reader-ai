@@ -70,6 +70,7 @@ fields:
   - { path: budgets, type: mapping, required: false, constraint: "" }
   - { path: budgets.monthly_usd, type: Decimal, required: true, constraint: "YAML number only; finite, > 0" }
   - { path: budgets.warn_at, type: Decimal, required: false, constraint: "YAML number only; finite, 0 < x <= 1" }
+  - { path: budgets.index_usd_per_pack, type: Decimal, required: false, constraint: "YAML number only; finite, > 0", note: "FR-CONFIG-29: SRV-AGENT FR-AGENT-19's cap of the `index` line per prefix overlay (SRV-INGEST FR-INGEST-47); absent = no prefix build" }
   - { path: kernels, type: "list of str", required: false, constraint: "non-empty items, unique" }
   - { path: materials, type: "list of mapping", required: false, constraint: "ids unique" }
   - { path: "materials[].id", type: str, required: true, constraint: "non-empty" }
@@ -367,6 +368,15 @@ requirements:
       a task budget override appears in a new run's `compile_runs.task_budgets` (SRV-PIPELINE `create_run`); an
       `observability.retention_days` override reaches the retention job's cutoff and the obs summary's trace
       cutoff (SRV-OBS FR-OBS-11, FR-OBS-1).
+  # Paired with SRV-INGEST kl_prefixes_revision (approved by agent 2026-11-30, deep-reviewer round 3), promoted
+  # with tests/config/test_index_cap.py; renumbered from 27 (V.kl-eval-run) and 28 (V/judge-gate).
+  - id: FR-CONFIG-29
+    text: >-
+      `budgets.index_usd_per_pack` (optional; YAML number only, finite, > 0, the rules of `budgets.monthly_usd`
+      in FR-CONFIG-3 and its number limits) is a file setting: it is not in FR-CONFIG-26's `OVERRIDABLE`, so an
+      override of it is refused like any other unknown key, and only reader.yaml and a restart change it. Absent, or
+      `budgets` absent, it is None; `reader.config.effective.index_cap(config)` is its one reader. The schema export
+      (FR-CONFIG-4) carries the field, regenerated with `python -m reader.config.schema --write`.
 
 invariants:
   - id: INV-CONFIG-1
@@ -405,20 +415,7 @@ invariants:
       `secret_file_name` is deterministic, depends only on the reference string, and always matches
       `(env|hostfile|keychain|op)-[0-9a-f]{32}`.
 
-# ---- Paired with SRV-INGEST kl_prefixes_revision (V.kl-prefixes, 2026-11-30; DRAFT until its deep-reviewer
-# approve): one optional budget row; promoted into `fields` and `requirements` with its Red test (H2).
-proposed_fields:
-  - { path: budgets.index_usd_per_pack, type: Decimal, required: false, constraint: "YAML number only; finite, > 0", note: "SRV-AGENT FR-AGENT-19's cap of the `index` line per prefix overlay (SRV-INGEST FR-INGEST-47); absent = no prefix build" }
-proposed_requirements:
-  - id: FR-CONFIG-28  # renumbered: V.kl-eval-run's FR-CONFIG-27 (budgets.eval_usd_per_run) lands first
-    text: >-
-      `budgets.index_usd_per_pack` (optional; YAML number only, finite, > 0, the rules of `budgets.monthly_usd`
-      in FR-CONFIG-3 and its number limits) is a file setting: it is not in FR-CONFIG-26's `OVERRIDABLE`, so an
-      override of it is refused like any other unknown key, and only reader.yaml and a restart change it. Absent, or
-      `budgets` absent, it is None. The schema export (FR-CONFIG-4) carries the field, regenerated with
-      `python -m reader.config.schema --write`.
-    tests_planned:
-      - "add server/tests/config/test_index_cap.py [unit]: absent → None (with and without `budgets`); 5.75 loads as Decimal('5.75'); 0, -1, a string \"5\", .inf and true are refused at load; the committed schema lists the property; budgets.index_usd_per_pack is not in OVERRIDABLE"
+# FR-CONFIG-29 and its field row promoted (2026-11-30) with tests/config/test_index_cap.py.
 
 nfr: []
 

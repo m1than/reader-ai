@@ -2354,14 +2354,29 @@ tasks:
         floor, failure and null-row rules, every StageCall field with deadline and last-attempt stop, the ledger
         settle-rule effect on the $5.75 cap, evidence strings); round 2 changes (2 blocking: reversible stops and
         resume, null rows only after a later success with a probe rule); round 3 approve (2026-11-30).
-        kl_prefixes_revision (SRV-INGEST, SRV-SEARCH; paired SRV-CONFIG FR-CONFIG-28, SRV-AGENT FR-AGENT-25)
+        kl_prefixes_revision (SRV-INGEST, SRV-SEARCH; paired SRV-CONFIG FR-CONFIG-29, SRV-AGENT FR-AGENT-25)
         approved by agent.",
       state: "2026-11-30: spec approved (kl_prefixes_revision); NO Red tests and NO code yet. Next: Red per the
         tests_planned of FR-INGEST-47, -13-, -36-, -39-, -44-, -45-prefixes, FR-SEARCH-3-, -5-, -9-prefixes,
-        FR-CONFIG-28, FR-AGENT-25 (renumbered after V.kl-eval-run's -27/-24); then Green (config row + schema regen, judges.line_caps, migration
+        FR-CONFIG-29, FR-AGENT-25 (renumbered after V.kl-eval-run's -27/-24); then Green (config row + schema regen, judges.line_caps, migration
         ingest_0005_prefixes, reader/ingest/prefixes.py + prompts/context_prefix.md, manifest desired_overlay and
         prefix_mismatch, search jobs overlay_for(prefix_overlay_id=) and prefixed windows with window-only fts, GC
         and purge rows); then the code deep-reviewer round. Tests use fake providers only (no credit).",
+      amendment_1_review: "2026-11-30, deep-reviewer (Fable) on 4174853: changes, 2 blocking, OPEN: (A1) the owner
+        command has no running() worker, so start/resume and activate-sealed's ensure_material and try_activate's
+        enqueue_known would skip enqueues; fix: start/resume take the queue explicitly, the command builds Jobs
+        with ingest.prefix and search.embed kinds and passes it to ensure_material(queue=); (A2) FR-SEARCH-35's
+        context is charged to the find budget on channels that never render it (pipeline route, tutor), cutting
+        cards by about a third and confounding the owner's comparison; fix: per-channel policy field (only channels
+        that render context get and pay for it; pipeline and tutor unchanged), with a test that pipeline card ids
+        are equal with and without prefixes. Non-blocking Q1-Q7 (FOR UPDATE in resume, a --spend-up-to guard and
+        'agent never runs it', sha256 materials, status needs no cap, judge input sizing with context, open and
+        context, stale texts).",
+      green: "2026-11-30: FR-CONFIG-29 (budgets.index_usd_per_pack, validator, model, effective.index_cap, schema
+        regenerated) and FR-AGENT-25 (judges.line_caps) promoted with tests/config/test_index_cap.py and
+        tests/agent/test_index_cap.py. Renumbered from FR-CONFIG-27/-28 and FR-AGENT-24 (V.kl-eval-run,
+        V/judge-gate). Expect conflicts on judges.line_caps, config model/validate/schema and reader.example.yaml
+        when V/slice-integration with eval-run is merged in: keep both.",
       owner_decisions: { decided_by: owner, date: 2026-11-30, via: coordinator, text: "1. Cost: wave cap $19 (the
           whole remaining live budget); prefixes cap $5.75 + comparison cap $9.00 (60 calls), with the Haiku eval
           (≤ $1.50) and the judge-gate spike (≤ $2.50) also from the $19, so the comparison must stop at its cap; the
@@ -2392,6 +2407,19 @@ tasks:
         (e2e/live/factcheck-route.sh: prefix build for bashir-2025 under the $5.75 cap, then the 30-question
         section-vs-route comparison under a $9.00 cap; total cap $14.75) applies ADR-0039 B10's rule. Spec:
         SRV-PIPELINE kl_route_revision. The agent spends no credit.",
+      code_review_round_1: "2026-11-30, deep-reviewer (Fable) on bf5529b: changes, 3 blocking, OPEN: (1)
+        ProductionFind caches the StoreCorpus by id(prep) on the process-wide Runtime; address reuse hands the next
+        fact_check a corpus bound to a closed connection; fix: a per-phase callable that owns its corpus, plus a
+        [db] test running two route steps through ProductionFind; (2) the stored route key breaks
+        obs/summary.py's job-key rebuild from compile_steps.input_sha256 (trace_id null for route fact_check
+        steps); fix: find the job by job_keys.args (paired SRV-OBS) or keep the args hash on the row; (3) many
+        tests_planned / tests_added lines are not covered (per-find budget exactness, budget_min skip through
+        route_source (delete budget_sequence or use it), empty-text item, degraded flavours, guard-cut and budget
+        branches, cancel between finds and model call, judge.find plan with the slot, INV-PIPELINE-3 [db],
+        VEC-PIPELINE-5 route cases in injection.yaml, PolicyError at step start, FindError rerun, revise mapping,
+        brain mismatch, degraded-then-clean reuse, reusable fact_check plans no judge.find). Non-blocking: shared
+        card attribution, LONGEST_ALIAS width, dropped rowless cards, _prepare inside _decide after a paid call,
+        narrow the except, reuse source.py's escape, align choice signatures.",
       spec_review: "deep-reviewer (Fable) round 1 changes (5 blocking: cost and caps for the cached path, the B10
         measure change named, step-start resolution of policy and brain, locator dedup on legacy packs,
         daily_budget_usd None), fixed in ef706aa; round 2 approve (2026-11-30); kl_route_revision approved by agent.
