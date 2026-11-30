@@ -2452,7 +2452,9 @@ tasks:
         amendment_1 (route cards render context; context is material, option (a); owner script cost recomputed,
         partial-run rule; step (a) via the owner command), SRV-INGEST amendment_4 (serving rule, notes 4-6).
         Review round 1 (deep-reviewer, Fable, on 3caa2a5): changes, 2 blocking (context as evidence undecided;
-        cost not recomputed), fixed with the non-blocking items; round 2 pending.",
+        cost not recomputed), fixed with the non-blocking items (a28f0e0); round 2 VERDICT approve (no blocking;
+        notes: land policy.json card_context and the fact_source.py rendering in one merge, since the route key has
+        no render-format component; the $0.5 low end slightly overstated, safe side). Amendment approved by agent.",
       green_units: "2026-11-30: migration ingest_0005_prefixes + overlays.KINDS without summaries (Red b377784,
         Green 4bc177f; ingest suite 664 passed). Remaining Green: reader/ingest/prefixes.py + prompts/
         context_prefix.md + the command (deferring queue), manifest desired_overlay and prefix_mismatch,
