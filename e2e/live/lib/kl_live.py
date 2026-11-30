@@ -349,8 +349,12 @@ def eval_caps(a: argparse.Namespace) -> bool:
     config = yaml.load(Path(a.config).read_text(encoding="utf-8")) or {}
     server = _number((config.get("budgets") or {}).get("eval_usd_per_run"))
     tasks = config.get("tasks") or {}
-    models = {j: str((tasks.get(j) or {}).get("model") or "") for j in EVAL_JUDGES}  # model aliases, no secret
-    info({"paid_step": "haiku evaluation", "spend_cap_usd": a.eval_cap_usd, "server_cap_usd": server,
+    entries = {j: tasks.get(j) if isinstance(tasks.get(j), dict) else {} for j in EVAL_JUDGES}
+    models = {j: str(e.get("model") or "") for j, e in entries.items()}  # model aliases, no secret
+    if any("haiku" in m for m in models.values()):
+        print("WARN eval: a judge is bound to haiku; ADR-0039 B7 binds judge.eval.* to a strong Claude model",
+              flush=True)
+    info({"paid_step": "evaluation for the haiku-class mcp budget (B9)", "spend_cap_usd": a.eval_cap_usd, "server_cap_usd": server,
           "live_runs_usd": live, "spent_usd": spent, "remaining_usd": remaining, "judge_models": models})
     ok = report("eval: --eval-cap-usd is within the remaining live budget (live_runs_usd - spent_usd)",
                 remaining is not None and 0 < a.eval_cap_usd <= remaining, f"{a.eval_cap_usd} > {remaining}")
@@ -402,6 +406,10 @@ def step_eval(c: httpx.Client, a: argparse.Namespace, res: dict[str, Any]) -> No
     threshold = json.loads(POLICY.read_text(encoding="utf-8"))["thresholds"]["judge.eval.sufficiency.pass_threshold"]
     done = {r[0] for r in recs if r[5] == "done"}
     suff = {rid: v for rid, slot, v in raw if slot == "judge.eval.sufficiency" and rid in done}
+    res["sufficiency_scored"] = len(suff)
+    info({"sufficiency_scored": len(suff), "records_done": len(done), "records": len(recs)})
+    report("eval: every done record has a sufficiency score (a judge outage is not low sufficiency)",
+           bool(done) and len(suff) == len(done), f"{len(suff)} of {len(done)}")
     share = sum(float(v) >= threshold for v in suff.values()) / len(done) if done else 0.0
     res["sufficiency_share"] = round(share, 4)
     if a.reference_sufficiency is not None:

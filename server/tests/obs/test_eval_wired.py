@@ -167,6 +167,7 @@ async def test_wired_find(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     path.write_text(CONFIG, encoding="utf-8")
     monkeypatch.setenv("READER_CONFIG", str(path))
     seen: dict[str, Any] = {}
+    skip_reason = ["gate"]
 
     class Corpus:
         async def candidates(self, *args: Any) -> Any:
@@ -181,7 +182,7 @@ async def test_wired_find(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         seen.update(caller=caller, channel=channel, query=query, deps=deps, budget=budget, kw=kw)
         await deps.corpus.candidates(caller, channel, None, query, {}, ())
         return {"brain_version": "b", "policy_version": "v", "budget": budget,
-                "cards": [_card("spn:a", True), _card("spn:b", False)], "judge_ran": False, "judge_skip": "gate",
+                "cards": [_card("spn:a", True), _card("spn:b", False)], "judge_ran": False, "judge_skip": skip_reason[0],
                 "degraded": False}
 
     monkeypatch.setattr(find_mod, "find", fake_find)
@@ -202,6 +203,11 @@ async def test_wired_find(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         assert (got.judge_ran, got.judge_skip, got.gate) == (False, "gate", "separated")
         assert got.judged_tokens > 0 and got.unjudged_tokens > 0
         assert got.tokens > got.judged_tokens + got.unjudged_tokens and got.find_ms >= 0
+    skip_reason[0] = "error"
+    path.write_text(CONFIG.replace("    providers:\n      - { kind: anthropic-subscription, token: "
+                                   "\"secret://keychain/reader-ai/claude-oauth-token\" }\n", ""), encoding="utf-8")
+    got = await Ported().find(Conn(), OWNER, "Q?", "mcp")
+    assert got.gate == "not_separated" and seen["caller"].provider is False
     with pytest.raises(ev.NotWired):
         await Ported().cards(Conn(), OWNER, ["spn:a"])
     with pytest.raises(ev.NotWired):
@@ -241,7 +247,7 @@ async def test_wired_judge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
         "judge.eval.sufficiency", "judge.eval.sufficiency", 1, None, None)
     assert (call.system, call.prompt, call.max_output_tokens, call.floor_usd, call.run_cap_usd) == (
         "SYS", "DATA", 256, Decimal("0.002"), Decimal("1.50"))
-    assert (call.thinking_off, call.abort_on_retry) == (True, True)
+    assert (call.thinking_off, call.abort_on_retry, call.deadline_s) == (True, True, 60.0)
     assert Ported().model("judge.eval.sufficiency") == "claude-sonnet-5-5"
     refuse.append("eval_budget_exhausted")
     with pytest.raises(ev.EvalCapReached):
@@ -250,3 +256,8 @@ async def test_wired_judge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     with pytest.raises(errors.AgentError):
         await Ported().judge("judge.eval.sufficiency", "SYS", "DATA", eval_id, OWNER)
     assert Ported().versions()[0] is None and Ported().versions()[2] is None
+    refuse.clear()
+    path.write_text(CONFIG.replace(", eval_usd_per_run: 1.50", ""), encoding="utf-8")
+    with pytest.raises(ev.NotWired):  # no cap: no Provider call at all
+        await Ported().judge("judge.eval.sufficiency", "SYS", "DATA", eval_id, OWNER)
+    assert len(calls) == 1

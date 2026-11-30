@@ -32,6 +32,8 @@ tasks:
   judge.align:                        { model: opus }
 # eval_usd_per_run: the cap of one evaluation run on the `eval` line (SRV-CONFIG FR-CONFIG-27). Absent: every
 # evaluation is refused cap_missing. Initial value, revised from the first run's measured cost (ADR-0039 B7).
+# 1.50 fits one sufficiency-only run of brain-eval-v1 with that judge on sonnet (estimate $0.85-1.04); with the
+# opus binding above the run would stop `capped` (estimate $1.69-1.91; docs/progress.yaml V.kl-eval-run).
 budgets: { monthly_usd: 200, warn_at: 0.8, eval_usd_per_run: 1.50 }
 kernels: [python3, rust, deno]
 materials:

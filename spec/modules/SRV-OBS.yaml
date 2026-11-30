@@ -1842,7 +1842,8 @@ requirements:
         provider, as the tutor job builds it) with `StageCall(owner_id=owner, handle=<the owner's handle>,
         run_id=judges.scope_run_id(owner, "eval_run", str(run_id)), lesson_id=None, stage=slot, task=slot,
         attempt=1, system=system, prompt=user_message, max_output_tokens` and `floor_usd` = the slot's
-        (FR-AGENT-24), `run_cap_usd` = the eval cap, `thinking_off=True, abort_on_retry=True`, line None (the
+        (FR-AGENT-24), `run_cap_usd` = the eval cap, `thinking_off=True, abort_on_retry=True`, `deadline_s` = 60
+        (initial; well under the record job's 180 s, code review round 1), line None (the
         task's fixed line `eval`)`; `eval_budget_exhausted` → `EvalCapReached`; any other refusal or failure is
         raised to `handle_record`, which writes no score (FR-OBS-39 b). The engine is the record job's
         (`conn.engine`), passed through a context variable that `handle_record` sets. Returns the result text.

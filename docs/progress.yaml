@@ -2749,8 +2749,17 @@ tasks:
         zero-credit owner-channel find gives a find subtree with documents and no text canary in the trace JSON)" }
   - { id: V.kl-eval-run, stage: V, kind: module, track: ai, status: in_progress, needs: [V.kl-eval-set, V.kl-obs-spans],
       branch: V/kl-eval-run,
-      decision: "owner 2026-11-30: run the paid evaluation of V.kl-live (--with-eval); the coordinator: this wave's
-        paid total is $12, the eval run's cap <= $1.50 unless the estimate shows it needs more",
+      decision: "owner 2026-11-30: run the paid evaluation of V.kl-live (--with-eval), and this wave's paid total is
+        $12 (owner decision as relayed by the coordinator); the coordinator's instruction: the eval run's cap
+        <= $1.50 unless the estimate shows it needs more",
+      review: "deep-reviewer (Fable) round 1 on f20670e: VERDICT approve, no blocking findings. Non-blocking, fixed:
+        judge StageCall gets deadline_s 60 (FR-OBS-44 c); kl_live reports 'scored N of done' and warns on a haiku
+        judge binding, step label renamed; tests pin gate not_separated, a caller without providers and the
+        no-cap NotWired branch; estimate overhead corrected (~1,100 not ~900 tokens, upper ~2,750); the example
+        config's comment states the cap fits sonnet, not opus; the $1.50 limit's source named. Left open: the
+        $0.002 floor makes the start pre-check admit runs certain to be capped (never overspend); a pre-check on
+        reserve_for(model, profile budget) is a later change; a real-find unit test of Wired.find (the live run
+        covers it); the cap value is an estimate until the first run's measured cost revises it (B7)",
       what: "what POST /api/obs/eval lacked (400 cap_missing): (1) the eval cap: SRV-CONFIG FR-CONFIG-27
         budgets.eval_usd_per_run (file only, not overridable), read by SRV-AGENT FR-AGENT-24's judges.line_caps;
         judge.eval.* slots get max output 256 and the minimum reserve $0.002; (2) the eval line: SRV-OBS FR-OBS-44's
@@ -2761,17 +2770,18 @@ tasks:
         both phase2.yaml copies; deploy/reader.example.yaml budgets gains eval_usd_per_run: 1.50. e2e/live/lib/kl_live.py
         posts judges [judge.eval.sufficiency] only (B9 reads only sufficiency), prints the judge model aliases from
         --config and stops before spending when a posted judge has no binding, and sums the ledger by the scope id",
-      estimate: "one run = 90 records x 1 judge (sufficiency), mcp profile. Per call input <= ~2,500 tokens: the
+      estimate: "one run = 90 records x 1 judge (sufficiency), mcp profile. Per call input <= ~2,750 tokens: the
         mcp budget is 2,000 estimate-tokens = <= 4,000 characters of card JSON (policy.json channels.mcp;
         estimate = chars / 2), card text at 0.38-0.40 tokens per character (spikes/retrieval-ablation stage 1,
-        measured on the book), plus ~900 tokens of question, facts, instructions and CLI overhead (410 beside a
-        custom system prompt, spikes/tutor-call); output 59 tokens (the ablation judge's measured mean; FR-OBS-43
+        measured on the book), plus ~1,050-1,150 tokens of question, up to three 300-character facts, the
+        1,012-character system prompt and CLI overhead (410 beside a custom system prompt, spikes/tutor-call;
+        reviewer's correction of ~900); output 59 tokens (the ablation judge's measured mean; FR-OBS-43
         asks for one JSON number). The server's CLI writes the whole prompt to the 1-hour cache at 2x input
         (spikes/tutor-call finding 4, spikes/compile-cost). Rates: server/src/reader/agent/pricing.yaml. Per run
-        (typical 2,200 / upper 2,500 input tokens): judge bound to sonnet $0.85 / $0.95; opus $1.69 / $1.91 (over
+        (typical 2,200 / upper 2,750 input tokens): judge bound to sonnet $0.85 / $1.04; opus $1.69 / $2.09 (over
         the $1.50 cap: the run would end capped near record 70-77); haiku $0.04 / $0.05. Cross-check: the
         ablation's Sonnet judge, caching off, 430 calls, $2.8528 = $0.00663 per call at ~3,190 input tokens; the
-        same formula gives $0.00697. Cap $1.50 (= the owner's limit) covers sonnet with ~1.6x margin; ADR-0039 B7
+        same formula gives $0.00697. Cap $1.50 (the coordinator's limit) covers sonnet with >= 1.4x margin; ADR-0039 B7
         binds judge.eval.* to a strong Claude model, so the recommended binding is sonnet, not haiku. Remaining
         live budget 40 - 20.91746 = $19.08",
       owner_steps: "add to reader.yaml (the file the stack starts with): budgets ... eval_usd_per_run: 1.50 and

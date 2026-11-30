@@ -113,6 +113,7 @@ DEFAULT_CONFIG: Final = "/etc/reader/reader.yaml"
 ENGINE: ContextVar[Any] = ContextVar("reader_obs_eval_engine")  # the record job's engine (FR-OBS-44 c)
 USER_SQL: Final = "SELECT handle, role FROM users WHERE id = :o"
 FIND_CHANNEL: Final = "owner"  # ADR-0039 B9's internal owner channel
+JUDGE_DEADLINE_S: Final = 60.0  # FR-OBS-44 (c), initial value: well under the record's RECORD_S
 
 
 def _config() -> Any:
@@ -228,7 +229,7 @@ class Wired:
             run_id=agent_judges.scope_run_id(owner, "eval_run", str(run_id)), lesson_id=None, stage=slot,
             task=slot, attempt=1, system=system, prompt=user_message,
             max_output_tokens=spec.max_output_tokens, floor_usd=spec.floor_usd, run_cap_usd=cap,
-            thinking_off=True, abort_on_retry=True,
+            thinking_off=True, abort_on_retry=True, deadline_s=JUDGE_DEADLINE_S,
         )
         try:
             async with self.provider(engine) as provider:
