@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
+from decimal import Decimal
 from typing import Any, Final
 
 from starlette.responses import JSONResponse, Response
@@ -17,6 +18,7 @@ from starlette.responses import JSONResponse, Response
 from reader.agent.lane import _config
 from reader.api.http import Ctx, Route, error
 from reader.config import ConfigError
+from reader.config.effective import owner_judge_daily_usd
 from reader.search import params
 from reader.search import policy as policy_mod
 from reader.search.corpus import StoreCorpus
@@ -70,17 +72,20 @@ FIND_KEYS: Final = frozenset({"q", "k", "budget", "filters"})
 OPEN_KEYS: Final = frozenset({"id", "depth", "budget"})
 
 
-def _has_provider(handle: str) -> bool:
+def judge_settings(handle: str) -> tuple[bool, Decimal | None]:
+    """One reader.yaml load per request (FR-SEARCH-28): whether the user has a provider handle, and the owner
+    channel's daily judge budget. An unreadable config: (False, None), so the judge never runs."""
     try:
-        users = _config().users
-    except Exception:  # an unreadable config: no provider handle, the judge degrades no_provider
-        return False
-    return any(u.handle == handle and u.providers for u in users)
+        config = _config()
+    except Exception:
+        return False, None
+    provider = any(u.handle == handle and u.providers for u in config.users)
+    return provider, owner_judge_daily_usd(config)
 
 
-def _caller(ctx: Ctx) -> Caller:
+def _caller(ctx: Ctx, provider: bool) -> Caller:
     user = ctx.signed_in
-    return Caller(user.id, (user.role,), _has_provider(user.handle))
+    return Caller(user.id, (user.role,), provider)
 
 
 def _refused(route: str, code: str) -> Response:
@@ -101,12 +106,14 @@ async def post_find(ctx: Ctx) -> Response:
         return _refused("find", "filter_invalid")
     try:
         policy, version = policy_mod.current()
+        provider, daily = judge_settings(ctx.signed_in.handle)
         jobs = getattr(ctx.request.app.state, "jobs", None)
-        judge = None if jobs is None else Waiter(engine=ctx.engine, enqueue=jobs.enqueue, policy=policy)
+        judge = None if jobs is None else Waiter(engine=ctx.engine, enqueue=jobs.enqueue, policy=policy,
+                                                 daily_budget_usd=daily)
         async with ctx.engine.connect() as conn:
             deps = Deps(corpus=StoreCorpus(conn, policy), judge=judge, policy=policy,
                         policy_version=lambda: version)
-            result = await find(_caller(ctx), CHANNEL, body["q"], deps=deps, filters=filters,
+            result = await find(_caller(ctx, provider), CHANNEL, body["q"], deps=deps, filters=filters,
                                 k=body.get("k"), budget=body.get("budget"))
     except (FindError, PolicyError) as refused:
         return _refused("find", refused.code)
@@ -123,8 +130,9 @@ async def post_open(ctx: Ctx) -> Response:
         return _refused("open", "id_invalid")
     try:
         policy, version = policy_mod.current()
+        caller = _caller(ctx, judge_settings(ctx.signed_in.handle)[0])
         async with ctx.engine.connect() as conn:
-            result = await open_(conn, _caller(ctx), CHANNEL, body["id"], depth=body.get("depth", 1),
+            result = await open_(conn, caller, CHANNEL, body["id"], depth=body.get("depth", 1),
                                  budget=body.get("budget"), policy=policy, policy_version=version)
     except (FindError, PolicyError) as refused:
         return _refused("open", refused.code)

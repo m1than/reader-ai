@@ -1,7 +1,8 @@
 """SRV-SEARCH [db]: `POST /api/find` and `POST /api/open` (FR-SEARCH-8, revised) on the owner channel, fixed
-by the server; owner isolation through the routes (INV-SEARCH-1).
+by the server; owner isolation through the routes (INV-SEARCH-1); the owner channel's daily judge budget from
+reader.yaml (FR-SEARCH-28, 2026-11-30).
 
-@trace FR-SEARCH-8 INV-SEARCH-1
+@trace FR-SEARCH-8 INV-SEARCH-1 FR-SEARCH-28
 """
 
 from __future__ import annotations
@@ -176,3 +177,96 @@ async def test_no_query_or_card_text_in_logs(w: World, caplog: pytest.LogCapture
     assert canary not in caplog.text
     for record in caplog.records:
         assert canary not in record.getMessage() and canary not in repr(record.args)
+
+
+# ---- FR-SEARCH-28 (2026-11-30): the owner channel's daily judge budget -----------------------------------
+
+JUDGE_CONFIG = """\
+version: 1
+instance: { url: "https://localhost", data_dir: ./data }
+users:
+  - handle: ivan
+    role: owner
+    providers:
+      - { kind: anthropic-subscription, token: "secret://keychain/reader-ai/claude-oauth-token" }
+  - { handle: anna, role: learner }
+materials:
+  - { id: book-ru, file: ./ru.pdf, sha256: "%s", license: test, language: ru }
+  - { id: book-en, file: ./en.pdf, sha256: "%s", license: test, language: en }
+tasks:
+  judge.find: { model: haiku }
+%s
+sharing: {}
+"""
+
+
+class FakeJobs:
+    async def enqueue(self, kind: str, args: Any) -> Any:
+        raise AssertionError("the shipped gate never enqueues a judge")
+
+
+async def _budget_seen(w: World, monkeypatch: pytest.MonkeyPatch, budgets: str) -> list[Any]:
+    from reader.api.app import create_app
+    from reader.auth.store import _start_session
+    from reader.search import routes
+
+    w.config_path.write_text(JUDGE_CONFIG % (MAT_RU, MAT_EN, budgets), encoding="utf-8")
+    seen: list[Any] = []
+
+    class Spy(routes.Waiter):  # type: ignore[misc]
+        def __init__(self, **kw: Any) -> None:
+            seen.append(kw.get("daily_budget_usd"))
+            super().__init__(**kw)
+
+    monkeypatch.setattr(routes, "Waiter", Spy)
+    async with w.engine.begin() as conn:
+        session = await _start_session(conn, w.users["ivan"], None)
+    app = create_app(w.settings, w.engine, run_cleanup_task=False, jobs=FakeJobs())
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url=ORIGIN,
+        headers={"Origin": ORIGIN}, cookies={SESSION_COOKIE: session},
+    ) as c:
+        r = await c.post("/api/find", json={"q": "wallet keys transfer"})
+        assert r.status_code == 200, r.text
+        assert r.json()["judge_skip"] == "gate"  # the shipped gate is unchanged
+    return seen
+
+
+async def test_the_route_passes_the_configured_daily_budget(
+    w: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from decimal import Decimal
+
+    await material(w)
+    seen = await _budget_seen(w, monkeypatch, "budgets: { monthly_usd: 200, owner_judge_daily_usd: 3.00 }")
+    assert seen == [Decimal("3.00")]
+
+
+@pytest.mark.parametrize("budgets", ["budgets: { monthly_usd: 200 }", ""])
+async def test_without_the_key_the_route_passes_none(w: World, monkeypatch: pytest.MonkeyPatch,
+                                                    budgets: str) -> None:
+    await material(w)
+    assert await _budget_seen(w, monkeypatch, budgets) == [None]
+
+
+def test_judge_settings_reads_provider_and_budget_from_one_load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from decimal import Decimal
+
+    from reader.search import routes
+
+    path = tmp_path / "reader.yaml"
+    monkeypatch.setenv("READER_CONFIG", str(path))
+    assert routes.judge_settings("ivan") == (False, None)  # missing file
+    path.write_text("version: 2\n", encoding="utf-8")
+    assert routes.judge_settings("ivan") == (False, None)  # invalid file
+    budgets = "budgets: { monthly_usd: 200, owner_judge_daily_usd: 3.00 }"
+    path.write_text(JUDGE_CONFIG % (MAT_RU, MAT_EN, budgets), encoding="utf-8")
+    assert routes.judge_settings("ivan") == (True, Decimal("3.00"))
+    assert routes.judge_settings("anna") == (False, Decimal("3.00"))
+    loads: list[Any] = []
+    real = routes._config
+    monkeypatch.setattr(routes, "_config", lambda: loads.append(1) or real())
+    routes.judge_settings("ivan")
+    assert loads == [1]  # one load per request

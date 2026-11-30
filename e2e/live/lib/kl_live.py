@@ -5,6 +5,9 @@ Prints one `PASS name`, `FAIL name<TAB>detail`, `SKIP name<TAB>why` or `INFO {js
 
 Steps (zero credit: the shipped search policy has `gate.mode: never_judge`, so `find` makes no model call; a policy
 with another gate mode stops the run before the first find):
+0. tutor citations (SRV-TUTOR kl_citation_hash_check): one read-only SELECT counts the stored tutor citations whose
+   span is a locator and that carry no valid quote_sha256 (expected 0; FR-TUTOR-8), beside the locator, other-id and
+   answer counts; counts only, no text. SKIP when no stored citation names a locator;
 1. upload: the PDF (--pdf, outside the repository; copyrighted material is never committed) goes through
    `POST /api/materials/uploads` to a terminal state, becomes searchable (time recorded against SRV-SEARCH
    NFR-SEARCH-3's 60 min) and adds exactly one manifest entry (SRV-INGEST FR-INGEST-39); the material has one active
@@ -41,7 +44,8 @@ with another gate mode stops the run before the first find):
 
 Owner session: one row created for this run (--session-min, default 8 h) and deleted by its id hash afterwards
 (plan_live.session_sql); an expired session stops the run with a clear line. The live library's psql helper reads
-counts and the evaluation rows; nothing is deleted except this run's session row. The uploaded material is kept: it
+counts (the tutor citation counts included) and the evaluation rows; nothing is deleted except this run's
+session row. The uploaded material is kept: it
 is the material under test. OUT/kl-results.json (numbers and ids only) is written even when a step fails.
 """
 
@@ -57,6 +61,7 @@ import statistics
 import sys
 import time
 import unicodedata
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -86,6 +91,9 @@ FIND_P95_MS = 2500  # ADR-0039 B9
 TOKENS_MAX = 2000  # ADR-0039 B9: at most 2,000 tokens per answer
 CALLS_MEDIAN_MAX = 3  # ADR-0039 B9
 SUFFICIENCY_SHARE = 0.9  # ADR-0039 B9: 90% of the strong model's sufficiency
+# The judges this check posts: B9's targets read only sufficiency, so the paid run judges only it (one call per
+# record; V.kl-eval-run's estimate in docs/progress.yaml).
+EVAL_JUDGES = ("judge.eval.sufficiency",)
 
 
 class Stop(Exception):
@@ -108,6 +116,50 @@ def rows(project: str, sql: str) -> list[list[str]] | None:
 def entries(project: str) -> int | None:
     got = rows(project, f"SELECT count(*) FROM manifest_entries WHERE owner_id = {OWNER};")
     return int(got[0][0]) if got and got[0][0].isdigit() else None
+
+
+def _array(expr: str) -> str:
+    """`expr` when it is a JSON array, else an empty one (a malformed stored value counts as no citation)."""
+    return f"CASE WHEN jsonb_typeof({expr}) = 'array' THEN {expr} ELSE '[]'::jsonb END"
+
+
+# SRV-TUTOR kl_citation_hash_check: one read-only SELECT over the stored answers (FR-TUTOR-9's shape), counts
+# only: locator citations without a valid quote_sha256 | locator citations | other citations | answers with one.
+# Constant text only: _array's arguments are literals here.
+CITATIONS_SQL = (
+    "SELECT count(*) FILTER (WHERE c->>'span' LIKE 'spn:%'"
+    " AND coalesce(c->>'quote_sha256', '') !~ '^[0-9a-f]{64}$'),"
+    " count(*) FILTER (WHERE c->>'span' LIKE 'spn:%'),"
+    " count(*) FILTER (WHERE c->>'span' IS NULL OR c->>'span' NOT LIKE 'spn:%'),"
+    " count(DISTINCT q.id)"
+    " FROM tutor_questions q"
+    " CROSS JOIN LATERAL jsonb_array_elements(" + _array("q.answer->'blocks'") + ") b"
+    " CROSS JOIN LATERAL jsonb_array_elements(" + _array("b->'citations'") + ") c"
+    " WHERE q.answer IS NOT NULL;"
+)
+CITATION_KEYS = ("missing", "locator", "other", "answers")
+CITATIONS_CHECK = "tutor citations: every stored locator citation carries quote_sha256"
+
+
+def citation_counts(got: list[list[str]] | None) -> dict[str, int] | None:
+    """CITATIONS_SQL's one psql row as named counts; None for anything else."""
+    if not got or len(got) != 1 or len(got[0]) != len(CITATION_KEYS) or not all(v.isdigit() for v in got[0]):
+        return None
+    return dict(zip(CITATION_KEYS, map(int, got[0]), strict=True))
+
+
+def step_tutor_citations(a: argparse.Namespace, res: dict[str, Any]) -> None:
+    """Zero credit, read-only: every stored tutor citation that names a locator carries its quote hash."""
+    counts = citation_counts(rows(a.project, CITATIONS_SQL))
+    res["tutor_citations"] = counts
+    if counts is None:
+        report("tutor citations: the stored answers were counted", False, "psql failed")
+        return
+    info({"tutor_citations": counts})  # the counts on PASS too (report prints a detail only on FAIL)
+    if counts["locator"] == 0:
+        skip(CITATIONS_CHECK, f"no stored citation names a locator {json.dumps(counts)}")
+    else:
+        report(CITATIONS_CHECK, counts["missing"] == 0, json.dumps(counts))
 
 
 def one_more(before: int | None, after: int | None) -> bool:
@@ -344,10 +396,18 @@ def eval_caps(a: argparse.Namespace) -> bool:
     remaining = None if live is None or spent is None else round(live - spent, 4)
     config = yaml.load(Path(a.config).read_text(encoding="utf-8")) or {}
     server = _number((config.get("budgets") or {}).get("eval_usd_per_run"))
-    info({"paid_step": "haiku evaluation", "spend_cap_usd": a.eval_cap_usd, "server_cap_usd": server,
-          "live_runs_usd": live, "spent_usd": spent, "remaining_usd": remaining})
+    tasks = config.get("tasks") or {}
+    entries = {j: tasks.get(j) if isinstance(tasks.get(j), dict) else {} for j in EVAL_JUDGES}
+    models = {j: str(e.get("model") or "") for j, e in entries.items()}  # model aliases, no secret
+    if any("haiku" in m for m in models.values()):
+        print("WARN eval: a judge is bound to haiku; ADR-0039 B7 binds judge.eval.* to a strong Claude model",
+              flush=True)
+    info({"paid_step": "evaluation for the haiku-class mcp budget (B9)", "spend_cap_usd": a.eval_cap_usd, "server_cap_usd": server,
+          "live_runs_usd": live, "spent_usd": spent, "remaining_usd": remaining, "judge_models": models})
     ok = report("eval: --eval-cap-usd is within the remaining live budget (live_runs_usd - spent_usd)",
                 remaining is not None and 0 < a.eval_cap_usd <= remaining, f"{a.eval_cap_usd} > {remaining}")
+    ok = report("eval: reader.yaml binds a model to every judge this check posts",
+                all(models.values()), ", ".join(j for j, m in models.items() if not m)) and ok
     return report("eval: reader.yaml budgets.eval_usd_per_run is set and within --eval-cap-usd",
                   server is not None and 0 < server <= a.eval_cap_usd, f"{server}") and ok
 
@@ -356,7 +416,8 @@ def step_eval(c: httpx.Client, a: argparse.Namespace, res: dict[str, Any]) -> No
     from reader.obs import eval as evaluation
 
     set_text = Path(a.eval_set).read_text(encoding="utf-8")
-    r = c.post("/api/obs/eval", json={"set": set_text, "budget_profile": a.eval_profile})
+    r = c.post("/api/obs/eval", json={"set": set_text, "budget_profile": a.eval_profile,
+                                      "judges": list(EVAL_JUDGES)})
     expired(r)
     code = r.json().get("error", "") if r.status_code != 202 else ""
     if not report("eval: POST /api/obs/eval is accepted (202)", r.status_code == 202, f"{r.status_code} {code}"):
@@ -393,6 +454,10 @@ def step_eval(c: httpx.Client, a: argparse.Namespace, res: dict[str, Any]) -> No
     threshold = json.loads(POLICY.read_text(encoding="utf-8"))["thresholds"]["judge.eval.sufficiency.pass_threshold"]
     done = {r[0] for r in recs if r[5] == "done"}
     suff = {rid: v for rid, slot, v in raw if slot == "judge.eval.sufficiency" and rid in done}
+    res["sufficiency_scored"] = len(suff)
+    info({"sufficiency_scored": len(suff), "records_done": len(done), "records": len(recs)})
+    report("eval: every done record has a sufficiency score (a judge outage is not low sufficiency)",
+           bool(done) and len(suff) == len(done), f"{len(suff)} of {len(done)}")
     share = sum(float(v) >= threshold for v in suff.values()) / len(done) if done else 0.0
     res["sufficiency_share"] = round(share, 4)
     if a.reference_sufficiency is not None:
@@ -419,15 +484,23 @@ def step_eval(c: httpx.Client, a: argparse.Namespace, res: dict[str, Any]) -> No
          "deferred: the shipped gate never judges, so the judged path is not measured")
     b9["find_p95"] = "substituted (never_judge, judged path excluded); B9's p95 deferred"
     info({"b9": b9})
+    # The eval line's ledger rows carry the run's scope id (SRV-AGENT FR-AGENT-19: scope_run_id(owner, eval_run,
+    # eval id), SRV-OBS FR-OBS-44 c), not the eval id itself.
+    from reader.agent.judges import scope_run_id
+
+    owner = rows(a.project, f"SELECT owner_id FROM obs_eval_runs WHERE id = '{eid}';")
+    scope = str(scope_run_id(uuid.UUID(owner[0][0]), "eval_run", eid)) if owner else None
     spent = rows(a.project, "SELECT coalesce(sum(CASE WHEN s.kind = 'settle' THEN s.settled_usd WHEN s.kind = "
                             "'reserve' AND NOT EXISTS (SELECT 1 FROM agent_spend x WHERE x.reservation_id = s.id)"
-                            f" THEN s.usd ELSE 0 END), 0) FROM agent_spend s WHERE s.run_id::text = '{eid}';")
+                            f" THEN s.usd ELSE 0 END), 0) FROM agent_spend s WHERE s.run_id::text = '{scope}';"
+                 ) if scope else None
     usd = float(spent[0][0]) if spent else None
     res["eval_spent_usd"] = usd
     report("eval: the ledger's spend is within --eval-cap-usd", usd is not None and usd <= a.eval_cap_usd, str(usd))
 
 
 def run(c: httpx.Client, a: argparse.Namespace, res: dict[str, Any]) -> None:
+    step_tutor_citations(a, res)
     m = step_upload(c, a, res)
     if m is None or not SHA.fullmatch(str(m.get("sha256", ""))):
         report("the material under test is listed with its sha256", False)

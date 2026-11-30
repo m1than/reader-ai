@@ -157,7 +157,8 @@ class Waiter:
     policy: Policy
     config: Callable[[], ReaderConfig] = _config
     store: Store = STORE
-    daily_budget_usd: Decimal | None = None  # the owner channel's (deviation: none until SRV-MCP's cap)
+    # the owner channel's: reader.yaml budgets.owner_judge_daily_usd (FR-SEARCH-28); None: no judge call
+    daily_budget_usd: Decimal | None = None
     listener: Listener | None = None  # None: the process's listener for `engine`
 
     async def __call__(self, call: JudgeCall) -> JudgeOutcome:
@@ -201,6 +202,9 @@ class Waiter:
         context = self._context(call)
         if context is None:
             return _skip("error")
+        if context["line"] == "mcp" and context["daily_budget_usd"] is None:  # fail closed (FR-SEARCH-28)
+            log.warning("judge_wait daily_budget_missing")
+            return _skip("budget")
         found = self.listener or listener(self.engine)
         if not await found.ensure():
             return _skip("error")

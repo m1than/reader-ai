@@ -1243,12 +1243,32 @@ tasks:
         noted in V.ingest-code-hyphen); FR-INGEST-6's parenthesis reworded; the idempotence test also asserts the
         validator accepts; the dead `\\r\\n` replace kept (mirrors the spec)." }
   # Follow-ups from the final slice PR (2026-11-23)
-  - { id: V.tutor-retrieval, stage: V, kind: fix, track: ai, status: todo, needs: [V.live],
+  - { id: V.tutor-retrieval, stage: V, kind: fix, track: ai, status: in_progress, needs: [V.live],
       what: "NFR-TUTOR-3 fails on the live bench: grounded 0.625 against 0.8. Grounding given gold in the top 8 is 0.808
         (21/26), but only 26 of 40 questions get a gold page into the top 8; search recall@10 is 0.675. Candidates, each
         measured on questions-v2 with the bench: k > 8 within prompt_bytes_max, a reranker, the RAG ideas in
         V.cost-optimize (lever 7). Spec change to SRV-TUTOR / SRV-SEARCH with review; the bench is paid
-        (budget.test_budget_usd)." }
+        (budget.test_budget_usd).",
+      branch: V/tutor-retrieval,
+      screen_2026_11_30: "Free screen (spikes/tutor-retrieval/RESULT.md, screen.py + explore.py; 0 model calls, $0,
+        local CPU, throwaway pgvector via testcontainers, never the owner's stack). Baseline P2 (rule (e), find budget
+        21,000): gold_in_find 34, gold_in_sources 34 (reproduced; rule e asserted equal to the shipped passages on
+        40 x 16 configurations). Threshold fixed up front: gold_in_sources >= 37 of 40 AND <= 2 of P2's 34 found
+        questions with less gold-page text AND within the 21,000/29,000-byte caps. Results (sources, regressions):
+        candidates_max 100 / 200 at 21,000: 31, 27 (harmful, ratio greedy fills with cheap cards); relevance-only
+        objective (lexeme_weight 0) or relevance_weight 5: 35, 0 (+v22, the only clean gain); budget 15,000: 31;
+        42,000: 34-35, 11-12; 42,000 + candidates_max 100: 36, 13 (gold bytes 2,467 -> 1,669); snippets one per page
+        cut to 300 bytes at 42,000/100: 37, 25; at 150,000/200: 38, 29 (gold bytes 586); neighbour-page widening:
+        +0 (no page fits after rule e); PRF without a model: 32-35; numpy only: section-title prior 23-30, neighbour
+        smoothing 29-33, page prior 31-33 in the top 45 (dense 34). NO VARIANT MEETS THE THRESHOLD: the 21,000-byte
+        sources budget binds, every extra gold page costs gold text elsewhere. Decision: no spec change, no Red/Green,
+        no paid P3. Arithmetic: at P2's conditional rates (0.765 found, 0.333 not) 0.8 needs about 43 found of 40,
+        so recall alone cannot meet NFR-TUTOR-3; f = 40 gives about 0.765. Not measured: context prefixes
+        (V.kl-prefixes on V/kl-factcheck-route; re-run screen.py with the prefixed vectors once they exist), a local
+        reranker (model download, new service). Next levers: prefixes; the in-find rate (8 of 34 found questions
+        ungrounded at P2: investigator on those records); or the owner's call on sources_bytes_max (reserve math,
+        REF-TUTOR-9). The relevance-only objective (+1, 0 regressions) is a ride-along candidate for the next
+        SRV-SEARCH change (global objective, moves policy_version, needs the other channels' recall checked)." }
   - { id: V.agent-thinking, stage: V, kind: fix, track: ai, status: todo, needs: [V.live],
       what: "4 tutor answers in the live bench carried thinking tokens (88–533) although MAX_THINKING_TOKENS=0 is set,
         contradicting SRV-AGENT FR-AGENT-13 (thinking off). Investigate with the investigator (SDK/CLI version, the
@@ -2019,6 +2039,47 @@ tasks:
         owner channel has a daily judge budget passed by the routes to Waiter(daily_budget_usd=...) — the amount is
         the owner's decision, ask before setting it — and (b) policy_version follows judge-slot changes within a
         process: done in V.kl-search-find (FR-SEARCH-34 current() re-binds when the effective slots differ)" }
+  - { id: V.judge-gate-budget, stage: V, kind: module, track: engineering, status: in_progress,
+      needs: [V.kl-search-find], branch: V/judge-gate,
+      owner_decision: { decided_by: owner, date: 2026-11-30, usd_per_day: 3.00,
+        what: "the owner channel's daily judge budget (ship gate (a) of V.spike.judge-gate), relayed to this task by
+          the coordinator from the owner's session; the owner sets it in his reader.yaml:
+          `budgets: { monthly_usd: 200, warn_at: 0.8, owner_judge_daily_usd: 3.00 }`",
+        wave_cap: "this wave's paid total $12 (prefixes <= $5.75, Haiku eval, the judge-gate spike, 1-2 tutor
+          benches); the judge-gate spike's cap <= $2.50 unless its measurements show more is needed" },
+      what: "Ship gate (a) of V.spike.judge-gate / SRV-SEARCH kl_open_points 5: SRV-CONFIG FR-CONFIG-28
+        (renumbered from 27 at the integration merge; `budgets.owner_judge_daily_usd`, optional, no default, file setting only) and SRV-SEARCH FR-SEARCH-28's
+        owner-channel daily budget (post_find passes it to Waiter(daily_budget_usd=...); missing => the owner
+        channel never calls the judge, judge_skip budget). Also prepares the V.spike.judge-gate harness
+        (spikes/judge-gate/, owner-run, no credit spent here). The shipped policy.json gate stays never_judge: it
+        flips only after the spike measures it (next step)",
+      spec_review: "deep-reviewer (Fable) round 1 changes (2 blocking: FR-CONFIG-26's source scan forbids
+        `.budgets` outside reader.config.effective -> FR-CONFIG-28 names the file-only accessor
+        effective.owner_judge_daily_usd(config); T5 -> the Red test lands with the spec), non-blocking all applied
+        (one load per request via routes.judge_settings, unreadable config degrades error not budget, spy route
+        oracle, log line tells unconfigured from exhausted, the old deviation struck, per owner user, fail closed for
+        any mcp-line context with a null budget, bound 0 < x <= 999999 for numeric(12,6), test helper default
+        budget, OPS-DEPLOY FR-DEPLOY-12 paired note, day-boundary overshoot); round 2 VERDICT: approve (2026-11-30)",
+      code_review: "deep-reviewer (Fable) round 1 VERDICT: approve (2026-11-30; no blocking; mutants killed: the
+        mcp-null check removed or widened or moved before the recorded lookup, None from the route, either bound
+        dropped, the key in OVERRIDABLE, a value in the example). Non-blocking applied: the provider-before-budget
+        order pinned (no_provider without a budget, no log line), a real card-text canary in the log check, spec
+        wording: the bound is per user holding a provider entry, and a value below 5e-7 stores as 0 (fail closed,
+        error). Left: SRV-MCP validates its own amount (stage 7)",
+      checks: "trace 0 errors; guard-tests P7/P8 pass; ruff, mypy --strict clean; web pass; affected pytest
+        (tests/config, test_judge_wait_db, test_find_routes_db) 413 passed. Full local pytest: 3454 passed, 4 failed,
+        855 errors, all testcontainers infrastructure (Postgres container start TimeoutError, DiskFullError in the
+        shared Docker VM with other sessions' containers running), none in the changed modules; rerun
+        tools/ci-local.sh once Docker disk is freed",
+      commits: "0c48cbf spec draft; 14bba1b Red (spec + tests); d082ad5 Green; 9438448 spike harness; fba8297
+        progress; code-review fixes in the following commit",
+      spike_harness: "spikes/judge-gate/ (run.sh, driver.py, analyze.py, estimate.py, RESULT.md). Owner command:
+        `bash spikes/judge-gate/run.sh` (cap $2.50, refuses above; `--dry-run` prints only). Estimate upper $2.17
+        (expected $2.01) at the maximum call count: 180 live judge.find, 180 reference, 720 Haiku grades; sources in
+        RESULT.md. Not run; $0 spent",
+      next: "owner runs spikes/judge-gate/run.sh; then a spec-first change sets policy.json gate/timeout/input cap/
+        lane concurrency from the pick and a paired OPS-DEPLOY change sets worker-judge mem_limit; the owner adds
+        `owner_judge_daily_usd: 3.00` to budgets in his reader.yaml before any gate other than never_judge ships" }
   - { id: V.kl-agent-judges, stage: V, kind: module, track: ai, status: done, needs: [V.owner.adr-0039],
       branch: V/kl-agent-judges,
       review: "spec: deep-reviewer (Fable) round 1 changes (10 blockers fixed), round 2 approve (2026-11-26). Code:
@@ -2813,6 +2874,29 @@ tasks:
         `ingest activate_done <outcome>` line in _done; manage.busy over embed_keys. The reviewer's repro
         prints EMBED r3 ok, try_activate seqmap_missing. PR #48 waits for this task's merge.",
       what: "SRV-SEARCH buildable predicate and ensure for a pack waiting to replace the head pack (r3 re-conversion)" }
+  - { id: V.kl-followups, stage: V, kind: module, track: engineering, status: done, needs: [V.kl-r3-embed, V.kl-tutor-find],
+      review: "deep-reviewer (Fable), treated as jobs/idempotency (complex): round 1 on 0c9cb62 changes, 1 blocking:
+        the ensure pin's job_keys equality was vacuous (survived _ensure_args without the sealed/collected guard and
+        an ensure that always enqueues the successor); fixed in 7818849 (the sealed successor's r3 key killed before
+        the snapshot, so a requeue changes the row; job_keys holds the r3 key only). Non-blocking applied in 7818849:
+        cites pinned before appended too and both packs' stored pairs guarded (spn:, 64-char hash); a non-array
+        citations and a non-object element case (counts 2, 3, 2, 3); SRV-TUTOR text says what is measured and that a
+        FAIL may be pre-revision history (split by created_at before any fix); docstring rewrap. Kept: helper()'s
+        sys.path residue (no collision). Round 2 on 7818849: VERDICT approve (both mutants now fail at the job_keys
+        equality; purge mutants head-only and status-key-only killed in round 1).",
+      branch: V/kl-followups,
+      note: "2026-11-30. Test pins for V.kl-r3-embed (bf8ad45) and an owner-run zero-credit tutor citation check; no
+        server/src change. (1) SRV-SEARCH kl_r3_embed.followup_pins: the r3 chain test asserts that every search
+        candidate names the r2 pack (and one of its stored locators) before `appended`, the activated r3 pack and its
+        stored spn: locators after (the pack id is what tells them apart: an accepted seq map gives both packs the
+        same locator and hash pairs, so the locator and cite subsets cannot); the status test asserts ensure answers
+        queued (never ready) while the r3 overlay has no vector rows, and once it sealed answers ready from the head
+        key, never enqueues the r2 key and leaves a dead r3 key dead. SRV-INGEST kl_r3_embed.busy.followup_pins: a purge
+        test (409 material_busy while the head's or the successor's embed key runs, 202 when neither). (2) SRV-TUTOR
+        kl_citation_hash_check: e2e/live/lib/kl_live.py step 0 `tutor citations` (one read-only SELECT through the
+        live psql helper, counts only; PASS at 0 locator citations without a valid quote_sha256, SKIP with none),
+        run by the owner's `bash e2e/live/kl.sh`; server/tests/tutor/test_live_citations_db.py.",
+      what: "test pins for the successor-pack embed fix; owner-run count of tutor citations without quote_sha256" }
   - { id: V.kl-live, stage: V, kind: live, status: todo, needs: [V.kl-pipeline-checks, V.kl-tutor-find],
       branch: V/kl-live,
       notes: "2026-11-30 owner run 2 (zero credit), --material bashir-2025 --config --cascade: PASS 24 of 24, exit 0.
@@ -2865,6 +2949,46 @@ tasks:
         its record traces, the cross-experiment dataset input pinned or its fallback exercised), [image] FR-OBS-16
         (Evaluation runs lists the eval Run; the saved view ?q=<policy_version>), and [live] FR-OBS-36 (a
         zero-credit owner-channel find gives a find subtree with documents and no text canary in the trace JSON)" }
+  - { id: V.kl-eval-run, stage: V, kind: module, track: ai, status: in_progress, needs: [V.kl-eval-set, V.kl-obs-spans],
+      branch: V/kl-eval-run,
+      decision: "owner 2026-11-30: run the paid evaluation of V.kl-live (--with-eval), and this wave's paid total is
+        $12 (owner decision as relayed by the coordinator); the coordinator's instruction: the eval run's cap
+        <= $1.50 unless the estimate shows it needs more",
+      review: "deep-reviewer (Fable) round 1 on f20670e: VERDICT approve, no blocking findings. Non-blocking, fixed:
+        judge StageCall gets deadline_s 60 (FR-OBS-44 c); kl_live reports 'scored N of done' and warns on a haiku
+        judge binding, step label renamed; tests pin gate not_separated, a caller without providers and the
+        no-cap NotWired branch; estimate overhead corrected (~1,100 not ~900 tokens, upper ~2,750); the example
+        config's comment states the cap fits sonnet, not opus; the $1.50 limit's source named. Left open: the
+        $0.002 floor makes the start pre-check admit runs certain to be capped (never overspend); a pre-check on
+        reserve_for(model, profile budget) is a later change; a real-find unit test of Wired.find (the live run
+        covers it); the cap value is an estimate until the first run's measured cost revises it (B7)",
+      what: "what POST /api/obs/eval lacked (400 cap_missing): (1) the eval cap: SRV-CONFIG FR-CONFIG-27
+        budgets.eval_usd_per_run (file only, not overridable), read by SRV-AGENT FR-AGENT-24's judges.line_caps;
+        judge.eval.* slots get max output 256 and the minimum reserve $0.002; (2) the eval line: SRV-OBS FR-OBS-44's
+        Wired ports (find on the owner channel at the profile's budget, no judge; one AgentProvider call per judge
+        with run id scope_run_id(owner, eval_run, eval id)); sample mode stays unwired; (3) the brain-eval-v1 pin:
+        spec/fixtures/SRV-OBS/brain-eval-v1.yaml generated by compose_eval.py from the frozen pilot-eval-v1.yaml
+        (type -> question_type, fact-check -> fact_check, gold pages as integers), sha256 c2450703…4630 pinned in
+        both phase2.yaml copies; deploy/reader.example.yaml budgets gains eval_usd_per_run: 1.50. e2e/live/lib/kl_live.py
+        posts judges [judge.eval.sufficiency] only (B9 reads only sufficiency), prints the judge model aliases from
+        --config and stops before spending when a posted judge has no binding, and sums the ledger by the scope id",
+      estimate: "one run = 90 records x 1 judge (sufficiency), mcp profile. Per call input <= ~2,750 tokens: the
+        mcp budget is 2,000 estimate-tokens = <= 4,000 characters of card JSON (policy.json channels.mcp;
+        estimate = chars / 2), card text at 0.38-0.40 tokens per character (spikes/retrieval-ablation stage 1,
+        measured on the book), plus ~1,050-1,150 tokens of question, up to three 300-character facts, the
+        1,012-character system prompt and CLI overhead (410 beside a custom system prompt, spikes/tutor-call;
+        reviewer's correction of ~900); output 59 tokens (the ablation judge's measured mean; FR-OBS-43
+        asks for one JSON number). The server's CLI writes the whole prompt to the 1-hour cache at 2x input
+        (spikes/tutor-call finding 4, spikes/compile-cost). Rates: server/src/reader/agent/pricing.yaml. Per run
+        (typical 2,200 / upper 2,750 input tokens): judge bound to sonnet $0.85 / $1.04; opus $1.69 / $2.09 (over
+        the $1.50 cap: the run would end capped near record 70-77); haiku $0.04 / $0.05. Cross-check: the
+        ablation's Sonnet judge, caching off, 430 calls, $2.8528 = $0.00663 per call at ~3,190 input tokens; the
+        same formula gives $0.00697. Cap $1.50 (the coordinator's limit) covers sonnet with >= 1.4x margin; ADR-0039 B7
+        binds judge.eval.* to a strong Claude model, so the recommended binding is sonnet, not haiku. Remaining
+        live budget 40 - 20.91746 = $19.08",
+      owner_steps: "add to reader.yaml (the file the stack starts with): budgets ... eval_usd_per_run: 1.50 and
+        tasks judge.eval.sufficiency: { model: sonnet }; reader up; then e2e/live/kl.sh --material bashir-2025
+        --config <reader.yaml> --with-eval --eval-set spec/fixtures/SRV-OBS/brain-eval-v1.yaml --eval-cap-usd 1.50" }
 
   # Stage 3 — ingestion and search
   - { id: S3.SRV-INGEST, stage: 3, kind: module, track: engineering, status: todo, needs: [S2.live, S0.spike.ingest-docling] }

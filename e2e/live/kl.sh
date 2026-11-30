@@ -3,7 +3,8 @@
 # FR-OBS-36) against `reader up` from this checkout, with the ingest watcher running:
 #   upload -> one manifest entry; a BIP-32 question -> cards with locators; remove the material -> search no longer
 #   sees it; restore -> the same cards; MLflow stopped -> search still answers; then e2e/live/obs.sh's checks, the
-#   owner find's text-free span subtree included (--with-obs).
+#   owner find's text-free span subtree included (--with-obs). First, read-only: the count of stored tutor citations
+#   with a locator and no quote_sha256 (expected 0; SRV-TUTOR kl_citation_hash_check).
 #
 #   bash e2e/live/kl.sh --out DIR (--pdf PATH | --material ID) [--config READER_YAML] [--project NAME] [--cascade]
 #        [--with-obs] [--with-eval --config READER_YAML --eval-set SET_YAML --eval-cap-usd USD

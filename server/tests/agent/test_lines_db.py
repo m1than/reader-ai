@@ -1,4 +1,4 @@
-# @trace FR-AGENT-19, FR-AGENT-18, FR-AGENT-9, FR-AGENT-6
+# @trace FR-AGENT-19, FR-AGENT-18, FR-AGENT-9, FR-AGENT-6, FR-AGENT-24
 """[db] Ledger lines, the line rule and the index and eval caps through the provider (ADR-0039 B7)."""
 
 from __future__ import annotations
@@ -102,6 +102,28 @@ async def test_default_line_caps_are_missing_until_configured(pg: Pg, tmp_path: 
     w = await world(pg, tmp_path, CONFIG_JUDGES)
     assert dict(judges.line_caps(w.config)) == {
         "index_usd_per_pack": None, "index_usd_per_pair_run": None, "eval_usd_per_run": None}
+    provider = need("reader.agent.provider")
+    cli = FakeCli([Script(cost=0.01, statuses=(200,))])
+    p = provider.AgentProvider(w.engine, w.config, FakeProxyClient(cli), cli=cli, home_root=tmp_path)
+    assert await _refused(p, _call(w, "judge.eval.relevance")) == "cap_missing"  # FR-AGENT-24: no key
+    assert await scalar(w.engine, "SELECT count(*) FROM agent_spend") == 0
+
+
+async def test_the_file_eval_cap_through_the_default_line_caps(pg: Pg, tmp_path: Path) -> None:
+    """FR-AGENT-24: reader.yaml's budgets.eval_usd_per_run, read by the default judges.line_caps."""
+    judges, provider = need("reader.agent.judges"), need("reader.agent.provider")
+    text = CONFIG_JUDGES.replace("  judge.align:", "  judge.eval.sufficiency: { model: opus }\n  judge.align:", 1)
+    text = text.replace("budgets: { monthly_usd: 200,", "budgets: { monthly_usd: 200, eval_usd_per_run: 0.30,", 1)
+    w = await world(pg, tmp_path, text)
+    cli = FakeCli([Script(cost=0.01, statuses=(200,)) for _ in range(2)])
+    p = provider.AgentProvider(w.engine, w.config, FakeProxyClient(cli), cli=cli, home_root=tmp_path)
+    run = judges.scope_run_id(w.users["ivan"], "eval_run", "eval-1")
+    await p.run(_call(w, "judge.eval.sufficiency", run))  # reserve 0.20 ≤ 0.30, settles 0.01
+    got = await rows(w.engine, "SELECT DISTINCT line, run_id FROM agent_spend")
+    assert [(r[0], r[1]) for r in got] == [("eval", run)]
+    second = _call(w, "judge.eval.sufficiency", run, floor_usd=D("0.30"))
+    assert await _refused(p, second) == "eval_budget_exhausted"  # spent 0.01 + reserve 0.30 > 0.30
+
 
 
 @pytest.mark.parametrize(

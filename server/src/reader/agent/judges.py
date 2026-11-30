@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from reader.agent.errors import agent_error
 from reader.agent.proxy import canonical_sha256
 from reader.config import ReaderConfig
+from reader.config.effective import file_eval_cap, index_cap
 
 PROMPTS: Final = Path(__file__).parent / "prompts"
 FIND: Final = "judge.find"
@@ -54,7 +55,8 @@ JUDGE_SLOTS: Final[Mapping[str, Slot]] = {
         Slot(FIND, None, "worker-judge", "haiku", 512, Decimal("0.002"), "judge_find.md"),
         Slot("judge.link_type", "index", "worker", "haiku"),
         Slot("ingest.context_prefix", "index", "worker", "haiku"),
-        *(Slot(f"judge.eval.{n}", "eval", "worker", "opus") for n in EVAL_NAMES),
+        # FR-AGENT-24: bounds.judge_eval_max_output_tokens and judge_eval_floor_usd (the minimum reserve)
+        *(Slot(f"judge.eval.{n}", "eval", "worker", "opus", 256, Decimal("0.002")) for n in EVAL_NAMES),
         Slot("judge.align", "eval", "worker", "opus"),
     )
 }
@@ -99,11 +101,11 @@ def cap_key(task: str, line: str | None) -> str | None:
 
 
 def line_caps(config: ReaderConfig) -> Mapping[str, Decimal | None]:
-    """The index and eval caps (file settings, FR-AGENT-19): `index_usd_per_pack` from reader.yaml
-    (FR-AGENT-25); the others None (so `cap_missing`) until their SRV-CONFIG rows land."""
-    from reader.config.effective import index_cap
-
+    """The line caps (file settings, never overridden; FR-AGENT-19, -24, -25): reader.yaml's
+    `budgets.eval_usd_per_run` (SRV-CONFIG FR-CONFIG-27) and `budgets.index_usd_per_pack` (FR-CONFIG-29);
+    `index_usd_per_pair_run` stays None (so `cap_missing`) until its task."""
     caps: dict[str, Decimal | None] = dict.fromkeys(CAP_KEYS)
+    caps["eval_usd_per_run"] = file_eval_cap(config)
     caps["index_usd_per_pack"] = index_cap(config)
     return caps
 
