@@ -20,8 +20,9 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 22.193407   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 22.209677   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
                          # (+ V.kl-eval-run 0.368096 + V.spike.judge-gate 0.907851, 2026-11-30)
+                         # (+ V.kl-prefixes first build, stopped cache_miss, 0.01627, 2026-11-30)
                          # (+ V.freshness live web-search call 0.012588, 2026-11-23)
                          # (+ V.spike.retrieval-ablation 10.1418 in all: stage1 0.4493, 2026-11-26; prefixes
                          #    2.1445 + 2.1959, summaries 0.0266 + 0.3289 + 0.0991, 2026-11-27; judge 2.8528 + 0.1493,
@@ -110,6 +111,9 @@ budget:
         what: "owner run spikes/judge-gate/run.sh --cap 2.50 (haiku judge.find, mcp + tutor, 90 questions, reference
           on 67): spend upper bound, judge.find calls settled at max(SDK, reserve) under multiple_2xx;
           spikes/judge-gate/results/20261130T113510Z" }
+    - { task: V.kl-prefixes, usd: 0.01627, date: 2026-11-30, funding: test_budget_usd,
+        what: "owner run factcheck-route.sh step (a): prefix build batch 0, 4 Haiku calls, stopped cache_miss (a false
+          positive, fixed); settled per worker log, call 4 at its reserve (multiple_2xx); ~/reader-live/fc-2212" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
@@ -2428,6 +2432,15 @@ tasks:
         NFR-PIPELINE-1; VEC-PIPELINE-1/2; INV-PIPELINE-1, -2, -3, -5. Supersedes V.cost-optimize lever 7" }
   - { id: V.kl-prefixes, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kl-live],
       branch: V/kl-factcheck-route,
+      live_stop_1: "owner run 2026-11-30 19:05 (factcheck-route.sh, pack 92d0cc88d37f, overlay b6090156ce63): batch 0
+        stopped cache_miss after 4 rows, $0.01627 settled (call 4 at its reserve under multiple_2xx). Investigator:
+        a false positive. The cache worked (call 1 wrote about 16,265 tokens, $0.003303; calls 2-3 read it all,
+        $0.000301 and $0.000279), but the rule compared reads with 0.38 tokens per character of the unit text,
+        about 2.8 times the front-matter unit's measured 16,300 tokens for about 110,000-120,000 characters.
+        Fix (spec first, FR-INGEST-47): the rule reads each call's measured prompt (Usage.prompt_tokens); a miss
+        is a read under half of it, in a unit whose smallest measured prompt is at least floor + 1,000. Regression
+        test test_the_measured_cache_hit_never_stops fails on the old code. Resume after the fix: the owner's
+        `prefixes resume`, the 4 rows kept",
       resumed: "2026-11-30 (owner decision): build the prefixes together with the fact-check route
         (V.kl-factcheck-route). Draft 27092f5 cherry-picked onto V/kl-factcheck-route (from V/slice-integration);
         the duplicate progress entry it carried was folded into this one. Code only; the agent spends no credit, the

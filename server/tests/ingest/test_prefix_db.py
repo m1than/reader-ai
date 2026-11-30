@@ -48,6 +48,8 @@ class Fake:
         self.calls: list[Any] = []
         self.reply = reply or (lambda call, n: f"{CANARY} context {n}")
         self.cache_read = cache_read or (lambda call: 10**6)
+        self.uncached: Callable[[Any], int] = lambda call: 10  # input tokens not read from cache
+        self.cache_write: Callable[[Any], int] = lambda call: 0
         self.hook: Callable[[int], Awaitable[None]] | None = None  # runs before the reply of call n
 
     async def run(self, call: Any) -> Any:
@@ -59,8 +61,8 @@ class Fake:
         got = self.reply(call, len(self.calls))
         if isinstance(got, BaseException):
             raise got
-        usage = pricing.Usage(input=10, output=5, cache_write_5m=0, cache_write_1h=0,
-                              cache_read=self.cache_read(call))
+        usage = pricing.Usage(input=self.uncached(call), output=5, cache_write_5m=0,
+                              cache_write_1h=self.cache_write(call), cache_read=self.cache_read(call))
         return provider.StageResult(text=got or "", usage=usage, sdk_usd=Decimal("0.0001"),
                                     model="claude-haiku-test")
 
@@ -381,6 +383,7 @@ async def test_the_cache_miss_stop(pg: Pg, tmp_path: Path, fake: Any) -> None:
         configure(w, tmp_path)
         await begin(w, pid)
         oid = await overlay_of(w, pid)
+        fake.uncached = lambda call: 20_000  # a measured prompt above floor + 1,000, nothing read from cache
         fake.cache_read = lambda call: 0
         await batch(w, oid, 0)
         assert (await build_row(w, oid))[2] == "cache_miss"
@@ -392,7 +395,27 @@ async def test_the_cache_miss_stop(pg: Pg, tmp_path: Path, fake: Any) -> None:
         fake.cache_read = lambda call: next(reads)
         await batch(w, oid, 0)
         assert (await build_row(w, oid))[2] is None
-        assert prefixes.CACHE_FLOOR_TOKENS == 4096
+        assert prefixes.CACHE_FLOOR_TOKENS == 4096 and prefixes.CACHE_RULE_TOKENS == 5096
+
+
+async def test_the_measured_cache_hit_never_stops(pg: Pg, tmp_path: Path, fake: Any) -> None:
+    """The owner's run of 2026-11-30: a front-matter unit of about 110,000 characters measured about 16,300
+    tokens, so the first rule (80% of 0.38 tokens per character) stopped a build whose calls hit the cache."""
+    async with world(pg, tmp_path) as w:
+        pid = await active_pack(w, 25, size=4400)  # one unit of about 110,000 characters
+        configure(w, tmp_path)
+        await begin(w, pid)
+        oid = await overlay_of(w, pid)
+        def seen(call: Any) -> tuple[int, int, int]:  # (uncached input, cache write, cache read)
+            n = len(fake.calls)
+            return {1: (100, 16_200, 0), 4: (600, 0, 32_000)}.get(n, (300, 0, 16_000))
+
+        fake.uncached = lambda call: seen(call)[0]
+        fake.cache_write = lambda call: seen(call)[1]
+        fake.cache_read = lambda call: seen(call)[2]
+        await batch(w, oid, 0)
+        assert len(fake.calls) == 25
+        assert (await build_row(w, oid))[2] is None and len(await text_rows(w, oid)) == 25
 
 
 async def test_a_small_unit_never_stops_on_cache(pg: Pg, tmp_path: Path, fake: Any) -> None:
@@ -401,6 +424,7 @@ async def test_a_small_unit_never_stops_on_cache(pg: Pg, tmp_path: Path, fake: A
         configure(w, tmp_path)
         await begin(w, pid)
         oid = await overlay_of(w, pid)
+        fake.uncached = lambda call: 5_000  # a measured prompt below floor + 1,000
         fake.cache_read = lambda call: 0
         await batch(w, oid, 0)
         assert (await build_row(w, oid))[2] is None and len(await text_rows(w, oid)) == 25

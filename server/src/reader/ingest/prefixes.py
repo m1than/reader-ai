@@ -51,9 +51,9 @@ CONTEXT_CHARS_MAX: Final = 180_000  # bounds.prefix_context_chars_max
 SPAN_CHARS_MAX: Final = CONTEXT_CHARS_MAX // 2  # a longer span gets a null row without a call
 FAILURES_MAX: Final = 10  # bounds.prefix_consecutive_failures_max (spans)
 CACHE_FLOOR_TOKENS: Final = 4096  # bounds.prefix_cache_floor_tokens
-CACHE_SHARE: Final = 0.8
+CACHE_RULE_TOKENS: Final = CACHE_FLOOR_TOKENS + 1000  # the floor plus the uncached instruction and span
+CACHE_SHARE: Final = 0.5  # of the call's own measured prompt (a hit reads nearly all of it, a miss 0)
 CACHE_MISSES: Final = 3
-TOKENS_PER_CHAR: Final = 0.38  # spikes/retrieval-ablation paid.py TOK_PER_CHAR
 DEADLINE_S: Final = 60  # bounds.prefix_call_deadline_s
 FLOOR_USD: Final = Decimal("0.0005")
 MAX_ATTEMPTS: Final = 3
@@ -504,8 +504,9 @@ class Batch:
             thinking_off=True, deadline_s=DEADLINE_S,
         )
 
-    async def once(self, span: Any) -> tuple[str | None, int]:
-        """One call: (the success text or None for a failed call, the cache read tokens); raises Stop."""
+    async def once(self, span: Any) -> tuple[str | None, tuple[int, int]]:
+        """One call: (the success text or None for a failed call, (cache read, measured prompt) tokens);
+        raises Stop."""
         try:
             result = await self.provider.run(self._call(span))
         except TransientAgentError:
@@ -518,15 +519,16 @@ class Batch:
             if error.code in BUDGET_STOPS:
                 raise Stop("budget") from None
             if error.code == "sdk_error":
-                return None, 0
+                return None, (0, 0)
             raise Stop("failures") from None
-        return success(result.text), int(result.usage.cache_read)
+        usage = result.usage
+        return success(result.text), (int(usage.cache_read), int(usage.prompt_tokens))
 
-    async def twice(self, span: Any) -> tuple[str | None, int]:
-        got, read = await self.once(span)
+    async def twice(self, span: Any) -> tuple[str | None, tuple[int, int]]:
+        got, seen = await self.once(span)
         if got is None:
-            got, read = await self.once(span)
-        return got, read
+            got, seen = await self.once(span)
+        return got, seen
 
     async def write(self, locator: str, body: str | None, unit_no: int) -> None:
         if not await write_row(self.engine, self.owner_id, self.oid, self.pid, locator, body, unit_no):
@@ -548,12 +550,13 @@ class Batch:
     async def run(self, todo: Sequence[Any], too_long: set[str], *, last: bool) -> None:
         pending: list[str] = []
         misses: dict[int, int] = {}
+        size: dict[int, int] = {}  # the unit's smallest measured prompt among this batch's successful calls
         for span in todo:
             if span.locator in too_long:
                 await self.write(span.locator, None, 0)
                 continue
             unit = self.unit_of[span.locator]
-            got, read = await self.twice(span)
+            got, (read, prompt) = await self.twice(span)
             if got is None:
                 pending.append(span.locator)
                 if len(pending) >= FAILURES_MAX:
@@ -561,11 +564,11 @@ class Batch:
                 continue
             await self.write(span.locator, got, unit.unit_no)
             await self._nulls(pending)
-            estimate = TOKENS_PER_CHAR * len(unit.text)
+            size[unit.unit_no] = min(size.get(unit.unit_no, prompt), prompt)
             if unit.unit_no not in misses:
                 misses[unit.unit_no] = 0  # the batch's first call of this unit writes its cache
-            elif estimate >= CACHE_FLOOR_TOKENS:
-                misses[unit.unit_no] = misses[unit.unit_no] + 1 if read < CACHE_SHARE * estimate else 0
+            elif size[unit.unit_no] >= CACHE_RULE_TOKENS:
+                misses[unit.unit_no] = misses[unit.unit_no] + 1 if read < CACHE_SHARE * prompt else 0
                 if misses[unit.unit_no] >= CACHE_MISSES:
                     raise Stop("cache_miss")
         if last and pending:
