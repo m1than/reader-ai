@@ -2350,6 +2350,17 @@ tasks:
         (V.kl-factcheck-route). Draft 27092f5 cherry-picked onto V/kl-factcheck-route (from V/slice-integration);
         the duplicate progress entry it carried was folded into this one. Code only; the agent spends no credit, the
         owner runs the build (e2e/live).",
+      spec_review: "deep-reviewer (Fable) round 1 changes (7 blocking: wanted/superseded, activate-sealed, cache
+        floor, failure and null-row rules, every StageCall field with deadline and last-attempt stop, the ledger
+        settle-rule effect on the $5.75 cap, evidence strings); round 2 changes (2 blocking: reversible stops and
+        resume, null rows only after a later success with a probe rule); round 3 approve (2026-11-30).
+        kl_prefixes_revision (SRV-INGEST, SRV-SEARCH; paired SRV-CONFIG FR-CONFIG-27, SRV-AGENT FR-AGENT-24)
+        approved by agent.",
+      owner_asks: "1. Confirm building the retrieval half alone (prefix embedded, not shown on cards; the
+        significant 8/0 gain was measured with both halves) or ask for FR-SEARCH-35 (open point 5, owner note 4).
+        2. Who may start prefix spend once the cap is in reader.yaml: the agent runs no `reader up` while the cap
+        is set, or the cap line is kept only for the build run (owner note 5). 3. The cap may be reached about $1
+        early by the ledger settle rule; a top-up may be needed (owner note 2).",
       deferred: "DEFERRED, not built now (owner, in the session, 2026-11-29). SRV-INGEST FR-INGEST-47 context-prefix
         overlay (with SRV-SEARCH's paired prefix embedding and card context). Draft revision on V/kl-prefixes
         (27092f5), spec status draft; no spec or ADR approval. Why deferred: the measured gain is on fact-check

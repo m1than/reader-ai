@@ -1132,8 +1132,10 @@ kl_prefixes_revision:  # the same block as SRV-INGEST's kl_prefixes_revision (ev
   task: V.kl-prefixes
   decided: "retrieval-ablation paid arms (c3d846f, 2026-11-29): context prefixes KEPT (fact-check sufficiency 8/0, p 0.0078), L2 summaries DROPPED (no route gains L2 from a summary overlay; FR-SEARCH-7's L2-summary candidates and cards.l2_text's summary argument are never fed), form filter and RRF stay out, exact scan stays. The measured V1 arm embedded prefix + span and judged cards with the prefix; this revision implements the embedding half (FR-SEARCH-3-prefixes) and defers the card half (FR-SEARCH-35), pending the owner's confirmation (SRV-INGEST kl_prefixes_revision open point 5, owner note 4)"
   scope: "FR-SEARCH-3-, -5-, -9-prefixes; bound prefix_embed_chars_max 600 (structural). FR-SEARCH-35 and INV-SEARCH-2-prefixes stay drafted and DEFERRED (SRV-INGEST kl_prefixes_revision open point 5): no card carries `context` in this revision"
-  status: draft
-  review: "pending: deep-reviewer (Fable) with SRV-INGEST's kl_prefixes_revision"
+  status: approved
+  approved_by: agent
+  approved_at: 2026-11-30
+  review: "with SRV-INGEST's kl_prefixes_revision: deep-reviewer (Fable) rounds 1-2 changes, round 3 approve (2026-11-30)"
 
 kl_revision:
   task: V.kl-search-find
