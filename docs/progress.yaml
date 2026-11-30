@@ -2376,8 +2376,9 @@ tasks:
       amendment_2_review: "2026-11-30, deep-reviewer (Fable) on a3dbeae: changes, 2 blocking (B1 enqueue before
         the command's commit can strand the chain; B2 owner notes silent on the tutor), N1-N10 non-blocking;
         fixed by amendment_3 (a deferring queue flushed after each pack's commit; owner note 6; seam queue=None,
-        runtime(), --spend-up-to over count x cap, exit codes 2/3/4, SRV-SEARCH test lines). Next: amendment
-        review round 3.",
+        runtime(), --spend-up-to over count x cap, exit codes 2/3/4, SRV-SEARCH test lines). Amendment review
+        round 3 on 8a6121e: VERDICT approve; N1 (catalog read-through, requeue_dead recorded), N2, N4 applied.
+        Amendments 1-3 approved by agent.",
       owner_visible: "amendment_2 (owner decision 2 narrowed in effect): card context only on the owner and MCP
         channels; the tutor, the fact-check route and every judge see none (none renders it today). For the
         pilot (personal-use, never_judge) it reaches only the owner's own find; the card half of the measured
@@ -2459,9 +2460,14 @@ tasks:
         measure change named, step-start resolution of policy and brain, locator dedup on legacy packs,
         daily_budget_usd None), fixed in ef706aa; round 2 approve (2026-11-30); kl_route_revision approved by agent.
         Owner-visible: B10 on the per-claim fact_check outcome (spike: sufficiency net −3, claim verdicts net −1).",
-      state: "2026-11-30: route code built (steps.py wiring, fact_source.py, test_fact_source*.py); code review
-        round 1 blockers fixed (code_review_round_1_fixes). Next: code review round 2 (deep-reviewer, complex
-        area, max 4 rounds), then e2e/live/factcheck-route.sh and e2e/live/lib/factcheck_live.py per
+      code_review_round_2: "2026-11-30, deep-reviewer (Fable) on ed260e9: changes, 3 blocking, fixed: section
+        mode reused route rows (section lookup now requires report.route IS NULL; [db] test route -> section
+        recompile reruns); channel pipeline / question_type fact_check pinned by a spy on search find in the
+        production-port test; loop_plan itself tested with a reusable revise + fact_check (only review planned,
+        no judge.find). Non-blocking applied: caller provider/roles and the empty-item divisor asserted, spec
+        wording (FR-PIPELINE-26 reuse key, stale green note). Pipeline suite 272 passed, 1 skipped.",
+      state: "2026-11-30: route code built; code review rounds 1-2 blockers fixed. Next: code review round 3
+        (deep-reviewer, complex area, max 4 rounds, 2 used), then e2e/live/factcheck-route.sh and e2e/live/lib/factcheck_live.py per
         kl_route_revision.owner_script (after the prefix build, V.kl-prefixes)." }
   - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: done, needs: [V.kl-search-find],
       branch: V/kl-tutor-find,

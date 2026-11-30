@@ -142,7 +142,9 @@ async def test_route_finds_render_and_record(pg: Pg, tmp_path: Path) -> None:
         ctx = fake.calls[0]["judge_ctx"]
         assert ctx == {"line": "compile", "run_id": run, "run_cap_usd": Decimal("8.00"), "lesson_id": env.lesson,
                        "daily_budget_usd": None}
-        assert fake.calls[0]["caller"].user_id == env.users["ivan"] and fake.phases == 1
+        caller = fake.calls[0]["caller"]
+        assert caller.user_id == env.users["ivan"] and caller.provider is True and fake.phases == 1
+        assert caller.roles == ("owner",)
         fs = need("reader.pipeline.fact_source")
         r0 = _cited_chars(env)  # exact per-find budgets: the one new card counts after the first find
         r1 = r0 + fs.card_cost(fs.Card(fake.locators[4], 0, "Route card about consensus."))
@@ -205,6 +207,8 @@ async def test_empty_text_and_query_cut(pg: Pg, tmp_path: Path) -> None:
                                    _script(fact_with({1: ("unsupported", [])}), 0.24)], raw=True)
         assert [c["query"] for c in fake.calls][:2] == ["x" * 1000, "y" * 1000]
         assert len(fake.calls) == 5
+        fs = need("reader.pipeline.fact_source")  # the empty item is not counted in the divisor
+        assert fake.calls[0]["budget"] == fs.find_budget(_cited_chars(env), 5)
         report = await _step(env, run, "fact_check")
         assert report["route"]["finds"][0]["skipped"] == "empty" and report["route"]["incomplete"] == []
         assert report["verdicts"][0]["verdict"] == "unsupported" and report["next"] == "revise"
@@ -243,6 +247,19 @@ async def test_degraded_find_reruns_and_a_later_clean_row_is_reused(pg_container
                                        " 'fact_check'", r=last)
         assert reused_from == await env.scalar("SELECT id FROM compile_steps WHERE run_id = :r AND stage ="
                                                " 'fact_check'", r=clean)
+
+
+async def test_section_mode_never_reuses_a_route_row(pg: Pg, tmp_path: Path) -> None:
+    """Code review round 2, blocker 1: after a route compile, switching back to section reruns fact_check."""
+    async with pipeline_env(pg, tmp_path) as env:
+        fake = FakeFind()
+        await _route_env(env, fake)
+        await _compile(env, PASS)
+        env.runtime.pipeline = dataclasses.replace(env.runtime.pipeline, fact_source="section")
+        second = await _compile(env, [{"stage": "fact_check", "cost": 0.24}])
+        row = (await env.rows("SELECT reused_from, report FROM compile_steps WHERE run_id = :r AND stage ="
+                              " 'fact_check'", r=second))[0]
+        assert row[0] is None and "route" not in row[1]
 
 
 async def test_brain_mismatch_mid_phase_is_not_reusable(pg: Pg, tmp_path: Path) -> None:
@@ -444,6 +461,16 @@ async def test_two_route_steps_through_the_production_find_port(pg_container: tu
             super().__init__(*args, **kwargs)
             made.append(self)
 
+    from reader.search import find as find_mod
+
+    seen: list[tuple[str, str | None]] = []
+    real = find_mod.find
+
+    async def spy(caller: Any, channel: str, query: str, **kw: Any) -> Any:
+        seen.append((channel, kw.get("question_type")))
+        return await real(caller, channel, query, **kw)
+
+    monkeypatch.setattr(find_mod, "find", spy)
     monkeypatch.setattr(store, "embed_query", down)
     monkeypatch.setattr(corpus_mod, "StoreCorpus", Spy)
     async with pipeline_env(fresh_pg(pg_container), tmp_path) as env:
@@ -451,6 +478,7 @@ async def test_two_route_steps_through_the_production_find_port(pg_container: tu
         first = await _compile(env, PASS)
         second = await _compile(env, [{"stage": "fact_check", "cost": 0.24}])
         assert env.runtime.find is None and len(made) == 2 and made[0].conn is not made[1].conn
+        assert seen == [("pipeline", "fact_check")] * 12
         for run in (first, second):
             route = (await _step(env, run, "fact_check"))["route"]
             assert [f["skipped"] for f in route["finds"]] == [None] * 6 and route["degraded"] is True
@@ -519,6 +547,31 @@ async def test_reusable_fact_check_plans_no_judge_find(pg_container: tuple[Pg, A
             row = await runs.load_run(conn, run)
             lesson = await runs.load_lesson(conn, env.runtime, row.owner_id, row.lesson_id)
             assert await steps._reusable_check(conn, env.runtime, row, lesson, "fact_check", rows[0][0])
+            # loop_plan itself (round 2, blocker 3): with the revise reused and its fact_check reusable, neither
+            # fact_check nor any judge.find is planned, even with the judge slot configured
+            from reader.config import load_config
+
+            path = tmp_path / "judge.yaml"
+            path.write_text(config_text().replace("\nbudgets:", "\n  judge.find: { model: haiku }\nbudgets:"),
+                            encoding="utf-8")
+            env.runtime.config = load_config(path)
+            done = await runs.load_steps(conn, run)
+            current = await env.notebook(next(s.output_sha256 for s in done if s.stage == "draft"))
+            fake_revise = dataclasses.replace(done[0], stage="revise")
+            real_reusable, real_check = steps._reusable, steps._reusable_check
+
+            async def reusable(conn: Any, run: Any, stage: str, sha: str, **kw: Any) -> Any:
+                return fake_revise if stage == "revise" else await real_reusable(conn, run, stage, sha, **kw)
+
+            async def check(conn: Any, rt: Any, run: Any, lesson: Any, stage: str, model_sha: str) -> bool:
+                return stage == "fact_check"
+
+            steps._reusable, steps._reusable_check = reusable, check
+            try:
+                planned = await steps.loop_plan(conn, env.runtime, row, lesson, done, current)
+            finally:
+                steps._reusable, steps._reusable_check = real_reusable, real_check
+            assert [p.task for p in planned] == ["review"]
             fs = need("reader.pipeline.fact_source")
             fs.POLICY[:] = [lambda: (_ for _ in ()).throw(need("reader.search.policy").PolicyError("x", "y"))]
             # after the paid call a policy failure plans the check instead of failing the step

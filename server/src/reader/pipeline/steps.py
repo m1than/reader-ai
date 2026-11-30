@@ -324,7 +324,9 @@ async def _reusable(
     """A completed step of the lesson with this input, in this run or an earlier one (FR-PIPELINE-5). `route`:
     `input_sha` is FR-PIPELINE-26's route key, stored on the report as `route.key` (kl_route_revision choice
     5); the row's own `input_sha256` stays the job's args hash, which SRV-OBS and the run end read."""
-    match = "s.report -> 'route' ->> 'key' = :h" if route else "s.input_sha256 = :h"
+    # a section-mode lookup never takes a route row (its args hash equals the section key; round 2, blocker 1)
+    section = "s.input_sha256 = :h AND s.report -> 'route' IS NULL"
+    match = "s.report -> 'route' ->> 'key' = :h" if route else section
     row = (
         await conn.execute(
             text(
