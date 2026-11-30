@@ -418,6 +418,18 @@ async def test_the_measured_cache_hit_never_stops(pg: Pg, tmp_path: Path, fake: 
         assert (await build_row(w, oid))[2] is None and len(await text_rows(w, oid)) == 25
 
 
+async def test_a_long_call_does_not_raise_the_unit_size(pg: Pg, tmp_path: Path, fake: Any) -> None:
+    async with world(pg, tmp_path) as w:
+        pid = await active_pack(w, 25, size=40)
+        configure(w, tmp_path)
+        await begin(w, pid)
+        oid = await overlay_of(w, pid)
+        fake.uncached = lambda call: 20_000 if len(fake.calls) == 2 else 5_000  # one call of four requests
+        fake.cache_read = lambda call: 0
+        await batch(w, oid, 0)
+        assert (await build_row(w, oid))[2] is None and len(await text_rows(w, oid)) == 25
+
+
 async def test_a_small_unit_never_stops_on_cache(pg: Pg, tmp_path: Path, fake: Any) -> None:
     async with world(pg, tmp_path) as w:
         pid = await active_pack(w, 25, size=40)
