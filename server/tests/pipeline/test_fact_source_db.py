@@ -173,6 +173,29 @@ async def test_route_finds_render_and_record(pg: Pg, tmp_path: Path) -> None:
         assert len(route["key"]) == 64 and route["key"] != row_sha
 
 
+def context_cards(fake: FakeFind, _i: int, _query: str) -> list[dict[str, Any]]:
+    """One route card with a context line (kl_route_revision amendment_1)."""
+    return [{"id": fake.locators[4], "layer": "L1", "text": "Route card about consensus.",
+             "context": "CTXLINE where the card sits."}]
+
+
+async def test_route_card_context_is_rendered_and_counted(pg: Pg, tmp_path: Path) -> None:
+    async with pipeline_env(pg, tmp_path) as env:
+        fake = FakeFind(cards=context_cards)
+        await _route_env(env, fake)
+        run = await _compile(env, PASS)
+        fs = need("reader.pipeline.fact_source")
+        r0 = _cited_chars(env)
+        card = fs.Card(fake.locators[4], 0, "Route card about consensus.", "CTXLINE where the card sits.")
+        r1 = r0 + fs.card_cost(card)
+        assert [c["budget"] for c in fake.calls] == [fs.find_budget(r0, 6)] + [
+            fs.find_budget(r1, n) for n in (5, 4, 3, 2, 1)]
+        system = env.cli.systems[1][0]
+        assert "⟦source⟧ r1 p.62 L1 ⟦/source⟧\nCTXLINE where the card sits.\nRoute card about consensus." in system
+        report = await _step(env, run, "fact_check")
+        assert "CTXLINE" not in json.dumps(report)
+
+
 async def test_fact_report_spans_are_rendered_lines_and_citations_unchanged(pg: Pg, tmp_path: Path) -> None:
     """INV-PIPELINE-3 in route mode: a fact report's spans are among the rendered s- and r-lines' span ids, and the
     fact_check step changes no citation of the stored revision."""

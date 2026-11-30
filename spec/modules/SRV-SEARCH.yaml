@@ -198,6 +198,8 @@ requirements:
       everywhere is `BAAI/bge-m3@<revision>`. [unit] for the lock's shape; [image] for the build check.
   - id: FR-SEARCH-3
     text: >-
+      **Revised by kl_prefixes_revision (2026-11-30; its `revisions` entry for FR-SEARCH-3 is part of this
+      requirement and wins where they differ):** prefix + newline + window, prefix cut to 600, fts from the window.
       **Chunking.** For one ingest, chunks are built per page from that ingest's `material_spans` with VEC-SEARCH-2's
       algorithm and the production parameters (1200 / 200 / 80). Every span kind takes part; spans with empty text are
       skipped. Each chunk records `page`, `chunk_no` (its position in page order, then window order), `char_start`,
@@ -256,7 +258,9 @@ requirements:
       other owner's rows. test_span_vectors_db.py.
   - id: FR-SEARCH-5
     text: >-
-      **The embed job.** Kind `search.embed`, declared in `reader.search.jobs.JOB_KINDS`:
+      **Revised by kl_prefixes_revision (2026-11-30; its `revisions` entry for FR-SEARCH-5 is part of this
+      requirement and wins where they differ):** the vector overlay's `prefix_overlay_id` input is the desired
+      prefixes overlay. **The embed job.** Kind `search.embed`, declared in `reader.search.jobs.JOB_KINDS`:
       - **args:** `{material_sha256, ingest_id, model, params_sha256}`; **key:** `[ingest_id, model, params_sha256]`.
         `params_sha256` is the sha256 of the canonical JSON of `{chunk_size, chunk_overlap, chunk_min, max_seq_length,
         model, fts_config}`, so a model, chunking or language change is a new key.
@@ -425,6 +429,8 @@ requirements:
       NUL or a lone surrogate answers 400 `query_invalid` (FR-SEARCH-22). test_find_routes_db.py.
   - id: FR-SEARCH-9
     text: >-
+      **Revised by kl_prefixes_revision (2026-11-30; its `revisions` entry for FR-SEARCH-9 is part of this
+      requirement):** status and ensure use the same desired prefix id.
       **Status and ensure.** `search_status(owner_id, material_sha256)` returns `none | queued | running | ready | dead`
       from the `search.embed` job status and the `search_embeds` row for the current key, per VEC-SEARCH-4.
       `python -I -m reader.search.ensure <material id or sha256>` (run in the worker container) computes the current key,
@@ -876,6 +882,30 @@ requirements:
       `reader.obs.find.JudgeSkip` (kl_paired_changes). test_find_obs_db.py.
       **Code review of unit 5, round 4:** `reader.find.entitled` is pinned both ways (true when every served card is
       entitled, false when one is not). test_find_obs_db.py.
+  # ---- V/kl-prefixes (kl_prefixes_revision, approved by agent 2026-11-30): the paired side of SRV-INGEST
+  # FR-INGEST-47, promoted from `proposed_requirements` with the Red tests (2026-11-30). The revisions of approved
+  # ids (FR-SEARCH-3-, -5-, -9-prefixes, INV-SEARCH-2-prefixes) are applied to those ids: texts in
+  # `kl_prefixes_revision.revisions`, tests in test_prefix_search_db.py.
+  - id: FR-SEARCH-35
+    text: >-
+      **Built (owner decision 2, 2026-11-30; kl_prefixes_revision amendment_1, amendment_2 A2).** **The prefix on the card** (ADR-0039 B1: an L1 card is its span text plus its context prefix). **Only channels that render it get it (amendment_2, A2):** policy.json's channel record gains `card_context: bool` (schema: required), true for `owner` and `mcp` (their callers read the card JSON, context included) and for `pipeline` (amendment_4, owner decision 2 "both halves": SRV-PIPELINE FR-PIPELINE-26 renders each route card as its context line + newline + text, the card form the measured V1 arm's judge read, so the owner's section-vs-route comparison measures what V1 measured; that channel renders it, so it also pays for it in its budget, A2's rule), false for `tutor` (SRV-TUTOR's prompt renders no context, so there a context would only take budget and cut cards; a later SRV-TUTOR change); on a channel with `card_context` false no card carries `context`, its cost and its judge input are unchanged, and that channel's cards, their order and the budget cut are identical with and without a prefixes overlay over the same candidates. The field is part of the policy file, so adding it moves `policy_version` once. On a channel with `card_context` true, an L1 card that
+      FR-SEARCH-30 lets the caller receive carries `context`: the prefix text of its span in the head element's
+      prefixes overlay (read through `prefix_of`), omitted when the pack's head element names no prefixes overlay or
+      the row's text is null. `context` is never cut and counts in the card's cost (FR-SEARCH-22) next to the L1
+      text, which keeps its own budget; it never appears on L2 or L4 cards, in quotes, in `cite`, in `open` results
+      the caller may not receive, in logs, traces or recorded judge outputs (rows hold no text, FR-AGENT-20). The
+      `judge.find` input renders such a card as context + "\n" + text, as the ablation's judge read it (paid.py
+      `cards_for_variants`), so `find_input_sha256` changes with the prefix overlay (paired SRV-AGENT note:
+      `render_find_input` takes the rendered text). The `search()` compatibility Hit carries no context. On MCP a
+      prefix is served only with a shareable pack's L1 card (FR-SEARCH-30: no personal-use L1 card there). The
+      tutor channel's cards carry no `context` (`card_context` false, above); the pipeline channel's L1 cards do,
+      and SRV-PIPELINE renders it (amendment_4), so the pipeline's card ids, order and budget cut may differ with
+      and without prefixes. Implementation:
+      `cards.Card` gains `context: str | None` (in `to_json` only when set, so `cost` counts it); the corpus reads
+      the head element's prefixes overlay once per pack per request through `prefix_of` for the L1 cards it
+      builds; the judge's card text is `context + "\n" + text` when set.
+    tests_planned:
+      - "add server/tests/search/test_cards_prefix_db.py [db] (synthetic text): an owner-channel L1 card of a pack with active prefixes carries context equal to the row text and its cost includes it; a null row or no prefixes overlay → no context key; the L1 text and its cut are unchanged; L2 cards, quotes and cite never contain it; on mcp a personal-use pack yields no card with context and a shareable one does; the pipeline channel's L1 card carries context and its cost includes it (amendment_4); the tutor channel (card_context false) never carries context, and its card ids, order and costs from one fixed candidate set are identical with and without an active prefixes overlay (amendment_2, A2; amendment_4: the tutor only); `Policy` exposes `card_context(channel) -> bool` beside the integer channel budgets; policy.json's schema requires card_context on every channel; the judge input of a judged card is context + newline + text; caplog and find spans contain no prefix text (canary)"
 
 invariants:
   - id: INV-SEARCH-1
@@ -890,7 +920,8 @@ invariants:
       (test_find_routes_db.py).
   - id: INV-SEARCH-2
     text: >-
-      **Citations resolve.** Every result's `span_id` and every entry of `span_ids` names a row of `material_spans` of the
+      **Extended by kl_prefixes_revision (2026-11-30; its `revisions` entry for INV-SEARCH-2 is part of this
+      invariant):** every card `context` equals its span's stored prefix row. **Citations resolve.** Every result's `span_id` and every entry of `span_ids` names a row of `material_spans` of the
       same ingest whose page equals the result's page, and the chunk text is a substring of the page text built by
       FR-SEARCH-3 from those spans. Property test over generated span sets. [db]
       **Promoted revision (phase 2, unit 4b):** this id's text in `proposed_revisions` (locator form) replaces the
@@ -1170,6 +1201,43 @@ kl_prefixes_revision:  # the same block as SRV-INGEST's kl_prefixes_revision (ev
   status: approved
   approved_by: agent
   approved_at: 2026-11-30
+  revisions:  # applied (2026-11-30, with the Red tests in test_prefix_search_db.py): each revised id names its entry
+    - revises: FR-SEARCH-3
+      text: >-
+        The prefix clause is no longer conditional. The prefix of a span is the
+        `text` of its row in the prefixes overlay named by the vector overlay's own inputs (`prefix_overlay_id`), read
+        through `reader.ingest.prefixes.prefix_of(conn, owner_id, overlay_id, locators)` on that sealed overlay; a span
+        with no row or a null text (`none`) is embedded as its window alone. The embedded prefix is the stored text cut
+        by `cards.cut_chars` to `prefix_embed_chars_max` (600 characters, structural: the window size 1,200 − 600 − 1 =
+        599 stays above the 200-character overlap); every window of the span is embedded as prefix + "\n" + window
+        (spikes/retrieval-ablation embed_v12.py, the measured V1 form) with the window size 1,200 − len(prefix) − 1.
+        Vector rows store no prefix text; their `fts` is computed from the window alone, so full text never matches
+        model text.
+      tests: "a 700-character stored prefix is cut to ≤ 600 at whitespace; with a prefix every passage is prefix + newline + window and ≤ 1,200 characters; a span without a prefix is its windows alone; fts text is the window only (unit, and [db] over stored vectors)"
+    - revises: FR-SEARCH-5
+      text: >-
+        `jobs.overlay_for(conn, owner_id, pack_id, *, prefix_overlay_id=<desired>)` is the one
+        function that owns the vector overlay id (SRV-INGEST's activate-sealed passes an explicit prefix id). The
+        `prefix_overlay_id` input of a vector overlay is by default
+        `reader.ingest.manifest.desired_overlay(conn, owner_id, pack_id, "prefixes")` (the pending row's prefixes id,
+        else the head element's for that pack, else null; SRV-INGEST FR-INGEST-47), computed when the key is enqueued
+        and again in step (1), where a difference fails with `overlay_superseded` as any other input change. A named
+        prefixes overlay that is not sealed also fails `overlay_superseded` (SRV-INGEST requests prefixes only at their
+        seal, so this is a guard). Step (3) reads the prefix rows of that overlay for the pack's spans.
+      tests: "with a pending prefixes id the key and the built overlay's inputs name it and every passage carries its prefix; with neither, prefix_overlay_id null; a pending id changed between enqueue and run → overlay_superseded, no row; the sealed build appends one entry naming both overlays"
+    - revises: FR-SEARCH-9
+      text: >-
+        `search_status`, `ensure` and `on_worker_start` compute the current vector overlay id with
+        the same `desired_overlay` prefix id, so a sealed prefix overlay (SRV-INGEST's seam call) or a profile change
+        enqueues the one embed that matches what activation will require (no `prefix_mismatch` loop).
+      tests: "after a prefixes request, ensure enqueues exactly one key whose overlay names that prefix id, and status maps that key"
+    - revises: INV-SEARCH-2
+      text: >-
+        Extends INV-SEARCH-2: every `context` a card carries equals the stored prefix row of its own span locator in
+        the prefixes overlay of the caller's head entry for that pack, and appears only on an L1 card the caller may
+        receive (FR-SEARCH-30) on a channel whose `card_context` is true. An L1 card's `text` stays a prefix of its
+        span's text (the context is a separate field).
+      tests: "over seeded generated packs with and without a prefixes overlay (a seeded loop, not Hypothesis: shared database state, as INV-SEARCH-13), every emitted context equals prefix_of for the card's locator, only on channels whose card_context is true"
   review: "with SRV-INGEST's kl_prefixes_revision: deep-reviewer (Fable) rounds 1-2 changes, round 3 approve (2026-11-30)"
   amendment_4: "2026-11-30, the lead's reading of owner decision 2 (\"both halves\": the measured 8/0 gain had the prefix in the vectors and in the card text the fact-check judge saw): policy.json `card_context` true for `pipeline` too (owner, mcp, pipeline true; tutor false), and SRV-PIPELINE FR-PIPELINE-26 renders a route card's context (kl_route_revision amendment_1), so the section-vs-route comparison measures what V1 measured. The pipeline channel pays for the context in its budget because it renders it (A2's rule). The A2 identity test now covers the tutor only; the pipeline's L1 cards carry context. Paired: SRV-INGEST kl_prefixes_revision amendment_4"
 
@@ -1463,66 +1531,8 @@ proposed_requirements:
   # FR-SEARCH-29 promoted to `requirements` with test_find_unit.py (phase 2, unit 2).
   # FR-SEARCH-30, -31 promoted to `requirements` with test_cards_db.py, test_cards_props.py, test_open_db.py (unit 3).
   # FR-SEARCH-28, -33 promoted to `requirements` with test_judge_wait_db.py and test_find_obs_db.py (unit 5).
-  # ---- V/kl-prefixes (2026-11-29, DRAFT, kl_prefixes_revision): the paired side of SRV-INGEST FR-INGEST-47.
-  - id: FR-SEARCH-3-prefixes
-    text: >-
-      Revises FR-SEARCH-3 (promoted text): the prefix clause is no longer conditional. The prefix of a span is the
-      `text` of its row in the prefixes overlay named by the vector overlay's own inputs (`prefix_overlay_id`), read
-      through `reader.ingest.prefixes.prefix_of(conn, owner_id, overlay_id, locators)` on that sealed overlay; a span
-      with no row or a null text (`none`) is embedded as its window alone. The embedded prefix is the stored text cut
-      by `cards.cut_chars` to `prefix_embed_chars_max` (600 characters, structural: the window size 1,200 − 600 − 1 =
-      599 stays above the 200-character overlap); every window of the span is embedded as prefix + "\n" + window
-      (spikes/retrieval-ablation embed_v12.py, the measured V1 form) with the window size 1,200 − len(prefix) − 1.
-      Vector rows store no prefix text; their `fts` is computed from the window alone, so full text never matches
-      model text.
-    tests_planned:
-      - "change server/tests/search/test_search_unit.py: a 700-character stored prefix is cut to ≤ 600 at whitespace; with a prefix every passage is prefix + newline + window and ≤ 1,200 characters; a span whose prefix row is null is embedded as its windows alone; fts lexemes come from the window only"
-  - id: FR-SEARCH-5-prefixes
-    text: >-
-      Revises FR-SEARCH-5: `jobs.overlay_for(conn, owner_id, pack_id, *, prefix_overlay_id=<desired>)` is the one
-      function that owns the vector overlay id (SRV-INGEST's activate-sealed passes an explicit prefix id). The
-      `prefix_overlay_id` input of a vector overlay is by default
-      `reader.ingest.manifest.desired_overlay(conn, owner_id, pack_id, "prefixes")` (the pending row's prefixes id,
-      else the head element's for that pack, else null; SRV-INGEST FR-INGEST-47), computed when the key is enqueued
-      and again in step (1), where a difference fails with `overlay_superseded` as any other input change. A named
-      prefixes overlay that is not sealed also fails `overlay_superseded` (SRV-INGEST requests prefixes only at their
-      seal, so this is a guard). Step (3) reads the prefix rows of that overlay for the pack's spans.
-    tests_planned:
-      - "change server/tests/search/test_search_db.py: with a pending prefixes id the enqueued key and the built overlay's inputs name it and every passage carries its prefix; with only a head prefixes id the build uses that one; with neither, prefix_overlay_id null; a pending prefixes id that changes between enqueue and run → overlay_superseded, no row; the sealed build's try_activate appends one entry naming both overlays"
-  - id: FR-SEARCH-9-prefixes
-    text: >-
-      Revises FR-SEARCH-9: `search_status`, `ensure` and `on_worker_start` compute the current vector overlay id with
-      the same `desired_overlay` prefix id, so a sealed prefix overlay (SRV-INGEST's seam call) or a profile change
-      enqueues the one embed that matches what activation will require (no `prefix_mismatch` loop).
-    tests_planned:
-      - "change server/tests/search/test_search_db.py: after a prefixes request, ensure enqueues exactly one key whose overlay names that prefix id, and status maps that key; a language change while prefixes are pending enqueues the key with both the new fts_config and the pending prefix id"
-  - id: FR-SEARCH-35
-    text: >-
-      **Built (owner decision 2, 2026-11-30; kl_prefixes_revision amendment_1, amendment_2 A2).** **The prefix on the card** (ADR-0039 B1: an L1 card is its span text plus its context prefix). **Only channels that render it get it (amendment_2, A2):** policy.json's channel record gains `card_context: bool` (schema: required), true for `owner` and `mcp` (their callers read the card JSON, context included) and for `pipeline` (amendment_4, owner decision 2 "both halves": SRV-PIPELINE FR-PIPELINE-26 renders each route card as its context line + newline + text, the card form the measured V1 arm's judge read, so the owner's section-vs-route comparison measures what V1 measured; that channel renders it, so it also pays for it in its budget, A2's rule), false for `tutor` (SRV-TUTOR's prompt renders no context, so there a context would only take budget and cut cards; a later SRV-TUTOR change); on a channel with `card_context` false no card carries `context`, its cost and its judge input are unchanged, and that channel's cards, their order and the budget cut are identical with and without a prefixes overlay over the same candidates. The field is part of the policy file, so adding it moves `policy_version` once. On a channel with `card_context` true, an L1 card that
-      FR-SEARCH-30 lets the caller receive carries `context`: the prefix text of its span in the head element's
-      prefixes overlay (read through `prefix_of`), omitted when the pack's head element names no prefixes overlay or
-      the row's text is null. `context` is never cut and counts in the card's cost (FR-SEARCH-22) next to the L1
-      text, which keeps its own budget; it never appears on L2 or L4 cards, in quotes, in `cite`, in `open` results
-      the caller may not receive, in logs, traces or recorded judge outputs (rows hold no text, FR-AGENT-20). The
-      `judge.find` input renders such a card as context + "\n" + text, as the ablation's judge read it (paid.py
-      `cards_for_variants`), so `find_input_sha256` changes with the prefix overlay (paired SRV-AGENT note:
-      `render_find_input` takes the rendered text). The `search()` compatibility Hit carries no context. On MCP a
-      prefix is served only with a shareable pack's L1 card (FR-SEARCH-30: no personal-use L1 card there). The
-      tutor channel's cards carry no `context` (`card_context` false, above); the pipeline channel's L1 cards do,
-      and SRV-PIPELINE renders it (amendment_4), so the pipeline's card ids, order and budget cut may differ with
-      and without prefixes. Implementation:
-      `cards.Card` gains `context: str | None` (in `to_json` only when set, so `cost` counts it); the corpus reads
-      the head element's prefixes overlay once per pack per request through `prefix_of` for the L1 cards it
-      builds; the judge's card text is `context + "\n" + text` when set.
-    tests_planned:
-      - "add server/tests/search/test_cards_prefix_db.py [db] (synthetic text): an owner-channel L1 card of a pack with active prefixes carries context equal to the row text and its cost includes it; a null row or no prefixes overlay → no context key; the L1 text and its cut are unchanged; L2 cards, quotes and cite never contain it; on mcp a personal-use pack yields no card with context and a shareable one does; the pipeline channel's L1 card carries context and its cost includes it (amendment_4); the tutor channel (card_context false) never carries context, and its card ids, order and costs from one fixed candidate set are identical with and without an active prefixes overlay (amendment_2, A2; amendment_4: the tutor only); `Policy` exposes `card_context(channel) -> bool` beside the integer channel budgets; policy.json's schema requires card_context on every channel; the judge input of a judged card is context + newline + text; caplog and find spans contain no prefix text (canary)"
-  - id: INV-SEARCH-2-prefixes
-    text: >-
-      **Built with FR-SEARCH-35.** Extends INV-SEARCH-2: every `context` a card carries equals the stored prefix row of its own span locator in the
-      prefixes overlay of the caller's head entry for that pack, and appears only on an L1 card the caller may
-      receive (FR-SEARCH-30) on a channel whose `card_context` is true. An L1 card's `text` stays a prefix of its span's text (the context is a separate field).
-    tests_planned:
-      - "change server/tests/search/test_search_props.py: over generated packs with and without a prefixes overlay, every emitted context equals prefix_of for the card's locator in the head's overlay, only on eligible L1 cards of a generated channel whose card_context is true (never on tutor)"
+  # ---- V/kl-prefixes: FR-SEARCH-3-, -5-, -9-prefixes and FR-SEARCH-35 are promoted into `requirements`,
+  # INV-SEARCH-2-prefixes into `invariants`, with their Red tests (2026-11-30, kl_prefixes_revision).
 
 proposed_invariants:
   # INV-SEARCH-9 promoted to `invariants` with test_find_props.py (phase 2, unit 2).

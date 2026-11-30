@@ -85,8 +85,44 @@ def test_route_cards_vector_renders_one_header_per_card_and_no_forged_alias_reso
         assert got.forced == "citation_unknown_span"
 
 
-def _card(sid: str, text: str, page: int = 62) -> Any:
-    return need("reader.pipeline.fact_source").Card(sid, page, text)
+def _card(sid: str, text: str, page: int = 62, context: str | None = None) -> Any:
+    return need("reader.pipeline.fact_source").Card(sid, page, text, context)
+
+
+def test_route_cards_with_context_render_the_context_line_escaped() -> None:
+    """VEC-PIPELINE-5 `route_cards_context` (kl_route_revision amendment_1)."""
+    fs = need("reader.pipeline.fact_source")
+    source = need("reader.pipeline.source")
+    reports = need("reader.pipeline.reports")
+    vec = load_yaml(FIXTURES / "injection.yaml")["route_cards_context"]
+    spans = {s["id"]: s for s in load_yaml(FIXTURES / "injection.yaml")["spans"]}
+    cited = spans[vec["cited"]["span"]]
+    span = source.Span(cited["id"], cited["page"], cited["kind"], cited["text"])
+    cards = [fs.Card(c["id"], c["page"], c["text"], c["context"]) for c in vec["cards"]]
+    rendered = fs.render([(vec["cited"]["alias"], span)], cards)
+    headers = [line for line in rendered.text.split("\n") if line.startswith("⟦")]
+    assert headers == vec["expect"]["headers"]
+    assert rendered.text.endswith(vec["expect"]["block"])
+    assert rendered.aliases["r1"].text == vec["cards"][0]["text"]  # the alias's span text is the card text alone
+    nb = {"cells": [{"id": "e1", "cell_type": "markdown", "source": "", "metadata": {"reader": {
+        "kind": "explain", "claims": [{"id": "c1", "text": "t", "citations": []}]}}}]}
+    for alias in vec["expect"]["forged_aliases"]:
+        raw = {"verdicts": [{"cell": "e1", "claim": "c1", "verdict": "supported", "spans": [alias],
+                             "credibility": 2, "note": ""}]}
+        (got,) = reports.validate_fact_report(raw, nb, rendered.aliases)
+        assert got.forced == "citation_unknown_span"
+
+
+def test_a_context_card_block_cost_and_guard_cut() -> None:
+    fs = need("reader.pipeline.fact_source")
+    plain = _card("a1", "x" * 100)
+    two_lines = _card("a1", "x" * 100, context="first line\nsecond line")
+    assert fs.card_block("r1", two_lines) == "⟦source⟧ r1 p.62 L1 ⟦/source⟧\nfirst line\nsecond line\n" + "x" * 100
+    assert fs.card_block("r1", plain) == "⟦source⟧ r1 p.62 L1 ⟦/source⟧\n" + "x" * 100
+    assert fs.card_cost(two_lines) == fs.card_cost(plain) + len("first line\nsecond line\n")
+    room = fs.card_cost(plain)  # the text alone fits, the context plus the text does not
+    kept, cut = fs.guard_cut([[two_lines]], room)
+    assert kept == [] and cut == {0}
 
 
 def test_guard_cut_keeps_top_cards_first_then_round_robin_whole_cards() -> None:

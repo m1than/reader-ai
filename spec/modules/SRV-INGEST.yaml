@@ -543,7 +543,9 @@ requirements:
       test_ingest_db.py, test_ingest_host.py.
   - id: FR-INGEST-13
     text: >-
-      **Paired change, SRV-SEARCH ADR-0039 revision (V.kl-search-find phase 2, unit 4b):** the import's
+      **Revised by kl_prefixes_revision (2026-11-30; its `revisions` entry for FR-INGEST-13 is part of this
+      requirement):** the import starts no prefix build; its embed's vector overlay names the desired prefixes
+      overlay. **Paired change, SRV-SEARCH ADR-0039 revision (V.kl-search-find phase 2, unit 4b):** the import's
       `search.embed` enqueue carries `reader.search.jobs.args_for(owner, its pack)` = {owner_id, pack_id,
       overlay_id} (FR-SEARCH-5's key [owner_id, overlay_id], the overlay id from FR-INGEST-36's function over the
       language of the profile the run named), not the ingest-based args; the upload view's and Retry's embed key
@@ -1384,6 +1386,9 @@ requirements:
       written, while the same inputs with a raised builder_version give a new id.
   - id: FR-INGEST-36
     text: >-
+      **Revised by kl_prefixes_revision (2026-11-30; its `revisions` entry for FR-INGEST-36 is part of this
+      requirement and wins where they differ):** kinds profile, tags, vectors, prefixes (summaries retired);
+      vectors inputs carry `prefix_overlay_id`; the reconcile never starts or resumes a prefix build.
       **Overlays** (ADR-0039 B2). An overlay is a versioned set of derived rows keyed by one base pack id. Kinds in
       this revision: `profile` (L0), `tags` (F2, FR-INGEST-37), `vectors` (rows in SRV-SEARCH's table), and,
       conditional on the ablation, `prefixes` (FR-INGEST-47) and `summaries` (FR-INGEST-48). SRV-KB adds concept
@@ -1546,6 +1551,8 @@ requirements:
       pack and a removed pack not; each probed by a held lock and a lock_timeout).
   - id: FR-INGEST-39
     text: >-
+      **Revised by kl_prefixes_revision (2026-11-30; its `revisions` entry for FR-INGEST-39 is part of this
+      requirement and wins where they differ):** `prefix_mismatch` is unconditional.
       **Activation, removal and restore** (P4, P9). **One contract, shared with SRV-SEARCH** (paired): activation is
       two functions, never a job.
       - `reader.ingest.manifest.request_activation(conn, owner_id, pack_id, overlays)` merges `overlays` (kind →
@@ -1845,6 +1852,8 @@ requirements:
       reach the rolled-back pack, else as `inactive` (its pack still holds it) or `orphaned`, never wrongly.
   - id: FR-INGEST-44
     text: >-
+      **Revised by kl_prefixes_revision (2026-11-30; its `revisions` entry for FR-INGEST-44 is part of this
+      requirement):** prefixes overlays' rows, the vectors-name keep rule and the not-wanted building exception.
       **Garbage collection** (P6), background only, never by a route. The scanner job `ingest.gc` {slot}, key
       [slot] (the UTC date of the daily periodic entry, SRV-EVENTS paired), reads candidates without locks and
       enqueues **one job per pack**, `ingest.gc_pack` {owner_id, pack_id, slot}, key [owner_id, pack_id, slot], and
@@ -1923,6 +1932,8 @@ requirements:
       reconcile → the head profile's license is `personal-use` and `shareable(profile_for_pack)` is false.
   - id: FR-INGEST-45
     text: >-
+      **Revised by kl_prefixes_revision (2026-11-30; its `revisions` entry for FR-INGEST-45 is part of this
+      requirement):** the purge deletes the pack's span_prefixes and prefix_builds rows.
       **Owner purge** (P6, ADR-0017 data ownership).
       `GET /api/materials/{material_id}/packs` (owner only) lists the material's packs of the session's owner as
       `[{pack_id, converter_version, state, active, collected_at, purged_at}]` in converter-version
@@ -2055,6 +2066,233 @@ requirements:
       the same locator with another hash → none; a legacy id → none; a collected pack is never returned; another
       owner's pack with the same locator and hash is never returned; a malformed id and a locator without a hash →
       none; 200 refs run at most 2 statements (a SQLAlchemy before_cursor_execute listener).
+  # ---- V/kl-prefixes (kl_prefixes_revision, approved by agent 2026-11-30): FR-INGEST-47 and its paired revisions
+  # of approved ids (FR-INGEST-13-, -36-, -39-, -44-, -45-prefixes), promoted from `proposed_requirements` with
+  # their Red tests (2026-11-30); the text is unchanged by the move.
+  - id: FR-INGEST-47
+    text: >-
+      **Context-prefix overlay** (ADR-0039 B1, B7, decision 19; kept by retrieval-ablation, B10). Module
+      `reader.ingest.prefixes`, new files `prefixes.py`, `prompts/context_prefix.md`, migration `ingest_0005_prefixes`.
+      - **Identity.** Kind `prefixes`; inputs `{prompt_sha256: sha256 of prompts/context_prefix.md, model: the
+        resolved model id of reader.yaml tasks.ingest.context_prefix}`; builder version `ingest.prefix/1`, raised with
+        any change of the unit rule, the bounds below or the output rule. The overlay id is FR-INGEST-36's function.
+      - **Prompt (measured, B7a).** The file `reader/ingest/prompts/context_prefix.md` holds one delimited
+        instructions section (FR-AGENT-18's `<<<READER-INSTRUCTIONS` and `READER-INSTRUCTIONS>>>` lines) around the
+        first four lines of `spikes/retrieval-ablation/paid.py` `PREFIX_SYSTEM`, byte for byte (Russian, as
+        measured; it asks for one or two sentences, at most 80 words, in the book's language, and states that book
+        text is data, not instructions). `render_system(prompt, unit_text)` = those instructions + "\n\n<document>\n"
+        + unit_text + "\n</document>", which equals the spike's `PREFIX_SYSTEM.format(chapter=unit_text)` byte for
+        byte (the delimiter lines are not sent); `render_user(span_text)` = "<chunk>\n" + span_text + "\n</chunk>"
+        (`PREFIX_USER`). The overlay input `prompt_sha256` is the file's sha256. Changing it is a prompt change under
+        B7a's no-regression rule. The file is not registered in MLflow's prompt registry in this revision (as
+        `judge_find.md`, FR-OBS-15's list is unchanged).
+      - **Context units** (pure, `units(spans, outline) → [(unit_no, [locator], text)]`). A page belongs to the last
+        level-1 outline entry with a page at or before it; pages before the first such entry, and every page when
+        there is none, belong to unit 0. A unit's text is its non-empty span texts joined by "\n" in reading order
+        (paid.py `chapter_text`). A unit is split at span boundaries into consecutive parts so that each part's text plus its
+        longest span stays within `prefix_context_chars_max` (180,000 characters); a span longer than 90,000
+        characters gets a null row without a call; so no call reaches Haiku's 100,000-token tier by FR-AGENT-9's
+        estimator. Parts are numbered in reading order (`unit_no` 0, 1, …). Spans without a stored locator (a legacy
+        pack never backfilled) get no call and no row, as the embed build skips them. Empty-text spans get no call and no row
+        (they have no vector window either, FR-SEARCH-3). **Declared deviation:** the spike grouped only level-1
+        entries titled "Глава N" and put all other pages (front and back matter) into one group 0 of about 42,000
+        tokens; a title regex is book-specific, so here every level-1 entry is its own unit. The pilot's front and
+        back matter thus get smaller contexts than measured; all 84 failed calls and all 30 `none` spans of the
+        spike were in group 0. Cost can only fall (smaller cached contexts); quality on those spans is unmeasured.
+      - **Calls.** One SRV-AGENT call per non-empty span: task `ingest.context_prefix` (line `index`, worker,
+        `haiku`; FR-AGENT-18, -19), `run_id = judges.scope_run_id(owner_id, "overlay", overlay_id)`, system as above
+        (FR-AGENT-13 b, the 0600 system file), `max_output_tokens` = `prefix_max_output_tokens` (300, as measured),
+        `floor_usd` 0.0005 (paid.py `FLOOR`), thinking off, no tools. Every `StageCall` field: owner_id; handle = the
+        owner's `users.handle`; that run_id; lesson_id None; stage `context_prefix`; task as above; attempt =
+        `ctx.attempts`; system and prompt as above; max_output_tokens 300; floor_usd 0.0005; run_cap_usd = the
+        configured `budgets.index_usd_per_pack`; thinking_off true; `deadline_s` 60 (about 25 × the measured p95 of
+        2.45 s, covering CLI start-up; `deadline_exceeded` is transient); everything else default. The `ReaderConfig`
+        is `load_config(READER_CONFIG)` read per batch, as the tutor's job does. Calls go in reading order, so each
+        unit's cached context is written once and then read (measured cache reads 98.85% of expected). A **success**
+        is the result text after NFC and trimming, non-empty. A **failed call** is a permanent `sdk_error` (which
+        also carries a proxy refusal and an authentication failure: `classify` cannot tell them apart) or an empty
+        text; `provider_missing`, `tools_mismatch` and `usage_unmapped` stop the batch at once as `failures`, with no
+        row (`output_invalid` is transient in SRV-AGENT and propagates). A failed call is made once more at once; when
+        that one fails too the span is **pending-none**, held in the batch's memory. Pending-none spans get their
+        row with `text` null (`none`: no prefix, B7 caps rule; the spike's 30 `none` spans of 9,104) only when a
+        **later** call in the same job run succeeds; trailing pending-none spans stay without a row for the leftover
+        sweep. So a systemic failure (an expired token) never marks spans for good (the spike also retried failures
+        last and did not count them). **Probe rule** (one rule for both cases): when `prefix_consecutive_failures_max`
+        spans in a row end pending-none, or when, in the last batch, only pending-none spans remain and no later span
+        is left to call, the batch makes one **probe** call on a span that already has a text row, its result discarded (about
+        $0.0005): if the probe succeeds, the pending-none spans get their null rows and the batch continues (or
+        seals); if it fails, or the overlay holds no text row to probe, the batch stops `failures` with no row. Per job attempt a span is called at most twice; a crash or a
+        transient retry repeats only spans still without a row, so a pending-none span costs two more calls per job
+        attempt (about $0.003 each when a call runs to 4 requests). A `TransientAgentError` is not a failed
+        call: it propagates, so the job retries (max attempts 3), except on the last attempt (`ctx.attempts` = 2),
+        where it ends the batch as the stop `transient` (below) instead of a dead key.
+      - **Rows, idempotency and resume.** `span_prefixes(owner_id, overlay_id, pack_id, locator, text, unit_no)`,
+        primary key (owner_id, overlay_id, locator). Each row is written right after its call in its own short
+        transaction that takes `lock_packs` on the pack (FR-INGEST-46) and re-checks that the overlay is `building`
+        and not collected and the pack neither collected nor purged; insert is ON CONFLICT DO NOTHING. A span with
+        a row is never called again for that overlay, so a crash or a retried job re-spends at most the one call in
+        flight. The recorded rows are the overlay's own output record: nothing is written to `judge_outputs`, whose
+        rows hold no text (FR-AGENT-20), and no `ReplayProvider` is involved. `prefix_builds(owner_id, overlay_id,
+        next_batch, resume, stopped)` (`stopped` null or in {budget, failures, cache_miss, transient, superseded, not_configured};
+        `gone` is an event only, since GC and purge delete the row): `next_batch` is the
+        batch due (after a stop: the stopped batch itself), `resume` the chain's resume number; each batch updates it
+        in its run transaction.
+      - **Job** `ingest.prefix` {owner_id, overlay_id, batch_no, resume}, key [owner_id, overlay_id, batch_no,
+        resume], queue `ingest` (the main lane, concurrency 1), max attempts 3, timeout 1,800 s (25 spans × at most
+        2 calls at the measured p95 of 2.45 s is about 2 min; the margin covers CLI start-up and slow upstreams),
+        transient classes as `ingest.seqmap` plus `TransientAgentError`. Batch b handles the slice [25·b,
+        25·(b + 1)) of the pack's non-empty spans in reading order (`prefix_batch_spans` = 25), skipping spans that
+        have a row; the **last** batch also takes every earlier span still without a row (a leftover sweep). The
+        handler first re-reads, in its run transaction, the overlay (still `building`, not collected), the pack
+        (not collected or purged) and the `prefix_builds` row (its `resume` equals the job's, `stopped` null); any
+        mismatch makes the batch a no-op that ends `succeeded` (a stopped or older chain; the event `gone` when
+        the overlay or pack is gone). It then checks **`wanted(conn, owner_id, overlay_id)`**: the overlay id equals
+        the id `start` computes now for its pack (current prompt bytes, resolved model, builder version), the pack
+        is SRV-SEARCH's `buildable` pack of its material, the material is not deleted, and the cap and the slot are
+        configured. Not wanted → no call, no seal, no `request_activation`; the row is stopped `not_configured`
+        when the cap or the slot is absent, else `superseded` (a prompt or model change, a deleted material, a
+        successor activated), so one pack never pays for two chains. Both stops are reversible: the resume below
+        continues the chain once it is wanted again. `wanted` is checked once per batch (so at most one batch is spent after a change) and
+        again in the seal step; the resume (below) checks it too. After its slice it either
+        seals (b is the last batch) or sets `next_batch` = b + 1 and enqueues batch b + 1 with the same `resume`
+        before it returns (SRV-EVENTS FR-EVENTS-3, as SRV-PIPELINE's steps), so a tutor job waits at most one
+        batch (about 45–55 s, B7). **Stops** (the batch ends `succeeded`, no next batch, the event `ingest.prefix
+        stopped <reason> batch=<n>` with ids and counts only, `prefix_builds.stopped` set, the overlay left
+        `building`, the pack and its head entry unchanged, so search keeps serving the pack's earlier vectors):
+        `budget` on every SRV-AGENT refusal of class budget (`BudgetRefused`: the line cap
+        `index_budget_exhausted`, the task, daily and monthly budgets) plus `cap_missing` and `unknown_model`;
+        `failures` after `prefix_consecutive_failures_max` (10) consecutive **spans** whose both calls failed, on an
+        at-once stop code (above), or on a failed probe (the terminal rule above);
+        `cache_miss` when, in a unit whose estimated context is at least `prefix_cache_floor_tokens` (4,096 tokens:
+        the largest minimum cacheable prompt length Anthropic documents for its models; smaller units are never
+        cached and cost at most (4,096 + 1,000) tokens of uncached input per call, which the cap bounds), 3
+        consecutive calls after the batch's first call of that unit each read from cache less than 80% of the
+        unit's estimated context, 0.38 tokens per character of the unit text (the measured lower bound, paid.py
+        `TOK_PER_CHAR`; the spike's stop rule, because without caching a pack costs about $31 instead of $4.79,
+        RESULT.md projection); `transient` on a transient error at the last attempt; `superseded` above. The
+        counters live in the batch's memory: a resumed chain starts them at 0. A stopped build continues only
+        through the owner command's `resume` (below), never by itself.
+      - **Owner command (owner decision 3, 2026-11-30).** Only an explicit owner command starts or resumes a
+        prefix build: `python -m reader.ingest.prefixes {start,resume,status} --material <reader.yaml material id>`,
+        run by the owner inside the worker container (the owner script e2e/live/factcheck-route.sh wraps it). It
+        loads reader.yaml (READER_CONFIG), resolves the material's owner (the instance's one owner) and sha256, and
+        runs, each in its own transaction: `start` for the material's `buildable` packs, or `resume` for that
+        material's `prefix_builds` rows, or prints `status` (per pack: overlay id prefix, state, next_batch, rows,
+        stopped; ids and counts only). **The queue is explicit (amendment_2, A1):** the command runs in no worker,
+        so `reader.jobs.running()` raises there; it takes its config, engine and `Jobs` from the existing
+        `reader.ingest.runtime.runtime()` (a `Jobs` over the worker's full catalog, `load_kinds()`, so
+        `ingest.prefix`, `search.embed` and every follow-up kind are served) and passes a deferring queue over it
+        (Start, below) as `queue` to `start` and `resume`, which enqueue only through
+        it and hand it on: activate-sealed passes it to the search seam (`packs.SEARCH_ENSURE[0](conn, owner_id,
+        sha, queue=queue)`: `SearchEnsure` and `_search_ensure` gain `queue=None`, forwarded to
+        `ensure_material(…, queue=queue)`) and to
+        `try_activate(…, queue=queue)`, whose follow-up enqueues (`enqueue_known(kind, args, queue=queue)`, the
+        reanchor and seq-map kinds) use it instead of `running()`; `queue=None` keeps today's behaviour for every
+        other caller. So the batches and follow-ups run on the worker and nothing the command asks for is
+        skipped. **Spend guard (amendment_2, Q1):** `start` and `resume` require `--spend-up-to <usd>` (the most
+        the owner allows this run to spend on the material's `index` line). Each prefix overlay is its own cap
+        scope, so the command first counts the overlays this run may spend on (`start`: the buildable packs whose
+        outcome would be `begun`, at most two, head and successor; `resume`: the rows it would re-enqueue) and
+        prints the cap, that count, their product and the configured model; it refuses unless count × cap ≤ the
+        flag. After a top-up the cap is the new cumulative per-overlay cap, so `resume` needs the flag at least
+        that (owner note 2). Exit codes, all before anything is written or enqueued: 2 for a missing flag or bad
+        arguments, 3 for not configured (no `budgets.index_usd_per_pack` or no `tasks.ingest.context_prefix`),
+        4 when count × cap exceeds the flag; `status` takes no
+        flag and needs no cap. **The agent never runs `start` or `resume`** (only the owner, through
+        e2e/live/factcheck-route.sh); the agent's tests drive the functions with fake providers. **Nothing else
+        spends:** the worker-start reconcile, `reader up` and the import's
+        follow-ups never call `start` or `resume` (FR-INGEST-13-, -36-prefixes revised accordingly); a chain once
+        started continues through its own batches until it seals or stops.
+      - **Start** `start(conn, owner_id, pack_id, queue) -> str` (in the caller's transaction; returns the outcome for
+        logs and tests): when `reader.yaml budgets.index_usd_per_pack` is absent (`judges.line_caps` gives None) or
+        `tasks.ingest.context_prefix` is absent, it logs `ingest.prefix not_configured` and returns
+        `not_configured`, writing nothing, so **no money is spent until the owner sets the cap** (open point 1). A
+        pack that is not SRV-SEARCH's `buildable` pack of its material (the head or its successor) → `not_buildable`.
+        Otherwise it computes the overlay id: the head element already names it → `active`, nothing written; a
+        sealed overlay with it → **activate-sealed** (below) → `sealed`; a collected one → logged, the head's kept
+        (FR-INGEST-35) → `collected`; a `building` one → `building`, nothing written (its chain or the command's
+        `resume` owns it); none → `overlays.begin`, a `prefix_builds` row (next_batch 0, resume 0) and batch 0
+        enqueued → `begun`. **Commit, then enqueue (amendment_3, B1):** the command runs outside the worker, whose
+        idle lane could fetch a job before an uncommitted row is visible (a batch would then end as a succeeded
+        no-op and strand the chain, or the activate-sealed embed would raise `overlay_superseded` without the
+        pending row); so the `queue` the command passes is a deferring queue over its `Jobs`: `job_status` and `catalog`
+        read through, `enqueue(kind, args)` and `requeue_dead(kind, key)` only record (`enqueue` returns a `queued`
+        result), and the command flushes the records to the `Jobs` only after
+        that pack's transaction commits — batch 0 or the resumed batch, and for activate-sealed the search seam's
+        key and `try_activate`'s follow-ups (`start`, `resume`, `try_activate` and the seam are unchanged by this:
+        they enqueue through whatever `queue` they get). A rolled-back transaction drops its records. An enqueue that answers `already_done` or `dead` (a key left behind by
+        an earlier crash) makes the command run `resume` for that material once more, which bumps `resume` and
+        enqueues again; a crash between commit and enqueue leaves a row whose job is neither queued nor running,
+        which the next `resume` re-enqueues (the lost-follow-up rule below). Its only caller is the owner command
+        (above), in its own transaction per pack.
+      - **Resume** `resume(conn, owner_id, material_sha256, queue)` (the owner command's `resume`, for one
+        material; each row read `FOR UPDATE`, so two concurrent commands never both re-enqueue it): for every `prefix_builds` row whose
+        overlay is `building` and `wanted` now, whatever its `stopped` value (a row not wanted now is left as it is;
+        a chain stopped `superseded` or `not_configured` that is wanted again, after a cap restored, a material
+        restored or a prompt reverted, continues), when the job of key (next_batch, resume) is neither
+        queued nor running (a stopped chain, or one whose follow-up was lost), the row is set to resume + 1 with
+        `stopped` null and batch next_batch is enqueued with resume + 1; a queued or running chain is left alone,
+        so a repeated command never forks a live chain (and the `resume` check above turns an older chain's batch into a
+        no-op). The run id stays the overlay's `scope_run_id`, so the cap counts what the overlay already spent:
+        after a budget stop the resume refuses again at its first reservation (no spend, stopped `budget` again)
+        until the owner raises `budgets.index_usd_per_pack` (the top-up, owner decision 15). A new prompt or model
+        is a new overlay id, hence a new cap scope: "per pack" means per prefix overlay of a pack (open point 2).
+      - **Seal and activation.** When no non-empty span of the pack lacks a row, the batch, in its run transaction,
+        takes `lock_packs` on the pack, re-checks the overlay `building`, the pack live and `wanted` (else the stop
+        or the `gone` event as above), checks completeness itself (exactly one row per non-empty span with a
+        locator; `overlays.seal` has no per-kind check) and calls `overlays.seal`, then **activate-sealed**:
+        it asks SRV-SEARCH for the vector overlay id over this prefix id (`reader.search.jobs.overlay_for(conn,
+        owner_id, pack_id, prefix_overlay_id=id)`, the one function that owns the vector id formula;
+        FR-SEARCH-5-prefixes);
+        when that overlay is sealed and not collected (a revert to an earlier prompt, B7a's rollback) it calls
+        `request_activation(…, {prefixes: id, vectors: vid})` and `try_activate` in the same transaction; otherwise
+        `request_activation(…, {prefixes: id})` **without** `try_activate` and the existing seam
+        `packs.SEARCH_ENSURE[0](conn, owner_id, material_sha256, queue=queue)` (SRV-SEARCH `ensure_material`;
+        `queue` None in the worker's seal step, the command's deferring queue in `start`'s activate-sealed), which enqueues
+        the vector overlay whose inputs name this prefix overlay (SRV-SEARCH FR-SEARCH-5-prefixes reads it through
+        `desired_overlay`). That embed's seal requests `{vectors}` and calls `try_activate`, so prefixes and the
+        vectors built over them activate in one entry; until then the head's earlier vectors (built without
+        prefixes, or over an older prefix overlay) keep serving, so there is no dark window (FR-INGEST-39's
+        `prefix_mismatch`). Stated consequences: between the prefix seal and the second embed's seal (about 30
+        minutes plus queue time) `search_status` reports `queued` or `running` for a pack that serves, and a
+        profile activation of that pack waits on `prefix_mismatch` until the embed seals; a successor pack (a new
+        converter version) activates after its first embed without prefixes, so search serves unprefixed vectors
+        for the hours of its own prefix build.
+        `reader.ingest.manifest.desired_overlay(conn, owner_id, pack_id, kind)` → the pending row's id for the kind,
+        else the head element's for that pack, else null (a new view, listed in `VIEWS`).
+      - **Serving rule (copyright).** A prefix is model text derived from the material, so it is handled as the
+        span's text: read only through `reader.ingest.prefixes.prefix_of(conn, owner_id, overlay_id, locators) ->
+        dict[locator, text]` (non-null rows only) on a sealed overlay, whose callers are SRV-SEARCH's embed build
+        (FR-SEARCH-3-prefixes) and its L1 cards (FR-SEARCH-35, built by owner decision 2, 2026-11-30): a prefix is
+        served only as an L1 card's `context` where FR-SEARCH-30 lets the caller receive that card on a channel
+        whose `card_context` is true (owner, mcp, pipeline; amendment_4), and in the pipeline's fact-check source
+        only as a route card's context line (FR-PIPELINE-26, kl_route_revision amendment_1); never in L2
+        or L4 cards, quotes, citations, `quote_sha256` or a fact report; never
+        in logs, traces, MLflow, events, `judge_outputs` or the repository (INV-OBS-1/2); fixtures and tests
+        use synthetic text only. The vector rows store no prefix text (SRV-SEARCH).
+      - **Measured numbers** (spikes/retrieval-ablation RESULT.md): $4.7897 per pack for the pilot (9,104 spans,
+        9,158 Haiku calls of which 84 failed); mean output 111 tokens; per call p50 1.63 s, p95 2.45 s, so about 4.1 h
+        of worker time at concurrency 1 (the spike ran 4 in parallel, about 72 min); plus a span re-embedding of about
+        30 min (local, free). Not measured: caching through the production path (agent-proxy, one HOME per run); the
+        `cache_miss` stop and the cap bound the loss if it differs. **Ledger settle rule:** SRV-AGENT's
+        `ledger.settle_amount` settles a call with more than one upstream 2xx at max(sdk_usd, reserve)
+        (`multiple_2xx`), and the cap is checked against that figure. The spike's CLI ran up to 4 requests on some
+        calls (all 84 failed calls, 59 of 67 multi-request group-0 rows of run 1); at a reserve of about
+        $0.012–0.018 for a large unit, the reviewer's estimate is $0.6–1.1 of extra ledger spend per pilot build,
+        about the $0.96 headroom of $5.75 over $4.79. So the pilot build **may stop `budget` in its last units
+        although the billed cost is under the cap**; the remedy is the top-up (raise the cap, restart), stated in
+        owner note 2; the number stays the owner's. A crash between reserve and settle leaves an open reservation
+        (at most about $0.018) that counts against the overlay's cap until voided (`ledger.void`). The unit text is
+        not neutralised for a literal `</document>`; the call has no tools and its output is only embedded, so the
+        risk is a poor prefix for that unit, nothing more.
+    tests_planned:
+      - "add server/tests/ingest/test_prefix_unit.py [unit] (synthetic texts): units — a page goes to the last level-1 entry at or before it, pages before the first entry and an outline without level-1 pages go to unit 0, entries with null page ignored, empty spans excluded, a unit split at span boundaries into parts whose text plus longest span stays ≤ prefix_context_chars_max, a span over 90,000 characters marked for a null row without a call, parts numbered in reading order, spans without a locator excluded, deterministic; the prompt file is one frame plus one delimited section whose instructions equal the pinned bytes of the spike's PREFIX_SYSTEM instructions (hash literal), the rendered system holds the unit text inside <document>, the user message is <chunk>\\n…\\n</chunk>; the overlay id changes with the prompt bytes, the model id and the builder version only; the success rule (NFC, trimmed, non-empty)"
+      - "add server/tests/ingest/test_prefix_db.py [db] (fake provider, fake job queue, synthetic spans): 60 non-empty spans and 3 empty ones → batches 0, 1, 2, each enqueuing the next with the same resume, no call or row for the empty spans, then the seal; every call carries task ingest.context_prefix, run_id = scope_run_id(owner, overlay, overlay_id), max_output_tokens 300, thinking off, the rendered system and user message; one row per span committed right after its call (a fault injected after the 7th call of a batch leaves 7 rows, and the rerun batch calls only the other 18); a span whose first call fails and second succeeds has its text, one failing twice followed by a later success in the same job run has text null, failures after an earlier success with no later success write no row in that batch, a rerun of the last batch with only twice-failing spans left probes a span with a text row and, on success, seals with those spans null, and with a failing probe stops failures with no row, and a TransientAgentError propagates with no row for that span (on the last attempt it ends the batch stopped transient, one event); 10 consecutive spans failing twice → stopped failures with no null row written, and after recovery the same spans are called again; provider_missing → stopped failures at once with no row; a fake usage reading under 80% of 0.38 × the unit's characters from cache on 3 consecutive later calls of a unit above the cache floor → stopped cache_miss, 2 such calls followed by a full read → no stop, and a unit below the floor with zero cache reads never stops; the last batch's leftover sweep calls an earlier rowless span; every call's StageCall fields as stated (handle, stage context_prefix, run_cap_usd = the cap, floor_usd 0.0005, deadline_s 60); wanted: a prompt change mid-build makes the next batch stop superseded with no call, and the command's start then begins the new overlay, so one live chain spends; the worker-start reconcile and the import's follow-ups never begin or resume a build (no prefix_builds row, no ingest.prefix job, even with the cap set); the command prints the cap and the model first and exits 3 without the cap, exits 2 for start or resume without --spend-up-to, 3 when not configured and 4 when count × cap exceeds it (two buildable packs at cap 5.75 need --spend-up-to 11.50), and status runs with neither; start and resume enqueue only through the queue passed (a fake Jobs with no running() worker receives batch 0, the activate-sealed search.embed key and try_activate's follow-ups) and only after the pack's transaction commits: nothing reaches the Jobs while it is open, a rolled-back transaction enqueues nothing, and a batch delivered right after the commit sees its row and overlay (never a succeeded no-op); an enqueue answering already_done after the commit leads to one resume that bumps resume and enqueues again; a material deleted mid-build makes the next batch stop superseded with no call, and after its restore the resume continues at next_batch with resume + 1; a cap removed mid-build stops not_configured, and after the cap is restored the resume continues likewise; GC keeps a superseded-stopped building overlay of a head pack that is wanted again; a revert to an earlier sealed prefix id whose vectors are sealed appends one entry naming both with no embed enqueued and no pending row left; start over a sealed prefix overlay whose embed key is dead requeues it only after the commit; BudgetRefused mid-batch → stopped budget, no next batch, the overlay building, the head entry and its vectors unchanged; a batch whose resume differs from the row's, or whose row is stopped, is a no-op; the command's resume: a stopped row's chain is re-enqueued at next_batch with resume + 1 and the row updated, a row whose (next_batch, resume) job is queued is left alone; with the cap unchanged the resumed batch stops budget again with no spend, after raising the cap it continues and seals with exactly one row per non-empty span; a purge committed between two calls → the next row transaction finds the pack gone, the event gone, no row of the overlay left after the purge; the seal appends no entry and calls the search seam once; caplog contains no prefix text (canary)"
+      - "add to test_prefix_db.py [db]: start with no index_usd_per_pack or no tasks.ingest.context_prefix → not_configured, no overlay row, no job, no reserve row; a pack that is not buildable → not_buildable; start for the id the head already names → active, nothing written; for an existing sealed overlay id whose vectors are not built → request_activation {prefixes} and the seam only, no build (sealed); for a building one → building, nothing written; for a collected one → collected, the head unchanged; none → begun, one prefix_builds row (0, 0), batch 0 enqueued"
+      - "add to test_prefix_db.py [db]: desired_overlay returns the pending row's id for the kind, else the head element's, else null"
+  # The paired revisions of approved ids (FR-INGEST-13-, -36-, -39-, -44-, -45-prefixes) are applied to those ids:
+  # their texts stand in `kl_prefixes_revision.revisions` below and each revised id's text names it; their tests
+  # trace the revised ids (test_prefix_db.py).
 
 invariants:
   - id: INV-INGEST-1
@@ -2669,280 +2907,8 @@ proposed_requirements:
     tests_planned:
       - "add to server/tests/ingest/test_pack_locks_db.py [db]: lock_active true for active packs, false after purge, false for a building or inactive pack; a purge waiting on a held guard lock deletes after the guard's transaction and the guard's judge output is then gone"
       - "add to test_purge_db.py [db] (with SRV-EVENTS' paired judge_requests purge function): the production Seams delete the pending judge_requests rows whose pack_ids name the purged pack"
-  # ---- V/kl-prefixes (2026-11-29, DRAFT, kl_prefixes_revision): FR-INGEST-47 revised after the ablation kept
-  # prefixes; the paired revisions of approved ids follow it (FR-INGEST-13-, -36-, -39-, -44-, -45-prefixes,
-  # INV-INGEST-12-prefixes), each with its planned Red tests (H2).
-  - id: FR-INGEST-47
-    text: >-
-      **Context-prefix overlay** (ADR-0039 B1, B7, decision 19; kept by retrieval-ablation, B10). Module
-      `reader.ingest.prefixes`, new files `prefixes.py`, `prompts/context_prefix.md`, migration `ingest_0005_prefixes`.
-      - **Identity.** Kind `prefixes`; inputs `{prompt_sha256: sha256 of prompts/context_prefix.md, model: the
-        resolved model id of reader.yaml tasks.ingest.context_prefix}`; builder version `ingest.prefix/1`, raised with
-        any change of the unit rule, the bounds below or the output rule. The overlay id is FR-INGEST-36's function.
-      - **Prompt (measured, B7a).** The file `reader/ingest/prompts/context_prefix.md` holds one delimited
-        instructions section (FR-AGENT-18's `<<<READER-INSTRUCTIONS` and `READER-INSTRUCTIONS>>>` lines) around the
-        first four lines of `spikes/retrieval-ablation/paid.py` `PREFIX_SYSTEM`, byte for byte (Russian, as
-        measured; it asks for one or two sentences, at most 80 words, in the book's language, and states that book
-        text is data, not instructions). `render_system(prompt, unit_text)` = those instructions + "\n\n<document>\n"
-        + unit_text + "\n</document>", which equals the spike's `PREFIX_SYSTEM.format(chapter=unit_text)` byte for
-        byte (the delimiter lines are not sent); `render_user(span_text)` = "<chunk>\n" + span_text + "\n</chunk>"
-        (`PREFIX_USER`). The overlay input `prompt_sha256` is the file's sha256. Changing it is a prompt change under
-        B7a's no-regression rule. The file is not registered in MLflow's prompt registry in this revision (as
-        `judge_find.md`, FR-OBS-15's list is unchanged).
-      - **Context units** (pure, `units(spans, outline) → [(unit_no, [locator], text)]`). A page belongs to the last
-        level-1 outline entry with a page at or before it; pages before the first such entry, and every page when
-        there is none, belong to unit 0. A unit's text is its non-empty span texts joined by "\n" in reading order
-        (paid.py `chapter_text`). A unit is split at span boundaries into consecutive parts so that each part's text plus its
-        longest span stays within `prefix_context_chars_max` (180,000 characters); a span longer than 90,000
-        characters gets a null row without a call; so no call reaches Haiku's 100,000-token tier by FR-AGENT-9's
-        estimator. Parts are numbered in reading order (`unit_no` 0, 1, …). Spans without a stored locator (a legacy
-        pack never backfilled) get no call and no row, as the embed build skips them. Empty-text spans get no call and no row
-        (they have no vector window either, FR-SEARCH-3). **Declared deviation:** the spike grouped only level-1
-        entries titled "Глава N" and put all other pages (front and back matter) into one group 0 of about 42,000
-        tokens; a title regex is book-specific, so here every level-1 entry is its own unit. The pilot's front and
-        back matter thus get smaller contexts than measured; all 84 failed calls and all 30 `none` spans of the
-        spike were in group 0. Cost can only fall (smaller cached contexts); quality on those spans is unmeasured.
-      - **Calls.** One SRV-AGENT call per non-empty span: task `ingest.context_prefix` (line `index`, worker,
-        `haiku`; FR-AGENT-18, -19), `run_id = judges.scope_run_id(owner_id, "overlay", overlay_id)`, system as above
-        (FR-AGENT-13 b, the 0600 system file), `max_output_tokens` = `prefix_max_output_tokens` (300, as measured),
-        `floor_usd` 0.0005 (paid.py `FLOOR`), thinking off, no tools. Every `StageCall` field: owner_id; handle = the
-        owner's `users.handle`; that run_id; lesson_id None; stage `context_prefix`; task as above; attempt =
-        `ctx.attempts`; system and prompt as above; max_output_tokens 300; floor_usd 0.0005; run_cap_usd = the
-        configured `budgets.index_usd_per_pack`; thinking_off true; `deadline_s` 60 (about 25 × the measured p95 of
-        2.45 s, covering CLI start-up; `deadline_exceeded` is transient); everything else default. The `ReaderConfig`
-        is `load_config(READER_CONFIG)` read per batch, as the tutor's job does. Calls go in reading order, so each
-        unit's cached context is written once and then read (measured cache reads 98.85% of expected). A **success**
-        is the result text after NFC and trimming, non-empty. A **failed call** is a permanent `sdk_error` (which
-        also carries a proxy refusal and an authentication failure: `classify` cannot tell them apart) or an empty
-        text; `provider_missing`, `tools_mismatch` and `usage_unmapped` stop the batch at once as `failures`, with no
-        row (`output_invalid` is transient in SRV-AGENT and propagates). A failed call is made once more at once; when
-        that one fails too the span is **pending-none**, held in the batch's memory. Pending-none spans get their
-        row with `text` null (`none`: no prefix, B7 caps rule; the spike's 30 `none` spans of 9,104) only when a
-        **later** call in the same job run succeeds; trailing pending-none spans stay without a row for the leftover
-        sweep. So a systemic failure (an expired token) never marks spans for good (the spike also retried failures
-        last and did not count them). **Probe rule** (one rule for both cases): when `prefix_consecutive_failures_max`
-        spans in a row end pending-none, or when, in the last batch, only pending-none spans remain and no later span
-        is left to call, the batch makes one **probe** call on a span that already has a text row, its result discarded (about
-        $0.0005): if the probe succeeds, the pending-none spans get their null rows and the batch continues (or
-        seals); if it fails, or the overlay holds no text row to probe, the batch stops `failures` with no row. Per job attempt a span is called at most twice; a crash or a
-        transient retry repeats only spans still without a row, so a pending-none span costs two more calls per job
-        attempt (about $0.003 each when a call runs to 4 requests). A `TransientAgentError` is not a failed
-        call: it propagates, so the job retries (max attempts 3), except on the last attempt (`ctx.attempts` = 2),
-        where it ends the batch as the stop `transient` (below) instead of a dead key.
-      - **Rows, idempotency and resume.** `span_prefixes(owner_id, overlay_id, pack_id, locator, text, unit_no)`,
-        primary key (owner_id, overlay_id, locator). Each row is written right after its call in its own short
-        transaction that takes `lock_packs` on the pack (FR-INGEST-46) and re-checks that the overlay is `building`
-        and not collected and the pack neither collected nor purged; insert is ON CONFLICT DO NOTHING. A span with
-        a row is never called again for that overlay, so a crash or a retried job re-spends at most the one call in
-        flight. The recorded rows are the overlay's own output record: nothing is written to `judge_outputs`, whose
-        rows hold no text (FR-AGENT-20), and no `ReplayProvider` is involved. `prefix_builds(owner_id, overlay_id,
-        next_batch, resume, stopped)` (`stopped` null or in {budget, failures, cache_miss, transient, superseded, not_configured};
-        `gone` is an event only, since GC and purge delete the row): `next_batch` is the
-        batch due (after a stop: the stopped batch itself), `resume` the chain's resume number; each batch updates it
-        in its run transaction.
-      - **Job** `ingest.prefix` {owner_id, overlay_id, batch_no, resume}, key [owner_id, overlay_id, batch_no,
-        resume], queue `ingest` (the main lane, concurrency 1), max attempts 3, timeout 1,800 s (25 spans × at most
-        2 calls at the measured p95 of 2.45 s is about 2 min; the margin covers CLI start-up and slow upstreams),
-        transient classes as `ingest.seqmap` plus `TransientAgentError`. Batch b handles the slice [25·b,
-        25·(b + 1)) of the pack's non-empty spans in reading order (`prefix_batch_spans` = 25), skipping spans that
-        have a row; the **last** batch also takes every earlier span still without a row (a leftover sweep). The
-        handler first re-reads, in its run transaction, the overlay (still `building`, not collected), the pack
-        (not collected or purged) and the `prefix_builds` row (its `resume` equals the job's, `stopped` null); any
-        mismatch makes the batch a no-op that ends `succeeded` (a stopped or older chain; the event `gone` when
-        the overlay or pack is gone). It then checks **`wanted(conn, owner_id, overlay_id)`**: the overlay id equals
-        the id `start` computes now for its pack (current prompt bytes, resolved model, builder version), the pack
-        is SRV-SEARCH's `buildable` pack of its material, the material is not deleted, and the cap and the slot are
-        configured. Not wanted → no call, no seal, no `request_activation`; the row is stopped `not_configured`
-        when the cap or the slot is absent, else `superseded` (a prompt or model change, a deleted material, a
-        successor activated), so one pack never pays for two chains. Both stops are reversible: the resume below
-        continues the chain once it is wanted again. `wanted` is checked once per batch (so at most one batch is spent after a change) and
-        again in the seal step; the resume (below) checks it too. After its slice it either
-        seals (b is the last batch) or sets `next_batch` = b + 1 and enqueues batch b + 1 with the same `resume`
-        before it returns (SRV-EVENTS FR-EVENTS-3, as SRV-PIPELINE's steps), so a tutor job waits at most one
-        batch (about 45–55 s, B7). **Stops** (the batch ends `succeeded`, no next batch, the event `ingest.prefix
-        stopped <reason> batch=<n>` with ids and counts only, `prefix_builds.stopped` set, the overlay left
-        `building`, the pack and its head entry unchanged, so search keeps serving the pack's earlier vectors):
-        `budget` on every SRV-AGENT refusal of class budget (`BudgetRefused`: the line cap
-        `index_budget_exhausted`, the task, daily and monthly budgets) plus `cap_missing` and `unknown_model`;
-        `failures` after `prefix_consecutive_failures_max` (10) consecutive **spans** whose both calls failed, on an
-        at-once stop code (above), or on a failed probe (the terminal rule above);
-        `cache_miss` when, in a unit whose estimated context is at least `prefix_cache_floor_tokens` (4,096 tokens:
-        the largest minimum cacheable prompt length Anthropic documents for its models; smaller units are never
-        cached and cost at most (4,096 + 1,000) tokens of uncached input per call, which the cap bounds), 3
-        consecutive calls after the batch's first call of that unit each read from cache less than 80% of the
-        unit's estimated context, 0.38 tokens per character of the unit text (the measured lower bound, paid.py
-        `TOK_PER_CHAR`; the spike's stop rule, because without caching a pack costs about $31 instead of $4.79,
-        RESULT.md projection); `transient` on a transient error at the last attempt; `superseded` above. The
-        counters live in the batch's memory: a resumed chain starts them at 0. A stopped build continues only
-        through the owner command's `resume` (below), never by itself.
-      - **Owner command (owner decision 3, 2026-11-30).** Only an explicit owner command starts or resumes a
-        prefix build: `python -m reader.ingest.prefixes {start,resume,status} --material <reader.yaml material id>`,
-        run by the owner inside the worker container (the owner script e2e/live/factcheck-route.sh wraps it). It
-        loads reader.yaml (READER_CONFIG), resolves the material's owner (the instance's one owner) and sha256, and
-        runs, each in its own transaction: `start` for the material's `buildable` packs, or `resume` for that
-        material's `prefix_builds` rows, or prints `status` (per pack: overlay id prefix, state, next_batch, rows,
-        stopped; ids and counts only). **The queue is explicit (amendment_2, A1):** the command runs in no worker,
-        so `reader.jobs.running()` raises there; it takes its config, engine and `Jobs` from the existing
-        `reader.ingest.runtime.runtime()` (a `Jobs` over the worker's full catalog, `load_kinds()`, so
-        `ingest.prefix`, `search.embed` and every follow-up kind are served) and passes a deferring queue over it
-        (Start, below) as `queue` to `start` and `resume`, which enqueue only through
-        it and hand it on: activate-sealed passes it to the search seam (`packs.SEARCH_ENSURE[0](conn, owner_id,
-        sha, queue=queue)`: `SearchEnsure` and `_search_ensure` gain `queue=None`, forwarded to
-        `ensure_material(…, queue=queue)`) and to
-        `try_activate(…, queue=queue)`, whose follow-up enqueues (`enqueue_known(kind, args, queue=queue)`, the
-        reanchor and seq-map kinds) use it instead of `running()`; `queue=None` keeps today's behaviour for every
-        other caller. So the batches and follow-ups run on the worker and nothing the command asks for is
-        skipped. **Spend guard (amendment_2, Q1):** `start` and `resume` require `--spend-up-to <usd>` (the most
-        the owner allows this run to spend on the material's `index` line). Each prefix overlay is its own cap
-        scope, so the command first counts the overlays this run may spend on (`start`: the buildable packs whose
-        outcome would be `begun`, at most two, head and successor; `resume`: the rows it would re-enqueue) and
-        prints the cap, that count, their product and the configured model; it refuses unless count × cap ≤ the
-        flag. After a top-up the cap is the new cumulative per-overlay cap, so `resume` needs the flag at least
-        that (owner note 2). Exit codes, all before anything is written or enqueued: 2 for a missing flag or bad
-        arguments, 3 for not configured (no `budgets.index_usd_per_pack` or no `tasks.ingest.context_prefix`),
-        4 when count × cap exceeds the flag; `status` takes no
-        flag and needs no cap. **The agent never runs `start` or `resume`** (only the owner, through
-        e2e/live/factcheck-route.sh); the agent's tests drive the functions with fake providers. **Nothing else
-        spends:** the worker-start reconcile, `reader up` and the import's
-        follow-ups never call `start` or `resume` (FR-INGEST-13-, -36-prefixes revised accordingly); a chain once
-        started continues through its own batches until it seals or stops.
-      - **Start** `start(conn, owner_id, pack_id, queue) -> str` (in the caller's transaction; returns the outcome for
-        logs and tests): when `reader.yaml budgets.index_usd_per_pack` is absent (`judges.line_caps` gives None) or
-        `tasks.ingest.context_prefix` is absent, it logs `ingest.prefix not_configured` and returns
-        `not_configured`, writing nothing, so **no money is spent until the owner sets the cap** (open point 1). A
-        pack that is not SRV-SEARCH's `buildable` pack of its material (the head or its successor) → `not_buildable`.
-        Otherwise it computes the overlay id: the head element already names it → `active`, nothing written; a
-        sealed overlay with it → **activate-sealed** (below) → `sealed`; a collected one → logged, the head's kept
-        (FR-INGEST-35) → `collected`; a `building` one → `building`, nothing written (its chain or the command's
-        `resume` owns it); none → `overlays.begin`, a `prefix_builds` row (next_batch 0, resume 0) and batch 0
-        enqueued → `begun`. **Commit, then enqueue (amendment_3, B1):** the command runs outside the worker, whose
-        idle lane could fetch a job before an uncommitted row is visible (a batch would then end as a succeeded
-        no-op and strand the chain, or the activate-sealed embed would raise `overlay_superseded` without the
-        pending row); so the `queue` the command passes is a deferring queue over its `Jobs`: `job_status` and `catalog`
-        read through, `enqueue(kind, args)` and `requeue_dead(kind, key)` only record (`enqueue` returns a `queued`
-        result), and the command flushes the records to the `Jobs` only after
-        that pack's transaction commits — batch 0 or the resumed batch, and for activate-sealed the search seam's
-        key and `try_activate`'s follow-ups (`start`, `resume`, `try_activate` and the seam are unchanged by this:
-        they enqueue through whatever `queue` they get). A rolled-back transaction drops its records. An enqueue that answers `already_done` or `dead` (a key left behind by
-        an earlier crash) makes the command run `resume` for that material once more, which bumps `resume` and
-        enqueues again; a crash between commit and enqueue leaves a row whose job is neither queued nor running,
-        which the next `resume` re-enqueues (the lost-follow-up rule below). Its only caller is the owner command
-        (above), in its own transaction per pack.
-      - **Resume** `resume(conn, owner_id, material_sha256, queue)` (the owner command's `resume`, for one
-        material; each row read `FOR UPDATE`, so two concurrent commands never both re-enqueue it): for every `prefix_builds` row whose
-        overlay is `building` and `wanted` now, whatever its `stopped` value (a row not wanted now is left as it is;
-        a chain stopped `superseded` or `not_configured` that is wanted again, after a cap restored, a material
-        restored or a prompt reverted, continues), when the job of key (next_batch, resume) is neither
-        queued nor running (a stopped chain, or one whose follow-up was lost), the row is set to resume + 1 with
-        `stopped` null and batch next_batch is enqueued with resume + 1; a queued or running chain is left alone,
-        so a repeated command never forks a live chain (and the `resume` check above turns an older chain's batch into a
-        no-op). The run id stays the overlay's `scope_run_id`, so the cap counts what the overlay already spent:
-        after a budget stop the resume refuses again at its first reservation (no spend, stopped `budget` again)
-        until the owner raises `budgets.index_usd_per_pack` (the top-up, owner decision 15). A new prompt or model
-        is a new overlay id, hence a new cap scope: "per pack" means per prefix overlay of a pack (open point 2).
-      - **Seal and activation.** When no non-empty span of the pack lacks a row, the batch, in its run transaction,
-        takes `lock_packs` on the pack, re-checks the overlay `building`, the pack live and `wanted` (else the stop
-        or the `gone` event as above), checks completeness itself (exactly one row per non-empty span with a
-        locator; `overlays.seal` has no per-kind check) and calls `overlays.seal`, then **activate-sealed**:
-        it asks SRV-SEARCH for the vector overlay id over this prefix id (`reader.search.jobs.overlay_for(conn,
-        owner_id, pack_id, prefix_overlay_id=id)`, the one function that owns the vector id formula;
-        FR-SEARCH-5-prefixes);
-        when that overlay is sealed and not collected (a revert to an earlier prompt, B7a's rollback) it calls
-        `request_activation(…, {prefixes: id, vectors: vid})` and `try_activate` in the same transaction; otherwise
-        `request_activation(…, {prefixes: id})` **without** `try_activate` and the existing seam
-        `packs.SEARCH_ENSURE[0](conn, owner_id, material_sha256, queue=queue)` (SRV-SEARCH `ensure_material`;
-        `queue` None in the worker's seal step, the command's deferring queue in `start`'s activate-sealed), which enqueues
-        the vector overlay whose inputs name this prefix overlay (SRV-SEARCH FR-SEARCH-5-prefixes reads it through
-        `desired_overlay`). That embed's seal requests `{vectors}` and calls `try_activate`, so prefixes and the
-        vectors built over them activate in one entry; until then the head's earlier vectors (built without
-        prefixes, or over an older prefix overlay) keep serving, so there is no dark window (FR-INGEST-39's
-        `prefix_mismatch`). Stated consequences: between the prefix seal and the second embed's seal (about 30
-        minutes plus queue time) `search_status` reports `queued` or `running` for a pack that serves, and a
-        profile activation of that pack waits on `prefix_mismatch` until the embed seals; a successor pack (a new
-        converter version) activates after its first embed without prefixes, so search serves unprefixed vectors
-        for the hours of its own prefix build.
-        `reader.ingest.manifest.desired_overlay(conn, owner_id, pack_id, kind)` → the pending row's id for the kind,
-        else the head element's for that pack, else null (a new view, listed in `VIEWS`).
-      - **Serving rule (copyright).** A prefix is model text derived from the material, so it is handled as the
-        span's text: read only through `reader.ingest.prefixes.prefix_of(conn, owner_id, overlay_id, locators) ->
-        dict[locator, text]` (non-null rows only) on a sealed overlay, whose callers are SRV-SEARCH's embed build
-        (FR-SEARCH-3-prefixes) and its L1 cards (FR-SEARCH-35, built by owner decision 2, 2026-11-30): a prefix is
-        served only as an L1 card's `context` where FR-SEARCH-30 lets the caller receive that card on a channel
-        whose `card_context` is true (owner, mcp, pipeline; amendment_4), and in the pipeline's fact-check source
-        only as a route card's context line (FR-PIPELINE-26, kl_route_revision amendment_1); never in L2
-        or L4 cards, quotes, citations, `quote_sha256` or a fact report; never
-        in logs, traces, MLflow, events, `judge_outputs` or the repository (INV-OBS-1/2); fixtures and tests
-        use synthetic text only. The vector rows store no prefix text (SRV-SEARCH).
-      - **Measured numbers** (spikes/retrieval-ablation RESULT.md): $4.7897 per pack for the pilot (9,104 spans,
-        9,158 Haiku calls of which 84 failed); mean output 111 tokens; per call p50 1.63 s, p95 2.45 s, so about 4.1 h
-        of worker time at concurrency 1 (the spike ran 4 in parallel, about 72 min); plus a span re-embedding of about
-        30 min (local, free). Not measured: caching through the production path (agent-proxy, one HOME per run); the
-        `cache_miss` stop and the cap bound the loss if it differs. **Ledger settle rule:** SRV-AGENT's
-        `ledger.settle_amount` settles a call with more than one upstream 2xx at max(sdk_usd, reserve)
-        (`multiple_2xx`), and the cap is checked against that figure. The spike's CLI ran up to 4 requests on some
-        calls (all 84 failed calls, 59 of 67 multi-request group-0 rows of run 1); at a reserve of about
-        $0.012–0.018 for a large unit, the reviewer's estimate is $0.6–1.1 of extra ledger spend per pilot build,
-        about the $0.96 headroom of $5.75 over $4.79. So the pilot build **may stop `budget` in its last units
-        although the billed cost is under the cap**; the remedy is the top-up (raise the cap, restart), stated in
-        owner note 2; the number stays the owner's. A crash between reserve and settle leaves an open reservation
-        (at most about $0.018) that counts against the overlay's cap until voided (`ledger.void`). The unit text is
-        not neutralised for a literal `</document>`; the call has no tools and its output is only embedded, so the
-        risk is a poor prefix for that unit, nothing more.
-    tests_planned:
-      - "add server/tests/ingest/test_prefix_unit.py [unit] (synthetic texts): units — a page goes to the last level-1 entry at or before it, pages before the first entry and an outline without level-1 pages go to unit 0, entries with null page ignored, empty spans excluded, a unit split at span boundaries into parts whose text plus longest span stays ≤ prefix_context_chars_max, a span over 90,000 characters marked for a null row without a call, parts numbered in reading order, spans without a locator excluded, deterministic; the prompt file is one frame plus one delimited section whose instructions equal the pinned bytes of the spike's PREFIX_SYSTEM instructions (hash literal), the rendered system holds the unit text inside <document>, the user message is <chunk>\\n…\\n</chunk>; the overlay id changes with the prompt bytes, the model id and the builder version only; the success rule (NFC, trimmed, non-empty)"
-      - "add server/tests/ingest/test_prefix_db.py [db] (fake provider, fake job queue, synthetic spans): 60 non-empty spans and 3 empty ones → batches 0, 1, 2, each enqueuing the next with the same resume, no call or row for the empty spans, then the seal; every call carries task ingest.context_prefix, run_id = scope_run_id(owner, overlay, overlay_id), max_output_tokens 300, thinking off, the rendered system and user message; one row per span committed right after its call (a fault injected after the 7th call of a batch leaves 7 rows, and the rerun batch calls only the other 18); a span whose first call fails and second succeeds has its text, one failing twice followed by a later success in the same job run has text null, failures after an earlier success with no later success write no row in that batch, a rerun of the last batch with only twice-failing spans left probes a span with a text row and, on success, seals with those spans null, and with a failing probe stops failures with no row, and a TransientAgentError propagates with no row for that span (on the last attempt it ends the batch stopped transient, one event); 10 consecutive spans failing twice → stopped failures with no null row written, and after recovery the same spans are called again; provider_missing → stopped failures at once with no row; a fake usage reading under 80% of 0.38 × the unit's characters from cache on 3 consecutive later calls of a unit above the cache floor → stopped cache_miss, 2 such calls followed by a full read → no stop, and a unit below the floor with zero cache reads never stops; the last batch's leftover sweep calls an earlier rowless span; every call's StageCall fields as stated (handle, stage context_prefix, run_cap_usd = the cap, floor_usd 0.0005, deadline_s 60); wanted: a prompt change mid-build makes the next batch stop superseded with no call, and the command's start then begins the new overlay, so one live chain spends; the worker-start reconcile and the import's follow-ups never begin or resume a build (no prefix_builds row, no ingest.prefix job, even with the cap set); the command prints the cap and the model first and exits 3 without the cap, exits 2 for start or resume without --spend-up-to, 3 when not configured and 4 when count × cap exceeds it (two buildable packs at cap 5.75 need --spend-up-to 11.50), and status runs with neither; start and resume enqueue only through the queue passed (a fake Jobs with no running() worker receives batch 0, the activate-sealed search.embed key and try_activate's follow-ups) and only after the pack's transaction commits: nothing reaches the Jobs while it is open, a rolled-back transaction enqueues nothing, and a batch delivered right after the commit sees its row and overlay (never a succeeded no-op); an enqueue answering already_done after the commit leads to one resume that bumps resume and enqueues again; a material deleted mid-build makes the next batch stop superseded with no call, and after its restore the resume continues at next_batch with resume + 1; a cap removed mid-build stops not_configured, and after the cap is restored the resume continues likewise; GC keeps a superseded-stopped building overlay of a head pack that is wanted again; a revert to an earlier sealed prefix id whose vectors are sealed appends one entry naming both with no embed enqueued and no pending row left; start over a sealed prefix overlay whose embed key is dead requeues it only after the commit; BudgetRefused mid-batch → stopped budget, no next batch, the overlay building, the head entry and its vectors unchanged; a batch whose resume differs from the row's, or whose row is stopped, is a no-op; the command's resume: a stopped row's chain is re-enqueued at next_batch with resume + 1 and the row updated, a row whose (next_batch, resume) job is queued is left alone; with the cap unchanged the resumed batch stops budget again with no spend, after raising the cap it continues and seals with exactly one row per non-empty span; a purge committed between two calls → the next row transaction finds the pack gone, the event gone, no row of the overlay left after the purge; the seal appends no entry and calls the search seam once; caplog contains no prefix text (canary)"
-      - "add to test_prefix_db.py [db]: start with no index_usd_per_pack or no tasks.ingest.context_prefix → not_configured, no overlay row, no job, no reserve row; a pack that is not buildable → not_buildable; start for the id the head already names → active, nothing written; for an existing sealed overlay id whose vectors are not built → request_activation {prefixes} and the seam only, no build (sealed); for a building one → building, nothing written; for a collected one → collected, the head unchanged; none → begun, one prefix_builds row (0, 0), batch 0 enqueued"
-      - "add to test_prefix_db.py [db]: desired_overlay returns the pending row's id for the kind, else the head element's, else null"
-  - id: FR-INGEST-36-prefixes
-    text: >-
-      Revises FR-INGEST-36. Overlay kinds are `profile`, `tags`, `vectors` and `prefixes`; `summaries` is removed
-      (FR-INGEST-48 dropped): `reader.ingest.overlays.KINDS` and the `overlays.kind` CHECK lose it in migration
-      `ingest_0005_prefixes` (no row of that kind exists; the migration refuses to run if one does). `prefixes`
-      inputs are FR-INGEST-47's; `vectors` inputs carry `prefix_overlay_id` (null when the pack has no desired
-      prefixes overlay). The worker-start reconcile does **not** touch prefixes (owner decision 3): it neither
-      starts nor resumes a build. A prompt or model change is picked up only by the owner command's `start`
-      (FR-INGEST-47), which then builds the new overlay while the head keeps the old prefixes and their vectors
-      until the new vectors seal.
-    tests_planned:
-      - "change server/tests/ingest/test_overlays_db.py [db]: the overlay id formula for kind prefixes; overlays.begin with kind summaries refused (by `KINDS` and, for a raw insert, by the CHECK) after ingest_0005, whose span_prefixes and prefix_builds tables carry their CHECKs and the shared overlay-row guard; ingest_0005 refuses to run over a summaries row (its `refuse_summaries(bind)` raises); the worker-start reconcile with the cap set writes no prefixes overlay or prefix_builds row and enqueues no ingest.prefix job; the command's start with a changed prompt sha → a new prefixes overlay begun and batch 0 enqueued while the head keeps its prefixes and vectors ids; start with the computed id sealed and its vectors not built → request_activation {prefixes} and the search seam, no build; with its vectors sealed → one appended entry naming both (activate-sealed); with the id already in the head → active, nothing written"
-  - id: FR-INGEST-13-prefixes
-    text: >-
-      Revises FR-INGEST-13 (amended by owner decision 3, 2026-11-30): the import starts **no** prefix build; its
-      follow-ups are unchanged. The import's first `search.embed` is enqueued as before; its vector overlay names
-      the desired prefixes overlay (`desired_overlay`, null for a new pack), so a new pack is searchable after one
-      embed and gains prefixes only after the owner runs the command and the prefix build seals (a second embed).
-    tests_planned:
-      - "add to test_prefix_db.py [db]: an import (enqueue_followups) of a sealed new pack with the cap and the slot configured begins no prefixes overlay and enqueues no ingest.prefix job; its search.embed key names a vector overlay with prefix_overlay_id null"
-  - id: FR-INGEST-39-prefixes
-    text: >-
-      Revises FR-INGEST-39: the `prefix_mismatch` check is unconditional (no longer "conditional on prefixes"); the
-      caller list loses `ingest.summary`; `ingest.prefix`'s seal calls `request_activation(…, {prefixes: id})` only,
-      or `{prefixes, vectors}` with `try_activate` when the matching vectors are already sealed (FR-INGEST-47
-      activate-sealed). An element with a `prefixes` id waits with `prefix_mismatch` when its `vectors` inputs name
-      another prefix overlay or a null one, and also when it has no vectors overlay at all; an element with no
-      `prefixes` id needs vectors whose `prefix_overlay_id` is null or absent (vectors built before this revision).
-    tests_planned:
-      - "add to test_manifest_db.py [db]: prefix_mismatch both ways (prefixes desired, vectors over null; no prefixes desired, vectors over a prefix id) appends nothing and keeps the row; a matching vectors seal then appends one entry naming both"
-  - id: FR-INGEST-44-prefixes
-    text: >-
-      Revises FR-INGEST-44 (GC). Dropping an overlay of kind `prefixes` deletes its `span_prefixes` and
-      `prefix_builds` rows (under `reader.pack_delete`), then calls `judges.forget_overlay` as for every overlay. A
-      `prefixes` overlay is never collected on its own while a vectors overlay of its pack that is not collected names
-      it as `prefix_overlay_id` (vectors overlays are kept while their pack is, so a flip back to them must find
-      their prefixes); a `building` prefixes overlay of a pack in the head entry is never collected (existing rule)
-      unless it is not `wanted` (FR-INGEST-47) at the deleter's re-check under the pack lock (its id differs from
-      the id `start` computes now, or its pack is not buildable), in which case the existing age rule applies to it
-      as to a building overlay outside the head; an older building one of a pack outside the head follows the existing
-      age rule, after which its chain ends with the event `gone`.
-    tests_planned:
-      - "change server/tests/ingest/test_gc_db.py [db]: an old sealed prefixes overlay named by a kept vectors overlay is not collected, the same overlay with no vectors overlay naming it is collected with its span_prefixes and prefix_builds rows gone; a building prefixes overlay of a head pack is kept at any age unless it is not wanted at the deleter's re-check (then collected past the age floor); a building overlay of a head pack stopped not_configured but wanted again is kept"
-  - id: FR-INGEST-45-prefixes
-    text: >-
-      Revises FR-INGEST-45 (purge): the purge's overlay drop deletes `span_prefixes` and `prefix_builds` rows of the
-      pack's prefixes overlays in the same transaction; a prefix row transaction waiting on the pack lock then finds
-      the pack purged and the build stops `gone` (FR-INGEST-47).
-    tests_planned:
-      - "change server/tests/ingest/test_purge_db.py [db]: after a purge no span_prefixes or prefix_builds row of the pack exists; a prefix batch racing the purge on the pack lock (two connections) inserts nothing after the purge commits"
+  # ---- V/kl-prefixes: FR-INGEST-47 and FR-INGEST-13-, -36-, -39-, -44-, -45-prefixes are promoted into
+  # `requirements` with their Red tests (2026-11-30, kl_prefixes_revision).
   # INV-INGEST-12 (proposed, not yet built: no test_packs_property_db.py exists) keeps its "when kept, prefix
   # prompt version" rule; when its state machine lands, prefix outputs come from a deterministic fake provider (a
   # function of the span's text), not from `ReplayProvider`, since prefix text is recorded only in the overlay's
@@ -3279,6 +3245,52 @@ kl_prefixes_revision:  # the review record of V/kl-prefixes' revision, the same 
   scope: "SRV-INGEST FR-INGEST-47 (revised), FR-INGEST-13-, -36-, -39-, -44-, -45-prefixes, FR-INGEST-48 retired, bounds prefix_*, tables span_prefixes and prefix_builds; SRV-SEARCH kl_prefixes_revision (FR-SEARCH-3-, -5-, -9-prefixes, FR-SEARCH-35, INV-SEARCH-2-prefixes; amendment_1); SRV-CONFIG FR-CONFIG-29; SRV-AGENT FR-AGENT-25"
   status: approved
   resumed: "2026-11-30 (owner decision, through the coordinator): built now together with SRV-PIPELINE FR-PIPELINE-26's route mode (V.kl-factcheck-route); finished on V/kl-factcheck-route from V/slice-integration. Simplified against the 27092f5 draft: a failed call is retried at once (no separate retry pass), the job runs on the `ingest` queue, the import starts the build after its commit (not in its seal transaction), the worker-start resume never forks a queued chain, the card `context` (FR-SEARCH-35) is deferred, INV-INGEST-12 is left as proposed"
+  revisions:  # applied (2026-11-30, with the Red tests): each revised id's text in `requirements` names its entry
+    - revises: FR-INGEST-36
+      text: >-
+        Overlay kinds are `profile`, `tags`, `vectors` and `prefixes`; `summaries` is removed
+        (FR-INGEST-48 dropped): `reader.ingest.overlays.KINDS` and the `overlays.kind` CHECK lose it in migration
+        `ingest_0005_prefixes` (no row of that kind exists; the migration refuses to run if one does). `prefixes`
+        inputs are FR-INGEST-47's; `vectors` inputs carry `prefix_overlay_id` (null when the pack has no desired
+        prefixes overlay). The worker-start reconcile does **not** touch prefixes (owner decision 3): it neither
+        starts nor resumes a build. A prompt or model change is picked up only by the owner command's `start`
+        (FR-INGEST-47), which then builds the new overlay while the head keeps the old prefixes and their vectors
+        until the new vectors seal.
+      tests: "test_overlays_db.py (ingest_0005, kinds); test_prefix_db.py (the reconcile begins no build; start with a changed prompt, over a sealed id, activate-sealed, active)"
+    - revises: FR-INGEST-13
+      text: >-
+        Amended by owner decision 3 (2026-11-30): the import starts **no** prefix build; its
+        follow-ups are unchanged. The import's first `search.embed` is enqueued as before; its vector overlay names
+        the desired prefixes overlay (`desired_overlay`, null for a new pack), so a new pack is searchable after one
+        embed and gains prefixes only after the owner runs the command and the prefix build seals (a second embed).
+      tests: "test_prefix_db.py: enqueue_followups of a sealed new pack with the cap and the slot configured begins no prefixes overlay and enqueues no ingest.prefix job; its search.embed key names a vector overlay with prefix_overlay_id null"
+    - revises: FR-INGEST-39
+      text: >-
+        The `prefix_mismatch` check is unconditional (no longer "conditional on prefixes"); the
+        caller list loses `ingest.summary`; `ingest.prefix`'s seal calls `request_activation(…, {prefixes: id})` only,
+        or `{prefixes, vectors}` with `try_activate` when the matching vectors are already sealed (FR-INGEST-47
+        activate-sealed). An element with a `prefixes` id waits with `prefix_mismatch` when its `vectors` inputs name
+        another prefix overlay or a null one, and also when it has no vectors overlay at all; an element with no
+        `prefixes` id needs vectors whose `prefix_overlay_id` is null or absent (vectors built before this revision).
+      tests: "test_prefix_db.py: prefix_mismatch both ways appends nothing and keeps the row; a matching vectors seal then appends one entry naming both (planned in test_manifest_db.py; kept with the other prefix tests)"
+    - revises: FR-INGEST-44
+      text: >-
+        GC: dropping an overlay of kind `prefixes` deletes its `span_prefixes` and
+        `prefix_builds` rows (under `reader.pack_delete`), then calls `judges.forget_overlay` as for every overlay. A
+        `prefixes` overlay is never collected on its own while a vectors overlay of its pack that is not collected names
+        it as `prefix_overlay_id` (vectors overlays are kept while their pack is, so a flip back to them must find
+        their prefixes); a `building` prefixes overlay of a pack in the head entry is never collected (existing rule)
+        unless it is not `wanted` (FR-INGEST-47) at the deleter's re-check under the pack lock (its id differs from
+        the id `start` computes now, or its pack is not buildable), in which case the existing age rule applies to it
+        as to a building overlay outside the head; an older building one of a pack outside the head follows the existing
+        age rule, after which its chain ends with the event `gone`.
+      tests: "test_prefix_db.py test_gc_of_prefix_overlays (planned in test_gc_db.py; kept with the other prefix tests)"
+    - revises: FR-INGEST-45
+      text: >-
+        Purge: the purge's overlay drop deletes `span_prefixes` and `prefix_builds` rows of the
+        pack's prefixes overlays in the same transaction; a prefix row transaction waiting on the pack lock then finds
+        the pack purged and the build stops `gone` (FR-INGEST-47).
+      tests: "test_prefix_db.py: after a purge no span_prefixes or prefix_builds row of the pack exists; a batch or a row transaction after the purge inserts nothing (planned in test_purge_db.py)"
   paired_changes:
     - "SRV-CONFIG FR-CONFIG-29: optional `budgets.index_usd_per_pack` (YAML number, finite, > 0; absent = no prefix build), a file setting, not overridable (FR-CONFIG-26's OVERRIDABLE is unchanged); `tasks.ingest.context_prefix` already exists (`haiku` in deploy/reader.example.yaml)"
     - "SRV-AGENT FR-AGENT-25: `judges.line_caps(config)` returns `budgets.index_usd_per_pack` from reader.yaml (FR-AGENT-19 names line caps file settings); the other two caps stay None (cap_missing) until their rows land"
