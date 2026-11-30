@@ -35,6 +35,9 @@ tasks:
 # 1.50 fits one sufficiency-only run of brain-eval-v1 with that judge on sonnet (estimate $0.85-1.04); with the
 # opus binding above the run would stop `capped` (estimate $1.69-1.91; docs/progress.yaml V.kl-eval-run).
 budgets: { monthly_usd: 200, warn_at: 0.8, eval_usd_per_run: 1.50 }
+# The owner channel's daily judge budget in USD (SRV-CONFIG FR-CONFIG-28): without it the search judge never runs on
+# the owner channel. It is your decision; to enable it, add it to the line above, for example
+#   budgets: { monthly_usd: 200, warn_at: 0.8, eval_usd_per_run: 1.50, owner_judge_daily_usd: 3.00 }
 kernels: [python3, rust, deno]
 materials:
   - id: bashir-2025

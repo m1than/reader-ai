@@ -20,6 +20,7 @@ from pydantic import (
 )
 
 from reader.config.checks import (
+    JUDGE_DAILY_MAX,
     FrozenDict,
     decimal_in_context,
     freeze_opaque,
@@ -65,6 +66,9 @@ Text = Annotated[str, StringConstraints(min_length=1)]
 Url = Annotated[str, AfterValidator(_url)]
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Positive = Annotated[Decimal, Field(gt=0, allow_inf_nan=False), AfterValidator(_in_context)]
+JudgeDaily = Annotated[
+    Decimal, Field(gt=0, le=JUDGE_DAILY_MAX, allow_inf_nan=False), AfterValidator(_in_context)
+]
 Fraction = Annotated[Decimal, Field(gt=0, le=1, allow_inf_nan=False), AfterValidator(_in_context)]
 Opaque = Annotated[Mapping[str, Any], PlainValidator(freeze_opaque, json_schema_input_type=Mapping[str, Any])]
 
@@ -105,6 +109,7 @@ class Budgets(BaseModel):
     monthly_usd: Positive
     warn_at: Fraction | None = None
     eval_usd_per_run: Positive | None = None  # FR-CONFIG-27: the `eval` line's cap per run; file only
+    owner_judge_daily_usd: JudgeDaily | None = None  # FR-CONFIG-28: no default (absent: no owner judge)
 
 
 class Material(BaseModel):
