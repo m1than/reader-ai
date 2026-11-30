@@ -11,7 +11,14 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Final
 
-from reader.config.checks import SHA256, FrozenDict, decimal_in_context, material_id_problem, url_problem
+from reader.config.checks import (
+    JUDGE_DAILY_MAX,
+    SHA256,
+    FrozenDict,
+    decimal_in_context,
+    material_id_problem,
+    url_problem,
+)
 from reader.config.refs import SecretRef
 from reader.config.yaml_tree import OVERSIZED, Map, Node, Scalar, Seq
 
@@ -261,6 +268,7 @@ ROOT: Final = record({
     "budgets": Field(record({
         "monthly_usd": Field(decimal()),
         "warn_at": Field(decimal(ONE), required=False),
+        "owner_judge_daily_usd": Field(decimal(JUDGE_DAILY_MAX), required=False),  # FR-CONFIG-27
     }), required=False),
     "kernels": Field(items(text(), unique=True), required=False),
     "materials": Field(items(record({

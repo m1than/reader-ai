@@ -31,6 +31,9 @@ tasks:
   judge.eval.citation_supports_claim: { model: opus }
   judge.align:                        { model: opus }
 budgets: { monthly_usd: 200, warn_at: 0.8 }
+# The owner channel's daily judge budget in USD (SRV-CONFIG FR-CONFIG-27): without it the search judge never runs on
+# the owner channel. It is your decision; to enable it, add it to the line above, for example
+#   budgets: { monthly_usd: 200, warn_at: 0.8, owner_judge_daily_usd: 3.00 }
 kernels: [python3, rust, deno]
 materials:
   - id: bashir-2025

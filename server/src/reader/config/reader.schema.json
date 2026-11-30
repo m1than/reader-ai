@@ -15,6 +15,23 @@
           ],
           "title": "Monthly Usd"
         },
+        "owner_judge_daily_usd": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 999999.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Owner Judge Daily Usd"
+        },
         "warn_at": {
           "anyOf": [
             {

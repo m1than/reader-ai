@@ -83,6 +83,12 @@ def signup_in_file(config: ReaderConfig) -> bool:
     return "signup" in config.sharing
 
 
+def owner_judge_daily_usd(config: ReaderConfig) -> Decimal | None:
+    """FR-CONFIG-27: the owner channel's daily judge budget, from the file only (never overridden); None when
+    absent, which SRV-SEARCH reads as "never call the judge"."""
+    return config.budgets.owner_judge_daily_usd if config.budgets is not None else None
+
+
 def file_settings(config: ReaderConfig) -> Settings:
     mode, _ = file_signup(config)
     budgets = config.budgets

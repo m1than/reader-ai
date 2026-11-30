@@ -11,6 +11,8 @@ from typing import Any, Final, NoReturn
 from urllib.parse import urlsplit
 
 SHA256: Final = re.compile(r"[0-9a-f]{64}")
+# FR-CONFIG-27: owner_judge_daily_usd's upper bound, inside judge_requests.daily_budget_usd numeric(12,6)
+JUDGE_DAILY_MAX: Final = Decimal(999999)
 DECIMAL_EXPONENT: Final = 999999  # default decimal context Emax/-Emin (FR-CONFIG-10)
 
 
