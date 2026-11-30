@@ -2697,7 +2697,15 @@ tasks:
       what: "SRV-SEARCH buildable predicate and ensure for a pack waiting to replace the head pack (r3 re-conversion)" }
   - { id: V.kl-live, stage: V, kind: live, status: todo, needs: [V.kl-pipeline-checks, V.kl-tutor-find],
       branch: V/kl-live,
-      notes: "2026-11-28 preparation (zero credit; the run itself waits for the owner's stack and for the needs):
+      notes: "2026-11-30 owner run 1 (zero credit) on integration dfe5797, r3 pack active, --material bashir-2025
+        --config --with-obs, no --cascade: kl PASS 16 of 16, obs PASS 54 of 54, exit 0. BIP-32 find -> 4 cards, all
+        spn: locators with quote hashes, one names BIP-32; find 600 ms (median 504.5 ms over 2), 409 ms with MLflow
+        stopped; exactly one active pack; policy_version ba4b88e1… equals the checkout's; owner find's trace subtree
+        in MLflow within 30 s. SKIPPED (not counted): one manifest entry on upload (--material reuses the import),
+        remove and restore (2 courses use the material; needs --cascade), the CLI-span zero-cost check (no CLI
+        trace in the newest 50). Still open: a --cascade run for remove/restore, and --with-eval (B9 targets) once
+        budgets.eval_usd_per_run and the brain-eval-v1 pin exist.
+        2026-11-28 preparation (zero credit; the run itself waits for the owner's stack and for the needs):
         e2e/live/kl.sh + e2e/live/lib/kl_live.py (upload -> one manifest entry and NFR-SEARCH-3's ready-to-searchable
         time; BIP-32 find -> PDF span locators with quote hashes; remove -> one entry, no card, open 404; restore ->
         one entry, the same card ids in order; compose stop/start mlflow -> find still answers; refuses to start
