@@ -2455,6 +2455,16 @@ tasks:
         cost not recomputed), fixed with the non-blocking items (a28f0e0); round 2 VERDICT approve (no blocking;
         notes: land policy.json card_context and the fact_source.py rendering in one merge, since the route key has
         no render-format component; the $0.5 low end slightly overstated, safe side). Amendment approved by agent.",
+      step3: "2026-11-30 (V/kl-factcheck-route, after merging origin/V/slice-integration 3caa2a5): Red b1aaeb5
+        (FR-INGEST-47 promoted into requirements; the -prefixes revisions applied to FR-INGEST-13/-36/-39/-44/-45,
+        FR-SEARCH-3/-5/-9, INV-SEARCH-2 with texts in kl_prefixes_revision.revisions; FR-SEARCH-35 promoted;
+        tests test_prefix_unit.py, test_prefix_db.py (31), test_prefix_search_db.py (10), fact_source context
+        cases); Green f4c19f8 (reader/ingest/prefixes.py, prompts/context_prefix.md, the command, manifest
+        desired_overlay + prefix_mismatch, queue=None seams, GC/purge rows, search prefixed vectors and card
+        context, policy card_context, fact_source context rendering). Implementation choices for review:
+        SRV-INGEST kl_prefixes_revision.implementation (the worker seal's search seam runs in the kind's
+        after_end, after the commit). Owner script 4fc19c4 (e2e/live/factcheck-route.sh,
+        e2e/live/lib/factcheck_live.py): never run by the agent.",
       green_units: "2026-11-30: migration ingest_0005_prefixes + overlays.KINDS without summaries (Red b377784,
         Green 4bc177f; ingest suite 664 passed). Remaining Green: reader/ingest/prefixes.py + prompts/
         context_prefix.md + the command (deferring queue), manifest desired_overlay and prefix_mismatch,
