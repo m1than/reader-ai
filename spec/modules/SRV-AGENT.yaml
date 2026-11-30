@@ -823,7 +823,9 @@ proposed_requirements:
       `ReaderConfig` the provider holds (a change needs a restart); `index_usd_per_pair_run` and `eval_usd_per_run`
       stay None, so their lines still refuse `cap_missing` until their SRV-CONFIG rows land. This lifts the first
       `index` cap of the defers list ("set from retrieval-ablation": $5.75 measured, kl_prefixes_revision open
-      point 1); the value itself lives only in the owner's reader.yaml.
+      point 1); the value itself lives only in the owner's reader.yaml. FR-AGENT-19's "rebuilds share the cap"
+      holds per prefix overlay id: SRV-INGEST's overlay id also hashes the resolved model and the builder version,
+      so a new model or builder version is a new scope with a fresh cap (SRV-INGEST FR-INGEST-47).
     tests_planned:
       - "add server/tests/agent/test_line_caps.py [unit]: a config without budgets → all three None; with budgets.index_usd_per_pack 5.75 → index_usd_per_pack Decimal('5.75'), the other two None; AgentProvider built with the default line_caps reserves an ingest.context_prefix call under that cap (run cap min(call cap, 5.75)) and refuses cap_missing without it, before any reservation (a fake ledger)"
 
