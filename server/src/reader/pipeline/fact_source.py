@@ -1,6 +1,6 @@
-"""The fact-check route (SRV-PIPELINE FR-PIPELINE-26, kl_route_revision): per fact-checkable item one SRV-SEARCH
-`find` on the pipeline channel, the lesson spans the items cite rendered first as `s<k>`, the route's other L1
-cards after them as `r1`…`rN`, and one rule for items judged without their full evidence.
+"""The fact-check route (SRV-PIPELINE FR-PIPELINE-26, kl_route_revision): per fact-checkable item one
+SRV-SEARCH `find` on the pipeline channel, the lesson spans the items cite rendered first as `s<k>`, the
+route's other L1 cards after them as `r1`…`rN`, and one rule for items judged without their full evidence.
 
 The pure parts (items, queries, budgets, the guard cut, rendering, the incomplete rule, the reuse key) are
 separate from `route_source`, which runs the find phase. Only ids, counts and stage names are logged
@@ -29,8 +29,9 @@ from reader.pipeline.source import CLOSE, OPEN, SOURCE_MAX_CHARS, Source, Span
 log = logging.getLogger("reader.pipeline")
 
 CHARS_PER_TOKEN: Final = 2.0  # SRV-AGENT chars_per_token_floor
-QUERY_MAX: Final = 1000  # FR-SEARCH-22: 1–1000 characters
-FIND_PHASE_S: Final = 250  # bounds.fact_find_phase_s = stage_job_timeout_s 1,200 − proxy_upstream_timeout_s 900 − 50
+QUERY_MAX: Final = 1000  # FR-SEARCH-22: 1 to 1000 characters
+# bounds.fact_find_phase_s = stage_job_timeout_s 1,200 - proxy_upstream_timeout_s 900 - a 50 s parse margin
+FIND_PHASE_S: Final = 250
 SEPARATOR: Final = "\n\n"
 LONGEST_ALIAS: Final = "r999"
 CLOCK: list[Callable[[], float]] = [time.monotonic]  # a seam for the deadline tests
@@ -64,7 +65,8 @@ def items(notebook: Mapping[str, Any]) -> list[Item]:
         reader = cell.get("metadata", {}).get("reader", {})
         if claim_id is not None:
             claim = next(c for c in reader.get("claims", []) if str(c["id"]) == claim_id)
-            out.append(Item(cell_id, claim_id, str(claim.get("text", "")), tuple(_spans_of(claim.get("citations")))))
+            cited_by_claim = tuple(_spans_of(claim.get("citations")))
+            out.append(Item(cell_id, claim_id, str(claim.get("text", "")), cited_by_claim))
             continue
         source = cell.get("source", "")
         text = "".join(source) if isinstance(source, list) else str(source)
@@ -79,7 +81,7 @@ def query_of(text: str) -> str:
 
 
 def find_budget(rendered_chars: int, n: int) -> int:
-    """floor((source_max_chars − characters rendered so far) / (2.0 × items still to be asked))."""
+    """floor((source_max_chars - characters rendered so far) / (2.0 * items still to be asked))."""
     return math.floor((SOURCE_MAX_CHARS - rendered_chars) / (CHARS_PER_TOKEN * n))
 
 
@@ -123,8 +125,8 @@ def card_cost(card: Card) -> int:
 
 
 def guard_cut(per_item: Sequence[Sequence[Card]], room: int) -> tuple[list[Card], set[int]]:
-    """Whole cards within `room` characters: each item's top card first, then the next cards round robin in item
-    order. Returns the kept cards in first-seen order and the indices of the items that lost a card."""
+    """Whole cards within `room` characters: each item's top card first, then the next cards round robin in
+    item order. Returns the kept cards in first-seen order and the indices of the items that lost a card."""
     kept: list[tuple[int, int]] = []
     used = 0
     cut: set[int] = set()
@@ -173,10 +175,11 @@ def apply_incomplete(verdicts: Sequence[Verdict], incomplete: set[Key] | frozens
     return out
 
 
-def route_key(notebook_sha256: str, brain_version: str, policy_version: str, prompts: Prompts, model: str | None
-              ) -> str:
+def route_key(
+    notebook_sha256: str, brain_version: str, policy_version: str, prompts: Prompts, model: str | None
+) -> str:
     """The route-mode fact_check reuse key (FR-PIPELINE-26)."""
-    return canonical_sha256({
+    return str(canonical_sha256({
         "stage": "fact_check",
         "notebook": notebook_sha256,
         "brain_version": brain_version,
@@ -184,10 +187,10 @@ def route_key(notebook_sha256: str, brain_version: str, policy_version: str, pro
         "prompt_version": prompts.version,
         "prompt_sha256": prompts.sha256("fact_check"),
         "model": model,
-    })
+    }))
 
 
-# --- the find phase ---------------------------------------------------------------------------------------------
+# --- the find phase ---
 
 
 @dataclass(frozen=True)
@@ -216,7 +219,8 @@ async def prepare(conn: AsyncConnection, owner_id: uuid.UUID) -> Prep:
 
 
 def _cards(response: Mapping[str, Any]) -> list[tuple[str, str]]:
-    return [(str(c["id"]), str(c.get("text", ""))) for c in response.get("cards", []) if c.get("layer") == "L1"]
+    cards = response.get("cards", [])
+    return [(str(c["id"]), str(c.get("text", ""))) for c in cards if c.get("layer") == "L1"]
 
 
 async def route_source(
@@ -231,8 +235,8 @@ async def route_source(
     prep: Prep,
 ) -> Routed:
     """Run the finds (one per item with text, in order, under the per-find budget and the phase deadline) and
-    render the fact-check source. `find(conn, caller, query, budget=, judge_ctx=, prep=)` returns a response or
-    raises SRV-SEARCH's FindError."""
+    render the fact-check source. `find(conn, caller, query, budget=, judge_ctx=, prep=)` returns a response
+    or raises SRV-SEARCH's FindError."""
     from reader.ingest import views
     from reader.search.find import FindError
 
@@ -258,8 +262,10 @@ async def route_source(
     reusable = True
     for item in entries:
         key: Key = (item.cell, item.claim)
-        entry: dict[str, Any] = {"cell": item.cell, "claim": item.claim, "cards": 0, "degraded": False,
-                                 "judge_ran": False, "judge_skip": None, "skipped": None, "brain_version": None}
+        entry: dict[str, Any] = {
+            "cell": item.cell, "claim": item.claim, "cards": 0, "degraded": False, "judge_ran": False,
+            "judge_skip": None, "skipped": None, "brain_version": None,
+        }
         query = query_of(item.text)
         got: list[tuple[str, str]] = []
         if not query:
@@ -297,7 +303,7 @@ async def route_source(
                         seen.add(card_id)
                         got.append((card_id, text))
                     entry["cards"] = len(got)
-                    rendered += sum(len(card_block(LONGEST_ALIAS, Card(c, 0, t))) + len(SEPARATOR) for c, t in got)
+                    rendered += sum(card_cost(Card(c, 0, t)) for c, t in got)
         finds.append(entry)
         per_item.append(got)
     rows = await views.active_span_rows(conn, owner_id, sorted({c for group in per_item for c, _ in group}))

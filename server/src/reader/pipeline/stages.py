@@ -20,7 +20,7 @@ from ruamel.yaml import YAML
 
 STAGES_FILE: Final = Path(__file__).resolve().parent / "stages.yaml"
 NOTEBOOK_MODEL_STAGES: Final = frozenset({"draft", "revise"})
-FACT_SOURCES: Final = frozenset({"section"})  # `route` joins with SRV-SEARCH's route (FR-PIPELINE-26)
+FACT_SOURCES: Final = frozenset({"section", "route"})  # FR-PIPELINE-26; the committed file says `section`
 
 
 class StagesInvalid(ValueError):

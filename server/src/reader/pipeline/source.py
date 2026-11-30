@@ -32,6 +32,7 @@ class Span:
     kind: str
     text: str
     quote_sha256: str | None = None  # stored quote hash (FR-INGEST-34); cited beside a locator only
+    locator: str | None = None  # the stored locator, also on a legacy pack (kl_route_revision choice 3)
 
 
 def material_of(span_id: str) -> str:
@@ -97,7 +98,7 @@ class DbSpanReader:
             )
         ).scalar()
         title = str(config_id) if spans and config_id else material_sha256[:12]
-        return [Span(s.span_id, s.page, s.kind, s.text, s.quote_sha256) for s in spans], title
+        return [Span(s.span_id, s.page, s.kind, s.text, s.quote_sha256, s.locator) for s in spans], title
 
 
 async def material_imported(conn: AsyncConnection, owner_id: uuid.UUID, material_sha256: str) -> bool:

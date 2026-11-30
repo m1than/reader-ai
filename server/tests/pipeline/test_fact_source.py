@@ -57,15 +57,14 @@ def test_find_budget_and_bounds() -> None:
     assert fs.find_budget(1001, 4) == (300000 - 1001) // 8
     from reader.search import policy as policy_mod
 
-    policy, _ = policy_mod.current()
-    assert fs.budget_min(policy) == 400
+    assert fs.budget_min(policy_mod.policy()) == 400
 
 
 def test_budget_sequence_drops_a_skipped_item_from_the_divisor() -> None:
     """The divisor counts only items that may still get a find: an item below budget_min leaves n first."""
     fs = need("reader.pipeline.fact_source")
     budgets = fs.budget_sequence([10, 10, 10], rendered=299000, budget_min=200, card_chars=lambda _i: 0)
-    # (300000 − 299000) / (2 × 3) = 166 < 200 → skipped; then /(2 × 2) = 250 ≥ 200 → asked, and so on
+    # (300000 - 299000) / (2 * 3) = 166 < 200: skipped; then / (2 * 2) = 250 >= 200: asked, and so on
     assert budgets == [None, 250, 500]
 
 
@@ -80,7 +79,7 @@ def test_guard_cut_keeps_top_cards_first_then_round_robin_whole_cards() -> None:
     size = fs.card_cost(a[0])  # its block under the longest alias plus its separator
     assert size == len(fs.card_block("r999", a[0])) + 2
     kept, cut = fs.guard_cut([a, b], 3 * size + 1)  # three cards fit, not four
-    assert [c.span_id for c in kept] == ["a1", "b1", "a2"]
+    assert [c.span_id for c in kept] == ["a1", "a2", "b1"]  # chosen a1, b1, a2; rendered in first-seen order
     assert cut == {1}
     kept, cut = fs.guard_cut([a, b], 10 * size)
     assert [c.span_id for c in kept] == ["a1", "a2", "b1", "b2"] and cut == set()
