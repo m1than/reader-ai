@@ -38,6 +38,10 @@ budgets: { monthly_usd: 200, warn_at: 0.8, eval_usd_per_run: 1.50 }
 # The owner channel's daily judge budget in USD (SRV-CONFIG FR-CONFIG-28): without it the search judge never runs on
 # the owner channel. It is your decision; to enable it, add it to the line above, for example
 #   budgets: { monthly_usd: 200, warn_at: 0.8, eval_usd_per_run: 1.50, owner_judge_daily_usd: 3.00 }
+# The context-prefix build's cap per prefix overlay of a book, on the `index` line (SRV-CONFIG FR-CONFIG-29,
+# SRV-INGEST FR-INGEST-47): without it no prefix build spends. 5.75 is the measured pilot cost ($4.79) + 20%.
+# Even with it set, only `python -m reader.ingest.prefixes start --material <id> --spend-up-to <usd>` (in the
+# worker) starts a build; `reader up` never does. To enable it, add `index_usd_per_pack: 5.75` to the line above.
 kernels: [python3, rust, deno]
 materials:
   - id: bashir-2025
