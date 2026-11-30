@@ -1817,7 +1817,8 @@ requirements:
       without repeats; 1..20 pages, each in 1..2000, else the generator stops) and `expected_facts`, in the source's
       order; the head names the book's `source_sha256` and the source file's sha256. No book text: questions and
       facts are the accepted set's own words, unchanged. VEC-OBS-5 `eval_sets.brain-eval-v1.sha256` (both copies of
-      phase2.yaml) is the generated file's sha256, so `start` accepts exactly that file.
+      phase2.yaml) is the generated file's sha256, so `start` accepts exactly that file; test_phase2_unit.py's
+      `test_eval_sets_pin_and_record_shape` asserts that pin (it asserted the earlier unpinned None).
       (b) **The cap.** `eval_budget()` returns (`judges.line_caps(config)["eval_usd_per_run"]`, the
       `floor_usd` of every `judge.eval.*` slot that has one, SRV-AGENT FR-AGENT-24), reading reader.yaml at
       `READER_CONFIG` (default /etc/reader/reader.yaml) on each call; an unreadable or invalid file gives
