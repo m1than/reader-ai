@@ -2206,20 +2206,6 @@ tasks:
         (ties by ordinal, unequal counts orphan); cards cut at read time; property test over recorded model outputs.
         FR-INGEST-6, -10, -11, -12, -13, -14, -17, -31, -32; INV-INGEST-1, -2; VEC-INGEST-1, -3, -4; FR-PIPELINE-7;
         FR-TUTOR-5/8; INV-SEARCH-2; VEC-LESSON-3; FR-NOTEBOOK-2, INV-NOTEBOOK-2; FR-FRESH-3, -8, -10, VEC-FRESH-7" }
-  - { id: V.kl-prefixes, stage: V, kind: module, track: engineering, status: in_progress,
-      needs: [V.kl-ingest-packs, V.spike.retrieval-ablation],
-      branch: V/kl-prefixes,
-      what: "The context-prefix overlay the retrieval ablation kept (c3d846f: fact-check sufficiency 8/0, p 0.0078;
-        L2 summaries dropped): SRV-INGEST FR-INGEST-47 revised (units per level-1 outline entry, the measured prompt,
-        per-span rows as the output record, batches with a retry pass, stops budget/failures/cache_miss/gone, resume,
-        seal → request_activation {prefixes} + search ensure), paired revisions of FR-INGEST-13, -36, -39, -44, -45,
-        INV-INGEST-12; FR-INGEST-48 retired; SRV-SEARCH embeds prefix + window and serves the prefix as an L1 card's
-        `context` where the span text is served (FR-SEARCH-3-, -5-, -9-prefixes, FR-SEARCH-35). Code only, no spend.",
-      notes: "2026-11-29: draft (kl_prefixes_revision in SRV-INGEST and SRV-SEARCH, status draft) with planned Red
-        tests; waits for the coordinator's deep-reviewer round. Not approved, not implemented. Open: the $5.75 cap is
-        B7's rule applied to the measurement, not owner-approved text (no SRV-CONFIG row; nothing runs or spends until
-        the owner sets budgets.index_usd_per_pack); a flat per-pack cap does not scale with book size; the prompt stays
-        Russian as measured; prefixes reach MCP only with a shareable book's L1 cards (ADR-0039 silent by name)." }
   - { id: V.kl-active-view-readers, stage: V, kind: module, track: engineering, status: in_progress,
       needs: [V.kl-ingest-packs],
       merged: "2026-11-27: merged into V/slice-integration (code review: deep-reviewer (Fable) round 1 changes (2:
@@ -2358,8 +2344,12 @@ tasks:
         estimate, not a bound; ADR-0005's $4.35 is the reported target); fact-check through the fact-check
         route if the ablation keeps it; Admiralty credibility 1–6 per claim. FR-PIPELINE-4, -5, -6, -8;
         NFR-PIPELINE-1; VEC-PIPELINE-1/2; INV-PIPELINE-1, -2, -3, -5. Supersedes V.cost-optimize lever 7" }
-  - { id: V.kl-prefixes, stage: V, kind: module, track: engineering, status: todo, needs: [V.kl-live],
-      branch: V/kl-prefixes,
+  - { id: V.kl-prefixes, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kl-live],
+      branch: V/kl-factcheck-route,
+      resumed: "2026-11-30 (owner decision): build the prefixes together with the fact-check route
+        (V.kl-factcheck-route). Draft 27092f5 cherry-picked onto V/kl-factcheck-route (from V/slice-integration);
+        the duplicate progress entry it carried was folded into this one. Code only; the agent spends no credit, the
+        owner runs the build (e2e/live).",
       deferred: "DEFERRED, not built now (owner, in the session, 2026-11-29). SRV-INGEST FR-INGEST-47 context-prefix
         overlay (with SRV-SEARCH's paired prefix embedding and card context). Draft revision on V/kl-prefixes
         (27092f5), spec status draft; no spec or ADR approval. Why deferred: the measured gain is on fact-check
