@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from .conftest import Pg, need, pipeline_env, scripts_for
+from .conftest import Pg, fresh_pg, need, pipeline_env, scripts_for
 
 pytestmark = pytest.mark.anyio
 PASS = [
@@ -55,6 +55,15 @@ async def _route_env(env: Any, fake: FakeFind) -> None:
                                       fake.locators[int(s.span_id.split(":")[1])]) for s in env.spans.spans]
     env.runtime.pipeline = dataclasses.replace(env.runtime.pipeline, fact_source="route")
     env.runtime.find = fake
+
+
+@pytest.fixture(autouse=True)
+def _shipped_policy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The policy file as shipped, with a fixed version (`current()` would need reader.yaml)."""
+    from reader.search import policy as policy_mod
+
+    fs = need("reader.pipeline.fact_source")
+    monkeypatch.setattr(fs, "POLICY", [lambda: (policy_mod.policy(), "p" * 64)])
 
 
 async def _compile(env: Any, results: list[dict[str, Any]]) -> uuid.UUID:
@@ -99,8 +108,8 @@ async def test_route_finds_render_and_record(pg: Pg, tmp_path: Path) -> None:
         assert await env.scalar("SELECT finished_at IS NOT NULL FROM compile_runs WHERE id = :r", r=run)
 
 
-async def test_reuse_without_finds_and_degraded_reruns(pg: Pg, tmp_path: Path) -> None:
-    async with pipeline_env(pg, tmp_path) as env:
+async def test_reuse_without_finds_and_degraded_reruns(pg_container: tuple[Pg, Any], tmp_path: Path) -> None:
+    async with pipeline_env(fresh_pg(pg_container), tmp_path) as env:
         fake = FakeFind(env)
         await _route_env(env, fake)
         await _compile(env, PASS)
@@ -109,7 +118,8 @@ async def test_reuse_without_finds_and_degraded_reruns(pg: Pg, tmp_path: Path) -
         reused = await env.scalar("SELECT reused_from IS NOT NULL FROM compile_steps WHERE run_id = :r"
                                   " AND stage = 'fact_check'", r=second)
         assert reused
-    async with pipeline_env(pg, tmp_path / "b") as env:
+    (tmp_path / "b").mkdir()
+    async with pipeline_env(fresh_pg(pg_container), tmp_path / "b") as env:
         fake = FakeFind(env, degraded=True)
         await _route_env(env, fake)
         await _compile(env, PASS)

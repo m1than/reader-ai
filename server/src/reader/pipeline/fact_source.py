@@ -209,11 +209,19 @@ class Routed:
     incomplete: frozenset[Key]
 
 
-async def prepare(conn: AsyncConnection, owner_id: uuid.UUID) -> Prep:
-    from reader.ingest import manifest
+def _current_policy() -> tuple[Any, str]:
     from reader.search import policy as policy_mod
 
-    policy, version = policy_mod.current()
+    return policy_mod.current()
+
+
+POLICY: list[Callable[[], tuple[Any, str]]] = [_current_policy]  # the process's bound pair; tests replace it
+
+
+async def prepare(conn: AsyncConnection, owner_id: uuid.UUID) -> Prep:
+    from reader.ingest import manifest
+
+    policy, version = POLICY[0]()
     view = await manifest.active_view(conn, owner_id)
     return Prep(policy, version, view.brain_version)
 
