@@ -650,6 +650,63 @@ async def test_start_over_a_sealed_overlay_activates_both_when_its_vectors_are_s
         assert await begin(w, pid) == "active"
 
 
+async def test_start_over_a_sealed_overlay_requeues_a_dead_embed_key_after_the_commit(
+    pg: Pg, tmp_path: Path, fake: Any
+) -> None:
+    prefixes = need("reader.ingest.prefixes")
+    async with world(pg, tmp_path) as w:
+        pid = await active_pack(w, 25)
+        configure(w, tmp_path)
+        await begin(w, pid)
+        await w.work()  # sealed; after_end ensured the embed over the prefixes (queued, not run here)
+        async with w.engine.begin() as conn:
+            await conn.execute(text("DELETE FROM procrastinate_jobs WHERE task_name = 'search.embed'"))
+            await conn.execute(text("UPDATE job_keys SET outcome = 'dead' WHERE kind = 'search.embed'"
+                                    " AND args->>'pack_id' = :p"), {"p": pid})
+        queue = prefixes.DeferringQueue(w.jobs)
+        async with w.engine.begin() as conn:
+            assert await prefixes.start(conn, w.users["ivan"], pid, queue) == "sealed"
+        dead = "SELECT count(*) FROM job_keys WHERE kind = 'search.embed' AND outcome = 'dead'"
+        assert await w.scalar(dead) == 1  # recorded only, nothing reached the Jobs yet
+        assert [op for op, _, _ in queue.records] == ["requeue"]
+        await queue.flush()
+        assert await w.scalar(dead) == 0
+
+
+async def test_a_budget_stop_resumes_only_after_the_cap_is_raised(
+    pg: Pg, tmp_path: Path, fake: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    prefixes = need("reader.ingest.prefixes")
+    async with world(pg, tmp_path) as w:
+        pid = await active_pack(w, 30)
+        configure(w, tmp_path)
+        await begin(w, pid)
+        oid = await overlay_of(w, pid)
+        # the ledger's line cap, as SRV-AGENT enforces it: refused while the configured cap is $5.75
+        fake.reply = lambda call, n: agent_error("index_budget_exhausted") \
+            if call.run_cap_usd == Decimal(CAP) else f"{CANARY} {n}"
+        await w.work()
+        assert (await build_row(w, oid))[2] == "budget" and len(fake.calls) == 1
+        assert await text_rows(w, oid) == {}
+        status = await prefixes.status(w.engine, w.users["ivan"], MATERIAL_SHA, w.jobs)
+        assert status[-1]["stopped"] == "budget" and status[-1]["job"] == "succeeded"
+        capsys.readouterr()
+        resume = ["resume", "--material", "synthetic", "--spend-up-to"]
+        assert await prefixes.command([*resume, "5.74"], Rt(w)) == 4
+        assert lines(capsys.readouterr().out)[0]["count"] == 1
+        assert await prefixes.command([*resume, "5.75"], Rt(w)) == 0
+        assert {"resumed": 1} in lines(capsys.readouterr().out)
+        await w.work()  # the cap unchanged: the resumed batch is refused again at its first call, no row
+        assert await build_row(w, oid) == (0, 1, "budget") and len(fake.calls) == 2
+        assert await text_rows(w, oid) == {}
+        configure(w, tmp_path, cap="6.00")  # the top-up
+        assert await prefixes.command([*resume, "6.00"], Rt(w)) == 0
+        await w.work()
+        rows_ = await text_rows(w, oid)
+        assert len(rows_) == 30 and all(v and v.startswith(CANARY) for v in rows_.values())
+        assert await w.scalar("SELECT state FROM overlays WHERE overlay_id = :i", i=oid) == "sealed"
+
+
 async def test_prefix_of_reads_only_sealed_text_rows(pg: Pg, tmp_path: Path, fake: Any) -> None:
     prefixes = need("reader.ingest.prefixes")
     async with world(pg, tmp_path) as w:

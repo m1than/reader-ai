@@ -34,7 +34,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from reader.agent.errors import AgentError, BudgetRefused, TransientAgentError
-from reader.config import ReaderConfig, load_config
+from reader.config import ConfigError, ReaderConfig, load_config
 from reader.ingest import manifest, overlays, packs, views
 from reader.jobs.model import JobContext, JobKind, Result, idempotency_key
 
@@ -253,8 +253,7 @@ class DeferringQueue:
         return str(await self.jobs.job_status(kind, key))
 
     async def enqueue(self, kind: str, args: Any, schedule_in: int = 0) -> Result:
-        del schedule_in
-        self.records.append(("enqueue", kind, args))
+        self.records.append(("enqueue", kind, (args, schedule_in)))
         return Result("queued")
 
     async def requeue_dead(self, kind: str, key: str) -> Result:
@@ -265,11 +264,19 @@ class DeferringQueue:
         self.records.clear()
 
     async def flush(self) -> list[Result]:
+        """The recorded calls, in order; each result's kind name is kept in `self.flushed`."""
         records, self.records = self.records, []
         out: list[Result] = []
+        self.flushed: list[tuple[str, Result]] = []
         for op, kind, value in records:
-            out.append(await (self.jobs.enqueue(kind, value) if op == "enqueue"
-                              else self.jobs.requeue_dead(kind, value)))
+            if op == "enqueue":
+                args, schedule_in = value
+                got = await self.jobs.enqueue(kind, args, schedule_in) if schedule_in else \
+                    await self.jobs.enqueue(kind, args)
+            else:
+                got = await self.jobs.requeue_dead(kind, value)
+            out.append(got)
+            self.flushed.append((kind, got))
         return out
 
 
@@ -394,9 +401,13 @@ async def resume(conn: AsyncConnection, owner_id: uuid.UUID, material_sha256: st
 
 
 async def after_flush(engine: AsyncEngine, jobs: Any, owner_id: uuid.UUID, material_sha256: str,
-                      results: Sequence[Result], config: ReaderConfig | None = None) -> int:
-    """A key left `already_done` or `dead` by an earlier crash: one more resume for the material."""
-    if not any(r.kind in ("already_done", "dead") for r in results):
+                      results: Sequence[Result | tuple[str, Result]],
+                      config: ReaderConfig | None = None) -> int:
+    """An `ingest.prefix` key left `already_done` or `dead` by an earlier crash: one more resume for the
+    material. `results` are flush results, or (kind, result) pairs (`DeferringQueue.flushed`), whose other
+    kinds (search.embed, try_activate's follow-ups) are ignored."""
+    own = [r[1] if isinstance(r, tuple) else r for r in results if not isinstance(r, tuple) or r[0] == KIND]
+    if not any(r.kind in ("already_done", "dead") for r in own):
         return 0
     queue = DeferringQueue(jobs)
     async with engine.begin() as conn:
@@ -520,13 +531,14 @@ class Batch:
         if not await write_row(self.engine, self.owner_id, self.oid, self.pid, locator, body, unit_no):
             raise Stop("gone")
 
-    async def probe(self) -> bool:
-        """A call on a span that already has a text row, its result discarded."""
+    async def probe(self, unit_no: int) -> bool:
+        """A call on a span that already has a text row, its result discarded; a row of the pending span's
+        unit first, whose context is already cached (else a cold unit's cache write)."""
         async with self.engine.connect() as conn:
             found = (await conn.execute(text(
                 "SELECT locator FROM span_prefixes WHERE owner_id = :o AND overlay_id = :i"
-                " AND text IS NOT NULL ORDER BY locator LIMIT 1"),
-                {"o": self.owner_id, "i": self.oid})).scalar()
+                " AND text IS NOT NULL ORDER BY (unit_no = :u) DESC, locator LIMIT 1"),
+                {"o": self.owner_id, "i": self.oid, "u": unit_no})).scalar()
         if found is None or str(found) not in self.unit_of:
             return False
         got, _ = await self.once(self.by_locator[str(found)])
@@ -559,7 +571,7 @@ class Batch:
             await self._settle(pending)
 
     async def _settle(self, pending: list[str]) -> None:
-        if not await self.probe():
+        if not await self.probe(self.unit_of[pending[-1]].unit_no):
             raise Stop("failures")
         await self._nulls(pending)
 
@@ -629,7 +641,7 @@ async def handle(args: PrefixArgs, conn: AsyncConnection, ctx: JobContext) -> No
         from reader.jobs import running
 
         await conn.execute(text(
-            "UPDATE prefix_builds SET next_batch = :n, updated_at = now()"
+            "UPDATE prefix_builds SET next_batch = GREATEST(next_batch, :n), updated_at = now()"  # never back
             " WHERE owner_id = :o AND overlay_id = :i"),
             {"n": b + 1, "o": owner, "i": oid})
         await running().enqueue(KIND, _args(owner, oid, b + 1, args.resume))
@@ -684,8 +696,9 @@ JOB_KIND: Final = JobKind(
     name=KIND, queue="ingest", args=PrefixArgs, key=("owner_id", "overlay_id", "batch_no", "resume"),
     handler=_handle, max_attempts=MAX_ATTEMPTS,
     # the transient classes of `ingest.seqmap` (reader.ingest.jobs._TRANSIENT) plus TransientAgentError
+    # (plus ConfigError: a reader.yaml the owner is editing is read again on the retry)
     transient=(ConnectionDoesNotExistError, CannotConnectNowError, ConnectionRefusedError, ConnectorException,
-               TransientAgentError),
+               TransientAgentError, ConfigError),
     timeout_s=TIMEOUT_S, after_end=after_end,
 )
 
@@ -748,7 +761,7 @@ async def command(argv: Sequence[str] | None, rt: Runtime) -> int:
         _emit({"error": "no_owner"})
         return 1
     if args.command == "status":
-        for line in await status(rt.engine, owner, sha):
+        for line in await status(rt.engine, owner, sha, rt.jobs):
             _emit(line)
         return 0
     configured = setup(rt.config)
@@ -767,19 +780,21 @@ async def command(argv: Sequence[str] | None, rt: Runtime) -> int:
     if spend is None or total > spend:
         _emit({"error": "above_spend_up_to"})
         return 4
-    results: list[Result] = []
+    results: list[tuple[str, Result]] = []
     if args.command == "start":
         for pid in pids:
             queue = DeferringQueue(rt.jobs)
             async with rt.engine.begin() as conn:
                 outcome = await start(conn, owner, pid, queue, rt.config)
-            results += await queue.flush()
+            await queue.flush()
+            results += queue.flushed
             _emit({"pack": pid[:12], "outcome": outcome})
     else:
         queue = DeferringQueue(rt.jobs)
         async with rt.engine.begin() as conn:
             resumed = await resume(conn, owner, sha, queue, rt.config)
-        results += await queue.flush()
+        await queue.flush()
+        results += queue.flushed
         _emit({"resumed": resumed})
     again = await after_flush(rt.engine, rt.jobs, owner, sha, results, rt.config)
     if again:
@@ -787,13 +802,15 @@ async def command(argv: Sequence[str] | None, rt: Runtime) -> int:
     return 0
 
 
-async def status(engine: AsyncEngine, owner_id: uuid.UUID, material_sha256: str) -> list[dict[str, Any]]:
-    """Per prefixes overlay of the material: ids and counts only."""
+async def status(engine: AsyncEngine, owner_id: uuid.UUID, material_sha256: str,
+                 jobs: Any = None) -> list[dict[str, Any]]:
+    """Per prefixes overlay of the material: ids and counts only, with the due batch job's status (`dead` or
+    `none` on a building overlay: the chain ended without a stop; the command's resume continues it)."""
     async with engine.connect() as conn:
         rows = (await conn.execute(text(
             "SELECT o.pack_id, o.overlay_id,"
             " CASE WHEN o.collected_at IS NOT NULL THEN 'collected' ELSE o.state END,"
-            " b.next_batch, b.stopped,"
+            " b.next_batch, b.stopped, b.resume,"
             " (SELECT count(*) FROM span_prefixes s WHERE s.owner_id = o.owner_id"
             " AND s.overlay_id = o.overlay_id) FROM overlays o"
             " JOIN base_packs p ON p.owner_id = o.owner_id AND p.pack_id = o.pack_id"
@@ -802,8 +819,15 @@ async def status(engine: AsyncEngine, owner_id: uuid.UUID, material_sha256: str)
             " ORDER BY o.created_at"),
             {"o": owner_id, "s": material_sha256})).all()
         heads = {p: (await _head_names(conn, owner_id, p)).get("prefixes") for p in {str(r[0]) for r in rows}}
-    return [{"pack": str(r[0])[:12], "overlay": str(r[1])[:12], "state": str(r[2]), "next_batch": r[3],
-             "stopped": r[4], "rows": int(r[5]), "active": heads.get(str(r[0])) == str(r[1])} for r in rows]
+    out = []
+    for r in rows:
+        job = None
+        if jobs is not None and r[2] == "building" and r[3] is not None:
+            job = str(await jobs.job_status(KIND, job_key(owner_id, str(r[1]), int(r[3]), int(r[5]))))
+        out.append({"pack": str(r[0])[:12], "overlay": str(r[1])[:12], "state": str(r[2]), "next_batch": r[3],
+                    "stopped": r[4], "rows": int(r[6]), "active": heads.get(str(r[0])) == str(r[1]),
+                    "job": job})
+    return out
 
 
 def main(argv: Sequence[str] | None = None) -> int:

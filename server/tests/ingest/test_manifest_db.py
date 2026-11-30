@@ -64,7 +64,7 @@ def test_brain_version_is_the_canonical_hash() -> None:
     e = entry(("1" * 64, {"profile": "2" * 64}))
     assert manifest.brain_version(e) == hashlib.sha256(canonical(e)).hexdigest()
     assert manifest.brain_version(json.loads(json.dumps(e))) == manifest.brain_version(e)
-    assert manifest.VIEWS == ("active_view", "profile_for_pack")
+    assert manifest.VIEWS == ("active_view", "profile_for_pack", "desired_overlay")  # + FR-INGEST-47's view
 
 
 async def test_chain_refusals_and_append_only(pg: Pg, tmp_path: Path) -> None:

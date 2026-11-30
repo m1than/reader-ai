@@ -187,9 +187,11 @@ async def _wanted_building_prefixes(conn: AsyncConnection, owner_id: uuid.UUID, 
     _, top = await manifest.head(conn, owner_id)
     if pid not in {e["pack_id"] for e in top["packs"]}:
         return False
+    from reader.config import ConfigError
+
     try:
         return await prefixes.wanted(conn, owner_id, oid) is None
-    except Exception:  # the config could not be read: keep it
+    except (ConfigError, OSError):  # the config could not be read: keep it
         log.warning("ingest gc wanted_unknown")
         return True
 

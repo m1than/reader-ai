@@ -286,6 +286,7 @@ JOB_ARGS: Final[Mapping[str, Mapping[str, str]]] = {
     "ingest.gc_overlay": {},
     "ingest.purge": {},
     "ingest.reconcile": {},
+    "ingest.prefix": {},  # FR-INGEST-47 (V.kl-prefixes): ids and numbers, none copied
 }
 
 # The declared error catalogues: the `errors` lists of SRV-AGENT, SRV-TUTOR and SRV-PIPELINE (a test compares

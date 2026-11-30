@@ -236,7 +236,7 @@ async def test_worker_start_enqueues_the_reconcile(pg: Pg, tmp_path: Path, caplo
     jobs = need("reader.ingest.jobs")
     names = {k.name for k in jobs.JOB_KINDS}
     assert names == {"ingest.import", "ingest.seqmap", "ingest.reanchor", "ingest.gc", "ingest.gc_pack",
-                     "ingest.gc_overlay", "ingest.purge", "ingest.reconcile"}
+                     "ingest.gc_overlay", "ingest.purge", "ingest.reconcile", "ingest.prefix"}  # FR-INGEST-47
     caplog.set_level(logging.INFO)
     async with world(pg, tmp_path) as w:
         pack = await imported(w)  # its pending {profile} row waits for an activation

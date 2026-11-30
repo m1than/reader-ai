@@ -1201,7 +1201,7 @@ kl_prefixes_revision:  # the same block as SRV-INGEST's kl_prefixes_revision (ev
   status: approved
   approved_by: agent
   approved_at: 2026-11-30
-  green_corrections: "test harness only, no oracle changed: test_prefix_search_db.py gains its missing module mark `pytestmark = pytest.mark.anyio` (the async tests did not run); the full-text canary prefix uses words no synthetic span holds (`контекст` stemmed into a span's `контекста`, a test-data clash)"
+  green_corrections: "test harness only, no oracle changed: test_prefix_search_db.py gains its missing module mark `pytestmark = pytest.mark.anyio` (the async tests did not run); the full-text canary prefix uses words no synthetic span holds (`контекст` stemmed into a span's `контекста`, a test-data clash); test_policy_unit.py's pinned channel records gain FR-SEARCH-35's `card_context` (owner, mcp, pipeline true; tutor false)"
   revisions:  # applied (2026-11-30, with the Red tests in test_prefix_search_db.py): each revised id names its entry
     - revises: FR-SEARCH-3
       text: >-

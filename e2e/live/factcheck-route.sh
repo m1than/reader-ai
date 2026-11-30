@@ -90,18 +90,24 @@ dc() { docker compose -p "$PROJECT" "$@"; }
 [[ -n "$(dc ps -q worker)" ]] || { echo "refused: the stack '$PROJECT' is not running (reader up)" >&2; exit 3; }
 mkdir -p "$OUT"
 
+status_line() {  # the newest prefixes overlay's status line, or nothing when the poll fails (retried)
+  dc exec -T worker python -I -m reader.ingest.prefixes status --material bashir-2025 2>/dev/null | tail -n 1 || true
+}
+
 if ((SKIP == 0)); then
   echo "(a) starting the prefix build (cap \$$PREFIXES_CAP)"
   dc exec -T worker python -I -m reader.ingest.prefixes start --material bashir-2025 --spend-up-to "$PREFIXES_CAP" \
     | tee "$OUT/prefixes.txt"
+  grep -Eq '"outcome":"(begun|building|sealed|active)"' "$OUT/prefixes.txt" \
+    || { echo "the prefix build did not start (see the outcome above)" >&2; exit 1; }
   echo "(a) waiting until the prefixes and their vectors are active (status every 5 minutes, at most 10 hours)"
   active=0
   for _ in $(seq 1 120); do
-    line="$(dc exec -T worker python -I -m reader.ingest.prefixes status --material bashir-2025 | tail -n 1)"
-    echo "  $(date -u +%H:%M:%S) $line" | tee -a "$OUT/prefixes.txt"
+    line="$(status_line)"
+    echo "  $(date -u +%H:%M:%S) ${line:-status unavailable (retrying)}" | tee -a "$OUT/prefixes.txt"
     if [[ "$line" == *'"active":true'* ]]; then active=1; break; fi
-    if [[ "$line" == *'"stopped":"'* ]]; then
-      echo "the prefix build stopped (see the line above): resume it with the command's resume after the cause" >&2
+    if [[ "$line" == *'"stopped":"'* || "$line" == *'"job":"dead"'* || "$line" == *'"job":"none"'* ]]; then
+      echo "the prefix build stopped (see the line above): fix the cause, then run the command's resume" >&2
       exit 1
     fi
     sleep 300
@@ -109,12 +115,20 @@ if ((SKIP == 0)); then
   ((active)) || { echo "the prefixes did not become active within 10 hours" >&2; exit 1; }
 fi
 
-echo "(b) the comparison (cap \$$COMPARE_CAP)"
+# Always (also with --skip-prefixes): the comparison measures the prefixed index only, so it refuses without it.
+line="$(status_line)"
+[[ "$line" == *'"active":true'* ]] \
+  || { echo "refused: the prefixes of bashir-2025 are not active (${line:-no status}); the comparison needs them" >&2
+       exit 3; }
+overlay="$(py -c 'import json,sys; print(json.loads(sys.argv[1])["overlay"])' "$line")"
+
+echo "(b) the comparison (cap \$$COMPARE_CAP; prefixes overlay $overlay active)"
 py "$ROOT/e2e/live/lib/factcheck_live.py" prepare "$ROOT/spec/fixtures/eval/pilot-eval-v1.yaml" \
   "$ROOT/pilot/bashir/course.yaml" \
   | dc exec -T -e CAP_USD="$COMPARE_CAP" worker python -I -c "$(cat "$ROOT/e2e/live/lib/factcheck_live.py")" run \
   | sed -n 's/^FC //p' > "$OUT/rows.jsonl"
-py "$ROOT/e2e/live/lib/factcheck_live.py" analyze "$OUT/rows.jsonl" | tee "$OUT/factcheck-route.json"
+py "$ROOT/e2e/live/lib/factcheck_live.py" analyze "$OUT/rows.jsonl" --prefixes-overlay "$overlay" \
+  | tee "$OUT/factcheck-route.json"
 spent="$(py -c 'import json,sys; print(json.load(open(sys.argv[1]))["spent_usd"])' "$OUT/factcheck-route.json")"
 echo "budget.ledger row: - { task: V.kl-factcheck-route, usd: $spent (comparison; add the prefix build's ledger sum),"\
   "date: $(date -u +%F), funding: live_runs_usd, what: \"e2e/live/factcheck-route.sh\" }"

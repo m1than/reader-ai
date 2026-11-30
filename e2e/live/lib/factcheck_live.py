@@ -143,16 +143,25 @@ async def run(questions: list[dict[str, Any]], cap: Decimal) -> None:
                         max_output_tokens=sdef.max_output_tokens, floor_usd=sdef.floor_reserve_usd,
                         run_cap_usd=RUN_CAP_USD))
                 except Exception as error:  # noqa: BLE001 (recorded by class and code only)
-                    row |= {"verdict": None, "error": getattr(error, "code", type(error).__name__), "usd": "0"}
+                    # a failed call may settle up to its reserve (SRV-AGENT settle_amount): count the reserve
+                    spent += reserve
+                    row |= {"verdict": None, "error": getattr(error, "code", type(error).__name__),
+                            "usd": str(reserve), "usd_is_reserve": True}
                     _emit(row)
                     continue
                 spent += result.sdk_usd
-                verdicts = validate_fact_report(parse_json(result.text), nb, checked.aliases, frozenset())
+                row |= {"usd": str(result.sdk_usd),
+                        "cards": sum(f["cards"] for f in routed.record["finds"]) if mode == "route" else None}
+                try:
+                    verdicts = validate_fact_report(parse_json(result.text), nb, checked.aliases, frozenset())
+                except Exception as error:  # noqa: BLE001 (a malformed reply: the pair is not scored)
+                    row |= {"verdict": None, "error": getattr(error, "code", type(error).__name__)}
+                    _emit(row)
+                    continue
                 if mode == "route":
                     verdicts = fact_source.apply_incomplete(verdicts, routed.incomplete)
-                row |= {"verdict": verdicts[0].verdict if verdicts else None, "forced": verdicts[0].forced
-                        if verdicts else None, "usd": str(result.sdk_usd),
-                        "cards": sum(f["cards"] for f in routed.record["finds"]) if mode == "route" else None}
+                row |= {"verdict": verdicts[0].verdict if verdicts else None,
+                        "forced": verdicts[0].forced if verdicts else None}
                 _emit(row)
         _emit({"kind": "end", "spent_usd": str(spent)})
 
@@ -180,13 +189,16 @@ def analyze(rows: list[dict[str, Any]]) -> dict[str, Any]:
     by: dict[str, dict[str, dict[str, Any]]] = {}
     for r in calls:
         by.setdefault(r["id"], {})[r["mode"]] = r
-    pairs = {i: m for i, m in by.items() if "section" in m and "route" in m}
-    out: dict[str, Any] = {"pairs": len(pairs), "usd": {}, "scorings": {}}
+    both = {i: m for i, m in by.items() if "section" in m and "route" in m}
+    # a pair with an errored call (no verdict) is not run: it is never scored as a wrong verdict
+    pairs = {i: m for i, m in both.items() if not m["section"].get("error") and not m["route"].get("error")}
+    out: dict[str, Any] = {"pairs": len(pairs), "pairs_with_errors": len(both) - len(pairs), "usd": {},
+                           "scorings": {}}
     for mode in ("section", "route"):
         out["usd"][mode] = str(sum((Decimal(r["usd"]) for r in calls if r["mode"] == mode), Decimal(0)))
         out[f"supported_on_false_{mode}"] = sum(
             1 for m in pairs.values() if not m[mode]["claim_holds"] and m[mode]["verdict"] == "supported")
-        out[f"errors_{mode}"] = sum(1 for m in pairs.values() if m[mode].get("error"))
+        out[f"errors_{mode}"] = sum(1 for m in both.values() if m[mode].get("error"))
     for scoring in ("primary", "strict"):
         s = sum(1 for m in pairs.values() if correct(m["section"]["verdict"], m["section"]["claim_holds"], scoring))
         r = sum(1 for m in pairs.values() if correct(m["route"]["verdict"], m["route"]["claim_holds"], scoring))
@@ -203,7 +215,12 @@ def analyze(rows: list[dict[str, Any]]) -> dict[str, Any]:
         worse_significant = primary["section_only"] > primary["route_only"] and primary["mcnemar_p"] < 0.05
         out["b10"] = "route" if not worse_significant and primary["net"] >= -2 else "section"
     end = next((r for r in rows if r.get("kind") == "end"), None)
-    out["spent_usd"] = None if end is None else end["spent_usd"]
+    # without an end row (the driver crashed) the spend is summed from the rows (failed calls at their reserve)
+    out["spent_usd"] = end["spent_usd"] if end is not None else str(
+        sum((Decimal(r["usd"]) for r in calls), Decimal(0)))
+    out["ended"] = end is not None
+    if end is None:
+        out["b10"] = "incomplete"
     out["stopped"] = next((r["reason"] for r in rows if r.get("kind") == "stopped"), None)
     return out
 
@@ -212,10 +229,13 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["prepare"] and len(argv) == 3:
         json.dump(prepare(argv[1], argv[2]), sys.stdout, ensure_ascii=False)
         return 0
-    if argv[:1] == ["analyze"] and len(argv) == 2:
+    if argv[:1] == ["analyze"] and len(argv) in (2, 4) and (len(argv) == 2 or argv[2] == "--prefixes-overlay"):
         with open(argv[1], encoding="utf-8") as f:
             rows = [json.loads(line) for line in f if line.strip()]
-        json.dump(analyze(rows), sys.stdout, indent=2, sort_keys=True)
+        summary = analyze(rows)
+        summary["prefixes_active"] = len(argv) == 4
+        summary["prefixes_overlay"] = argv[3] if len(argv) == 4 else None  # its first 12 hex digits
+        json.dump(summary, sys.stdout, indent=2, sort_keys=True)
         sys.stdout.write("\n")
         return 0
     if argv[:1] == ["run"]:
