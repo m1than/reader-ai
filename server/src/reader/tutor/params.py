@@ -11,12 +11,12 @@ PRIORITY: Final = 100  # above compile stages' default 0 (SRV-EVENTS FR-EVENTS-1
 
 QUESTION_CHARS_MAX: Final = 1000
 QUESTION_BYTES_MAX: Final = 3000
-RETRIEVE_K: Final = 8
 SPAN_BYTES_MAX: Final = 2000
 CELL_BYTES_MAX: Final = 4000
 QUESTION_CELL_BYTES_MAX: Final = 8000  # question 3000 + cell 4000 + JSON overhead 1000
-SOURCES_MAX: Final = 88  # one alias per span: 8 hits x p95 11 spans per chunk; bytes bind first (REF-TUTOR-9)
+SOURCES_MAX: Final = 88  # one alias per passage; rule (e): about one per card, find's k_max 50 < 88 (a guard)
 PROMPT_BYTES_MAX: Final = 29000  # the largest prompt whose reserve fits 2 attempts in $0.30 (REF-TUTOR-9)
+SOURCES_BYTES_MAX: Final = 21000  # the sources' JSON at selection: PROMPT_BYTES_MAX - QUESTION_CELL_BYTES_MAX
 SYSTEM_BYTES_MAX: Final = 2000
 QUOTE_WORDS: Final = (5, 30)
 SPANS_PER_BLOCK_MAX: Final = 3

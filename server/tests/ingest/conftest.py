@@ -30,6 +30,8 @@ from typing import Any
 import httpx
 import pytest
 
+from . import make_artifact_fixture as fixture_gen
+
 REPO = Path(__file__).resolve().parents[3]
 SPEC = REPO / "spec" / "modules" / "SRV-INGEST.yaml"
 FIXTURES = REPO / "spec" / "fixtures" / "SRV-INGEST"
@@ -69,15 +71,30 @@ def canonical(value: Any) -> bytes:
 def build_artifact(
     spans: list[dict[str, Any]] | None = None,
     outline: list[dict[str, Any]] | None = None,
+    keep_locators: bool = False,
     **manifest: Any,
 ) -> dict[str, bytes]:
-    """The three artifact files, derived from VEC-INGEST-1 with optional replacements (hashes recomputed)."""
+    """The three artifact files, derived from VEC-INGEST-1 with optional replacements (hashes recomputed).
+
+    Locators, quote hashes, parse_config and pack_id (format 2) are recomputed by the independent generator
+    for the material and version in effect, unless `keep_locators` (spans as given) or the caller names
+    them."""
     base = artifact_files()
     span_rows = spans if spans is not None else [json.loads(x) for x in base["spans.jsonl"].splitlines()]
+    meta = json.loads(base["manifest.json"])
+    sha = str(manifest.get("material_sha256", meta["material_sha256"]))
+    version = str(manifest.get("converter_version", meta["converter_version"]))
+    if not keep_locators:
+        bare = [{k: v for k, v in s.items() if k not in ("locator", "quote_sha256")} for s in span_rows]
+        try:
+            span_rows = fixture_gen.with_locators(bare, sha)
+        except (KeyError, TypeError, ValueError):  # a span broken on purpose (no page, say): leave it bare
+            span_rows = bare
+    if version in fixture_gen.PARSE_CONFIGS:
+        meta.update(fixture_gen.pack_fields(sha, version))
     outline_rows = outline if outline is not None else json.loads(base["outline.json"])
     spans_bytes = b"".join(canonical(s) + b"\n" for s in span_rows)
     outline_bytes = canonical(outline_rows)
-    meta = json.loads(base["manifest.json"])
     meta.update(
         span_count=len(span_rows),
         outline_count=len(outline_rows),
@@ -223,6 +240,25 @@ class World:
         )
 
 
+COURSE_COLUMNS = (
+    "ALTER TABLE courses ADD COLUMN IF NOT EXISTS deleted_at timestamptz NULL",
+    "ALTER TABLE courses ADD COLUMN IF NOT EXISTS deleted_by_material text NULL",
+    "ALTER TABLE courses ADD COLUMN IF NOT EXISTS archived_at timestamptz NULL",
+    "ALTER TABLE courses ADD COLUMN IF NOT EXISTS position integer NULL",
+    "ALTER TABLE lessons ADD COLUMN IF NOT EXISTS deleted_at timestamptz NULL",
+)
+
+
+async def course_columns(engine: Any) -> None:
+    """Pre-merge shim (FR-INGEST-31): SRV-LESSON's manage columns that the material routes read, until the
+    lessons manage migration (V/manage-impl-lesson) is in the heads; IF NOT EXISTS makes it a no-op after."""
+    from sqlalchemy import text
+
+    async with engine.begin() as conn:
+        for sql in COURSE_COLUMNS:
+            await conn.execute(text(sql))
+
+
 @asynccontextmanager
 async def world(pg: Pg, tmp: Path) -> AsyncIterator[World]:
     """A migrated database (ingest tables included), users ivan (owner) and anna (learner), a blob root, the
@@ -248,6 +284,7 @@ async def world(pg: Pg, tmp: Path) -> AsyncIterator[World]:
     await prepare(engine, settings)
     async with engine.connect() as conn:
         users = {r[0]: r[1] for r in await conn.execute(text("SELECT handle, id FROM users"))}
+    await course_columns(engine)
     blobs = tmp / "blobs"
     blobs.mkdir()
     app = make_app(target)
@@ -285,12 +322,16 @@ async def session_for(w: World, handle: str) -> str:
 
 
 @asynccontextmanager
-async def client(w: World, handle: str | None = "ivan") -> AsyncIterator[httpx.AsyncClient]:
+async def client(
+    w: World, handle: str | None = "ivan", *, jobs: Any = None
+) -> AsyncIterator[httpx.AsyncClient]:
     from reader.api.app import create_app
 
     app = create_app(w.settings, w.engine, run_cleanup_task=False)
     app.state.blobs_root = w.blobs
     app.state.ingest_materials = w.config.materials
+    if jobs is not None:  # the api's job runtime (routes that enqueue)
+        app.state.jobs = jobs
     cookies = {SESSION_COOKIE: await session_for(w, handle)} if handle else {}
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(

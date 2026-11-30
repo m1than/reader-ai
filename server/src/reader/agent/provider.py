@@ -17,7 +17,7 @@ import signal
 import tempfile
 import time
 import uuid
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
@@ -26,11 +26,22 @@ from typing import Any, Final, Protocol
 import httpx
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from reader.agent import ledger
-from reader.agent.errors import AgentError, agent_error
+from reader.agent import judges, ledger
+from reader.agent.errors import PROXY_CODES, AgentError, agent_error
 from reader.agent.ledger import Caps, Scope, UpstreamRecord
-from reader.agent.pricing import Usage, cost, log_crosscheck, map_usage, resolve_model
+from reader.agent.pricing import (
+    Usage,
+    cost,
+    log_crosscheck,
+    map_model_usage,
+    map_usage,
+    micro,
+    resolve_model,
+)
 from reader.config import ReaderConfig
+from reader.config.effective import effective_settings, file_settings
+from reader.obs.agent import AgentSpan, agent_call
+from reader.obs.cli_env import cli_env_additions
 
 PROXY_URL: Final = "http://agent-proxy:8080"
 PATH_ENV: Final = "/usr/local/bin:/usr/bin:/bin"
@@ -43,6 +54,35 @@ ERROR_CODES: Final[Mapping[str, str]] = {
 }
 
 log = logging.getLogger("reader.agent")
+
+# FR-AGENT-15 (ADR-0030): the only (task, stage) that may carry tools, and which.
+TOOL_STAGES: Final[Mapping[tuple[str, str], tuple[str, ...]]] = {("freshness_web", "search"): ("WebSearch",)}
+
+
+@dataclass(frozen=True)
+class WebSearchAllowance:
+    """The run_token's search allowance, enforced by agent-proxy (FR-AGENT-16)."""
+
+    searches_max: int
+    searches_per_request_max: int
+    requests_max: int
+
+    def as_json(self) -> dict[str, int]:
+        return {
+            "searches_max": self.searches_max,
+            "searches_per_request_max": self.searches_per_request_max,
+            "requests_max": self.requests_max,
+        }
+
+
+@dataclass(frozen=True)
+class WebSearchCall:
+    """The only way a StageCall asks for tool use (FR-AGENT-15): the allowance, the caller's PreToolUse hook
+    callback (SRV-FRESH FR-FRESH-6) and the CLI's max_turns. The tools come from TOOL_STAGES."""
+
+    allowance: WebSearchAllowance
+    hook: Any
+    max_turns: int
 
 
 @dataclass(frozen=True)
@@ -63,6 +103,29 @@ class StageCall:
     thinking_off: bool = False  # FR-AGENT-13 a
     abort_on_retry: bool = False  # FR-AGENT-13 d
     deadline_s: float | None = None  # FR-AGENT-13 e
+    course_id: uuid.UUID | None = None  # FR-AGENT-14 (SRV-OBS FR-OBS-12 d): on the `agent.call` span only
+    step: int | None = None  # FR-AGENT-14: the compile step, on the `agent.call` span only
+    web_search: WebSearchCall | None = None  # FR-AGENT-15: only for a (task, stage) in TOOL_STAGES
+    line: str | None = None  # FR-AGENT-19: required for judge.find, else None or the task's fixed line
+
+    @property
+    def declared_tools(self) -> tuple[str, ...]:
+        """The tools this call declares: TOOL_STAGES' entry when it asks for web search, else none."""
+        if self.web_search is None:
+            return ()
+        return TOOL_STAGES.get((self.task, self.stage), ())
+
+
+@dataclass(frozen=True)
+class PlannedCall:
+    """One call a compile loop will make: `reserve_for`'s arguments before model resolution (FR-AGENT-23)."""
+
+    task: str
+    prompt_chars: int
+    max_output_tokens: int
+    floor_usd: Decimal
+    custom_system: bool = False
+    searches_max: int = 0
 
 
 @dataclass(frozen=True)
@@ -72,6 +135,7 @@ class StageResult:
     sdk_usd: Decimal
     model: str
     stop_reason: str | None = None  # FR-AGENT-13 c
+    tool_results: tuple[Any, ...] = ()  # each UserMessage.tool_use_result of a tool call, in order
 
 
 class Provider(Protocol):
@@ -79,7 +143,7 @@ class Provider(Protocol):
 
 
 class ProxyClient(Protocol):
-    async def issue(self, handle: str, max_output_tokens: int, model: str) -> str: ...
+    async def issue(self, handle: str, max_output_tokens: int, model: str, **extra: Any) -> str: ...
 
     async def revoke(self, run_token: str) -> UpstreamRecord | None: ...
 
@@ -108,6 +172,9 @@ class CliRequest:
     max_budget_usd: float
     home: Path
     killer: Killer = field(default_factory=Killer)
+    tools: tuple[str, ...] = ()  # FR-AGENT-15
+    max_turns: int = 1
+    pre_tool_use: Any = None
 
 
 CliRun = Callable[[CliRequest], AsyncIterator[Any]]
@@ -116,24 +183,46 @@ CliRun = Callable[[CliRequest], AsyncIterator[Any]]
 class HttpProxyClient:
     """The worker's client for agent-proxy on agentnet (FR-AGENT-3)."""
 
-    def __init__(self, base_url: str = PROXY_URL, transport: httpx.AsyncBaseTransport | None = None) -> None:
-        self.client = httpx.AsyncClient(base_url=base_url, transport=transport, timeout=10.0, trust_env=False)
+    def __init__(
+        self,
+        base_url: str = PROXY_URL,
+        transport: httpx.AsyncBaseTransport | None = None,
+        timeout_s: float = 10.0,
+    ) -> None:
+        self.client = httpx.AsyncClient(
+            base_url=base_url, transport=transport, timeout=timeout_s, trust_env=False
+        )
 
-    async def issue(self, handle: str, max_output_tokens: int, model: str) -> str:
-        body = {"user": handle, "max_output_tokens": max_output_tokens, "model": model}
+    async def issue(self, handle: str, max_output_tokens: int, model: str, **extra: Any) -> str:
+        """`extra`: `task` and `web_search` for a tool call (FR-AGENT-15). FR-AGENT-6 maps a refusal."""
+        body = {"user": handle, "max_output_tokens": max_output_tokens, "model": model, **extra}
         try:
             r = await self.client.post("/run-tokens", json=body)
         except httpx.HTTPError:
             raise agent_error("provider_unavailable") from None
+        try:
+            data: Any = r.json()
+        except ValueError:
+            data = None
         if r.status_code == 409:
             raise agent_error("provider_missing")
-        try:
-            token = r.json().get("run_token") if r.status_code == 200 else None
-        except ValueError:
-            token = None
+        if r.status_code == 429 and isinstance(data, dict) and data.get("error") == "client_quota":
+            raise agent_error(PROXY_CODES["client_quota"])
+        if r.status_code in (400, 403):  # client_unknown, bad_request, tools_not_allowed: never retried
+            raise agent_error("sdk_error")
+        token = data.get("run_token") if r.status_code == 200 and isinstance(data, dict) else None
         if not isinstance(token, str):
             raise agent_error("provider_unavailable")
         return token
+
+    async def revoke_all(self) -> int | None:
+        """Revoke every token of this client (FR-AGENT-3 revised); None on any failure."""
+        try:
+            r = await self.client.post("/run-tokens/revoke-all", json={})
+            revoked = r.json().get("revoked") if r.status_code == 200 else None
+        except httpx.HTTPError, ValueError, AttributeError:
+            return None
+        return revoked if type(revoked) is int else None
 
     async def revoke(self, run_token: str) -> UpstreamRecord | None:
         """The upstream record, or None when unknown (404, a failed call, or an answer that is not JSON)."""
@@ -157,18 +246,22 @@ def _discard(_: str) -> None:
 
 
 def sdk_options(request: CliRequest) -> Any:
-    from claude_agent_sdk import ClaudeAgentOptions
+    from claude_agent_sdk import ClaudeAgentOptions, HookMatcher
 
     system: Any = (
         {"type": "file", "path": str(request.system_file)}
         if request.system_file is not None
         else {"type": "preset", "preset": "claude_code"}  # the SDK turns None into an empty prompt
     )
+    hooks: Any = None
+    if request.tools and request.pre_tool_use is not None:  # FR-AGENT-15: the caller's gate on each call
+        hooks = {"PreToolUse": [HookMatcher(matcher="|".join(request.tools), hooks=[request.pre_tool_use])]}
     return ClaudeAgentOptions(
-        tools=[],
+        tools=list(request.tools),
         allowed_tools=[],
         setting_sources=[],
-        max_turns=1,
+        max_turns=request.max_turns,
+        hooks=hooks,
         model=request.model,
         max_budget_usd=request.max_budget_usd,
         system_prompt=system,
@@ -216,6 +309,7 @@ class _Seen:
     result: Any = None
     texts: list[str] = field(default_factory=list)
     retried: bool = False
+    tool_results: list[Any] = field(default_factory=list)  # UserMessage.tool_use_result, in order
 
 
 def _kind(message: Any) -> str:
@@ -232,36 +326,106 @@ class AgentProvider:
         cli: CliRun = sdk_cli,
         home_root: Path | None = None,
         proxy_url: str = PROXY_URL,
+        line_caps: Callable[[ReaderConfig], Mapping[str, Decimal | None]] = judges.line_caps,
     ) -> None:
         self.engine, self.config, self.proxy, self.cli = engine, config, proxy, cli
         self.home_root = home_root
         self.proxy_url = proxy_url
+        self.line_caps = line_caps
 
-    def _caps(self, call: StageCall) -> Caps:
-        task = self.config.tasks.get(call.task)
-        budgets = self.config.budgets
+    async def _settings(self) -> Any:
+        # SRV-CONFIG FR-CONFIG-26 (paired): the budgets as reader.yaml plus the owner's overrides, per call.
+        engine: Any = self.engine  # None only where the ledger is in memory (the freshness [image] check)
+        if engine is None:  # no database, so no overrides: reader.yaml alone
+            return file_settings(self.config)
+        async with engine.connect() as conn:
+            return await effective_settings(conn, self.config)
+
+    def _line_cap(self, task: str, line: str | None) -> tuple[Decimal | None, str]:
+        """FR-AGENT-19: the configured cap a call runs under and its refusal code; `cap_missing` if unset."""
+        key = judges.cap_key(task, line)
+        if key is None:
+            return None, "budget_exhausted"
+        cap = self.line_caps(self.config).get(key)
+        if cap is None:
+            raise agent_error("cap_missing")
+        return cap, "index_budget_exhausted" if key.startswith("index") else "eval_budget_exhausted"
+
+    async def _caps(self, call: StageCall) -> Caps:
+        settings = await self._settings()
+        line_cap, run_code = self._line_cap(call.task, judges.line_for(call.task, call.line))
         return Caps(
-            run_cap_usd=call.run_cap_usd,
-            task_budget_usd=task.budget_usd_per_lesson if task else None,
-            monthly_usd=budgets.monthly_usd if budgets else None,
-            warn_at=budgets.warn_at if budgets else None,
+            run_cap_usd=call.run_cap_usd if line_cap is None else min(call.run_cap_usd, line_cap),
+            task_budget_usd=settings.task_budgets.get(call.task),
+            monthly_usd=settings.monthly_usd,
+            warn_at=settings.warn_at,
             daily_task_usd=call.daily_budget_usd,
+            run_code=run_code,
         )
 
     async def run(self, call: StageCall) -> StageResult:
+        if call.web_search is not None and (
+            (call.task, call.stage) not in TOOL_STAGES or call.web_search.hook is None
+        ):
+            raise agent_error("tools_mismatch")  # FR-AGENT-15: before any reservation; no tool without a gate
+        line = judges.line_for(call.task, call.line)  # FR-AGENT-19: before any reservation and the span
         task = self.config.tasks.get(call.task)
         if task is None:
             raise agent_error("unknown_model")
         model = resolve_model(task.model)
-        reserve = ledger.reserve_amount(
+        self._line_cap(call.task, line)  # `cap_missing` before any spend
+        # FR-AGENT-14 (SRV-OBS FR-OBS-6): the call runs inside `agent.call`, current while the CLI starts.
+        with agent_call(call.task, call.stage, model, call.lesson_id, call.course_id, call.step) as span:
+            return await self._run(call, model, span, line)
+
+    async def loop_fits(
+        self, owner_id: uuid.UUID, run_id: uuid.UUID, run_cap_usd: Decimal, planned: Sequence[PlannedCall]
+    ) -> bool:
+        """FR-AGENT-23: would every call of one loop pass FR-AGENT-9's caps, summed, now? Writes nothing."""
+        return await self.loop_fits_limit(owner_id, run_id, run_cap_usd, planned) is None
+
+    async def loop_fits_limit(
+        self, owner_id: uuid.UUID, run_id: uuid.UUID, run_cap_usd: Decimal, planned: Sequence[PlannedCall]
+    ) -> str | None:
+        """FR-AGENT-23: None when the loop fits, else the first refusing limit: `run`, `task`, `month`."""
+        settings = await self._settings()
+        by_task: dict[str, Decimal] = {}
+        for p in planned:
+            task = self.config.tasks.get(p.task)
+            if task is None:
+                raise agent_error("unknown_model")
+            usd = ledger.reserve_for(
+                resolve_model(task.model), p.prompt_chars, p.max_output_tokens, p.floor_usd,
+                custom_system=p.custom_system, searches_max=p.searches_max,
+            )
+            by_task[p.task] = by_task.get(p.task, Decimal(0)) + usd
+        total = sum(by_task.values(), Decimal(0))
+        if await ledger.spent(self.engine, run_id=run_id) + total > run_cap_usd:
+            return "run"
+        for name, usd in by_task.items():  # first-planned order
+            budget = settings.task_budgets.get(name)
+            if budget is None:
+                continue
+            if await ledger.spent(self.engine, run_id=run_id, task=name) + usd > budget:
+                return "task"
+        monthly: Decimal | None = settings.monthly_usd
+        if monthly is None:
+            return None
+        month: Decimal = await ledger.spent(self.engine, owner_id=owner_id, month=True)
+        return None if month + total <= monthly else "month"
+
+    async def _run(self, call: StageCall, model: str, span: AgentSpan, line: str | None) -> StageResult:
+        tool_call = call.web_search is not None
+        reserve = ledger.reserve_for(
             model,
             len(call.system or "") + len(call.prompt),
             call.max_output_tokens,
             call.floor_usd,
             custom_system=call.system is not None,
+            searches_max=call.web_search.allowance.searches_max if call.web_search is not None else 0,
         )
-        scope = Scope(call.owner_id, call.run_id, call.lesson_id, call.stage, call.task, call.attempt)
-        reservation = await ledger.reserve(self.engine, scope, model, reserve, self._caps(call))
+        scope = Scope(call.owner_id, call.run_id, call.lesson_id, call.stage, call.task, call.attempt, line)
+        reservation = await ledger.reserve(self.engine, scope, model, reserve, await self._caps(call))
         started = time.monotonic()
         home: Path | None = None
         run_token: str | None = None
@@ -272,16 +436,23 @@ class AgentProvider:
         failure: AgentError | None = None
         try:
             home = Path(tempfile.mkdtemp(prefix="reader-cli-", dir=self.home_root))  # mode 0700
-            run_token = await self.proxy.issue(call.handle, call.max_output_tokens, model)
+            extra: dict[str, Any] = (
+                {"task": call.task, "web_search": call.web_search.allowance.as_json()}
+                if call.web_search is not None
+                else {}
+            )
+            run_token = await self.proxy.issue(call.handle, call.max_output_tokens, model, **extra)
             await self.drive_bounded(call, model, reserve, run_token, home, seen)
             if seen.retried and call.abort_on_retry:
                 raise agent_error("upstream_retry")
             result = seen.result
             if result is not None and result.total_cost_usd is not None:
                 sdk_usd = Decimal(str(result.total_cost_usd))
-            if result is not None and result.usage:
+            # FR-AGENT-17: a tool call's ResultMessage.usage covers the main loop only; model_usage has all.
+            raw_usage = getattr(result, "model_usage", None) if tool_call else getattr(result, "usage", None)
+            if result is not None and raw_usage:
                 try:
-                    usage = map_usage(result.usage)
+                    usage = map_model_usage(raw_usage) if tool_call else map_usage(raw_usage)
                 except AgentError as error:
                     failure = error
         except AgentError as error:
@@ -292,13 +463,24 @@ class AgentProvider:
             if home is not None:
                 shutil.rmtree(home, ignore_errors=True)
             error_result = seen.result is None or bool(getattr(seen.result, "is_error", False))
-            settled, warn = ledger.settle_amount(reserve, record, sdk_usd, error_result=error_result)
+            settled, warn = ledger.settle_amount(
+                reserve,
+                record,
+                sdk_usd,
+                error_result=error_result,
+                tool_call=tool_call,
+                requests_max=call.web_search.allowance.requests_max if call.web_search is not None else None,
+            )
             if warn:
                 log.warning("%s stage=%s run=%s", warn, call.stage, call.run_id)
-            usd = cost(model, usage) if usage is not None else None
+            usd = cost(model, usage, summed=tool_call) if usage is not None else None
             if usd is not None and sdk_usd is not None:
-                log_crosscheck(model, sdk_usd, usd)
+                log_crosscheck(model, sdk_usd, usd, usage if tool_call else None)
+            # FR-AGENT-14: quantized once with the ledger's rounding; the ledger and the span get one value.
+            settled = micro(settled)
             await ledger.settle(self.engine, reservation, settled, sdk_usd, usd, usage, record)
+            stop = getattr(seen.result, "stop_reason", None)
+            span.settled(usage, settled, stop if isinstance(stop, str) else None, summed=tool_call)
         log.info(
             "agent_call stage=%s run=%s model=%s settled=%s seconds=%.1f",
             call.stage,
@@ -309,7 +491,7 @@ class AgentProvider:
         )
         if failure is not None:
             raise failure
-        if seen.init is None or not _init_ok(seen.init, model):
+        if seen.init is None or not _init_ok(seen.init, model, call.declared_tools):
             raise agent_error("tools_mismatch")
         code = classify(
             assistant_error=seen.assistant_error,
@@ -324,7 +506,9 @@ class AgentProvider:
             raise agent_error("usage_unmapped")
         text = seen.result.result if isinstance(seen.result.result, str) else "".join(seen.texts)
         stop = getattr(seen.result, "stop_reason", None)
-        return StageResult(text, usage, sdk_usd, model, stop if isinstance(stop, str) else None)
+        return StageResult(
+            text, usage, sdk_usd, model, stop if isinstance(stop, str) else None, tuple(seen.tool_results)
+        )
 
     async def drive_bounded(
         self, call: StageCall, model: str, reserve: Decimal, run_token: str, home: Path, seen: _Seen
@@ -369,13 +553,31 @@ class AgentProvider:
         }
         if call.thinking_off:
             env["MAX_THINKING_TOKENS"] = "0"
+        # FR-AGENT-14 (SRV-OBS FR-OBS-6): traces only, content off. A provider built without a configuration
+        # (the [image] CLI check drives `drive_bounded` directly) adds nothing.
+        config: ReaderConfig | None = self.config  # None only in that check
+        if config is not None and config.observability.enabled:
+            env.update(cli_env_additions())
+        if call.web_search is not None:  # FR-AGENT-15: the CLI's own per-turn search cap
+            env["CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION"] = str(call.web_search.allowance.searches_max)
         system_file: Path | None = None
         if call.system is not None:
             system_file = home / SYSTEM_FILE
             fd = os.open(system_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as out:
                 out.write(call.system)
-        request = CliRequest(system_file, call.prompt, model, env, float(reserve), home, killer or Killer())
+        request = CliRequest(
+            system_file,
+            call.prompt,
+            model,
+            env,
+            float(reserve),
+            home,
+            killer or Killer(),
+            call.declared_tools,
+            call.web_search.max_turns if call.web_search is not None else 1,
+            call.web_search.hook if call.web_search is not None else None,
+        )
         stream = self.cli(request)
         finished = False
         try:
@@ -398,6 +600,10 @@ class AgentProvider:
                     for block in getattr(message, "content", []) or []:
                         if isinstance(getattr(block, "text", None), str):
                             seen.texts.append(block.text)
+                elif kind == "UserMessage" and call.web_search is not None:
+                    result_data = getattr(message, "tool_use_result", None)
+                    if isinstance(result_data, dict):
+                        seen.tool_results.append(result_data)
                 elif kind == "ResultMessage":
                     seen.result = message
             else:
@@ -413,5 +619,6 @@ class AgentProvider:
                 await stream.aclose()  # type: ignore[attr-defined]
 
 
-def _init_ok(init: Mapping[str, Any], model: str) -> bool:
-    return init.get("tools") == [] and not init.get("mcp_servers") and init.get("model") == model
+def _init_ok(init: Mapping[str, Any], model: str, tools: tuple[str, ...] = ()) -> bool:
+    """FR-AGENT-7: the init tool list equals the call's declared tools ([] except FR-AGENT-15's)."""
+    return init.get("tools") == list(tools) and not init.get("mcp_servers") and init.get("model") == model

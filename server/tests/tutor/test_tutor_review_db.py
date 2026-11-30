@@ -17,9 +17,9 @@ import pytest
 
 from .conftest import (
     SPANS,
+    FakeFind,
     FakeJobs,
     FakeProvider,
-    FakeSearch,
     Pg,
     Reply,
     client,
@@ -39,14 +39,10 @@ pytestmark = pytest.mark.anyio
 
 
 async def test_each_owner_sees_only_their_own_span_text_and_page(pg: Pg, tmp_path: Path) -> None:
-    w = await world(pg, tmp_path)
     # anna's copy of the same material: other text and other pages at the same `sha:seq` span ids
-    await execute(
-        w.engine,
-        "UPDATE material_spans SET text = 'ANNA-ONLY ' || seq || ' miners vary the nonce until the hash',"
-        " page = page + 100 WHERE owner_id = :o",
-        o=w.users["anna"],
-    )
+    anna = [(page + 100, f"ANNA-ONLY {seq} miners vary the nonce until the hash")
+            for seq, (page, _) in enumerate(SPANS)]
+    w = await world(pg, tmp_path, {"anna": anna})
     seen: dict[str, tuple[list[str], list[int], list[int]]] = {}
     for handle in ("ivan", "anna"):
         qid = await insert_question(w, handle)
@@ -172,19 +168,19 @@ async def test_no_text_in_logs_when_the_output_is_invalid(
 
 
 @dataclass
-class RaisingSearch(FakeSearch):
+class RaisingFind(FakeFind):
     async def __call__(self, *args: Any, **kwargs: Any) -> Any:
-        raise RuntimeError("search failed for CANARY-SEARCH-77c2 and CANARY-QUESTION-5d4e")
+        raise RuntimeError("find failed for CANARY-SEARCH-77c2 and CANARY-QUESTION-5d4e")
 
 
-async def test_no_text_in_logs_when_search_raises(
+async def test_no_text_in_logs_when_find_raises(
     pg: Pg, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     w = await world(pg, tmp_path)
     qid = await insert_question(w, question="Why CANARY-QUESTION-5d4e?")
     provider = FakeProvider()
     with caplog.at_level(logging.DEBUG), pytest.raises(RuntimeError):
-        await run_handler(w, qid, deps(w, provider, RaisingSearch()))
+        await run_handler(w, qid, deps(w, provider, RaisingFind()))
     assert provider.calls == []
     assert (await question_row(w, qid))[0] == "queued"  # SRV-EVENTS judges the job; a read then finalises the row
     text = "\n".join(r.getMessage() for r in caplog.records)

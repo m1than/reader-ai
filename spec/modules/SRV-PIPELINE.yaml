@@ -54,6 +54,19 @@
 # re-checked under the lock, and renumbering for origin `study_plan`) and FR-PIPELINE-15 (run creation takes the same
 # course lock and can refuse `already_started`), for SRV-PLAN. Paired: SRV-LESSON FR-LESSON-15. Promoted with their
 # Red tests.
+# Amendment (2026-11-23, V/compile-ui, for WEB-UI FR-UI-15): FR-PIPELINE-16, a stopped step's SRV-AGENT error code in
+# the status routes, so the owner's list can say "No AI provider is connected" instead of only "Compile stopped".
+# Today a permanent agent error reaches SRV-EVENTS as the exception's class name (`AgentError`, FR-EVENTS-6), so
+# `provider_missing` is not recoverable from the job key. Round 1 (cc817d0, changes): the record carries the
+# step's input_sha256 and is reported only for a dead `AgentError` key of that input; an allow-list of codes; and
+# FR-PIPELINE-17 (`GET /api/compiles`, the owner's open runs) because a revision exists from the draft step on, so
+# the list cannot tell a finished compile from `latest_sha256`. Round 2 on 08534df: VERDICT approve (deep-reviewer,
+# run by the coordinator). Folded in before Green at the coordinator's request: the key's code through SRV-EVENTS
+# FR-EVENTS-17 `dead_error_code_of`, an off-list permanent code writes null, `runs.record_stage_error` named, the
+# open-runs route's query cost and unloadable-lesson limit recorded, a 101-run bound test. Approved by agent.
+# Code review (2026-11-24, on cb81aff): VERDICT approve; applied with tests — `derive` treats an `AgentError` from
+# `step_input` as "no args" (an unpriced model cannot 500 the list), and FR-PIPELINE-17 breaks ties by id ascending
+# like `GET /api/lessons/{lesson_id}/compile`.
 #   - SRV-LESSON: provenance stage enum adds `findings`; writes only through `write_revision`; the G2 report takes over
 #     its `defers` (a)–(c). `finding.stage` uses its existing values `fact_check`, `adversarial_review`,
 #     `lab_verification` (no change).
@@ -63,15 +76,28 @@
 #   - OPS-DEPLOY: `deploy/reader.example.yaml` task budgets sized for two worst-case calls per run (draft 4.00,
 #     fact_check 2.00, review 4.00).
 #   - OPS-CLI: profiles `agents` and `kernels` (progress tasks V.OPS-CLI-agents, V.OPS-CLI-kernels).
+# Paired note 2026-11-24 (V/manage, SRV-CONFIG FR-CONFIG-26, ADR-0036 accepted): `create_run` snapshots
+# `compile_runs.task_budgets` from `reader.config.effective` (reader.yaml plus the owner's overrides at run creation;
+# a running run keeps its snapshot); `runs.task_budgets(conn, rt)` is async; no oracle changed.
+# Code review of the management layer (2026-11-24, V/manage-fix-auth; SRV-CONFIG FR-CONFIG-26 "Enforcement is
+# live"): `compile_runs.task_budgets` is a display snapshot (the run status's `task_budgets`); no step reads it, and
+# SRV-AGENT's reserve enforces the effective budget per call. tests/pipeline/test_overrides_db.py adds the [db]
+# oracle: a task budget override appears in a new run's snapshot, and an override lowered after the run's creation
+# refuses the run's draft (`task_budget_exhausted`) while the status still shows the creation-time snapshot.
+# ADR-0039 revision (V.kl-pipeline-checks, 2026-11-26, proposed): the check order after drafting, up to 3 loops under
+# the loop rule, the rule checks, the lab reference path, fact-check through the search route, Admiralty credibility.
+# Owner-approved 2026-11-26 and promoted 2026-11-27 with its Red tests: new ids in their sections, revised ids in
+# `revisions` (end of file), each base entry carrying a pointer.
 
 id: SRV-PIPELINE
-title: Compile pipeline — stages as data, one revise loop, budgeted agent stages, findings as open cells, lab verification, G2 report (slice)
+title: Compile pipeline — stages as data, checks cheapest first with up to 3 loops, budgeted agent stages, findings as open cells, lab verification, G2 report (slice)
 status: approved
-approved_by: agent
+approved_by: owner          # ADR-0039 revision: owner-approved, conditional on the round-5 fix (relayed by the coordinator, 2026-11-26); first approval 2026-11-22 by agent
 approved_at: 2026-11-22
+review: "ADR-0039 revision (V.kl-pipeline-checks): deep-reviewer (Fable) rounds 1–5 changes; owner-approved with the round-5 fix (2026-11-26), no further round."
 layer: server
 track: ai
-adr: [ADR-0009, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0022, ADR-0025, ADR-0017]
+adr: [ADR-0009, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0022, ADR-0025, ADR-0017, ADR-0039]
 slice: V.COMPILE-min
 
 paths:
@@ -98,7 +124,10 @@ normative:
 
 bounds:
   run_cap_usd: 8.00          # owner's budget.compile_cap_usd, 2026-11-22 (docs/progress.yaml)
-  max_revise_loops: 1        # see header; ADR-0009's 3 projects over ADR-0005's per-lesson target (REF-PIPELINE-2)
+  open_runs_max: 100         # structural (FR-PIPELINE-17): one run per lesson at a time, each started by an owner click
+  max_loops: 3               # ADR-0009 and ADR-0039 decision 22 (replaces max_revise_loops: 1)
+  fact_find_phase_s: 250     # structural (FR-PIPELINE-26, route mode): stage_job_timeout_s 1,200 − SRV-AGENT
+                             # proxy_upstream_timeout_s 900 − a 50 s parse margin; the finds' deadline
   items_max_per_report: 400  # structural: L02 drafts had 59–94 claims; 400 bounds a 39-page chapter at 4× L02's density
   source_max_chars: 300000   # 2.2× the largest pilot chapter (135,935 characters, ADR-0005); at the 2.0 chars/token
                              # floor ≤ 150k tokens; with a 32k-token notebook, reports and 32k output it stays under
@@ -113,12 +142,13 @@ bounds:
 
 tables:
   course_plans: { owner_id: true, columns: "owner_id, plan_course_id text, plan_lesson_id text, lesson_id uuid → lessons, material_sha256, pdf_first int, pdf_last int, g1_at timestamptz; unique (owner_id, plan_course_id, plan_lesson_id); unique (lesson_id)" }
-  compile_runs: { owner_id: true, columns: "id uuid pk, owner_id → users.id, lesson_id uuid, cap_usd numeric(8,2), task_budgets jsonb (snapshot of the tasks' budget_usd_per_lesson at start), budget_refused text null (the first refusal code), loops int, base_sha256 text null, last_model_sha256 text null, final_sha256 text null, g2 jsonb null, created_at, finished_at null; FK (lesson_id, owner_id) → lessons (id, owner_id)" }
+  compile_runs: { owner_id: true, columns: "id uuid pk, owner_id → users.id, lesson_id uuid, cap_usd numeric(8,2), task_budgets jsonb (snapshot of the tasks' budget_usd_per_lesson at start), budget_refused text null (the first refusal code), stage_error jsonb null ({step, code}, FR-PIPELINE-16; migration pipeline_0003), loops int, base_sha256 text null, last_model_sha256 text null, final_sha256 text null, g2 jsonb null, created_at, finished_at null, cancelled_at timestamptz null (FR-PIPELINE-20; migration pipeline_0004), ends int (FR-PIPELINE-18), order_version int NOT NULL (1 = the approved order, 2 = this revision's; migration pipeline_0006 adds it with DEFAULT 1, then sets DEFAULT 2); FK (lesson_id, owner_id) → lessons (id, owner_id)" }
   compile_steps: { owner_id: true, columns: "id bigint identity pk, owner_id, run_id → compile_runs, step int, stage text, input_sha256 text, output_sha256 text null, report jsonb null, reused_from bigint null → compile_steps, model text null, cost_usd numeric(12,6), duration_s numeric, created_at; unique (run_id, step); index (owner_id, stage, input_sha256)" }
 
 errors: [no_material, no_source_spans, source_too_large, lesson_unknown, compile_running, output_invalid,
   input_not_ready, citation_unknown_span, cap_invalid, labs_unverifiable, verify_unavailable, not_owner,
-  origin_conflict, started_lesson_dropped, already_started]
+  origin_conflict, started_lesson_dropped, already_started, not_running, lesson_inactive, course_deleted,
+  loop_cap_run, loop_cap_task, loop_cap_month]
 
 requirements:
   - id: FR-PIPELINE-1
@@ -142,6 +172,17 @@ requirements:
       source has a stable sha256. The spans are read from SRV-INGEST's tables (`materials`, `ingests`,
       `material_spans`), created by its migration `ingest_0001`; the [db] tests insert rows that satisfy that schema
       and create no tables of their own (integration on V/slice-integration, 2026-11-23).
+      **Paired change, ADR-0039 / SRV-INGEST INV-INGEST-16, V.kl-active-view-readers:** the spans are those of the
+      material's pack in the owner's head manifest entry, read through `reader.ingest.views` (`active_pack`,
+      `pack_spans`), never the `ingests` join, so a material with two packs (r2 and r3) gives one pack's spans,
+      never both; a material with no active pack has no spans (`no_source_spans`), and FR-PIPELINE-22's
+      `material_imported` is "the material has an active pack" (a deleted material leaves the head entry). No r3
+      pack is imported while SRV-INGEST holds its converter bump (FR-INGEST-40's merge gate (e)–(i), which include
+      this module's FR-PIPELINE-7 and -27). Each span id is the one the view
+      mints: `<sha>:<seq>` for a legacy (r2) pack, the locator for an r3 pack (FR-INGEST-33); the locator form is
+      refused by SRV-LESSON's `span_ref` until its paired change (with FR-PIPELINE-7's `quote_sha256`) lands, so a
+      compile from an r3 pack fails validation rather than cite a wrong span. The [db] fixtures seal their ingest as
+      an active r2 pack (server/tests/ingest/packseed.py). [db] test_source_active_pack_db.py.
   - id: FR-PIPELINE-3
     text: >-
       Stage prompts. A model stage's system prompt is the rendered source followed by a fixed instruction that text
@@ -156,7 +197,7 @@ requirements:
       `{"span": "s<k>"}` or `{"url", "retrieved"}`; code builds the nbformat 4.5 notebook from it (kernelspec python3,
       `metadata.reader` with `lesson_format` 1 and the lesson title) and stamps each cell's provenance `{stage,
       prompt_version, model}`; a `provenance` or `verified` the model writes is dropped (code review S3: only code
-      writes them).
+      writes them). **Revised by ADR-0039 (in force 2026-11-26): `revisions` → FR-PIPELINE-3 wins where they differ.**
   - id: FR-PIPELINE-4
     text: >-
       Report schemas (VEC-PIPELINE-4). Fact report: exactly one verdict per claim of the notebook, keyed by (cell id,
@@ -165,7 +206,8 @@ requirements:
       as a summary is `output_invalid` (REF-PIPELINE-2 finding 2). After validation, code forces `unsupported` for a
       `supported` verdict with no span or with any alias not in the source. Review report: `{findings: [{cell|null,
       claim|null, blocking: bool, text}]}`. Both cap at `bounds.items_max_per_report`; reports are stored on their
-      `compile_steps` row with the notebook sha256 they judged.
+      `compile_steps` row with the notebook sha256 they judged. **Revised by ADR-0039 (in force 2026-11-26):
+      `revisions` → FR-PIPELINE-4 wins where they differ.**
   - id: FR-PIPELINE-5
     text: >-
       Steps (VEC-PIPELINE-1, -2). A run executes `draft`, `fact_check`, `adversarial_review`; if the last fact report has
@@ -179,7 +221,17 @@ requirements:
       this run or an earlier one, if one exists (no provider call, `cost_usd` 0, `reused_from` set); otherwise runs the stage; writes its effect; enqueues
       the next step; returns. A budget refusal before a model step (SRV-AGENT FR-AGENT-9: run cap, task budget or month)
       sets `budget_refused` and skips the remaining model steps: the run continues with `findings` and
-      `lab_verification`. One run per lesson at a time (`compile_running`).
+      `lab_verification`. One run per lesson at a time (`compile_running`). Amended by SRV-OBS V.obs-analytics
+      (FR-OBS-12 d, -13, -14, -18; ADR-0035 accepted 2026-11-24; tracing only, no outcome changes): the handler sets
+      the job root's `reader.lesson.id`, `reader.course.id` (`load_lesson` reads `c.id`) and `reader.prompt.version`
+      (the registered version of `reader.<stage>`'s template, None for stages without one); a model step's StageCall
+      carries the course id and the step; the fact report's validation runs inside a `verify.claims` child (total
+      verdicts, supported verdicts) and `obs.feedback` records `fact_check.passed` (every verdict supported, {claims,
+      supported}); lab verification runs inside a `verify.lab` child (cells = labs, cells_ok = passing labs, ms) with
+      one `kernel.run` child per run of the labs (cells, exit 0 when every lab passed that run, else 1), and records
+      `verify.lab_passed` ({cells, cells_ok}) and `verify.passed` (no problem in the lab report). None of these can
+      raise. The session marker comes from SRV-EVENTS' wrapper. **Replaced by ADR-0039 (in force 2026-11-26):
+      `revisions` → FR-PIPELINE-5 (the check order, loops and steps); the SRV-OBS tracing above stays, per check run.**
   - id: FR-PIPELINE-6
     text: >-
       Run state, derived from the run's job keys (SRV-EVENTS `job_status`) and steps, never stored: `running` while any key
@@ -188,7 +240,8 @@ requirements:
       run has not finished `lab_verification` (a step's enqueue was lost); after `lab_verification`: `budget_exhausted` if
       `budget_refused` is set, `converged` if no open cell of the final revision is blocking, else `open_findings`.
       `ensure(run_id)` re-enqueues the next step of a `stalled` run (idempotent by key); the worker calls it for every
-      unfinished run at start, and the status routes call it on each read.
+      unfinished run at start, and the status routes call it on each read. **Revised by ADR-0039 (in force
+      2026-11-26): `revisions` → FR-PIPELINE-6 wins where they differ.**
   - id: FR-PIPELINE-7
     text: >-
       Citations. The model cites span aliases; code expands each to its span id, removes citations naming an alias not
@@ -197,6 +250,11 @@ requirements:
       model never writes them). In the slice, every `changed` cell and
       every URL citation also becomes an open cell (`url_citation_unchecked`, `changed_unchecked`; `finding.stage`
       `fact_check`), since there is no web fact-check yet.
+      **Promoted revision (r3_gates_revision, unit f):** this id's text in `proposed_revisions` (a locator span id
+      carries its `quote_sha256`; `material_of`) extends the text above. Recorded: `material_of` is defined in
+      `reader.pipeline.source` beside `Span` (reports.py needs it, and notebook.py imports reports.py) and
+      re-exported as `reader.pipeline.notebook.material_of`; `to_compact` also drops a lab reference's
+      `quote_sha256`. test_source_and_reports.py, test_source_active_pack_db.py.
   - id: FR-PIPELINE-8
     text: >-
       G2 report (VEC-PIPELINE-3), computed after lab verification and stored on the run; no publish in the slice. For the
@@ -211,7 +269,8 @@ requirements:
       form: the SRV-LESSON canonical bytes (FR-LESSON-2) of F equal those of the recomputed notebook (nbformat stores an
       appended cell's `source` as a list of lines; an in-memory string must not count as a delta). A notebook that
       cannot be put in canonical form (a LessonWriteError or UnicodeEncodeError from the validator) counts as a delta:
-      `deltas.mismatch`, never a failed step. `publishable` is true only when (a)–(d) are all clean.
+      `deltas.mismatch`, never a failed step. `publishable` is true only when (a)–(d) are all clean. **Revised by
+      ADR-0039 (in force 2026-11-26): `revisions` → FR-PIPELINE-8 wins where they differ.**
   - id: FR-PIPELINE-9
     text: >-
       Lab verification (`reader.pipeline.verify`). The worker-side client talks to `kernel-verify` through the SRV-KERNEL
@@ -225,7 +284,8 @@ requirements:
       timeout fails that lab (a blocking open cell, `finding.stage` `lab_verification`); a failed reset or an unreachable
       `kernel-verify` is `verify_unavailable` (transient). If (Σ over labs of (1 + asserts)) × (`lab_exec_timeout_s` +
       the 5 s interrupt grace) × `lab_runs` + `lab_runs` × the 30 s reset deadline exceeds `bounds.verify_job_timeout_s`, the labs are not run and one blocking open cell
-      `labs_unverifiable` is added. No labs is a pass (L02 has none).
+      `labs_unverifiable` is added. No labs is a pass (L02 has none). **Revised by ADR-0039 (in force 2026-11-26):
+      `revisions` → FR-PIPELINE-9 wins where they differ.**
   - id: FR-PIPELINE-10
     text: >-
       Findings step (stage `findings`, no model call). It appends one `open` cell per distinct remaining problem with
@@ -235,7 +295,8 @@ requirements:
       first 16 hex of sha256(finding kind, target cell id, claim id or "", text); problems with the same id collapse into
       one cell (blocking if any of them is), so a rerun neither duplicates nor renumbers them; an id already taken by a
       cell that is not the same open finding gets a `-1`, `-2`, ... suffix instead of being dropped; `notes` cells are
-      never touched (SRV-LESSON INV-LESSON-3).
+      never touched (SRV-LESSON INV-LESSON-3). **Revised by ADR-0039 (in force 2026-11-26): `revisions` →
+      FR-PIPELINE-10 wins where they differ.**
   - id: FR-PIPELINE-11
     text: >-
       Routes (owner role only; others get 404). `POST /api/lessons/{lesson_id}/compile` with optional `{"cap_usd": x}`
@@ -246,7 +307,8 @@ requirements:
       `ensure`. A recompile is always a new run (reusing unchanged steps, FR-PIPELINE-5). `GET /api/compiles/{run_id}` and
       `GET /api/lessons/{lesson_id}/compile` (latest run) return: state, steps with model, cost, duration and reuse,
       total spent, the task budgets and any refusal, the G2 report and the latest revision sha256; both call `ensure`.
-      Bodies follow SRV-AUTH FR-AUTH-12.
+      Bodies follow SRV-AUTH FR-AUTH-12. ADR-0039 revision: the body also carries `loops`, `stop`, `refused_limit`
+      and `target_usd` (FR-PIPELINE-6 revised).
   - id: FR-PIPELINE-12
     text: >-
       Provenance. Every step writes through SRV-LESSON `write_revision` with provenance `{input_sha256, prompt_version,
@@ -257,6 +319,7 @@ requirements:
       the cap with zero task-budget refusals (the example budgets fit two worst-case calls per task, so a refusal means
       the sizing is wrong); its settled ledger sum equals the SDK-reported total; the owner opens the revision in the browser. Spends
       credit within the owner's test budget; the spike's $2.4–3.0 for one loop is a lower guide, not a bound. [live]
+      **Revised by ADR-0039 (in force 2026-11-26): `revisions` → FR-PIPELINE-13 wins where they differ.**
   # Amendment for SRV-PLAN (2026-11-23, V/plan; reviewed with SRV-PLAN, deep-reviewer round 4 approve on d9f655a):
   # promoted with its Red tests. FR-PIPELINE-1..13 are unchanged in behaviour; the pilot's `POST /api/pipeline/courses`
   # keeps importing pilot/bashir/course.yaml.
@@ -302,36 +365,326 @@ requirements:
       `require_course_unstarted`, any compile run of any lesson of the same plan course raises `already_started`
       (SRV-PLAN's compile-first target). `compile_running` and SRV-AGENT's budget refusals are unchanged; the route
       passes the default and behaves as before. [db]
+  - id: FR-PIPELINE-16
+    text: >-
+      **A stopped step's error code.**
+      - **Recording.** When a model step raises a permanent SRV-AGENT error (an `AgentError` that is neither a
+        `TransientAgentError` nor a `BudgetRefused`) whose code is in the declared allow-list
+        `reader.pipeline.runs.STAGE_ERROR_CODES` = {`sdk_error`, `tools_mismatch`, `unknown_model`,
+        `provider_missing`, `usage_unmapped`, `settle_refused`, `void_refused`} (FR-AGENT-10's permanent codes plus
+        the ledger's two refusals), the handler records `{"step": <step>, "input_sha256": <the step args'
+        input_sha256>, "code": <code>}` in `compile_runs.stage_error` (jsonb null; migration `pipeline_0003`, whose
+        downgrade drops the column), then re-raises the same exception, so SRV-EVENTS judges it as before (`dead`,
+        `error_code` `AgentError`). A permanent `AgentError` whose code is outside the list writes null instead, so a
+        stale code from an earlier failure is cleared. The write is
+        `reader.pipeline.runs.record_stage_error(engine, run_id, value: dict | None)`, which the handler calls through
+        the module attribute (`runs.record_stage_error`, not a name imported into the handler's module), so tests can
+        replace it. It runs on a separate connection,
+        committed at once, the same allowance SRV-AGENT FR-AGENT-9 uses for its reservations (the handler's own
+        transaction rolls back with the failure; up to the model call it has only read, so the second transaction
+        waits on no lock the first holds). If that write fails, the handler logs one line with the run id and the
+        code only and re-raises the original exception, never the write's.
+      - **Reporting.** The status routes (FR-PIPELINE-11, -17) add `error`: the recorded code only when all hold —
+        the run is `stage_failed`; its pending step's number and its args' `input_sha256` equal the recorded `step`
+        and `input_sha256`; and that step's dead job key has `error_code` `AgentError`. Otherwise null. The key's code
+        comes from SRV-EVENTS FR-EVENTS-17 `dead_error_code_of(conn, kind, key)` (paired amendment, the published
+        read); the pipeline never queries `job_keys` itself. So a code recorded for another step, for an earlier input of
+        the same step, or before a later death of another kind (a transient exhaustion, a timeout) is never shown.
+      - **Resume.** `POST /api/compiles/{run_id}/resume` sets `stage_error` to null in a committed transaction before
+        `requeue_dead`. If the process dies between the two, the run stays `stage_failed` with `error: null` (the
+        code is lost and the UI shows the generic stopped copy); a second resume works as before.
+      The code is fixed text from the allow-list, never a message. [db] server/tests/pipeline/test_stage_error_db.py:
+      an owner without a provider (`provider_missing` at `draft`) gives `stage_failed` with `error:
+      "provider_missing"` and the stored `{step, input_sha256, code}`; after resume, `error` and the column are null
+      and the run converges; a step that dies of exhausted transient attempts gives `error: null` and nothing
+      stored; a recorded code whose `input_sha256` differs from the pending step's (a changed input at the same
+      step) is not reported; a code recorded for the pending step's own input is not reported when the key died of
+      a transient exhaustion; a code recorded for step 1 is not reported when step 2 stopped; a code outside the
+      allow-list is not recorded and clears a stale record (null); a failing `runs.record_stage_error` (replaced by
+      the test) still lets the original exception through, with one log line naming only the run and code; the job
+      key's own `error_code` stays `AgentError`; the migration's downgrade drops the column.
+  # Amendment (2026-11-23, V/compile-ui round 2): the list's run-state source for WEB-UI FR-UI-15. A revision exists
+  # from the draft step on, so `latest_sha256` cannot tell an owner whether a lesson's compile finished.
+  - id: FR-PIPELINE-17
+    text: >-
+      **Open runs.** `GET /api/compiles` (owner role only, others 404, as FR-PIPELINE-11) returns `{"runs": [...]}`:
+      for each of the owner's lessons its latest run (`created_at` descending, ties broken by `id` ascending, the
+      order FR-PIPELINE-11's `GET /api/lessons/{lesson_id}/compile` uses), kept when it is unfinished
+      (`finished_at` null) or ended with a budget refusal (`budget_refused` set), in that same order, at most
+      `bounds.open_runs_max` = 100 (structural: one run per lesson at a time, started by the owner's own clicks;
+      more are cut, newest kept). Each entry is that run's FR-PIPELINE-11 status (with FR-PIPELINE-16's `error`),
+      so the derived state is one of `running`, `stalled`, `stage_failed` or `budget_exhausted`; a run whose derived
+      state is `converged` or `open_findings` is dropped. Like the other status routes it calls `ensure` per run, so
+      a list view re-enqueues a stalled run.
+      Known costs and limits (recorded, accepted for v1): every read derives each open run, about 8 queries per run
+      (run, steps, current revision, job status, dead code, ledger, and ensure's re-derive), on every list poll while
+      a run is `running` or `stalled`, so 100 open runs mean about 800 queries per 5 s poll; a run whose next step's
+      input cannot be computed (its lesson cannot be loaded, a `PipelineError`, or its stage's model cannot be
+      resolved or priced, an SRV-AGENT `AgentError` from `step_input`; FR-PIPELINE-6's `derive` treats both as "no
+      args", so neither turns the read into a 500) stays `stalled`, is never re-enqueued and shows "Compiling" in
+      the list until FR-UI-15's 30-minute polling stop.
+      [db] server/tests/pipeline/test_open_runs_db.py: a running run, a
+      stage_failed run, a budget-refused run and a converged run of four lessons give the first three, newest first;
+      a lesson's older stopped run under a newer converged run is not listed; another owner's runs (rows under a
+      second owner id) are not listed; a learner gets 404; a stalled run is re-enqueued by the read; 101 lessons with
+      a budget-refused run each give exactly 100 entries, the oldest cut; two runs with the same `created_at` list in
+      `id` order, the same one `GET /api/lessons/{lesson_id}/compile` returns; a stage whose `step_input` raises
+      `AgentError` leaves the read 200 with that run `stalled`.
+  - id: FR-PIPELINE-18
+    text: >-
+      Paired SRV-OBS phase 2 change (FR-OBS-20, ADR-0038). After the transaction that records a compile run's end
+      (finished, failed or dead) has committed, the code that recorded it enqueues `obs.runs` {kind: compile, id:
+      the run id, end: the run's count of recorded ends, 1 for the first} with `schedule_in` 60 s, inside its own
+      try/except: an enqueue failure is logged as `obs runs_enqueue_failed kind=compile` and never changes the run's
+      outcome, its status or the read routes (SRV-OBS INV-OBS-3). A resumed run that ends again enqueues with the
+      next `end`. With tracing off nothing is enqueued. The end is counted (`compile_runs.ends` + 1, at most 100)
+      by the stage kinds' SRV-EVENTS `after_end` hook only for the step that ended the run (code review of
+      8466329; ADR-0039 revision, code review rounds 2–3): a succeeded step of a run that is finished and not
+      cancelled whose job key is the run's last compile_steps row — the row with the highest `step` has this
+      `step`, `stage` and `input_sha256` — or, when the run has no row at all, the draft (step 1) whose budget
+      refusal finished it; or a dead step of a run that is not finished (a dead step after the run ended, or
+      after a cancel, counts nothing). A cancel (FR-PIPELINE-20) counts its end in its own transaction and enqueues
+      after commit; the step that sees the cancel counts nothing. Tests: [db] a finished and a failed run each enqueue exactly
+      one `obs.runs` with end 1 after commit; a resumed run's second end enqueues end 2; a cancelled run enqueues
+      end 1; a failing enqueue leaves the run's end recorded and logs the line; a raising `after_end` leaves the
+      step's outcome recorded; the ending-step rule pinned case by case (code review round 2): on a finished run
+      an earlier step's succeeded `after_end` and a dead step's count nothing, the final step's counts once and a
+      second call for it counts again only as a new end of a run that is still finished (the hook runs once per
+      committed outcome); on a cancelled run nothing counts; a run stopped before finishing labels its lesson
+      through the step that produced the revision (SRV-OBS FR-OBS-24 c).
+  # Amendment (2026-11-24, V/manage, WEB-MANAGE): FR-PIPELINE-20..22; see the note at the end.
+  # Code-review fixes (V/manage-fix-srv, 2026-11-24): FR-PIPELINE-20's tests gain the paused real step (B4), the
+  # budget-refusal and budget-stopped cancel cases and owner scope on cancel and history (surviving mutants).
+  - id: FR-PIPELINE-20
+    text: >-
+      **Cancel a run.** `POST /api/compiles/{run_id}/cancel` with `{}` (owner) on an open run (`finished_at IS NULL
+      AND cancelled_at IS NULL`: derived `running`, `stalled` or `stage_failed`) is one statement on its own
+      connection, `UPDATE compile_runs SET cancelled_at = now(), finished_at = now() WHERE id = :run AND owner_id
+      = :o AND finished_at IS NULL AND cancelled_at IS NULL RETURNING id` (new nullable column `cancelled_at`;
+      migration `pipeline_0004`). It takes no advisory lock (the step handler holds its job transaction for
+      minutes, SRV-EVENTS owner note); it waits only on the run row's lock, which a step holds from its re-read (2)
+      below to its commit. No row returned → the run is re-read: already `cancelled` → 200 with the same body
+      (idempotent); finished → 409 `not_running`. **The step handler** (`pipeline.stage` and `pipeline.verify`,
+      steps.py), in its job transaction: (1) before it reserves budget, calls a model or runs the lab kernel, reads
+      `SELECT cancelled_at FROM compile_runs WHERE id = :run` (READ COMMITTED, so a committed cancel is seen) — set
+      → return without effect; (2) after the model call or the lab run returns, reads `SELECT cancelled_at FROM
+      compile_runs WHERE id = :run FOR UPDATE`, which locks the run row until the step commits — set → skip
+      `write_revision`, the `compile_steps` row and the enqueue of the next step, and return. Because of that lock
+      a cancel either commits before (2), and the step writes nothing, or waits until the step has committed its
+      revision and its enqueue, and the next step's (1) then sees it; there is no window in which a step writes
+      after a committed cancel. The model call has already settled or voided its reservation in the ledger
+      (SRV-AGENT FR-AGENT-9 runs on its own committed connection), so the spend stays recorded. `_finish` and
+      `_refused` add `AND cancelled_at IS NULL` to their UPDATE and do nothing when it matches no row. `derive`
+      checks `cancelled_at` first: set → state `cancelled`, no `ensure`, no requeue. A dead key of a cancelled
+      `stage_failed` run is never requeued (resume → 409 `not_failed`). 200 the run body of FR-PIPELINE-11.
+      [db] cancel between steps (no further reservation row); cancel during a stubbed model call (that call
+      settles, no revision, no compile_steps row, nothing enqueued); cancel during a stubbed lab run (no stamped
+      revision, no `_finish`); cancel, then SRV-LESSON revert, then the late step returns: the reverted revision
+      stays current; a cancel sent while the real step handler is paused right after its read (2) (a test hook
+      around that read, no sleep) waits — `pg_stat_activity` shows its backend waiting on a lock with its UPDATE —
+      until the step commits its revision, its compile_steps row and its enqueue, then commits; the next step
+      returns at (1) with no reservation and nothing written; a cancel committed while the model call is refused
+      for budget leaves `budget_refused`, `g2` and the cancel's `finished_at` as they were (`_refused` writes
+      nothing); cancel of a budget-stopped run that is still open (`budget_refused` set, `finished_at` null) → 200
+      `cancelled`, of a finished budget-stopped run → 409 `not_running`; another owner's run id on cancel, and
+      another owner's lesson on FR-PIPELINE-21's history → 404 with nothing written; cancel twice; cancel a
+      finished run; resume a cancelled run; the per-key idempotency of SRV-EVENTS FR-EVENTS-5 unchanged.
+      **Revised by ADR-0039 (in force 2026-11-26): `revisions` → FR-PIPELINE-20 adds the order change at deploy.**
+  - id: FR-PIPELINE-21
+    text: >-
+      **Run history.** `GET /api/lessons/{lesson_id}/compiles` → the lesson's newest 20 runs `{runs: [{run_id,
+      state, created_at, finished_at, spent_usd, cap_usd, steps: n, error}]}`, newest first; read-only, no
+      `ensure`. [db]
+  - id: FR-PIPELINE-22
+    text: >-
+      **Inactive lessons.** `POST /api/lessons/{lesson_id}/compile` and `/api/compiles/{run_id}/resume` answer 409
+      `lesson_inactive` for a skipped lesson or a lesson of an archived course, and 404 for a deleted lesson or a
+      lesson of a deleted course (SRV-LESSON FR-LESSON-24/-25/-28); the check sits in runs.py `load_lesson`, read
+      after `create_run`'s two locks (SRV-LESSON INV-LESSON-23), so it also covers `derive`'s `ensure` and the step
+      handler (a step of a lesson deleted meanwhile cannot exist: delete refuses an open run). FR-PIPELINE-15's
+      compile-first skips them. The manifest import (`POST /api/pipeline/courses`, FR-PIPELINE-1) whose plan
+      course maps to a deleted course answers 409 `{"error": "course_deleted", "course_id": <id>}` and writes
+      nothing (restore the course first; SRV-PLAN FR-PLAN-20 does the same for a study plan). A run of a lesson whose
+      material is deleted cannot start either: no course that is not deleted refers to a deleted material
+      (SRV-INGEST FR-INGEST-32), and as a second guard source.py's `material_imported` query becomes `SELECT 1 FROM
+      materials WHERE owner_id = :o AND sha256 = :m AND deleted_at IS NULL` (today without the last condition), so
+      it is false for a deleted material, so an import refuses it with the existing `no_material` (courses.py). [db] each refusal; the manifest import onto a deleted
+      course.
+  # ADR-0039 revision (2026-11-26, owner-approved): FR-PIPELINE-23..27, promoted with their Red tests; route mode of
+  # FR-PIPELINE-26 waits for SRV-SEARCH's fact-check route (defers).
+  - id: FR-PIPELINE-23
+    text: >-
+      **Loop rule** (ADR-0039 ADR-0005 row; SRV-AGENT FR-AGENT-23). Before enqueuing `revise`, the handler of the
+      check that failed builds the loop's planned calls, each an SRV-AGENT `PlannedCall`, checking reuse first: a
+      call whose `input_sha256` is known now and has a completed step to reuse (FR-PIPELINE-5) is not planned.
+      `revise`: its input is known now (exact prompt); when it is reusable, its output notebook is known, so the
+      inputs of the loop's `fact_check` and `adversarial_review` are computed from it and reusable ones are dropped
+      too, in order: once a call is planned, every later check is planned too (the review is dropped only when
+      revise and fact_check are both reusable). Otherwise `fact_check` and `adversarial_review` are planned with prompts rendered from the current notebook
+      as an estimate of the revised one, the route-mode fact-check source counted at `bounds.source_max_chars`, plus
+      in route mode one `judge.find` per fact-checkable item of the current notebook (at most
+      `bounds.items_max_per_report`; an over-estimate, since the find deadline may reach fewer) with the slot's input
+      cap, max output and floor. Rules and lab verification make no calls and are not planned. A loop with no planned
+      call starts without asking. Otherwise it calls SRV-AGENT `loop_fits_limit(owner_id, run_id,
+      compile_runs.cap_usd, planned)`: None → enqueue `revise`; a limit → set `budget_refused` to `loop_cap_run`,
+      `loop_cap_task` or `loop_cap_month` when it is null, enqueue `findings`, start no model call. The decision
+      commits with the check's step row (FR-PIPELINE-5), whose report also records `planned_usd` (the sum of the
+      planned reserves) and `planned_judge_usd` (its `judge.find` part). The plan is an admission estimate: every
+      call still reserves under FR-AGENT-9, so no cap can be crossed when the revised notebook is larger than
+      planned. The first pass is not a loop and is not planned.
+    tests_planned:
+      - "add server/tests/pipeline/test_loop_rule_db.py [db]: a loop whose summed reserve would cross the run cap does not start (no revise step, no new reserve row, budget_refused loop_cap_run, state budget_exhausted, findings ran); a task-budget crossing records loop_cap_task; a sum that fits exactly starts the loop; the planned calls recorded by a fake loop_fits_limit: section mode → revise (task draft), fact_check, review; route mode → plus one judge.find per claim, changed and erratum cell, fact_check planned at source_max_chars; a loop whose revise and checks are all reusable starts with loop_fits_limit not called, even with the month spent to the cap; the first pass never calls it"
+  - id: FR-PIPELINE-24
+    text: >-
+      **Rule check** (stage `rules`, 0 model calls, no reservation, no ledger row). Rules are declared by name in
+      stages.yaml `rules`, each a pure function in `reader.pipeline.rules` over (notebook, the source's aliases, the
+      model step's strip list, stages.yaml), run in declared order: `explain_without_claims` (an `explain` cell with
+      no claim); `claim_uncited` (a claim with no citation after FR-PIPELINE-7's expansion); `cell_uncited` (a
+      `changed` or `erratum` cell with no citation); `citation_stripped` (the model step's output cited an alias not
+      in the source, which FR-PIPELINE-7 removed; the draft and revise steps record the strip list on their report);
+      `lab_reference_missing` (a lab without `reference`); `lab_reference_unresolved` (FR-PIPELINE-25's checks);
+      `labs_unverifiable` (FR-PIPELINE-9's time bound exceeded). Report per FR-PIPELINE-4, items in cell order then
+      rule order. `input_sha256` = sha256 of the canonical JSON of (stage, notebook sha256, source sha256, strip
+      list sha256, sha256 of stages.yaml's `rules` and `reference_libraries`, the lab bounds `lab_runs`,
+      `lab_exec_timeout_s` and `verify_job_timeout_s`, `RULES_VERSION`).
+    tests_planned:
+      - "add server/tests/pipeline/test_rules.py [unit] over VEC-PIPELINE-7: each rule fires on its case and on no other; a clean notebook passes; the provider object is never touched (a fake that raises)"
+      - "add to test_pipeline_db.py [db]: a rules step writes no agent_spend row and is reused by input_sha256; a changed source or lab bound gives a new input_sha256"
+  - id: FR-PIPELINE-25
+    text: >-
+      **Lab reference path** (ADR-0009 stage 5; D1). The drafter, and the reviser, write on each `lab` cell a
+      `reference`, one of `{kind: test_vector, span: "s<k>", expected: [string, ...]}` (official test vectors in a
+      span of the source), `{kind: library, module: <name>}` (a reference library in the kernel image) or `{kind:
+      second_implementation}` (a separate implementation inside the asserts). The independent path is built then,
+      at draft time; lab verification only runs it. The model writes `span` as an alias; when code builds the
+      notebook (FR-PIPELINE-3) it expands the alias to the span id, so the stored reference holds a span id (the
+      SRV-LESSON `span_ref` shape); an alias not in the source is dropped from the reference, which then has no
+      `span`, so `lab_reference_unresolved` fires; it is not added to the citation strip list (`citation_stripped`
+      stays about citations only). `to_compact` maps the span id back to its alias when the notebook goes into a
+      later prompt, so the round trip is the identity. Rules (`lab_reference_unresolved`): for `test_vector`, `span`
+      is present and is a span of the source, each `expected` string occurs verbatim (NFC) in that span's text and in
+      at least one assert; for `library`, the module is in stages.yaml `reference_libraries` and named in at least
+      one assert; `second_implementation` has no rule beyond presence. The adversarial review's prompt instructs the
+      reviewer to report, as blocking, a lab whose reference is not independent of the lab's own computation. L02
+      has no labs; the first lab-bearing lesson measures how often references fail (defers).
+    tests_planned:
+      - "test_rules.py over VEC-PIPELINE-7's reference cases: unknown alias (dropped at build, then lab_reference_unresolved), expected string absent from the span or from every assert, module outside the list, module in no assert, each kind valid"
+      - "add to test_source_and_reports.py over VEC-PIPELINE-7's round-trip case: build expands the reference alias to the span id, to_compact maps it back, build(to_compact(n)) == n"
+      - "add to test_source_and_reports.py: the adversarial_review prompt file contains the reference-independence instruction (by its fixed marker line; prompt_version stays v1, the file edited in place)"
+  - id: FR-PIPELINE-26
+    text: >-
+      **Fact-check source** (ADR-0039 B6 fact-check route; D4). stages.yaml `fact_check.source`: `section` → the
+      lesson's source of FR-PIPELINE-2 (today's behaviour); `route` → for each fact-checkable item (an `explain`
+      claim, a `changed` or `erratum` cell) in notebook order, at most one SRV-SEARCH `find(caller, channel:
+      pipeline, query, budget, judge_ctx, question_type: fact_check)` (FR-SEARCH-22). `query` = the first 1,000
+      characters of the item's text (the claim text; the cell's source for a cell) after NFC normalisation and
+      trimming (FR-SEARCH-22 allows 1–1000). An item whose text is empty after trimming gets no find and is judged
+      on its cited spans; it is not under the incomplete-evidence rule below, so an `unsupported` verdict on it
+      fails the check and causes a loop like any other (the drafter wrote an empty claim). `judge_ctx` = {line:
+      `compile`, run_id: the compile run, run_cap_usd: `compile_runs.cap_usd`, lesson_id, daily_budget_usd: the
+      owner's effective daily budget (`reader.config.effective`, as the tutor passes it)}. **Two alias namespaces,
+      never mixed.** The notebook passed to fact_check keeps its lesson aliases `s<k>` (FR-PIPELINE-2), and every
+      span a fact-checkable item cites is always rendered first, as its `s<k>` line, in ascending `k`. An `s<k>`
+      alias in the fact report that was not rendered counts as not in the source (FR-PIPELINE-4's forcing). The
+      route's cards that are not already among those spans are deduplicated by span id in first-seen order and
+      rendered after them with their own aliases `r1`…`rN`; a card line is `⟦source⟧ r<k> p.<page> <kind>
+      ⟦/source⟧` followed by the span text, with `⟦`/`⟧` replaced as in FR-PIPELINE-2 (VEC-PIPELINE-5). A card's
+      context prefix (ADR-0039 B1) is not rendered: it is retrieval text, not evidence. **Bound and per-find
+      budget.** The rendered fact-check source is bounded by `bounds.source_max_chars` (300,000; the pipeline
+      channel's budget is the stage's own context budget, ADR-0039 B8). Finds run one after another (initial), in
+      notebook order over the items with non-empty text. Before each find, its token budget is
+      floor((`source_max_chars` − the characters already rendered: the cited spans and the cards kept so far) / (2.0
+      × n)), 2.0 being SRV-AGENT's `chars_per_token_floor` and n the number of items, this one included, that are
+      still to be asked; an item skipped (its budget below SRV-SEARCH policy `budget_min`, 400, so it gets no find)
+      leaves n before the next item's budget is computed, so the divisor counts only items that may still get a
+      find. A card's estimated tokens are at least half its rendered characters, so the cards fit the bound by
+      construction. **Find-phase deadline.** The finds share a deadline of `bounds.fact_find_phase_s` (250 s = the
+      1,200 s `stage_job_timeout_s` − SRV-AGENT's 900 s `proxy_upstream_timeout_s` − a 50 s parse margin), checked
+      before each find, so the find phase plus the longest model call fit the step's job timeout; once it has
+      passed, the remaining items get no find. **Guard cut.** If the rendered cards still exceed the bound (a find
+      returned more than its budget), cards are kept per item, first each item's top card (its first by `find`'s
+      order), then the items' next cards round-robin in item order, each card whole, until the next would cross the
+      bound. **One rule for incomplete evidence.** An item judged without its full route evidence — a card cut by
+      the guard, not reached by the deadline, or its budget below `budget_min` — is judged on what was rendered (an
+      item with no find on its cited spans only), and gets, by code, the outcome `source_too_large` only when the
+      model's verdict is `unsupported`; `supported` and `contradicted` stand. `source_too_large` does not fail the
+      check and becomes a blocking open cell (FR-PIPELINE-10). In route mode `input_sha256` = sha256 of the
+      canonical JSON of (stage, notebook sha256, `brain_version`, `policy_version`, prompt_version, prompt file
+      sha256, resolved model), read before any find, so a reused step makes no find. A find response with
+      `degraded: true` (SRV-SEARCH: the embed call failed, or `judge_skip` ∈ {timeout, error, budget, saturated,
+      quota_refused, no_provider}) is used as returned, never sets `budget_refused`, and is recorded on the step's
+      report, so that step is never reused (FR-PIPELINE-5); an embed-degraded find blocks reuse like a
+      judge-degraded one. A gate-skipped response (`judge_skip: gate`, `judge_ran: false`, `degraded: false`) does
+      not block reuse. **Fallback and decision hook:** `section` is the value until (1) SRV-SEARCH's fact-check
+      route, with the paired-change row of this revision's header, is approved and merged (V.kl-search-find); that
+      row is a promotion gate for `route`, not for this revision, and (2) spikes/retrieval-ablation/RESULT.md
+      applies ADR-0039 B10's rule to the fact-check comparison: if the route is not significantly worse than the
+      whole-section baseline and not worse by more than a net 2 of 30, the value becomes `route` in one data change
+      citing that RESULT.md; otherwise it stays `section` and the task blocks for the owner with both measurements.
+      **In this slice** only `section` loads (stages.py refuses `route`); route mode's code and tests land with
+      SRV-SEARCH's route (defers).
+    tests_planned:
+      - "test_stages.py: stages.yaml with fact_check.source other than section (route included, until the route lands) is refused at load"
+      - "with SRV-SEARCH's route (defers): server/tests/pipeline/test_fact_source_db.py [db] with a fake find: section mode makes no find; route mode makes one find per item in notebook order with channel pipeline, route fact_check and line compile with the run id; the notebook keeps s<k> aliases and every cited span is rendered as its s<k> line; cards already cited are not repeated; other cards get r<k> in first-seen order; a fact report naming s<k> and r<k> aliases expands both; no context prefix in the rendered source; an unrendered s<k> in the report is forced as not in the source; the budget passed to each fake find equals floor((source_max_chars − rendered chars so far) / (2.0 × items still to be asked)), and after an item skipped below budget_min the next budget is computed with that item no longer counted; an empty-text item gets no find and its unsupported verdict fails the check; the query passed is the NFC-trimmed text cut to 1,000 characters (a 1,000-character claim passes whole, a 1,001-character claim loses its last character); judge_ctx equals {line compile, run_id, run_cap_usd, lesson_id, daily_budget_usd}; a degraded find (degraded true, from a judge skip and from a failed embed) leaves budget_refused null and makes the step rerun on a recompile; a gate-skipped find (judge_skip gate, judge_ran false, degraded false) is reused; reuse in route mode makes no find"
+      - "with SRV-SEARCH's route (defers): test_fact_source_db.py, the incomplete-evidence rule on all three branches, each with model verdicts unsupported, supported and contradicted: (a) guard cut, (b) deadline (a fake clock past fact_find_phase_s, checked before each find), and a route-mode fact_check whose run is cancelled between the find phase and the model call makes no model call, (c) budget below budget_min; in each branch unsupported → source_too_large, supported and contradicted stand, the check passes on source_too_large and findings adds a blocking source_too_large cell"
+      - "with SRV-SEARCH's route (defers): a [unit] test that bounds.fact_find_phase_s equals stage_job_timeout_s − SRV-AGENT proxy_upstream_timeout_s − 50, and the pipeline reads budget_min from SRV-SEARCH policy (400)"
+  - id: FR-PIPELINE-27
+    text: >-
+      **Admiralty credibility** (ADR-0039 owner decision 12; VEC-PIPELINE-6). After FR-PIPELINE-4's validation and
+      forcing, code constrains each item's credibility to its verdict: `supported` → 1–3, `unsupported` → 4 or 6,
+      `contradicted` → 5; a value outside its verdict's set becomes 3, 6 and 5 respectively; 1 ("confirmed by
+      independent sources") requires cited spans from at least two distinct materials, otherwise it becomes 2; in
+      section mode the source is one material, so 1 is unreachable there. `source_too_large` → 6. The fact_check
+      step writes its revision with each claim's, and each `changed` or `erratum` cell's, `credibility` set to that
+      value (`stamp_credibility`); nothing else changes. Credibility does not change the check's outcome (the verdict
+      does); it is the `credibility` facet of ADR-0039 B3 when SRV-KB turns claims into L4 findings.
+      **Promoted revision (r3_gates_revision, unit f):** this id's text in `proposed_revisions` (distinct materials
+      through `material_of`) extends the text above. VEC-PIPELINE-6 gains the locator cases.
+      test_source_and_reports.py.
+    tests_planned:
+      - "add to test_source_and_reports.py: stamp_credibility over VEC-PIPELINE-6"
+      - "add to test_pipeline_db.py [db]: the fact_check step's revision differs from its input only in credibility fields, present on every claim and every changed and erratum cell"
 
 invariants:
   - id: INV-PIPELINE-1
     text: >-
       For any sequence of stage results (VEC-PIPELINE-2 and generated ones), a run never starts a model step whose reserve
       would exceed a cap, never runs more than `max_revise_loops` loops, and ends in exactly one derived terminal state
-      with every unresolved problem present as an `open` cell (property test with a fake provider).
+      with every unresolved problem present as an `open` cell (property test with a fake provider). **Replaced by
+      ADR-0039 (in force 2026-11-26): `revisions` → INV-PIPELINE-1.**
   - id: INV-PIPELINE-2
     text: >-
       A model step never calls the provider when a completed step of the same lesson has the same `input_sha256`, in this
-      run or an earlier one; a step job never calls it again after it succeeded (SRV-EVENTS INV-EVENTS-3).
+      run or an earlier one; a step job never calls it again after it succeeded (SRV-EVENTS INV-EVENTS-3). **Revised
+      by ADR-0039 (in force 2026-11-26): `revisions` → INV-PIPELINE-2.**
   - id: INV-PIPELINE-3
-    text: Every span citation in a stored revision names a span of the lesson's source, with page and title taken from that span.
+    text: >-
+      Every span citation in a stored revision names a span of the lesson's source, with page and title taken from
+      that span. **Revised by ADR-0039 (in force 2026-11-26): `revisions` → INV-PIPELINE-3.**
+      **Promoted revision (r3_gates_revision, unit f):** this id's text in `proposed_revisions` (per step; a
+      locator citation carries its span's `quote_sha256`) extends the text in `revisions`. test_pipeline_db.py runs
+      the check over a legacy-id source and over a locator source; test_source_and_reports.py holds the
+      legacy-id-with-r3-aliases case.
   - id: INV-PIPELINE-4
     text: No log line contains source text, a prompt, model output or a claim text (canary test); only ids, stage names, costs and counts.
   - id: INV-PIPELINE-5
-    text: The final revision of a finished run always equals the deterministic deltas applied to its last model-written revision (G2 (d)).
+    text: >-
+      The final revision of a finished run always equals the deterministic deltas applied to its last model-written
+      revision (G2 (d)). **Revised by ADR-0039 (in force 2026-11-26): `revisions` → INV-PIPELINE-5.**
 
 nfr:
   - id: NFR-PIPELINE-1
-    metric: wall time of one L02 compile with one loop, minutes
-    threshold: 45            # ADR-0005/roadmap spike criterion; measured 8.3–9.4 min (REF-PIPELINE-2)
+    metric: wall time of one L02 compile from run creation to its terminal state, with up to 3 loops, minutes
+    threshold: 45            # ADR-0005/roadmap criterion; was "with one loop", measured 8.3–9.4 min (REF-PIPELINE-2);
+                             # ADR-0039 revision: the estimate in `revisions` → NFR-PIPELINE-1
     verified_by: bench
 
 vectors:
   - id: VEC-PIPELINE-1
-    source: The compile steps as data; output caps and floor reserves from the measured L02 stages (REF-PIPELINE-2)
+    source: The compile steps as data (ADR-0039 revision → `revisions` VEC-PIPELINE-1)
     file: spec/fixtures/SRV-PIPELINE/stages.yaml
   - id: VEC-PIPELINE-2
-    source: Loop decision table — measured non-convergence, a lab failure, run and task budget stops, an exhausted stage, a recompile with reuse
+    source: Loop decision table for the four-check order (ADR-0039 revision → `revisions` VEC-PIPELINE-2)
     file: spec/fixtures/SRV-PIPELINE/loop-cases.yaml
   - id: VEC-PIPELINE-3
     source: G2 report on SRV-LESSON's deferred g2 cases (F01-based) plus binding, claims, stage-record and delta cases
@@ -340,8 +693,14 @@ vectors:
     source: Fact-report validation and forced verdicts; alias expansion, citation stripping and slice open cells
     file: spec/fixtures/SRV-PIPELINE/verdicts.yaml
   - id: VEC-PIPELINE-5
-    source: Source delimiting against injected delimiters and instructions in span text
+    source: Source delimiting against injected delimiters and instructions in span text (route cards join with FR-PIPELINE-26's route mode, `revisions` → VEC-PIPELINE-5)
     file: spec/fixtures/SRV-PIPELINE/injection.yaml
+  - id: VEC-PIPELINE-6
+    source: Credibility by verdict — each verdict with in-set and out-of-set values, forced verdicts, source_too_large, 1 with one and with two materials
+    file: spec/fixtures/SRV-PIPELINE/credibility.yaml
+  - id: VEC-PIPELINE-7
+    source: Rule cases — one notebook per rule of FR-PIPELINE-24 that fires it alone, the lab reference cases of FR-PIPELINE-25 (including an unknown reference alias and an alias-to-span-id round trip), and a clean notebook
+    file: spec/fixtures/SRV-PIPELINE/rules.yaml
 
 # Tests: FR-PIPELINE-9 is exercised at [image] level with F01's lab (spec/fixtures/SRV-LESSON/F01.ipynb) against
 # the kernel image built from sandbox/ under a per-run tag `reader-kernel:test-<pid>.<random>`, removed at the end of
@@ -351,10 +710,12 @@ vectors:
 
 defers:
   - "Publish (gate G2) as an owner action, with an immutable published revision and no override (ADR-0009 stage 7)."
-  - "More revise loops (ADR-0009 allows 3) once the review bar is revised; the owner's non-convergence decision (S0.spike.compile-cost ask a)."
   - "Plan generation (ADR-0009 stage 2) by an agent; the slice imports the owner's committed plan, and (amendment, draft) SRV-PLAN's deterministic plan from the study-time form."
   - "Web fact-checking of `changed` cells and URL citations (separate web-fetch proxy, ADR-0025 rule 5)."
-  - "Independent expected values for labs (ADR-0009 stage 5 'independent path'): in the slice, asserts are the drafter's; L02 has no labs."
+  - "Parallel finds in route mode (the judge lane runs 4 at once) if NFR-PIPELINE-1 is threatened."
+  - "A measured floor per reordered stage, from the stage live check."
+  - "How often lab references fail, measured on the first lab-bearing lesson (L02 has no labs)."
+  - "FR-PIPELINE-26's route mode (`fact_check.source: route`): its code and the route-mode tests planned in FR-PIPELINE-23, -26, INV-PIPELINE-2, -3 and VEC-PIPELINE-5 land with SRV-SEARCH's fact-check route (V.kl-search-find) and the retrieval-ablation decision; until then stages.yaml refuses `route`."
   - "Prompt caching levers (TTL choice and measured savings); reserves assume no cache sharing."
   - "WEB-AUTHORING (trigger, progress and G2 in the browser); the slice uses the routes."
   - "A `fresh` flag on the compile route that skips cross-run reuse (FR-PIPELINE-5), for a recompile meant to resample the model."
@@ -363,5 +724,489 @@ defers:
 owner_notes:
   - "Declared deviation from ADR-0005: 23 lessons × $8.00 = $184, above ADR-0005's $100 for the course. The $200 monthly budget (budgets.monthly_usd) is the remaining guard; an ADR-0005 amendment (status proposed) is drafted when the full pipeline lands with measured per-lesson costs."
   - "A compile is capped at your $8.00 compile_cap_usd and runs under your $30 test budget (budget.test_budget_usd, approved 2026-11-22), which covers live L02 compiles without further consent; every spend goes to the ledger. The spike measured $2.4–3.0 for one loop on L02 without span ids; a recompile reuses unchanged steps and spends only where inputs changed."
-  - "With one loop the measured outcome is open findings: the lesson is studyable as a draft, with unresolved points as open cells. More loops or a revised review bar is still your call (compile-cost ask a)."
+  - "Your choice to confirm (D6): each compile task's example budget (draft, fact_check, review, judge.find) equals the $8 run cap, so only the run cap, the loop rule and the per-call reserve stop a compile; the live check reports spend per task so you can lower them."
+  - "Your choice to confirm (D7): a model output that does not parse or fails the notebook schema is retried as the same call (up to 3 attempts) and does not count as one of the 3 loops; only checks on a valid notebook count."
+  - "A lesson stopped after its fourth failure shows `stop: loop_limit` in the compile status; until notifications exist, that status is the question to you."
+  - "At the deploy of this revision, every compile started under the old order (draft → fact-check → review → 1 loop) that has not finished — running, waiting or stopped on an error — is cancelled when the worker starts. Finished compiles keep their results. Each cancelled lesson needs a new compile under the new order, about $1.39 (one clean pass at today's floors, an estimate) up to the $8 cap."
   - "L01 vs L02 (compile-cost ask b): the slice compiles L02 as the roadmap says; L01 (larger) is measured when the full pipeline lands."
+
+# ---- Amendment (2026-11-24, V/manage, WEB-MANAGE): FR-PIPELINE-20..22 (18..19 left free for parallel branches),
+# promoted with their Red tests after deep-review rounds 1–3 (jobs and idempotency: complex area, full rounds; round 3
+# on 2a7d86f: VERDICT approve). Owner-only like FR-PIPELINE-11: anyone else gets 404. `errors` gains `not_running`,
+# `lesson_inactive` and `course_deleted`; `compile_runs` gains `cancelled_at`. Sequencing: FR-PIPELINE-22's
+# `material_imported` condition needs SRV-INGEST's `materials.deleted_at` (FR-INGEST-31, a parallel slice); the query
+# stays unchanged in this slice and gains `AND deleted_at IS NULL` when that column is merged.
+# Green (V/manage): `runs.lesson_gate` holds FR-PIPELINE-22's check (called by `load_lesson`, by `derive` for the
+# tombstone only, and first by resume, so a skipped lesson's stopped run answers `lesson_inactive`, not
+# `not_failed`); `runs.cancel` and `runs.history`; the cancel and history tests are test_cancel_db.py. No oracle
+# of an existing test changed. Merge with the SRV-INGEST slice (2026-11-24): source.py's `material_imported` adds
+# `AND deleted_at IS NULL` (FR-PIPELINE-22's second guard), with a [db] test. V/manage-fix (2026-11-24): the
+# SRV-OBS phase-2 revision for FR-PIPELINE-18's `compile_runs.ends` also claimed id `pipeline_0004`, so the branch
+# had two revisions with one id and `cancelled_at` could be missing after a migrate; that revision is renumbered
+# `pipeline_0005` (down_revision `pipeline_0004`), so the order is cancel, then ends. V/manage-fix2 (2026-11-24,
+# review round 2 B7): a database migrated before the renumbering is stamped `pipeline_0004` with either column
+# alone (the old `ends` revision, or V/manage's `cancelled_at`), and an upgrade runs only pipeline_0005 on it; so
+# pipeline_0005 converges from both: `ADD COLUMN IF NOT EXISTS` for `cancelled_at` and for `ends` (same
+# definition), and the CHECK `compile_runs_ends_check` (the name Postgres gave the old inline CHECK) added only when
+# missing; pipeline_0004 adds `cancelled_at` with IF NOT EXISTS too and touches nothing else. [db]
+# tests/pipeline/test_migration_converge_db.py rewinds a migrated database to each pre-state (version
+# `pipeline_0004` with only `ends`; with only `cancelled_at`), upgrades to heads and asserts both columns, the CHECK
+# and `at_heads`. K10: FR-PIPELINE-17's open runs (and SRV-LESSON's open-run checks) filter `cancelled_at IS
+# NULL` on their own, not only through `finished_at`: test_open_runs_db.py lists no lesson whose latest run is
+# cancelled, even a row with `finished_at` still null (reformatted for ruff SIM117, no oracle change).
+# What changes in approved text: the run states add `cancelled` (terminal; not `running`, so FR-PIPELINE-11's
+# 409 `compile_running` no longer applies after it); FR-PIPELINE-17's open runs exclude it. FR-PIPELINE-14's
+# renumbering after an import calls `reorder_lessons` with SRV-PLAN FR-PLAN-21's order for a course whose
+# `order_source` is `manual` (owner, 2026-11-24: manual lesson order survives a re-plan), plan order otherwise.
+# A new course goes first: SRV-LESSON's `create_course` shifts the owner's positioned courses, then inserts at 1
+# (SRV-LESSON FR-LESSON-20), so the course import needs no change of its own beyond calling it.
+
+# ---- ADR-0039 revision (V.kl-pipeline-checks, 2026-11-26): approved by the owner, promoted 2026-11-27 ----
+#
+# Promotion and Green notes (2026-11-27):
+#   - prompt_version stays v1 (VEC-PIPELINE-1 below said v2): the prompt files are edited in place, and FR-PIPELINE-3's
+#     input_sha256 hashes their content, so every prompt change is still a new input; bumping the version would also
+#     have changed SRV-OBS's prompt registry paths (VEC-OBS-4) for no behavioural gain.
+#   - Route mode of FR-PIPELINE-26 is not built: stages.py loads only `section` and refuses `route`; the route-mode
+#     clauses of FR-PIPELINE-23, -26, INV-PIPELINE-2, -3 and VEC-PIPELINE-5, with their tests_planned, land with
+#     SRV-SEARCH's fact-check route (defers). Reports carry `planned_judge_usd: "0"` in section mode.
+#   - FR-PIPELINE-20 (a)'s audit row: action `compile.cancel`, actor `DEPLOY_ACTOR` = the nil UUID, detail
+#     {lesson_id} (SRV-EVENTS FR-EVENTS-30's allowed key; no audit-table change).
+#   - Lab verification is never reused (as approved); rules steps are (FR-PIPELINE-5 revised).
+#   - The findings step's input_sha256 also hashes the run's `budget_refused` code: a stale findings job (enqueued
+#     while the recorded decision admitted a loop, FR-PIPELINE-5) returns without effect but completes its job key,
+#     so the findings of a later refusal at the same step must have another key (test_loop_rule_db.py pins it).
+#   - FR-PIPELINE-13's example task budgets (D6) are OPS-DEPLOY's deploy/reader.example.yaml change, with its own
+#     test, listed for its task; live.py refuses to start (exit 3, before create_run) when a compile task's
+#     effective budget differs from the cap, and the live check asserts them.
+#   - Code review round 1 (2a69eb7) fixes: a stale findings job raises input_not_ready (its key does not
+#     complete) and a findings key that died that way is requeued once findings is next; a model step's refusal
+#     commits on its own connection before its findings enqueue; the loop plan drops a check only when its own
+#     input_sha256 (from the notebook an earlier check of that revision judged, under the current prompts and
+#     model) has a completed step, so a changed review prompt plans the review; planned calls use
+#     custom_system=True like every stage call, so the planned sum equals the reserves the calls write; history
+#     rows carry loops, stop and refused_limit. The route-mode `degraded` reuse exclusion is not in the code until
+#     FR-PIPELINE-26's route lands (no find runs in section mode).
+#   - Code review round 2 (29279e1) fixes: once a check of the loop is planned, every later check is planned too
+#     (the review is droppable only when revise and fact_check are both reusable); FR-PIPELINE-18's ending-step
+#     rule for a succeeded step now requires the run's last compile_steps row to be this (step, stage), or no row
+#     at all for the draft's refusal, so a stale model step that returns after the end counts nothing. A stale
+#     findings key that dies while the run is still looping is a dead step of an unfinished run and counts an end
+#     by FR-PIPELINE-18's dead rule; a later real end counts again (two ends for one run, a known edge).
+#   - Notes for the record: under prompt_version v1 two prompt texts now exist (before and after this revision);
+#     input_sha256 hashes the file content, so they never share a reuse. VEC-PIPELINE-1's text changed from v2 to v1
+#     after the owner's approval (Green note above). ADR-0039 B7a's no-regression evaluation rule for prompt
+#     changes is met by the stage live check (FR-PIPELINE-13), which is not run in this phase.
+#   - Paired changes made here because this task's tests need them: the SRV-LESSON schema (its header note) and
+#     SRV-OBS's SPEC_CODES plus test_pipeline_obs_db.py's step order (its header note). Listed for their own tasks:
+#     WEB-UI FR-UI-15 labels, OPS-DEPLOY example budgets (D6), OPS-SANDBOX's reference-library import test,
+#     SRV-SEARCH's route.
+#
+# Source: ADR-0039 (accepted 2026-11-26), owner decisions 18 and 22, its ADR-0005 and ADR-0009 Amends rows and its
+# Rework row "Pipeline check order, loops, the cap rule, fact-check route, credibility" (FR-PIPELINE-4, -5, -6, -8;
+# NFR-PIPELINE-1; VEC-PIPELINE-1, -2; INV-PIPELINE-1, -2, -3, -5); docs/plans/adr-0039-execution.md
+# "V.kl-pipeline-checks". Each item below replaces the approved text of its id (or joins `requirements`,
+# `invariants`, `vectors`) only together with its tests (H2), after deep-reviewer approval (complex area: the compile
+# pipeline's verification stages and cost math) and after the owner accepts the re-measured compile cost per lesson
+# (plan, owner gates). (Historical: the draft's gate; met 2026-11-26, see the Promotion notes above.)
+# Not in the Rework table, but changed by the new order and stated so the review sees them: FR-PIPELINE-3 (the revise
+# input, the fact-check prompt), FR-PIPELINE-9 (`labs_unverifiable` moves to the rule check), FR-PIPELINE-10 (rule and
+# lab findings, checks not run), FR-PIPELINE-13 (task budgets for four calls per task), FR-PIPELINE-20 (old-order
+# runs at deploy), VEC-PIPELINE-5 (route cards).
+#
+# What it replaces in approved text: the header's "Loops" bullet (at most 1 revise loop, the measured deviation);
+# `bounds.max_revise_loops`; the defers "More revise loops" and "Independent expected values for labs" (both removed
+# at promotion). The $8 cap stays (`bounds.run_cap_usd`); ADR-0039's ADR-0005 row makes ADR-0005's $4.35 a target the
+# run status reports against, not a stop. The ADR-0005 owner note stays.
+#
+# Decisions taken here (for the review):
+#   D1 The lab's independent reference path (ADR-0009 stage 5) is built AT DRAFT TIME, by the drafter (and the
+#      reviser), as data on each lab cell (`reference`, FR-PIPELINE-25), not in lab verification. Lab verification
+#      stays model-free (sandbox runs only), so no model call verifies before claim support (decision 18). The rule
+#      check pins that a reference is declared and resolvable; the adversarial review, last, judges whether it is
+#      independent of the drafter's own computation.
+#   D2 The four failures are: a rule failure, a failing lab, an unsupported or contradicted verdict, a blocking review
+#      finding. Each sends the run to `revise` and counts as one loop (decision 22). After `bounds.max_loops` (3)
+#      loops the next failure is the fourth and stops the lesson (ADR-0009: "the fourth failure stops the lesson and
+#      asks the owner"). Until notifications exist (SRV-NOTIFY), the run status is that ask: the owner sees
+#      `stop: loop_limit` in the run status and the open-runs list.
+#   D3 A loop that SRV-AGENT `loop_fits_limit` refuses does not start: the run sets `budget_refused` to `loop_cap_run`,
+#      `loop_cap_task` or `loop_cap_month` (the limit that refused), so FR-PIPELINE-6 derives `budget_exhausted` and
+#      FR-PIPELINE-17 lists it, with no new column.
+#   D4 The fact-check source is data, `fact_check.source: section | route` in stages.yaml. `section` (today's
+#      whole-section fact-check over the lesson's own spans) is the fallback and the default until SRV-SEARCH's
+#      fact-check route lands AND retrieval-ablation's fact-check comparison passes ADR-0039 B10's rule; the switch
+#      is a one-line data change that cites that RESULT.md (FR-PIPELINE-26).
+#   D5 Admiralty credibility is the fact_check model's value per report item, constrained to its verdict by code
+#      (VEC-PIPELINE-6) and stamped on the claim by code, like `verified` on labs; the model never writes it into a
+#      notebook (FR-PIPELINE-27).
+#   D6 Task budgets: the example `budget_usd_per_lesson` of each compile task (draft, fact_check, review, and
+#      `judge.find`) equals `bounds.run_cap_usd`. The reordered stages have no measured floors yet, so per-task
+#      sizes would be guesses; with cap-sized task budgets the run cap, the loop rule and FR-AGENT-9 per call are the
+#      bound, and the live check records spend per task for the owner to lower them (FR-PIPELINE-13).
+#   D7 "Schema" in ADR-0039's first check is the parse-time gate that already exists: an output that does not parse
+#      or fails SRV-LESSON's schema is `output_invalid`, a transient retry of the same call (FR-PIPELINE-3,
+#      FR-AGENT-10), because a revision must validate before it is written (SRV-LESSON FR-LESSON-1), so there is no
+#      notebook to send back. It is not counted as a loop. Everything checkable on a valid notebook with 0 calls is
+#      the rule check (FR-PIPELINE-24) and counts.
+#   D6 and D7 are also owner-confirm choices (proposed_owner_notes).
+#
+# Stale approved text to fix at promotion (it contradicts the revision; changed in the same promotion commit):
+#   - `title` ("one revise loop") and the header's first paragraph (draft → fact-check → review → at most one revise
+#     loop → findings → lab verification);
+#   - the header bullets "Loops" (1 loop, the measured deviation) and "Source" ("Search (SRV-SEARCH) is not a
+#     dependency": it becomes one in route mode, FR-PIPELINE-26);
+#   - `bounds.max_revise_loops` (→ `max_loops`); `errors` gains the proposed codes; the defers "More revise loops"
+#     and "Independent expected values for labs"; the owner note "With one loop the measured outcome is open findings";
+#   - FR-PIPELINE-11's status body (gains `loops`, `stop`, `refused_limit`, `target_usd`);
+#     FR-PIPELINE-17's list states (budget_exhausted now includes the loop_cap codes); `tables.compile_runs` gains
+#     `order_version` (proposed_tables).
+# Deploy: every run still open under the old order when this revision is deployed is cancelled at worker start
+# (FR-PIPELINE-20 revised), so no run mixes the orders.
+#
+# Cost (ADR-0039 ADR-0005 row; estimates, not bounds): at today's floors a first pass is $1.39 and each loop $1.66,
+# three loops about $6.37 per lesson. The measured L02 loop (revise + fact-check + review) cost $1.475–1.634 and took
+# 312–314 s (REF-PIPELINE-2). The bound is the run cap through the loop rule (FR-PIPELINE-23) and FR-AGENT-9 per call.
+#
+# Paired changes (each in its own spec):
+#   - SRV-LESSON: claim objects and `changed` / `erratum` cells gain optional `credibility` (integer 1–6, written by
+#     code only, like `verified`); lab cells gain optional `reference` (FR-PIPELINE-25's shape, with `span` a span id
+#     of the `span_ref` pattern, never an alias; optional so that stored revisions stay valid, required by the rule
+#     check); the provenance stage enum and `finding.stage` gain `rules`; G2 deferred item (c) reads the four check
+#     records of FR-PIPELINE-8 (c) revised. Sequencing: that SRV-LESSON change is approved and merged before this
+#     revision's Green, since a revision carrying `credibility` or `reference` fails today's schema.
+#   - WEB-UI (FR-UI-15): a stage label for `rules`, and copy for `stop` (`loop_limit`: stopped after 3 loops, the
+#     owner decides; the loop_cap codes: which limit refused) in the owner's list and run view.
+#   - SRV-SEARCH (V.kl-search-find): `find` (FR-SEARCH-22) callable from a worker job on channel `pipeline` with
+#     `question_type: fact_check` and the caller's `judge_ctx` {line: compile, run_id, run_cap_usd, lesson_id,
+#     daily_budget_usd}, so a judge call is spent on the compile run (SRV-AGENT FR-AGENT-9 (d)); policy `budget_min`
+#     (400) and the pipeline channel's budget maximum (150,000 tokens = source_max_chars / 2.0); a call-free read of
+#     the current `brain_version` and `policy_version`. The response's `degraded` is true iff the embed call failed
+#     or `judge_skip` ∈ {timeout, error, budget, saturated, quota_refused, no_provider}, and false for `gate` (the
+#     coordinator adds this definition to SRV-SEARCH). Until it lands, `fact_check.source` stays `section`.
+#   - SRV-AGENT: `reserve_for` (FR-AGENT-6) and `loop_fits_limit(...) -> None | "run" | "task" | "month"` (FR-AGENT-23,
+#     the first limit the planned sum crosses), both approved and merged in V/slice-integration; used as written.
+#   - OPS-DEPLOY: deploy/reader.example.yaml task budgets per D6, including `tasks."judge.find".budget_usd_per_lesson`.
+#   - SRV-EVENTS (FR-EVENTS-30) and WEB-MANAGE (the audit view): the deploy's cancel rows carry actor_id = the nil
+#     UUID (`DEPLOY_ACTOR`); no user has it, so the audit view shows it as the deploy (a label for those tasks).
+#   - SRV-FRESH: no change. The ADR-0030 freshness check keeps its place beside fact-check (ADR-0039 ADR-0009 row): it
+#     is not one of the four checks, never counts as a loop and spends on the `freshness` line; FR-PIPELINE-7's slice
+#     rule for `changed` cells and URL citations stays.
+#   - SRV-OBS: `reader.obs.attributes.SPEC_CODES` gains `loop_cap_run`, `loop_cap_task`, `loop_cap_month` (its
+#     catalogue test reads `errors`). `verify.lab`, `verify.claims`, `fact_check.passed` and `verify.lab_passed` (FR-OBS-13, -14) fire once
+#     per check run inside the sequence; tests/pipeline/test_pipeline_obs_db.py, traced to SRV-OBS, changes its
+#     expected stage order, so SRV-OBS carries a one-line paired note with it (H2).
+#   - OPS-SANDBOX: every module named in `reference_libraries` imports in the kernel image ([image] test); a
+#     package outside the standard library is added to sandbox/requirements.lock first.
+
+# The route-mode fact-check source is bounded by `bounds.source_max_chars` (300,000; ADR-0039 B8's channel table: the
+# pipeline channel's budget is the stage's own context budget, FR-PIPELINE-2), and loop_fits_limit plans the
+# route-mode fact_check prompt at that size. Bounds, errors, tables and owner notes of this revision are merged into
+# their sections above (`max_loops`, `fact_find_phase_s`, the `loop_cap_*` errors, `compile_runs.order_version`).
+#
+# `revisions`: the revised text of approved ids, in force (owner-approved 2026-11-26). Each entry wins where it differs
+# from the entry of the same id above, which carries a pointer here; the tests listed trace the id.
+revisions:
+  - id: FR-PIPELINE-20
+    text: >-
+      Cancel a run, as approved, plus **the order change at deploy.** Migration `pipeline_0006` adds
+      `compile_runs.order_version` (proposed_tables). The cancel at worker start does not depend on a v1 run's
+      derived state. (a) At worker start, in the pipeline kind module's `on_worker_start` and before FR-PIPELINE-6's
+      `ensure` of unfinished runs, one transaction cancels every open v1 run: `UPDATE compile_runs SET cancelled_at =
+      now(), finished_at = now(), ends = least(ends + 1, 100) WHERE finished_at IS NULL AND cancelled_at IS NULL AND
+      order_version = 1 RETURNING id, ends, lesson_id, owner_id`, whatever its jobs' state (queued, dead or none;
+      the start sweep has already settled jobs of a dead worker), and in the same transaction writes one audit row
+      per returned run, action `compile.cancel`, actor `DEPLOY_ACTOR` (the nil UUID, which no user has; it marks the
+      deploy as the actor), detail `{lesson_id}` (SRV-EVENTS FR-EVENTS-30's allowed key); after that commit, one
+      `obs.runs` end per returned row (its `ends` as `end`) is enqueued as FR-PIPELINE-18 does (its enqueue-failure
+      rule unchanged). A second start returns no row and does nothing. (b) Read (1) of the step handler (above) also returns without effect when
+      the run's `order_version` is 1, so a v1 job still queued after (a) reserves, calls and writes nothing. (c) A
+      v1 run that finished before the deploy derives its state by the approved FR-PIPELINE-6 rule (`budget_refused`,
+      else `g2.blocking_open`), with `stop` and `refused_limit` null and `loops` as stored. A cancelled v1 run is
+      `cancelled` as approved; the owner compiles the lesson again as a new (v2) run.
+    tests_planned:
+      - "add server/tests/pipeline/test_legacy_order_db.py [db]: migration pipeline_0006 gives existing rows order_version 1 and new runs 2, and its downgrade drops the column; at on_worker_start an open v1 run with a queued job, one with a dead job and one with no job are each cancelled (cancelled_at, finished_at set, ends + 1, capped at 100) with exactly one obs.runs end enqueued after commit per run and one audit row compile.cancel with the nil-UUID actor and {lesson_id}; a queued v1 job run afterwards writes no reserve row, revision or compile_steps row; a finished v1 run derives the same state as under the approved rule, with stop null; a second worker start changes nothing; open v2 runs are untouched"
+  - id: FR-PIPELINE-3
+    text: >-
+      As approved, with three changes. (a) `revise`'s user prompt carries the current notebook and the report of the
+      check that failed (the rule, lab, fact or review report, FR-PIPELINE-5), not the last fact and review reports.
+      (b) The fact_check stage's system prompt carries the fact-check source of FR-PIPELINE-26 (the lesson's source,
+      or the route's cards) in the same delimiter, and its `input_sha256` is FR-PIPELINE-26's. (c) A `credibility`
+      the model writes on a claim or cell is dropped like `provenance` and `verified` (only code writes it,
+      FR-PIPELINE-27); a lab's `reference` is the drafter's and is kept (FR-PIPELINE-25).
+    tests_planned:
+      - "change server/tests/pipeline/test_source_and_reports.py: the revise prompt holds the failing check's report and no other report; a model-written credibility is dropped; a model-written lab reference is kept"
+  - id: FR-PIPELINE-4
+    text: >-
+      Report schemas (VEC-PIPELINE-4, VEC-PIPELINE-6). Fact report: as approved, and every item carries
+      `credibility`, an integer 1–6 (Admiralty information credibility); a missing or out-of-range value is
+      `output_invalid`. After validation and the forced verdicts (FR-PIPELINE-4, -7), code constrains credibility
+      to the verdict (FR-PIPELINE-27). In route mode the item's `spans` are `s<k>` aliases of the lesson's spans
+      or `r<k>` aliases of the route's cards (FR-PIPELINE-26), both expanded to span ids in the stored report; an
+      item judged without its full route evidence gets, by code, the outcome `source_too_large` instead of the
+      model's verdict only when that verdict is `unsupported` (FR-PIPELINE-26's one rule). Review report: as approved. Rule report
+      (FR-PIPELINE-24): `{failures: [{rule, cell|null, claim|null, text}]}`, written by code. Lab report: as
+      FR-PIPELINE-9. Each check's outcome: the rule check fails iff `failures` is non-empty; lab verification iff a
+      lab failed; fact_check iff a verdict is `unsupported` or `contradicted` after forcing (`source_too_large` does
+      not fail it: a revise cannot fix a search limit; FR-PIPELINE-10 turns it into an open cell); the review iff a
+      finding is blocking. All reports cap at `bounds.items_max_per_report` and are stored on their `compile_steps` row with
+      the notebook sha256 they judged.
+    tests_planned:
+      - "change spec/fixtures/SRV-PIPELINE/verdicts.yaml and test_source_and_reports.py: every report item carries credibility; missing, 0, 7 and a non-integer credibility → output_invalid"
+      - "add to test_source_and_reports.py: the outcome function per report kind (fails iff the rule above)"
+  - id: FR-PIPELINE-5
+    text: >-
+      Steps and check order (VEC-PIPELINE-1, -2; ADR-0039 decisions 18 and 22). A run executes `draft`, then the
+      checks of `order.checks` = [`rules`, `lab_verification`, `fact_check`, `adversarial_review`], cheapest first,
+      each on the notebook the previous check passed (lab verification's stamped revision for fact_check, the
+      credibility-stamped revision for the review). The first check that fails ends the pass: if `loops` <
+      `bounds.max_loops` and the loop rule (FR-PIPELINE-23) admits a loop, the run executes `revise` (`loops` + 1)
+      and the checks again from `rules`; if `loops` = `bounds.max_loops`, that failure is the fourth and the run
+      stops with `stop: loop_limit`; if the loop rule refuses, the run stops with the `loop_cap_*` code of D3. When
+      all four pass, the run stops with `stop: passed`. Every return to `revise` counts as one loop, a rule failure
+      included. After any stop the run executes `findings`, its last step, whenever a notebook exists. Each step is
+      one job as approved (`rules`, `fact_check`, `adversarial_review`, `revise`, `findings` of kind
+      `pipeline.stage`; `lab_verification` of kind `pipeline.verify` with `bounds.verify_job_timeout_s`). Reuse by
+      `input_sha256` as approved, for `rules` too (its input is FR-PIPELINE-24's); in route mode, with
+      FR-PIPELINE-26 (not built in this slice), a `fact_check` step that recorded
+      a find response with `degraded: true` is never reused; one whose finds only skipped the judge
+      at the gate (`judge_ran: false`, `degraded: false`) is reused as usual. A budget refusal before a model step
+      (SRV-AGENT FR-AGENT-9) sets `budget_refused`; the run then executes `findings` only, or, when the refusal
+      came before any notebook exists (the draft), finishes directly as `budget_exhausted` with no `findings`.
+      **Stale steps.** Any model step (`draft`, `revise`, `fact_check`, `adversarial_review`) whose run has
+      `budget_refused` set when its handler starts returns without effect: no reservation, no call, no revision, no
+      `compile_steps` row (the read is FR-PIPELINE-20's read (1), extended to `budget_refused` and to
+      `order_version` 1; a route-mode `fact_check` makes that read before its find phase and again before its model
+      call); for `budget_refused` it enqueues `findings` before returning (nothing before any notebook exists).
+      **A refusal wins over `next`:** when `budget_refused` is set, the run's next step is `findings` (none before
+      any notebook exists) whatever `next` is recorded, for `ensure`, for FR-PIPELINE-6's derivation and for a stale
+      model step. A `findings` job whose run's recorded decision admitted a loop (the last check's report has
+      `next: revise`) with neither a refusal nor `loop_limit` recorded after it has no effect: it raises the
+      transient `input_not_ready` (as a mismatched input does), so its job key does not complete; when findings
+      later becomes the run's next step and its key has died that way, the enqueue requeues it (SRV-EVENTS
+      `requeue_dead`). Each check's report carries the
+      decision as a named field, `next: revise | findings | <the next check>`, with `stop` (`passed`, `loop_limit`,
+      `loop_cap`) when it is `findings`. A model step refused for budget writes no `compile_steps` row: it commits
+      `budget_refused` (and, before any notebook, the run's finish) on its own connection, so a rollback of the
+      step's job transaction cannot undo the refusal, then enqueues `findings`; FR-PIPELINE-6 derives
+      `stop: budget_refused` from the column. The handler of a check writes its `compile_steps` row (with that report)
+      and the loop decision (`loops` + 1, or `budget_refused`) in one transaction; the enqueue
+      of the next step follows SRV-EVENTS FR-EVENTS-3 (its own commit, before the handler returns), as approved.
+      `ensure` and a handler that finds its step already recorded re-enqueue the recorded `next` without calling
+      `loop_fits_limit` again.
+      One run per lesson at a time (`compile_running`). The SRV-OBS tracing of the approved text is unchanged, per
+      check run.
+    tests_planned:
+      - "change server/tests/pipeline/test_stages.py: next_stage over the revised VEC-PIPELINE-2, including four-checks-fail-once (stops at the fourth failure with loops 3), rule-failure-counts, fourth-failure-at-rules, budget-stops-before-draft and the loop_cap cases"
+      - "change server/tests/pipeline/test_pipeline_db.py: the revised VEC-PIPELINE-2 end to end with a fake provider, a fake kernel and a fake loop_fits_limit; a rule failure loops back with no provider call before revise; budget refusal mid-loop (budget-refused-mid-loop) runs findings only and the refused step writes no compile_steps row; a refusal at draft finishes budget_exhausted with no findings step"
+      - "add to test_loop_rule_db.py [db], the stale-revise sequence: a revise job enqueued, then budget_refused set by a concurrent refusal, then the revise job runs → no reserve row, no revision, no compile_steps row; a check whose transaction fails after the loop decision leaves neither the row nor loops + 1; ensure on a run whose recorded decision admitted a loop re-enqueues revise with loop_fits_limit not called (the fake counts calls); a stale findings job enqueued while the recorded decision admits a loop (no refusal, no loop_limit) returns without effect: no open cell, no G2, no finish; a model step refused for budget whose findings enqueue is lost: ensure enqueues findings, not the refused step, and calls no loop_fits_limit"
+  - id: FR-PIPELINE-6
+    text: >-
+      Run state, as approved, with these changes: `stalled` when no key is queued, running or dead and the run has
+      not finished `findings` (and did not finish directly on a refusal before any notebook); after `findings`, or
+      after that direct finish: `budget_exhausted` if `budget_refused` is set (including the `loop_cap_*` codes),
+      `converged` if the run stopped with `stop: passed` and no open cell of the final revision is blocking, else
+      `open_findings`. The status routes (FR-PIPELINE-11, -17, -21) add `loops`, `stop` (`passed`, `loop_limit`,
+      `loop_cap`, `budget_refused`, or null while no stop is recorded) and `refused_limit` (`run`, `task` or `month`:
+      from the `loop_cap_*` code, or from SRV-AGENT's refusal code `budget_exhausted`, `task_budget_exhausted`,
+      `monthly_budget_exhausted`; null otherwise), derived from the steps and `budget_refused`, and `target_usd` =
+      4.35 (ADR-0005's per-lesson target, reported beside `spent_usd`, never a stop).
+    tests_planned:
+      - "change test_pipeline_db.py: each terminal case of VEC-PIPELINE-2 derives its state, stop and refused_limit; a loop_cap stop is budget_exhausted and listed by GET /api/compiles; target_usd is reported"
+  - id: FR-PIPELINE-8
+    text: >-
+      G2 report, as approved, with these changes. It is computed and stored by the `findings` step, the run's last
+      step (lab verification is no longer last). (a) labs: the lab report is that of the last `lab_verification`
+      whose input derives from M (none, while M has labs → `labs.unverified`). (c) stages: each of the four checks
+      has a step in the run whose input notebook is M's deterministic derivation (computable from the stored
+      reports because `stamp_labs` and `stamp_credibility` are deterministic functions of their inputs) — M for `rules` and
+      `lab_verification`, `stamp_labs(M, lab_report)` for `fact_check`, `stamp_credibility(stamp_labs(M,
+      lab_report), fact_report)` for `adversarial_review` — recomputed as in (d); otherwise `stages.missing` names
+      the check. (d) deltas: F equals `append_findings(stamp_credibility(stamp_labs(M, lab_report), fact_report),
+      reports)`, where an absent report is the identity and `append_findings` includes FR-PIPELINE-10's credibility
+      6 for claims never fact-checked, compared on SRV-LESSON's canonical bytes as approved.
+    tests_planned:
+      - "change spec/fixtures/SRV-PIPELINE/g2-cases.yaml and test_g2_and_findings.py: stages.missing per check; a credibility stamp differing from the fact report is a delta; a lab stamp from another notebook's report is labs.binding; the report is written by the findings step"
+  - id: FR-PIPELINE-9
+    text: >-
+      Lab verification, as approved, with these changes: it runs as the second check, on a notebook that passed
+      `rules`; the time bound that gave `labs_unverifiable` is a rule (FR-PIPELINE-24), so lab verification never
+      receives such a notebook; a lab that fails (an assert, a timeout, non-identical outputs) fails the check and
+      becomes an open cell only through `findings` (FR-PIPELINE-10) when the run stops on it. It runs the cell's
+      source and asserts only; the reference path lives inside the asserts (FR-PIPELINE-25). No model call.
+    tests_planned:
+      - "change server/tests/pipeline/test_verify.py: the lab report carries no open cell; a lab failure fails the check; [image] tests unchanged"
+  - id: FR-PIPELINE-10
+    text: >-
+      Findings step, as approved (ids, collapse, suffixes, `notes` untouched), appending one open cell per remaining
+      problem of the stop: every rule failure of the last rule report on the final notebook (`rules`, blocking);
+      every failed lab of the last lab report on it (`lab_verification`, blocking); every unsupported or contradicted
+      verdict of the last fact report on it (`fact_check`, blocking); every finding of the last review on it
+      (`adversarial_review`, its blocking flag); one blocking `check_not_run` cell per check that did not run on the
+      final notebook (the stage of that check; the run stopped earlier); one blocking `source_too_large` cell per
+      item with that outcome (`fact_check`, FR-PIPELINE-26); and the slice's `changed_unchecked` and
+      `url_citation_unchecked` items (`fact_check`, non-blocking). A claim, `changed` or `erratum` cell of the
+      final notebook that carries no `credibility` (no fact_check ran on it) gets credibility 6, "cannot be judged".
+    tests_planned:
+      - "change test_g2_and_findings.py: open cells per check kind; check_not_run cells and credibility 6 on every claim for a stop at rules; a source_too_large cell; a rerun neither duplicates nor renumbers them"
+  - id: FR-PIPELINE-13
+    text: >-
+      Live compile of L02 on the Bashir pilot, as approved, with up to `bounds.max_loops` loops: one run ends in
+      `converged`, `open_findings` or `budget_exhausted` within the cap, with zero task-budget refusals (D6: each
+      compile task's example budget equals the run cap); its settled ledger sum, judge calls included, equals the
+      SDK-reported total; the run's effective task budgets (`reader.config.effective`, not the display snapshot)
+      equal the run cap for each compile task; the run records `loops`, `stop`, spend per task and wall time, which
+      the owner reviews to accept the re-measured compile cost per lesson. [live]
+    tests_planned:
+      - "change server/tests/pipeline/test_live.py: assert the effective task budgets of draft, fact_check, review and judge.find equal the run cap before the run; record each loop decision's planned sum and its planned judge.find sum (FR-PIPELINE-23) beside the actual spend; loops ≤ 3, stop present, zero task_budget_exhausted rows, ledger sum equal to the SDK total"
+      - "add a [unit] test in test_stages.py: live.py's pre-check refuses (non-zero exit, before create_run) when a compile task's effective budget differs from bounds.run_cap_usd"
+      # The deploy/reader.example.yaml budgets test belongs to OPS-DEPLOY's paired change (D6), listed in the header.
+  - id: NFR-PIPELINE-1
+    metric: wall time of one L02 compile from run creation to its terminal state, with up to 3 loops, minutes
+    threshold: 45            # ADR-0005/roadmap criterion. ESTIMATE, not a measurement or a bound: measured stage
+                             # times give 138 + 38 + 84 + 3 × 314 ≈ 1,200 s of model time (REF-PIPELINE-2), plus, in
+                             # route mode, a find phase of at most fact_find_phase_s = 250 s per fact-check pass (a
+                             # deadline, so a bound on that part), 4 passes ≤ 1,000 s: an estimated 37 min worst
+                             # case; the stage live check measures it
+    verified_by: bench
+    tests_planned:
+      - "the stage live check records the wall time of the FR-PIPELINE-13 run (bench, not CI)"
+  - id: INV-PIPELINE-1
+    text: >-
+      For any sequence of check outcomes, costs and loop_fits_limit answers (VEC-PIPELINE-2 and generated ones), a
+      run never starts a model step whose reserve would exceed a cap, never starts a loop that loop_fits_limit
+      refused, runs at most
+      `bounds.max_loops` loops and counts every return to `revise` as one, never runs a check on a notebook that has
+      not passed every cheaper check of the order (decision 18), and ends in exactly one derived terminal state with
+      every unresolved problem present as an `open` cell (property test with a fake provider, kernel and loop_fits_limit).
+    tests_planned:
+      - "change the Hypothesis property in test_stages.py and test_pipeline_db.py to the four-check order and the loop rule"
+  - id: INV-PIPELINE-2
+    text: >-
+      As approved, and: a reused `fact_check` in route mode makes no `find` and no `judge.find` call; a reused
+      `rules` step recomputes nothing; a `fact_check` step with a degraded find (`degraded: true`) is never the
+      source of a reuse, while a gate-skipped find (`judge_ran: false`, `degraded: false`) does not prevent one.
+    tests_planned:
+      - "add to test_pipeline_db.py: a recompile with an unchanged notebook, brain_version and policy_version reuses fact_check with zero find calls on the fake search; a degraded find reruns; a gate-skipped find with judge_ran false is reused"
+  - id: INV-PIPELINE-3
+    text: >-
+      Every span citation in a stored revision names a span of the lesson's source, with page and title taken from
+      that span; every span in a stored fact report names a span of the fact-check source that step rendered
+      (FR-PIPELINE-26: an `s<k>` lesson span or an `r<k>` route card); no notebook citation is ever an `r<k>`
+      alias or a route card the drafter did not cite.
+    tests_planned:
+      - "change test_pipeline_db.py: in route mode a fact report's spans are among the rendered s- and r-lines' span ids, and the stored revision's citations are unchanged by the fact_check step"
+  - id: INV-PIPELINE-5
+    text: >-
+      The final revision of a finished run always equals FR-PIPELINE-8 (d)'s derivation from its last model-written
+      revision.
+    tests_planned:
+      - "change test_g2_and_findings.py and test_pipeline_db.py: the derivation includes stamp_credibility"
+  - id: VEC-PIPELINE-1
+    source: >-
+      The compile steps as data (server/src/reader/pipeline/stages.yaml must equal the fixture): `prompt_version` v1 (Green note above);
+      `max_loops` 3; `fact_check: {source: section}` (D4); the stages of the approved file plus `{name: rules, task:
+      none, max_output_tokens: 0, floor_reserve_usd: 0.0, output: rule_report}` (floors of the model stages stay the
+      measured ones until the stage live check re-measures them); `rules:` the ordered rule names of FR-PIPELINE-24;
+      `reference_libraries:` the module names a `library` reference may name (FR-PIPELINE-25; initial list: the
+      standard library's `hashlib`, `hmac`, `decimal`, `fractions`, `math`); `order: {first: [draft],
+      checks: [rules, lab_verification, fact_check, adversarial_review], loop: [revise], final: [findings]}`
+    file: spec/fixtures/SRV-PIPELINE/stages.yaml
+    tests_planned:
+      - "change test_stages.py: the runtime file equals the fixture; load refuses an unknown fact_check.source, a check missing from the stages, or a rule name without a function"
+  - id: VEC-PIPELINE-2
+    source: >-
+      Loop decision table for the four-check order: clean-first-pass; four-checks-fail-once (draft fails rules, the
+      first revision fails the lab, the second fails fact_check, the third fails the review → stop loop_limit after
+      loops 3, state open_findings, no fourth revise); rule-failure-counts; fourth-failure-at-rules (check_not_run
+      cells); loop-cap-before-first-loop and loop-cap-before-third-loop (no revise, budget_refused loop_cap_run);
+      a loop_cap_task case; budget-refused-mid-loop; budget-stops-before-draft (no notebook, no findings,
+      budget_exhausted); exhausted stage; recompile with reuse (rules and model checks reused, loop_fits_limit
+      not charged for reused calls)
+    file: spec/fixtures/SRV-PIPELINE/loop-cases.yaml
+    tests_planned:
+      - "test_stages.py and test_pipeline_db.py read it (FR-PIPELINE-5, -6, -23, INV-PIPELINE-1)"
+  - id: VEC-PIPELINE-5
+    source: >-
+      Source delimiting against injected delimiters and instructions in span text, as approved, plus route cards:
+      a card whose text carries `⟦source⟧`, `⟦/source⟧`, a forged `r<k>` or `s<k>` header line and an instruction;
+      the rendered card line is the only header, its text has `⟦`/`⟧` replaced, and no forged alias resolves
+    file: spec/fixtures/SRV-PIPELINE/injection.yaml
+    tests_planned:
+      - "change test_source_and_reports.py: the route-card cases render as stated and the fact report cannot cite a forged alias"
+
+# Tests of the vectors added by this revision: VEC-PIPELINE-6 is read by test_source_and_reports.py (FR-PIPELINE-4,
+# -27); VEC-PIPELINE-7 by test_rules.py (FR-PIPELINE-24, -25). The defers of this revision are merged into `defers`.
+
+# ---- Proposed revision (2026-11-28, V/kl-r3-gates; approved by agent 2026-11-28, r3_gates_revision): SRV-INGEST FR-INGEST-40 gate (f), locator
+# span ids in compiled lessons (ADR-0039 P2; SRV-INGEST's cross-spec note "SRV-PIPELINE: FR-PIPELINE-7 expands an
+# alias to the locator span id plus quote_sha256"). Found on V/slice-integration (83e1831): notebook.py `_ref` takes
+# the material as `span_id.split(":", 1)[0]` and reports.py `constrain_credibility` counts materials the same way;
+# on a locator both yield `spn`, so an erratum `source_ref.material_sha256` would fail SRV-LESSON's schema
+# (`output_invalid` for every such lesson) and credibility 1 would become unreachable. Today's span ids are the
+# active pack's (`reader.ingest.views`: `<sha>:<seq>` for a legacy pack, the locator for r3), so the change is
+# inert until the r3 bump. Paired: SRV-LESSON's revision (gate (e)), which accepts the locator and requires the hash.
+# Stated consequence (P2 (6), unchanged): after the pilot's r3 pack is active, FR-PIPELINE-3's `input_sha256` of
+# every step misses once (the source spans and their ids change), so each lesson's next compile pays in full.
+proposed_revisions:
+  - id: FR-PIPELINE-7
+    text: >-
+      As approved (and as revised by ADR-0039), with the span identity of SRV-INGEST FR-INGEST-33/-34:
+      `reader.pipeline.source.Span` gains `quote_sha256: str | None`, read from `views.PackSpan.quote_sha256`. Code
+      expands an alias to the span's id as its pack mints it and, **when that id is a locator** (`spn:`), adds the
+      span's `quote_sha256` to the citation (`{span, quote_sha256, page, material_title}`), to an erratum
+      `source_ref` and to each `source_refs` entry (`{material_sha256, page, span, quote_sha256}`) and to a lab
+      `reference` (FR-PIPELINE-25); a legacy id gets no hash (SRV-LESSON's schema refuses one). A locator span with
+      no stored hash cannot occur (an active pack is sealed, and the seal trigger requires it); if it does, the step
+      fails `output_invalid`, never a citation without its hash. The material of a span id is
+      `reader.pipeline.notebook.material_of(span_id)`: `reader.ingest.locator.parse(span_id).material_sha256` for a
+      locator, the part before the `:` for a legacy id (`locator.is_legacy_id`), never a split of a locator on `:`;
+      a string of neither form raises `LocatorError` (the caller's step fails `output_invalid`; every id it is given
+      came from a view, so this is unreachable in operation).
+      The model's compact view (`to_compact`) maps a stored citation back to its alias by span id and drops
+      `quote_sha256` (the model never sees ids or hashes).
+    tests_planned:
+      - "add to server/tests/pipeline/test_source_and_reports.py [unit]: expand_citations over one legacy-pack Span and one r3 Span (synthetic sha, synthetic text) → the legacy citation is {span, page, material_title}, the r3 one adds its quote_sha256; material_of over a PDF locator, an empty-span locator (#0) and a legacy id gives the 64-hex material, and over `spn:abc`, `a:b:3` and `` raises LocatorError; an r3 Span with quote_sha256 None → output_invalid"
+      - "add to test_source_and_reports.py [unit] (round 1, blocking 3): a stored notebook whose citations hold legacy ids (written by a draft over the legacy pack) while the step's aliases are r3 spans: to_compact, the rule checks (FR-PIPELINE-24) and the failing check's payload to revise run without an exception; each legacy-id citation appears as `{span: unknown}` in the compact view and in the payload; no span id or quote hash reaches either"
+      - "add to test_source_and_reports.py [unit]: build() of a compact notebook citing an r3 span in an explain claim, an erratum source_ref, a route source_refs entry and a lab reference validates under SRV-LESSON's revised schema, each with the span's hash and source_ref.material_sha256 equal to the material; to_compact gives back the aliases with no quote_sha256 key"
+      - "add to server/tests/pipeline/test_source_active_pack_db.py [db]: with the material's r3 pack active, DbSpanReader's spans carry the stored quote hashes and a compiled draft's citations name locators with them"
+  - id: FR-PIPELINE-27
+    text: >-
+      As approved, with the distinct-material count of the credibility-1 rule taken through `material_of`
+      (FR-PIPELINE-7), so two locators of one material count once and a locator and a legacy id of one material
+      count once. In route mode (FR-PIPELINE-26) the cited route cards' span ids are locators already (SRV-SEARCH
+      cites locators for legacy packs too), so the same function applies there.
+    tests_planned:
+      - "change spec/fixtures/SRV-PIPELINE/credibility.yaml (VEC-PIPELINE-6) and its test in test_source_and_reports.py: the span placeholders `A:<n>` / `B:<n>` gain locator forms (`spn:A:p<n>:<s>-<e>`, A and B 64-hex) with cases supported-1-two-locators-one-material → 2, supported-1-locators-two-materials → 1, supported-1-locator-and-legacy-same-material → 2; the existing cases keep their expectations"
+  - id: INV-PIPELINE-3
+    text: >-
+      As revised by ADR-0039, with "the lesson's source" read as **the source as loaded by the step that wrote the
+      citation** (a run in flight across an activation may hold citations of the pack its draft loaded; SRV-INGEST
+      FR-INGEST-40-r3-bump's owner step forbids such runs for the pilot, round 1, blocking 3), plus: a span citation
+      (and a `source_ref`, `source_refs` entry or lab `reference`) that names a locator carries the `quote_sha256`
+      of that span in that source, and its `material_sha256` (where the object has one) equals the locator's
+      material.
+    tests_planned:
+      - "change test_pipeline_db.py [db]: the INV-PIPELINE-3 check over stored revisions also compares each locator citation's quote_sha256 with the source span's stored hash"
+
+proposed_decisions:  # deep-reviewer round 1 (340bc02), coordinator answers
+  - "A locator span with no stored hash fails the step closed (output_invalid), never a citation without its hash."
+  - "VEC-PIPELINE-6 is extended in place (new cases, old ones kept); the old `A:1` placeholders are legacy-id shaped once the test substitutes 64-hex shas for `A`/`B`, and stay valid."
+  - "A compile run in flight across the r3 activation: option (a), the owner step forbids it and INV-PIPELINE-3 is stated per step."
+
+r3_gates_revision:  # the review record of V/kl-r3-gates' revision, the same block in each spec it touches
+  task: V.kl-r3-gates
+  scope: "SRV-INGEST FR-INGEST-40's gates: (e) SRV-LESSON VEC-LESSON-1, -3, FR-LESSON-1, -4, -32, INV-LESSON-6 with SRV-INGEST FR-INGEST-49 (views.citing_packs); (f) SRV-PIPELINE FR-PIPELINE-7, -27, INV-PIPELINE-3; (h) WEB-NOTEBOOK FR-NOTEBOOK-2; SRV-FRESH FR-FRESH-2, -3, -10 (the bump's precondition); SRV-INGEST FR-INGEST-40-r3-bump (the held bump step)"
+  round_1: "deep-reviewer (Fable) on 340bc02: changes, 5 blocking, all applied in ac97a5b: (1) VEC-LESSON-1's `if` needs `required: [span]`, so a span-less source_ref or lab reference stays valid (3 new VEC-LESSON-3 cases); (2) FR-INGEST-49 names one pack per locator (the active pack when it holds the span, else the lowest pack id; FR-INGEST-42 steps 2, 4) and none for a legacy id, so no backfill and the r2 pack is never pinned; (3) compile runs in flight across the r3 activation: option (a), the owner step forbids compiles from the re-conversion until `appended`, INV-PIPELINE-3 stated per step, a unit test over a legacy-id notebook with r3 aliases; (4) SRV-FRESH's revision (FR-FRESH-2, -3, -10) added to the bump's precondition; (5) the bump's tests list every r2/r3-pinning test file as change or keeps r2. Decisions written in: gate (i)'s residual is covered by owner step (3)'s check; quote_sha256 beside a legacy id is refused; the citation state labels go to WEB-NOTEBOOK's defers; a locator span without a hash fails closed"
+  round_2: "deep-reviewer (Fable) on ac97a5b: changes, 2 blocking, applied in 637af3a: (1) the owner step's no-compile check named `reader status`, which lists no compile runs: it now reads `GET /api/compiles` (its `open_runs` predicate, reader/pipeline/routes.py); (2) SRV-FRESH FR-FRESH-10 widened the read shape and left WEB-FRESH unconfirmed: the read shape is unchanged (`_CLAIM_KEYS`, reader/freshness/check.py). Nits applied: FR-FRESH-2's fail-closed is a plain assertion (the scan has no output_invalid), VEC-PIPELINE-6's placeholder note"
+  round_3: "deep-reviewer (Fable) on 637af3a: VERDICT approve"
+  status: approved
+  approved_by: agent
+  approved_at: 2026-11-28
+  promotion: >-
+    The revision is approved as text. Its items move from proposed_* into requirements / invariants / vectors
+    (replacing the revised ids' approved text, which stays in proposed_revisions verbatim as reviewed) only together
+    with their Red tests, one module per unit (the SRV-SEARCH pattern; T5). FR-INGEST-40-r3-bump stays proposed:
+    `CONVERTER_VERSION` stays `docling-2.151.1+r2` until gate (g) (V.kl-tutor-find, SRV-TUTOR FR-TUTOR-8) is Green
+    on V/slice-integration too.
+  code_review_round_1: "deep-reviewer (Fable) on cb82561: VERDICT approve, no blocking. Non-blocking, applied: (1) FR-LESSON-1 step 7b and FR-LESSON-32's span_refs walked free-key maps (a tradeoff's rejected_because): the walk now visits only the schema's span holders (claims[].citations, citations, source_ref, source_refs, the lab reference); VEC-LESSON-3 case rejected-because-span-key (valid, no span ref); (2) test_citing_packs_db.py pins FR-INGEST-49's sealed and purged filters with an unsealed and a purged pack holding the same (locator, hash); (3) test_source_and_reports.py: a model-supplied quote_sha256 on a lab reference is overwritten for a known alias and dropped with the span for an unknown one (FR-PIPELINE-7); (4) the redundant check: kept for readability; (5) SRV-FRESH Picked.ref raises AssertionError explicitly (survives python -O); (6) the recorded deviations: accepted."

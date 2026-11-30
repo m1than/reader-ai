@@ -1,7 +1,10 @@
 // @trace VEC-TUTOR-7 NFR-TUTOR-1 NFR-TUTOR-2 NFR-TUTOR-3
 import { describe, expect, test } from 'vitest';
-import { readYaml } from '../app/testing/fixtures';
-import { BenchError, benchSet, GATE_N, hitsGold, mergeRuns, p95, summary, THRESHOLDS, type BenchQuestion, type BenchRecord } from './bench';
+import { readText, readYaml } from '../app/testing/fixtures';
+import {
+  BenchError, benchSet, FIND_BUDGET, findPages, GATE_N, hitsGold, mayAsk, mayAskWithPending, mergeRuns, p95, pendingRecord, QUESTION_CAP_USD,
+  recordsFile, SPEND_CAP_USD, summary, THRESHOLDS, type BenchQuestion, type BenchRecord,
+} from './bench';
 
 type Bench = { set: { source: string; replace: Record<string, string> }; fixed: { source: string; id: string }[]; gate_n: number };
 type Spec = { nfr: { id: string; threshold: number }[] };
@@ -13,7 +16,7 @@ const ids = () => benchSet(v2(), fixed()).map((q) => q.id);
 
 const record = (over: Partial<BenchRecord> = {}): BenchRecord => ({
   id: 'v01', chapter: 1, question_id: null, state: 'answered', wall_s: 5, usd: 0.05, output_tokens: 300, thinking_tokens: 0,
-  grounded: true, insufficient: false, blocks: 2, blocks_with_verified_quote: 2, gold_in_top8: true, gold_cited: true,
+  grounded: true, insufficient: false, blocks: 2, blocks_with_verified_quote: 2, gold_in_find: true, gold_cited: true,
   ...over,
 });
 const forSet = (over: (i: number) => Partial<BenchRecord> = () => ({})) =>
@@ -92,26 +95,169 @@ describe('bench runs and summary (NFR-TUTOR-1..3)', () => {
     expect(summary([], ids()).n).toBe(0);
   });
 
-  test('grounded is split by whether retrieval found a gold page (NFR-TUTOR-3)', () => {
-    // 25 questions with a gold page in the top 8 (23 grounded, 22 citing it); 15 without (3 grounded)
+  test('grounded is split by whether find returned a gold page (NFR-TUTOR-3, VEC-TUTOR-8)', () => {
+    // 25 questions with a gold page among find's L1 cards (23 grounded, 22 citing it); 15 without (3 grounded)
     const all = forSet((i) =>
       i < 25
-        ? { gold_in_top8: true, grounded: i < 23, gold_cited: i < 22 }
-        : { gold_in_top8: false, grounded: i < 28, gold_cited: false, insufficient: i >= 28 },
+        ? { gold_in_find: true, grounded: i < 23, gold_cited: i < 22 }
+        : { gold_in_find: false, grounded: i < 28, gold_cited: false, insufficient: i >= 28 },
     );
     const s = summary(all, ids());
-    expect(s.grounded_given_gold_in_top8).toEqual({
-      in_top8: { n: 25, grounded: 23, share: 0.92 },
-      not_in_top8: { n: 15, grounded: 3, share: 0.2 },
+    expect(s.grounded_given_gold_in_find).toEqual({
+      in_find: { n: 25, grounded: 23, share: 0.92 },
+      not_in_find: { n: 15, grounded: 3, share: 0.2 },
     });
+    expect(s).not.toHaveProperty('grounded_given_gold_in_top8');
     expect(s.gold_cited_share).toBe(0.55);
     expect(hitsGold([61, 72], [71, 72])).toBe(true);
     expect(hitsGold([61, 70], [71, 72])).toBe(false);
     expect(hitsGold([], [71])).toBe(false);
     expect(s.grounded_share).toBe(0.65);
-    expect(summary([], ids()).grounded_given_gold_in_top8).toEqual({
-      in_top8: { n: 0, grounded: 0, share: null },
-      not_in_top8: { n: 0, grounded: 0, share: null },
+    expect(summary([], ids()).grounded_given_gold_in_find).toEqual({
+      in_find: { n: 0, grounded: 0, share: null },
+      not_in_find: { n: 0, grounded: 0, share: null },
     });
+  });
+});
+
+describe('the predictor through POST /api/find (VEC-TUTOR-7, NFR-TUTOR-3)', () => {
+  const sha = 'a'.repeat(64);
+  test('the budget is the tutor channel maximum of the shipped policy', () => {
+    const policy = JSON.parse(readText('server/src/reader/search/policy/policy.json')) as {
+      channels: Record<string, { budget_default: number; budget_max: number }>;
+    };
+    expect(FIND_BUDGET).toBe(policy.channels.tutor!.budget_max);
+    expect(FIND_BUDGET).toBe(policy.channels.owner!.budget_max);
+    expect(FIND_BUDGET).toBe(21000); // kl_revision_wide: the tutor find budget
+  });
+
+  test('pages come from the L1 cards\' page locators only', () => {
+    const cards = [
+      { id: `spn:${sha}:p12:0-40`, layer: 'L1' },
+      { id: `spn:${sha}:p7:5-90#b`, layer: 'L1' },
+      { id: `spn:${sha}:p12:41-80`, layer: 'L1' },
+      { id: `spn:${sha}:p99:0-10`, layer: 'L0' }, // not L1: ignored
+      { id: `spn:${sha}:p98:0-10`, layer: 'L2' },
+      { id: `spn:${sha}:docs%2Fa.md:L1-4`, layer: 'L1' }, // a line locator has no page
+      { id: `sec:${sha}:3`, layer: 'L1' },
+      { id: `${sha}:17`, layer: 'L1' }, // a legacy id: not a locator
+    ];
+    expect(findPages(cards)).toEqual([12, 7, 12]);
+    expect(findPages([])).toEqual([]);
+    expect(hitsGold(findPages(cards), [7])).toBe(true);
+    expect(hitsGold(findPages(cards), [99, 98])).toBe(false);
+  });
+
+  test('with the material given, only its locators count (another material\'s page is not a gold page)', () => {
+    const other = 'b'.repeat(64);
+    const cards = [
+      { id: `spn:${other}:p7:0-40`, layer: 'L1' },
+      { id: `spn:${sha}:p12:0-40`, layer: 'L1' },
+    ];
+    expect(findPages(cards)).toEqual([7, 12]);
+    expect(findPages(cards, sha)).toEqual([12]);
+    expect(findPages(cards, other)).toEqual([7]);
+  });
+});
+
+describe('the spend cap is enforced by the runner (NFR-TUTOR-1: ≤ 40 × question_cap_usd)', () => {
+  const bounds = () => readYaml<{ bounds: { question_cap_usd: number } }>('spec/modules/SRV-TUTOR.yaml').bounds;
+
+  test('the cap is 40 × the question cap of the spec, $12', () => {
+    expect(QUESTION_CAP_USD).toBe(bounds().question_cap_usd);
+    expect(SPEND_CAP_USD).toBeCloseTo(GATE_N * bounds().question_cap_usd, 9);
+    expect(SPEND_CAP_USD).toBeCloseTo(12, 9);
+  });
+
+  test('a question is asked only while the recorded spend plus one question cap stays within the cap', () => {
+    expect(mayAsk([])).toBe(true);
+    expect(mayAsk([record({ usd: 11.7 })])).toBe(true); // 11.70 + 0.30 = 12.00
+    expect(mayAsk([record({ usd: 11.71 })])).toBe(false);
+    expect(mayAsk(forSet(() => ({ usd: 0.3 })).slice(0, 39))).toBe(true); // 39 × 0.30 + 0.30 = 12.00
+    expect(mayAsk(forSet(() => ({ usd: 0.3 })))).toBe(false);
+    expect(mayAsk([record({ usd: 1 })], 1.2)).toBe(false); // a lower cap is honoured
+    expect(mayAsk([record({ usd: 0.9 })], 1.2)).toBe(true);
+  });
+
+  test('a question with no terminal state counts as a whole question cap (its spend is unknown)', () => {
+    const spent = [record({ usd: 11.45 })];
+    expect(mayAsk(spent)).toBe(true); // 11.45 + 0.30
+    expect(mayAsk([...spent, record({ id: 'x1', state: 'answered', usd: 0.01 })])).toBe(true); // 11.46 + 0.30
+    expect(mayAsk([...spent, record({ id: 'x1', state: 'queued', usd: 0 })])).toBe(false); // 11.75 + 0.30 > 12
+    expect(mayAsk([...spent, record({ id: 'x2', state: null, usd: 0 })])).toBe(false);
+    // a known spend above the question cap counts as itself: 11.25 + 0.50 + 0.30 > 12 (with 0.30 it would pass)
+    expect(mayAsk([record({ usd: 11.25 }), record({ id: 'x3', state: 'queued', usd: 0.5 })])).toBe(false);
+  });
+
+  test('every run in the bench directory counts, also records of a question asked again', () => {
+    const day1 = forSet(() => ({ usd: 0.3 })).slice(0, 30); // 9.00
+    const again = day1.slice(0, 10); // the same ids recorded once more (another run with READER_TUTOR_BENCH_FROM)
+    expect(mayAsk([...day1, ...again])).toBe(false); // 12.00 + 0.30 > 12
+    expect(mayAsk(mergeRuns([day1, again]))).toBe(true); // why the runner must not pass merged records
+  });
+
+  test('an insufficient state is not terminal for the cap: it counts at least a whole question cap', () => {
+    expect(mayAsk([record({ usd: 11.45 }), record({ id: 'x1', state: 'insufficient', usd: 0 })])).toBe(false);
+  });
+
+  test('a pending record (written before the ask) counts as a whole question cap and as asked', () => {
+    const q = benchSet(v2(), fixed())[0]!;
+    const p = pendingRecord(q, true);
+    expect(Object.keys(p).sort()).toEqual(Object.keys(record()).sort());
+    expect(p).toMatchObject({ id: q.id, chapter: q.chapter, question_id: null, state: null, usd: 0, grounded: false,
+      gold_in_find: true, gold_cited: false });
+    expect(mayAsk([record({ usd: 11.45 })])).toBe(true);
+    expect(mayAsk([record({ usd: 11.45 }), p])).toBe(false); // 11.45 + 0.30 + 0.30 > 12
+    // a crash leaves it in the run file: on resume it is in the merged ids (never re-asked) and not grounded
+    const merged = mergeRuns([[p]]);
+    expect(merged.map((r) => r.id)).toEqual([q.id]);
+    expect(summary(merged, ids()).grounded_share).toBe(0);
+    // and the records file still validates its keys (VEC-OBS-5 allows a null state)
+    const file = recordsFile({ date: '2026-11-29', branch: 'V/kl-tutor-find', commit: 'd468dbf',
+      lesson_id: '20000000-0000-4000-8000-0000000000bb' }, [p]);
+    expect(file.records[0]).toMatchObject({ state: null, usd: 0 });
+  });
+
+  test('two runs starting at once: each checks the cap with its own pending record written, seeing the other\'s', () => {
+    const q = benchSet(v2(), fixed())[0]!;
+    const base = [record({ id: 'x0', usd: 11.45 })];
+    const mine = [pendingRecord(q, true)];
+    const theirs = pendingRecord({ id: 'x9', chapter: 1 }, false);
+    // alone: 11.45 + 0.30 (own pending, the one more question) ≤ 12
+    expect(mayAskWithPending([base], mine, 0)).toBe(true);
+    // the other run's pending record is on disk too: 11.45 + 0.30 + 0.30 > 12, so this run refuses
+    expect(mayAskWithPending([base, [theirs]], mine, 0)).toBe(false);
+    // the own pending record is not counted twice; a record of this run before it is counted
+    expect(mayAskWithPending([[record({ usd: 11.7 })]], mine, 0)).toBe(true); // 11.70 + 0.30 = 12.00
+    expect(mayAskWithPending([[record({ usd: 11.7 })]], [record({ id: 'x2', usd: 0.01 }), ...mine], 1)).toBe(false);
+  });
+
+  test('the owner slice suite writes a pending record, then re-reads the directory and checks the cap before every ask', () => {
+    const src = readText('e2e/web/live/owner.slice.ts');
+    const body = src.slice(src.indexOf("test('tutor-bench:"));
+    const ask = body.indexOf('/ask`');
+    const loop = body.indexOf('for (const q of set.slice(from))');
+    const pending = body.indexOf('records.push(pendingRecord(q, goldFound));', loop);
+    const written = body.indexOf('report();', pending);
+    const reread = body.indexOf('prior = otherRuns();', pending);
+    const check = body.indexOf('mayAskWithPending(prior, records, slot)', pending);
+    const refused = body.indexOf('records.splice(slot, 1)', check);
+    expect(loop).toBeGreaterThan(0);
+    for (const at of [pending, written, reread, check, refused]) {
+      expect(at).toBeGreaterThan(loop);
+      expect(at).toBeLessThan(ask);
+    }
+    expect(pending).toBeLessThan(written);
+    expect(written).toBeLessThan(reread);
+    expect(reread).toBeLessThan(check);
+    expect(check).toBeLessThan(refused);
+    expect(body.indexOf('records[slot] = {', ask)).toBeGreaterThan(ask); // the pending record is replaced after polling
+    expect(body.indexOf('records.splice(slot, 1)', ask)).toBeGreaterThan(ask); // and removed on a 429 (nothing asked)
+    expect(body).toContain('expect(found.judge_ran');
+    expect(body).toContain('findPages(found.cards, plan().material.sha256)');
+    expect(body).toContain("stoppedBy = 'spend_cap'");
+    expect(body).toContain('budget: FIND_BUDGET');
+    expect(body).toContain("post('/api/find'");
+    expect(body).not.toContain('/api/search');
   });
 });

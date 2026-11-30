@@ -1,0 +1,58 @@
+# VEC-TUTOR-9 — a find response's cards and the active pack's rows of their pages → the passages the tutor sends,
+# in order (SRV-TUTOR FR-TUTOR-5, kl_revision_wide rule (e)). Synthetic ids and sizes, no text.
+# Rule: each L1 card has a rank (its index among the L1 cards in response order); a card whose id is not the locator
+# of a row is skipped. Step 1: each card's own span in rank order while the sources fit; the first that does not fit
+# ends step 1 and the cards after it take no part in step 2. Step 2: for each card kept, in rank order, every row of
+# its page not yet taken, added as a whole if the sources still fit, else skipped. Passages: maximal runs of taken
+# rows with consecutive seq on one page, ordered by the lowest rank among their rows, then reading order.
+# "Fit": the sources array's JSON ≤ budget (default sources_bytes_max) and the passage count ≤ sources_max.
+# Rows: key → [page, seq, bytes]; a row's text is `bytes` ASCII characters. Cards and expected passages name keys;
+# LEGACY is a `<sha>:<seq>` id and MISSING a locator of no row.
+rows:
+  A1: [1, 0, 100]
+  A2: [1, 1, 100]
+  A3: [1, 2, 1900]
+  A4: [1, 3, 1900]
+  B1: [2, 4, 100]
+  B2: [2, 5, 100]
+  C1: [3, 6, 1900]
+  D1: [4, 10, 100]
+  D3: [4, 12, 100]
+  E1: [5, 13, 100]
+cases:
+  - name: primaries-then-whole-pages
+    cards: [{id: B1}, {id: E1}]
+    expect: [[B1, B2], [E1]]
+  - name: a-page-that-does-not-fit-is-skipped-and-a-later-smaller-one-taken
+    budget: 1000
+    cards: [{id: A1}, {id: B1}]
+    expect: [[A1], [B1, B2]]
+  - name: the-first-primary-that-does-not-fit-ends-step-1
+    budget: 600
+    cards: [{id: B1}, {id: C1}, {id: E1}]
+    expect: [[B1, B2]]
+  - name: cards-missing-from-the-rows-are-skipped
+    cards: [{id: LEGACY}, {id: MISSING}, {id: E1}]
+    expect: [[E1]]
+  - name: passage-order-by-rank-then-reading-order
+    cards: [{id: B2}, {id: E1}, {id: B1}]
+    expect: [[B1, B2], [E1]]
+  - name: a-seq-gap-splits-a-page-into-two-passages-of-one-rank
+    cards: [{id: D3}, {id: E1}]
+    expect: [[D1], [D3], [E1]]
+  - name: page-rows-keep-the-rank-of-the-card-that-took-them
+    cards: [{id: E1}, {id: D3}]
+    expect: [[E1], [D1], [D3]]
+  - name: a-later-cards-page-comes-after-an-earlier-cards-passage
+    cards: [{id: E1}, {id: B1}]
+    expect: [[E1], [B1, B2]]
+  - name: non-l1-and-repeated-cards-are-ignored
+    cards: [{id: E1, layer: L0}, {id: B1}, {id: B1}, {id: E1, layer: L2}]
+    expect: [[B1, B2]]
+  - name: sources-max-guards-the-passage-count
+    sources_max: 1
+    cards: [{id: B1}, {id: E1}]
+    expect: [[B1, B2]]
+  - name: no-cards
+    cards: []
+    expect: []

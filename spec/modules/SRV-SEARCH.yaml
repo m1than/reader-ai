@@ -203,6 +203,12 @@ requirements:
       skipped. Each chunk records `page`, `chunk_no` (its position in page order, then window order), `char_start`,
       `char_stop`, its text, the span seqs it covers, and its primary seq: the covered span with the largest overlap,
       the first such span on a tie. The function is pure and deterministic. [unit]
+      **Promoted revision (ADR-0039, phase 2, unit 4b):** this id's text in `proposed_revisions` (span windows)
+      replaces the text above. Recorded: `reader.search.chunking.windows(text, size, overlap, min_len, prefix)`;
+      "merged into the previous one" moves the previous window's stop to the short window's stop; a later window is
+      at least overlap + 1 characters, so with 1,200 / 200 / 80 nothing merges and every passage is ≤ 1,200; a span
+      whose text is only whitespace has no window. `chunk_spans` is removed (spikes/tutor-chunks/measure.py, a
+      recorded measurement, no longer imports). test_search_unit.py, test_search_props.py.
   - id: FR-SEARCH-4
     text: >-
       **Tables.** Migration `reader/search/migrations/0001_search.py` (revision `search_0001`, branch label `search`,
@@ -223,6 +229,31 @@ requirements:
         (ingest_id, model, params_sha256).
       No vector index (declared deviation). Foreign keys are ON DELETE RESTRICT. The downgrade drops these two tables
       only, not the extension. [db]
+      **Revision (ADR-0039, promoted in phase 2, unit 4a).** Migration `search_0002` (branch `search`) creates
+      `search_span_vectors(owner_id → users.id, overlay_id text, pack_id text, locator text, window_no int,
+      char_start int, char_stop int, model text, fts_config text CHECK in ('russian','english','simple'), fts
+      tsvector NOT NULL, embedding vector(1024) NOT NULL)`, primary key (owner_id, overlay_id, locator, window_no) —
+      owner-scoped, because two owners of the same bytes share a pack id (FR-INGEST-35) and must never share rows —
+      plus `USING gin (fts)` and a foreign key (owner_id, overlay_id) → SRV-INGEST's `overlays` (ON DELETE RESTRICT).
+      `fts` is a plain column computed at insert from the passage text (`to_tsvector(cfg, passage)`); the table
+      stores no text column, so the window's text is read from the span through the active view at query time. Rows
+      are written only by the build of their own overlay (P1) and deleted only by `forget_overlay` (FR-SEARCH-5): a
+      trigger refuses INSERT, UPDATE and DELETE of a row whose overlay is `sealed`, and every UPDATE and TRUNCATE,
+      unless the transaction-local setting `reader.search_delete` is `on`, which only `forget_overlay` sets (the
+      pattern of SRV-AGENT's `reader.judge_delete`). Migration `search_0002` has `down_revision = search_0001` and
+      `depends_on` SRV-INGEST's `ingest_0004_packs`. `search_chunks` and `search_embeds` rows are deleted only by
+      `search.forget_legacy` (FR-SEARCH-21); the tables are dropped by a later migration after V.kl-live (defers).
+      No vector index. **Phase 2 (unit 4a), recorded:** the `reader.search_delete` exception covers DELETE only
+      (UPDATE and TRUNCATE are always refused, also under the setting); `reader.search.store.forget_overlay(conn,
+      owner_id, overlay_id)` sets the setting, deletes that owner's rows of that overlay, switches it off again and
+      returns the count, and it is bound as SRV-INGEST's production `search_forget_overlay` GC and purge seam
+      (paired note in SRV-INGEST FR-INGEST-45). The build and read paths (FR-SEARCH-3, -5..-10, -20 revisions) move
+      onto these rows in unit 4b; until then the legacy chunk path above serves. Tests in a new file instead of
+      test_search_db.py. [db] test_span_vectors_db.py (Green: lint-only test edits, no oracle changed).
+      **Phase 2 (unit 5), code review of 4b (non-blocking):** `search_0002`'s downgrade drops
+      `search_span_vectors` and its trigger function and leaves `search_chunks`; an owner purge through SRV-INGEST's
+      production seams (no seam replaced) deletes the purged pack's rows built by the real embed job and leaves the
+      other owner's rows. test_span_vectors_db.py.
   - id: FR-SEARCH-5
     text: >-
       **The embed job.** Kind `search.embed`, declared in `reader.search.jobs.JOB_KINDS`:
@@ -255,7 +286,55 @@ requirements:
          chunk, then the `search_embeds` row, as the run transaction's last statements (SRV-EVENTS FR-EVENTS-4).
       [db] with a fake embed service, including an ingest that is aborted between enqueue and run (IngestNotReady at
       once, then success once the import commits), a superseded ingest (`ingest_superseded`), a language change
-      between enqueue and run (`params_mismatch`), and more than one passage batch (every call ≤ 8 texts).
+      between enqueue and run (`params_mismatch`), and more than one passage batch (every call ≤ 8 texts). Amended by
+      SRV-OBS FR-OBS-13 (2026-11-24; tracing only): chunking runs inside an `ingest.chunk` child span (the chunk
+      count) and each passage batch inside an `embed.batch` child (the batch size and the vectors returned); counts
+      only.
+      **Paired change, ADR-0039 / SRV-INGEST INV-INGEST-16, V.kl-active-view-readers** (the legacy chunk path,
+      kept until V.kl-search-find): this module reads ingest rows only through `reader.ingest.views`, never the
+      `ingests` join. Step 1 resolves `args.ingest_id` to its base pack (`pack_of_ingest`, the material sha256 must
+      match; none while the material has another pack → `ingest_superseded`; none at all → `IngestNotReady`); step 3
+      reads that pack's spans (`pack_spans`); FR-SEARCH-6's language reads the material row of the pack's owner. After
+      its rows (or when the key's `search_embeds` row already exists) the handler calls SRV-INGEST's
+      `manifest.try_activate(conn, owner_id, pack_id)` in the run transaction (FR-INGEST-39's contract, without a
+      vectors overlay until V.kl-search-find), so a newly imported pack becomes the material's active pack once it is
+      searchable instead of only at the next worker start. FR-SEARCH-9's current key is the ingest of the material's
+      active pack, else of its newest live pack (sealed, neither collected nor purged; the one awaiting activation);
+      the worker-start hook walks every live pack. FR-SEARCH-7's candidates are restricted to the ingests of the
+      owner's active packs (`current_keys`), so a material with two embedded packs (r2 and r3) is searched in one,
+      never both, and a result's span ids are the ones the view mints (`span_ids`: `<sha>:<seq>` for a legacy pack,
+      the locator for an r3 pack); a hit whose primary span gets no id from the view (its pack or span gone) is
+      dropped, never given a minted `<sha>:<seq>`. No `base_packs` join here either: the ingest's owner and
+      material come from `pack_of_ingest`, the current keys from `active_packs`. Before any r2 → r3 re-conversion,
+      SRV-INGEST FR-INGEST-40's merge gate (i) needs this path to keep a replacing pack inactive until its
+      `search_embeds` row exists, or V.kl-search-find's vector overlays (the r3 bump is held until then). The [db]
+      fixtures seal their ingest as an active r2 pack (server/tests/ingest/packseed.py). [db]
+      test_search_active_pack_db.py.
+      **Promoted revision (ADR-0039, phase 2, unit 4b):** this id's text in `proposed_revisions` (the vector
+      overlay build) replaces everything above; the legacy chunk job is gone (search_chunks / search_embeds rows
+      are only deleted by forget_legacy). Recorded: `reader.search.jobs` holds `EmbedArgs`, `vector_inputs`,
+      `overlay_for`, `args_for`, `buildable` (per pack) over `buildable_pack` (per material: the head entry's pack,
+      else, for a material not deleted, the newest live pack by `packs.version_rank`, ties by pack id) and
+      `handle_embed`; `overlays.begin` is called after the embed calls, so every write stays among the run
+      transaction's last statements (FR-EVENTS-4), and its `overlay_collected` refusal maps to
+      `overlay_superseded`; the handler annotates its job root with the pack's `reader.ingest_id` and
+      `reader.material_sha256` (FR-OBS-5 e), since the args carry neither (SRV-OBS paired: `JOB_ARGS` of
+      `search.embed` is empty); the `embed.batch` spans and `ingest.chunk`'s `reader.chunks` (now the window count)
+      are kept. `after_end` enqueues `obs.runs` for the pack's ingest with end 1 + the pack's sealed vector
+      overlays. Paired (SRV-INGEST): the import enqueues `args_for(owner, its pack)`; `uploads.embed_key` returns
+      `search.jobs.embed_key(owner, sha256)`; `packs.SEARCH_ENSURE` is bound to `search.jobs.ensure_material`.
+      test_search_db.py, test_search_unit.py, test_search_active_pack_db.py.
+      **Code review of 0eddd7d (blocking 1), step (1) corrected:** before the predicate, a pack with no committed
+      row for the owner (`packs.material_of` finds none: the import that enqueued it has not committed or rolled
+      back) raises `IngestNotReady` (transient, SRV-EVENTS' backoff), not `overlay_superseded`; and the import
+      enqueues through `enqueue_current(queue, args)`, which requeues the key when it is dead (`_ensure_args`'s
+      rule), because the key [owner_id, overlay_id] of a rolled-back import is the key of the next successful
+      import of the same pack. Also pinned: newest by converter-version order where the pack ids order the other
+      way; no embed call on the overlay-id and collected refusals. test_search_db.py (Green: lint-only test
+      edits and a test-data correction — the pack-id case's material row needs a config_id; no oracle changed).
+      **Promoted revision (V.kl-r3-embed):** `kl_r3_embed.buildable`'s text replaces the **Buildable predicate**
+      sentence: the head pack (today's rule), plus a successor — among the material's live packs ranked strictly
+      above the head pack with a pending activation row, the newest. test_search_db.py, test_search_r3_chain_db.py.
   - id: FR-SEARCH-6
     text: >-
       **Full-text configuration.** A material's `fts_config` comes from its reader.yaml `materials[].language`, looked up
@@ -263,6 +342,9 @@ requirements:
       reader.yaml entry (removed after import) gets `simple`. A language change gives a new `params_sha256`, so the next
       `ensure` embeds the material again; the old chunks stay and are ignored by FR-SEARCH-7's filter, so the material
       is not searchable until the new key is embedded (owner note). [db]
+      **Promoted revision (ADR-0039, phase 2, unit 4b):** this id's text in `proposed_revisions` (language from
+      `profile_for_pack`, the query path from the active overlay's rows) replaces the text above;
+      `reader.search.jobs.fts_config_of(conn, owner_id, pack_id)`; `store.fts_config_of` is removed.
   - id: FR-SEARCH-7
     text: >-
       **Hybrid ranking.** `search(owner_id, query, k, material_sha256=None)` searches only chunks whose `model` and
@@ -296,6 +378,24 @@ requirements:
       The api and the worker reach the service at `http://embed:8100`; `READER_EMBED_URL` overrides it (tests and the
       [local] bench, as SRV-AUTH's READER_DB_* variables; the bench publishes the service on 127.0.0.1 for its run
       only). [db] with a fake embed service.
+      **Promoted revision (ADR-0039, phase 2, unit 4b):** this id's text in `proposed_revisions` (span
+      candidates over the active vector overlays, the compatibility `search()`) replaces the text above. Recorded:
+      `reader.search.store.candidates(conn, owner_id, query, *, limit, use_rrf, rrf_k, w_dense, material_sha256,
+      exclude_packs, filters)` returns `SpanHit`s (locator, pack, material, score, dense and fts ranks, `covers`:
+      the `l:<lexeme>` elements the span's windows share with the query) with the query's lexemes and the head
+      entry's brain_version; the full-text list keeps the top `limit` windows over all configurations by
+      (ts_rank_cd desc, locator) before the per-span best; request filters are facet tags of the span in the
+      pack's active `tags` overlay (SQL `EXISTS` per filter); every route filter is null in the initial policy, so
+      none is applied. `reader.search.corpus.StoreCorpus(conn, policy)` is the production `Corpus` port: it leaves
+      out of the scan every pack whose L1 the channel may not serve this caller, returns L1 cards with the span's
+      full text (find serves the cut) and, as neighbours, an L1 card's next span and section from the same
+      `Book`. **V.kl-tutor-find (kl_tutor_find.corpus_scope and legacy_search, promoted 2026-11-28):**
+      `StoreCorpus(conn, policy, material_sha256=None)`: a corpus scoped to one material (the tutor's; routes never
+      set it) passes it to `store.candidates` and skips every active pack of another material, before its Book or
+      entitlement is read (test_search_db.py, two active materials and a `load_book` spy); the tutor no longer calls
+      `search()` and SRV-TUTOR's `Hit` Protocol is gone, so the Hit contract test is removed; `search()` keeps
+      serving `POST /api/search` until V.kl-live. The compatibility `Hit` has no `chunk_id`; its page and snippet come from
+      `views.active_span_texts`. test_search_db.py, test_search_props.py.
   - id: FR-SEARCH-8
     text: >-
       **The route.** `POST /api/search` with JSON `{"q": str, "k": int?, "material": str?}` (a body, so the query never
@@ -306,6 +406,23 @@ requirements:
       that cannot be loaded (search needs each material's language, FR-SEARCH-6) answers 503 `config_unavailable`,
       not 500 (code review round 2). It logs the
       parameters' lengths and the result count, never `q`, on success and on every error path. [db]
+      Phase 2 (unit 4b), with FR-SEARCH-7, -10, -20's promoted revisions (this id's own revision, with /api/find
+      and /api/open, is promoted in unit 5): items are the compatibility `Hit` (no `chunk_id`, locator span ids);
+      search reads no reader.yaml any more, so a broken one no longer answers 503 (the `config_unavailable` branch
+      stays for a policy file that cannot be read); a `material` filter naming a material without an active pack
+      answers 404 `not_found`.
+      **Promoted revision (phase 2, unit 5):** this id's text in `proposed_revisions` (/api/find and /api/open)
+      replaces the text above. Recorded: the channel is always `owner`, set by the route; a body key outside
+      `{q, k, budget, filters}` (/api/find) or `{id, depth, budget}` (/api/open), such as `channel`, answers 400
+      (`query_invalid` for find, `id_invalid` for open), and a wrong type answers the field's code; `not_found`
+      answers 404, `policy_invalid` and `config_unavailable` answer 503 `config_unavailable`, every other
+      FR-SEARCH-22 / -31 code 400. The caller is the session user (`roles` = their role, `provider` from the
+      effective config), so cards come from their own manifest and entitlement only (INV-SEARCH-1); the judge is the
+      FR-SEARCH-28 waiter on the api's `Jobs` (none: `error` when the gate does not separate). Logs carry lengths,
+      counts and codes only. [db] test_find_routes_db.py; test_search_db.py keeps /api/search.
+      **Code review of unit 5, round 4:** a learner gets 404 `not_found` on /api/find and /api/open also over her
+      own material (`src:` of her own active pack), so the role check, not the manifest, refuses her; a `q` with a
+      NUL or a lone surrogate answers 400 `query_invalid` (FR-SEARCH-22). test_find_routes_db.py.
   - id: FR-SEARCH-9
     text: >-
       **Status and ensure.** `search_status(owner_id, material_sha256)` returns `none | queued | running | ready | dead`
@@ -322,26 +439,443 @@ requirements:
       is guarded by the worker's start-hook handler (a failure is logged by module). This recovers an enqueue that
       never happened: the V.live run of 2026-11-23 imported the pilot before SRV-INGEST enqueued `search.embed`
       (FR-INGEST-13), and nothing else would enqueue it without docker exec. [db]
+      **Promoted revision (ADR-0039, phase 2, unit 4b):** this id's text in `proposed_revisions` (status and
+      ensure on overlay keys) replaces the text above. Recorded: `search_status` and `ensure(queue, owner_id,
+      material_sha256)` keep their CLI shape; the function SRV-INGEST's restore and profile reconcile call is
+      `ensure_material(conn, owner_id, material_sha256)` (bound as `packs.SEARCH_ENSURE`): it enqueues through the
+      worker's queue and, in a process without a worker (the api's restore route), logs `enqueue_skipped` and
+      leaves the key to the worker-start hook; VEC-SEARCH-4's overlay state `sealed` (not in the head entry) maps
+      to `queued` for job none or succeeded (the activation waits in SRV-INGEST's pending row), else to the job
+      status. test_search_db.py, test_search_unit.py.
+      **Code review of 0eddd7d (blocking 2, 3):** `ensure_material(conn, owner_id, material_sha256, queue=None)`
+      takes the caller's queue; SRV-INGEST's restore route calls it for every restored material after its
+      transaction commits, with the api's `Jobs` (no queue in the process → `enqueue_skipped`, as before), so a restored material whose first-pack key is dead is requeued through the route. Pinned:
+      worker start skips a pack whose current overlay was collected while its job status is `none`; `ensure`
+      leaves a sealed or a collected current overlay alone (no job key). test_search_db.py,
+      test_search_manage.py.
+      **Promoted revision (V.kl-r3-embed):** `kl_r3_embed.status_ensure`'s text replaces the status, ensure and
+      worker-start sentences: both keys of a material (`embed_keys`) are enqueued, and status reads the successor's
+      key while its overlay is none or building (`status_pick`). test_search_db.py, test_search_unit.py.
+  - id: FR-SEARCH-10   # paired change for SRV-INGEST revision 2 (ADR-0029)
+    text: >-
+      **Full-text configuration of uploaded materials.** A material imported from an upload (SRV-INGEST
+      FR-INGEST-23: its `materials.config_id` is `up-<first 12 hex of sha256>` and an `uploads` row with that sha256
+      exists) takes its `fts_config` from the upload's `language`: `ru` → `russian`, `en` → `english`, `other` →
+      `simple`. For a `config_id` starting with `up-`, `fts_config_of` reads the upload and never consults reader.yaml
+      (SRV-INGEST refuses an upload whose `up-` id equals a declared id, and the `up-` prefix is reserved for
+      uploads: a reader.yaml id starting with `up-` is a SRV-CONFIG validation error, FR-CONFIG-18); with
+      no upload row it is `simple`. Every other `config_id` follows FR-SEARCH-6 unchanged. The upload's language is
+      fixed at upload (no route changes it), so an uploaded material's `params_sha256` never changes after import.
+      [db] an uploaded `ru` material embeds with `russian`, an `other` one with `simple`; a missing or broken
+      reader.yaml does not block an uploaded material's lookup.
+      **Promoted revision (ADR-0039, phase 2, unit 4b):** this id's text in `proposed_revisions` replaces the text
+      above: the language comes from the profile overlay SRV-INGEST built from the upload. test_search_uploads.py.
+  - id: FR-SEARCH-20   # paired change for SRV-INGEST FR-INGEST-31 (V/manage)
+    text: >-
+      **Deleted materials leave results.** Both of search/store.py's candidate queries (dense and full text) join
+      `materials` on `(owner_id, sha256) = (c.owner_id, c.material_sha256)` and add `m.deleted_at IS NULL`, so a
+      deleted material's chunks are never ranked, whether or not the request filters by material; a request whose
+      `material` filter names a deleted material answers 404 `not_found` (as an unknown material, FR-SEARCH-8).
+      Chunks and embeddings are kept (SRV-INGEST FR-INGEST-32), so a restore makes them searchable again without a
+      re-embed. SRV-TUTOR's retrieval calls the same `search()` and so excludes them too. [db] a query whose top
+      hit is in material A: after A is deleted the hit is gone and B's results are unchanged; the material filter
+      on A → 404; after restore the first result set returns exactly; no row of search_chunks or search_embeds
+      changed across the cycle.
+      **Promoted revision (ADR-0039, phase 2, unit 4b):** this id's text in `proposed_revisions` (removal through
+      the manifest) replaces the text above for search and the candidates; `find` and `open` over a restored
+      material are covered with unit 5's routes. test_search_manage.py (unit 5: after the delete /api/find
+      returns no card of the material and /api/open on its span answers 404; the restore returns the identical
+      card list).
+  - id: FR-SEARCH-21   # paired change for SRV-INGEST FR-INGEST-44, -45 (V.kl-ingest-packs, ADR-0039 P6)
+    text: >-
+      **Forgetting a legacy ingest.** `reader.search.store.forget_legacy(conn, owner_id, ingest_id)` deletes the
+      owner's `search_chunks` and `search_embeds` rows of that ingest on the caller's connection and returns the
+      number of rows deleted; it never commits. SRV-INGEST's GC and owner purge call it in the transaction that
+      collects or purges the ingest's pack (under the pack's lock), so a purged pack leaves no chunk text behind. It
+      lives in `store.py`, not in the package `__init__`, because the embed image carries that file and it must
+      import nothing (ADR-0028). Another owner's rows and other ingests' rows stay. [db] test_search_forget_db.py:
+      the call deletes exactly the owner's chunk and embed rows of that ingest and returns their count; a second
+      ingest of the same owner and a row of another owner stay; a second call deletes nothing.
+  - id: FR-SEARCH-34   # ADR-0039 revision (V.kl-search-find), the draft's FR-SEARCH-21 renumbered (id taken)
+    text: >-
+      **Policy and facets as data (B6, B7a, B3 F4).** `reader/search/policy/policy.json` declares: `channels` (mcp,
+      owner, tutor, pipeline → `budget_default`, `budget_max`), `routes` (id `<channel>.<question type>` for every
+      channel × {exact, thematic, current_state, fact_check} → `layers` (ordered subset of L0..L4), `filters` (role,
+      form, reliability_min, newest_as_of), `rrf` (bool), `l5_boost` (tutor only, inert until S6.SRV-RECALL)),
+      `question_rules` (`identifier`: identifier regexes, language-independent; `current_state`: wording regexes per
+      language), `card_budgets`,
+      `candidates_max`, `expand_cap`, `expand_per_card`, `expand_decay`, `preselect_factor`, `objective` (weights),
+      `same_point_tau` (null until SRV-KB sets it with its links),
+      `gate` (`mode` ∈ never_judge | always_judge | margin, `margin` number or null, required when mode is margin),
+      `judge` (`timeout_s`, `input_cap_tokens`), `thresholds` (flat keys exactly as SRV-OBS FR-OBS-40/41 read them:
+      `judge.find.sufficiency_threshold` and `judge.eval.<name>.pass_threshold` for each judge.eval slot), `rrf_k`,
+      `w_dense`, `k_max`, `budget_min`, `open_depth_max`, `quote_max_chars`, `quotes_per_card_max`,
+      `walk_quote_fraction_max`, `owner_judge_run_cap_usd`. The shipped values are proposed_bounds' (`routes_initial`
+      for the route table).
+      `policy.schema.json` (Draft 2020-12) closes every object (`additionalProperties: false`) and bounds every number
+      (`timeout_s` ≤ 8.0; `preselect_factor` ≥ 1; `budget_default` ≤ `budget_max`, both ≥ `budget_min`; thresholds in
+      [0, 1]; `owner_judge_run_cap_usd` ≥ 0.002); filter values must be values of SRV-INGEST's facets file
+      (`reader/ingest/facets.yaml`, FR-INGEST-37), checked at load. Every `question_rules` pattern must pass the
+      regex time bound (proposed_bounds `regex_time`). The policy loads once per process; a file that fails its schema
+      or these checks stops the api and worker start with `policy_invalid` (no partial policy). `policy.declared()`
+      returns the declared data FR-OBS-21 hashes: the policy file's parsed content, the facets file's sha256, the
+      slot-to-model bindings of the judge slots from the effective config, the embedding model id(s) and the sha256 of
+      each prompt file by name; never the code version. Deviation (phase 2): FR-OBS-21's `policy_version` accepts only
+      its closed key set (routes, thresholds, k, rrf_k, facets_sha256, slots, embedding_models, prompts), so
+      `declared()` returns exactly those keys, with `routes` carrying the whole parsed policy file (so every declared
+      value moves the version), `thresholds`, `k` (= `k_max`) and `rrf_k` repeating their policy values, and `prompts`
+      the sha256 of each file under `reader/agent/prompts/`. `policy_version()` = FR-OBS-21's function over
+      `declared()`. `policy.find_routes()` returns the route ids (SRV-OBS enum
+      `find_routes`). Canonical JSON everywhere in this module = `json.dumps(sort_keys=True, separators=(",", ":"),
+      ensure_ascii=False)` encoded as UTF-8; the token estimate of a string is SRV-AGENT's
+      `ceil(len(s) / chars_per_token_floor)` over code points. The regex time bound is checked at load twice: a
+      repeat of more than one nested in another (star height > 1) is refused outright, then each pattern must answer
+      a fixed set of 1,000-character adversarial inputs within 50 ms. [unit] test_policy_unit.py (Green: lint-only
+      test edits, no oracle changed).
+      **Phase 2 (unit 5), deferred review items:** the star-height check scans the pattern text itself (groups,
+      classes, escapes, quantifiers), without CPython's private `re._parser`; the 50 ms check is not run at load
+      (a wall-clock bound at start can fail a loaded machine), it runs in test_policy_unit.py over every shipped
+      pattern — deviation from "checked at load twice" above. `policy.bind()` loads the policy, computes
+      `policy_version` once and binds SRV-OBS `reader.obs.versions.POLICY` to `declared()`; `current()` returns the
+      bound (policy, version), else computes them. The api and every worker lane call `bind()` at start before
+      serving, inside `reader.serve.main`'s settings load (paired SRV-AUTH change; `bootstrap-link` loads the
+      settings too and so checks the policy as well): a `PolicyError` stops the start with
+      `reader-server: policy_invalid` (or `config_unavailable` when the judge slots cannot be read). [unit]
+      test_policy_unit.py.
+      **Code review of unit 5, round 4:** `policy_version` follows a judge-slot change within a process:
+      `bind()` keeps the slots it bound (and the config path it read them from), and `current()` reads
+      `effective_slots()` from the same config on each call; equal slots return the bound pair without recomputing,
+      different slots re-bind (a new version, and SRV-OBS `POLICY` moves with it), and a config that cannot be read
+      keeps the bound pair (the waiter then degrades `error`, its slot unreadable, so no judge output is attributed
+      to a stale version). Pinned: `reader.serve.main._settings` (every api and worker start) stops with
+      `policy_invalid` on a bad policy file. [unit] test_policy_unit.py.
+  - id: FR-SEARCH-25   # ADR-0039 revision, promoted in phase 2 (unit 2)
+    text: >-
+      **The coverage objective (B5).** Query elements E = the lexemes of `to_tsvector(cfg, query)` for each fts_config
+      of the eligible packs ∪ the identifiers of step 1 (lowercased); weights: identifier `objective.identifier_weight`,
+      lexeme `objective.lexeme_weight`, normalised to sum 1 when E is non-empty. A card covers e when e is among the
+      lexemes of its window `fts` values (L1) or of `to_tsvector(cfg, title || summary)` (L2), or, for an identifier,
+      when it occurs case-insensitively in the card text. Each card c also covers a private element of weight λ ·
+      rel(c), rel(c) = max(0, score(c)) / s_top with s_top the top merged score of the request (fixed for the
+      request), and rel(c) = 0 for every card when s_top ≤ 0 (no division by zero or a negative scale). f(S) = the
+      weight of the elements covered by S: a weighted coverage, monotone submodular with non-negative weights, so the
+      bounds of FR-SEARCH-27 apply. License and supersession enter only as filters before selection. Element keys:
+      `l:<lexeme>` and `i:<identifier>`, so a lexeme and an identifier of the same spelling are two elements. [unit]
+      test_greedy_unit.py (the lexeme extraction over VEC-SEARCH-5 runs with the [db] candidates).
+  - id: FR-SEARCH-26   # ADR-0039 revision, promoted in phase 2 (unit 2)
+    text: >-
+      **Bounded work.** Every selection over the graph and the embeddings is FR-SEARCH-27's greedy over at most
+      `candidates_max` (step 2) or `expand_cap` (step 5) cards; nothing enumerates subsets, calls a solver or
+      recomputes globally (ADR-0039 invariant 3). Each budgeted pass evaluates at most n(n+1)/2 marginal gains in its
+      greedy loop plus n singleton values for the best-single branch, for n ≤ 50. [unit] test_greedy_unit.py.
+  - id: FR-SEARCH-27   # ADR-0039 revision, promoted in phase 2 (unit 2)
+    text: >-
+      **The B5 greedy algorithms (`reader.search.greedy`, pure).** (a) **Budgeted max coverage** `budgeted(cards, f,
+      cost, B, score, order=None, k=None)` (order unset: score desc, then id): G starts empty; repeatedly add, among
+      the cards not in G that fit (cost(G) + cost(c) ≤
+      B) and have Δ(c | G) > 0, the one with the largest Δ/cost (ties: higher score, then smaller id), stopping at k
+      cards when k is set; c* = the fitting single card of largest f({c}) (same ties); T = G if f(G) ≥ f({c*}) else
+      {c*}; then **fill**: walk `order` and add each card that still fits (and k allows). Bound, stated per pass over
+      its own input and budget: f(T) ≥ (1 − 1/e)/2 · OPT ≈ 0.316 · OPT (Khuller, Moss and Naor 1999), for unset k; the
+      fill only adds cards, so by monotonicity it never lowers f. This answers B6 step 7's two choices: a fitting
+      zero-gain card is returned through the fill, and a fill after the best-single-card branch is allowed. **k:**
+      when k is set and the k costliest input cards together fit in B, the budget cannot bind, so the pass picks by
+      largest Δ instead of Δ/cost, which is the cardinality greedy with f(T) ≥ (1 − 1/e) · OPT over sets of ≤ k cards
+      (Nemhauser, Wolsey and Fisher 1978); otherwise, when k binds together with the budget, no bound is claimed
+      (declared). (b) **Weighted set cover** `set_cover(universe, sets, cost)`: a pure function, lowest cost per newly
+      covered weight first, ties by id; bound H(d) ≤ 1 + ln d, d the largest set size, for unit element weights
+      (Chvátal 1979; Feige 1998 threshold; with unequal element weights the order is still by cost per weight and no
+      H(d) bound is claimed, phase-2 clarification). Stage V ships it only with its bound test; its caller (atlas
+      gaps, purchase proposals) is deferred to
+      SRV-KB (proposed_defers). (c) **Pivot** `pivot(cards, plus, seed)`: order the cards by sha256(seed ‖ id) (hex,
+      then id); take the first unassigned card, attach its unassigned + neighbours in that order, repeat; seed = the
+      request hash; `pivot_in_order(order, plus)` is the same over a given order. Bound: expected
+      disagreements ≤ 3 · OPT over uniformly random orders (Ailon, Charikar and Newman 2005). [unit]
+      test_greedy_unit.py.
+  - id: FR-SEARCH-22   # ADR-0039 revision, promoted in phase 2 (unit 2)
+    text: >-
+      **`find` entry, budget and response (B8).** `find(caller, channel, query, filters=None, k=None, budget=None,
+      judge_ctx=None, question_type=None)`; `caller` = (user id, course roles, provider presence). `query` is NFC,
+      trimmed, 1–1000 characters, with no NUL and no lone surrogate (U+D800–U+DFFF; code review of unit 5, round 4)
+      (`query_invalid`); `filters` keys come from the facets file (`filter_invalid`); `k`
+      1..k_max (`k_invalid`), unset = no count cap; `budget` an integer, below `budget_min` → `budget_invalid`, unset
+      = the channel's default, above the channel's maximum clamped to it (not an error); `question_type` only from
+      internal callers (the pipeline's fact-check route); `judge_ctx` from the caller (tutor, pipeline, `obs.eval`)
+      or, on the owner channel, built by FR-SEARCH-28. Token counts use SRV-AGENT's estimator on canonical JSON. The
+      response is `{brain_version, policy_version, budget: <effective>, cards: [...], judge_ran, judge_source?,
+      judge_skip?, degraded}`. **`degraded`** is true iff the query embed call failed (FR-SEARCH-7's full-text
+      fallback) or `judge_skip` ∈ {timeout, error, budget, saturated, quota_refused, no_provider}; it is false when the
+      judge ran or was skipped as `gate` or `slice_empty`. **Response budget accounting:** the cards' budget B = the
+      effective budget − estimate(the envelope in its largest form: `judge_source` and `judge_skip` both present with
+      their longest values, `degraded` and `judge_ran` as `false` (the longer literal), `budget` with the channel
+      maximum's digits, `cards` empty) − one
+      character's estimate per returned card for the `,` separating cards in the array, charged as each card is
+      selected (a card's cost in the greedy = its JSON estimate + 0.5); so the estimate of the whole canonical
+      response never exceeds the effective budget (INV-SEARCH-9). **A card's cost is the estimate of its whole
+      canonical JSON** (id, cite with quotes, source, next and text included; `judged` as `false`, the longer
+      literal), and the card budgets of B1 bound only
+      its `text`: L1 text is cut to `card_budgets.L1` estimated tokens; L2 text is cut to `leaf` for a node without
+      children, `root` for a top-level node and `chapter` otherwise, in this order: the title path is kept first (cut
+      itself only when it alone exceeds the budget, and then no quote), then the summary when an L2 summary overlay is
+      active (joined to the title path by a newline), and the node's quote (FR-SEARCH-30) takes what is left of that
+      same L2 text budget, cut at whitespace,
+      or is omitted when nothing is left (VEC-SEARCH-9 pins the order); L0 text to `L0`. On the pipeline channel for an
+      entitled caller L1 text is
+      not cut (B8 table: full span text; the pipeline's budget bounds the response). A cut is at the last whitespace at
+      or before the limit, hard when there is none; a limit of t tokens is ⌊t × chars_per_token_floor⌋ characters.
+      A card is `{id, layer, title, text, cite: [{spn, quote_sha256,
+      quote?}], source: {id, role, as_of, reliability, license}, next: [ids], judged, more?}`; `more: true` only for a
+      cut `shareable` L1 card. The request hash = sha256 of the canonical JSON {user id, sorted roles, channel, query,
+      filters, k, effective budget, brain_version, policy_version} (keys `user_id`, `roles`, `channel`, `query`,
+      `filters`, `k`, `budget`, `brain_version`, `policy_version`). No response is cached (round 1). An unknown
+      channel → `channel_invalid`. Interface (phase 2): `reader.search.find.find(caller, channel, query, *, …,
+      deps)` with `Deps(corpus, judge, policy, policy_version, links, findings)` ports; `cards.Card`, `cards.cost`,
+      `cards.cut`, `cards.l1_text`, `cards.l2_text`, `cards.l2_budget`. find also drops any L1 card the channel may
+      not serve (FR-SEARCH-30's eligibility), as a second guard behind the SQL filter. `budget_min` (400) ≥ the
+      largest envelope's estimate plus the cost of the smallest card (an L2 card with empty text, one citation, a
+      64-hex source id), pinned by a unit test. [unit, db] test_find_unit.py (Green: the boundary test's cards were
+      shortened to 20 characters so a 400-token response holds one; no rule changed).
+      **Phase 2 (unit 5), deferred review items:** `find` with no `deps.policy` takes the process's bound policy and
+      version (FR-SEARCH-34 `current()`), and a `PolicyError` there is a `FindError` with the same code
+      (`policy_invalid`, `config_unavailable`); the facets file is read once per policy (`Policy.facets`), not per
+      request; sums of float costs use `math.fsum`. Pinned by tests: the response fits a 6-digit effective budget at
+      the boundary (pipeline, 100,000 tokens, uncut L1 cards); a `Findings` port with a route that does not list L4
+      adds no L4 card; the pivot of step 3 is seeded with the request hash (INV-SEARCH-4). test_find_unit.py.
+  - id: FR-SEARCH-23   # ADR-0039 revision, promoted in phase 2 (unit 2)
+    text: >-
+      **Step 1, route by rules (0 model calls).** Question type: the caller's `question_type` when given (only
+      `fact_check` is accepted, and only on the `pipeline` channel; anything else → `channel_invalid`); else `exact`
+      when any identifier regex of `question_rules`
+      matches the query; else `current_state` when a wording regex (any language) matches; else `thematic`. Route =
+      `routes[<channel>.<type>]`. Layers not yet built (L3, L5 before their specs; L4 while the `Findings` port is the
+      empty default) are skipped and the trace says which layers were
+      available. Identifiers found (the matched text, in order of first match) become the `exact` route's filter and
+      objective elements. [unit] test_find_unit.py.
+  - id: FR-SEARCH-24   # ADR-0039 revision, promoted in phase 2 (unit 2)
+    text: >-
+      **Steps 3–5: merge, gate, expansion and preselection (0 model calls).** (3) Cards linked by `same_point` above
+      the policy's τ are merged by the pivot algorithm (FR-SEARCH-27 c); the merged card keeps the pivot's text and
+      takes all members' citations and the maximum score. The links come from a `Links` port; its production default
+      returns no links until SRV-KB, so step 3 is the identity in stage V. (4) Gate: `never_judge` → separated;
+      `always_judge` → not separated; `margin` → separated iff there is at most one card or s1 − s2 ≥ margin over the
+      merged cards' scores. Separated → step 7 on the merged cards with `judge_skip: gate`. (5) Otherwise expand 1 hop:
+      each merged card adds its `next` targets (an L1 card: the next span in reading order and its section; L2: its
+      children), at most `expand_per_card` per card; a card reached only by expansion scores max over its parents of
+      parent score × `expand_decay`, a card that is also a candidate keeps its own score if higher. Keep the top
+      `expand_cap` of the expanded set by (score desc, id), then select with FR-SEARCH-27's budgeted greedy under
+      `preselect_factor` × the cards' budget, with no k (k applies in step 7 only). Expanded cards obey the route's
+      `layers` (a target of a layer the route does not list is not added, e.g. an L2 section on an L1-only route)
+      and the channel's eligibility (FR-SEARCH-30): no link into an ineligible L1 card is followed. [unit, db]
+      test_find_unit.py ([db] expansion over real next links lands with the candidates, unit 4).
+  - id: FR-SEARCH-29   # ADR-0039 revision, promoted in phase 2 (unit 2)
+    text: >-
+      **Step 7, final selection and order (B6).** Cards budget B. **Without an applied judge output:** one
+      FR-SEARCH-27 (a) pass over the merged cards (gate separated) or the capped expanded set (judge degraded or
+      `slice_empty`), order by
+      score, with the request's k; every card `judged: false`; `judge_ran: false`. **With an applied output:** pass 1
+      over the cards the judge kept, under B and the request's k, fill order = the judge's order; pass 2 over the
+      unjudged remainder (preselection minus the slice) under B − cost(pass 1) and k − |pass 1| (no pass 2 when that is
+      0), on f(· ∪ P1) − f(P1), fill order = score; cards the judge read and dropped are excluded. Response order:
+      pass-1 cards in the judge's order, then pass-2 cards by score. `judged: true` exactly for
+      pass-1 cards; `judge_ran: true`; `judge_source` live or recorded. A remainder card never displaces a kept one.
+      The response and the trace record `judge_skip` in the closed set {gate, slice_empty, timeout, error, budget,
+      saturated, quota_refused, no_provider} when no judge ran, and the trace the judged and unjudged token counts
+      (FR-SEARCH-33; `slice_empty` joins SRV-OBS's enum, kl_paired_changes). The judge's `sufficiency` is recorded for
+      the slice only and is not applied to the remainder. [unit] test_find_unit.py.
+  - id: FR-SEARCH-30   # ADR-0039 revision, promoted in phase 2 (unit 3)
+    text: >-
+      **Personal-use cards per channel and caller (B8 table).** `entitled(caller, pack)` is true iff the caller owns
+      the pack, or the caller has a material row that is not soft-deleted whose sha256 our code computed from bytes
+      that caller uploaded or imported (SRV-INGEST receive), equal to the pack's material sha256; a client-declared
+      sha256 never counts. Eligibility for a pack with `license: personal-use`: on channel `mcp`, and on every channel
+      for a caller who is not entitled, no L1 card is returned, no `next` link and no `open` child leads to an L1 id,
+      and L2 (and, from SRV-KB, L4) cards carry their citations with quotes and no continuation; on `owner` and
+      `tutor` for an entitled caller, full L1 text cut at the card budget; on `pipeline` for an entitled caller, full
+      span text, not cut (B8 table; the pipeline's budget bounds the response). `shareable` packs are eligible on
+      every channel. **Quotes:** a quote is the first ≤ `quote_max_chars` (300) code points of the cited span's text,
+      cut at the last whitespace at or before 300 (hard when there is none), so its position is fixed by the locator
+      and repeated calls never reveal a different window; a non-L1 card carries at most `quotes_per_card_max` quoted
+      citations (initial 1; further citations carry `spn` and `quote_sha256` only), and its quotes count in the card's
+      cost against its L2 text budget (FR-SEARCH-22). L2 cards in stage V cite the first non-empty span of their node.
+      **Quote allowance per material (deterministic):** `quote_allowance(owner_id, material_sha256)` is computed over
+      the material's active pack only (an inactive pack serves no cards, so it has no allowance): it walks the pack's
+      outline nodes in outline order (pre-order, then outline path) and grants node n its quote while the cumulative
+      quoted code points stay ≤ `walk_quote_fraction_max` (initial 10%) × the pack's total span text code points. The
+      allowance always counts the **full** quote (the ≤ 300-code-point prefix of the cited span), each distinct cited
+      span once, even when a card later serves a shorter prefix of it because the L2 text budget cut it
+      (FR-SEARCH-22); so what any card serves is ≤ what was counted. The quote sits in `cite[0].quote` of the node's
+      card, the node's first citation; every non-granted node's citation carries `spn` and `quote_sha256` only. The
+      allowance is a function of the active pack and the policy alone, so no sequence of calls on any channel obtains
+      more quoted text of the material's active pack than that fraction (residual, declared: a pack switch after a
+      converter upgrade computes a new allowance over the new pack). The 10% is an engineering bound with no legal
+      basis claimed; it is tighter than ADR-0015, which bounds only each citation (300 characters). Judge input follows
+      the channel's row for that caller (FR-SEARCH-28 (1)). Scope stays
+      the caller's own manifest (INV-SEARCH-1) until SRV-SHARE; the entitlement function is still implemented and
+      tested on constructed rows, so SRV-SHARE only widens the scope. **Phase 2 (unit 3), interface and recorded
+      choices:** `reader.search.opening` holds `entitled(conn, user_id, pack)`, `quote_allowance(conn, owner_id,
+      material_sha256)` and the pure `Book` (one active pack's cards); `reader.search.cards.allowance(nodes, total,
+      fraction)` is the pure walk (the granted set is a prefix of outline order: the walk stops at the first node
+      whose quote would pass the fraction) and `cards.quote(text, max_chars)` the quote cut. Card ids: L1 = the span's
+      stored locator (also for a legacy r2 pack over backfilled locators; SRV-INGEST's `views.PackSpan` gains the
+      stored `locator`, an additive paired field), L2 = `sec:<material_sha256>:<outline path>` (FR-INGEST-33's
+      outline id), L0 = `src:<material_sha256>` (also every card's `source.id`). A node's span range starts at the
+      first span on or after its page (never before the previous node's start) and its direct spans run to the next
+      node's start; its children (`next`) are its direct spans in reading order, then its child nodes; spans before
+      the first node, and the top nodes, are the source card's children. An L1 card carries one citation (itself)
+      with no quote (its text is the span); its `next` is the next span in reading order and its section (FR-SEARCH-24).
+      A profile without a license counts as `personal-use` (fail closed, SRV-INGEST `packs.shareable`). [unit, db]
+      test_cards_db.py, test_cards_props.py (Green: test-data corrections, no oracle changed — the many-short-
+      sections case's first span was shortened so one quote fits the fraction; the [db] worlds set READER_CONFIG,
+      which `policy_version` reads for the judge slots).
+      **Code review of fb7b926 (blocking 1): titles count.** When a PDF has no bookmarks, SRV-INGEST builds the
+      outline from heading spans (`ingests.outline_source = 'headings'`, ingest/host/mapping.py), so an L2 title is
+      span text; served on mcp outside the allowance, titles reached up to 103% of a heading-only material. The
+      allowance therefore counts every served code point that can repeat span text: each node's own title (always,
+      whatever the outline source; simpler than detecting heading-derived titles) plus its full quote as above,
+      walked in outline order (`cards.allowance(nodes, total, fraction)` over (node id, cited span, full quote
+      length, title length)). Where the channel does not serve L1 to this caller (the personal-use rows above), a
+      node past the allowance carries no quote and is titled by its outline number (its outline path with `.`,
+      e.g. `1.2.3`) in place of its title, in its own card and in every descendant's title path; where L1 is
+      served, titles are unchanged (the span text is served anyway). The granted set is still a prefix of outline
+      order, so every ancestor of a granted node is granted and a title path never shows a non-granted title. Also
+      from that review (non-blocking): the `Book` is built in time linear in spans and nodes (the first span on or
+      after a page by bisection over the running maximum of span pages; parents, subtree ends and cited spans by
+      stack passes), measured 8.06 s → 0.02 s for 45,000 spans and 20,000 nodes, identical structure on 3,000
+      random books (scratch comparison against the previous code).
+  - id: FR-SEARCH-31   # ADR-0039 revision, promoted in phase 2 (unit 3)
+    text: >-
+      **`open(caller, channel, id, depth=1, budget=None)` (B8).** `spn:` must equal the locator of a sealed span of an
+      active pack in the caller's manifest; any other range, an inactive or another user's pack, or an ineligible L1
+      span (FR-SEARCH-30) answers `not_found` (the same code, so a refusal never confirms existence). For a cut
+      `shareable` span it returns the full text within the open budget (`more: true` again when still cut). `sec:`
+      returns the node's card and its children down to `depth` (≤ `open_depth_max`, else `depth_invalid`), skipping
+      ineligible L1 children; `src:` returns the L0 profile card and the top outline level. `con:`, `fnd:`, `les:`
+      answer `not_found` until SRV-KB and SRV-LESSON provide them (declared). Malformed ids → `id_invalid`. Same
+      budget clamping and card shape as `find`; no judge. **Phase 2 (unit 3):** `reader.search.opening.open_(conn,
+      caller, channel, id, *, depth=1, budget=None, policy=None, policy_version=None)` returns `{brain_version,
+      policy_version, budget, cards}`; the cards are the opened card, then its descendants in pre-order down to
+      `depth` (`src:` the same, from the source card), each taken in that order while the whole response's estimate
+      fits the effective budget (a card that does not fit is skipped). A `shareable` `spn:` card's text is cut to
+      what the response budget leaves for it. `depth` is an integer 1..`open_depth_max`; a `channel` outside the
+      four → `channel_invalid`. [db] test_open_db.py (Green: test-data corrections, no oracle changed — the
+      depth-2 case passes the owner maximum budget so all six cards fit; INV-SEARCH-13's property runs exhaustively
+      over every real locator's neighbourhood — pages ±1, start and end ±3, ordinals 0..2 — instead of Hypothesis
+      draws, which could not share the database state between examples).
+      **Phase 2 (unit 5), code review of 4b (non-blocking):** the in-order fill is pinned on `src:` at depth
+      `open_depth_max` with budget `budget_min` (400): the whole response's estimate stays ≤ the budget. [db]
+      test_open_db.py.
+  - id: FR-SEARCH-28   # ADR-0039 revision, promoted in phase 2 (unit 5)
+    text: >-
+      **Step 6, the `judge.find` waiter (B6, B7b).** Runs only when step 4 is not separated. (1) **Slice:** the
+      longest prefix of the preselection in score order whose rendered input (`judges.render_find_input(query,
+      cards)`) estimates ≤ min(`preselect_factor` × the cards' budget, `judge.input_cap_tokens`). Each card is
+      rendered as the channel serves it to this caller (so the judge reads the MCP row for a non-entitled caller,
+      FR-SEARCH-30), with its L1 text cut at `card_budgets.L1` on every channel, pipeline included. **Empty slice**
+      (an empty preselection, or a first card whose rendered input with the query and the frame already exceeds the
+      limit, as with a small budget): no row, no job, no call, `judge_skip: slice_empty`, `degraded` false, and step 7
+      selects from the capped expanded set, as when the judge degrades. (2) **Recorded:** input hash =
+      `judges.find_input_sha256(caller id, query, [[id, text], …])`; a `judges.recorded` hit under the current judge
+      name is applied with `judge_source: recorded`, no row, no job, $0. (3) **Context** (`judge_ctx` = line, run_id,
+      run_cap_usd, lesson_id, daily_budget_usd): the caller's when given (tutor: line `tutor` and the question's run;
+      pipeline: line `compile` and the compile run; `obs.eval` passes its own). On the owner channel without one,
+      `find` builds {line `mcp`, run_id: a fresh uuid4 per request, run_cap_usd: policy `owner_judge_run_cap_usd`,
+      lesson_id: null, daily_budget_usd: the user's effective daily budget}. Degrades without a row or job: no
+      provider handle for the caller → `no_provider`; no context on another channel, or the slot missing from config
+      → `error`. (4) **Request:** the process-wide listener (one connection per process holding `LISTEN judge_done`,
+      dispatching payloads to waiting requests by request id; it is started before the first request and restarted on
+      loss, and a request issued while it is down degrades `error`) registers the request id first; then one
+      committed transaction inserts the `judge_requests` row (request_id, input_sha256, owner_id, the context fields,
+      created_at = the database's `now()`, deadline = the database's `now()` + `judge.timeout_s`, never the process
+      clock, query, cards, pack_ids); then `judge.find` is enqueued
+      with args exactly `{request_id, input_sha256}` keyed by the request id; on an enqueue failure the row is deleted
+      and the find degrades `error`. (5) **Wait** at most `judge.timeout_s` from created_at for the request's
+      notification. Payload `<request_id>:<code>`, code in the closed set {ok, recorded, output_invalid, budget,
+      saturated, quota_refused, expired, error} (paired SRV-AGENT ask, kl_paired_changes): ok or recorded →
+      `judges.recorded`; a hit is applied with `judge_source: live`, a miss degrades `error`; budget, saturated and
+      quota_refused degrade with that `judge_skip` (saturated = SRV-AGENT's lane_saturated); every other code →
+      `error`. Interim rule while FR-AGENT-21 still sends the bare id: a payload without `:` is read as code `ok`. No
+      notification in time → `timeout` (the late job still records its output for replay; this response ignores it).
+      Any database error → `error`. The waiter never retries and makes at most one request per `find`. The same code
+      runs in the api and in worker jobs that call `find`. A separate `owner` ledger line instead of `mcp` is a
+      possible owner follow-up (kl_open_points 1). [db]
+      **Phase 2 (unit 5), interface and recorded choices:** `reader.search.judge_wait.Waiter(engine, enqueue,
+      policy, *, config, store, daily_budget_usd, listener)` is find's `Judge` port (`enqueue(kind, args)` is
+      SRV-EVENTS' `Jobs.enqueue`; a result other than `queued`, or an exception, is an enqueue failure);
+      `Listener` holds one engine connection with `LISTEN judge_done`; `listener(engine)` returns the process's
+      listener for that engine (one engine per process in production) and `stop(engine)` closes it; `parse(payload)`
+      applies the closed code set and the bare-id rule. The listener starts at the first request (before its
+      registration) and, after a lost connection (asyncpg's termination callback), restarts at the next request;
+      a start that fails degrades that request `error`. Checks run in this order, each degrading without a row or
+      job: the `judge.find` slot missing from the effective config (`error`; the judge name needs its model), the
+      recorded lookup, `no_provider`, the context (missing on a channel other than owner, or missing keys →
+      `error`; a context whose line `judge_requests` refuses, such as `eval`, fails the insert → `error`). The row's
+      created_at and deadline both come from the insert's `now()` (deadline = `now()` + `make_interval(secs =>
+      timeout_s)`); the wait is bounded by the monotonic clock from just before the insert. **Deviation (daily
+      budget):** no per-user daily judge budget for the `mcp` line exists in config yet (SRV-MCP's per-token cap
+      lands in stage 7), so the owner-channel context carries the waiter's `daily_budget_usd`, None in production:
+      each owner request stays capped by `owner_judge_run_cap_usd`, and the owner channel is reachable only by the
+      owner (FR-SEARCH-8); kl_open_points 5. Caller.provider comes from the effective config (the user has a
+      provider entry). test_judge_wait_db.py.
+      **Code review of unit 5, round 4:** `Listener.pending()` counts the registered requests; a request leaves it
+      on every exit (applied, timeout, cancellation, a lost connection). A LISTEN connection lost mid-wait resolves
+      every waiting request at once with `error` (not at its timeout), leaves none registered, and the next request
+      restarts the listener. The api's lifespan calls `stop(engine)` at shutdown, closing the LISTEN connection
+      (paired SRV-AUTH `reader.api.app`). test_judge_wait_db.py.
+  - id: FR-SEARCH-33   # ADR-0039 revision, promoted in phase 2 (unit 5)
+    text: >-
+      **Tracing and readers for SRV-OBS.** `find` opens FR-OBS-36's subtree through `reader.obs.find` helpers with
+      ids, enums, counts and hashes only (channel, route, question type, entitled, layers, counts, token counts,
+      `judge_ran`, `judge_source`, `judge_skip`, the gate outcome, card uris and sha256s); `find.judge_wait` is
+      current while the waiter enqueues. `reader.search.cards.read(conn, caller, ids)` returns the cards' text as that
+      caller may read it on the owner channel (B8: the MCP row for packs the caller is not entitled to), in memory, for
+      SRV-OBS FR-OBS-39/40. Nothing in reader.search logs or traces a query or card text; a filter value is traced
+      only as FR-OBS-36 (b)'s `find.route` facet attributes (`reader.find.filter.role` / `.form`, enums from the
+      facets file, so never free text; aligned in code review of unit 5, round 4), and never logged. [unit, db]
+      **Phase 2 (unit 5), recorded:** the `find` span's `brain_version` is set once the candidates return it (the
+      span opens before routing); `entitled` is true iff every served card's pack is the caller's own or an own copy;
+      a document's sha256 is the sha256 of the card's canonical JSON and its tokens the card's estimate; each span
+      lists at most 25 documents (SRV-OBS DOC_CAP), the rest only counted; one `find.retrieve` (layer L1, method
+      `dense` or `dense_fts_rrf` by the route's rrf) per find; `find.judge_wait` opens only when the waiter is
+      called. `cards.read` returns `{id: text}` for the ids that resolve in the caller's active packs (unknown or
+      ineligible ids are left out). Paired SRV-OBS change: `slice_empty` joins `reader.judge_skip`'s enum and
+      `reader.obs.find.JudgeSkip` (kl_paired_changes). test_find_obs_db.py.
+      **Code review of unit 5, round 4:** `reader.find.entitled` is pinned both ways (true when every served card is
+      entitled, false when one is not). test_find_obs_db.py.
 
 invariants:
   - id: INV-SEARCH-1
     text: >-
       **Owner isolation.** For any two owners and any query, `search(owner A, …)` never returns a chunk whose `owner_id`
       is B, through either list or the fusion. Property test over random corpora split between owners. [db]
+      **Promoted revision (phase 2, unit 4b):** this id's text in `proposed_revisions` (over search_span_vectors and
+      the active views, two owners of the same bytes) replaces the text above; `open` and the judge request are
+      covered by test_open_db.py and unit 5. test_search_props.py. Unit 5: a second user's find on every channel
+      over the owner's material makes no card and no judge request, and the owner's request carries only the
+      owner's id and text (test_judge_wait_db.py); /api/find never returns another user's material
+      (test_find_routes_db.py).
   - id: INV-SEARCH-2
     text: >-
       **Citations resolve.** Every result's `span_id` and every entry of `span_ids` names a row of `material_spans` of the
       same ingest whose page equals the result's page, and the chunk text is a substring of the page text built by
       FR-SEARCH-3 from those spans. Property test over generated span sets. [db]
+      **Promoted revision (phase 2, unit 4b):** this id's text in `proposed_revisions` (locator form) replaces the
+      text above; for candidates and the compatibility `search()` every emitted locator resolves through
+      `spanref.resolve` to an active span of the same page. test_search_props.py.
   - id: INV-SEARCH-3
     text: >-
       **Idempotent embedding.** Running `search.embed` twice for the same key leaves exactly one set of chunks and one
       `search_embeds` row; the embed service is called only on the first run. [db]
+      **Promoted revision (phase 2, unit 4b):** this id's text in `proposed_revisions` (one row set and one sealed
+      overlay per [owner_id, overlay_id]; two owners of the same bytes) replaces the text above. test_search_db.py.
   - id: INV-SEARCH-4
     text: >-
       **Total, deterministic order.** For any corpus and query, two calls return identical results in identical order;
       both candidate lists are totally ordered ((distance, id) and (ts_rank_cd desc, id)). Property test with duplicate
       texts, so equal distances and equal ranks occur. [db]
+      **Promoted revision (phase 2, unit 5):** this id's text in `proposed_revisions` (deterministic `find`
+      responses) replaces the text above. Two judge-free finds over equal scores and a replayed judge output
+      (recorded) give equal JSON in test_judge_wait_db.py; the pivot seed is the request hash in test_find_unit.py;
+      the candidate total order stays in test_search_props.py.
   - id: INV-SEARCH-5
     text: >-
       **No text in logs.** With a canary word in a span's text and in `q`, no log record of the api, the worker or the
@@ -356,12 +890,74 @@ invariants:
       **No operator injection.** For any query string (including `&`, `|`, `!`, `:*`, `<->`, quotes and backslashes),
       building the full-text query never raises and matches exactly the chunks that share at least one of the query's
       lexemes. Property test plus VEC-SEARCH-5. [db]
+      **Promoted revision (phase 2, unit 4b):** this id's text in `proposed_revisions` (over span windows and the
+      coverage elements) replaces the text above. test_search_props.py, test_search_db.py.
   - id: INV-SEARCH-8
     text: >-
       **A query never waits more than one batch.** With a fake encoder that takes T per passage batch, a query sent while
       a batch is in progress is answered after that batch and before the next one, within T plus its own encode; and
       under overlapping requests the encoder is never entered by more than one call at a time (it counts concurrent
       entries; the maximum is 1). [unit]
+  - id: INV-SEARCH-10   # ADR-0039 revision, promoted in phase 2 (unit 2)
+    text: >-
+      **Greedy bounds against exhaustive search, per pass.** On random instances with n ≤ 12 cards: the step-5
+      preselection, step-7 pass 1 and step-7 pass 2 (on its marginal objective with pass 1's output fixed) each reach
+      ≥ (1 − 1/e)/2 of the optimum over all subsets within that pass's budget (k unset); `set_cover` costs ≤ H(d) ×
+      the optimum (unit element weights, FR-SEARCH-27 b); the pivot's exact expected disagreements, averaged over all
+      n! orders (n ≤ 6), ≤ 3 × the optimum
+      clustering over all partitions; with k set and the k costliest cards fitting, the pass reaches ≥ (1 − 1/e) of the
+      optimum over sets of ≤ k cards. No bound over the union of the two step-7 passes is asserted (ADR-0039 B5).
+      Enumeration exists only in the tests. [unit] test_greedy_props.py.
+  - id: INV-SEARCH-9   # ADR-0039 revision, promoted in phase 2 (unit 2)
+    text: >-
+      **Budget and count never exceeded.** For any request (any budget from `budget_min` up, including one above the
+      channel maximum, any k) and any corpus, the estimate of the whole canonical response (envelope, cards and
+      separators, as serialised) ≤ the effective budget ≤ the channel maximum, the number of returned cards ≤ k when k
+      is set, and every card's `text` ≤ its layer's text budget (L1 not cut on the pipeline channel for an entitled
+      caller). Property test. [unit] test_find_props.py.
+  - id: INV-SEARCH-15   # ADR-0039 revision, promoted in phase 2 (unit 2)
+    text: >-
+      **Unreviewed findings never returned.** Cards of layer L4 come from a `Findings` port (production default: empty
+      until SRV-KB) and only reviewed findings are eligible on any channel or in judge input. [unit]
+      test_find_unit.py.
+  - id: INV-SEARCH-12   # ADR-0039 revision, promoted in phase 2 (unit 3)
+    text: >-
+      **Personal-use walk and cross-user tests (B1 navigation invariant, B8).** Starting from the sources' top cards
+      with channel `mcp`, following every `next` and `open` child of a personal-use pack: no L1 card is returned, no
+      quote exceeds 300 characters, no card carries more than `quotes_per_card_max` quotes, the distinct quoted
+      characters over the whole walk are ≤ `walk_quote_fraction_max` (initial 10%) of the material's span text (the
+      per-pack allowance of FR-SEARCH-30 makes this hold by construction; the walk checks it end to end), and
+      `open` on every cited `spn:` id and on guessed locators of the same material answers `not_found`. On every
+      channel, a second user without an own copy gets no card of the owner's pack (trivial under INV-SEARCH-1, listed
+      again as an SRV-SHARE required test) and no judge request carrying L1 text; with an own copy on tutor, L1 cards.
+      Coverage: for an entitled caller on tutor, owner and pipeline, and for any caller on `mcp` for a `shareable`
+      pack, every active non-empty span is reachable from the sources' top cards by `open` children and `next`
+      links. Phase 2 (unit 3): the sources' top cards are the `src:` card of each active pack; the judge-request part
+      of the cross-user case lands with the waiter (unit 5, test_judge_wait_db.py: no row for a second user on tutor,
+      owner and pipeline; the owner's row carries the L1 text). [db] test_walk_db.py, test_judge_wait_db.py.
+      Code review of fb7b926 (blocking 1): the bound covers every served code point that repeats span text, not
+      quotes alone — the walk sums, per material, each distinct served own title that is a prefix of or equal to a
+      span text, plus each distinct quote, and that sum is ≤ the fraction; the walk runs also on a material whose
+      outline comes from its heading spans (titles equal to span texts), including a heading-only material, and
+      checks that a node past the allowance is titled by its outline number on mcp. The pure property
+      (test_cards_props.py) does the same over generated books whose titles are drawn from their span texts.
+  - id: INV-SEARCH-13   # ADR-0039 revision, promoted in phase 2 (unit 3)
+    text: >-
+      **open resolves only sealed span ids.** For any string after `spn:`, `open` returns a card only when it equals a
+      stored locator of a sealed span of an active pack in the caller's manifest. Property test over random ranges
+      around real locators. [db] test_open_db.py.
+  - id: INV-SEARCH-11   # ADR-0039 revision, promoted in phase 2 (unit 5)
+    text: >-
+      **One judge call at most, last, on the slice only.** For any `find`: no model call before step 6; at most one
+      `judge_requests` row and one `judge.find` job; the cards in the row are a prefix in score order of the step-5
+      selection whose rendered estimate ≤ min(1.5 × budget, the cap); a recorded hit makes no row; an empty slice
+      makes no row, no job and no call and reports `slice_empty`. [db] test_judge_wait_db.py (random corpora and
+      budgets over a seeded generator instead of Hypothesis, as INV-SEARCH-13: the database state is shared).
+  - id: INV-SEARCH-14   # ADR-0039 revision, promoted in phase 2 (unit 5)
+    text: >-
+      **No text in judge job args (waiter side).** With a canary in the query and in a card text, no `judge.find` job's
+      args and no `job_keys` row contain it; the text is only in the `judge_requests` row. (The table-side canary and the
+      collector are SRV-EVENTS'.) [db] test_judge_wait_db.py.
 
 nfr:
   - id: NFR-SEARCH-1
@@ -401,20 +997,35 @@ nfr:
 
 vectors:
   - id: VEC-SEARCH-1
-    source: hand-computed (weighted) reciprocal rank fusion, k = 60 (REF-SEARCH-4); cases without `w_dense` use 1
+    source: hand-computed (weighted) reciprocal rank fusion, k = 60 (REF-SEARCH-4); cases without `w_dense` use 1; phase 2 unit 4b, the test pins policy.json's rrf_k and w_dense to the fixture's and params' values
     file: spec/fixtures/SRV-SEARCH/rrf.yaml
   - id: VEC-SEARCH-2
-    source: synthetic spans; windows computed by hand with small parameters (algorithm of spikes/embeddings-local/bench.py chunk_pages over spans)
+    source: synthetic span texts; windows within one span computed by hand with small parameters, a merge case and a prefix case (FR-SEARCH-3 revised, phase 2 unit 4b)
     file: spec/fixtures/SRV-SEARCH/chunking.yaml
   - id: VEC-SEARCH-3
     source: spikes/embeddings-local/questions-v2.yaml, owner-accepted 2026-11-21 (agent's own wording, page numbers only)
     file: spec/fixtures/SRV-SEARCH/pilot-questions-v2.yaml
   - id: VEC-SEARCH-4
-    source: status map from the search.embed job status and the search_embeds row (SRV-EVENTS statuses)
+    source: status map from the search.embed job status (SRV-EVENTS statuses) and the vector overlay's state (none, building, sealed, active, collected); revised in phase 2 unit 4b
     file: spec/fixtures/SRV-SEARCH/status-map.yaml
   - id: VEC-SEARCH-5
-    source: synthetic English chunks and queries with partial term overlap (OR semantics, operator characters)
+    source: synthetic English spans (one window each) and queries with partial term overlap (OR semantics, operator characters), with the query lexemes and per-span covers of FR-SEARCH-25; revised in phase 2 unit 4b
     file: spec/fixtures/SRV-SEARCH/fts-or.yaml
+  - id: VEC-SEARCH-6
+    source: hand-computed budgeted greedy cases (ratio choice, best-single branch, fill, zero-gain fill, k stop, the k-costliest-fit gain order, ties, pass 2 on a marginal objective)
+    file: spec/fixtures/SRV-SEARCH/greedy.yaml
+  - id: VEC-SEARCH-7
+    source: hand-computed pivot clusterings for fixed seeds, and set-cover cases
+    file: spec/fixtures/SRV-SEARCH/pivot-cover.yaml
+  - id: VEC-SEARCH-8
+    source: synthetic questions (agent's wording, no book text) → question type and route per channel
+    file: spec/fixtures/SRV-SEARCH/routes.yaml
+  - id: VEC-SEARCH-10
+    source: judge slicing and mixed responses — preselection, cap, kept/dropped output, k across the two passes, expected order and judged flags; slice_empty cases (empty preselection; a first card whose rendered input exceeds 1.5 × a small budget) with no row and degraded false
+    file: spec/fixtures/SRV-SEARCH/judge-mixed.yaml
+  - id: VEC-SEARCH-9
+    source: B8 per-channel table — channel × entitled × license × layer → card returned, text bound, quotes, next/open into L1; L2 cut order cases (title path alone over the budget → title cut, no quote; title fits → quote takes the rest, cut at whitespace; nothing left → quote omitted; summary between title and quote when active); a node past the pack's quote allowance → spn and quote_sha256 only
+    file: spec/fixtures/SRV-SEARCH/personal-use.yaml
 
 # Test levels: [unit] pure functions and the service protocol with a fake encoder; [db] Postgres via testcontainers on
 # the reader-postgres image with pgvector, with a fake embed service returning deterministic hash-derived unit vectors;
@@ -435,6 +1046,613 @@ owner_notes:
   - "The pgvector extension is added to the reader-postgres image (PGDG package 0.8.7)."
   - "ADR-0007's revisit trigger says 'below 0.8 on the pilot question set'. Does that mean v1 (30 questions, dense 1.0) or v2 (40 harder questions, dense 0.675)? The slice reports both."
   - "While the full pilot embeds (about 22–36 min at 8 CPUs), the worker's single job slot is busy; compile stages wait."
+  - "Until V.kl-tutor-find, the tutor's search() gets one span per hit (about 223 characters each at the pilot's mean) instead of a chunk of up to 1,200 characters, so its source context is smaller (code review of 0eddd7d; proposed_owner_notes has the detail)."
+  - "Open measurement for the stage live check: NFR-SEARCH-3 (the full-pilot embed job ≤ 60 min) was measured on chunks; on span windows it is re-measured at V.kl-live (the spike's span re-embedding took 26.8 min at 13 CPUs)."
   - "After changing a material's `language` in reader.yaml, run `reader.search.ensure <material>`: until the new key is embedded, search returns nothing from that material (the old chunks no longer match the current key); the next worker start (`reader up`) also enqueues the re-embed (FR-SEARCH-9)."
 
-review: "draft 2026-11-21. deep-reviewer round 1 (30a4120): changes (B1 ADR for the embed service, B2 limits, B3 concurrency, B4 key and transient classes, B5 ingest resolution, B6 health wait / ensure / status map, B7 OR full text, B8 acceptance bar, B9 exact scan, B10 total orders) — all applied with the non-blocking items; one round per policy (track ai, outside the complex areas), ADR-0028 gets its own review. Delta check (d273ca7): B1–B10 closed except D1 (512 tokens cut code and formula chunks: measured 266 / 603 / 740 / 887 tokens for prose / Rust / hex / LaTeX), fixed by max_seq_length 1,024; ADR-0028 approved as a proposed draft, its status is the owner's. Owner accepted ADR-0028 (2026-11-22). spikes/embed-service landed (559bc35): ≤ 8 texts per call, mem_limit 3g, query timeout 30 s. Review complete (one round plus the D1 delta). Approved by agent 2026-11-22 with the Red tests (one round per policy, D1 fixed, spike numbers: 2,410 MiB for 8 texts at cap 1,024 → mem_limit 3g; worst batch of 8 11–13 s at 8 CPUs → query timeout 30 s). At approval: the ingest dependency, the test image and the dev-environment typing are declared deviations (header). Green, 2026-11-22: test-data correction, no requirement changed — VEC-SEARCH-5's texts and the [db] tests' synthetic spans were shorter than CHUNK_MIN (80), so they made no chunk; lengthened with filler words that share no lexeme with the queries. VEC-SEARCH-3's `status:` value is quoted (the unquoted `: ` inside it made the copy invalid YAML), as in the fixed source on V/owner-housekeeping; no question changed. Paired change after the first bench (coordinator decision 2026-11-22): weighted RRF with w_dense chosen on v1 only (dev/test protocol, NFR-SEARCH-1), evaluated once on v2; hybrid stayed below dense-only (24 vs 27), so the slice serves the dense order (FR-SEARCH-7, measured negative result for stage 3); VEC-SEARCH-1 gains two weighted cases; the [db] hybrid test expects the dense order without an fts rank. Code review of dd364ba (2026-11-23): changes — B1 the precheck loads with mmap (RuntimeError refused too), memory re-measured (3g kept: memory.peak 2,114 MiB cold, events max 0; ADR-0028 gets a dated measurement note, its Decision unchanged) and an [image] memory test; B2 fetch_model unit test; B3 the fake encoder counts concurrent entries (max 1; the listen backlog raised to 64 after the test exposed refused connections); B4 material filter through search() and the route, and the current key by params match (replaces the newest row); B5 dead key requeued with attempts 0; B6 caplog before ingest and a forced SQL error with the canary; B7 more than 8 chunks, the client's 503/500/non-JSON/dimension mapping, span_id from the primary span and the tie rule, the full-text merge order, the [image] precheck and max_seq_length checks, hypothesis property tests for INV-SEARCH-1, -2, -4, -7. Non-blocking: httpx.TransportError transient; no in-handler ingest poll (IngestNotReady at once, SRV-EVENTS backoff); embed `init: true`; show_progress_bar=False; page_of moved into the tests; the [image] and [local] tests use one-shot containers or a healthcheck, never docker exec; the bench docstring corrected. Code review round 2 (deep-reviewer, Fable, 2026-11-23): VERDICT approve, with pre-merge fixes applied — the memory test and bounds size on memory.stat anon (683 MiB after load, max 1,192 MiB through a worst batch) and assert oom_kill 0, not memory.peak or events max (the mapped weights are reclaimable file cache; the reviewer measured peak 2,738–2,780 MiB cold); embed.Dockerfile fetches the model before copying the service; a broken or missing reader.yaml answers 503 config_unavailable (FR-SEARCH-8, [db] test). Follow-up: a comment line in the [image] test re-wrapped for ruff E501 (no assertion changed). Integration (V/SRV-TUTOR-impl, 2026-11-23): with SRV-INGEST's migration in the heads, the test fixture `add_material` fills the real tables' NOT NULL columns (materials.page_count, ingests.artifact_id, span_count, outline_count, outline_source, pages_without_text, material_spans boxes); no oracle changed. On V/slice-integration the same fixture fix landed as 840f16a (no ingest tables created by the tests; FR-SEARCH-4 note), and it is the version kept."
+review: "draft 2026-11-21. deep-reviewer round 1 (30a4120): changes (B1 ADR for the embed service, B2 limits, B3 concurrency, B4 key and transient classes, B5 ingest resolution, B6 health wait / ensure / status map, B7 OR full text, B8 acceptance bar, B9 exact scan, B10 total orders) — all applied with the non-blocking items; one round per policy (track ai, outside the complex areas), ADR-0028 gets its own review. Delta check (d273ca7): B1–B10 closed except D1 (512 tokens cut code and formula chunks: measured 266 / 603 / 740 / 887 tokens for prose / Rust / hex / LaTeX), fixed by max_seq_length 1,024; ADR-0028 approved as a proposed draft, its status is the owner's. Owner accepted ADR-0028 (2026-11-22). spikes/embed-service landed (559bc35): ≤ 8 texts per call, mem_limit 3g, query timeout 30 s. Review complete (one round plus the D1 delta). Approved by agent 2026-11-22 with the Red tests (one round per policy, D1 fixed, spike numbers: 2,410 MiB for 8 texts at cap 1,024 → mem_limit 3g; worst batch of 8 11–13 s at 8 CPUs → query timeout 30 s). At approval: the ingest dependency, the test image and the dev-environment typing are declared deviations (header). Green, 2026-11-22: test-data correction, no requirement changed — VEC-SEARCH-5's texts and the [db] tests' synthetic spans were shorter than CHUNK_MIN (80), so they made no chunk; lengthened with filler words that share no lexeme with the queries. VEC-SEARCH-3's `status:` value is quoted (the unquoted `: ` inside it made the copy invalid YAML), as in the fixed source on V/owner-housekeeping; no question changed. Paired change after the first bench (coordinator decision 2026-11-22): weighted RRF with w_dense chosen on v1 only (dev/test protocol, NFR-SEARCH-1), evaluated once on v2; hybrid stayed below dense-only (24 vs 27), so the slice serves the dense order (FR-SEARCH-7, measured negative result for stage 3); VEC-SEARCH-1 gains two weighted cases; the [db] hybrid test expects the dense order without an fts rank. Code review of dd364ba (2026-11-23): changes — B1 the precheck loads with mmap (RuntimeError refused too), memory re-measured (3g kept: memory.peak 2,114 MiB cold, events max 0; ADR-0028 gets a dated measurement note, its Decision unchanged) and an [image] memory test; B2 fetch_model unit test; B3 the fake encoder counts concurrent entries (max 1; the listen backlog raised to 64 after the test exposed refused connections); B4 material filter through search() and the route, and the current key by params match (replaces the newest row); B5 dead key requeued with attempts 0; B6 caplog before ingest and a forced SQL error with the canary; B7 more than 8 chunks, the client's 503/500/non-JSON/dimension mapping, span_id from the primary span and the tie rule, the full-text merge order, the [image] precheck and max_seq_length checks, hypothesis property tests for INV-SEARCH-1, -2, -4, -7. Non-blocking: httpx.TransportError transient; no in-handler ingest poll (IngestNotReady at once, SRV-EVENTS backoff); embed `init: true`; show_progress_bar=False; page_of moved into the tests; the [image] and [local] tests use one-shot containers or a healthcheck, never docker exec; the bench docstring corrected. Code review round 2 (deep-reviewer, Fable, 2026-11-23): VERDICT approve, with pre-merge fixes applied — the memory test and bounds size on memory.stat anon (683 MiB after load, max 1,192 MiB through a worst batch) and assert oom_kill 0, not memory.peak or events max (the mapped weights are reclaimable file cache; the reviewer measured peak 2,738–2,780 MiB cold); embed.Dockerfile fetches the model before copying the service; a broken or missing reader.yaml answers 503 config_unavailable (FR-SEARCH-8, [db] test). Follow-up: a comment line in the [image] test re-wrapped for ruff E501 (no assertion changed). Integration (V/SRV-TUTOR-impl, 2026-11-23): with SRV-INGEST's migration in the heads, the test fixture `add_material` fills the real tables' NOT NULL columns (materials.page_count, ingests.artifact_id, span_count, outline_count, outline_source, pages_without_text, material_spans boxes); no oracle changed. On V/slice-integration the same fixture fix landed as 840f16a (no ingest tables created by the tests; FR-SEARCH-4 note), and it is the version kept. Paired change FR-SEARCH-10 (2026-11-23, for SRV-INGEST revision 2, ADR-0029 accepted by the owner): drafted on V/onboarding, reviewed in its deep-reviewer rounds 2–7, promoted with SRV-CONFIG FR-CONFIG-17 on V/upload-impl with its Red test; FR-SEARCH-7's current key reads the same language as fts_config_of, so an uploaded material's current key matches its embed; its test reformatted for ruff (line length), no oracle change. Paired change FR-SEARCH-20 (2026-11-24, V/manage, for SRV-INGEST FR-INGEST-31): deleted materials leave results, promoted with its Red test after deep-review rounds 1–3 (round 3 approve on 2a7d86f). ADR-0039 revision (V.kl-search-find, 2026-11-26): deep-reviewer (Fable) round 1 changes (10 blocking), round 2 changes (8 blocking), round 3 approve on 5bca029; its 13 non-blocking notes applied; approved by agent (approved_by: agent). The revision's items stay in the proposed_* sections below until their Red tests exist (T5 requires a test per id in an approved spec); they join requirements / invariants / nfr / vectors with those tests, after SRV-INGEST's revision is approved and SRV-TUTOR's locator reader has landed (kl_revision.promotion)."
+
+# ---- Amendment (2026-11-24, V/manage): promoted with Red after deep-review rounds 1–3, round 3 approve on 2a7d86f
+# (WEB-MANAGE; paired with SRV-INGEST FR-INGEST-31). Id FR-SEARCH-20 (11..19 left free), in `requirements`.
+
+# ==== Revision for ADR-0039 (accepted 2026-11-26), task V.kl-search-find — phase 1 DRAFT ====
+# Spec text only, no code. The status line above is unchanged: the approved items stay in force until this block is
+# reviewed (deep-reviewer, mandatory: the judge waiter and the cost path are complex areas) and promoted with its Red
+# tests. Each proposed item carries `tests_planned` (H2: a test traced to an id changes only with that id's text).
+# New ids continue after the last used ones (FR-SEARCH-21.., INV-SEARCH-9.., NFR-SEARCH-5.., VEC-SEARCH-6..);
+# FR-SEARCH-11..19 stay free as the 2026-11-24 amendment left them.
+#
+# What this revision covers (ADR-0039 B5, B6, B7a, B8; B11 row "SRV-SEARCH"): the span-level vector overlay; the
+# `find` cascade (route by rules → candidates → pivot merge → gate → 1-hop expansion and a 1.5× preselection →
+# at most one `judge.find` call on the top slice → final two-pass selection); the policy file, the facets file and
+# their JSON Schemas; `policy_version` input; the B5 greedy algorithms with their bounds per pass; per-channel token
+# budgets with clamping; the brain/v1 card shape; per-card `judged`, response `judge_ran` and `judge_source`; the
+# per-channel personal-use table and the entitlement rule; `open` on sealed span ids only. No response cache (round
+# 1, B5): reproducibility comes from the manifest, the policy and recorded judge outputs, not from a cache.
+#
+# retrieval-ablation, free arms (origin/V/spike-retrieval-ablation, spikes/retrieval-ablation/RESULT.md, 2026-11-26;
+# 0 model calls): recall@10 of 90 (exact / thematic / fact-check of 30): today's chunks 76 (27/20/29), V0 spans 71
+# (25/17/29), V3 form filter 72, spans + RRF w5 69 and w1 69, full text alone 40; no comparison significant (all
+# p ≥ 0.25). Decisions taken here: `form` filter not kept (form null on every route); RRF not kept (rrf false on
+# every route); exact scan kept (vector step p95 31.35 ms at 9,104 spans ≤ 150 ms); V0 spans vs chunks not
+# significant (net −2/−3/0), with 3.8× less text in the top 10. Span re-embedding 26.8 min (9,104 texts, 13 CPUs,
+# batches of 8); 72 spans exceed 1,200 characters (FR-SEARCH-3's windows). The paid arms (context prefixes V1, L2
+# summaries V2, sufficiency, fact-check route) await the owner's spend approval; their results enter here.
+#
+# Values the spikes still set (policy data, never code constants), each marked `initial` until then:
+#   - `retrieval-ablation` paid arms: whether context prefixes and L2 summaries exist (FR-SEARCH-3 reads the prefix
+#     overlay only when it is active; routes gain L2 only when the summary overlay exists).
+#   - `judge-gate` (B10): the gate mode and margin (`gate.mode` `never_judge` until then, so no judge call and no
+#     expansion run before the spike), the judge timeout (2.2 s initial), the judge-input cap (3,000 tokens initial)
+#     per channel where they differ.
+#
+# Dependencies (built elsewhere; this block names the interface it reads, the owning spec names the rest):
+#   - SRV-INGEST (V.kl-ingest-packs, draft on origin/V/kl-ingest-packs): base packs (FR-INGEST-35), overlays and
+#     their `overlay_id` function (FR-INGEST-36), `reader.ingest.overlays.seal`, the manifest and
+#     `reader.ingest.manifest.active_view` with `brain_version` (FR-INGEST-38), `request_activation(conn, owner_id,
+#     pack_id, overlays)` and `try_activate(conn, owner_id, pack_id)` that SRV-SEARCH's embed job calls in its run
+#     transaction (FR-INGEST-39), the legacy packs over backfilled locators (SRV-INGEST option (a)), the read helpers
+#     `reader.ingest.packs.pack_spans` / `pack_outline`, `reader.ingest.overlays.begin` (registers a `building`
+#     overlay), ADR-0039 P2 locator span ids with `quote_sha256`, the profile overlay (table `pack_profiles`: license,
+#     language, role, reliability, as_of) read on the build path through one function
+#     `reader.ingest.packs.profile_for_pack(conn, owner_id, pack_id)` (named apart from the table; paired: SRV-INGEST
+#     defines it, kl_paired_changes), the facets file `reader/ingest/facets.yaml` (FR-INGEST-37), GC and purge calling `search.forget_overlay` and
+#     `search.forget_legacy` (FR-INGEST-44, -45), per-pack advisory locks (SRV-AGENT's `PackGuard` default). No pack
+#     generations exist (SRV-INGEST round 3 dropped rebuild-after-collect), so nothing here handles them.
+#     **Read paths:** every query path (candidates, `find`, `open`, cards) reads packs, spans, outline nodes,
+#     profiles and overlays only through the active view's pack and overlay ids (P5), never another overlay's rows;
+#     its `fts_config` is the one stored in the active vector overlay's rows. The build path (FR-SEARCH-5, -9) reads
+#     the one pack it builds for, which may not be active yet, through `pack_spans` and `profile_for_pack` for that
+#     (owner, pack), never another pack's rows.
+#   - SRV-AGENT (approved revision on V/kl-agent-judges): FR-AGENT-9's estimator (`bounds.chars_per_token_floor`
+#     2.0), FR-AGENT-18's `judge.find` slot, FR-AGENT-20's `find_input_sha256`, `judge_name`, `recorded`,
+#     FR-AGENT-21's job (args, deadline, notify), FR-AGENT-22's `render_find_input` (all data in the user message).
+#   - SRV-EVENTS (V.kl-deploy-judge-lane): the `judge_requests` table with the columns FR-AGENT-21 reads, the `judge`
+#     queue consumed only by worker-judge, its collector.
+#   - SRV-OBS (revision on V/kl-obs-spans): FR-OBS-36's `reader.obs.find` helpers, FR-OBS-21's
+#     `reader.obs.versions.policy_version(policy)`.
+#
+# New files inside the existing `paths` (server/src/reader/search/**): find.py (the cascade), greedy.py (pure B5
+# algorithms), policy.py with policy/policy.json and policy/policy.schema.json (the facets file is SRV-INGEST's,
+# FR-INGEST-37; this module reads it), cards.py (card shape, cutting, entitlement), judge_wait.py (the waiter and its
+# process-wide listener), opening.py (`open`), migration search_0002; fixtures under spec/fixtures/SRV-SEARCH/
+# (VEC-SEARCH-6..10).
+#
+# Declared deviations of this revision:
+#   - Long spans are embedded as windows (FR-SEARCH-3) instead of raising the embed service's 1,200-character
+#     passage limit, which the spike found 72 spans above: the service's memory limit is sized for 8 × 1,200
+#     characters (FR-SEARCH-1 bounds) and windows need no ADR-0028 re-measurement. ADR-0039 B1 keys the overlay by
+#     (pack, locator, model, overlay version); a window number is added to that key.
+#   - No dual read path for the legacy chunks: SRV-SEARCH reads only span-vector overlays of the active entry. A
+#     legacy pack (SRV-INGEST option (a): the pre-revision ingest as a pack over its backfilled locators) gets its own
+#     span-vector overlay like any pack, so each material is search-dark once, until that overlay is sealed and
+#     activated (proposed_owner_notes).
+
+kl_revision:
+  task: V.kl-search-find
+  adr: [ADR-0039, ADR-0028, ADR-0007, ADR-0008, ADR-0015, ADR-0016, ADR-0025, ADR-0005]
+  round_1: "deep-reviewer (Fable) on 4513cbe: changes, 10 blocking (owner-scoped vector keys; alignment with SRV-INGEST's seal / activate / forget; owner-channel judge context; owner budget; no response cache; budget minimum and card cost; k in step 7; quotes; H2 for every touched id; initial route table) and non-blocking 11–29; all applied"
+  round_2: "deep-reviewer (Fable) on 144b06d: changes, 8 blocking (request_activation naming the vectors overlay before try_activate; try_activate refusals roll the build back; one profile read (now profile_for_pack) read on the build path; the compatibility Hit with span_ids = [span_id]; INV-SEARCH-2 in this block; slice_empty; a deterministic per-pack quote allowance; response accounting on the whole canonical response), the `degraded` definition from the SRV-PIPELINE review, and the non-blocking notes; plus SRV-INGEST round 3 (import names its overlays via request_activation, no pack generations, buildable = in the head entry or the newest sealed); all applied"
+  round_3: "deep-reviewer (Fable) on 5bca029: VERDICT approve; 13 non-blocking notes applied in f096afc"
+  status: approved
+  approved_by: agent
+  approved_at: 2026-11-26
+  promotion: >-
+    The revision is approved as text. Its items move from proposed_* into requirements / invariants / nfr / vectors
+    (replacing the revised ids' approved text) only together with their Red tests, because T5 fails an approved spec
+    whose FR / INV / VEC has no test; this is the pattern SRV-AGENT's revision uses for its proposed items. Red and
+    Green wait for: SRV-INGEST's revision approved (packs, overlays, manifest, profile_for_pack, overlays.begin,
+    request_activation, try_activate) and SRV-TUTOR's locator reader (kl_paired_changes). proposed_owner_notes and
+    proposed_defers join owner_notes and defers at the same time.
+  new_ids: [FR-SEARCH-34, FR-SEARCH-22, FR-SEARCH-23, FR-SEARCH-24, FR-SEARCH-25, FR-SEARCH-26, FR-SEARCH-27,
+    FR-SEARCH-28, FR-SEARCH-29, FR-SEARCH-30, FR-SEARCH-31, FR-SEARCH-33, INV-SEARCH-9, INV-SEARCH-10,
+    INV-SEARCH-11, INV-SEARCH-12, INV-SEARCH-13, INV-SEARCH-14, INV-SEARCH-15, NFR-SEARCH-5, NFR-SEARCH-6,
+    NFR-SEARCH-7, VEC-SEARCH-6, VEC-SEARCH-7, VEC-SEARCH-8, VEC-SEARCH-9, VEC-SEARCH-10]
+  retired_draft_ids: "FR-SEARCH-32 (response cache) dropped in round 1; the id is not reused. The draft's FR-SEARCH-21 (policy) collided with the approved FR-SEARCH-21 (forget_legacy, V.kl-ingest-packs) and is promoted as FR-SEARCH-34 (phase 2)"
+  code_review_units_1_2: "Code review of f573e0c (2026-11-27), 4 blocking, fixed with tests: (1) VEC-SEARCH-6 gains the cases that pin the Δ/cost rule against gain order, gain × cost and cheapest-first, the k switch (k costliest fit → gain order) and k set with the k costliest not fitting (ratio order), and INV-SEARCH-10 a structured strategy (one or two costly high-value cards against many cheap ones, relevance 0, budget near the costly card) so the bound can bind; (2) find sanitises the judge outcome: kept ids deduplicated in order and restricted to the slice, a skip outside FR-SEARCH-29's closed set or a source outside {live, recorded} → `error` (test_find_props.py); (3) step 7's pass 2 runs on the marginal objective inside find and the preselection has no k (VEC-SEARCH-10 cases through find); (4) a personal-use L1 card on mcp, or for a non-entitled caller, is absent from the response and from the judge input, also as an expansion target, and an L1 text over 1,200 characters is cut on owner (`more` only when shareable) and uncut on pipeline (test_find_unit.py). Also: a zero-gain fill-order case and the judge input's L1 cut on the pipeline; the reviewer's mutants re-run on the fix, 31 killed and 4 survivors, among them slice_limit_cap_only, first recorded here as equivalent in practice; that was wrong (code review of fb7b926, blocking 2): the rendered judge input includes the query, so with a 999-character query and one 1,199-character personal-use L1 card on owner at budget 740 the rendered input passes 1.5 x B while the card's cost fits the preselection; test_find_unit.py now pins that case (no judge call, judge_skip slice_empty). Non-blocking applied: find keeps at most candidates_max candidates; cut_chars cuts hard when the only whitespace is at position 0. Deferred to unit 5 (recorded): policy_version and facets cached per process with PolicyError mapped to a FindError, the pivot-seed test at find level, math.fsum, re._parser, the startup check, kl_revision.new_ids cleanup."
+  code_review_unit_5_round_4: "deep-reviewer (Fable), final round 4 of 4 on 39f8676 (2026-11-28): VERDICT approve-with-fixes, applied without another round. Must fix: (1) test_learners_get_404 gives anna her own material and asserts /api/find and /api/open (her own src:) answer 404 not_found, killing r_open_any_role (FR-SEARCH-8). Recorded: (2) the gate-mode ship condition in kl_open_points 5 (owner daily budget, the owner's amount) and policy_version following judge-slot changes, implemented: current() re-binds on a slot change (FR-SEARCH-34). Non-blocking, all applied: a LISTEN connection lost mid-wait resolves waiters with error and leaves none, cancellation and timeout leave none (Listener.pending(), kills w_lost_silent and w_no_discard; FR-SEARCH-28); a bad policy stops serve.main._settings (kills p_no_bind_at_start; FR-SEARCH-34); reader.find.entitled pinned false and true (kills o_entitled_true; FR-SEARCH-33); the api lifespan calls judge_wait.stop(engine) (FR-SEARCH-28); FR-SEARCH-33's filter-value sentence aligned with FR-OBS-36 (b); a NUL or lone surrogate in q → query_invalid (FR-SEARCH-22, -8). Survivors left: o_no_doc_cap and o_no_doc_cap_sel (reader.obs.find caps the documents at DOC_CAP again, so find's own slice only saves hashing: equivalent in output)."
+  phase_2_deviations: "Recorded at promotion, each in its item's text: FR-SEARCH-34 renumbered and declared() over FR-OBS-21's closed key set; FR-SEARCH-30 card ids, node ranges and children, L1 cards without a quote, a license-less profile as personal-use, and the additive `views.PackSpan.locator` field (paired, SRV-INGEST); FR-SEARCH-31's response shape and in-order budget fill; INV-SEARCH-12's judge-request part with the waiter (unit 5)."
+  revised_ids: [FR-SEARCH-3, FR-SEARCH-4, FR-SEARCH-5, FR-SEARCH-6, FR-SEARCH-7, FR-SEARCH-8, FR-SEARCH-9,
+    FR-SEARCH-10, FR-SEARCH-20, INV-SEARCH-1, INV-SEARCH-2, INV-SEARCH-3, INV-SEARCH-4, INV-SEARCH-7, NFR-SEARCH-1,
+    NFR-SEARCH-2, NFR-SEARCH-4, VEC-SEARCH-1, VEC-SEARCH-2, VEC-SEARCH-4, VEC-SEARCH-5]
+  inv_search_2: "INV-SEARCH-2's locator wording is in this block (proposed_revisions), aligned with V.kl-ingest-packs' restatement; SRV-INGEST does not edit it"
+  kept_unchanged: "FR-SEARCH-1, -2, INV-SEARCH-5, -6, -8, NFR-SEARCH-3, VEC-SEARCH-3 (questions-v2: kept unchanged as the reference set of /api/search and of NFR-SEARCH-1's reported recall; NFR-SEARCH-2 now reads pilot-eval-v1); INV-SEARCH-1's owner isolation stays in force until SRV-SHARE specifies course reads (B8, P10), restated over the new tables below"
+
+proposed_bounds:
+  # Every value below lives in policy/policy.json (FR-SEARCH-34, the draft's FR-SEARCH-21) and enters policy_version; this list gives its source.
+  chars_per_token: "SRV-AGENT bounds.chars_per_token_floor (2.0), imported, never re-declared: estimate(s) = ceil(len(s) / 2.0) over Unicode code points (B8 invariant 3)"
+  candidates_max: "50 — B6 step 2 (≤ 50 candidates) and B5's bounded scan; FR-SEARCH-7's measured depth"
+  expand_cap: "50 — B6 step 5, initial"
+  preselect_factor: "1.5 — B6 step 5, initial, fixed in judge-gate (B10)"
+  expand_decay: "0.5 — initial, unmeasured (ADR-0039 agent decision 4 leaves it to policy); the evaluation reports it"
+  expand_per_card: "2 — structural: an L1 card has exactly two 1-hop links before SRV-KB, its next span and its section"
+  judge_input_cap_tokens: "3000 — B6 step 6 initial; equals SRV-AGENT bounds.judge_find_input_tokens_max (a test pins equality)"
+  judge_timeout_s: "2.2 — B6 initial, weak basis (n = 3 short prompts); judge-gate sets it. Schema maximum 8.0: FR-AGENT-21 (4) refuses a kill window 3 × timeout over lane_token_ttl_s − margin = 25 s"
+  card_budget_tokens: "bounds a card's `text` only (its cost is its whole JSON, FR-SEARCH-22): L0 200, L1 600, L2 leaf 100 / chapter 300 / root 500 — B1 initial values"
+  quote_max_chars: "300 — ADR-0008 Decision 4, ADR-0015, B8"
+  quotes_per_card_max: "1 — initial: a non-L1 card quotes at most one citation; over the pilot's 494 outline entries that is ≤ 148,200 quoted characters, about 7% of the material's ≈ 2.11 M characters (9,463 spans × 223 mean, spikes/retrieval-ablation)"
+  walk_quote_fraction_max: "0.10 — initial: the per-pack quote allowance (FR-SEARCH-30) grants quotes in outline order until the distinct quoted code points reach 10% of the pack's span text, so any walk sees at most that (INV-SEARCH-12); for the pilot about 7% is expected from the line above, so the allowance should not bind there"
+  channel_budgets: "tokens by the estimator: mcp default 2000 / max 2000 (owner decision 17); owner default 2000 / max 21000 (the tutor's maximum, so the internal owner channel can reproduce tutor-sized reads; the B9 target is ≤ 2,000 and the evaluation harness passes its budget explicitly); tutor default = max 21000 (V.kl-tutor-find: kl_tutor_find.policy_change 5,250 → 10,500, an L1 card costs 400.6 estimator tokens on the pilot, SRV-TUTOR M1; then kl_tutor_find.policy_change_wide 10,500 → 21,000, promoted 2026-11-29: 44.8 cards and 34 of 40 gold pages found against 28; SRV-TUTOR's 21,000-byte sources budget still binds what is sent); pipeline default = max 150000 (= SRV-PIPELINE bounds.source_max_chars 300,000 / 2.0)"
+  budget_min: "400 — the estimate of the response envelope with no cards (two 64-hex versions and the fixed keys, ≈ 220 characters, ≈ 110 tokens) plus the smallest card (an L2 card with empty text: its id, one citation with a locator and a quote hash, and a source id, four 64-hex values and the fixed keys, ≈ 460 characters, ≈ 230 tokens), rounded up; a unit test pins budget_min ≥ that computed sum; below it → budget_invalid"
+  owner_judge_run_cap_usd: "0.01 — initial; schema minimum 0.002 (SRV-AGENT bounds.judge_find_floor_usd), so one judge call always fits its own run"
+  open_depth_max: "4 — B8 initial value"
+  k_max: "50 — equals candidates_max"
+  objective_weights: "identifier element weight 2, lexeme weight 1, relevance weight λ 1.0 — initial, unmeasured; the evaluation reports them"
+  judge_thresholds: "judge.find.sufficiency_threshold 0.5, judge.eval.<name>.pass_threshold 0.5 for relevance, sufficiency, groundedness, self_contained, citation_supports_claim — initial, read by SRV-OBS FR-OBS-40/41"
+  rrf: "rrf_k 60 (REF-SEARCH-4), w_dense 5 (NFR-SEARCH-1 protocol); inert: no route enables rrf (retrieval-ablation, header)"
+  regex_time: "every question_rules pattern answers a 1,000-character adversarial input in ≤ 50 ms (structural: a pattern must not backtrack super-linearly on the query limit; unit test)"
+  routes_initial: >-
+    Initial route table, identical on the four channels (mcp, owner, tutor, pipeline) except where noted; every
+    value is `initial`. exact: layers [L1], form null, role null, reliability_min null, newest_as_of false, rrf false.
+    thematic: layers [L1] (L2 joins when an L2 summary overlay exists; L3 when SRV-KB lands), the rest as exact.
+    current_state: layers [L1], newest_as_of false until a second source exists (pack-links), rrf false.
+    fact_check: layers [L1], reliability_min null until pack-links sets reliabilities, rrf false; accepted only as an
+    internal caller's question_type (the pipeline). The tutor routes carry l5_boost true, inert until S6.SRV-RECALL.
+    form, role, reliability and as_of filters stay null: the ablation dropped the form filter (net 0, 0, +1), and
+    role, reliability and as_of need several sources (B10 pack-links).
+
+proposed_errors: [query_invalid, budget_invalid, k_invalid, filter_invalid, id_invalid, not_found, depth_invalid,
+  policy_invalid, channel_invalid, overlay_superseded]
+
+proposed_revisions:
+  # The reviewed ADR-0039 texts of the revised ids. Phase 2, unit 4b: FR-SEARCH-3, -5, -6, -7, -9, -10, -20,
+  # INV-SEARCH-1, -2, -3, -7 and VEC-SEARCH-1, -2, -4, -5 are PROMOTED with their Red tests: each one's entry in
+  # requirements / invariants / vectors names this text as normative (replacing its earlier text there) and records
+  # its phase-2 deviations; the text stays here verbatim, as reviewed, instead of being re-typed. Unit 5
+  # promoted FR-SEARCH-8 and INV-SEARCH-4 the same way; NFR-SEARCH-1, -2, -4 are still proposed (the paid bench).
+  - id: FR-SEARCH-3
+    text: >-
+      **Span windows (replaces chunking across spans).** The unit of retrieval is the L1 span of an active base pack
+      (ADR-0039 B1). For the vector overlay, every span with non-empty text yields its windows: the span's text
+      alone, cut by VEC-SEARCH-2's algorithm with size 1,200, overlap 200 and no minimum for the first window (a short
+      span is one window; trailing windows under 80 characters are merged into the previous one). When a context
+      prefix overlay is active for the pack (only if `retrieval-ablation` keeps prefixes), the embedded text of each
+      window is prefix + "\n" + window and the window size shrinks to 1,200 − len(prefix) − 1, so every embed passage
+      stays ≤ 1,200 characters (FR-SEARCH-1). Each window records the span locator, `window_no`, `char_start`,
+      `char_stop` (offsets into the span text). Empty-text spans get no window; they are reached only through `next`
+      and outline links. Pure and deterministic. Windows replace the spike's one-vector-per-span form for the 72
+      pilot spans over 1,200 characters (declared deviation in the header). [unit]
+    tests_planned:
+      - "change server/tests/search/test_search_unit.py: windows per span over VEC-SEARCH-2 (revised); a span under 80 chars is one window; a prefix shrinks the window and every passage ≤ 1,200 chars; empty span → no window"
+      - "change server/tests/search/test_search_props.py: for any span text, the windows cover it and each passage ≤ 1,200 chars"
+  # FR-SEARCH-4's revision promoted into `requirements` (appended to the approved text) with test_span_vectors_db.py
+  # (phase 2, unit 4a); "no longer read by any path" holds once unit 4b moves the reads.
+  - id: FR-SEARCH-5
+    text: >-
+      **The vector overlay build.** Kind `search.embed`, args `{owner_id, pack_id, overlay_id}`, key `[owner_id,
+      overlay_id]`, max attempts 3, timeout 3,600 s, transient classes unchanged. `overlay_id` is computed only by
+      SRV-INGEST's function (FR-INGEST-36) for kind `vectors` with inputs {model: the lock's id, params_sha256 of
+      {max_seq_length, window size, overlap, minimum, fts_config}, prefix_overlay_id or null} and builder version
+      `search.vectors/1`; SRV-SEARCH never hashes an overlay id itself. `fts_config` is FR-SEARCH-6's mapping of the
+      language that `reader.ingest.packs.profile_for_pack(conn, owner_id, pack_id)` returns for the pack being built.
+      **Buildable predicate** (one function, `buildable(conn, owner_id, pack_id)`, also used by FR-SEARCH-9): the
+      pack is in the owner's head entry; or else it is the material's newest sealed pack for that owner — newest by
+      converter-version order (FR-INGEST-35's parse config), never by `sealed_at` — not purged, not collected, and its
+      material is not soft-deleted. A legacy pack (SRV-INGEST option (a), over backfilled locators) is buildable
+      under the same rule. The handler: (1) checks the predicate and that the recomputed overlay id equals the arg,
+      else fails permanently with `overlay_superseded`; an overlay with this id that GC collected also fails with
+      `overlay_superseded` (it is never rebuilt under the same id); (2) a sealed overlay with this id → runs (4)'s
+      activation calls only and ends (no embed call); (3) otherwise registers the overlay `building` with
+      `reader.ingest.overlays.begin(conn, owner_id, overlay_id, kind="vectors", pack_id, inputs, builder_version)`,
+      windows the pack's spans read through `pack_spans` (FR-SEARCH-3), embeds in passage batches
+      of 8 and inserts every row with its owner and overlay id; (4) as the run transaction's last statements:
+      `reader.ingest.overlays.seal(conn, owner_id, overlay_id)` (skipped in (2)), then
+      `request_activation(conn, owner_id, pack_id, {"vectors": overlay_id})` naming exactly this overlay, then
+      `try_activate(conn, owner_id, pack_id)` (FR-INGEST-39). This job never appends a manifest entry itself and
+      enqueues no activation job. **try_activate's result:** `pack_purged`, `pack_collected` or `not_sealed` raise
+      `overlay_superseded` (permanent), so the whole run transaction rolls back and no vector row, seal or pending
+      row is left; every other result (an appended entry, `no_change`, `deleted`, `seqmap_missing`,
+      `anchors_missing` and FR-INGEST-38's other waiting reasons) commits: the overlay is sealed and its activation
+      stays pending in SRV-INGEST's row (a deleted material's waits there with reason `deleted` until restore).
+      `search.forget_overlay(conn, owner_id, overlay_id)` deletes that owner's rows of that overlay (vectors and their
+      fts in one row each) and is called only by SRV-INGEST's GC and purge under their locks (FR-INGEST-44, -45).
+      Tracing as FR-OBS-13 (counts only). [db]
+    tests_planned:
+      - "change server/tests/search/test_search_db.py: one build seals one overlay, then calls request_activation with exactly {vectors: <this overlay id>} and try_activate once, in the same transaction (spies; a rollback after them leaves neither the seal nor the pending row), and the appended entry names that vectors overlay; it appends no manifest entry itself and enqueues no job; a rerun with a sealed overlay makes no embed call and repeats only the two activation calls; a legacy pack over backfilled locators is built like any pack; a pack in the head entry is buildable even when a newer sealed pack exists; each failing predicate clause outside the head (building, purged, collected pack, deleted material, an older sealed pack) → overlay_superseded with no row; overlay id mismatch → overlay_superseded; try_activate returning pack_purged, pack_collected or not_sealed → overlay_superseded and zero vector rows, no seal; a purge of the pack committed during the build (two connections) → zero rows of the overlay after the job; try_activate returning deleted or seqmap_missing → committed, the overlay sealed and the activation pending; a collected overlay id → overlay_superseded, no row; newest chosen by converter-version order when sealed_at says otherwise; more than one batch, each ≤ 8 texts; a build writes only rows carrying its owner and overlay id; overlays.begin called once with kind vectors; fts_config from profile_for_pack; forget_overlay deletes exactly that owner's rows of that overlay"
+      - "change server/tests/search/test_search_unit.py: the job's args and key are exactly {owner_id, pack_id, overlay_id} / [owner_id, overlay_id]; overlay_id comes from SRV-INGEST's function (monkeypatched spy)"
+  - id: FR-SEARCH-7
+    text: >-
+      **Candidates (B6 step 2).** `candidates(conn, caller, route, query)` reads, through the manifest views, the
+      caller's active packs (INV-SEARCH-1) after the route's filters and the channel's eligibility (FR-SEARCH-30) are
+      applied in SQL, then: (1) embeds the query (kind `query`, 30 s); (2) dense list: exact scan `ORDER BY embedding
+      <=> $q, overlay_id, locator, window_no` over the windows of the active vector overlay of each eligible pack, top
+      `candidates_max` windows, aggregated to spans by their best window (a span's distance is its minimum); (3) only
+      when the route's `rrf` is true: the full-text list over the same windows (OR of quoted lexemes, unchanged) and
+      weighted RRF with `rrf_k` and `w_dense` from policy (VEC-SEARCH-1); otherwise the dense order alone, as today.
+      A span card's score is 1 − its cosine distance (dense order) or its fused score (rrf). Ties by locator. If the
+      embed call fails, the full-text list alone serves, with `degraded: true` (unchanged rule); a span card's score
+      is then its best window's `ts_rank_cd(fts, tsq)`, ties by locator. The query's `fts_config` per pack is the one
+      stored in the active vector overlay's rows (the configuration its `fts` was built with). L2 outline nodes
+      enter as candidates only when the route's layers include L2 and an L2 summary overlay is active (ablation);
+      their score is the dense score of their summary vector. **Compatibility:** `search(owner_id, query, k,
+      material_sha256=None)` keeps its signature and returns FR-SEARCH-7's candidates of the owner channel's
+      `thematic` route as today's `Hit` items with locator span ids: `span_id` = the span's locator and `span_ids =
+      [span_id]` (a span is its own unit, so it covers exactly itself), so SRV-TUTOR's `Hit` Protocol
+      (`tutor/jobs.py`: `span_id`, `span_ids`) keeps holding until V.kl-tutor-find moves the tutor onto `find`; it is
+      removed with that task. SRV-SEARCH's Green lands only after SRV-TUTOR's reader reads locators
+      (`tutor/store.spans_by_ids` through `reader.ingest.spanref.resolve`, kl_paired_changes). [db] with a fake embed
+      service.
+    tests_planned:
+      - "change server/tests/search/test_search_db.py: candidates read only active packs of the caller; a span's score is its best window; rrf false → dense order with no fts rank; rrf true in a test policy → VEC-SEARCH-1's fusion; embed down → full text, degraded, each card scored by its best window's ts_rank_cd; the query's fts_config is the active overlay rows' even after a profile language change not yet activated; filters applied before the scan (a filtered-out pack never appears even when nearest); search(owner_id, query, k, material_sha256) returns the same candidates as Hit items with span_ids == [span_id]"
+      - "add server/tests/search/test_search_unit.py [unit]: contract test — search.store.Hit is an instance of reader.tutor.jobs.Hit (runtime_checkable or a structural check of its attributes and types) and tutor.jobs.candidate_span_ids over Hit items returns the locators in rank order"
+      - "change server/tests/search/test_search_props.py: FR-SEARCH-7 total order over windows with equal distances"
+  - id: FR-SEARCH-8
+    text: >-
+      **Routes.** Owner role only, `auth: session`, a learner gets 404, FR-AUTH-12 Origin, logs lengths and counts only
+      (unchanged rules). `POST /api/search` stays the candidate list (bench and live check): `{q, k?, material?}` →
+      `{results: [{span_id: <locator>, material_sha256, page, score, dense_rank, fts_rank, snippet}], degraded}`, the
+      step-2 list of the owner channel's `thematic` route. New: `POST /api/find` `{q, k?, budget?, filters?}` and `POST
+      /api/open` `{id, depth?, budget?}` call FR-SEARCH-22 and FR-SEARCH-31 on channel `owner` and return their brain/v1
+      response. Errors 400 with FR-SEARCH-22's codes; 503 `config_unavailable` as before. [db]
+    tests_planned:
+      - "change server/tests/search/test_search_db.py: /api/search items carry locator span ids; learner 404; logs carry no q"
+      - "add server/tests/search/test_find_routes_db.py [db]: /api/find and /api/open happy paths, each 400 code, learner 404, no q or card text in any log record (caplog canary)"
+  - id: FR-SEARCH-9
+    text: >-
+      **Status and ensure.** `search_status(owner_id, material_sha256)` takes the material's pack that satisfies
+      FR-SEARCH-5's `buildable` predicate (the head entry's pack, else the newest sealed one), computes its current
+      vector overlay id through SRV-INGEST's function with the `fts_config` of `profile_for_pack` for that pack, and
+      maps the job status of `[owner_id, overlay_id]` and the overlay state by VEC-SEARCH-4 (`ready` = sealed and in
+      the active entry; `collected` when GC collected that overlay). `ensure` and `on_worker_start` enqueue the current
+      key for every pack that satisfies the same predicate, legacy packs included (not only active packs: a sealed
+      pack waits for its vector overlay before `try_activate` can activate it) and whose current vector overlay is
+      neither sealed nor collected (a collected overlay id is skipped: re-enqueueing it would only fail
+      `overlay_superseded`), with the same dead-key rule. `ensure(conn, owner_id, material_sha256)` is also a
+      function SRV-INGEST's restore calls when the restored material's pack has no sealed vector overlay and its key is
+      dead (a first pack whose embed died before the delete), so a restore never leaves the material dark for good.
+      A material with no buildable pack prints `no_ingest` (exit 1), as before. [db]
+    tests_planned:
+      - "change server/tests/search/test_search_db.py: status by the overlay key; worker start enqueues exactly the buildable packs without a sealed current overlay, a legacy pack included (a deleted material's, a purged, a collected and an older pack outside the head entry are skipped, and a pack whose current overlay was collected); status collected for a collected overlay; the overlay id uses profile_for_pack's language; ensure called as a function on a restored material with a dead first-pack key requeues it; ensure on a dead key requeues it; no buildable pack → no_ingest; the new key shape [owner_id, overlay_id] is what SRV-INGEST's status and Retry read (paired)"
+  - id: FR-SEARCH-20
+    text: >-
+      **Removed sources leave results through the manifest.** A material delete or restore is a manifest entry
+      (SRV-INGEST, P9); candidates, `find` and `open` read only the active entry, so a removed pack's spans are never
+      ranked, cited or opened, and a restore serves the same cards from the same sealed overlays without a re-embed.
+      A `material` filter or an `open` id naming an inactive pack answers 404 `not_found`. [db]
+    tests_planned:
+      - "change server/tests/search/test_search_manage.py: after delete the hit is gone on search, find and open; restore returns the identical card list; no search_span_vectors row changed"
+  - id: INV-SEARCH-4
+    text: >-
+      **Deterministic responses.** For the same `brain_version`, `policy_version`, caller (id, roles, channel) and
+      request, two `find` calls on the judge-free path (gate separated, or degraded the same way) return identical
+      responses in identical order, and so do two calls whose judge output is replayed from `judge_outputs`; both
+      candidate lists stay totally ordered; the pivot order is a function of the request hash only. Property test with
+      duplicate texts (equal distances), equal ratios in the greedy and equal scores. [db] [unit]
+    tests_planned:
+      - "change server/tests/search/test_search_props.py: two find calls → equal JSON; with a ReplayProvider-recorded output → equal JSON; ties broken by locator"
+  - id: FR-SEARCH-6
+    text: >-
+      **Full-text configuration.** On the build path, a pack's `fts_config` comes from the `language` that
+      `reader.ingest.packs.profile_for_pack(conn, owner_id, pack_id)` returns — the head entry's profile overlay when
+      the pack is active, else the profile overlay named by its pending activation, else the one its import built
+      (SRV-INGEST table `pack_profiles`, which takes the language from reader.yaml `materials[].language` or the
+      upload): `ru` → `russian`, `en` → `english`, anything else → `simple`. The build (FR-SEARCH-5) and status and
+      ensure (FR-SEARCH-9) read it through this one function and store it in each vector row; the query path reads the
+      `fts_config` of the active vector overlay's rows (FR-SEARCH-7), never the profile. A language change is a new profile overlay, hence
+      a new vector overlay id (FR-SEARCH-5 inputs) and a re-embed through `ensure`; until it is sealed and activated
+      the old vector overlay stays active, so the material stays searchable in its old configuration. [db]
+    tests_planned:
+      - "change server/tests/search/test_search_db.py: build-path fts_config from profile_for_pack in each of its three cases (active head profile, pending activation's profile, the import's profile of a never-activated pack); a profile language change gives a new vector overlay id and leaves the old overlay serving until activation"
+  - id: FR-SEARCH-10
+    text: >-
+      **Uploaded materials.** Unchanged in effect: an upload's language reaches the profile overlay through SRV-INGEST
+      (FR-INGEST-23, -36), so FR-SEARCH-6 covers it and `fts_config_of` no longer reads `uploads` or reader.yaml
+      itself; a missing or broken reader.yaml never blocks an uploaded material's lookup. [db]
+    tests_planned:
+      - "change server/tests/search/test_search_uploads.py: an uploaded ru material embeds with russian and an other one with simple, read from its profile overlay; a broken reader.yaml does not block it"
+  - id: INV-SEARCH-1
+    text: >-
+      **Owner isolation.** For any two owners — including two owners of the same bytes, who share a pack id — and any
+      query, no candidate, `find` card, `open` result or judge request of owner A carries a row, span or overlay
+      whose owner_id is B, through either list, the expansion or the selection. Unchanged in intent; restated over
+      `search_span_vectors` and the active views. Property test. [db]
+    tests_planned:
+      - "change server/tests/search/test_search_props.py: Hypothesis corpora split between two owners with one shared material sha256; candidates, find and open for A never return B's rows"
+  - id: INV-SEARCH-2
+    text: >-
+      **Citations resolve (locator form).** Every span id a candidate, a `find` card (`id`, every `cite[].spn`, every
+      `next` entry of layer L1) or an `open` result carries is the stored locator of a sealed span of a pack in the
+      caller's head entry (ADR-0039 P2), its `quote_sha256` equals that span's stored `quote_sha256`, its page is the
+      span's page, and an L1 card's `text` is a prefix of that span's text (cut at read time; equal when not cut), and a
+      quote is a prefix of the cited span's text. Property test over generated packs. (Restated with V.kl-ingest-packs'
+      wording; this is the SRV-SEARCH text of it.) [db]
+    tests_planned:
+      - "change server/tests/search/test_search_props.py: Hypothesis over generated span sets in sealed active packs; every emitted locator resolves through reader.ingest.spanref.resolve to a span of the same page and quote hash, card text and quotes are prefixes of the span text"
+  - id: INV-SEARCH-3
+    text: >-
+      **Idempotent embedding.** Running `search.embed` twice for the same `[owner_id, overlay_id]` leaves exactly one
+      set of rows and one sealed overlay; the embed service is called only on the first run. Two owners of the same
+      bytes each build their own overlay rows under the same overlay id without touching the other's. [db]
+    tests_planned:
+      - "change server/tests/search/test_search_db.py: two runs of one key → one row set, one embed call; two owners with the same pack and overlay id → two row sets, each owner's build and forget_overlay leave the other's rows unchanged"
+  - id: INV-SEARCH-7
+    text: >-
+      **No operator injection.** For any query string (including `&`, `|`, `!`, `:*`, `<->`, quotes and backslashes),
+      building the full-text query (degraded path and the coverage elements of FR-SEARCH-25) never raises and matches
+      exactly the windows that share at least one of the query's lexemes. Property test plus VEC-SEARCH-5. [db]
+    tests_planned:
+      - "change server/tests/search/test_search_props.py: the INV-SEARCH-7 property over span windows"
+  - id: NFR-SEARCH-1
+    metric: Haiku answer sufficiency through find and open divided by a strong model's on the evaluation set (pilot-eval-v1, 90 records), internal owner channel
+    threshold: 0.9
+    verified_by: bench
+    note: "ADR-0039 B9 target; paid, outside CI, with the owner's go. Recall@10 of step 2 on questions-v2 is reported beside it, not a target (chunk baseline 27 of 40)."
+    tests_planned:
+      - "change server/tests/search/test_search_local.py: the bench drives find/open for both models with an explicit budget per call and reports sufficiency ratio, recall@10 on spans and the chunk baseline"
+  - id: NFR-SEARCH-2
+    metric: hits at 10 of step-2 span candidates (owner channel, thematic route) on the 90 pilot-eval-v1 records, a hit = any gold page among the top 10 spans' pages
+    threshold: 68
+    verified_by: bench
+    note: "V0 spans measured 71 of 90 in spikes/retrieval-ablation (chunks 76, not significantly different); the floor keeps a margin of 3 questions for what the spike did not measure: windows instead of one vector per span for the 72 long spans, and the live service instead of the spike's container. [local], 0 model calls. Replaces the v1 recall@10 ≥ 0.8 bound, which was set on chunks. VEC-SEARCH-3 (questions-v2) stays as the reference set of /api/search's legacy comparison and NFR-SEARCH-1's reported recall, unchanged."
+    tests_planned:
+      - "change server/tests/search/test_search_local.py: recall@10 of candidates over pilot-eval-v1 ≥ 68, per type reported, the spike's 71 printed beside it"
+  - id: NFR-SEARCH-4
+    metric: pilot span windows whose token count exceeds max_seq_length 1,024 (truncated)
+    threshold: 0
+    verified_by: bench
+    note: "The spike found 1 whole span over 1,024 bge-m3 tokens; windows of ≤ 1,200 characters stay under it (worst kind 887 tokens, FR-SEARCH bounds). [local] with the lock's tokenizer."
+    tests_planned:
+      - "change server/tests/search/test_search_local.py: count truncated windows instead of chunks"
+  - id: VEC-SEARCH-4
+    becomes: "spec/fixtures/SRV-SEARCH/status-map.yaml keyed by the overlay: job status × overlay state (none, building, sealed not active, sealed and active, collected) → none | queued | running | ready | dead | collected"
+    tests_planned:
+      - "change server/tests/search/test_search_unit.py: VEC-SEARCH-4 over the overlay states, including collected → collected whatever the job status"
+  - id: VEC-SEARCH-1
+    becomes: "unchanged cases; the test reads rrf_k and w_dense from policy/policy.json and pins them equal to the fixture's"
+    tests_planned:
+      - "change server/tests/search/test_search_unit.py: VEC-SEARCH-1 with the policy's constants"
+  - id: VEC-SEARCH-2
+    becomes: "spec/fixtures/SRV-SEARCH/chunking.yaml re-cut as windows within one span (FR-SEARCH-3 revised), hand-computed with small parameters, including a prefix case"
+    tests_planned:
+      - "change server/tests/search/test_search_unit.py: reads the re-cut cases"
+  - id: VEC-SEARCH-5
+    becomes: "spec/fixtures/SRV-SEARCH/fts-or.yaml over span windows; adds the query-element extraction cases the coverage objective uses (FR-SEARCH-27)"
+    tests_planned:
+      - "change server/tests/search/test_search_db.py: VEC-SEARCH-5 over windows and query elements"
+
+proposed_requirements:
+  # FR-SEARCH-21 of the draft (the policy) moved to `requirements` as FR-SEARCH-34 with its Red test (phase 2,
+  # 2026-11-27): FR-SEARCH-21 is taken by forget_legacy (paired change of V.kl-ingest-packs).
+  # FR-SEARCH-22, -23, -24 promoted to `requirements` with test_find_unit.py (phase 2, unit 2).
+  # FR-SEARCH-25, -26, -27 promoted to `requirements` with test_greedy_unit.py (phase 2, unit 2).
+  # FR-SEARCH-29 promoted to `requirements` with test_find_unit.py (phase 2, unit 2).
+  # FR-SEARCH-30, -31 promoted to `requirements` with test_cards_db.py, test_cards_props.py, test_open_db.py (unit 3).
+  # FR-SEARCH-28, -33 promoted to `requirements` with test_judge_wait_db.py and test_find_obs_db.py (unit 5).
+  []
+
+proposed_invariants:
+  # INV-SEARCH-9 promoted to `invariants` with test_find_props.py (phase 2, unit 2).
+  # INV-SEARCH-10 promoted to `invariants` with test_greedy_props.py (phase 2, unit 2).
+  # INV-SEARCH-12, -13 promoted to `invariants` with test_walk_db.py and test_open_db.py (phase 2, unit 3).
+  # INV-SEARCH-11, -14 promoted to `invariants` with test_judge_wait_db.py (phase 2, unit 5).
+  # INV-SEARCH-15 promoted to `invariants` with test_find_unit.py (phase 2, unit 2).
+  []
+
+proposed_nfr:
+  - id: NFR-SEARCH-5
+    metric: median find/open calls per answered evaluation question, Haiku, internal owner channel
+    threshold: 3
+    verified_by: bench
+    note: "ADR-0039 B9; paid, outside CI, owner's go."
+    tests_planned:
+      - "change server/tests/search/test_search_local.py: the evaluation records calls per answer and reports the median"
+  - id: NFR-SEARCH-6
+    metric: tokens of find/open responses per answer (estimator), maximum over the evaluation set, owner channel
+    threshold: 2000
+    verified_by: bench
+    note: "ADR-0039 B9; the harness passes budget 2,000 explicitly on every call (the owner channel's maximum is the tutor's 10,500); INV-SEARCH-9 bounds one response; this counts all calls of an answer."
+    tests_planned:
+      - "change server/tests/search/test_search_local.py: the evaluation sums response estimates per answer and reports the maximum"
+  - id: NFR-SEARCH-7
+    metric: find p95 latency in ms on the evaluation set, judged path included, live stack
+    threshold: 2500
+    verified_by: bench
+    note: "ADR-0039 B6/B9; holds only if the steps other than the judge stay within about 0.3 s (judge-gate measures them; the exact vector step alone measured p95 31.35 ms at 9,104 spans)."
+    tests_planned:
+      - "change server/tests/search/test_search_local.py: find latency per call against the live stack, p95 reported"
+
+proposed_vectors: []
+  # VEC-SEARCH-6, -7 promoted to `vectors` with test_greedy_unit.py (phase 2, unit 2).
+  # VEC-SEARCH-8 and VEC-SEARCH-10 promoted to `vectors` (phase 2, unit 2).
+  # VEC-SEARCH-9 promoted to `vectors` with test_cards_db.py (phase 2, unit 3).
+
+kl_paired_changes:
+  - { spec: SRV-INGEST, task: V.kl-ingest-packs, change: "as drafted there (FR-INGEST-35..39, -44, -45, on V/kl-ingest-packs), plus: `reader.ingest.overlays.begin` (registration of a building overlay) used by FR-SEARCH-5 step 3; restore calls `reader.search.ensure` for a restored material whose pack has no sealed vector overlay and a dead embed key (FR-SEARCH-9); the import names its profile (and tags) overlays through request_activation at its seal and enqueues search.embed {owner_id, pack_id, overlay_id} with the overlay id from FR-INGEST-36's function; `request_activation(conn, owner_id, pack_id, {vectors: id})` then `try_activate(conn, owner_id, pack_id)` callable inside the embed job's run transaction, try_activate returning its reason code (pack_purged, pack_collected, not_sealed make the embed job roll back); **new read** `reader.ingest.packs.profile_for_pack(conn, owner_id, pack_id)` (named apart from the `pack_profiles` table) → {license, language, role, reliability, as_of} from the head entry's profile overlay when the pack is active, else the pending activation's named profile overlay, else the import's (FR-SEARCH-5, -6, -9 read only this); the 'collected' state the buildable predicate reads (no generations); SRV-INGEST status (FR-INGEST-12, the upload view) and Retry (requeue_dead) read the search.embed key as [owner_id, overlay_id] instead of the ingest-based key; option (a): a legacy pack over backfilled locators that gets its own span-vector overlay (no legacy chunk rows as a vector overlay, no dual read path, one search-dark window per material, proposed_owner_notes); GC and purge call search.forget_legacy(conn, owner_id, ingest_id) for legacy chunk rows; the guarantee that materials.sha256 is computed by our code from the user's bytes (FR-SEARCH-30); INV-SEARCH-2 revised onto locators" }
+  - { spec: SRV-TUTOR, task: V.kl-ingest-packs (SRV-INGEST's paired reader change), change: "before SRV-SEARCH's Green lands: tutor/store.spans_by_ids reads locator span ids through reader.ingest.spanref.resolve (both forms until FR-INGEST-41 has run), because search() then returns locators (FR-SEARCH-7 compatibility); the Hit Protocol (span_id, span_ids) is unchanged" }
+  - { spec: SRV-TUTOR, task: V.kl-tutor-find, change: "retrieval through find on channel tutor with judge_ctx (line tutor, the question's run) instead of search(owner_id, query, k, material_sha256), which stays until then (FR-SEARCH-7); tutor budget default 5,250 / max 10,500 estimator tokens against the 21,000-byte source cap (FR-TUTOR-5's drop rule kept); citations by locator; NFR-TUTOR-3 re-measured as the gate" }
+  - { spec: SRV-OBS, task: V.kl-obs-spans, change: "FR-OBS-36 helpers called as in FR-SEARCH-33; policy_version over policy.declared(); find_routes and the facets values as enums; channel enum includes owner; thresholds read from the policy's `thresholds` keys judge.find.sufficiency_threshold and judge.eval.<name>.pass_threshold (FR-SEARCH-34); cards.read for FR-OBS-39/40; `reader.judge_skip` gains `slice_empty`; obs/runs.py's ingest Run reads of search_chunks and search_embeds (chunk count, embedded_at) move to the pack's span-vector overlay (row count of search_span_vectors for the overlay, the overlay's sealed_at), and the succeeded search.embed that enqueues obs.runs carries [owner_id, overlay_id]" }
+  - { spec: SRV-AGENT, change: "ask: FR-AGENT-21 (10) notifies `<request_id>:<code>` with code in the closed set {ok, recorded, output_invalid, budget, saturated, quota_refused, expired, error} (codes only, never text); FR-SEARCH-28 reads a bare id as `ok` until it lands. Possible owner follow-up: an `owner` ledger line instead of `mcp` for the owner channel" }
+  - { spec: SRV-EVENTS, task: V.kl-deploy-judge-lane, change: "judge_requests columns as FR-AGENT-21 reads them plus request_id and input_sha256 as written by FR-SEARCH-28; LISTEN channel judge_done" }
+  - { spec: SRV-PIPELINE, task: V.kl-pipeline-checks, change: "the fact-check route calls find(channel pipeline, question_type fact_check, judge_ctx line compile with the compile run); it reads brain_version from the response (= reader.ingest.manifest.active_view's for the owner) and policy_version from the response (= reader.obs.versions.policy_version(reader.search.policy.declared())) and puts both into its step's input_sha256 (FR-PIPELINE-3)" }
+  - { spec: SRV-MCP, task: stage 7, change: "find and open on channel mcp; SRV-MCP builds the judge_ctx for every MCP find (line mcp, a run id per request, its run cap, lesson_id null, the user's daily budget plus the per-token daily judge cap of ADR-0039 B7) and passes it; FR-SEARCH-28's owner-channel default never applies to mcp" }
+  - { spec: e2e, change: "e2e/web/live/owner.slice.ts reads locator span ids from /api/search" }
+
+kl_open_points:
+  - "1. Owner-channel judge calls bill the `mcp` line (FR-SEARCH-28); a separate `owner` line is a possible owner follow-up (SRV-AGENT)."
+  - "2. Until SRV-AGENT sends `<request_id>:<code>`, budget, saturated and quota_refused degrade as error (interim parse rule, FR-SEARCH-28)."
+  - "3. When k binds together with the budget, no approximation bound is claimed (FR-SEARCH-27); B8 keeps k optional."
+  - "4. Unmeasured values are marked initial in policy (expand_decay, objective weights, thresholds, quotes_per_card_max, walk_quote_fraction_max, owner_judge_run_cap_usd); the evaluation reports their effect, none gates a merge; judge-gate and the paid ablation arms replace the ones they measure."
+  - "5. The owner channel's judge context has no daily budget (`daily_budget_usd` null) until a per-user daily judge budget for the `mcp` line exists (SRV-MCP, stage 7); each owner request is capped by owner_judge_run_cap_usd and the shipped gate (never_judge) makes no judge call until judge-gate (FR-SEARCH-28, unit 5). Ship gate (code review of unit 5, round 4): a `gate.mode` other than `never_judge` may not ship until (a) the owner channel has a daily judge budget passed to `Waiter(daily_budget_usd=…)` by the routes — the amount is the owner's decision, not the agent's — and (b) policy_version tracks judge-slot changes within a process (done: FR-SEARCH-34 `current()` re-binds when the effective slots differ from the bound ones). Draft (V.kl-tutor-find): (c) the tutor's worker-side Waiter and its cost in SRV-TUTOR VEC-TUTOR-3 (kl_tutor_find.judge_ship_condition)."
+
+proposed_owner_notes:
+  - "Spans vs chunks (spikes/retrieval-ablation): at 10 cards, spans hit 71 of 90 against today's chunks' 76; the difference is not significant (thematic 17 vs 20, exact 25 vs 27, fact-check equal), and spans carry 3.8× less text. With the same amount of text spans hit 83. find selects under a token budget, not 10 cards, so the thematic route should not lose in practice; NFR-SEARCH-2's floor is 68 (the spike's 71 minus a margin of 3)."
+  - "set_cover is kept as a pure function with its bound test and no caller in stage V (FR-SEARCH-27 b); you may drop it, and SRV-KB would then add it with its caller."
+  - "Search-dark window: SRV-SEARCH reads no legacy chunks, so each material is not searchable (tutor and search return nothing for it) once, while its first span-vector overlay is built: for the existing pilot that is its legacy pack over backfilled locators (SRV-INGEST option (a)); a later re-conversion (r3) switches packs only after the new overlay is sealed. The window is about the re-embed time, 26.8 min measured at 13 CPUs (spikes/retrieval-ablation). Run it when you are not studying."
+  - "Long spans are embedded in windows of 1,200 characters (72 pilot spans are longer) rather than raising the embed service's limit (declared deviation)."
+  - "Tutor context in the interim: between this module's Green and V.kl-tutor-find, the tutor still calls search(k=8), which now returns 8 spans (about 223 characters each at the mean) instead of 8 chunks of up to 1,200 characters, so its source context is smaller than today until the tutor moves onto find with its own budget; NFR-TUTOR-3 is re-measured in V.kl-tutor-find."
+  - "Quotes on MCP: at most 10% of a material's text can be quoted across all calls (initial value). This is an engineering bound with no legal basis claimed; it is tighter than ADR-0015, which limits only each citation to 300 characters."
+
+proposed_defers:
+  - "The caller of `greedy.set_cover` (atlas gaps, purchase proposals): SRV-KB, stage 7."
+  - "Dropping search_chunks and search_embeds: a migration after V.kl-live."
+  - "A response cache: not built; reproducibility rests on brain_version, policy_version and recorded judge outputs."
+
+# ---- Paired with SRV-TUTOR's ADR-0039 revision (V.kl-tutor-find), approved with it (2026-11-28). policy_change
+# (unit 2), corpus_scope and legacy_search (unit 3) are promoted into FR-SEARCH-7 / proposed_bounds with their tests;
+# judge_ship_condition is kl_open_points 5 (c).
+kl_tutor_find:
+  corpus_scope:
+    text: >-
+      FR-SEARCH-7's `StoreCorpus(conn, policy, material_sha256=None)`: an internal caller (the tutor) may scope the
+      candidates to one material; the value is passed to `store.candidates(material_sha256=…)`, which already takes
+      it. A scoped corpus also skips every active pack of another material before loading its Book or computing its
+      entitlement. Not a request field and not in the request hash (SRV-TUTOR kl_open_points 3: the scope must
+      enter the hash before Links are non-empty or any response cache is keyed by it); routes never set it.
+    tests_planned:
+      - "add to server/tests/search/test_find_db.py or test_search_db.py [db]: with two active materials, a StoreCorpus scoped to one returns only that material's cards and loads no Book of the other (spy); unscoped returns both"
+  policy_change:
+    text: >-
+      `policy.json` `channels.tutor.budget_default` 5,250 → 10,500 (= `budget_max`, unchanged; the owner channel's
+      maximum stays equal to it). proposed_bounds.channel_budgets' "5,250 tokens ≈ 21,000 bytes" counted span text only;
+      a card's JSON costs about 330 tokens before its title and text (`cards.cost`, SRV-TUTOR proposed_bounds find_budget), so
+      the tutor's source budget needs the maximum. This moves `policy_version` (FR-OBS-21 over `declared()`): judge
+      outputs recorded under the old version are not replayed for new requests (none exist while the gate is
+      `never_judge`). M1 (spikes/tutor-find-m1): mean L1 card cost 400.6 tokens, about 25 cards in 10,500.
+      Promoted into proposed_bounds.channel_budgets with the tests below (2026-11-28; Red 8e53a2f, Green 6e7bd41).
+    tests_planned:
+      - "change server/tests/search/test_policy_unit.py [unit]: tutor budget_default == budget_max == the owner channel's budget_max"
+      - "change server/tests/search/test_find_unit.py:133 [unit]: the tutor channel's default budget is 10500 (was 5250)"
+  policy_change_wide:
+    status: approved  # paired with SRV-TUTOR kl_revision_wide; approved by agent 2026-11-29 with it (deep-reviewer round 3)
+    text: >-
+      `policy.json` `channels.tutor.budget_default` = `budget_max` 10,500 → 21,000, and `channels.owner.budget_max`
+      10,500 → 21,000 (its default 2,000 unchanged), so the owner channel's maximum stays equal to the tutor's and
+      the tutor bench's predictor (POST /api/find, SRV-TUTOR NFR-TUTOR-3, VEC-TUTOR-7) stays exact. Budget chosen
+      (owner, 2026-11-29) after spikes/tutor-find-m1 "Option (a)" (0 calls): at 21,000 find returns 44.8 L1 cards and a
+      gold page for 34 of 40 questions (28 at 10,500); 42,000 and 150,000 add one found page and none sent; k_max
+      50 caps the cards. The tutor's rule (e) at this budget is the coordinator's choice on M1's measured table,
+      delegated by the owner 2026-11-29 (SRV-TUTOR kl_revision_wide.choice). Moves `policy_version` (FR-OBS-21); no
+      judge outputs exist while the gate is `never_judge`. No route or k changes; the mcp (2,000) and pipeline
+      channels are unchanged. Every owner-channel call clamps at the new maximum: `POST /api/find`, `open` and
+      `walk` on the owner channel accept a budget up to 21,000 (FR-SEARCH-22's clamp, unchanged code). Copyright:
+      the larger budgets reach no one new: the owner channel is owner-only (FR-SEARCH-8, a learner gets 404) and
+      the tutor answers the course's owner; a pack the caller is not entitled to still yields only MCP-row cards,
+      at any budget; INV-SEARCH-12's personal-use allowance (10 % per pack) is counted per pack, independent of the
+      budget; the mcp channel stays at 2,000. When promoted this revises proposed_bounds.channel_budgets (owner max
+      10500 → 21000; tutor default = max 10500 → 21000).
+    tests_planned:
+      - "change server/tests/search/test_policy_unit.py [unit]: channels as above; tutor budget_default == budget_max == the owner channel's budget_max == 21000"
+      - "change server/tests/search/test_find_unit.py [unit]: the tutor channel's default budget is 21000; an owner request with budget 30000 is clamped to 21000"
+      - "change server/tests/search/test_find_routes_db.py:86 [db]: POST /api/find's clamped owner budget is 21000 (was 10500)"
+      - "change server/tests/search/test_open_db.py:128 [db]: open's clamped owner budget is 21000 (was 10500)"
+      - "change spec/fixtures/SRV-TUTOR/bench.yaml:29 (comment): the predictor's POST /api/find budget 21000"
+  judge_ship_condition:
+    text: >-
+      kl_open_points 5 gains condition (c): a `gate.mode` other than `never_judge` may not ship until the tutor has a
+      worker-side Waiter (SRV-EVENTS Jobs reachable from its job) with its judge_ctx {line tutor, the question's run}
+      and SRV-TUTOR VEC-TUTOR-3 asserts question_cap_usd ≥ attempts_max × (tutor reserve + judge_find_floor_usd)
+      (today 2 × (0.148 + 0.002) = $0.30, no headroom). Until then the tutor's find runs with no judge (SRV-TUTOR
+      FR-TUTOR-5), pinned by SRV-TUTOR's [unit] test on the shipped gate and the tutor's default deps.
+  legacy_search:
+    text: >-
+      FR-SEARCH-7's "it is removed with that task" is narrowed: V.kl-tutor-find removes the **tutor's** call path (the
+      tutor's `Hit` Protocol, `candidate_span_ids` and its `search` dependency) and the Hit contract test against
+      `reader.tutor.jobs.Hit`. `search()` itself keeps serving `POST /api/search` (FR-SEARCH-8), which the owner slice
+      bench (questions-v2, VEC-SEARCH-3, NFR-SEARCH-1's reported recall) still reads; it is removed with that route
+      when those benches read `/api/find`, proposed for V.kl-live together with dropping search_chunks and
+      search_embeds (proposed_defers).
+    tests_planned:
+      - "remove the Hit contract case from server/tests/search/test_search_unit.py (with SRV-TUTOR's FR-TUTOR-5 Red)"
+
+# ---- V.kl-r3-embed (2026-11-29), the code review of PR #48 (V/kl-r3-bump, CONVERTER_VERSION r2 → r3) found a
+# blocker. Reviewed (deep-reviewer, mandatory: jobs and idempotency; rounds below) and approved by agent; `buildable`
+# and `status_ensure` are promoted into FR-SEARCH-5 and FR-SEARCH-9 (their requirement entries name this text as
+# normative) with their Red tests; the text stays here verbatim, as reviewed. Paired: SRV-INGEST `kl_r3_embed` (the
+# `activate_done` log line; `uploads.embed_key` reads the status key below).
+#
+# The bug, on origin/V/slice-integration at 80f5f24 (reader/search/jobs.py): with the material's legacy r2 pack in
+# the head entry AND embedded (owner step (3) of FR-INGEST-40-r3-bump, i.e. the owner's live stack), an r3 import
+# seals its pack and requests {profile}; its search.embed key [owner, r3 vectors overlay] reaches `handle_embed`,
+# where `buildable(r3)` is None because `buildable_pack` returns the head entry's pack (r2) whenever the material
+# has one, so the job fails `overlay_superseded` (permanent) on its first attempt and the key is dead. The worker-start
+# sweep's `try_activate(r3)` then stores `vectors_missing` (manifest._precondition: the replaced r2 element names a
+# vectors overlay). `on_worker_start`, `ensure` and `ensure_material` all go through `current_args` →
+# `buildable_pack` → the r2 pack, whose overlay is sealed, so nothing ever enqueues or requeues the r3 key, and
+# `search_status` / `reader.search.ensure` print `ready` (the r2 key). The r3 pack waits forever; owner step (5)
+# never reaches `appended`. Reproduced by the reviewer (a [db] test: embed r3 → overlay_superseded; try_activate →
+# vectors_missing; current_args names the r2 pack). test_search_db.py::test_predicate_failures_are_overlay_superseded
+# (lines 214–218) pins the refusal with a NEWER r3 pack beside the r2 head, while FR-SEARCH-5's tests_planned list
+# "an older sealed pack" among the refused clauses; FR-SEARCH-9 already says "not only active packs: a sealed pack
+# waits for its vector overlay before try_activate can activate it". The approved FR-SEARCH-5 text ("the pack is in
+# the owner's head entry; or else it is the material's newest sealed pack") has the same gap: it never names a pack
+# newer than the head pack that waits to replace it, which is the r3 re-conversion's only path (FR-INGEST-39: "a pack
+# replacing another therefore waits for its own embed").
+kl_r3_embed:
+  status: approved
+  approved_by: agent
+  approved_at: 2026-11-29
+  task: V.kl-r3-embed
+  adr: [ADR-0039, ADR-0028]
+  scope: "FR-SEARCH-5's buildable predicate (a waiting successor pack); FR-SEARCH-9's status key, ensure, ensure_material and worker start over both keys of a material (dead keys requeued only by ensure and Retry, as today); SRV-INGEST FR-INGEST-39's `ingest activate_done` log line, FR-INGEST-31's busy check over both keys and FR-INGEST-40-r3-bump's owner steps (3) and (5) (paired); the test correction of test_search_db.py:214–218"
+  round_1: "deep-reviewer (Fable) on 068b3f7: changes, 2 blocking, applied: (1) the worker-start requeue of a dead successor key is dropped (job_keys.error_code holds the exception class name, `SearchError`, so `overlay_superseded` was not selectable, jobs/queue.py, FR-EVENTS-17; its cost claim was wrong too); a dead successor shows `dead` under the status key and `reader.search.ensure` or the Import page's Retry requeues it; (2) FR-INGEST-31's busy check reads both embed keys (SRV-INGEST kl_r3_embed.busy). Open questions answered: the successor needs any pending row (kept); `ready` after the successor's seal is accepted with step (5) naming the signals and /packs as the confirming check. Non-blocking applied: a purged-successor build test; both embeds on the concurrency-1 lane with a status test; activate_done narrowed and its log rule cited (INV-INGEST-5); step (5)'s exact signals and step (3)'s wording; a pure `status_pick` selector with a [unit] test; (b) reworded; the Import page's view during the successor's embed"
+  round_2: "deep-reviewer (Fable) on de260a8/1000618: VERDICT approve (round 1's two blocking fixed); non-blocking wording applied: SRV-INGEST step (5) says a run that finds the key dead already requeues it and prints `queued`"
+  buildable:
+    revises: FR-SEARCH-5   # the **Buildable predicate** sentence of its proposed_revisions text; the rest unchanged
+    text: >-
+      **Buildable predicate** (one function per pack, `buildable(conn, owner_id, pack_id)`, over one function per
+      material, `buildable_packs(conn, owner_id, material_sha256) -> (head, successor)`; both also used by
+      FR-SEARCH-9). Let *live* mean sealed, not purged, not collected, of this owner. For a material that is not
+      soft-deleted: (a) **head**: the material's pack in the owner's head entry, if any; else the material's newest
+      live pack by converter-version order (`packs.version_rank`, ties by pack id; never `sealed_at`), as today;
+      (b) **successor**, only when (a) is the head entry's pack: among the material's live packs ranked
+      **strictly above** the head pack's `version_rank` **with** a `pending_activations` row, the newest
+      (`version_rank`, ties by pack id). The row is any pending row whatever its reason (SRV-INGEST FR-INGEST-39: an
+      import requested the activation and no append, `no_change` or `superseded` has deleted the row since); with
+      no such pack, none. A pack is buildable when it is (a) or (b). (a) is today's
+      `buildable_pack` unchanged (including its deleted-material rule); a soft-deleted material has no successor
+      (restore calls `ensure` for a row left waiting on vectors, FR-INGEST-39 restore step 4). Refused, with `overlay_superseded` and no row, as today: a pack older than the
+      head pack (with or without a pending row: `try_activate` would return `superseded`); a pack newer than the
+      head pack with no pending row (sealed but never requested, or its row already consumed); a newer pack that is
+      not the newest such pack (an r3 beside a pending r4 and an r2 head: only r4 is the successor); a building,
+      purged or collected pack. Why the pending row and not only the rank: the row is SRV-INGEST's statement that
+      the pack waits to replace the head pack, and it is the same row `try_activate` consumes, so the successor
+      clause stops holding exactly when the activation ends (appended → the pack is the head; superseded → the row
+      is gone). The handler's steps (1)–(4) are unchanged: a successor's build seals its overlay, then
+      `request_activation({vectors})` and `try_activate` in the run transaction, which then proceeds to FR-INGEST-39's
+      later preconditions (`seqmap_missing` → `ingest.seqmap`, `anchors_missing` → `ingest.reanchor`), each of
+      whose ends calls `try_activate` again, until `appended`. The head pack's own key is untouched by a successor:
+      search keeps reading the head entry's overlay (FR-SEARCH-7), so the material is never dark during the
+      successor's build. A successor purged during its build makes `try_activate` return `pack_purged`, which rolls
+      the run back as today (FR-SEARCH-5 step (4)). [db]
+    tests_planned:
+      - "change server/tests/search/test_search_db.py::test_predicate_failures_are_overlay_superseded (lines 214–218): the predicate case uses an OLDER sealed pack beside a newer head, as FR-SEARCH-5's tests_planned say — an r3 pack activated as the head (packseed.activate_pack) and the material's r2 pack sealed beside it, with a pending_activations row (request_activation {}) → buildable_packs names (r3, None) and the r2 key → overlay_superseded, zero rows; plus a NEWER r3 pack beside the r2 head with NO pending row → overlay_superseded, zero rows (the clause that keeps)"
+      - "add to server/tests/search/test_search_db.py [db]: the successor clause — r2 head embedded, an r3 pack sealed with request_activation {profile} (as the import, ingest/store.py) → buildable_packs == (r2, r3), the r3 key builds (rows written, overlay sealed, request_activation {vectors} and try_activate called once in the run transaction, spies) and try_activate returns seqmap_missing; the r2 key is still buildable and a rerun of it makes no embed call; with r3 and r4 both pending above the r2 head only r4 is the successor and the r3 key → overlay_superseded; a soft-deleted material has no successor; after the successor is appended (head = r3) buildable_packs == (r3, None) and the r2 key → overlay_superseded"
+      - "add to server/tests/search/test_search_db.py [db]: a successor purged during its build (gc.purge committed on a second connection after the embed calls, before the job's writes) → try_activate returns pack_purged and the job raises overlay_superseded: zero search_span_vectors rows and no overlays row of the r3 vectors overlay, no pending_activations row re-created for r3, the r2 head entry, its vectors overlay and the r2 key's job status unchanged"
+      - "add server/tests/search/test_search_r3_chain_db.py [db], the whole chain with the real handlers (handle_embed, ingest's _seqmap and _reanchor handlers, manifest.try_activate; the follow-ups that try_activate enqueues through enqueue_known are captured by a recording queue and run in order): r2 imported and embedded, active with its vectors overlay → an r3 pack imported over the same pages (seal + request_activation {profile}) → the r3 embed job seals its overlay, try_activate → seqmap_missing and ingest.seqmap enqueued → the seq-map handler accepts, try_activate → anchors_missing and ingest.reanchor enqueued → the reanchor handler writes anchor_runs and try_activate → appended. Then the head entry names the r3 pack with exactly the r3 vectors overlay id (and the import's profile id), no pending row is left, search_status is ready on the r3 key. Search never dark: after every step search(owner, q) returns a non-empty list (the r2 locator before `appended`, the r3 locator after), and find on channel owner returns at least one card at each step. caplog holds `ingest activate_waiting seqmap_missing`, `ingest activate_waiting anchors_missing` and `ingest activate_done appended` (SRV-INGEST kl_r3_embed.activate_done) and no query or span text"
+  status_ensure:
+    revises: FR-SEARCH-9   # the proposed_revisions text's status, ensure and worker-start sentences
+    text: >-
+      **Status and ensure over both keys.** A material has up to two current keys: the head pack's and the
+      successor's (FR-SEARCH-5's `buildable_packs`), each `[owner_id, the pack's current vector overlay id]` computed
+      as today through SRV-INGEST's function with `profile_for_pack`'s `fts_config` for that pack. `embed_keys(conn,
+      owner_id, material_sha256)` returns both (head first, then the successor's when one exists). **Status key**
+      (`status_args(conn, owner_id, material_sha256)`), chosen by a pure selector `status_pick(head, successor,
+      successor_overlay_state)`: the successor's key when a successor exists and its current vector overlay state is
+      `none` or `building`; else (state `sealed` or `collected`, or no successor) the head pack's key.
+      `search_status`, the CLI `reader.search.ensure` and SRV-INGEST's `uploads.embed_key` (the upload view's status
+      and Retry; paired) read the status key, so while a newer pack waits for its vectors the material reports that
+      key's VEC-SEARCH-4 status (`queued`, `running` or `dead`), **never `ready` from the head key alone**; once the
+      successor's overlay is sealed (its activation waiting on `seqmap_missing` or `anchors_missing`) the head key's
+      status serves again (`ready`: the head pack is searchable and the successor no longer needs this module; the
+      switch itself is watched through SRV-INGEST's log and `/packs`, FR-INGEST-40-r3-bump step (5) as revised in
+      SRV-INGEST kl_r3_embed). SRV-INGEST's busy check reads both keys through `embed_keys` (SRV-INGEST
+      kl_r3_embed.busy). **Enqueue:** `ensure`, `ensure_material` and `on_worker_start` walk both keys of each
+      material, each under today's rule (a key whose current overlay is sealed or collected is skipped).
+      `on_worker_start` enqueues a key whose job status is `none` and leaves a dead key dead (as today, for both
+      keys); `ensure` and `ensure_material` requeue a dead key of either (as today), and so does the Import page's
+      Retry for the status key (SRV-INGEST FR-INGEST-12). A successor key that died (any code: job_keys records the
+      exception class, FR-EVENTS-17) therefore shows `dead` under the status key until the owner runs
+      `reader.search.ensure` or Retry. When the head pack's overlay is also unsealed (the legacy dark window) and a
+      successor is pending, both keys are queued on the concurrency-1 main lane and run one after the other (local
+      CPU only, no paid call); the status key is the successor's. `ensure` prints the status key's status after its
+      enqueues. A material with no buildable pack prints `no_ingest` (exit 1), as before. [db] [unit]
+    tests_planned:
+      - "change server/tests/search/test_search_db.py [db]: with the r2 head embedded and an r3 successor pending (no r3 job yet), on_worker_start enqueues exactly the r3 key (the r2 overlay is sealed); search_status and ensure report the r3 key's status (queued), not ready; after the r3 overlay seals with the activation waiting on seqmap_missing, search_status reports ready (the head key); ensure on a dead r3 key requeues it and prints queued; ensure_material (the restore seam) enqueues the successor's key; uploads.embed_key returns the r3 key while it is unsealed and the r2 key after"
+      - "add to server/tests/search/test_search_db.py [db]: a dead successor key stays dead at worker start and search_status reports dead; ensure requeues it and prints queued; embed_keys returns (r2 key, r3 key) in that order and (r2 key) alone without a successor"
+      - "add to server/tests/search/test_search_db.py [db]: both overlays unsealed (the r2 head without vectors, an r3 successor pending) → on_worker_start enqueues both keys, search_status reports the r3 key's status (queued), and after the r2 key seals it still reports the r3 key until that seals"
+      - "change server/tests/search/test_search_unit.py [unit]: status_pick over the four overlay states of the successor (none, building → the successor's key; sealed, collected → the head key) and with no successor → the head key"
+  open_points:
+    - "1. (Answered round 1: keep.) The successor clause requires any pending_activations row. A newer sealed pack whose row is gone without an append (only `superseded` deletes it, and then a newer head exists; purge deletes it with the pack) is not a successor, by design. A newer pack whose import committed the seal but not the row cannot exist: the import writes both in one transaction (ingest/store.py)."
+    - "2. (Answered round 1: dropped.) No worker-start requeue of a dead successor key; the live stack has no r3 import yet (PR #48 is not merged), so no key died under the old predicate there."
+    - "3. (Answered round 1: accepted.) Status after the successor's overlay seals reports the head key (`ready`) while the activation still waits on the seq map and re-anchoring; FR-INGEST-40-r3-bump step (5) names the log signals and `/packs` as the confirming check (SRV-INGEST kl_r3_embed.r3_bump_steps)."
+    - "4. NFR-SEARCH-3 (full-pilot embed ≤ 60 min) now also bounds the successor's embed; it is measured at the owner's step (5) (26.8 min at 13 CPUs in spikes/retrieval-ablation), unchanged threshold."

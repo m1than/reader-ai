@@ -14,7 +14,8 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from reader.agent.errors import agent_error
-from reader.pipeline.source import Span
+from reader.ingest import locator
+from reader.pipeline.source import Span, material_of
 
 ITEMS_MAX: Final = 400  # bounds.items_max_per_report
 VERDICTS: Final = frozenset({"supported", "unsupported", "contradicted"})
@@ -31,6 +32,41 @@ class Verdict:
     spans: tuple[str, ...]
     note: str
     forced: str | None  # the reason a `supported` verdict was forced to `unsupported`
+    credibility: int = 6  # Admiralty 1 to 6 after FR-PIPELINE-27's constraint
+
+
+# FR-PIPELINE-27: the credibility values each verdict allows, and the value an out-of-set one becomes.
+CREDIBILITY: Final[Mapping[str, tuple[frozenset[int], int]]] = {
+    "supported": (frozenset({1, 2, 3}), 3),
+    "unsupported": (frozenset({4, 6}), 6),
+    "contradicted": (frozenset({5}), 5),
+    "source_too_large": (frozenset({6}), 6),
+}
+
+
+def constrain_credibility(verdict: str, value: int, span_ids: Sequence[str]) -> int:
+    """FR-PIPELINE-27 (VEC-PIPELINE-6): the model's value kept when its verdict allows it, else the verdict's
+    default; 1 ("confirmed by independent sources") needs cited spans from two or more materials, else 2."""
+    allowed, default = CREDIBILITY[verdict]
+    out = value if value in allowed else default
+    try:
+        materials = {material_of(s) for s in span_ids}
+    except locator.LocatorError:  # unreachable: every id came from a view (FR-PIPELINE-7)
+        raise invalid() from None
+    if out == 1 and len(materials) < 2:
+        out = 2
+    return out
+
+
+def span_ref(span: Span) -> dict[str, str]:
+    """FR-PIPELINE-7: the span id, plus its quote_sha256 when the id is a locator (a legacy id gets none).
+    A locator without a stored hash cannot occur (an active pack is sealed); if it does, the step fails
+    closed."""
+    if locator.is_legacy_id(span.span_id):
+        return {"span": span.span_id}
+    if span.quote_sha256 is None:
+        raise invalid()
+    return {"span": span.span_id, "quote_sha256": span.quote_sha256}
 
 
 @dataclass(frozen=True)
@@ -92,6 +128,9 @@ def validate_fact_report(
         verdict, spans, note = item.get("verdict"), item.get("spans", []), item.get("note", "")
         if not isinstance(cell, str) or verdict not in VERDICTS or not isinstance(note, str):
             raise invalid()
+        credibility = item.get("credibility")
+        if type(credibility) is not int or not 1 <= credibility <= 6:  # FR-PIPELINE-4: required, 1 to 6
+            raise invalid()
         if not isinstance(spans, list) or not all(isinstance(s, str) for s in spans):
             raise invalid()
         key: Key = (cell, claim)
@@ -104,10 +143,28 @@ def validate_fact_report(
                 forced = "citation_unknown_span"
             elif not spans:
                 forced = "no_span"
-        seen[key] = Verdict(cell, claim, "unsupported" if forced else str(verdict), known, note, forced)
+        final = "unsupported" if forced else str(verdict)
+        seen[key] = Verdict(
+            cell, claim, final, known, note, forced, constrain_credibility(final, credibility, known)
+        )
     if set(seen) != set(expected):
         raise invalid()
     return [seen[k] for k in expected]
+
+
+def check_failed(stage: str, report: Mapping[str, Any]) -> bool:
+    """FR-PIPELINE-4: each check's outcome from its stored report. `source_too_large` does not fail."""
+    if stage == "rules":
+        return bool(report.get("failures"))
+    if stage == "lab_verification":
+        results = (report.get("lab_report") or {}).get("results", {})
+        problems = (report.get("lab_report") or {}).get("problems", [])
+        return bool(problems) or any(not r.get("passed") for r in results.values())
+    if stage == "fact_check":
+        return any(v["verdict"] in ("unsupported", "contradicted") for v in report.get("verdicts", []))
+    if stage == "adversarial_review":
+        return any(f["blocking"] for f in report.get("findings", []))
+    return False
 
 
 def validate_review_report(raw: Any) -> list[Finding]:
@@ -140,9 +197,7 @@ def expand_citations(
             if span is None:
                 stripped.append(str(alias))
                 continue
-            kept.append(
-                {"span": span.span_id, "page": span.page, "material_title": material_title[:TITLE_MAX]}
-            )
+            kept.append({**span_ref(span), "page": span.page, "material_title": material_title[:TITLE_MAX]})
         elif set(citation) == {"url", "retrieved"}:
             kept.append({"url": citation["url"], "retrieved": citation["retrieved"]})
         else:

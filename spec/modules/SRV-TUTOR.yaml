@@ -97,7 +97,6 @@ normative:
 bounds:
   question_chars_max: 1000      # structural: one question; the same bound as SRV-SEARCH's q
   question_bytes_max: 3000      # UTF-8 bytes; 1000 characters of Cyrillic are ≤ 2000 bytes, emoji ≤ 4 bytes each
-  retrieve_k: 8                 # search hits (SRV-SEARCH k); each sends its whole chunk (FR-TUTOR-5)
   span_bytes_max: 2000          # structural: a span's text cut at the last whitespace within 2000 bytes, hard cut if none
   cell_bytes_max: 4000          # structural: the focused cell's source text, cut the same way
   question_cell_bytes_max: 8000 # question + cell + JSON overhead (3000 + 4000 + 1000), escaped
@@ -108,6 +107,9 @@ bounds:
                                 # question_cap_usd (≤ $0.15 each); sources get 29000 − 8000 = 21000 = 8 × 2625, i.e.
                                 # 8 median whole chunks (2206); at p90 (3119) the neighbours of the lowest ranks are
                                 # dropped first, primaries last (FR-TUTOR-5)
+  sources_bytes_max: 21000      # kl_revision_wide: the sources array's JSON at selection (FR-TUTOR-5), = prompt_bytes_max
+                                # − question_cell_bytes_max, so the prompt bound is implied and a cell never changes
+                                # the passages sent
   system_bytes_max: 2000        # the versioned system prompt file (1,440 bytes); a test asserts its size
   quote_words: [5, 30]          # structural: a verifiable excerpt, short enough not to copy the source wholesale
   spans_per_block_max: 3        # structural
@@ -130,7 +132,7 @@ bounds:
   history_max: 50               # list size
 
 tables:
-  tutor_questions: { owner_id: true, columns: "id uuid pk, owner_id → users.id, lesson_id uuid, revision_sha256 text, cell_id text null, question text CHECK (1..1000 chars), state text CHECK in (queued, answered, failed, refused, expired), answer jsonb null, grounded bool null, error_code text null, model text null, created_at, finished_at null; FK (lesson_id, owner_id) → lessons (id, owner_id); FK (lesson_id, revision_sha256) → lesson_revisions (lesson_id, sha256); UNIQUE (owner_id) WHERE state = 'queued'; index (owner_id, lesson_id, created_at)" }
+  tutor_questions: { owner_id: true, columns: "id uuid pk, owner_id → users.id, lesson_id uuid, revision_sha256 text, cell_id text null, question text CHECK (1..1000 chars while cleared_at is null; '' only when cleared_at is set — tutor_0002, FR-TUTOR-20), state text CHECK in (queued, answered, failed, refused, expired), answer jsonb null, grounded bool null, error_code text null, model text null, created_at, finished_at null; FK (lesson_id, owner_id) → lessons (id, owner_id); FK (lesson_id, revision_sha256) → lesson_revisions (lesson_id, sha256); UNIQUE (owner_id) WHERE state = 'queued'; index (owner_id, lesson_id, created_at); tutor_0002 (FR-TUTOR-20): cleared_at timestamptz null" }
 
 errors:                         # fixed catalogue, shared by api, worker and web (VEC-TUTOR-5); unknown codes → tutor_failed
   [question_invalid, cell_unknown, unknown_revision, not_found, tutor_busy, daily_budget_exhausted, budget_exhausted,
@@ -152,6 +154,10 @@ requirements:
       `tutor.answer` with key `[question_id]` through the api's SRV-EVENTS `Jobs` (`app.state.jobs`, SRV-AUTH
       FR-AUTH-10 note); an enqueue error, or no `Jobs` on the app, sets the row `failed` / `tutor_failed`. It answers 202
       `{"question_id": uuid}` and logs route, question length and outcome code, never the text. [db]
+      **Promoted revision (ADR-0039, V.kl-tutor-find, 2026-11-28):** this id's text in
+      `kl_revision.proposed_revisions` (the question's NFC form is also 1..`question_chars_max` code points) is
+      normative together with the text above; test_tutor_db.py `test_invalid_questions` (1,000 × U+0958 → 400
+      `question_invalid`, no row; a lone surrogate pinned).
   - id: FR-TUTOR-2
     text: >-
       Read. `GET /api/lessons/{lesson_id}/questions/{question_id}` returns `{"state", "answer"?, "grounded"?,
@@ -160,7 +166,8 @@ requirements:
       sums, `thinking_tokens` null when none recorded it), so the bench measures NFR-TUTOR-2 over HTTP; another user's row, a row of another lesson, an unknown or
       malformed id → 404 `not_found`. `GET /api/lessons/{lesson_id}/questions` returns at most `history_max` items
       `{"question_id", "question", "cell_id", "state", "grounded", "error_code", "created_at"}`, newest first. Both
-      first finalise a stale row (FR-TUTOR-10). [db]
+      first finalise a stale row (FR-TUTOR-10). Amendment 2026-11-24 (FR-TUTOR-20): both GETs omit cleared rows (a
+      cleared row's single GET answers 404 `not_found`). [db]
   - id: FR-TUTOR-3
     text: >-
       Job kind `tutor.answer` (SRV-EVENTS FR-EVENTS-1, `reader.tutor.jobs.JOB_KINDS`): args `{question_id}` (extra
@@ -174,7 +181,19 @@ requirements:
       here per question) ends `refused` / `budget_exhausted`; `provider_missing` ends `failed` with its own message;
       any other SRV-AGENT code (`tools_mismatch`, `sdk_error`, `unknown_model`, …) ends `failed` / `tutor_failed`. Every row
       transition, in the api and the worker, is `UPDATE … WHERE state = 'queued'`; the handler first checks that the
-      row is still `queued` and exits without a model call when it is not. [db]
+      row is still `queued` and exits without a model call when it is not. [db] Amended by SRV-OBS V.obs-analytics
+      (FR-OBS-12 d-f, -13, -14, -18; ADR-0035 accepted 2026-11-24; tracing only, no outcome changes): after loading the
+      row the handler sets the job root's `reader.lesson.id`, `reader.course.id` (the question's lesson and its
+      course, `store.load` reads `c.id`) and `reader.prompt.version` (SRV-OBS's registered version of the tutor's
+      template, None when unknown) and calls `session_marker("reader.lesson.id", …)` before any reservation; it sets
+      `reader.tutor.state` to the row's final state on every exit that writes one; retrieval runs inside a
+      `tutor.retrieve` child (hits = the span ids sent, candidates = the search results) and the answer check inside
+      a `tutor.citations` child (total = blocks, valid = supported blocks); then `obs.feedback` records
+      `tutor.citations_valid` (blocks > 0 and every block supported, {total, valid}) and, when there are blocks,
+      `tutor.citation_share` (valid ÷ total). The tutor's StageCall carries the course id. None of these can raise.
+      **Promoted revision (ADR-0039, V.kl-tutor-find, 2026-11-28):** this id's text in
+      `kl_revision.proposed_revisions` replaces the `tutor.retrieve` counts above: `candidates` = the cards `find`
+      returned, `hits` = the span ids sent (test_tutor_obs_db.py, paired SRV-OBS FR-OBS-13 counts unchanged).
   - id: FR-TUTOR-4
     text: >-
       Expiry. Before reserving anything, the handler marks a row older than `question_ttl_s` `expired` and returns.
@@ -192,6 +211,31 @@ requirements:
       (text, page) and cut to `span_bytes_max`; a `degraded` search is used and recorded. The focused cell (id, kind
       `metadata.reader.kind`, source text) is read from the revision's notebook blob (SRV-LESSON). [db] with a fake
       search
+      **Paired change, ADR-0039 / SRV-INGEST INV-INGEST-16, V.kl-active-view-readers:** `tutor/store.spans_by_ids`
+      loads (page, text) through `reader.ingest.views.active_span_texts`, never the `ingests` join: only the
+      owner's active packs are read, so a material with two packs (r2 and r3) never answers a `<sha>:<seq>` id with
+      the other pack's span. A legacy id reads its seq in a legacy (r2) active pack, and goes through FR-INGEST-42's
+      resolver (accepted seq map; `active` or `reanchored` only) when the active pack is r3; a locator id reads the
+      active pack's span with that locator; anything else is not loaded (dropped from the candidates). Citations keep
+      the id the search gave (FR-TUTOR-8's `quote_sha256` stays with the SRV-INGEST note's later change). The [db]
+      fixtures seal their ingest as an active r2 pack (server/tests/ingest/packseed.py). [db]
+      test_spans_active_pack_db.py, including the resolver path (code review round 1): with an accepted seq map
+      from the r2 ingest to the active r3 pack, a legacy id whose mapped (locator, quote hash) is an r3 span loads
+      that span's page and text; a legacy id whose mapped span is neither active nor reanchored (its hash matches
+      no span) and a legacy id the map does not hold are dropped.
+      **Promoted revision (ADR-0039, V.kl-tutor-find, 2026-11-28):** this id's text in
+      `kl_revision.proposed_revisions` (retrieval through `find` on channel `tutor`, scoped to the course's
+      material, L1 card ids then each card's first `spn:` next, non-locators dropped before loading) replaces the
+      text above; `bounds.retrieve_k` is removed. Recorded: `reader.tutor.jobs.Deps` carries `find` (SRV-SEARCH
+      `find.find`), `policy` (SRV-SEARCH `policy.current`, called once per question; its pair builds both the
+      `StoreCorpus` and `find.Deps(policy=…, policy_version=lambda: version)`) and `judge` (None, passed as
+      `find.Deps.judge`); the caller is `Caller(owner_id, (role,), provider)` with the role from `users` and the
+      provider presence from reader.yaml's user entry; VEC-TUTOR-9's rule is `jobs.candidate_ids(cards)`, capped
+      at `sources_max`; `store.spans_by_ids` returns (page, text, quote_sha256) from `views.active_span_rows`.
+      Tests: test_tutor_unit.py (VEC-TUTOR-9, the never_judge pin, no `reader.search.store` import, legacy ids
+      dropped), test_tutor_db.py and test_tutor_chunks_db.py (a fake find returning cards),
+      test_spans_active_pack_db.py (triples), test_tutor_find_db.py (the real find over StoreCorpus with a fake
+      embed service), paired SRV-SEARCH kl_tutor_find.corpus_scope (test_search_db.py).
   - id: FR-TUTOR-6
     text: >-
       Prompt. The system prompt is the versioned file `reader/tutor/prompts/answer-v1.md` (≤ `system_bytes_max`);
@@ -231,10 +275,19 @@ requirements:
       else is `output_invalid` (transient). Then, by code: aliases outside the sent set are removed and duplicates
       collapsed; a block is supported iff it keeps ≥ 1 alias and its `quote` has `quote_words` words and, after
       collapsing whitespace and NFC, is a substring of its first kept source's text as sent; otherwise the block is
-      `unsupported`. A quote is checked against one span only, so a quote that crosses a span boundary (now that a
-      chunk's neighbouring spans are sent as separate sources) is unsupported; the bench's `verified_block_share`
+      `unsupported`. A quote is checked against one span only, so a quote that crosses a span boundary (neighbouring spans
+      are sent as separate sources: a card's next span, FR-TUTOR-5) is unsupported; the bench's `verified_block_share`
       watches for it. `grounded` is true iff `insufficient` is false and every block is supported. Each kept alias is
       rendered as a citation `{span, page, material_title}` read from the database (FR-TUTOR-9). [unit]
+      **Promoted revision (ADR-0039, V.kl-tutor-find, 2026-11-28):** this id's text in
+      `kl_revision.proposed_revisions` (each citation also carries the sent span's stored `quote_sha256`, never
+      beside a legacy id) extends the text above; SRV-INGEST FR-INGEST-40 gate (g). Recorded: `answer.citations`
+      renders the citations of a block from the sent sources; the refusal of a hash beside a legacy id is
+      fail-closed by omission: a source whose id is not a locator (unreachable from the handler, FR-TUTOR-5)
+      renders `{span, page, material_title}` without `quote_sha256`. The web reads `quote_sha256` as an optional
+      field (web/src/tutor/api.ts). Tests: test_tutor_unit.py (VEC-TUTOR-1's citations, the legacy-id case),
+      test_tutor_find_db.py (the hash equals `material_spans.quote_sha256` on an r2 and an r3 pack),
+      web/src/tutor/AskPanel.test.tsx.
   - id: FR-TUTOR-9
     text: >-
       Storage. On success the row becomes `answered` with `answer = {"blocks": [{"text", "supported", "quote",
@@ -264,6 +317,46 @@ requirements:
       line "About: <the cell's contents label>" names it (the label comes from the lesson view's `aside` prop, so a
       cell without one says "About: the selected cell"). [unit] Vitest, [browser] Playwright with axe (no serious or
       critical issue in the panel)
+      **Design pass (web only, 2026-11-23; the audit found the panel after 27 cells at the foot of a 21,973px page,
+      with a 3,575px history of questions whose answers could not be reopened):**
+      - **Side panel.** The panel is closed by default and opens from the lesson toolbar's "Ask the tutor" button, the
+        contents entry, each cell toolbar's "Ask" (WEB-NOTEBOOK FR-NOTEBOOK-11) and the `/` key. Open, it is fixed to
+        the inline end of the viewport below the header, 24rem wide (the full viewport width below 30rem), at most the
+        viewport height tall and scrolling inside itself, on `--acme-surface-raised` with a `--acme-border` start edge
+        and no backdrop: it is non-modal, the lesson stays scrollable and interactive and keeps its focused cell. It
+        keeps `id="tutor"`, the heading "Tutor" and a "Close" ghost icon button (accessible name "Close the tutor").
+        Opening focuses the text area; Close, and Escape while focus is inside the panel or anywhere on the lesson page
+        outside an editable field (a text area, an input, a contenteditable such as the lab editor) and outside an open
+        dialog or menu (review: below 30rem the panel covers the page, so Escape must reach it from anywhere), close it
+        and return focus to the control that opened it, or to the lesson toolbar's "Ask the tutor" when that control
+        cannot take focus: it left the document, or it is hidden (below 60rem the contents entry sits in the closed
+        contents list), so `document.activeElement` is not that control after `focus()` (focus-return fallback; code
+        review B2). Asking, polling and the answer are unchanged; a question in flight keeps polling
+        while the panel is closed, and reopening shows its state. At 75rem and wider, while the panel is open, the
+        lesson's contents column is hidden and the cells' container ends where the panel begins, so the panel covers no
+        lesson text (the reading column may narrow, to 30rem at the 75rem viewport); below 75rem it overlays the lesson.
+        `AskPanel` takes `open` and `onClose` from the lesson view's panel state (WEB-NOTEBOOK FR-NOTEBOOK-11; without
+        `open` it renders open, as a standalone panel); closed, it stays mounted with the `hidden` attribute, so a
+        question in flight keeps its polling and state.
+      - **History.** "Earlier questions" (an `h3` that labels the list) shows the 3 most recent entries, then a button "Show <n> earlier questions"
+        (and "Show fewer") for the rest. Each entry is a disclosure button with the question text and its muted status;
+        expanding a terminal entry fetches its state once with `GET /api/lessons/{lesson_id}/questions/{question_id}`
+        and shows it with the same rendering as the current answer (blocks, citations, unsupported marks, the grounded
+        notice, or its message); a failed fetch shows `tutor_failed`'s message and a Retry. A queued entry (a question
+        still waiting when a newer one was asked, or a later queued one on load: the first resumes as the current one)
+        fetches its state when expanded and, while it is still queued and expanded, again with `poll_backoff_ms`,
+        showing "Waiting for the answer" until a terminal state, which it then shows like any other entry (code review:
+        a queued question moved into the history keeps being fetched). An expanded answer renders through the same pipeline as the current one, links as
+        plain text and no image (VEC-TUTOR-6), so a stored answer cannot inject a link or fetch a resource.
+      [unit] closed by default, each opener, focus on open and on close (and the fallback to the toolbar's "Ask the
+      tutor" when the opener was removed and when it is hidden), Escape inside the panel and from the page outside an editable field, not from inside a text area, the
+      non-modal panel (no backdrop, a lesson control still clickable), polling while closed; the history cap, the
+      toggle both ways, expanding fetches once and renders the answer, a failed fetch with Retry, an expanded answer
+      whose text holds `[x](https://example.test)` and `![i](https://example.test/i.png)` renders zero `a` and zero
+      `img` and makes no request other than the question's own GET; [browser] with axe on the open panel at 1280 and 390 px,
+      and at 1280 px no `[data-markdown] p` of the lesson intersects the open panel; [story] `web/src/tutor/AskPanel.stories.tsx`
+      exports `Light` and `Dark` (open, answered with citations) and `Closed`, `OpenEmpty`, `Waiting`, `Ungrounded`,
+      `Failed` and `History` (8 entries), each rendered by a [unit] test through `composeStories` without an error.
   - id: FR-TUTOR-12
     text: >-
       Logging. api and worker log ids, lengths, codes, model, spent(run) and timings; never question, cell, source,
@@ -281,6 +374,43 @@ requirements:
       whose quote is verified, and its ledger cost is ≤ `question_cap_usd`. Spends from `budget.test_budget_usd`. The
       live check and the bench never write answer, quote or question text (it holds book quotes) to committed files:
       committed outputs carry ids, counts, flags, timings and costs only. [live]
+  - id: FR-TUTOR-15
+    text: >-
+      Paired SRV-OBS phase 2 change (FR-OBS-23, ADR-0038). The bench's records file (`tutor-bench-<UTC time>.json`
+      in READER_TUTOR_BENCH_DIR, VEC-TUTOR-7) gains a header, so it is exactly SRV-OBS VEC-OBS-5
+      `bench_results.tutor`: `kind: tutor`, `date` (UTC day), `branch`, `commit` (the sha only, pattern
+      `^[0-9a-f]{7,40}$`), `lesson_id`, `set: tutor-bench-v2`, and `records` (the BenchRecord rows, exactly the keys
+      of VEC-OBS-5 `tutor_record`). That file is what the owner uploads to MLflow from /observability. The bench's
+      summary is exactly VEC-TUTOR-8 (`tutor_summary`: no prose keys, commit sha only), a report, not an upload;
+      the committed e2e/live/results/2026-11-23-tutor-bench.json is migrated to it (commit `66fba58`, prose keys
+      dropped, numbers unchanged). Declared: the 2026-11-23 run's records file was not committed, so the first
+      upload needs a new bench run, which spends live-budget credit and waits for the owner. Tests: [unit]
+      web/src/tutor/bench.ts builds the header and records with exactly VEC-OBS-5's keys and the summary with
+      exactly VEC-TUTOR-8's; the committed summary validates against VEC-TUTOR-8.
+  # Amendment (2026-11-24, V/manage): FR-TUTOR-20..21, promoted with Red (see the note at the end of this file).
+  - id: FR-TUTOR-20
+    text: >-
+      **Clear history.** `POST /api/lessons/{lesson_id}/questions/clear` with `{}` (any reader who can open the
+      lesson; their own questions only) sets, for each of the caller's questions on that lesson that is not
+      `queued`, `question = ''`, `answer = null`, `cleared_at = now` in one transaction; `state`, `model`,
+      `error_code`, timestamps and every agent_spend row stay. While the caller has a `queued` question on that
+      lesson → 409 `tutor_busy` and nothing changes. 200 `{cleared: n}`; repeating it returns `{cleared: 0}`.
+      `DELETE /api/lessons/{lesson_id}/questions/{question_id}` with `{}` clears one question the same way (404 for
+      another user's or a cleared question; 409 `tutor_busy` for a queued one). [db] the text is gone from the
+      row and from both GETs; spend rows unchanged; another user's questions untouched; a learner and a second
+      owner get 404 with nothing changed (INV-TUTOR-1).
+  - id: FR-TUTOR-21
+    text: >-
+      **Deleted lessons.** Every SRV-TUTOR route answers 404 for a deleted lesson or a lesson of a deleted course
+      (SRV-LESSON INV-LESSON-22), through `can_open`; a queued question of a lesson deleted meanwhile finishes
+      `expired` without a model call. [db]
+  # ADR-0039 revision (V.kl-tutor-find, 2026-11-28): promoted from kl_revision.proposed_requirements with its test.
+  - id: FR-TUTOR-22
+    text: >-
+      **Citation rewrite target** (SRV-INGEST FR-INGEST-41, its declared targets). `reader.tutor.citations.REWRITERS`
+      declares one `reader.ingest.migrate_citations.Target` over `tutor_questions.answer`: the select returns (id,
+      owner_id, answer) of rows whose `answer` is not null, `FOR UPDATE`; the update writes `answer` by id. Cleared rows
+      (answer null) are skipped. Data only; the command is SRV-INGEST's. [db] test_tutor_citations_db.py
 
 invariants:
   - id: INV-TUTOR-1
@@ -294,6 +424,10 @@ invariants:
       ids of other users' materials, quotes absent from the source, malformed shapes), every stored or shown citation
       names a span of the sent set, its page and title come from the database, and a block is supported only with a
       verified quote. [unit]
+      **Promoted revision (ADR-0039, V.kl-tutor-find, 2026-11-28):** plus this id's text in
+      `kl_revision.proposed_revisions` (a citation's `quote_sha256` is the hash `views.active_span_rows` returned
+      for its span, whatever the model wrote, and never beside a legacy id); test_tutor_unit.py's property at the
+      check-function level, over sent sets mixing locators and legacy ids.
   - id: INV-TUTOR-3
     text: >-
       Injection (VEC-TUTOR-2, each case with a model output): question, cell or source text that asks to cite unsent or
@@ -304,6 +438,9 @@ invariants:
     text: >-
       No text leaks: a canary planted in a question, a cell and a span appears in no log record of api or worker (all
       loggers) and in no job args. [db]
+      **Promoted revision (ADR-0039, V.kl-tutor-find, 2026-11-28):** plus a case through the real `find` and
+      `StoreCorpus` (fake embed service and provider): the canary in the question and in a span appears in no log
+      record, no span attribute and no job args (test_tutor_find_db.py).
   - id: INV-TUTOR-5
     text: >-
       Spend bound: for any sequence of attempts, timeouts, kills and aborts, spent(question) ≤ `question_cap_usd` and
@@ -330,6 +467,7 @@ nfr:
       call, the share of blocks with a verified quote, the share of insufficient answers and a per-chapter breakdown
     threshold: 30
     verified_by: bench
+    measured: "P2 (owner, 2026-11-29, run p2-2149 on 26613e9; e2e/live/results/2026-11-29-tutor-bench-p2.json): p95 7.19 s over 40 of 40 answered (p50 5.14 s), find included (kl_revision's text): MET. Promoted at the merge of V.kl-tutor-find (cb10355) by kl_revision_wide.owner_merge_rule"
   - id: NFR-TUTOR-2
     metric: >-
       mean USD per question over the NFR-TUTOR-1 run, counting `answered` questions and `expired` ones that spent
@@ -340,6 +478,7 @@ nfr:
       prompt to the 1-hour cache
     threshold: 0.06
     verified_by: bench
+    measured: "P2 (owner, 2026-11-29, run p2-2149 on 26613e9; e2e/live/results/2026-11-29-tutor-bench-p2.json): mean $0.028446 over 40 answered (total $1.13783), rule (e) at the 21,000-token find budget, prompt bound 29,000 bytes unchanged: MET. Promoted at the merge of V.kl-tutor-find (cb10355) by kl_revision_wide.owner_merge_rule"
   - id: NFR-TUTOR-3
     metric: >-
       share of NFR-TUTOR-1 answers with grounded = true, over exactly the 40 bench questions (the gate: they are 40
@@ -355,10 +494,14 @@ nfr:
       miss is attributed to retrieval or to the tutor
     threshold: 0.8
     verified_by: bench
+    measured: "UNMET, stays proposed (kl_revision's predictor text not promoted): P1 0.50 (2026-11-29, 40c77fb); P2 0.70 (2026-11-29, run p2-2149 on 26613e9, rule (e) at 21,000; e2e/live/results/2026-11-29-tutor-bench-p2.json), 26 of 34 with a gold page found, 2 of 6 without. Threshold unchanged; the task merged by kl_revision_wide.owner_merge_rule, not by this NFR"
 
 vectors:
   - id: VEC-TUTOR-1
-    source: hand-written model outputs over a sent set of aliases; expected kept citations, quote checks, supported flags, grounded
+    source: >-
+      hand-written model outputs over a sent set of aliases; expected kept citations, quote checks, supported flags,
+      grounded. Promoted revision (ADR-0039, V.kl-tutor-find, 2026-11-28): the sent span ids are locators with their
+      quote_sha256, and every expected citation is {span, page, material_title, quote_sha256}
     file: spec/fixtures/SRV-TUTOR/answers.yaml
   - id: VEC-TUTOR-2
     source: hand-written injection attempts in the question, the cell and a source span, each with a model output
@@ -375,6 +518,14 @@ vectors:
   - id: VEC-TUTOR-6
     source: answer block text with markdown links, raw HTML and images; expected rendering (links and images as text)
     file: spec/fixtures/SRV-TUTOR/render.yaml
+  - id: VEC-TUTOR-8
+    source: >-
+      SRV-OBS phase 2 (design review round 4): the numbers-only shape of the tutor bench summary (FR-TUTOR-15), moved
+      from SRV-OBS VEC-OBS-5. Promoted revision (ADR-0039, V.kl-tutor-find, 2026-11-28): the bench writes
+      `grounded_given_gold_in_find` ({in_find, not_in_find}); `grounded_given_gold_in_top8` stays an optional key
+      only so the committed 2026-11-23 summary, which measured the old predictor, still validates unchanged (its
+      numbers are the revision's baseline and are not renamed); the bench never writes it
+    file: spec/fixtures/SRV-TUTOR/bench-summary.yaml
   - id: VEC-TUTOR-7
     source: >-
       bench questions: the curated questions-v2 set (spikes/embeddings-local/questions-v2.yaml: 40 independent,
@@ -385,8 +536,32 @@ vectors:
       (e2e/web/live/owner.slice.ts, run by e2e/live/slice.sh: owner session over the HTTP API, no docker exec): each
       question not yet recorded is asked in turn and polled every 0.5 s to a terminal state; each run writes its own
       record file (`tutor-bench-<UTC time>.json` in READER_TUTOR_BENCH_DIR), and the summary merges every run file
-      there by question id. Numbers, states and ids only
+      there by question id. Numbers, states and ids only.
+      Promoted revision (ADR-0039, V.kl-tutor-find, 2026-11-28; NFR-TUTOR-3's predictor from kl_revision): before
+      each question the driver reads `POST /api/find {q, budget: 10500}` on the owner channel (spends nothing while
+      the gate is `never_judge`; 10,500 is policy `channels.tutor.budget_max`, within `channels.owner.budget_max`)
+      and records `gold_in_find`: a gold page among the pages of the response's L1 card ids of the course material
+      (the locator's `p<page>` where its sha256 is the material's; L0/L2 cards, other materials, line locators,
+      `sec:` and legacy ids carry no page), replacing `gold_in_top8` and the `POST /api/search` call; every find
+      response must answer `judge_ran: false`. **Spend cap enforced by the driver (fail-closed):** before each ask
+      the driver re-reads every run file in READER_TUTOR_BENCH_DIR (so concurrent runs on one directory see each
+      other) and asks only if the sum over all their records and this run's (not merged, so a question recorded
+      twice counts twice; a record without a terminal state counts as a whole `question_cap_usd`) plus one
+      `question_cap_usd` stays within 40 × `question_cap_usd` = $12.00, else the run stops (`stopped_by:
+      spend_cap`); a question another run file recorded meanwhile is skipped. Before each ask it first writes a
+      **pending record** (state null, usd 0, counted as $0.30) to its run file, then re-reads the directory and
+      checks the cap over every other record (its own pending one stands for the one more question), so two runs
+      starting at once each see the other's pending record; if the cap refuses, it removes its pending record and
+      stops. It replaces the pending record after polling and removes it otherwise only on a 429 (nothing asked). A pending record left by a crash, a throw or a test timeout counts as
+      asked: on resume it is never re-asked, it stays in the 40 as not grounded, and the cap counts it as $0.30. The
+      server's own caps (per question, per user per UTC day) still apply beneath it. A dry run
+      (READER_TUTOR_BENCH_DRY=1, `slice.sh --tutor-bench-dry`) reads only the predictor for the 40 and asks
+      nothing ($0). [unit] web/src/tutor/bench.test.ts
     file: spec/fixtures/SRV-TUTOR/bench.yaml
+  # ADR-0039 revision (V.kl-tutor-find, 2026-11-28): promoted from kl_revision.proposed_vectors with its test.
+  - id: VEC-TUTOR-9
+    source: "hand-written find responses (L0, L1, L2 cards; next lists with spn: and sec: ids; repeated spans; legacy ids) → the candidate span ids in order (FR-TUTOR-5)"
+    file: spec/fixtures/SRV-TUTOR/find-sources.yaml
 
 defers:
   - "SSE token streaming and first-token p95 ≤ 3 s (roadmap stage-6 row): needs a streaming Provider port and per-block validation"
@@ -398,13 +573,470 @@ defers:
   - "a dedicated tutor worker lane so answers never wait behind a running compile stage (worker concurrency 1)"
   - "retention and export of tutor history (ADR-0017 data ownership; SRV-EXPORT stage 7)"
   - "findings from tutor sessions into the knowledge base: stage 7"
+  # Joined from kl_revision.proposed_defers on promotion (V.kl-tutor-find, 2026-11-28).
+  - "L5 boost (gaps first) on the tutor routes: inert until learner state exists (S6.SRV-RECALL); the tutor-route sufficiency comparison with and without it is measured then. Learner state is not in brain_version, so tutor responses are traced, not promised to replay (ADR-0039 reproducibility)"
+  - "A `judge.find` call from the tutor: the worker-side Waiter, its judge_ctx and its cost in VEC-TUTOR-3 (kl_open_points 2; SRV-SEARCH kl_open_points 5 (c))"
+  - "The previous span as a neighbour: `next` names only the following span; M1's variant (d) measures what it would add"
 
 owner_notes:
-  - "Cost (VEC-TUTOR-3, from spikes/tutor-call on 2026-11-22: 10 calls, $0.038, and spikes/tutor-chunks on 2026-11-23): about $0.046 per question asked without a cell and about $0.052 with a focused cell, with Sonnet 5.5, now that a hit sends its whole chunk (measured short calls cost $0.001–0.006); worst-case reserve $0.148 per attempt; caps $0.30 per question and $3 per user per day (about 58–65 questions); the 40-question bench about $1.8."
+  - "Cost (VEC-TUTOR-3, from spikes/tutor-call on 2026-11-22: 10 calls, $0.038, and spikes/tutor-chunks on 2026-11-23): about $0.046 per question asked without a cell and about $0.052 with a focused cell, with Sonnet 5.5, estimated when a hit sent its whole chunk (2026-11-23; the find-based tutor is re-measured by P1) (measured short calls cost $0.001–0.006); worst-case reserve $0.148 per attempt; caps $0.30 per question and $3 per user per day (about 58–65 questions); the 40-question bench about $1.8."
   - "Sources (2026-11-23): each of the 8 search hits now sends all spans of its chunk, not only its main span, because the first live run missed a fact one span away. The $0.30 cap limits the prompt to 29,000 bytes, so for long chunks the lowest-ranked hits are left out."
   - "Cost lever for V.cost-optimize (REF-TUTOR-7): the CLI writes each one-shot prompt to the 1-hour cache at 2× the input price; an uncached send would roughly halve the tutor's input cost, if the CLI allows it."
   - "While a lesson compile stage runs, a question waits for it (one worker); after 10 minutes it expires instead of being answered late."
   - "An answer says when it is not grounded in the book instead of hiding it."
   - "Model choice: with Opus 5.5 as `tasks.tutor.model` the worst-case reserve is $0.296 per attempt (8.00 and 20.00 per million tokens), so a second attempt no longer fits the $0.30 question cap (it is refused as budget_exhausted) and the $3 daily cap allows about 10 questions; Sonnet 5.5 is the example's choice."
+  # Joined from kl_revision.proposed_owner_notes on promotion (V.kl-tutor-find, 2026-11-28).
+  - "The tutor now retrieves through the same find as search: on M1's 40 questions, 25.4 short passages (cards) on average plus the passage after each, 49.2 sources, within the same 21,000-byte source budget. The worst-case reserve ($0.148 per attempt) and the caps ($0.30 per question, $3 per day) are unchanged; the prompts are larger (M1: mean source bytes 3,214 → 12,804, largest prompt 8,517 → 21,306 bytes), so the mean cost per question (last bench $0.0267) is re-measured by P1 against NFR-TUTOR-2's $0.06."
+  - "Grounding: to reach your 0.8 target, every one of the 40 bench questions (40 of 40 by the last bench's rates) must get a page with the answer into the tutor's sources. The free check M1 found 28 of 40 (today's tutor 21, the old chunks 26), so the new tutor is built; the paid bench runs only on your explicit go (a larger budget, more neighbouring passages, the judge, or the target are the alternatives)."
+  - "Deviation from the plan: the plan re-measured grounding before approving the spec, but the paid bench needs the built tutor. Now the free M1 decided that the spec is promoted and built, and the paid bench (about $1.09 last time, at most $12) decides whether the work is done and merged; it waits for your go."
 
-review: "draft 2026-11-22. deep-reviewer round 1 (bfb7047): changes — B1 thinking/output cap (spike tutor-call run 2026-11-22, $0.038: 0 thinking tokens, 92–310 output tokens, custom system_prompt replaces the CLI prompt; bounds set from it), B2 no stuck queued rows, B3 byte-based reserve, B4 queue priority and expiry, B5 verbatim quotes and aliases, B6 cost derivation, B7 input checks; non-blocking applied; plus the V7 review item: abort on the first api_retry or after call_deadline_s. Round 2 (410314b): changes — 5 of 7 closed; bench daily-cap override removed (one bench run per UTC day), cache assumption removed (about $0.048 per question); non-blocking applied (settle per FR-AGENT-9 with the tutor's floor_usd, guarded transitions, 409 on the unique index, monthly_budget_exhausted and provider_missing messages, escaped prompt sizing, bench n and p95 rank, spike limits, no answer text in committed files). SRV-AGENT approved; its amendments are cross-spec items. Round 3 (30890d8): approve. Approved by agent with Red (2026-11-23), the round-3 notes folded in: FR-TUTOR-7's stalled-provider outcomes stated exactly as FR-AGENT-9/-13 settle them, with two [db] tests through the real adapter, and SRV-AGENT's `upstream_retry` / `deadline_exceeded` recorded as `provider_unavailable`; NFR-TUTOR-3's first bench run is its measurement; the bench generator confirms explain-cell titles on the compiled revision. Also: SRV-AGENT's remaining codes mapped (FR-TUTOR-3), priority 100 through the SRV-EVENTS amendment, enqueue through `app.state.jobs`. Green (2026-11-23): test corrections, no oracle weakened — the stale-row test's history order follows FR-TUTOR-2's newest-first; the Ask panel test reads the button's DOM `disabled` property (the web tests have no jest-dom matchers). Code review round 1 (25a5920): changes — five untested rules, all now pinned by tests: (1) span reads filter by owner (two owners with different text and page at one span id each see only their own); (2) SRV-AGENT's per-user lock (concurrent reserves, tests/agent); (3) the `finish` guard (a finished row refuses `answered`; a row flipped during the call is not overwritten); (4) VEC-TUTOR-1 cases for the first kept source and NFC; (5) the job key through the real SRV-EVENTS `Jobs`. Non-blocking applied: the Opus owner note, `ledger.spent(day=True)`, an insert-race 409 test, the handler logs the real `finish` outcome, the agent-proxy client closed after each call, VEC-TUTOR-4's queued + succeeded row, canary tests on the output_invalid and search-failure paths, the bench driver, citations through WEB-NOTEBOOK's formatter, the ask body read before a database connection, the stop-reason note. The new [db] tests are in server/tests/tutor/test_tutor_review_db.py; the Provider fakes became async context managers (Deps.provider). Code review round 2: approve (deep-reviewer, Fable); its non-blocking items applied: the bench records thinking tokens from SRV-AGENT's settle rows (`agent_spend.thinking`, paired SRV-AGENT change), and an empty assertion was removed from the search-failure canary test. Revision 2026-11-23 after the first live run (3 answered, 2 grounded; investigator: the ungrounded answer was correctly `insufficient`, its fact sat in a neighbouring span of the top chunk, never sent): FR-TUTOR-5 sends each hit's whole chunk (primary first, deduplicated, one alias per span); FR-TUTOR-6 caps aliases at sources_max 40; prompt_bytes_max 24000 → 29000 and system_bytes_max 4000 → 2000 from spikes/tutor-chunks (REF-TUTOR-9: reserve $0.148, two attempts $0.296 within the kept $0.30 cap; the sources budget is smaller than 8 hits at p95, said so in bounds); FR-TUTOR-2's GET adds the question's usage; VEC-TUTOR-1 pins partial-insufficient; VEC-TUTOR-7 replaces v03 (premise unsupported) with t01, four templates per explain cell for n = 40 + 1, and an HTTP driver in the owner slice suite; NFR-TUTOR-1/-3 gate on n ≥ 40 and report insufficient_share. Awaits deep-reviewer (cost math, new numbers); the prompt (answer-v1.md) is unchanged. Chunks review round 1: changes (the reserve math checked: $0.148, two attempts $0.296) — B1 alias cap: candidates are all primaries by rank first, then neighbours by rank, and sources_max 40 → 88 (8 × p95 spans per chunk) so only bytes bind; test: 8 hits of 9 small spans send all 8 primaries; B2 bench resume: READER_TUTOR_BENCH_FROM and READER_TUTOR_BENCH_DIR forwarded through slice.sh and slice_inputs, one record file per run, merged before summary() (unit test); B3 bench validity: the bench set is questions-v2 with v03 → t01 (40 independent questions, all 23 chapters), asked from L02 without a cell, gate on exactly those 40, a per-chapter breakdown; cell templates dropped. Non-blocking: a [db] test that a dropped alias's citation is removed, the prompt_bytes_max boundary pinned from below, a 429 counts as the daily cap only by its body code, mean_usd over answered and expired only, _USAGE filtered by owner, stale texts fixed, the one-span quote note. Chunks review round 2: approve (deep-reviewer, Fable); its pre-bench items applied: NFR-TUTOR-3 cites the retrieval predictor (gold page in the top 8 for 25 of 39) and the bench records `gold_in_top8` and `gold_cited` with a grounded split by `gold_in_top8`; `mean_usd` counts answered questions and expired ones with usd > 0; slice.sh resolves --tutor-bench-dir to an absolute path outside the repository and warns on --tutor-bench-from without it; bench.yaml states that failed, refused and timed-out questions stay in the 40 as not grounded and are never re-asked; the typical cost is for a question without a cell (about $0.046). Paired change from WEB polish (2026-11-23, V/WEB-polish; web only, nothing on the server): FR-TUTOR-11's citations grouped per material through WEB-NOTEBOOK FR-NOTEBOOK-2, and the panel layout (id, heading, hint, the focused cell's label); WEB polish deep-reviewer single round (2026-11-23): its tutor item applied (synthetic titles and headings in the Ask panel tests); approved by agent without a second round (coordinator)."
+review: "draft 2026-11-22. deep-reviewer round 1 (bfb7047): changes — B1 thinking/output cap (spike tutor-call run 2026-11-22, $0.038: 0 thinking tokens, 92–310 output tokens, custom system_prompt replaces the CLI prompt; bounds set from it), B2 no stuck queued rows, B3 byte-based reserve, B4 queue priority and expiry, B5 verbatim quotes and aliases, B6 cost derivation, B7 input checks; non-blocking applied; plus the V7 review item: abort on the first api_retry or after call_deadline_s. Round 2 (410314b): changes — 5 of 7 closed; bench daily-cap override removed (one bench run per UTC day), cache assumption removed (about $0.048 per question); non-blocking applied (settle per FR-AGENT-9 with the tutor's floor_usd, guarded transitions, 409 on the unique index, monthly_budget_exhausted and provider_missing messages, escaped prompt sizing, bench n and p95 rank, spike limits, no answer text in committed files). SRV-AGENT approved; its amendments are cross-spec items. Round 3 (30890d8): approve. Approved by agent with Red (2026-11-23), the round-3 notes folded in: FR-TUTOR-7's stalled-provider outcomes stated exactly as FR-AGENT-9/-13 settle them, with two [db] tests through the real adapter, and SRV-AGENT's `upstream_retry` / `deadline_exceeded` recorded as `provider_unavailable`; NFR-TUTOR-3's first bench run is its measurement; the bench generator confirms explain-cell titles on the compiled revision. Also: SRV-AGENT's remaining codes mapped (FR-TUTOR-3), priority 100 through the SRV-EVENTS amendment, enqueue through `app.state.jobs`. Green (2026-11-23): test corrections, no oracle weakened — the stale-row test's history order follows FR-TUTOR-2's newest-first; the Ask panel test reads the button's DOM `disabled` property (the web tests have no jest-dom matchers). Code review round 1 (25a5920): changes — five untested rules, all now pinned by tests: (1) span reads filter by owner (two owners with different text and page at one span id each see only their own); (2) SRV-AGENT's per-user lock (concurrent reserves, tests/agent); (3) the `finish` guard (a finished row refuses `answered`; a row flipped during the call is not overwritten); (4) VEC-TUTOR-1 cases for the first kept source and NFC; (5) the job key through the real SRV-EVENTS `Jobs`. Non-blocking applied: the Opus owner note, `ledger.spent(day=True)`, an insert-race 409 test, the handler logs the real `finish` outcome, the agent-proxy client closed after each call, VEC-TUTOR-4's queued + succeeded row, canary tests on the output_invalid and search-failure paths, the bench driver, citations through WEB-NOTEBOOK's formatter, the ask body read before a database connection, the stop-reason note. The new [db] tests are in server/tests/tutor/test_tutor_review_db.py; the Provider fakes became async context managers (Deps.provider). Code review round 2: approve (deep-reviewer, Fable); its non-blocking items applied: the bench records thinking tokens from SRV-AGENT's settle rows (`agent_spend.thinking`, paired SRV-AGENT change), and an empty assertion was removed from the search-failure canary test. Revision 2026-11-23 after the first live run (3 answered, 2 grounded; investigator: the ungrounded answer was correctly `insufficient`, its fact sat in a neighbouring span of the top chunk, never sent): FR-TUTOR-5 sends each hit's whole chunk (primary first, deduplicated, one alias per span); FR-TUTOR-6 caps aliases at sources_max 40; prompt_bytes_max 24000 → 29000 and system_bytes_max 4000 → 2000 from spikes/tutor-chunks (REF-TUTOR-9: reserve $0.148, two attempts $0.296 within the kept $0.30 cap; the sources budget is smaller than 8 hits at p95, said so in bounds); FR-TUTOR-2's GET adds the question's usage; VEC-TUTOR-1 pins partial-insufficient; VEC-TUTOR-7 replaces v03 (premise unsupported) with t01, four templates per explain cell for n = 40 + 1, and an HTTP driver in the owner slice suite; NFR-TUTOR-1/-3 gate on n ≥ 40 and report insufficient_share. Awaits deep-reviewer (cost math, new numbers); the prompt (answer-v1.md) is unchanged. Chunks review round 1: changes (the reserve math checked: $0.148, two attempts $0.296) — B1 alias cap: candidates are all primaries by rank first, then neighbours by rank, and sources_max 40 → 88 (8 × p95 spans per chunk) so only bytes bind; test: 8 hits of 9 small spans send all 8 primaries; B2 bench resume: READER_TUTOR_BENCH_FROM and READER_TUTOR_BENCH_DIR forwarded through slice.sh and slice_inputs, one record file per run, merged before summary() (unit test); B3 bench validity: the bench set is questions-v2 with v03 → t01 (40 independent questions, all 23 chapters), asked from L02 without a cell, gate on exactly those 40, a per-chapter breakdown; cell templates dropped. Non-blocking: a [db] test that a dropped alias's citation is removed, the prompt_bytes_max boundary pinned from below, a 429 counts as the daily cap only by its body code, mean_usd over answered and expired only, _USAGE filtered by owner, stale texts fixed, the one-span quote note. Chunks review round 2: approve (deep-reviewer, Fable); its pre-bench items applied: NFR-TUTOR-3 cites the retrieval predictor (gold page in the top 8 for 25 of 39) and the bench records `gold_in_top8` and `gold_cited` with a grounded split by `gold_in_top8`; `mean_usd` counts answered questions and expired ones with usd > 0; slice.sh resolves --tutor-bench-dir to an absolute path outside the repository and warns on --tutor-bench-from without it; bench.yaml states that failed, refused and timed-out questions stay in the 40 as not grounded and are never re-asked; the typical cost is for a question without a cell (about $0.046). Paired change from WEB polish (2026-11-23, V/WEB-polish; web only, nothing on the server): FR-TUTOR-11's citations grouped per material through WEB-NOTEBOOK FR-NOTEBOOK-2, and the panel layout (id, heading, hint, the focused cell's label); WEB polish deep-reviewer single round (2026-11-23): its tutor item applied (synthetic titles and headings in the Ask panel tests); approved by agent without a second round (coordinator). Amendment 2026-11-23 (V/design-pass, web only, the owner's approval of the design audit's P1 and P2 items): FR-TUTOR-11 the side panel (closed by default, openers, non-modal, focus and Escape, room beside the lesson at 75rem+) and the capped, expandable history; no server behaviour changes. deep-reviewer (Fable) single round on the design-pass spec diff (04e396b..d3c0a68): changes, applied without a second round (coordinator, 2026-11-23; findings and fixes in docs/progress.yaml V.design-pass `review`): B6 the history's injection oracle (a stored answer with a link and an image renders neither and fetches nothing); non-blocking: Escape reaches the panel from the page outside editable fields, dialogs and menus, and focus falls back to the toolbar's Ask the tutor. Approved by agent (coordinator, 2026-11-23). Amendment 2026-11-24 (V/manage, WEB-MANAGE FR-MANAGE-4): FR-TUTOR-20..21 promoted from `proposed_manage` with the Red tests (tests/tutor/test_tutor_manage_db.py) after deep-reviewer rounds 1–3 (round 3 approve on 2a7d86f); `tutor_questions.cleared_at` and the relaxed question CHECK (tutor_0002); FR-TUTOR-2's GETs omit cleared rows; the clear routes write SRV-EVENTS `tutor.clear` audit rows. Approved by agent with Red (2026-11-24)."
+
+# ---- Amendment (2026-11-24, V/manage, WEB-MANAGE FR-MANAGE-4): promoted with Red after deep-reviewer rounds 1–3
+# (round 1: no tutor finding; round 3 approve on 2a7d86f); ids FR-TUTOR-20..21 (15..19 left free) now live in
+# `requirements`. The deleted-lesson reads come from SRV-LESSON's `can_open` (the lessons slice); this module's
+# own part is that every route and the handler go through it (the [db] test stands a deleted lesson in through a
+# `can_open` that answers false until SRV-LESSON's tombstones land; the integration re-runs it against them).
+# Paired note (reviewed with WEB-UI FR-UI-30..32): the Ask panel's interface copy (FR-TUTOR-11) moves into
+# `web/src/tutor/messages.en.ts` (static) and `messages.ru.ts` (behind `import()`); question states and error codes
+# shown to the user are mapped through this catalogue; answers keep the language the model wrote them in and carry
+# `lang` from the Cyrillic rule (WEB-UI FR-UI-32).
+# Why redact instead of delete: a tutor question's id is the `run_id` of its ledger rows (FR-TUTOR-9; agent_spend is
+# append-only and has no foreign key), and a question makes its lesson started (SRV-LESSON FR-LESSON-15). Clearing
+# keeps the row and its spend, and removes the text. This partly settles the "retention of tutor history" defer
+# (ADR-0017 data ownership); the export of tutor history stays deferred.
+# What changed in approved text (applied): `tutor_questions` adds `cleared_at timestamptz null` (tutor_0002);
+# FR-TUTOR-2's GETs omit cleared rows (the single GET answers 404); the question text CHECK allows '' only when
+# `cleared_at` is set.
+
+# ---- ADR-0039 revision (V.kl-tutor-find), approved by agent 2026-11-28 (deep-reviewer round 3, M1). Pattern as SRV-SEARCH and SRV-INGEST: the texts below
+# replace the approved texts of the revised ids only when promoted together with their Red tests (T5); until then
+# the approved texts above stay in force. Plan: docs/plans/adr-0039-execution.md, V.kl-tutor-find.
+kl_revision:
+  task: V.kl-tutor-find
+  adr: [ADR-0039, ADR-0008, ADR-0005, ADR-0010]
+  round_1: "deep-reviewer (Fable) on 3e225f3: changes, 6 blocking (P1 threshold g >= 39.4; M1 variants (a)-(d); M1 gates promotion, P1 gates done; judge ship condition (c), no judge_ctx; SRV-INGEST active_span_rows; NFC length and traceability; no quote_sha256 beside a legacy id), applied in 3b564b8"
+  round_2: "deep-reviewer (Fable) on 3b564b8/f0d2fa5: changes, 1 blocking, applied in 19bb784"
+  round_3: "deep-reviewer (Fable) on 19bb784: VERDICT approve; its two nits applied in 1ca4321 (progress note; INV-TUTOR-2's Hypothesis case at the check-function level)"
+  code_review_round_1: "deep-reviewer (Fable) on 4be9d68: VERDICT changes, 1 blocking; copyright, spend, scope and the seq-map deviation verified. Applied: (1, blocking) the citation hash is the stored one, never computed: a [unit] case (a 3,000-byte span with a fixed hash, through build_prompt and citations) and a [db] case (a seeded span over 2,000 bytes; its citation equals material_spans.quote_sha256) kill mutant m35 (hash of the cut text); (2) the card's own text and title are never sent (FR-TUTOR-5): a [db] case with a raw card carrying text and title (m33, m47); (3) spikes/tutor-find-m1/m1.py runs at HEAD (variant (a) inlined as recorded, (b)-(d) through jobs.candidate_ids's rule; RESULT.md: the recorded numbers come from 1dc2990); (4) the owner note on cost: reserve and caps unchanged, mean cost re-measured by P1 (M1: 25.4 cards, 49.2 sources; mean source bytes 3,214 → 12,804; largest prompt 8,517 → 21,306); (5) SRV-INGEST test_span_rows_db.py: a legacy id mapped to a span found only in a superseded sealed pack returns nothing (m46); (6) gates: the gold_in_find promotion lands before P1, P1 gates the merge, the owner's go is still required; (8) stale text in params.py, SRV-SEARCH FR-SEARCH-7's test list, FR-TUTOR-8 and the cost owner note. (9, optional) not applied: the prefix check beside a stored hash stays, since candidate_ids already admits only parsed locators"
+  code_review_round_3: "deep-reviewer (Fable) on 709d528: VERDICT approve; its three non-blocking items applied without a further round: the source check matches the judge_ran assertion itself (mutant G); the pending record is written before the ledger re-read and the cap check (removed when the cap refuses), closing the concurrent-start window, with a [unit] case (bench.ts mayAskWithPending); p1_procedure: states summing to less than n means a pending record, reported instead of reading the NFR block as final"
+  code_review_round_2: "deep-reviewer (Fable) on d468dbf: VERDICT changes (the cap was fail-open; fixed in 709d528); round-1 findings verified fixed; 1 blocking, applied with its Red test: the driver's $12 cap was fail-open after a 202 whose poll throws or times out (the asked question in no run file, re-asked on resume) and for concurrent runs on one directory (the ledger read once); now a pending record (state null, usd 0, counted $0.30) is written to the run file before each ask and replaced after polling (removed only on a 429), and every run file is re-read before each cap check (VEC-TUTOR-7). Non-blocking applied: the bench directory is the ledger, never changed between days (p1_procedure); every find response asserts judge_ran false; find pages of the course material only (findPages by locator sha); RESULT.md's stale 'not re-run' sentence removed; insufficient is not a terminal state for the cap. A test-arithmetic correction in the same Green: the pending-record case's base 11.40 → 11.45 (11.40 + 0.30 + 0.30 is exactly 12.00, allowed), oracle unchanged in intent"
+  m1: "spikes/tutor-find-m1 (2026-11-28, 0 model calls): gold page in the sent sources (a) 21, (b) 28, (c) 28, (d) 28 of 40; mean L1 card cost 400.6 estimator tokens (about 25 cards in 10,500); the drop rule never bound for (c). Build threshold met (28 >= 21, >= 26); P1 threshold not met (28, not 40): P1 waits for the owner's explicit go"
+  status: approved
+  approved_by: agent
+  approved_at: 2026-11-28
+  promotion: >-
+    Approved as text after round 3 and M1's build threshold. Items move from proposed_* into requirements /
+    invariants / nfr / vectors (replacing the revised ids' approved text) only together with their Red tests (T5),
+    as SRV-SEARCH's revision did; proposed_owner_notes and proposed_defers join owner_notes and defers then.
+  promoted: >-
+    2026-11-28 (unit 3): FR-TUTOR-1, -3, -5, -8, INV-TUTOR-2, -4 and VEC-TUTOR-1 (each entry above names its text
+    here as normative), FR-TUTOR-22 and VEC-TUTOR-9 (moved into requirements and vectors), bounds.retrieve_k
+    removed, the owner notes and defers joined; with the paired SRV-SEARCH kl_tutor_find.corpus_scope and
+    legacy_search. Still proposed at unit 3 (VEC-TUTOR-7, -8 promoted in unit 4, below): NFR-TUTOR-1, -2, -3, VEC-TUTOR-7, -8 (the bench predictor gold_in_find, the
+    paired SRV-OBS VEC-OBS-5 key and e2e/web/live/owner.slice.ts), which land with the paid run P1 that measures
+    them; P1 waits for the owner's go (M1 28 of 40, below the P1 threshold of 40). Green test corrections, no
+    oracle weakened: test_tutor_find_db.py's r3 case records the accepted seq map from the r2 pack first, because
+    SRV-INGEST FR-INGEST-39 keeps an r3 pack's vector overlay pending (`seqmap_missing`) while a legacy pack of
+    the material has none.
+    2026-11-28 (unit 4, before P1, as code review round 1's gates require): VEC-TUTOR-7 and -8 promoted with their
+    Red tests (web/src/tutor/bench.test.ts, bench-upload.test.ts; paired SRV-OBS VEC-OBS-5 tutor_record key
+    gold_in_find, server/tests/obs/test_phase2_review.py): the bench's predictor is NFR-TUTOR-3's revised one
+    (`gold_in_find` through POST /api/find, summary `grounded_given_gold_in_find`), e2e/web/live/owner.slice.ts
+    reads it, and the driver enforces the $12.00 spend cap itself (VEC-TUTOR-7). NFR-TUTOR-1, -2, -3 stay in
+    proposed_revisions (their approved texts in force, the predictor sentence excepted, which VEC-TUTOR-7 now
+    carries) until P1 measures them.
+  revised_ids: [FR-TUTOR-1, FR-TUTOR-3, FR-TUTOR-5, FR-TUTOR-8, INV-TUTOR-2, INV-TUTOR-4, NFR-TUTOR-1, NFR-TUTOR-2,
+    NFR-TUTOR-3, VEC-TUTOR-1, VEC-TUTOR-7, VEC-TUTOR-8]
+  new_ids: [FR-TUTOR-22, VEC-TUTOR-9]
+  kept_unchanged: "FR-TUTOR-6's prompt, aliases and byte drop rule; FR-TUTOR-7's call; prompt_bytes_max 29,000, so VEC-TUTOR-3's reserve ($0.148 per attempt) and the caps are unchanged while no judge call is made (kl_open_points 2)"
+  supersedes: "V.tutor-retrieval where both change tutor retrieval; its 2026-11-23 bench (grounded 25 of 40 = 0.625; 21 of 26 with a gold page in the top 8 chunks, 4 of 14 without) is this revision's baseline"
+  gates: >-
+    Deviation from the plan's "NFR-TUTOR-3 re-measured as a gate before approval": P1 needs the built handler, and
+    H1 needs an approved spec to build it, so that order cannot be met. Two thresholds on M1 (below): the
+    **build threshold** gates the promotion of this revision with its Red tests and the build; the **P1
+    threshold** (or the owner's explicit go) gates the paid run P1; **P1** gates done, the merge and
+    `implemented`; a P1 miss reopens retrieval, not the 0.8 threshold. Stated in proposed_owner_notes.
+    Code review round 1 (2026-11-28): the gold_in_find promotion (NFR-TUTOR-3's predictor in web/src/tutor/bench.ts,
+    SRV-OBS VEC-OBS-5's key, e2e/web/live/owner.slice.ts through POST /api/find; VEC-TUTOR-7, -8) lands before
+    P1 starts; P1 still gates the merge, and the owner's go is still required for it. The code review's approval
+    covers the code only.
+  measurement_plan:
+    free: >-
+      (M1, before promotion, [local], 0 model calls, own containers, never the owner's stack) over the 40
+      VEC-TUTOR-7 questions on the pilot's pack (the local PDF, never committed). A necessary-condition screen and
+      a like-for-like comparison, not a point prediction (a page hit by a span is not a page hit by a chunk). One
+      run computes, for each variant, (a) today's merged path, search(k=8) with span_ids = [span_id] (8 single
+      spans, the second baseline), (b) the find primaries only, (c) primaries + next (this revision), (d) primaries
+      + previous + next, each after FR-TUTOR-6's 29,000-byte drop rule: per question the cards returned, the
+      sources sent, the source bytes, `gold_in_sources` (a gold page among the sent sources' pages) and a span-level
+      measure (the count and bytes of sent spans on gold pages); and the mean L1 card cost (`cards.cost`) of the
+      responses, which replaces the `initial` mark on the tutor budget. **Build threshold:** variant (c)'s
+      `gold_in_sources` count is no lower than variant (a)'s and no lower than the chunk baseline's 26 of 40; below
+      it the task blocks for the owner with M1's table before promotion. **P1 threshold:** from the baseline's
+      conditional rates, 21/26 · g + 4/14 · (40 − g) ≥ 32 needs g ≥ 39.4 (g = 38 → 0.78, 39 → 0.795, 40 →
+      0.808), so P1 runs only if variant (c) reaches **40 of 40**, or on the owner's explicit go; otherwise the
+      task blocks for the owner with M1's table (a larger budget, variant (d), the judge, or the gate) once the
+      build is done. That block is the likely path: chunks reached 26 of 40. spikes/tutor-find-m1/RESULT.md holds ids, counts and bytes only, never
+      span text; its statistic is re-run against the Green function before P1. (M2, free) the [db] and [unit] Red
+      tests below.
+    paid: >-
+      (P1) the NFR-TUTOR-1..3 bench, 40 questions through the owner slice suite's step `tutor-bench`: the last run
+      cost $1.087 in all, mean $0.0267 per question (V.live, 2026-11-23), against the bound 40 x question_cap_usd =
+      $12.00, from budget.test_budget_usd. Left for the owner's go, and only after M1 meets its P1 threshold or the
+      owner explicitly asks for it. No other
+      paid measurement: the L5-boost sufficiency comparison waits for S6.SRV-RECALL.
+
+proposed_bounds:
+  retrieve_k: "removed: the tutor calls find on channel `tutor` with no budget and no k, so SRV-SEARCH policy `channels.tutor.budget_default` sets the response size (data, not code)"
+  find_budget: "policy channels.tutor budget_default = budget_max = 10,500 estimator tokens (paired SRV-SEARCH change, from 5,250). Initial until M1, which records the real mean card cost. Estimate: an L1 card costs about 327.5 tokens with an empty title and text, plus (title + text characters) / 2 (reader.search.cards.cost, computed 2026-11-28); the envelope about 142. With ADR-0039's measured span mean (342 bytes, about 180 Cyrillic characters, 90 tokens) and a 40-character section path (20 tokens) a card is 327.5 + 20 + 90 ≈ 437 tokens, so 10,500 tokens hold about 23 spans, about 7.9 KB; their next spans (FR-TUTOR-5) about as much again, about 16 KB, below the 21,000-byte source budget FR-TUTOR-6 still enforces. At 5,250 the tutor would get about 11 spans, about 4 KB: the cut ADR-0039 B8 forbids without a measurement"
+  sources_max: "88, kept, never binds: with empty titles and texts at most floor((10,500 − 142) / 327.5) = 31 cards fit, plus one neighbour each, 62 sources; the byte budget binds first"
+  span_bytes_max: "2000, kept. The sent text is the stored span (FR-TUTOR-5), not the card's text, so the card's L1 cut (1,200 characters) does not apply to it; for Cyrillic text 2,000 bytes is about 1,000 characters, for ASCII 2,000"
+
+proposed_revisions:
+  - id: FR-TUTOR-1
+    text: >-
+      As approved, plus: the question's NFC form must also be 1..`question_chars_max` code points, else 400
+      `question_invalid`, because `find` normalises to NFC before its 1,000-character check (FR-SEARCH-22) and NFC can
+      lengthen text (1,000 × U+0958 become 2,000 code points). With that and the lone-surrogate refusal already in
+      the ask validation (routes.py), a question the api accepts passes find's input check.
+    tests_planned:
+      - "change server/tests/tutor/test_tutor_db.py [db]: 1,000 × U+0958 → 400 question_invalid, no row (Red); a lone surrogate → 400 question_invalid (already enforced, pinned, not Red)"
+  - id: FR-TUTOR-3
+    text: >-
+      As approved, except the `tutor.retrieve` child's `candidates` counts the cards `find` returned (no longer
+      search results); `hits` still counts the span ids sent.
+    tests_planned:
+      - "change server/tests/tutor/test_tutor_obs_db.py [db]: candidates = the fake find's card count, hits = the sent span ids"
+  - id: FR-TUTOR-5
+    text: >-
+      **Retrieval through `find`** (ADR-0039 B6, B8). The handler loads the revision and the course's
+      `material_sha256`; with none the row is `failed` / `sources_unavailable` and no model is called. Otherwise it
+      takes one (policy, version) pair from SRV-SEARCH `policy.current()` and calls `find(caller, "tutor", question,
+      deps=Deps(corpus=StoreCorpus(conn, policy, material_sha256), policy=policy, policy_version=lambda: version))`
+      (`Deps.policy_version` is a callable, find.py) with no
+      budget, no k and no judge_ctx (the channel's default budget from policy), where caller = (the question's
+      owner, the owner's role, provider presence from the question's handle); `Deps.judge` is None in this revision
+      (kl_open_points 2), so no judge is called and nothing is spent on the judge line, whatever the gate. The
+      judge context the Waiter will need ({line `tutor`, run_id the question id, run_cap_usd, lesson_id,
+      daily_budget_usd}) is contract-only until then. A `PolicyError` from `current()` or a `FindError` →
+      `failed` / `tutor_failed`, no model call. The candidate spans are the ids of the
+      response's L1 cards in response order, then, in the same order, each such card's first `next` id that is a span
+      locator (`spn:`; the next span in reading order), a span already taken not repeated (VEC-TUTOR-9); so FR-TUTOR-6's
+      drop rule drops neighbours before any primary, as with chunks (the 2026-11-23 live run's fact sat in a
+      neighbouring span). Non-L1 cards are ignored, and any candidate id that is not a locator (`spn:`) is dropped
+      before loading, so it is never sent (fail-closed; FR-TUTOR-8). Each candidate is loaded (page, text, quote_sha256) through
+      `store.spans_by_ids`, now over SRV-INGEST's `views.active_span_rows` (active packs only, as approved), and cut to `span_bytes_max`; the card's own text is not
+      sent, so the database stays the only source of what is sent and cited. find returns locators only, so the
+      legacy-id branch of `spans_by_ids` is unreachable from the handler; it stays for FR-TUTOR-22's never-run case
+      and is removed after FR-INGEST-41 has run. No card, or no loadable candidate → `failed` /
+      `sources_unavailable`, no model call. `degraded: true` (embed down, or a judge skip such as `error` under a
+      test gate) → `retrieval: "degraded"`. The owner's material is `personal-use` and the asker owns it, so
+      FR-SEARCH-30 gives the tutor channel full L1 cards cut only at the card budget. The tutor no longer imports
+      `reader.search.store`; its `Hit` Protocol, `candidate_span_ids` and `params.RETRIEVE_K` are removed. [unit, db]
+    tests_planned:
+      - "change server/tests/tutor/test_tutor_unit.py [unit]: VEC-TUTOR-9 (cards → candidate ids: order, dedupe, L0/L2 cards ignored, a `sec:` next ignored, a card without next)"
+      - "change server/tests/tutor/test_tutor_unit.py:50 [unit]: the bounds test drops RETRIEVE_K (retrieve_k removed from bounds)"
+      - "change server/tests/tutor/test_tutor_db.py:72 [db]: the asserted call is the fake find's (owner, channel tutor, question, no budget, no k, material scope), not search(…, RETRIEVE_K, …)"
+      - "add server/tests/tutor/test_tutor_find_db.py [db] (fake embed service, packseed.py): the handler's find call (channel tutor, no budget, no k, no judge_ctx, judge None, one policy pair for corpus and find); a nearer span of the owner's second material is never sent; a span of another owner never sent; empty cards → sources_unavailable with no provider call; FindError(policy_invalid) and a PolicyError from current() → tutor_failed with no provider call; embed down → retrieval degraded; with 29,000 bytes binding, a neighbour is dropped before the last primary; end to end over a sealed r2 pack and over an r3 pack with a fake provider; a test policy with gate always_judge and judge None → no judge_requests row and $0 on the judge line, retrieval degraded"
+      - "add server/tests/tutor/test_tutor_unit.py [unit]: the shipped policy.json gate.mode is never_judge while the tutor's default deps carry no judge (fails when either changes alone)"
+      - "change server/tests/tutor/test_tutor_chunks_db.py and test_tutor_db.py [db]: the fake search becomes a fake find returning cards"
+      - "add server/tests/tutor/test_tutor_unit.py [unit]: no module under reader.tutor imports reader.search.store (source scan)"
+  - id: FR-TUTOR-8
+    text: >-
+      As approved, except each kept alias renders as `{span, page, material_title, quote_sha256}`: `quote_sha256` is the
+      cited span's stored hash (SRV-INGEST FR-INGEST-34) loaded with it (FR-TUTOR-5), never computed from model text;
+      where the stored column is null, the sha256 of the span's stored text (`locator.quote_sha256`, the rule
+      `opening.load_book` applies), returned by the paired SRV-INGEST read. A citation pairs `quote_sha256` only with a
+      locator: a citation carrying `quote_sha256` beside a legacy `<sha>:<seq>` id is refused, because the resolver
+      discards such a hash (spanref.py `_one`) and FR-INGEST-41 rewrites the id and the hash together. The refusal
+      is fail-closed and cheap: FR-TUTOR-5 drops a non-locator candidate before it is sent, so no alias names one.
+      This is SRV-INGEST FR-INGEST-40's r3 gate (g). The web reads it as an optional field (`web/src/tutor/api.ts`) and
+      does not show it; answers stored before the revision have none until FR-INGEST-41 rewrites them (FR-TUTOR-22).
+    tests_planned:
+      - "change server/tests/tutor/test_tutor_unit.py [unit]: VEC-TUTOR-1's expected citations carry quote_sha256"
+      - "add to server/tests/tutor/test_tutor_find_db.py [db]: a citation's quote_sha256 equals material_spans.quote_sha256 of its span, on an r2 legacy pack (backfilled hashes) and on an r3 pack"
+      - "change web/src/tutor/AskPanel.test.tsx [unit]: an answer with and without quote_sha256 validates and renders the same citations"
+      - "add to server/tests/tutor/test_tutor_unit.py [unit]: a find response whose card ids or next ids include a legacy <sha>:<seq> id → that id is dropped before loading (the loader never receives it), no alias names it, and no citation carries quote_sha256 beside it"
+  - id: INV-TUTOR-2
+    text: >-
+      As approved, plus: every stored or shown citation's `quote_sha256` equals the hash `views.active_span_rows` returns for the span it names,
+      for any model output (the model never sees a hash), and no stored or shown citation carries `quote_sha256`
+      beside a legacy `<sha>:<seq>` id. [unit]
+    tests_planned:
+      - "change the INV-TUTOR-2 Hypothesis property in server/tests/tutor/test_tutor_unit.py, at the check-function level (the citation check over a generated sent set, not the handler): generated outputs, including hex strings in quotes and text, never change a citation's quote_sha256 from the sent span's; with sent sets mixing locators and legacy ids (as the check could receive them if FR-TUTOR-5's candidate filter were bypassed), every citation with quote_sha256 names a locator"
+  - id: INV-TUTOR-4
+    text: "As approved, with a case through the real find and StoreCorpus path (no fake find): the canary in the question and in a span appears in no log record and no job args."
+    tests_planned:
+      - "add to server/tests/tutor/test_tutor_find_db.py [db]: INV-TUTOR-4's canary case over the real find (fake embed service and provider)"
+  - id: VEC-TUTOR-1
+    text: "As approved, except every expected citation in spec/fixtures/SRV-TUTOR/answers.yaml is {span, page, material_title, quote_sha256} with the sent span's hash; the span ids in the fixture become locators."
+    tests_planned:
+      - "change server/tests/tutor/test_tutor_unit.py [unit]: VEC-TUTOR-1 cases read the new citation shape"
+  - id: NFR-TUTOR-1
+    text: "As approved; now includes `find` (its own p95 bound is SRV-SEARCH NFR-SEARCH-7). Re-measured by run P1; threshold 30 s unchanged."
+    tests_planned: ["bench P1 [live] (paid, the owner's go)"]
+  - id: NFR-TUTOR-2
+    text: "As approved; the prompt bound (29,000 bytes) is unchanged. Measured mean $0.0267 per question (V.live, 2026-11-23; spec estimate $0.046). Re-measured by run P1; threshold $0.06 unchanged."
+    tests_planned: ["bench P1 [live] (paid, the owner's go)"]
+  - id: NFR-TUTOR-3
+    text: >-
+      As approved, threshold 0.8 unchanged; it gates done, the merge and `implemented` (kl_revision.gates; M1
+      gates the promotion), except the predictor:
+      `gold_in_top8` becomes `gold_in_find`, a gold page among the pages of the L1 card ids (the locator's `p<page>`)
+      of `POST /api/find {q, budget: 10500}` on the owner channel, whose route table equals the tutor's and whose
+      maximum is the tutor's (zero credit while the gate is `never_judge`); the summary splits grounded by it
+      (`grounded_given_gold_in_find`). It omits the tutor's neighbour spans and the material scope (exact while the
+      owner has one active material; the bench records the count). M1 measures the exact predictor first.
+    tests_planned:
+      - "change web/src/tutor/bench.ts and its test [unit]: the record key gold_in_find, the summary key grounded_given_gold_in_find (VEC-TUTOR-8, paired SRV-OBS VEC-OBS-5)"
+      - "bench P1 [live] (paid, the owner's go)"
+  - id: VEC-TUTOR-7
+    text: "As approved, except the predictor read through POST /api/find (NFR-TUTOR-3); e2e/web/live/owner.slice.ts changes with it. PROMOTED 2026-11-28 (unit 4): the text now in `vectors` is normative, with the driver's spend cap."
+  - id: VEC-TUTOR-8
+    text: "As approved, with gold_in_top8 → gold_in_find in the summary keys. PROMOTED 2026-11-28 (unit 4): the text now in `vectors` is normative (the old key stays optional for the committed 2026-11-23 summary only)."
+
+# proposed_requirements, proposed_vectors, proposed_defers and proposed_owner_notes were promoted on 2026-11-28
+# (kl_revision.promoted): FR-TUTOR-22 into requirements, VEC-TUTOR-9 into vectors, the defers and owner notes
+# joined. Their tests as planned:
+promoted_tests_planned:
+  FR-TUTOR-22:
+    - "add server/tests/tutor/test_tutor_citations_db.py [db]: an answered row holding legacy ids is rewritten to locators with quote_sha256 by the FR-INGEST-41 command with an accepted map; a cleared row is untouched; a second run changes nothing; with the command never run, the tutor's span load returns the same (page, text) for the legacy and the locator id (SRV-INGEST's planned test_spanref_db.py case, paired)"
+  VEC-TUTOR-9:
+    - "add server/tests/tutor/test_tutor_unit.py [unit]: spec/fixtures/SRV-TUTOR/find-sources.yaml through jobs.candidate_ids"
+
+kl_paired_changes:
+  - { spec: SRV-SEARCH, change: "see SRV-SEARCH kl_tutor_find: StoreCorpus material scope; policy.json channels.tutor.budget_default 5,250 → 10,500 (moves policy_version); the tutor's legacy search() call path removed here, search() and POST /api/search removed later" }
+  - { spec: SRV-INGEST, change: "see SRV-INGEST kl_tutor_find: views.active_span_rows returns (page, text, quote_sha256), and active_span_texts is its unchanged (page, text) projection; FR-INGEST-40 gate (g) is met by FR-TUTOR-8 and FR-INGEST-41's target by FR-TUTOR-22" }
+  - { spec: SRV-OBS, change: "VEC-OBS-5 tutor_record key gold_in_top8 → gold_in_find" }
+  - { spec: e2e, change: "e2e/web/live/owner.slice.ts: the tutor-bench predictor through POST /api/find" }
+
+kl_open_points:
+  - "1. The 0.8 gate likely fails: by the baseline's rates it needs g ≥ 39.4, i.e. variant (c) of M1 with a gold page in the sources for 40 of 40 questions (chunks gave 26). The build proceeds when (c) is no worse than (a) and than 26 of 40; below 40 of 40 the agent blocks for the owner before P1 (the likely path), unless the owner gives an explicit go."
+  - "2. Judge on the tutor channel: not wired (Deps.judge None, no judge_ctx; a [unit] test pins the shipped never_judge gate against the judge-less default deps). Before any gate.mode other than never_judge: a worker-side Waiter (SRV-EVENTS Jobs in the job context) and VEC-TUTOR-3 asserting question_cap_usd ≥ attempts_max × (tutor reserve + judge_find_floor_usd), today 2 × (0.148 + 0.002) = $0.30, no headroom. Recorded as condition (c) of SRV-SEARCH kl_open_points 5 (kl_tutor_find)."
+  - "3. The material scope is a Corpus constructor argument, not a request field, so it is not in find's request hash (the pivot seed). Harmless only while Links is empty and no response is cached: the scope must enter the hash before SRV-KB's links or any response cache keyed by that hash."
+
+# ---- Wide-context revision (V.kl-tutor-find, after P1), approved by agent 2026-11-29 (deep-reviewer round 3). The
+# texts below replace the in-force texts of the revised ids (kl_revision's promoted texts) only when promoted with
+# their Red tests (T5); until then kl_revision stays the behaviour.
+kl_revision_wide:
+  task: V.kl-tutor-find
+  round_1: "deep-reviewer (Fable) on 95b93ac: changes, 7 blocking (1: (h)'s evidence held at 10,500 only, re-measured per question against (c)@10,500; 2: the per-step selection rule; 3: the SRV-INGEST page read as its own block with a shared hash helper; 4: SRV-SEARCH pins, open/walk clamp and the copyright argument; 5: the merge rule outside bench code; 6: the merge rule's states; 7: the hash-split contract), applied in 1bc6b87 and e7f24ae with rule (e)@21,000 chosen by the coordinator on the measured table (delegated by the owner)"
+  round_2: "deep-reviewer (Fable) on e7f24ae: changes, 2 blocking (no unpaired SRV-OBS attribute, P2 reads verified_block_share only; the prompt cap is implied, so selection does not depend on the question or cell), applied in 3abe698 with the non-blocking items"
+  round_3: "deep-reviewer (Fable) on 3abe698: VERDICT approve; its one non-blocking item (FR-TUTOR-6: the prompt bound implied by sources_bytes_max and question_cell_bytes_max) applied"
+  status: approved
+  approved_by: agent
+  approved_at: 2026-11-29
+  promoted: >-
+    2026-11-29 (wide unit, Red then Green): FR-TUTOR-3, -5, -6, -8, INV-TUTOR-2, VEC-TUTOR-1, -7, -9 — the texts
+    in proposed_revisions below are normative for these ids and replace kl_revision's texts of them (the
+    kl_revision pattern); bounds.sources_bytes_max added; paired SRV-SEARCH kl_tutor_find.policy_change_wide and
+    SRV-INGEST kl_tutor_find.page_rows promoted with them. NFR-TUTOR-1, -2, -3 stay proposed until P2
+    (owner_merge_rule). Green test corrections, no oracle changed: two en dashes in a test docstring
+    (ruff RUF002) written out as words.
+    At the merge (cb10355 into V/slice-integration, 2026-11-29, GitHub CI run 46292867296 green), by
+    owner_merge_rule: NFR-TUTOR-1 and -2 promoted with P2 as their measurement (kl_revision's and this revision's
+    texts of them normative; nfr entries' `measured`); NFR-TUTOR-3 stays proposed and is recorded UNMET (P2
+    grounded 0.70 < 0.8; threshold unchanged). `implemented` stays the owner's after the stage live check.
+  code_review_round_1: "deep-reviewer (Fable) on 26613e9: VERDICT changes, 1 blocking, test-only (the shipped code
+    correct); applied without a further round: (1, blocking) FR-TUTOR-8's planned case of a passage with two
+    primaries, the lower-ranked one first in reading order (ranks 5 then 2): a non-first kept alias cites the
+    rank-2 span (kills `rep = primaries[0]`); pins: step-2 rows keep the rank of the first card that took them
+    (VEC-TUTOR-9 cases [D3 page after E1] and [E1, B1]); a stored hash that differs from sha256(text) is returned
+    as stored (SRV-INGEST page_rows); an exact-boundary case at sources_bytes_max; the M1 Green re-run's JSON
+    committed. Assumption stated: a cell never changes the passages because build_prompt cuts question + cell +
+    JSON overhead to question_cell_bytes_max; that holds while the overhead stays within its 1,000 bytes, i.e.
+    for nbformat cell ids of at most 64 characters (nbformat 4.5's id limit) and the fixed kind names."
+  adr: [ADR-0039, ADR-0010, ADR-0005]
+  why: >-
+    P1 (the owner's paid bench, 2026-11-29, on 40c77fb; e2e/live/results/2026-11-29-tutor-bench.json): 40 of 40
+    answered, grounded 0.50 (NFR-TUTOR-3's 0.8 missed), 20 of 28 with a gold page in find (0.714), 0 of 12
+    without; NFR-TUTOR-1 (p95 5.62 s) and NFR-TUTOR-2 (mean $0.0221) met. The owner chose "wider context"
+    (2026-11-29, in the session): keep find for choosing pages and spans, send a wider passage around each found
+    span, within the 21,000-byte source budget and the 29,000-byte prompt cap. NFR-TUTOR-1..3 stay unpromoted.
+    After M1's option-(a) run the owner chose a tutor find budget of 21,000 tokens and one more paid bench P2 run
+    by the owner (about $1.5). After deep-reviewer round 1 (95b93ac) corrected the per-question evidence, the
+    owner said "accepting all" (2026-11-29, in the session) and delegated the (rule, budget) choice on the measured
+    numbers to the coordinator.
+  choice: >-
+    **Rule (e) at a 21,000-token find budget**: the coordinator's choice on the measured table, delegated by the
+    owner 2026-11-29 (not an owner approval of this spec). Criterion as delegated: the most mean gold-page bytes,
+    then the fewest in-find regressions against the shipped (c)@10,500, then fewer P1-grounded regressions, then
+    fewer source bytes. Among (e)/(h) × 15,000/21,000 (RESULT.md "Against the shipped tutor, per question"):
+    (e)@21,000 2,678 bytes, 9 regressions (7 P1-grounded), 34 found; (e)@15,000 2,602, 11 (9), 31; (h)@15,000
+    2,041, 5 (4), 31; (h)@21,000 2,005, 8 (7), 34. (e)@21,000 has the most gold text and the most found pages;
+    (h)@15,000 has the fewest regressions; no option leads on both, so the first criterion decides. Rule (e):
+    every primary, then each card's whole page, in rank order, within the byte budget.
+  owner_merge_rule: >-
+    Owner, 2026-11-29, for this task only: the tutor merges iff P2 has gate_n_met (40 records, each in a terminal
+    state; a failed, expired or pending record counts as not grounded) AND grounded_share above the old chunk
+    tutor's measured 0.625 (25 of 40; V.live bench 2026-11-23, e2e/live/results/2026-11-23-tutor-bench.json) AND
+    the summary's NFR-TUTOR-1 flag (p95 ≤ 30 s) AND NFR-TUTOR-2 flag (mean ≤ $0.06) are true. Computed by the
+    agent from those summary fields when recording P2 (stated in the P2 procedure and docs/progress.yaml; not built
+    into bench code). It supersedes the merge clause of kl_revision.gates ("P1 gates done, the merge and
+    `implemented`") for this task only; `implemented` stays the owner's flip after the stage live check. On a merge
+    with NFR-TUTOR-3 unmet the task is `done` with NFR-TUTOR-3 recorded unmet (proposed, threshold 0.8 unchanged,
+    never promoted or re-thresholded by the agent); NFR-TUTOR-1 and -2 are promoted with P2 as their measurement
+    when they hold. P2 grounded_share ≤ 0.625, or either NFR flag false, or gate_n_met false → no merge; the task
+    is `blocked` with the P2 numbers and an ask to the owner.
+  hash_split: >-
+    The citation hash (FR-INGEST-40 gate (g)) is drafted separately as kl_hash_revision on V/kl-tutor-hash
+    (01b3061, its merge_with_kl_tutor_find). Contract with this branch: (1) files both branches touch:
+    server/src/reader/ingest/views.py (active_span_rows), server/src/reader/tutor/answer.py (Span/Source
+    quote_sha256, citations, LOCATOR_PREFIX), server/src/reader/tutor/store.py (spans_by_ids),
+    server/tests/tutor/test_tutor_unit.py, server/tests/tutor/test_spans_active_pack_db.py,
+    server/tests/ingest/test_span_rows_db.py, spec/fixtures/SRV-TUTOR/answers.yaml, web/src/tutor/api.ts and
+    AskPanel.test.tsx; the hash branch takes those hunks unchanged from this branch. (2) This revision's FR-TUTOR-8
+    and INV-TUTOR-2 are supersets of kl_hash_revision's (the stored hash beside a locator only, never computed;
+    plus the passage → span mapping), so on the merge this branch's side wins in every shared hunk. (3)
+    test_tutor_hash_db.py (hash branch only, on Deps.search) is deleted on the merge; test_tutor_find_db.py's hash
+    cases cover its rule through find. The hash branch's named tests that stay: test_the_citation_hash_is_the_stored_one_never_computed,
+    the INV-TUTOR-2 property, test_answer_vectors, the AskPanel optional-hash case. (4) store.spans_by_ids and
+    test_spans_active_pack_db.py stay for FR-TUTOR-22's legacy case only (FR-TUTOR-5 loads primaries and pages
+    through views.active_page_rows, not spans_by_ids), until FR-INGEST-41 has run. This branch never removes or renames quote_sha256, citations()'s locator guard or active_span_rows's hash.
+  measurement: >-
+    spikes/tutor-find-m1 RESULT.md (results-wide.json, 0 model calls). At the shipped 10,500 find budget,
+    "Wider context": (e) sends mean gold-page bytes 1,876 (c: 922), coverage 0.553 (c: 0.260), 13 gold pages whole.
+    "Option (a)": at 21,000 find returns 44.8 L1 cards (25.4) and a gold page for 34 of 40 (28); every rule sends
+    all 34. "Against the shipped tutor, per question" (review round 1 blocker 1): (e)@21,000 sends 2,678 gold bytes
+    on (c)@10,500's 28 in-find questions (c: 1,318), coverage 0.381, mean source bytes 18,938, largest prompt
+    21,280 bytes; it sends less gold text than (c)@10,500 on 9 of the 28 (v01, v09, v11, v13, v17, v20, v27, v28,
+    v39; 7 grounded in P1), and leaves out at least one primary on 9 of 40 questions (0.9 mean), never a gold page.
+    Primaries alone at 21,000 fill 14,747 bytes on average, so pages fit for the top cards only.
+  ceiling: >-
+    No widening rule adds a gold page (pages are page-local). At 21,000 a gold page is sent for 34 of 40: the
+    ceiling with 0 grounded among the other 6 is 0.85; at P1's in-find rate (0.714) the point estimate is 0.61. 0.8
+    needs the in-find rate at 0.94 (32 of 34). The regressions on 9 questions (7 grounded in P1) are the risk to
+    the owner's merge rule (above 0.625).
+  revised_ids: [FR-TUTOR-3, FR-TUTOR-5, FR-TUTOR-6, FR-TUTOR-8, INV-TUTOR-2, VEC-TUTOR-1, VEC-TUTOR-7, VEC-TUTOR-9,
+    NFR-TUTOR-2, NFR-TUTOR-3]
+  kept_unchanged: >-
+    find on channel tutor (no budget argument, no k, no judge, course-material scope; the budget comes from policy);
+    prompt_bytes_max 29,000, so VEC-TUTOR-3's reserve ($0.148 per attempt) and the caps; the system prompt
+    answer-v1.md and its prompt_sha256 (a source is still {"id", "page", "text"}, "numbered excerpts"); sources_max
+    88 (under rule (e) every passage normally holds a primary, so about k_max 50 passages at most; a guard); span_bytes_max
+    2,000 per span; spans_per_block_max 3; the citation shape {span, page, material_title, quote_sha256} and the
+    r3 gate (g) rule (hash_split).
+  proposed_bounds:
+    find_budget: "policy channels.tutor budget_default = budget_max = 21,000 estimator tokens (from 10,500; choice above; M1: 34 of 40 gold pages found against 28; nothing sent gains above it). Paired SRV-SEARCH change (kl_tutor_find.policy_change_wide): it moves policy_version, and channels.owner.budget_max 10,500 → 21,000 so the bench predictor (POST /api/find on the owner channel, NFR-TUTOR-3, VEC-TUTOR-7) stays the tutor's maximum; the owner channel's default (2,000) is unchanged"
+    sources_bytes_max: "21000: the sources array's JSON (ensure_ascii=False) in bytes, = prompt_bytes_max − question_cell_bytes_max (29,000 − 8,000; bounds.sources_max comment, REF-TUTOR-9). Enforced at selection. build_prompt cuts question + cell + JSON overhead to ≤ question_cell_bytes_max first, so the prompt is at most 8,000 + 21,000 = 29,000 bytes: prompt_bytes_max is implied by the two bounds and stays only as a backstop, and a question with a cell sends the same passages as one without"
+  proposed_revisions:
+    - id: FR-TUTOR-3
+      text: >-
+        As in force, except the counts for passages (FR-TUTOR-5's last sentence). `tutor.citations` keeps FR-OBS-13's
+        {total, valid}; no new attribute. P2 reads unsupported blocks only through the bench's
+        `verified_block_share`; blocks unsupported by the 3-span cap (FR-TUTOR-8; at most 8.8 % of 30-word
+        windows, M1) are not told apart from other unsupported blocks for now (a known limit, proposed_owner_notes).
+      tests_planned:
+        - "change server/tests/tutor/test_tutor_obs_db.py [db]: tutor.retrieve's candidates and hits for passages (FR-TUTOR-5's test list)"
+    - id: FR-TUTOR-5
+      text: >-
+        As in force (kl_revision), except what is sent: **passages**, chosen by rule (e) (choice above). find on
+        channel tutor runs with the policy's 21,000-token budget (proposed_bounds.find_budget). The handler reads,
+        through the paired SRV-INGEST read `views.active_page_rows(conn, owner, material_sha256, pages)` (SRV-INGEST
+        kl_tutor_find.page_rows), the active pack's rows of every page named by an L1 card's locator (its `p<page>`
+        part, locator.parse), in reading order,
+        each (locator, seq, page, text, quote_sha256). Each L1 card has a rank (its index among the L1 cards in
+        response order); a card whose id is not the locator of one of those rows (another pack, a legacy id, a row
+        without a locator) is skipped in every step. The budget test for an addition: the sources' JSON stays ≤
+        `sources_bytes_max` AND the passage count stays ≤ `sources_max` (the prompt then stays ≤ prompt_bytes_max,
+        proposed_bounds.sources_bytes_max; the question and the cell take no part in selection). Step 1, primaries: each card's own span in rank order; the
+        first one that fails the test ends step 1, and the cards after it take no part in step 2 (the drop rule's
+        order; M1: 9 of 40 questions at 21,000, 0.9 primaries on average). Step 2, pages: for each card kept in step
+        1, in rank order, every row of its page not yet taken, added as a whole if it passes the test, else skipped
+        (never truncated) and the next card is tried. A span keeps the rank of the card that first took it.
+        Passages are the maximal runs of taken rows with consecutive seq on one page; their order is by the lowest
+        rank among their rows, then reading order. Under rule (e) every passage normally holds a primary (a page
+        split by a row without a locator can leave a run without one), so about k_max (50) passages at most and
+        `sources_max` stays in the test as a guard. The card's `next` is not used.
+        No card, or no taken row → `failed` / `sources_unavailable`, no model call. The FR-TUTOR-3 counts:
+        `reader.retrieval.candidates` = the L1 cards; `reader.retrieval.hits` = the span ids sent (the rows of all
+        passages); the answered row's `sources` (jobs.py) = the passages (aliases) sent. [unit, db]
+      tests_planned:
+        - "change server/tests/tutor/test_tutor_unit.py [unit]: VEC-TUTOR-9 over the revised fixture: step 1 in rank order stops at the first primary that does not fit and the later cards take no part in step 2; step 2 adds a whole page in rank order, skips a page that does not fit and takes a later smaller one; a card whose id is missing from the page rows is skipped; passage order by rank, then reading order; the sources JSON never above 21,000 bytes; with a 4,000-byte cell and a 3,000-byte question the same passages as without a cell, and the prompt ≤ 29,000 bytes; the passage count never above 88"
+        - "add server/tests/tutor/test_tutor_unit.py [unit] property (Hypothesis): for generated cards and page rows, the kept primaries are a prefix of the cards in rank order, every passage is consecutive seq on one page, the sources JSON ≤ 21,000 bytes and the prompt (any question and cell) ≤ 29,000 bytes"
+        - "add to server/tests/tutor/test_tutor_find_db.py [db]: over a sealed r2 pack and an r3 pack, the passages sent are the active pack's rows of the cards' pages only (no row of another material, owner or a superseded pack); the handler's find call carries no budget and the policy pair's tutor default is 21000"
+        - "change server/tests/tutor/test_tutor_obs_db.py [db]: tutor.retrieve's candidates = the fake find's L1 card count, hits = the span ids in all sent passages; the answered row's sources = the passage count"
+    - id: FR-TUTOR-6
+      text: >-
+        As approved, except one alias per **passage**: the source's "page" is the passage's page and its "text" the
+        passage's spans' stored texts, each cut to `span_bytes_max`, joined by "\n". The handler keeps, per alias,
+        the passage's spans in reading order: (locator, page, stored quote_sha256, primary flag, the span's range in
+        the passage's normalised text, below). The drop rule stays as a backstop; the prompt bound is implied by
+        sources_bytes_max and question_cell_bytes_max (8,000 + 21,000 = 29,000), so it does not bind on passages
+        FR-TUTOR-5 selected.
+      tests_planned:
+        - "change server/tests/tutor/test_tutor_unit.py [unit]: build_prompt with passages (one alias each, text joined by newline, each span cut to 2,000 bytes); the prompt boundary test at 29,000 bytes kept"
+    - id: FR-TUTOR-8
+      text: >-
+        As in force, except how a quote maps back to spans. The passage's normalised text is the join, with one
+        space, of the `normalize()` forms (NFC, whitespace collapsed) of its spans' texts as sent (cut to
+        span_bytes_max), empty ones skipped; it equals
+        `normalize()` of the sent text, because the "\n" separator is whitespace and a starter that composes with
+        nothing, so NFC never crosses it; each span's range in it is known. A block is supported iff its quote's
+        normalised form (5–30 words) is a substring of its first kept alias's normalised passage. The quote's span
+        set is the spans whose ranges intersect its first occurrence there (the separating space alone does not
+        count), so a quote inside one span cites that span and a quote across spans of one passage, unsupported
+        today, is supported and cites each span it covers; a quote across two passages stays unsupported, and so
+        does a quote whose span set has more than `spans_per_block_max` (3) spans (fail-closed: truncating it
+        would cite a quote partly outside the cited spans). M1 (RESULT.md, quote windows over every page of the
+        pilot): windows of 5 / 15 / 30 words cover more than 3 spans in 0.02 % / 1.85 % / 8.77 % of positions, so
+        the cap can turn up to about 9 % of maximal-length quotes unsupported; P2 sees it only inside
+        `verified_block_share` (FR-TUTOR-3).
+        Citations, at most `spans_per_block_max` (3) per block: for a supported block, the quote's span set in
+        reading order, then one per other kept alias, cut to 3; for an unsupported block, one per kept alias (≤ 3
+        already). An alias's citation (when not the quote's) names the passage's representative span: its first
+        find primary in rank order, else its first span (open question 3 answered: it names what find chose and
+        keeps the count bounded; every span of a page passage would be up to ~15 citations). That representative
+        is a pointer to the passage, not a verified claim: no quote was checked against it (as today for a
+        non-first kept alias, whose citation was never quote-checked either). Every citation is
+        {span, page, material_title, quote_sha256} with the span's locator and its stored hash from the load
+        (never computed from the quote or the cut text: the hash names the stored span, the quote is located in
+        it by the range), only beside a locator (r3 gate (g), unchanged).
+      tests_planned:
+        - "add to server/tests/tutor/test_tutor_unit.py [unit]: a quote inside one span of a 3-span passage cites that span only with its stored hash; a quote across two spans cites both, in reading order, each with its own stored hash; a quote across two passages is unsupported; a quote across 4 spans is unsupported; a supported 3-span quote plus 2 other kept aliases yields exactly 3 citations (the quote's spans); a quote in the kept part of a span cut at 2,000 bytes maps to that span and carries the full span's stored hash (mutant: hash of the cut text or of the quote); a non-first kept alias cites its passage's first primary in rank order (a passage with two primaries, the lower-ranked one first in reading order), and a passage without a primary its first span (a guard: rule (e) never forms one); a legacy-id row never gets quote_sha256 (the existing guard kept); whitespace and NFC differences between quote and text still match"
+        - "add to server/tests/tutor/test_tutor_find_db.py [db]: every citation's quote_sha256 equals material_spans.quote_sha256 of the span it names, on an r2 legacy pack (backfilled hashes) and an r3 pack, with passages of several spans"
+    - id: INV-TUTOR-2
+      text: >-
+        As in force, plus: every cited span belongs to the passage of an alias in the sent set, and for a
+        supported block the quote's first occurrence in that passage's normalised text lies within the union of
+        the ranges of the spans its citations name. [unit]
+      tests_planned:
+        - "change the INV-TUTOR-2 Hypothesis property in server/tests/tutor/test_tutor_unit.py (check-function level): generated passages of 1–6 spans (Cyrillic, ASCII, combining marks, a span that begins with a combining mark right after the newline separator, empty and whitespace-only spans; the join of normalised spans asserted equal to normalize() of the sent text) and quotes drawn as word runs of their normalised text: the cited spans' ranges cover the quote, every quote_sha256 equals the generated stored hash of the span it names, no citation names a span outside the sent passages"
+    - id: VEC-TUTOR-1
+      text: "As in force, except the fixture's sources become passages and its expected citations follow FR-TUTOR-8's span set (cases: one span, across two spans, across passages)."
+      tests_planned:
+        - "change spec/fixtures/SRV-TUTOR/answers.yaml and server/tests/tutor/test_tutor_unit.py [unit]"
+    - id: VEC-TUTOR-9
+      text: "spec/fixtures/SRV-TUTOR/find-sources.yaml becomes: L1 cards (ids) plus page rows (locator, seq, page, byte size) → the primaries kept in step 1, the pages taken or skipped in step 2, and the passages in order, under sources_bytes_max and sources_max."
+      tests_planned:
+        - "change spec/fixtures/SRV-TUTOR/find-sources.yaml and its [unit] case"
+    - id: VEC-TUTOR-7
+      text: "As in force, except the predictor's POST /api/find budget is 21000 (web/src/tutor/bench.ts FIND_BUDGET; = the tutor's budget_max, paired with the owner channel's budget_max 21,000). Nothing else in the bench changes: the owner's merge rule is computed by the agent from the summary (owner_merge_rule), not by bench code."
+      tests_planned:
+        - "change web/src/tutor/bench.ts and bench.test.ts [unit]: FIND_BUDGET 21000 (the predictor's request body); spec/fixtures/SRV-TUTOR/bench.yaml:29's comment budget 10500 → 21000"
+    - id: NFR-TUTOR-2
+      text: "As approved, threshold $0.06 unchanged. P1 measured $0.0221 mean at 12.8 KB of sources; (e) at 21,000 sends about 18.9 KB at the mean, about 6.1 KB more, at most +$0.025 at one token per byte at the 1-hour cache-write price, about $0.047. Re-measured by P2; promoted with P2 as its measurement when it holds."
+      tests_planned: ["bench P2 [live] (paid, the owner's run)"]
+    - id: NFR-TUTOR-3
+      text: "As in force (kl_revision's text, predictor gold_in_find), threshold 0.8 unchanged; measured by P2 on this revision and recorded as met or unmet; not promoted by this revision while unmet. The merge of this task follows owner_merge_rule, not this NFR."
+      tests_planned: ["bench P2 [live] (paid, the owner's run)"]
+  proposed_owner_notes:
+    - "Search budget doubled (10,500 → 21,000 tokens): on the 40 bench questions search finds the page with the answer for 34 instead of 28, and the tutor gets the whole page around the best passages while 21,000 bytes allow. On the 28 questions today's tutor already finds, it sees about twice as much text from the answer's page (free check, no model calls), but on 9 of them less than today (7 of which were answered from the book in P1). The extra text costs at most about 2.5 cents more per question (P1: 2.2 cents)."
+    - "How it was chosen: the first draft used another rule (next passage, then pages); the free re-measurement showed it held up only at the old search budget, so it was replaced by 'whole pages after the found passages'. The coordinator chose that rule and the 21,000 budget from the measured table, as you delegated ('accepting all', 2026-11-29)."
+    - "Known limit: an answer whose quote runs over more than 3 of the book's short text pieces (paragraphs or lines) is counted as not backed by a quote (at most about 9 % of the longest quotes could be affected). The bench does not yet say how many answers this hits."
+    - "The best possible result is 0.85; at the last run's rate it would be about 0.61. You decided the tutor merges if the next paid run beats the old tutor's 0.625 with speed and cost targets met; the 0.8 target stays and is recorded as unmet if missed. If it does not beat 0.625, it is not merged and the task waits for you."
+  measurement_plan:
+    free: "Done: spikes/tutor-find-m1 'Wider context', 'Option (a)' and 'Against the shipped tutor, per question' (0 calls, $0). Before P2: m1.py re-run against the Green selection function at the shipped 21,000 policy, asserted equal to variant (e) at budget 21,000 per question."
+    paid: "P2: the same 40-question bench through slice.sh step tutor-bench on the built revision, run by the owner (the agent never restarts the owner's stack or spends), in a new bench directory, with the driver's cap $12.00 (40 × question_cap_usd, from budget.test_budget_usd); about $1.5–1.9 expected (owner's estimate $1.5; upper estimate $0.047 per question). The procedure, written with the build into docs/progress.yaml, ends with the merge decision: from the summary, merge iff nfr.gate_n_met and grounded_share > 0.625 and nfr.NFR-TUTOR-1_p95_le_30s and nfr.NFR-TUTOR-2_mean_le_0.06 (owner_merge_rule); the states summing to less than n means a pending record, reported instead."
+  paired_changes:
+    - { spec: SRV-SEARCH, change: "kl_tutor_find.policy_change_wide: policy.json channels.tutor budget_default = budget_max 10,500 → 21,000 and channels.owner.budget_max 10,500 → 21,000 (moves policy_version)" }
+    - { spec: SRV-INGEST, change: "kl_tutor_find.page_rows: views.active_page_rows with the shared hash helper (FR-TUTOR-5)" }
+  answered_questions:
+    - "1. Rule and budget: (e) at 21,000 (choice above, the coordinator's on the measured table, delegated by the owner 2026-11-29)."
+    - "2. Citations per block: capped at spans_per_block_max 3; a quote over more than 3 spans is unsupported (FR-TUTOR-8; measured share in M1)."
+    - "3. A non-quote alias cites its passage's first find primary, else its first span (FR-TUTOR-8), stated as unverified."
+    - "4. Page rows through a paired SRV-INGEST read views.active_page_rows, one ANY(:pages) query with one shared hash helper (FR-TUTOR-5; SRV-INGEST kl_tutor_find.page_rows)."
+    - "5. Combined: (e) with the 21,000-token budget, one paid run P2 (owner)."
+    - "6. The owner channel's budget_max is raised to 21,000 (SRV-SEARCH policy_change_wide), so the bench predictor stays exact; computing gold_in_find from the tutor's own find would need a new bench record key."
+  open_questions: []

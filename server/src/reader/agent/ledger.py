@@ -21,7 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from reader.agent.errors import AgentError, agent_error
-from reader.agent.pricing import Usage, micro, rates
+from reader.agent.pricing import Usage, load_pricing, micro, rates
 
 # Bounds (spec `bounds`).
 CHARS_PER_TOKEN_FLOOR: Final = Decimal("2.0")
@@ -29,6 +29,7 @@ CLI_SYSTEM_TOKENS: Final = 6803
 CLI_OVERHEAD_TOKENS: Final = 1000  # beside a custom system prompt (FR-AGENT-13 b)
 # pg_advisory_xact_lock(namespace, hashtext(owner)): serializes check-then-reserve per user ("RAGS").
 LOCK_NAMESPACE: Final = 0x52414753
+JUDGE_FIND: Final = "judge.find"  # FR-AGENT-12: its rows count in the daily scope of their line
 
 log = logging.getLogger("reader.agent")
 _WARNED: set[tuple[uuid.UUID, str]] = set()  # (user, UTC month) already warned (budget_warn)
@@ -42,6 +43,12 @@ class Scope:
     stage: str
     task: str
     attempt: int
+    line: str | None = None  # FR-AGENT-19: the ledger line, stored on every row of the call
+
+    @property
+    def daily_key(self) -> str:
+        """FR-AGENT-12: a judge.find call counts in its line's daily scope, every other call in its task's."""
+        return (self.line or "") if self.task == JUDGE_FIND else self.task
 
 
 @dataclass(frozen=True)
@@ -51,6 +58,7 @@ class Caps:
     monthly_usd: Decimal | None
     warn_at: Decimal | None
     daily_task_usd: Decimal | None = None  # FR-AGENT-12: per user and task, UTC calendar day
+    run_code: str = "budget_exhausted"  # FR-AGENT-9 (c): index_/eval_budget_exhausted under a line cap
 
 
 @dataclass(frozen=True)
@@ -61,6 +69,7 @@ class UpstreamRecord:
     refused: tuple[str, ...]
     in_flight: int = 0  # still being relayed at revoke (code review B2)
     failed: int = 0  # failed after the connection was made: written upstream, outcome unknown
+    searches_forwarded: int = 0  # the sum of forwarded max_uses on an allowance token (FR-AGENT-16)
 
     @property
     def count_2xx(self) -> int:
@@ -77,6 +86,7 @@ class UpstreamRecord:
             "any_2xx": self.any_2xx,
             "in_flight": self.in_flight,
             "failed": self.failed,
+            **({"searches_forwarded": self.searches_forwarded} if self.searches_forwarded else {}),
         }
 
     @classmethod
@@ -89,18 +99,19 @@ class UpstreamRecord:
         if not isinstance(refused, list) or not all(isinstance(r, str) for r in refused):
             return None
         in_flight, failed = data.get("in_flight", 0), data.get("failed", 0)
-        if type(in_flight) is not int or type(failed) is not int:
+        searches = data.get("searches_forwarded", 0)
+        if type(in_flight) is not int or type(failed) is not int or type(searches) is not int:
             return None
-        return cls(tuple(statuses), tuple(refused), in_flight, failed)
+        return cls(tuple(statuses), tuple(refused), in_flight, failed, searches)
 
 
 def worst_case(
     model: str, prompt_chars: int, max_output_tokens: int, *, custom_system: bool = False
 ) -> Decimal:
     """(CLI tokens + ceil(chars / 2.0)) * the 1h cache-write rate + max output * the output rate."""
-    table = rates(model)
     fixed = CLI_OVERHEAD_TOKENS if custom_system else CLI_SYSTEM_TOKENS
     tokens = fixed + math.ceil(Decimal(prompt_chars) / CHARS_PER_TOKEN_FLOOR)
+    table = rates(model, tokens)  # the higher tier past 100,000 estimated prompt tokens (FR-AGENT-17)
     total = Decimal(tokens) * table["cache_write_1h"] + Decimal(max_output_tokens) * table["output"]
     return micro(total / Decimal(10**6))
 
@@ -108,15 +119,52 @@ def worst_case(
 def reserve_amount(
     model: str, prompt_chars: int, max_output_tokens: int, floor: Decimal, *, custom_system: bool = False
 ) -> Decimal:
-    return max(floor, worst_case(model, prompt_chars, max_output_tokens, custom_system=custom_system))
+    return reserve_for(model, prompt_chars, max_output_tokens, floor, custom_system=custom_system)
+
+
+def reserve_for(
+    model: str,
+    prompt_chars: int,
+    max_output_tokens: int,
+    floor: Decimal,
+    custom_system: bool = False,
+    searches_max: int = 0,
+) -> Decimal:
+    """The one reserve (FR-AGENT-6): max(floor, worst case + searches_max * the search fee)."""
+    estimate = worst_case(model, prompt_chars, max_output_tokens, custom_system=custom_system)
+    if searches_max:
+        estimate += load_pricing().web_search_usd * searches_max
+    return max(floor, estimate)
 
 
 def settle_amount(
-    reserve: Decimal, record: UpstreamRecord | None, sdk_usd: Decimal | None, *, error_result: bool = False
+    reserve: Decimal,
+    record: UpstreamRecord | None,
+    sdk_usd: Decimal | None,
+    *,
+    error_result: bool = False,
+    tool_call: bool = False,
+    requests_max: int | None = None,
 ) -> tuple[Decimal, str | None]:
-    """The settled amount, and a WARNING code to log (FR-AGENT-9, VEC-AGENT-1 `settlements`)."""
+    """The settled amount, and a WARNING code to log (FR-AGENT-9, VEC-AGENT-1 `settlements`).
+
+    A tool call (FR-AGENT-17) expects several 2xx: with a clean record (no refusal, nothing in flight or
+    failed, at most `requests_max` requests) and an SDK cost, it settles at that cost; every other case keeps
+    FR-AGENT-9's rule.
+    """
     if record is None:  # revoke answered 404, failed or was not JSON: the upstream outcome is unknown
         return reserve, None
+    if (
+        tool_call
+        and sdk_usd is not None
+        and not error_result
+        and not record.refused
+        and not record.in_flight
+        and not record.failed
+        and record.count_2xx >= 1
+        and (requests_max is None or len(record.statuses) <= requests_max)
+    ):
+        return sdk_usd, None
     if record.in_flight or record.failed:  # a request that may have been billed without our seeing it
         return max(sdk_usd if sdk_usd is not None else Decimal(0), reserve), "outcome_unknown"
     if record.count_2xx == 0:  # nothing was billed
@@ -137,8 +185,8 @@ _SPENT = (
 _MONTH = (
     "s.owner_id = :o AND s.created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')"
 )
-_DAY = (
-    "s.owner_id = :o AND s.task = :t"
+_DAY = (  # FR-AGENT-12: a judge.find row counts in the scope of its line
+    "s.owner_id = :o AND (CASE WHEN s.task = 'judge.find' THEN s.line ELSE s.task END) = :t"
     " AND s.created_at >= (date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')"
 )
 
@@ -151,9 +199,12 @@ async def _spent(
     owner_id: uuid.UUID | None = None,
     month: bool = False,
     day: bool = False,
+    line: str | None = None,
 ) -> Decimal:
     params: dict[str, Any]
-    if day:
+    if line is not None:  # FR-AGENT-19: the owner's spend on one ledger line
+        where, params = "s.owner_id = :o AND s.line = :l", {"o": owner_id, "l": line}
+    elif day:
         where, params = _DAY, {"o": owner_id, "t": task}
     elif month:
         where, params = _MONTH, {"o": owner_id}
@@ -173,10 +224,14 @@ async def spent(
     owner_id: uuid.UUID | None = None,
     month: bool = False,
     day: bool = False,
+    line: str | None = None,
 ) -> Decimal:
-    """`day=True`: the owner's spend on `task` this UTC calendar day (FR-AGENT-12's scope)."""
+    """`day=True`: the owner's spend in `task`'s daily scope this UTC calendar day (FR-AGENT-12); `line=`: the
+    owner's spend on that ledger line (FR-AGENT-19)."""
     async with engine.connect() as conn:
-        return await _spent(conn, run_id=run_id, task=task, owner_id=owner_id, month=month, day=day)
+        return await _spent(
+            conn, run_id=run_id, task=task, owner_id=owner_id, month=month, day=day, line=line
+        )
 
 
 async def reserve(engine: AsyncEngine, scope: Scope, model: str, usd: Decimal, caps: Caps) -> int:
@@ -187,13 +242,14 @@ async def reserve(engine: AsyncEngine, scope: Scope, model: str, usd: Decimal, c
             {"ns": LOCK_NAMESPACE, "o": str(scope.owner_id)},
         )
         if await _spent(conn, run_id=scope.run_id) + usd > caps.run_cap_usd:
-            raise agent_error("budget_exhausted")
+            raise agent_error(caps.run_code)
         if caps.task_budget_usd is not None and (
             await _spent(conn, run_id=scope.run_id, task=scope.task) + usd > caps.task_budget_usd
         ):
             raise agent_error("task_budget_exhausted")
         if caps.daily_task_usd is not None and (
-            await _spent(conn, owner_id=scope.owner_id, task=scope.task, day=True) + usd > caps.daily_task_usd
+            await _spent(conn, owner_id=scope.owner_id, task=scope.daily_key, day=True) + usd
+            > caps.daily_task_usd
         ):
             raise agent_error("daily_budget_exhausted")
         month = await _spent(conn, owner_id=scope.owner_id, month=True)
@@ -202,9 +258,10 @@ async def reserve(engine: AsyncEngine, scope: Scope, model: str, usd: Decimal, c
         row = await conn.execute(
             text(
                 "INSERT INTO agent_spend (owner_id, run_id, lesson_id, stage, task, attempt, kind, model,"
-                " usd) VALUES (:o, :r, :l, :s, :t, :a, 'reserve', :m, :u) RETURNING id"
+                " usd, line) VALUES (:o, :r, :l, :s, :t, :a, 'reserve', :m, :u, :line) RETURNING id"
             ),
             {
+                "line": scope.line,
                 "o": scope.owner_id,
                 "r": scope.run_id,
                 "l": scope.lesson_id,
@@ -233,11 +290,11 @@ async def reserve(engine: AsyncEngine, scope: Scope, model: str, usd: Decimal, c
 _CLOSE = (
     "INSERT INTO agent_spend (owner_id, run_id, lesson_id, stage, task, attempt, kind, reservation_id, model,"
     " usd, sdk_usd, settled_usd, upstream, input, output, cache_write_5m, cache_write_1h, cache_read,"
-    " thinking)"
+    " thinking, web_search_requests, line)"
     " SELECT owner_id, run_id, lesson_id, stage, task, attempt, CAST(:kind AS text), id, model,"
     " CAST(:usd AS numeric), CAST(:sdk AS numeric), CAST(:settled AS numeric), CAST(:upstream AS jsonb),"
     " CAST(:i AS bigint), CAST(:out AS bigint), CAST(:w5 AS bigint), CAST(:w1 AS bigint),"
-    " CAST(:cr AS bigint), CAST(:th AS bigint)"
+    " CAST(:cr AS bigint), CAST(:th AS bigint), CAST(:ws AS int), line"
     " FROM agent_spend WHERE id = :rid AND kind = 'reserve'"
 )
 
@@ -265,6 +322,7 @@ async def settle(
         "w1": counts.get("cache_write_1h"),
         "cr": counts.get("cache_read"),
         "th": counts.get("thinking"),
+        "ws": counts.get("web_search_requests"),
     }
     try:
         async with engine.begin() as conn:
@@ -290,6 +348,7 @@ async def void(engine: AsyncEngine, reservation_id: int) -> None:
         "w1": None,
         "cr": None,
         "th": None,
+        "ws": None,
     }
     try:
         async with engine.begin() as conn:
@@ -308,6 +367,7 @@ __all__ = [
     "UpstreamRecord",
     "reserve",
     "reserve_amount",
+    "reserve_for",
     "settle",
     "settle_amount",
     "spent",

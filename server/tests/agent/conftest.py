@@ -121,9 +121,13 @@ tasks:
   draft:      { model: opus,   budget_usd_per_lesson: 4.0 }
   fact_check: { model: sonnet, budget_usd_per_lesson: 2.0 }
   review:     { model: opus,   budget_usd_per_lesson: 4.0 }
+  freshness_web: { model: haiku }
 budgets: { monthly_usd: 200, warn_at: 0.8 }
 sharing: {}
+observability: { enabled: false }
 """
+# FR-AGENT-14 (paired SRV-OBS change): tracing is off here, so FR-AGENT-6's environment stays exact for these tests;
+# test_obs_env.py turns it on.
 
 
 def write_config(tmp: Path, text: str = CONFIG) -> Path:
@@ -139,7 +143,19 @@ class World:
     users: dict[str, uuid.UUID]
 
 
-async def world(pg: Pg, tmp: Path) -> World:
+# ADR-0039 (FR-AGENT-18): the judge slots bound to their v1 models, beside the tasks above.
+JUDGE_TASKS = """\
+  tutor: { model: sonnet }
+  judge.find: { model: haiku }
+  judge.link_type: { model: haiku }
+  ingest.context_prefix: { model: haiku }
+  judge.eval.relevance: { model: opus }
+  judge.align: { model: opus }
+"""
+CONFIG_JUDGES = CONFIG.replace("budgets:", JUDGE_TASKS + "budgets:", 1)
+
+
+async def world(pg: Pg, tmp: Path, config_text: str = CONFIG) -> World:
     """A database migrated to all heads, with the users of CONFIG."""
     from sqlalchemy import text
 
@@ -148,7 +164,7 @@ async def world(pg: Pg, tmp: Path) -> World:
     from reader.config import Secret, load_config
     from reader.db import DbTarget, make_engine, migrate
 
-    config = load_config(write_config(tmp))
+    config = load_config(write_config(tmp, config_text))
     engine = make_engine(DbTarget(pg.host, pg.port, pg.user, pg.database, Secret(pg.password)))
     await migrate(engine)
     await prepare(engine, settings_from_config(config))
@@ -215,6 +231,17 @@ def message_body(**extra: Any) -> bytes:
 _DROP = object()
 DROP: Any = _DROP
 
+# FR-AGENT-3: agent-proxy names its client by the connection's source address (OPS-DEPLOY FR-DEPLOY-16's agentnet).
+WORKER_ADDR = "10.230.7.10"
+LANE_ADDR = "10.230.7.11"
+
+
+def asgi(app: Any, address: str = WORKER_ADDR) -> httpx.AsyncClient:
+    """An in-process client whose requests arrive from `address` (the ASGI scope's `client`)."""
+    return httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app, client=(address, 50000)), base_url="http://agent-proxy:8080"
+    )
+
 
 @dataclass
 class Proxy:
@@ -223,10 +250,8 @@ class Proxy:
     secrets_root: Path
     clock: list[float]
 
-    def client(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=self.app), base_url="http://agent-proxy:8080"
-        )
+    def client(self, address: str = WORKER_ADDR) -> httpx.AsyncClient:
+        return asgi(self.app, address)
 
 
 TOKENS = {"ivan": "sk-ant-oat01-IVAN-" + "i" * 40, "anna": "sk-ant-oat01-ANNA-" + "a" * 40}
@@ -308,6 +333,14 @@ class AssistantMessage:
 
 
 @dataclass
+class UserMessage:
+    """The CLI's tool result turn; `tool_use_result` is the structured WebSearch result (spikes/web-search § 3a)."""
+
+    content: list[Any]
+    tool_use_result: Any = None
+
+
+@dataclass
 class ResultMessage:
     subtype: str
     is_error: bool
@@ -315,6 +348,7 @@ class ResultMessage:
     usage: dict[str, Any] | None
     result: str | None
     stop_reason: str | None = None
+    model_usage: dict[str, Any] | None = None  # per model, camelCase as the SDK passes it (tool calls, FR-AGENT-17)
 
 
 def sdk_usage(output: int = 100, write_1h: int = 7000) -> dict[str, Any]:
@@ -347,6 +381,9 @@ class Script:
     api_retries: int = 0  # SystemMessage subtype api_retry before the answer (FR-AGENT-13 d)
     sleep_s: float = 0.0  # before the answer (FR-AGENT-13 e)
     send_init: bool = True  # False: the init SystemMessage never arrives (FR-AGENT-7)
+    model_usage: dict[str, Any] | None = None  # ResultMessage.model_usage (FR-AGENT-17)
+    searches_forwarded: int = 0  # the run_token record's allowance field (FR-AGENT-16)
+    tool_use_results: list[Any] = field(default_factory=list)  # one UserMessage each, before the answer
 
 
 @dataclass
@@ -378,6 +415,8 @@ class FakeCli:
                 yield SystemMessage("api_retry", {"attempt": attempt + 1, "error_status": 429})
             if script.sleep_s:
                 await asyncio.sleep(script.sleep_s)
+            for tur in script.tool_use_results:
+                yield UserMessage([], tur)
             yield AssistantMessage([TextBlock(script.text)], request.model, script.assistant_error)
             yield ResultMessage(
                 "success",
@@ -386,6 +425,7 @@ class FakeCli:
                 script.usage,
                 script.text if not script.is_error else "API Error",
                 script.stop_reason,
+                script.model_usage,
             )
         except GeneratorExit, asyncio.CancelledError:
             self.closed.append(True)  # the adapter closed the CLI early
@@ -402,12 +442,18 @@ class FakeProxyClient:
     issued: list[tuple[str, int, str]] = field(default_factory=list)
     revoked: list[str] = field(default_factory=list)
     missing: set[str] = field(default_factory=set)
+    issue_extras: list[dict[str, Any]] = field(default_factory=list)  # task and web_search per issue (FR-AGENT-15)
+    issue_error: str | None = None  # an issue refused with this code (FR-AGENT-6: lane_saturated, sdk_error)
 
-    async def issue(self, handle: str, max_output_tokens: int, model: str) -> str:
+    async def issue(self, handle: str, max_output_tokens: int, model: str, **extra: Any) -> str:
         if handle in self.missing:
             errors = need("reader.agent.errors")
             raise errors.agent_error("provider_missing")
+        if self.issue_error is not None:
+            errors = need("reader.agent.errors")
+            raise errors.agent_error(self.issue_error)
         self.issued.append((handle, max_output_tokens, model))
+        self.issue_extras.append(dict(extra))
         return "rt-" + secrets.token_urlsafe(8)
 
     async def revoke(self, run_token: str) -> Any:
@@ -416,4 +462,8 @@ class FakeProxyClient:
         if script.revoke_unknown:
             return None
         ledger = need("reader.agent.ledger")
+        if script.searches_forwarded:
+            return ledger.UpstreamRecord(
+                statuses=script.statuses, refused=script.refused, searches_forwarded=script.searches_forwarded
+            )
         return ledger.UpstreamRecord(statuses=script.statuses, refused=script.refused)

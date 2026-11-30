@@ -14,7 +14,7 @@ import logging
 import os
 import time
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,9 +29,28 @@ from reader.agent.errors import AgentError
 from reader.agent.pricing import resolve_model
 from reader.agent.provider import Provider, StageCall
 from reader.config import ReaderConfig, load_config
+from reader.ingest import locator, views
 from reader.jobs.model import JobContext, JobKind, idempotency_key
+from reader.lessons.access import can_open
+from reader.obs import feedback, prompts
+from reader.obs.spans import annotate_job, child_span, session_marker
+from reader.search import find as find_mod
+from reader.search import policy as policy_mod
+from reader.search.corpus import StoreCorpus
+from reader.search.find import Caller, Judge
+from reader.search.find import Deps as FindDeps
+from reader.search.policy import Policy
 from reader.tutor import params, store
-from reader.tutor.answer import Span, build_prompt, check, floor_usd, parse, system_prompt
+from reader.tutor.answer import (
+    Span,
+    build_prompt,
+    check,
+    citations,
+    floor_usd,
+    parse,
+    sources_bytes,
+    system_prompt,
+)
 from reader.tutor.errors import TRANSIENT, TutorError, TutorTransient, outcome
 
 log = logging.getLogger("reader.tutor")
@@ -44,32 +63,73 @@ class AnswerArgs(BaseModel):
     question_id: uuid.UUID
 
 
-class Hit(Protocol):
-    @property
-    def span_id(self) -> str: ...  # the chunk's primary span
-
-    @property
-    def span_ids(self) -> list[str]: ...  # every span the chunk overlaps, in chunk order
-
-
-def candidate_span_ids(hits: list[Any]) -> list[str]:
-    """FR-TUTOR-5: every hit's primary span in rank order, then every hit's other chunk spans in rank order,
-    no repeats; the budget drops from the end, so neighbours go before any primary."""
-    ordered = [hit.span_id for hit in hits]
-    for hit in hits:
-        ordered.extend(s for s in hit.span_ids if s != hit.span_id)
-    return list(dict.fromkeys(ordered))
+def _page_of(card_id: str, material_sha256: str) -> int | None:
+    """The page a card's locator names (its `p<page>`), for a locator of the course material only."""
+    try:
+        parsed = locator.parse(card_id)
+    except locator.LocatorError:
+        return None
+    return parsed.page if parsed.material_sha256 == material_sha256 else None
 
 
-class Found(Protocol):
-    @property
-    def results(self) -> list[Any]: ...
+def _runs(taken: Mapping[str, tuple[int, views.PageRow]]) -> list[list[views.PageRow]]:
+    """Maximal runs of taken rows with consecutive seq on one page, ordered by their lowest rank, then reading
+    order."""
+    runs: list[list[tuple[int, views.PageRow]]] = []
+    for rank, row in sorted(taken.values(), key=lambda item: item[1].seq):
+        last = runs[-1][-1][1] if runs else None
+        if last is not None and last.seq + 1 == row.seq and last.page == row.page:
+            runs[-1].append((rank, row))
+        else:
+            runs.append([(rank, row)])
+    runs.sort(key=lambda run: (min(rank for rank, _ in run), run[0][1].seq))
+    return [[row for _, row in run] for run in runs]
 
-    @property
-    def degraded(self) -> bool: ...
+
+def _spans(runs: Sequence[Sequence[views.PageRow]], primary: Mapping[str, int]) -> list[list[Span]]:
+    return [[Span(r.locator, r.page, r.text, r.quote_sha256, primary.get(r.locator)) for r in run]
+            for run in runs]
 
 
-Search = Callable[[AsyncEngine, uuid.UUID, str, int, str | None], Awaitable[Found]]
+def passages(cards: Sequence[Mapping[str, Any]], rows: Sequence[views.PageRow]) -> list[list[Span]]:
+    """FR-TUTOR-5 rule (e), VEC-TUTOR-9: each L1 card's own span in rank order while the sources fit (the
+    first that does not ends the step), then each kept card's whole page in rank order, added whole if it
+    fits, else skipped. "Fit": the sources' JSON within sources_bytes_max and at most sources_max passages.
+    A card whose id is not a row's locator (a legacy id, another pack) is skipped; its `next` is not used."""
+    by_id = {r.locator: r for r in rows}
+    by_page: dict[int, list[views.PageRow]] = {}
+    for row in sorted(rows, key=lambda r: r.seq):
+        by_page.setdefault(row.page, []).append(row)
+    taken: dict[str, tuple[int, views.PageRow]] = {}
+    primary: dict[str, int] = {}
+
+    def fits(trial: Mapping[str, tuple[int, views.PageRow]]) -> bool:
+        runs = _runs(trial)
+        return len(runs) <= params.SOURCES_MAX and sources_bytes(_spans(runs, {})) <= params.SOURCES_BYTES_MAX
+
+    l1 = [card for card in cards if card.get("layer") == "L1"]
+    for rank, card in enumerate(l1):
+        own = by_id.get(str(card["id"]))
+        if own is None or own.locator in taken:
+            continue
+        trial = {**taken, own.locator: (rank, own)}
+        if not fits(trial):
+            break
+        taken = trial
+        primary[own.locator] = rank
+    for loc, rank in list(primary.items()):
+        new = {r.locator: (rank, r) for r in by_page[by_id[loc].page] if r.locator not in taken}
+        if new and fits(trial := {**taken, **new}):
+            taken = trial
+    return _spans(_runs(taken), primary)
+
+
+class Find(Protocol):
+    """SRV-SEARCH FR-SEARCH-22's `find` as the tutor calls it: no budget, no k, no judge context."""
+
+    async def __call__(
+        self, caller: Caller, channel: str, query: str, *, deps: FindDeps
+    ) -> Mapping[str, Any]: ...
 
 
 @dataclass(frozen=True)
@@ -77,9 +137,11 @@ class Deps:
     """What the handler reaches outside its connection; tests pass fakes."""
 
     provider: Callable[[AsyncEngine], AbstractAsyncContextManager[Provider]]  # closed after the one call
-    search: Search
     blobs_root: Path
     config: Callable[[], ReaderConfig]
+    find: Find = find_mod.find
+    policy: Callable[[], tuple[Policy, str]] = policy_mod.current  # one (policy, version) pair per question
+    judge: Judge | None = None  # kl_open_points 2: not wired while the shipped gate is never_judge
     deadline_s: float = params.CALL_DEADLINE_S
 
 
@@ -98,37 +160,47 @@ async def _agent_provider(engine: AsyncEngine) -> AsyncIterator[Provider]:
         await proxy.aclose()
 
 
-async def _search(
-    engine: AsyncEngine, owner_id: uuid.UUID, query: str, k: int, material_sha256: str | None
-) -> Found:
-    from reader.search.store import search
-
-    return await search(engine, owner_id, query, k, material_sha256)
-
-
 def default_deps() -> Deps:
-    return Deps(provider=_agent_provider, search=_search, blobs_root=blobs.DEFAULT_ROOT, config=_config)
+    return Deps(provider=_agent_provider, blobs_root=blobs.DEFAULT_ROOT, config=_config)
 
 
 def job_key(question_id: uuid.UUID) -> str:
     return idempotency_key(JOB_KINDS[0], {"question_id": str(question_id)})
 
 
-def _citations(kept: tuple[str, ...], by_alias: Mapping[str, Any], title: str) -> list[dict[str, Any]]:
-    return [{"span": by_alias[a].span_id, "page": by_alias[a].page, "material_title": title} for a in kept]
+async def _retrieve(deps: Deps, conn: AsyncConnection, q: store.Question) -> tuple[list[list[Span]], bool]:
+    """FR-TUTOR-5: find on channel `tutor` over the course's material, then passages of the active pack's
+    rows on the cards' pages (rule (e))."""
+    if q.material_sha256 is None:
+        raise TutorError("sources_unavailable")
+    with child_span("tutor.retrieve") as retrieved:  # SRV-OBS FR-OBS-13: counts only
+        try:
+            policy, version = deps.policy()
+            provider = any(u.handle == q.handle and u.providers for u in deps.config().users)
+            caller = Caller(q.owner_id, (q.role,), provider)
+            found = await deps.find(caller, params.TASK, q.question, deps=FindDeps(
+                corpus=StoreCorpus(conn, policy, q.material_sha256), judge=deps.judge, policy=policy,
+                policy_version=lambda: version))
+        except (policy_mod.PolicyError, find_mod.FindError) as error:
+            log.warning("tutor_find_error question=%s code=%s", q.id, error.code)
+            raise TutorError("tutor_failed") from None
+        cards = found["cards"]
+        l1 = [card for card in cards if card.get("layer") == "L1"]
+        pages = {p for card in l1 if (p := _page_of(str(card["id"]), q.material_sha256)) is not None}
+        rows = (await views.active_page_rows(conn, q.owner_id, q.material_sha256, sorted(pages))
+                if pages else [])
+        chosen = passages(cards, rows)
+        retrieved.set({"reader.retrieval.hits": sum(len(p) for p in chosen),
+                       "reader.retrieval.candidates": len(l1)})
+    if not chosen:
+        raise TutorError("sources_unavailable")
+    return chosen, bool(found["degraded"])
 
 
 async def _answer(deps: Deps, conn: AsyncConnection, q: store.Question, ctx: JobContext) -> dict[str, Any]:
     """Retrieval, prompt, one call, check: the fields of the `answered` row. Raises on every other outcome."""
-    if q.material_sha256 is None:
-        raise TutorError("sources_unavailable")
     engine = conn.engine
-    found = await deps.search(engine, q.owner_id, q.question, params.RETRIEVE_K, q.material_sha256)
-    span_ids = candidate_span_ids(found.results)[: params.SOURCES_MAX]  # beyond the alias cap nothing is sent
-    if not span_ids:
-        raise TutorError("sources_unavailable")
-    loaded = await store.spans_by_ids(conn, q.owner_id, span_ids)
-    spans = [Span(s, loaded[s][0], loaded[s][1]) for s in span_ids if s in loaded]
+    spans, degraded = await _retrieve(deps, conn, q)
     cell = None
     if q.cell_id is not None:
         cells = await asyncio.to_thread(store.revision_cells, deps.blobs_root, q.revision_sha256)
@@ -157,6 +229,7 @@ async def _answer(deps: Deps, conn: AsyncConnection, q: store.Question, ctx: Job
         thinking_off=True,
         abort_on_retry=True,
         deadline_s=deps.deadline_s,
+        course_id=q.course_id,
     )
     async with deps.provider(engine) as provider:
         result = await provider.run(call)
@@ -164,8 +237,15 @@ async def _answer(deps: Deps, conn: AsyncConnection, q: store.Question, ctx: Job
         log.warning("reserve_exceeded question=%s floor=%s sdk_usd=%s", q.id, floor, result.sdk_usd)
     if result.stop_reason == "max_tokens":
         raise TutorError("output_truncated")
-    checked = check(parse(result.text), prompt.sources)
-    by_alias = {s.alias: s for s in prompt.sources}
+    with child_span("tutor.citations") as cited:  # FR-OBS-13: blocks checked, blocks supported
+        checked = check(parse(result.text), prompt.sources)
+        total, valid = len(checked.blocks), sum(1 for b in checked.blocks if b.supported)
+        cited.set({"reader.citations.total": total, "reader.citations.valid": valid})
+    # SRV-OBS FR-OBS-14: deterministic outcomes as code assessments; `record` never raises.
+    counts = {"total": min(total, 1000), "valid": min(valid, 1000)}
+    await feedback.record(ctx, "tutor.citations_valid", total > 0 and valid == total, counts)
+    if total:
+        await feedback.record(ctx, "tutor.citation_share", valid / total)
     return {
         "answer": {
             "blocks": [
@@ -173,12 +253,12 @@ async def _answer(deps: Deps, conn: AsyncConnection, q: store.Question, ctx: Job
                     "text": b.text,
                     "supported": b.supported,
                     "quote": b.quote,
-                    "citations": _citations(b.kept, by_alias, q.course_title),
+                    "citations": citations(b.kept, prompt.sources, q.course_title, b.cited),
                 }
                 for b in checked.blocks
             ],
             "insufficient": checked.insufficient,
-            "retrieval": "degraded" if found.degraded else "ok",
+            "retrieval": "degraded" if degraded else "ok",
             "prompt_sha256": prompt_sha256,
             "model": result.model,
         },
@@ -194,8 +274,16 @@ async def answer_question(deps: Deps, args: AnswerArgs, conn: AsyncConnection, c
     if q is None or q.state != "queued":
         log.info("tutor_skip question=%s state=%s", args.question_id, q.state if q else None)
         return
-    if q.age_s > params.QUESTION_TTL_S:  # FR-TUTOR-4: before any reservation
+    # SRV-OBS FR-OBS-5 (e), FR-OBS-12 (e), FR-OBS-18: ids on the root, the lesson as the trace's session.
+    annotate_job({"reader.lesson.id": str(q.lesson_id),
+                  "reader.course.id": str(q.course_id) if q.course_id else None,
+                  "reader.prompt.version": await prompts.version_of("reader.tutor")})
+    session_marker("reader.lesson.id", str(q.lesson_id))
+    # FR-TUTOR-4: before any reservation. FR-TUTOR-21: a lesson deleted meanwhile (SRV-LESSON's `can_open`
+    # hides tombstones) ends the question `expired` without a model call.
+    if q.age_s > params.QUESTION_TTL_S or not await can_open(conn, q.owner_id, str(q.lesson_id)):
         written = await store.finish(conn, q.id, "expired", error_code="expired")
+        annotate_job({"reader.tutor.state": "expired"})
         log.info("tutor_answer question=%s state=expired written=%s", q.id, written)
         return
     last = ctx.attempts + 1 >= params.ATTEMPTS_MAX
@@ -224,6 +312,7 @@ async def answer_question(deps: Deps, args: AnswerArgs, conn: AsyncConnection, c
     if code is not None:
         state, stored = outcome(code)
         written = await store.finish(conn, q.id, state, error_code=stored)
+        annotate_job({"reader.tutor.state": state})
         log.info(
             "tutor_answer question=%s attempt=%s state=%s code=%s written=%s spent=%s seconds=%.1f",
             q.id, ctx.attempts + 1, state, stored, written, spent, seconds,
@@ -233,6 +322,7 @@ async def answer_question(deps: Deps, args: AnswerArgs, conn: AsyncConnection, c
     written = await store.finish(
         conn, q.id, "answered", answer=fields["answer"], grounded=fields["grounded"], model=fields["model"]
     )
+    annotate_job({"reader.tutor.state": "answered"})
     log.info(
         "tutor_answer question=%s attempt=%s state=answered written=%s model=%s sources=%s blocks=%s"
         " grounded=%s retrieval=%s spent=%s seconds=%.1f",

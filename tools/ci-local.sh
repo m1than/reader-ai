@@ -8,7 +8,7 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel 2>/dev/null || echo "$(dirname "$0")/..")"
 BASE="${BASE:-origin/main}"
-NODE26="/opt/homebrew/opt/node@26/bin"   # web/ pins Node 26 in web/.nvmrc (proposed ADR-0020)
+NODE26="/opt/homebrew/opt/node@26/bin"   # web/ pins Node 26 in web/.nvmrc (ADR-0020)
 FAILS=0
 
 step() { # name, command...
@@ -22,6 +22,7 @@ step() { # name, command...
 echo "trace (specd-lite)"
 step "tooling dependencies" npm ci --prefix tools --silent
 step "T0–T10 trace-check" node tools/trace/check.mjs
+step "SRV-OBS compose-bench --check" node spec/fixtures/SRV-OBS/compose-bench.mjs --check
 step "P7/P8 guard-tests vs $BASE" node tools/trace/guard-tests.mjs --base "$BASE"
 step "write hook (H1–H4 in every worktree)" node --test tools/hooks/pre-write.test.mjs
 step "OPS-DOD tools (T10, report, waivers, P8)" node --test "tools/dod/*.test.mjs"

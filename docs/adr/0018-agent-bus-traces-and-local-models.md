@@ -1,13 +1,15 @@
 ---
 id: ADR-0018
 title: Agent bus, run traces and quality signals in v1; evaluation, local models and tuning in v2
-status: proposed
+status: accepted
 date: 2026-11-20
 verified_by: "SRV-AGENT tests: every agent run produces one run record and an OTel span tree with gen_ai.* attributes; quality signals attach to runs; content capture is off for personal-use material; pipeline stages advance only through events"
 revisit_when: "The OpenTelemetry GenAI conventions publish a stable release, or v2 work starts"
 ---
 
 ## Context
+
+> Amendment proposed by [ADR-0039](0039-knowledge-layers-and-amendment-rules.md) (2026-11-26): a retrieval evaluation with LLM judges and a prompt no-regression rule move into v1, extending ADR-0038's bench runs; the general regression gate stays in v2. In force once ADR-0039 is accepted; then, where the two disagree, ADR-0039 wins.
 
 Owner decisions, 2026-11-20:
 

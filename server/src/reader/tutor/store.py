@@ -2,8 +2,8 @@
 (SRV-TUTOR FR-TUTOR-1..5, -9, -10; INV-TUTOR-6, -7).
 
 Every transition is `UPDATE … WHERE state = 'queued'`, so the api's finalisation and the worker's last write
-cannot both win. Span texts are read from SRV-INGEST's `material_spans` directly (read-only) until its
-`spans_by_ids` helper exists (cross-spec item).
+cannot both win. Span texts are read from the owner's active packs through SRV-INGEST's
+`reader.ingest.views.active_span_rows` (INV-INGEST-16), with their stored quote hashes.
 """
 
 from __future__ import annotations
@@ -119,6 +119,8 @@ class Question:
     age_s: float
     material_sha256: str | None
     course_title: str
+    course_id: uuid.UUID | None = None  # SRV-OBS FR-OBS-12 (d): an id for the trace, never the title
+    role: str = ""  # the owner's role: SRV-SEARCH find's caller (FR-TUTOR-5)
 
 
 async def load(conn: AsyncConnection, question_id: uuid.UUID) -> Question | None:
@@ -126,7 +128,7 @@ async def load(conn: AsyncConnection, question_id: uuid.UUID) -> Question | None
         await conn.execute(
             text(
                 "SELECT q.id, q.owner_id, u.handle, q.lesson_id, q.revision_sha256, q.cell_id, q.question,"
-                " q.state, extract(epoch FROM now() - q.created_at), c.material_sha256, c.title"
+                " q.state, extract(epoch FROM now() - q.created_at), c.material_sha256, c.title, c.id, u.role"
                 " FROM tutor_questions q JOIN users u ON u.id = q.owner_id"
                 " JOIN lessons l ON l.id = q.lesson_id JOIN courses c ON c.id = l.course_id"
                 " WHERE q.id = :i"
@@ -137,7 +139,8 @@ async def load(conn: AsyncConnection, question_id: uuid.UUID) -> Question | None
     if row is None:
         return None
     return Question(
-        row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7], float(row[8]), row[9], row[10]
+        row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7], float(row[8]), row[9], row[10],
+        row[11], str(row[12]),
     )
 
 
@@ -154,23 +157,12 @@ async def queued_of(conn: AsyncConnection, owner_id: uuid.UUID) -> list[tuple[uu
 
 async def spans_by_ids(
     conn: AsyncConnection, owner_id: uuid.UUID, span_ids: Sequence[str]
-) -> dict[str, tuple[int, str]]:
-    """span id `<material_sha256>:<seq>` → (page, text), for the owner's materials only."""
-    pairs = [s.rsplit(":", 1) for s in span_ids if ":" in s]
-    keys = [(sha, int(seq)) for sha, seq in pairs if seq.isdigit()]
-    if not keys:
-        return {}
-    rows = await conn.execute(
-        text(
-            "SELECT m.sha256, s.seq, s.page, s.text FROM material_spans s"
-            " JOIN ingests i ON i.id = s.ingest_id JOIN materials m ON m.id = i.material_id"
-            " JOIN unnest(CAST(:shas AS text[]), CAST(:seqs AS integer[])) AS w(sha, seq)"
-            " ON w.sha = m.sha256 AND w.seq = s.seq"
-            " WHERE s.owner_id = :o AND m.owner_id = :o"
-        ),
-        {"o": owner_id, "shas": [k[0] for k in keys], "seqs": [k[1] for k in keys]},
-    )
-    return {f"{r[0]}:{r[1]}": (int(r[2]), str(r[3])) for r in rows}
+) -> dict[str, tuple[int, str, str]]:
+    """span id (a locator, or `<material_sha256>:<seq>` for FR-TUTOR-22's never-run case) → (page, text,
+    quote_sha256), from the owner's active packs only (FR-TUTOR-5, -8; SRV-INGEST INV-INGEST-16)."""
+    from reader.ingest import views
+
+    return await views.active_span_rows(conn, owner_id, span_ids)
 
 
 def _source(value: object) -> str:
