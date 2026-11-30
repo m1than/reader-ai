@@ -2371,7 +2371,23 @@ tasks:
         that render context get and pay for it; pipeline and tutor unchanged), with a test that pipeline card ids
         are equal with and without prefixes. Non-blocking Q1-Q7 (FOR UPDATE in resume, a --spend-up-to guard and
         'agent never runs it', sha256 materials, status needs no cap, judge input sizing with context, open and
-        context, stale texts).",
+        context, stale texts). FIXED by amendment_2 (a3dbeae): explicit queue, policy channel field card_context
+        (owner, mcp true; tutor, pipeline false), required --spend-up-to.",
+      amendment_2_review: "2026-11-30, deep-reviewer (Fable) on a3dbeae: changes, 2 blocking (B1 enqueue before
+        the command's commit can strand the chain; B2 owner notes silent on the tutor), N1-N10 non-blocking;
+        fixed by amendment_3 (a deferring queue flushed after each pack's commit; owner note 6; seam queue=None,
+        runtime(), --spend-up-to over count x cap, exit codes 2/3/4, SRV-SEARCH test lines). Next: amendment
+        review round 3.",
+      owner_visible: "amendment_2 (owner decision 2 narrowed in effect): card context only on the owner and MCP
+        channels; the tutor, the fact-check route and every judge see none (none renders it today). For the
+        pilot (personal-use, never_judge) it reaches only the owner's own find; the card half of the measured
+        8/0 gain is not used by any production consumer yet. Follow-up: an SRV-TUTOR prompt change rendering
+        context, then card_context true for the tutor. The policy_version move re-runs fact_check finds once.",
+      green_units: "2026-11-30: migration ingest_0005_prefixes + overlays.KINDS without summaries (Red b377784,
+        Green 4bc177f; ingest suite 664 passed). Remaining Green: reader/ingest/prefixes.py + prompts/
+        context_prefix.md + the command (deferring queue), manifest desired_overlay and prefix_mismatch,
+        enqueue_known/try_activate/SearchEnsure queue=None, search card_context + prefixed vectors + card
+        context, GC and purge rows; then the code deep-reviewer rounds.",
       green: "2026-11-30: FR-CONFIG-29 (budgets.index_usd_per_pack, validator, model, effective.index_cap, schema
         regenerated) and FR-AGENT-25 (judges.line_caps) promoted with tests/config/test_index_cap.py and
         tests/agent/test_index_cap.py. Renumbered from FR-CONFIG-27/-28 and FR-AGENT-24 (V.kl-eval-run,

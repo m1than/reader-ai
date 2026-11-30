@@ -1,6 +1,6 @@
 """Overlays: ids, states, the profile overlay, profile_for_pack and the worker-start reconcile ([db]).
 
-@trace FR-INGEST-36 FR-INGEST-35 INV-INGEST-11 FR-INGEST-37 FR-INGEST-47
+@trace FR-INGEST-36 FR-INGEST-35 INV-INGEST-11 FR-INGEST-37
 """
 
 from __future__ import annotations

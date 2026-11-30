@@ -1477,14 +1477,14 @@ proposed_requirements:
       the head element's prefixes overlay once per pack per request through `prefix_of` for the L1 cards it
       builds; the judge's card text is `context + "\n" + text` when set.
     tests_planned:
-      - "add server/tests/search/test_cards_prefix_db.py [db] (synthetic text): an owner-channel L1 card of a pack with active prefixes carries context equal to the row text and its cost includes it; a null row or no prefixes overlay → no context key; the L1 text and its cut are unchanged; L2 cards, quotes and cite never contain it; on mcp a personal-use pack yields no card with context and a shareable one does; the tutor and pipeline channels (card_context false) never carry context, and the pipeline channel's card ids, order and costs from one fixed candidate set are identical with and without an active prefixes overlay (amendment_2, A2); policy.json's schema requires card_context on every channel; the judge input of a judged card is context + newline + text; caplog and find spans contain no prefix text (canary)"
+      - "add server/tests/search/test_cards_prefix_db.py [db] (synthetic text): an owner-channel L1 card of a pack with active prefixes carries context equal to the row text and its cost includes it; a null row or no prefixes overlay → no context key; the L1 text and its cut are unchanged; L2 cards, quotes and cite never contain it; on mcp a personal-use pack yields no card with context and a shareable one does; the tutor and pipeline channels (card_context false) never carry context, and the pipeline and tutor channels' card ids, order and costs from one fixed candidate set are each identical with and without an active prefixes overlay (amendment_2, A2); `Policy` exposes `card_context(channel) -> bool` beside the integer channel budgets; policy.json's schema requires card_context on every channel; the judge input of a judged card is context + newline + text; caplog and find spans contain no prefix text (canary)"
   - id: INV-SEARCH-2-prefixes
     text: >-
       **Built with FR-SEARCH-35.** Extends INV-SEARCH-2: every `context` a card carries equals the stored prefix row of its own span locator in the
       prefixes overlay of the caller's head entry for that pack, and appears only on an L1 card the caller may
       receive (FR-SEARCH-30) on a channel whose `card_context` is true. An L1 card's `text` stays a prefix of its span's text (the context is a separate field).
     tests_planned:
-      - "change server/tests/search/test_search_props.py: over generated packs with and without a prefixes overlay, every emitted context equals prefix_of for the card's locator in the head's overlay, only on eligible L1 cards"
+      - "change server/tests/search/test_search_props.py: over generated packs with and without a prefixes overlay, every emitted context equals prefix_of for the card's locator in the head's overlay, only on eligible L1 cards of a generated channel whose card_context is true (never on tutor or pipeline)"
 
 proposed_invariants:
   # INV-SEARCH-9 promoted to `invariants` with test_find_props.py (phase 2, unit 2).
