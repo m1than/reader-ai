@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from reader.ingest.artifact import canonical
 
-KINDS: Final = ("profile", "tags", "vectors", "prefixes", "summaries")
+KINDS: Final = ("profile", "tags", "vectors", "prefixes")  # summaries retired by ingest_0005_prefixes
 PROFILE_BUILDER: Final = "profile/1"
 PROFILE_FIELDS: Final = ("license", "language", "role", "reliability", "as_of")
 OWNER_FIELDS: Final = ("role", "reliability", "as_of")  # set by the owner (G1); the rest by rule

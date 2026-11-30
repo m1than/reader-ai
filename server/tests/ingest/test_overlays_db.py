@@ -326,7 +326,10 @@ async def test_profile_for_pack_reads_the_pending_profile(pg: Pg, tmp_path: Path
             assert (await packs.profile_for_pack(conn, owner, pack))["role"] == "secondary"
 
 
-# ---- kl_prefixes_revision (FR-INGEST-36-prefixes, FR-INGEST-47): migration ingest_0005_prefixes -------------
+# ---- kl_prefixes_revision (FR-INGEST-36-prefixes, FR-INGEST-47): migration ingest_0005_prefixes ------------
+
+SUMMARIES_ROW = ("INSERT INTO overlays (owner_id, overlay_id, pack_id, kind, builder_version, inputs, state)"
+                 " VALUES (:o, :i, :p, 'summaries', 's/1', '{}', 'building')")
 
 
 async def test_ingest_0005_retires_summaries_and_adds_the_prefix_tables(pg: Pg, tmp_path: Path) -> None:
@@ -341,10 +344,7 @@ async def test_ingest_0005_retires_summaries_and_adds_the_prefix_tables(pg: Pg, 
         async with w.engine.connect() as conn:  # the CHECK refuses the kind itself
             await conn.begin()
             with pytest.raises(DBAPIError):
-                await conn.execute(text(
-                    "INSERT INTO overlays (owner_id, overlay_id, pack_id, kind, builder_version, inputs, state)"
-                    " VALUES (:o, :i, :p, 'summaries', 's/1', '{}', 'building')"),
-                    {"o": owner, "i": "e" * 64, "p": pack})
+                await conn.execute(text(SUMMARIES_ROW), {"o": owner, "i": "e" * 64, "p": pack})
             await conn.rollback()
         inputs = {"prompt_sha256": "0" * 64, "model": "m"}
         oid = overlays.overlay_id("prefixes", pack, inputs, "p/1")
@@ -381,10 +381,7 @@ async def test_ingest_0005_refuses_to_run_over_a_summaries_row(pg: Pg, tmp_path:
         async with w.engine.connect() as conn:
             await conn.begin()
             await conn.execute(text("ALTER TABLE overlays DROP CONSTRAINT overlays_kind_check"))
-            await conn.execute(text(
-                "INSERT INTO overlays (owner_id, overlay_id, pack_id, kind, builder_version, inputs, state)"
-                " VALUES (:o, :i, :p, 'summaries', 's/1', '{}', 'building')"),
-                {"o": owner, "i": "e" * 64, "p": pack})
+            await conn.execute(text(SUMMARIES_ROW), {"o": owner, "i": "e" * 64, "p": pack})
             with pytest.raises(RuntimeError, match="summaries"):
                 await conn.run_sync(migration.refuse_summaries)
             await conn.rollback()
