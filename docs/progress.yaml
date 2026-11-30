@@ -2466,8 +2466,12 @@ tasks:
         production-port test; loop_plan itself tested with a reusable revise + fact_check (only review planned,
         no judge.find). Non-blocking applied: caller provider/roles and the empty-item divisor asserted, spec
         wording (FR-PIPELINE-26 reuse key, stale green note). Pipeline suite 272 passed, 1 skipped.",
-      state: "2026-11-30: route code built; code review rounds 1-2 blockers fixed. Next: code review round 3
-        (deep-reviewer, complex area, max 4 rounds, 2 used), then e2e/live/factcheck-route.sh and e2e/live/lib/factcheck_live.py per
+      code_review_round_3: "2026-11-30, deep-reviewer (Fable) on a52e42c: VERDICT approve (each round-2 fix
+        pinned by a failing mutation; route tests 31, pipeline+obs 861 passed). Open non-blocking: cross-item
+        dedup under the guard cut (conservative), SQLAlchemyError in _try_prepare after a paid call, the
+        pass-on-source_too_large assertion only on the deadline branch, choice 1's stale route_source signature,
+        two tests_planned lines naming test_fact_source_db.py for unit cases.",
+      state: "2026-11-30: route code built and APPROVED by code review round 3 (a52e42c). Next: e2e/live/factcheck-route.sh and e2e/live/lib/factcheck_live.py per
         kl_route_revision.owner_script (after the prefix build, V.kl-prefixes)." }
   - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: done, needs: [V.kl-search-find],
       branch: V/kl-tutor-find,
