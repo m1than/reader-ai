@@ -2032,7 +2032,22 @@ tasks:
         owner-channel daily budget (post_find passes it to Waiter(daily_budget_usd=...); missing => the owner
         channel never calls the judge, judge_skip budget). Also prepares the V.spike.judge-gate harness
         (spikes/judge-gate/, owner-run, no credit spent here). The shipped policy.json gate stays never_judge: it
-        flips only after the spike measures it (next step)" }
+        flips only after the spike measures it (next step)",
+      spec_review: "deep-reviewer (Fable) round 1 changes (2 blocking: FR-CONFIG-26's source scan forbids
+        `.budgets` outside reader.config.effective -> FR-CONFIG-27 names the file-only accessor
+        effective.owner_judge_daily_usd(config); T5 -> the Red test lands with the spec), non-blocking all applied
+        (one load per request via routes.judge_settings, unreadable config degrades error not budget, spy route
+        oracle, log line tells unconfigured from exhausted, the old deviation struck, per owner user, fail closed for
+        any mcp-line context with a null budget, bound 0 < x <= 999999 for numeric(12,6), test helper default
+        budget, OPS-DEPLOY FR-DEPLOY-12 paired note, day-boundary overshoot); round 2 VERDICT: approve (2026-11-30)",
+      commits: "0c48cbf spec draft; 14bba1b Red (spec + tests); d082ad5 Green; 9438448 spike harness",
+      spike_harness: "spikes/judge-gate/ (run.sh, driver.py, analyze.py, estimate.py, RESULT.md). Owner command:
+        `bash spikes/judge-gate/run.sh` (cap $2.50, refuses above; `--dry-run` prints only). Estimate upper $2.17
+        (expected $2.01) at the maximum call count: 180 live judge.find, 180 reference, 720 Haiku grades; sources in
+        RESULT.md. Not run; $0 spent",
+      next: "owner runs spikes/judge-gate/run.sh; then a spec-first change sets policy.json gate/timeout/input cap/
+        lane concurrency from the pick and a paired OPS-DEPLOY change sets worker-judge mem_limit; the owner adds
+        `owner_judge_daily_usd: 3.00` to budgets in his reader.yaml before any gate other than never_judge ships" }
   - { id: V.kl-agent-judges, stage: V, kind: module, track: ai, status: done, needs: [V.owner.adr-0039],
       branch: V/kl-agent-judges,
       review: "spec: deep-reviewer (Fable) round 1 changes (10 blockers fixed), round 2 approve (2026-11-26). Code:
