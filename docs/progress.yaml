@@ -2368,7 +2368,7 @@ tasks:
           ≈ $1 early stop of the prefix build is a known risk, no top-up now. 2. Card context: YES, both halves:
           FR-SEARCH-35 joins the prefixes revision (deep-reviewer approve on the amendment first). 3. Spend start: only
           an explicit owner command starts or resumes a prefix build; `reader up` and worker start never spend. 4. B10
-          measure: the pipeline's own per-claim fact_check verdict decides section → route." }
+          measure: the pipeline's own per-claim fact_check verdict decides section → route." },
       owner_asks: "(answered 2026-11-30, see owner_decisions) 1. Confirm building the retrieval half alone (prefix embedded, not shown on cards; the
         significant 8/0 gain was measured with both halves) or ask for FR-SEARCH-35 (open point 5, owner note 4).
         2. Who may start prefix spend once the cap is in reader.yaml: the agent runs no `reader up` while the cap
