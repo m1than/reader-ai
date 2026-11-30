@@ -2695,7 +2695,16 @@ tasks:
         `ingest activate_done <outcome>` line in _done; manage.busy over embed_keys. The reviewer's repro
         prints EMBED r3 ok, try_activate seqmap_missing. PR #48 waits for this task's merge.",
       what: "SRV-SEARCH buildable predicate and ensure for a pack waiting to replace the head pack (r3 re-conversion)" }
-  - { id: V.kl-followups, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kl-r3-embed, V.kl-tutor-find],
+  - { id: V.kl-followups, stage: V, kind: module, track: engineering, status: done, needs: [V.kl-r3-embed, V.kl-tutor-find],
+      review: "deep-reviewer (Fable), treated as jobs/idempotency (complex): round 1 on 0c9cb62 changes, 1 blocking:
+        the ensure pin's job_keys equality was vacuous (survived _ensure_args without the sealed/collected guard and
+        an ensure that always enqueues the successor); fixed in 7818849 (the sealed successor's r3 key killed before
+        the snapshot, so a requeue changes the row; job_keys holds the r3 key only). Non-blocking applied in 7818849:
+        cites pinned before appended too and both packs' stored pairs guarded (spn:, 64-char hash); a non-array
+        citations and a non-object element case (counts 2, 3, 2, 3); SRV-TUTOR text says what is measured and that a
+        FAIL may be pre-revision history (split by created_at before any fix); docstring rewrap. Kept: helper()'s
+        sys.path residue (no collision). Round 2 on 7818849: VERDICT approve (both mutants now fail at the job_keys
+        equality; purge mutants head-only and status-key-only killed in round 1).",
       branch: V/kl-followups,
       note: "2026-11-30. Test pins for V.kl-r3-embed (bf8ad45) and an owner-run zero-credit tutor citation check; no
         server/src change. (1) SRV-SEARCH kl_r3_embed.followup_pins: the r3 chain test asserts that every search
