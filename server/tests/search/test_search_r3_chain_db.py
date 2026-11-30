@@ -146,8 +146,10 @@ async def test_an_r3_successor_runs_through_to_appended_and_search_is_never_dark
         named, cites = await searchable(w)
         assert {p for p, _ in named} == {pid}
         assert {loc for _, loc in named} <= {loc for loc, _ in stored}
+        assert cites and cites <= stored  # (equal pairs for r2 and r3: only the pack id tells them apart)
         return cites
 
+    assert r2_spans and all(loc.startswith("spn:") and len(h) == 64 for loc, h in r2_spans)
     await served_by(r2, r2_spans)
 
     async with w.engine.begin() as conn:  # the r3 import: seal, profile, request_activation (no try_activate)
@@ -156,7 +158,7 @@ async def test_an_r3_successor_runs_through_to_appended_and_search_is_never_dark
         await manifest.request_activation(conn, owner, r3, {"profile": profile})
         args = await jobs.args_for(conn, owner, r3)  # what the import enqueues
     r3_spans = await spans_of(w, r3)
-    assert r3_spans and all(loc.startswith("spn:") for loc, _ in r3_spans)
+    assert r3_spans and all(loc.startswith("spn:") and len(h) == 64 for loc, h in r3_spans)
     await served_by(r2, r2_spans)
 
     await run_embed(w, args)  # the r3 embed: seals its overlay, then try_activate in the run transaction
@@ -179,8 +181,7 @@ async def test_an_r3_successor_runs_through_to_appended_and_search_is_never_dark
     await run(*recorder.queued[1])  # the re-anchoring run, then try_activate appends
     assert await head_packs(w) == {r3: {"profile": profile, "vectors": args.overlay_id}}
     assert await scalar(w.engine, "SELECT count(*) FROM pending_activations") == 0
-    cites = await served_by(r3, r3_spans)  # the activated r3 pack's locators, no r2 candidate left
-    assert cites and cites <= r3_spans  # each find cite is an r3 (locator, stored quote_sha256) pair
+    await served_by(r3, r3_spans)  # the activated r3 pack's candidates and stored pairs, no r2 candidate left
     async with w.engine.connect() as conn:
         status = await jobs.status_args(conn, owner, MAT_EN)
     assert (status.pack_id, status.overlay_id) == (r3, args.overlay_id)

@@ -913,12 +913,14 @@ async def test_status_and_ensure_over_the_head_and_successor_keys(w: World, pg: 
                             p=r3.pack_id) == "seqmap_missing"
         assert await scalar(w.engine, r3_rows, v=r3.overlay_id) > 0
         assert await jobs.search_status(queue, owner, MAT_EN) == "ready"
+        await _kill(w, r3_key)  # a dead key of a sealed successor: ensure must not requeue it
         job_rows = "SELECT kind, key, attempts, outcome, job_id, updated_at FROM job_keys ORDER BY kind, key"
         async with w.engine.connect() as conn:
             before = (await conn.execute(text(job_rows))).all()
         assert await jobs.ensure(queue, owner, MAT_EN) == "ready"  # ready only now, from the head key
         async with w.engine.connect() as conn:
-            assert (await conn.execute(text(job_rows))).all() == before  # nothing enqueued or requeued
+            assert (await conn.execute(text(job_rows))).all() == before  # the dead r3 key is not requeued
+            assert [r[0] for r in await conn.execute(text(EMBED_KEYS))] == [r3_key]  # r2's never enqueued
             assert (await jobs.status_args(conn, owner, MAT_EN)).pack_id == r2.pack_id
         async with w.engine.connect() as conn:
             assert await uploads.embed_key(conn, MAT_EN) == r2_key

@@ -44,7 +44,8 @@ with another gate mode stops the run before the first find):
 
 Owner session: one row created for this run (--session-min, default 8 h) and deleted by its id hash afterwards
 (plan_live.session_sql); an expired session stops the run with a clear line. The live library's psql helper reads
-counts (the tutor citation counts included) and the evaluation rows; nothing is deleted except this run's session row. The uploaded material is kept: it
+counts (the tutor citation counts included) and the evaluation rows; nothing is deleted except this run's
+session row. The uploaded material is kept: it
 is the material under test. OUT/kl-results.json (numbers and ids only) is written even when a step fails.
 """
 

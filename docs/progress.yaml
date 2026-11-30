@@ -2700,9 +2700,10 @@ tasks:
       note: "2026-11-30. Test pins for V.kl-r3-embed (bf8ad45) and an owner-run zero-credit tutor citation check; no
         server/src change. (1) SRV-SEARCH kl_r3_embed.followup_pins: the r3 chain test asserts that every search
         candidate names the r2 pack (and one of its stored locators) before `appended`, the activated r3 pack and its
-        stored spn: locators after, and every find cite is an r3 (locator, stored quote_sha256) pair; the status test
-        asserts ensure answers queued (never ready) while the r3 overlay has no vector rows and ready, from the head
-        key, with no job_keys change once the r3 overlay sealed. SRV-INGEST kl_r3_embed.busy.followup_pins: a purge
+        stored spn: locators after (the pack id is what tells them apart: an accepted seq map gives both packs the
+        same locator and hash pairs, so the locator and cite subsets cannot); the status test asserts ensure answers
+        queued (never ready) while the r3 overlay has no vector rows, and once it sealed answers ready from the head
+        key, never enqueues the r2 key and leaves a dead r3 key dead. SRV-INGEST kl_r3_embed.busy.followup_pins: a purge
         test (409 material_busy while the head's or the successor's embed key runs, 202 when neither). (2) SRV-TUTOR
         kl_citation_hash_check: e2e/live/lib/kl_live.py step 0 `tutor citations` (one read-only SELECT through the
         live psql helper, counts only; PASS at 0 locator citations without a valid quote_sha256, SKIP with none),

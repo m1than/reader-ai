@@ -63,10 +63,12 @@ async def test_the_live_count_names_locator_citations_without_a_hash(pg: Pg, tmp
         await answered(w, {"blocks": [{"text": "c", "citations": [cite(f"spn:{MAT}:p3:0-4", "A" * 64)]}],
                            "insufficient": False})  # a malformed hash counts as missing
         await answered(w, {"blocks": "not an array", "insufficient": False})  # no citation, no query error
+        await answered(w, {"blocks": [{"text": "d", "citations": "x"}, {"text": "e", "citations": ["x"]}],
+                           "insufficient": False})  # a non-array citations: none; a non-object element: other
         await insert_question(w)  # queued, no answer
         async with w.engine.connect() as conn:
             got = [[str(v) for v in row] for row in await conn.execute(text(live.CITATIONS_SQL))]
-        assert live.citation_counts(got) == {"missing": 2, "locator": 3, "other": 1, "answers": 2}
+        assert live.citation_counts(got) == {"missing": 2, "locator": 3, "other": 2, "answers": 3}
         assert live.CITATIONS_SQL.startswith("SELECT ") and live.CITATIONS_SQL.count(";") == 1  # one read
     finally:
         await w.engine.dispose()
