@@ -38,6 +38,22 @@ NEXT = {  # RESULT.md "What a pass leads to"
     "none": "no fill variant meets T1: no spec change, no paid bench",
     "invalid": "the run is invalid: nothing is decided",
 }
+QUESTION_CELL_BYTES = PROMPT_BYTES_MAX - SOURCES_BYTES_MAX  # 8,000: the prompt cap moves with the budget
+BUDGET_ORDER = ("e", "w3")  # the smallest budget whose e meets T1, else the smallest whose w3 does
+NEXT_BUDGET = {  # RESULT.md "Budget screen: what a pass leads to"
+    "pick": "owner decision on sources_bytes_max / prompt_bytes_max (SRV-TUTOR bounds, REF-TUTOR-9: the"
+            " reserve and question_cap_usd), then a paid P3 tutor bench on the 40",
+    "none": "no budget up to the largest screened meets T1: no budget change from this screen",
+    "invalid": "the run is invalid: nothing is decided",
+}
+
+
+def caps_of(name: str) -> tuple[int, int]:
+    """The caps a variant ran under: `x` at the shipped 21,000 / 29,000, `x@B` at B / B + 8,000."""
+    if "@" not in name:
+        return SOURCES_BYTES_MAX, PROMPT_BYTES_MAX
+    b = int(name.split("@", 1)[1])
+    return b, b + QUESTION_CELL_BYTES
 
 
 def variant(rows: dict[str, dict[str, Any]], base: dict[str, dict[str, Any]], name: str) -> dict[str, Any]:
@@ -48,8 +64,8 @@ def variant(rows: dict[str, dict[str, Any]], base: dict[str, dict[str, Any]], na
                     {q: x["gold_in_sources"] for q, x in v.items()})
     sources_max = max((x["sources_json_bytes"] for x in v.values()), default=None)
     prompt_max = max((x["prompt_bytes"] for x in v.values()), default=None)
-    caps = sources_max is not None and prompt_max is not None \
-        and sources_max <= SOURCES_BYTES_MAX and prompt_max <= PROMPT_BYTES_MAX
+    cap_s, cap_p = caps_of(name)
+    caps = sources_max is not None and prompt_max is not None and sources_max <= cap_s and prompt_max <= cap_p
     met = len(v) == len(base) and src["now"] >= GOLD_MIN and len(less) <= LESS_GOLD_MAX and caps
     return {
         "gold_in_sources": src, "less_gold_than_p2": less,
@@ -58,7 +74,7 @@ def variant(rows: dict[str, dict[str, Any]], base: dict[str, dict[str, Any]], na
         "gold_bytes_mean_on_p2_found": pf.mean([v[q]["gold_bytes"] for q in found_p2 if q in v], 0),
         "pages_sent_mean": pf.mean([len(x["pages_sent"]) for x in v.values()], 1),
         "sources_mean": pf.mean([x["sources"] for x in v.values()], 1),
-        "sources_json_bytes_max": sources_max, "prompt_bytes_max": prompt_max,
+        "sources_json_bytes_max": sources_max, "prompt_bytes_max": prompt_max, "caps_bytes": [cap_s, cap_p],
         "dropped_by_prompt": sum(x["dropped_by_prompt"] for x in v.values()),
         "criteria": {"gold_min": src["now"] >= GOLD_MIN, "less_gold_max": len(less) <= LESS_GOLD_MAX,
                      "caps": caps, "met": met},
@@ -70,6 +86,15 @@ def pick(results: dict[str, dict[str, Any]]) -> str | None:
     bytes over the 40; none meeting all gives None."""
     passing = [n for n in VARIANTS if results[n]["criteria"]["met"]]
     return min(passing, key=lambda n: (CHANGES[n], -results[n]["gold_bytes_total"]), default=None)
+
+
+def budget_pick(results: dict[str, dict[str, Any]], budgets: list[int]) -> str | None:
+    """The smallest screened budget whose `e` meets T1; else the smallest whose `w3` does; else None."""
+    for fill in BUDGET_ORDER:
+        for b in sorted(budgets):
+            if results.get(f"{fill}@{b}", {}).get("criteria", {}).get("met"):
+                return f"{fill}@{b}"
+    return None
 
 
 def analyze(out: Path, tutor_path: Path) -> dict[str, Any]:
@@ -89,8 +114,11 @@ def analyze(out: Path, tutor_path: Path) -> dict[str, Any]:
         "e_is_shipped_everywhere": bool(finds) and all(r["e_is_shipped"] for r in finds),
     }
     valid = all(checks.values())
-    results = {n: variant(rows, base, n) for n in VARIANTS}
+    budgets = [int(b) for b in start.get("budgets", [])]
+    names = [*VARIANTS, *(f"{f}@{b}" for b in budgets for f in BUDGET_ORDER)]
+    results = {n: variant(rows, base, n) for n in names}
     chosen = pick(results) if valid else None
+    by_budget = budget_pick(results, budgets) if valid else None
     return {
         "spike": "tutor-sources", "model_calls": 0, "valid": valid, "checks": checks,
         "ledger": {"before": before, "after": after}, "policy_version": start.get("policy_version"),
@@ -98,6 +126,9 @@ def analyze(out: Path, tutor_path: Path) -> dict[str, Any]:
         "decision": {"pick": chosen if valid else "run invalid",
                      "next": NEXT["invalid" if not valid else "none" if chosen is None else
                                   "e" if chosen == "e" else "change"]},
+        "budget_decision": None if not budgets else {
+            "budgets": budgets, "pick": by_budget if valid else "run invalid",
+            "next": NEXT_BUDGET["invalid" if not valid else "none" if by_budget is None else "pick"]},
     }
 
 
@@ -127,6 +158,16 @@ def self_test() -> None:
     fake["g"] = {**met, "gold_bytes_total": 1}
     check(pick(fake) == "g", "fewest changes first")
     check(pick({n: {"criteria": {"met": False}} for n in VARIANTS}) is None, "none")
+    check(caps_of("e") == (21000, 29000) and caps_of("w3@27000") == (27000, 35000), "caps per budget")
+    rows["a"]["variants"]["e@27000"] = row(True, 100, sources=26000, prompt=34000)
+    rows["b"]["variants"]["e@27000"] = row(True, 5, sources=26000, prompt=34000)
+    check(variant(rows, base, "e@27000")["criteria"]["caps"], "a larger budget's caps")
+    ok, no = {"criteria": {"met": True}}, {"criteria": {"met": False}}
+    check(budget_pick({"e@27000": no, "e@35000": ok, "w3@27000": ok}, [27000, 35000]) == "e@35000",
+          "e before w3")
+    check(budget_pick({"e@27000": no, "w3@35000": ok, "w3@27000": ok}, [35000, 27000]) == "w3@27000",
+          "smallest budget")
+    check(budget_pick({}, [27000]) is None, "no budget pick")
     p2 = pf.tutor_baseline(pf.TUTOR_BASELINE)
     check(len(p2) == 40 and sum(v["gold_in_sources"] for v in p2.values()) == 34, "P2 baseline 34 of 40")
 

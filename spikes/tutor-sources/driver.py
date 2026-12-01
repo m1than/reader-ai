@@ -20,7 +20,8 @@ import json
 import os
 import sys
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from typing import Any
 
 from sqlalchemy import text
@@ -40,6 +41,23 @@ Ranked = tuple[int, views.PageRow]  # (rank among L1 cards, row)
 Taken = dict[str, Ranked]
 Pages = Mapping[int, list[views.PageRow]]
 TOP_PAGES = 3  # variant w3 (pre-registered)
+SHIPPED_BUDGET = params.SOURCES_BYTES_MAX  # 21,000: every variant runs here
+BUDGET_VARIANTS = ("e", f"w{TOP_PAGES}")  # the variants that also run at the larger --budgets
+BUDGETS_ENV = "TS_BUDGETS"  # run.sh --budgets, e.g. "27000,35000" (set by run.sh on `docker compose exec`)
+
+
+@contextmanager
+def budget(sources_max: int) -> Iterator[None]:
+    """In-process only: the sources budget and the prompt cap raised by the same delta (question/cell stays
+    question_cell_bytes_max, 8,000; 21,000 + 8,000 = the shipped 29,000). Nothing on disk changes; the shipped
+    code reads both from `params` at call time (jobs.passages, answer.build_prompt)."""
+    saved = params.SOURCES_BYTES_MAX, params.PROMPT_BYTES_MAX
+    params.SOURCES_BYTES_MAX = sources_max  # type: ignore[misc]
+    params.PROMPT_BYTES_MAX = sources_max + params.QUESTION_CELL_BYTES_MAX  # type: ignore[misc]
+    try:
+        yield
+    finally:
+        params.SOURCES_BYTES_MAX, params.PROMPT_BYTES_MAX = saved  # type: ignore[misc]
 
 
 def emit(row: dict[str, Any]) -> None:
@@ -141,11 +159,12 @@ def measure(question: str, chosen: list[list[Span]], gold: set[int]) -> dict[str
         "sources_json_bytes": sources_bytes(chosen) if chosen else 0,
         "prompt_bytes": len(prompt.text.encode("utf-8")) if prompt else 0,
         "dropped_by_prompt": len(chosen) - len(prompt.sources) if prompt else 0,
+        "sources_bytes_max": params.SOURCES_BYTES_MAX, "prompt_bytes_max": params.PROMPT_BYTES_MAX,
     }
 
 
 async def one(engine: Any, caller: find_mod.Caller, policy: Any, version: str, sha: str,
-              q: dict[str, Any]) -> dict[str, Any]:
+              q: dict[str, Any], budgets: Sequence[int]) -> dict[str, Any]:
     started = time.monotonic()
     async with engine.connect() as conn:
         out = await find_mod.find(caller, params.TASK, q["question"], deps=find_mod.Deps(
@@ -159,15 +178,23 @@ async def one(engine: Any, caller: find_mod.Caller, policy: Any, version: str, s
         by_page.setdefault(row.page, []).append(row)
     own = ranked(cards, rows)
     gold = set(q["gold_pages"])
-    chosen = {name: fill() for name, fill in variants(own, by_page).items()}
+    measured: dict[str, Any] = {}
+    shipped = True
+    for b in (SHIPPED_BUDGET, *budgets):
+        with budget(b):
+            fills = variants(own, by_page)
+            names = list(fills) if b == SHIPPED_BUDGET else list(BUDGET_VARIANTS)
+            chosen = {n: fills[n]() for n in names}
+            shipped = shipped and chosen["e"] == jobs.passages(cards, rows)
+            measured |= {n if b == SHIPPED_BUDGET else f"{n}@{b}": measure(q["question"], c, gold)
+                         for n, c in chosen.items()}
     return {
         "kind": "find", "qid": q["id"], "channel": params.TASK, "t_s": round(time.monotonic() - started, 4),
         "l1_cards": len(l1), "card_pages": len(pages),
         "gold_in_find": any(jobs._page_of(str(c["id"]), sha) in gold for c in l1),
         "judge_ran": out["judge_ran"], "degraded": out["degraded"],
         "policy_version": out.get("policy_version"),
-        "e_is_shipped": chosen["e"] == jobs.passages(cards, rows),
-        "variants": {name: measure(q["question"], c, gold) for name, c in chosen.items()},
+        "e_is_shipped": shipped, "variants": measured,
     }
 
 
@@ -179,8 +206,11 @@ async def main() -> int:
     owner = next(u for u in config.users if u.role == "owner")
     policy, version = policy_mod.current()
     gate = policy.data["gate"]["mode"]
+    asked = {int(b) for b in os.environ.get(BUDGETS_ENV, "").split(",") if b.strip()}
+    budgets = sorted(asked - {SHIPPED_BUDGET})
     emit({"kind": "start", "policy_version": version, "gate": gate, "questions": len(questions),
-          "sources_bytes_max": params.SOURCES_BYTES_MAX, "prompt_bytes_max": params.PROMPT_BYTES_MAX})
+          "sources_bytes_max": params.SOURCES_BYTES_MAX, "prompt_bytes_max": params.PROMPT_BYTES_MAX,
+          "budgets": budgets})
     if gate != "never_judge":
         emit({"kind": "refused", "why": "the shipped gate is not never_judge"})
         return 3
@@ -194,7 +224,7 @@ async def main() -> int:
         failed = 0
         for q in questions:
             try:
-                emit(await one(engine, caller, policy, version, sha, q))
+                emit(await one(engine, caller, policy, version, sha, q, budgets))
             except Exception as error:  # one question fails, the run goes on; the type only, never text
                 failed += 1
                 emit({"kind": "find_error", "qid": q["id"], "error": type(error).__name__,
