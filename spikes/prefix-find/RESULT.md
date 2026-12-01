@@ -110,3 +110,42 @@ policy_version 4aa19e03… (before: 34388197…).
   - If it picks **judge-before-selection**, the gold card ranks too low for a modest budget increase to reach it.
     The lever is then the judge reading the preselection first. judge-gate measured that reference order at 20 vs
     11 of 90 (p 0.035), but it does not fit the lane's 3,000-token input cap, so it needs its own funded spike.
+
+## Arm E: prefixed vectors, cards without the context (free, owner-run)
+
+**Why.** The ADR review found a confound in the 45 → 56 MCP gain: the run changed two things at once. The vectors
+are prefixed, and the cards carry the context, which costs budget (3.02 cards against 4.41). Arm E keeps the
+prefixed vectors and serves the cards without `context`, so no context tokens count against the budget.
+
+**Pre-registered rule (written before arm E was run).** Arm E is preferred for real MCP only if both hold against
+the prefixed-with-context run (56 of 90, `~/reader-live/prefix-find-1530/http.jsonl`, channel mcp, paired on the
+same 90 ids):
+1. it is **not significantly worse**: "worse" means losses > gains with exact two-sided McNemar p < 0.05;
+2. **no question type** (exact, fact_check, thematic) loses a net **2 or more**.
+
+Why that bar is enough: arm E keeps ADR-0039 B9's 2,000 tokens and puts no model-written text on MCP cards. The
+comparison against the pre-prefix run (45 of 90, judge-gate score phase) is reported alongside and gates nothing.
+
+**Method.** `e_driver.py` runs inside `worker` (`docker compose exec`, as tutor_driver.py does). It calls the
+shipped `find` on the owner channel at budget 2,000 over the material, with an in-memory copy of the shipped policy
+where `channels.owner.card_context` is false. policy.json is not changed. Judge None, `never_judge`, zero spend.
+The run is valid only if:
+- the ledger count and sum are unchanged;
+- no card carries a context;
+- no judge ran;
+- all 90 questions are answered.
+
+`analyze.py --arm-e` reports, per type:
+- gold-page recall;
+- cards and tokens per answer;
+- the exact McNemar pairing against both the 45 and the 56 runs.
+
+Owner command:
+
+```bash
+bash spikes/prefix-find/run_e.sh --out ~/reader-live/prefix-find-e-$(date -u +%Y%m%dT%H%M%SZ)
+```
+
+(`--dry-run` checks the inputs and touches nothing; `--with-context` overrides the 56 run's http.jsonl.)
+
+### Arm E results: not run yet

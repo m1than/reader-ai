@@ -34,6 +34,7 @@ TUTOR_SET = REPO / "spec" / "fixtures" / "SRV-OBS" / "bench-tutor-v2.yaml"
 TUTOR_BASELINE = REPO / "spikes" / "tutor-retrieval" / "results.json"
 GATE_ROWS = Path("/Users/m1than/Developer/reader-ai-live/spikes/judge-gate/results/20261130T113510Z"
                  "/rows.jsonl")
+CONTEXT_HTTP = Path.home() / "reader-live" / "prefix-find-1530" / "http.jsonl"  # the main run, 2026-12-01
 LOCATOR = re.compile(r"^spn:(?P<sha>[0-9a-f]{64}):p(?P<page>[0-9]+):")
 TYPES = ("exact", "fact_check", "thematic")
 
@@ -253,6 +254,58 @@ def analyze(out: Path, rows_path: Path, tutor_path: Path) -> dict[str, Any]:
     return result
 
 
+def not_worse(ref: dict[str, bool], arm: dict[str, bool], types: dict[str, str]) -> dict[str, Any]:
+    """Arm E's pre-registered rule against a reference: not significantly worse (losses > gains with
+    McNemar p < ALPHA) and no type losing a net TYPE_NET_LOSS_MAX or more."""
+    p = paired(ref, arm)
+    per = by_type(ref, arm, types)
+    worse = p["losses"] > p["gains"] and p["mcnemar_p"] < ALPHA
+    type_ok = all(v["losses"] - v["gains"] < TYPE_NET_LOSS_MAX for v in per.values())
+    return {**p, "per_type": per, "significantly_worse": worse, "no_type_net_loss": type_ok,
+            "met": not worse and type_ok}
+
+
+def analyze_e(out: Path, rows_path: Path, context_http: Path) -> dict[str, Any]:
+    """Arm E (prefixed vectors, cards without context, owner channel at 2,000) against the pre-prefix run
+    (judge-gate score phase, mcp) and the prefixed-with-context run (the main run's http.jsonl, mcp)."""
+    sha, gold, types, _ = sets()
+    before = gate_baseline(read_jsonl(rows_path), sha, gold)["mcp"]
+    ctx = {r["qid"]: r for r in read_jsonl(context_http)
+           if r["kind"] == "find" and r["channel"] == "mcp" and r["status"] == 200}
+    rows = read_jsonl(out / "e.jsonl")
+    start = next((r for r in rows if r["kind"] == "start"), {})
+    finds = {r["qid"]: r for r in rows if r["kind"] == "find"}
+    lb = json.loads((out / "ledger-before.json").read_text(encoding="utf-8"))
+    la = json.loads((out / "ledger-after.json").read_text(encoding="utf-8"))
+    checks = {
+        "gate_never_judge": start.get("gate") == "never_judge",
+        "card_context_off": start.get("card_context_owner") is False,
+        "no_card_carries_context": bool(finds) and all(r["context_cards"] == 0 for r in finds.values()),
+        "judge_ran_false_everywhere": bool(finds) and all(r["judge_ran"] is False for r in finds.values()),
+        "ledger_unchanged": bool(lb.get("ok") and la.get("ok") and lb["rows"] == la["rows"]
+                                 and lb["usd"] == la["usd"]),
+        "all_90_answered": len(finds) == 90 and not any(r["kind"] == "find_error" for r in rows),
+        "context_run_has_90": len(ctx) == 90,
+    }
+    arm = {q: gold_hit(r["cards"], gold[q], sha) for q, r in finds.items()}
+    with_ctx = {q: gold_hit(r["cards"], gold[q], sha) for q, r in ctx.items()}
+    vs_ctx = not_worse(with_ctx, arm, types)
+    valid = all(checks.values())
+    return {
+        "spike": "prefix-find", "arm": "E", "model_calls": 0, "valid": valid, "checks": checks,
+        "ledger": {"before": lb, "after": la}, "policy_version_arm": start.get("policy_version_arm"),
+        "gold_recall": sum(arm.values()), "n": len(arm),
+        "per_type": {t: sum(v for q, v in arm.items() if types[q] == t) for t in TYPES},
+        "cards_mean": mean([len(r["cards"]) for r in finds.values()], 2),
+        "tokens_mean": mean([sum(r["card_tokens"]) for r in finds.values()], 1),
+        "cards_mean_with_context": mean([len(r["cards"]) for r in ctx.values()], 2),
+        "cards_mean_before": before["cards_mean"],
+        "vs_before": {**paired(before["hits"], arm), "per_type": by_type(before["hits"], arm, types)},
+        "vs_with_context": vs_ctx,
+        "decision": {"e_preferred_for_mcp": valid and vs_ctx["met"]},
+    }
+
+
 def check(ok: bool, what: str) -> None:
     if not ok:
         raise SystemExit(f"self-test failed: {what}")
@@ -276,6 +329,11 @@ def self_test() -> None:
     check(set(types.values()) == set(TYPES), "types")
     base = tutor_baseline(TUTOR_BASELINE)
     check(sum(v["gold_in_sources"] for v in base.values()) == 34, "P2 baseline 34")
+    t = {"a": "exact", "b": "exact", "c": "thematic"}
+    check(not_worse({"a": True, "b": True, "c": False}, {"a": False, "b": False, "c": True}, t)["met"]
+          is False, "a net type loss of 2 fails arm E")
+    check(not_worse({"a": True, "b": False, "c": False}, {"a": False, "b": True, "c": False}, t)["met"],
+          "a swap passes arm E")
 
 
 def main() -> int:
@@ -285,6 +343,9 @@ def main() -> int:
     ap.add_argument("--tutor-baseline", type=Path, default=TUTOR_BASELINE)
     ap.add_argument("--baseline-only", action="store_true")
     ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--arm-e", action="store_true", help="OUT is an arm E run (run_e.sh)")
+    ap.add_argument("--with-context", type=Path, default=CONTEXT_HTTP,
+                    help="the prefixed-with-context run's http.jsonl (arm E's reference)")
     a = ap.parse_args()
     if a.self_test:
         self_test()
@@ -297,6 +358,12 @@ def main() -> int:
         return 0
     if not a.out:
         ap.error("OUT is required")
+    if a.arm_e:
+        e = analyze_e(Path(a.out), a.baseline_rows, a.with_context)
+        (Path(a.out) / "summary-e.json").write_text(json.dumps(e, indent=1, sort_keys=True) + "\n",
+                                                    encoding="utf-8")
+        print(json.dumps(e, sort_keys=True))
+        return 0
     result = analyze(Path(a.out), a.baseline_rows, a.tutor_baseline)
     (Path(a.out) / "summary.json").write_text(json.dumps(result, indent=1, sort_keys=True) + "\n",
                                               encoding="utf-8")
