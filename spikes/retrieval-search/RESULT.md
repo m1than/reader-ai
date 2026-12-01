@@ -138,7 +138,11 @@ At the measured ~0.2 s per find, that is about 15 minutes. A hard stop at **1,80
 - `analyze.py` re-derives both rungs from the rows and requires the same finalists (`selection_reproduced`).
 
 **Not added:** a max-statistic permutation test over all searched configs. It needs per-config resampling code. The
-strict holdout bar below stands in for it.
+strict holdout bar below is weaker than that test. With no true effect, a finalist reaches a holdout net gain ≥ 3
+with exact binomial probability 6–23%, depending on how many holdout questions are discordant (3 to 8). With up
+to 3 finalists and the first pass winning, a false candidate is plausible in about 10–40% of null runs
+(deep-reviewer round 2). So a candidate is only a lead, and the paid sufficiency run that follows is a real
+confirmation, budgeted as such, not a formality.
 
 Outputs hold config knobs, card ids (locators carry pages), token and character counts, per-page byte sizes and
 flags. They hold no question, card, span or model text. OUT must be outside the repository.
