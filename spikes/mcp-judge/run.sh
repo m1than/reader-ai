@@ -59,6 +59,13 @@ if upper > cap:
 PY
 python3 "$HERE/analyze.py" --self-test >/dev/null
 ((DRY)) && { echo "dry run: nothing started"; exit 0; }
+# The cap rides on the daily ledger scope (today's mcp-line spend + what is left); a run across 00:00 UTC would
+# restart that day and could let the cap be read against the wrong day's spend. About 20 minutes long: keep clear.
+minute=$((10#$(date -u +%H) * 60 + 10#$(date -u +%M)))
+if ((minute < 30 || minute >= 23 * 60 + 30)); then
+  echo "refused: within 30 minutes of 00:00 UTC (the daily ledger scope turns over); start after 00:30 UTC" >&2
+  exit 3
+fi
 
 dc() { docker compose -p "$PROJECT" "$@"; }
 worker="$(dc ps -q worker)"; lane="$(dc ps -q worker-judge)"

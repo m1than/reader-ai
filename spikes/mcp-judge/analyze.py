@@ -6,15 +6,21 @@
 Per arm (driver.py "arm" rows) and judge timeout T (judge-gate's TIMEOUTS). A judged question returns its judged
 cards when the judge's output was applied within T, else the expanded unjudged cards of X<budget>. The judge's
 effective latency is t_judge_s, plus the lane overhead for a direct call. The lane overhead is the median, over the
-calibration questions, of (V1k10 lane wait - CALk10 direct wall) on the same input, floored at 0. Find time at T =
-t_find - t_wait + min(effective latency, T), where t_wait is what that find really waited (about 0 for a replay).
-Unjudged arms (V0, V2) have one outcome.
+calibration questions, of (V1k10 lane wait - CALk10 direct wall) on the same input, floored at 0. A direct arm's
+latency is therefore approximate. Find time at T = t_find - t_wait + min(effective latency, T), where t_wait is what
+that find really waited (about 0 for a memo replay). Rows the lane answered from a recorded output
+(judge_source recorded) carry no live latency: they are left out of p95 and counted. Unjudged arms (V0, V2) have one
+outcome. A card set whose grade never came back ok is MISSING, never insufficient.
 
-Pre-registered decision rule (RESULT.md): an outcome GAINS when it beats V0 with an exact two-sided McNemar test at
-p < 0.05 (gains > losses) and loses no type by more than a net 2 of 30 against V0. Among the gaining outcomes with
-find p95 < 2.5 s, the pick is the most sufficient. A tie goes, in order, to the fewest judge USD per query, the
-smaller budget, the smaller K and the shorter T. Without a pick, the best gaining outcome is reported with its p95
-and how far that is over 2.5 s. Gains per second and per dollar are reported for every outcome.
+Pre-registered decision rule (RESULT.md):
+- No decision when the run stopped at its cap, or when V0 misses more than MISSING_MAX of its grades.
+- An outcome is a candidate when it misses at most MISSING_MAX of its grades.
+- A candidate GAINS when it beats V0 with an exact two-sided McNemar test at p < 0.05 (gains > losses), and loses no
+  type by more than a net 2 against V0. Both tests count only the questions graded ok in both.
+- Among the gaining outcomes with find p95 < 2.5 s, the pick is the most sufficient. A tie goes, in order, to the
+  fewest judge USD per query, the smaller budget, the smaller K and the shorter T.
+- Without a pick, the best gaining outcome is reported with its p95 and how far that is over 2.5 s.
+- Gains per second and per dollar are reported for every outcome.
 """
 
 from __future__ import annotations
@@ -23,7 +29,7 @@ import json
 import math
 import statistics
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +38,7 @@ from analyze import NET_LOSS_MAX, P95_LIMIT_S, TIMEOUTS, load, mcnemar_p, memory
 
 APPLIED = ("live", "recorded")
 NOT_CANDIDATES = ("CAL", "P", "X")
+MISSING_MAX = 0.10
 
 
 def lane_overhead(finds: dict[str, dict[str, dict[str, Any]]]) -> float | None:
@@ -56,40 +63,49 @@ def outcomes(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str
         elif r["kind"] == "phase_spend":
             usd[r["channel"]] = float(r["usd"])
     overhead = lane_overhead(finds)
-    qids = sorted(finds["V0"])
+    qids = sorted(types)
     found = []
     for a in arms:
         own = finds[a["id"]]
         expanded = finds.get("X" + str(a["budget"]), {})
         for timeout in (TIMEOUTS if a["k"] else (math.inf,)):
-            suff: dict[str, bool] = {}
+            suff: dict[str, bool | None] = {}
             times: list[float] = []
             tokens: list[int] = []
-            applied = 0
+            applied = recorded = 0
             for qid in qids:
                 row = own.get(qid)
                 if row is None:
-                    suff[qid] = False
+                    suff[qid] = None
                     continue
                 chosen = row
                 if a["k"]:
                     t_judge = row.get("t_judge_s")
-                    t_eff = math.inf if t_judge is None else t_judge + ((overhead or 0.0) if row.get("path") == "direct" else 0.0)
+                    direct = row.get("path") == "direct"
+                    t_eff = math.inf if t_judge is None else t_judge + ((overhead or 0.0) if direct else 0.0)
                     ok = row.get("judge_source") in APPLIED and t_eff <= timeout
                     applied += ok
                     chosen = row if ok or qid not in expanded else expanded[qid]
-                    times.append(row["t_find_s"] - (row.get("t_wait_s") or 0.0) + min(t_eff, timeout))
+                    if row.get("judge_source") == "recorded":
+                        recorded += 1  # no live latency
+                    else:
+                        times.append(row["t_find_s"] - (row.get("t_wait_s") or 0.0) + min(t_eff, timeout))
                 else:
                     times.append(row["t_find_s"])
                 tokens.append(chosen["card_tokens"])
-                suff[qid] = grades.get((qid, tuple(chosen["cards"])), False)
+                suff[qid] = grades.get((qid, tuple(chosen["cards"])))
+            graded = [v for v in suff.values() if v is not None]
             by_type: dict[str, int] = defaultdict(int)
             for qid, ok_ in suff.items():
-                by_type[types[qid]] += ok_
+                by_type[types[qid]] += bool(ok_)
             cost_arm = a.get("judge_of") or a["id"]
             found.append({"id": a["id"], "budget": a["budget"], "k": a["k"], "path": a.get("path"),
-                          "knob": a.get("knob"), "timeout_s": timeout, "sufficient": sum(suff.values()),
+                          "knob": a.get("knob"), "knob_rule": a.get("knob_rule"), "timeout_s": timeout,
+                          "sufficient": sum(graded), "graded": len(graded), "missing_share": 1 - len(graded) / len(qids),
                           "sufficient_by_type": dict(by_type), "find_p95_s": p95(times),
+                          "latency_basis": ("direct wall + lane overhead (approximate)" if a.get("path") == "direct"
+                                            else "lane wait" if a["k"] else "find"),
+                          "recorded_rows_excluded": recorded,
                           "judged_path_completion": applied / len(own) if a["k"] and own else None,
                           "judge_usd_per_query": usd.get(cost_arm, 0.0) / len(qids) if a["k"] else 0.0,
                           "card_tokens_mean": sum(tokens) / len(tokens) if tokens else None, "_suff": suff})
@@ -100,22 +116,28 @@ def lever_of(arm_id: str) -> str:
     return next(p for p in ("V1off", "V0", "V1", "V2", "V3") if arm_id.startswith(p))
 
 
-def decide(found: list[dict[str, Any]], types: dict[str, str]) -> dict[str, Any]:
+def decide(found: list[dict[str, Any]], types: dict[str, str], stopped_at_cap: bool) -> dict[str, Any]:
     base = next(o for o in found if o["id"] == "V0")
-    qids = sorted(base["_suff"])
     for o in found:
-        gains = sum(o["_suff"][q] and not base["_suff"][q] for q in qids)
-        losses = sum(base["_suff"][q] and not o["_suff"][q] for q in qids)
-        net = {t: sum(o["_suff"][q] - base["_suff"][q] for q in qids if types[q] == t)
+        both = [q for q in base["_suff"] if base["_suff"][q] is not None and o["_suff"].get(q) is not None]
+        gains = sum(bool(o["_suff"][q]) and not base["_suff"][q] for q in both)
+        losses = sum(bool(base["_suff"][q]) and not o["_suff"][q] for q in both)
+        net = {t: sum(bool(o["_suff"][q]) - bool(base["_suff"][q]) for q in both if types[q] == t)
                for t in sorted(set(types.values()))}
-        o["vs_v0"] = {"gains": gains, "losses": losses, "p": mcnemar_p(gains, losses), "net_by_type": net}
-        o["gains"] = (o["id"] != "V0" and gains > losses and o["vs_v0"]["p"] < 0.05
+        o["vs_v0"] = {"pairs": len(both), "gains": gains, "losses": losses, "p": mcnemar_p(gains, losses),
+                      "net_by_type": net}
+        o["candidate"] = o["missing_share"] <= MISSING_MAX
+        o["gains"] = (o["id"] != "V0" and o["candidate"] and gains > losses and o["vs_v0"]["p"] < 0.05
                       and min(net.values(), default=0) >= -NET_LOSS_MAX)
-        extra = o["sufficient"] - base["sufficient"]
+        extra = gains - losses
         dt = (o["find_p95_s"] or 0.0) - (base["find_p95_s"] or 0.0)
         o["extra_sufficient_per_p95_second"] = extra / dt if dt > 0 else None
         o["extra_sufficient_per_usd_1000_queries"] = (extra / (o["judge_usd_per_query"] * 1000)
                                                       if o["judge_usd_per_query"] > 0 else None)
+    if stopped_at_cap or base["missing_share"] > MISSING_MAX:
+        why = "stopped_at_cap" if stopped_at_cap else f"V0 missing {base['missing_share']:.0%} of its grades"
+        return {"v0": base, "pick": None, "lever": None, "best_over_limit": None, "outcome": "no_decision",
+                "why": why}
 
     def order(o: dict[str, Any]) -> tuple[Any, ...]:
         return (-o["sufficient"], o["judge_usd_per_query"], o["budget"], o["k"] or 0, o["timeout_s"])
@@ -134,26 +156,40 @@ def public(o: Any) -> Any:
     return {k: v for k, v in o.items() if not k.startswith("_")} if isinstance(o, dict) else o
 
 
-def thinking(rows: list[dict[str, Any]], channel: str) -> dict[str, Any]:
-    """Direct calls only (the lane's rows carry no usage): thinking and output tokens, wall time."""
-    calls = [r for r in rows if r["kind"] == "find" and r["channel"] == channel and r.get("usage")
-             and not r.get("replayed")]
-    think = [r["usage"].get("thinking") or 0 for r in calls]
-    out = [r["usage"].get("output") or 0 for r in calls]
-    walls = [r["wall_s"] for r in calls if r.get("wall_s") is not None]
-    return {"calls": len(calls), "with_thinking": sum(t > 0 for t in think), "output_over_512": sum(o > 512 for o in out),
-            "output_median": statistics.median(out) if out else None, "wall_p95_s": p95(walls)}
+def calls_report(rows: list[dict[str, Any]], channel: str) -> dict[str, Any]:
+    """A judged arm's slice sizes, judge sources and, for direct calls, thinking and output tokens."""
+    judged = [r for r in rows if r["kind"] == "find" and r["channel"] == channel]
+    live = [r for r in judged if not r.get("replayed")]
+    usage = [r["usage"] for r in live if r.get("usage")]
+    out = [u.get("output") or 0 for u in usage]
+    return {"rows": len(judged), "slice_cards": dict(sorted(Counter(r.get("slice_cards") for r in judged).items(),
+                                                            key=lambda kv: (kv[0] is None, kv[0] or 0))),
+            "judge_source": dict(Counter(str(r.get("judge_source")) for r in judged)),
+            "codes": dict(Counter(str(r.get("code")) for r in live if "code" in r)),
+            "thinking_reported": sum("thinking" in u for u in usage),
+            "with_thinking": sum((u.get("thinking") or 0) > 0 for u in usage),
+            "output_over_512": sum(o > 512 for o in out), "output_median": statistics.median(out) if out else None,
+            "wall_p95_s": p95([r["wall_s"] for r in live if r.get("wall_s") is not None])}
+
+
+def grades_report(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    grades = [r for r in rows if r["kind"] == "grade"]
+    return {"attempts": len(grades), "codes": dict(Counter(str(r.get("code")) for r in grades)),
+            "retries": sum(r.get("attempt") == 2 for r in grades)}
 
 
 def analyze(directory: Path) -> dict[str, Any]:
     rows = load(directory)
+    end = next((r for r in rows if r["kind"] == "end"), {})
     found, types, overhead = outcomes(rows)
-    decision = decide(found, types)
-    direct = sorted({r["channel"] for r in rows if r["kind"] == "find" and r.get("path") == "direct"})
-    return {"start": next(r for r in rows if r["kind"] == "start"),
-            "end": next((r for r in rows if r["kind"] == "end"), {}),
-            "knobs": [r for r in rows if r["kind"] == "knob"], "lane_overhead_s": overhead,
-            "thinking": {c: thinking(rows, c) for c in direct},
+    decision = decide(found, types, bool(end.get("stopped_at_cap")) or not end)
+    judged = sorted({r["id"] for r in rows if r["kind"] == "arm" and r.get("k")})
+    return {"start": next(r for r in rows if r["kind"] == "start"), "end": end,
+            "prefixes": next((r for r in rows if r["kind"] == "prefixes"), None),
+            "knobs": [r for r in rows if r["kind"] == "knob"],
+            "grader": next((r for r in rows if r["kind"] == "grader"), None),
+            "lane_overhead_s": overhead, "calls": {c: calls_report(rows, c) for c in judged},
+            "grades": grades_report(rows),
             "memory": memory(directory), "errors": sum(r["kind"] == "find_error" for r in rows),
             "spend_by_phase": [r for r in rows if r["kind"] == "phase_spend"],
             "decision": {k: public(v) for k, v in decision.items()},
@@ -177,28 +213,37 @@ def self_test() -> None:
                  {**base, "channel": "X2000", "cards": [f"x{i}"], "t_find_s": 0.6},
                  {**base, "channel": "X4000", "cards": [f"y{i}"], "t_find_s": 0.6},
                  {**base, "channel": "V1k10", "cards": [f"j{i}"], "t_find_s": 6.5, "t_judge_s": 6.0,
-                  "t_wait_s": 6.0, "judge_source": "live", "path": "lane"},
+                  "t_wait_s": 6.0, "judge_source": "recorded" if i == 29 else "live", "path": "lane",
+                  "slice_cards": 10},
                  {**base, "channel": "V1offk10", "cards": [f"o{i}"], "t_find_s": 1.6, "t_judge_s": 1.0,
-                  "t_wait_s": 1.0, "judge_source": "live", "path": "direct", "usage": {"output": 80}},
+                  "t_wait_s": 1.0, "judge_source": "live", "path": "direct", "usage": {"output": 80, "thinking": 0},
+                  "code": "ok", "slice_cards": 10},
                  {**base, "channel": "V3k10b4000", "cards": [f"k{i}"], "t_find_s": 0.7, "t_judge_s": 1.0,
                   "t_wait_s": 0.0, "judge_source": "live", "path": "direct", "replayed": True}]
         if i < 5:
             rows.append({**base, "channel": "CALk10", "cards": ["c"], "t_find_s": 6.0, "t_judge_s": 5.6,
                          "code": "ok", "judge_source": "live", "path": "direct"})
-        rows += [{"kind": "grade", "code": "ok", "qid": qid, "cards": [c], "sufficient": s}
-                 for c, s in ((f"a{i}", i < 3), (f"b{i}", i < 12), (f"x{i}", i < 3), (f"y{i}", i < 12),
-                              (f"j{i}", i < 10), (f"o{i}", i < 13), (f"k{i}", i < 15))]
+        sets = [(f"a{i}", i < 3), (f"b{i}", i < 12), (f"x{i}", i < 3), (f"y{i}", i < 12), (f"j{i}", i < 10),
+                (f"o{i}", i < 13), (f"k{i}", i < 15)]
+        rows += [{"kind": "grade", "code": "ok", "qid": qid, "cards": [c], "sufficient": s} for c, s in sets
+                 if not (c.startswith("b") and i >= 26)]  # V2's last 4 grades failed: missing, not insufficient
+        rows += [{"kind": "grade", "code": "sdk_error", "qid": qid, "cards": [f"b{i}"]}] if i >= 26 else []
     rows += [{"kind": "phase_spend", "channel": "V1k10", "usd": "0.03"},
-             {"kind": "phase_spend", "channel": "V1offk10", "usd": "0.015"}]
+             {"kind": "phase_spend", "channel": "V1offk10", "usd": "0.015"}, {"kind": "end", "stopped_at_cap": False}]
     found, types, overhead = outcomes(rows)
     assert overhead is not None and abs(overhead - 0.4) < 1e-9  # 6.0 lane - 5.6 direct
-    d = decide(found, types)
+    d = decide(found, types, False)
     v3 = next(o for o in found if o["id"] == "V3k10b4000" and o["timeout_s"] == 2.0)
     assert abs(v3["find_p95_s"] - 2.1) < 1e-9 and v3["sufficient"] == 15  # 0.7 - 0 + 1.0 + 0.4 overhead
     v1 = next(o for o in found if o["id"] == "V1k10" and o["timeout_s"] == 2.2)
-    assert v1["sufficient"] == 3  # the slow lane judge missed 2.2 s: the expanded set
+    assert v1["sufficient"] == 3 and v1["recorded_rows_excluded"] == 1  # the slow judge missed 2.2 s
+    v2 = next(o for o in found if o["id"] == "V2b4000")
+    assert v2["graded"] == 26 and v2["missing_share"] > MISSING_MAX and not v2["candidate"]
+    assert v2["vs_v0"]["pairs"] == 26
     assert d["pick"]["id"] == "V3k10b4000" and d["lever"] == "V3", d["pick"]
+    assert decide(found, types, True)["outcome"] == "no_decision"
     assert lever_of("V1offk20") == "V1off" and lever_of("V1k20") == "V1"
+    assert calls_report(rows, "V1offk10")["thinking_reported"] == 30
     print("self-test ok")
 
 
@@ -214,9 +259,11 @@ def main(argv: list[str]) -> int:
     (directory / "summary.json").write_text(json.dumps(found, indent=2, sort_keys=True, default=str) + "\n",
                                             encoding="utf-8")
     d = found["decision"]
-    print(f"mcp-judge: outcome={d['outcome']} lever={d['lever']} pick={d['pick']}")
+    print(f"mcp-judge: outcome={d['outcome']} lever={d['lever']} pick={d['pick']} why={d.get('why')}")
     print(f"V0={d['v0']} best_over_limit={d['best_over_limit']}")
-    print(f"knobs={found['knobs']} lane_overhead_s={found['lane_overhead_s']} thinking={found['thinking']}")
+    print(f"prefixes={found['prefixes']} knobs={found['knobs']} grader={found['grader']} "
+          f"lane_overhead_s={found['lane_overhead_s']}")
+    print(f"calls={found['calls']} grades={found['grades']}")
     print(f"memory={found['memory']} end={found['end']}")
     return 0
 
