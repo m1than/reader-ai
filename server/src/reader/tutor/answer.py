@@ -22,8 +22,8 @@ from reader.agent.pricing import micro, rates
 from reader.tutor import params
 from reader.tutor.errors import TutorError, TutorTransient
 
-# The prompt version in force (tutor_partial_v2), chosen here only; SRV-OBS's registry names the same file.
-SYSTEM_PROMPT: Final = Path(__file__).resolve().parent / "prompts" / "answer-v2.md"
+# The prompt version in force (tutor_partial_v3), chosen here only; SRV-OBS's registry names the same file.
+SYSTEM_PROMPT: Final = Path(__file__).resolve().parent / "prompts" / "answer-v3.md"
 # The prompt without sources gets what the bounds give question, cell and JSON overhead: 3000 + 4000 + 1000.
 _QUESTION_CELL_BYTES: Final = params.QUESTION_CELL_BYTES_MAX
 _FENCE: Final = re.compile(r"\A```(?:json)?[ \t]*\n(.*)\n```\Z", re.DOTALL)
