@@ -2095,7 +2095,13 @@ tasks:
         FR-AGENT-9: a call without tools with n = 2..4 all-2xx requests, a clean record, an SDK cost on a
         non-error result and output >= (n - 1) x cap settles at max(SDK, recomputed summed usage), INFO
         continued_2xx; else unchanged. 13 new VEC-AGENT-1 settlement cases, a Hypothesis property, two [db]
-        provider tests. Not pushed; no PR yet",
+        provider tests. Not pushed; no PR yet. deep-reviewer round 1: changes, 1 blocking (a continued turn's
+        stored usd, cross-check and span priced at above_100k past 100,000 summed prompt tokens), fixed: one
+        `summed` flag (tool call or continued_2xx); round 2 pending",
+      follow_up: "SRV-OBS (eval and align judges on Opus) and SRV-TUTOR (Sonnet) texts assume thinking_off turns
+        thinking off; on Sonnet and Opus 5.5 it does not guarantee that (FR-AGENT-13 a). A probe of at most 3 calls
+        per model (owner credit) either adds the model to bounds.thinking_override_models or those texts say
+        'thinking not guaranteed off'",
       root_cause: "investigator 2026-12-01 (high confidence for context_prefix, medium for judge.find): SRV-AGENT
         `thinking_off` (MAX_THINKING_TOKENS=0) does not disable thinking for claude-haiku-5-5 in the bundled CLI
         2.1.330. The CLI sends {type: disabled} only for models on a fixed list ending claude-sonnet-5 and

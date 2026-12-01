@@ -491,14 +491,15 @@ class AgentProvider:
             if warn:
                 level = logging.INFO if warn in ledger.INFO_CODES else logging.WARNING
                 log.log(level, "%s stage=%s run=%s", warn, call.stage, call.run_id)
-            usd = cost(model, usage, summed=tool_call) if usage is not None else None
+            summed = tool_call or warn == "continued_2xx"  # usage over several requests (FR-AGENT-8)
+            usd = cost(model, usage, summed=summed) if usage is not None else None
             if usd is not None and sdk_usd is not None:
-                log_crosscheck(model, sdk_usd, usd, usage if tool_call else None)
+                log_crosscheck(model, sdk_usd, usd, usage if summed else None)
             # FR-AGENT-14: quantized once with the ledger's rounding; the ledger and the span get one value.
             settled = micro(settled)
             await ledger.settle(self.engine, reservation, settled, sdk_usd, usd, usage, record)
             stop = getattr(seen.result, "stop_reason", None)
-            span.settled(usage, settled, stop if isinstance(stop, str) else None, summed=tool_call)
+            span.settled(usage, settled, stop if isinstance(stop, str) else None, summed=summed)
         log.info(
             "agent_call stage=%s run=%s model=%s settled=%s seconds=%.1f",
             call.stage,

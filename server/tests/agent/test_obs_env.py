@@ -1,6 +1,6 @@
 """SRV-AGENT FR-AGENT-14 with SRV-OBS FR-OBS-6: the agent.call span and the CLI's telemetry environment. [db]
 
-@trace FR-AGENT-14 FR-AGENT-15 FR-OBS-6 FR-FRESH-13
+@trace FR-AGENT-14 FR-AGENT-15 FR-OBS-6 FR-FRESH-13 FR-AGENT-8 FR-AGENT-9
 """
 
 from __future__ import annotations
@@ -140,6 +140,55 @@ async def test_failed_but_billed_call_records_the_settled_amount(pg: Pg, tmp_pat
     assert attrs["reader.error_code"] == "rate_limited"
     assert attrs["gen_ai.usage.output_tokens"] == 100  # span.settled ran on the failure path
     assert call.status.status_code.name == "ERROR"
+
+
+async def test_a_continued_turn_past_100k_is_priced_as_a_sum(
+    pg: Pg, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """FR-AGENT-8/-9 (thinking_off_amendment, review round 1): the measured 4-request Haiku row
+    (spikes/retrieval-ablation/results/paid/prefixes/calls.jsonl) has 169,619 summed prompt tokens. Its stored usd,
+    cross-check and span split use the lower tier, like its settlement: no false cost_crosscheck."""
+    import logging
+
+    from reader.config import load_config
+
+    from .conftest import CONFIG_JUDGES
+
+    caplog.set_level(logging.INFO, logger="reader.agent")
+    w = await world(pg, tmp_path, CONFIG_JUDGES)
+    (tmp_path / "cfg").mkdir(exist_ok=True)
+    text = CONFIG_JUDGES.replace("observability: { enabled: false }", "observability: { enabled: true }")
+    w = dataclasses.replace(w, config=load_config(write_config(tmp_path / "cfg", text)))
+    usage = {
+        "input_tokens": 8, "output_tokens": 1003, "cache_creation_input_tokens": 1736,
+        "cache_read_input_tokens": 167875,
+        "cache_creation": {"ephemeral_1h_input_tokens": 1736, "ephemeral_5m_input_tokens": 0},
+    }
+    cli = SpanCli([Script(text="prefix", cost=0.00252845, usage=usage, statuses=(200, 200, 200, 200))])
+    cli.parents = []
+    call = dataclasses.replace(
+        _call(w), task="judge.find", stage="judge.find", line="compile", max_output_tokens=300,
+        floor_usd=Decimal("0.002"), thinking_off=True,
+    )
+    with obs_setup("worker") as (handle, memory):
+        await _provider(w, cli, tmp_path).run(call)
+        (span,) = [s for s in finished(handle, memory) if s.name == "agent.call"]
+    from sqlalchemy import text as sql
+
+    async with w.engine.connect() as conn:
+        settled, usd = (await conn.execute(sql("SELECT settled_usd, usd FROM agent_spend WHERE kind = 'settle'"))).one()
+    assert (Decimal(settled), Decimal(usd)) == (Decimal("0.002528"), Decimal("0.002528"))
+    messages = [(r.levelno, r.getMessage()) for r in caplog.records]
+    assert any(m.startswith("continued_2xx") and lvl == logging.INFO for lvl, m in messages)
+    assert not any(m.startswith("cost_crosscheck") for _, m in messages)
+    assert any(m.startswith("tier_unknown") and lvl == logging.INFO for lvl, m in messages)
+    agent = need("reader.obs.agent")
+    pricing = need("reader.agent.pricing")
+    mapped = pricing.map_usage(usage)
+    # Haiku's above_100k rates are its base rates x 5, so the input share of the split is the same at both tiers;
+    # the span still uses the summed flag (pinned here by equality, not by a difference).
+    part = agent.priced_input_part("claude-haiku-5-5", Decimal("0.002528"), mapped, summed=True)
+    assert dict(span.attributes)["reader.cost_input_usd"] == float(part)
 
 
 async def test_lesson_course_and_step_reach_the_span(pg: Pg, tmp_path: Path) -> None:

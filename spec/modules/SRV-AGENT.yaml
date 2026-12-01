@@ -246,7 +246,10 @@ bounds:
   # thinking_off_amendment (2026-12-01; FR-AGENT-9 continued turn, FR-AGENT-13 a):
   cli_output_recovery_max: 3    # the CLI's max_output_tokens recovery re-requests at most 3 times in one turn: the
                                 # agent-proxy log of 9,281 prefix calls shows 1 to 4 requests per call, never more
-                                # (V.thinking-off root_cause); a call above 1 + 3 keeps the multiple_2xx rule
+                                # (V.thinking-off root_cause); the committed rows agree: in
+                                # spikes/retrieval-ablation/results/paid/prefixes/calls.jsonl (8,336 Haiku calls,
+                                # cap 300) the largest output is 1,200 = 4 x the cap; a call above 1 + 3 keeps
+                                # the multiple_2xx rule
   sdk_version: "0.2.187"        # server/pyproject.toml's pin; FR-AGENT-13 (a) rests on its bundled CLI
   cli_version: "2.1.330"        # claude_agent_sdk/_cli_version.py of that SDK
   thinking_override_models: [claude-haiku-5-5]   # FR-AGENT-13 (a): only models measured to accept `disabled`
@@ -401,7 +404,11 @@ requirements:
       (VEC-AGENT-2), maps SDK usage to the five fields per VEC-AGENT-1 (`usage_unmapped` when the cache breakdown is
       missing) and computes `cost(model, usage)`. Each settlement stores `sdk_usd` (authoritative) and the recomputed
       `usd`; when they differ by more than max(relative × sdk_usd, absolute) of `bounds.crosscheck_tolerance`, a WARNING
-      `cost_crosscheck` (model, both values) is logged.
+      `cost_crosscheck` (model, both values) is logged. Summed usage (thinking_off_amendment): for a tool call
+      (FR-AGENT-17) and for a continued turn (FR-AGENT-9, settle code `continued_2xx`) the usage is a sum over
+      several requests, so one flag, `summed` = tool call or continued turn, prices the stored `usd` at the lower
+      tier, passes the usage to the cross-check (an INFO `tier_unknown` past 100,000 summed prompt tokens on a
+      tiered model) and splits the span's `reader.cost_input_usd` (FR-AGENT-14) the same way.
   - id: FR-AGENT-9
     text: >-
       Reservations, settlements and budgets. Before each call, on a separate connection committed at once (SRV-EVENTS
@@ -442,10 +449,17 @@ requirements:
       failed, every status 2xx, 2 ≤ n ≤ 1 + `bounds.cli_output_recovery_max`, an SDK cost on a non-error result, a
       mapped usage, and usage output_tokens ≥ (n − 1) × the call's max_output_tokens (each re-requested response
       stopped at the cap). Any other multi-2xx call keeps the `multiple_2xx` rule, max(SDK cost, reserve) with a
-      WARNING; a tool call keeps FR-AGENT-17's rule.
+      WARNING; a tool call keeps FR-AGENT-17's rule. The stored `usd`, the cross-check and the span price a
+      continued turn's usage as a sum (FR-AGENT-8). An exhausted recovery (4 requests, output exactly 4 × the cap,
+      an error result: 84 of 163 multi-request rows in the investigated log) stays at the reserve (`multiple_2xx`),
+      so that part of the overstatement is removed only by FR-AGENT-13 (a)'s override, which stops thinking from
+      filling the cap. Open point: continuation also happens with thinking off when the answer itself passes the
+      cap, so a continued turn's output is up to 4 × the cap and it can settle above its reserve (the reserve
+      assumes one response of at most the cap).
     tests_planned:
-      - "test_settlement.py: VEC-AGENT-1 `settlements` cases continued-2xx, continued-4, continued-recomputed-above, multiple-2xx-unexplained, five-2xx, continued-refused, continued-in-flight, continued-failed, continued-error-result, continued-no-usage (settle_amount with usage and max_output_tokens); a Hypothesis property: for any clean record of n ≥ 2 2xx, settled ≥ the SDK cost, and ≥ the recomputed cost when it is `continued_2xx`, else ≥ the reserve"
+      - "test_settlement.py: VEC-AGENT-1 `settlements` cases continued-2xx, continued-4, continued-recomputed-above, multiple-2xx-unexplained, five-2xx, five-2xx-below-reserve, continued-refused, continued-in-flight, continued-failed, continued-retried-status, continued-error-result, continued-no-sdk-cost, continued-no-usage (settle_amount with usage and max_output_tokens); a Hypothesis property: for any clean record of n ≥ 2 2xx, settled ≥ the SDK cost, and ≥ the recomputed cost when it is `continued_2xx`, else ≥ the reserve"
       - "test_call_options_db.py: a fake-CLI call with two 2xx and output 2 × the cap settles at max(SDK, recomputed) with INFO continued_2xx and no multiple_2xx warning"
+      - "test_obs_env.py [db]: the measured 4-request Haiku row (input 8, output 1,003, cache_write_1h 1,736, cache_read 167,875, SDK 0.00252845; cap 300) settles at 0.002528 continued_2xx, stores usd at the lower tier (8 × 0.10 + 1,003 × 0.50 + 1,736 × 0.20 + 167,875 × 0.01 per M = 0.002528), logs no cost_crosscheck WARNING but INFO tier_unknown, and the span's reader.cost_input_usd is the lower-tier split"
   - id: FR-AGENT-10
     text: >-
       Job contract for agent stages (used by SRV-PIPELINE's `pipeline.stage` kind): transient (retried within
@@ -487,9 +501,9 @@ requirements:
       (`sdk_error`), so they are not in the set and their `thinking_off` stays `MAX_THINKING_TOKENS=0` alone (thinking
       not guaranteed off; spikes/tutor-call measured 0 thinking tokens on the tutor's shape). A model joins the set
       only by a probe of at most 3 calls that all succeed with 0 thinking tokens. A tool call (FR-AGENT-15,
-      freshness_web) never gets the override: with it, the [agent] image check against the handshake stub
-      (tests/freshness/test_agent_image.py) ends `sdk_error` with no nested search request, so the measured
-      WebSearch request shapes (VEC-AGENT-3) do not hold for it. Every other environment variable is unchanged. Because this rests on the CLI's internals, a [unit] test pins the SDK version
+      freshness_web) never gets the override, so thinking stays on for freshness_web. Observation behind it: with
+      the override, the [agent] image check against the handshake stub (tests/freshness/test_agent_image.py) ended
+      `sdk_error` with no nested search request; seen against the stub only, cause not investigated. Every other environment variable is unchanged. Because this rests on the CLI's internals, a [unit] test pins the SDK version
       (`bounds.sdk_version`) and its bundled CLI version (`bounds.cli_version`) and fails when either changes; the
       upgrade re-reads the CLI and re-measures before the pins move. (b) `system`, when not None, is passed as `system_prompt` and replaces the CLI's default prompt,
       so the reserve counts `bounds.cli_overhead_tokens` instead of `bounds.cli_system_tokens`. (c) `StageResult.stop_reason`
@@ -914,3 +928,4 @@ thinking_off_amendment:  # V.thinking-off (2026-12-01); a complex area (pricing)
     - "3. `ledger.settle_amount` takes keyword arguments usage, model and max_output_tokens; with any of them missing the continued-turn rule does not apply"
   red_tests: "test_settlement.py (the continued-turn vectors, the bound and INFO code, the Hypothesis property), test_thinking_pin.py (the SDK and CLI pins, the override set), test_call_options_db.py (the override in the CLI environment per model; a continued turn through the provider logs INFO continued_2xx and settles at max(SDK, recomputed))"
   green_corrections: "test harness only, no oracle changed: the provider continued-turn test looped over the script list the fake CLI pops from, so it ran two of its three calls; it now runs three. Found in Green: with the override on the freshness_web tool call (haiku, thinking_off) the [agent] image check test_agent_image.py failed (sdk_error, requests main, main, no nested search), so FR-AGENT-13 (a) now excludes tool calls; test_obs_env.py's freshness_web environment keeps its exact set and asserts the override absent"
+  review_round_1: "deep-reviewer (Fable) on 1a3b6343: changes, 1 blocking: a continued turn settled at the lower tier, but the stored usd, the cross-check and the span priced it with summed = tool call only, so a continued turn past 100,000 summed prompt tokens was priced at above_100k (measured row: stored usd 0.012641, a false cost_crosscheck WARNING, a wrong reader.cost_input_usd split; 101 of 8,336 committed rows exceed 100k summed). Fix: one flag, summed = tool call or continued_2xx, for cost(), log_crosscheck (with the usage) and span.settled; FR-AGENT-8 and -9 state it; test_obs_env.py pins the measured row. Non-blocking, applied: the exhausted-recovery sentence and the open point in FR-AGENT-9, FR-AGENT-13 (a)'s tool-call text reworded to the observation, all 13 cases in tests_planned, the committed rows cited for cli_output_recovery_max, a docs/progress.yaml follow-up for the SRV-OBS / SRV-TUTOR texts that assume thinking_off works on Sonnet and Opus. Status stays awaiting deep-reviewer. Found while pinning: Haiku's above_100k rates are its base rates x 5, so reader.cost_input_usd's input share is the same at both tiers on Haiku (0.002027 of 0.002528 here); the test pins the span to the summed split by equality only"
