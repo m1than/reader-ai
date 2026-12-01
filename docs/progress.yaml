@@ -2061,7 +2061,9 @@ tasks:
         before the selection for MCP",
       follow_up: "judge.find calls settle at max(SDK, reserve) with WARNING multiple_2xx (more than one upstream 2xx per
         call; ledger.py settle_amount): find the second request's cause (investigator) before any judged gate ships,
-        since it overstates the owner's daily judge spend",
+        since it overstates the owner's daily judge spend. Cause found 2026-12-01: see V.thinking-off",
+      owner_decision_2: "owner 2026-12-01 ('копаем дальше'): dig further on the MCP block; spikes/mcp-judge designed
+        (judge before selection, larger MCP budget, thinking genuinely off)",
       ablation: "V.spike.retrieval-ablation done 2026-11-29 (that need is met): cards are L1 spans with context
         prefixes (mean ≈ 3,350 characters in the top 10), no RRF, no form filter, exact scan; the pipeline channel
         keeps `section` fact-checks (route mode deferred), so the judged channels to measure are tutor and MCP",
@@ -2078,6 +2080,25 @@ tasks:
         owner channel has a daily judge budget passed by the routes to Waiter(daily_budget_usd=...) — the amount is
         the owner's decision, ask before setting it — and (b) policy_version follows judge-slot changes within a
         process: done in V.kl-search-find (FR-SEARCH-34 current() re-binds when the effective slots differ)" }
+  - { id: V.thinking-off, stage: V, kind: module, track: engineering, status: todo, needs: [],
+      root_cause: "investigator 2026-12-01 (high confidence for context_prefix, medium for judge.find): SRV-AGENT
+        `thinking_off` (MAX_THINKING_TOKENS=0) does not disable thinking for claude-haiku-5-5 in the bundled CLI
+        2.1.330. The CLI sends {type: disabled} only for models on a fixed list ending claude-sonnet-5 and
+        claude-haiku-4-5, and omits the field for the 5.5 models. Thinking fills the output caps (300 for
+        prefixes, 512 for judge.find), the response stops at max_tokens, and the CLI's max_output_tokens recovery
+        re-requests in the same turn up to 3 times, so a call makes 2-4 sequential 2xx. Agent-proxy log: of
+        9,281 prefix calls, 183 made 2 requests, 28 made 3 and 141 made 4; all statuses were 200. In the
+        gate-spike rows thinking is above 0 on 76 of 87 direct judge.find calls and is 83% of output. The SDK
+        cost includes every request (to 1e-18 on 371 rows); the ledger's reserve settle overstates it (estimate:
+        about $0.4 real against $2.3 settled for the 352 prefix calls)",
+      plan: "spec first, deep-reviewer (pricing): (1) a spike measures the supported way to really turn thinking off
+        on 5.5 models (≤ 5 calls), and the thinking tokens per task if it cannot be turned off; (2) SRV-AGENT
+        FR-AGENT-13 a states the actual behaviour, and the fix uses the working knob or raises the caps;
+        (3) FR-AGENT-9 settles a clean call of several 2xx without tools at max(SDK, recomputed usage) when the
+        summed output proves the continuation (output >= (n - 1) x cap, n <= 4), logged continued_2xx, else at
+        the reserve; cost-vector cases continued-2xx, continued-4, multiple-2xx-unexplained and five-2xx, plus
+        a property test that settled >= SDK and >= recomputed. Likely also cuts judge.find latency (p95 8.3 s
+        measured with thinking on)" }
   - { id: V.judge-gate-budget, stage: V, kind: module, track: engineering, status: in_progress,
       needs: [V.kl-search-find], branch: V/judge-gate,
       owner_decision: { decided_by: owner, date: 2026-11-30, usd_per_day: 3.00,
