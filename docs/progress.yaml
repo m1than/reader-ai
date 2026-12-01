@@ -2144,7 +2144,7 @@ tasks:
         owner's later call (until then the full grounded share)",
       fix1: "2026-12-01, V/tutor-partial. First draft 52a29d45 + 2feb21ec (unmarked partial rule) -> deep-reviewer
         round 1 changes -> rework per owner_decision_partial: SRV-TUTOR tutor_partial_v2 (awaiting deep-reviewer;
-        not promoted until approved): answer-v2.md (1,830 B, sha256 cc632aaf...; v1 kept as the revert target,
+        not promoted until approved): answer-v2.md (re-pinned in round 2, see preregistered_p4; v1 kept as the revert target,
         revert_path in the spec) with an optional top-level `gaps` (<= 3, <= 200 chars, topic only; an alias, a
         locator or a 5-word quote in a gap makes the answer ungrounded); three outcomes grounded / grounded_partial /
         ungrounded, the grounded column = full only; stored answer gains gaps and outcome (jsonb, no migration);
@@ -2156,12 +2156,20 @@ tasks:
         the 40-question bench on V/tutor-partial's build after `reader up` on the new code, new bench dir
         ~/reader-live/p4-bench, cap $12.00, expected about $1.1-1.3, paired against P3 (~/reader-live/p3-bench) from
         record flags. The P4 build includes the SRV-AGENT continued-turn change, so NFR-TUTOR-2 may move for a
-        non-prompt reason (held, not attributed). v2 kept iff gate_n_met AND (a) answers with blocks_uncited > 0 <= 1
-        of 40 AND (b) none of P3's 31 grounded becomes ungrounded for a prompt-attributable reason (uncited block,
-        unverified quote, invalid gap, or a new refusal with gold_in_find; failed/refused/expired reported only) AND
-        (c) NFR-TUTOR-1 p95 <= 30 s and NFR-TUTOR-2 mean <= $0.06. Gains classified caveat->gaps / refusal->answer /
-        other, counted only with gold_cited. Descriptive: grounded, partial_share, verified_share,
-        insufficient_share, verified_block_share, McNemar vs P3. Else revert_path. Owner command: bash
+        non-prompt reason. Round 2 (deep-reviewer on c97576c7: changes) rewrote the rule: v2 kept iff gate_n_met AND
+        (a1) answered with insufficient false and blocks_uncited > 0 <= 1 of 40 (P2: v13 v25) AND (a2) answered with
+        insufficient true and blocks > 1 <= 1 of 40 (P2: v17 v28; a correct one-block refusal counts in neither) AND
+        (b) each of P3's 31 grounded in one disjoint class by its P4 flags, in order b_failed (reported), b_grounded,
+        b_partial (reported; > 3 -> v2 kept only provisionally, the owner reads those answers), b_refusal_gold,
+        b_refusal_nogold (reported), b_uncited, b_misquote (verified < blocks - blocks_uncited), b_invalid_gap;
+        b_refusal_gold, b_uncited, b_misquote, b_invalid_gap each <= tolerance_<class> (UNSET placeholders in the
+        spec: the coordinator sets them from the P2 -> P3 base rate before P4; P4 does not run while unset) AND (c)
+        NFR-TUTOR-1 p95 <= 30 s; an NFR-TUTOR-2 miss is investigated (continued-turn change first), not attributed
+        to the prompt. The owner reads every P4 gap text (private) and reports how many state a fact; code checks
+        gap shape and citations only (gaps_in_sources reported per record). Gains classified caveat->gaps /
+        refusal->answer / other, counted only with gold_cited. Descriptive: grounded, partial_share,
+        verified_share, insufficient_share, verified_block_share, class counts, McNemar vs P3. Else revert_path.
+        Prompt re-pinned: answer-v2.md 1,868 B, sha256 0bc7ccfc... Owner command: bash
         e2e/live/slice.sh --config \"$CFG\" --out ~/reader-live/p4 --no-ingest --steps tutor-bench
         --tutor-bench-dir ~/reader-live/p4-bench",
       p3_result: "owner run 2026-12-01 (~/reader-live/p3-bench, $1.11855, commit f0ee1010): grounded 31 of 40 (0.775;
