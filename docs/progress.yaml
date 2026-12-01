@@ -2083,8 +2083,12 @@ tasks:
         process: done in V.kl-search-find (FR-SEARCH-34 current() re-binds when the effective slots differ)",
       owner_decision: "2026-12-01: dig further (the follow-up option of the ask): V.spike.mcp-judge. This task stays
         blocked until that spike's outcome answers the MCP question" }
-  - { id: V.thinking-off, stage: V, kind: module, track: engineering, status: in_progress, needs: [],
+  - { id: V.thinking-off, stage: V, kind: module, track: engineering, status: done, needs: [],
       branch: V/thinking-off,
+      review: "deep-reviewer (Fable): round 1 on 1a3b6343 changes (1 blocking: a continued turn's stored usd,
+        cross-check and span priced at above_100k; fixed in f3512d03), round 2 on f3512d03 approve. Amendment
+        approved by agent 2026-12-01, merged into V/wave3. Live check outstanding: a judge.find / context_prefix
+        call through the provider showing 0 thinking tokens after `reader up` on this code",
       done: "2026-12-01, from V/wave3: SRV-AGENT thinking_off_amendment (spec commit, awaiting deep-reviewer;
         pricing is a complex area, so the amended text is approved only after its approve), Red tests, Green.
         FR-AGENT-13 (a): `thinking_off` adds CLAUDE_CODE_MODEL_CAPABILITIES=<model>*=-rejects_disabled_thinking
