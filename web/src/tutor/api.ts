@@ -8,6 +8,9 @@ const Block = v.object({ text: v.string(), supported: v.boolean(), quote: v.stri
 const Answer = v.object({
   blocks: v.array(Block),
   insufficient: v.boolean(),
+  // SRV-TUTOR tutor_partial_v2 (FR-TUTOR-9 as revised): what the sources do not cover; older answers lack both keys
+  gaps: v.optional(v.array(v.string())),
+  outcome: v.optional(v.picklist(['grounded', 'grounded_partial', 'ungrounded'])),
   retrieval: v.picklist(['ok', 'degraded']),
   prompt_sha256: v.string(),
   model: v.string(),

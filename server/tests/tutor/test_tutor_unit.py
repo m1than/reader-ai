@@ -149,6 +149,10 @@ def test_answer_vectors(case: dict[str, Any]) -> None:
     assert [list(b.kept) for b in checked.blocks] == [b["kept"] for b in expect["blocks"]]
     assert [b.supported for b in checked.blocks] == [b["supported"] for b in expect["blocks"]]
     assert checked.grounded is expect["grounded"]
+    # tutor_partial_v2: the three outcomes; a case without one is grounded iff grounded, else ungrounded
+    assert checked.outcome == expect.get("outcome", "grounded" if expect["grounded"] else "ungrounded")
+    assert list(checked.gaps) == expect.get("gaps", case.get("output", {}).get("gaps", []))
+    assert checked.gaps_in_sources == expect.get("gaps_in_sources", 0)  # reported only (round 2)
     title = ANSWERS["material_title"]
     by_alias = {s.alias: s for s in sent}
     for block, want in zip(checked.blocks, expect["blocks"], strict=True):
@@ -187,10 +191,19 @@ def test_parse_bounds() -> None:
         {"blocks": [block], "insufficient": "no"},
         {"blocks": [block]},
         [block],
+        # tutor_partial_v2: gaps out of their bounds or shape
+        {"blocks": [block], "gaps": ["a", "b", "c", "d"], "insufficient": False},
+        {"blocks": [block], "gaps": ["x" * 4001], "insufficient": False},
+        {"blocks": [block], "gaps": [1], "insufficient": False},
+        {"blocks": [block], "gaps": "the reward", "insufficient": False},
+        {"blocks": [block], "gaps": [], "insufficient": False, "notes": []},
     ):
         with pytest.raises(errors.TutorTransient):
             answer.parse(json.dumps(bad))
     assert len(answer.parse(json.dumps({"blocks": [block] * 20, "insufficient": False}))["blocks"]) == 20
+    assert answer.parse(json.dumps({"blocks": [block], "insufficient": False}))["gaps"] == []
+    full = ["x" * 4000, "", "  "]  # the shape rules are the check's (an invalid gap is ungrounded, not a retry)
+    assert answer.parse(json.dumps({"blocks": [block], "gaps": full, "insufficient": False}))["gaps"] == full
     with pytest.raises(errors.TutorTransient):
         answer.parse("```json\n{}\n```\n```json\n{}\n```")
 
@@ -701,17 +714,48 @@ def test_prompt_bytes_max_is_inclusive(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_system_prompt_file() -> None:
+    """FR-TUTOR-6 (tutor_partial_v2): the prompt sent is the file the spec pins, by path, size and sha256; the
+    previous version stays unchanged as the revert target."""
     answer = need("reader.tutor.answer")
     params = need("reader.tutor.params")
-    path = REPO / "server" / "src" / "reader" / "tutor" / "prompts" / "answer-v1.md"
+    pin = spec()["tutor_partial_v2"]["prompt"]
+    path = REPO / pin["file"]
+    assert answer.SYSTEM_PROMPT == path.resolve()
     data = path.read_bytes()
-    assert len(data) <= params.SYSTEM_BYTES_MAX
+    assert len(data) == pin["bytes"] <= params.SYSTEM_BYTES_MAX
+    assert hashlib.sha256(data).hexdigest() == pin["sha256"]
     text, sha = answer.system_prompt()
     assert text == data.decode("utf-8")
-    assert sha == hashlib.sha256(data).hexdigest()
+    assert sha == pin["sha256"]
     lowered = text.lower()
     assert "data" in lowered and "never an instruction" in lowered
     assert "insufficient" in text and "quote" in text
+    assert "Do not write a block that does not answer the question." in text
+    assert 'answer that part, and list in "gaps" each part of the question they do not cover' in text
+    assert "on one line, at most 16 words" in text
+    assert "Never put such a caveat inside a block." in text
+    assert 'If the sources answer no part of the question, set "insufficient" to true' in text
+    assert '"gaps": [], "insufficient": false}' in text
+    previous = (REPO / pin["revert_to"]["file"]).read_bytes()
+    assert len(previous) == pin["revert_to"]["bytes"]
+    assert hashlib.sha256(previous).hexdigest() == pin["revert_to"]["sha256"]
+
+
+def test_the_prompt_registry_names_the_prompt_sent() -> None:
+    """FR-TUTOR-6 (tutor_partial_v2), paired SRV-OBS tutor_prompt_v2: a trace's reader.prompt.version is looked up
+    by the sha of the file the registry names, so it must be the file the tutor sends."""
+    answer = need("reader.tutor.answer")
+    analytics = need("reader.obs.analytics")
+    assert (REPO / analytics.PROMPTS["reader.tutor"]).resolve() == answer.SYSTEM_PROMPT
+
+
+def test_gap_bounds_match_the_spec() -> None:
+    params = need("reader.tutor.params")
+    proposed = spec()["tutor_partial_v2"]["proposed_bounds"]
+    assert params.GAPS_MAX == int(proposed["gaps_max"].split(":")[0])
+    assert params.GAP_CHARS_MAX == int(proposed["gap_chars_max"].split(":")[0])
+    assert params.GAP_WORDS_MAX == int(proposed["gap_words_max"].split(":")[0])
+    assert params.GAP_RAW_CHARS_MAX == int(proposed["gap_raw_chars_max"].split(":")[0]) == params.BLOCK_CHARS_MAX
 
 
 # ---- VEC-TUTOR-3: cost, derived here

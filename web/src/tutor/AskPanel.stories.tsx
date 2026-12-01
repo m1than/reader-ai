@@ -55,6 +55,14 @@ export const Closed: Story = { args: { open: false }, decorators: [themed('light
 export const OpenEmpty: Story = { args: { api: api({}), cellId: null }, decorators: [themed('light')] };
 export const Waiting: Story = { args: { api: api({ current: { state: 'queued' } as QuestionState }) }, decorators: [themed('light')] };
 export const Ungrounded: Story = { args: { api: api({ current: answered(false) }) }, decorators: [themed('light')] };
+const partial: QuestionState = {
+  ...answered(true),
+  grounded: false,
+  answer: { ...answered(true).answer!, gaps: ['how long a digest takes to compute'], outcome: 'grounded_partial' },
+};
+/** SRV-TUTOR tutor_partial_v2: a marked partial answer, its gaps shown as a notice. */
+export const Partial: Story = { args: { api: api({ current: partial }) }, decorators: [themed('light')] };
+export const PartialDark: Story = { args: { api: api({ current: partial }) }, decorators: [themed('dark')] };
 export const Failed: Story = {
   args: { api: api({ current: { state: 'failed', error_code: 'tutor_failed' } as QuestionState }) },
   decorators: [themed('light')],

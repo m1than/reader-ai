@@ -22,12 +22,21 @@ from reader.agent.pricing import micro, rates
 from reader.tutor import params
 from reader.tutor.errors import TutorError, TutorTransient
 
-SYSTEM_PROMPT: Final = Path(__file__).resolve().parent / "prompts" / "answer-v1.md"
+# The prompt version in force (tutor_partial_v2), chosen here only; SRV-OBS's registry names the same file.
+SYSTEM_PROMPT: Final = Path(__file__).resolve().parent / "prompts" / "answer-v2.md"
 # The prompt without sources gets what the bounds give question, cell and JSON overhead: 3000 + 4000 + 1000.
 _QUESTION_CELL_BYTES: Final = params.QUESTION_CELL_BYTES_MAX
 _FENCE: Final = re.compile(r"\A```(?:json)?[ \t]*\n(.*)\n```\Z", re.DOTALL)
 _BLOCK_KEYS: Final = frozenset({"text", "spans", "quote"})
 _TOP_KEYS: Final = frozenset({"blocks", "insufficient"})
+_GAPS_KEY: Final = "gaps"  # tutor_partial_v2: optional, so an answer-v1 reply (no gaps) still parses
+# A gap names a missing topic only (tutor_partial_v2, round 2): an alias token as sent (case-sensitive) or a
+# span locator in it is a citation; a sentence terminator followed by whitespace makes it more than a topic.
+_ALIAS_TOKEN: Final = re.compile(r"(?<!\w)s[0-9]+(?!\w)")
+_TERMINATOR: Final = re.compile(r"[.!?…]\s")
+GROUNDED: Final = "grounded"
+GROUNDED_PARTIAL: Final = "grounded_partial"
+UNGROUNDED: Final = "ungrounded"
 LOCATOR_PREFIX: Final = "spn:"  # SRV-INGEST FR-INGEST-33's span locators; a legacy `<sha>:<seq>` id has none
 
 
@@ -100,9 +109,16 @@ class Block:
 
 @dataclass(frozen=True)
 class Checked:
+    """FR-TUTOR-8 (tutor_partial_v2): `outcome` is grounded (every block supported, no gaps, not
+    insufficient), grounded_partial (the same with valid gaps) or ungrounded; `grounded`: the first only."""
+
     blocks: tuple[Block, ...]
     insufficient: bool
     grounded: bool
+    gaps: tuple[str, ...] = ()
+    gaps_valid: bool = True
+    outcome: str = UNGROUNDED
+    gaps_in_sources: int = 0  # reported only, never a validity test
 
 
 @functools.cache
@@ -217,12 +233,19 @@ def parse(text: str) -> dict[str, Any]:
         raw = json.loads(body)
     except ValueError, RecursionError:
         raise _invalid() from None
-    if not isinstance(raw, dict) or set(raw) != _TOP_KEYS or type(raw["insufficient"]) is not bool:
+    if not isinstance(raw, dict) or set(raw) - {_GAPS_KEY} != _TOP_KEYS:
+        raise _invalid()
+    if type(raw["insufficient"]) is not bool:
         raise _invalid()
     blocks = raw["blocks"]
     if not isinstance(blocks, list) or not 1 <= len(blocks) <= params.BLOCKS_MAX:
         raise _invalid()
-    return {"blocks": [_block(b) for b in blocks], "insufficient": raw["insufficient"]}
+    gaps = raw.get(_GAPS_KEY, [])
+    if not isinstance(gaps, list) or len(gaps) > params.GAPS_MAX:
+        raise _invalid()
+    if not all(isinstance(g, str) and len(g) <= params.GAP_RAW_CHARS_MAX for g in gaps):
+        raise _invalid()
+    return {"blocks": [_block(b) for b in blocks], "gaps": list(gaps), "insufficient": raw["insufficient"]}
 
 
 def normalize(text: str) -> str:
@@ -254,7 +277,36 @@ def check(output: Mapping[str, Any], sent: Sequence[Source]) -> Checked:
         covered = _covered(raw["quote"], by_alias[kept[0]]) if kept else None
         blocks.append(Block(raw["text"], kept, raw["quote"], covered is not None, covered or ()))
     insufficient = bool(output["insufficient"])
-    return Checked(tuple(blocks), insufficient, not insufficient and all(b.supported for b in blocks))
+    gaps = tuple(output.get(_GAPS_KEY, ()))
+    gaps_valid = all(gap_ok(g, sent) for g in gaps)
+    if insufficient or not all(b.supported for b in blocks) or not gaps_valid:
+        outcome = UNGROUNDED
+    else:
+        outcome = GROUNDED_PARTIAL if gaps else GROUNDED
+    in_sources = sum(1 for g in gaps if gap_in_sources(g, sent))
+    return Checked(tuple(blocks), insufficient, outcome == GROUNDED, gaps, gaps_valid, outcome, in_sources)
+
+
+def gap_ok(gap: str, sent: Sequence[Source]) -> bool:
+    """tutor_partial_v2 (round 2): a gap's shape (stripped, non-empty, one line, ≤ gap_chars_max characters
+    and ≤ gap_words_max words, no sentence terminator then whitespace) and no citation (`spn:`, or an alias
+    actually sent, as a case-sensitive token). Its content is not verified: a fact in topic shape passes."""
+    text = gap.strip()
+    if not text or len(text.splitlines()) > 1 or len(text) > params.GAP_CHARS_MAX:
+        return False
+    if len(text.split()) > params.GAP_WORDS_MAX or _TERMINATOR.search(text):
+        return False
+    aliases = {s.alias for s in sent}
+    return "spn:" not in text and not any(m.group(0) in aliases for m in _ALIAS_TOKEN.finditer(text))
+
+
+def gap_in_sources(gap: str, sent: Sequence[Source]) -> bool:
+    """Reported only (`gaps_in_sources`): some run of quote_words' lower bound of consecutive normalised words
+    of the gap occurs in a sent source's normalised text."""
+    words = normalize(gap).split()
+    low = params.QUOTE_WORDS[0]
+    windows = {" ".join(words[i : i + low]) for i in range(len(words) - low + 1)}
+    return any(w in s.normalised() for s in sent for w in windows)
 
 
 def citations(

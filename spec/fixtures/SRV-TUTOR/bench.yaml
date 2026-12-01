@@ -24,7 +24,11 @@ outcomes: >-
   measures the tutor as a learner meets it, retries included. Only a run stopped by the daily cap leaves questions
   unasked, and those are the ones the next day asks
 records: [id, chapter, wall_s, usd, output_tokens, thinking_tokens, state, grounded, insufficient, blocks,
-  blocks_with_verified_quote, gold_in_find, gold_cited]
+  blocks_with_verified_quote, gold_in_find, gold_cited, gaps, outcome, blocks_uncited, gaps_in_sources]
+# gaps, outcome, blocks_uncited, gaps_in_sources (tutor_partial_v2, VEC-TUTOR-7 as revised): the stored gap count
+#   and the stored count of gaps overlapping a sent source (reported only), the stored outcome
+#   (grounded | grounded_partial | ungrounded; from grounded for an answer stored without one; ungrounded for a
+#   pending, failed, refused or expired record) and the blocks with no citation.
 # gold_in_find (ADR-0039 revision, V.kl-tutor-find; NFR-TUTOR-3's predictor): a gold page among the pages of the L1
 #   card ids of POST /api/find {q, budget: 21000} on the owner channel (spends nothing while the gate is never_judge;
 #   10500 until kl_revision_wide), asked just before the question. It omits the tutor's pages and its material scope (exact while the owner
@@ -32,7 +36,8 @@ records: [id, chapter, wall_s, usd, output_tokens, thinking_tokens, state, groun
 #   2026-11-23 run used gold_in_top8 (top 8 of POST /api/search): 26 of 40. gold_cited: a page cited by the answer is
 #   a gold page.
 summary: [n, p95_s, mean_usd (answered, and expired with usd > 0), grounded_share, insufficient_share,
-  verified_block_share, gold_cited_share, grounded_given_gold_in_find, per_chapter, gate_n_met, pass]
+  verified_block_share, gold_cited_share, grounded_given_gold_in_find, per_chapter, gate_n_met, pass,
+  partial_share, verified_share, outcomes]   # the last three: tutor_partial_v2 (reported; NFR-TUTOR-3 gates on grounded_share)
 spend_cap: >-
   enforced by the driver (web/src/tutor/bench.ts mayAsk, VEC-TUTOR-7): before each ask it re-reads every run file
   in READER_TUTOR_BENCH_DIR; every record there and of this run (not merged; a record without a terminal state
