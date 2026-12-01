@@ -2089,7 +2089,9 @@ tasks:
         the owner's decision, ask before setting it — and (b) policy_version follows judge-slot changes within a
         process: done in V.kl-search-find (FR-SEARCH-34 current() re-binds when the effective slots differ)",
       owner_decision: "2026-12-01: dig further (the follow-up option of the ask): V.spike.mcp-judge. This task stays
-        blocked until that spike's outcome answers the MCP question" }
+        blocked until that spike's outcome answers the MCP question",
+      next: "V.spike.mcp-judge answered it (pick V3); the MCP question now waits on the owner's decision on
+        ADR-0040: see V.adr-mcp-retrieval" }
   - { id: V.thinking-off, stage: V, kind: module, track: engineering, status: done, needs: [],
       branch: V/thinking-off,
       review: "deep-reviewer (Fable): round 1 on 1a3b6343 changes (1 blocking: a continued turn's stored usd,
@@ -2317,6 +2319,37 @@ tasks:
         Estimate (floor bound): e0 $0.40 (fits the $1.00 limit), e0,e3 $1.12 (needs the owner's --allot 1.15),
         e0,e3,e4 $1.30; expected $0.14 / $0.38 / $0.44. A preferred E reverses owner decision 2 (FR-SEARCH-35
         card_context true for mcp), so it ships only by the owner's decision" }
+  - { id: V.adr-mcp-retrieval, stage: V, kind: owner, status: blocked, needs: [V.spike.mcp-judge],
+      branch: V/adr-mcp-retrieval, adr: docs/adr/0040-mcp-card-budget-and-judge-first.md,
+      reason: "proposed ADR waits for the owner",
+      ask: "owner: accept, change or reject ADR-0040 (on the owner-channel stand-in, not real MCP: budget 4,000 gave
+        42 of 90 vs 29 at 2,000, judge first at 4,000 gave 59; stage 1 changes only the mcp record, stage 2 the owner
+        channel after a lane run, real MCP waits for a stage-7 re-measure)",
+      note: "amends ADR-0039 decisions 7, 17, 18, 21, B5-B10 (A2; A3 pointer added). Deep-reviewer round 1
+        (5aacd4b9): changes, 7 blocking fixed in the rework. Follow-ups gated on this task (A4):
+        V.mcp-budget-4000, V.owner-judge-first; stage 3 joins S7.SRV-MCP. Option E is measured and rejected (mcp-judge
+        arm E grader run, V/wave3 d7688482: E0 24 vs V0 30, type guard fails; card_context stays). Round 2 (850e07ce):
+        changes, 1 blocking (latency and completion spread between runs) fixed: stage 2 runs a fixed two
+        confirmations at different times, chooses T in {1.5, 2.0} on them, and a failed one blocks for the owner,
+        not re-rolled. Round 3 (195ec6ea): changes, 1 blocking (two timeouts stated; (b) not on the responses at
+        T) fixed. Round 4 (aabf1ebc): VERDICT approve; non-blocking applied (cut on the waiter's wait, mem_limit
+        from the larger peak). Merged into V/wave3 as proposed. Merge per A9: the owner" }
+  - { id: V.mcp-budget-4000, stage: V, kind: module, track: ai, status: todo, needs: [V.adr-mcp-retrieval],
+      what: "ADR-0040 stage 1, spec first: policy.json channels.mcp budget_default = budget_max = 4000; SRV-SEARCH
+        FR-SEARCH-34, NFR-SEARCH-6 (threshold 4,000), proposed_bounds.channel_budgets, kl_tutor_find; SRV-OBS
+        FR-OBS-44 (mcp profile 4,000); owner channel and gate unchanged" }
+  - { id: V.owner-judge-first, stage: V, kind: module, track: ai, status: todo,
+      needs: [V.adr-mcp-retrieval, V.mcp-budget-4000, V.thinking-off, V.judge-gate-budget],
+      what: "ADR-0040 stage 2, spec first, deep-reviewer approval (verification stages, pricing): per-channel gate,
+        judge order, K 10, snippets and judge.timeout_s (T from {1.5, 2.0}, chosen by the confirmation rule) in
+        policy.json and policy.schema.json; owner channel
+        always_judge, preselection = capped expanded set (expand_cap 50); SRV-SEARCH FR-SEARCH-24/-28/-34,
+        INV-SEARCH-11, VEC-SEARCH-9; SRV-OBS find span tree; a live check of 0 thinking tokens on judge.find (every CLI
+        bump); then two fixed confirmation runs >= 6 h apart (each: V0, V2, the judged arm at 2.0 s and a
+        harness-only degraded arm; responses at T = judged set if the waiter's recorded wait <= T else degraded; the smaller T
+        in {1.5, 2.0} at which, in each run, gain over V0 and V2, no type net loss > 2, p95 < 2.5 s and degraded <=
+        20% hold; each distinct set graded once per run; memory with thinking off; a failed confirmation without a
+        config change blocks for the owner, no re-roll) and OPS-DEPLOY FR-DEPLOY-16 mem_limit from the larger peak" }
   - { id: V.judge-gate-budget, stage: V, kind: module, track: engineering, status: in_progress,
       needs: [V.kl-search-find], branch: V/judge-gate,
       owner_decision: { decided_by: owner, date: 2026-11-30, usd_per_day: 3.00,
@@ -3374,7 +3407,10 @@ tasks:
         overlays on a pack rebuild; also runs the facet-filter and current-state ablation on three sources" }
   - { id: S7.SRV-KB, stage: 7, kind: module, track: ai, status: todo, needs: [S5.live, S7.spike.pack-links] }
   - { id: S7.SRV-EXPORT, stage: 7, kind: module, track: product, status: todo, needs: [S7.SRV-KB] }
-  - { id: S7.SRV-MCP, stage: 7, kind: module, track: ai, status: todo, needs: [S7.SRV-KB] }
+  - { id: S7.SRV-MCP, stage: 7, kind: module, track: ai, status: todo, needs: [S7.SRV-KB],
+      note: "ADR-0040 stage 3, once accepted: before 4,000 or the judge-first order is the real mcp default, the SRV-MCP
+        evaluation re-measures them on real MCP over shareable L1 material (4,000 vs 2,000 never judge; judge first at
+        4,000 vs 4,000 never judge; ADR-0040's stage-2 rule)" }
   - { id: S7.WEB-KB, stage: 7, kind: module, track: product, status: todo, needs: [S7.SRV-KB, S4.WEB-UI] }
   - { id: S7.live, stage: 7, kind: live, status: todo, needs: [S7.SRV-EXPORT, S7.SRV-MCP, S7.WEB-KB] }
 
