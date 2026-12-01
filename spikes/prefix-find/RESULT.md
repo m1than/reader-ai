@@ -64,10 +64,34 @@ first gold card is ≤ **4,000** (2× MCP's budget), the pick is **budget**. Oth
 Owner command:
 
 ```bash
-mkdir -p ~/reader-runs && bash spikes/prefix-find/run.sh --out ~/reader-runs/prefix-find-$(date -u +%Y%m%dT%H%M%SZ)
+bash spikes/prefix-find/run.sh --out ~/reader-live/prefix-find-$(date +%H%M)
 ```
 
-## Results: not run yet
+## Results
+
+Owner run 2026-12-01 15:30 local (`~/reader-live/prefix-find-1530`), valid: 0 model calls, the ledger unchanged
+(20,950 rows before and after), gate `never_judge`, 220 HTTP finds all 200, no judge ran, 130 tutor-channel
+finds answered, one material, prefixes overlay b6090156ce63 active, all 90 MCP responses with context.
+policy_version 4aa19e03… (before: 34388197…).
+
+| set | before | now | paired | threshold |
+|---|---|---|---|---|
+| MCP 2,000, gold-page recall (90) | 45 | **56** | 14 gains / 3 losses, p 0.0127; exact 13→16, fact_check 23→27, thematic 9→13 | **T2 met** |
+| owner 21,000 (90) | 85 | 84 | 1 / 2, p 1.0 | reported |
+| tutor channel on the 90, `gold_in_sources` | — | 87 | — | reported |
+| tutor 40, `gold_in_sources` | 34 | **37** | 4 gains (v05 v22 v29 v38) / 1 loss (v28), p 0.375 | criterion 1 met |
+| tutor 40, less gold text than P2 | — | **13** of P2's 34 | t01 −3,635 B, v33 −2,070, v34 −2,030, v30 −1,982, v23 −1,882, v35 −1,833, v18 −1,528, v25 −1,432, v37 −1,194, v08 −1,107, v19 −452, v17 −98, v28 −43 | criterion 2 (≤ 2) **failed** |
+| tutor caps | — | sources 20,980 B, prompt 21,255 B max | — | criterion 3 met |
+
+- **T1 fails** on criterion 2: the prefixed vectors bring the gold page into the tutor's sources for 3 more
+  questions, but 13 of the 34 already-found questions now get about 0.1–3.6 KB less gold-page text (mean on the
+  34 is unchanged, 2,459 against 2,467 B: other pages and other questions gained). So, by the rule fixed before
+  the run, open point 5 gets no paid bench from this screen.
+- **T2 met.** The prefixes raise MCP gold-page recall at 2,000 tokens from 45 to 56 of 90 although fewer cards fit
+  (3.02 against 4.41; context about 350 tokens per response). No type loses.
+- **MCP lever: budget.** Of the 34 questions still without a gold page at 2,000, 28 (82%) have one in the 21,000
+  response; the median card tokens up to the first gold card is 2,200, and 19 are within 4,000. spikes/mcp-judge's
+  V2 (no judge at 4,000) measures what that does to sufficiency.
 
 ## What the number decides next
 

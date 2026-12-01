@@ -2099,6 +2099,14 @@ tasks:
         the reserve; cost-vector cases continued-2xx, continued-4, multiple-2xx-unexplained and five-2xx, plus
         a property test that settled >= SDK and >= recomputed. Likely also cuts judge.find latency (p95 8.3 s
         measured with thinking on)" }
+  - { id: V.spike.prefix-find, stage: V, kind: spike, status: done, needs: [V.kl-prefixes],
+      branch: V/prefix-find-screen,
+      result: "owner run 2026-12-01 (free, valid: 0 model calls, ledger unchanged; spikes/prefix-find/RESULT.md):
+        MCP 2,000 gold-page recall 45 -> 56 of 90 (14/3, p 0.0127, no type loses): T2 met, the prefixes help MCP
+        although fewer cards fit (3.02 vs 4.41). Tutor 40 gold_in_sources 34 -> 37 (4/1, p 0.375), but 13 of P2's 34
+        found questions get 0.1-3.6 KB less gold-page text (limit 2): T1 fails, so SRV-TUTOR card_context (open
+        point 5) gets no paid bench from this screen. MCP lever rule: budget (28 of 34 misses have gold within
+        21,000; median 2,200 tokens to the first gold card; 19 within 4,000); spikes/mcp-judge V2 measures it" }
   - { id: V.spike.mcp-judge, stage: V, kind: spike, status: in_progress, needs: [V.kl-prefixes],
       branch: V/mcp-judge-spike,
       what: "The follow-up of V.spike.judge-gate's MCP block (owner 2026-12-01). Which lever buys the most MCP
