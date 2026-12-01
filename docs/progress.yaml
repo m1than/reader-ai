@@ -3414,8 +3414,8 @@ tasks:
       reason: "ADR-0041 is proposed; accepting or rejecting it is the owner's (H3). Every ADR-0041 task below waits",
       ask: "Review ADR-0041 (depth on skill x detail x source axes, tasks as mazes of waypoints, lenses as data, waypoints
         ending in a retrieval act, the 100-pair recall measurement, learner-only signals and judge.explain, the stance
-        facet, source intake; amends ADR-0039 and ADR-0017); accept or reject it; confirm or change its 7 'Decided by the
-        agent' items; answer its open question on who pays for question generation" }
+        facet, source intake with freshness and source proposals, roads as projections, reasoning errors, lns:/rd: in
+        brain/v1; amends ADR-0039 and ADR-0017); accept or reject it; confirm or change its 9 'Decided by the agent' items; answer its open question on who pays for question generation" }
   - { id: S7.spike.source-intake, stage: 7, kind: spike, status: todo, needs: [S7.owner.adr-0041, V.kl-live],
       note: "ADR-0041 C7, rule written first: labels ordered not allowed < personal-use < shareable; the agent classifies
         candidate sites, the owner labels the same sites, until the agent has put >= 30 into shareable; an error is any
@@ -3433,9 +3433,20 @@ tasks:
       note: "ADR-0041 C1-C5: path files, waypoints on skill x detail x source, deterministic road ordering (ADR-0039 B5 row),
         gaps for unreachable targets, lenses (95 templates), task appendix in the learner store; C4 and C5 enter
         SRV-RECALL's spec here" }
+  - { id: S7.adr-0041.SRV-FRESH, stage: 7, kind: module, track: ai, status: todo, needs: [S7.owner.adr-0041, S7.adr-0041.SRV-INGEST],
+      note: "ADR-0041 C7 (owner decision 15): every accepted source and added book queued for the freshness check with its
+        existing caps and 90-day TTL (the queue drains over days; a budget-refused check waits for the next day);
+        outdated and partly_outdated are model proposals shown on the source and its waypoints, as_of changes only by an
+        owner-confirmed profile overlay version, a pack is never removed; revises the approved spec with its tests (H2)" }
+  - { id: S7.adr-0041.brain-v1, stage: 7, kind: module, track: ai, status: todo, needs: [S7.owner.adr-0041, S7.SRV-MAZE, S7.SRV-MCP],
+      note: "ADR-0041 C8 (owner decision 17): open takes lns: (repository lens files, any kb:read caller) and rd: (opaque
+        road id, owning learner's token with the new learner:read scope; one refusal for foreign and missing ids; stored
+        roads only; never cached; budget cut next-open-first with a continuation; B8 invariants 1-4 and the walk test);
+        learner signals never readable; MCP authorization is a complex area (deep-reviewer)" }
   - { id: S7.adr-0041.SRV-TUTOR, stage: 7, kind: module, track: ai, status: todo, needs: [S7.owner.adr-0041, S7.SRV-MAZE],
       note: "ADR-0041 C5, C6: stuck events when the learner asks about a waypoint; the stance label on cited findings;
-        revises the approved spec with its tests (H2)" }
+        questions aimed at a recorded reasoning-error kind, only after judge.explain's accuracy on the six kinds is
+        measured against owner labels; revises the approved spec with its tests (H2)" }
   - { id: S7.SRV-EXPORT, stage: 7, kind: module, track: product, status: todo, needs: [S7.SRV-KB] }
   - { id: S7.SRV-MCP, stage: 7, kind: module, track: ai, status: todo, needs: [S7.SRV-KB],
       note: "ADR-0040 stage 3, once accepted: before 4,000 or the judge-first order is the real mcp default, the SRV-MCP

@@ -3,7 +3,7 @@ id: ADR-0041
 title: Learning slices — depth on three axes, every task as a maze of waypoints, analysis lenses as data, waypoints that end in a retrieval act, learner-only signals, and source intake (amends ADR-0039, ADR-0017)
 status: proposed            # the owner decides (H3)
 date: 2026-12-01
-verified_by: "proposed: spike source-intake applying the rule in C7; the C4 recall measurement applying its rule; SRV-MAZE tests (deterministic road for fixed inputs, work bound, the appendix never writes to a pack or the registry); SRV-RECALL test that a waypoint completes only on a retrieval act; learner-store schema and INV tests; trace-check green"
+verified_by: "proposed: spike source-intake applying the rule in C7; the C4 recall measurement applying its rule; SRV-MAZE tests (deterministic road for fixed inputs, work bound, the appendix never writes to a pack or the registry); SRV-RECALL test that a waypoint completes only on a retrieval act; learner-store schema and INV tests; SRV-MCP tests of C8 (refusal without learner:read, the same refusal for another learner's and a missing road id, the walk test from lns: and rd:, no rd: response cached); SRV-MAZE test of source proposals (declared coverage and cost, at most 50 candidates, uncoverable gaps listed apart); trace-check green"
 revisit_when: "proposed: the C4 measurement shows the reading arm significantly better (exact McNemar p < 0.05); one licence error is found in automatic intake; median road length exceeds 40 waypoints on the owner's tasks (initial value); the owner spends more than 10 minutes a day on intake approvals for two weeks, measured by the approval queue's own timestamps (initial value)"
 supersedes: []
 amends: [ADR-0039, ADR-0017]
@@ -41,6 +41,14 @@ Owner decisions on the first review, 2026-12-01:
 11. Automatic intake keeps a licence classifier under a stricter rule (C7).
 12. The `stance` facet has one consumer, the tutor's label.
 
+Owner decision on the mapping review, 2026-12-01: the agent checked this ADR against the slices of decision 1 and proposed six changes. The owner agreed to the five below; the sixth, the structure of an author's argument, waits for the ADR of decision 8.
+
+13. A road is a projection: it may fix or restrict any axis, not only follow the steps (C2).
+14. Thinking is observed through a closed list of reasoning errors and predictions made before reading (C5).
+15. Every accepted source is put on the existing freshness check, SRV-FRESH (C7).
+16. Targets that no active pack can serve feed source proposals through ADR-0039 B5's weighted set cover (C7).
+17. Roads and lenses are readable by agents through `brain/v1` (C8).
+
 **Evidence behind C4.** Roediger and Karpicke (2006, Experiment 2) measured free recall of prose passages, between groups. Students who studied a passage four times (SSSS) recalled 83% of its idea units five minutes later. Students who studied it once and took three recall tests (STTT) recalled 71%. One week later STTT recalled 61% and SSSS 40%. In Experiment 1, one restudy against one test gave 81% against 75% at five minutes and 42% against 56% at one week. Restudying also raised the students' confidence that they would remember (Sources). Within one experiment, reading wins by 12 points after five minutes and loses by 21 points after a week. These are laboratory figures for prose and students, not for this system; C4 measures this system.
 
 ## Options
@@ -58,7 +66,7 @@ Owner decisions on the first review, 2026-12-01:
 
 ## Decision
 
-Options B, D and F, with C1–C7 below. The `find` cascade, its routes, the judge's place and ADR-0040 do not change.
+Options B, D and F, with C1–C8 below. The `find` cascade, its routes, the judge's place and ADR-0040 do not change.
 
 ### C1. Depth on three axes
 
@@ -78,12 +86,17 @@ A depth target is a point (skill, detail, source). The axes and their values are
 
 - **Task.** A goal plus a path file: data with the ordered steps of the user's path (for a wallet: key → address → transaction → signature → broadcast → confirmation) and, per step, the concepts it needs and their targets.
 - **Space and waypoints.** The space has the axes of owner decision 3: step, concept (L3), the three depth axes, lens (C3), and source and time. A waypoint is one point in it. Waypoints are materialised only when a road reaches them.
+- **Projection (owner decision 13).** A road is built under a projection: a map from axes to the values allowed on them, for example `{lens: [attack]}`, `{source: [primary]}` or `{step: [signature, broadcast], skill: [debug]}`. An axis the projection leaves out is unrestricted.
+  - A projection only filters; it never overrides a target. `{source: [primary]}` keeps the requirements whose target is `primary` and drops the rest.
+  - A waypoint's lens comes from its step: the path file names one or more lenses per step, and each requirement yields one waypoint per lens of its step.
+  - A requirement whose waypoint falls outside the projection is listed as "outside the projection", not as a gap.
+  - A task may hold several roads, one per projection; the learner picks the active one. The default projection restricts nothing. The task is complete when the learner has closed every step, whichever roads he walked.
 - **Road.** An ordered list of waypoints from start to goal. It is built greedily:
-  1. Collect the requirements: (step, concept, target) from the path file. Drop those that L5 marks as known at the target or above it on all three axes, and those reported as gaps (C1).
-  2. Each remaining requirement becomes one waypoint at its target.
-  3. Order the waypoints by step, then by concept prerequisites from `depends_on` links between findings (ADR-0015), with ties broken by concept id. A cycle in those links is broken at the edge whose source concept id is largest, and the break is recorded.
+  1. Collect the requirements: (step, concept, target) from the path file, restricted by the projection. Drop those that L5 marks as known at the target or above it on all three axes, and those reported as gaps (C1).
+  2. Each remaining requirement becomes one waypoint at its target per lens of its step.
+  3. Order the waypoints by step, then by concept prerequisites from `depends_on` links between findings (ADR-0015), with ties broken by concept id and then by lens id. A cycle in those links is broken at the edge whose source concept id is largest, and the break is recorded.
 
-  The work is linear in the number of requirements plus the links among their concepts. There is no quality bound; this is a deterministic ordering, not an optimisation. The same path file, policy version, lens versions, active manifest and learner state give the same road.
+  The work is linear in the number of waypoints plus the links among their concepts. There is no quality bound; this is a deterministic ordering, not an optimisation. The same path file, projection, policy version, lens versions, active manifest and learner state give the same road.
 - **Defined beforehand or while walking.** A planned road is built when the task starts. A stuck event or a gap found in a note (C5) inserts the missing waypoints and rebuilds the rest of the road from the current waypoint. Completed waypoints are kept.
 - **A step closes by the learner.** The learner closes a step after its waypoints. The system shows what is still open (owner decision 7); it never closes a step itself.
 - **Core and appendix.** A task's maze, road, stuck events and notes are the appendix: rows keyed by task id in the learner store, outside the packs (ADR-0039 P8). Closing a task archives them in one write. The core changes only through what passes review:
@@ -139,6 +152,8 @@ Only the learner's own behaviour is recorded (owner decision 4). The signal kind
 | Note check | Which of the step's cited claims the learner's note covers, misses or contradicts | Gaps inserted into the road (C2); shown to the learner, who closes the step (owner decision 7) |
 | Explain-back | The same check on an explanation written as a retrieval act | The `explain` skill level; gaps into L5 |
 | Recall outcome | FSRS rating per card | SRV-RECALL scheduling; known, new, gap in L5 |
+| Reasoning error | One kind from a closed list, found by the same `judge.explain` call in a note or an explanation, with the claim it concerns: `cause_effect_swap`, `overgeneralisation`, `missed_condition`, `wrong_scale_or_unit`, `circular`, `definition_as_mechanism` (initial list, a vocabulary file) | The tutor's next question targets the kind, only once the judge's accuracy on the six kinds has been measured against owner labels on the ADR-0039 B7 label path; a count per kind over 30 days, shown to the learner only (owner decision 14) |
+| Prediction | Whether the learner committed to an answer before the reveal, and whether it was right | Calibration together with confidence; the share of waypoints answered by prediction rather than after reading |
 
 **Judge slot `judge.explain`** grades note checks, explain-backs and the C4 day-7 test:
 
@@ -178,6 +193,39 @@ L5 is produced by completed retrieval acts and these signals, or by an import of
   - **Kill switch.** One licence error found later in `auto` disables it (revisit_when).
   - **Also reported, not gating:** the owner's minutes per accepted source in each mode, and the bibliography rule's count and precision on the pilot.
   - **Spend:** `live_runs_usd`.
+- **Freshness (owner decision 15).**
+  - Every source accepted in either mode, and every book added, is queued for SRV-FRESH's check, with its existing caps and 90-day TTL. Those caps are $1.00 per run and $2.00 per user per day, with a worst case of $0.39 per check, so about 5 checks a day at worst. The queue therefore drains over days; a check refused by the budget waits for the next day.
+  - An `outdated` or `partly_outdated` verdict is a model proposal (`by: model`, ADR-0039 F5). It is shown on the source and its waypoints, and it changes no retrieval facet.
+  - `as_of` changes only through a new profile overlay version that the owner confirms (ADR-0039 P3). The verdict never removes a pack; removal stays a manifest entry by the owner.
+- **Source proposals (owner decision 16).** The gaps of C1, targets that no active pack can serve, feed ADR-0039 B5's weighted set cover, which picks the lowest declared cost per newly covered gap term first.
+  - Candidates come from the intake queue, the bibliography and SRV-FRESH's recommendations, at most 50 per run (initial value).
+  - A candidate is not fetched, so its coverage is declared, not known: by rule, an identifier or alias match of the gap's concepts on its metadata (title, table of contents, abstract, reference string).
+  - Its declared cost is its estimated `index` USD from its page count, or a policy default when the count is unknown. It is non-negative and fixed per candidate.
+  - The H(n) ≤ 1 + ln n bound holds only relative to that declared coverage and cost, and only over gap terms some candidate covers. Uncoverable gaps are listed apart.
+  - After an approved candidate is ingested, its real coverage of the gaps is reported next to the declared one.
+  - The result is a proposal in the owner's queue; nothing is fetched or bought without approval.
+
+### C8. Roads and lenses in `brain/v1` (owner decision 17)
+
+`open` accepts two more typed ids. Under ADR-0039 B8 a new optional id is an addition to v1, not a v2 change.
+
+| Id | Returns | Who may read it |
+| --- | --- | --- |
+| `lns:<lens>` | The lens's steps and its question templates, without filled questions. Lenses are repository files, never learner-authored | Any caller with `kb:read` |
+| `rd:<road id>` | The road: waypoints with open or closed state, gaps, what lies outside the projection, and the next open waypoint. It carries no note text, confidence, grades, span text or filled questions, and no `next` link into L1 | Only a token of the learner the road belongs to that also holds the new scope `learner:read`, granted explicitly per token. `kb:read` alone is refused |
+
+Rules for both ids:
+
+- **ADR-0039 B8 invariants 1–4 apply:** role filtering, the personal-use card rules, the token budget and no unreviewed findings. The navigation walk test of ADR-0039 B1 also starts from `lns:` and `rd:` ids.
+- **Opaque ids.** A road id is opaque; it carries no task name, step name or projection value. Ids reach trace `doc_uri`, so learner text would otherwise enter traces (INV-L5-2).
+- **Stored only.** `open` resolves only a stored road and never builds one on a read, as `spn:` resolves only sealed spans.
+- **One refusal.** A road id that is not the caller's and one that does not exist get the same refusal, so ids cannot be probed.
+- **Not cached, not replayed.** A road depends on learner state, so `rd:` responses are never cached and are outside the reproducibility promise of ADR-0039 B8. Lens files are part of `policy_version`, so `lns:` keeps it.
+- **Budget order.** When a road exceeds the budget, the next open waypoint comes first, then the other open waypoints in road order, then gaps, then the out-of-projection list. The response says `more: true`, and `open` with the same id and a continuation cursor returns the rest. The cursor carries the road's version; if a waypoint changed state in between, the stale cursor restarts from the first page.
+- **Granting the scope.** When a token is created, SRV-MCP shows `learner:read` to the learner, who grants it or not. It is a third scope next to ADR-0015's `kb:read` and `kb:write`.
+- **Discovery.** `brain_map` lists roads only for a caller holding `learner:read`, and that response is never served from a cache shared with other callers.
+
+The learner signals of C5 are not readable through `brain/v1`.
 
 ## Rejected options — why (numbers)
 
@@ -191,13 +239,14 @@ L5 is produced by completed retrieval acts and these signals, or by an import of
 
 | ADR | Section | Was | Becomes | Why |
 | --- | --- | --- | --- | --- |
-| ADR-0039 | B1, L5 row | State per concept: known, new, gap; recall state; calibration; built by "Sessions" | Produced by completed retrieval acts and the C5 signals, or an import of a review log, under INV-L5-1 to -4 | L5 needs named producers and invariants |
+| ADR-0039 | B1, L5 row | State per concept: known, new, gap; recall state; calibration; built by "Sessions"; "not returned as content" | Produced by completed retrieval acts and the C5 signals, or an import of a review log, under INV-L5-1 to -4. Still not returned as content, with one exception: waypoint states in an `rd:` response under `learner:read` (C8) | L5 needs named producers and invariants |
 | ADR-0039 | B1, L0 row | Source profile: role, nature, reliability, `as_of`, `license`, language, cost | Plus published author facts (C6); "cited by" derived at read time (C7) | Author stance and source intake |
 | ADR-0039 | B2, overlay kinds | Profile, tags, vectors, context prefixes, L2 summaries, concept evidence, pair link runs | Plus `references` (C7) | Bibliography of a pack |
 | ADR-0039 | B3, proposed facet | `knowledge_type` (fact, mechanism, procedure), if the explain-back proposal is adopted | Withdrawn; depth axes `skill`, `detail` and `source` (C1); finding facet `stance` with the tutor as its consumer (C6) | The owner cut depth on three axes; explain-back is the `explain` level |
-| ADR-0039 | B5, table | — | New row: order the waypoints of a road. Exact version: none (an ordering); used: one waypoint per requirement, ordered by step and `depends_on`; guarantee: none, work linear (C2) | B5 lists every selection with its bound |
+| ADR-0039 | B5, table | — | New row: order the waypoints of a road. Exact version: none (an ordering); used: one waypoint per requirement and lens, ordered by step, `depends_on`, concept id and lens id; guarantee: none, work linear in waypoints (C2) | B5 lists every selection with its bound |
 | ADR-0039 | B7, judge slots | `judge.find`, `judge.link_type`, `judge.eval.*`, `judge.align`, `ingest.context_prefix` | Plus `judge.explain` on the learner's credentials, under B7b transport and B8 entitlement (C5) | Notes, explain-backs and the day-7 test need a grader |
-| ADR-0039 | B11, ownership | — | SRV-MAZE: paths, waypoints, roads, appendix, lenses. SRV-RECALL: cards from completed waypoints, confidence, calibration, the C4 measurement. SRV-TUTOR: stuck events, the `stance` label. SRV-KB: `stance`. SRV-INGEST: the `references` overlay and the intake queue. SRV-AGENT: the `judge.explain` binding | Each new part has one owner spec |
+| ADR-0039 | B11, ownership | — | SRV-MAZE: paths, projections, waypoints, roads, appendix, lenses, source proposals. SRV-RECALL: cards from completed waypoints, confidence, predictions, calibration, the C4 measurement. SRV-TUTOR: stuck events, the `stance` label, questions aimed at reasoning errors. SRV-KB: `stance`. SRV-INGEST: the `references` overlay and the intake queue. SRV-FRESH: a queue entry per accepted source, verdicts as proposals. SRV-AGENT: the `judge.explain` binding. SRV-MCP: `lns:`, `rd:` and the `learner:read` scope | Each new part has one owner spec |
+| ADR-0039 | B8, `open` typed ids and scopes | `src:`, `sec:`, `con:`, `fnd:`, `spn:`, `les:`; scopes `kb:read`, `kb:write` | Plus `lns:` for any `kb:read` caller, and `rd:` (opaque road id) for a token of the owning learner with the new scope `learner:read`, under the C8 rules | Roads and lenses useful to any agent; learner data stays the learner's |
 | ADR-0017 | Archive layout | `manifest.json`, `knowledge/`, `sectors.json`, `lessons/`, `notes/`, `recall/cards.csv` and `recall/reviews.csv`, `transcripts/`, `materials/` | Plus `learner/signals.jsonl` (the C5 signals) and `tasks/<task>/` (archived appendices: path file, road, stuck events, note checks), both covered by the import invariant | The learner owns his signals (INV-L5-3) |
 
 ## Rework (A8)
@@ -206,10 +255,10 @@ L5 is produced by completed retrieval acts and these signals, or by an import of
 | --- | --- |
 | This ADR | 1 |
 | Pointer lines: ADR-0039, ADR-0017 | 2 |
-| `docs/roadmap.md`: one new row (SRV-MAZE, stage 7), sentences in the SRV-TUTOR, SRV-RECALL, SRV-KB, SRV-INGEST and SRV-EXPORT rows | 6 |
-| `docs/progress.yaml`: tasks added (owner acceptance, SRV-MAZE, `source-intake`, the SRV-INGEST, SRV-TUTOR and judge-slot revisions) | 6 |
-| Existing code, estimates | `ingest` (10,087 lines today): `references` overlay, queue rows and intake modes, +200–350. `tutor` (1,521): stuck events and the `stance` label, +100–200. `agent` and `config` (2,825 and 1,813): the `judge.explain` slot, +30–60. `obs` (7,917): prompt list and attribute allow-list, +20–40. New: `maze`, about 800–1,200. `recall` (built in stage 6, before SRV-MAZE): C4 and C5, +300–500 |
-| Approved specs that change, each with its tests (H2), only once this ADR is accepted | SRV-INGEST, SRV-TUTOR, SRV-AGENT, SRV-CONFIG, SRV-OBS, and SRV-RECALL (approved in stage 6; revised with SRV-MAZE) |
+| `docs/roadmap.md`: one new row (SRV-MAZE, stage 7), sentences in the SRV-TUTOR, SRV-RECALL, SRV-KB, SRV-INGEST, SRV-EXPORT and SRV-MCP rows | 7 |
+| `docs/progress.yaml`: tasks added (owner acceptance, SRV-MAZE, `source-intake`, the SRV-INGEST, SRV-TUTOR, SRV-FRESH and judge-slot revisions, the `brain/v1` ids) | 8 |
+| Existing code, estimates | `ingest` (10,087 lines today): `references` overlay, queue rows and intake modes, +200–350. `tutor` (1,521): stuck events and the `stance` label, +100–200. `agent` and `config` (2,825 and 1,813): the `judge.explain` slot, +30–60. `obs` (7,917): prompt list and attribute allow-list, +20–40. `fresh`: a queue entry per accepted source and the `as_of` evidence, +30–60. New: `maze`, about 800–1,200, including source proposals over gaps. `mcp` (not built): the `lns:` and `rd:` ids, +80–150. `recall` (built in stage 6, before SRV-MAZE): C4 and C5, +300–500 |
+| Approved specs that change, each with its tests (H2), only once this ADR is accepted | SRV-INGEST, SRV-TUTOR, SRV-AGENT, SRV-CONFIG, SRV-OBS, SRV-FRESH (a queue entry per accepted source, `as_of` evidence on `outdated`), and SRV-RECALL (approved in stage 6; revised with SRV-MAZE). SRV-MCP is not yet specified; C8 enters it as an addition |
 
 ## Consequences
 
@@ -237,6 +286,8 @@ L5 is produced by completed retrieval acts and these signals, or by an import of
 5. **"Waypoint" names the maze unit**, because "cell" already means a notebook cell.
 6. **Minutes are the unit of a waypoint's cost**, an initial policy value until stuck events and completions measure it.
 7. **The day-7 grade is pass or fail by `judge.explain`.** The owner can override any grade; an override is recorded and overrides are reported per arm, because the owner knows the arm.
+8. **The reasoning-error list** is the six kinds of C5, a vocabulary file. A new kind is a data change, not an ADR change (A5).
+9. **The projection syntax** is a map from axis to allowed values, and a task may hold several roads.
 
 ## Open questions
 
