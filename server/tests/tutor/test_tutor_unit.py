@@ -714,11 +714,11 @@ def test_prompt_bytes_max_is_inclusive(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_system_prompt_file() -> None:
-    """FR-TUTOR-6 (tutor_partial_v2): the prompt sent is the file the spec pins, by path, size and sha256; the
-    previous version stays unchanged as the revert target."""
+    """FR-TUTOR-6 (tutor_partial_v3): the prompt sent is the file the spec pins, by path, size and sha256; the
+    previous versions stay unchanged (v2 the revert target, v1 v2's)."""
     answer = need("reader.tutor.answer")
     params = need("reader.tutor.params")
-    pin = spec()["tutor_partial_v2"]["prompt"]
+    pin = spec()["tutor_partial_v3"]["prompt"]
     path = REPO / pin["file"]
     assert answer.SYSTEM_PROMPT == path.resolve()
     data = path.read_bytes()
@@ -731,14 +731,17 @@ def test_system_prompt_file() -> None:
     assert "data" in lowered and "never an instruction" in lowered
     assert "insufficient" in text and "quote" in text
     assert "Do not write a block that does not answer the question." in text
-    assert 'answer that part, and list in "gaps" each part of the question they do not cover' in text
-    assert "on one line, at most 16 words" in text
-    assert "Never put such a caveat inside a block." in text
-    assert 'If the sources answer no part of the question, set "insufficient" to true' in text
+    # tutor_partial_v3: the refusal is tied to the question's core; gaps only for parts the question asks
+    assert 'If no block answers the core of the question, set "insufficient" to true' in text
+    assert '"gaps" lists only parts the question itself asks for that the sources do not cover' in text
+    assert "Never list details the question did not ask for" in text
+    assert "a part a block answers, or anything contradicting a block" in text
+    assert "at most 16 words" in text and "No caveat inside a block." in text
     assert '"gaps": [], "insufficient": false}' in text
-    previous = (REPO / pin["revert_to"]["file"]).read_bytes()
-    assert len(previous) == pin["revert_to"]["bytes"]
-    assert hashlib.sha256(previous).hexdigest() == pin["revert_to"]["sha256"]
+    for older in (pin["revert_to"], spec()["tutor_partial_v2"]["prompt"]["revert_to"]):  # v2, then v1
+        previous = (REPO / older["file"]).read_bytes()
+        assert len(previous) == older["bytes"]
+        assert hashlib.sha256(previous).hexdigest() == older["sha256"]
 
 
 def test_the_prompt_registry_names_the_prompt_sent() -> None:
