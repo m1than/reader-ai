@@ -1,6 +1,6 @@
 # @trace VEC-AGENT-1, FR-AGENT-9, FR-AGENT-6, FR-AGENT-10
-"""Settlement and error classification from the measured error shapes (VEC-AGENT-1 `settlements`), and the
-worst-case reserve formula (FR-AGENT-9)."""
+"""Settlement and error classification from the measured error shapes (VEC-AGENT-1 `settlements`, with the
+continued-turn cases of thinking_off_amendment), and the worst-case reserve formula (FR-AGENT-9)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from .conftest import FIXTURES, SPEC, load_yaml, need, spec_bounds
 
@@ -31,6 +33,15 @@ def _error_result(case: dict[str, Any]) -> bool:
     return bool(case.get("error_result", case.get("sdk_error") is not None))
 
 
+def _continued(case: dict[str, Any]) -> dict[str, Any]:
+    """The continued-turn arguments (thinking_off_amendment): usage, model and max_output_tokens, when given."""
+    if "model" not in case:
+        return {}
+    pricing = need("reader.agent.pricing")
+    usage = None if case["usage"] is None else pricing.Usage(**case["usage"])
+    return {"usage": usage, "model": case["model"], "max_output_tokens": case["max_output_tokens"]}
+
+
 @pytest.mark.parametrize("case", VECTORS["settlements"], ids=lambda c: c["name"])
 def test_settlement_vectors(case: dict[str, Any]) -> None:
     ledger = need("reader.agent.ledger")
@@ -40,10 +51,49 @@ def test_settlement_vectors(case: dict[str, Any]) -> None:
         assert ledger.UpstreamRecord.from_json(record.as_json()) == record
     sdk = None if case["sdk_usd"] is None else Decimal(str(case["sdk_usd"]))
     settled, log_code = ledger.settle_amount(
-        Decimal(str(case["reserve"])), record, sdk, error_result=_error_result(case)
+        Decimal(str(case["reserve"])), record, sdk, error_result=_error_result(case), **_continued(case)
     )
     assert settled == Decimal(str(case["settled_usd"]))
     assert log_code == case.get("log")
+
+
+def test_continued_turn_codes_and_bound() -> None:
+    """FR-AGENT-9 continued turn: the bound is the spec's, and continued_2xx is the one INFO code."""
+    ledger = need("reader.agent.ledger")
+    assert ledger.CLI_OUTPUT_RECOVERY_MAX == spec_bounds()["cli_output_recovery_max"] == 3
+    assert ledger.INFO_CODES == frozenset({"continued_2xx"})
+
+
+_TOKENS = st.integers(min_value=0, max_value=200_000)
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    n=st.integers(min_value=2, max_value=7),
+    cap=st.integers(min_value=1, max_value=4000),
+    usage=st.tuples(_TOKENS, _TOKENS, _TOKENS, _TOKENS, _TOKENS),
+    sdk=st.decimals(min_value=0, max_value=5, places=6),
+    reserve=st.decimals(min_value=0, max_value=5, places=6),
+    model=st.sampled_from(["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]),
+)
+def test_multi_2xx_settles_at_least_sdk_and_recomputed(
+    n: int, cap: int, usage: tuple[int, ...], sdk: Decimal, reserve: Decimal, model: str
+) -> None:
+    """For any clean record of n >= 2 2xx: settled >= the SDK cost; a continued_2xx settle is also >= the cost
+    recomputed from the summed usage, and any other is >= the reserve."""
+    ledger = need("reader.agent.ledger")
+    pricing = need("reader.agent.pricing")
+    u = pricing.Usage(*usage)
+    record = ledger.UpstreamRecord((200,) * n, ())
+    settled, code = ledger.settle_amount(reserve, record, sdk, usage=u, model=model, max_output_tokens=cap)
+    assert settled >= sdk
+    continued = n <= 1 + ledger.CLI_OUTPUT_RECOVERY_MAX and u.output >= (n - 1) * cap
+    if continued:
+        assert code == "continued_2xx"
+        assert settled >= pricing.cost(model, u, summed=True)
+    else:
+        assert code == "multiple_2xx"
+        assert settled >= reserve
 
 
 @pytest.mark.parametrize("case", VECTORS["settlements"], ids=lambda c: c["name"])

@@ -1,4 +1,4 @@
-# @trace FR-AGENT-12, FR-AGENT-13
+# @trace FR-AGENT-12, FR-AGENT-13, FR-AGENT-9
 """SRV-TUTOR amendment: the daily per-user, per-task scope, thinking off, the custom system prompt's reserve, the stop
 reason, abort on the first api_retry and the per-call deadline. [db] except the reserve formula."""
 
@@ -109,6 +109,61 @@ async def test_thinking_off_system_prompt_and_stop_reason(pg: Pg, tmp_path: Path
         "path": str(cli.requests[0].system_file),
     }
     assert "system_prompt" in _set_fields(provider.sdk_options(cli.requests[0]))
+
+
+async def test_thinking_off_capability_override_per_model(pg: Pg, tmp_path: Path) -> None:
+    """FR-AGENT-13 (a), thinking_off_amendment: the override only for the measured models; nothing else moves."""
+    from .conftest import CONFIG_JUDGES
+
+    w = await world(pg, tmp_path, CONFIG_JUDGES)
+    p, cli, _ = _provider(w, [Script(), Script(), Script()], tmp_path)
+    judge = {"task": "judge.find", "stage": "judge.find", "line": "compile", "floor_usd": D("0.002")}
+    await p.run(_call(w, thinking_off=True, **judge))  # haiku
+    await p.run(_call(w, thinking_off=True))  # fact_check: sonnet
+    await p.run(_call(w, **judge))  # haiku without thinking_off
+    haiku, sonnet, plain = (r.env for r in cli.requests)
+    assert haiku["MAX_THINKING_TOKENS"] == "0"
+    assert haiku["CLAUDE_CODE_MODEL_CAPABILITIES"] == "claude-haiku-5-5*=-rejects_disabled_thinking"
+    assert sonnet["MAX_THINKING_TOKENS"] == "0"
+    assert "CLAUDE_CODE_MODEL_CAPABILITIES" not in sonnet
+    assert "MAX_THINKING_TOKENS" not in plain and "CLAUDE_CODE_MODEL_CAPABILITIES" not in plain
+    added = {"MAX_THINKING_TOKENS", "CLAUDE_CODE_MODEL_CAPABILITIES"}
+    per_call = {"HOME", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_MAX_OUTPUT_TOKENS"}
+
+    def rest(env: dict[str, str]) -> dict[str, str]:
+        return {k: v for k, v in env.items() if k not in added | per_call}
+
+    assert rest(haiku) == rest(sonnet) == rest(plain)
+    assert set(haiku) - set(plain) == added
+
+
+async def test_continued_turn_settles_at_sdk_or_recomputed(
+    pg: Pg, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """FR-AGENT-9 continued turn through the provider: two 2xx with output 2 x the cap of 300 settle at
+    max(SDK cost, recomputed) with INFO continued_2xx, not at the $0.002 reserve with WARNING multiple_2xx."""
+    import logging
+
+    from .conftest import CONFIG_JUDGES, sdk_usage
+
+    caplog.set_level(logging.INFO, logger="reader.agent")
+    w = await world(pg, tmp_path, CONFIG_JUDGES)
+    usage = sdk_usage(output=600, write_1h=0)  # recomputed: 2 x $0.10/M + 600 x $0.50/M = $0.000300
+    scripts = [
+        Script(cost=0.00061, usage=usage, statuses=(200, 200), stop_reason="end_turn"),
+        Script(cost=0.0001, usage=usage, statuses=(200, 200)),  # the recomputed cost is higher
+        Script(cost=0.00061, usage=sdk_usage(output=299, write_1h=0), statuses=(200, 200)),  # unexplained
+    ]
+    p, _, _ = _provider(w, scripts, tmp_path)
+    judge = {"task": "judge.find", "stage": "judge.find", "line": "compile", "floor_usd": D("0.002")}
+    for _ in scripts:
+        await p.run(_call(w, thinking_off=True, max_output_tokens=300, **judge))
+    settles = await rows(w.engine, "SELECT settled_usd FROM agent_spend WHERE kind = 'settle' ORDER BY id")
+    assert settles == [(D("0.000610"),), (D("0.000300"),), (D("0.002000"),)]
+    infos = [r for r in caplog.records if r.getMessage().startswith("continued_2xx")]
+    warns = [r for r in caplog.records if r.getMessage().startswith("multiple_2xx")]
+    assert [r.levelno for r in infos] == [logging.INFO, logging.INFO]
+    assert [r.levelno for r in warns] == [logging.WARNING]
 
 
 def _set_fields(options: Any) -> set[str]:
