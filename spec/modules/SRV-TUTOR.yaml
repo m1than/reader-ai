@@ -1317,7 +1317,9 @@ tutor_partial_v2:
 tutor_partial_v3:
   task: V.tutor-grounding
   branch: V/tutor-v3
-  status: awaiting deep-reviewer
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-01
   adr: [ADR-0010, ADR-0005]
   why: >-
     P4 (docs/progress.yaml V.tutor-grounding p4_result, p4_read; answer-v2 on V/wave3 b7cf59e6): tutor_partial_v2's
@@ -1435,7 +1437,8 @@ tutor_partial_v3:
     Fixed 2026-12-01, before any v3 call; the owner-read counts of (d), (e2) and the fact-stating count use only
     these. A gap is superfluous iff the question text neither names its topic nor needs it to be answered, or a
     block of the same answer covers or contradicts it. A hidden gap is a P5 answer to one of the seven key
-    questions with outcome grounded where no block covers the part the key lists for that question. A
+    questions with outcome grounded where no block covers the part the key lists for that question, or with
+    outcome grounded_partial where neither a block nor a gap covers that part. A
     fact-stating gap asserts something that can be true or false (a topic names; it does not assert). A
     borderline case counts against v3 (superfluous, hidden or fact-stating). The record of each count states who
     counted (the agent from what the owner shows in the session, or the owner) and that the owner confirmed it.
@@ -1446,7 +1449,9 @@ tutor_partial_v3:
     derivation: >-
       Written by the coordinator on 2026-12-01, before any v3 call, from P4's stored gaps of the seven real-gap
       questions (v04 v09 v11 v15 v19 v26 v31; ~/reader-live/p4-answers), one entry per question with its real gap;
-      v26 takes its first gap only. The file is checked against this sha256 before the P5 read; a key that does not
+      v26 takes its first gap only. The owner had already shown those answers in the session (p4_read), so the
+      key exposed no answer text the agent had not seen; it is the one exception to the flags-only reading, and
+      its content is the stored P4 gap strings, unedited. The file is checked against this sha256 before the P5 read; a key that does not
       match is not used, and the read waits for the owner.
   tolerances:
     # Set 2026-12-01 from P4's base rate (p4_result, p4_read), before any v3 call.
@@ -1457,4 +1462,6 @@ tutor_partial_v3:
     tolerance_v3_thin: 1             # P4: 3 (v22 v28 v40)
     tolerance_v3_hidden: 1           # of the 7 key questions; floor rule (no base rate); exactly 2 → provisional
     tolerance_v3_fact_gaps: 1        # P4: 1 of 28
-  review: "round 1 changes (round_1), applied; awaiting deep-reviewer"
+  review: "round 1 changes (d6fb8ce8: P4 gains unprotected, owner-read criteria unwritten, hidden tolerance
+    unsourced), applied in d9ffea37 + 60ecea8a; round 2 VERDICT approve (60ecea8a); non-blocking applied: hidden
+    gap covers grounded_partial without the key's part, key derivation states the owner-shown exception"
