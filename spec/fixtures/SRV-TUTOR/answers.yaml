@@ -74,6 +74,18 @@ cases:
     output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"},
                       {text: "The sources do not say how the reward is set.", spans: [], quote: ""}], insufficient: true}
     expect: {blocks: [{kept: [s1], supported: true}, {kept: [], supported: false}], grounded: false}
+  - name: partial-v1-caveat-uncited
+    # tutor_partial_v2.why: P2's caveat shape under answer-v1 with insufficient false. The grader is unchanged: an
+    # uncited block keeps the answer ungrounded.
+    output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"},
+                      {text: "The sources do not say how the reward is set.", spans: [], quote: ""}], insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}, {kept: [], supported: false}], grounded: false}
+  - name: partial-v2-supported-only
+    # tutor_partial_v2: answer-v2's partial answer, the supported part only, no block about what is missing.
+    output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"},
+                      {text: "The target moves every 2016 blocks.", spans: [s2], quote: "adjusted every 2016 blocks so that"}],
+             insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}, {kept: [s2], supported: true}], grounded: true}
   - name: json-fence-allowed
     output_text: "```json\n{\"blocks\": [{\"text\": \"x\", \"spans\": [\"s1\"], \"quote\": \"Miners vary the nonce until the hash\"}], \"insufficient\": false}\n```"
     expect: {blocks: [{kept: [s1], supported: true}], grounded: true}

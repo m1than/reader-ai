@@ -2725,6 +2725,19 @@ kl_review_round6:
 kl_review_round7:
   - { id: all, answer: "deep-reviewer round 7 on 013c88a (1 blocker): the recorded-output shortcut and base re-runs apply to the base section only; a promoted candidate keeps its work outcomes as the current best's, so round 2 compares against its measured rate; unit cases reworded and added. Non-blocking: threshold policy keys named in the SRV-SEARCH pair, threshold_missing at step 0, policy_version pinned on the row with policy_changed, the ok-false judge.find proxy limit declared, the VEC-OBS-8 sentence reordered, duplicated test clauses merged, line wrapped" }
 
+# Paired with SRV-TUTOR tutor_partial_v2 (V.tutor-grounding, 2026-12-01, V/tutor-partial; awaiting deep-reviewer with it).
+tutor_prompt_v2:
+  task: V.tutor-grounding
+  status: awaiting deep-reviewer
+  text: >-
+    FR-OBS-15 as in force, except the tutor's file is `server/src/reader/tutor/prompts/answer-v2.md`, the prompt
+    SRV-TUTOR FR-TUTOR-6 (tutor_partial_v2) sends: VEC-OBS-4 `prompts.reader.tutor` and `analytics.PROMPTS` name it,
+    so `version_of("reader.tutor")` looks up the sha of the prompt actually sent. The name `reader.tutor` is kept, so
+    MLflow shows v2 as a new version of the same prompt beside v1's (registration is by sha, FR-OBS-15). A revert
+    (tutor_partial_v2.measurement_plan) names answer-v1.md again.
+  tests_planned:
+    - "change spec/fixtures/SRV-OBS/analytics.yaml prompts.reader.tutor; test_analytics.py's PROMPTS == VEC-OBS-4 case and test_feedback_prompts.py's name set (unchanged code)"
+
 owner_notes:
   - "The dashboard is a second origin, https://localhost:8443, not https://localhost/traces/ (ADR-0032): MLflow's UI then runs its JavaScript outside the app's origin, so a flaw in it cannot call /api/* with your session (the app's Origin check refuses it). Your existing passkey session is reused: browsers send the localhost cookie to every port, and the api checks it, and the request's Origin, on every request to 8443."
   - "If 8443 shows 401, you are not signed in: open https://localhost, sign in with your passkey, and reload the dashboard. It does not redirect to the sign-in page itself."

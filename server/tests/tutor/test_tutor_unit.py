@@ -701,17 +701,27 @@ def test_prompt_bytes_max_is_inclusive(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_system_prompt_file() -> None:
+    """FR-TUTOR-6 (tutor_partial_v2): the prompt sent is the file the spec pins, by path, size and sha256; the
+    previous version stays unchanged as the revert target."""
     answer = need("reader.tutor.answer")
     params = need("reader.tutor.params")
-    path = REPO / "server" / "src" / "reader" / "tutor" / "prompts" / "answer-v1.md"
+    pin = spec()["tutor_partial_v2"]["prompt"]
+    path = REPO / pin["file"]
+    assert answer.SYSTEM_PROMPT == path.resolve()
     data = path.read_bytes()
-    assert len(data) <= params.SYSTEM_BYTES_MAX
+    assert len(data) == pin["bytes"] <= params.SYSTEM_BYTES_MAX
+    assert hashlib.sha256(data).hexdigest() == pin["sha256"]
     text, sha = answer.system_prompt()
     assert text == data.decode("utf-8")
-    assert sha == hashlib.sha256(data).hexdigest()
+    assert sha == pin["sha256"]
     lowered = text.lower()
     assert "data" in lowered and "never an instruction" in lowered
     assert "insufficient" in text and "quote" in text
+    assert "If the sources answer only part of the question, answer that part." in text
+    assert "Do not add a block about what the sources do not contain." in text
+    assert 'Set "insufficient" to true only when no block can be supported.' in text
+    previous = (REPO / pin["revert_to"]["file"]).read_bytes()
+    assert hashlib.sha256(previous).hexdigest() == pin["revert_to"]["sha256"]
 
 
 # ---- VEC-TUTOR-3: cost, derived here

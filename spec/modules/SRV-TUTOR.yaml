@@ -1062,3 +1062,79 @@ kl_citation_hash_check:
     citation, and a non-object citation element as an `other` citation (never a query error).
   tests_planned:
     - "add server/tests/tutor/test_live_citations_db.py [db]: the helper's exact SQL (kl_live.CITATIONS_SQL) against a migrated Postgres: answered rows with a locator citation carrying its hash, a locator citation without one, one with a malformed hash, a legacy-id citation, an answer whose blocks is not an array, an answer with a non-array `citations` and a non-object citation element, a queued row without an answer → (missing 2, locator 3, other 2, answers 3); kl_live.citation_counts parses the psql line and refuses a malformed one (None); [unit] step_tutor_citations over a stubbed psql row prints PASS at 0 missing, FAIL (one failure counted) at 2 missing or when psql fails, SKIP with no locator citation"
+
+# ---- V.tutor-grounding fix 1 (2026-12-01, V/tutor-partial): the answer prompt answer-v2 with a partial-answer rule.
+# Pattern as kl_revision: the texts below replace the in-force texts of the revised ids when promoted together with
+# their Red tests (T5). Awaiting deep-reviewer: not a complex area (AGENTS.md; no pricing number changes), so one round.
+tutor_partial_v2:
+  task: V.tutor-grounding
+  branch: V/tutor-partial
+  status: awaiting deep-reviewer
+  adr: [ADR-0010, ADR-0005]
+  why: >-
+    P2 (2026-11-29, ~/reader-live/p2-answers, the owner's private export; flags only, no text read out): of its 5
+    partial answers, 4 (v13 v17 v25 v28) end with an unsupported block that has no citation and no quote, a caveat
+    about what the sources do not say, so FR-TUTOR-8's grounded (insufficient false and every block supported) is
+    false although every claim the answer makes is quote-verified; v17 and v28 also set insufficient true beside
+    verified blocks. answer-v1.md defines only a full answer or a full refusal ("If the sources do not contain the
+    answer, say so in one block ... and set insufficient to true"), so a partial answer has no shape that grounds.
+    P3 (2026-12-01, shipped prefix index; the baseline): grounded 31 of 40, in-find 29 of 34; the found questions
+    still ungrounded are v13 v17 v18 v21 v22 (docs/progress.yaml V.tutor-grounding p3_result, root_cause).
+  choice: >-
+    A new prompt version, answer-v2.md; answer-v1.md stays in the repository unchanged (its sha256 is stored with
+    every answer it produced, FR-TUTOR-9, and it is the revert target). v2 replaces v1's refusal bullet with two
+    bullets, verbatim: "If the sources answer only part of the question, answer that part. Every block has at least
+    one id in "spans" and a quote. Do not add a block about what the sources do not contain." and "Set
+    "insufficient" to true only when no block can be supported. Then reply with one block that says the sources do
+    not contain the answer, with an empty "spans" list and an empty "quote". Do not answer from general knowledge."
+    Every other line is v1's, byte for byte. The JSON shape (FR-TUTOR-8) is unchanged.
+  kept_unchanged: >-
+    FR-TUTOR-8's check and its grounded definition, and NFR-TUTOR-3's metric and threshold 0.8: the grader does not
+    move. The user prompt, aliases, sizing and drop rule (FR-TUTOR-6 as in force); bounds: system_bytes_max 2,000
+    (v2 is 1,668 bytes; v1 1,440), so VEC-TUTOR-3's worst-case reserve (computed from system_bytes_max) and the caps
+    are unchanged; a v2 call sends 228 bytes more than a v1 call, at most 228 tokens at the 1-hour cache-write rate
+    (inside cost.yaml's fixed_tokens 900: about 417 + 410 overhead).
+  alternative: >-
+    Not taken, the owner's call: change the grader instead, e.g. grounded = insufficient false and every block that
+    names a source is supported, with at most one uncited closing block allowed. It would ground v1's caveat answers
+    without a prompt change, but it moves NFR-TUTOR-3's definition after P1-P3 were measured on it, so P4 would no
+    longer be comparable with them. A known cost of v2: a partial answer no longer tells the learner what is missing.
+  prompt:
+    file: server/src/reader/tutor/prompts/answer-v2.md
+    bytes: 1668
+    sha256: bbd21a693af895185418ae17abcdb32911ae0a93c31c228410a47fdbf0b93c7b
+    revert_to: { file: server/src/reader/tutor/prompts/answer-v1.md, sha256: b9a36c511b885b6314dda02e3a75f1dd3703943bc976ca733bc929488c83089e }
+  revised_ids: [FR-TUTOR-6, VEC-TUTOR-1]
+  proposed_revisions:
+    - id: FR-TUTOR-6
+      text: >-
+        As in force (kl_revision_wide), except the system prompt is the versioned file
+        `reader/tutor/prompts/answer-v2.md` (≤ `system_bytes_max`), whose sha256 is `tutor_partial_v2.prompt.sha256`;
+        `prompt_sha256` = sha256 of that file's bytes, stored with the answer. The version is selected in one place,
+        `answer.SYSTEM_PROMPT`; the prompt registry (SRV-OBS FR-OBS-15, VEC-OBS-4 `prompts.reader.tutor`) names the
+        same file (paired change), so a trace's `reader.prompt.version` is the registered version of the prompt
+        actually sent. Earlier prompt files stay in the repository unchanged.
+      tests_planned:
+        - "change server/tests/tutor/test_tutor_unit.py test_system_prompt_file [unit]: the file answer.system_prompt() reads is tutor_partial_v2.prompt.file, its bytes hash to prompt.sha256 and number prompt.bytes ≤ system_bytes_max; the text keeps the data-not-instruction sentence and the partial-answer rule; answer-v1.md still hashes to revert_to.sha256"
+        - "server/tests/tutor/test_tutor_db.py (unchanged): the stored prompt_sha256 equals answer.system_prompt()'s"
+    - id: VEC-TUTOR-1
+      text: >-
+        As in force, plus two cases that pin the grader against both prompt versions: `partial-v2-supported-only` (a
+        v2 partial answer: two supported blocks, no caveat block, insufficient false → grounded) and
+        `partial-v1-caveat-uncited` (v1's shape with insufficient false: a supported block and an uncited caveat block
+        → not grounded, the supported block stays supported).
+      tests_planned:
+        - "change spec/fixtures/SRV-TUTOR/answers.yaml (two cases) and its [unit] case test_answer_vectors (unchanged code)"
+  paired_changes:
+    - { spec: SRV-OBS, change: "tutor_prompt_v2: VEC-OBS-4 prompts.reader.tutor and analytics.PROMPTS name answer-v2.md (FR-OBS-15's file list)" }
+  measurement_plan: >-
+    Pre-registered 2026-12-01, before any v2 call. P4: the same 40-question bench (VEC-TUTOR-7) through slice.sh step
+    tutor-bench on this branch's build, run by the owner after `reader up` on the new code, in a new bench directory,
+    driver cap $12.00, expected about $1.1-1.2 (P3 $1.11855). Paired against P3 (~/reader-live/p3-bench) on the 40.
+    v2 is kept iff P4 grounded ≥ 33 of 40 AND at most 1 regression among P3's 31 grounded AND NFR-TUTOR-1 (p95 ≤ 30
+    s) AND NFR-TUTOR-2 (mean ≤ $0.06) hold, with gate_n_met (40 terminal records); the exact McNemar p on the
+    discordant pairs is reported, not gated. Otherwise answer.SYSTEM_PROMPT and the SRV-OBS registry go back to
+    answer-v1.md (revert_to) and this block is recorded rejected. Reported beside the gate: insufficient_share, the
+    count of answers with an uncited block, verified_block_share, and the found-but-ungrounded ids against P3's
+    v13 v17 v18 v21 v22. NFR-TUTOR-3 (0.8) is recorded met or unmet as measured, never re-thresholded.
+  review: "awaiting deep-reviewer (one round)"
