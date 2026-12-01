@@ -2077,7 +2077,25 @@ tasks:
         spike measures, a policy gate.mode other than never_judge may not ship (no task promotes it) until (a) the
         owner channel has a daily judge budget passed by the routes to Waiter(daily_budget_usd=...) — the amount is
         the owner's decision, ask before setting it — and (b) policy_version follows judge-slot changes within a
-        process: done in V.kl-search-find (FR-SEARCH-34 current() re-binds when the effective slots differ)" }
+        process: done in V.kl-search-find (FR-SEARCH-34 current() re-binds when the effective slots differ)",
+      owner_decision: "2026-12-01: dig further (the follow-up option of the ask): V.spike.mcp-judge. This task stays
+        blocked until that spike's outcome answers the MCP question" }
+  - { id: V.spike.mcp-judge, stage: V, kind: spike, status: in_progress, needs: [V.kl-prefixes],
+      branch: V/mcp-judge-spike,
+      what: "The follow-up of V.spike.judge-gate's MCP block (owner 2026-12-01). Which lever buys the most MCP
+        sufficiency per second and per dollar within B10's find p95 < 2.5 s (or how far over): V0 never_judge at
+        2,000 (re-baseline with the active prefixes; card_context true on owner and mcp); V1 judge before the
+        selection on the top K in {10, 20}, per-card snippets so the input fits the 3,000-token cap, on the real
+        lane (p95, lane memory, cost); V2 budget 4,000 / 6,000 without judge; V3 V1 at 4,000 (replayed outputs).
+        Pre-registered rule, estimate and the shipped-code / ADR consequences of each outcome in
+        spikes/mcp-judge/RESULT.md (V1 needs FR-SEARCH-24/-28/-34 changes and a proposed ADR against owner
+        decision 18; V2 is a policy number but contradicts decision 17 / B9's 2,000 tokens per answer: proposed ADR)",
+      spike_harness: "spikes/mcp-judge/ (run.sh, driver.py on top of judge-gate's driver, analyze.py, estimate.py,
+        RESULT.md). Owner command: `bash spikes/mcp-judge/run.sh` (cap $2.50, refuses above it, above the live budget
+        left or below the estimate; `--dry-run` prints only). Estimate upper $2.34 (1,170 calls at the $0.002
+        reserve floor), expected $0.76; funding live_runs_usd ($5.67 left). Not run; $0 spent",
+      next: "owner runs spikes/mcp-judge/run.sh; the agent records Results, the ledger row and the outcome (pick /
+        over_limit / no_gain) and closes or re-scopes V.spike.judge-gate's block accordingly" }
   - { id: V.judge-gate-budget, stage: V, kind: module, track: engineering, status: in_progress,
       needs: [V.kl-search-find], branch: V/judge-gate,
       owner_decision: { decided_by: owner, date: 2026-11-30, usd_per_day: 3.00,
