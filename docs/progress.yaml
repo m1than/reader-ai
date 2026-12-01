@@ -3458,8 +3458,8 @@ tasks:
   - { id: S7.owner.adr-0042, stage: 7, kind: owner, status: blocked, needs: [S7.owner.adr-0041],
       reason: "ADR-0042 is proposed; accepting or rejecting it is the owner's (H3). Every ADR-0042 task below waits.
         deep-reviewer (Fable): round 1 changes, round 2 changes (13 blocking), round 3 changes (8 blocking), round 4
-        changes (1 blocking: attributed_to for multi-speaker transcripts, fixed after the round, not re-reviewed); the
-        four-round limit is reached, so a fifth round needs the owner",
+        changes (1 blocking: attributed_to for multi-speaker transcripts); round 5, allowed by the owner 2026-12-02,
+        changes (1 blocking: the same fix not carried into six summary places, fixed after the round)",
       ask: "Review ADR-0042 (author reasoning from published works only: chapter argument maps built ahead, positions with
         attributed_to and revises, comparison of authors, the 'what would the author say' act at explain, INV-AUT-1 in three
         layers, the kb.argument slot on the index line, aut: in brain/v1; amends ADR-0041, ADR-0039, ADR-0015, ADR-0017);
@@ -3501,8 +3501,8 @@ tasks:
         the ADR-0041 tutor revision); revises approved specs with their tests (H2)" }
   - { id: S7.adr-0042.brain-v1, stage: 7, kind: module, track: ai, status: todo, lands_in: V/adr-0041-learning-slices,
       needs: [S7.owner.adr-0042, S7.adr-0042.author-layer, S7.SRV-MCP, S7.adr-0041.brain-v1],
-      note: "ADR-0042 D7: open takes aut: (random opaque id; works, then reviewed positions by concept and as_of with full
-        bylines, continuation; B8 invariants 1-4; walk test from aut:; one refusal for an author with no visible work and a
+      note: "ADR-0042 D7: open takes aut: (random opaque id; works, then reviewed positions by concept and the D3 ordering date,
+        each with its whole attributed_to set, continuation; B8 invariants 1-4; walk test from aut:; one refusal for an author with no visible work and a
         missing id); maps not readable; MCP authorization is a complex area (deep-reviewer)" }
   - { id: S7.adr-0042.export, stage: 7, kind: module, track: product, status: todo, lands_in: V/adr-0041-learning-slices,
       needs: [S7.owner.adr-0042, S7.adr-0042.author-layer, S7.SRV-EXPORT],
