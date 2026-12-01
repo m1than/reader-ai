@@ -2137,6 +2137,20 @@ tasks:
         pass needs a new ADR. Parked by the lead: not worth the owner's run until a CPU-fast reranker exists",
       ask: "none now; revisit with a smaller CPU reranker or if the owner wants a host-native model service" }
   - { id: V.tutor-grounding, stage: V, kind: spike, status: in_progress, needs: [V.spike.tutor-sources],
+      branch: V/tutor-partial,
+      fix1: "2026-12-01, V/tutor-partial (52a29d45 spec + Red, 2feb21ec Green): SRV-TUTOR tutor_partial_v2, prompt
+        answer-v2.md (sha256 bbd21a69..., 1,668 B; v1 kept unchanged as the revert target) with the partial-answer
+        rule; JSON shape, FR-TUTOR-8's grounded and NFR-TUTOR-3 unchanged (a grader change is the owner's call,
+        spec `alternative`); paired SRV-OBS tutor_prompt_v2 (registry names v2). Awaiting deep-reviewer, one round",
+      preregistered_p4: "written 2026-12-01 before any v2 call (SRV-TUTOR tutor_partial_v2.measurement_plan): P4 = the
+        40-question bench on V/tutor-partial's build after `reader up` on the new code, new bench dir
+        ~/reader-live/p4-bench, cap $12.00, expected about $1.1-1.2, paired against P3 (~/reader-live/p3-bench).
+        v2 is kept iff P4 grounded >= 33 of 40 AND at most 1 regression among P3's 31 grounded AND gate_n_met AND
+        NFR-TUTOR-1 p95 <= 30 s AND NFR-TUTOR-2 mean <= $0.06; exact McNemar reported, not gated. Else revert
+        answer.SYSTEM_PROMPT and SRV-OBS PROMPTS to answer-v1.md and record the block rejected. Reported beside it:
+        insufficient_share, answers with an uncited block, verified_block_share, found-but-ungrounded ids against
+        P3's v13 v17 v18 v21 v22. Owner command: bash e2e/live/slice.sh --config \"$CFG\" --out ~/reader-live/p4
+        --no-ingest --steps tutor-bench --tutor-bench-dir ~/reader-live/p4-bench",
       p3_result: "owner run 2026-12-01 (~/reader-live/p3-bench, $1.11855, commit f0ee1010): grounded 31 of 40 (0.775;
         P2 28), in-find 29 of 34 (0.853), not in find 2 of 6; p95 8.19 s, mean $0.028; thinking tokens > 0 on 2 calls
         (Sonnet). Paired with P2: gains v11 v16 v25 v26 v31 v39 (v11 v26 v39 are the thin-gold refusals the
