@@ -253,9 +253,10 @@ What ships needs, in order:
    tokens per answer, and judge before the selection on the top 10 against decision 18.
 3. Then the spec changes named above (FR-SEARCH-24/-28/-34, the per-channel gate) and a lane confirmation run.
 
-## Arm E: cards without context, graded (prepared 2026-12-01, not run)
+## Arm E: cards without context, graded (prepared 2026-12-01; owner run 2026-12-01)
 
-**Status: prepared, not run. Model calls: 0. USD: 0.** Everything in this section was written before any run of it.
+**Status: run; not preferred (results at the end of this section).** Everything above "Arm E grader results" was
+written before the run.
 
 **Why.** spikes/prefix-find arm E found that prefixed vectors with cards that carry no context reach a gold-page
 recall of 59 of 90 at 2,000 tokens. With the context on the cards, recall is 56 (5 gains / 2 losses, p 0.45).
@@ -325,4 +326,27 @@ bash spikes/mcp-judge/run.sh --mode e --arms e0,e3 --allot 1.15               # 
 
 ### Arm E grader results
 
-Not run.
+**Owner run 2026-12-01** (`--mode e --arms e0,e3 --allot 1.15`; run fa3a80fa, results/e-20261201T174538Z, not
+committed): spent **$0.184746** of the $1.15 cap. 351 grades, all ok, 0 retries, 0 failed. Thinking rows 0. The
+validity checks passed: 98.5% of the L1 cards carry a context in the with-context arms, and no card in the E arms
+does.
+
+| pair | base sufficient | E sufficient | gains | losses | McNemar p | net by type (exact / fact-check / thematic) | verdict |
+|---|---|---|---|---|---|---|---|
+| E0 vs V0 (no judge) | 30 | 24 | 1 | 7 | 0.070 | −2 / −4 / 0 | not preferred |
+| E3k10 vs V1offk10 (judge first, top 10) | 41 | 38 | 7 | 10 | 0.63 | −1 / −2 / 0 | not preferred |
+
+Both pairs fail the type guard: E0 loses a net 4 on fact-check and 2 on exact, and E3k10 a net 2 on fact-check.
+Neither loss is significant at 0.05. **Cards without context are not preferred**, so the context stays on the cards
+(FR-SEARCH-35 `card_context` true for mcp and owner; owner decision 2 is not reopened).
+
+What this changes in the reading of the free screens:
+- prefix-find arm E's recall gain (59 against 56 gold pages) does not carry over to sufficiency. Graded, the same
+  cards without context are judged sufficient less often.
+- Gold-page recall is therefore not a proxy for this choice. Any free screen that varies `card_context`, such as
+  retrieval-search, whose finalists all set owner `card_context` false, needs a graded confirmation before it
+  supports a change.
+
+Re-measured bases against the levers run (same grader, a fresh run): V0 30 (was 29) and V1offk10 41 (was 45). The
+spread between runs is about 1 to 4 questions, which is the noise to read the levers run's picks against. Judge
+calls: wall p95 1.27 s, output median 53 tokens, 0 calls over 512.

@@ -1,7 +1,7 @@
 # Spike retrieval-search — a systematic search of the retrieval policy on free metrics (owner-run)
 
-**Status: pre-registered 2026-12-01, revised after deep-reviewer round 1, not run yet.** The Results section stays
-empty until the owner runs the spike.
+**Status: owner run 2026-12-01: no candidate, no tutor pass (formally invalid: the ledger moved because a
+concurrent paid run shared the stack; see Results).** Everything above Results was written before the run.
 
 **Question.** spikes/prefix-find (arm E) and spikes/tutor-sources each tested one hand-picked variant. Is there a
 retrieval policy, built only from knobs the shipped `find` already reads, that does better than shipped on the
@@ -185,4 +185,30 @@ bash spikes/retrieval-search/run.sh --out ~/reader-live/retrieval-search-$(date 
 
 ## Results
 
-Not run yet.
+**Owner run 2026-12-01 21:46 +04** (~/reader-live/retrieval-search-2146, 50.7 s): 100 configs, 4,270 finds, 0 model
+calls, 0 errors, nothing degraded, selection reproduced. **The run is formally invalid**, because exactly one check
+failed: `ledger_unchanged`. The `agent_spend` ledger grew by 247 rows and $0.316906 during the run. The cause is
+outside the screen: the owner's spikes/mcp-judge arm E run (fa3a80fa, 21:45:38 to 21:47) was grading on the same
+stack at the same time. The screen's own finds report `judge_ran: false` throughout (`judge_never_ran`,
+`gate_never_judge`). The run is not repeated, because the outcome cannot change: the selection is deterministic,
+and every finalist already fails a guard (below).
+
+**(A) MCP: no candidate.** Shipped c000: train 39 of 60, holdout 17 of 30, 90-question gold-page recall 56.
+
+| finalist | knobs changed | train | holdout (gains/losses) | net ≥ 3 | type guard | tutor guard | candidate |
+|---|---|---|---|---|---|---|---|
+| c015 | owner card_context off, candidates 30, L1 600, weight 0.25, ratio 2 | 44 | 18 (2/1) | no | ok | fails (31 < 37) | no |
+| c037 | owner card_context off, candidates 20, L1 800, weight 0.25, ratio 2 | 44 | 19 (4/2) | no | ok | fails (31 < 37) | no |
+| c074 | owner card_context off, candidates 10, L1 800, weight 1.0, ratio 4 | 42 | 21 (5/1, p 0.22) | yes | ok | fails (27 < 37) | no |
+
+- All three finalists turn owner `card_context` off. The arm E grader run of the same evening
+  (spikes/mcp-judge RESULT.md, Arm E grader results) found that cards without context lose sufficiency (E0 24 vs V0
+  30). So even c074's holdout recall gain (+4 net) is not evidence of better answers.
+- The 90-question numbers (62 to 63 against 56) reuse the train questions and are descriptive only.
+
+**(B) Tutor: no pass.** Shipped `e` reproduces tutor-sources exactly (37 of 40, 13 less-gold), so the stack did
+not drift. No fill and no finalist meets T1: the best are `e` (37, 13 less-gold) and `g` (36, 14). The finalists
+with fill `e` fall to 27 to 31.
+
+**Decision:** no candidate, no screen result, and no spec change. The free gold-page metrics are exhausted as a
+selection signal for `card_context`, because the graded run contradicts them.

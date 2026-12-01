@@ -20,7 +20,8 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 36.050834   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 36.23558    # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+                         # (+ V.spike.mcp-judge arm E 0.184746, 2026-12-01)
                          # (+ V.spike.mcp-judge 0.600188, 2026-12-01)
                          # (+ V.tutor-grounding P3 bench 1.11855, 2026-12-01)
                          # (+ V.kl-prefixes finish 0.8292 + V.kl-factcheck-route comparison 5.579289, 2026-12-01)
@@ -134,6 +135,9 @@ budget:
         what: "spikes/mcp-judge/results/20261201T113543Z (cap 2.50; 517 grades, knob probe, V1/V1off/V3 arms)" }
     - { task: V.tutor-grounding, usd: 1.11855, date: 2026-12-01, funding: live_runs_usd,
         what: "P3 tutor bench, 40 questions on the shipped stack (prefix index); ~/reader-live/p3-bench" }
+    - { task: V.spike.mcp-judge, usd: 0.184746, date: 2026-12-01, funding: live_runs_usd,
+        what: "arm E grader run --mode e --arms e0,e3 --allot 1.15 (run fa3a80fa; results/e-20261201T174538Z; 351
+          grades, 180 judge calls)" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
@@ -2165,8 +2169,14 @@ tasks:
         >= 31 of 40 (P2 28) with at most 2 regressions among P2's 28 grounded; exact McNemar reported (5 or 6 flips
         to 0 are p 0.0625 / 0.031); NFR-TUTOR-1 p95 <= 30 s and NFR-TUTOR-2 mean <= $0.06 as for P2. Either way the
         bench is the new baseline for the prompt fix's bench" }
-  - { id: V.spike.retrieval-search, stage: V, kind: spike, status: in_progress,
+  - { id: V.spike.retrieval-search, stage: V, kind: spike, status: done,
       needs: [V.spike.prefix-find, V.spike.tutor-sources], branch: V/retrieval-search,
+      result: "owner run 2026-12-01 21:46 (free, 0 model calls, 50.7 s; RESULT.md Results): formally invalid only on
+        ledger_unchanged (+247 rows from the concurrent mcp-judge arm E run; the screen's finds never judged); not
+        repeated, the selection is deterministic and the outcome fixed. MCP: no candidate; finalists c015 c037 c074
+        (all owner card_context off) fail the tutor guard (27-31 < 37), only c074 meets holdout net >= 3 (21 vs 17).
+        Tutor: no T1 pass; shipped e 37/13 reproduced. The graded arm E run contradicts recall for card_context, so
+        the free gold-page screens are exhausted as a selection signal. No spec change",
       plan: "free owner-run screen (spikes/retrieval-search/RESULT.md): 100 in-memory policies over the knobs find reads
         under never_judge (owner card_context, candidates_max, card_budgets.L1 >= 600, relevance weight, lexeme on/off,
         identifier ratio; RRF excluded by retrieval-ablation decision 2), successive halving on 60 brain-eval train
@@ -2201,7 +2211,13 @@ tasks:
         21,000; median 2,200 tokens to the first gold card; 19 within 4,000); spikes/mcp-judge V2 measures it" }
   - { id: V.spike.mcp-judge, stage: V, kind: spike, status: done, needs: [V.kl-prefixes],
       branch: V/mcp-judge-spike,
-      mode_e_review: "--mode e (arm E grader run, 22622e3e + 7e2aad0d): deep-reviewer round 3 changes (blocking: grades
+      mode_e_result: "owner run 2026-12-01 ($0.184746, cap 1.15; RESULT.md Arm E grader results; 351 grades ok, 0
+        thinking rows, context checks passed): cards WITHOUT context are NOT preferred. E0 24 vs V0 30 (1/7, p 0.070;
+        type nets exact -2, fact-check -4), E3k10 38 vs V1offk10 41 (7/10, p 0.63; fact-check -2). FR-SEARCH-35
+        card_context stays true for mcp and owner (owner decision 2 not reopened). prefix-find arm E's recall gain
+        (59 vs 56) does not carry over to sufficiency: gold-page recall is no proxy for card_context. Bases
+        re-measured: V0 30 (levers run 29), V1offk10 41 (45), so run-to-run spread is about 1-4 questions",
+      mode_e_review:"--mode e (arm E grader run, 22622e3e + 7e2aad0d): deep-reviewer round 3 changes (blocking: grades
         keyed by question and card ids only, so an E arm inherited the with-context verdict; fixed by adding the
         arm's card_context to every grade key), round 4 VERDICT approve. Non-blocking left: unreported thinking
         counts as 0; the V1offk10/E3 context checks run after their judge calls are paid. Planned owner run:
