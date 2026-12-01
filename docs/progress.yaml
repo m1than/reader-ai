@@ -2182,11 +2182,15 @@ tasks:
   - { id: V.owner-judge-first, stage: V, kind: module, track: ai, status: todo,
       needs: [V.adr-mcp-retrieval, V.mcp-budget-4000, V.thinking-off, V.judge-gate-budget],
       what: "ADR-0040 stage 2, spec first, deep-reviewer approval (verification stages, pricing): per-channel gate,
-        judge order, K 10, snippets and judge.timeout_s 1.5 in policy.json and policy.schema.json; owner channel
+        judge order, K 10, snippets and judge.timeout_s (T from {1.5, 2.0}, chosen by the confirmation rule) in
+        policy.json and policy.schema.json; owner channel
         always_judge, preselection = capped expanded set (expand_cap 50); SRV-SEARCH FR-SEARCH-24/-28/-34,
         INV-SEARCH-11, VEC-SEARCH-9; SRV-OBS find span tree; a live check of 0 thinking tokens on judge.find (every CLI
-        bump); then the lane confirmation run (V0, V2, judged arm in one run; gain over V0 and V2, no type net loss
-        > 2, p95 < 2.5 s, degraded <= 20%, memory with thinking off) and OPS-DEPLOY FR-DEPLOY-16 mem_limit from it" }
+        bump); then two fixed confirmation runs >= 6 h apart (each: V0, V2, the judged arm at 2.0 s and a
+        harness-only degraded arm; responses at T = judged set if the call's wall <= T else degraded; the smaller T
+        in {1.5, 2.0} at which, in each run, gain over V0 and V2, no type net loss > 2, p95 < 2.5 s and degraded <=
+        20% hold; each distinct set graded once per run; memory with thinking off; a failed confirmation without a
+        config change blocks for the owner, no re-roll) and OPS-DEPLOY FR-DEPLOY-16 mem_limit from it" }
   - { id: V.judge-gate-budget, stage: V, kind: module, track: engineering, status: in_progress,
       needs: [V.kl-search-find], branch: V/judge-gate,
       owner_decision: { decided_by: owner, date: 2026-11-30, usd_per_day: 3.00,
