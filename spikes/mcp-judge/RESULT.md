@@ -60,7 +60,7 @@ grader's cap to 1,024 when thinking is not off, retries failed grades, and treat
 | V1offk10, V1offk20 | 2,000 | as V1, with the knob that passed, direct | the judge with thinking really off (`off`), lowered (`reduced`) or of unmeasured change (`unverified`). Run only when a knob passes |
 | V3k*K*b4000 | 4,000 | the better V1 arm's outputs, replayed | the combination. K and the judge come from the better arm: the higher sufficient share among its graded judged sets (a tie goes to 10): V1off when a knob passed, else V1. No call: the outputs are replayed from the driver's memo, with their measured latency |
 
-- **Channel.** Like judge-gate and the evaluation (ADR-0039 decision 23), every find runs on the internal owner
+- **Channel.** Like judge-gate and the evaluation (ADR-0039 agent item 23, B9 "Channel"), every find runs on the internal owner
   channel at the arm's budget.
   - The real `mcp` channel serves no L1 card of a personal-use pack (FR-SEARCH-30), and the Bashir pilot is
     personal-use, so "MCP" here means the MCP budget on the owner channel.

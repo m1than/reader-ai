@@ -2082,7 +2082,9 @@ tasks:
         the owner's decision, ask before setting it — and (b) policy_version follows judge-slot changes within a
         process: done in V.kl-search-find (FR-SEARCH-34 current() re-binds when the effective slots differ)",
       owner_decision: "2026-12-01: dig further (the follow-up option of the ask): V.spike.mcp-judge. This task stays
-        blocked until that spike's outcome answers the MCP question" }
+        blocked until that spike's outcome answers the MCP question",
+      next: "V.spike.mcp-judge answered it (pick V3); the MCP question now waits on the owner's decision on
+        ADR-0040: see V.adr-mcp-retrieval" }
   - { id: V.thinking-off, stage: V, kind: module, track: engineering, status: todo, needs: [],
       root_cause: "investigator 2026-12-01 (high confidence for context_prefix, medium for judge.find): SRV-AGENT
         `thinking_off` (MAX_THINKING_TOKENS=0) does not disable thinking for claude-haiku-5-5 in the bundled CLI
@@ -2163,12 +2165,25 @@ tasks:
   - { id: V.adr-mcp-retrieval, stage: V, kind: owner, status: blocked, needs: [V.spike.mcp-judge],
       branch: V/adr-mcp-retrieval, adr: docs/adr/0040-mcp-card-budget-and-judge-first.md,
       reason: "proposed ADR waits for the owner",
-      ask: "owner: accept, change or reject ADR-0040 (MCP budget 2,000 -> 4,000 now: 29 -> 42 of 90; then, after
-        V.thinking-off and a lane run with p95 < 2.5 s, MCP judges the top 10 before the selection: 59 of 90)",
-      note: "amends ADR-0039 decisions 17 and 18, B6, B9, B10 (A2, A3 pointer added). Follow-up specs once accepted:
-        SRV-SEARCH policy.json channels.mcp budget 4,000 and FR-SEARCH-34 (stage 1); FR-SEARCH-24/-28/-34 per-channel
-        gate and the lane confirmation run (stage 2, needs V.thinking-off); OPS-DEPLOY FR-DEPLOY-16 worker-judge
-        mem_limit from the 716.4-717.5 MiB peak. Merge per A9: the owner" }
+      ask: "owner: accept, change or reject ADR-0040 (on the owner-channel stand-in, not real MCP: budget 4,000 gave
+        42 of 90 vs 29 at 2,000, judge first at 4,000 gave 59; stage 1 changes only the mcp record, stage 2 the owner
+        channel after a lane run, real MCP waits for a stage-7 re-measure)",
+      note: "amends ADR-0039 decisions 7, 17, 18, 21, B5-B10 (A2; A3 pointer added). Deep-reviewer round 1
+        (5aacd4b9): changes, 7 blocking fixed in the rework. Follow-ups gated on this task (A4):
+        V.mcp-budget-4000, V.owner-judge-first; stage 3 joins S7.SRV-MCP. Open question 2 (option E, $0 screen:
+        owner channel, 2,000, never_judge, card_context false) is the coordinator's to run. Merge per A9: the owner" }
+  - { id: V.mcp-budget-4000, stage: V, kind: module, track: ai, status: todo, needs: [V.adr-mcp-retrieval],
+      what: "ADR-0040 stage 1, spec first: policy.json channels.mcp budget_default = budget_max = 4000; SRV-SEARCH
+        FR-SEARCH-34, NFR-SEARCH-6 (threshold 4,000), proposed_bounds.channel_budgets, kl_tutor_find; SRV-OBS
+        FR-OBS-44 (mcp profile 4,000); owner channel and gate unchanged" }
+  - { id: V.owner-judge-first, stage: V, kind: module, track: ai, status: todo,
+      needs: [V.adr-mcp-retrieval, V.mcp-budget-4000, V.thinking-off, V.judge-gate-budget],
+      what: "ADR-0040 stage 2, spec first, deep-reviewer approval (verification stages, pricing): per-channel gate,
+        judge order, K 10, snippets and judge.timeout_s 1.5 in policy.json and policy.schema.json; owner channel
+        always_judge, preselection = capped expanded set (expand_cap 50); SRV-SEARCH FR-SEARCH-24/-28/-34,
+        INV-SEARCH-11, VEC-SEARCH-9; SRV-OBS find span tree; a live check of 0 thinking tokens on judge.find (every CLI
+        bump); then the lane confirmation run (V0, V2, judged arm in one run; gain over V0 and V2, no type net loss
+        > 2, p95 < 2.5 s, degraded <= 20%, memory with thinking off) and OPS-DEPLOY FR-DEPLOY-16 mem_limit from it" }
   - { id: V.judge-gate-budget, stage: V, kind: module, track: engineering, status: in_progress,
       needs: [V.kl-search-find], branch: V/judge-gate,
       owner_decision: { decided_by: owner, date: 2026-11-30, usd_per_day: 3.00,
@@ -3226,7 +3241,10 @@ tasks:
         overlays on a pack rebuild; also runs the facet-filter and current-state ablation on three sources" }
   - { id: S7.SRV-KB, stage: 7, kind: module, track: ai, status: todo, needs: [S5.live, S7.spike.pack-links] }
   - { id: S7.SRV-EXPORT, stage: 7, kind: module, track: product, status: todo, needs: [S7.SRV-KB] }
-  - { id: S7.SRV-MCP, stage: 7, kind: module, track: ai, status: todo, needs: [S7.SRV-KB] }
+  - { id: S7.SRV-MCP, stage: 7, kind: module, track: ai, status: todo, needs: [S7.SRV-KB],
+      note: "ADR-0040 stage 3, once accepted: before 4,000 or the judge-first order is the real mcp default, the SRV-MCP
+        evaluation re-measures them on real MCP over shareable L1 material (4,000 vs 2,000 never judge; judge first at
+        4,000 vs 4,000 never judge; ADR-0040's stage-2 rule)" }
   - { id: S7.WEB-KB, stage: 7, kind: module, track: product, status: todo, needs: [S7.SRV-KB, S4.WEB-UI] }
   - { id: S7.live, stage: 7, kind: live, status: todo, needs: [S7.SRV-EXPORT, S7.SRV-MCP, S7.WEB-KB] }
 
