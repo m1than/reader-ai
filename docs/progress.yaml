@@ -2120,6 +2120,17 @@ tasks:
         >= 31 of 40 (P2 28) with at most 2 regressions among P2's 28 grounded; exact McNemar reported (5 or 6 flips
         to 0 are p 0.0625 / 0.031); NFR-TUTOR-1 p95 <= 30 s and NFR-TUTOR-2 mean <= $0.06 as for P2. Either way the
         bench is the new baseline for the prompt fix's bench" }
+  - { id: V.spike.retrieval-search, stage: V, kind: spike, status: in_progress,
+      needs: [V.spike.prefix-find, V.spike.tutor-sources], branch: V/retrieval-search,
+      plan: "free owner-run screen (spikes/retrieval-search/RESULT.md): 100 in-memory policies over the knobs find reads
+        under never_judge (owner card_context, candidates_max, card_budgets.L1 >= 600, relevance weight, lexeme on/off,
+        identifier ratio; RRF excluded by retrieval-ablation decision 2), successive halving on 60 brain-eval train
+        questions (seed 20261201, 20 per type), dedupe by identical outputs; holdout 30 + the 40 tutor questions
+        (12 of them brain holdout) scored on the host only. Outcome: at most an unconfirmed candidate (holdout net
+        gain >= 3, no type net loss >= 2, served gold-page chars >= shipped, tutor guard) for a paid mcp-judge
+        sufficiency run; a tutor T1 pass is a screen result for the P3 bench. No spec change from the screen",
+      review: "deep-reviewer round 1 changes (holdout leak via the tutor set, selection-blind Holm, truncation gaming,
+        weight normalisation, RRF in the grid): all applied; round 2 pending" }
   - { id: V.spike.tutor-sources, stage: V, kind: spike, status: done, needs: [V.spike.prefix-find],
       branch: V/tutor-sources-screen,
       result: "owner run 2026-12-01 (free, valid; spikes/tutor-sources/RESULT.md): no fill of the 21,000-byte sources
