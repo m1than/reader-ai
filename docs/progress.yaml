@@ -2147,27 +2147,38 @@ tasks:
       ask: "none now; revisit with a smaller CPU reranker or if the owner wants a host-native model service" }
   - { id: V.tutor-grounding, stage: V, kind: spike, status: in_progress, needs: [V.spike.tutor-sources],
       branch: V/tutor-partial,
-      fix2: "2026-12-01, V/tutor-v3 (spec + Red 5d9121f7, Green next): SRV-TUTOR tutor_partial_v3, awaiting
-        deep-reviewer (one round), not promoted: answer-v3.md (1,959 B, sha256 95e33e11...; v2 is the revert
-        target) changes two bullets of v2 only: insufficient when no block answers the question's core; a gap only
-        for a part the question asks and the sources lack, never unasked details (examples, numbers, tools,
-        vendors, steps), a part a block answers, or anything contradicting a block. No code change beyond the
-        version switch and the paired SRV-OBS tutor_prompt_v3 registry entry. $0 spent",
-      preregistered_p5: "written 2026-12-01 before any v3 call (SRV-TUTOR tutor_partial_v3.measurement_plan and
-        tolerances, set from P4's base rate). P5 = the 40-question bench on V/tutor-v3's build after `reader up` on
-        it, new bench dir ~/reader-live/p5-bench, cap $12.00, expected about $1.05; paired against P4 (primary) and
-        P3, from record flags; the owner exports the answers and runs the P4 read, the agent counts, no text
-        committed. v3 kept iff (0) gate_n_met; (a) a1 <= 1, a2 <= 1; (b) of P3's 31 grounded: b_partial <= 7, and
-        b_failed / refusal_gold / uncited / misquote / invalid_gap within tutor_partial_v2's tolerances (sum <= 3,
-        unseen <= 2, failed over 40 <= 1); (c) NFR-TUTOR-1 p95 <= 30 s (an NFR-TUTOR-2 miss is investigated, not
-        attributed); (d) from the read: of the 7 real-gap questions (v04 v09 v11 v15 v19 v26 v31) at most 2 answered
-        grounded while still missing the part P4's gap named, and fact-stating gaps <= 1 of 40; (e) effect: >= 4 of
-        the 6 over-marked (v01 v14 v16 v23 v24 v36) b_grounded, superfluous gaps on P3's grounded <= 2 (P4 8), thin
-        partials (grounded_partial without gold_cited, all 40) <= 1 (P4 3: v22 v28 v40). (0)-(d) hold and (e) not:
-        'no effect shown', revert to v2. Any of (0)-(d) fails: revert to v2. Kept claims fewer superfluous gaps and
-        thin partials than v2 on this bench, most over-marked answers restored, no hidden real gaps or P3 losses
-        beyond the tolerances; not better grounding than v1, not NFR-TUTOR-3 by itself, one n = 40 run. Owner
-        command: bash e2e/live/slice.sh --config \"$CFG\" --out ~/reader-live/p5 --no-ingest --steps tutor-bench
+      fix2: "2026-12-01, V/tutor-v3 (5d9121f7 spec + Red, d6fb8ce8 Green; round 1 changes applied next):
+        SRV-TUTOR tutor_partial_v3, awaiting deep-reviewer, not promoted: answer-v3.md (1,975 B, sha256
+        ed0371b3...; v2 the revert target) changes two bullets of v2 only: insufficient when no block answers the
+        question's core; 'Answer the parts the sources cover', a gap only for a part the question asks and the
+        sources lack, never unasked details (examples, numbers, tools, vendors, steps), a part a block answers, or
+        anything contradicting a block. No code change beyond the version switch and the paired SRV-OBS
+        tutor_prompt_v3 registry entry; cost.yaml typical fixed_tokens 900 -> 1,000. $0 spent",
+      ask: "v2 or v1 (owner): v2 is kept only provisionally (P4: 13 of P3's grounded became partial). If P5 reverts
+        v3, v2 goes back in force provisionally; whether v2 stays or the tutor returns to v1 is the owner's call and
+        is not decided by the P5 revert",
+      preregistered_p5: "written 2026-12-01 before any v3 call, revised after deep-reviewer round 1 on d6fb8ce8
+        (SRV-TUTOR tutor_partial_v3.measurement_plan, read_criteria, read_key, tolerances; thresholds from P4's base
+        rate). P5 = the 40-question bench on V/tutor-v3's build after `reader up` on it, new bench dir
+        ~/reader-live/p5-bench, cap $12.00, expected about $1.05; paired against P4 (primary) and P3, from record
+        flags; the owner exports the answers and runs the P4 read, the agent counts under the fixed read_criteria,
+        no text committed, the owner confirms each count. Key of the seven missing parts: ~/reader-live/p5-key.json
+        (private, 898 B, sha256 5930e4718dab4591e34299b500d8d0f9d6d3953856364a9f710e7de8f52328ec, written by the
+        coordinator from P4's stored gaps, v26 first gap only). v3 kept iff (0) gate_n_met; (a) a1 <= 1, a2 <= 1;
+        (b) of P3's 31 grounded: b_partial <= 7, and b_failed / refusal_gold / uncited / misquote / invalid_gap
+        within tutor_partial_v2's tolerances (sum <= 3, unseen <= 2, failed over 40 <= 1); (b2) of P4's gold_cited
+        gains v13 v17 v18 at most 1 ungrounded (P4-verified -> P5-ungrounded over the 35 reported by class); (c)
+        NFR-TUTOR-1 p95 <= 30 s (an NFR-TUTOR-2 miss is investigated, not attributed); (d) hidden gaps among the 7
+        key questions <= 1 (exactly 2: kept only provisionally, the owner decides), fact-stating gaps <= 1 of 40;
+        (e) effect: >= 4 of the 6 over-marked (v01 v14 v16 v23 v24 v36) b_grounded (a consistency check: regression
+        to the mean gives about 3.5 by noise), superfluous gaps over all 40 <= 2 (P4 >= 8), thin partials
+        (grounded_partial without gold_cited, all 40) <= 1 (P4 3; about 1 in 5 by chance). Borderline read cases
+        count against v3. (0)-(d) hold and (e) not: 'no effect shown', revert. Any of (0)-(d) fails: revert. A
+        revert puts v2 back provisionally and decides nothing about v2 (see ask). No v2 repeat (flip rate unknown);
+        the wording was tuned on these 40, so P5 is a fit check, not a generalisation test. Kept claims, on these
+        40 in one run against P4: fewer superfluous gaps by the read, most over-marked restored (consistent with an
+        effect), thin partials within the tolerance, no hidden gaps, P3 losses or P4-gain losses beyond the
+        tolerances; not better grounding than v1, not NFR-TUTOR-3 by itself. Owner command: bash e2e/live/slice.sh --config \"$CFG\" --out ~/reader-live/p5 --no-ingest --steps tutor-bench
         --tutor-bench-dir ~/reader-live/p5-bench",
       owner_decision_partial: "2026-12-01 (AskUserQuestion, after deep-reviewer round 1 on 61ba3c01: changes): marked
         partial answers, counted separately. The tutor answers the covered part with cited, quote-verified blocks and

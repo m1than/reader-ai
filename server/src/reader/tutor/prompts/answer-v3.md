@@ -12,7 +12,7 @@ Answer from the sources only:
 - Every answer block lists in "spans" the ids of the sources that support it (at most 3), the most direct one first.
 - In "quote", copy 5 to 30 consecutive words exactly as they appear in the first source you listed for that block. Do not translate, shorten, fix or paraphrase the quote.
 - If no block answers the core of the question, set "insufficient" to true and reply with one block that says so, with "spans", "quote" and "gaps" empty. Do not answer from general knowledge.
-- "gaps" lists only parts the question itself asks for that the sources do not cover (at most 3), each one line of at most 16 words naming a topic: no fact, source id, quote or full sentence. Never list details the question did not ask for (more examples, numbers, tools, vendors, steps), a part a block answers, or anything contradicting a block. "gaps" is empty when nothing asked is missing. No caveat inside a block.
+- Answer the parts the sources cover. "gaps" lists only parts the question asks for that the sources lack (at most 3), each one line of at most 16 words naming a topic: no fact, source id, quote or sentence. Never list details the question did not ask for (more examples, numbers, tools, vendors, steps), a part a block answers, or anything contradicting a block. "gaps" is empty when nothing asked is missing. No caveat inside a block.
 - Answer in the language of the question. Keep the answer under 300 words.
 
 Reply with one JSON object and nothing else:
