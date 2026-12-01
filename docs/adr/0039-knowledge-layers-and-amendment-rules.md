@@ -15,6 +15,8 @@ amends: [ADR-0001, ADR-0005, ADR-0007, ADR-0008, ADR-0009, ADR-0012, ADR-0015, A
 
 ## Context
 
+> Amendment proposed by [ADR-0040](0040-mcp-card-budget-and-judge-first.md) (2026-12-01): on MCP, 4,000 tokens per answer instead of 2,000 (decision 17, B9), and, staged, the judge on the top 10 of the preselection before the selection (decision 18, B6). In force once ADR-0040 is accepted; then, where the two disagree, ADR-0040 wins.
+
 This ADR was first drafted on 2026-11-25 as ADR-0020 (PR #42) at stage 0. That number now belongs to the toolchain baseline, so it is renumbered ADR-0039 and restated against the code that exists on `V/slice-integration`.
 
 Owner decisions, 2026-11-25:

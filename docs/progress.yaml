@@ -2160,6 +2160,15 @@ tasks:
         guard, ~36 comparisons; judge-gate RESULT.md caveat on its 130 failed grades",
       next: "owner runs spikes/mcp-judge/run.sh; the agent records Results, the ledger row and the outcome (pick /
         over_limit / no_gain) and closes or re-scopes V.spike.judge-gate's block accordingly" }
+  - { id: V.adr-mcp-retrieval, stage: V, kind: owner, status: blocked, needs: [V.spike.mcp-judge],
+      branch: V/adr-mcp-retrieval, adr: docs/adr/0040-mcp-card-budget-and-judge-first.md,
+      reason: "proposed ADR waits for the owner",
+      ask: "owner: accept, change or reject ADR-0040 (MCP budget 2,000 -> 4,000 now: 29 -> 42 of 90; then, after
+        V.thinking-off and a lane run with p95 < 2.5 s, MCP judges the top 10 before the selection: 59 of 90)",
+      note: "amends ADR-0039 decisions 17 and 18, B6, B9, B10 (A2, A3 pointer added). Follow-up specs once accepted:
+        SRV-SEARCH policy.json channels.mcp budget 4,000 and FR-SEARCH-34 (stage 1); FR-SEARCH-24/-28/-34 per-channel
+        gate and the lane confirmation run (stage 2, needs V.thinking-off); OPS-DEPLOY FR-DEPLOY-16 worker-judge
+        mem_limit from the 716.4-717.5 MiB peak. Merge per A9: the owner" }
   - { id: V.judge-gate-budget, stage: V, kind: module, track: engineering, status: in_progress,
       needs: [V.kl-search-find], branch: V/judge-gate,
       owner_decision: { decided_by: owner, date: 2026-11-30, usd_per_day: 3.00,
