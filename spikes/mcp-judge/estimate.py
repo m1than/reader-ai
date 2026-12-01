@@ -3,13 +3,16 @@
     python3 spikes/mcp-judge/estimate.py [--questions 90] [--json]
 
 Rates and sizes are judge-gate's (spikes/judge-gate/estimate.py, every constant sourced there). Two bounds:
-- `usd_upper`: every call settles at max(SDK cost, reserve), the rule the ledger applied to every judge-gate call
-  under WARNING multiple_2xx (SRV-AGENT FR-AGENT-9, ledger.settle_amount), and the reserve is at least the floor
-  $0.002 the driver passes (SRV-AGENT bounds.judge_find_floor_usd); the worst case of each call here is below the
-  floor (computed below at 0.5 tokens per character, the estimator's own floor), so every call is priced at $0.002;
-  times the largest number of calls the driver can make.
-- `usd_expected`: the SDK cost at 0.40 tokens per character and the measured mean outputs, with V3's judge calls
-  replayed at $0 and every grade counted (sets that repeat across variants are graded once, so fewer in practice).
+- `usd_upper`. Every call settles at max(SDK cost, reserve), the rule the ledger applied to every judge-gate call
+  under WARNING multiple_2xx (SRV-AGENT FR-AGENT-9, ledger.settle_amount). The reserve is at least the $0.002 floor
+  that the driver passes (SRV-AGENT bounds.judge_find_floor_usd). Each call's worst case is below that floor
+  (computed below at 0.5 tokens per character, the estimator's own floor), so every call is priced at $0.002, times
+  the largest number of calls the driver can make.
+- `usd_expected`. Judge calls with today's thinking_off cost the upper end of judge-gate's measured range: $0.0017 per
+  call, which thinking and the CLI's max_output_tokens recovery requests account for (relayed from
+  results/20261130T113510Z). Calls with the knob, and grades, are priced at 0.40 tokens per character with the
+  measured mean outputs. Every grade is counted; sets that repeat across arms are graded once, so the real count is
+  lower.
 """
 
 from __future__ import annotations
@@ -25,11 +28,13 @@ import estimate as jg  # noqa: E402
 FLOOR_USD = 0.002  # SRV-AGENT bounds.judge_find_floor_usd; driver FLOOR
 WORST_TOKENS_PER_CHAR = 0.5  # SRV-AGENT bounds.chars_per_token_floor 2.0: the estimator never counts fewer
 INPUT_CAP_CHARS = 3000 * 2  # policy.json judge.input_cap_tokens, at 2.0 characters per estimator token
-# Variants (driver.py VARIANTS): budgets of the graded card sets; judged variants' live calls.
-GRADED_BUDGETS = {"V0": 2000, "V2b4000": 4000, "V2b6000": 6000, "X2000": 2000, "X4000": 4000,
-                  "V1k10": 2000, "V1k20": 2000, "V3k10b4000": 4000, "V3k20b4000": 4000}
-LIVE_JUDGED = ("V1k10", "V1k20")
-REPLAYED = ("V3k10b4000", "V3k20b4000")  # recorded outputs; a live call only when V1's call left no output
+TODAY_JUDGE_USD = 0.0017  # judge-gate's measured judge.find upper per call (Haiku, thinking not really off)
+# driver.py, per question: the budgets of the graded arms, and the live judge calls of each judged arm
+GRADED_BUDGETS = {"V0": 2000, "V2b4000": 4000, "X2000": 2000, "X4000": 4000, "V1k10": 2000, "V1k20": 2000,
+                  "V1offk10": 2000, "V1offk20": 2000, "V3": 4000}
+JUDGE_TODAY = ("V1k10", "V1k20")  # lane, today's setting
+JUDGE_KNOB = ("V1offk10", "V1offk20")  # direct, with the knob (skipped when no knob passes)
+FIXED_CALLS = {"CALk10": 5, "V-1 probe": 5}  # direct; at most 5 each (driver CAL_N, KNOBS calls 3 + 2)
 
 
 def call_usd(input_chars: float, frame_tokens: float, out_tokens: float, per_char: float) -> float:
@@ -37,21 +42,23 @@ def call_usd(input_chars: float, frame_tokens: float, out_tokens: float, per_cha
 
 
 def estimate(questions: int) -> dict[str, object]:
-    judge_frame = jg.JUDGE_PROMPT_TOKENS
-    judge = {"worst": call_usd(INPUT_CAP_CHARS, judge_frame, jg.JUDGE_MAX_OUTPUT, WORST_TOKENS_PER_CHAR),
-             "mean": call_usd(INPUT_CAP_CHARS, judge_frame, jg.MEAN_OUTPUT_JUDGE, jg.TOKENS_PER_CHAR)}
+    judge = {"worst": call_usd(INPUT_CAP_CHARS, jg.JUDGE_PROMPT_TOKENS, jg.JUDGE_MAX_OUTPUT, WORST_TOKENS_PER_CHAR),
+             "mean": call_usd(INPUT_CAP_CHARS, jg.JUDGE_PROMPT_TOKENS, jg.MEAN_OUTPUT_JUDGE, jg.TOKENS_PER_CHAR)}
     grades = {name: {"worst": call_usd(b * 2, jg.GRADE_FRAME_TOKENS, jg.GRADE_MAX_OUTPUT, WORST_TOKENS_PER_CHAR),
                      "mean": call_usd(b * 2, jg.GRADE_FRAME_TOKENS, jg.MEAN_OUTPUT_GRADE, jg.TOKENS_PER_CHAR)}
               for name, b in GRADED_BUDGETS.items()}
     worst = max([judge["worst"], *(g["worst"] for g in grades.values())])
-    calls_max = {"judge_live": questions * len(LIVE_JUDGED), "judge_replay_max": questions * len(REPLAYED),
+    fixed = sum(FIXED_CALLS.values())
+    calls_max = {"judge": questions * (len(JUDGE_TODAY) + len(JUDGE_KNOB)) + fixed,
                  "grades": questions * len(GRADED_BUDGETS)}
     upper = sum(calls_max.values()) * max(FLOOR_USD, worst)
-    expected = questions * (len(LIVE_JUDGED) * judge["mean"] + sum(g["mean"] for g in grades.values()))
+    expected = (questions * len(JUDGE_TODAY) * TODAY_JUDGE_USD + fixed * TODAY_JUDGE_USD
+                + questions * len(JUDGE_KNOB) * judge["mean"]
+                + questions * sum(g["mean"] for g in grades.values()))
     return {"questions": questions, "calls_max": calls_max, "worst_call_usd": round(worst, 6),
             "upper_per_call_usd": max(FLOOR_USD, worst), "usd_upper": round(upper, 4),
-            "usd_expected": round(expected, 4),
-            "judge_usd_per_query_expected": round(judge["mean"], 6)}
+            "usd_expected": round(expected, 4), "judge_usd_per_call_knob_expected": round(judge["mean"], 6),
+            "judge_usd_per_call_today_measured": TODAY_JUDGE_USD}
 
 
 def main() -> int:

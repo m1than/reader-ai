@@ -2086,14 +2086,19 @@ tasks:
         sufficiency per second and per dollar within B10's find p95 < 2.5 s (or how far over): V0 never_judge at
         2,000 (re-baseline with the active prefixes; card_context true on owner and mcp); V1 judge before the
         selection on the top K in {10, 20}, per-card snippets so the input fits the 3,000-token cap, on the real
-        lane (p95, lane memory, cost); V2 budget 4,000 / 6,000 without judge; V3 V1 at 4,000 (replayed outputs).
-        Pre-registered rule, estimate and the shipped-code / ADR consequences of each outcome in
+        lane with today's thinking_off (p95, lane memory, cost); V-1 a <= 5-call probe of a thinking knob
+        (CLAUDE_CODE_MODEL_CAPABILITIES claude-haiku-5-5*=-rejects_disabled_thinking, else
+        CLAUDE_CODE_EFFORT_LEVEL=low), then V1off = V1 with the knob as direct calls plus the calibrated lane
+        overhead; V2 budget 4,000 without judge (6,000 dropped to fit $2.50: +$0.18); V3 the better V1 arm at 4,000
+        (memo replays). Pre-registered rule, estimate and the shipped-code / ADR consequences of each outcome in
         spikes/mcp-judge/RESULT.md (V1 needs FR-SEARCH-24/-28/-34 changes and a proposed ADR against owner
-        decision 18; V2 is a policy number but contradicts decision 17 / B9's 2,000 tokens per answer: proposed ADR)",
+        decision 18; V2 is a policy number but contradicts decision 17 / B9's 2,000 tokens per answer: proposed ADR;
+        a passing knob needs SRV-AGENT FR-AGENT-13 (a) changed: MAX_THINKING_TOKENS=0 does not disable thinking for
+        5.5 models in CLI 2.1.330, the CLI omits the thinking field)",
       spike_harness: "spikes/mcp-judge/ (run.sh, driver.py on top of judge-gate's driver, analyze.py, estimate.py,
         RESULT.md). Owner command: `bash spikes/mcp-judge/run.sh` (cap $2.50, refuses above it, above the live budget
-        left or below the estimate; `--dry-run` prints only). Estimate upper $2.34 (1,170 calls at the $0.002
-        reserve floor), expected $0.76; funding live_runs_usd ($5.67 left). Not run; $0 spent",
+        left or below the estimate; `--dry-run` prints only). Estimate upper $2.36 (1,180 calls at the $0.002
+        reserve floor), expected $0.99; funding live_runs_usd ($5.67 left). Not run; $0 spent",
       next: "owner runs spikes/mcp-judge/run.sh; the agent records Results, the ledger row and the outcome (pick /
         over_limit / no_gain) and closes or re-scopes V.spike.judge-gate's block accordingly" }
   - { id: V.judge-gate-budget, stage: V, kind: module, track: engineering, status: in_progress,
