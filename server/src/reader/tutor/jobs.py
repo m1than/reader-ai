@@ -258,6 +258,7 @@ async def _answer(deps: Deps, conn: AsyncConnection, q: store.Question, ctx: Job
                 for b in checked.blocks
             ],
             "gaps": list(checked.gaps),  # tutor_partial_v2: what the sources do not cover, topics only
+            "gaps_in_sources": checked.gaps_in_sources,
             "outcome": checked.outcome,
             "insufficient": checked.insufficient,
             "retrieval": "degraded" if degraded else "ok",

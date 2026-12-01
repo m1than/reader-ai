@@ -30,8 +30,10 @@ _FENCE: Final = re.compile(r"\A```(?:json)?[ \t]*\n(.*)\n```\Z", re.DOTALL)
 _BLOCK_KEYS: Final = frozenset({"text", "spans", "quote"})
 _TOP_KEYS: Final = frozenset({"blocks", "insufficient"})
 _GAPS_KEY: Final = "gaps"  # tutor_partial_v2: optional, so an answer-v1 reply (no gaps) still parses
-# A gap names a missing topic only: a source alias or a span locator in it is a citation (fail-closed).
-_CITATION_IN_GAP: Final = re.compile(r"(?<!\w)s[0-9]+(?!\w)|spn:", re.IGNORECASE)
+# A gap names a missing topic only (tutor_partial_v2, round 2): an alias token as sent (case-sensitive) or a
+# span locator in it is a citation; a sentence terminator followed by whitespace makes it more than a topic.
+_ALIAS_TOKEN: Final = re.compile(r"(?<!\w)s[0-9]+(?!\w)")
+_TERMINATOR: Final = re.compile(r"[.!?…]\s")
 GROUNDED: Final = "grounded"
 GROUNDED_PARTIAL: Final = "grounded_partial"
 UNGROUNDED: Final = "ungrounded"
@@ -116,6 +118,7 @@ class Checked:
     gaps: tuple[str, ...] = ()
     gaps_valid: bool = True
     outcome: str = UNGROUNDED
+    gaps_in_sources: int = 0  # reported only, never a validity test
 
 
 @functools.cache
@@ -240,7 +243,7 @@ def parse(text: str) -> dict[str, Any]:
     gaps = raw.get(_GAPS_KEY, [])
     if not isinstance(gaps, list) or len(gaps) > params.GAPS_MAX:
         raise _invalid()
-    if not all(isinstance(g, str) and 1 <= len(g) <= params.GAP_CHARS_MAX for g in gaps):
+    if not all(isinstance(g, str) and len(g) <= params.GAP_RAW_CHARS_MAX for g in gaps):
         raise _invalid()
     return {"blocks": [_block(b) for b in blocks], "gaps": list(gaps), "insufficient": raw["insufficient"]}
 
@@ -280,19 +283,30 @@ def check(output: Mapping[str, Any], sent: Sequence[Source]) -> Checked:
         outcome = UNGROUNDED
     else:
         outcome = GROUNDED_PARTIAL if gaps else GROUNDED
-    return Checked(tuple(blocks), insufficient, outcome == GROUNDED, gaps, gaps_valid, outcome)
+    in_sources = sum(1 for g in gaps if gap_in_sources(g, sent))
+    return Checked(tuple(blocks), insufficient, outcome == GROUNDED, gaps, gaps_valid, outcome, in_sources)
 
 
 def gap_ok(gap: str, sent: Sequence[Source]) -> bool:
-    """tutor_partial_v2: a gap names a missing topic only. It is refused when it names a source alias or a
-    span locator, or holds a quote: quote_words' lower bound of consecutive words found in a sent source's
-    normalised text."""
-    if _CITATION_IN_GAP.search(gap):
+    """tutor_partial_v2 (round 2): a gap's shape (stripped, non-empty, one line, ≤ gap_chars_max characters
+    and ≤ gap_words_max words, no sentence terminator then whitespace) and no citation (`spn:`, or an alias
+    actually sent, as a case-sensitive token). Its content is not verified: a fact in topic shape passes."""
+    text = gap.strip()
+    if not text or len(text.splitlines()) > 1 or len(text) > params.GAP_CHARS_MAX:
         return False
+    if len(text.split()) > params.GAP_WORDS_MAX or _TERMINATOR.search(text):
+        return False
+    aliases = {s.alias for s in sent}
+    return "spn:" not in text and not any(m.group(0) in aliases for m in _ALIAS_TOKEN.finditer(text))
+
+
+def gap_in_sources(gap: str, sent: Sequence[Source]) -> bool:
+    """Reported only (`gaps_in_sources`): some run of quote_words' lower bound of consecutive normalised words
+    of the gap occurs in a sent source's normalised text."""
     words = normalize(gap).split()
     low = params.QUOTE_WORDS[0]
     windows = {" ".join(words[i : i + low]) for i in range(len(words) - low + 1)}
-    return not any(w in s.normalised() for s in sent for w in windows)
+    return any(w in s.normalised() for s in sent for w in windows)
 
 
 def citations(

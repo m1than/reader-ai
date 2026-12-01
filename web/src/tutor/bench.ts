@@ -62,6 +62,7 @@ export interface BenchRecord {
   gaps: number; // the stored answer's gap markers
   outcome: Outcome;
   blocks_uncited: number; // blocks with no citation (the P4 rule's caveat count)
+  gaps_in_sources: number; // gaps sharing 5 consecutive words with a sent source (reported only)
 }
 
 export type Outcome = 'grounded' | 'grounded_partial' | 'ungrounded';
@@ -92,6 +93,7 @@ export const pendingRecord = (q: { id: string; chapter: number }, gold_in_find: 
   id: q.id, chapter: q.chapter, question_id: null, state: null, wall_s: 0, usd: 0, output_tokens: 0,
   thinking_tokens: null, grounded: false, insufficient: false, blocks: 0, blocks_with_verified_quote: 0,
   gold_in_find, gold_cited: false, gaps: 0, outcome: 'ungrounded', blocks_uncited: 0,
+  gaps_in_sources: 0,
 });
 
 const TERMINAL_STATES = new Set(['answered', 'failed', 'expired', 'refused']);
@@ -205,7 +207,7 @@ const HEADER_RULES: ReadonlyArray<[keyof BenchHeader, RegExp]> = [
 const RECORD_KEYS: ReadonlyArray<keyof BenchRecord> = [
   'id', 'chapter', 'question_id', 'state', 'wall_s', 'usd', 'output_tokens', 'thinking_tokens', 'grounded',
   'insufficient', 'blocks', 'blocks_with_verified_quote', 'gold_in_find', 'gold_cited', 'gaps', 'outcome',
-  'blocks_uncited',
+  'blocks_uncited', 'gaps_in_sources',
 ];
 
 const checkedHeader = (h: BenchHeader) => {

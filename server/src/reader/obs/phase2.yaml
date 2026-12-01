@@ -149,6 +149,7 @@ bench_results:
       gaps: { int: [0, 3] }
       outcome: { enum: [grounded, grounded_partial, ungrounded] }
       blocks_uncited: { int: [0, 1000] }
+      gaps_in_sources: { int: [0, 3] }
     rule: "every record id is a record id of the uploaded set; scores are recomputed from the records (R4)"
 upload: { max_bytes: 262144, content_type: application/json }
 

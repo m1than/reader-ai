@@ -918,7 +918,7 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
     report();
     type Got = { state: string; grounded?: boolean;
       answer?: { insufficient: boolean; blocks: { supported: boolean; citations: { page: number }[] }[];
-        gaps?: unknown[]; outcome?: string };
+        gaps?: unknown[]; gaps_in_sources?: number; outcome?: string };
       usage?: { usd: number; output_tokens: number; thinking_tokens: number | null } };
     let got: Got = { state: 'queued' };
     while (got.state === 'queued' && now() - t < 630_000) {
@@ -936,6 +936,7 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
       gaps: got.answer?.gaps?.length ?? 0,
       outcome: outcomeOf(got.state, got.grounded === true, got.answer?.outcome),
       blocks_uncited: blocks.filter((b) => b.citations.length === 0).length,
+      gaps_in_sources: got.answer?.gaps_in_sources ?? 0,
     };
     report();
   }
