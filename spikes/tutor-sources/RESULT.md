@@ -153,4 +153,19 @@ bash spikes/tutor-sources/run.sh --budgets 27000,35000 --out ~/reader-live/tutor
 
 ### Budget results
 
-Not run yet.
+Owner run 2026-12-01 16:02 local (`~/reader-live/tutor-sources-b-1602`), valid: 0 model calls, the ledger
+unchanged, `e` equal to `jobs.passages` at every budget, all caps held.
+
+| variant | gold_in_sources | less gold than P2 (limit 2) | gold bytes over the 40 |
+|---|---|---|---|
+| `e` 21,000 (shipped) | 37 | 13 | 87,823 |
+| `e@27000` | 37 | 9 | 106,802 |
+| `e@35000` | 37 | 5 (v17 −98 B, v28 −43, v33 −122, v19 −452, v37 −1,194) | 142,974 |
+| `w3@27000` | 36 | 7 | 131,819 |
+| `w3@35000` | 37 | 5 | 142,974 |
+
+- **Decision (pre-registered): no budget up to 35,000 meets T1. No budget change from this screen.**
+- A larger budget recovers gold-page text steadily (13 → 9 → 5 questions short; +63% gold bytes at 35,000), but 5
+  questions stay below P2 even at 35,000. For three of them the gap is under 150 bytes.
+- The retrieval side of the tutor is now at 37 of 40 found. spikes/tutor-retrieval's other lever stays: the 8
+  questions that are found but not grounded, which depend on the tutor and its prompt, not on retrieval.

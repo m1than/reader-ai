@@ -2108,7 +2108,15 @@ tasks:
         meets T1. Shipped e 37/40 with 13 less-gold; page-grouped g 36/14; top-3 whole pages w3 29/11; whole pages W
         26/17 (+43% gold bytes in total, but the gold page lost on 9). Breadth against depth inside a fixed budget:
         no spec change, no bench. The next tutor lever is the budget itself (sources = prompt 29,000 - question/cell
-        8,000), an owner decision on prompt size and cost" }
+        8,000), an owner decision on prompt size and cost",
+      budget_result: "owner run 2026-12-01 16:02 (free, valid): no budget up to 35,000 meets T1. e@27000 37/40 with 9
+        less-gold, e@35000 37/40 with 5 (three under 150 B), +63% gold bytes. No budget change. The tutor's remaining
+        lever is grounding of the found questions (tutor and prompt), not retrieval",
+      arm_e_result: "owner run 2026-12-01 16:02 (free, valid; spikes/prefix-find RESULT.md Arm E): prefixed vectors with
+        cards WITHOUT context at 2,000 tokens: gold-page recall 59 of 90 against 56 with context (5/2, p 0.45, no type
+        loses) and 45 before prefixes (16/2, p 0.0013); 4.11 cards per answer. Pre-registered: E preferred. The
+        prefix gain is in the index; the card half costs budget and buys no recall at 2,000. Sufficiency is not
+        measured (grader run needed before changing card_context, an owner decision 2 of 2026-11-30)" }
   - { id: V.spike.prefix-find, stage: V, kind: spike, status: done, needs: [V.kl-prefixes],
       branch: V/prefix-find-screen,
       result: "owner run 2026-12-01 (free, valid: 0 model calls, ledger unchanged; spikes/prefix-find/RESULT.md):

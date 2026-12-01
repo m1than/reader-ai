@@ -148,4 +148,22 @@ bash spikes/prefix-find/run_e.sh --out ~/reader-live/prefix-find-e-$(date -u +%Y
 
 (`--dry-run` checks the inputs and touches nothing; `--with-context` overrides the 56 run's http.jsonl.)
 
-### Arm E results: not run yet
+### Arm E results
+
+Owner run 2026-12-01 16:02 local (`~/reader-live/prefix-find-e-1602`), valid: 0 model calls, the ledger unchanged,
+gate `never_judge`, no judge, no card carries a context, 90 of 90 answered.
+
+| arm (owner channel, 2,000) | gold-page recall of 90 | cards per answer | tokens per answer |
+|---|---|---|---|
+| before prefixes | 45 | 4.41 | 1,667 |
+| prefixed vectors + context on cards (the 56 run) | 56 | 3.02 | — |
+| **E: prefixed vectors, cards without context** | **59** (exact 16, fact_check 27, thematic 16) | 4.11 | 1,610 |
+
+- E against before: 16 gains / 2 losses, p 0.0013.
+- E against the 56 run: 5 gains / 2 losses, p 0.453, no type loses (exact 16 = 16, fact_check 27 = 27, thematic
+  13 → 16).
+- **Decision (pre-registered): E is preferred.** It is not significantly worse than 56, and no type loses a net 2.
+  The gain from the prefixes is in the index. Putting the context on the cards costs budget at 2,000 tokens and
+  buys no recall. E keeps ADR-0039's 2,000 tokens and sends no model text to the client.
+- Limit: this measures gold-page recall, not sufficiency. Whether the context helps a reader of the card answer is
+  not measured here. That is the open question for a grader run.
