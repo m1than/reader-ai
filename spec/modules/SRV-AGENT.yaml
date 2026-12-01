@@ -208,6 +208,9 @@ normative:
   - id: REF-AGENT-8
     title: Anthropic — Web search tool (max_uses counts failed searches; usage.server_tool_use.web_search_requests; $10 per 1,000 searches), the pricing page (Haiku 5.5 tiers) and spikes/web-search/RESULT.md
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool
+  - id: REF-AGENT-9
+    title: spikes/mcp-judge/RESULT.md ("Thinking is not off today", "Knob") — the CLI 2.1.330 thinking branch read from the bundled binary, and the owner-run probe of CLAUDE_CODE_MODEL_CAPABILITIES on claude-haiku-5-5 (2026-12-01)
+    url: spikes/mcp-judge/RESULT.md
 
 bounds:
   run_token_ttl_s: 1500         # proxy_upstream_timeout_s + 600 s margin: a token outlives its longest call, and a
@@ -240,6 +243,13 @@ bounds:
   lane_issue_timeout_s: 1.0     # the lane's agent-proxy client timeout (the worker keeps 10 s)
   client_quota: { worker: 28, worker-judge: 4 }   # 28 + 4 = run_tokens_max 32. worker: concurrency 1 (FR-EVENTS-9),
                                    # 28 keeps today's evict-oldest headroom; worker-judge: its concurrency (B7b)
+  # thinking_off_amendment (2026-12-01; FR-AGENT-9 continued turn, FR-AGENT-13 a):
+  cli_output_recovery_max: 3    # the CLI's max_output_tokens recovery re-requests at most 3 times in one turn: the
+                                # agent-proxy log of 9,281 prefix calls shows 1 to 4 requests per call, never more
+                                # (V.thinking-off root_cause); a call above 1 + 3 keeps the multiple_2xx rule
+  sdk_version: "0.2.187"        # server/pyproject.toml's pin; FR-AGENT-13 (a) rests on its bundled CLI
+  cli_version: "2.1.330"        # claude_agent_sdk/_cli_version.py of that SDK
+  thinking_override_models: [claude-haiku-5-5]   # FR-AGENT-13 (a): only models measured to accept `disabled`
 
 tables:
   agent_spend: { owner_id: true, columns: "id bigint identity pk, owner_id → users.id, run_id uuid, lesson_id uuid null, stage text, task text, attempt int, kind text (reserve|settle|void), reservation_id bigint null (settle and void → their reserve), model text, usd numeric(12,6), sdk_usd numeric(12,6) null, settled_usd numeric(12,6) null (settle only: the amount counted, FR-AGENT-9), upstream jsonb null (settle only: the run_token's upstream record), input, output, cache_write_5m, cache_write_1h, cache_read (bigint, settle only), thinking bigint null (settle only: output_tokens_details.thinking_tokens, part of output, not priced; agent_0002), created_at; append-only: a trigger refuses UPDATE, DELETE and TRUNCATE; agent_0004 adds line text null CHECK (line IN (compile, tutor, freshness, mcp, index, eval)), null on rows written before it" }
@@ -247,7 +257,8 @@ tables:
 
 # One cost definition: `cost(model, usage) = sum(usage_k * rate_k) / 1e6` over the five fields of VEC-AGENT-1's mapping.
 # `spent(scope) = sum(settle.settled_usd) + sum(reserve.usd for reserves with neither a settle nor a void)`, where
-# settled_usd is the amount FR-AGENT-9 settles at (0, the SDK cost, or the reserve; VEC-AGENT-1 `settlements`).
+# settled_usd is the amount FR-AGENT-9 settles at (0, the SDK cost, the reserve, a max with the reserve, or for a
+# continued turn max(SDK cost, recomputed usage); VEC-AGENT-1 `settlements`).
 
 errors: [budget_exhausted, task_budget_exhausted, monthly_budget_exhausted, provider_missing, provider_unavailable,
   rate_limited, run_token_unknown, tools_mismatch, model_mismatch, output_cap, body_not_json, sdk_error, output_invalid, unknown_model,
@@ -348,7 +359,7 @@ requirements:
       (FR-AGENT-9); requests a run_token; starts the CLI with HOME a fresh per-run tmpfs directory and exactly the
       environment `PATH, HOME, LANG, CLAUDE_CODE_OAUTH_TOKEN=<run_token>, ANTHROPIC_BASE_URL=http://agent-proxy:8080,
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, DISABLE_TELEMETRY=1, CLAUDE_CODE_MAX_OUTPUT_TOKENS=<max_output_tokens>`,
-      plus `MAX_THINKING_TOKENS=0` for a call with `thinking_off`. The SDK merges the worker's own environment into
+      plus, for a call with `thinking_off`, `MAX_THINKING_TOKENS=0` and FR-AGENT-13 (a)'s capability override. The SDK merges the worker's own environment into
       the CLI's, so every other variable the worker holds is passed blank (empty string); the SDK itself adds
       `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_AGENT_SDK_VERSION`, its session-state flag and `PWD`. Options:
       `ClaudeAgentOptions(tools=[], allowed_tools=[], setting_sources=[], max_turns=1, model=<full id>,
@@ -423,7 +434,18 @@ requirements:
       (FR-AGENT-23); the resized values for the four checks are SRV-PIPELINE's. (e) Before the record rules: a run_token
       issue refused or failed (no token reached the CLI) settles at $0 with an empty record, also for
       `lane_saturated`. Reservations of calls whose process died (a killed lane) stay unsettled and count at their
-      reserve.
+      reserve. Continued turn (thinking_off_amendment, 2026-12-01): a call without tools whose output reaches the
+      cap makes the CLI re-request in the same turn up to `bounds.cli_output_recovery_max` times (its
+      max_output_tokens recovery), so n > 1 upstream 2xx are expected for it. Such a call settles at max(SDK cost,
+      cost(model, usage) recomputed from the result's summed usage, at the lower tier as FR-AGENT-17) and logs INFO
+      `continued_2xx` instead of the `multiple_2xx` rule when all of these hold: no refusal, nothing in flight or
+      failed, every status 2xx, 2 ≤ n ≤ 1 + `bounds.cli_output_recovery_max`, an SDK cost on a non-error result, a
+      mapped usage, and usage output_tokens ≥ (n − 1) × the call's max_output_tokens (each re-requested response
+      stopped at the cap). Any other multi-2xx call keeps the `multiple_2xx` rule, max(SDK cost, reserve) with a
+      WARNING; a tool call keeps FR-AGENT-17's rule.
+    tests_planned:
+      - "test_settlement.py: VEC-AGENT-1 `settlements` cases continued-2xx, continued-4, continued-recomputed-above, multiple-2xx-unexplained, five-2xx, continued-refused, continued-in-flight, continued-failed, continued-error-result, continued-no-usage (settle_amount with usage and max_output_tokens); a Hypothesis property: for any clean record of n ≥ 2 2xx, settled ≥ the SDK cost, and ≥ the recomputed cost when it is `continued_2xx`, else ≥ the reserve"
+      - "test_call_options_db.py: a fake-CLI call with two 2xx and output 2 × the cap settles at max(SDK, recomputed) with INFO continued_2xx and no multiple_2xx warning"
   - id: FR-AGENT-10
     text: >-
       Job contract for agent stages (used by SRV-PIPELINE's `pipeline.stage` kind): transient (retried within
@@ -450,7 +472,24 @@ requirements:
   - id: FR-AGENT-13
     text: >-
       Call options (SRV-TUTOR amendment, 2026-11-22; REF-AGENT-7). (a) `thinking_off` adds `MAX_THINKING_TOKENS=0` to the
-      CLI environment. (b) `system`, when not None, is passed as `system_prompt` and replaces the CLI's default prompt,
+      CLI environment (revised by thinking_off_amendment, 2026-12-01; REF-AGENT-9). In the bundled CLI
+      (`bounds.cli_version`), that variable alone does not turn thinking off on the 5.5 models: the CLI sends
+      `thinking: {type: "disabled"}` only for a model that does not reject disabled thinking, a fixed list (exact
+      ids ending `claude-sonnet-5`, `claude-haiku-4-5`) or else its capability `rejects_disabled_thinking`, which its
+      model table sets for `claude-haiku-5-5`, `claude-sonnet-5-5` and `claude-opus-5-5`; for those it sends no
+      `thinking` field and the model's default (adaptive thinking) applies. So for a call whose resolved model is in
+      `bounds.thinking_override_models`, `thinking_off` also adds
+      `CLAUDE_CODE_MODEL_CAPABILITIES=<model>*=-rejects_disabled_thinking` (the CLI's capability override, measured
+      form; `*` also covers a dated id of the same model), and the CLI then sends `disabled`. The set holds only the
+      models whose API answer to `disabled` is measured: `claude-haiku-5-5` (REF-AGENT-9: 3 of 3 calls ok, thinking
+      0, output median 53, wall p95 1.19 s). For `claude-sonnet-5-5` and `claude-opus-5-5` the CLI's table also says
+      they reject `disabled`, unmeasured; overriding it could turn every tutor or eval call into a 400
+      (`sdk_error`), so they are not in the set and their `thinking_off` stays `MAX_THINKING_TOKENS=0` alone (thinking
+      not guaranteed off; spikes/tutor-call measured 0 thinking tokens on the tutor's shape). A model joins the set
+      only by a probe of at most 3 calls that all succeed with 0 thinking tokens. Every other environment variable is
+      unchanged. Because this rests on the CLI's internals, a [unit] test pins the SDK version
+      (`bounds.sdk_version`) and its bundled CLI version (`bounds.cli_version`) and fails when either changes; the
+      upgrade re-reads the CLI and re-measures before the pins move. (b) `system`, when not None, is passed as `system_prompt` and replaces the CLI's default prompt,
       so the reserve counts `bounds.cli_overhead_tokens` instead of `bounds.cli_system_tokens`. (c) `StageResult.stop_reason`
       is the result's stop reason (`end_turn`, `max_tokens`, ...), or None when the SDK gives none, so a caller sees a
       truncated answer. (d) With `abort_on_retry`, the first `SystemMessage` subtype `api_retry` ends the call: the CLI is
@@ -460,6 +499,9 @@ requirements:
       upstream record (no 2xx → $0; a 2xx without an SDK cost → the reserve). Its [image] test builds the server image
       from `deploy/images/server.Dockerfile` and runs it by the id `docker build -q` prints, never by a tag, so the
       shared `reader-server:local` of other checkouts and the running stack is never rewritten.
+    tests_planned:
+      - "test_call_options_db.py: a thinking_off call on a haiku task carries MAX_THINKING_TOKENS=0 and CLAUDE_CODE_MODEL_CAPABILITIES=claude-haiku-5-5*=-rejects_disabled_thinking; a thinking_off call on sonnet carries MAX_THINKING_TOKENS=0 and no override; a call without thinking_off carries neither; the other variables are equal across the three"
+      - "test_thinking_pin.py [unit]: claude_agent_sdk.__version__ == bounds.sdk_version, the bundled __cli_version__ == bounds.cli_version, and provider.THINKING_OVERRIDE_MODELS == bounds.thinking_override_models, each a subset of the priced models"
   - id: FR-AGENT-11
     text: >-
       Live: one `claude-sonnet-5-5` call with `max_turns=1` and a one-word answer through agent-proxy with a run_token
@@ -819,7 +861,7 @@ nfr:
 
 vectors:
   - id: VEC-AGENT-1
-    source: All 12 spikes/compile-cost stages (exact token counts, SDK-reported costs), usage-key mapping, edge cases, settlements from the measured error shapes; issue refusals (FR-AGENT-9 e) and loop-limit cases per limit (FR-AGENT-23), hand-built
+    source: All 12 spikes/compile-cost stages (exact token counts, SDK-reported costs), usage-key mapping, edge cases, settlements from the measured error shapes and the continued-turn cases (thinking_off_amendment); issue refusals (FR-AGENT-9 e) and loop-limit cases per limit (FR-AGENT-23), hand-built
     file: spec/fixtures/SRV-AGENT/cost-vectors.yaml
   - id: VEC-AGENT-2
     source: Pricing table (Anthropic API rates as cached 2026-11-03; cache multipliers from the prompt-caching economics; Haiku 5.5 tiers and the web search fee from the pricing page fetched 2026-11-23)
@@ -856,3 +898,14 @@ defers:
 owner_notes:
   - "ADR-0025 hypothesis 1 passed against a stub (spikes/agent-proxy-handshake, zero credit). FR-AGENT-11 checks the real upstream (≈ $0.03) under the owner's $30 test budget (budget.test_budget_usd, 2026-11-22), which covers live checks and live L02 compiles without further consent; every spend goes to the ledger and the per-run cap still applies."
   - "Spend is the Agent SDK credit of the subscription (ADR-0005). The ledger records it; docs/progress.yaml's budget ledger keeps the development spend."
+
+thinking_off_amendment:  # V.thinking-off (2026-12-01); a complex area (pricing): deep-reviewer approve required
+  task: V.thinking-off
+  evidence: "investigator 2026-12-01 (docs/progress.yaml V.thinking-off root_cause): MAX_THINKING_TOKENS=0 does not disable thinking for claude-haiku-5-5 in CLI 2.1.330; thinking fills the output cap and the CLI's max_output_tokens recovery makes 2-4 sequential 2xx per call (agent-proxy log: of 9,281 prefix calls 183 made 2 requests, 28 made 3, 141 made 4, all 200); the SDK cost includes every request; the reserve settle overstates spend (about $0.4 real against $2.3 settled for 352 prefix calls). REF-AGENT-9: the owner-run probe of CLAUDE_CODE_MODEL_CAPABILITIES=claude-haiku-5-5*=-rejects_disabled_thinking, 3 of 3 ok, thinking 0, output median 53, wall p95 1.19 s (today's setting: thinking on 4 of 4, output median 492, wall p95 7.8 s). The bundled CLI's model table (read 2026-12-01) lists rejects_disabled_thinking for claude-haiku-5-5, claude-sonnet-5-5 and claude-opus-5-5; its fixed exception list compares exact ids (claude-sonnet-5, claude-haiku-4-5)"
+  scope: "FR-AGENT-13 (a) revised (the real CLI behaviour; the capability override for bounds.thinking_override_models; the SDK and CLI version pins); FR-AGENT-9 gains the continued-turn settlement (INFO continued_2xx); FR-AGENT-6's environment sentence names the override; bounds cli_output_recovery_max, sdk_version, cli_version, thinking_override_models; REF-AGENT-9; VEC-AGENT-1 settlements gain the continued-turn cases. No requirement loosened: every case outside the continued-turn conditions keeps its amount, and a continued turn settles at no less than the SDK cost"
+  status: awaiting deep-reviewer   # the spec stays approved under its earlier reviews; this text is approved only after deep-reviewer returns approve
+  review: null   # placeholder: deep-reviewer (Fable) verdict, round and date
+  implementation:  # the agent's choices where the text is silent; for the review
+    - "1. The override value is per call, for the call's resolved model only, in the measured form (`<model>*=-rejects_disabled_thinking`); the set is `provider.THINKING_OVERRIDE_MODELS`, pinned equal to bounds.thinking_override_models"
+    - "2. The recomputed cost uses ResultMessage.usage, which for a call without tools is the turn's summed usage (the CLI accumulates usage across the recovery requests; the investigator matched the SDK cost to every request's sum); priced with cost(..., summed=True), the lower tier, as FR-AGENT-17 does for a sum; the max with the SDK cost keeps the authoritative figure when it is higher"
+    - "3. `ledger.settle_amount` takes keyword arguments usage, model and max_output_tokens; with any of them missing the continued-turn rule does not apply"
