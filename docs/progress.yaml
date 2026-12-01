@@ -2062,8 +2062,6 @@ tasks:
       follow_up: "judge.find calls settle at max(SDK, reserve) with WARNING multiple_2xx (more than one upstream 2xx per
         call; ledger.py settle_amount): find the second request's cause (investigator) before any judged gate ships,
         since it overstates the owner's daily judge spend. Cause found 2026-12-01: see V.thinking-off",
-      owner_decision_2: "owner 2026-12-01 ('копаем дальше'): dig further on the MCP block; spikes/mcp-judge designed
-        (judge before selection, larger MCP budget, thinking genuinely off)",
       ablation: "V.spike.retrieval-ablation done 2026-11-29 (that need is met): cards are L1 spans with context
         prefixes (mean ≈ 3,350 characters in the top 10), no RRF, no form filter, exact scan; the pipeline channel
         keeps `section` fact-checks (route mode deferred), so the judged channels to measure are tutor and MCP",
@@ -2079,7 +2077,9 @@ tasks:
         spike measures, a policy gate.mode other than never_judge may not ship (no task promotes it) until (a) the
         owner channel has a daily judge budget passed by the routes to Waiter(daily_budget_usd=...) — the amount is
         the owner's decision, ask before setting it — and (b) policy_version follows judge-slot changes within a
-        process: done in V.kl-search-find (FR-SEARCH-34 current() re-binds when the effective slots differ)" }
+        process: done in V.kl-search-find (FR-SEARCH-34 current() re-binds when the effective slots differ)",
+      owner_decision: "2026-12-01: dig further (the follow-up option of the ask): V.spike.mcp-judge. This task stays
+        blocked until that spike's outcome answers the MCP question" }
   - { id: V.thinking-off, stage: V, kind: module, track: engineering, status: todo, needs: [],
       root_cause: "investigator 2026-12-01 (high confidence for context_prefix, medium for judge.find): SRV-AGENT
         `thinking_off` (MAX_THINKING_TOKENS=0) does not disable thinking for claude-haiku-5-5 in the bundled CLI
@@ -2099,6 +2099,27 @@ tasks:
         the reserve; cost-vector cases continued-2xx, continued-4, multiple-2xx-unexplained and five-2xx, plus
         a property test that settled >= SDK and >= recomputed. Likely also cuts judge.find latency (p95 8.3 s
         measured with thinking on)" }
+  - { id: V.spike.mcp-judge, stage: V, kind: spike, status: in_progress, needs: [V.kl-prefixes],
+      branch: V/mcp-judge-spike,
+      what: "The follow-up of V.spike.judge-gate's MCP block (owner 2026-12-01). Which lever buys the most MCP
+        sufficiency per second and per dollar within B10's find p95 < 2.5 s (or how far over): V0 never_judge at
+        2,000 (re-baseline with the active prefixes; card_context true on owner and mcp); V1 judge before the
+        selection on the top K in {10, 20}, per-card snippets so the input fits the 3,000-token cap, on the real
+        lane with today's thinking_off (p95, lane memory, cost); V-1 a <= 5-call probe of a thinking knob
+        (CLAUDE_CODE_MODEL_CAPABILITIES claude-haiku-5-5*=-rejects_disabled_thinking, else
+        CLAUDE_CODE_EFFORT_LEVEL=low), then V1off = V1 with the knob as direct calls plus the calibrated lane
+        overhead; V2 budget 4,000 without judge (6,000 dropped to fit $2.50: +$0.18); V3 the better V1 arm at 4,000
+        (memo replays). Pre-registered rule, estimate and the shipped-code / ADR consequences of each outcome in
+        spikes/mcp-judge/RESULT.md (V1 needs FR-SEARCH-24/-28/-34 changes and a proposed ADR against owner
+        decision 18; V2 is a policy number but contradicts decision 17 / B9's 2,000 tokens per answer: proposed ADR;
+        a passing knob needs SRV-AGENT FR-AGENT-13 (a) changed: MAX_THINKING_TOKENS=0 does not disable thinking for
+        5.5 models in CLI 2.1.330, the CLI omits the thinking field)",
+      spike_harness: "spikes/mcp-judge/ (run.sh, driver.py on top of judge-gate's driver, analyze.py, estimate.py,
+        RESULT.md). Owner command: `bash spikes/mcp-judge/run.sh` (cap $2.50, refuses above it, above the live budget
+        left or below the estimate; `--dry-run` prints only). Estimate upper $2.36 (1,180 calls at the $0.002
+        reserve floor), expected $0.99; funding live_runs_usd ($5.67 left). Not run; $0 spent",
+      next: "owner runs spikes/mcp-judge/run.sh; the agent records Results, the ledger row and the outcome (pick /
+        over_limit / no_gain) and closes or re-scopes V.spike.judge-gate's block accordingly" }
   - { id: V.judge-gate-budget, stage: V, kind: module, track: engineering, status: in_progress,
       needs: [V.kl-search-find], branch: V/judge-gate,
       owner_decision: { decided_by: owner, date: 2026-11-30, usd_per_day: 3.00,
