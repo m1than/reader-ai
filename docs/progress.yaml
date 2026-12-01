@@ -2145,6 +2145,12 @@ tasks:
         21,000; median 2,200 tokens to the first gold card; 19 within 4,000); spikes/mcp-judge V2 measures it" }
   - { id: V.spike.mcp-judge, stage: V, kind: spike, status: done, needs: [V.kl-prefixes],
       branch: V/mcp-judge-spike,
+      mode_e_review: "--mode e (arm E grader run, 22622e3e + 7e2aad0d): deep-reviewer round 3 changes (blocking: grades
+        keyed by question and card ids only, so an E arm inherited the with-context verdict; fixed by adding the
+        arm's card_context to every grade key), round 4 VERDICT approve. Non-blocking left: unreported thinking
+        counts as 0; the V1offk10/E3 context checks run after their judge calls are paid. Planned owner run:
+        --mode e --arms e0,e3 --allot 1.15 (upper $1.12, expected $0.38; above the harness's default $1.00 by the
+        owner's choice)",
       result: "owner run 2026-12-01 ($0.600188; spikes/mcp-judge/RESULT.md Results): outcome pick = V3 (judge before
         the selection on the top 10 with thinking really off, MCP budget 4,000, T 1.5 s): 59 of 90 sufficient against
         V0's 29 (30 gains / 0 losses, p 1.9e-9, no type loses), find p95 2.34 s approximate (direct calls + 0.14 s
