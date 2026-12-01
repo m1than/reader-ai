@@ -1069,7 +1069,9 @@ kl_citation_hash_check:
 tutor_partial_v2:
   task: V.tutor-grounding
   branch: V/tutor-partial
-  status: awaiting deep-reviewer
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-01
   adr: [ADR-0010, ADR-0005]
   why: >-
     P2 (2026-11-29, ~/reader-live/p2-answers, the owner's private export; flags only, no text read out): of its 5
@@ -1251,12 +1253,6 @@ tutor_partial_v2:
     insufficient true and blocks > 1 (a refusal beside answer blocks; P2: v17 v28 v31; P3: v22) at most 1 of 40. A
     correct refusal (one block, insufficient true) counts in neither. P3, the paired v1 run, already has a1 = 1 and
     a2 = 1, so (a) alone shows no effect.
-    (e) Effect: P4's a1 + a2 is below P3's 2, or at least one gain is classified caveat → gaps and counted with
-    gold_cited (below). If (0), (a), (b) and (c) hold and (e) does not, the result is "no effect shown". v2 then
-    stays only as the owner's product choice (the visible gaps of owner decision 2026-12-01, «Помеченный
-    частичный»), and the record says it in those words.
-    What "kept" claims: v2 is no worse than P3 within the tolerances of (b), and with (e) it removes caveat
-    shapes. It is not a claim that grounding improved; that is NFR-TUTOR-3's measured share, reported beside.
     (b) P3's 31 grounded questions, each in exactly one class by its P4 record, in this order: `b_failed` (state
     not answered; v2 adds a parse refusal for gaps, so it is capped by `tolerance_b_failed`, and failed records
     over all 40 are at most `tolerance_failed_all40`); `b_grounded` (outcome grounded; no regression); `b_partial` (outcome
@@ -1273,16 +1269,24 @@ tutor_partial_v2:
     P2 → P3 losses and P3's 9 ungrounded under these same flags; values and derivation under `tolerances`).
     (c) NFR-TUTOR-1 (p95 ≤ 30 s) holds. An NFR-TUTOR-2 miss (mean > $0.06) does not by itself revert v2: it is
     investigated (the continued-turn change first), not attributed to the prompt, and the decision waits for it.
+    (e) Effect: P4's a1 + a2 is below P3's 2, or at least one gain is classified caveat → gaps and counted with
+    gold_cited (below). If (0), (a), (b) and (c) hold and (e) does not, the result is "no effect shown". v2 then
+    stays only as the owner's product choice (the visible gaps of owner decision 2026-12-01, «Помеченный
+    частичный»), and the record says it in those words.
+    What "kept" claims: v2 is no worse than P3 within the tolerances of (b), and with (e) it removes caveat
+    shapes. It is not a claim that grounding improved; that is NFR-TUTOR-3's measured share, reported beside.
     Gap content: the owner reads every P4 gap text (private, never committed) and reports the count of gaps that
     state a fact rather than name a topic; it is reported beside the gate (code does not verify gap content,
     FR-TUTOR-8 as revised), with gaps_in_sources per record. That count is the only control on claims inside gaps,
-    so the keep decision is final only once it is in the P4 record.
+    so the keep decision is final only once it is in the P4 record. A count above 0 does not revert v2 by itself:
+    the owner decides whether to keep it, and a tighter gap rule (a content check) becomes a follow-up task.
     Every gain (P3 not grounded → P4 grounded or grounded_partial) is classified caveat → gaps (P4
     grounded_partial), refusal → answer (P3 insufficient), or other, and counted as a gain only with gold_cited.
     Reported, descriptive: grounded, partial_share, verified_share, insufficient_share, verified_block_share, the
     classes' counts, the gains by class, the found-but-ungrounded ids against P3's v13 v17 v18 v21 v22, and the
     exact McNemar p against P3 (grounded, and verified against P3's grounded). NFR-TUTOR-3 (0.8 on the full
-    grounded share) is recorded met or unmet as measured, never re-thresholded. Otherwise revert_path.
+    grounded share) is recorded met or unmet as measured, never re-thresholded. If (0), (a), (b) or (c) fails:
+    revert_path.
   tolerances:
     # Set 2026-12-01 by the coordinator, before any v2 call, from the record flags only (~/reader-live/p2-answers and
     # p3-answers, private; no answer text read). Base rate: P2's 28 grounded → P3, with the same v1 prompt and a
@@ -1303,4 +1307,6 @@ tutor_partial_v2:
     tolerance_b_invalid_gap: 1    # no base rate (v1 has no gaps)
     tolerance_b_sum: 3            # all five capped classes; 2 of 28 observed ≈ 2.2 of 31, rounded up
     tolerance_b_unseen: 2         # b_failed + b_refusal_gold + b_uncited + b_invalid_gap
-  review: "round 1 changes (round_1, owner_decision); round 2 changes (round_2); rework awaiting deep-reviewer"
+  review: "round 1 changes (round_1, owner_decision); round 2 changes (round_2); round 3 changes (d48dd011: no
+    effect condition, b_failed uncapped; fixed in 2b8ae0a2); round 4 VERDICT approve (2b8ae0a2), non-blocking
+    applied: revert wording, (e) placed last, consequence of fact-stating gaps"

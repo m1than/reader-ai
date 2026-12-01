@@ -2143,8 +2143,8 @@ tasks:
         names what the sources do not cover in a visible gap marker; which share gates NFR-TUTOR-3's 0.8 is the
         owner's later call (until then the full grounded share)",
       fix1: "2026-12-01, V/tutor-partial. First draft 52a29d45 + 2feb21ec (unmarked partial rule) -> deep-reviewer
-        round 1 changes -> rework per owner_decision_partial: SRV-TUTOR tutor_partial_v2 (awaiting deep-reviewer;
-        not promoted until approved): answer-v2.md (re-pinned in round 2, see preregistered_p4; v1 kept as the revert target,
+        round 1 changes -> rework per owner_decision_partial: SRV-TUTOR tutor_partial_v2 (approved by agent
+        2026-12-01 after deep-reviewer round 4 VERDICT approve on 2b8ae0a2; P4 pending, owner-run): answer-v2.md (re-pinned in round 2, see preregistered_p4; v1 kept as the revert target,
         revert_path in the spec) with an optional top-level `gaps` (round 2 rule: <= 3, one line, <= 120 chars and
         16 words, no spn:/sent-alias citation, so shape and citations only; source overlap reported as
         gaps_in_sources, not failed); three outcomes grounded / grounded_partial /
