@@ -47,7 +47,7 @@ gate="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["gate"][
   "$REPO/server/src/reader/search/policy/policy.json")"
 [[ "$gate" == never_judge ]] || { echo "refused: the search policy's gate is $gate, not never_judge" >&2; exit 3; }
 py spikes/prefix-find/analyze.py --self-test >/dev/null
-echo "prefix-find: zero credit (gate never_judge, no judge wired); 270 owner-channel finds over HTTP, 130 tutor-channel" \
+echo "prefix-find: zero credit (gate never_judge, no judge wired); 220 owner-channel finds over HTTP, 130 tutor-channel" \
   "finds in the worker; output $OUT" >&2
 if ((DRY)); then
   py spikes/prefix-find/analyze.py --baseline-only --baseline-rows "$ROWS" \
