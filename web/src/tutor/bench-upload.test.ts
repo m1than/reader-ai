@@ -15,7 +15,7 @@ const vec8 = () => readYaml<{ tutor_summary: Shape }>('spec/fixtures/SRV-TUTOR/b
 const record = (): bench.BenchRecord => ({
   id: 'v01', chapter: 1, question_id: null, state: 'answered', wall_s: 5, usd: 0.05, output_tokens: 300, thinking_tokens: 0,
   grounded: true, insufficient: false, blocks: 2, blocks_with_verified_quote: 2, gold_in_find: true, gold_cited: true,
-  gaps: 0, outcome: 'grounded', blocks_uncited: 0, // tutor_partial_v2
+  gaps: 0, outcome: 'grounded', blocks_uncited: 0, gaps_in_sources: 0, // tutor_partial_v2
 });
 const HEADER = { date: '2026-11-25', branch: 'V/obs-mlflow-phase2-impl', commit: 'ffa821f', lesson_id: '20000000-0000-4000-8000-0000000000bb' };
 

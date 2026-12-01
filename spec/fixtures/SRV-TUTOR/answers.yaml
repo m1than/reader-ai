@@ -88,15 +88,69 @@ cases:
              gaps: ["how the block reward is set"], insufficient: false}
     expect: {blocks: [{kept: [s1], supported: true}, {kept: [s2], supported: true}], grounded: false,
              outcome: grounded_partial, gaps: ["how the block reward is set"]}
+  # Gap validity (round 2): citations (spn:, a sent alias, case-sensitive) and shape make a gap invalid; overlap
+  # with the sources is only counted (gaps_in_sources, default 0); content is not verified by code.
   - name: partial-v2-gap-with-alias
     output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"}],
-             gaps: ["the reward, which S2 does not give"], insufficient: false}
+             gaps: ["the reward, which s2 does not give"], insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}], grounded: false, outcome: ungrounded}
+  - name: partial-v2-gap-uppercase-not-alias
+    output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"}],
+             gaps: ["S-box S1 design criteria"], insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}], grounded: false, outcome: grounded_partial}
+  - name: partial-v2-gap-unsent-alias
+    output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"}],
+             gaps: ["the reward rule in s99"], insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}], grounded: false, outcome: grounded_partial}
+  - name: partial-v2-gap-with-locator
+    output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"}],
+             gaps: ["the reward in spn:aaaa"], insufficient: false}
     expect: {blocks: [{kept: [s1], supported: true}], grounded: false, outcome: ungrounded}
   - name: partial-v2-gap-with-quote
-    # five consecutive words of s2 inside a gap are a quote, never a gap
+    # five consecutive words of s2: counted, not refused
     output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"}],
              gaps: ["why one block is found about every ten minutes"], insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}], grounded: false, outcome: grounded_partial, gaps_in_sources: 1}
+  - name: partial-v2-gap-honest-russian-overlap
+    # an honest Russian topic that shares 5 words with s3 (decomposed in the source, composed here)
+    output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"}],
+             gaps: ["сколько раз майнер перебирает её до нахождения ответа"], insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}], grounded: false, outcome: grounded_partial, gaps_in_sources: 1}
+  - name: partial-v2-gap-fact-phrase
+    # a general-knowledge claim in one phrase passes the code: the owner reads gap texts in P4
+    output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"}],
+             gaps: ["the reward halves every 210,000 blocks, now 3.125 BTC"], insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}], grounded: false, outcome: grounded_partial}
+  - name: partial-v2-gap-two-sentences
+    output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"}],
+             gaps: ["The reward halves every 210,000 blocks. It is now 3.125 BTC"], insufficient: false}
     expect: {blocks: [{kept: [s1], supported: true}], grounded: false, outcome: ungrounded}
+  - name: partial-v2-gap-blank
+    output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"}],
+             gaps: ["   "], insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}], grounded: false, outcome: ungrounded}
+  - name: partial-v2-gap-multiline
+    output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"}],
+             gaps: ["the block reward\nand its schedule"], insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}], grounded: false, outcome: ungrounded}
+  - name: partial-v2-gap-121-chars
+    output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"}],
+             gaps: ["abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijk"],
+             insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}], grounded: false, outcome: ungrounded}
+  - name: partial-v2-gap-120-chars
+    output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"}],
+             gaps: ["abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij"],
+             insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}], grounded: false, outcome: grounded_partial}
+  - name: partial-v2-gap-17-words
+    output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"}],
+             gaps: ["a b c d e f g h i j k l m n o p q"], insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}], grounded: false, outcome: ungrounded}
+  - name: partial-v2-gap-16-words
+    output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"}],
+             gaps: ["a b c d e f g h i j k l m n o p"], insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}], grounded: false, outcome: grounded_partial}
   - name: partial-v2-gap-unsupported-block
     output: {blocks: [{text: "Miners choose the reward.", spans: [s1], quote: "Miners choose the block reward freely"}],
              gaps: ["how the block reward is set"], insufficient: false}

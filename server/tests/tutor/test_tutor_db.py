@@ -66,7 +66,7 @@ async def test_answer_is_validated_and_stored_with_citations_from_the_database(p
     assert stored["model"] == "claude-sonnet-5-5"
     assert stored["retrieval"] == "ok"
     assert stored["insufficient"] is False
-    assert (stored["gaps"], stored["outcome"]) == ([], "grounded")  # tutor_partial_v2 (FR-TUTOR-9 as revised)
+    assert (stored["gaps"], stored["gaps_in_sources"], stored["outcome"]) == ([], 0, "grounded")  # tutor_partial_v2 (FR-TUTOR-9 as revised)
     assert stored["blocks"] == [
         {
             "text": "Miners search for a nonce.",
@@ -120,8 +120,8 @@ async def test_a_marked_partial_answer_is_stored_grounded_partial(pg: Pg, tmp_pa
     await run_handler(w, qid, deps(w, FakeProvider([Reply(text=reply)]), FakeFind()))
     state, stored, grounded, code, _ = await question_row(w, qid)
     assert (state, grounded, code) == ("answered", False, None)
-    assert (stored["gaps"], stored["outcome"], stored["insufficient"]) == (
-        ["how the block reward is set"], "grounded_partial", False)
+    assert (stored["gaps"], stored["gaps_in_sources"], stored["outcome"], stored["insufficient"]) == (
+        ["how the block reward is set"], 0, "grounded_partial", False)
     assert [b["supported"] for b in stored["blocks"]] == [True]
 
 

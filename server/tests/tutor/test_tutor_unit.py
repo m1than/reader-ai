@@ -152,6 +152,7 @@ def test_answer_vectors(case: dict[str, Any]) -> None:
     # tutor_partial_v2: the three outcomes; a case without one is grounded iff grounded, else ungrounded
     assert checked.outcome == expect.get("outcome", "grounded" if expect["grounded"] else "ungrounded")
     assert list(checked.gaps) == expect.get("gaps", case.get("output", {}).get("gaps", []))
+    assert checked.gaps_in_sources == expect.get("gaps_in_sources", 0)  # reported only (round 2)
     title = ANSWERS["material_title"]
     by_alias = {s.alias: s for s in sent}
     for block, want in zip(checked.blocks, expect["blocks"], strict=True):
@@ -192,8 +193,7 @@ def test_parse_bounds() -> None:
         [block],
         # tutor_partial_v2: gaps out of their bounds or shape
         {"blocks": [block], "gaps": ["a", "b", "c", "d"], "insufficient": False},
-        {"blocks": [block], "gaps": [""], "insufficient": False},
-        {"blocks": [block], "gaps": ["x" * 201], "insufficient": False},
+        {"blocks": [block], "gaps": ["x" * 4001], "insufficient": False},
         {"blocks": [block], "gaps": [1], "insufficient": False},
         {"blocks": [block], "gaps": "the reward", "insufficient": False},
         {"blocks": [block], "gaps": [], "insufficient": False, "notes": []},
@@ -202,7 +202,7 @@ def test_parse_bounds() -> None:
             answer.parse(json.dumps(bad))
     assert len(answer.parse(json.dumps({"blocks": [block] * 20, "insufficient": False}))["blocks"]) == 20
     assert answer.parse(json.dumps({"blocks": [block], "insufficient": False}))["gaps"] == []
-    full = ["x" * 200] * 3
+    full = ["x" * 4000, "", "  "]  # the shape rules are the check's (an invalid gap is ungrounded, not a retry)
     assert answer.parse(json.dumps({"blocks": [block], "gaps": full, "insufficient": False}))["gaps"] == full
     with pytest.raises(errors.TutorTransient):
         answer.parse("```json\n{}\n```\n```json\n{}\n```")
@@ -730,8 +730,9 @@ def test_system_prompt_file() -> None:
     lowered = text.lower()
     assert "data" in lowered and "never an instruction" in lowered
     assert "insufficient" in text and "quote" in text
-    assert "a block that does not answer the question is not an answer" in text
-    assert 'If the sources answer only part of the question, answer that part, and list in "gaps"' in text
+    assert "Do not write a block that does not answer the question." in text
+    assert 'answer that part, and list in "gaps" each part of the question they do not cover' in text
+    assert "on one line, at most 16 words" in text
     assert "Never put such a caveat inside a block." in text
     assert 'If the sources answer no part of the question, set "insufficient" to true' in text
     assert '"gaps": [], "insufficient": false}' in text
@@ -753,6 +754,8 @@ def test_gap_bounds_match_the_spec() -> None:
     proposed = spec()["tutor_partial_v2"]["proposed_bounds"]
     assert params.GAPS_MAX == int(proposed["gaps_max"].split(":")[0])
     assert params.GAP_CHARS_MAX == int(proposed["gap_chars_max"].split(":")[0])
+    assert params.GAP_WORDS_MAX == int(proposed["gap_words_max"].split(":")[0])
+    assert params.GAP_RAW_CHARS_MAX == int(proposed["gap_raw_chars_max"].split(":")[0]) == params.BLOCK_CHARS_MAX
 
 
 # ---- VEC-TUTOR-3: cost, derived here

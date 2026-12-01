@@ -17,7 +17,7 @@ const ids = () => benchSet(v2(), fixed()).map((q) => q.id);
 const record = (over: Partial<BenchRecord> = {}): BenchRecord => ({
   id: 'v01', chapter: 1, question_id: null, state: 'answered', wall_s: 5, usd: 0.05, output_tokens: 300, thinking_tokens: 0,
   grounded: true, insufficient: false, blocks: 2, blocks_with_verified_quote: 2, gold_in_find: true, gold_cited: true,
-  gaps: 0, outcome: 'grounded', blocks_uncited: 0,
+  gaps: 0, outcome: 'grounded', blocks_uncited: 0, gaps_in_sources: 0,
   ...over,
 });
 const forSet = (over: (i: number) => Partial<BenchRecord> = () => ({})) =>
@@ -229,7 +229,7 @@ describe('the spend cap is enforced by the runner (NFR-TUTOR-1: ≤ 40 × questi
     const p = pendingRecord(q, true);
     expect(Object.keys(p).sort()).toEqual(Object.keys(record()).sort());
     expect(p).toMatchObject({ id: q.id, chapter: q.chapter, question_id: null, state: null, usd: 0, grounded: false,
-      gold_in_find: true, gold_cited: false, gaps: 0, outcome: 'ungrounded', blocks_uncited: 0 });
+      gold_in_find: true, gold_cited: false, gaps: 0, outcome: 'ungrounded', blocks_uncited: 0, gaps_in_sources: 0 });
     expect(mayAsk([record({ usd: 11.45 })])).toBe(true);
     expect(mayAsk([record({ usd: 11.45 }), p])).toBe(false); // 11.45 + 0.30 + 0.30 > 12
     // a crash leaves it in the run file: on resume it is in the merged ids (never re-asked) and not grounded

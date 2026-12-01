@@ -24,8 +24,9 @@ outcomes: >-
   measures the tutor as a learner meets it, retries included. Only a run stopped by the daily cap leaves questions
   unasked, and those are the ones the next day asks
 records: [id, chapter, wall_s, usd, output_tokens, thinking_tokens, state, grounded, insufficient, blocks,
-  blocks_with_verified_quote, gold_in_find, gold_cited, gaps, outcome, blocks_uncited]
-# gaps, outcome, blocks_uncited (tutor_partial_v2, VEC-TUTOR-7 as revised): the stored gap count, the stored outcome
+  blocks_with_verified_quote, gold_in_find, gold_cited, gaps, outcome, blocks_uncited, gaps_in_sources]
+# gaps, outcome, blocks_uncited, gaps_in_sources (tutor_partial_v2, VEC-TUTOR-7 as revised): the stored gap count
+#   and the stored count of gaps overlapping a sent source (reported only), the stored outcome
 #   (grounded | grounded_partial | ungrounded; from grounded for an answer stored without one; ungrounded for a
 #   pending, failed, refused or expired record) and the blocks with no citation.
 # gold_in_find (ADR-0039 revision, V.kl-tutor-find; NFR-TUTOR-3's predictor): a gold page among the pages of the L1

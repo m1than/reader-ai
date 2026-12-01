@@ -161,6 +161,7 @@ bench_results:
       gaps: { int: [0, 3] }   # SRV-OBS tutor_prompt_v2 (SRV-TUTOR tutor_partial_v2): the answer's gap markers
       outcome: { enum: [grounded, grounded_partial, ungrounded] }   # FR-TUTOR-8 as revised by tutor_partial_v2
       blocks_uncited: { int: [0, 1000] }   # blocks with no citation (tutor_partial_v2's P4 rule (a))
+      gaps_in_sources: { int: [0, 3] }   # gaps sharing 5 consecutive words with a sent source (reported only)
     rule: "every record id is a record id of the uploaded set; scores are recomputed from the records (R4)"
 # The tutor SUMMARY's numbers-only shape (a report, not an upload) lives with its owner:
 # spec/fixtures/SRV-TUTOR/bench-summary.yaml (design review round 4).

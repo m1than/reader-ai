@@ -69,7 +69,7 @@ def _tutor(**over: Any) -> dict[str, Any]:
     records = [{"id": i, "chapter": 1, "question_id": None, "state": "answered", "wall_s": 3.0, "usd": 0.01,
                 "output_tokens": 10, "thinking_tokens": None, "grounded": True, "insufficient": False,
                 "blocks": 1, "blocks_with_verified_quote": 1, "gold_in_find": True, "gold_cited": True,
-                "gaps": 0, "outcome": "grounded", "blocks_uncited": 0}  # tutor_prompt_v2
+                "gaps": 0, "outcome": "grounded", "blocks_uncited": 0, "gaps_in_sources": 0}  # tutor_prompt_v2
                for i in ids]
     base = {"kind": "tutor", "date": "2026-11-23", "branch": "V/slice-integration", "commit": "bba0a99",
             "lesson_id": LESSON, "set": "tutor-bench-v2", "records": records}

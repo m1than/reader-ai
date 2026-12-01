@@ -2735,8 +2735,8 @@ tutor_prompt_v2:
     so `version_of("reader.tutor")` looks up the sha of the prompt actually sent. The name `reader.tutor` is kept, so
     MLflow shows v2 as a new version of the same prompt beside v1's (registration is by sha, FR-OBS-15). A revert
     (SRV-TUTOR tutor_partial_v2.revert_path) names answer-v1.md again. VEC-OBS-5 `bench_results.tutor.tutor_record`
-    gains `gaps` (int 0..3), `outcome` (grounded, grounded_partial, ungrounded) and `blocks_uncited` (int 0..1000),
-    the keys SRV-TUTOR VEC-TUTOR-7 (as revised) adds to the bench's records; the shipped copy
+    gains `gaps` (int 0..3), `gaps_in_sources` (int 0..3), `outcome` (grounded, grounded_partial, ungrounded) and
+    `blocks_uncited` (int 0..1000), the keys SRV-TUTOR VEC-TUTOR-7 (as revised) adds to the bench's records; the shipped copy
     server/src/reader/obs/phase2.yaml changes with the fixture.
   tests_planned:
     - "change spec/fixtures/SRV-OBS/analytics.yaml prompts.reader.tutor; test_analytics.py's PROMPTS == VEC-OBS-4 case and test_feedback_prompts.py's name set (unchanged code)"
