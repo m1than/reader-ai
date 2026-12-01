@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { readText, readYaml } from '../app/testing/fixtures';
 import {
-  BenchError, benchSet, FIND_BUDGET, findPages, GATE_N, hitsGold, mayAsk, mayAskWithPending, mergeRuns, p95, pendingRecord, QUESTION_CAP_USD,
+  BenchError, benchSet, FIND_BUDGET, findPages, GATE_N, hitsGold, mayAsk, mayAskWithPending, mergeRuns, outcomeOf, p95, pendingRecord, QUESTION_CAP_USD,
   recordsFile, SPEND_CAP_USD, summary, THRESHOLDS, type BenchQuestion, type BenchRecord,
 } from './bench';
 
@@ -17,6 +17,7 @@ const ids = () => benchSet(v2(), fixed()).map((q) => q.id);
 const record = (over: Partial<BenchRecord> = {}): BenchRecord => ({
   id: 'v01', chapter: 1, question_id: null, state: 'answered', wall_s: 5, usd: 0.05, output_tokens: 300, thinking_tokens: 0,
   grounded: true, insufficient: false, blocks: 2, blocks_with_verified_quote: 2, gold_in_find: true, gold_cited: true,
+  gaps: 0, outcome: 'grounded', blocks_uncited: 0,
   ...over,
 });
 const forSet = (over: (i: number) => Partial<BenchRecord> = () => ({})) =>
@@ -118,6 +119,29 @@ describe('bench runs and summary (NFR-TUTOR-1..3)', () => {
       not_in_find: { n: 0, grounded: 0, share: null },
     });
   });
+
+  test('marked partial answers are counted apart; NFR-TUTOR-3 stays on the full grounded share (tutor_partial_v2)', () => {
+    // 28 grounded, 6 grounded_partial, 6 ungrounded
+    const all = forSet((i) =>
+      i < 28 ? {} : i < 34 ? { grounded: false, outcome: 'grounded_partial', gaps: 1 } : { grounded: false, outcome: 'ungrounded', blocks_uncited: 1 },
+    );
+    const s = summary(all, ids());
+    expect(s.outcomes).toEqual({ grounded: 28, grounded_partial: 6, ungrounded: 6 });
+    expect(s.grounded_share).toBe(0.7);
+    expect(s.partial_share).toBe(0.15);
+    expect(s.verified_share).toBe(0.85);
+    expect(s.pass['NFR-TUTOR-3']).toBe(false); // 0.85 verified does not pass the 0.8 bar on grounded 0.7
+    expect(summary([], ids())).toMatchObject({ partial_share: null, verified_share: null });
+  });
+
+  test('the outcome comes from the stored answer, else from grounded; a record not answered is ungrounded', () => {
+    expect(outcomeOf('answered', false, 'grounded_partial')).toBe('grounded_partial');
+    expect(outcomeOf('answered', true, undefined)).toBe('grounded'); // an answer stored before tutor_partial_v2
+    expect(outcomeOf('answered', false, undefined)).toBe('ungrounded');
+    expect(outcomeOf('answered', true, 'nonsense')).toBe('grounded');
+    expect(outcomeOf('failed', false, 'grounded')).toBe('ungrounded');
+    expect(outcomeOf(null, false, undefined)).toBe('ungrounded');
+  });
 });
 
 describe('the predictor through POST /api/find (VEC-TUTOR-7, NFR-TUTOR-3)', () => {
@@ -205,7 +229,7 @@ describe('the spend cap is enforced by the runner (NFR-TUTOR-1: ≤ 40 × questi
     const p = pendingRecord(q, true);
     expect(Object.keys(p).sort()).toEqual(Object.keys(record()).sort());
     expect(p).toMatchObject({ id: q.id, chapter: q.chapter, question_id: null, state: null, usd: 0, grounded: false,
-      gold_in_find: true, gold_cited: false });
+      gold_in_find: true, gold_cited: false, gaps: 0, outcome: 'ungrounded', blocks_uncited: 0 });
     expect(mayAsk([record({ usd: 11.45 })])).toBe(true);
     expect(mayAsk([record({ usd: 11.45 }), p])).toBe(false); // 11.45 + 0.30 + 0.30 > 12
     // a crash leaves it in the run file: on resume it is in the merged ids (never re-asked) and not grounded

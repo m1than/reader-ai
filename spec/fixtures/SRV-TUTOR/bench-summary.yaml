@@ -32,5 +32,9 @@ tutor_summary:
     output_tokens_mean: { float: [0, 1000000] }
     thinking_tokens_nonzero: { count: { int: [0, 1000] }, values: { list: { int: [0, 1000000] }, max: 1000 } }
     nfr: { keys: "^(gate_n_met|NFR-TUTOR-[0-9]+_[A-Za-z0-9_.]+)$", values: bool }
+    # tutor_partial_v2 (VEC-TUTOR-8 as revised): reported, gate nothing
+    partial_share: { float: [0, 1] }
+    verified_share: { float: [0, 1] }
+    outcomes: { keys: { enum: [grounded, grounded_partial, ungrounded] }, values: { int: [0, 1000] } }
   top8_cell: { n: { int: [0, 1000] }, grounded: { int: [0, 1000] }, share: { float: [0, 1] } }
   rule: "every failed id is a question id of the bench set"

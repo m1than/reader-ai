@@ -74,18 +74,41 @@ cases:
     output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"},
                       {text: "The sources do not say how the reward is set.", spans: [], quote: ""}], insufficient: true}
     expect: {blocks: [{kept: [s1], supported: true}, {kept: [], supported: false}], grounded: false}
+  # tutor_partial_v2 (FR-TUTOR-8 as revised): the optional `gaps` and the three outcomes. A case without `outcome`
+  # expects grounded iff `grounded` is true, else ungrounded.
   - name: partial-v1-caveat-uncited
-    # tutor_partial_v2.why: P2's caveat shape under answer-v1 with insufficient false. The grader is unchanged: an
-    # uncited block keeps the answer ungrounded.
+    # P2's caveat shape under answer-v1 with insufficient false: an uncited block keeps the answer ungrounded.
     output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"},
                       {text: "The sources do not say how the reward is set.", spans: [], quote: ""}], insufficient: false}
-    expect: {blocks: [{kept: [s1], supported: true}, {kept: [], supported: false}], grounded: false}
-  - name: partial-v2-supported-only
-    # tutor_partial_v2: answer-v2's partial answer, the supported part only, no block about what is missing.
+    expect: {blocks: [{kept: [s1], supported: true}, {kept: [], supported: false}], grounded: false, outcome: ungrounded}
+  - name: partial-v2-gap
+    # answer-v2's marked partial answer: the supported part as blocks, the missing part as a gap.
     output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"},
                       {text: "The target moves every 2016 blocks.", spans: [s2], quote: "adjusted every 2016 blocks so that"}],
-             insufficient: false}
-    expect: {blocks: [{kept: [s1], supported: true}, {kept: [s2], supported: true}], grounded: true}
+             gaps: ["how the block reward is set"], insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}, {kept: [s2], supported: true}], grounded: false,
+             outcome: grounded_partial, gaps: ["how the block reward is set"]}
+  - name: partial-v2-gap-with-alias
+    output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"}],
+             gaps: ["the reward, which S2 does not give"], insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}], grounded: false, outcome: ungrounded}
+  - name: partial-v2-gap-with-quote
+    # five consecutive words of s2 inside a gap are a quote, never a gap
+    output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"}],
+             gaps: ["why one block is found about every ten minutes"], insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}], grounded: false, outcome: ungrounded}
+  - name: partial-v2-gap-unsupported-block
+    output: {blocks: [{text: "Miners choose the reward.", spans: [s1], quote: "Miners choose the block reward freely"}],
+             gaps: ["how the block reward is set"], insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: false}], grounded: false, outcome: ungrounded}
+  - name: insufficient-with-gap
+    output: {blocks: [{text: "The sources do not cover this.", spans: [], quote: ""}], gaps: ["the block reward"],
+             insufficient: true}
+    expect: {blocks: [{kept: [], supported: false}], grounded: false, outcome: ungrounded}
+  - name: full-v2-empty-gaps
+    output: {blocks: [{text: "Miners search for a nonce.", spans: [s1], quote: "Miners vary the nonce until the hash"}],
+             gaps: [], insufficient: false}
+    expect: {blocks: [{kept: [s1], supported: true}], grounded: true, outcome: grounded}
   - name: json-fence-allowed
     output_text: "```json\n{\"blocks\": [{\"text\": \"x\", \"spans\": [\"s1\"], \"quote\": \"Miners vary the nonce until the hash\"}], \"insufficient\": false}\n```"
     expect: {blocks: [{kept: [s1], supported: true}], grounded: true}

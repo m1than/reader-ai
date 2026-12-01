@@ -12,7 +12,7 @@ inputs:
   model: claude-sonnet-5-5
   price_per_mtok: {input: 2.00, output: 10.00, cache_write_1h: 4.00, cache_read: 0.10}
   cli_overhead_tokens: 1000      # spikes/tutor-call: ≈ 410 measured; 2.4× margin
-  system_bytes_max: 2000         # 2026-11-23: the file is 1,440 bytes (REF-TUTOR-9 budget)
+  system_bytes_max: 2000         # answer-v1 1,440 bytes (2026-11-23); answer-v2 1,830 (tutor_partial_v2) (REF-TUTOR-9 budget)
   prompt_bytes_max: 29000        # 2026-11-23: whole chunks (spikes/tutor-chunks), the largest under the cap
   max_output_tokens: 2000        # spikes/tutor-call: 92–310 measured
   attempts_max: 2
@@ -22,7 +22,8 @@ inputs:
     prompt_tokens: 9500          # 8 whole chunks (8 × mean 2,145 bytes, spikes/tutor-chunks) + the question and the
                                  # JSON ≈ 17,800 bytes of Russian at 1.9 bytes/token (measured on q3); an Ask-panel
                                  # question with a focused cell adds up to cell_bytes_max (about $0.052 then)
-    fixed_tokens: 900            # answer-v1.md (1,440 bytes of English ≈ 360 tokens) + ≈ 410 overhead, rounded up
+    fixed_tokens: 900            # answer-v2.md (1,830 bytes of English ≈ 458 tokens) + ≈ 410 overhead, rounded up
+                                 # (answer-v1.md: 1,440 bytes ≈ 360 tokens)
     output_tokens: 400           # measured 92–310 on short sources; rounded up for 8 whole chunks
                                  # every new question writes its whole prompt to the 1-hour cache (measured: the first
                                  # call of each question read nothing from the cache)
