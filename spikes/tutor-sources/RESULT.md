@@ -81,4 +81,21 @@ outside the repository.
 
 ## Results
 
-Not run yet.
+Owner run 2026-12-01 15:57 local (`~/reader-live/tutor-sources-1557`), valid: 0 model calls, the ledger unchanged
+(22,718 rows), gate `never_judge`, 40 of 40 answered, `e` equal to the shipped `jobs.passages` on every question.
+
+| variant | gold_in_sources (P2 34) | less gold text than P2 (limit 2) | gold bytes over the 40 | pages sent (mean) | T1 |
+|---|---|---|---|---|---|
+| `e` (shipped) | **37** (4 / 1) | 13 | 87,823 | 27.1 | fails (criterion 2) |
+| `g` page-grouped | 36 (4 / 2) | 14 | 88,409 | 26.4 | fails |
+| `w3` top 3 pages whole | 29 (1 / 6) | 11 | 123,096 | 17.9 | fails |
+| `W` whole pages | 26 (1 / 9, p 0.02) | 17 | 125,321 | 8.1 | fails |
+
+All within the caps (sources ≤ 20,994 B, prompt ≤ 21,296 B).
+
+- **Decision (pre-registered): no variant meets T1. No spec change, no paid bench.**
+- The fills trade breadth against depth inside the fixed 21,000 bytes. Whole pages carry about 40% more gold-page
+  text in total but lose the gold page on 6 to 9 questions. The shipped fill keeps the most questions covered but
+  thins the text per page. No fill gets both, so the binding constraint is the byte budget itself.
+- `sources_bytes_max` (21,000) equals `prompt_bytes_max` (29,000) minus `question_cell_bytes_max` (8,000)
+  (SRV-TUTOR bounds). A larger budget is therefore a prompt-size and cost decision for the owner, not a fill rule.

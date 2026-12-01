@@ -2102,6 +2102,13 @@ tasks:
         the reserve; cost-vector cases continued-2xx, continued-4, multiple-2xx-unexplained and five-2xx, plus
         a property test that settled >= SDK and >= recomputed. Likely also cuts judge.find latency (p95 8.3 s
         measured with thinking on)" }
+  - { id: V.spike.tutor-sources, stage: V, kind: spike, status: done, needs: [V.spike.prefix-find],
+      branch: V/tutor-sources-screen,
+      result: "owner run 2026-12-01 (free, valid; spikes/tutor-sources/RESULT.md): no fill of the 21,000-byte sources
+        meets T1. Shipped e 37/40 with 13 less-gold; page-grouped g 36/14; top-3 whole pages w3 29/11; whole pages W
+        26/17 (+43% gold bytes in total, but the gold page lost on 9). Breadth against depth inside a fixed budget:
+        no spec change, no bench. The next tutor lever is the budget itself (sources = prompt 29,000 - question/cell
+        8,000), an owner decision on prompt size and cost" }
   - { id: V.spike.prefix-find, stage: V, kind: spike, status: done, needs: [V.kl-prefixes],
       branch: V/prefix-find-screen,
       result: "owner run 2026-12-01 (free, valid: 0 model calls, ledger unchanged; spikes/prefix-find/RESULT.md):
