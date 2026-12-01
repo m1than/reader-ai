@@ -733,7 +733,7 @@ def test_system_prompt_file() -> None:
     assert "Do not write a block that does not answer the question." in text
     # tutor_partial_v3: the refusal is tied to the question's core; gaps only for parts the question asks
     assert 'If no block answers the core of the question, set "insufficient" to true' in text
-    assert '"gaps" lists only parts the question itself asks for that the sources do not cover' in text
+    assert 'Answer the parts the sources cover. "gaps" lists only parts the question asks for that the sources lack' in text
     assert "Never list details the question did not ask for" in text
     assert "a part a block answers, or anything contradicting a block" in text
     assert "at most 16 words" in text and "No caveat inside a block." in text
