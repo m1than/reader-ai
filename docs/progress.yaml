@@ -20,7 +20,8 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 27.923607   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 34.332096   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+                         # (+ V.kl-prefixes finish 0.8292 + V.kl-factcheck-route comparison 5.579289, 2026-12-01)
                          # (+ V.kl-prefixes resumed build, stopped budget at 8,811 rows, 5.71393, 2026-11-30/12-01)
                          # (+ V.kl-eval-run 0.368096 + V.spike.judge-gate 0.907851, 2026-11-30)
                          # (+ V.kl-prefixes first build, stopped cache_miss, 0.01627, 2026-11-30)
@@ -121,6 +122,12 @@ budget:
           figure, an upper bound: 227 calls with more than one upstream 2xx settled at their reserve
           (multiple_2xx), 1.5072 of it, about 0.0066 each against about 0.0005 for a single-request call; back
           matter dense with them (last 400 calls 1.1678, 181 at reserve); ~/reader-live/fc-0008" }
+    - { task: V.kl-prefixes, usd: 0.8292, date: 2026-12-01, funding: test_budget_usd,
+        what: "owner run fc-finish.sh: the last 293 spans after the cap was raised to 7.25, 343 calls (125 multiple_2xx
+          at reserve); sealed 9,104 rows; per worker log" }
+    - { task: V.kl-factcheck-route, usd: 5.579289, date: 2026-12-01, funding: live_runs_usd,
+        what: "owner run e2e/live/factcheck-route.sh --skip-prefixes: 30 section + 30 route fact-checks (section
+          3.906979, route 1.67231), cap 9.00; ~/reader-live/fc-1441" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
@@ -2437,8 +2444,12 @@ tasks:
         estimate, not a bound; ADR-0005's $4.35 is the reported target); fact-check through the fact-check
         route if the ablation keeps it; Admiralty credibility 1–6 per claim. FR-PIPELINE-4, -5, -6, -8;
         NFR-PIPELINE-1; VEC-PIPELINE-1/2; INV-PIPELINE-1, -2, -3, -5. Supersedes V.cost-optimize lever 7" }
-  - { id: V.kl-prefixes, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kl-live],
+  - { id: V.kl-prefixes, stage: V, kind: module, track: engineering, status: done, needs: [V.kl-live],
       branch: V/kl-factcheck-route,
+      result: "owner run fc-finish.sh 2026-12-01 (cap raised to 7.25 by the owner's yes, wave cap $19 kept): sealed with
+        9,104 rows (09:58Z), 9,505 windows embedded over them in 38 min, activate_done appended (10:36Z); overlay
+        b6090156ce63 active for pack 92d0cc88d37f. Ledger total 6.5594 (5.7302 + 0.8292; 352 multiple_2xx calls
+        at reserve in all), against the spike's 4.79: the excess is the reserve settle rule, not caching",
       live_stop_1: "owner run 2026-11-30 19:05 (factcheck-route.sh, pack 92d0cc88d37f, overlay b6090156ce63): batch 0
         stopped cache_miss after 4 rows, $0.01627 settled (call 4 at its reserve under multiple_2xx). Investigator:
         a false positive. The cache worked (call 1 wrote about 16,265 tokens, $0.003303; calls 2-3 read it all,
@@ -2556,9 +2567,15 @@ tasks:
         per pack (index cap $5.75 if built) plus a 30-min re-embedding.
         Trigger: revisit together with the fact-check route (V.kl-pipeline-checks route mode, FR-PIPELINE-26)
         after V.kl-live; evidence in spikes/retrieval-ablation/RESULT.md" }
-  - { id: V.kl-factcheck-route, stage: V, kind: module, track: ai, status: in_progress,
+  - { id: V.kl-factcheck-route, stage: V, kind: module, track: ai, status: done,
       needs: [V.kl-pipeline-checks, V.kl-prefixes],
       branch: V/kl-factcheck-route,
+      result: "owner run 2026-12-01 (~/reader-live/fc-1441, exit 0; prefixes overlay b6090156ce63 active): 30 of 30
+        pairs, 0 errors, B10 verdict `section`. Section 30 of 30 correct, route 26 of 30; section-only 4, route-only
+        0, net -4, McNemar p 0.125 (primary and strict scoring agree); supported-on-false 0 in both modes. Route
+        costs 1.6723 against section's 3.9070 for the 30 questions (43%). Decision (the pre-registered rule): route
+        does not pass B10, so stages.yaml keeps `section`; no spec change. The 4 route losses are the input to any
+        later route work (larger card budget for the pipeline channel), not this wave",
       what: "Owner decision 2026-11-30: build SRV-PIPELINE FR-PIPELINE-26's route mode (fact-check spans per claim
         through SRV-SEARCH find, `fact_check.source: route`) with the context prefixes it retrieves over
         (V.kl-prefixes); `section` stays the committed value until the owner's measured run
