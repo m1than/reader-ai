@@ -2083,7 +2083,19 @@ tasks:
         process: done in V.kl-search-find (FR-SEARCH-34 current() re-binds when the effective slots differ)",
       owner_decision: "2026-12-01: dig further (the follow-up option of the ask): V.spike.mcp-judge. This task stays
         blocked until that spike's outcome answers the MCP question" }
-  - { id: V.thinking-off, stage: V, kind: module, track: engineering, status: todo, needs: [],
+  - { id: V.thinking-off, stage: V, kind: module, track: engineering, status: in_progress, needs: [],
+      branch: V/thinking-off,
+      done: "2026-12-01, from V/wave3: SRV-AGENT thinking_off_amendment (spec commit, awaiting deep-reviewer;
+        pricing is a complex area, so the amended text is approved only after its approve), Red tests, Green.
+        FR-AGENT-13 (a): `thinking_off` adds CLAUDE_CODE_MODEL_CAPABILITIES=<model>*=-rejects_disabled_thinking
+        for models in bounds.thinking_override_models = [claude-haiku-5-5] only (measured); Sonnet and Opus 5.5
+        carry the same CLI capability but are unmeasured, so they keep MAX_THINKING_TOKENS=0 alone (a <= 3-call
+        probe each would add them); never on a tool call (with it the freshness [agent] image check failed:
+        sdk_error, no nested search request; cause not investigated); test_thinking_pin.py pins claude-agent-sdk 0.2.187 and CLI 2.1.330.
+        FR-AGENT-9: a call without tools with n = 2..4 all-2xx requests, a clean record, an SDK cost on a
+        non-error result and output >= (n - 1) x cap settles at max(SDK, recomputed summed usage), INFO
+        continued_2xx; else unchanged. 13 new VEC-AGENT-1 settlement cases, a Hypothesis property, two [db]
+        provider tests. Not pushed; no PR yet",
       root_cause: "investigator 2026-12-01 (high confidence for context_prefix, medium for judge.find): SRV-AGENT
         `thinking_off` (MAX_THINKING_TOKENS=0) does not disable thinking for claude-haiku-5-5 in the bundled CLI
         2.1.330. The CLI sends {type: disabled} only for models on a fixed list ending claude-sonnet-5 and

@@ -222,6 +222,7 @@ async def test_a_search_run_gets_the_telemetry_env_with_content_off(pg: Pg, tmp_
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "DISABLE_TELEMETRY", "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
         "MAX_THINKING_TOKENS", "CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION", *additions,
     }
+    assert "CLAUDE_CODE_MODEL_CAPABILITIES" not in env  # FR-AGENT-13 (a): never on a tool call
     assert env["CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION"] == "1"
     for flag in ("OTEL_LOG_TOOL_CONTENT", "OTEL_LOG_TOOL_DETAILS", "OTEL_LOG_USER_PROMPTS"):
         assert env[flag] == "0"

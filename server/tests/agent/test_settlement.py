@@ -60,8 +60,10 @@ def test_settlement_vectors(case: dict[str, Any]) -> None:
 def test_continued_turn_codes_and_bound() -> None:
     """FR-AGENT-9 continued turn: the bound is the spec's, and continued_2xx is the one INFO code."""
     ledger = need("reader.agent.ledger")
-    assert ledger.CLI_OUTPUT_RECOVERY_MAX == spec_bounds()["cli_output_recovery_max"] == 3
-    assert ledger.INFO_CODES == frozenset({"continued_2xx"})
+    bound, info = ledger.CLI_OUTPUT_RECOVERY_MAX, ledger.INFO_CODES
+    assert bound == spec_bounds()["cli_output_recovery_max"]
+    assert bound == 3
+    assert info == frozenset({"continued_2xx"})
 
 
 _TOKENS = st.integers(min_value=0, max_value=200_000)

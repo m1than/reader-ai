@@ -156,7 +156,7 @@ async def test_continued_turn_settles_at_sdk_or_recomputed(
     ]
     p, _, _ = _provider(w, scripts, tmp_path)
     judge = {"task": "judge.find", "stage": "judge.find", "line": "compile", "floor_usd": D("0.002")}
-    for _ in scripts:
+    for _ in range(3):
         await p.run(_call(w, thinking_off=True, max_output_tokens=300, **judge))
     settles = await rows(w.engine, "SELECT settled_usd FROM agent_spend WHERE kind = 'settle' ORDER BY id")
     assert settles == [(D("0.000610"),), (D("0.000300"),), (D("0.002000"),)]
