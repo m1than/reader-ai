@@ -2102,6 +2102,24 @@ tasks:
         the reserve; cost-vector cases continued-2xx, continued-4, multiple-2xx-unexplained and five-2xx, plus
         a property test that settled >= SDK and >= recomputed. Likely also cuts judge.find latency (p95 8.3 s
         measured with thinking on)" }
+  - { id: V.tutor-grounding, stage: V, kind: spike, status: in_progress, needs: [V.spike.tutor-sources],
+      root_cause: "investigator 2026-12-01 (high confidence): 7 of P2's 8 found-but-ungrounded questions (v11 v13 v16
+        v17 v25 v26 v28 v39; owner run file ~/reader-live/p2-2149-bench) had only 43-574 bytes of gold-page text in the
+        prompt (median 499 B against 2,661 B for the 26 grounded; gold bytes <= 600: 3 of 10 grounded, > 600: 23 of 24,
+        Fisher p 0.00016, the 600 B cut chosen after seeing the data). answer.py `check`: grounded = not insufficient
+        and every block supported; prompts/answer-v1.md has no partial-answer rule. Outcomes: pure refusal v11 v26
+        v39; insufficient with verified blocks v17 v28; one unverified block v13 v16 v25",
+      free_finding: "post hoc, from ~/reader-live/tutor-sources-b-1602: with the prefix index active the shipped fill e
+        gives >= 600 gold bytes on 33 of 40 questions (P2: 24); of the 8, v11 1,405 B, v26 921, v39 2,256, v16 1,061,
+        v25 3,718 now; v13 527, v17 463, v28 0 stay thin. So the shipped stack may already ground more than P2",
+      plan: "(1) owner export of P2's stored answers (free; private path) -> the agent counts unverified blocks with
+        empty spans/quote vs misquotes (flags only, no text printed) -> picks fix 1 (partial-answer prompt rule,
+        SRV-TUTOR FR-TUTOR-8, deep-reviewer) or the quote-search fix in check; (2) P3 bench = the shipped stack today
+        (prefix index, rule e, 21,000 B), paid about $1.1, against P2 paired on the 40",
+      preregistered_p3: "written 2026-12-01 before the P3 bench: the prefix index improves tutor grounding iff P3 grounded
+        >= 31 of 40 (P2 28) with at most 2 regressions among P2's 28 grounded; exact McNemar reported (5 or 6 flips
+        to 0 are p 0.0625 / 0.031); NFR-TUTOR-1 p95 <= 30 s and NFR-TUTOR-2 mean <= $0.06 as for P2. Either way the
+        bench is the new baseline for the prompt fix's bench" }
   - { id: V.spike.tutor-sources, stage: V, kind: spike, status: done, needs: [V.spike.prefix-find],
       branch: V/tutor-sources-screen,
       result: "owner run 2026-12-01 (free, valid; spikes/tutor-sources/RESULT.md): no fill of the 21,000-byte sources
