@@ -45,7 +45,7 @@ What was measured (90 questions of `spec/fixtures/eval/pilot-eval-v1.yaml`):
 | B. Budget 4,000, never judge (V2) | 42 (14 / 1) | p95 0.75 s; $0 judge; up to 2,000 more tokens per answer for the client |
 | C. Judge first on the top 10 at 2,000 (V1offk10) | 45 (16 / 0) | p95 2.29 s approx.; $0.00059 per query; amends decision 18 |
 | D. B and C together (V3) | 59 (30 / 0, p 1.9e-9) | p95 2.34 s approx.; $0.00059 per query; completion 0.78; amends decisions 7, 17, 18, 21 |
-| E. Keep the prefixed vectors, serve cards without their context at 2,000 | not measured | prefix-find changed the index and the served card together, so it cannot separate them |
+| E. Keep the prefixed vectors, serve cards without their context at 2,000 | 24 against a re-measured V0 of 30 (1 / 7, p 0.070; exact −2, fact-check −4) | Gold-page recall rises (59 vs 56, prefix-find arm E, $0), but graded sufficiency falls; with the judge first (E3k10), 38 vs 41 (7 / 10, fact-check −2) |
 
 ## Decision
 
@@ -73,7 +73,7 @@ Option D, in three stages. Nothing a client reads changes before stage 7.
 - **A** loses 30 questions to D (30 / 0, p 1.9e-9) and 13 net to B (14 / 1) on the stand-in.
 - **B alone** is stage 1, not the end state: D adds 17 net over B (worst case 31 / 14, p 0.016) for $0.00059 per query.
 - **C alone** gives 45 against D's 59 at the same judge cost; the extra budget costs about 0.04 s p95 (V0 0.71 s, V2 0.75 s).
-- **E** is not measured: prefix-find changed the prefixed vectors and the served context together. It stays an open question with a $0 screen.
+- **E** loses sufficiency. The free prefix-find arm E separated the index from the served context, and recall favoured cards without context (59 vs 56). The graded run (`spikes/mcp-judge/RESULT.md`, Arm E grader results, $0.184746, 351 grades ok, 0 thinking rows) contradicts it: E0 24 vs V0 30 (1 / 7, p 0.070), with exact down a net 2 and fact-check down a net 4, so the type guard fails. E3k10 scores 38 vs V1offk10 41 (7 / 10, p 0.63), fact-check −2. So `card_context` stays true on `mcp` and `owner` (ADR-0039 owner decision 2 of 2026-11-30 stands), and the context half of the budget buys sufficiency that recall does not show.
 - **The judge with today's thinking** gains nothing within 2.5 s (V1k10 at T 2.5: 31, 2 / 0, p95 3.11 s); its gain needs T 8.0 (p95 8.40 s).
 - **Top 20 with the knob** (V1offk20): 38 (11 / 2) at 2.38 s approx., below top 10's 45.
 - **V3 at T 2.0**: 62, but p95 2.58 s approx., over the 2.5 s target.
@@ -123,9 +123,10 @@ Changed with this ADR: this file; one pointer line in ADR-0039 (A3); one sentenc
 - **Approximate latency** for V1off and V3: direct-call wall time plus a 0.14 s overhead calibrated on 5 pairs.
 - **About 36 comparisons** against V0 at α 0.05 each without correction (mcp-judge rule 5). V3's p 1.9e-9 and V2's 14 / 1 (p 0.00098) both stay under 0.05 after a Bonferroni factor of 36.
 - **Earlier numbers.** judge-gate's figures (9 and 12 of 90) were depressed by 130 failed grades counted as insufficient; mcp-judge re-measured V0 at 29.
+- **Run-to-run spread.** The arm E run re-measured V0 at 30 (levers run 29) and V1offk10 at 41 (45). Repeating a measurement moves a count by about 1 to 4 of 90. Stage 2 (b) therefore re-measures its bases in the same run instead of reusing these numbers.
+- **Recall is not sufficiency.** For `card_context`, the free gold-page recall and the graded sufficiency pointed in opposite directions. The stage-2 and stage-3 rules gate on graded sufficiency only.
 
 ## Open questions
 
 1. Accept stages 1–3 as written, or stage 1 only?
-2. Option E: a $0 screen on the owner channel at 2,000 with `never_judge` and `card_context` false (the prefixed vectors kept) would show whether serving cards without their context buys what the budget does. Run it before deciding stage 1?
-3. If the lane run meets everything but degradation (V3: 22% at 1.5 s), should the owner raise ADR-0039's 20% `revisit_when` value, or accept a longer timeout only if p95 still holds?
+2. If the lane run meets everything but degradation (V3: 22% at 1.5 s), should the owner raise ADR-0039's 20% `revisit_when` value, or accept a longer timeout only if p95 still holds?
