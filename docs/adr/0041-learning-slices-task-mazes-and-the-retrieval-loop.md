@@ -11,6 +11,8 @@ amends: [ADR-0039, ADR-0017]
 
 ## Context
 
+> Amendment proposed by [ADR-0042](0042-author-reasoning-from-published-work.md) (2026-12-02): the author's reasoning is built from published works only, with chapter argument maps, positions over time, comparison of authors and a "what would the author say" act at `explain`, under the INV-AUT-1 boundary (decisions 4 and 8, C3, C4, C5, C6). In force once ADR-0042 is accepted; then, where the two disagree, ADR-0042 wins.
+
 ADR-0039 (accepted) builds the knowledge layers L0–L5 and the `find` cascade. Its L5 row names learner state (known, new, gap; recall state; calibration) without saying how that state is produced. Its B3 leaves the facet `knowledge_type` (fact, mechanism, procedure) proposed "if the owner adopts the explain-back proposal". SRV-RECALL (stage 6, roadmap) plans FSRS cards from `recall` cells with target retention 0.90. Nothing yet says how a study task is organised, how deep a topic goes, or how sources come in beyond uploads and URL fetch.
 
 Owner decisions, 2026-12-01 (the agent's English rendering of the owner's Russian):

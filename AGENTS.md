@@ -7,11 +7,11 @@ You run **autonomously** (ADR-0019): you draft and approve specs, write tests an
 ## The loop
 
 1. Read `docs/progress.yaml`. Pick the first task whose status is `todo` and whose `needs` are all `done`. If nothing is ready, take the first `todo` of the next stage that does not depend on a blocked task.
-2. Create a branch `<stage>/<task-id>` from an up-to-date `main`.
+2. Create a branch `<stage>/<task-id>` from an up-to-date `main`. If the task has `lands_in: <branch>` in `docs/progress.yaml`, work on that branch instead and do not merge it yourself: its PR is merged by the owner (owner, 2026-12-02; first used for the ADR-0041 and ADR-0042 tasks). A task's `branch:` key only records where its work was done and changes nothing here.
 3. Do the task completely: the spike, the spec, the Red tests, the Green code, and the live check script for its stage, as the task says.
 4. Run the checks (below). Fix until green.
 5. Update `docs/progress.yaml` in the same branch: status, PR link, measured numbers, anything learned that changes later tasks.
-6. Push, open a PR, wait for CI. Merge it yourself (squash) when green, unless it changes an ADR status. ADR-status PRs wait for the owner. Once ADR-0039 is accepted, a PR that adds or amends an ADR waits for the owner too (rule A9); until then, treat ADR-0039's own PR that way. On the integration flow, the same holds for the merge that brings such a change to `main`.
+6. Push, open a PR, wait for CI. Merge it yourself (squash) when green, unless it changes an ADR status or its task has `lands_in:` (step 2). ADR-status PRs wait for the owner. Once ADR-0039 is accepted, a PR that adds or amends an ADR waits for the owner too (rule A9); until then, treat ADR-0039's own PR that way. On the integration flow, the same holds for the merge that brings such a change to `main`.
 7. When a stage's tasks are all done, run its live check (`bash e2e/live/stage-N.sh`), record the result in `docs/progress.yaml`, notify the owner and continue with the next stage.
 8. Repeat. Never stop to ask. When something needs the owner, set the task to `blocked` with `reason` and `ask`, run `node tools/agent/notify.mjs "<one line>"`, and take the next ready task.
 

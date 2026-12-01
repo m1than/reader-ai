@@ -19,6 +19,8 @@ amends: [ADR-0001, ADR-0005, ADR-0007, ADR-0008, ADR-0009, ADR-0012, ADR-0015, A
 
 > Amendment proposed by [ADR-0041](0041-learning-slices-task-mazes-and-the-retrieval-loop.md) (2026-12-01): L5 is produced by completed retrieval acts, learner-only signals or an imported review log; the proposed `knowledge_type` facet is withdrawn for three depth axes and a finding facet `stance`; a `references` overlay, a B5 row for road ordering, a `judge.explain` slot and the `open` ids `lns:` and `rd:` are added (B1, B2, B3, B5, B7, B8, B11). In force once ADR-0041 is accepted; then, where the two disagree, ADR-0041 wins.
 
+> Amendment proposed by [ADR-0042](0042-author-reasoning-from-published-work.md) (2026-12-02): L0 profiles record a work's byline as `aut:` ids, the registry view gains the author table, authors are visible only through works in the active manifest, a `kb.argument` slot spends on the `index` line, and `open` accepts `aut:` (B1, P4, P5, B7, B8, B11). In force once ADR-0042 is accepted; then, where the two disagree, ADR-0042 wins.
+
 This ADR was first drafted on 2026-11-25 as ADR-0020 (PR #42) at stage 0. That number now belongs to the toolchain baseline, so it is renumbered ADR-0039 and restated against the code that exists on `V/slice-integration`.
 
 Owner decisions, 2026-11-25:

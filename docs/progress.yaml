@@ -3408,45 +3408,111 @@ tasks:
   - { id: S7.SRV-KB, stage: 7, kind: module, track: ai, status: todo, needs: [S5.live, S7.spike.pack-links] }
   # ADR-0041 learning slices (owner answers 2026-12-01). The tasks below start only after S7.owner.adr-0041. If the owner
   # rejects ADR-0041, one PR removes them, the ADR-0041 sentences and the SRV-MAZE row in docs/roadmap.md, and the pointer
-  # lines in ADR-0039 and ADR-0017. S7.live and S7.SRV-EXPORT do not wait for these tasks on purpose: stage 7 closes on
-  # ADR-0039's scope; SRV-EXPORT carries tasks/ once SRV-MAZE exists.
+  # lines in ADR-0039 and ADR-0017; ADR-0042 then falls with it (it is in force only if ADR-0041 is accepted), and the same
+  # PR removes the ADR-0042 tasks and artifacts listed in its comment below. S7.live and S7.SRV-EXPORT do not wait for these
+  # tasks on purpose: stage 7 closes on ADR-0039's scope; SRV-EXPORT carries tasks/ once SRV-MAZE exists.
+  # Owner, 2026-12-02 (ADR-0042 decision 1): every task below carries `lands_in: V/adr-0041-learning-slices`, so its work
+  # lands in PR #52 and AGENTS.md loop step 2 does not self-merge it. The order stays: the owner sets the ADRs' status on
+  # that branch (H3), then specs are approved (H1), then code; the owner merges #52 (A9).
   - { id: S7.owner.adr-0041, stage: 7, kind: owner, status: blocked, needs: [],
       reason: "ADR-0041 is proposed; accepting or rejecting it is the owner's (H3). Every ADR-0041 task below waits",
       ask: "Review ADR-0041 (depth on skill x detail x source axes, tasks as mazes of waypoints, lenses as data, waypoints
         ending in a retrieval act, the 100-pair recall measurement, learner-only signals and judge.explain, the stance
         facet, source intake with freshness and source proposals, roads as projections, reasoning errors, lns:/rd: in
         brain/v1; amends ADR-0039 and ADR-0017); accept or reject it; confirm or change its 9 'Decided by the agent' items; answer its open question on who pays for question generation" }
-  - { id: S7.spike.source-intake, stage: 7, kind: spike, status: todo, needs: [S7.owner.adr-0041, V.kl-live],
+  - { id: S7.spike.source-intake, stage: 7, kind: spike, status: todo, lands_in: V/adr-0041-learning-slices, needs: [S7.owner.adr-0041, V.kl-live],
       note: "ADR-0041 C7, rule written first: labels ordered not allowed < personal-use < shareable; the agent classifies
         candidate sites, the owner labels the same sites, until the agent has put >= 30 into shareable; an error is any
         site the agent labels more permissively than the owner; auto is enabled iff 0 errors (one-sided 95% upper bound
         9.5% at 30); also reported: owner minutes per accepted source per mode, bibliography rule count and precision on
         the pilot; spends live_runs_usd" }
-  - { id: S7.adr-0041.SRV-INGEST, stage: 7, kind: module, track: ai, status: todo, needs: [S7.owner.adr-0041, S7.spike.source-intake],
+  - { id: S7.adr-0041.SRV-INGEST, stage: 7, kind: module, track: ai, status: todo, lands_in: V/adr-0041-learning-slices, needs: [S7.owner.adr-0041, S7.spike.source-intake],
       note: "ADR-0041 C7: references overlay, intake queue rows, propose/auto modes with licence evidence and the
         200-page daily cap; revises the approved spec with its tests (H2)" }
-  - { id: S7.adr-0041.judge-explain, stage: 7, kind: module, track: ai, status: todo, needs: [S7.owner.adr-0041],
+  - { id: S7.adr-0041.judge-explain, stage: 7, kind: module, track: ai, status: todo, lands_in: V/adr-0041-learning-slices, needs: [S7.owner.adr-0041],
       note: "ADR-0041 C5: judge.explain slot binding (SRV-AGENT, SRV-CONFIG reader.yaml), prompt list and attribute
         allow-list (SRV-OBS); B7b transport, B8 entitlement; revises approved specs with their tests (H2)" }
-  - { id: S7.SRV-MAZE, stage: 7, kind: module, track: product, status: todo,
+  - { id: S7.SRV-MAZE, stage: 7, kind: module, track: product, status: todo, lands_in: V/adr-0041-learning-slices,
       needs: [S7.owner.adr-0041, S7.SRV-KB, S6.SRV-RECALL, S7.adr-0041.judge-explain],
       note: "ADR-0041 C1-C5: path files, waypoints on skill x detail x source, deterministic road ordering (ADR-0039 B5 row),
         gaps for unreachable targets, lenses (95 templates), task appendix in the learner store; C4 and C5 enter
         SRV-RECALL's spec here" }
-  - { id: S7.adr-0041.SRV-FRESH, stage: 7, kind: module, track: ai, status: todo, needs: [S7.owner.adr-0041, S7.adr-0041.SRV-INGEST],
+  - { id: S7.adr-0041.SRV-FRESH, stage: 7, kind: module, track: ai, status: todo, lands_in: V/adr-0041-learning-slices, needs: [S7.owner.adr-0041, S7.adr-0041.SRV-INGEST],
       note: "ADR-0041 C7 (owner decision 15): every accepted source and added book queued for the freshness check with its
         existing caps and 90-day TTL (the queue drains over days; a budget-refused check waits for the next day);
         outdated and partly_outdated are model proposals shown on the source and its waypoints, as_of changes only by an
         owner-confirmed profile overlay version, a pack is never removed; revises the approved spec with its tests (H2)" }
-  - { id: S7.adr-0041.brain-v1, stage: 7, kind: module, track: ai, status: todo, needs: [S7.owner.adr-0041, S7.SRV-MAZE, S7.SRV-MCP],
+  - { id: S7.adr-0041.brain-v1, stage: 7, kind: module, track: ai, status: todo, lands_in: V/adr-0041-learning-slices, needs: [S7.owner.adr-0041, S7.SRV-MAZE, S7.SRV-MCP],
       note: "ADR-0041 C8 (owner decision 17): open takes lns: (repository lens files, any kb:read caller) and rd: (opaque
         road id, owning learner's token with the new learner:read scope; one refusal for foreign and missing ids; stored
         roads only; never cached; budget cut next-open-first with a continuation; B8 invariants 1-4 and the walk test);
         learner signals never readable; MCP authorization is a complex area (deep-reviewer)" }
-  - { id: S7.adr-0041.SRV-TUTOR, stage: 7, kind: module, track: ai, status: todo, needs: [S7.owner.adr-0041, S7.SRV-MAZE],
+  - { id: S7.adr-0041.SRV-TUTOR, stage: 7, kind: module, track: ai, status: todo, lands_in: V/adr-0041-learning-slices, needs: [S7.owner.adr-0041, S7.SRV-MAZE],
       note: "ADR-0041 C5, C6: stuck events when the learner asks about a waypoint; the stance label on cited findings;
         questions aimed at a recorded reasoning-error kind, only after judge.explain's accuracy on the six kinds is
         measured against owner labels; revises the approved spec with its tests (H2)" }
+  # ADR-0042 author reasoning (owner answers 2026-12-02), in force only if ADR-0041 is accepted. The tasks below start only
+  # after S7.owner.adr-0042, which needs S7.owner.adr-0041. If the owner rejects ADR-0042 (or ADR-0041), one PR removes them,
+  # the ADR-0042 sentences in docs/roadmap.md and the pointer lines in ADR-0039, ADR-0041, ADR-0015 and ADR-0017. The
+  # AGENTS.md `lands_in:` rule is the owner's (2026-12-02) and stays; with these tasks gone no task carries the key.
+  - { id: S7.owner.adr-0042, stage: 7, kind: owner, status: blocked, needs: [S7.owner.adr-0041],
+      reason: "ADR-0042 is proposed; accepting or rejecting it is the owner's (H3). Every ADR-0042 task below waits.
+        deep-reviewer (Fable): round 1 changes, round 2 changes (13 blocking), round 3 changes (8 blocking), round 4
+        changes (1 blocking: attributed_to for multi-speaker transcripts, fixed after the round, not re-reviewed); the
+        four-round limit is reached, so a fifth round needs the owner",
+      ask: "Review ADR-0042 (author reasoning from published works only: chapter argument maps built ahead, positions with
+        attributed_to and revises, comparison of authors, the 'what would the author say' act at explain, INV-AUT-1 in three
+        layers, the kb.argument slot on the index line, aut: in brain/v1; amends ADR-0041, ADR-0039, ADR-0015, ADR-0017);
+        accept or reject it; confirm or change its 'Decided by the agent' items, including the AGENTS.md lands_in: rule,
+        the agent's general wording of decision 1" }
+  - { id: S7.spike.argument-maps, stage: 7, kind: spike, status: todo, lands_in: V/adr-0041-learning-slices,
+      needs: [S7.owner.adr-0042, V.SRV-INGEST-min],
+      note: "ADR-0042 D2, rule written first: spike-local instrument (proposals, owner edits and the review log under
+        data/spikes/argument-maps/, never committed; only the script, seed, chapter numbers, counts, minutes, seconds and
+        cost go to spikes/argument-maps/ and RESULT.md; a review script stamping opened/decided and counting edited,
+        deleted, added elements; no SRV-KB or WEB-KB); 8 of 23 chapters sorted by page count ascending (ties by outline
+        order), quartiles of 6/6/6/5, each quartile shuffled by a generator seeded with sha256(pack id) and its first 2
+        taken, seed and list recorded before any output; one kb.argument call per chapter returns the map and the position
+        proposals; measure model cost and wall seconds per chapter call, positions proposed per chapter, owner minutes per
+        map and per position, and the pooled edit share (edited + deleted + added) / (proposed + added); maps stay ahead for every chapter
+        iff median review <= 10 minutes and pooled share <= 0.5, otherwise only for chapters the owner selects; project
+        cost from 2 chapters first and stop if above what is left of live_runs_usd (about $3.76 on 2026-12-02)" }
+  - { id: S7.adr-0042.author-layer, stage: 7, kind: module, track: ai, status: todo, lands_in: V/adr-0041-learning-slices,
+      needs: [S7.owner.adr-0042, S7.spike.argument-maps, S7.SRV-KB, S7.adr-0041.SRV-INGEST],
+      note: "ADR-0042 D1-D4, D6, D7 slot: author table and aliases in the registry view; bylines bound in review,
+        translation fields and author_work in the profile overlay (SRV-INGEST, after the ADR-0041 revision); map units
+        proposed by the chapter-title vocabulary (all top-level nodes when none match) and confirmed by the owner when he
+        marks author_work, one unit per paper, BIP or transcript (tests: the pilot's 23 chapters; a book with unnumbered
+        titles); the per-pack cap as units x measured cost per unit x 1.2; maps keyed by (material sha256, outline path), re-anchored,
+        orphaned, never auto-replaced, idempotent proposals; positions with attributed_to set in review (the work's byline, or the
+        speaker of a transcript turn; test: a two-speaker transcript gives single-speaker positions); revises between
+        overlapping attributed_to sets; the map-reader rule; comparison through owner-confirmed B4 agrees/contradicts links, with the share of position
+        pairs that have a B4 link reported; INV-AUT-1 tests of all three layers (filter fixture >= 20 cases per language,
+        false-flag and miss rates); the kb.argument slot (SRV-AGENT, SRV-CONFIG, SRV-OBS; empty tool set, concurrency 1);
+        revises approved specs with their tests (H2)" }
+  - { id: S7.adr-0042.author-acts, stage: 7, kind: module, track: ai, status: todo, lands_in: V/adr-0041-learning-slices,
+      needs: [S7.owner.adr-0042, S7.adr-0042.author-layer, S7.SRV-MAZE, S7.adr-0041.SRV-TUTOR],
+      note: "ADR-0042 D5 and the tutor rule of D6: the act at argument x explain waypoints from the claim, evidence and
+        counterexample templates filled from a reviewed map, the pack and chapter rule and compile at road build, enabled at
+        the next rebuild (SRV-MAZE), completion and grading (SRV-RECALL); one map-reader rule for the view, the tutor, D5 and
+        the grader (entitled caller in the B8 sense, or a shareable pack; otherwise no D5 and the tutor says the map is
+        unavailable), added to the B8 cross-user test; the tutor's 'why' rule in its prompt and the layer-3 filter on every
+        answer with the author as subject, before the answer is shown, falling back to the cited elements (SRV-TUTOR, after
+        the ADR-0041 tutor revision); revises approved specs with their tests (H2)" }
+  - { id: S7.adr-0042.brain-v1, stage: 7, kind: module, track: ai, status: todo, lands_in: V/adr-0041-learning-slices,
+      needs: [S7.owner.adr-0042, S7.adr-0042.author-layer, S7.SRV-MCP, S7.adr-0041.brain-v1],
+      note: "ADR-0042 D7: open takes aut: (random opaque id; works, then reviewed positions by concept and as_of with full
+        bylines, continuation; B8 invariants 1-4; walk test from aut:; one refusal for an author with no visible work and a
+        missing id); maps not readable; MCP authorization is a complex area (deep-reviewer)" }
+  - { id: S7.adr-0042.export, stage: 7, kind: module, track: product, status: todo, lands_in: V/adr-0041-learning-slices,
+      needs: [S7.owner.adr-0042, S7.adr-0042.author-layer, S7.SRV-EXPORT],
+      note: "ADR-0042 D7 export and the ADR-0017 row: authors.json and maps/<pack>/<chapter>.json in the owner's export
+        only, positions as findings with attributed_to, round trip under the import invariant" }
+  - { id: S7.adr-0042.WEB-KB, stage: 7, kind: module, track: product, status: todo, lands_in: V/adr-0041-learning-slices,
+      needs: [S7.owner.adr-0042, S7.adr-0042.author-layer, S7.adr-0042.author-acts, S7.WEB-KB],
+      note: "ADR-0042 D2-D4: map review (opened/decided stamps, reject reason attributes_motive_or_trait, filter flags),
+        byline and comparison review, the comparison view, and the chapter map view for entitled callers or shareable packs, shown once the
+        learner has no open D5 question on that chapter" }
   - { id: S7.SRV-EXPORT, stage: 7, kind: module, track: product, status: todo, needs: [S7.SRV-KB] }
   - { id: S7.SRV-MCP, stage: 7, kind: module, track: ai, status: todo, needs: [S7.SRV-KB],
       note: "ADR-0040 stage 3, once accepted: before 4,000 or the judge-first order is the real mcp default, the SRV-MCP
