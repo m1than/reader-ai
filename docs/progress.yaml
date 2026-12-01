@@ -2202,11 +2202,22 @@ tasks:
         counted). Descriptive: outcomes grounded 16 / grounded_partial 19 / ungrounded 5 (v05 v29 refusal_nogold, v06
         v21 v33 misquote); grounded_share 0.40 (P3 0.775; full grounded 0 gains / 15 losses vs P3), verified_share
         0.875 (vs P3 grounded: 6 gains / 2 losses, exact McNemar p 0.29), insufficient_share 0.05,
-        verified_block_share 0.957, gold_cited_share 0.85; gaps_in_sources 0 on every partial; 27 gaps on 19 answers;
+        verified_block_share 0.957, gold_cited_share 0.85; gaps_in_sources 0 on every partial; 28 gaps on 19 answers;
         thinking > 0 on 4 Sonnet calls. NFR-TUTOR-3 (0.8 on full grounded) unmet: 0.40. Reading: v2 removes the
         caveat shapes and turns refusals into partial answers, but it also marks 13 previously full answers
         partial, so the full grounded share halves; whether those gaps are real or superfluous is the owner's read
         (scratchpad p4-read.py prints them in the owner's terminal)",
+      p4_read: "2026-12-01: the owner ran p4-read.py and pasted the answers into the session (text not committed); the
+        agent counted, the owner may correct. (1) Fact-stating gaps: 1 of 28 (v13 names the year the question
+        itself gives). (2) Of the 13 b_partial, 8 gaps are superfluous: they name details the question did not
+        ask for (numbers, libraries, step-by-step on a named platform, the vendor) or contradict the answer. Six
+        answers carry only superfluous gaps and should have stayed fully grounded (v01 v14 v16 v23 v24 v36). Seven
+        carry a gap that names a part of the question the answer really misses (v04 v09 v11 v15 v19 v26 v31): there
+        v1's 'grounded' hid an incomplete answer. Among the gains, v22 v28 v40 are partials whose blocks do not
+        address the question's core (no gold_cited), so they are thin refusals rather than answers. Reading: the
+        gap mechanism works and surfaces real incompleteness, but v2 over-marks. Next lever: a v3 wording that
+        allows a gap only for a part the question asks, plus at least one block that answers the question's core
+        before a partial counts; a P5 bench against P4 and P3",
       p3_result: "owner run 2026-12-01 (~/reader-live/p3-bench, $1.11855, commit f0ee1010): grounded 31 of 40 (0.775;
         P2 28), in-find 29 of 34 (0.853), not in find 2 of 6; p95 8.19 s, mean $0.028; thinking tokens > 0 on 2 calls
         (Sonnet). Paired with P2: gains v11 v16 v25 v26 v31 v39 (v11 v26 v39 are the thin-gold refusals the
