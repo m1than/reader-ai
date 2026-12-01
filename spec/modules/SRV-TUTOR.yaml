@@ -1230,7 +1230,7 @@ tutor_partial_v2:
         failed, refused or expired record) and `blocks_uncited` (blocks with no citation, rule (a)'s count). The summary adds `partial_share`, `verified_share` and
         `outcomes` ({grounded, grounded_partial, ungrounded} counts).
       tests_planned:
-        - "change web/src/tutor/bench.ts and bench.test.ts [unit]: pendingRecord's outcome ungrounded, gaps 0, blocks_uncited 0; summary's partial_share, verified_share and outcomes over a mixed set; spec/fixtures/SRV-TUTOR/bench.yaml records and summary; e2e/web/live/owner.slice.ts writes the three keys"
+        - "change web/src/tutor/bench.ts and bench.test.ts [unit]: pendingRecord's outcome ungrounded, gaps 0, blocks_uncited 0; summary's partial_share, verified_share and outcomes over a mixed set; spec/fixtures/SRV-TUTOR/bench.yaml records and summary; e2e/web/live/owner.slice.ts writes the four keys (gaps, outcome, blocks_uncited, gaps_in_sources)"
     - id: VEC-TUTOR-8
       text: "As in force, plus the optional summary keys partial_share, verified_share (floats 0..1) and outcomes (the three counts)."
       tests_planned:
@@ -1247,25 +1247,36 @@ tutor_partial_v2:
     agent from the record flags (no answer text is read by the agent). v2 is kept iff all hold:
     (0) gate_n_met (40 terminal records).
     (a) The caveat shapes v2 targets: a1 = answered records with insufficient false and blocks_uncited > 0 (an
-    uncited caveat block beside an answer; P2: v13 v25) at most 1 of 40; a2 = answered records with insufficient
-    true and blocks > 1 (a refusal beside answer blocks; P2: v17 v28) at most 1 of 40. A correct refusal (one
-    block, insufficient true) counts in neither.
+    uncited caveat block beside an answer; P2: v13 v25; P3: v13) at most 1 of 40; a2 = answered records with
+    insufficient true and blocks > 1 (a refusal beside answer blocks; P2: v17 v28 v31; P3: v22) at most 1 of 40. A
+    correct refusal (one block, insufficient true) counts in neither. P3, the paired v1 run, already has a1 = 1 and
+    a2 = 1, so (a) alone shows no effect.
+    (e) Effect: P4's a1 + a2 is below P3's 2, or at least one gain is classified caveat → gaps and counted with
+    gold_cited (below). If (0), (a), (b) and (c) hold and (e) does not, the result is "no effect shown". v2 then
+    stays only as the owner's product choice (the visible gaps of owner decision 2026-12-01, «Помеченный
+    частичный»), and the record says it in those words.
+    What "kept" claims: v2 is no worse than P3 within the tolerances of (b), and with (e) it removes caveat
+    shapes. It is not a claim that grounding improved; that is NFR-TUTOR-3's measured share, reported beside.
     (b) P3's 31 grounded questions, each in exactly one class by its P4 record, in this order: `b_failed` (state
-    not answered; reported); `b_grounded` (outcome grounded; no regression); `b_partial` (outcome
+    not answered; v2 adds a parse refusal for gaps, so it is capped by `tolerance_b_failed`, and failed records
+    over all 40 are at most `tolerance_failed_all40`); `b_grounded` (outcome grounded; no regression); `b_partial` (outcome
     grounded_partial; reported, and if more than 3 of the 31 fall here, v2 is kept only provisionally and the owner
     reads those answers before the decision is final); `b_refusal_gold` (insufficient, gold_in_find);
     `b_refusal_nogold` (insufficient, not gold_in_find; reported); `b_uncited` (blocks_uncited > 0); `b_misquote`
     (blocks_with_verified_quote < blocks − blocks_uncited); `b_invalid_gap` (the rest: every block supported, not
     insufficient, ungrounded, so a gap failed its shape or named a citation). The prompt-attributable classes
-    b_refusal_gold, b_uncited, b_misquote and b_invalid_gap must each be ≤ its tolerance: `tolerance_b_refusal_gold`,
-    `tolerance_b_uncited`, `tolerance_b_misquote`, `tolerance_b_invalid_gap`, and their sum must be ≤
-    `tolerance_b_sum` (set 2026-12-01 from the P2 → P3 base rate before P4, by the coordinator from the classified
+    b_failed, b_refusal_gold, b_uncited, b_misquote and b_invalid_gap must each be ≤ its tolerance:
+    `tolerance_b_failed`, `tolerance_b_refusal_gold`, `tolerance_b_uncited`, `tolerance_b_misquote`,
+    `tolerance_b_invalid_gap`; their sum must be ≤ `tolerance_b_sum`; and the classes with no v1 base rate
+    (b_failed, b_refusal_gold, b_uncited, b_invalid_gap) together ≤ `tolerance_b_unseen`, so a pass cannot consist
+    only of failure types never seen under v1 (set 2026-12-01 from the P2 → P3 base rate before P4, by the coordinator from the classified
     P2 → P3 losses and P3's 9 ungrounded under these same flags; values and derivation under `tolerances`).
     (c) NFR-TUTOR-1 (p95 ≤ 30 s) holds. An NFR-TUTOR-2 miss (mean > $0.06) does not by itself revert v2: it is
     investigated (the continued-turn change first), not attributed to the prompt, and the decision waits for it.
     Gap content: the owner reads every P4 gap text (private, never committed) and reports the count of gaps that
     state a fact rather than name a topic; it is reported beside the gate (code does not verify gap content,
-    FR-TUTOR-8 as revised), with gaps_in_sources per record.
+    FR-TUTOR-8 as revised), with gaps_in_sources per record. That count is the only control on claims inside gaps,
+    so the keep decision is final only once it is in the P4 record.
     Every gain (P3 not grounded → P4 grounded or grounded_partial) is classified caveat → gaps (P4
     grounded_partial), refusal → answer (P3 insufficient), or other, and counted as a gain only with gold_cited.
     Reported, descriptive: grounded, partial_share, verified_share, insufficient_share, verified_block_share, the
@@ -1280,11 +1291,16 @@ tutor_partial_v2:
     # b_refusal_gold, b_uncited, b_invalid_gap. P3's 9 ungrounded under the same flags: refusal_nogold 4 (v05 v28 v29
     # v40), refusal_gold 2 (v17 v22), misquote 2 (v18 v21), uncited 1 (v13). Rule: the observed count per class, with
     # a floor of 1 for a class that sampling alone can reach (P2 → P3 changed 11 of 40 records). b_invalid_gap has
-    # no v1 base rate (v1 writes no gaps): floor 1. The sum over the four classes is capped at 3 (P2 → P3's total
-    # losses, all classes), so the per-class floors cannot add up to more regressions than the base run had.
+    # no v1 base rate (v1 writes no gaps): floor 1. b_failed: P2 and P3 were both 40 of 40 answered, so 0 observed,
+    # floor 1. The sum cap: the capped classes lost 2 of 28 P2 → P3 (v18, v21; v40's refusal_nogold is uncapped),
+    # about 2.2 of 31, rounded up to 3. A floor of 1 on 0 observed in 28 cannot exclude a rate near 10 %, so the
+    # four classes with no v1 base rate are capped together at 2.
+    tolerance_b_failed: 1         # observed 0 (P2, P3: 40 of 40 answered)
+    tolerance_failed_all40: 1     # failed records over all 40, P3-ungrounded questions included
     tolerance_b_refusal_gold: 1   # observed 0 (P3's v22 moved refusal_nogold → refusal_gold, not from grounded)
     tolerance_b_uncited: 1        # observed 0; consistent with rule (a1) ≤ 1 of 40
     tolerance_b_misquote: 2       # observed 2: v18, v21
     tolerance_b_invalid_gap: 1    # no base rate (v1 has no gaps)
-    tolerance_b_sum: 3            # the four classes together; P2 → P3 lost 3 of 28
+    tolerance_b_sum: 3            # all five capped classes; 2 of 28 observed ≈ 2.2 of 31, rounded up
+    tolerance_b_unseen: 2         # b_failed + b_refusal_gold + b_uncited + b_invalid_gap
   review: "round 1 changes (round_1, owner_decision); round 2 changes (round_2); rework awaiting deep-reviewer"
