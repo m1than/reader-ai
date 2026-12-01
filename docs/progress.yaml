@@ -3406,6 +3406,36 @@ tasks:
         property test over recorded model outputs; fewer lines of code wins unless the other rebuilds >= 30% fewer
         overlays on a pack rebuild; also runs the facet-filter and current-state ablation on three sources" }
   - { id: S7.SRV-KB, stage: 7, kind: module, track: ai, status: todo, needs: [S5.live, S7.spike.pack-links] }
+  # ADR-0041 learning slices (owner answers 2026-12-01). The tasks below start only after S7.owner.adr-0041. If the owner
+  # rejects ADR-0041, one PR removes them, the ADR-0041 sentences and the SRV-MAZE row in docs/roadmap.md, and the pointer
+  # lines in ADR-0039 and ADR-0017. S7.live and S7.SRV-EXPORT do not wait for these tasks on purpose: stage 7 closes on
+  # ADR-0039's scope; SRV-EXPORT carries tasks/ once SRV-MAZE exists.
+  - { id: S7.owner.adr-0041, stage: 7, kind: owner, status: blocked, needs: [],
+      reason: "ADR-0041 is proposed; accepting or rejecting it is the owner's (H3). Every ADR-0041 task below waits",
+      ask: "Review ADR-0041 (depth on skill x detail x source axes, tasks as mazes of waypoints, lenses as data, waypoints
+        ending in a retrieval act, the 100-pair recall measurement, learner-only signals and judge.explain, the stance
+        facet, source intake; amends ADR-0039 and ADR-0017); accept or reject it; confirm or change its 7 'Decided by the
+        agent' items; answer its open question on who pays for question generation" }
+  - { id: S7.spike.source-intake, stage: 7, kind: spike, status: todo, needs: [S7.owner.adr-0041, V.kl-live],
+      note: "ADR-0041 C7, rule written first: labels ordered not allowed < personal-use < shareable; the agent classifies
+        candidate sites, the owner labels the same sites, until the agent has put >= 30 into shareable; an error is any
+        site the agent labels more permissively than the owner; auto is enabled iff 0 errors (one-sided 95% upper bound
+        9.5% at 30); also reported: owner minutes per accepted source per mode, bibliography rule count and precision on
+        the pilot; spends live_runs_usd" }
+  - { id: S7.adr-0041.SRV-INGEST, stage: 7, kind: module, track: ai, status: todo, needs: [S7.owner.adr-0041, S7.spike.source-intake],
+      note: "ADR-0041 C7: references overlay, intake queue rows, propose/auto modes with licence evidence and the
+        200-page daily cap; revises the approved spec with its tests (H2)" }
+  - { id: S7.adr-0041.judge-explain, stage: 7, kind: module, track: ai, status: todo, needs: [S7.owner.adr-0041],
+      note: "ADR-0041 C5: judge.explain slot binding (SRV-AGENT, SRV-CONFIG reader.yaml), prompt list and attribute
+        allow-list (SRV-OBS); B7b transport, B8 entitlement; revises approved specs with their tests (H2)" }
+  - { id: S7.SRV-MAZE, stage: 7, kind: module, track: product, status: todo,
+      needs: [S7.owner.adr-0041, S7.SRV-KB, S6.SRV-RECALL, S7.adr-0041.judge-explain],
+      note: "ADR-0041 C1-C5: path files, waypoints on skill x detail x source, deterministic road ordering (ADR-0039 B5 row),
+        gaps for unreachable targets, lenses (95 templates), task appendix in the learner store; C4 and C5 enter
+        SRV-RECALL's spec here" }
+  - { id: S7.adr-0041.SRV-TUTOR, stage: 7, kind: module, track: ai, status: todo, needs: [S7.owner.adr-0041, S7.SRV-MAZE],
+      note: "ADR-0041 C5, C6: stuck events when the learner asks about a waypoint; the stance label on cited findings;
+        revises the approved spec with its tests (H2)" }
   - { id: S7.SRV-EXPORT, stage: 7, kind: module, track: product, status: todo, needs: [S7.SRV-KB] }
   - { id: S7.SRV-MCP, stage: 7, kind: module, track: ai, status: todo, needs: [S7.SRV-KB],
       note: "ADR-0040 stage 3, once accepted: before 4,000 or the judge-first order is the real mcp default, the SRV-MCP
