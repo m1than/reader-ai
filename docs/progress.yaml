@@ -2102,6 +2102,15 @@ tasks:
         the reserve; cost-vector cases continued-2xx, continued-4, multiple-2xx-unexplained and five-2xx, plus
         a property test that settled >= SDK and >= recomputed. Likely also cuts judge.find latency (p95 8.3 s
         measured with thinking on)" }
+  - { id: V.spike.rerank-local, stage: V, kind: spike, status: blocked, needs: [V.spike.prefix-find],
+      branch: V/rerank-local,
+      prepared: "spikes/rerank-local/ (owner-run, zero credit, about 25 min; BAAI/bge-reranker-v2-m3 rev 953dc6f6 on
+        the host MPS; pre-registered rule vs arm E 59/90 with Holm over 4 variants and MPS p95 <= 1.0 s). Not run",
+      reason: "smoke latency (synthetic, worst case 512-token pairs): MPS 0.86-1.8 s for 100 pairs, 1.7-3.0 s for 200;
+        CPU 4 threads (the Docker path) about 25 s / 50 s, about 25x over MCP's 2.5 s and over NFR-TUTOR-1's 30 s
+        budget. Shipped models run in Docker on CPU and ADR-0028 rejected a host-native service, so even a recall
+        pass needs a new ADR. Parked by the lead: not worth the owner's run until a CPU-fast reranker exists",
+      ask: "none now; revisit with a smaller CPU reranker or if the owner wants a host-native model service" }
   - { id: V.tutor-grounding, stage: V, kind: spike, status: in_progress, needs: [V.spike.tutor-sources],
       root_cause: "investigator 2026-12-01 (high confidence): 7 of P2's 8 found-but-ungrounded questions (v11 v13 v16
         v17 v25 v26 v28 v39; owner run file ~/reader-live/p2-2149-bench) had only 43-574 bytes of gold-page text in the
