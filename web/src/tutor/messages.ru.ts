@@ -23,6 +23,7 @@ const ru: Translation<typeof en> = {
   unsupported: 'источник этого не подтверждает',
   answering: 'Наставник отвечает…',
   not_grounded: 'Этот ответ не полностью опирается на книгу.',
+  gaps: 'В источниках не найдено:',
   'history.waiting': 'ожидает ответа',
   'history.answered': 'есть ответ',
   'history.answered_ungrounded': 'есть ответ, не полностью по книге',

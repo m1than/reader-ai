@@ -58,7 +58,21 @@ export interface BenchRecord {
   blocks_with_verified_quote: number;
   gold_in_find: boolean; // a gold page among the pages of find's L1 cards (the retrieval predictor, NFR-TUTOR-3)
   gold_cited: boolean; // a page the answer cites is a gold page
+  // SRV-TUTOR tutor_partial_v2 (VEC-TUTOR-7 as revised)
+  gaps: number; // the stored answer's gap markers
+  outcome: Outcome;
+  blocks_uncited: number; // blocks with no citation (the P4 rule's caveat count)
 }
+
+export type Outcome = 'grounded' | 'grounded_partial' | 'ungrounded';
+const OUTCOMES: readonly Outcome[] = ['grounded', 'grounded_partial', 'ungrounded'];
+
+/** The stored outcome; an answer stored before tutor_partial_v2 has none, so grounded decides (VEC-TUTOR-7). */
+export const outcomeOf = (state: string | null, grounded: boolean, stored: unknown): Outcome => {
+  if (state !== 'answered') return 'ungrounded';
+  if (typeof stored === 'string' && (OUTCOMES as readonly string[]).includes(stored)) return stored as Outcome;
+  return grounded ? 'grounded' : 'ungrounded';
+};
 
 /** Whether any of `pages` is one of the question's gold pages. */
 export const hitsGold = (pages: number[], gold: number[]): boolean => pages.some((p) => gold.includes(p));
@@ -77,7 +91,7 @@ export const findPages = (cards: ReadonlyArray<{ id: string; layer: string }>, m
 export const pendingRecord = (q: { id: string; chapter: number }, gold_in_find: boolean): BenchRecord => ({
   id: q.id, chapter: q.chapter, question_id: null, state: null, wall_s: 0, usd: 0, output_tokens: 0,
   thinking_tokens: null, grounded: false, insufficient: false, blocks: 0, blocks_with_verified_quote: 0,
-  gold_in_find, gold_cited: false,
+  gold_in_find, gold_cited: false, gaps: 0, outcome: 'ungrounded', blocks_uncited: 0,
 });
 
 const TERMINAL_STATES = new Set(['answered', 'failed', 'expired', 'refused']);
@@ -136,6 +150,10 @@ export const summary = (records: BenchRecord[], setIds: string[]) => {
   const p95_s = n ? p95(records.map((r) => r.wall_s)) : null;
   const mean_usd = spent.length ? round(spent.reduce((a, r) => a + r.usd, 0) / spent.length, 6) : null;
   const grounded_share = n ? round(records.filter((r) => r.grounded).length / n, 4) : null;
+  // tutor_partial_v2: reported only; NFR-TUTOR-3 stays on grounded_share until the owner decides
+  const outcomes = Object.fromEntries(OUTCOMES.map((o) => [o, records.filter((r) => r.outcome === o).length])) as Record<Outcome, number>;
+  const partial_share = n ? round(outcomes.grounded_partial / n, 4) : null;
+  const verified_share = n ? round((outcomes.grounded + outcomes.grounded_partial) / n, 4) : null;
   const per_chapter: Record<string, { n: number; grounded: number }> = {};
   for (const r of records) {
     const c = (per_chapter[String(r.chapter)] ??= { n: 0, grounded: 0 });
@@ -147,6 +165,9 @@ export const summary = (records: BenchRecord[], setIds: string[]) => {
     p95_s,
     mean_usd,
     grounded_share,
+    partial_share,
+    verified_share,
+    outcomes,
     insufficient_share: n ? round(records.filter((r) => r.insufficient).length / n, 4) : null,
     verified_block_share: blocks ? round(verified / blocks, 4) : null,
     gold_cited_share: n ? round(records.filter((r) => r.gold_cited).length / n, 4) : null,
@@ -183,7 +204,8 @@ const HEADER_RULES: ReadonlyArray<[keyof BenchHeader, RegExp]> = [
 ];
 const RECORD_KEYS: ReadonlyArray<keyof BenchRecord> = [
   'id', 'chapter', 'question_id', 'state', 'wall_s', 'usd', 'output_tokens', 'thinking_tokens', 'grounded',
-  'insufficient', 'blocks', 'blocks_with_verified_quote', 'gold_in_find', 'gold_cited',
+  'insufficient', 'blocks', 'blocks_with_verified_quote', 'gold_in_find', 'gold_cited', 'gaps', 'outcome',
+  'blocks_uncited',
 ];
 
 const checkedHeader = (h: BenchHeader) => {
@@ -216,6 +238,9 @@ export const summaryFile = (header: BenchHeader, records: BenchRecord[], setIds:
       .filter((r) => r.state === 'failed')
       .map((r) => ({ id: r.id, chapter: r.chapter, wall_s: r.wall_s, usd: r.usd, output_tokens: r.output_tokens, error_code: null })),
     grounded_share: s.grounded_share ?? 0,
+    partial_share: s.partial_share ?? 0,
+    verified_share: s.verified_share ?? 0,
+    outcomes: s.outcomes,
     insufficient_share: s.insufficient_share ?? 0,
     verified_block_share: s.verified_block_share ?? 0,
     gold_cited_share: s.gold_cited_share ?? 0,

@@ -57,10 +57,25 @@ function Result({ shown }: { shown: Shown }) {
   if (shown.kind === 'message') return <p>{messageFor(shown.code, t)}</p>;
   if (shown.kind === 'answer') {
     const answer = shown.state.answer;
+    const gaps = answer?.gaps ?? [];
+    // tutor_partial_v2 (FR-TUTOR-11 as revised): a marked partial answer shows its gaps instead of not_grounded
+    const partial = answer?.outcome === 'grounded_partial';
     return (
       <div className="tutor-answer">
         {answer?.blocks.map((b, i) => <Block key={i} block={b} />)}
-        {shown.state.grounded === false && <p className="tutor-notice">{t('not_grounded')}</p>}
+        {gaps.length > 0 && (
+          <div className="tutor-notice tutor-gaps">
+            <p>{t('gaps')}</p>
+            <ul>
+              {gaps.map((g, i) => (
+                <li key={i}>
+                  <TutorText text={g} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {shown.state.grounded === false && !partial && <p className="tutor-notice">{t('not_grounded')}</p>}
       </div>
     );
   }

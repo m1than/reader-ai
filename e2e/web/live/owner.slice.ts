@@ -40,7 +40,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  benchSet, FIND_BUDGET, findPages, hitsGold, mayAsk, mayAskWithPending, mergeRuns, pendingRecord, recordsFile, SPEND_CAP_USD, summary,
+  benchSet, FIND_BUDGET, findPages, hitsGold, mayAsk, mayAskWithPending, mergeRuns, outcomeOf, pendingRecord, recordsFile, SPEND_CAP_USD, summary,
   summaryFile, type BenchHeader, type BenchRecord,
 } from '../../../web/src/tutor/bench.ts';
 
@@ -917,7 +917,8 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
     records[slot] = { ...records[slot]!, question_id: qid };
     report();
     type Got = { state: string; grounded?: boolean;
-      answer?: { insufficient: boolean; blocks: { supported: boolean; citations: { page: number }[] }[] };
+      answer?: { insufficient: boolean; blocks: { supported: boolean; citations: { page: number }[] }[];
+        gaps?: unknown[]; outcome?: string };
       usage?: { usd: number; output_tokens: number; thinking_tokens: number | null } };
     let got: Got = { state: 'queued' };
     while (got.state === 'queued' && now() - t < 630_000) {
@@ -931,6 +932,10 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
       grounded: got.grounded === true, insufficient: got.answer?.insufficient === true, blocks: blocks.length,
       blocks_with_verified_quote: blocks.filter((b) => b.supported).length,
       gold_in_find: goldFound, gold_cited: hitsGold(blocks.flatMap((b) => b.citations.map((c) => c.page)), q.gold_pages),
+      // SRV-TUTOR tutor_partial_v2 (VEC-TUTOR-7 as revised): flags and counts only, never the gap text
+      gaps: got.answer?.gaps?.length ?? 0,
+      outcome: outcomeOf(got.state, got.grounded === true, got.answer?.outcome),
+      blocks_uncited: blocks.filter((b) => b.citations.length === 0).length,
     };
     report();
   }

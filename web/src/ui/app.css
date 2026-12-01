@@ -1380,6 +1380,10 @@ pre[data-code='plain'] {
   margin: 0 0 var(--acme-space-4);
 }
 
+.tutor-gaps ul {
+  margin: var(--acme-space-1) 0 0;
+}
+
 .tutor-citations,
 .tutor-unsupported {
   margin: var(--acme-space-1) 0 0;

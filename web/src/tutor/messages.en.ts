@@ -21,6 +21,7 @@ const en = {
   unsupported: 'not supported by the source',
   answering: 'The tutor is answering…',
   not_grounded: 'This answer is not fully grounded in the book.',
+  gaps: 'Not found in the sources:', // SRV-TUTOR tutor_partial_v2: the marked part of a partial answer
   'history.waiting': 'waiting',
   'history.answered': 'answered',
   'history.answered_ungrounded': 'answered, not fully grounded',
