@@ -65,12 +65,33 @@ def estimate(questions: int) -> dict[str, object]:
             "judge_usd_per_call_today": TODAY_JUDGE_USD}
 
 
+E_RETRY_MAX = 20  # driver.py E_RETRY_MAX
+E_ARMS = {"e0": {"judge": 0, "grades": 2}, "e3": {"judge": 2, "grades": 2}, "e4": {"judge": 0, "grades": 1}}
+# e0: V0 and E0 graded; e3: V1offk10 and E3k10 judged (direct, knob) and graded; e4: E4 graded (memo replays)
+
+
+def estimate_e(questions: int, arms: list[str]) -> dict[str, object]:
+    """MODE=e. The knob is on for judge and grader (proven in the levers run: thinking 0, single upstream request),
+    so `usd_expected` is the levers run's measured mean per call: $0.600188 over 517 grade attempts and at most 368
+    live judge calls (5 + 3 direct, 180 lane, 180 knob), about $0.00068. `usd_upper` is still every call at the
+    $0.002 reserve floor."""
+    judge = questions * sum(E_ARMS[a]["judge"] for a in arms)
+    grades = questions * sum(E_ARMS[a]["grades"] for a in arms)
+    calls_max = {"judge": judge, "grades": grades, "grade_retries": E_RETRY_MAX}
+    per_call_measured = 0.600188 / (517 + 368)
+    return {"questions": questions, "arms": arms, "calls_max": calls_max, "upper_per_call_usd": FLOOR_USD,
+            "usd_upper": round(sum(calls_max.values()) * FLOOR_USD, 4),
+            "usd_expected": round(sum(calls_max.values()) * per_call_measured, 4), "worst_call_usd": FLOOR_USD}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--questions", type=int, default=90)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--mode", choices=("levers", "e"), default="levers")
+    parser.add_argument("--arms", default="e0", help="MODE=e only: e0[,e3[,e4]]")
     args = parser.parse_args()
-    found = estimate(args.questions)
+    found = estimate(args.questions) if args.mode == "levers" else estimate_e(args.questions, args.arms.split(","))
     if args.json:
         print(json.dumps(found, sort_keys=True))
     else:

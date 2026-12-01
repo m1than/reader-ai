@@ -113,19 +113,48 @@ def outcomes(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str
 
 
 def lever_of(arm_id: str) -> str:
-    return next(p for p in ("V1off", "V0", "V1", "V2", "V3") if arm_id.startswith(p))
+    return next(p for p in ("V1off", "V0", "V1", "V2", "V3", "E0", "E3", "E4") if arm_id.startswith(p))
+
+
+def paired(o: dict[str, Any], base: dict[str, Any], types: dict[str, str]) -> dict[str, Any]:
+    """o against base on the questions graded ok in both: gains, losses, exact McNemar p, net per type."""
+    both = [q for q in base["_suff"] if base["_suff"][q] is not None and o["_suff"].get(q) is not None]
+    gains = sum(bool(o["_suff"][q]) and not base["_suff"][q] for q in both)
+    losses = sum(bool(base["_suff"][q]) and not o["_suff"][q] for q in both)
+    net = {t: sum(bool(o["_suff"][q]) - bool(base["_suff"][q]) for q in both if types[q] == t)
+           for t in sorted(set(types.values()))}
+    return {"pairs": len(both), "gains": gains, "losses": losses, "p": mcnemar_p(gains, losses), "net_by_type": net}
+
+
+E_PAIRS = (("E0", "V0", True), ("E3k10", "V1offk10", True), ("E4k10b4000", "V1offk10", False))  # (arm, base, gates)
+E_NET_LOSS_MAX = 1  # "no type loses a net 2 or more"
+
+
+def e_decide(found: list[dict[str, Any]], types: dict[str, str], stopped_at_cap: bool) -> dict[str, Any]:
+    """Arm E (RESULT.md): an arm without context is preferred over its with-context base unless it is significantly
+    worse (losses > gains, exact McNemar p < 0.05) or a type loses a net 2 or more; judged arms as returned (T 8.0)."""
+    at = {o["id"]: o for o in found if o["timeout_s"] in (math.inf, 8.0)}
+    report = {}
+    for arm_id, base_id, gates in E_PAIRS:
+        if arm_id not in at or base_id not in at:
+            continue
+        o, base = at[arm_id], at[base_id]
+        c = paired(o, base, types)
+        valid = not stopped_at_cap and max(o["missing_share"], base["missing_share"]) <= MISSING_MAX
+        worse = c["losses"] > c["gains"] and c["p"] < 0.05
+        preferred = valid and not worse and min(c["net_by_type"].values(), default=0) >= -E_NET_LOSS_MAX
+        report[arm_id] = {"base": base_id, "gates": gates, "sufficient": o["sufficient"],
+                          "base_sufficient": base["sufficient"], "graded": o["graded"],
+                          "base_graded": base["graded"], **c,
+                          "verdict": ("no_decision" if not valid else "preferred" if preferred else "not_preferred")}
+    return report
 
 
 def decide(found: list[dict[str, Any]], types: dict[str, str], stopped_at_cap: bool) -> dict[str, Any]:
     base = next(o for o in found if o["id"] == "V0")
     for o in found:
-        both = [q for q in base["_suff"] if base["_suff"][q] is not None and o["_suff"].get(q) is not None]
-        gains = sum(bool(o["_suff"][q]) and not base["_suff"][q] for q in both)
-        losses = sum(bool(base["_suff"][q]) and not o["_suff"][q] for q in both)
-        net = {t: sum(bool(o["_suff"][q]) - bool(base["_suff"][q]) for q in both if types[q] == t)
-               for t in sorted(set(types.values()))}
-        o["vs_v0"] = {"pairs": len(both), "gains": gains, "losses": losses, "p": mcnemar_p(gains, losses),
-                      "net_by_type": net}
+        o["vs_v0"] = paired(o, base, types)
+        gains, losses, net = o["vs_v0"]["gains"], o["vs_v0"]["losses"], o["vs_v0"]["net_by_type"]
         o["candidate"] = o["missing_share"] <= MISSING_MAX
         o["gains"] = (o["id"] != "V0" and o["candidate"] and gains > losses and o["vs_v0"]["p"] < 0.05
                       and min(net.values(), default=0) >= -NET_LOSS_MAX)
@@ -193,6 +222,7 @@ def analyze(directory: Path) -> dict[str, Any]:
             "memory": memory(directory), "errors": sum(r["kind"] == "find_error" for r in rows),
             "spend_by_phase": [r for r in rows if r["kind"] == "phase_spend"],
             "decision": {k: public(v) for k, v in decision.items()},
+            "arm_e": e_decide(found, types, bool(end.get("stopped_at_cap")) or not end),
             "outcomes": [public(o) for o in found]}
 
 
@@ -244,6 +274,25 @@ def self_test() -> None:
     assert decide(found, types, True)["outcome"] == "no_decision"
     assert lever_of("V1offk20") == "V1off" and lever_of("V1k20") == "V1"
     assert calls_report(rows, "V1offk10")["thinking_reported"] == 30
+    e_rows: list[dict[str, Any]] = [{"kind": "start"}, {"kind": "arm", "id": "V0", "budget": 2000, "k": None},
+                                    {"kind": "arm", "id": "E0", "budget": 2000, "k": None},
+                                    {"kind": "arm", "id": "V1offk10", "budget": 2000, "k": 10, "path": "direct"},
+                                    {"kind": "arm", "id": "E3k10", "budget": 2000, "k": 10, "path": "direct"}]
+    for i in range(30):
+        qid, t = f"q{i:02}", ("exact", "thematic", "fact-check")[i % 3]
+        base = {"kind": "find", "qid": qid, "type": t, "card_tokens": 1900, "t_find_s": 0.5}
+        judged = {"t_judge_s": 1.0, "t_wait_s": 1.0, "judge_source": "live", "path": "direct"}
+        e_rows += [{**base, "channel": "V0", "cards": [f"a{i}"]}, {**base, "channel": "E0", "cards": [f"e{i}"]},
+                   {**base, **judged, "channel": "V1offk10", "cards": [f"o{i}"]},
+                   {**base, **judged, "channel": "E3k10", "cards": [f"f{i}"]}]
+        e_rows += [{"kind": "grade", "code": "ok", "qid": qid, "cards": [c], "sufficient": s}
+                   for c, s in ((f"a{i}", i < 10), (f"e{i}", i < 12), (f"o{i}", i < 15),
+                                (f"f{i}", i < 15 and i not in (0, 3)))]  # E3 loses 2 exact questions
+    e_found, e_types, _ = outcomes(e_rows)
+    e = e_decide(e_found, e_types, False)
+    assert e["E0"]["verdict"] == "preferred" and e["E0"]["gains"] == 2, e["E0"]
+    assert e["E3k10"]["verdict"] == "not_preferred" and e["E3k10"]["net_by_type"]["exact"] == -2, e["E3k10"]
+    assert e_decide(e_found, e_types, True)["E0"]["verdict"] == "no_decision"
     print("self-test ok")
 
 
@@ -259,6 +308,8 @@ def main(argv: list[str]) -> int:
     (directory / "summary.json").write_text(json.dumps(found, indent=2, sort_keys=True, default=str) + "\n",
                                             encoding="utf-8")
     d = found["decision"]
+    if found["arm_e"]:
+        print(f"arm E (pre-registered): {found['arm_e']}")
     print(f"mcp-judge: outcome={d['outcome']} lever={d['lever']} pick={d['pick']} why={d.get('why')}")
     print(f"V0={d['v0']} best_over_limit={d['best_over_limit']}")
     print(f"prefixes={found['prefixes']} knobs={found['knobs']} grader={found['grader']} "

@@ -17,6 +17,9 @@ mcp, so context prefixes count in the budget) at the budget of its arm. Arms, in
             preselection, each card a snippet so the input fits judge.input_cap_tokens 3,000
   V1offk10, V1offk20  V1 with the knob that passed, as direct provider calls (the lane's environment is shipped code)
   V3k<K>b4000  the better V1 arm's outputs replayed at 4,000 (memo, no call)
+MODE=e (RESULT.md "Arm E"): V0, then E0 (never_judge at 2,000, cards without context), and with ARMS e3 / e4
+V1offk10, E3k10 (its judge sees no context either) and E4k10b4000 (E3 replayed at 4,000); the knob is on for judge and
+grader, with no probe and no calibration.
 Grades: every distinct card set once (calibration and probe excluded), with the knob when it passed; failed grades
 are retried once, at most RETRY_MAX in all. Spend and its cap as judge-gate. "JG " lines: ids, enums, counts,
 seconds, USD; no question or model text.
@@ -39,6 +42,17 @@ KNOBS: tuple[tuple[str, dict[str, str], int, str], ...] = (
     ("effort_low", {"CLAUDE_CODE_EFFORT_LEVEL": "low"}, 2, "reduced"),
 )
 GRADE_MAX_OUTPUT = 1024  # judge-gate's grade() reads this global; 300 again when the knob turns thinking off
+# Arm E follow-up (MODE=e; RESULT.md "Arm E"): V0, E0 (cards without context), and with ARMS e3 / e4 V1offk10, E3, E4
+MODE = os.environ.get("MODE", "levers")
+E_RETRY_MAX = 20
+
+
+def no_context(policy: Any) -> Any:
+    """An in-memory copy whose owner channel serves no context on its cards (FR-SEARCH-35 card_context false), as
+    spikes/prefix-find's arm E; the shipped policy.json is never changed."""
+    data = json.loads(json.dumps(policy.data))
+    data["channels"]["owner"] = {**data["channels"]["owner"], "card_context": False}
+    return replace(policy, data=data)
 
 SNIP: contextvars.ContextVar[tuple[int, int] | None] = contextvars.ContextVar("snip", default=None)  # (K, chars)
 QID: contextvars.ContextVar[str | None] = contextvars.ContextVar("qid", default=None)
@@ -168,7 +182,7 @@ def knob_verdict(probe: dict[str, dict[str, Any]], calls: int, rule: str,
 
 
 async def mcp_main() -> int:
-    global GRADE_MAX_OUTPUT
+    global GRADE_MAX_OUTPUT, RETRY_MAX
     cap = Decimal(os.environ["CAP_USD"])
     concurrency = int(os.environ.get("CONCURRENCY", "4"))
     assert 1 <= concurrency <= 8 and Decimal(0) < cap <= Decimal("2.50")
@@ -239,16 +253,16 @@ async def mcp_main() -> int:
             retries += len(again)
             await asyncio.gather(*(grade_one(name, key[0], row, 2) for key, (name, row) in again))
 
-        async def unjudged(arm_id: str, budget: int) -> None:
-            arm(arm_id, budget)
-            rows[arm_id] = await phase(run, "score", arm_id, questions, score_p, lambda: None, concurrency)
+        async def unjudged(arm_id: str, budget: int, policy: Any = None, **extra: Any) -> None:
+            arm(arm_id, budget, **extra)
+            rows[arm_id] = await phase(run, "score", arm_id, questions, policy or score_p, lambda: None, concurrency)
 
         async def expand(budget: int) -> None:
             x = arm("X" + str(budget), budget)["id"]
             rows[x] = await phase(run, "expand", x, questions, before_p, Degrade, concurrency)
 
         async def judged(arm_id: str, budget: int, k: int, path: str, store: dict[Any, Any], make: Any,
-                         qs: list[dict[str, Any]], **extra: Any) -> None:
+                         qs: list[dict[str, Any]], policy: Any = None, **extra: Any) -> None:
             arm(arm_id, budget, k, path, **extra)
             memos: list[Memo] = []
 
@@ -257,7 +271,7 @@ async def mcp_main() -> int:
                 return memos[-1]
 
             name = "judged" if path == "lane" else "direct"  # phase() lets late lane calls settle after "judged"
-            rows[arm_id] = await phase(run, name, arm_id, qs, before_p, judge_for, concurrency)
+            rows[arm_id] = await phase(run, name, arm_id, qs, policy or before_p, judge_for, concurrency)
             for memo in memos:  # phase() keeps only find's row; the judge's own fields join it here
                 qid = memo.qid
                 if qid is not None and qid in rows[arm_id]:
@@ -285,6 +299,36 @@ async def mcp_main() -> int:
             emit({"kind": "end", "spent_usd": str(await run.spend()), "stopped_at_cap": False,
                   "refused": "prefixes_inactive"})
             return 3
+        if MODE == "e":  # arm E follow-up (RESULT.md "Arm E"): the knob is proven, no probe and no calibration
+            arms = set(os.environ.get("ARMS", "e0").split(","))
+            assert arms <= {"e0", "e3", "e4"} and "e0" in arms and ("e4" not in arms or "e3" in arms)
+            RETRY_MAX = E_RETRY_MAX
+            name, env, _calls, _rule = KNOBS[0]
+            knob_run = dataclasses.replace(run, provider=AgentProvider(engine, config, HttpProxyClient(),
+                                                                       cli=knob_cli(env)))
+            grader, GRADE_MAX_OUTPUT = knob_run, 300
+            emit({"kind": "grader", "knob": name, "max_output": GRADE_MAX_OUTPUT, "arms": sorted(arms)})
+            off_score, off_before = no_context(score_p), no_context(before_p)
+            await unjudged("E0", 2000, off_score, card_context=False)
+            leaked = sum(bool(c.get("context")) for r in rows["E0"].values() for c in r["_cards"])
+            emit({"kind": "e_check", "e0_cards_with_context": leaked})
+            if leaked:
+                log("refused: E0 cards carry a context; the in-memory card_context false did not take")
+                return 3
+            if "e3" in arms:
+                with_store: dict[Any, Any] = {}
+                without_store: dict[Any, Any] = {}
+                await judged("V1offk10", 2000, 10, "direct", with_store, lambda: DirectJudge(knob_run), questions,
+                             knob=name, knob_rule="off")
+                await judged("E3k10", 2000, 10, "direct", without_store, lambda: DirectJudge(knob_run), questions,
+                             off_before, knob=name, knob_rule="off", card_context=False)
+                if "e4" in arms:  # E3's judge inputs again (no context, same top 10): memo replays, no call
+                    await judged("E4k10b4000", 4000, 10, "direct", without_store, lambda: Degrade(), questions,
+                                 off_before, card_context=False, judge_of="E3k10")
+            await grade_all()
+            emit({"kind": "end", "spent_usd": str(await run.spend()), "stopped_at_cap": run.stop, "knob": name,
+                  "knob_verdict": "off", "grade_retries": retries, "grades_failed": len(failed)})
+            return 0
         await judged("CALk10", 2000, 10, "direct", {}, lambda: DirectJudge(run), questions[:CAL_N])
         knob = None
         for name, env, calls, rule in KNOBS:

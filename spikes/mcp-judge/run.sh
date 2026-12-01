@@ -3,7 +3,9 @@
 # the running stack (`reader up`, tasks.judge.find bound to haiku in reader.yaml, the pilot imported, its prefixes
 # overlay active):
 #
-#   bash spikes/mcp-judge/run.sh [--cap USD] [--concurrency N] [--project NAME] [--dry-run]
+#   bash spikes/mcp-judge/run.sh [--mode levers|e] [--arms e0[,e3[,e4]]] [--allot USD] [--cap USD]
+#                                [--concurrency N] [--project NAME] [--dry-run]
+#   (--mode e: the arm E grader run, RESULT.md "Arm E: cards without context, graded")
 #
 # Spends Agent SDK credit (Haiku 5.5 only). Prints the cap, the live budget left (docs/progress.yaml) and the estimate
 # (estimate.py) first; refuses when the estimate exceeds the cap, the cap exceeds ALLOT_USD or the budget left.
@@ -16,27 +18,44 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
 REPO="$(cd "$HERE/../.." && pwd -P)"
-ALLOT_USD=2.50   # the coordinator's limit for this spike (2026-12-01); raising it is the owner's call
-CAP="$ALLOT_USD"
+# The coordinator's limits (2026-12-01): $2.50 for the levers run, $1.00 for the arm E run (MODE e). `--allot` is the
+# owner's decision to raise it, never above the live budget left.
+MODE=levers
+ARMS=e0
+ALLOT_USD=""
+CAP=""
 CONCURRENCY=4
 PROJECT=reader
 DRY=0
 while (($#)); do
   case "$1" in
+    --mode) MODE="$2"; shift 2 ;;
+    --arms) ARMS="$2"; shift 2 ;;
+    --allot) ALLOT_USD="$2"; shift 2 ;;
     --cap) CAP="$2"; shift 2 ;;
     --concurrency) CONCURRENCY="$2"; shift 2 ;;
     --project) PROJECT="$2"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
-    *) echo "usage: $0 [--cap USD] [--concurrency 1-8] [--project NAME] [--dry-run]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--mode levers|e] [--arms e0[,e3[,e4]]] [--allot USD] [--cap USD] [--concurrency 1-8]" \
+         "[--project NAME] [--dry-run]" >&2; exit 2 ;;
   esac
 done
+case "$MODE" in
+  levers) ALLOT_USD="${ALLOT_USD:-2.50}" ;;
+  e) ALLOT_USD="${ALLOT_USD:-1.00}"
+     [[ "$ARMS" =~ ^e0(,e3(,e4)?)?$ ]] || { echo "--arms must be e0, e0,e3 or e0,e3,e4" >&2; exit 2; } ;;
+  *) echo "--mode must be levers or e" >&2; exit 2 ;;
+esac
+CAP="${CAP:-$ALLOT_USD}"
+[[ "$ALLOT_USD" =~ ^[0-9]+(\.[0-9]{1,2})?$ ]] || { echo "--allot must be a USD amount like 1.15" >&2; exit 2; }
 [[ "$CAP" =~ ^[0-9]+(\.[0-9]{1,2})?$ ]] || { echo "--cap must be a USD amount like 2.50" >&2; exit 2; }
 [[ "$CONCURRENCY" =~ ^[1-8]$ ]] || { echo "--concurrency must be 1-8" >&2; exit 2; }
 EVAL="$REPO/spec/fixtures/eval/pilot-eval-v1.yaml"
 QUESTIONS=$(grep -c '^  - id: ' "$EVAL" || true)
 [[ "$QUESTIONS" -gt 0 ]] || { echo "no questions found in $EVAL" >&2; exit 2; }
 
-estimate_json="$(python3 "$HERE/estimate.py" --questions "$QUESTIONS" --json)"
+estimate_json="$(python3 "$HERE/estimate.py" --questions "$QUESTIONS" --mode "$MODE" --arms "$ARMS" --json)"
+echo "mode $MODE$([[ "$MODE" == e ]] && echo ", arms $ARMS")"
 python3 - "$CAP" "$ALLOT_USD" "$estimate_json" "$REPO/docs/progress.yaml" "$CONCURRENCY" <<'PY' || exit 3
 import json, re, sys
 from decimal import Decimal
@@ -50,8 +69,10 @@ upper = Decimal(str(est["usd_upper"]))
 print(f"mcp-judge: cost cap ${cap} (allotment ${allot}); live budget left ${left:.2f} (live_runs_usd {budget} - "
       f"spent {spent}); estimate upper ${upper} (calls {est['calls_max']} at ${est['upper_per_call_usd']} each), "
       f"expected ${est['usd_expected']}; judge.input_cap_tokens 3000, find p95 limit 2.5 s, concurrency {sys.argv[5]}")
+if allot > left:
+    sys.exit(f"refused: the allotment ${allot} exceeds the live budget left ${left:.2f}")
 if cap > allot:
-    sys.exit(f"refused: the cap ${cap} exceeds the allotment ${allot}; raising it is the owner's decision")
+    sys.exit(f"refused: the cap ${cap} exceeds the allotment ${allot}; raising it is the owner's decision (--allot)")
 if cap > left:
     sys.exit(f"refused: the cap ${cap} exceeds the live budget left ${left:.2f}")
 if upper > cap:
@@ -70,7 +91,7 @@ fi
 dc() { docker compose -p "$PROJECT" "$@"; }
 worker="$(dc ps -q worker)"; lane="$(dc ps -q worker-judge)"
 [[ -n "$worker" && -n "$lane" ]] || { echo "refused: the stack '$PROJECT' is not running (reader up)" >&2; exit 3; }
-OUT="$HERE/results/$(date -u +%Y%m%dT%H%M%SZ)"
+OUT="$HERE/results/$([[ "$MODE" == e ]] && echo e-)$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$OUT"
 
 docker restart "$lane" >/dev/null   # memory.peak then covers this run
@@ -90,7 +111,8 @@ trap 'kill "$sampler" 2>/dev/null || true' EXIT
 
 program="$(cat "$REPO/spikes/judge-gate/driver.py")"$'\n'"$(cat "$HERE/driver.py")"
 set +e
-dc exec -T -e CAP_USD="$CAP" -e CONCURRENCY="$CONCURRENCY" -e JG_AS_LIBRARY=1 worker python -c "$program" \
+dc exec -T -e CAP_USD="$CAP" -e CONCURRENCY="$CONCURRENCY" -e JG_AS_LIBRARY=1 -e MODE="$MODE" -e ARMS="$ARMS" \
+  worker python -c "$program" \
   < "$EVAL" | sed -n 's/^JG //p' > "$OUT/rows.jsonl"
 status=${PIPESTATUS[0]}
 set -e

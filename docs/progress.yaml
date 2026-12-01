@@ -2167,7 +2167,16 @@ tasks:
         out of p95, slice distribution, approximate direct latency labelled, estimate sources corrected, midnight
         guard, ~36 comparisons; judge-gate RESULT.md caveat on its 130 failed grades",
       next: "owner runs spikes/mcp-judge/run.sh; the agent records Results, the ledger row and the outcome (pick /
-        over_limit / no_gain) and closes or re-scopes V.spike.judge-gate's block accordingly" }
+        over_limit / no_gain) and closes or re-scopes V.spike.judge-gate's block accordingly",
+      arm_e_grader: "prepared 2026-12-01 on V/mcp-judge-e, not run, $0: MODE=e of the same harness grades
+        prefix-find arm E (cards without context; recall 59 vs 56) for sufficiency in one run and one grader, with the
+        knob on for judge and grader: V0 vs E0 (2,000, never_judge) and, with --arms e0,e3, V1offk10 vs E3k10 (judge
+        first top 10; E3's judge sees no context either); e4 = E3 at 4,000 (replays, reported only). Pre-registered
+        in spikes/mcp-judge/RESULT.md 'Arm E': preferred unless significantly worse (losses > gains, McNemar
+        p < 0.05 on pairs graded ok in both) or a type loses a net >= 2; <= 10% missing, else no_decision.
+        Estimate (floor bound): e0 $0.40 (fits the $1.00 limit), e0,e3 $1.12 (needs the owner's --allot 1.15),
+        e0,e3,e4 $1.30; expected $0.14 / $0.38 / $0.44. A preferred E reverses owner decision 2 (FR-SEARCH-35
+        card_context true for mcp), so it ships only by the owner's decision" }
   - { id: V.judge-gate-budget, stage: V, kind: module, track: engineering, status: in_progress,
       needs: [V.kl-search-find], branch: V/judge-gate,
       owner_decision: { decided_by: owner, date: 2026-11-30, usd_per_day: 3.00,

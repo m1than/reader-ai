@@ -252,3 +252,68 @@ What ships needs, in order:
 2. A proposed ADR for the owner: an MCP card budget of 4,000 against ADR-0039 B9 / owner decision 17's 2,000
    tokens per answer, and judge before the selection on the top 10 against decision 18.
 3. Then the spec changes named above (FR-SEARCH-24/-28/-34, the per-channel gate) and a lane confirmation run.
+
+## Arm E: cards without context, graded (prepared 2026-12-01, not run)
+
+**Status: prepared, not run. Model calls: 0. USD: 0.** Everything in this section was written before any run of it.
+
+**Why.** spikes/prefix-find arm E found that prefixed vectors with cards that carry no context reach a gold-page
+recall of 59 of 90 at 2,000 tokens. With the context on the cards, recall is 56 (5 gains / 2 losses, p 0.45).
+Recall is not sufficiency. Turning `card_context` off for MCP also reverses an owner decision (decision 2:
+FR-SEARCH-35 `card_context` true for mcp and owner). So this section measures sufficiency with one grader in one run.
+
+**Arms** (`MODE=e`; all on the owner channel, 90 questions):
+
+| id | budget | cards | judge |
+|---|---|---|---|
+| V0 | 2,000 | with context (shipped `card_context` true) | none |
+| E0 | 2,000 | without context (in-memory `channels.owner.card_context` false, as prefix-find's arm E) | none |
+| V1offk10 (`--arms e0,e3`) | 2,000 | with context | judge first, top 10, snippets, knob on (the levers run's V1offk10 mechanics) |
+| E3k10 (`--arms e0,e3`) | 2,000 | without context | as V1offk10. **The judge also sees no context**: its snippets are the L1 text only |
+| E4k10b4000 (`--arms e0,e3,e4`) | 4,000 | without context | E3's outputs replayed at 4,000 (no call). Reported, gates nothing |
+
+- **The knob** (`CLAUDE_CODE_MODEL_CAPABILITIES=claude-haiku-5-5*=-rejects_disabled_thinking`, proven in the
+  levers run) is on for the judge and the grader, whose output cap is 300. There is no probe and no calibration.
+  Judge latency is reported as the direct wall time only, and gates nothing.
+- **What the grader sees.** It sees a card's context only when that arm's cards carry it (`render_cards`).
+- **Validity checks.** The run stops unless at least half of V0's L1 cards carry a context, and unless no E0 card
+  carries one.
+- **Retries.** Failed grades are retried, at most 20.
+
+**Pre-registered rule** (analyze.py `e_decide`; judged arms compared as returned, i.e. at T 8.0):
+1. **E0 is preferred over V0** when it is not significantly worse in sufficiency and no type loses a net 2 or more.
+   "Significantly worse" means losses > gains at exact two-sided McNemar p < 0.05, on the questions graded ok in
+   both arms.
+2. **E3k10 is preferred over V1offk10** under the same rule.
+3. **Validity.** `no_decision` for a pair when the run stopped at its cap, or when either arm misses more than 10% of
+   its grades.
+4. **E4 against V1offk10** is reported only.
+
+**What each verdict changes.** Neither verdict ships anything by itself.
+- If E0 (and E3) are preferred, a spec change sets FR-SEARCH-35 `card_context` false for mcp (and owner), with the
+  owner's decision, because it reverses owner decision 2. The prefixes stay in the index.
+- If E0 is not preferred, the context stays on the cards, and the recall gain does not carry over to sufficiency.
+
+**Estimate** (`python3 spikes/mcp-judge/estimate.py --mode e --arms …`). The upper bound prices every call at the
+$0.002 reserve floor. The expected cost uses the levers run's measured mean of about $0.00068 per call, with the
+knob on.
+
+| arms | calls (max) | upper | expected |
+|---|---|---|---|
+| `e0` | 180 grades + 20 retries | $0.40 | $0.14 |
+| `e0,e3` | + 180 judge + 180 grades | $1.12 | $0.38 |
+| `e0,e3,e4` | + 90 grades | $1.30 | $0.44 |
+
+The coordinator's limit for this run is $1.00. `e0` fits it. The pair the question needs, `e0,e3`, does not fit
+under the floor bound: it needs `--allot 1.15`. The owner sets that, and run.sh refuses any allotment above the live
+budget left ($5.07).
+
+```bash
+bash spikes/mcp-judge/run.sh --mode e --dry-run                               # caps and estimate only
+bash spikes/mcp-judge/run.sh --mode e                                         # E0 vs V0, cap $1.00
+bash spikes/mcp-judge/run.sh --mode e --arms e0,e3 --allot 1.15               # + E3 vs V1offk10, cap $1.15
+```
+
+### Arm E grader results
+
+Not run.
