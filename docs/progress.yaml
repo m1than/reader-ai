@@ -2217,7 +2217,7 @@ tasks:
         card_context stays true for mcp and owner (owner decision 2 not reopened). prefix-find arm E's recall gain
         (59 vs 56) does not carry over to sufficiency: gold-page recall is no proxy for card_context. Bases
         re-measured: V0 30 (levers run 29), V1offk10 41 (45), so run-to-run spread is about 1-4 questions",
-      mode_e_review:"--mode e (arm E grader run, 22622e3e + 7e2aad0d): deep-reviewer round 3 changes (blocking: grades
+      mode_e_review: "--mode e (arm E grader run, 22622e3e + 7e2aad0d): deep-reviewer round 3 changes (blocking: grades
         keyed by question and card ids only, so an E arm inherited the with-context verdict; fixed by adding the
         arm's card_context to every grade key), round 4 VERDICT approve. Non-blocking left: unreported thinking
         counts as 0; the V1offk10/E3 context checks run after their judge calls are paid. Planned owner run:
