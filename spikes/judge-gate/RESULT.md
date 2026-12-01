@@ -1,7 +1,6 @@
 # Spike judge-gate — whether and when the online judge runs (prepared and run 2026-11-30)
 
-**Status: harness prepared, not run. Model calls: 0. USD: 0.** The owner runs it (below). This file gets the
-measured results after the run; until then nothing here is a measurement of the judge.
+**Status: run by the owner 2026-11-30, $0.907851 (Results below, with the 2026-12-01 caveat on failed grades).**
 
 **Question (ADR-0039 B10, docs/progress.yaml V.spike.judge-gate):** on the internal owner channel at the two judged
 channels' budgets (MCP 2,000 tokens; the tutor's source budget 21,000, the judge input at its 3,000-token cap):

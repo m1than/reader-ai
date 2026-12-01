@@ -2119,6 +2119,11 @@ tasks:
         left, below the estimate or within 30 min of 00:00 UTC; `--dry-run` prints only). Estimate upper $2.48
         (1,240 calls at the $0.002 reserve floor, 60 grade retries included), expected $1.03; funding live_runs_usd
         ($5.67 left). Not run; $0 spent",
+      review_2: "deep-reviewer round 2 on 91be7848 (V/wave3 97644353): VERDICT approve, no blocking findings.
+        Non-blocking, left as stated: $2.48 bounds reserve-settled calls (multi-request grades over $0.002 eat the
+        $0.02 margin; past it the ledger refuses at $2.50 and the run ends no_decision, not overspent); a twice-failed
+        grade may get a third try before V3 (retries still at most 60); the pick orders by count, read shares on
+        near ties; `reduced` rests on 2 vs about 3 calls; a driver death before V0 skips the ledger-row print",
       review: "deep-reviewer round 1 (coordinator, on e61890e4 + f3408d42): changes. Fixed: B1 the knob probe read
         judge fields phase() never kept (Memo per question now joins them; row count required; unreported thinking
         fails 'off'; effort_low needs a measured drop vs CALk10, else 'unverified'); B2 failed grades counted as
