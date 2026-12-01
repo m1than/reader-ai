@@ -236,7 +236,7 @@ async def test_worker_start_enqueues_the_reconcile(pg: Pg, tmp_path: Path, caplo
     jobs = need("reader.ingest.jobs")
     names = {k.name for k in jobs.JOB_KINDS}
     assert names == {"ingest.import", "ingest.seqmap", "ingest.reanchor", "ingest.gc", "ingest.gc_pack",
-                     "ingest.gc_overlay", "ingest.purge", "ingest.reconcile"}
+                     "ingest.gc_overlay", "ingest.purge", "ingest.reconcile", "ingest.prefix"}  # FR-INGEST-47
     caplog.set_level(logging.INFO)
     async with world(pg, tmp_path) as w:
         pack = await imported(w)  # its pending {profile} row waits for an activation
@@ -324,3 +324,64 @@ async def test_profile_for_pack_reads_the_pending_profile(pg: Pg, tmp_path: Path
             second = await overlays.build_profile(conn, owner, pack, {**rule, "role": "secondary"})
             await manifest.request_activation(conn, owner, pack, {"profile": second})
             assert (await packs.profile_for_pack(conn, owner, pack))["role"] == "secondary"
+
+
+# ---- kl_prefixes_revision (FR-INGEST-36-prefixes, FR-INGEST-47): migration ingest_0005_prefixes ------------
+
+SUMMARIES_ROW = ("INSERT INTO overlays (owner_id, overlay_id, pack_id, kind, builder_version, inputs, state)"
+                 " VALUES (:o, :i, :p, 'summaries', 's/1', '{}', 'building')")
+
+
+async def test_ingest_0005_retires_summaries_and_adds_the_prefix_tables(pg: Pg, tmp_path: Path) -> None:
+    overlays = need("reader.ingest.overlays")
+    async with world(pg, tmp_path) as w:
+        pack, owner = await imported(w), w.users["ivan"]
+        assert "summaries" not in overlays.KINDS and "prefixes" in overlays.KINDS
+        async with w.engine.begin() as conn:
+            with pytest.raises(overlays.OverlayError):
+                await overlays.begin(conn, owner, overlays.overlay_id("summaries", pack, {}, "s/1"),
+                                     kind="summaries", pack_id=pack, inputs={}, builder_version="s/1")
+        async with w.engine.connect() as conn:  # the CHECK refuses the kind itself
+            await conn.begin()
+            with pytest.raises(DBAPIError):
+                await conn.execute(text(SUMMARIES_ROW), {"o": owner, "i": "e" * 64, "p": pack})
+            await conn.rollback()
+        inputs = {"prompt_sha256": "0" * 64, "model": "m"}
+        oid = overlays.overlay_id("prefixes", pack, inputs, "p/1")
+        async with w.engine.begin() as conn:
+            await overlays.begin(conn, owner, oid, kind="prefixes", pack_id=pack, inputs=inputs,
+                                 builder_version="p/1")
+            await conn.execute(text(
+                "INSERT INTO span_prefixes (owner_id, overlay_id, pack_id, locator, text, unit_no)"
+                " VALUES (:o, :i, :p, 'spn:x', NULL, 0)"), {"o": owner, "i": oid, "p": pack})
+            await conn.execute(text("INSERT INTO prefix_builds (owner_id, overlay_id, next_batch, resume)"
+                                    " VALUES (:o, :i, 0, 0)"), {"o": owner, "i": oid})
+        for bad in ("UPDATE prefix_builds SET stopped = 'gone'", "UPDATE prefix_builds SET next_batch = -1",
+                    "UPDATE prefix_builds SET resume = -1"):
+            async with w.engine.connect() as conn:
+                await conn.begin()
+                with pytest.raises(DBAPIError):
+                    await conn.execute(text(bad))
+                await conn.rollback()
+        async with w.engine.begin() as conn:
+            for stop in ("budget", "failures", "cache_miss", "transient", "superseded", "not_configured"):
+                await conn.execute(text("UPDATE prefix_builds SET stopped = :s"), {"s": stop})
+            await overlays.seal(conn, owner, oid)
+        async with w.engine.connect() as conn:  # rows of a sealed overlay are immutable (the shared guard)
+            await conn.begin()
+            with pytest.raises(DBAPIError, match="immutable"):
+                await conn.execute(text("UPDATE span_prefixes SET text = 'x'"))
+            await conn.rollback()
+
+
+async def test_ingest_0005_refuses_to_run_over_a_summaries_row(pg: Pg, tmp_path: Path) -> None:
+    migration = need("reader.ingest.migrations.ingest_0005_prefixes")
+    async with world(pg, tmp_path) as w:
+        pack, owner = await imported(w), w.users["ivan"]
+        async with w.engine.connect() as conn:
+            await conn.begin()
+            await conn.execute(text("ALTER TABLE overlays DROP CONSTRAINT overlays_kind_check"))
+            await conn.execute(text(SUMMARIES_ROW), {"o": owner, "i": "e" * 64, "p": pack})
+            with pytest.raises(RuntimeError, match="summaries"):
+                await conn.run_sync(migration.refuse_summaries)
+            await conn.rollback()

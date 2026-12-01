@@ -169,7 +169,7 @@ judge_inputs:
 eval_sets:
   brain-eval-v1:
     file: spec/fixtures/SRV-OBS/brain-eval-v1.yaml
-    sha256: null
+    sha256: c2450703e5b27129fdd42f5d85fb2c5fb3acee20455104419f786b049dd74630
     question_types: [exact, thematic, fact_check]
 eval_record:
   inputs: { question_id: question_id, question: { pinned: true }, question_type: { enum: [exact, thematic, fact_check] },

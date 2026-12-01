@@ -3,6 +3,38 @@
     "Budgets": {
       "additionalProperties": false,
       "properties": {
+        "eval_usd_per_run": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eval Usd Per Run"
+        },
+        "index_usd_per_pack": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Index Usd Per Pack"
+        },
         "monthly_usd": {
           "anyOf": [
             {
@@ -14,6 +46,23 @@
             }
           ],
           "title": "Monthly Usd"
+        },
+        "owner_judge_daily_usd": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 999999.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Owner Judge Daily Usd"
         },
         "warn_at": {
           "anyOf": [

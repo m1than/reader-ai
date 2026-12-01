@@ -20,7 +20,7 @@ from reader.ingest import packs
 from reader.ingest.artifact import canonical
 
 log = logging.getLogger("reader.ingest")
-VIEWS: Final = ("active_view", "profile_for_pack")
+VIEWS: Final = ("active_view", "profile_for_pack", "desired_overlay")
 CAS_RETRIES: Final = 3  # bounds.manifest_cas_retries
 ACTIVE_PACKS_WARN: Final = 200  # bounds.active_packs_warn
 REANCHOR_KIND: Final = "ingest.reanchor"
@@ -162,8 +162,39 @@ async def _version(conn: AsyncConnection, owner_id: uuid.UUID, pid: str) -> str:
         {"o": owner_id, "p": pid})).scalar_one())
 
 
+async def desired_overlay(conn: AsyncConnection, owner_id: uuid.UUID, pid: str, kind: str) -> str | None:
+    """FR-INGEST-47: the pending row's overlay of this kind for the pack, else the head element's, else
+    None."""
+    pending = (await conn.execute(text(
+        "SELECT overlays ->> :k FROM pending_activations WHERE owner_id = :o AND pack_id = :p"),
+        {"k": kind, "o": owner_id, "p": pid})).scalar()
+    if pending is not None:
+        return str(pending)
+    _, top = await head(conn, owner_id)
+    found = _elements(top).get(pid, {}).get(kind)
+    return None if found is None else str(found)
+
+
+async def _prefix_of_vectors(conn: AsyncConnection, owner_id: uuid.UUID, vid: str) -> str | None:
+    named = (await conn.execute(text(
+        "SELECT inputs ->> 'prefix_overlay_id' FROM overlays WHERE owner_id = :o AND overlay_id = :i"),
+        {"o": owner_id, "i": vid})).scalar()
+    return None if named is None else str(named)
+
+
+async def _prefix_mismatch(conn: AsyncConnection, owner_id: uuid.UUID, new: Mapping[str, str]) -> bool:
+    """FR-INGEST-39 (revised): True when the element's prefixes differ from the prefix overlay its vectors
+    were built over."""
+    prefixes, vectors = new.get("prefixes"), new.get("vectors")
+    if prefixes is None and vectors is None:
+        return False
+    built_over = None if vectors is None else await _prefix_of_vectors(conn, owner_id, vectors)
+    return built_over != prefixes
+
+
 async def _precondition(conn: AsyncConnection, owner_id: uuid.UUID, pid: str, sha: str,
-                        current: tuple[str, dict[str, str]] | None, new: Mapping[str, str]) -> str | None:
+                        current: tuple[str, dict[str, str]] | None, new: Mapping[str, str],
+                        queue: Any = None) -> str | None:
     deleted = (await conn.execute(text(
         "SELECT deleted_at IS NOT NULL FROM materials WHERE owner_id = :o AND sha256 = :s"),
         {"o": owner_id, "s": sha})).scalar()
@@ -175,6 +206,8 @@ async def _precondition(conn: AsyncConnection, owner_id: uuid.UUID, pid: str, sh
         return error.code
     if current is not None and "vectors" in current[1] and "vectors" not in new:
         return "vectors_missing"
+    if await _prefix_mismatch(conn, owner_id, new):
+        return "prefix_mismatch"
     version = await _version(conn, owner_id, pid)
     legacy = (await conn.execute(text(
         "SELECT ingest_id FROM base_packs WHERE owner_id = :o AND material_sha256 = :s"
@@ -188,23 +221,23 @@ async def _precondition(conn: AsyncConnection, owner_id: uuid.UUID, pid: str, sh
             from reader.ingest.jobs import SEQMAP_KIND, enqueue_known
 
             await enqueue_known(SEQMAP_KIND, {"owner_id": str(owner_id), "material_sha256": sha,
-                                              "from_ingest_id": str(legacy), "to_pack_id": pid})
+                                              "from_ingest_id": str(legacy), "to_pack_id": pid}, queue)
             return "seqmap_missing"
     if current is not None and current[0] != pid:
         anchored = (await conn.execute(text(
             "SELECT 1 FROM anchor_runs WHERE owner_id = :o AND from_pack_id = :f AND to_pack_id = :t"),
             {"o": owner_id, "f": current[0], "t": pid})).first()
         if anchored is None:
-            await _enqueue_reanchor(owner_id, current[0], pid)
+            await _enqueue_reanchor(owner_id, current[0], pid, queue)
             return "anchors_missing"
     return None
 
 
-async def _enqueue_reanchor(owner_id: uuid.UUID, from_pack: str, to_pack: str) -> None:
+async def _enqueue_reanchor(owner_id: uuid.UUID, from_pack: str, to_pack: str, queue: Any = None) -> None:
     from reader.ingest.jobs import enqueue_known
 
     await enqueue_known(REANCHOR_KIND, {"owner_id": str(owner_id), "from_pack_id": from_pack,
-                                        "to_pack_id": to_pack})
+                                        "to_pack_id": to_pack}, queue)
 
 
 async def _wait(conn: AsyncConnection, owner_id: uuid.UUID, pid: str, reason: str) -> str:
@@ -223,7 +256,7 @@ async def _done(conn: AsyncConnection, owner_id: uuid.UUID, pid: str, outcome: s
     return outcome
 
 
-async def try_activate(conn: AsyncConnection, owner_id: uuid.UUID, pid: str) -> str | None:
+async def try_activate(conn: AsyncConnection, owner_id: uuid.UUID, pid: str, queue: Any = None) -> str | None:
     """FR-INGEST-39: append the pack's pending desire when its preconditions hold; else store the reason.
 
     Returns None without a pending row, else `appended`, `no_change`, `superseded` or the waiting reason.
@@ -250,7 +283,7 @@ async def try_activate(conn: AsyncConnection, owner_id: uuid.UUID, pid: str) -> 
             return await _done(conn, owner_id, pid, "superseded")
         kept = current[1] if current is not None and current[0] == pid else {}
         new = {**kept, **desired}
-        reason = await _precondition(conn, owner_id, pid, sha, current, new)
+        reason = await _precondition(conn, owner_id, pid, sha, current, new, queue)
         if reason is not None:
             return await _wait(conn, owner_id, pid, reason)
         elements = _elements(top)

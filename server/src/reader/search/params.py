@@ -22,6 +22,8 @@ MODEL_ID: Final = model_id()
 CHUNK_SIZE: Final = 1200  # spikes/embeddings-local/bench.py chunk_pages
 CHUNK_OVERLAP: Final = 200
 CHUNK_MIN: Final = 80
+# FR-SEARCH-3 (prefixes revision), structural: 1,200 - 600 - 1 = 599 stays above the 200-character overlap
+PREFIX_EMBED_CHARS_MAX: Final = 600
 PASSAGE_BATCH: Final = MAX_TEXTS  # 8: the worst batch the 3g limit is sized for
 # Legacy records, read by no query path (policy.json's rrf_k, w_dense, candidates_max and the routes' rrf
 # serve): kept only for the chunk bench (test_search_local.py) and VEC-SEARCH-1's pin of policy.json.

@@ -228,9 +228,10 @@ def test_policy_version_is_over_declared_data_only(monkeypatch: pytest.MonkeyPat
 
 
 def test_eval_sets_pin_and_record_shape() -> None:
-    """ADR-0039 (FR-OBS-22 as amended): brain-eval-v1 is unpinned until the owner accepts the set; a dataset
-    record never carries expected facts."""
-    assert VEC5["eval_sets"]["brain-eval-v1"]["sha256"] is None
+    """ADR-0039 (FR-OBS-22 as amended; FR-OBS-44 (a)): brain-eval-v1 is pinned to the generated file's sha256; a
+    dataset record never carries expected facts."""
+    pinned = hashlib.sha256((FIXTURES / "brain-eval-v1.yaml").read_bytes()).hexdigest()
+    assert VEC5["eval_sets"]["brain-eval-v1"]["sha256"] == pinned
     assert set(VEC5["eval_record"]["inputs"]) == {"question_id", "question", "question_type", "chapter"}
     assert set(VEC5["eval_record"]["expectations"]) == {"gold_pages"}
     assert VEC5["eval_record"]["never_sent"] == ["expected_facts"]

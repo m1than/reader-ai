@@ -20,7 +20,11 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 20.91746    # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 34.332096   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+                         # (+ V.kl-prefixes finish 0.8292 + V.kl-factcheck-route comparison 5.579289, 2026-12-01)
+                         # (+ V.kl-prefixes resumed build, stopped budget at 8,811 rows, 5.71393, 2026-11-30/12-01)
+                         # (+ V.kl-eval-run 0.368096 + V.spike.judge-gate 0.907851, 2026-11-30)
+                         # (+ V.kl-prefixes first build, stopped cache_miss, 0.01627, 2026-11-30)
                          # (+ V.freshness live web-search call 0.012588, 2026-11-23)
                          # (+ V.spike.retrieval-ablation 10.1418 in all: stage1 0.4493, 2026-11-26; prefixes
                          #    2.1445 + 2.1959, summaries 0.0266 + 0.3289 + 0.0991, 2026-11-27; judge 2.8528 + 0.1493,
@@ -102,6 +106,28 @@ budget:
     - { task: V.spike.retrieval-ablation, usd: 1.8955, date: 2026-11-28, funding: test_budget_usd,
         what: "paid arm factcheck (owner; exit 0): 30 Sonnet 5.5 calls, whole chapter per fact-check question,
           caching off, 30 of 30 verdicts; SDK 1.895478 = recompute; results/paid/factcheck/" }
+    - { task: V.kl-eval-run, usd: 0.368096, date: 2026-11-30, funding: test_budget_usd,
+        what: "owner run kl.sh --with-eval (brain-eval-v1, mcp profile, judge.eval.sufficiency on sonnet, cap 1.50):
+          90 of 90 records scored, 0 failed or capped; ledger sum by the eval scope id; ~/reader-live/kl-eval-1528" }
+    - { task: V.spike.judge-gate, usd: 0.907851, date: 2026-11-30, funding: test_budget_usd,
+        what: "owner run spikes/judge-gate/run.sh --cap 2.50 (haiku judge.find, mcp + tutor, 90 questions, reference
+          on 67): spend upper bound, judge.find calls settled at max(SDK, reserve) under multiple_2xx;
+          spikes/judge-gate/results/20261130T113510Z" }
+    - { task: V.kl-prefixes, usd: 0.01627, date: 2026-11-30, funding: test_budget_usd,
+        what: "owner run factcheck-route.sh step (a): prefix build batch 0, 4 Haiku calls, stopped cache_miss (a false
+          positive, fixed); settled per worker log, call 4 at its reserve (multiple_2xx); ~/reader-live/fc-2212" }
+    - { task: V.kl-prefixes, usd: 5.71393, date: 2026-12-01, funding: test_budget_usd,
+        what: "owner run fc-resume.sh: the resumed build reached 8,811 rows (of about 9,100 spans) and stopped budget at
+          the $5.75 line cap (5.7302 settled on the overlay's run in all, the first attempt's 0.01627 included). Ledger
+          figure, an upper bound: 227 calls with more than one upstream 2xx settled at their reserve
+          (multiple_2xx), 1.5072 of it, about 0.0066 each against about 0.0005 for a single-request call; back
+          matter dense with them (last 400 calls 1.1678, 181 at reserve); ~/reader-live/fc-0008" }
+    - { task: V.kl-prefixes, usd: 0.8292, date: 2026-12-01, funding: test_budget_usd,
+        what: "owner run fc-finish.sh: the last 293 spans after the cap was raised to 7.25, 343 calls (125 multiple_2xx
+          at reserve); sealed 9,104 rows; per worker log" }
+    - { task: V.kl-factcheck-route, usd: 5.579289, date: 2026-12-01, funding: live_runs_usd,
+        what: "owner run e2e/live/factcheck-route.sh --skip-prefixes: 30 section + 30 route fact-checks (section
+          3.906979, route 1.67231), cap 9.00; ~/reader-live/fc-1441" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
@@ -1243,12 +1269,32 @@ tasks:
         noted in V.ingest-code-hyphen); FR-INGEST-6's parenthesis reworded; the idempotence test also asserts the
         validator accepts; the dead `\\r\\n` replace kept (mirrors the spec)." }
   # Follow-ups from the final slice PR (2026-11-23)
-  - { id: V.tutor-retrieval, stage: V, kind: fix, track: ai, status: todo, needs: [V.live],
+  - { id: V.tutor-retrieval, stage: V, kind: fix, track: ai, status: in_progress, needs: [V.live],
       what: "NFR-TUTOR-3 fails on the live bench: grounded 0.625 against 0.8. Grounding given gold in the top 8 is 0.808
         (21/26), but only 26 of 40 questions get a gold page into the top 8; search recall@10 is 0.675. Candidates, each
         measured on questions-v2 with the bench: k > 8 within prompt_bytes_max, a reranker, the RAG ideas in
         V.cost-optimize (lever 7). Spec change to SRV-TUTOR / SRV-SEARCH with review; the bench is paid
-        (budget.test_budget_usd)." }
+        (budget.test_budget_usd).",
+      branch: V/tutor-retrieval,
+      screen_2026_11_30: "Free screen (spikes/tutor-retrieval/RESULT.md, screen.py + explore.py; 0 model calls, $0,
+        local CPU, throwaway pgvector via testcontainers, never the owner's stack). Baseline P2 (rule (e), find budget
+        21,000): gold_in_find 34, gold_in_sources 34 (reproduced; rule e asserted equal to the shipped passages on
+        40 x 16 configurations). Threshold fixed up front: gold_in_sources >= 37 of 40 AND <= 2 of P2's 34 found
+        questions with less gold-page text AND within the 21,000/29,000-byte caps. Results (sources, regressions):
+        candidates_max 100 / 200 at 21,000: 31, 27 (harmful, ratio greedy fills with cheap cards); relevance-only
+        objective (lexeme_weight 0) or relevance_weight 5: 35, 0 (+v22, the only clean gain); budget 15,000: 31;
+        42,000: 34-35, 11-12; 42,000 + candidates_max 100: 36, 13 (gold bytes 2,467 -> 1,669); snippets one per page
+        cut to 300 bytes at 42,000/100: 37, 25; at 150,000/200: 38, 29 (gold bytes 586); neighbour-page widening:
+        +0 (no page fits after rule e); PRF without a model: 32-35; numpy only: section-title prior 23-30, neighbour
+        smoothing 29-33, page prior 31-33 in the top 45 (dense 34). NO VARIANT MEETS THE THRESHOLD: the 21,000-byte
+        sources budget binds, every extra gold page costs gold text elsewhere. Decision: no spec change, no Red/Green,
+        no paid P3. Arithmetic: at P2's conditional rates (0.765 found, 0.333 not) 0.8 needs about 43 found of 40,
+        so recall alone cannot meet NFR-TUTOR-3; f = 40 gives about 0.765. Not measured: context prefixes
+        (V.kl-prefixes on V/kl-factcheck-route; re-run screen.py with the prefixed vectors once they exist), a local
+        reranker (model download, new service). Next levers: prefixes; the in-find rate (8 of 34 found questions
+        ungrounded at P2: investigator on those records); or the owner's call on sources_bytes_max (reserve math,
+        REF-TUTOR-9). The relevance-only objective (+1, 0 regressions) is a ride-along candidate for the next
+        SRV-SEARCH change (global objective, moves policy_version, needs the other channels' recall checked)." }
   - { id: V.agent-thinking, stage: V, kind: fix, track: ai, status: todo, needs: [V.live],
       what: "4 tutor answers in the live bench carried thinking tokens (88–533) although MAX_THINKING_TOKENS=0 is set,
         contradicting SRV-AGENT FR-AGENT-13 (thinking off). Investigate with the investigator (SDK/CLI version, the
@@ -2001,8 +2047,21 @@ tasks:
         span re-embedding (about 9,500 prefix calls, about 4.8–5.5 h estimated). The 150 ms rule applies to the vector
         step alone (6.6 ms measured), not to the whole request (173 ms p95). Shares measurements with V.tutor-retrieval
         and V.cost-optimize lever 7. Spends Agent SDK credit: budget.ledger, the owner asked first" }
-  - { id: V.spike.judge-gate, stage: V, kind: spike, status: todo,
+  - { id: V.spike.judge-gate, stage: V, kind: spike, status: blocked,
       needs: [V.spike.retrieval-ablation, V.kl-agent-judges, V.kl-deploy-judge-lane],
+      result: "owner run 2026-11-30, spikes/judge-gate/RESULT.md Results (results/20261130T113510Z, $0.907851, upper
+        bound under multiple_2xx): the rule's pick is never_judge in both channels. MCP 9 vs always-judge 12 of 90 (p 0.375),
+        tutor 36 vs 38 (p 0.688), find p95 1.07 / 0.74 s; always-judge p95 8.3 s. worker-judge peak 717.5 MiB at
+        concurrency 4. The shipped gate stays never_judge (no change needed)",
+      reason: "B10 rule: on MCP the reference order (judge before the selection, top 20) is significantly better than
+        the judge after the selection: 20 vs 11 of 90, p 0.035, fact-check net -7 of 30. It cannot ship as measured
+        (input up to ~24,000 characters, over the lane's 3,000-token cap; latency not measured)",
+      ask: "owner: keep never_judge and close the gate question (recommended; MCP's real limit is its 2,000-token
+        budget: 12 of 90 sufficient even with always-judge, tutor 38 of 90), or fund a follow-up spike on a judge
+        before the selection for MCP",
+      follow_up: "judge.find calls settle at max(SDK, reserve) with WARNING multiple_2xx (more than one upstream 2xx per
+        call; ledger.py settle_amount): find the second request's cause (investigator) before any judged gate ships,
+        since it overstates the owner's daily judge spend",
       ablation: "V.spike.retrieval-ablation done 2026-11-29 (that need is met): cards are L1 spans with context
         prefixes (mean ≈ 3,350 characters in the top 10), no RRF, no form filter, exact scan; the pipeline channel
         keeps `section` fact-checks (route mode deferred), so the judged channels to measure are tutor and MCP",
@@ -2019,6 +2078,47 @@ tasks:
         owner channel has a daily judge budget passed by the routes to Waiter(daily_budget_usd=...) — the amount is
         the owner's decision, ask before setting it — and (b) policy_version follows judge-slot changes within a
         process: done in V.kl-search-find (FR-SEARCH-34 current() re-binds when the effective slots differ)" }
+  - { id: V.judge-gate-budget, stage: V, kind: module, track: engineering, status: in_progress,
+      needs: [V.kl-search-find], branch: V/judge-gate,
+      owner_decision: { decided_by: owner, date: 2026-11-30, usd_per_day: 3.00,
+        what: "the owner channel's daily judge budget (ship gate (a) of V.spike.judge-gate), relayed to this task by
+          the coordinator from the owner's session; the owner sets it in his reader.yaml:
+          `budgets: { monthly_usd: 200, warn_at: 0.8, owner_judge_daily_usd: 3.00 }`",
+        wave_cap: "this wave's paid total $12 (prefixes <= $5.75, Haiku eval, the judge-gate spike, 1-2 tutor
+          benches); the judge-gate spike's cap <= $2.50 unless its measurements show more is needed" },
+      what: "Ship gate (a) of V.spike.judge-gate / SRV-SEARCH kl_open_points 5: SRV-CONFIG FR-CONFIG-28
+        (renumbered from 27 at the integration merge; `budgets.owner_judge_daily_usd`, optional, no default, file setting only) and SRV-SEARCH FR-SEARCH-28's
+        owner-channel daily budget (post_find passes it to Waiter(daily_budget_usd=...); missing => the owner
+        channel never calls the judge, judge_skip budget). Also prepares the V.spike.judge-gate harness
+        (spikes/judge-gate/, owner-run, no credit spent here). The shipped policy.json gate stays never_judge: it
+        flips only after the spike measures it (next step)",
+      spec_review: "deep-reviewer (Fable) round 1 changes (2 blocking: FR-CONFIG-26's source scan forbids
+        `.budgets` outside reader.config.effective -> FR-CONFIG-28 names the file-only accessor
+        effective.owner_judge_daily_usd(config); T5 -> the Red test lands with the spec), non-blocking all applied
+        (one load per request via routes.judge_settings, unreadable config degrades error not budget, spy route
+        oracle, log line tells unconfigured from exhausted, the old deviation struck, per owner user, fail closed for
+        any mcp-line context with a null budget, bound 0 < x <= 999999 for numeric(12,6), test helper default
+        budget, OPS-DEPLOY FR-DEPLOY-12 paired note, day-boundary overshoot); round 2 VERDICT: approve (2026-11-30)",
+      code_review: "deep-reviewer (Fable) round 1 VERDICT: approve (2026-11-30; no blocking; mutants killed: the
+        mcp-null check removed or widened or moved before the recorded lookup, None from the route, either bound
+        dropped, the key in OVERRIDABLE, a value in the example). Non-blocking applied: the provider-before-budget
+        order pinned (no_provider without a budget, no log line), a real card-text canary in the log check, spec
+        wording: the bound is per user holding a provider entry, and a value below 5e-7 stores as 0 (fail closed,
+        error). Left: SRV-MCP validates its own amount (stage 7)",
+      checks: "trace 0 errors; guard-tests P7/P8 pass; ruff, mypy --strict clean; web pass; affected pytest
+        (tests/config, test_judge_wait_db, test_find_routes_db) 413 passed. Full local pytest: 3454 passed, 4 failed,
+        855 errors, all testcontainers infrastructure (Postgres container start TimeoutError, DiskFullError in the
+        shared Docker VM with other sessions' containers running), none in the changed modules; rerun
+        tools/ci-local.sh once Docker disk is freed",
+      commits: "0c48cbf spec draft; 14bba1b Red (spec + tests); d082ad5 Green; 9438448 spike harness; fba8297
+        progress; code-review fixes in the following commit",
+      spike_harness: "spikes/judge-gate/ (run.sh, driver.py, analyze.py, estimate.py, RESULT.md). Owner command:
+        `bash spikes/judge-gate/run.sh` (cap $2.50, refuses above; `--dry-run` prints only). Estimate upper $2.17
+        (expected $2.01) at the maximum call count: 180 live judge.find, 180 reference, 720 Haiku grades; sources in
+        RESULT.md. Not run; $0 spent",
+      next: "owner runs spikes/judge-gate/run.sh; then a spec-first change sets policy.json gate/timeout/input cap/
+        lane concurrency from the pick and a paired OPS-DEPLOY change sets worker-judge mem_limit; the owner adds
+        `owner_judge_daily_usd: 3.00` to budgets in his reader.yaml before any gate other than never_judge ships" }
   - { id: V.kl-agent-judges, stage: V, kind: module, track: ai, status: done, needs: [V.owner.adr-0039],
       branch: V/kl-agent-judges,
       review: "spec: deep-reviewer (Fable) round 1 changes (10 blockers fixed), round 2 approve (2026-11-26). Code:
@@ -2344,8 +2444,120 @@ tasks:
         estimate, not a bound; ADR-0005's $4.35 is the reported target); fact-check through the fact-check
         route if the ablation keeps it; Admiralty credibility 1–6 per claim. FR-PIPELINE-4, -5, -6, -8;
         NFR-PIPELINE-1; VEC-PIPELINE-1/2; INV-PIPELINE-1, -2, -3, -5. Supersedes V.cost-optimize lever 7" }
-  - { id: V.kl-prefixes, stage: V, kind: module, track: engineering, status: todo, needs: [V.kl-live],
-      branch: V/kl-prefixes,
+  - { id: V.kl-prefixes, stage: V, kind: module, track: engineering, status: done, needs: [V.kl-live],
+      branch: V/kl-factcheck-route,
+      result: "owner run fc-finish.sh 2026-12-01 (cap raised to 7.25 by the owner's yes, wave cap $19 kept): sealed with
+        9,104 rows (09:58Z), 9,505 windows embedded over them in 38 min, activate_done appended (10:36Z); overlay
+        b6090156ce63 active for pack 92d0cc88d37f. Ledger total 6.5594 (5.7302 + 0.8292; 352 multiple_2xx calls
+        at reserve in all), against the spike's 4.79: the excess is the reserve settle rule, not caching",
+      live_stop_1: "owner run 2026-11-30 19:05 (factcheck-route.sh, pack 92d0cc88d37f, overlay b6090156ce63): batch 0
+        stopped cache_miss after 4 rows, $0.01627 settled (call 4 at its reserve under multiple_2xx). Investigator:
+        a false positive. The cache worked (call 1 wrote about 16,265 tokens, $0.003303; calls 2-3 read it all,
+        $0.000301 and $0.000279), but the rule compared reads with 0.38 tokens per character of the unit text,
+        about 2.8 times the front-matter unit's measured 16,300 tokens for about 110,000-120,000 characters.
+        Fix (spec first, FR-INGEST-47): the rule reads each call's measured prompt (Usage.prompt_tokens); a miss
+        is a read under half of it, in a unit whose smallest measured prompt is at least floor + 1,000. Regression
+        test test_the_measured_cache_hit_never_stops fails on the old code. Resume after the fix: the owner's
+        `prefixes resume`, the 4 rows kept",
+      live_stop_2: "resumed 2026-11-30 22:0x on 70cc080: no cache_miss stop in 349 batches; stopped budget at batch 352,
+        8,811 rows, 5.7302 settled of the 5.75 cap. 1.5072 of it is 227 multiple_2xx calls settled at their reserve
+        (SRV-AGENT FR-AGENT-9), so the measured cost is not comparable with the spike's 4.79 until that rule settles
+        non-tool calls of several requests at their SDK cost (follow-up, with V.spike.judge-gate's same finding).
+        Next: the owner raises budgets.index_usd_per_pack to 7.25 (wave cap $19 kept) and resumes",
+      resumed: "2026-11-30 (owner decision): build the prefixes together with the fact-check route
+        (V.kl-factcheck-route). Draft 27092f5 cherry-picked onto V/kl-factcheck-route (from V/slice-integration);
+        the duplicate progress entry it carried was folded into this one. Code only; the agent spends no credit, the
+        owner runs the build (e2e/live).",
+      spec_review: "deep-reviewer (Fable) round 1 changes (7 blocking: wanted/superseded, activate-sealed, cache
+        floor, failure and null-row rules, every StageCall field with deadline and last-attempt stop, the ledger
+        settle-rule effect on the $5.75 cap, evidence strings); round 2 changes (2 blocking: reversible stops and
+        resume, null rows only after a later success with a probe rule); round 3 approve (2026-11-30).
+        kl_prefixes_revision (SRV-INGEST, SRV-SEARCH; paired SRV-CONFIG FR-CONFIG-29, SRV-AGENT FR-AGENT-25)
+        approved by agent.",
+      state_now: "2026-11-30: step 3 BUILT and code review APPROVED (round 2 on 756c9c2; see step3, code_review);
+        card_context amendment (amendment_4) approved by deep-reviewer round 2. Nothing spent. Next: the owner runs
+        e2e/live/factcheck-route.sh (prefix build \\$5.75, then the comparison \\$9.00); the lead integrates.",
+      state: "2026-11-30 (superseded by state_now): spec approved (kl_prefixes_revision); NO Red tests and NO code yet. Next: Red per the
+        tests_planned of FR-INGEST-47, -13-, -36-, -39-, -44-, -45-prefixes, FR-SEARCH-3-, -5-, -9-prefixes,
+        FR-CONFIG-29, FR-AGENT-25 (renumbered after V.kl-eval-run's -27/-24); then Green (config row + schema regen, judges.line_caps, migration
+        ingest_0005_prefixes, reader/ingest/prefixes.py + prompts/context_prefix.md, manifest desired_overlay and
+        prefix_mismatch, search jobs overlay_for(prefix_overlay_id=) and prefixed windows with window-only fts, GC
+        and purge rows); then the code deep-reviewer round. Tests use fake providers only (no credit).",
+      amendment_1_review: "2026-11-30, deep-reviewer (Fable) on 4174853: changes, 2 blocking, OPEN: (A1) the owner
+        command has no running() worker, so start/resume and activate-sealed's ensure_material and try_activate's
+        enqueue_known would skip enqueues; fix: start/resume take the queue explicitly, the command builds Jobs
+        with ingest.prefix and search.embed kinds and passes it to ensure_material(queue=); (A2) FR-SEARCH-35's
+        context is charged to the find budget on channels that never render it (pipeline route, tutor), cutting
+        cards by about a third and confounding the owner's comparison; fix: per-channel policy field (only channels
+        that render context get and pay for it; pipeline and tutor unchanged), with a test that pipeline card ids
+        are equal with and without prefixes. Non-blocking Q1-Q7 (FOR UPDATE in resume, a --spend-up-to guard and
+        'agent never runs it', sha256 materials, status needs no cap, judge input sizing with context, open and
+        context, stale texts). FIXED by amendment_2 (a3dbeae): explicit queue, policy channel field card_context
+        (owner, mcp true; tutor, pipeline false), required --spend-up-to.",
+      amendment_2_review: "2026-11-30, deep-reviewer (Fable) on a3dbeae: changes, 2 blocking (B1 enqueue before
+        the command's commit can strand the chain; B2 owner notes silent on the tutor), N1-N10 non-blocking;
+        fixed by amendment_3 (a deferring queue flushed after each pack's commit; owner note 6; seam queue=None,
+        runtime(), --spend-up-to over count x cap, exit codes 2/3/4, SRV-SEARCH test lines). Amendment review
+        round 3 on 8a6121e: VERDICT approve; N1 (catalog read-through, requeue_dead recorded), N2, N4 applied.
+        Amendments 1-3 approved by agent.",
+      owner_visible: "amendment_4 (lead decision on owner decision 2 'both halves', 2026-11-30; replaces
+        amendment_2's narrowing): card context on the owner, MCP and pipeline channels; the fact-check route
+        renders each card's context line before its text, as V1 measured, and pays for it in its budget. The
+        fact-check prompt is unchanged, so a supported verdict may rest on the model-written context line; the
+        owner run reports route-mode supported-on-false beside section mode. The tutor sees none (follow-up: an
+        SRV-TUTOR prompt change, then card_context true for the tutor). Route worst-case cost with context about
+        $9.3 against the $9.00 cap: the run may stop before 30 pairs, and a partial run makes no B10
+        recommendation (section stays). The policy_version move re-runs fact_check finds once, in route mode only.",
+      amendment_4: "2026-11-30: SRV-SEARCH amendment_4 (card_context pipeline true), SRV-PIPELINE kl_route_revision
+        amendment_1 (route cards render context; context is material, option (a); owner script cost recomputed,
+        partial-run rule; step (a) via the owner command), SRV-INGEST amendment_4 (serving rule, notes 4-6).
+        Review round 1 (deep-reviewer, Fable, on 3caa2a5): changes, 2 blocking (context as evidence undecided;
+        cost not recomputed), fixed with the non-blocking items (a28f0e0); round 2 VERDICT approve (no blocking;
+        notes: land policy.json card_context and the fact_source.py rendering in one merge, since the route key has
+        no render-format component; the $0.5 low end slightly overstated, safe side). Amendment approved by agent.",
+      step3: "2026-11-30 (V/kl-factcheck-route, after merging origin/V/slice-integration 3caa2a5): Red b1aaeb5
+        (FR-INGEST-47 promoted into requirements; the -prefixes revisions applied to FR-INGEST-13/-36/-39/-44/-45,
+        FR-SEARCH-3/-5/-9, INV-SEARCH-2 with texts in kl_prefixes_revision.revisions; FR-SEARCH-35 promoted;
+        tests test_prefix_unit.py, test_prefix_db.py (31), test_prefix_search_db.py (10), fact_source context
+        cases); Green f4c19f8 (reader/ingest/prefixes.py, prompts/context_prefix.md, the command, manifest
+        desired_overlay + prefix_mismatch, queue=None seams, GC/purge rows, search prefixed vectors and card
+        context, policy card_context, fact_source context rendering). Implementation choices for review:
+        SRV-INGEST kl_prefixes_revision.implementation (the worker seal's search seam runs in the kind's
+        after_end, after the commit). Owner script 4fc19c4 (e2e/live/factcheck-route.sh,
+        e2e/live/lib/factcheck_live.py): never run by the agent.",
+      code_review: "deep-reviewer (Fable) round 1 on 4fc19c4: changes, 3 blocking (owner harness: failed calls
+        uncounted against the \\$9.00 cap and a malformed reply aborting the run; --skip-prefixes skipping the
+        prefixes-active check; three untested FR-INGEST-47 clauses: dead embed requeue after commit, resume after a
+        budget stop, the command's resume) and 14 non-blocking; fixed in 756c9c2 (with status `job`, ConfigError
+        transient, after_flush only ingest.prefix, probe prefers the pending unit, next_batch GREATEST, schedule_in,
+        GC guard narrowed, SRV-OBS job_args ingest.prefix, pinned lists). Round 2 on 756c9c2: VERDICT approve;
+        nits applied (DeferringQueue.flushed initialised, the wait exits after 30 minutes without status).
+        Follow-ups (not built): _contexts loads all prefix rows per pack (perf); cards.read / judge_labels show text
+        without context (SRV-OBS, latent under never_judge); policy.channel typing; extra FR-SEARCH-35 find-span,
+        quote and cite assertions; the 10-span probe-with-text-row and in-batch gone test cases; the route find
+        phase's judge spend is not added to the harness's spent (zero under never_judge).",
+      green_units: "2026-11-30: migration ingest_0005_prefixes + overlays.KINDS without summaries (Red b377784,
+        Green 4bc177f; ingest suite 664 passed). Remaining Green: reader/ingest/prefixes.py + prompts/
+        context_prefix.md + the command (deferring queue), manifest desired_overlay and prefix_mismatch,
+        enqueue_known/try_activate/SearchEnsure queue=None, search card_context + prefixed vectors + card
+        context, GC and purge rows; then the code deep-reviewer rounds.",
+      green: "2026-11-30: FR-CONFIG-29 (budgets.index_usd_per_pack, validator, model, effective.index_cap, schema
+        regenerated) and FR-AGENT-25 (judges.line_caps) promoted with tests/config/test_index_cap.py and
+        tests/agent/test_index_cap.py. Renumbered from FR-CONFIG-27/-28 and FR-AGENT-24 (V.kl-eval-run,
+        V/judge-gate). Expect conflicts on judges.line_caps, config model/validate/schema and reader.example.yaml
+        when V/slice-integration with eval-run is merged in: keep both.",
+      owner_decisions: { decided_by: owner, date: 2026-11-30, via: coordinator, text: "1. Cost: wave cap $19 (the
+          whole remaining live budget); prefixes cap $5.75 + comparison cap $9.00 (60 calls), with the Haiku eval
+          (≤ $1.50) and the judge-gate spike (≤ $2.50) also from the $19, so the comparison must stop at its cap; the
+          ≈ $1 early stop of the prefix build is a known risk, no top-up now. 2. Card context: YES, both halves:
+          FR-SEARCH-35 joins the prefixes revision (deep-reviewer approve on the amendment first). 3. Spend start: only
+          an explicit owner command starts or resumes a prefix build; `reader up` and worker start never spend. 4. B10
+          measure: the pipeline's own per-claim fact_check verdict decides section → route." },
+      owner_asks: "(answered 2026-11-30, see owner_decisions) 1. Confirm building the retrieval half alone (prefix embedded, not shown on cards; the
+        significant 8/0 gain was measured with both halves) or ask for FR-SEARCH-35 (open point 5, owner note 4).
+        2. Who may start prefix spend once the cap is in reader.yaml: the agent runs no `reader up` while the cap
+        is set, or the cap line is kept only for the build run (owner note 5). 3. The cap may be reached about $1
+        early by the ledger settle rule; a top-up may be needed (owner note 2).",
       deferred: "DEFERRED, not built now (owner, in the session, 2026-11-29). SRV-INGEST FR-INGEST-47 context-prefix
         overlay (with SRV-SEARCH's paired prefix embedding and card context). Draft revision on V/kl-prefixes
         (27092f5), spec status draft; no spec or ADR approval. Why deferred: the measured gain is on fact-check
@@ -2355,6 +2567,74 @@ tasks:
         per pack (index cap $5.75 if built) plus a 30-min re-embedding.
         Trigger: revisit together with the fact-check route (V.kl-pipeline-checks route mode, FR-PIPELINE-26)
         after V.kl-live; evidence in spikes/retrieval-ablation/RESULT.md" }
+  - { id: V.kl-factcheck-route, stage: V, kind: module, track: ai, status: done,
+      needs: [V.kl-pipeline-checks, V.kl-prefixes],
+      branch: V/kl-factcheck-route,
+      result: "owner run 2026-12-01 (~/reader-live/fc-1441, exit 0; prefixes overlay b6090156ce63 active): 30 of 30
+        pairs, 0 errors, B10 verdict `section`. Section 30 of 30 correct, route 26 of 30; section-only 4, route-only
+        0, net -4, McNemar p 0.125 (primary and strict scoring agree); supported-on-false 0 in both modes. Route
+        costs 1.6723 against section's 3.9070 for the 30 questions (43%). Decision (the pre-registered rule): route
+        does not pass B10, so stages.yaml keeps `section`; no spec change. The 4 route losses are the input to any
+        later route work (larger card budget for the pipeline channel), not this wave",
+      what: "Owner decision 2026-11-30: build SRV-PIPELINE FR-PIPELINE-26's route mode (fact-check spans per claim
+        through SRV-SEARCH find, `fact_check.source: route`) with the context prefixes it retrieves over
+        (V.kl-prefixes); `section` stays the committed value until the owner's measured run
+        (e2e/live/factcheck-route.sh: prefix build for bashir-2025 under the $5.75 cap, then the 30-question
+        section-vs-route comparison under a $9.00 cap; total cap $14.75) applies ADR-0039 B10's rule. Spec:
+        SRV-PIPELINE kl_route_revision. The agent spends no credit.",
+      code_review_round_1: "2026-11-30, deep-reviewer (Fable) on bf5529b: changes, 3 blocking, OPEN: (1)
+        ProductionFind caches the StoreCorpus by id(prep) on the process-wide Runtime; address reuse hands the next
+        fact_check a corpus bound to a closed connection; fix: a per-phase callable that owns its corpus, plus a
+        [db] test running two route steps through ProductionFind; (2) the stored route key breaks
+        obs/summary.py's job-key rebuild from compile_steps.input_sha256 (trace_id null for route fact_check
+        steps); fix: find the job by job_keys.args (paired SRV-OBS) or keep the args hash on the row; (3) many
+        tests_planned / tests_added lines are not covered (per-find budget exactness, budget_min skip through
+        route_source (delete budget_sequence or use it), empty-text item, degraded flavours, guard-cut and budget
+        branches, cancel between finds and model call, judge.find plan with the slot, INV-PIPELINE-3 [db],
+        VEC-PIPELINE-5 route cases in injection.yaml, PolicyError at step start, FindError rerun, revise mapping,
+        brain mismatch, degraded-then-clean reuse, reusable fact_check plans no judge.find). Non-blocking: shared
+        card attribution, LONGEST_ALIAS width, dropped rowless cards, _prepare inside _decide after a paid call,
+        narrow the except, reuse source.py's escape, align choice signatures.",
+      code_review_round_1_fixes: "2026-11-30: (1) Runtime.find is a per-phase factory (conn, prep) -> find;
+        fact_source.production_phase builds one StoreCorpus on the phase's connection per call; nothing cached on
+        the Runtime; [db] test_two_route_steps_through_the_production_find_port (two compiles through the
+        production port, embed down, a StoreCorpus spy: one corpus per phase, distinct connections). (2) the row
+        keeps the job-args hash (choice 5 revised, no SRV-OBS change): the route key is stored as
+        report.route.key and `_reusable(route=True)` / `_reusable_check` match it there; test asserts the row's
+        input_sha256 has its job_keys row. (3) tests added in test_fact_source_db.py: exact per-find budgets,
+        the budget branch through route_source (budget_sequence deleted with its unit test), empty-text item and
+        the 1,000-character query cut, degraded flavours (judge skip, failed embed) with budget_refused null,
+        degraded-then-clean reuse, brain mismatch, the incomplete rule on guard / deadline / budget with
+        unsupported, supported, contradicted and a forced unsupported, cancel between finds and model call,
+        PolicyError at step start (transient, no row, no find, no model call), FindError rerun, revise mapping
+        of a cited in-lesson route card to s5, INV-PIPELINE-3 (report spans among rendered lines, citations
+        unchanged), judge.find plan with the slot (sizes, floor, planned_judge_usd), reusable fact_check (and a
+        PolicyError while planning after the paid call plans the check); VEC-PIPELINE-5 `route_cards` in
+        injection.yaml with its unit test. Non-blocking applied: LONGEST_ALIAS r99999, narrowed except
+        (PolicyError, ManifestError, SQLAlchemyError, OSError), `_try_prepare` in `_reusable_check` (no failure
+        after a paid call), source.py's `_escape` reused. Not changed: shared card attribution, rowless cards
+        counted in the budget (conservative). Pipeline suite + obs summary: 271 passed, 1 skipped.",
+      spec_review: "deep-reviewer (Fable) round 1 changes (5 blocking: cost and caps for the cached path, the B10
+        measure change named, step-start resolution of policy and brain, locator dedup on legacy packs,
+        daily_budget_usd None), fixed in ef706aa; round 2 approve (2026-11-30); kl_route_revision approved by agent.
+        Owner-visible: B10 on the per-claim fact_check outcome (spike: sufficiency net −3, claim verdicts net −1).",
+      code_review_round_2: "2026-11-30, deep-reviewer (Fable) on ed260e9: changes, 3 blocking, fixed: section
+        mode reused route rows (section lookup now requires report.route IS NULL; [db] test route -> section
+        recompile reruns); channel pipeline / question_type fact_check pinned by a spy on search find in the
+        production-port test; loop_plan itself tested with a reusable revise + fact_check (only review planned,
+        no judge.find). Non-blocking applied: caller provider/roles and the empty-item divisor asserted, spec
+        wording (FR-PIPELINE-26 reuse key, stale green note). Pipeline suite 272 passed, 1 skipped.",
+      code_review_round_3: "2026-11-30, deep-reviewer (Fable) on a52e42c: VERDICT approve (each round-2 fix
+        pinned by a failing mutation; route tests 31, pipeline+obs 861 passed). Open non-blocking: cross-item
+        dedup under the guard cut (conservative), SQLAlchemyError in _try_prepare after a paid call, the
+        pass-on-source_too_large assertion only on the deadline branch, choice 1's stale route_source signature,
+        two tests_planned lines naming test_fact_source_db.py for unit cases.",
+      state_now: "2026-11-30: route code approved (a52e42c); route cards now render their context (kl_route_revision
+        amendment_1, approved; code in V.kl-prefixes' reviewed commits); the owner script e2e/live/factcheck-route.sh
+        + e2e/live/lib/factcheck_live.py written and reviewed (approve, 756c9c2), never run by the agent. Next: the
+        owner's run; the B10 data change to `route` only from its committed numbers (b10 must not be incomplete).",
+      state: "2026-11-30 (superseded by state_now): route code built and APPROVED by code review round 3 (a52e42c). Next: e2e/live/factcheck-route.sh and e2e/live/lib/factcheck_live.py per
+        kl_route_revision.owner_script (after the prefix build, V.kl-prefixes)." }
   - { id: V.kl-tutor-find, stage: V, kind: module, track: ai, status: done, needs: [V.kl-search-find],
       branch: V/kl-tutor-find,
       p1_result: "2026-11-29, run by the owner on the branch stack at 40c77fb (bench dir ~/reader-live/p1-2008-bench;
@@ -2695,6 +2975,29 @@ tasks:
         `ingest activate_done <outcome>` line in _done; manage.busy over embed_keys. The reviewer's repro
         prints EMBED r3 ok, try_activate seqmap_missing. PR #48 waits for this task's merge.",
       what: "SRV-SEARCH buildable predicate and ensure for a pack waiting to replace the head pack (r3 re-conversion)" }
+  - { id: V.kl-followups, stage: V, kind: module, track: engineering, status: done, needs: [V.kl-r3-embed, V.kl-tutor-find],
+      review: "deep-reviewer (Fable), treated as jobs/idempotency (complex): round 1 on 0c9cb62 changes, 1 blocking:
+        the ensure pin's job_keys equality was vacuous (survived _ensure_args without the sealed/collected guard and
+        an ensure that always enqueues the successor); fixed in 7818849 (the sealed successor's r3 key killed before
+        the snapshot, so a requeue changes the row; job_keys holds the r3 key only). Non-blocking applied in 7818849:
+        cites pinned before appended too and both packs' stored pairs guarded (spn:, 64-char hash); a non-array
+        citations and a non-object element case (counts 2, 3, 2, 3); SRV-TUTOR text says what is measured and that a
+        FAIL may be pre-revision history (split by created_at before any fix); docstring rewrap. Kept: helper()'s
+        sys.path residue (no collision). Round 2 on 7818849: VERDICT approve (both mutants now fail at the job_keys
+        equality; purge mutants head-only and status-key-only killed in round 1).",
+      branch: V/kl-followups,
+      note: "2026-11-30. Test pins for V.kl-r3-embed (bf8ad45) and an owner-run zero-credit tutor citation check; no
+        server/src change. (1) SRV-SEARCH kl_r3_embed.followup_pins: the r3 chain test asserts that every search
+        candidate names the r2 pack (and one of its stored locators) before `appended`, the activated r3 pack and its
+        stored spn: locators after (the pack id is what tells them apart: an accepted seq map gives both packs the
+        same locator and hash pairs, so the locator and cite subsets cannot); the status test asserts ensure answers
+        queued (never ready) while the r3 overlay has no vector rows, and once it sealed answers ready from the head
+        key, never enqueues the r2 key and leaves a dead r3 key dead. SRV-INGEST kl_r3_embed.busy.followup_pins: a purge
+        test (409 material_busy while the head's or the successor's embed key runs, 202 when neither). (2) SRV-TUTOR
+        kl_citation_hash_check: e2e/live/lib/kl_live.py step 0 `tutor citations` (one read-only SELECT through the
+        live psql helper, counts only; PASS at 0 locator citations without a valid quote_sha256, SKIP with none),
+        run by the owner's `bash e2e/live/kl.sh`; server/tests/tutor/test_live_citations_db.py.",
+      what: "test pins for the successor-pack embed fix; owner-run count of tutor citations without quote_sha256" }
   - { id: V.kl-live, stage: V, kind: live, status: todo, needs: [V.kl-pipeline-checks, V.kl-tutor-find],
       branch: V/kl-live,
       notes: "2026-11-30 owner run 2 (zero credit), --material bashir-2025 --config --cascade: PASS 24 of 24, exit 0.
@@ -2747,6 +3050,52 @@ tasks:
         its record traces, the cross-experiment dataset input pinned or its fallback exercised), [image] FR-OBS-16
         (Evaluation runs lists the eval Run; the saved view ?q=<policy_version>), and [live] FR-OBS-36 (a
         zero-credit owner-channel find gives a find subtree with documents and no text canary in the trace JSON)" }
+  - { id: V.kl-eval-run, stage: V, kind: module, track: ai, status: done, needs: [V.kl-eval-set, V.kl-obs-spans],
+      branch: V/kl-eval-run,
+      result: "owner run 2026-11-30 (~/reader-live/kl-eval-1528; $0.368096, under the $0.85-1.04 estimate): the eval line
+        works end to end, 90 of 90 records scored by sonnet, 0 failed, capped or invalid; kl.sh fails=1 by measurement,
+        not by a defect. B9 on the mcp profile: tokens met (mean 1,792, p95 1,975 <= 2,000); find p95 560 ms under
+        never_judge (substituted); sufficiency share 0.144 (substituted absolute >= 0.9: FAIL); mean sufficiency
+        0.170 (exact 0.147, thematic 0.043, fact_check 0.321). B9's relative target and calls per answer stay deferred.
+        Agrees with V.spike.judge-gate: the MCP channel's 2,000-token budget, not the judge, limits sufficiency",
+      decision: "owner 2026-11-30: run the paid evaluation of V.kl-live (--with-eval), and this wave's paid total is
+        $12 (owner decision as relayed by the coordinator); the coordinator's instruction: the eval run's cap
+        <= $1.50 unless the estimate shows it needs more",
+      review: "deep-reviewer (Fable) round 1 on f20670e: VERDICT approve, no blocking findings. Non-blocking, fixed:
+        judge StageCall gets deadline_s 60 (FR-OBS-44 c); kl_live reports 'scored N of done' and warns on a haiku
+        judge binding, step label renamed; tests pin gate not_separated, a caller without providers and the
+        no-cap NotWired branch; estimate overhead corrected (~1,100 not ~900 tokens, upper ~2,750); the example
+        config's comment states the cap fits sonnet, not opus; the $1.50 limit's source named. Left open: the
+        $0.002 floor makes the start pre-check admit runs certain to be capped (never overspend); a pre-check on
+        reserve_for(model, profile budget) is a later change; a real-find unit test of Wired.find (the live run
+        covers it); the cap value is an estimate until the first run's measured cost revises it (B7)",
+      what: "what POST /api/obs/eval lacked (400 cap_missing): (1) the eval cap: SRV-CONFIG FR-CONFIG-27
+        budgets.eval_usd_per_run (file only, not overridable), read by SRV-AGENT FR-AGENT-24's judges.line_caps;
+        judge.eval.* slots get max output 256 and the minimum reserve $0.002; (2) the eval line: SRV-OBS FR-OBS-44's
+        Wired ports (find on the owner channel at the profile's budget, no judge; one AgentProvider call per judge
+        with run id scope_run_id(owner, eval_run, eval id)); sample mode stays unwired; (3) the brain-eval-v1 pin:
+        spec/fixtures/SRV-OBS/brain-eval-v1.yaml generated by compose_eval.py from the frozen pilot-eval-v1.yaml
+        (type -> question_type, fact-check -> fact_check, gold pages as integers), sha256 c2450703…4630 pinned in
+        both phase2.yaml copies; deploy/reader.example.yaml budgets gains eval_usd_per_run: 1.50. e2e/live/lib/kl_live.py
+        posts judges [judge.eval.sufficiency] only (B9 reads only sufficiency), prints the judge model aliases from
+        --config and stops before spending when a posted judge has no binding, and sums the ledger by the scope id",
+      estimate: "one run = 90 records x 1 judge (sufficiency), mcp profile. Per call input <= ~2,750 tokens: the
+        mcp budget is 2,000 estimate-tokens = <= 4,000 characters of card JSON (policy.json channels.mcp;
+        estimate = chars / 2), card text at 0.38-0.40 tokens per character (spikes/retrieval-ablation stage 1,
+        measured on the book), plus ~1,050-1,150 tokens of question, up to three 300-character facts, the
+        1,012-character system prompt and CLI overhead (410 beside a custom system prompt, spikes/tutor-call;
+        reviewer's correction of ~900); output 59 tokens (the ablation judge's measured mean; FR-OBS-43
+        asks for one JSON number). The server's CLI writes the whole prompt to the 1-hour cache at 2x input
+        (spikes/tutor-call finding 4, spikes/compile-cost). Rates: server/src/reader/agent/pricing.yaml. Per run
+        (typical 2,200 / upper 2,750 input tokens): judge bound to sonnet $0.85 / $1.04; opus $1.69 / $2.09 (over
+        the $1.50 cap: the run would end capped near record 70-77); haiku $0.04 / $0.05. Cross-check: the
+        ablation's Sonnet judge, caching off, 430 calls, $2.8528 = $0.00663 per call at ~3,190 input tokens; the
+        same formula gives $0.00697. Cap $1.50 (the coordinator's limit) covers sonnet with >= 1.4x margin; ADR-0039 B7
+        binds judge.eval.* to a strong Claude model, so the recommended binding is sonnet, not haiku. Remaining
+        live budget 40 - 20.91746 = $19.08",
+      owner_steps: "add to reader.yaml (the file the stack starts with): budgets ... eval_usd_per_run: 1.50 and
+        tasks judge.eval.sufficiency: { model: sonnet }; reader up; then e2e/live/kl.sh --material bashir-2025
+        --config <reader.yaml> --with-eval --eval-set spec/fixtures/SRV-OBS/brain-eval-v1.yaml --eval-cap-usd 1.50" }
 
   # Stage 3 — ingestion and search
   - { id: S3.SRV-INGEST, stage: 3, kind: module, track: engineering, status: todo, needs: [S2.live, S0.spike.ingest-docling] }

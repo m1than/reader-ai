@@ -3,7 +3,7 @@ ports (find, the eval-line judge, B8 card text), scores and their `obs.judge_sco
 record's check, the deadline check that fails stuck records and closes the run, a record of a closed run, sample
 mode, and an LLM_JUDGE post made once across a retry.
 
-@trace FR-OBS-39 FR-OBS-14 INV-OBS-6
+@trace FR-OBS-39 FR-OBS-14 INV-OBS-6 FR-OBS-44
 """
 
 from __future__ import annotations
@@ -144,6 +144,38 @@ async def test_records_scores_and_the_last_record_check(pg: Any, pinned: None, m
         async with engine.connect() as conn:
             rows = json.dumps([tuple(map(str, r)) for r in recs] + [tuple(map(str, s)) for s in scores])
         assert "FACT-CANARY" not in rows and "What is a hardened key" not in rows
+    finally:
+        await engine.dispose()
+
+
+class ViewPorts(Ports):
+    """FR-OBS-44 (c): find returns the cards' text, so `cards` is never called."""
+
+    async def find(self, conn: Any, owner: uuid.UUID, question: str, profile: str) -> Any:
+        found = await super().find(conn, owner, question, profile)
+        import dataclasses
+
+        return dataclasses.replace(found, views=[(c[0], f"view of {c[0]}") for c in CARDS])
+
+    async def cards(self, conn: Any, owner: uuid.UUID, card_ids: list[str]) -> list[tuple[str, str | None]]:
+        raise AssertionError("cards called although find returned views")
+
+
+async def test_a_record_with_views_is_judged_on_them(pg: Any, pinned: None, monkeypatch: Any) -> None:
+    ev = require("reader.obs.eval")
+    engine = await engine_for(pg)
+    try:
+        owner = await user(engine, "owner")
+        ports = ViewPorts()
+        monkeypatch.setattr(ev, "PORTS", ports)
+        eval_id = await _start(engine, owner)
+        await _record(engine, eval_id, 0)
+        sent = json.dumps(ports.calls, default=str)
+        assert len(ports.calls) == 2 and all("view of " + c[0] in sent for c in CARDS)
+        async with engine.connect() as conn:
+            rec = (await conn.execute(text("SELECT * FROM obs_eval_records WHERE record_id = 'e01'"))).one()
+        assert (rec.state, rec.skipped_not_entitled, list(rec.card_ids)) == ("done", 0, [c[0] for c in CARDS])
+        assert ev.ENGINE.get() is not None  # handle_record bound the record job's engine for the judge port
     finally:
         await engine.dispose()
 

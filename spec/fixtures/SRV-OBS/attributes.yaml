@@ -244,6 +244,7 @@ job_args:
   ingest.gc_overlay: {}
   ingest.purge: {}
   ingest.reconcile: {}
+  ingest.prefix: {}
   obs.align: {}
 
 resource: { keys: [service.name, service.version], service.name: { enum: [reader-api, reader-worker] } }

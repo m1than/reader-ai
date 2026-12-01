@@ -38,15 +38,14 @@ def test_runtime_stages_file_equals_the_fixture() -> None:
 @pytest.mark.parametrize(
     ("change", "replacement"),
     [
-        ("fact_check: { source: section }", "fact_check: { source: route }"),
         ("fact_check: { source: section }", "fact_check: { source: web }"),
         ("checks: [rules, lab_verification, fact_check, adversarial_review]", "checks: [rules, nowhere]"),
         ("rules: [explain_without_claims,", "rules: [no_such_rule, explain_without_claims,"),
     ],
 )
 def test_load_refuses_an_invalid_file(tmp_path: Path, change: str, replacement: str) -> None:
-    """FR-PIPELINE-26: only `section` loads until the route lands; every step of `order` is declared; every rule
-    has a function."""
+    """FR-PIPELINE-26: only `section` and `route` load; every step of `order` is declared; every rule has a
+    function."""
     stages = need("reader.pipeline.stages")
     text = stages.STAGES_FILE.read_text(encoding="utf-8")
     assert change in text
@@ -54,6 +53,17 @@ def test_load_refuses_an_invalid_file(tmp_path: Path, change: str, replacement: 
     path.write_text(text.replace(change, replacement), encoding="utf-8")
     with pytest.raises(stages.StagesInvalid):
         stages.load(path)
+
+
+def test_route_loads_and_the_committed_file_says_section(tmp_path: Path) -> None:
+    """FR-PIPELINE-26 (kl_route_revision): `route` loads; the committed value stays `section`."""
+    stages = need("reader.pipeline.stages")
+    text = stages.STAGES_FILE.read_text(encoding="utf-8")
+    assert "fact_check: { source: section }" in text
+    path = tmp_path / "stages.yaml"
+    path.write_text(text.replace("fact_check: { source: section }", "fact_check: { source: route }"),
+                    encoding="utf-8")
+    assert stages.load(path).fact_source == "route"
 
 
 def _failed(stage: str, notebook: dict[str, Any], results: list[dict[str, Any]]) -> bool:

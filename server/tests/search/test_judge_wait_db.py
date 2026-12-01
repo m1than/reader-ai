@@ -159,6 +159,7 @@ def waiter(w: World, lane: Lane, policy: Any = None, **kw: Any) -> Any:
         return found if found is not None else Queued()
 
     judge_wait = need("reader.search.judge_wait")
+    kw.setdefault("daily_budget_usd", Decimal("3"))  # FR-SEARCH-28 (2026-11-30): without one, owner degrades
     return judge_wait.Waiter(engine=w.engine, enqueue=enqueue, policy=policy or _policy(), **kw)
 
 
@@ -277,6 +278,50 @@ async def test_the_owner_channel_builds_its_context(w: World) -> None:
     assert first.run_id != second.run_id  # a fresh run per request
     assert first.run_cap_usd == Decimal(str(policy.data["owner_judge_run_cap_usd"]))
     assert first.lesson_id is None and first.daily_budget_usd == Decimal("3")
+
+
+async def test_the_owner_channel_without_a_daily_budget_never_calls_the_judge(
+    w: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    """FR-SEARCH-28 (2026-11-30): fail closed — no budget, no row, no job, no call; `budget`, degraded."""
+    lane = Lane(w.engine)
+    with caplog.at_level("INFO", logger="reader.search"):
+        out = await run(w, waiter(w, lane, daily_budget_usd=None), cards3(), query="secret query words")
+    assert (out["judge_ran"], out.get("judge_skip"), out["degraded"]) == (False, "budget", True)
+    assert out["cards"] and all(not c["judged"] for c in out["cards"])
+    assert lane.calls == []
+    assert await count(w, "SELECT count(*) FROM judge_requests") == 0
+    lines = [r.getMessage() for r in caplog.records]
+    assert "judge_wait daily_budget_missing" in lines
+    assert not any("secret query" in line or "card text number" in line for line in lines)
+    caplog.clear()
+    with caplog.at_level("INFO", logger="reader.search"):  # the provider check comes first (code review 1)
+        first = await run(w, waiter(w, lane, daily_budget_usd=None), cards3(), provider=False, query="other")
+    assert first["judge_skip"] == "no_provider"
+    assert "judge_wait daily_budget_missing" not in [r.getMessage() for r in caplog.records]
+    assert lane.calls == []
+
+
+async def test_a_caller_given_mcp_context_without_a_budget_degrades_too(w: World) -> None:
+    lane = Lane(w.engine)
+    ctx = {**tutor_ctx(), "line": "mcp", "lesson_id": None, "daily_budget_usd": None}
+    out = await run(w, waiter(w, lane), cards3(), channel="tutor", ctx=ctx)
+    assert (out.get("judge_skip"), out["degraded"]) == ("budget", True)
+    assert lane.calls == []
+    assert await count(w, "SELECT count(*) FROM judge_requests") == 0
+    other = await run(w, waiter(w, lane), cards3(), channel="tutor",
+                      ctx={**tutor_ctx(), "daily_budget_usd": None}, query="another")
+    assert other["judge_source"] == "live"  # another line's null budget is used unchanged
+    assert lane.rows[0]["request"].daily_budget_usd is None
+
+
+async def test_a_recorded_output_is_applied_without_a_budget(w: World) -> None:
+    lane = Lane(w.engine)
+    first = await run(w, waiter(w, lane), cards3())
+    assert first["judge_source"] == "live" and len(lane.calls) == 1
+    again = await run(w, waiter(w, lane, daily_budget_usd=None), cards3())
+    assert (again["judge_ran"], again["judge_source"]) == (True, "recorded")
+    assert len(lane.calls) == 1  # $0: no row, no job
 
 
 async def test_a_caller_given_context_is_used_unchanged(w: World) -> None:

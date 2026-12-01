@@ -53,6 +53,10 @@ class Policy:
         found: Mapping[str, int] = self.data["channels"][channel]
         return found
 
+    def card_context(self, channel: str) -> bool:
+        """FR-SEARCH-35: whether the channel's L1 cards carry their span's context prefix."""
+        return bool(self.data["channels"][channel]["card_context"])
+
 
 def canonical(value: Any) -> bytes:
     """The module's canonical JSON: sorted keys, no spaces, non-ASCII kept, UTF-8."""

@@ -511,7 +511,7 @@ requirements:
       it is false for a deleted material, so an import refuses it with the existing `no_material` (courses.py). [db] each refusal; the manifest import onto a deleted
       course.
   # ADR-0039 revision (2026-11-26, owner-approved): FR-PIPELINE-23..27, promoted with their Red tests; route mode of
-  # FR-PIPELINE-26 waits for SRV-SEARCH's fact-check route (defers).
+  # FR-PIPELINE-26 waited for SRV-SEARCH's fact-check route; built by kl_route_revision (2026-11-30).
   - id: FR-PIPELINE-23
     text: >-
       **Loop rule** (ADR-0039 ADR-0005 row; SRV-AGENT FR-AGENT-23). Before enqueuing `revise`, the handler of the
@@ -588,8 +588,22 @@ requirements:
       alias in the fact report that was not rendered counts as not in the source (FR-PIPELINE-4's forcing). The
       route's cards that are not already among those spans are deduplicated by span id in first-seen order and
       rendered after them with their own aliases `r1`…`rN`; a card line is `⟦source⟧ r<k> p.<page> <kind>
-      ⟦/source⟧` followed by the span text, with `⟦`/`⟧` replaced as in FR-PIPELINE-2 (VEC-PIPELINE-5). A card's
-      context prefix (ADR-0039 B1) is not rendered: it is retrieval text, not evidence. **Bound and per-find
+      ⟦/source⟧` followed by the span text, with `⟦`/`⟧` replaced as in FR-PIPELINE-2 (VEC-PIPELINE-5). **A
+      card's context** (ADR-0039 B1; SRV-SEARCH FR-SEARCH-35, the pipeline channel's `card_context` true;
+      kl_route_revision amendment_1, owner decision 2 "both halves") is rendered on its own line between the
+      header and the span text, escaped the same way: `⟦source⟧ r<k> p.<page> L1 ⟦/source⟧` + "\n" + context +
+      "\n" + text, the card form the measured V1 arm's judge read (prefix + newline + span); a card without
+      context renders as before. The context is rendered as stored (FR-INGEST-47: NFC, trimmed; an interior
+      newline is kept, as V1 rendered it; only `⟦`/`⟧` are replaced, so no header can be forged). The context
+      counts in the rendered characters, the per-find budget and the guard cut (a card is kept or cut whole,
+      context included; its find cost includes it, FR-SEARCH-35, so a card's estimated tokens stay at least half
+      its rendered characters); it is never an alias's span text, a quote, a citation or part of the report (the
+      report names span ids only). A card already among the cited spans is rendered only as its `s<k>` line,
+      without context. **The context is material, as measured (option (a), amendment_1):** fact_check.v1's
+      prompt is unchanged (a new prompt is B7a's no-regression run), so a `supported` verdict citing `r<k>` may
+      rest on the model-written context line rather than the span text; V1's judge read the same card form. The
+      owner run measures that risk: its false-claim results in route mode, reported separately (owner_script).
+      **Bound and per-find
       budget.** The rendered fact-check source is bounded by `bounds.source_max_chars` (300,000; the pipeline
       channel's budget is the stage's own context budget, ADR-0039 B8). Finds run one after another (initial), in
       notebook order over the items with non-empty text. Before each find, its token budget is
@@ -608,7 +622,8 @@ requirements:
       the guard, not reached by the deadline, or its budget below `budget_min` — is judged on what was rendered (an
       item with no find on its cited spans only), and gets, by code, the outcome `source_too_large` only when the
       model's verdict is `unsupported`; `supported` and `contradicted` stand. `source_too_large` does not fail the
-      check and becomes a blocking open cell (FR-PIPELINE-10). In route mode `input_sha256` = sha256 of the
+      check and becomes a blocking open cell (FR-PIPELINE-10). In route mode the reuse key (stored as the
+      report's `route.key`; the row's `input_sha256` stays the job-args hash, kl_route_revision choice 5) = sha256 of the
       canonical JSON of (stage, notebook sha256, `brain_version`, `policy_version`, prompt_version, prompt file
       sha256, resolved model), read before any find, so a reused step makes no find. A find response with
       `degraded: true` (SRV-SEARCH: the embed call failed, or `judge_skip` ∈ {timeout, error, budget, saturated,
@@ -621,13 +636,22 @@ requirements:
       applies ADR-0039 B10's rule to the fact-check comparison: if the route is not significantly worse than the
       whole-section baseline and not worse by more than a net 2 of 30, the value becomes `route` in one data change
       citing that RESULT.md; otherwise it stays `section` and the task blocks for the owner with both measurements.
-      **In this slice** only `section` loads (stages.py refuses `route`); route mode's code and tests land with
-      SRV-SEARCH's route (defers).
+      **Built (kl_route_revision, 2026-11-30, owner decision):** stages.py loads `section` and `route`; the
+      committed stages.yaml stays `section`, the default and the fallback, until the owner's measured comparison
+      (e2e/live/factcheck-route.sh, run after the context-prefix build of SRV-INGEST FR-INGEST-47) applies the same
+      B10 rule (route not significantly worse by exact McNemar, p ≥ 0.05, and not worse by more than a net 2 of 30);
+      only then does a one-line data change, citing that run's committed numbers
+      (e2e/live/results/<date>-factcheck-route.json, numbers and ids only), set `route`. **Measure change, an
+      owner-visible decision:** the spike applied B10 to judge sufficiency (route 27 vs 30, net −3: not met); the
+      owner run measures the pipeline's own fact_check outcome per claim, because that is what the route changes
+      and the harness runs no `judge.eval` (on that measure the spike's run was 29 vs 30, net −1, which would meet
+      the rule). B10 names no measure; the owner confirms or rejects this one when reading the run. The spike's
+      sufficiency result stays the recorded reason for `section` until then.
     tests_planned:
-      - "test_stages.py: stages.yaml with fact_check.source other than section (route included, until the route lands) is refused at load"
-      - "with SRV-SEARCH's route (defers): server/tests/pipeline/test_fact_source_db.py [db] with a fake find: section mode makes no find; route mode makes one find per item in notebook order with channel pipeline, route fact_check and line compile with the run id; the notebook keeps s<k> aliases and every cited span is rendered as its s<k> line; cards already cited are not repeated; other cards get r<k> in first-seen order; a fact report naming s<k> and r<k> aliases expands both; no context prefix in the rendered source; an unrendered s<k> in the report is forced as not in the source; the budget passed to each fake find equals floor((source_max_chars − rendered chars so far) / (2.0 × items still to be asked)), and after an item skipped below budget_min the next budget is computed with that item no longer counted; an empty-text item gets no find and its unsupported verdict fails the check; the query passed is the NFC-trimmed text cut to 1,000 characters (a 1,000-character claim passes whole, a 1,001-character claim loses its last character); judge_ctx equals {line compile, run_id, run_cap_usd, lesson_id, daily_budget_usd}; a degraded find (degraded true, from a judge skip and from a failed embed) leaves budget_refused null and makes the step rerun on a recompile; a gate-skipped find (judge_skip gate, judge_ran false, degraded false) is reused; reuse in route mode makes no find"
-      - "with SRV-SEARCH's route (defers): test_fact_source_db.py, the incomplete-evidence rule on all three branches, each with model verdicts unsupported, supported and contradicted: (a) guard cut, (b) deadline (a fake clock past fact_find_phase_s, checked before each find), and a route-mode fact_check whose run is cancelled between the find phase and the model call makes no model call, (c) budget below budget_min; in each branch unsupported → source_too_large, supported and contradicted stand, the check passes on source_too_large and findings adds a blocking source_too_large cell"
-      - "with SRV-SEARCH's route (defers): a [unit] test that bounds.fact_find_phase_s equals stage_job_timeout_s − SRV-AGENT proxy_upstream_timeout_s − 50, and the pipeline reads budget_min from SRV-SEARCH policy (400)"
+      - "test_stages.py: stages.yaml with fact_check.source section or route loads; any other value is refused at load; the committed file says section"
+      - "server/tests/pipeline/test_fact_source_db.py [db] with a fake find: section mode makes no find; route mode makes one find per item in notebook order with channel pipeline, route fact_check and line compile with the run id; the notebook keeps s<k> aliases and every cited span is rendered as its s<k> line; cards already cited are not repeated; other cards get r<k> in first-seen order; a fact report naming s<k> and r<k> aliases expands both; a route card with `context` renders header, context line, then text (escaped), a card without context as before, a two-line context is rendered as stored, the context counts in the rendered characters and the next find's budget, a card whose text alone fits the room but whose context plus text does not is cut whole and its item becomes incomplete, and the r<k> alias's span text is the card text alone (amendment_1); an unrendered s<k> in the report is forced as not in the source; the budget passed to each fake find equals floor((source_max_chars − rendered chars so far) / (2.0 × items still to be asked)), and after an item skipped below budget_min the next budget is computed with that item no longer counted; an empty-text item gets no find and its unsupported verdict fails the check; the query passed is the NFC-trimmed text cut to 1,000 characters (a 1,000-character claim passes whole, a 1,001-character claim loses its last character); judge_ctx equals {line compile, run_id, run_cap_usd, lesson_id, daily_budget_usd}; a degraded find (degraded true, from a judge skip and from a failed embed) leaves budget_refused null and makes the step rerun on a recompile; a gate-skipped find (judge_skip gate, judge_ran false, degraded false) is reused; reuse in route mode makes no find"
+      - "test_fact_source_db.py, the incomplete-evidence rule on all three branches, each with model verdicts unsupported, supported and contradicted: (a) guard cut, (b) deadline (a fake clock past fact_find_phase_s, checked before each find), and a route-mode fact_check whose run is cancelled between the find phase and the model call makes no model call, (c) budget below budget_min; in each branch unsupported → source_too_large, supported and contradicted stand, the check passes on source_too_large and findings adds a blocking source_too_large cell"
+      - "a [unit] test in test_fact_source_db.py that bounds.fact_find_phase_s equals stage_job_timeout_s − SRV-AGENT proxy_upstream_timeout_s − 50, and the pipeline reads budget_min from SRV-SEARCH policy (400)"
   - id: FR-PIPELINE-27
     text: >-
       **Admiralty credibility** (ADR-0039 owner decision 12; VEC-PIPELINE-6). After FR-PIPELINE-4's validation and
@@ -715,7 +739,7 @@ defers:
   - "Parallel finds in route mode (the judge lane runs 4 at once) if NFR-PIPELINE-1 is threatened."
   - "A measured floor per reordered stage, from the stage live check."
   - "How often lab references fail, measured on the first lab-bearing lesson (L02 has no labs)."
-  - "FR-PIPELINE-26's route mode (`fact_check.source: route`): its code and the route-mode tests planned in FR-PIPELINE-23, -26, INV-PIPELINE-2, -3 and VEC-PIPELINE-5 land with SRV-SEARCH's fact-check route (V.kl-search-find) and the retrieval-ablation decision; until then stages.yaml refuses `route`."
+  - "FR-PIPELINE-26's route mode (`fact_check.source: route`): built by kl_route_revision (2026-11-30); the switch of the committed stages.yaml from `section` to `route` waits for the owner's measured comparison (FR-PIPELINE-26's decision hook)."
   - "Prompt caching levers (TTL choice and measured savings); reserves assume no cache sharing."
   - "WEB-AUTHORING (trigger, progress and G2 in the browser); the slice uses the routes."
   - "A `fresh` flag on the compile route that skips cross-run reuse (FR-PIPELINE-5), for a recompile meant to resample the model."
@@ -770,6 +794,7 @@ owner_notes:
 #   - Route mode of FR-PIPELINE-26 is not built: stages.py loads only `section` and refuses `route`; the route-mode
 #     clauses of FR-PIPELINE-23, -26, INV-PIPELINE-2, -3 and VEC-PIPELINE-5, with their tests_planned, land with
 #     SRV-SEARCH's fact-check route (defers). Reports carry `planned_judge_usd: "0"` in section mode.
+#     (Superseded 2026-11-30: route mode built by kl_route_revision; `section` stays the committed value.)
 #   - FR-PIPELINE-20 (a)'s audit row: action `compile.cancel`, actor `DEPLOY_ACTOR` = the nil UUID, detail
 #     {lesson_id} (SRV-EVENTS FR-EVENTS-30's allowed key; no audit-table change).
 #   - Lab verification is never reused (as approved); rules steps are (FR-PIPELINE-5 revised).
@@ -786,7 +811,8 @@ owner_notes:
 #     model) has a completed step, so a changed review prompt plans the review; planned calls use
 #     custom_system=True like every stage call, so the planned sum equals the reserves the calls write; history
 #     rows carry loops, stop and refused_limit. The route-mode `degraded` reuse exclusion is not in the code until
-#     FR-PIPELINE-26's route lands (no find runs in section mode).
+#     FR-PIPELINE-26's route lands (no find runs in section mode). (Superseded 2026-11-30: kl_route_revision
+#     choice 5, `route.reusable`.)
 #   - Code review round 2 (29279e1) fixes: once a check of the loop is planned, every later check is planned too
 #     (the review is droppable only when revise and fact_check are both reusable); FR-PIPELINE-18's ending-step
 #     rule for a succeeded step now requires the run's last compile_steps row to be this (step, stage), or no row
@@ -968,7 +994,7 @@ revisions:
       one job as approved (`rules`, `fact_check`, `adversarial_review`, `revise`, `findings` of kind
       `pipeline.stage`; `lab_verification` of kind `pipeline.verify` with `bounds.verify_job_timeout_s`). Reuse by
       `input_sha256` as approved, for `rules` too (its input is FR-PIPELINE-24's); in route mode, with
-      FR-PIPELINE-26 (not built in this slice), a `fact_check` step that recorded
+      FR-PIPELINE-26 (built by kl_route_revision), a `fact_check` step that recorded
       a find response with `degraded: true` is never reused; one whose finds only skipped the judge
       at the gate (`judge_ran: false`, `degraded: false`) is reused as usual. A budget refusal before a model step
       (SRV-AGENT FR-AGENT-9) sets `budget_refused`; the run then executes `findings` only, or, when the refusal
@@ -1130,10 +1156,13 @@ revisions:
     source: >-
       Source delimiting against injected delimiters and instructions in span text, as approved, plus route cards:
       a card whose text carries `⟦source⟧`, `⟦/source⟧`, a forged `r<k>` or `s<k>` header line and an instruction;
-      the rendered card line is the only header, its text has `⟦`/`⟧` replaced, and no forged alias resolves
+      the rendered card line is the only header, its text has `⟦`/`⟧` replaced, and no forged alias resolves;
+      the same for a card whose context line carries them (kl_route_revision amendment_1): context and text both
+      escaped, one real header
     file: spec/fixtures/SRV-PIPELINE/injection.yaml
     tests_planned:
       - "change test_source_and_reports.py: the route-card cases render as stated and the fact report cannot cite a forged alias"
+      - "change spec/fixtures/SRV-PIPELINE/injection.yaml route_cards and test_fact_source.py: a card whose context holds `⟦source⟧ r2 …`, `⟦/source⟧`, a forged s9 header and an instruction renders one real header with context and text escaped; the forged aliases do not resolve (amendment_1)"
 
 # Tests of the vectors added by this revision: VEC-PIPELINE-6 is read by test_source_and_reports.py (FR-PIPELINE-4,
 # -27); VEC-PIPELINE-7 by test_rules.py (FR-PIPELINE-24, -25). The defers of this revision are merged into `defers`.
@@ -1210,3 +1239,73 @@ r3_gates_revision:  # the review record of V/kl-r3-gates' revision, the same blo
     `CONVERTER_VERSION` stays `docling-2.151.1+r2` until gate (g) (V.kl-tutor-find, SRV-TUTOR FR-TUTOR-8) is Green
     on V/slice-integration too.
   code_review_round_1: "deep-reviewer (Fable) on cb82561: VERDICT approve, no blocking. Non-blocking, applied: (1) FR-LESSON-1 step 7b and FR-LESSON-32's span_refs walked free-key maps (a tradeoff's rejected_because): the walk now visits only the schema's span holders (claims[].citations, citations, source_ref, source_refs, the lab reference); VEC-LESSON-3 case rejected-because-span-key (valid, no span ref); (2) test_citing_packs_db.py pins FR-INGEST-49's sealed and purged filters with an unsealed and a purged pack holding the same (locator, hash); (3) test_source_and_reports.py: a model-supplied quote_sha256 on a lab reference is overwritten for a known alias and dropped with the span for an unknown one (FR-PIPELINE-7); (4) the redundant check: kept for readability; (5) SRV-FRESH Picked.ref raises AssertionError explicitly (survives python -O); (6) the recorded deviations: accepted."
+
+kl_route_revision:  # V.kl-factcheck-route (2026-11-30): FR-PIPELINE-26's route mode built, `section` stays the value
+  task: V.kl-factcheck-route
+  decided: "owner, 2026-11-30 (through the coordinator): build the fact-check route together with SRV-INGEST's context prefixes (V.kl-prefixes); `section` stays the committed value until the owner's measured run flips it (FR-PIPELINE-26's revised last paragraph). Owner-visible decision proposed by the agent, for the owner to confirm with the run: B10 applied to the pipeline's per-claim fact_check outcome (primary scoring) instead of the spike's judge sufficiency (spike: sufficiency net −3, claim verdicts net −1)"
+  round_1: "deep-reviewer (Fable) on 697e6d4: changes, 5 blocking, applied: (1) owner-script cost recomputed for the cached production path (section ≈ $3.8, route $0.4–4.5), harness cap $9.00, one run id per (question, mode), pairs back to back; (2) the measure change named as an owner-visible decision with both spike numbers, two scorings reported; (3) policy, policy_version and brain_version resolved once at step start (failure → transient, no row), `skipped: error` only for per-item FindError and non-reusable, tested; (4) cited-card dedup by locator (Span.locator), legacy-pack test, revise mapping; (5) judge_ctx.daily_budget_usd None, asserted. Non-blocking applied: WHERE-clause exclusion, deadline and brain-mismatch steps non-reusable, one corpus per phase, judge.find planned only with fact_check, loop-cap effect recorded, forcing order pinned, budget_refused re-read tested, args hash for stage errors, results file named, stale notes updated"
+  round_2: "deep-reviewer (Fable) on ef706aa: VERDICT approve. Non-blocking, applied: tests_added moved below choice 8; progress cap $9.00; pair-reserve wording; source_too_large wrong under both scorings; the WHERE exclusion keeps rows without a route record; the remaining Green note marked superseded. Owner-visible deviations for the PR: the B10 measure (primary scoring) and judge_ctx.daily_budget_usd None"
+  approved_by: agent
+  approved_at: 2026-11-30
+  scope: "FR-PIPELINE-26 (last paragraph and tests_planned revised; route mode built as approved) and the route-mode clauses of FR-PIPELINE-3 (b), -4, -5, -23, INV-PIPELINE-2, -3 and VEC-PIPELINE-5 as approved, with their tests_planned; no other requirement changes. ADR-0039 B6 (the fact-check route), B8 (the pipeline channel's budget) and B10 (the decision rule) are followed as written"
+  status: approved
+  implementation:  # the agent's choices where the approved text is silent; reviewed with this revision
+    - "1. Module `reader/pipeline/fact_source.py` (new, inside `paths`): pure functions `items(notebook)` (claim_keys order; text = the claim's `text`, or the cell's source for `changed` and `erratum`; cited span ids = the claim's citations, the changed cell's citations, the erratum's `source_ref` and `source_refs`), `query_of(text)` (NFC, trimmed, first 1,000 characters), `find_budget(rendered_chars, n)` (FR-PIPELINE-26's floor), `guard_cut(per_item_cards, room)` (top cards first, then round robin, whole cards) and `render(cited, cards)` → a `Source` whose aliases are the rendered `s<k>` (lesson aliases, ascending k) and `r1`…`rN`; plus `route_source(conn, rt, run, lesson, notebook, clock)` which runs the find phase and returns (Source, the route record, the incomplete item keys)"
+    - "2. The find port (code review round 1, blocker 1): `Runtime.find` is a per-phase factory `(conn, prep)` → that phase's `find(conn, caller, query, *, budget, judge_ctx, prep)` → the find response; nothing phase-bound is cached on the process-wide Runtime; the production default (`fact_source.production_phase`) builds one `StoreCorpus` on the phase's connection per call and calls `reader.search.find.find(caller, \"pipeline\", query, budget=..., judge_ctx=..., question_type=\"fact_check\", deps=Deps(corpus=StoreCorpus(conn, policy), judge=Waiter(engine, enqueue=rt.jobs().enqueue, policy=policy), policy, policy_version))` with `policy_mod.current()`, as SRV-SEARCH's owner route builds it. The policy, its version and the head's brain_version are resolved once at step start, before the key (choice 5) and before any find; one `StoreCorpus` serves the whole find phase (its book cache is per instance). A failure to resolve them (`PolicyError`, a database error) fails the job as a transient error: no row, no find, no model call. The caller is `Caller(run.owner_id, (\"owner\",), provider)` with `provider` as the tutor computes it (the owner holds a provider in reader.yaml). A per-item `FindError` (e.g. `query_invalid` on a NUL or lone surrogate) is recorded on that item as `skipped: error`, counts as incomplete evidence (the one rule) and makes the step non-reusable, like a degraded find (choice 5). `judge_ctx.daily_budget_usd` is None: the compile line is bounded by `run_cap_usd` and the fact_check task budget, and the owner's effective settings carry no daily budget (the approved text's reference to `reader.config.effective` resolves to none)"
+    - "3. Route cards: only `L1` cards are evidence. A card is \"already among the cited spans\" when its id equals a cited span's **locator**: `pipeline.source.Span` gains `locator: str | None` (DbSpanReader fills it from `views.PackSpan.locator`), because on a legacy (r2) active pack the lesson's span ids are `<sha>:<seq>` while card ids are always locators. The same locator map lets `_failing_payload` give revise the lesson alias of a cited route card that lies inside the lesson (else `unknown`, as today). A card line is `⟦source⟧ r<k> p.<page> L1 ⟦/source⟧` + (the context line, amendment_1) + the card's text (the approved `<kind>` of a card line is its layer, since a card carries no span kind); the page is read through SRV-INGEST `views.active_span_rows(conn, owner_id, [ids])`, and a card id without a row there is dropped. Both escapes as FR-PIPELINE-2. Test: a legacy-pack lesson whose claim cites `<sha>:k` and whose find returns that span's locator renders it once, as `s<k>`"
+    - "4. The step report gains `route` (ids and counts only, INV-PIPELINE-4): `{key, brain_version, policy_version, degraded: bool, reusable: bool, finds: [{cell, claim, cards, degraded, judge_ran, judge_skip, skipped, brain_version}], incomplete: [[cell, claim]], rendered_chars}` with `skipped` null or one of `empty`, `budget`, `deadline`, `error`; the r<k> → span id map is not stored (the verdicts already hold span ids)"
+    - "5. Reuse key (revised by code review round 1, blocker 2: the row keeps the job-args hash, so SRV-OBS's summary, which rebuilds the job key from `compile_steps.input_sha256`, and the run-end count find the step's job; no SRV-OBS change): in route mode the fact_check step's reuse key, stored on its report as `route.key` and matched there by the reuse lookup (FR-PIPELINE-5) and by `loop_plan`'s `_reusable_check` (the row's `input_sha256` stays `step_input`, the job's args hash), is FR-PIPELINE-26's (stage, notebook sha256, brain_version of the head entry, policy_version, prompt_version, prompt file sha256, resolved model), read before any find; the job's own args keep `step_input` (the step's identity within the run), so a brain or policy change between enqueue and run never strands the job; `_record_stage_error` and the revision provenance keep the job-args hash (runs.py compares against args). `report.route.reusable` is false when any find was degraded, any item was `skipped: error` or `deadline` (time-dependent evidence), or any find response's `brain_version` differs from the key's (an activation landed mid-phase); `_reusable` excludes such fact_check rows in its WHERE clause (not after `ORDER BY s.id LIMIT 1`), so a later clean row under the same key is still found; it excludes only `route.reusable = false`, never rows without a `route` record (section mode)"
+    - "6. Cancel and stale reads (FR-PIPELINE-5): after the find phase and before the model call the handler re-reads `cancelled_at` and `budget_refused` on its own connection; either set → no model call, no step row (cancelled: return; budget_refused: enqueue findings, as a stale step). Both re-reads are tested"
+    - "7. Loop plan (FR-PIPELINE-23) in route mode: the `judge.find` calls are planned only when fact_check itself is planned (a reusable fact_check makes no find, INV-PIPELINE-2). fact_check is planned at its section-mode prompt size minus the lesson source plus `bounds.source_max_chars`; plus one `judge.find` PlannedCall per fact-checkable item of the current notebook (at most `items_max_per_report`), with prompt_chars = the policy's `judge.input_cap_tokens` × 2.0, max output and floor from SRV-AGENT's `judge.find` slot, custom_system true, planned only when reader.yaml has `tasks.judge.find`; `planned_judge_usd` is their sum. Recorded for the owner: planning fact_check at 300,000 characters reserves about $0.78 against the $0.25 floor, so route mode reaches `loop_cap_run` about one loop earlier at the $8 cap (approved FR-PIPELINE-23 text); the judge part is small (the $0.002 floor each, about $0.19 at 94 items) and never spent under `never_judge`"
+    - "8. Order of forcing and the incomplete-evidence rule: FR-PIPELINE-4's forcing runs first; the rule then looks at the model's own verdict. An incomplete item the model called `supported` with an unrendered alias is forced to `unsupported` and stays `unsupported` (the check fails); only a model-written `unsupported` becomes `source_too_large`. One test case pins it"
+  tests_added:  # beyond FR-PIPELINE-26's tests_planned, in test_fact_source_db.py
+    - "a per-item FindError → skipped error, the item incomplete (unsupported → source_too_large), report.route.reusable false and a recompile reruns the step; a PolicyError at step start fails the job transiently with no row, no find and no model call"
+    - "a legacy (r2) pack: a claim citing <sha>:k and a find returning that span's locator renders the span once, as s<k>; revise's failing payload maps that card's span to the lesson alias"
+    - "judge_ctx.daily_budget_usd is None; a deadline-skipped item and a find whose brain_version differs from the key's each make the step non-reusable; a degraded row followed by a clean row under the same key: the clean row is reused; a section-mode row (no route record) stays reusable"
+    - "forcing order: an incomplete item the model called supported with an unrendered alias stays unsupported; budget_refused set between the find phase and the model call → no model call, no row, findings enqueued"
+    - "loop plan: a reusable fact_check plans no judge.find"
+    - "code review round 1: two route fact_check steps (two compiles) through the production find port (an embed failure, no vectors): each find phase gets its own StoreCorpus on its own connection, and the second phase never touches the first's; the route row's input_sha256 equals its job's args input_sha256 (a job_keys row of kind pipeline.stage has it) and its report holds route.key"
+    - "code review round 1: with tasks.judge.find configured, a route loop plans one judge.find per fact-checkable item (slot max output and floor, custom_system) and planned_judge_usd is their sum; a PolicyError while planning a loop (after the paid call) plans the check instead of failing the step"
+    - "code review round 1: VEC-PIPELINE-5's route-card cases (injection.yaml `route_cards`) render as stated in test_fact_source.py; the budget sequence is tested through route_source (budget_sequence deleted)"
+  owner_script: >-
+    e2e/live/factcheck-route.sh (owner-run, against `reader up`; not an implementation file): prints the cost cap
+    first and refuses to start when the cap exceeds docs/progress.yaml `budget.live_runs_usd` − `budget.spent_usd`;
+    step (a) checks reader.yaml `budgets.index_usd_per_pack` ≤ 5.75 and starts the prefix build for bashir-2025
+    with SRV-INGEST FR-INGEST-47's owner command (`python -m reader.ingest.prefixes start --material bashir-2025
+    --spend-up-to 5.75` in the worker container; a restart starts nothing, owner decision 3, amendment_1), then
+    waits for the prefixed vectors to become active (the command's `status`: the prefixes overlay sealed and the
+    head naming it); step (b) runs e2e/live/lib/factcheck_live.py inside the worker container over the 30
+    fact-check questions of spec/fixtures/eval/pilot-eval-v1.yaml: per question one fact_check call in section mode
+    (the question's chapter as the source, pilot/bashir/course.yaml page ranges) and one in route mode (FR-PIPELINE-26's
+    route_source over a one-claim notebook), the claim being the question with "Верно ли, что" and the final "?"
+    removed. Calls go through the production `rt.provider` (prompt caching on, as in compiles), each under a fresh
+    run id per (question, mode) with run cap $1.00, so neither the $8 run cap nor the fact_check task budget is
+    shared across calls; section and route of one question run back to back, so a stopped run holds whole pairs.
+    Two scorings are reported: **primary (pipeline outcome)** correct iff (claim_holds true and verdict
+    `supported`) or (claim_holds false and verdict `contradicted` or `unsupported`), i.e. the check passes exactly
+    on true claims, which is what production does with the verdict; **strict** correct iff supported ↔ true,
+    contradicted ↔ false (`unsupported` always wrong), the spike's claim scoring. B10 is applied to the primary
+    scoring; both are printed, and so is the route-mode count of `supported` on claims with claim_holds false
+    (the risk that a verdict rests on a context line, FR-PIPELINE-26 amendment_1), beside section mode's. It
+    writes numbers and ids only (correct counts per scoring, discordant pairs, exact
+    McNemar p, net, USD per mode, the supported-on-false counts, the B10 recommendation) to OUT outside the repository; the owner commits that JSON
+    as e2e/live/results/<date>-factcheck-route.json. Expected cost: prefixes ≈ $4.79 measured (cap $5.75, the
+    `index` line). Comparison, 60 Sonnet calls through the cached path (the 1-hour cache write is $4/M against $2/M
+    input, so 2× the spike's uncached figure is the expected case): section ≈ 2 × $1.895 ≈ $3.8; route between
+    ≈ $0.5 (spike-sized top-10 cards) and ≈ $5.5 (50 uncut L1 cards of ≈ 1,500 characters, ≈ 37,000 tokens, per
+    call, × 1.217 for the rendered context lines: mean top-10 characters V0 2,750 → V1 3,346,
+    spikes/retrieval-ablation RESULT.md on origin/V/spike-retrieval-ablation; amendment_1): ≈ $4.3–9.3. The
+    harness cap stays $9.00 (owner decision 1), enforced by stopping before a pair whose two reserves would
+    cross it, so spend never passes $9.00 but the worst case **may stop the run before 30 pairs**. A partial run
+    (fewer than 30 pairs) makes no B10 recommendation: the script prints `b10: incomplete` with the pairs run,
+    and the value stays `section` until a complete run. A `source_too_large` verdict counts as wrong under both
+    scorings. Total cap $14.75 (prefixes $5.75 + comparison $9.00); with the Haiku eval (≤ $1.50) and the
+    judge-gate spike (≤ $2.50) from the same wave, $18.75, inside the remaining live budget (40 − 20.92 =
+    $19.08).
+  review: "deep-reviewer (Fable): round 1 changes (5 blocking, fixed in ef706aa), round 2 approve (2026-11-30); approved by agent. Code needs its own deep-reviewer approve (complex area)"
+  amendment_1: "2026-11-30, the lead's reading of owner decision 2 (\"both halves\"; the measured 8/0 gain had the prefix in the vectors and in the card text the fact-check judge saw): FR-PIPELINE-26 renders a route card's `context` as its own escaped line between header and text (paid.py cards_for_variants: prefix + newline + span), counted in the rendered characters, the per-find budget and the guard cut; never in an alias's span text, a quote, a citation or the report; a card already cited stays its s<k> line alone. `fact_source.Card` gains `context: str | None`, read from the find response's L1 card. Paired: SRV-SEARCH FR-SEARCH-35 (`card_context` true for pipeline, amendment_4) and SRV-INGEST kl_prefixes_revision amendment_4 (the serving rule). The owner script's step (a) uses the owner command (SRV-INGEST owner decision 3) instead of a restart. VEC-PIPELINE-5 `route_cards` gains a case whose context holds the delimiters (escaped like the text). Review round 1 (deep-reviewer, Fable, on 3caa2a5): changes, 2 blocking, fixed: (1) the context is material, option (a): the prompt is unchanged, a supported verdict may rest on the context line as in V1, and the owner run reports route-mode supported-on-false separately; owner note 4 says so; (2) the route cost recomputed with context (× 1.217, RESULT.md mean top-10 characters), worst case ≈ $9.3 above the $9.00 cap: the cap stays, a partial run makes no B10 recommendation (`b10: incomplete`). Non-blocking applied: VEC-PIPELINE-5 source and tests_planned, multi-line context rendered as stored, guard-cut test line, cost note, choice 3, SRV-SEARCH scope, owner note 6 (route mode only), progress.yaml. Round 2 (on a28f0e0): VERDICT approve; approved by agent. Green constraint: policy.json's `card_context` and fact_source.py's context rendering land in the same merge (the route key has no render-format component, so a row from code that paid for context without rendering it must never exist under a key the new code reuses)"
+  amendment_1_red: "2026-11-30: Red tests for amendment_1 in server/tests/pipeline/test_fact_source.py (VEC-PIPELINE-5 `route_cards_context` in injection.yaml; the context card block, its cost and the guard cut) and test_fact_source_db.py (a find response's L1 context reaches the rendered source and the next find's budget)"
+  red: "2026-11-30: Red tests server/tests/pipeline/test_fact_source.py [unit] (items, query_of, find_budget, guard_cut, render, the incomplete rule, the budget sequence) and test_fact_source_db.py [db] (the route on the job machinery with a fake find); test_stages.py's source case changed (route loads)"
+  code_review_round_2: "deep-reviewer (Fable) on ed260e9: changes, 3 blocking, fixed: (1) section mode reused route rows (the row now holds the args hash, which is the section key): the section lookup requires `report -> 'route' IS NULL`, with a [db] test (route compile, switch to section, recompile: fact_check reruns); (2) the production port's channel pipeline and question_type fact_check unpinned: the production-port test spies on search find; (3) 'a reusable fact_check plans no judge.find' tested through loop_plan itself. Non-blocking applied: the caller's provider flag and the empty-item divisor asserted; FR-PIPELINE-26's reuse-key wording; this green note. Not changed: cross-item dedup under the guard cut (conservative: an extra loop), SQLAlchemyError in _try_prepare after a paid call (the transaction fails anyway)"
+  green: "2026-11-30 (superseded in part by code review rounds 1-2: the row keeps the job-args hash, the key is report.route.key; ProductionFind became fact_source.production_phase): steps.py wired (step-start prepare, the route key as the row's input_sha256, the WHERE exclusion of route.reusable false, the cancel/budget_refused re-read after the finds, the incomplete rule after validation, loop_plan's route sizing and judge.find entries, the locator map in revise's payload); Runtime.find with ProductionFind; test_fact_source_db.py [db] added; `fact_source.POLICY` seam (default `search.policy.current()`, which needs reader.yaml) so the [db] tests bind the shipped policy file"
+  green_corrections: "Green corrections (test data, no oracle weakened): the guard-cut case expects the kept cards in first-seen order (a1, a2, b1: chosen a1, b1, a2), as choice 1 renders them; the budget_min case reads the shipped policy file (`policy_mod.policy()`), since `current()` needs reader.yaml; comments made ASCII for ruff"

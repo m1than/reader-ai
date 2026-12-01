@@ -128,13 +128,18 @@ _OVERLAY_ELIGIBLE: Final = (  # constants only
     " WHERE o.owner_id = :o AND o.overlay_id = :i AND o.collected_at IS NULL"
     " AND o.kind NOT IN ('profile', 'vectors')"  # kept while their pack is: a flip back reuses them
     " AND b.collected_at IS NULL AND b.purged_at IS NULL"
+    # FR-INGEST-44 (prefixes revision): a prefixes overlay named by an uncollected vectors overlay is kept
+    " AND NOT (o.kind = 'prefixes' AND EXISTS (SELECT 1 FROM overlays v WHERE v.owner_id = o.owner_id"
+    "  AND v.pack_id = o.pack_id AND v.kind = 'vectors' AND v.collected_at IS NULL"
+    "  AND v.inputs ->> 'prefix_overlay_id' = o.overlay_id))"
     " AND ((o.state = 'sealed'"
     "   AND o.sealed_at < coalesce(CAST(:now AS timestamptz), now()) - make_interval(days => :d))"
     "  OR (o.state = 'building'"
     "   AND o.created_at < coalesce(CAST(:now AS timestamptz), now()) - make_interval(days => :d)"
-    "   AND NOT EXISTS (SELECT 1 FROM (SELECT entry FROM manifest_entries WHERE owner_id = :o"
+    "   AND (o.kind = 'prefixes'"  # in the head only when not wanted, checked by `_overlay_eligible`
+    "   OR NOT EXISTS (SELECT 1 FROM (SELECT entry FROM manifest_entries WHERE owner_id = :o"
     "    ORDER BY seq DESC LIMIT 1) h, jsonb_array_elements(h.entry -> 'packs') e"
-    "    WHERE e ->> 'pack_id' = o.pack_id)))"
+    "    WHERE e ->> 'pack_id' = o.pack_id))))"
     f" AND NOT EXISTS (SELECT 1 FROM ({_LAST_ENTRIES}) m, jsonb_array_elements(m.entry -> 'packs') e,"
     "  jsonb_each_text(e -> 'overlays') x WHERE x.value = o.overlay_id)"
     " AND NOT EXISTS (SELECT 1 FROM pending_activations a, jsonb_each_text(a.overlays) x"
@@ -162,7 +167,33 @@ async def _overlay_eligible(
     conn: AsyncConnection, owner_id: uuid.UUID, oid: str, policy: Policy
 ) -> str | None:
     pid = (await conn.execute(text(_OVERLAY_ELIGIBLE), {**_params(owner_id, policy), "i": oid})).scalar()
-    return None if pid is None else str(pid)
+    if pid is None:
+        return None
+    if await _wanted_building_prefixes(conn, owner_id, oid, str(pid)):
+        return None
+    return str(pid)
+
+
+async def _wanted_building_prefixes(conn: AsyncConnection, owner_id: uuid.UUID, oid: str, pid: str) -> bool:
+    """FR-INGEST-44 (prefixes revision): a building prefixes overlay of a head pack is kept unless it is not
+    `wanted` now; a reader.yaml that cannot be read keeps it (fail closed)."""
+    from reader.ingest import prefixes
+
+    row = (await conn.execute(text(
+        "SELECT kind, state FROM overlays WHERE owner_id = :o AND overlay_id = :i"),
+        {"o": owner_id, "i": oid})).first()
+    if row is None or (row[0], row[1]) != ("prefixes", "building"):
+        return False
+    _, top = await manifest.head(conn, owner_id)
+    if pid not in {e["pack_id"] for e in top["packs"]}:
+        return False
+    from reader.config import ConfigError
+
+    try:
+        return await prefixes.wanted(conn, owner_id, oid) is None
+    except (ConfigError, OSError):  # the config could not be read: keep it
+        log.warning("ingest gc wanted_unknown")
+        return True
 
 
 async def candidates(
@@ -214,7 +245,10 @@ async def _drop_overlay(
     conn: AsyncConnection, owner_id: uuid.UUID, oid: str, kind: str, seams: Seams
 ) -> None:
     for statement in ("DELETE FROM pack_profiles WHERE owner_id = :o AND overlay_id = :i",
-                      "DELETE FROM span_tags WHERE owner_id = :o AND overlay_id = :i"):
+                      "DELETE FROM span_tags WHERE owner_id = :o AND overlay_id = :i",
+                      # FR-INGEST-44, -45 (prefixes revision)
+                      "DELETE FROM span_prefixes WHERE owner_id = :o AND overlay_id = :i",
+                      "DELETE FROM prefix_builds WHERE owner_id = :o AND overlay_id = :i"):
         await conn.execute(text(statement), {"o": owner_id, "i": oid})
     if kind == "vectors":
         await seams.search_forget_overlay(conn, owner_id, oid)

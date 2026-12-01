@@ -26,9 +26,9 @@ def _pin(monkeypatch: Any, text: str = SET) -> None:
     monkeypatch.setitem(ev.EVAL_SETS["brain-eval-v1"], "sha256", hashlib.sha256(text.encode()).hexdigest())
 
 
-def test_an_unpinned_set_is_refused_while_the_pin_is_null() -> None:
+def test_an_unpinned_set_is_refused() -> None:
     ev = require("reader.obs.eval")
-    assert ev.EVAL_SETS["brain-eval-v1"]["sha256"] is None  # pinned when the owner accepts V.kl-eval-set
+    assert ev.EVAL_SETS["brain-eval-v1"]["sha256"] is not None  # pinned since FR-OBS-44 (a); SET is not it
     with pytest.raises(ev.StartRefused) as refused:
         ev.check_start("mcp", SLOTS, set_text=SET, cap_usd=Decimal(5), floors=FLOORS)
     assert refused.value.code == "set_not_pinned"

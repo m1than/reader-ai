@@ -198,6 +198,8 @@ requirements:
       everywhere is `BAAI/bge-m3@<revision>`. [unit] for the lock's shape; [image] for the build check.
   - id: FR-SEARCH-3
     text: >-
+      **Revised by kl_prefixes_revision (2026-11-30; its `revisions` entry for FR-SEARCH-3 is part of this
+      requirement and wins where they differ):** prefix + newline + window, prefix cut to 600, fts from the window.
       **Chunking.** For one ingest, chunks are built per page from that ingest's `material_spans` with VEC-SEARCH-2's
       algorithm and the production parameters (1200 / 200 / 80). Every span kind takes part; spans with empty text are
       skipped. Each chunk records `page`, `chunk_no` (its position in page order, then window order), `char_start`,
@@ -256,7 +258,9 @@ requirements:
       other owner's rows. test_span_vectors_db.py.
   - id: FR-SEARCH-5
     text: >-
-      **The embed job.** Kind `search.embed`, declared in `reader.search.jobs.JOB_KINDS`:
+      **Revised by kl_prefixes_revision (2026-11-30; its `revisions` entry for FR-SEARCH-5 is part of this
+      requirement and wins where they differ):** the vector overlay's `prefix_overlay_id` input is the desired
+      prefixes overlay. **The embed job.** Kind `search.embed`, declared in `reader.search.jobs.JOB_KINDS`:
       - **args:** `{material_sha256, ingest_id, model, params_sha256}`; **key:** `[ingest_id, model, params_sha256]`.
         `params_sha256` is the sha256 of the canonical JSON of `{chunk_size, chunk_overlap, chunk_min, max_seq_length,
         model, fts_config}`, so a model, chunking or language change is a new key.
@@ -425,6 +429,8 @@ requirements:
       NUL or a lone surrogate answers 400 `query_invalid` (FR-SEARCH-22). test_find_routes_db.py.
   - id: FR-SEARCH-9
     text: >-
+      **Revised by kl_prefixes_revision (2026-11-30; its `revisions` entry for FR-SEARCH-9 is part of this
+      requirement):** status and ensure use the same desired prefix id.
       **Status and ensure.** `search_status(owner_id, material_sha256)` returns `none | queued | running | ready | dead`
       from the `search.embed` job status and the `search_embeds` row for the current key, per VEC-SEARCH-4.
       `python -I -m reader.search.ensure <material id or sha256>` (run in the worker container) computes the current key,
@@ -779,7 +785,8 @@ requirements:
       run_cap_usd, lesson_id, daily_budget_usd): the caller's when given (tutor: line `tutor` and the question's run;
       pipeline: line `compile` and the compile run; `obs.eval` passes its own). On the owner channel without one,
       `find` builds {line `mcp`, run_id: a fresh uuid4 per request, run_cap_usd: policy `owner_judge_run_cap_usd`,
-      lesson_id: null, daily_budget_usd: the user's effective daily budget}. Degrades without a row or job: no
+      lesson_id: null, daily_budget_usd: the waiter's `daily_budget_usd`, which `post_find` sets from reader.yaml
+      (the 2026-11-30 paragraph below)}. Degrades without a row or job: no
       provider handle for the caller → `no_provider`; no context on another channel, or the slot missing from config
       → `error`. (4) **Request:** the process-wide listener (one connection per process holding `LISTEN judge_done`,
       dispatching payloads to waiting requests by request id; it is started before the first request and restarted on
@@ -810,17 +817,51 @@ requirements:
       recorded lookup, `no_provider`, the context (missing on a channel other than owner, or missing keys →
       `error`; a context whose line `judge_requests` refuses, such as `eval`, fails the insert → `error`). The row's
       created_at and deadline both come from the insert's `now()` (deadline = `now()` + `make_interval(secs =>
-      timeout_s)`); the wait is bounded by the monotonic clock from just before the insert. **Deviation (daily
-      budget):** no per-user daily judge budget for the `mcp` line exists in config yet (SRV-MCP's per-token cap
-      lands in stage 7), so the owner-channel context carries the waiter's `daily_budget_usd`, None in production:
-      each owner request stays capped by `owner_judge_run_cap_usd`, and the owner channel is reachable only by the
-      owner (FR-SEARCH-8); kl_open_points 5. Caller.provider comes from the effective config (the user has a
-      provider entry). test_judge_wait_db.py.
+      timeout_s)`); the wait is bounded by the monotonic clock from just before the insert. ~~Deviation (daily
+      budget): None in production~~ — superseded 2026-11-30 by the owner-channel daily judge budget paragraph
+      below (kl_open_points 5). Caller.provider comes from the effective config (the user has a provider entry).
+      test_judge_wait_db.py.
       **Code review of unit 5, round 4:** `Listener.pending()` counts the registered requests; a request leaves it
       on every exit (applied, timeout, cancellation, a lost connection). A LISTEN connection lost mid-wait resolves
       every waiting request at once with `error` (not at its timeout), leaves none registered, and the next request
       restarts the listener. The api's lifespan calls `stop(engine)` at shutdown, closing the LISTEN connection
       (paired SRV-AUTH `reader.api.app`). test_judge_wait_db.py.
+      **Owner-channel daily judge budget (V.judge-gate ship gate (a), 2026-11-30; replaces the deviation above):**
+      `post_find` (FR-SEARCH-8) builds its `Waiter` with `daily_budget_usd` =
+      `reader.config.effective.owner_judge_daily_usd(config)` (SRV-CONFIG FR-CONFIG-28, reader.yaml
+      `budgets.owner_judge_daily_usd`). The route reads the caller's provider flag and the budget from one
+      `load_config` per request (`_caller` and the budget share that load; before, `_has_provider` loaded on its
+      own), so an edited reader.yaml applies at the next request; the waiter's slot check and `policy_mod.current()`
+      still read the config themselves. A missing key or a missing `budgets` section gives None; an unreadable or
+      invalid reader.yaml also gives None and provider false (observable outcome: the waiter's slot check degrades
+      `error` first, never `budget`). **Fail closed:** a context whose line is `mcp` and whose `daily_budget_usd` is
+      None — the owner-channel context the waiter builds without a budget, or a caller-given `mcp` context without
+      one (none exists today; SRV-MCP, stage 7, must pass its own) — degrades `judge_skip: budget` (`degraded` true)
+      at the context check, after the recorded lookup and the provider check: no `judge_requests` row, no job, no
+      call, one log line `judge_wait daily_budget_missing` (no query or card text). A recorded output is still
+      applied (`judge_source: recorded`, $0, no call). The
+      amount rides in the row's `daily_budget_usd` to the lane, which passes it to the ledger (SRV-AGENT FR-AGENT-12:
+      a `judge.find` call counts in its line's daily scope, so the owner's live judge spend on line `mcp` per UTC
+      day is bounded by it; over it the ledger refuses `daily_budget_exhausted` before the call, and the lane's
+      bare notification degrades `error`, kl_open_points 2). Until SRV-AGENT sends codes, the log line
+      `judge_wait daily_budget_missing` is what tells "no budget configured" (`budget`) from an exhausted one
+      (`error`). The bound is per owner user per UTC day; a reserve taken before 00:00 UTC that settles after it
+      counts in the new day, so a day can exceed the amount by at most the reserves in flight (at most 4 on the
+      lane, each at most `owner_judge_run_cap_usd`). A caller-given context on another line (tutor, pipeline,
+      `obs.eval`) is used unchanged, its `daily_budget_usd` included. The amount is the owner's (owner, 2026-11-30:
+      $3.00 a day); no default in code or in deploy/reader.example.yaml enables spending. This changes no
+      `gate.mode`: the shipped gate stays `never_judge` until V.spike.judge-gate measures it. Tests:
+      test_judge_wait_db.py — the owner channel without a budget degrades `budget` with no row and no job, and
+      without a provider as well it degrades `no_provider` with no `daily_budget_missing` line (code review 1); a
+      caller-given `mcp` context with a null budget does too; a recorded hit is applied without a budget; the
+      configured amount is carried into the row; the existing owner-channel live-path tests construct their waiter
+      with a budget (the helper's default becomes `Decimal("3")`), since without one they would now degrade.
+      test_find_routes_db.py — a spy on `reader.search.routes.Waiter` (the shipped gate never calls the waiter, so
+      the response cannot show it; the test's app has `state.jobs` set, as the api's has) captures
+      `daily_budget_usd`: Decimal 3.00 with the key in reader.yaml, None without it; the route's one config read,
+      `reader.search.routes.judge_settings(handle) -> (provider, daily_budget_usd)`, gives (false, None) for an
+      invalid or missing reader.yaml and (true, 3.00) for the owner with a provider; `post_open`'s provider flag
+      comes from the same function (test_find_routes_db.py).
   - id: FR-SEARCH-33   # ADR-0039 revision, promoted in phase 2 (unit 5)
     text: >-
       **Tracing and readers for SRV-OBS.** `find` opens FR-OBS-36's subtree through `reader.obs.find` helpers with
@@ -841,6 +882,30 @@ requirements:
       `reader.obs.find.JudgeSkip` (kl_paired_changes). test_find_obs_db.py.
       **Code review of unit 5, round 4:** `reader.find.entitled` is pinned both ways (true when every served card is
       entitled, false when one is not). test_find_obs_db.py.
+  # ---- V/kl-prefixes (kl_prefixes_revision, approved by agent 2026-11-30): the paired side of SRV-INGEST
+  # FR-INGEST-47, promoted from `proposed_requirements` with the Red tests (2026-11-30). The revisions of approved
+  # ids (FR-SEARCH-3-, -5-, -9-prefixes, INV-SEARCH-2-prefixes) are applied to those ids: texts in
+  # `kl_prefixes_revision.revisions`, tests in test_prefix_search_db.py.
+  - id: FR-SEARCH-35
+    text: >-
+      **Built (owner decision 2, 2026-11-30; kl_prefixes_revision amendment_1, amendment_2 A2).** **The prefix on the card** (ADR-0039 B1: an L1 card is its span text plus its context prefix). **Only channels that render it get it (amendment_2, A2):** policy.json's channel record gains `card_context: bool` (schema: required), true for `owner` and `mcp` (their callers read the card JSON, context included) and for `pipeline` (amendment_4, owner decision 2 "both halves": SRV-PIPELINE FR-PIPELINE-26 renders each route card as its context line + newline + text, the card form the measured V1 arm's judge read, so the owner's section-vs-route comparison measures what V1 measured; that channel renders it, so it also pays for it in its budget, A2's rule), false for `tutor` (SRV-TUTOR's prompt renders no context, so there a context would only take budget and cut cards; a later SRV-TUTOR change); on a channel with `card_context` false no card carries `context`, its cost and its judge input are unchanged, and that channel's cards, their order and the budget cut are identical with and without a prefixes overlay over the same candidates. The field is part of the policy file, so adding it moves `policy_version` once. On a channel with `card_context` true, an L1 card that
+      FR-SEARCH-30 lets the caller receive carries `context`: the prefix text of its span in the head element's
+      prefixes overlay (read through `prefix_of`), omitted when the pack's head element names no prefixes overlay or
+      the row's text is null. `context` is never cut and counts in the card's cost (FR-SEARCH-22) next to the L1
+      text, which keeps its own budget; it never appears on L2 or L4 cards, in quotes, in `cite`, in `open` results
+      the caller may not receive, in logs, traces or recorded judge outputs (rows hold no text, FR-AGENT-20). The
+      `judge.find` input renders such a card as context + "\n" + text, as the ablation's judge read it (paid.py
+      `cards_for_variants`), so `find_input_sha256` changes with the prefix overlay (paired SRV-AGENT note:
+      `render_find_input` takes the rendered text). The `search()` compatibility Hit carries no context. On MCP a
+      prefix is served only with a shareable pack's L1 card (FR-SEARCH-30: no personal-use L1 card there). The
+      tutor channel's cards carry no `context` (`card_context` false, above); the pipeline channel's L1 cards do,
+      and SRV-PIPELINE renders it (amendment_4), so the pipeline's card ids, order and budget cut may differ with
+      and without prefixes. Implementation:
+      `cards.Card` gains `context: str | None` (in `to_json` only when set, so `cost` counts it); the corpus reads
+      the head element's prefixes overlay once per pack per request through `prefix_of` for the L1 cards it
+      builds; the judge's card text is `context + "\n" + text` when set.
+    tests_planned:
+      - "add server/tests/search/test_cards_prefix_db.py [db] (synthetic text): an owner-channel L1 card of a pack with active prefixes carries context equal to the row text and its cost includes it; a null row or no prefixes overlay → no context key; the L1 text and its cut are unchanged; L2 cards, quotes and cite never contain it; on mcp a personal-use pack yields no card with context and a shareable one does; the pipeline channel's L1 card carries context and its cost includes it (amendment_4); the tutor channel (card_context false) never carries context, and its card ids, order and costs from one fixed candidate set are identical with and without an active prefixes overlay (amendment_2, A2; amendment_4: the tutor only); `Policy` exposes `card_context(channel) -> bool` beside the integer channel budgets; policy.json's schema requires card_context on every channel; the judge input of a judged card is context + newline + text; caplog and find spans contain no prefix text (canary)"
 
 invariants:
   - id: INV-SEARCH-1
@@ -855,7 +920,8 @@ invariants:
       (test_find_routes_db.py).
   - id: INV-SEARCH-2
     text: >-
-      **Citations resolve.** Every result's `span_id` and every entry of `span_ids` names a row of `material_spans` of the
+      **Extended by kl_prefixes_revision (2026-11-30; its `revisions` entry for INV-SEARCH-2 is part of this
+      invariant):** every card `context` equals its span's stored prefix row. **Citations resolve.** Every result's `span_id` and every entry of `span_ids` names a row of `material_spans` of the
       same ingest whose page equals the result's page, and the chunk text is a substring of the page text built by
       FR-SEARCH-3 from those spans. Property test over generated span sets. [db]
       **Promoted revision (phase 2, unit 4b):** this id's text in `proposed_revisions` (locator form) replaces the
@@ -1127,6 +1193,54 @@ review: "draft 2026-11-21. deep-reviewer round 1 (30a4120): changes (B1 ADR for 
 #     legacy pack (SRV-INGEST option (a): the pre-revision ingest as a pack over its backfilled locators) gets its own
 #     span-vector overlay like any pack, so each material is search-dark once, until that overlay is sealed and
 #     activated (proposed_owner_notes).
+
+kl_prefixes_revision:  # the same block as SRV-INGEST's kl_prefixes_revision (evidence, open points, owner notes there)
+  task: V.kl-prefixes
+  decided: "retrieval-ablation paid arms (c3d846f, 2026-11-29): context prefixes KEPT (fact-check sufficiency 8/0, p 0.0078), L2 summaries DROPPED (no route gains L2 from a summary overlay; FR-SEARCH-7's L2-summary candidates and cards.l2_text's summary argument are never fed), form filter and RRF stay out, exact scan stays. The measured V1 arm embedded prefix + span and judged cards with the prefix; this revision implements both halves (FR-SEARCH-3-prefixes, FR-SEARCH-35; owner decision 2, 2026-11-30)"
+  scope: "FR-SEARCH-3-, -5-, -9-prefixes; bound prefix_embed_chars_max 600 (structural). FR-SEARCH-35 and INV-SEARCH-2-prefixes built by owner decision 2 (SRV-INGEST kl_prefixes_revision amendment_1; amendment_2 adds the per-channel `card_context` field and the explicit queue; amendment_4 sets it true for pipeline); SRV-INGEST's enqueue_known/try_activate gain `queue=None` and `ensure_material` is called with the command's queue (amendment_2 A1)"
+  status: approved
+  approved_by: agent
+  approved_at: 2026-11-30
+  green_corrections: "test harness only, no oracle changed: test_prefix_search_db.py gains its missing module mark `pytestmark = pytest.mark.anyio` (the async tests did not run); the full-text canary prefix uses words no synthetic span holds (`контекст` stemmed into a span's `контекста`, a test-data clash); test_policy_unit.py's pinned channel records gain FR-SEARCH-35's `card_context` (owner, mcp, pipeline true; tutor false)"
+  revisions:  # applied (2026-11-30, with the Red tests in test_prefix_search_db.py): each revised id names its entry
+    - revises: FR-SEARCH-3
+      text: >-
+        The prefix clause is no longer conditional. The prefix of a span is the
+        `text` of its row in the prefixes overlay named by the vector overlay's own inputs (`prefix_overlay_id`), read
+        through `reader.ingest.prefixes.prefix_of(conn, owner_id, overlay_id, locators)` on that sealed overlay; a span
+        with no row or a null text (`none`) is embedded as its window alone. The embedded prefix is the stored text cut
+        by `cards.cut_chars` to `prefix_embed_chars_max` (600 characters, structural: the window size 1,200 − 600 − 1 =
+        599 stays above the 200-character overlap); every window of the span is embedded as prefix + "\n" + window
+        (spikes/retrieval-ablation embed_v12.py, the measured V1 form) with the window size 1,200 − len(prefix) − 1.
+        Vector rows store no prefix text; their `fts` is computed from the window alone, so full text never matches
+        model text.
+      tests: "a 700-character stored prefix is cut to ≤ 600 at whitespace; with a prefix every passage is prefix + newline + window and ≤ 1,200 characters; a span without a prefix is its windows alone; fts text is the window only (unit, and [db] over stored vectors)"
+    - revises: FR-SEARCH-5
+      text: >-
+        `jobs.overlay_for(conn, owner_id, pack_id, *, prefix_overlay_id=<desired>)` is the one
+        function that owns the vector overlay id (SRV-INGEST's activate-sealed passes an explicit prefix id). The
+        `prefix_overlay_id` input of a vector overlay is by default
+        `reader.ingest.manifest.desired_overlay(conn, owner_id, pack_id, "prefixes")` (the pending row's prefixes id,
+        else the head element's for that pack, else null; SRV-INGEST FR-INGEST-47), computed when the key is enqueued
+        and again in step (1), where a difference fails with `overlay_superseded` as any other input change. A named
+        prefixes overlay that is not sealed also fails `overlay_superseded` (SRV-INGEST requests prefixes only at their
+        seal, so this is a guard). Step (3) reads the prefix rows of that overlay for the pack's spans.
+      tests: "with a pending prefixes id the key and the built overlay's inputs name it and every passage carries its prefix; with neither, prefix_overlay_id null; a pending id changed between enqueue and run → overlay_superseded, no row; the sealed build appends one entry naming both overlays"
+    - revises: FR-SEARCH-9
+      text: >-
+        `search_status`, `ensure` and `on_worker_start` compute the current vector overlay id with
+        the same `desired_overlay` prefix id, so a sealed prefix overlay (SRV-INGEST's seam call) or a profile change
+        enqueues the one embed that matches what activation will require (no `prefix_mismatch` loop).
+      tests: "after a prefixes request, ensure enqueues exactly one key whose overlay names that prefix id, and status maps that key"
+    - revises: INV-SEARCH-2
+      text: >-
+        Extends INV-SEARCH-2: every `context` a card carries equals the stored prefix row of its own span locator in
+        the prefixes overlay of the caller's head entry for that pack, and appears only on an L1 card the caller may
+        receive (FR-SEARCH-30) on a channel whose `card_context` is true. An L1 card's `text` stays a prefix of its
+        span's text (the context is a separate field).
+      tests: "over seeded generated packs with and without a prefixes overlay (a seeded loop, not Hypothesis: shared database state, as INV-SEARCH-13), every emitted context equals prefix_of for the card's locator, only on channels whose card_context is true"
+  review: "with SRV-INGEST's kl_prefixes_revision: deep-reviewer (Fable) rounds 1-2 changes, round 3 approve (2026-11-30)"
+  amendment_4: "2026-11-30, the lead's reading of owner decision 2 (\"both halves\": the measured 8/0 gain had the prefix in the vectors and in the card text the fact-check judge saw): policy.json `card_context` true for `pipeline` too (owner, mcp, pipeline true; tutor false), and SRV-PIPELINE FR-PIPELINE-26 renders a route card's context (kl_route_revision amendment_1), so the section-vs-route comparison measures what V1 measured. The pipeline channel pays for the context in its budget because it renders it (A2's rule). The A2 identity test now covers the tutor only; the pipeline's L1 cards carry context. Paired: SRV-INGEST kl_prefixes_revision amendment_4"
 
 kl_revision:
   task: V.kl-search-find
@@ -1418,7 +1532,8 @@ proposed_requirements:
   # FR-SEARCH-29 promoted to `requirements` with test_find_unit.py (phase 2, unit 2).
   # FR-SEARCH-30, -31 promoted to `requirements` with test_cards_db.py, test_cards_props.py, test_open_db.py (unit 3).
   # FR-SEARCH-28, -33 promoted to `requirements` with test_judge_wait_db.py and test_find_obs_db.py (unit 5).
-  []
+  # ---- V/kl-prefixes: FR-SEARCH-3-, -5-, -9-prefixes and FR-SEARCH-35 are promoted into `requirements`,
+  # INV-SEARCH-2-prefixes into `invariants`, with their Red tests (2026-11-30, kl_prefixes_revision).
 
 proposed_invariants:
   # INV-SEARCH-9 promoted to `invariants` with test_find_props.py (phase 2, unit 2).
@@ -1472,7 +1587,7 @@ kl_open_points:
   - "2. Until SRV-AGENT sends `<request_id>:<code>`, budget, saturated and quota_refused degrade as error (interim parse rule, FR-SEARCH-28)."
   - "3. When k binds together with the budget, no approximation bound is claimed (FR-SEARCH-27); B8 keeps k optional."
   - "4. Unmeasured values are marked initial in policy (expand_decay, objective weights, thresholds, quotes_per_card_max, walk_quote_fraction_max, owner_judge_run_cap_usd); the evaluation reports their effect, none gates a merge; judge-gate and the paid ablation arms replace the ones they measure."
-  - "5. The owner channel's judge context has no daily budget (`daily_budget_usd` null) until a per-user daily judge budget for the `mcp` line exists (SRV-MCP, stage 7); each owner request is capped by owner_judge_run_cap_usd and the shipped gate (never_judge) makes no judge call until judge-gate (FR-SEARCH-28, unit 5). Ship gate (code review of unit 5, round 4): a `gate.mode` other than `never_judge` may not ship until (a) the owner channel has a daily judge budget passed to `Waiter(daily_budget_usd=…)` by the routes — the amount is the owner's decision, not the agent's — and (b) policy_version tracks judge-slot changes within a process (done: FR-SEARCH-34 `current()` re-binds when the effective slots differ from the bound ones). Draft (V.kl-tutor-find): (c) the tutor's worker-side Waiter and its cost in SRV-TUTOR VEC-TUTOR-3 (kl_tutor_find.judge_ship_condition)."
+  - "5. The owner channel's judge context carries reader.yaml `budgets.owner_judge_daily_usd` (FR-SEARCH-28, V.judge-gate 2026-11-30; SRV-CONFIG FR-CONFIG-28); without it the owner channel never calls the judge (fail closed, `judge_skip: budget`). SRV-MCP's per-token daily cap (stage 7) is separate and shares the `mcp` line's daily ledger scope. Ship gate (code review of unit 5, round 4): a `gate.mode` other than `never_judge` may not ship until (a) the owner channel has a daily judge budget passed to `Waiter(daily_budget_usd=…)` by the routes — the amount is the owner's decision, not the agent's (done in V.judge-gate: the plumbing and the fail-closed rule; the owner decided $3.00 a day on 2026-11-30 and sets it in his reader.yaml) — and (b) policy_version tracks judge-slot changes within a process (done: FR-SEARCH-34 `current()` re-binds when the effective slots differ from the bound ones). Draft (V.kl-tutor-find): (c) the tutor's worker-side Waiter and its cost in SRV-TUTOR VEC-TUTOR-3 (kl_tutor_find.judge_ship_condition)."
 
 proposed_owner_notes:
   - "Spans vs chunks (spikes/retrieval-ablation): at 10 cards, spans hit 71 of 90 against today's chunks' 76; the difference is not significant (thematic 17 vs 20, exact 25 vs 27, fact-check equal), and spans carry 3.8× less text. With the same amount of text spans hit 83. find selects under a token budget, not 10 cards, so the thematic route should not lose in practice; NFR-SEARCH-2's floor is 68 (the spike's 71 minus a margin of 3)."
@@ -1651,6 +1766,11 @@ kl_r3_embed:
       - "add to server/tests/search/test_search_db.py [db]: a dead successor key stays dead at worker start and search_status reports dead; ensure requeues it and prints queued; embed_keys returns (r2 key, r3 key) in that order and (r2 key) alone without a successor"
       - "add to server/tests/search/test_search_db.py [db]: both overlays unsealed (the r2 head without vectors, an r3 successor pending) → on_worker_start enqueues both keys, search_status reports the r3 key's status (queued), and after the r2 key seals it still reports the r3 key until that seals"
       - "change server/tests/search/test_search_unit.py [unit]: status_pick over the four overlay states of the successor (none, building → the successor's key; sealed, collected → the head key) and with no successor → the head key"
+  followup_pins:
+    task: V.kl-followups   # 2026-11-30: test pins only, no requirement or code change; the texts above are unchanged
+    tests_planned:
+      - "change server/tests/search/test_search_r3_chain_db.py [db]: at every step before `appended` every search candidate behind the hits (store.candidates' SpanHit) names the r2 pack and one of its stored locators, also after the r3 overlay has sealed; after `appended` every candidate names the activated r3 pack and one of its stored `spn:` locators, and every find card's cite is one of the r3 pack's stored (locator, quote_sha256) pairs (a re-conversion that the seq map accepts has the same quote hashes, hence the same locators, so the pack id is what tells the packs apart; the locator and cite subsets, checked before and after, cannot); every stored pair of both packs is a non-null spn: locator with its hash"
+      - "change server/tests/search/test_search_db.py::test_status_and_ensure_over_the_head_and_successor_keys [db]: while the r3 successor's overlay is unsealed `ensure` never answers `ready` (queued, also after a dead key is requeued) and the r3 overlay holds no search_span_vectors rows; once the r3 embed has sealed its overlay with rows, `ensure` answers `ready` from the head key (status_args names the r2 pack), the r2 key is never enqueued (job_keys holds the r3 key only), and a dead r3 key of the sealed successor stays dead (its job_keys row unchanged: no requeue of a sealed overlay's key) (code review round 1)"
   open_points:
     - "1. (Answered round 1: keep.) The successor clause requires any pending_activations row. A newer sealed pack whose row is gone without an append (only `superseded` deletes it, and then a newer head exists; purge deletes it with the pack) is not a successor, by design. A newer pack whose import committed the seal but not the row cannot exist: the import writes both in one transaction (ingest/store.py)."
     - "2. (Answered round 1: dropped.) No worker-start requeue of a dead successor key; the live stack has no r3 import yet (PR #48 is not merged), so no key died under the old predicate there."

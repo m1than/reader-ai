@@ -59,10 +59,40 @@ async def fts_config_of(conn: AsyncConnection, owner_id: uuid.UUID, pack_id: str
     return params.fts_config_for(None if profile is None else profile.get("language"))
 
 
-async def overlay_for(conn: AsyncConnection, owner_id: uuid.UUID, pack_id: str) -> str:
-    """The pack's current vector overlay id."""
-    inputs = vector_inputs(await fts_config_of(conn, owner_id, pack_id))
+_DESIRED: Final = "desired"  # overlay_for's default: SRV-INGEST's desired prefixes overlay
+
+
+async def overlay_for(conn: AsyncConnection, owner_id: uuid.UUID, pack_id: str, *,
+                      prefix_overlay_id: str | None = _DESIRED) -> str:
+    """The pack's current vector overlay id; the one function that owns the formula (FR-SEARCH-5, prefixes
+    revision). Its prefix input is the pack's desired prefixes overlay unless one is named."""
+    prefix = prefix_overlay_id
+    if prefix == _DESIRED:
+        prefix = await _desired_prefix(conn, owner_id, pack_id)
+    inputs = vector_inputs(await fts_config_of(conn, owner_id, pack_id), prefix)
     return overlays.overlay_id("vectors", pack_id, inputs, BUILDER)
+
+
+async def _desired_prefix(conn: AsyncConnection, owner_id: uuid.UUID, pack_id: str) -> str | None:
+    return await manifest.desired_overlay(conn, owner_id, pack_id, "prefixes")
+
+
+def embed_prefix(stored: str) -> str:
+    """FR-SEARCH-3 (prefixes revision): the stored prefix cut at whitespace to PREFIX_EMBED_CHARS_MAX."""
+    from reader.search.cards import cut_chars
+
+    return cut_chars(stored, params.PREFIX_EMBED_CHARS_MAX)
+
+
+def _prefix_for(stored: dict[str, str], locator: str | None) -> str | None:
+    return embed_prefix(stored[locator]) if locator is not None and locator in stored else None
+
+
+def passages(body: str, prefix: str | None) -> list[tuple[Any, str, str]]:
+    """(window, embedded passage, full-text input) per window: prefix + newline + window; fts from the
+    window alone."""
+    return [(w, w.passage, body[w.char_start : w.char_stop])
+            for w in windows(body, params.CHUNK_SIZE, params.CHUNK_OVERLAP, params.CHUNK_MIN, prefix)]
 
 
 async def args_for(conn: AsyncConnection, owner_id: uuid.UUID, pack_id: str) -> EmbedArgs:
@@ -142,23 +172,28 @@ async def overlay_state(conn: AsyncConnection, owner_id: uuid.UUID, overlay_id: 
     return "collected" if row[1] else str(row[0])
 
 
-async def _build(conn: AsyncConnection, args: EmbedArgs, pack: views.Pack, fts_config: str) -> None:
+async def _build(conn: AsyncConnection, args: EmbedArgs, pack: views.Pack, fts_config: str,
+                 prefix_id: str | None) -> None:
+    from reader.ingest import prefixes
+
     await embed_client.wait_healthy(HEALTH_WAIT_S)
     spans = [s for s in await views.pack_spans(conn, pack) if s.locator is not None]
+    stored = {} if prefix_id is None else await prefixes.prefix_of(
+        conn, args.owner_id, prefix_id, [str(s.locator) for s in spans])
     with child_span("ingest.chunk") as chunked:  # SRV-OBS FR-OBS-13: counts only
-        cut = [(s.locator, w) for s in spans
-               for w in windows(s.text, params.CHUNK_SIZE, params.CHUNK_OVERLAP, params.CHUNK_MIN)]
+        cut = [(s.locator, w, fts) for s in spans
+               for w, _, fts in passages(s.text, _prefix_for(stored, s.locator))]
         chunked.set({"reader.chunks": len(cut)})
     vectors: list[list[float]] = []
     for start in range(0, len(cut), params.PASSAGE_BATCH):
-        batch = [w.passage for _, w in cut[start : start + params.PASSAGE_BATCH]]
+        batch = [w.passage for _, w, _ in cut[start : start + params.PASSAGE_BATCH]]
         with child_span("embed.batch", {"reader.embed.batch": len(batch)}) as embedded:
             got = await embed_client.embed("passage", batch, params.PASSAGE_TIMEOUT_S)
             embedded.set({"reader.embed.vectors": len(got)})
         vectors.extend(got)
     try:
         await overlays.begin(conn, args.owner_id, args.overlay_id, kind="vectors", pack_id=args.pack_id,
-                             inputs=vector_inputs(fts_config), builder_version=BUILDER)
+                             inputs=vector_inputs(fts_config, prefix_id), builder_version=BUILDER)
     except overlays.OverlayError as error:
         raise SearchError("overlay_superseded") from error
     if cut:
@@ -170,9 +205,9 @@ async def _build(conn: AsyncConnection, args: EmbedArgs, pack: views.Pack, fts_c
             ),
             [
                 {"o": args.owner_id, "v": args.overlay_id, "p": args.pack_id, "l": loc, "n": w.window_no,
-                 "a": w.char_start, "b": w.char_stop, "m": params.MODEL_ID, "f": fts_config, "t": w.passage,
+                 "a": w.char_start, "b": w.char_stop, "m": params.MODEL_ID, "f": fts_config, "t": fts,
                  "e": vector_literal(v)}
-                for (loc, w), v in zip(cut, vectors, strict=True)
+                for (loc, w, fts), v in zip(cut, vectors, strict=True)
             ],
         )
     await overlays.seal(conn, args.owner_id, args.overlay_id)
@@ -192,8 +227,11 @@ async def handle_embed(args: EmbedArgs, conn: AsyncConnection, ctx: JobContext) 
     state = await overlay_state(conn, owner, args.overlay_id)
     if state == "collected":
         raise SearchError("overlay_superseded")
+    prefix_id = await _desired_prefix(conn, owner, pid)
+    if prefix_id is not None and await overlay_state(conn, owner, prefix_id) != "sealed":
+        raise SearchError("overlay_superseded")  # a guard: prefixes are requested only at their seal
     if state != "sealed":
-        await _build(conn, args, pack, await fts_config_of(conn, owner, pid))
+        await _build(conn, args, pack, await fts_config_of(conn, owner, pid), prefix_id)
     await manifest.request_activation(conn, owner, pid, {"vectors": args.overlay_id})
     outcome = await manifest.try_activate(conn, owner, pid)
     if outcome in REFUSED:

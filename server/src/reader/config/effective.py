@@ -83,6 +83,17 @@ def signup_in_file(config: ReaderConfig) -> bool:
     return "signup" in config.sharing
 
 
+def index_cap(config: ReaderConfig) -> Decimal | None:
+    """FR-CONFIG-29: `budgets.index_usd_per_pack`, a file setting (not overridable)."""
+    return None if config.budgets is None else config.budgets.index_usd_per_pack
+
+
+def owner_judge_daily_usd(config: ReaderConfig) -> Decimal | None:
+    """FR-CONFIG-28: the owner channel's daily judge budget, from the file only (never overridden); None when
+    absent, which SRV-SEARCH reads as "never call the judge"."""
+    return config.budgets.owner_judge_daily_usd if config.budgets is not None else None
+
+
 def file_settings(config: ReaderConfig) -> Settings:
     mode, _ = file_signup(config)
     budgets = config.budgets
@@ -93,6 +104,11 @@ def file_settings(config: ReaderConfig) -> Settings:
         warn_at=budgets.warn_at if budgets else None,
         task_budgets={name: task.budget_usd_per_lesson for name, task in config.tasks.items()},
     )
+
+
+def file_eval_cap(config: ReaderConfig) -> Decimal | None:
+    """FR-CONFIG-27: reader.yaml's `budgets.eval_usd_per_run` (file only, no override; None if absent)."""
+    return config.budgets.eval_usd_per_run if config.budgets else None
 
 
 def file_value(file: Settings, key: str) -> Any:
