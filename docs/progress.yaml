@@ -2116,8 +2116,17 @@ tasks:
         5.5 models in CLI 2.1.330, the CLI omits the thinking field)",
       spike_harness: "spikes/mcp-judge/ (run.sh, driver.py on top of judge-gate's driver, analyze.py, estimate.py,
         RESULT.md). Owner command: `bash spikes/mcp-judge/run.sh` (cap $2.50, refuses above it, above the live budget
-        left or below the estimate; `--dry-run` prints only). Estimate upper $2.36 (1,180 calls at the $0.002
-        reserve floor), expected $0.99; funding live_runs_usd ($5.67 left). Not run; $0 spent",
+        left, below the estimate or within 30 min of 00:00 UTC; `--dry-run` prints only). Estimate upper $2.48
+        (1,240 calls at the $0.002 reserve floor, 60 grade retries included), expected $1.03; funding live_runs_usd
+        ($5.67 left). Not run; $0 spent",
+      review: "deep-reviewer round 1 (coordinator, on e61890e4 + f3408d42): changes. Fixed: B1 the knob probe read
+        judge fields phase() never kept (Memo per question now joins them; row count required; unreported thinking
+        fails 'off'; effort_low needs a measured drop vs CALk10, else 'unverified'); B2 failed grades counted as
+        insufficient (now missing, pairs graded in both, <= 10% missing per outcome, stopped_at_cap or V0 > 10%
+        missing = no_decision, 60 retries, knob used for the grader, grader cap 1,024 unless thinking is off, probe
+        first); B3 the grader now sees the context prefix. Non-blocking applied: prefix-share check, recorded rows
+        out of p95, slice distribution, approximate direct latency labelled, estimate sources corrected, midnight
+        guard, ~36 comparisons; judge-gate RESULT.md caveat on its 130 failed grades",
       next: "owner runs spikes/mcp-judge/run.sh; the agent records Results, the ledger row and the outcome (pick /
         over_limit / no_gain) and closes or re-scopes V.spike.judge-gate's block accordingly" }
   - { id: V.judge-gate-budget, stage: V, kind: module, track: engineering, status: in_progress,

@@ -41,18 +41,25 @@ output, and 29 of 87 calls went over the 512-token output cap, which triggers th
 2 to 4 sequential upstream 2xx in one turn. That is also the likely cause of `multiple_2xx`. So the measured judge
 latency (always-judge p95 8.3 s) is probably inflated. This spike measures the judge both ways.
 
+The same cause probably explains judge-gate's grade failures: 127 of 411 grades failed with `sdk_error` and 3 with
+`output_invalid`. A plausible mechanism, not verified here because the rows are not in this repository, is that the
+CLI's recovery re-requests with a larger `max_tokens`, and agent-proxy refuses that with `output_cap`
+(`server/src/reader/agent/proxy.py`, the `max_tokens > entry.max_output_tokens` check). The grader's output cap of 300
+leaves the least room for thinking. This spike therefore gives the grader the knob when V-1 finds one, raises the
+grader's cap to 1,024 when thinking is not off, retries failed grades, and treats a grade that still fails as missing.
+
 ## Arms (driver.py, in run order; 90 questions of `spec/fixtures/eval/pilot-eval-v1.yaml`)
 
 | id | budget | judge | what it measures |
 |---|---|---|---|
-| V0 | 2,000 | never | the baseline, re-measured with the prefixes overlay active |
+| V0 | 2,000 | never | the baseline, re-measured with the prefixes overlay active. The run stops (exit 3, before any model call) unless at least half of V0's L1 cards carry a context (`prefixes` row) |
+| CALk10 | 2,000 | direct, today's setting, 5 calls | lane calibration (lane overhead = median(V1k10 lane wait − direct wall) on the same 5 inputs) and the thinking reference for `effort_low` |
+| V-1 (`P<knob>`) | 2,000 | direct, ≤ 5 calls | the thinking knob probe on real V1k10 inputs, before any grade, so the grader can use the knob. `capability` (3 calls) passes as `off` when all 3 calls return a row, answer ok, output ≤ 512, and report thinking tokens equal to 0 (an unreported count fails). Otherwise `effort_low` (2 calls) passes when both answer ok with output ≤ 512. It is labelled `reduced` when its mean thinking is measured below CALk10's, else `unverified`. Otherwise no knob |
 | V2b4000 | 4,000 | never | a larger MCP budget, no judge |
 | X2000, X4000 | 2,000 / 4,000 | degraded at once | what a judged query returns when its judge misses the timeout (no call) |
 | V1k10, V1k20 | 2,000 | before the selection, top K = 10 / 20, today's thinking_off | the reference order made to fit the lane: per-card snippets within the 3,000-token cap, on the deployed `worker-judge` lane |
-| CALk10 | 2,000 | direct, today's setting, 5 calls | lane calibration: lane overhead = median(V1k10 lane wait − direct wall) on the same 5 inputs |
-| V-1 (`P<knob>`) | 2,000 | direct, ≤ 5 calls | the thinking knob probe on real V1k10 inputs. `capability` (3 calls) passes when every call answers ok with 0 thinking tokens and output ≤ 512. Otherwise `effort_low` (2 calls) passes when every call answers ok with output ≤ 512 (thinking reduced, not off). Otherwise no knob |
-| V1offk10, V1offk20 | 2,000 | as V1, with the knob that passed, direct | the judge with thinking really off (or reduced). Run only when a knob passes |
-| V3k*K*b4000 | 4,000 | the better V1 arm's outputs, replayed | the combination. K and the judge come from the better arm, more sufficient at T 8.0 (a tie goes to 10): V1off when a knob passed, else V1. No call: the outputs are replayed from the driver's memo, with their measured latency |
+| V1offk10, V1offk20 | 2,000 | as V1, with the knob that passed, direct | the judge with thinking really off (`off`), lowered (`reduced`) or of unmeasured change (`unverified`). Run only when a knob passes |
+| V3k*K*b4000 | 4,000 | the better V1 arm's outputs, replayed | the combination. K and the judge come from the better arm: the higher sufficient share among its graded judged sets (a tie goes to 10): V1off when a knob passed, else V1. No call: the outputs are replayed from the driver's memo, with their measured latency |
 
 - **Channel.** Like judge-gate and the evaluation (ADR-0039 decision 23), every find runs on the internal owner
   channel at the arm's budget.
@@ -81,21 +88,39 @@ latency (always-judge p95 8.3 s) is probably inflated. This spike measures the j
     A direct call's latency is therefore counted as its wall time plus the calibrated lane overhead.
 - **Timeouts.** These are combined offline, as in judge-gate, for T ∈ {1.5, 2.0, 2.2, 2.5, 3.0, 4.0, 8.0} s.
   - A judged question returns the judged cards when the output was applied within T, and the X set otherwise.
-  - Find time at T = t_find − (what the find waited) + min(judge latency [+ overhead if direct], T).
+  - Find time at T = t_find − (what the find waited) + min(judge latency [+ overhead if direct], T). A direct arm's
+    latency is approximate (`latency_basis` in each outcome).
+  - Rows the lane answered from a recorded output (`judge_source: recorded`) have no live latency. They are left out
+    of p95 and counted (`recorded_rows_excluded`).
 - **Also measured.**
   - `worker-judge` peak memory (cgroup `memory.peak` after a restart, and `docker stats` every second).
   - Judge USD per query: each judged phase's ledger spend divided by 90. V3 is charged its source arm's cost.
-  - On direct calls: thinking tokens, output tokens, the count of calls over 512 output tokens, and wall p95.
-- **Grading.** Each distinct card set per question is graded once by judge-gate's Haiku grader: the retrieval-ablation
-  prompt, unchanged, and with today's `thinking_off`, so it is comparable with judge-gate. Calibration and probe sets
-  are not graded. The comparisons are paired on that grader. Absolute shares are not comparable with the Sonnet
+  - Per judged arm: the distribution of slice sizes (`slice_cards`), judge sources and codes.
+  - On direct calls: whether thinking was reported, thinking tokens, output tokens, the count of calls over 512
+    output tokens, and wall p95.
+- **Grading.** Each distinct card set per question is graded once by judge-gate's Haiku grader prompt
+  (retrieval-ablation's, unchanged). Calibration and probe sets are not graded. Three things differ from judge-gate:
+  - **The grader sees the context prefix.** judge-gate's grader saw a card's title and text only. This run's
+    `render_cards` adds the context prefix, which the card pays for in its budget and which the judge reads.
+  - **The grader's settings depend on V-1.** With an `off` or `reduced` knob, the grader uses the knob (direct
+    `AgentProvider` calls through the `cli` argument). Its output cap is 300 when thinking is `off`, 1,024
+    otherwise. Every grade in the run uses the same grader, because V-1 runs before any grade.
+  - **Failed grades are retried.** A failed grade (any code other than ok) is retried once, at most 60 in all. A grade
+    that never comes back ok is missing, never insufficient. judge-gate counted 130 failed grades of 411 as
+    insufficient (see its Caveat).
+
+  The comparisons are paired on one grader. Absolute shares are comparable with neither judge-gate nor the Sonnet
   evaluation's 0.144.
 - **Privacy.** `rows.jsonl` holds ids, enums, counts, seconds and USD only.
 
 ## Pre-registered decision rule (analyze.py `decide`, fixed before the run)
 
-1. **Gain.** An outcome (arm × T) gains when it beats V0 on sufficiency with an exact two-sided McNemar test at
-   p < 0.05 (more gains than losses), and loses no question type by more than a net 2 of 30 against V0.
+0. **Validity.** There is no decision (`no_decision`) when the run stopped at its cap, or when V0 misses more than 10%
+   of its grades. An outcome that misses more than 10% of its grades is not a candidate. The graded count is reported
+   for every outcome.
+1. **Gain.** A candidate outcome (arm × T) gains when it beats V0 on sufficiency with an exact two-sided McNemar test
+   at p < 0.05 (more gains than losses), and loses no question type by more than a net 2 against V0. Both tests count
+   only the questions graded ok in both.
 2. **Pick.** Among the gaining outcomes with find p95 < 2.5 s, the pick is the one with the most sufficient answers.
    Ties go, in order, to the lower judge USD per query, the smaller budget, the smaller K and the shorter T.
 3. **Over the limit.** If no gaining outcome is under 2.5 s, the report gives the best gaining outcome, its p95 and
@@ -103,7 +128,8 @@ latency (always-judge p95 8.3 s) is probably inflated. This spike measures the j
 4. **Efficiency, reported for every outcome, not used to pick:** extra sufficient answers over V0 per second of
    added p95, and per dollar of judge spend per 1,000 queries, together with mean response tokens. V2's cost is in
    tokens that the MCP client reads, not in judge dollars.
-5. **Comparisons.** There are about 30 comparisons against V0 at α 0.05 each, with no correction. A pick that rests on
+5. **Comparisons.** There are about 36 comparisons against V0 (V2, and five judged arms × seven timeouts) at α 0.05
+   each, with no correction. A pick that rests on
    p in [0.01, 0.05) is reported as such, and the spec change confirms it with a re-run before it ships.
 
 Expectation, stated now and not part of the rule: with today's setting, the lane judge at this cap kept find p95
@@ -147,24 +173,26 @@ limit.
 As judge-gate: every model call is a `judge.find` ledger row on the owner's `mcp` line, carrying
 `daily_budget_usd` = today's mcp-line spend + (cap − this run's spend), so SRV-AGENT's ledger refuses any call past
 the cap. The driver stops at the cap too. run.sh refuses a cap above $2.50 (the coordinator's allotment), above the
-live budget left (docs/progress.yaml: 40 − 34.332096 = $5.67), or below the estimate. The run is funded from
-`live_runs_usd`.
+live budget left (docs/progress.yaml: 40 − 34.332096 = $5.67), or below the estimate. It also refuses to start
+within 30 minutes of 00:00 UTC, because the daily ledger scope that carries the cap turns over then. The run is
+funded from `live_runs_usd`.
 
-**Estimate** (`python3 spikes/mcp-judge/estimate.py`): upper **$2.36** and expected **$0.99**.
+**Estimate** (`python3 spikes/mcp-judge/estimate.py`): upper **$2.48** and expected **$1.03**.
 
 | Calls (max) | n | USD per call (upper) | basis |
 |---|---|---|---|
-| judge.find, lane, today (V1k10, V1k20) | 180 | 0.002 | expected $0.0017 (judge-gate's measured upper, thinking and recovery included) |
+| judge.find, lane, today (V1k10, V1k20) | 180 | 0.002 | expected $0.0017: judge-gate's tutor-lane mean, whose input reached the 3,000-token cap as V1's does. Its MCP lane phase was $0.00044 per call on smaller slices. Both figures are relayed from results/20261130T113510Z, which is not in this repository |
 | judge.find, direct (CAL 5, V-1 ≤ 5, V1off 180) | ≤ 190 | 0.002 | worst case $0.00099 (3,000 + 281 + 410 input tokens at the 1-hour write rate $0.20/M, 512 output at $0.50/M); expected $0.00067 with the knob |
-| grades, 9 graded arms × 90 | ≤ 810 | 0.002 | worst case $0.00113 at 4,000 (8,000 characters at 0.5 tokens per character + 700 + 410, 300 output) |
+| grades, 9 graded arms × 90 | ≤ 810 | 0.002 | worst case $0.00153 at 4,000 (8,000 characters at 0.5 tokens per character + 700 + 410, 1,024 output) |
+| grade retries | ≤ 60 | 0.002 | as grades |
 
 - **Why the upper bound uses the floor.** Every call is priced at the $0.002 reserve floor, because judge-gate's calls
   settled at max(SDK cost, reserve) under `multiple_2xx`.
 - **Sources.** Rates: `server/src/reader/agent/pricing.yaml`. Sizes and overheads: `spikes/judge-gate/estimate.py`.
 - **Cross-check.** judge-gate estimated $2.17 and spent $0.907851.
-- **Wall time.** About 370 judge calls and up to 810 grades at concurrency 4: 15 to 20 minutes.
-- **Dropped to fit the cap.** V2 at 6,000 would add 90 grades: upper $2.54, over the $2.50 allotment. It needs a cap
-  of $2.60 (the owner's decision; $5.67 is left).
+- **Wall time.** About 370 judge calls and up to 870 grades at concurrency 4: 15 to 25 minutes.
+- **Dropped to fit the cap.** V2 at 6,000 would add 90 grades: upper $2.66, over the $2.50 allotment. It needs a cap
+  of $2.70 (the owner's decision; $5.67 is left).
 
 ## How to run (owner)
 
@@ -178,13 +206,15 @@ The run needs the following:
 - the pilot imported, with its prefixes overlay active;
 - no compile running at the same time.
 
-The run restarts `worker-judge` once. The last lines it prints are the decision (`outcome`, `lever`, `pick`), the
-knob result, the lane overhead, the thinking counts and the `budget.ledger` row.
+The run restarts `worker-judge` once. The last lines it prints are the decision (`outcome`, `lever`, `pick`, `why`),
+the prefix share, the knob result, the grader's settings, the lane overhead, the per-arm call report (slices,
+sources, thinking), the grade codes and retries, and the `budget.ledger` row.
 
 **Code.** `driver.py` runs after judge-gate's driver (loaded as a library, `JG_AS_LIBRARY=1`) in one process inside
 the `worker` container. It builds its policies in memory. Inside that process only, it patches `cards.judged_text`
-and `find.judge_slice`, gated by a context variable, and passes the knob through `AgentProvider`'s `cli` argument.
-No shipped file changes. `analyze.py` and `estimate.py` reuse judge-gate's statistics and rates. Shipped code never
+and `find.judge_slice`, gated by a context variable. It rebinds judge-gate's `render_cards` and `GRADE_MAX_OUTPUT`
+for this program, and passes the knob through `AgentProvider`'s `cli` argument. judge-gate's own runs and every
+shipped file are unchanged. `analyze.py` and `estimate.py` reuse judge-gate's statistics and rates. Shipped code never
 imports spikes.
 
 ## Results
