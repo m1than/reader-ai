@@ -451,7 +451,8 @@ requirements:
       stopped at the cap). Any other multi-2xx call keeps the `multiple_2xx` rule, max(SDK cost, reserve) with a
       WARNING; a tool call keeps FR-AGENT-17's rule. The stored `usd`, the cross-check and the span price a
       continued turn's usage as a sum (FR-AGENT-8). An exhausted recovery (4 requests, output exactly 4 × the cap,
-      an error result: 84 of 163 multi-request rows in the investigated log) stays at the reserve (`multiple_2xx`),
+      an error result: 84 of 163 multi-request rows in spikes/retrieval-ablation/results/paid/prefixes/calls.jsonl)
+      stays at max(SDK cost, reserve) (`multiple_2xx`),
       so that part of the overstatement is removed only by FR-AGENT-13 (a)'s override, which stops thinking from
       filling the cap. Open point: continuation also happens with thinking off when the answer itself passes the
       cap, so a continued turn's output is up to 4 × the cap and it can settle above its reserve (the reserve
@@ -920,8 +921,10 @@ thinking_off_amendment:  # V.thinking-off (2026-12-01); a complex area (pricing)
   task: V.thinking-off
   evidence: "investigator 2026-12-01 (docs/progress.yaml V.thinking-off root_cause): MAX_THINKING_TOKENS=0 does not disable thinking for claude-haiku-5-5 in CLI 2.1.330; thinking fills the output cap and the CLI's max_output_tokens recovery makes 2-4 sequential 2xx per call (agent-proxy log: of 9,281 prefix calls 183 made 2 requests, 28 made 3, 141 made 4, all 200); the SDK cost includes every request; the reserve settle overstates spend (about $0.4 real against $2.3 settled for 352 prefix calls). REF-AGENT-9: the owner-run probe of CLAUDE_CODE_MODEL_CAPABILITIES=claude-haiku-5-5*=-rejects_disabled_thinking, 3 of 3 ok, thinking 0, output median 53, wall p95 1.19 s (today's setting: thinking on 4 of 4, output median 492, wall p95 7.8 s). The bundled CLI's model table (read 2026-12-01) lists rejects_disabled_thinking for claude-haiku-5-5, claude-sonnet-5-5 and claude-opus-5-5; its fixed exception list compares exact ids (claude-sonnet-5, claude-haiku-4-5)"
   scope: "FR-AGENT-13 (a) revised (the real CLI behaviour; the capability override for bounds.thinking_override_models; the SDK and CLI version pins); FR-AGENT-9 gains the continued-turn settlement (INFO continued_2xx); FR-AGENT-6's environment sentence names the override; bounds cli_output_recovery_max, sdk_version, cli_version, thinking_override_models; REF-AGENT-9; VEC-AGENT-1 settlements gain the continued-turn cases. No requirement loosened: every case outside the continued-turn conditions keeps its amount, and a continued turn settles at no less than the SDK cost"
-  status: awaiting deep-reviewer   # the spec stays approved under its earlier reviews; this text is approved only after deep-reviewer returns approve
-  review: null   # placeholder: deep-reviewer (Fable) verdict, round and date
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-01
+  review: "deep-reviewer (Fable) round 2 on f3512d03, 2026-12-01: VERDICT approve, no blocking findings (round 1 below). Non-blocking, applied at approval: the exhausted-recovery count cites the committed rows and says max(SDK cost, reserve). Left as stated: a non-continued multi-2xx (multiple_2xx, outcome_unknown) keeps summed = false, so past 100,000 summed prompt tokens its stored usd and span split can take the above_100k tier with a cost_crosscheck WARNING (it already warns and settles at max(SDK, reserve)); the span's use of the flag is held by the code, not by a test, while Haiku is the only tiered model"
   implementation:  # the agent's choices where the text is silent; for the review
     - "1. The override value is per call, for the call's resolved model only, in the measured form (`<model>*=-rejects_disabled_thinking`); the set is `provider.THINKING_OVERRIDE_MODELS`, pinned equal to bounds.thinking_override_models"
     - "2. The recomputed cost uses ResultMessage.usage, which for a call without tools is the turn's summed usage (the CLI accumulates usage across the recovery requests; the investigator matched the SDK cost to every request's sum); priced with cost(..., summed=True), the lower tier, as FR-AGENT-17 does for a sum; the max with the SDK cost keeps the authoritative figure when it is higher"
