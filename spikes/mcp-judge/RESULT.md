@@ -276,8 +276,14 @@ FR-SEARCH-35 `card_context` true for mcp and owner). So this section measures su
   levers run) is on for the judge and the grader, whose output cap is 300. There is no probe and no calibration.
   Judge latency is reported as the direct wall time only, and gates nothing.
 - **What the grader sees.** It sees a card's context only when that arm's cards carry it (`render_cards`).
-- **Validity checks.** The run stops unless at least half of V0's L1 cards carry a context, and unless no E0 card
-  carries one.
+- **Grade keys.** A graded set is (question, card ids, the arm's `card_context`), in driver.py `grade_key` and in
+  analyze.py alike, and every grade row carries `ctx`. So an E arm that returns the same card ids as its
+  with-context base is graded again without context, and never inherits the base's verdict.
+- **Validity checks.**
+  - The run stops (`e_check` rows) unless at least half of the L1 cards of each with-context arm carry a context
+    (V0, V1offk10), and unless no card of an E arm (E0, E3k10, E4) carries one.
+  - The knob is hardcoded with no probe, so any grade or direct judge call that reports thinking > 0 makes every
+    pair `no_decision` (`thinking_rows`).
 - **Retries.** Failed grades are retried, at most 20.
 
 **Pre-registered rule** (analyze.py `e_decide`; judged arms compared as returned, i.e. at T 8.0):
@@ -288,6 +294,9 @@ FR-SEARCH-35 `card_context` true for mcp and owner). So this section measures su
 3. **Validity.** `no_decision` for a pair when the run stopped at its cap, or when either arm misses more than 10% of
    its grades.
 4. **E4 against V1offk10** is reported only.
+5. **Reading.** This is a non-inferiority reading at low power: "preferred" means no significant loss on 90 paired
+   questions, not equivalence. The report gives gains, losses, pairs and the type nets for each pair. In mode e the
+   levers rule's line is not printed (summary.json keeps its fields).
 
 **What each verdict changes.** Neither verdict ships anything by itself.
 - If E0 (and E3) are preferred, a spec change sets FR-SEARCH-35 `card_context` false for mcp (and owner), with the
@@ -305,8 +314,8 @@ knob on.
 | `e0,e3,e4` | + 90 grades | $1.30 | $0.44 |
 
 The coordinator's limit for this run is $1.00. `e0` fits it. The pair the question needs, `e0,e3`, does not fit
-under the floor bound: it needs `--allot 1.15`. The owner sets that, and run.sh refuses any allotment above the live
-budget left ($5.07).
+under the floor bound: it needs `--allot 1.15`. The owner sets that. run.sh refuses, before it touches the stack,
+any allotment above $2.50 or above the live budget left ($5.07).
 
 ```bash
 bash spikes/mcp-judge/run.sh --mode e --dry-run                               # caps and estimate only

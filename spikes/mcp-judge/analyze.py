@@ -51,7 +51,10 @@ def lane_overhead(finds: dict[str, dict[str, dict[str, Any]]]) -> float | None:
 def outcomes(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, str], float | None]:
     arms = [r for r in rows if r["kind"] == "arm" and not r["id"].startswith(NOT_CANDIDATES)]
     finds: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
-    grades: dict[tuple[str, tuple[str, ...]], bool] = {}
+    # A graded set is (question, card ids, whether the arm serves context), as driver.py grade_key: the same ids
+    # with and without context are different sets for the grader. Rows before the flag existed carry context.
+    ctx_of = {r["id"]: bool(r.get("card_context", True)) for r in rows if r["kind"] == "arm"}
+    grades: dict[tuple[str, tuple[str, ...], bool], bool] = {}
     types: dict[str, str] = {}
     usd: dict[str, float] = {}
     for r in rows:
@@ -59,7 +62,7 @@ def outcomes(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str
             finds[r["channel"]][r["qid"]] = r
             types[r["qid"]] = r["type"]
         elif r["kind"] == "grade" and r.get("code") == "ok":
-            grades[(r["qid"], tuple(r["cards"]))] = bool(r["sufficient"])
+            grades[(r["qid"], tuple(r["cards"]), bool(r.get("ctx", True)))] = bool(r["sufficient"])
         elif r["kind"] == "phase_spend":
             usd[r["channel"]] = float(r["usd"])
     overhead = lane_overhead(finds)
@@ -67,7 +70,8 @@ def outcomes(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str
     found = []
     for a in arms:
         own = finds[a["id"]]
-        expanded = finds.get("X" + str(a["budget"]), {})
+        x_id = "X" + str(a["budget"])
+        expanded = finds.get(x_id, {})
         for timeout in (TIMEOUTS if a["k"] else (math.inf,)):
             suff: dict[str, bool | None] = {}
             times: list[float] = []
@@ -78,14 +82,14 @@ def outcomes(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str
                 if row is None:
                     suff[qid] = None
                     continue
-                chosen = row
+                chosen, source = row, a["id"]
                 if a["k"]:
                     t_judge = row.get("t_judge_s")
                     direct = row.get("path") == "direct"
                     t_eff = math.inf if t_judge is None else t_judge + ((overhead or 0.0) if direct else 0.0)
                     ok = row.get("judge_source") in APPLIED and t_eff <= timeout
                     applied += ok
-                    chosen = row if ok or qid not in expanded else expanded[qid]
+                    chosen, source = (row, a["id"]) if ok or qid not in expanded else (expanded[qid], x_id)
                     if row.get("judge_source") == "recorded":
                         recorded += 1  # no live latency
                     else:
@@ -93,7 +97,7 @@ def outcomes(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str
                 else:
                     times.append(row["t_find_s"])
                 tokens.append(chosen["card_tokens"])
-                suff[qid] = grades.get((qid, tuple(chosen["cards"])))
+                suff[qid] = grades.get((qid, tuple(chosen["cards"]), ctx_of.get(source, True)))
             graded = [v for v in suff.values() if v is not None]
             by_type: dict[str, int] = defaultdict(int)
             for qid, ok_ in suff.items():
@@ -130,22 +134,36 @@ E_PAIRS = (("E0", "V0", True), ("E3k10", "V1offk10", True), ("E4k10b4000", "V1of
 E_NET_LOSS_MAX = 1  # "no type loses a net 2 or more"
 
 
-def e_decide(found: list[dict[str, Any]], types: dict[str, str], stopped_at_cap: bool) -> dict[str, Any]:
+def thinking_rows(rows: list[dict[str, Any]]) -> int:
+    """Model calls (grades and direct judge calls) that reported thinking > 0: in mode e the knob is hardcoded with no
+    probe, so any one of them makes the run invalid."""
+    return sum((((r.get("usage") or {}).get("thinking")) or 0) > 0 for r in rows
+               if r["kind"] == "grade" or (r["kind"] == "find" and not r.get("replayed")))
+
+
+E_READING = ("non-inferiority at low power: 'preferred' means no significant loss on 90 paired questions, not "
+             "equivalence; read gains, losses, pairs and the type nets")
+
+
+def e_decide(found: list[dict[str, Any]], types: dict[str, str], stopped_at_cap: bool,
+             thinking: int = 0) -> dict[str, Any]:
     """Arm E (RESULT.md): an arm without context is preferred over its with-context base unless it is significantly
-    worse (losses > gains, exact McNemar p < 0.05) or a type loses a net 2 or more; judged arms as returned (T 8.0)."""
+    worse (losses > gains, exact McNemar p < 0.05) or a type loses a net 2 or more; judged arms as returned (T 8.0).
+    No decision at the cap, above MISSING_MAX missing, or when any call thought (the knob did not hold)."""
     at = {o["id"]: o for o in found if o["timeout_s"] in (math.inf, 8.0)}
-    report = {}
+    report: dict[str, Any] = {}
     for arm_id, base_id, gates in E_PAIRS:
         if arm_id not in at or base_id not in at:
             continue
         o, base = at[arm_id], at[base_id]
         c = paired(o, base, types)
-        valid = not stopped_at_cap and max(o["missing_share"], base["missing_share"]) <= MISSING_MAX
+        valid = (not stopped_at_cap and thinking == 0
+                 and max(o["missing_share"], base["missing_share"]) <= MISSING_MAX)
         worse = c["losses"] > c["gains"] and c["p"] < 0.05
         preferred = valid and not worse and min(c["net_by_type"].values(), default=0) >= -E_NET_LOSS_MAX
         report[arm_id] = {"base": base_id, "gates": gates, "sufficient": o["sufficient"],
                           "base_sufficient": base["sufficient"], "graded": o["graded"],
-                          "base_graded": base["graded"], **c,
+                          "base_graded": base["graded"], **c, "thinking_rows": thinking, "reading": E_READING,
                           "verdict": ("no_decision" if not valid else "preferred" if preferred else "not_preferred")}
     return report
 
@@ -222,7 +240,9 @@ def analyze(directory: Path) -> dict[str, Any]:
             "memory": memory(directory), "errors": sum(r["kind"] == "find_error" for r in rows),
             "spend_by_phase": [r for r in rows if r["kind"] == "phase_spend"],
             "decision": {k: public(v) for k, v in decision.items()},
-            "arm_e": e_decide(found, types, bool(end.get("stopped_at_cap")) or not end),
+            "mode": "e" if any(r["kind"] == "arm" and r["id"].startswith("E") for r in rows) else "levers",
+            "thinking_rows": thinking_rows(rows),
+            "arm_e": e_decide(found, types, bool(end.get("stopped_at_cap")) or not end, thinking_rows(rows)),
             "outcomes": [public(o) for o in found]}
 
 
@@ -275,24 +295,29 @@ def self_test() -> None:
     assert lever_of("V1offk20") == "V1off" and lever_of("V1k20") == "V1"
     assert calls_report(rows, "V1offk10")["thinking_reported"] == 30
     e_rows: list[dict[str, Any]] = [{"kind": "start"}, {"kind": "arm", "id": "V0", "budget": 2000, "k": None},
-                                    {"kind": "arm", "id": "E0", "budget": 2000, "k": None},
+                                    {"kind": "arm", "id": "E0", "budget": 2000, "k": None, "card_context": False},
                                     {"kind": "arm", "id": "V1offk10", "budget": 2000, "k": 10, "path": "direct"},
-                                    {"kind": "arm", "id": "E3k10", "budget": 2000, "k": 10, "path": "direct"}]
+                                    {"kind": "arm", "id": "E3k10", "budget": 2000, "k": 10, "path": "direct",
+                                     "card_context": False}]
     for i in range(30):
         qid, t = f"q{i:02}", ("exact", "thematic", "fact-check")[i % 3]
         base = {"kind": "find", "qid": qid, "type": t, "card_tokens": 1900, "t_find_s": 0.5}
         judged = {"t_judge_s": 1.0, "t_wait_s": 1.0, "judge_source": "live", "path": "direct"}
-        e_rows += [{**base, "channel": "V0", "cards": [f"a{i}"]}, {**base, "channel": "E0", "cards": [f"e{i}"]},
+        # E0 returns the SAME card ids as V0: only the context flag tells the two graded sets apart
+        e_rows += [{**base, "channel": "V0", "cards": [f"a{i}"]}, {**base, "channel": "E0", "cards": [f"a{i}"]},
                    {**base, **judged, "channel": "V1offk10", "cards": [f"o{i}"]},
                    {**base, **judged, "channel": "E3k10", "cards": [f"f{i}"]}]
-        e_rows += [{"kind": "grade", "code": "ok", "qid": qid, "cards": [c], "sufficient": s}
-                   for c, s in ((f"a{i}", i < 10), (f"e{i}", i < 12), (f"o{i}", i < 15),
-                                (f"f{i}", i < 15 and i not in (0, 3)))]  # E3 loses 2 exact questions
+        e_rows += [{"kind": "grade", "code": "ok", "qid": qid, "cards": [c], "ctx": ctx, "sufficient": s}
+                   for c, ctx, s in ((f"a{i}", True, i < 10), (f"a{i}", False, i < 12), (f"o{i}", True, i < 15),
+                                     (f"f{i}", False, i < 15 and i not in (0, 3)))]  # E3 loses 2 exact questions
     e_found, e_types, _ = outcomes(e_rows)
     e = e_decide(e_found, e_types, False)
-    assert e["E0"]["verdict"] == "preferred" and e["E0"]["gains"] == 2, e["E0"]
+    assert e["E0"]["verdict"] == "preferred" and e["E0"]["gains"] == 2 and e["E0"]["pairs"] == 30, e["E0"]
     assert e["E3k10"]["verdict"] == "not_preferred" and e["E3k10"]["net_by_type"]["exact"] == -2, e["E3k10"]
     assert e_decide(e_found, e_types, True)["E0"]["verdict"] == "no_decision"
+    assert e_decide(e_found, e_types, False, thinking=1)["E0"]["verdict"] == "no_decision"
+    assert thinking_rows([{"kind": "grade", "usage": {"thinking": 7}}, {"kind": "grade", "usage": {"thinking": 0}},
+                          {"kind": "find", "usage": {"thinking": 3}, "replayed": True}]) == 1
     print("self-test ok")
 
 
@@ -308,10 +333,15 @@ def main(argv: list[str]) -> int:
     (directory / "summary.json").write_text(json.dumps(found, indent=2, sort_keys=True, default=str) + "\n",
                                             encoding="utf-8")
     d = found["decision"]
-    if found["arm_e"]:
-        print(f"arm E (pre-registered): {found['arm_e']}")
-    print(f"mcp-judge: outcome={d['outcome']} lever={d['lever']} pick={d['pick']} why={d.get('why')}")
-    print(f"V0={d['v0']} best_over_limit={d['best_over_limit']}")
+    if found["mode"] == "e":  # the levers rule does not apply to this run; summary.json still holds its fields
+        print(f"arm E (pre-registered; {E_READING}); calls that thought: {found['thinking_rows']}")
+        for arm_id, r in found["arm_e"].items():
+            print(f"  {arm_id} vs {r['base']}: {r['verdict']} ({'gates' if r['gates'] else 'reported only'}); "
+                  f"{r['sufficient']} vs {r['base_sufficient']} sufficient, pairs {r['pairs']}, gains {r['gains']}, "
+                  f"losses {r['losses']}, p {r['p']:.3g}, nets {r['net_by_type']}")
+    else:
+        print(f"mcp-judge: outcome={d['outcome']} lever={d['lever']} pick={d['pick']} why={d.get('why')}")
+        print(f"V0={d['v0']} best_over_limit={d['best_over_limit']}")
     print(f"prefixes={found['prefixes']} knobs={found['knobs']} grader={found['grader']} "
           f"lane_overhead_s={found['lane_overhead_s']}")
     print(f"calls={found['calls']} grades={found['grades']}")

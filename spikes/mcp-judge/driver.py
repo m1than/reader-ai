@@ -57,6 +57,7 @@ def no_context(policy: Any) -> Any:
 SNIP: contextvars.ContextVar[tuple[int, int] | None] = contextvars.ContextVar("snip", default=None)  # (K, chars)
 QID: contextvars.ContextVar[str | None] = contextvars.ContextVar("qid", default=None)
 TOPK: dict[str, int] = {}
+ARM_CTX: dict[str, bool] = {}  # arm id -> its cards carry context (card_context)
 
 
 def render_cards(cards: list[dict[str, Any]]) -> str:
@@ -71,9 +72,16 @@ def arm(arm_id: str, budget: int, k: int | None = None, path: str | None = None,
     BUDGETS[arm_id] = budget
     if k:
         TOPK[arm_id] = k
-    spec = {"id": arm_id, "budget": budget, "k": k, "path": path, **extra}
+    spec = {"id": arm_id, "budget": budget, "k": k, "path": path, "card_context": True, **extra}
+    ARM_CTX[arm_id] = bool(spec["card_context"])
     emit({"kind": "arm", **spec})
     return spec
+
+
+def grade_key(arm_id: str, qid: str, row: dict[str, Any]) -> tuple[str, tuple[str, ...], bool]:
+    """A graded set is the question, the card ids AND whether the arm serves context: the same ids rendered with and
+    without context are different sets for the grader."""
+    return (qid, tuple(row["cards"]), ARM_CTX.get(arm_id, True))
 
 
 def snippet_chars(query: str, k: int, cap_tokens: int) -> int:
@@ -217,20 +225,20 @@ async def mcp_main() -> int:
         rows: dict[str, dict[str, dict[str, Any]]] = {}
         by_id = {q["id"]: q for q in questions}
         gate = asyncio.Semaphore(concurrency)
-        verdicts: dict[tuple[str, tuple[str, ...]], bool] = {}
-        tried: set[tuple[str, tuple[str, ...]]] = set()
-        failed: dict[tuple[str, tuple[str, ...]], tuple[str, dict[str, Any]]] = {}
+        verdicts: dict[tuple[str, tuple[str, ...], bool], bool] = {}
+        tried: set[tuple[str, tuple[str, ...], bool]] = set()
+        failed: dict[tuple[str, tuple[str, ...], bool], tuple[str, dict[str, Any]]] = {}
         retries = 0
 
         async def grade_one(name: str, qid: str, row: dict[str, Any], attempt: int) -> None:
-            key = (qid, tuple(row["cards"]))
+            key = grade_key(name, qid, row)
             async with gate:
                 if run.stop or await run.spend() >= run.cap:
                     run.stop = True
                     return
                 verdict = await grade(grader, by_id[qid], row["_cards"])
             emit({"kind": "grade", "phase": "grade", "channel": name, "qid": qid, "type": by_id[qid]["type"],
-                  "cards": list(key[1]), "attempt": attempt, **verdict})
+                  "cards": list(key[1]), "ctx": key[2], "attempt": attempt, **verdict})
             if verdict.get("code") == "ok":
                 verdicts[key] = bool(verdict.get("sufficient"))
                 failed.pop(key, None)
@@ -244,7 +252,7 @@ async def mcp_main() -> int:
                 if name.startswith(("CAL", "P")):
                     continue
                 for qid, row in found.items():
-                    key = (qid, tuple(row["cards"]))
+                    key = grade_key(name, qid, row)
                     if key not in tried:
                         tried.add(key)
                         todo.append(grade_one(name, qid, row, 1))
@@ -285,7 +293,7 @@ async def mcp_main() -> int:
         def k_of_better(prefix: str) -> int:
             def share(k: int) -> float:
                 found = rows.get(f"{prefix}k{k}", {})
-                keys = [(qid, tuple(r["cards"])) for qid, r in found.items()]
+                keys = [grade_key(f"{prefix}k{k}", qid, r) for qid, r in found.items()]
                 graded = [verdicts[key] for key in keys if key in verdicts]
                 return sum(graded) / len(graded) if graded else 0.0
             return 20 if share(20) > share(10) else 10
@@ -309,11 +317,22 @@ async def mcp_main() -> int:
             grader, GRADE_MAX_OUTPUT = knob_run, 300
             emit({"kind": "grader", "knob": name, "max_output": GRADE_MAX_OUTPUT, "arms": sorted(arms)})
             off_score, off_before = no_context(score_p), no_context(before_p)
+            async def context_ok(arm_id: str) -> bool:
+                """Each arm's cards are what it claims: with context (>= PREFIX_SHARE_MIN of L1 cards) or none."""
+                l1_cards = [c for r in rows[arm_id].values() for c in r["_cards"] if c.get("layer") == "L1"]
+                share = sum(bool(c.get("context")) for c in l1_cards) / len(l1_cards) if l1_cards else 0.0
+                want = ARM_CTX[arm_id]
+                ok = share >= PREFIX_SHARE_MIN if want else share == 0.0
+                emit({"kind": "e_check", "arm": arm_id, "card_context": want, "l1_cards": len(l1_cards),
+                      "with_context_share": round(share, 4), "ok": ok})
+                if not ok:
+                    log(f"refused: {arm_id}'s cards do not match card_context {want} ({share:.0%} with context)")
+                    emit({"kind": "end", "spent_usd": str(await run.spend()), "stopped_at_cap": run.stop,
+                          "refused": f"context_{arm_id}"})
+                return ok
+
             await unjudged("E0", 2000, off_score, card_context=False)
-            leaked = sum(bool(c.get("context")) for r in rows["E0"].values() for c in r["_cards"])
-            emit({"kind": "e_check", "e0_cards_with_context": leaked})
-            if leaked:
-                log("refused: E0 cards carry a context; the in-memory card_context false did not take")
+            if not await context_ok("E0"):
                 return 3
             if "e3" in arms:
                 with_store: dict[Any, Any] = {}
@@ -325,6 +344,9 @@ async def mcp_main() -> int:
                 if "e4" in arms:  # E3's judge inputs again (no context, same top 10): memo replays, no call
                     await judged("E4k10b4000", 4000, 10, "direct", without_store, lambda: Degrade(), questions,
                                  off_before, card_context=False, judge_of="E3k10")
+                for arm_id in ("V1offk10", "E3k10", *(("E4k10b4000",) if "e4" in arms else ())):
+                    if not await context_ok(arm_id):
+                        return 3
             await grade_all()
             emit({"kind": "end", "spent_usd": str(await run.spend()), "stopped_at_cap": run.stop, "knob": name,
                   "knob_verdict": "off", "grade_retries": retries, "grades_failed": len(failed)})

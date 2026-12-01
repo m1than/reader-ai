@@ -69,6 +69,8 @@ upper = Decimal(str(est["usd_upper"]))
 print(f"mcp-judge: cost cap ${cap} (allotment ${allot}); live budget left ${left:.2f} (live_runs_usd {budget} - "
       f"spent {spent}); estimate upper ${upper} (calls {est['calls_max']} at ${est['upper_per_call_usd']} each), "
       f"expected ${est['usd_expected']}; judge.input_cap_tokens 3000, find p95 limit 2.5 s, concurrency {sys.argv[5]}")
+if allot > Decimal("2.50"):
+    sys.exit(f"refused: the allotment ${allot} exceeds $2.50, this spike's ceiling (the driver's own limit)")
 if allot > left:
     sys.exit(f"refused: the allotment ${allot} exceeds the live budget left ${left:.2f}")
 if cap > allot:
