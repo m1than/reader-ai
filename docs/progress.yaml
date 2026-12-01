@@ -20,7 +20,8 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 36.23558    # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 37.286218   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+                         # (+ V.tutor-grounding P4 bench 1.050638, 2026-12-01)
                          # (+ V.spike.mcp-judge arm E 0.184746, 2026-12-01)
                          # (+ V.spike.mcp-judge 0.600188, 2026-12-01)
                          # (+ V.tutor-grounding P3 bench 1.11855, 2026-12-01)
@@ -138,6 +139,8 @@ budget:
     - { task: V.spike.mcp-judge, usd: 0.184746, date: 2026-12-01, funding: live_runs_usd,
         what: "arm E grader run --mode e --arms e0,e3 --allot 1.15 (run fa3a80fa; results/e-20261201T174538Z; 351
           grades, 180 judge calls)" }
+    - { task: V.tutor-grounding, usd: 1.050638, date: 2026-12-01, funding: live_runs_usd,
+        what: "P4 tutor bench, 40 questions, answer-v2 on V/wave3 b7cf59e6 after reader up; ~/reader-live/p4-bench" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
@@ -2187,6 +2190,23 @@ tasks:
         Prompt re-pinned: answer-v2.md 1,868 B, sha256 0bc7ccfc... Owner command: bash
         e2e/live/slice.sh --config \"$CFG\" --out ~/reader-live/p4 --no-ingest --steps tutor-bench
         --tutor-bench-dir ~/reader-live/p4-bench",
+      p4_result: "owner run 2026-12-01 (~/reader-live/p4-bench, $1.050638, V/wave3 b7cf59e6 after reader up on it;
+        answers exported to ~/reader-live/p4-answers, private). Classified by the agent from record flags only,
+        pre-registered rule (SRV-TUTOR tutor_partial_v2): (0) 40 of 40 answered; (a) a1 0, a2 0 (P3 1 and 1); (b) of
+        P3's 31 grounded: b_grounded 16, b_partial 13 (v01 v04 v09 v11 v14 v15 v16 v19 v23 v24 v26 v31 v36),
+        b_misquote 2 (v06 v33; tolerance 2), b_failed / refusal_gold / uncited / invalid_gap 0, sum 2 <= 3, unseen 0,
+        failed over 40 0; (c) p95 8.23 s, mean $0.0263; (e) a1 + a2 0 < 2 and caveat->gaps gains v13 v18 with
+        gold_cited. All conditions hold, but b_partial 13 > 3: v2 is kept ONLY PROVISIONALLY, the owner reads those
+        answers (and every gap, the fact-stating count) before the decision is final. Gains with gold_cited: v13 v18
+        (caveat->gaps), v17 (refusal->answer, partial); v22 v28 v40 answered partially without gold_cited (not
+        counted). Descriptive: outcomes grounded 16 / grounded_partial 19 / ungrounded 5 (v05 v29 refusal_nogold, v06
+        v21 v33 misquote); grounded_share 0.40 (P3 0.775; full grounded 0 gains / 15 losses vs P3), verified_share
+        0.875 (vs P3 grounded: 6 gains / 2 losses, exact McNemar p 0.29), insufficient_share 0.05,
+        verified_block_share 0.957, gold_cited_share 0.85; gaps_in_sources 0 on every partial; 27 gaps on 19 answers;
+        thinking > 0 on 4 Sonnet calls. NFR-TUTOR-3 (0.8 on full grounded) unmet: 0.40. Reading: v2 removes the
+        caveat shapes and turns refusals into partial answers, but it also marks 13 previously full answers
+        partial, so the full grounded share halves; whether those gaps are real or superfluous is the owner's read
+        (scratchpad p4-read.py prints them in the owner's terminal)",
       p3_result: "owner run 2026-12-01 (~/reader-live/p3-bench, $1.11855, commit f0ee1010): grounded 31 of 40 (0.775;
         P2 28), in-find 29 of 34 (0.853), not in find 2 of 6; p95 8.19 s, mean $0.028; thinking tokens > 0 on 2 calls
         (Sonnet). Paired with P2: gains v11 v16 v25 v26 v31 v39 (v11 v26 v39 are the thin-gold refusals the
