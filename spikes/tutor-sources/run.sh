@@ -4,7 +4,10 @@
 # overlay active). It spends nothing: the tutor's find runs under the shipped never_judge gate, no judge is wired,
 # and no model is called.
 #
-#   bash spikes/tutor-sources/run.sh --out DIR [--project NAME] [--dry-run]
+#   bash spikes/tutor-sources/run.sh --out DIR [--project NAME] [--budgets 27000,35000] [--dry-run]
+#
+# --budgets: also run fills e and w3 at these sources budgets, in-process only (prompt cap = budget + 8,000;
+# RESULT.md "Budget screen"). Nothing on disk changes.
 #
 #   1. refuses unless the checkout's policy.json gate is never_judge; analyze.py --self-test;
 #   2. ledger-before.json: the agent_spend row count and sum (prefix-find's http_find.py --ledger);
@@ -19,16 +22,19 @@ REPO="$(cd "$HERE/../.." && pwd -P)"
 OUT=""
 PROJECT=reader
 DRY=0
-USAGE="usage: $0 --out DIR [--project NAME] [--dry-run]"
+BUDGETS=""
+USAGE="usage: $0 --out DIR [--project NAME] [--budgets B1,B2] [--dry-run]"
 while (($#)); do
   case "$1" in
     --out) OUT="$2"; shift 2 ;;
     --project) PROJECT="$2"; shift 2 ;;
+    --budgets) BUDGETS="$2"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
     *) echo "$USAGE" >&2; exit 2 ;;
   esac
 done
 [[ -n "$OUT" ]] || { echo "$USAGE  (--out is required)" >&2; exit 2; }
+[[ -z "$BUDGETS" || "$BUDGETS" =~ ^[0-9]{5,6}(,[0-9]{5,6})*$ ]] || { echo "--budgets: bytes, comma-separated" >&2; exit 2; }
 parent="$(cd "$(dirname "$OUT")" 2>/dev/null && pwd -P)" || { echo "the parent of $OUT must exist" >&2; exit 2; }
 OUT="$parent/$(basename "$OUT")"
 case "$OUT/" in "$REPO/"*) echo "$OUT must be outside the repository" >&2; exit 2 ;; esac
@@ -41,7 +47,7 @@ py spikes/tutor-sources/analyze.py --self-test >/dev/null
 echo "tutor-sources: zero credit (gate never_judge, no judge, no model); 40 tutor-channel finds in the worker," \
   "4 fill variants each; output $OUT" >&2
 if ((DRY)); then
-  echo "{\"dry_run\": true, \"out\": \"$OUT\", \"project\": \"$PROJECT\", \"variants\": [\"e\", \"g\", \"w3\", \"W\"]}"
+  echo "{\"dry_run\": true, \"out\": \"$OUT\", \"project\": \"$PROJECT\", \"budgets\": \"$BUDGETS\", \"variants\": [\"e\", \"g\", \"w3\", \"W\"]}"
   exit 0
 fi
 
@@ -51,7 +57,7 @@ mkdir -p "$OUT"
 py spikes/prefix-find/http_find.py --ledger "$OUT/ledger-before.json" --project "$PROJECT"
 set +e
 py spikes/prefix-find/http_find.py --questions-json \
-  | dc exec -T worker python -c "$(cat "$HERE/driver.py")" | sed -n 's/^TS //p' > "$OUT/tutor.jsonl"
+  | dc exec -T -e TS_BUDGETS="$BUDGETS" worker python -c "$(cat "$HERE/driver.py")" | sed -n 's/^TS //p' > "$OUT/tutor.jsonl"
 status=${PIPESTATUS[1]}
 set -e
 py spikes/prefix-find/http_find.py --ledger "$OUT/ledger-after.json" --project "$PROJECT"

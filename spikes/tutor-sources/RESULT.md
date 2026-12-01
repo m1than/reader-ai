@@ -99,3 +99,58 @@ All within the caps (sources ≤ 20,994 B, prompt ≤ 21,296 B).
   thins the text per page. No fill gets both, so the binding constraint is the byte budget itself.
 - `sources_bytes_max` (21,000) equals `prompt_bytes_max` (29,000) minus `question_cell_bytes_max` (8,000)
   (SRV-TUTOR bounds). A larger budget is therefore a prompt-size and cost decision for the owner, not a fill rule.
+
+## Budget screen (second free screen, same harness)
+
+**Question.** Does a larger sources budget let the shipped fill `e` meet T1 (or, failing that, `w3`)? If so, what
+is the smallest budget that does?
+
+**Method.** `run.sh --budgets 27000,35000` runs everything above. For each question it also runs `e` and `w3` at
+each listed budget on the same cards and rows, under the names `e@B` and `w3@B`. The driver raises
+`params.SOURCES_BYTES_MAX` to B and `params.PROMPT_BYTES_MAX` to B + 8,000 **in-process only** (question/cell
+stays `question_cell_bytes_max` 8,000; 21,000 + 8,000 is the shipped 29,000). The values are restored after each
+budget. Nothing on disk changes. The shipped `jobs.passages` and `build_prompt` read both values at call time, and
+`e@B` is asserted equal to `jobs.passages` under the raised caps. `find` itself is unchanged: its tutor-channel
+card budget is untouched, so it returns the same 35–49 L1 cards. The extra bytes go to lower-ranked card spans and
+to rule (e)'s step 2, the whole pages of the kept cards.
+
+### Pre-registration (written before any budget run)
+
+- **Criteria:** the same three as T1, for each `e@B` and `w3@B`: `gold_in_sources` ≥ **37 of 40**; at most **2** of
+  P2's 34 found questions with less gold-page text than P2; caps at the new budget, so sources JSON ≤ B and prompt
+  ≤ B + 8,000 on every question.
+- **Pick:** the smallest screened budget whose `e` meets all three. If no `e` does, the smallest whose `w3` does.
+  Otherwise there is no pick. Validity is as above, and covers every budget.
+
+### Cost of a larger budget (a note; it gates nothing)
+
+- **Model.** The tutor is bound to `sonnet` (deploy/reader.example.yaml `tutor: { model: sonnet }`). That name
+  resolves to `claude-sonnet-5-5` (reader.agent.pricing). Its rates (pricing.yaml, as of 2026-11-03) are input
+  $2.00, cache write 1 h $4.00 and output $10.00 per million tokens.
+- **Input per answer.** It grows by about the budget delta: +6,000 B at 27,000 and +14,000 B at 35,000.
+- **Worst case.** This is the reserve rule `answer.floor_usd`: one token per byte at the 1-hour cache-write rate.
+  - The delta is +$0.024 per attempt at 27,000 and +$0.056 per attempt at 35,000.
+  - The 2-attempt reserve becomes $0.344 at 27,000 and $0.408 at 35,000, against $0.296 today.
+  - Both are above `question_cap_usd` $0.30. That is the reason `prompt_bytes_max` is 29,000 (REF-TUTOR-9).
+- **Estimate (an assumption, not measured here).** Russian text is about 2 UTF-8 bytes per character. At reader's
+  floor of 2 characters per token, that is about 4 bytes per token.
+  - At 27,000: about +1,500 tokens, so about +$0.003 (input) to +$0.006 (1-hour cache write) per answer.
+  - At 35,000: about +3,500 tokens, so about +$0.007 to +$0.014 per answer.
+
+### What a pass leads to
+
+Shipping a larger budget is an **owner decision**. It changes the SRV-TUTOR bounds `sources_bytes_max` and
+`prompt_bytes_max`, which REF-TUTOR-9 derives from the $0.30 two-attempt reserve. Above 29,000 that also means
+`question_cap_usd` or `attempts_max`. After the owner's decision comes a **paid P3 tutor bench** on the 40
+(≈ $1.1), which re-checks criterion 2 and measures grounding (NFR-TUTOR-3). If there is no pick, this screen
+brings no budget change.
+
+Owner command:
+
+```bash
+bash spikes/tutor-sources/run.sh --budgets 27000,35000 --out ~/reader-live/tutor-sources-$(date +%H%M)
+```
+
+### Budget results
+
+Not run yet.
