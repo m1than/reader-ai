@@ -20,7 +20,8 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 34.332096   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 34.932284   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+                         # (+ V.spike.mcp-judge 0.600188, 2026-12-01)
                          # (+ V.kl-prefixes finish 0.8292 + V.kl-factcheck-route comparison 5.579289, 2026-12-01)
                          # (+ V.kl-prefixes resumed build, stopped budget at 8,811 rows, 5.71393, 2026-11-30/12-01)
                          # (+ V.kl-eval-run 0.368096 + V.spike.judge-gate 0.907851, 2026-11-30)
@@ -128,6 +129,8 @@ budget:
     - { task: V.kl-factcheck-route, usd: 5.579289, date: 2026-12-01, funding: live_runs_usd,
         what: "owner run e2e/live/factcheck-route.sh --skip-prefixes: 30 section + 30 route fact-checks (section
           3.906979, route 1.67231), cap 9.00; ~/reader-live/fc-1441" }
+    - { task: V.spike.mcp-judge, usd: 0.600188, date: 2026-12-01, funding: live_runs_usd,
+        what: "spikes/mcp-judge/results/20261201T113543Z (cap 2.50; 517 grades, knob probe, V1/V1off/V3 arms)" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
@@ -2107,8 +2110,16 @@ tasks:
         found questions get 0.1-3.6 KB less gold-page text (limit 2): T1 fails, so SRV-TUTOR card_context (open
         point 5) gets no paid bench from this screen. MCP lever rule: budget (28 of 34 misses have gold within
         21,000; median 2,200 tokens to the first gold card; 19 within 4,000); spikes/mcp-judge V2 measures it" }
-  - { id: V.spike.mcp-judge, stage: V, kind: spike, status: in_progress, needs: [V.kl-prefixes],
+  - { id: V.spike.mcp-judge, stage: V, kind: spike, status: done, needs: [V.kl-prefixes],
       branch: V/mcp-judge-spike,
+      result: "owner run 2026-12-01 ($0.600188; spikes/mcp-judge/RESULT.md Results): outcome pick = V3 (judge before
+        the selection on the top 10 with thinking really off, MCP budget 4,000, T 1.5 s): 59 of 90 sufficient against
+        V0's 29 (30 gains / 0 losses, p 1.9e-9, no type loses), find p95 2.34 s approximate (direct calls + 0.14 s
+        lane overhead), judge $0.00059/query. V2 (budget 4,000, no judge) 42 at 0.75 s; V1offk10 (knob, 2,000) 45 at
+        2.29 s; today's lane judge with thinking on gains nothing within 2.5 s. Knob CLAUDE_CODE_MODEL_CAPABILITIES=
+        claude-haiku-5-5*=-rejects_disabled_thinking: thinking 0, output median 53, wall p95 1.19 s. Ships only via
+        (1) V.thinking-off, (2) a proposed ADR for the owner (MCP 4,000 vs ADR-0039 B9 / decision 17; judge first vs
+        decision 18), (3) the SRV-SEARCH changes and a lane confirmation run",
       what: "The follow-up of V.spike.judge-gate's MCP block (owner 2026-12-01). Which lever buys the most MCP
         sufficiency per second and per dollar within B10's find p95 < 2.5 s (or how far over): V0 never_judge at
         2,000 (re-baseline with the active prefixes; card_context true on owner and mcp); V1 judge before the

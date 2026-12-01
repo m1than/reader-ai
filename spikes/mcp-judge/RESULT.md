@@ -1,7 +1,6 @@
 # Spike mcp-judge — which lever buys MCP sufficiency (prepared 2026-12-01)
 
-**Status: harness prepared, not run. Model calls: 0. USD: 0.** The owner runs it (below). Nothing in this file is a
-measurement of the arms until the Results section is filled.
+**Status: run by the owner 2026-12-01, $0.600188, outcome `pick` = V3 (Results below).**
 
 **Why.** V.spike.judge-gate blocked for the owner on MCP (docs/progress.yaml): the reference order (judge on the top
 20 of the preselection before the selection) gave 20 of 90 sufficient against 11 for the judge after the selection
@@ -219,4 +218,37 @@ imports spikes.
 
 ## Results
 
-Not run.
+Owner run 2026-12-01 (`results/20261201T113543Z/`, gitignored; ids, enums, counts, seconds and USD only). Spend
+$0.600188 of the $2.50 cap, not stopped at the cap; 515 of 517 grade attempts ok (2 output_invalid, both retried
+ok): no outcome misses a grade. Prefixes active: 98.5% of 272 L1 cards carry a context. worker-judge peak 716.4 MiB.
+
+**Knob.** `CLAUDE_CODE_MODEL_CAPABILITIES=claude-haiku-5-5*=-rejects_disabled_thinking` turns thinking off: 3 of 3
+probe calls ok, thinking reported 0, output median 53 tokens, wall p95 1.19 s. Today's setting (CALk10): thinking on
+4 of 4, output median 492, one sdk_error, wall p95 7.8 s. So the grader ran with the knob (max output 300).
+
+| outcome (best timeout) | sufficient of 90 | vs V0 (gains / losses) | find p95 | judge $/query |
+|---|---|---|---|---|
+| V0: no judge, 2,000 | 29 | — | 0.71 s | 0 |
+| V2: no judge, 4,000 | 42 | 14 / 1 | 0.75 s | 0 |
+| V1k10: lane, today's thinking, T 2.5 | 31 | 2 / 0 (not significant) | 3.11 s | 0.00136 |
+| V1k10: lane, today's thinking, T 8.0 | 42 | 13 / 0 | 8.40 s | 0.00136 |
+| V1offk10: knob, T 2.0 | 45 | 16 / 0 | 2.29 s (approx.) | 0.00059 |
+| V1offk20: knob, T 2.0 | 38 | 11 / 2 | 2.38 s (approx.) | 0.00066 |
+| **V3: V1offk10 at 4,000, T 1.5** | **59** | **30 / 0, p 1.9e-9** | **2.34 s (approx.)** | 0.00059 |
+| V3 at T 2.0 | 62 | 33 / 0 | 2.58 s (approx.) | 0.00059 |
+
+- **Decision (pre-registered rule): `pick` V3k10b4000 at T 1.5 s**, 59 of 90 against V0's 29. No type loses (net
+  exact +10, fact-check +8, thematic +12). Judged-path completion 0.78; mean card tokens 3,687.
+- **Latency is approximate** for V1off and V3: the direct-call wall time plus the lane overhead, calibrated at
+  0.14 s on 5 pairs. The lane cannot use the knob without a code change. A lane run must confirm p95 before any
+  gate ships.
+- **With thinking on, a judge cannot meet 2.5 s.** The judge's gain only appears at an 8 s timeout. Thinking off
+  gives the same gain at about 2 s and cuts the judge's cost per query by 57%.
+- **The budget alone (V2) is free and fast**: +13 at 0.75 s.
+- The earlier judge-gate numbers (9 of 90 for V0) were depressed by failed grades. With the knob, V0 measures 29.
+
+What ships needs, in order:
+1. V.thinking-off (SRV-AGENT FR-AGENT-13 a: `thinking_off` sets the capability knob). No ADR conflict.
+2. A proposed ADR for the owner: an MCP card budget of 4,000 against ADR-0039 B9 / owner decision 17's 2,000
+   tokens per answer, and judge before the selection on the top 10 against decision 18.
+3. Then the spec changes named above (FR-SEARCH-24/-28/-34, the per-channel gate) and a lane confirmation run.
