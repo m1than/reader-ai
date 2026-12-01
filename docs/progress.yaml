@@ -2170,8 +2170,11 @@ tasks:
         channel after a lane run, real MCP waits for a stage-7 re-measure)",
       note: "amends ADR-0039 decisions 7, 17, 18, 21, B5-B10 (A2; A3 pointer added). Deep-reviewer round 1
         (5aacd4b9): changes, 7 blocking fixed in the rework. Follow-ups gated on this task (A4):
-        V.mcp-budget-4000, V.owner-judge-first; stage 3 joins S7.SRV-MCP. Open question 2 (option E, $0 screen:
-        owner channel, 2,000, never_judge, card_context false) is the coordinator's to run. Merge per A9: the owner" }
+        V.mcp-budget-4000, V.owner-judge-first; stage 3 joins S7.SRV-MCP. Option E is measured and rejected (mcp-judge
+        arm E grader run, V/wave3 d7688482: E0 24 vs V0 30, type guard fails; card_context stays). Round 2 (850e07ce):
+        changes, 1 blocking (latency and completion spread between runs) fixed: stage 2 runs a fixed two
+        confirmations at different times, chooses T in {1.5, 2.0} on them, and a failed one blocks for the owner,
+        not re-rolled. Merge per A9: the owner" }
   - { id: V.mcp-budget-4000, stage: V, kind: module, track: ai, status: todo, needs: [V.adr-mcp-retrieval],
       what: "ADR-0040 stage 1, spec first: policy.json channels.mcp budget_default = budget_max = 4000; SRV-SEARCH
         FR-SEARCH-34, NFR-SEARCH-6 (threshold 4,000), proposed_bounds.channel_budgets, kl_tutor_find; SRV-OBS
