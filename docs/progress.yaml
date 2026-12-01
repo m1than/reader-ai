@@ -2162,8 +2162,9 @@ tasks:
         (b) each of P3's 31 grounded in one disjoint class by its P4 flags, in order b_failed (reported), b_grounded,
         b_partial (reported; > 3 -> v2 kept only provisionally, the owner reads those answers), b_refusal_gold,
         b_refusal_nogold (reported), b_uncited, b_misquote (verified < blocks - blocks_uncited), b_invalid_gap;
-        b_refusal_gold, b_uncited, b_misquote, b_invalid_gap each <= tolerance_<class> (UNSET placeholders in the
-        spec: the coordinator sets them from the P2 -> P3 base rate before P4; P4 does not run while unset) AND (c)
+        b_refusal_gold, b_uncited, b_misquote, b_invalid_gap each <= tolerance_<class> and their sum <= 3
+        (set 2026-12-01 from the P2 -> P3 base rate, flags only: of P2's 28 grounded, P3 lost v18 v21 to b_misquote
+        and v40 to b_refusal_nogold; tolerances refusal_gold 1, uncited 1, misquote 2, invalid_gap 1, sum 3) AND (c)
         NFR-TUTOR-1 p95 <= 30 s; an NFR-TUTOR-2 miss is investigated (continued-turn change first), not attributed
         to the prompt. The owner reads every P4 gap text (private) and reports how many state a fact; code checks
         gap shape and citations only (gaps_in_sources reported per record). Gains classified caveat->gaps /

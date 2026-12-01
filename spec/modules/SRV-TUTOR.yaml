@@ -1258,9 +1258,9 @@ tutor_partial_v2:
     (blocks_with_verified_quote < blocks − blocks_uncited); `b_invalid_gap` (the rest: every block supported, not
     insufficient, ungrounded, so a gap failed its shape or named a citation). The prompt-attributable classes
     b_refusal_gold, b_uncited, b_misquote and b_invalid_gap must each be ≤ its tolerance: `tolerance_b_refusal_gold`,
-    `tolerance_b_uncited`, `tolerance_b_misquote`, `tolerance_b_invalid_gap` (placeholders: set from the P2 → P3
-    base rate before P4, by the coordinator from the classified P2 → P3 losses and P3's 9 ungrounded under these
-    same flags; P4 is not run while any is unset).
+    `tolerance_b_uncited`, `tolerance_b_misquote`, `tolerance_b_invalid_gap`, and their sum must be ≤
+    `tolerance_b_sum` (set 2026-12-01 from the P2 → P3 base rate before P4, by the coordinator from the classified
+    P2 → P3 losses and P3's 9 ungrounded under these same flags; values and derivation under `tolerances`).
     (c) NFR-TUTOR-1 (p95 ≤ 30 s) holds. An NFR-TUTOR-2 miss (mean > $0.06) does not by itself revert v2: it is
     investigated (the continued-turn change first), not attributed to the prompt, and the decision waits for it.
     Gap content: the owner reads every P4 gap text (private, never committed) and reports the count of gaps that
@@ -1273,8 +1273,18 @@ tutor_partial_v2:
     exact McNemar p against P3 (grounded, and verified against P3's grounded). NFR-TUTOR-3 (0.8 on the full
     grounded share) is recorded met or unmet as measured, never re-thresholded. Otherwise revert_path.
   tolerances:
-    tolerance_b_refusal_gold: null   # set from the P2 → P3 base rate before P4
-    tolerance_b_uncited: null        # set from the P2 → P3 base rate before P4
-    tolerance_b_misquote: null       # set from the P2 → P3 base rate before P4
-    tolerance_b_invalid_gap: null    # set from the P2 → P3 base rate before P4
+    # Set 2026-12-01 by the coordinator, before any v2 call, from the record flags only (~/reader-live/p2-answers and
+    # p3-answers, private; no answer text read). Base rate: P2's 28 grounded → P3, with the same v1 prompt and a
+    # changed retrieval (prefix index), so the run-to-run noise is an upper bound for the prompt-unchanged case.
+    # Those 28 lost 3 under the disjoint order: b_misquote 2 (v18, v21), b_refusal_nogold 1 (v40), and 0 in
+    # b_refusal_gold, b_uncited, b_invalid_gap. P3's 9 ungrounded under the same flags: refusal_nogold 4 (v05 v28 v29
+    # v40), refusal_gold 2 (v17 v22), misquote 2 (v18 v21), uncited 1 (v13). Rule: the observed count per class, with
+    # a floor of 1 for a class that sampling alone can reach (P2 → P3 changed 11 of 40 records). b_invalid_gap has
+    # no v1 base rate (v1 writes no gaps): floor 1. The sum over the four classes is capped at 3 (P2 → P3's total
+    # losses, all classes), so the per-class floors cannot add up to more regressions than the base run had.
+    tolerance_b_refusal_gold: 1   # observed 0 (P3's v22 moved refusal_nogold → refusal_gold, not from grounded)
+    tolerance_b_uncited: 1        # observed 0; consistent with rule (a1) ≤ 1 of 40
+    tolerance_b_misquote: 2       # observed 2: v18, v21
+    tolerance_b_invalid_gap: 1    # no base rate (v1 has no gaps)
+    tolerance_b_sum: 3            # the four classes together; P2 → P3 lost 3 of 28
   review: "round 1 changes (round_1, owner_decision); round 2 changes (round_2); rework awaiting deep-reviewer"
