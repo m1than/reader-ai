@@ -456,9 +456,10 @@ def idle(pids: list[int], usages: list[str]) -> dict[str, Any]:
         m = re.search(r"Footprint:\s*([\d.]+\s*[KMGT]?B)", f.stdout)
         fp += (mib(m.group(1)) or 0.0) if m else 0.0
     if pids:
-        out.update(vm_rss_mib=round(rss, 1), vm_footprint_mib=round(fp, 1), footprint_mib=round(fp or rss, 1))
+        out.update(vm_rss_mib=round(rss, 1), vm_footprint_mib=round(fp, 1), footprint_mib=round(fp or rss, 1),
+                   metric="vm_footprint" if fp else "vm_rss")
     else:
-        out["footprint_mib"] = out["container_mib"]
+        out.update(footprint_mib=out["container_mib"], metric="container_usage")
     return out
 
 
@@ -565,7 +566,10 @@ def span(xs: list[Any]) -> list[float] | None:
     return [round(min(v), 4), round(max(v), 4)] if v else None
 
 
-def arm_view(doc: dict[str, Any], starts_expected: int) -> dict[str, Any]:
+SET4_PIDS = {"A": lambda n: n == 0, "B": lambda n: n == 4, "C": lambda n: n >= 1}  # VM processes behind rule 5
+
+
+def arm_view(arm: str, doc: dict[str, Any], starts_expected: int) -> dict[str, Any]:
     starts = doc.get("starts", [])
     ms = [s["via_docker"] for s in starts if isinstance(s.get("via_docker"), dict) and "roundtrip" in s["via_docker"]]
     void: list[str] = []
@@ -578,6 +582,11 @@ def arm_view(doc: dict[str, Any], starts_expected: int) -> dict[str, Any]:
     ctl = (doc.get("control") or {}).get("probe") or {}
     if not any(t["result"] == "open" and t["class"] == "canary" for t in ctl.get("tcp", [])):
         void.append("positive control did not open the canary")
+    set4 = doc.get("set4") or {}
+    if not set4.get("footprint_mib"):
+        void.append("4-kernel footprint missing or 0")
+    if not SET4_PIDS.get(arm, lambda n: True)(len(set4.get("pids") or [])):
+        void.append(f"4-kernel set: {len(set4.get('pids') or [])} VM processes found")
     iso = sorted({r for s in starts for k in ("via_docker", "via_host") if isinstance(s.get(k), dict)
                   for r in isolation(s[k].get("probe"))})
     iso += sorted({f"vm root: {r}" for s in starts if s.get("vm_root") is not None
@@ -597,7 +606,8 @@ def arm_view(doc: dict[str, Any], starts_expected: int) -> dict[str, Any]:
                           "range": span([m["import_pandas"]["wall_s"] for m in ms])},
         "numpy_wall_s": {"median": med([m["import_numpy"]["wall_s"] for m in ms]),
                          "range": span([m["import_numpy"]["wall_s"] for m in ms])},
-        "set4_footprint_mib": (doc.get("set4") or {}).get("footprint_mib"),
+        "set4_footprint_mib": set4.get("footprint_mib"), "set4_metric": set4.get("metric"),
+        "set4_vm_processes": len(set4.get("pids") or []),
         "isolation_failures": iso,
     }
 
@@ -613,7 +623,7 @@ def summarize(d: str) -> None:
     canary_lan_off = env.get("canary_lan") == "0"
     view, verdict = {}, {}
     for k, doc in arms.items():
-        v = arm_view(doc, starts_expected)
+        v = arm_view(k, doc, starts_expected)
         st = str(doc.get("status"))
         if st.startswith("skipped"):
             verdict[k] = {"result": "skipped", "why": [st]}
@@ -653,10 +663,17 @@ def summarize(d: str) -> None:
             if fp is None or fp > SET4_FOOTPRINT_MAX_MIB:
                 why.append(f"4-kernel footprint {fp} MiB > {SET4_FOOTPRINT_MAX_MIB}")
             verdict[k] = {"result": "pass" if not why else "fail", "why": why}
-    passing = [k for k in ("B", "C") if verdict.get(k, {}).get("result") == "pass"]
-    pending = [k for k in ("B", "C") if verdict.get(k, {}).get("result") in ("void", None)]
-    pick = passing[0] if passing else ("none yet (void or not run: " + ",".join(pending) + ")" if pending
-                                       else "status quo (A)")
+    # Walk B then C in order: the first void, skipped or not-run arm stops the walk ("none yet"); only a measured
+    # `fail` of B lets C be considered; a fail of both gives the status quo.
+    pick = "status quo (A)"
+    for k in ("B", "C"):
+        r = verdict.get(k, {}).get("result")
+        if r == "pass":
+            pick = k
+            break
+        if r != "fail":
+            pick = f"none yet ({k} is {r or 'not run'})"
+            break
     out = {"arms": view, "verdict": verdict, "pick": pick,
            "rule": {"rt_p95_slack_ms": RT_P95_SLACK_MS, "pandas_factor": PANDAS_FACTOR, "pandas_slack_s": PANDAS_SLACK_S,
                     "cold_start_max_s": COLD_START_MAX_S, "set4_footprint_max_mib": SET4_FOOTPRINT_MAX_MIB}}

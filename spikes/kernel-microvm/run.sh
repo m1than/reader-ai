@@ -43,7 +43,11 @@ new_pids() { comm -13 <(printf '%s\n' "$1") <(printf '%s\n' "$2") | tr '\n' ' ';
 names() { local p="$1" j; for j in 1 2 3 4; do printf '%s-%s ' "$p" "$j"; done; }
 
 # -- cleanup: only this spike's objects ---------------------------------------------------------------------------
-STATE="${TMPDIR:-/tmp}/reader-kmv-state"   # remembers whether this spike started `container system`
+# What this spike created outside its run directory, across runs, so that --cleanup removes only that.
+CREATED="$HOME/reader-live/.kernel-microvm-created"
+RAW=
+created() { mkdir -p "$HOME/reader-live"; chmod 700 "$HOME/reader-live"; echo "$1" >>"$CREATED"; }
+was_created() { [[ -f $CREATED ]] && grep -qx "$1" "$CREATED"; }
 cleanup_docker() {
   have docker || return 0
   local ids; ids=$(docker ps -aq --filter "label=$LABEL")
@@ -54,15 +58,17 @@ cleanup_container() {
   have container || return 0
   local n; for n in $(names reader-kmv-b) reader-kmv-ctl-b; do container delete --force "$n" >/dev/null 2>&1 || true; done
   container network delete "$NET_B" >/dev/null 2>&1 || true
-  if [[ -f $STATE ]] && grep -qx container-system-started "$STATE"; then
+  # `container system` is stopped only by the run that started it (the flag lives in that run's raw/).
+  if [[ -n $RAW && -f $RAW/container-system-started ]]; then
     container system stop >/dev/null 2>&1 || true
-    rm -f "$STATE"
-    log "stopped container system (this spike started it)"
+    rm -f "$RAW/container-system-started"
+    log "stopped container system (this run started it)"
   fi
 }
 cleanup_lima() {
   have limactl || return 0
-  limactl list -q 2>/dev/null | grep -qx "$VM" || return 0
+  local vms; vms=$(limactl list -q 2>/dev/null || true)
+  grep -qx "$VM" <<<"$vms" || return 0
   local n; for n in $(names reader-kmv-c) reader-kmv-ctl-c; do limactl shell "$VM" sudo nerdctl rm -f "$n" >/dev/null 2>&1 || true; done
   limactl shell "$VM" sudo nerdctl network rm "$NET_CTL_C" >/dev/null 2>&1 || true
   limactl stop "$VM" >/dev/null 2>&1 || true
@@ -74,7 +80,12 @@ cleanup() { stop_canary; cleanup_docker; cleanup_container; cleanup_lima; }
 if [[ -n $CLEANUP_ONLY ]]; then
   cleanup
   if have docker; then docker image rm "$IMAGE" reader-kmv-base:spike >/dev/null 2>&1 || true; fi
-  if have container; then container image delete "$IMAGE" >/dev/null 2>&1 || true; fi
+  if have container; then
+    container image delete "$IMAGE" >/dev/null 2>&1 || true
+    if was_created container-image-base; then container image delete reader-kmv-base:spike >/dev/null 2>&1 || true; fi
+    if was_created container-builder; then container builder delete --force >/dev/null 2>&1 || true; fi
+  fi
+  rm -f "$CREATED"
   if have limactl; then limactl delete -f "$VM" >/dev/null 2>&1 || true; fi
   log "removed this spike's containers, networks, images and the Lima instance $VM (results under ~/reader-live stay)"
   exit 0
@@ -99,6 +110,7 @@ log "results: $OUT"
   echo "date_utc=$(date -u +%FT%TZ)"
   echo "macos=$(sw_vers -productVersion 2>/dev/null)"
   echo "cpu=$(sysctl -n machdep.cpu.brand_string 2>/dev/null)"
+  echo "hw_memsize_bytes=$(sysctl -n hw.memsize 2>/dev/null)"
   echo "docker=$(docker version --format '{{.Server.Version}}' 2>/dev/null)"
   echo "container=$(have container && container --version 2>/dev/null | head -1)"
   echo "lima=$(have limactl && limactl --version 2>/dev/null | head -1)"
@@ -290,7 +302,7 @@ arm_B() {
     ask "Start apple/container's services ('container system start'; it may ask to install its default Linux kernel)?" \
       || { echo "skipped: container system not started" >"$RAW/B-status"; return 0; }
     container system start
-    echo container-system-started >"$STATE"
+    : >"$RAW/container-system-started"
   fi
   # Required controls: an unsupported one is a measured failure of B, not a silent omission (README).
   local help missing=() f; help=$(container run --help 2>&1)
@@ -298,16 +310,19 @@ arm_B() {
   if [[ ${#missing[@]} -gt 0 ]]; then echo "fail: container run lacks ${missing[*]}" >"$RAW/B-status"; return 0; fi
   B_FLAGS=(--user 1000:1000 --read-only --tmpfs /home/lab --tmpfs /tmp --tmpfs /run/evcxr --cap-drop ALL
     --ulimit nproc=256:256 --memory 2g --cpus 2 --no-dns)
-  container network create --help 2>&1 | grep -q -- --internal || { echo "fail: no 'network create --internal'" >"$RAW/B-status"; return 0; }
+  local nhelp; nhelp=$(container network create --help 2>&1 || true)
+  grep -q -- --internal <<<"$nhelp" || { echo "fail: no 'network create --internal'" >"$RAW/B-status"; return 0; }
   container network create --internal --label "$LABEL" "$NET_B" >/dev/null
   # Image: load the Docker archive only if it is an OCI image layout (what `container image save` writes); else build
   # the same two Dockerfiles with apple/container. The in-kernel fingerprint (rule: equal to A's) checks the result.
   # Always re-imported, so a stale copy from an earlier run is never measured.
   container image delete "$IMAGE" >/dev/null 2>&1 || true
   docker save "$IMAGE" -o "$RAW/image.tar"
-  if tar -tf "$RAW/image.tar" | grep -qx 'oci-layout'; then
+  local members; members=$(tar -tf "$RAW/image.tar")
+  if grep -qx 'oci-layout' <<<"$members"; then
     container image load --input "$RAW/image.tar"; echo "image_source=docker save (OCI layout) + container image load" >>"$RAW/B-meta"
   else
+    created container-builder; created container-image-base   # --cleanup removes the builder VM and this image
     container build --tag reader-kmv-base:spike "$REPO/sandbox"
     container build --tag "$IMAGE" --build-arg BASE=reader-kmv-base:spike "$SPIKE"
     echo "image_source=container build" >>"$RAW/B-meta"
@@ -324,7 +339,8 @@ arm_B() {
 # -- arm C: a Lima vz VM dedicated to kernels; the kernel runs under rootful nerdctl inside ---------------------------
 lima_up() {
   ensure_tool limactl lima "limactl delete -f $VM; brew uninstall lima (data: ~/.lima)" || return 1
-  if ! limactl list -q 2>/dev/null | grep -qx "$VM"; then
+  local vms; vms=$(limactl list -q 2>/dev/null || true)
+  if ! grep -qx "$VM" <<<"$vms"; then
     local set=()
     [[ ${NESTED:-0} == 1 ]] && set=(--set '.nestedVirtualization = true')
     limactl create --tty=false --name "$VM" "${set[@]}" "$SPIKE/lima.yaml"

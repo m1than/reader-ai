@@ -4,7 +4,7 @@ title: Kernel isolation by a VM boundary on the owner's Mac (apple/container or 
 status: proposed            # the owner decides (H3)
 date: 2026-12-03
 verified_by: "proposed: the owner's run of spikes/kernel-microvm (summary.json `pick`, the pre-registered rule in its README); then OPS-SANDBOX's isolation tests and SRV-KERNEL's reset tests re-run under the picked runtime, with token delivery and restart detection measured inside the 30 s reset deadline; trace-check green"
-revisit_when: "proposed: a Virtualization.framework or apple/container escape advisory; apple/container drops a flag the picked configuration uses (--read-only, --tmpfs, --cap-drop, --ulimit, network --internal); the stack moves to a Linux host (gVisor systrap everywhere, Kata where /dev/kvm exists); more than 8 kernel services are declared (chosen, initial value: 8 x the rule's 1,024 MiB per service = 8 GiB of the Mac's 36 GiB)"
+revisit_when: "proposed: a Virtualization.framework or apple/container escape advisory; apple/container drops a flag the picked configuration uses (--read-only, --tmpfs, --cap-drop, --ulimit, network --internal); the stack moves to a Linux host (gVisor systrap everywhere, Kata where /dev/kvm exists); more than 8 kernel services are declared (chosen, initial value: 8 x the rule's 1,024 MiB per service = 8 GiB; the host's memory is recorded by the spike as hw.memsize)"
 supersedes: []
 amends: [ADR-0012, ADR-0014, ADR-0022, ADR-0026]
 ---
@@ -77,14 +77,25 @@ run. Every threshold is a chosen, initial value; the README gives one line of ra
 3. **`import pandas`:** wall ≤ 1.5 × A's + 0.25 s.
 4. **Cold start** to the first `/api` 200 seen from a Docker Desktop container ≤ 10 s.
 5. **Memory:** the declared set of 4 kernel services side by side, after a measurement, ≤ 4,096 MiB of host
-   footprint.
+   footprint. For C the bound is in practice its VM size (3 GiB), so rule 5 constrains B.
 
 **Void, not failed:** a run with a status other than `measured`, a fallback, a failed canary bind, a positive control
-(the same runtime without hardening) that does not reach the canary, `CANARY_LAN=0`, or an image fingerprint that
-differs from A's, is void and may be re-run after a committed harness fix. **No re-roll:** a measured failure is not
+(the same runtime without hardening) that does not reach the canary, `CANARY_LAN=0`, an image fingerprint that
+differs from A's, or a 4-kernel footprint that is missing, 0 or backed by an unexpected number of VM processes, is void
+and may be re-run after the cause is fixed in a commit and recorded in the spike's README. **No re-roll:** a measured failure is not
 re-run until it passes; a changed configuration is a new dated pre-registration before its run.
 
-**Pick:** B if it passes, else C, else A. Until the run exists, A stays in force and nothing shipped changes.
+**Pick:** walk B, then C. B passes: B. B void, skipped or not run: none yet, and C is not considered. Only a measured
+fail of B lets C be considered; C passes: C; C fails: A. Until a pick exists, A stays in force and nothing shipped
+changes.
+
+**Expected outcome, stated before the run:** rule 1 is expected to fail for both B and C by their documented
+behaviour (B's host-only network routes to the host; C's VM reaches the host's LAN address), so the likely result is
+A. The run measures the cost side and confirms or refutes the reach. **The next spike is pre-registered, not
+implemented:** the failing candidate plus a pf anchor that blocks the kernel network's (B) or the VM's (C) traffic to
+every host address over `inet` and `inet6` except the forwarded kernel ports, under the same rule. Changing the
+host firewall needs its own owner decision first. Link-local IPv6 is not probed by this spike; the pf variant must
+cover `inet6`.
 
 **If B or C is picked**, the kernel leaves Docker Desktop and these hold:
 
@@ -132,6 +143,8 @@ re-run until it passes; a changed configuration is a new dated pre-registration 
 | ADR-0012 | Decision item 1 and the Compose stack | v1 runs only on the owner's Mac; every service, kernels included, is a Compose service on Docker Desktop | On the Mac, `kernels.runtime` in reader.yaml (`docker`, default; `apple-container`; `lima`) may run the kernel services outside Compose; Compose then holds one forwarder per kernel service instead | A VM boundary between learner code and the stack; `docker` keeps the three-OS path |
 | ADR-0014 | Decision, "Network" and "Isolation upgrade" rows; Rejected, "Firecracker" | Only the `sandbox` network; isolation upgrade is `runtime: runsc` on Linux; Firecracker rejected as 1 of 3 OSes | On the Mac, a VM per kernel service (B) or a kernel VM (C), picked by the spike's rule; the kernel's network denies by default (host-only plus a host-side filter, or iptables in the VM); reached only through a loopback port with a per-kernel token. Firecracker stays rejected for Docker Desktop (no `/dev/kvm`) | ADR-0012 narrowed v1 to one Mac, where VM-per-container runtimes now exist |
 | ADR-0022 | Decision, "Network", "Routes" and "Reset between principals" | Kernel Gateway "runs with an auth token, or is reachable only from its declared caller on the sandbox network, never published"; routes are networks; reset by gateway exit and `restart: always` | Under B or C: published on `127.0.0.1` only, the token mandatory, routes kept by one forwarder per kernel service on the existing networks; reset enforced by the host watcher (B: delete and recreate the VM) with the same nonce check | A loopback port is reachable by every host process; apple/container has no restart policy |
+| ADR-0014 | Decision, "Secrets" row | "None mounted. Labs that need an RPC key get a per-lab scoped value injected for that execution only, never a provider token" | Under B or C, each kernel also holds one per-kernel token: not a provider or stack secret, readable by the kernel's occupant, delivered on every start and rotated on every reset. No other secret is mounted | A loopback port needs an authenticator that other host processes and containers lack |
+| ADR-0026 | Decision A, "Kernel services stay secret-free (ADR-0022), so their restart-based reset needs no delivery" | Kernels need no delivery | Under B or C, every kernel start and reset needs one delivery, the per-kernel token, written to the kernel first and then to its caller; the token is the only value delivered to a kernel | Same as above; the reset deadline now includes this delivery |
 | ADR-0026 | Decision A, the watcher's deliveries | The watcher delivers resolved secrets into consumers' tmpfs `/run/secrets` over `docker exec` stdin | It also delivers kernel tokens: generated per kernel start, written to the kernel first (the runtime's exec over stdin) and then to its one caller, on every reset; it detects kernel restarts | The token must rotate per principal and reach both ends inside the reset deadline |
 
 Whatever the table does not name stays in force.
