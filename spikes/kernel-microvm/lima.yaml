@@ -1,0 +1,24 @@
+# Arm C: a Lima VM dedicated to kernels (vz). Nothing from the host is mounted, the guest cannot reach host loopback
+# services through host.lima.internal, and only the kernel's published port is forwarded to the host's 127.0.0.1.
+# Nested virtualization (M3+, macOS 15+, vz) is off; run.sh sets it with NESTED=1 (`--set .nestedVirtualization=true`).
+minimumLimaVersion: 2.0.0
+base:
+- template:_images/ubuntu
+vmType: vz
+cpus: 2
+memory: 3GiB
+disk: 20GiB
+mounts: []
+containerd:
+  system: true
+  user: false
+networkOpts:
+  hostLoopback: false
+nestedVirtualization: false
+portForwards:
+- guestPort: 18890
+  hostIP: 127.0.0.1
+- guestIP: 0.0.0.0
+  guestIPMustBeZero: false
+  proto: any
+  ignore: true
