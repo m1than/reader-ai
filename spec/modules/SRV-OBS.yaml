@@ -2745,7 +2745,7 @@ tutor_prompt_v2:
 # Paired with SRV-TUTOR tutor_partial_v3 (V.tutor-grounding, 2026-12-01, V/tutor-v3; awaiting deep-reviewer with it).
 tutor_prompt_v3:
   task: V.tutor-grounding
-  status: awaiting deep-reviewer
+  status: rejected   # 2026-12-02 with SRV-TUTOR tutor_partial_v3 (P5, p5_result); the registry names answer-v2.md again
   text: >-
     tutor_prompt_v2 as in force, except the tutor's file is `server/src/reader/tutor/prompts/answer-v3.md`, the
     prompt SRV-TUTOR FR-TUTOR-6 (tutor_partial_v3) sends: VEC-OBS-4 `prompts.reader.tutor` and `analytics.PROMPTS`

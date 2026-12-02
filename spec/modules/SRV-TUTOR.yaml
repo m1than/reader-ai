@@ -1317,7 +1317,7 @@ tutor_partial_v2:
 tutor_partial_v3:
   task: V.tutor-grounding
   branch: V/tutor-v3
-  status: approved
+  status: rejected                # 2026-12-02, by its own pre-registered rule on P5 (p5_result); revert_path applied
   approved_by: agent
   approved_at: 2026-12-01
   adr: [ADR-0010, ADR-0005]
@@ -1465,3 +1465,24 @@ tutor_partial_v3:
   review: "round 1 changes (d6fb8ce8: P4 gains unprotected, owner-read criteria unwritten, hidden tolerance
     unsourced), applied in d9ffea37 + 60ecea8a; round 2 VERDICT approve (60ecea8a); non-blocking applied: hidden
     gap covers grounded_partial without the key's part, key derivation states the owner-shown exception"
+  p5_result: >-
+    P5, 2026-12-02, owner-run on V/wave3 f4d0aafa (answer-v3), $1.023805, 40 terminal (39 answered, 1 failed: v05,
+    a P3-ungrounded question, output_invalid on both attempts by the worker log). Classified by the agent from the record flags (no answer text read). (0) met. (a) a1 0,
+    a2 0: holds. (b) P3's 31 grounded: b_grounded 22, b_partial 9 (v09 v11 v15 v19 v23 v24 v31 v33 v36) >
+    tolerance_v3_b_partial 7: FAILS; every capped class 0; failed over all 40 1 ≤ 1. (b2) v13 v17 v18 all
+    grounded_partial with gold_cited, 0 ungrounded: holds. (c) p95 7.25 s: holds; mean $0.0256. (e1) 3 of the 6
+    over-marked back to grounded (v01 v14 v16; v23 v24 v36 still partial) < 4: fails. (e3) thin partials 3 (v22
+    v28 v31) > 1: fails; P4's v40 became a refusal (refusal_nogold). (d) and (e2) were not read: (b) already fails,
+    so the rule's outcome is revert_path whatever they show, and the owner's read would decide nothing. Result: v3
+    rejected by its rule; revert_path applied. Reported, descriptive: outcomes grounded 23, grounded_partial 14,
+    ungrounded 2, failed 1 (P4: 16 / 19 / 5; P3: 31 / 0 / 9); grounded_share 0.575 (P4 0.40, P3 0.775),
+    verified_share 0.925 (P4 0.875); gaps 17 over 14 answers (P4 29); gold_cited_share 0.825. P4's 35 verified →
+    P5 ungrounded: 1 (v40, refusal_nogold). Exact McNemar on full grounded: against P4 lost 0, gained 7, p 0.016;
+    against P3 lost 9, gained 1, p 0.021; verified against P4 lost 1, gained 3, p 0.63. So in this one run v3 moved
+    answers from partial back to grounded (P4 → P5 significant), but not the ones the rule named, and not far
+    enough for (b) and (e); one run, tuned on these 40. Revert as executed: answer.SYSTEM_PROMPT, analytics.PROMPTS
+    and VEC-OBS-4 name answer-v2.md; test_system_prompt_file returns to its tutor_partial_v2 form (it reads
+    tutor_partial_v2.prompt, the FR-TUTOR-6 in force once this block is rejected, instead of copying v2's pin into
+    this block's `prompt`, which stays as the record of what P5 sent); cost.yaml's fixed_tokens stays 1,000 (an
+    upper bound for v2's 1,868 bytes as well); answer-v3.md stays unchanged. v2 is in force only provisionally
+    (P4); v2 or v1 is the owner's open question (docs/progress.yaml V.tutor-grounding ask).

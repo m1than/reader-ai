@@ -20,7 +20,8 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 37.286218   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 38.310023   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+                         # (+ V.tutor-grounding P5 bench 1.023805, 2026-12-02)
                          # (+ V.tutor-grounding P4 bench 1.050638, 2026-12-01)
                          # (+ V.spike.mcp-judge arm E 0.184746, 2026-12-01)
                          # (+ V.spike.mcp-judge 0.600188, 2026-12-01)
@@ -141,6 +142,8 @@ budget:
           grades, 180 judge calls)" }
     - { task: V.tutor-grounding, usd: 1.050638, date: 2026-12-01, funding: live_runs_usd,
         what: "P4 tutor bench, 40 questions, answer-v2 on V/wave3 b7cf59e6 after reader up; ~/reader-live/p4-bench" }
+    - { task: V.tutor-grounding, usd: 1.023805, date: 2026-12-02, funding: live_runs_usd,
+        what: "P5 tutor bench, 40 questions, answer-v3 on V/wave3 f4d0aafa after reader up; ~/reader-live/p5-bench" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
@@ -2155,9 +2158,23 @@ tasks:
         sources lack, never unasked details (examples, numbers, tools, vendors, steps), a part a block answers, or
         anything contradicting a block. No code change beyond the version switch and the paired SRV-OBS
         tutor_prompt_v3 registry entry; cost.yaml typical fixed_tokens 900 -> 1,000. $0 spent",
-      ask: "v2 or v1 (owner): v2 is kept only provisionally (P4: 13 of P3's grounded became partial). If P5 reverts
-        v3, v2 goes back in force provisionally; whether v2 stays or the tutor returns to v1 is the owner's call and
-        is not decided by the P5 revert",
+      ask: "v2 or v1 (owner): v2 is kept only provisionally (P4: 13 of P3's grounded became partial). P5 reverted
+        v3 (p5_result), so v2 is back in force provisionally; whether v2 stays or the tutor returns to v1 is the
+        owner's call and is not decided by the P5 revert. Owner-visible facts: full grounded P3 (v1) 31, P4 (v2) 16,
+        P5 (v3) 23; verified (grounded + partial) 31 / 35 / 37. Keeping v3 against its pre-registered rule would be an
+        owner override, recorded as such",
+      p5_result: "owner run 2026-12-02 (~/reader-live/p5-bench, $1.023805, V/wave3 f4d0aafa after reader up on it;
+        answers exported to ~/reader-live/p5-answers, private, not read by the agent). Classified by the agent from
+        record flags under SRV-TUTOR tutor_partial_v3: (0) met (39 answered, v05 failed output_invalid twice, a
+        P3-ungrounded question; failed over 40 1 <= 1); (a) a1 0, a2 0; (b) of P3's 31: b_grounded 22, b_partial 9
+        (v09 v11 v15 v19 v23 v24 v31 v33 v36) > 7: FAILS, capped classes 0; (b2) v13 v17 v18 partial with gold_cited:
+        holds; (c) p95 7.25 s, mean $0.0256; (e1) 3 of 6 over-marked back (v01 v14 v16) < 4: fails; (e3) thin
+        partials v22 v28 v31 = 3 > 1: fails. (d) and (e2) not read: (b) fails, so the rule reverts whatever they
+        show. v3 REJECTED by its rule, revert_path applied on V/wave3 (answer-v2 in force again). Descriptive: grounded
+        23 / partial 14 / ungrounded 2 / failed 1; grounded_share 0.575 (P4 0.40, P3 0.775), verified_share 0.925;
+        17 gaps on 14 answers (P4 29); McNemar full grounded vs P4 0 lost / 7 gained p 0.016, vs P3 9 / 1 p 0.021;
+        thinking > 0 on 2 Sonnet calls. NFR-TUTOR-3 unmet (0.575). Reading: v3 moved answers back to full grounded,
+        but not enough of the over-marked ones and with as many thin partials as v2; one run, tuned on these 40",
       preregistered_p5: "written 2026-12-01 before any v3 call, revised after deep-reviewer round 1 on d6fb8ce8
         (SRV-TUTOR tutor_partial_v3.measurement_plan, read_criteria, read_key, tolerances; thresholds from P4's base
         rate). P5 = the 40-question bench on V/tutor-v3's build after `reader up` on it, new bench dir

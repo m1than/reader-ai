@@ -116,7 +116,7 @@ PROMPTS: Final[Mapping[str, str]] = {
     "reader.fact_check": "server/src/reader/pipeline/prompts/fact_check.v1.md",
     "reader.adversarial_review": "server/src/reader/pipeline/prompts/adversarial_review.v1.md",
     "reader.revise": "server/src/reader/pipeline/prompts/revise.v1.md",
-    "reader.tutor": "server/src/reader/tutor/prompts/answer-v3.md",  # tutor_prompt_v3: the one sent
+    "reader.tutor": "server/src/reader/tutor/prompts/answer-v2.md",  # tutor_prompt_v2: the one sent (v3 rejected)
     **{f"reader.judge.{slot}": f"{_JUDGE_PROMPTS}judge_{slot.replace('.', '_')}.md" for slot in (
         "eval.relevance", "eval.sufficiency", "eval.groundedness", "eval.self_contained",
         "eval.citation_supports_claim", "align")},
