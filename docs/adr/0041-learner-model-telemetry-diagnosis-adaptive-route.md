@@ -84,10 +84,10 @@ How it is written and kept:
 **3. Concept state (R6; ADR-0039 L5).** State = f(events in `seq` order, `rules_version`, `registry_version`). The registry version resolves alias merges. The rules and values are in `server/src/reader/learner/rules.yaml`.
 
 - **What counts.** Only *counted* events change state: machine-graded `answer` events on `check` items, first attempt per (item, session). A skipped item is not counted and does not use up that first attempt.
-- **Re-checks.** At the start of a later session, the learner is re-served one item per concept in `learning` or `mastered` whose re-check is due: the concept's least recently answered machine-graded check item.
+- **Re-checks.** At the start of a later session, the learner is re-served one item per concept in `learning`, `gap` or `mastered` whose re-check is due: the concept's least recently answered machine-graded check item.
   - A re-check counts only if it is at least 1 calendar day after the concept's last counted event (*chosen*).
-  - **Due date.** If the concept has cards, it is the earliest due date among them. Without a card, it is 1 day after the last counted event for `learning`, and a doubling interval from 1 day for `mastered` (*chosen*).
-  - **The cap.** At most 5 re-checks run per session (*chosen*): `learning` before `mastered`, oldest due date first.
+  - **Due date.** If the concept has cards, it is the earliest due date among them. Without a card, it is 1 day after the last counted event for `learning` and `gap`, and a doubling interval from 1 day for `mastered` (*chosen*).
+  - **The cap.** At most 5 re-checks run per session (*chosen*): `gap`, then `learning`, then `mastered`, oldest due date first.
   - A `disputed` concept gets only its dispute item, which serves as its re-check under the same 1-day rule.
   - Re-checks give the third counted opportunity for `mastered`, and the later item the mastery-precision measure needs.
 - **What does not.** Pretest answers move `new` to `learning` and nothing else, so they never produce `gap` or `mastered`. Self-graded answers and recall ratings feed FSRS only.
@@ -106,8 +106,8 @@ Precedence and counters:
 
 **Disputes.**
 - The learner can dispute a statement. That records a `dispute` event, and the concept becomes `disputed` over its rule state.
-- The next session re-serves the oldest machine-graded check item on that concept. Its counted outcome applies through the table above and clears `disputed`.
-- If 2 sessions (*chosen*) pass without that item being answered, the concept reverts to its rule state.
+- The first session at least 1 calendar day after the concept's last counted event re-serves the concept's least recently answered machine-graded check item. Its counted outcome applies through the table above and clears `disputed`.
+- If 2 such sessions (*chosen*) pass without a counted outcome on the concept, it reverts to its rule state.
 - While a concept is `disputed`, its route actions are suspended.
 
 **learner-rules** is a $0 replay spike, run no earlier than 4 weeks of the owner's stage-6 events (A6, A7). It uses machine-graded outcomes only.
@@ -164,7 +164,7 @@ Precedence and counters:
 
 - **Lessons.** Every compiled lesson carries concept ids, a pretest with keys and a check cell. Recompiling adds the `prerequisites` stage, whose cost is unmeasured. A pre-registered spike, `prerequisites-cost`, runs before the SRV-PIPELINE revision is approved. It makes two runs on L02 of the new drafter prompt plus `prerequisites`, and the stage's floor is the larger measured cost. It passes if and only if three costs sum to ≤ $8:
   - the measured first pass (all stages of one pass);
-  - three loops at the per-loop cost: the measured loop cost, or, when no loop occurred, the larger of that and ADR-0039's $1.66 floor sum;
+  - three loops at the per-loop cost: the measured loop cost; when no loop occurred, ADR-0039's $1.66 floor sum;
   - one measured `prerequisites` run.
 
   It also reports L02's `teaches` count. On a fail the stage is not added, and a new ADR is needed.
