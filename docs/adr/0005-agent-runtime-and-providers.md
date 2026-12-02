@@ -13,6 +13,8 @@ revisit_when: "Anthropic changes the subscription terms for the Agent SDK, or a 
 
 > Amendment proposed by [ADR-0039](0039-knowledge-layers-and-amendment-rules.md) (2026-11-26): pack overlays (context prefixes, summaries, link judging) go on their own `index` ledger line with per-pack and per-run caps set from measured cost, and the owner tops up when a cap is reached; the online `judge.find` runs on the caller's own provider; evaluation has its own cap; compile cost under up to 3 loops is bounded by `budget.compile_cap_usd` ($8 per lesson, up to $184 for 23) instead of the $4.35 and $100 limits, which become targets. In force once ADR-0039 is accepted; then, where the two disagree, ADR-0039 wins.
 
+> Amendment proposed by [ADR-0041](0041-learner-model-telemetry-diagnosis-adaptive-route.md) (2026-12-02): compile cost adds a `prerequisites` stage, unmeasured until the `prerequisites-cost` spike; the $8 per-lesson cap is unchanged. In force once ADR-0041 is accepted; then, where the two disagree, ADR-0041 wins.
+
 Owner decision, 2026-11-20: only the owner's $200 subscription, no API spending here; "not everyone fits this, then different providers must be configurable".
 
 Anthropic's terms as of 2026-11-20 (code.claude.com, Legal and compliance; Agent SDK billing notice):
