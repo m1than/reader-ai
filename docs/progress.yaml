@@ -2152,7 +2152,7 @@ tasks:
       branch: V/tutor-partial,
       fix2: "2026-12-01, V/tutor-v3 (5d9121f7 spec + Red, d6fb8ce8 Green; round 1 changes applied next):
         SRV-TUTOR tutor_partial_v3, approved by agent 2026-12-01 after deep-reviewer round 2 approve
-        (60ecea8a); P5 pending, owner-run: answer-v3.md (1,975 B, sha256
+        (60ecea8a); rejected by P5 2026-12-02 (p5_result): answer-v3.md (1,975 B, sha256
         ed0371b3...; v2 the revert target) changes two bullets of v2 only: insufficient when no block answers the
         question's core; 'Answer the parts the sources cover', a gap only for a part the question asks and the
         sources lack, never unasked details (examples, numbers, tools, vendors, steps), a part a block answers, or
@@ -2161,7 +2161,8 @@ tasks:
       ask: "v2 or v1 (owner): v2 is kept only provisionally (P4: 13 of P3's grounded became partial). P5 reverted
         v3 (p5_result), so v2 is back in force provisionally; whether v2 stays or the tutor returns to v1 is the
         owner's call and is not decided by the P5 revert. Owner-visible facts: full grounded P3 (v1) 31, P4 (v2) 16,
-        P5 (v3) 23; verified (grounded + partial) 31 / 35 / 37. Keeping v3 against its pre-registered rule would be an
+        P5 (v3) 23; verified (grounded + partial) 31 / 35 / 37. (d) and (e2) were not read; two of the seven
+        real-gap key questions (v04 v26) are grounded with 0 gaps in P5, so they may hide a gap. Keeping v3 against its pre-registered rule would be an
         owner override, recorded as such",
       p5_result: "owner run 2026-12-02 (~/reader-live/p5-bench, $1.023805, V/wave3 f4d0aafa after reader up on it;
         answers exported to ~/reader-live/p5-answers, private, not read by the agent). Classified by the agent from
@@ -2174,7 +2175,8 @@ tasks:
         23 / partial 14 / ungrounded 2 / failed 1; grounded_share 0.575 (P4 0.40, P3 0.775), verified_share 0.925;
         17 gaps on 14 answers (P4 29); McNemar full grounded vs P4 0 lost / 7 gained p 0.016, vs P3 9 / 1 p 0.021;
         thinking > 0 on 2 Sonnet calls. NFR-TUTOR-3 unmet (0.575). Reading: v3 moved answers back to full grounded,
-        but not enough of the over-marked ones and with as many thin partials as v2; one run, tuned on these 40",
+        but not enough of the over-marked ones; thin partials 3 by flags (P4 4 by the same flags, 3 by the owner's
+        read); one run, tuned on these 40. Wording fixes after deep-reviewer (VERDICT changes: 2 ruff E501, fixed)",
       preregistered_p5: "written 2026-12-01 before any v3 call, revised after deep-reviewer round 1 on d6fb8ce8
         (SRV-TUTOR tutor_partial_v3.measurement_plan, read_criteria, read_key, tolerances; thresholds from P4's base
         rate). P5 = the 40-question bench on V/tutor-v3's build after `reader up` on it, new bench dir

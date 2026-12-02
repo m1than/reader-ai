@@ -2742,7 +2742,7 @@ tutor_prompt_v2:
     - "change spec/fixtures/SRV-OBS/analytics.yaml prompts.reader.tutor; test_analytics.py's PROMPTS == VEC-OBS-4 case and test_feedback_prompts.py's name set (unchanged code)"
     - "change spec/fixtures/SRV-OBS/phase2.yaml tutor_record and server/tests/obs/test_phase2_review.py's tutor records (the three keys); the shipped phase2.yaml equals the fixture (existing test)"
 
-# Paired with SRV-TUTOR tutor_partial_v3 (V.tutor-grounding, 2026-12-01, V/tutor-v3; awaiting deep-reviewer with it).
+# Paired with SRV-TUTOR tutor_partial_v3 (V.tutor-grounding, 2026-12-01, V/tutor-v3; rejected with it 2026-12-02).
 tutor_prompt_v3:
   task: V.tutor-grounding
   status: rejected   # 2026-12-02 with SRV-TUTOR tutor_partial_v3 (P5, p5_result); the registry names answer-v2.md again

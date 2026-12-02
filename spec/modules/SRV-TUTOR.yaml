@@ -1478,9 +1478,15 @@ tutor_partial_v3:
     ungrounded 2, failed 1 (P4: 16 / 19 / 5; P3: 31 / 0 / 9); grounded_share 0.575 (P4 0.40, P3 0.775),
     verified_share 0.925 (P4 0.875); gaps 17 over 14 answers (P4 29); gold_cited_share 0.825. P4's 35 verified →
     P5 ungrounded: 1 (v40, refusal_nogold). Exact McNemar on full grounded: against P4 lost 0, gained 7, p 0.016;
-    against P3 lost 9, gained 1, p 0.021; verified against P4 lost 1, gained 3, p 0.63. So in this one run v3 moved
-    answers from partial back to grounded (P4 → P5 significant), but not the ones the rule named, and not far
-    enough for (b) and (e); one run, tuned on these 40. Revert as executed: answer.SYSTEM_PROMPT, analytics.PROMPTS
+    against P3 lost 9, gained 1, p 0.021; verified against P4 lost 1, gained 3, p 0.63. The 7 full-grounded gains against P4 are
+    v01 v14 v16 (named over-marked), v04 v26 (key questions, now grounded with 0 gaps: the only hidden-gap
+    candidates of the unread (d)) and v06 v21 (P4 ungrounded). So in this one run v3 moved answers back to full
+    grounded (P4 → P5 nominally significant; no v2 repeat, flip rate unknown), but not enough of the over-marked
+    ones and not far enough for (b) and (e); tuned on these 40. Further descriptive: partial_share 0.35,
+    insufficient_share 0.05, verified_block_share 0.9813, gaps_in_sources 0 on every record; verified against P3's
+    grounded lost 0, gained 6 (v13 v17 v18 v21 v22 v28), p 0.031. Thin partials by the (e3) flag definition: P5 3,
+    P4 4 (v22 v28 v31 v40; the tolerance comment's 3 is the owner-read count). P4's gaps by flags are 29 over 20
+    answers (p4_read counted 28 in the shown text). v05's code is from the worker log; the bench recorded none. Revert as executed: answer.SYSTEM_PROMPT, analytics.PROMPTS
     and VEC-OBS-4 name answer-v2.md; test_system_prompt_file returns to its tutor_partial_v2 form (it reads
     tutor_partial_v2.prompt, the FR-TUTOR-6 in force once this block is rejected, instead of copying v2's pin into
     this block's `prompt`, which stays as the record of what P5 sent); cost.yaml's fixed_tokens stays 1,000 (an
