@@ -1,175 +1,209 @@
 ---
 id: ADR-0041
-title: Learner model — graded cells with concept ids, learner events through the outbox, concept state and diagnosis by rules, prerequisite edges, route-only adaptation (amends ADR-0004, ADR-0009, ADR-0010, ADR-0017, ADR-0039)
+title: Learner model — graded cells with concept ids, learner events, concept state and diagnosis by rules, prerequisite edges, route-only adaptation (amends ADR-0004, ADR-0005, ADR-0009, ADR-0010, ADR-0015, ADR-0017, ADR-0039)
 status: proposed            # the owner decides (H3)
 date: 2026-12-02
-verified_by: "proposed: SRV-LESSON cell-schema vectors (graded kinds, concept ids); SRV-PIPELINE rule tests (every question names concepts, every taught concept has a check item); SRV-LEARNER property test (concept state is a pure function of the event log; replaying the log gives the same state and the same diagnosis statements); SRV-LEARNER test that a route change never writes a lesson revision; the stage-6 spike learner-rules applying the rules in Decision 3; e2e/live/stage-6.sh; trace-check green"
-revisit_when: "proposed: learner-rules finds mastery precision (Decision 3) with a 95% Wilson lower bound below 0.70 at every streak length in {2, 3, 4, 5}; more than half of the gap statements of 4 weeks are disputed and the targeted check item is then answered correctly; or a diagnosis statement is found whose cited events do not support its rule"
+verified_by: "proposed: SRV-LESSON cell-schema vectors (graded kinds, concept ids); SRV-PIPELINE rule tests (graded items name one concept, every taught concept has a check item, no `requires` cycle); SRV-LEARNER property tests (state = f(log, rules_version, registry_version); replaying a log with duplicate and reordered deliveries gives the same state, statements and route actions); a test that a route action never writes a lesson revision or a study_plans row; the stage-6 spike learner-rules applying the rules in Decision 3; e2e/live/stage-6.sh; trace-check green"
+revisit_when: "proposed: learner-rules finds no streak length in {2, 3, 4, 5} that passes its rule on two consecutive runs; more than half of 20 or more disputed statements end with the re-served item answered correctly; or a diagnosis statement is found whose cited events do not satisfy its rule"
 supersedes: []
-amends: [ADR-0004, ADR-0009, ADR-0010, ADR-0017, ADR-0039]
+amends: [ADR-0004, ADR-0005, ADR-0009, ADR-0010, ADR-0015, ADR-0017, ADR-0039]
 ---
 
 ## Context
 
-The owner's mentor review (2026-12-02) set requirements R1–R18; [docs/research/learning-requirements-2026-12.md](../research/learning-requirements-2026-12.md) checks them against V/wave3 and the literature. Owner, 2026-12-02: "do it all in parallel and initialize". This ADR covers R5–R12 and R14, plus the workflow part of R3 and R4 (note sections 3.1, 3.2). The sandbox (R18) is a separate ADR; the hub UI (R1) is later.
+The owner's mentor review (2026-12-02) set requirements R1–R18; [docs/research/learning-requirements-2026-12.md](../research/learning-requirements-2026-12.md) checks them against V/wave3 and the literature. Owner, 2026-12-02: "do it all in parallel and initialize". This ADR covers R5–R9, R11, R12 and the prerequisite part of R10 and R14 (note section 3.1), and R4 (section 3.2). The sandbox (R18) is a separate ADR. The hub UI (R1) comes later.
 
 What exists today (note section 1):
 
-- The only question cell, `diagnostic`, runs at entry and has no answer key (`spec/fixtures/SRV-LESSON/cell.schema.json`, kind `diagnostic`: `questions[{id, text}]`, `routes`). `recall` has `front` and `back`; nothing is recorded when a learner answers.
-- Cells carry `sectors`, not concept ids. ADR-0039 L3 (accepted) defines concepts (`con:` ids, a registry, topic tree ≤ 3 levels) and L5 ("state per concept: known, new, gap; recall state; calibration"; producer: sessions). The registry is SRV-KB, roadmap stage 7; L5 has no spec.
-- Learner data is `lesson_progress.done_at` and `tutor_questions` times. OTel covers agents, HTTP and jobs, not learning.
-- ADR-0009 stage 2: "Gate G1: owner approves the plan". SRV-PLAN FR-PLAN-6 re-plans only for pace inputs (weeks, minutes, rate, today); FR-PLAN-21 keeps a manual order (owner, 2026-11-24, WEB-MANAGE D5: "a re-plan changes weeks and dates only").
-- ADR-0010 cites Wilson et al. 2019 as deriving "an optimal training accuracy of about 85%". That result is for gradient-descent learners on binary tasks; there is no human experiment (note section 2).
-- The transactional outbox of ADR-0006 is deferred to SRV-EVENTS' event half; only the job half is built.
+- **Question cells.** The only one, `diagnostic`, runs at entry and has no answer key (`spec/fixtures/SRV-LESSON/cell.schema.json`: `questions[{id, text}]`, `routes`). `recall` has `front` and `back`. Nothing is recorded when a learner answers.
+- **Concepts.** Cells carry `sectors`, not concept ids. ADR-0039 (accepted) defines L3 concepts (`con:` ids, a registry) and L5 ("state per concept: known, new, gap; recall state; calibration"). The registry is SRV-KB, roadmap stage 7, and L5 has no spec.
+- **Learner data** is `lesson_progress.done_at` and the times of `tutor_questions`.
+- **Plan and pace.** ADR-0009 stage 2 says "Gate G1: owner approves the plan". SRV-PLAN FR-PLAN-6 re-plans for pace inputs only, and FR-PLAN-21 keeps a manual order (owner, 2026-11-24, WEB-MANAGE D5).
+- **The 85% claim.** ADR-0010 cites Wilson et al. 2019 as deriving "an optimal training accuracy of about 85%". That result is for gradient-descent learners on binary tasks, with no human experiment (note section 2).
+- **Enqueueing.** ADR-0006's transactional outbox is deferred in SRV-EVENTS. SRV-EVENTS.yaml `defers` names the alternative: `procrastinate_defer_jobs_v2` as SQL on the caller's session.
+- **Traces.** There is no trace content mode: ADR-0034 is rejected, and ADR-0032's attribute allow-list governs spans.
 
-Evidence used below (note section 2; DOIs in Sources): retrieval practice g = 0.50–0.61 (Rowland 2014; Adesope et al. 2017). Pretests help the pretested items, g = 0.54, against 0.04 for untested items (St. Hilaire, Chan & Ahn 2024), if the answer follows (Kornell et al. 2009). Spacing (Cepeda et al. 2006). Expertise reversal (Kalyuga 2007). Step-based tutoring d = 0.76 (VanLehn 2011). Person-directed feedback does worst (Kluger & DeNisi 1996). Mastery as 3 correct in a row, and wheel-spinning as no mastery after 10 opportunities (Beck & Gong 2013). BKT mastery at P(learned) ≥ 0.95 (Corbett & Anderson 1995).
+The evidence below is from note section 2; the DOIs are under Sources.
+
+- Retrieval practice: g = 0.50–0.61 (Rowland 2014; Adesope et al. 2017).
+- Pretests: g = 0.54 for the pretested items against 0.04 for the others (St. Hilaire, Chan & Ahn 2024), if the answer follows (Kornell et al. 2009).
+- Spacing: Cepeda et al. 2006.
+- Step-based tutoring: d = 0.76 (VanLehn 2011).
+- Person-directed feedback does worst (Kluger & DeNisi 1996).
+- Mastery: 3 correct in a row; wheel-spinning: no mastery after 10 opportunities (Beck & Gong 2013).
 
 ## Options
 
 | Question | Option | Gives | Costs (numbers) |
 | --- | --- | --- | --- |
-| Mastery and gap | **A1. Rules as data** (streak, error run, attempt cap) | Deterministic and replayable; explainable by citing events; 0 model calls | Ignores guess and slip; thresholds are literature conventions, unmeasured here |
-| | A2. BKT per concept | Models guess and slip; P(learned) ≥ 0.95 is the published convention | 4 parameters per concept; one learner gives a few dozen answers per concept, too few to fit them (hypothesis, measured by learner-rules), so the parameters would be guesses |
-| | A3. A model judges mastery from the transcript | Reads free-form answers | One call per concept per lesson (cost unmeasured); not reproducible; drifts with model versions; cites nothing checkable |
-| Who diagnoses | **B1. A worker job: a separate agent run; rules decide, the model only phrases** | R8's separate contour; no tutor context; every statement cites event ids | One phrasing call per lesson (Haiku class, cost unmeasured, hypothesis); a template fallback when it fails |
-| | B2. The tutor, in the session | No extra run | Shares the tutor's context and blind spots (ADR-0009's argument against self-review); the transcript leaks into the verdict |
-| | B3. A separate run in which the model decides | Can weigh free-form evidence | Same reproducibility problem as A3 |
-| Adaptation | **C1. Route only**: insert review sessions, open optional depth cells, reorder where `requires` allows, schedule recall | Published content stays as G2 approved it; 0 compile cost; reversible | Cannot write new explanations for an unforeseen gap; needs depth cells and question banks authored at compile |
-| | C2. Regenerate lessons per learner | Content fitted to each gap | A full compile per variant, about $6.37 per lesson and capped at $8 (ADR-0039 estimate); every variant needs G2 review, or unreviewed content reaches the learner |
+| Mastery and gap | **A1. Rules as data** | Deterministic; replayable; every statement cites events; 0 model calls | Ignores guess and slip. The thresholds are literature conventions, unmeasured here |
+| | A2. BKT per concept | Models guess and slip | 4 parameters per concept that one learner's few answers per concept cannot fit (hypothesis) |
+| | A3. A model judges mastery | Reads free-form answers | One call per concept per lesson (unmeasured). Not replayable, drifts with model versions, cites nothing checkable |
+| Who diagnoses | **B1. A worker job, templates from rules** | R8's separate contour; no tutor context; 0 model calls | Fixed wording |
+| | B2. The tutor, in the session | No extra run | Shares the tutor's context, the reason ADR-0009 rejected self-review |
+| | B3. A separate run with model phrasing | Fluent text | Learner text in a prompt (injection), a ledger line and the credential path for a template's worth of value. Deferred (Decision 5) |
+| Adaptation | **C1. Route only** | Published content stays as G2 approved it; 0 compile cost | Cannot write new explanations for an unforeseen gap |
+| | C2. Regenerate lessons per learner | Content fitted to the gap | $1.39 for one pass to about $6.37 with three loops, cap $8 per lesson (ADR-0039), plus one G2 review per variant |
 | | C3. No adaptation | Least code | Fails R9 |
 
 ## Decision
 
-A1, B1, C1, built in stage 6 as a new spec, SRV-LEARNER. Every number below is an initial policy value (ADR-0039 A5), a hypothesis until the stage-6 spike `learner-rules` measures it.
+A1, B1, C1, built in stage 6 as a new spec, SRV-LEARNER. Every number marked *chosen* is an initial policy value (ADR-0039 A5) and a hypothesis until learner-rules measures it.
 
-**1. Graded cells (R7, R11).** A cell-schema change (SRV-LESSON):
-- `diagnostic` becomes the lesson's **pretest**. Each question gains `concepts` (1–5 `con:` ids, all in the lesson's `teaches`) and an `answer`. After the attempt the correct answer is shown (Kornell et al. 2009). `routes` stays as ADR-0004 defines it.
-- New kind **`check`** (markdown) closes the lesson: 1–20 items with `concepts` and an `answer`. Every concept in `teaches` has at least one check item.
-- `answer` is machine-gradable or self-graded: `{type: choice, options, correct}`, `{type: number, value, tolerance}`, `{type: exact, values}` or `{type: self}` (the learner compares their answer with the key and marks it). A model grading free text is excluded in v1 (A3's costs). The key is in the published notebook and is hidden by the UI until the attempt: this is study, not an exam.
-- `recall` gains `concepts`; its answer is the FSRS rating (again, hard, good, easy). SRV-RECALL schedules from it; `again` counts as wrong, the others as correct.
-- The notebook's metadata gains `teaches` (the concepts the lesson introduces). `explain` and `lab` gain an optional `depth: optional`: authored and verified like any cell, hidden on the default route.
-- Pipeline `rules` (code) refuse a question without concepts, a pretest concept outside `teaches`, and a taught concept without a check item.
+**1. Graded cells (R7, R11).** A cell-schema change in SRV-LESSON:
+- `diagnostic` becomes the lesson's **pretest**. Each question gains `concepts` and an `answer`, and its key is shown after the attempt (Kornell et al. 2009). `routes` stays.
+- New kind **`check`** closes the lesson with 1–20 items, each with `concepts` and an `answer`.
+- `answer` is one of `{type: choice, options, correct}`, `{type: number, value, tolerance}`, `{type: exact, values}` (machine-graded), or `{type: self}`, where the learner compares their answer with the key. No model grades free text in v1. The UI hides the key until the attempt.
+- **Concepts.** Pretest and check items name **exactly one** concept. `recall` gains `concepts` (1–5); its answer is the FSRS rating (again, hard, good, easy), which SRV-RECALL schedules from.
+- **`teaches`.** The notebook metadata gains `teaches`, the concepts the lesson introduces. Pretest concepts must be in `teaches`, and every `teaches` concept needs a check item. Pipeline `rules` (code) enforce both.
+- **Where the ids come from.** The drafter proposes `teaches` and the item concepts as `con:` ids, matched against the registry by exact id or alias. An unmatched id is new and is flagged for owner review at G2.
 
-**2. Learner events (R5).** One append-only table, `learner_events`: `id`, `learner`, `course`, `lesson`, `revision` (sha256), `session`, `cell`, `item`, `concepts`, `kind` (`answer`, `recall_rating`, `hint`, `lab_run`, `dispute`, `route_action`, `session_start`, `session_end`), `started_at`, `ended_at`, `outcome` (`correct`, `wrong`, `skipped`, or null), `attempt` (1-based per item and session), `hint_used`, and `detail` (kind-specific; never free text a model wrote). Rules:
-- Each write commits in the same transaction as its outbox event (ADR-0006). The `session_end` of a lesson session enqueues `learner.diagnose` keyed by (learner, session), idempotent under SRV-EVENTS.
-- The events are learner data, owned by the learner (ADR-0017): exported, deleted with the account, never edited. They are separate from OTel. Spans carry event ids and counts only, never answers or the learner's text (ADR-0034's content mode stays opt-in).
+**2. Learner events (R5).** `learner_events` is an append-only table:
 
-**3. Concept state (R6; ADR-0039 L5).** It is a pure function of the event log, computed by code and keyed by (learner, concept id). States: `new`, `learning`, `mastered`, `gap`, `disputed`, plus the FSRS state SRV-RECALL owns. Calibration is the agreement between a learner's `self` and `recall_rating` marks and the next graded outcome on the same concept. The rules live in `server/src/reader/learner/rules.yaml`, with these initial values:
+| Field | Rule |
+| --- | --- |
+| `id` | Generated by the client; unique; insert-or-ignore, so a retried delivery is a no-op |
+| `seq` | Assigned by the server (identity); the only order the rules read |
+| `recorded_at` | Server time, authoritative. Client start and end times go in `detail` only |
+| `learner`, `course`, `lesson`, `revision`, `session`, `cell`, `item`, `concepts` | Copied from the served revision by the server, not from the client |
+| `kind` | `answer`, `recall_rating`, `lab_run`, `dispute`, `decline`, `session_start`, `session_end` |
+| `outcome` | `correct`, `wrong`, `skipped` or null; graded by the server from the key |
+| `attempt` | Assigned by the server: 1-based per (item, session) |
+| `detail` | Kind-specific: the answer given, client times, a dispute reason. Never model-written |
 
-| Rule | Initial value | Source | Status |
-| --- | --- | --- | --- |
-| `mastered` | 3 correct in a row on the concept, across sessions, without a hint | Beck & Gong 2013 | hypothesis |
-| `mastered` (alternative) | BKT P(learned) ≥ 0.95 | Corbett & Anderson 1995 | computed in shadow, decides nothing until learner-rules switches it on |
-| `gap` | 2 consecutive wrong answers on the concept | the research note's proposal; no published source | hypothesis |
-| `gap` (wheel-spinning) | 10 attempts without `mastered` | Beck & Gong 2013 | hypothesis |
-| time | recorded and reported, used by no rule | — | until per-cell time distributions exist |
+How it is written and kept:
+- **Session end.** A session ends on close, or through an idle sweep after 4 hours (*chosen*). Inserting `session_end` enqueues `learner.diagnose` in the same transaction, through `procrastinate_defer_jobs_v2` on the caller's session (SRV-EVENTS `defers`). The job is keyed by (learner, session). No outbox is needed.
+- **Who reads it.** The events are the learner's data (ADR-0017). Only the learner reads them; every query filters on `learner`. They never enter span attributes; ADR-0032's allow-list admits ids and counts only.
+- **Deletion, a new rule of this ADR.** Deleting a learner's data, on account deletion or on the learner's request, removes their `learner_events`, `diagnoses` and `learner_routes` rows and their `learner.diagnose` job keys. Concept state is derived, so nothing else is stored.
 
-**How learner-rules measures them** (A6, A7). It runs no earlier than 4 weeks of the owner's stage-6 events and replays the log at $0:
-- **Mastery precision**: the share of `mastered` decisions whose next graded item on that concept, at least 1 day later, is correct.
-- **The streak rule**: it picks the smallest streak length in {2, 3, 4, 5} whose precision has a 95% Wilson lower bound ≥ 0.80, over at least 30 decisions. If no length has 30 decisions, the result is reported and the value is kept.
-- **The gap rule**: it moves to 3 errors if more than half of its flags are followed by two correct answers without a review.
-- **BKT**: it replaces the streak only if its next-answer log loss on the last week is lower and its mastery precision is no lower.
+**3. Concept state (R6; ADR-0039 L5).** State = f(events in `seq` order, `rules_version`, `registry_version`). The registry version resolves alias merges. The rules and values are in `server/src/reader/learner/rules.yaml`.
+
+- **What counts.** Only *counted* events change state: machine-graded `answer` events on `check` items, first attempt per (item, session).
+- **What does not.** Pretest answers move `new` to `learning` and nothing else, so they never produce `gap` or `mastered`. Self-graded answers and recall ratings feed FSRS only.
+
+| State | Counted correct | Counted wrong |
+| --- | --- | --- |
+| `new` | as `learning` | as `learning` |
+| `learning` | streak + 1; streak ≥ 3 (*chosen*, Beck & Gong 2013) → `mastered` | streak 0, error run + 1. Error run ≥ 2 (*chosen*, no published source) → `gap`; otherwise counted attempts ≥ 10 without mastery (*chosen*, Beck & Gong 2013) → `gap` |
+| `mastered` | stays | → `learning` (revocation), streak 0, error run 1 |
+| `gap` | streak + 1; streak ≥ 3 → `mastered` (the only way out of `gap`) | streak 0 |
+
+Precedence and counters:
+- A correct answer is tested for `mastered` only, a wrong one for the two `gap` rules only, so the rules never conflict.
+- Entering `gap` or `mastered` resets the error run and the attempt count.
+- The streak and error run carry across sessions.
+
+**Disputes.**
+- The learner can dispute a statement. That records a `dispute` event, and the concept becomes `disputed` over its rule state.
+- The next session re-serves the oldest machine-graded check item on that concept. Its counted outcome applies through the table above and clears `disputed`.
+- If 2 sessions (*chosen*) pass without that item being answered, the concept reverts to its rule state.
+- While a concept is `disputed`, its route actions are suspended.
+
+**learner-rules** is a $0 replay spike, run no earlier than 4 weeks of the owner's stage-6 events (A6, A7). It uses machine-graded outcomes only.
+- **Mastery precision.** It is the share of `mastered` decisions whose next counted item on that concept, at least 1 day later, is correct. Decisions with no such later item are censored and excluded.
+- **The streak rule.** Of the streak lengths 2, 3, 4 and 5, it keeps the smallest whose precision has a 95% Wilson lower bound ≥ 0.80 over n ≥ 30 decisions. At n = 30 that needs 29 of 30 (lower bound 0.83, against 0.79 for 28 of 30), which is intended. If no length passes, or none has 30 decisions, it keeps 3 and reports.
+- **The gap rule.** Over the 4-week window and n ≥ 20 flags (*chosen*), a flag is a false alarm when two counted correct answers on the concept follow it with no review session in between. If more than half are false alarms, the error run moves to 3. Below n it keeps 2 and reports.
+- **Time** is reported and used by no rule.
 
 **4. Prerequisite edges (R10, R14).**
-- L3 concepts gain `requires` edges, a directed acyclic relation beside ADR-0039's topic tree. An edge carries its citations and a credibility (ADR-0039 owner decision 12).
-- A new compile stage, `prerequisites`, runs after `draft` and before the checks. For each lesson it proposes `teaches` and the edges the lesson rests on, with sources: published reviews, the material itself or practitioner material.
-- The edges go through `fact_check` like claims. An edge without a supported citation is shown at G2 as `unsupported`, and only the owner can keep it.
-- Approving a lesson at G2 approves its proposed concepts and edges as one batch of ADR-0039's review queue.
-- The rules check refuses a cycle.
+- L3 concepts gain `requires` edges, a DAG between concepts. It is not a topic level: the topic tree stays shallow (ADR-0039 owner decision 11). It is also not ADR-0015's `depends_on`, which links findings or sectors.
+- A new compile stage, `prerequisites`, runs after `draft` and only adds `requires` edges from the lesson's `teaches` to concepts it rests on. An edge records its source when the model names one.
+- In v1 the edges are not fact-checked, because a learning dependency rarely has a span in the course corpus to check against. The owner approves them at G2, as one review-queue batch with the lesson's new concepts.
+- The rules refuse a cycle. An edge that contradicts the G1 default order, where a lesson requires a concept taught in a later lesson, is reported at G2, and the order is unchanged.
 
 **5. Diagnosis (R8).**
-- **The job.** `learner.diagnose` is a worker job after each lesson session and a separate agent run. Its input is the session's events, the concept state and the `requires` subgraph of the lesson's concepts. It never sees the tutor transcript, the learner's notes or the notebook prose.
-- **Rules decide.** The rules of Decision 3 produce the statements. Each has `id`, `rule`, `concept`, `events` (ids) and a `route_action`.
-- **The model only phrases.** It writes `text`, one sentence per statement in the course's language, about the task and the observations (in English for illustration: "two hardened-derivation items in a row were answered with the wrong index"), never about the person (Kluger & DeNisi 1996).
-- **Code checks the output.** `rule`, `concept`, `events` and `route_action` must equal the rule output exactly. A missing or failing phrasing falls back to a template from `rules.yaml`, so a diagnosis never waits on a model.
-- **Disputes.** The learner can dispute a statement (a "disagree" control, optional reason). That records a `dispute` event and sets the concept to `disputed`. The next session then serves one targeted item on the concept from the published question banks (pretest, check, recall) that the learner has not yet seen, and its outcome settles the state. If no unseen item exists, the concept stays `disputed` until its next scheduled recall. No item is generated at runtime.
+- **The job.** `learner.diagnose` runs after each lesson session. It applies the rules to the session's events and the concept state; it never reads the tutor transcript, notes or notebook prose. It makes no model call.
+- **Statements.** Each statement is a row in `diagnoses`: `id`, `rule`, `concept`, `events` (ids), `rules_version`, `route_action` and `text`. The `id` is sha256(rule, concept, sorted event ids, rules_version), written with insert-or-ignore.
+- **Wording.** `text` is a template from `rules.yaml` in the course's language. It names the task and the observations, never the person (Kluger & DeNisi 1996).
+- **Deferred: model phrasing (B3).** It would need a phrasing prompt that receives no learner text, code checking that rule, concept and events are unchanged, a ledger task with a cap, and a measured cost.
 
 **6. Route adaptation (R9).**
-- **What may change.** The diagnosis changes the learner's route, never published content. Four actions:
-  - (a) insert a review session of the gap concepts' recall and check items;
-  - (b) open a lesson's `depth: optional` cells;
-  - (c) move an unstarted lesson later or earlier only if every concept it `requires` stays taught before it, and never on a course with a manual order (FR-PLAN-21, owner decision D5);
-  - (d) schedule recall through SRV-RECALL.
-- **Records.** Each action is a `route_action` event that cites its diagnosis statement. The learner sees the reason and can decline the action, which records an event.
-- **ADR-0009 and SRV-PLAN.** The G1 plan stays the approved lesson set, its page ranges and the default order. The route is a per-learner view over it. Review sessions spend minutes from the day's budget, so SRV-PLAN gains one input, the route's review minutes. A re-plan keeps its deadline rule. This amends ADR-0009 stage 2 and SRV-PLAN FR-PLAN-6 (Amends).
-- **R4.** A lesson session pins the lesson revision it started on. The UI serves that revision until `session_end`, or until 4 hours idle (initial value). The owner's edits create a new revision through FR-LESSON-4, which applies from the next session. Events stay comparable across revisions because state is keyed by concept id, not by cell id.
+- **Two actions in v1.**
+  - (a) Insert a review session made of the `gap` concepts' check and recall items. It takes time from an existing study day and moves no dates.
+  - (b) Schedule recall through SRV-RECALL.
+- **Records.** Each action is a row in `learner_routes`, kept apart from `study_plans`. Its id is the hash of (statement id, action), written with insert-or-ignore, and it carries the statement id and `rules_version`. The learner sees the reason and can decline, which records a `decline` event.
+- **What does not change.** The G1 plan, its lesson set, page ranges, order and dates. SRV-PLAN is unchanged, including FR-PLAN-6 and FR-PLAN-21.
+- **Deferred:** reordering lessons along `requires`, and optional depth cells.
+- **R4.** A lesson session pins the revision it started on; the UI serves it until `session_end`. The owner's edits create a new revision (FR-LESSON-4) that applies from the next session. State is keyed by concept id, so it survives revisions.
 
-**7. Placement for professionals (R10; Kalyuga 2007).** At course start the learner may take a placement pretest: items from the pretest and check banks of the course's base concepts (concepts with no `requires` inside the course), most foundational first, stopping after each concept is decided. A concept that meets `mastered` there is marked mastered. A lesson whose `teaches` are all mastered is routed in review mode, with recall and check shown and explanations collapsed but available. Placement never deletes or hides content permanently.
+**7. Placement for professionals (R10; Kalyuga 2007): deferred.** A placement pretest over the base concepts needs both placement and reordering to show benefit, and both wait for learner-rules (open question 2).
 
-**8. ADR-0010's 85% wording.** Wilson et al. 2019 is a model-only result. The 80–90% accuracy band is a heuristic to calibrate on stage-6 data: weekly check accuracy is reported against later recall. The route chooses among published items (optional depth cells, review items); the tutor no longer claims a derived optimum.
+**8. ADR-0010's 85% wording.** Wilson et al. 2019 is a model-only result. The 80–90% band is a heuristic to calibrate: learner-rules reports weekly check accuracy against later outcomes.
 
-**9. The lesson workflow as data (R3).** `server/src/reader/learner/workflow.yaml` declares the steps:
+**9. The lesson workflow (R3), data only.** One fixed workflow, with no interpreter in v1. SRV-LEARNER declares it as a constant that the UI and tests read:
 
-| Step | Kinds | Events | Exit |
-| --- | --- | --- | --- |
-| start | `diagnostic` | `answer` | every pretest item answered or skipped |
-| explain | `route`, `explain`, `changed`, `erratum`, `tradeoff` | — | — |
-| practice | `lab` | `lab_run` | the learner moves on |
-| check | `check` | `answer` | every item answered or skipped |
-| review | — | `session_end`, then `learner.diagnose` | the diagnosis is shown |
-
-The interpreter is SRV-LEARNER's. The hub, profile and journal UI are out of scope.
+| Step | Kinds |
+| --- | --- |
+| start | `diagnostic` |
+| explain | `route`, `explain`, `changed`, `erratum`, `tradeoff` |
+| practice | `lab` |
+| check | `check` |
+| review | the diagnosis, then recall scheduling |
 
 ## Rejected options — why (numbers)
 
-- **A2 as the deciding rule.** BKT needs 4 parameters per concept. Fitting them is a hypothesis this ADR cannot test before data exists, so BKT runs in shadow and learner-rules' rule decides.
-- **A3, B3.** Each verdict is a model call (cost unmeasured), is not replayable from the log, and cannot cite an event it did not choose. That breaks the citation rule fact-check already enforces.
-- **B2.** ADR-0009 rejected self-review because the reviewer shares the drafter's context. The pilot's one measured numeric error (63.4% against 62.8%) survived it. The tutor judging its own session repeats that.
-- **C2.** About $6.37 per regenerated lesson (ADR-0039 estimate, $8 cap) and one G2 review per variant. At 60 minutes a day (ADR-0010), the owner's review time is the binding cost.
-- **C3.** Fails R9; the evidence for adapting is mastery learning ES ≈ 0.52 (Kulik et al. 1990) and step-based tutoring d = 0.76 (VanLehn 2011).
+- **A2.** It needs 4 parameters per concept and has no data to fit them. learner-rules replays the log, so BKT can be compared later at $0 without running it in shadow.
+- **A3.** Each verdict is an unmeasured model call, cannot be replayed from the log, and cannot cite events it did not choose.
+- **B2.** ADR-0009 rejected self-review because the pilot's one measured numeric error (63.4% against 62.8%) survived a single context; the tutor judging its own session repeats that.
+- **B3 now.** It adds a model call, a prompt-injection surface and a ledger line for wording a template already gives.
+- **C2.** It costs $1.39 to about $6.37 per regenerated lesson (cap $8) plus one G2 review per variant, at 60 minutes a day (ADR-0010).
+- **C3.** It fails R9, against mastery learning ES ≈ 0.52 (Kulik et al. 1990) and step-based tutoring d = 0.76 (VanLehn 2011).
 
 ## Consequences
 
-- Questions become data: every compiled lesson carries concept ids, a pretest with keys and a check cell. Re-compiling the stage-V lessons adds the `prerequisites` stage, a model stage whose cost is unmeasured; its floor reserve is set from the first measured run, as for the other stages.
-- **Concept ids exist before SRV-KB.** Stage 6 needs `con:` ids and `requires` edges, so a minimal registry slice (ids, aliases, `requires`, evidence spans, G2 approval) moves before stage 6. The rest of SRV-KB stays at stage 7 (open question 1).
-- **SRV-EVENTS' event half (the outbox) becomes a stage-6 prerequisite.**
-- Forbidden: a route action that writes a lesson revision; a diagnosis statement without event ids; a learner event in an OTel attribute; a model deciding mastery.
-- The export archive (ADR-0017) gains `learner/events.jsonl`, `learner/concepts.json` and `learner/diagnoses.md`; export → import reproduces the concept state.
-- One learner gives little data. learner-rules may end with "kept, too few decisions"; the numbers then stay hypotheses, and the report says so.
+- **Lessons.** Every compiled lesson carries concept ids, a pretest with keys and a check cell. Recompiling adds the `prerequisites` stage, whose cost is unmeasured. A pre-registered spike, `prerequisites-cost`, runs before the SRV-PIPELINE revision is approved: two runs on L02. The stage's floor is the larger measured cost, and the revision is approved only if one pass plus three loops plus `prerequisites` stays ≤ $8 at the floors.
+- **Concept ids before SRV-KB.** Stage 6 needs `con:` ids, so a minimal registry slice (ids, aliases, `requires`, G2 approval, the cycle check) moves before stage 6 (open question 1).
+- **Forbidden:**
+  - a route action that writes a lesson revision or a `study_plans` row;
+  - a statement without event ids;
+  - a learner event in a span attribute;
+  - a model deciding mastery;
+  - a client-supplied order, time or attempt number read by a rule.
+- **Export.** The archive (ADR-0017) gains `learner/events.jsonl` and `learner/diagnoses.md`, and export → import reproduces the concept state.
+- **Little data.** One learner gives little data, so learner-rules may end with "kept, too few decisions" and say so.
 
 ## Amends
 
 | ADR | Section | Was | Becomes | Why |
 | --- | --- | --- | --- | --- |
-| ADR-0004 | Cell kinds table | `diagnostic`: entry questions that decide the reading route; `recall`: `front`, `back`; ten kinds | `diagnostic` is a graded pretest on the lesson's own concepts (keeps `routes`); new kind `check`; question items and `recall` name `concepts`; `explain`/`lab` may be `depth: optional`; the notebook has `teaches` | R7, R11; St. Hilaire et al. 2024 |
-| ADR-0009 | Decision, stage 2, and stage list | "Gate G1: owner approves the plan"; seven stages | G1 approves the lesson set, page ranges and default order. A per-learner route may insert review sessions, open depth cells and reorder under Decision 6. A `prerequisites` stage follows `draft`, and its edges are fact-checked and approved at G2 | R9, R14 |
-| ADR-0010 | Decision: engagement level | "derives an optimal training accuracy of about 85%" | 80–90% is a heuristic to calibrate on stage-6 data; Wilson et al. 2019 is a model-only result | Note section 2 |
-| ADR-0017 | Ownership and export | Lists materials, lessons, findings, sectors, notes, recall history, transcripts | Also learner events, concept state and diagnoses, with the archive files above | They are the learner's data (R5, R6) |
-| ADR-0039 | Part B, layers L3 and L5; B4 approval | L3 is a topic tree; concepts are approved in the review queue; L5 lists its state only | L3 concepts gain `requires` edges (a DAG with citations); G2 approval of a lesson approves its concepts and edges as one review-queue batch; L5 is the pure function of `learner_events` defined in Decision 3 | R6, R10, R14 |
+| ADR-0004 | Cell kinds table | `diagnostic` decides the reading route; `recall` has `front`, `back` | `diagnostic` is a graded pretest that keeps `routes`; new kind `check`; graded items name one concept and `recall` 1–5; the notebook has `teaches` | R7, R11; St. Hilaire et al. 2024 |
+| ADR-0009 | Decision, stage 2, stage list | "Gate G1: owner approves the plan"; seven stages | G1's plan is unchanged; a per-learner route adds review sessions and recall beside it (Decision 6). A `prerequisites` stage follows `draft`, and its edges are approved at G2 | R9, R14 |
+| ADR-0005, ADR-0039 | ADR-0005 compile budget; ADR-0039 Consequences, compile cost | $1.39 one pass to about $6.37 with three loops at the floors; $8 cap | Plus `prerequisites`, unmeasured until `prerequisites-cost`; the $8 cap is unchanged | A new model stage |
+| ADR-0010 | Decision: engagement level | "derives an optimal training accuracy of about 85%" | 80–90% is a heuristic to calibrate; Wilson et al. 2019 is model-only | Note section 2 |
+| ADR-0015 | Knowledge model, links | `depends_on` links findings or sectors | Concepts also have `requires`, a separate relation; `depends_on` is unchanged | R10, R14 |
+| ADR-0017 | Ownership and export | Materials, lessons, findings, sectors, notes, recall history, transcripts | Also learner events and diagnoses, with the deletion rule of Decision 2 | R5, R6 |
+| ADR-0039 | Part B, L3 and L5; B4 approval; owner decision 11 | L3 a shallow topic tree; concepts approved in the review queue; L5 lists its state | L3 concepts gain `requires` edges, not a topic level, so decision 11 stands. G2 approves a lesson's new concepts and edges as one review-queue batch. L5 is Decision 3's function; calibration is dropped from v1 | R6, R10 |
 
-SRV-PLAN (approved spec): FR-PLAN-6's inputs gain the route's review minutes; FR-PLAN-21 (manual order) is unchanged and binds Decision 6 (c). This changes with its tests once this ADR is accepted (A4, H2). Whatever the table does not name stays in force (A2).
+Whatever the table does not name stays in force (A2).
 
 ## Rework (A8)
 
 | Order | Spec | Change | ~Lines (estimate) | Approved ids that change with their tests (H2) |
 | --- | --- | --- | --- | --- |
-| 1 | SRV-EVENTS | Event half: `events` table, typed registry, transactional outbox (already deferred there) | 300–500 | none (new FRs) |
-| 2 | SRV-KB (minimal slice, new spec) | Registry: `con:` ids, aliases, `requires`, evidence, G2 batch approval, cycle check | 300–500 | none |
-| 3 | SRV-LESSON | `cell.schema.json`: `check`, `answer`, `concepts`, `teaches`, `depth`; session revision pinning | 150–300 | VEC-LESSON-1 |
-| 4 | SRV-PIPELINE | `prerequisites` stage in `stages.yaml`, its prompt, the three question rules and the cycle rule; drafter prompt asks for keys and concepts | 250–450 | VEC-PIPELINE-1; the `rules` list and stage order requirements |
-| 5 | SRV-LEARNER (new) | `learner_events`, `rules.yaml`, concept state, `learner.diagnose`, disputes, route actions, placement, `workflow.yaml` | 900–1,500 | none |
+| 1 | SRV-EVENTS | An atomic enqueue on the caller's session (`procrastinate_defer_jobs_v2`) | 50–120 | none (new FR) |
+| 2 | SRV-KB (minimal slice, new spec) | Registry: `con:` ids, aliases, `requires`, G2 batch approval, cycle check | 300–500 | none |
+| 3 | SRV-LESSON | `cell.schema.json`: `check`, `answer`, `concepts`, `teaches`; session revision pinning | 150–300 | VEC-LESSON-1 |
+| 4 | SRV-PIPELINE | The `prerequisites` stage, its prompt and rules; the drafter asks for keys and concepts; the `prerequisites-cost` spike first | 200–400 | VEC-PIPELINE-1; the `rules` list and stage order |
+| 5 | SRV-LEARNER (new) | `learner_events`, `rules.yaml`, concept state, `learner.diagnose`, `diagnoses`, disputes, `learner_routes`, the idle sweep, the workflow constant | 700–1,100 | none |
 | 6 | SRV-RECALL (stage 6, unwritten) | Ratings from `recall_rating` events | in that spec | none |
-| 7 | SRV-PLAN | Review minutes as a re-plan input | 50–120 | FR-PLAN-6 |
-| 8 | SRV-EXPORT, WEB-NOTEBOOK, WEB-SESSION | Archive files; answer and dispute UI; route view | in those specs | WEB-NOTEBOOK cell renderers for the new kinds |
+| 7 | SRV-TUTOR | The 80–90% wording becomes a heuristic band | 1–5 | the requirement that states the band |
+| 8 | SRV-EXPORT, WEB-NOTEBOOK, WEB-SESSION | Archive files; the answer and dispute UI; the route view | in those specs | WEB-NOTEBOOK cell renderers for the new kinds |
 
-Changed with this ADR: this file; one pointer line each in ADR-0004, ADR-0009, ADR-0010, ADR-0017 and ADR-0039 (A3); one sentence in the SRV-LESSON, SRV-PIPELINE, SRV-TUTOR, SRV-RECALL and SRV-EXPORT roadmap rows (A4). The `docs/progress.yaml` tasks (an owner task to accept this ADR, the follow-ups gated on it) are left to the coordinator.
+This ADR also adds one pointer line each to ADR-0004, ADR-0005, ADR-0009, ADR-0010, ADR-0015, ADR-0017 and ADR-0039 (A3), and roadmap sentences (A4). The coordinator owns the `docs/progress.yaml` tasks.
 
 ## Open questions
 
 1. Move a minimal SRV-KB registry slice before stage 6, or key concepts per lesson until stage 7 and migrate them then?
-2. Route reorder (Decision 6 (c)): allow it on courses in plan order only, as written, or switch it off until learner-rules has run?
-3. Is the 4-hour idle end of a pinned session right for the owner's 60-minute days?
-4. Placement: offered on every course, or only when the learner declares prior experience?
+2. After learner-rules: add reordering along `requires`, optional depth cells and the placement pretest (Kalyuga 2007), and if so, which first?
+3. Is a 4-hour idle end of a session right for the owner's 60-minute days?
 
 ## Sources
 
-DOIs marked * are not in the research note and were not re-fetched; check them before they enter a spec.
-
 - Adesope, Trevisan & Sundararajan 2017, doi:10.3102/0034654316689306. Rowland 2014, doi:10.1037/a0037559. Pan & Rickard 2018, doi:10.1037/bul0000151.
-- St. Hilaire, Chan & Ahn 2024, doi:10.3758/s13423-023-02353-8. Kornell, Hays & Bjork 2009, doi:10.1037/a0015729 *.
+- St. Hilaire, Chan & Ahn 2024, doi:10.3758/s13423-023-02353-8. Kornell, Hays & Bjork 2009, doi:10.1037/a0015729.
 - Cepeda et al. 2006, doi:10.1037/0033-2909.132.3.354.
 - Kalyuga 2007, doi:10.1007/s10648-007-9054-3.
-- Kluger & DeNisi 1996, doi:10.1037/0033-2909.119.2.254. Hattie & Timperley 2007, doi:10.3102/003465430298487 *.
+- Kluger & DeNisi 1996, doi:10.1037/0033-2909.119.2.254. Hattie & Timperley 2007, doi:10.3102/003465430298487.
 - Wilson, Shenhav, Straccia & Cohen 2019, doi:10.1038/s41467-019-12552-4.
-- Corbett & Anderson 1995, doi:10.1007/BF01099821 *. Beck & Gong 2013, AIED 2013, LNCS 7926, doi:10.1007/978-3-642-39112-5_44 *.
-- VanLehn 2011, doi:10.1080/00461520.2011.611369 *. Kulik, Kulik & Bangert-Drowns 1990, doi:10.3102/00346543060002265 *.
+- Corbett & Anderson 1995, doi:10.1007/BF01099821. Beck & Gong 2013, AIED 2013, LNCS 7926, doi:10.1007/978-3-642-39112-5_44.
+- VanLehn 2011, doi:10.1080/00461520.2011.611369. Kulik, Kulik & Bangert-Drowns 1990, doi:10.3102/00346543060002265.
