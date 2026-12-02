@@ -2137,12 +2137,26 @@ tasks:
   - { id: V.kb-registry-slice, stage: 6, kind: module, status: todo, needs: [V.adr-learner-model],
       what: "ADR-0041 open question 1: a minimal SRV-KB concept registry (ids, aliases, requires edges) before stage
         6, plus the SRV-EVENTS requirement for the learner.diagnose job_keys row; waits for the owner's decision" }
-  - { id: V.kernel-microvm, stage: V, kind: spike, status: in_progress, needs: [V.learning-requirements],
+  - { id: V.kernel-microvm, stage: V, kind: spike, status: blocked, needs: [V.learning-requirements],
       branch: V/kernel-microvm,
-      what: "spikes/kernel-microvm (zero credit, owner-run: installs apple/container 1.7.1 or Lima 2.3.0 via brew
-        on confirmation) measuring cold start, import pandas, cell round-trip p95, idle RSS and isolation probes
-        against today's runc kernel; ADR-0042 (proposed, amends ADR-0014) with a pre-registered rule.
-        deep-reviewer before it merges" }
+      what: "Merged into V/wave3 (021fcae8). spikes/kernel-microvm, zero credit, owner-run, never run yet: arm A
+        today's x-kernel runc container, B apple/container (one VM per container, --internal network), C a Lima vz
+        VM; installs via brew only after y/N. Pre-registered rule (README): B or C passes iff isolation (probes
+        incl. canary on every host address, IPv6, UDP DNS, VM-root reach for C, CapBnd 0, no setuid, positive
+        control), cell round-trip p95 <= A + 25 ms, import pandas <= 1.5 x A + 0.25 s, cold start <= 10 s, 4-kernel
+        footprint <= 4,096 MiB (all chosen); void vs fail pre-registered, no re-roll of a measured fail; pick B, else
+        C only after B fails, else status quo. Expected by documented behaviour: both fail host reach -> status quo;
+        a pf-anchor variant is pre-registered as the next spike (own owner decision). ADR-0042 (proposed) amends
+        ADR-0012, -0014, -0022, -0026 (per-kernel token, forwarder per kernel service, fail-closed supervisor).
+        The agent's own arm-A run was refused by the auto-mode classifier, so the owner's run supplies the baseline",
+      review: "deep-reviewer (Fable): round 1 changes (13 blocking: false-pass probes, no positive control, C's
+        VM-root reach, CNI rule order, IPv6/UDP, void rule, footprint comparability, cold-start path, unmarked
+        thresholds, A2-A4/A8, token sequencing, B controls, forwarder); round 2 changes (pick on void B, harness
+        artefacts as fail, Amends rows); round 3 approve (55a8e56a); its two cleanup nits fixed by the coordinator",
+      reason: "owner-run spike (installs software on the Mac); ADR status is the owner's",
+      ask: "run `bash spikes/kernel-microvm/run.sh --arms A` (smoke test, no install), then
+        `bash spikes/kernel-microvm/run.sh` from /Users/m1than/Developer/reader-ai-kl-run; decide ADR-0042 after
+        the result" }
   - { id: V.thinking-off, stage: V, kind: module, track: engineering, status: done, needs: [],
       branch: V/thinking-off,
       review: "deep-reviewer (Fable): round 1 on 1a3b6343 changes (1 blocking: a continued turn's stored usd,

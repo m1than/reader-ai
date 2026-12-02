@@ -85,7 +85,11 @@ if [[ -n $CLEANUP_ONLY ]]; then
     if was_created container-image-base; then container image delete reader-kmv-base:spike >/dev/null 2>&1 || true; fi
     if was_created container-builder; then container builder delete --force >/dev/null 2>&1 || true; fi
   fi
-  rm -f "$CREATED"
+  if have container && ! container system status >/dev/null 2>&1; then
+    log "container system is not running: the recorded image/builder deletes may not have run; record kept at $CREATED"
+  else
+    rm -f "$CREATED"
+  fi
   if have limactl; then limactl delete -f "$VM" >/dev/null 2>&1 || true; fi
   log "removed this spike's containers, networks, images and the Lima instance $VM (results under ~/reader-live stay)"
   exit 0
@@ -322,7 +326,10 @@ arm_B() {
   if grep -qx 'oci-layout' <<<"$members"; then
     container image load --input "$RAW/image.tar"; echo "image_source=docker save (OCI layout) + container image load" >>"$RAW/B-meta"
   else
-    created container-builder; created container-image-base   # --cleanup removes the builder VM and this image
+    # --cleanup removes this image, and the builder VM only if none existed before this run (an owner's
+    # builder and its cache are never deleted).
+    if ! container builder status >/dev/null 2>&1; then created container-builder; fi
+    created container-image-base
     container build --tag reader-kmv-base:spike "$REPO/sandbox"
     container build --tag "$IMAGE" --build-arg BASE=reader-kmv-base:spike "$SPIKE"
     echo "image_source=container build" >>"$RAW/B-meta"
