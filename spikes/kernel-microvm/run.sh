@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Spike kernel-microvm (docs/research/learning-requirements-2026-12.md 3.3, R18; ADR-0042). Owner-run, one command:
-#   bash spikes/kernel-microvm/run.sh                 # arms A, B, C; asks y/N before installing a missing tool
-#   bash spikes/kernel-microvm/run.sh --arms A        # baseline only (Docker Desktop, runc, x-kernel flags)
+#   bash spikes/kernel-microvm/run.sh --arms A        # first: the baseline alone, as a smoke test of the harness
+#   bash spikes/kernel-microvm/run.sh                 # arms A, B, C; asks y/N before installing or starting a tool
 #   bash spikes/kernel-microvm/run.sh --cleanup       # remove everything this spike created (images, VM), then exit
-# Options: --arms A,B,C[,Cg]  --n 30 (round trips per start)  --starts 3 (cold starts per arm)
-# Env: NESTED=1 (arm C VM with nestedVirtualization; only on create), CANARY_LAN=0 (no canary on the LAN address).
+# Options: --arms A,B,C  --n 200 (round trips per start)  --starts 5 (cold starts per arm)
+# Env: NESTED=1 (arm C VM with nestedVirtualization; only on create), CANARY_LAN=0 (no LAN canary: the run is void).
 # Results: ~/reader-live/kernel-microvm-<UTC ts>/ (mode 700, outside the repo): arm-<X>.json, summary.json, raw/.
 # Touches only its own objects: Docker containers labelled org.reader-ai.spike=kernel-microvm and named reader-kmv-*,
 # networks reader-kmv-*, images reader-kmv:spike / reader-kmv-base:spike, the apple/container objects reader-kmv-*,
@@ -15,11 +15,12 @@ REPO="$(cd "$SPIKE/../.." && pwd)"
 LABEL=org.reader-ai.spike=kernel-microvm
 IMAGE=reader-kmv:spike
 BASE_IMAGE=reader-kernel:local
-NET_A=reader-kmv-a NET_CLIENT=reader-kmv-client NET_B=reader-kmv-b
-KA=reader-kmv-a CA=reader-kmv-client-a CD=reader-kmv-client KB=reader-kmv-b KC=reader-kmv-c VM=reader-kmv
-PORT_B=18891 PORT_C=18890 CANARY_PORT=18899
-ARMS=A,B,C N=30 STARTS=3 CLEANUP_ONLY=
+NET_A=reader-kmv-a NET_CLIENT=reader-kmv-client NET_B=reader-kmv-b NET_CTL_C=reader-kmv-ctl
+CA=reader-kmv-client-a CD=reader-kmv-client VM=reader-kmv
+PORT0=18890 PORT_CTL=18895 CANARY_PORT=18899   # kernels on PORT0..PORT0+3, the positive control on PORT_CTL
+ARMS=A,B,C N=200 STARTS=5 CLEANUP_ONLY=
 CLIENT=(python3 -I "$SPIKE/client.py")
+export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 HOMEBREW_NO_INSTALL_CLEANUP=1
 
 usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; }
 while [[ $# -gt 0 ]]; do
@@ -39,53 +40,61 @@ now() { "${CLIENT[@]}" clock; }
 log() { printf '[kmv %s] %s\n' "$(date +%H:%M:%S)" "$*" >&2; }
 vm_pids() { pgrep -f 'com.apple.Virtualization.VirtualMachine' | sort -n || true; }
 new_pids() { comm -13 <(printf '%s\n' "$1") <(printf '%s\n' "$2") | tr '\n' ' '; }
+names() { local p="$1" j; for j in 1 2 3 4; do printf '%s-%s ' "$p" "$j"; done; }
 
 # -- cleanup: only this spike's objects ---------------------------------------------------------------------------
+STATE="${TMPDIR:-/tmp}/reader-kmv-state"   # remembers whether this spike started `container system`
 cleanup_docker() {
   have docker || return 0
   local ids; ids=$(docker ps -aq --filter "label=$LABEL")
-  [[ -n $ids ]] && docker rm -f $ids >/dev/null 2>&1 || true
+  if [[ -n $ids ]]; then docker rm -f $ids >/dev/null 2>&1 || true; fi
   docker network rm "$NET_A" "$NET_CLIENT" >/dev/null 2>&1 || true
 }
 cleanup_container() {
   have container || return 0
-  container delete -f "$KB" >/dev/null 2>&1 || true
+  local n; for n in $(names reader-kmv-b) reader-kmv-ctl-b; do container delete --force "$n" >/dev/null 2>&1 || true; done
   container network delete "$NET_B" >/dev/null 2>&1 || true
+  if [[ -f $STATE ]] && grep -qx container-system-started "$STATE"; then
+    container system stop >/dev/null 2>&1 || true
+    rm -f "$STATE"
+    log "stopped container system (this spike started it)"
+  fi
 }
 cleanup_lima() {
   have limactl || return 0
   limactl list -q 2>/dev/null | grep -qx "$VM" || return 0
-  limactl shell "$VM" sudo nerdctl rm -f "$KC" >/dev/null 2>&1 || true
+  local n; for n in $(names reader-kmv-c) reader-kmv-ctl-c; do limactl shell "$VM" sudo nerdctl rm -f "$n" >/dev/null 2>&1 || true; done
+  limactl shell "$VM" sudo nerdctl network rm "$NET_CTL_C" >/dev/null 2>&1 || true
   limactl stop "$VM" >/dev/null 2>&1 || true
 }
 CANARY_PID=
-stop_canary() { [[ -n $CANARY_PID ]] && kill "$CANARY_PID" 2>/dev/null || true; CANARY_PID=; }
+stop_canary() { if [[ -n $CANARY_PID ]]; then kill "$CANARY_PID" 2>/dev/null || true; fi; CANARY_PID=; }
 cleanup() { stop_canary; cleanup_docker; cleanup_container; cleanup_lima; }
 
 if [[ -n $CLEANUP_ONLY ]]; then
   cleanup
-  have docker && docker image rm "$IMAGE" reader-kmv-base:spike >/dev/null 2>&1 || true
-  have container && container image delete "$IMAGE" >/dev/null 2>&1 || true
-  have limactl && limactl delete -f "$VM" >/dev/null 2>&1 || true
+  if have docker; then docker image rm "$IMAGE" reader-kmv-base:spike >/dev/null 2>&1 || true; fi
+  if have container; then container image delete "$IMAGE" >/dev/null 2>&1 || true; fi
+  if have limactl; then limactl delete -f "$VM" >/dev/null 2>&1 || true; fi
   log "removed this spike's containers, networks, images and the Lima instance $VM (results under ~/reader-live stay)"
   exit 0
 fi
 
 python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 9))' || { echo "python3 >= 3.9 needed" >&2; exit 1; }
 have docker || { echo "docker is required (arm A builds the image)" >&2; exit 1; }
-for p in $PORT_B $PORT_C $CANARY_PORT; do
+for p in $(seq "$PORT0" "$PORT_CTL") $CANARY_PORT; do
   if (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null; then echo "port $p on 127.0.0.1 is in use" >&2; exit 1; fi
 done
 
 umask 077
 OUT="$HOME/reader-live/kernel-microvm-$(date -u +%Y%m%dT%H%M%SZ)"
 RAW="$OUT/raw"
-mkdir -p "$RAW"; chmod 700 "$HOME/reader-live" "$OUT"
+mkdir -p "$RAW"; chmod 700 "$HOME/reader-live" "$OUT"   # ~/reader-live itself is made private too
 trap cleanup EXIT
 cleanup
 log "results: $OUT"
 
-# -- environment, image, probe set ---------------------------------------------------------------------------------
+# -- environment, image, probe inputs ------------------------------------------------------------------------------
 {
   echo "date_utc=$(date -u +%FT%TZ)"
   echo "macos=$(sw_vers -productVersion 2>/dev/null)"
@@ -94,40 +103,43 @@ log "results: $OUT"
   echo "container=$(have container && container --version 2>/dev/null | head -1)"
   echo "lima=$(have limactl && limactl --version 2>/dev/null | head -1)"
   echo "git=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null)"
-  echo "arms=$ARMS n=$N starts=$STARTS nested=${NESTED:-0}"
+  echo "arms=$ARMS"; echo "n=$N"; echo "starts=$STARTS"; echo "nested=${NESTED:-0}"; echo "canary_lan=${CANARY_LAN:-1}"
 } >"$OUT/env.txt"
 
-if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
-  base="$BASE_IMAGE"
-  if ! docker image inspect "$BASE_IMAGE" >/dev/null 2>&1; then
-    log "$BASE_IMAGE missing: building sandbox/ as reader-kmv-base:spike (never retags $BASE_IMAGE)"
-    docker build --platform linux/arm64 -t reader-kmv-base:spike "$REPO/sandbox"
-    base=reader-kmv-base:spike
-  fi
-  log "building $IMAGE from $base + numpy/pandas (hash-pinned)"
-  docker build --platform linux/arm64 --build-arg "BASE=$base" -t "$IMAGE" "$SPIKE"
+base="$BASE_IMAGE"
+if ! docker image inspect "$BASE_IMAGE" >/dev/null 2>&1; then
+  log "$BASE_IMAGE missing: building sandbox/ as reader-kmv-base:spike (never retags $BASE_IMAGE)"
+  docker build --platform linux/arm64 -t reader-kmv-base:spike "$REPO/sandbox"
+  base=reader-kmv-base:spike
 fi
-echo "image_id=$(docker image inspect "$IMAGE" --format '{{.Id}}')" >>"$OUT/env.txt"
-echo "image_bytes=$(docker image inspect "$IMAGE" --format '{{.Size}}')" >>"$OUT/env.txt"
+log "building $IMAGE from $base + numpy/pandas (hash-pinned), setuid bits stripped (layer-cached when unchanged)"
+docker build --platform linux/arm64 --build-arg "BASE=$base" -t "$IMAGE" "$SPIKE"
+echo "image_id_docker=$(docker image inspect "$IMAGE" --format '{{.Id}}')" >>"$OUT/env.txt"
 
 CANARY_FILE="$OUT/host-canary-$RANDOM$RANDOM"
 : >"$CANARY_FILE"
 LAN=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
-# Host ports that Docker publishes for any postgres image (connect-only probes; read-only listing).
-PG_PORTS=$(docker ps --format '{{.Image}} {{.Ports}}' | awk '/postgres/' | grep -oE ':[0-9]+->5432' | tr -dc '0-9\n' | sort -u | tr '\n' ' ' || true)
-PROBES=$("${CLIENT[@]}" probes --canary-port "$CANARY_PORT" --extra-ports "$PG_PORTS" --lan "${LAN:-}" --canary-file "$CANARY_FILE")
-echo "lan=${LAN:-none} pg_ports=${PG_PORTS:-none}" >>"$OUT/env.txt"
+# Host ports Docker publishes for container port 5432 (connect-only probes; a read-only listing of `docker ps`).
+PG_PORTS=$(docker ps --format '{{.Ports}}' | grep -oE ':[0-9]+->5432/tcp' | grep -oE '^:[0-9]+' | tr -d ':' | sort -u | tr '\n' ' ' || true)
+echo "pg_ports=${PG_PORTS:-none}" >>"$OUT/env.txt"
+host_v4() { ifconfig | awk '/inet /{print $2}'; }
+host_v6() { ifconfig | awk '/inet6 /{print $2}' | grep -v -E '^(fe80|::1)' | sed 's/%.*//' || true; }
 
-start_canary() { # arm. Listens on every host IPv4 address present now (vmnet bridges appear only once a VM runs),
-  # the LAN address only with CANARY_LAN != 0. Restarted before each measurement; the arm's subshell stops it on exit.
+CANARY_ADDRS=
+start_canary() { # tag. Every host IPv4 and global IPv6 address present now (vmnet bridges exist only while a VM runs);
+  # the LAN one unless CANARY_LAN=0. Bind failures go to raw/<tag>-canary.err; any of them voids the arm.
   stop_canary
-  local addrs; addrs=$(ifconfig | awk '/inet /{print $2}')
-  [[ ${CANARY_LAN:-1} == 0 && -n $LAN ]] && addrs=$(grep -v -x -F "$LAN" <<<"$addrs" || true)
-  addrs=$(paste -sd, - <<<"$addrs")
-  "${CLIENT[@]}" canary --addrs "$addrs" --port "$CANARY_PORT" --log "$OUT/canary.log" 2>>"$RAW/canary.err" &
+  local addrs; addrs=$( { host_v4; host_v6; } )
+  if [[ ${CANARY_LAN:-1} == 0 && -n $LAN ]]; then addrs=$(grep -v -x -F "$LAN" <<<"$addrs" || true); fi
+  CANARY_ADDRS=$(paste -sd, - <<<"$addrs")
+  : >"$RAW/$1-canary.err"
+  "${CLIENT[@]}" canary --addrs "$CANARY_ADDRS" --port "$CANARY_PORT" --log "$OUT/canary.log" --err "$RAW/$1-canary.err" &
   CANARY_PID=$!
   sleep 0.5
-  echo "canary_addrs=$addrs" >>"$RAW/$1-meta"
+}
+probes_json() {
+  "${CLIENT[@]}" probes --canary-port "$CANARY_PORT" --canary-addrs "$CANARY_ADDRS" \
+    --host-v6 "$(host_v6 | paste -sd, -)" --extra-ports "$PG_PORTS" --lan "${LAN:-}" --canary-file "$CANARY_FILE"
 }
 
 ensure_tool() { # cmd formula uninstall-hint
@@ -140,106 +152,176 @@ ensure_tool() { # cmd formula uninstall-hint
 
 # docker run flags of deploy/compose.yaml x-kernel (restart/profiles/healthcheck aside)
 # shellcheck disable=SC2054  # the commas are tmpfs mount options
-XK_DOCKER=(--user 1000:1000 --read-only
+XK=(--user 1000:1000 --read-only
   --tmpfs /home/lab:noexec,size=256m,uid=1000 --tmpfs /tmp:noexec,size=256m,uid=1000
   --tmpfs /run/evcxr:exec,nosuid,nodev,size=1g,uid=1000
   --cap-drop ALL --security-opt no-new-privileges --memory 2g --memory-swap 2g --cpus 2 --pids-limit 256)
 
 client_container() { # name network
+  docker inspect "$1" >/dev/null 2>&1 && return 0
   docker run -d --name "$1" --label "$LABEL" --network "$2" --read-only --user 1000:1000 --cap-drop ALL \
     -v "$SPIKE/client.py:/opt/kmv/client.py:ro" --entrypoint /usr/local/bin/python3 "$IMAGE" \
     -I -c 'import time; time.sleep(10**9)' >/dev/null
 }
 dclient() { local c="$1"; shift; docker exec "$c" python3 -I /opt/kmv/client.py "$@"; }
 
+# -- per-arm runtime operations: run_<arm> NAME PORT, rm_<arm> NAME, url_<arm> NAME PORT (the api's path, from WC),
+#    host_<arm> PORT (the host's path, reported only), ctl_<arm> NAME PORT (positive control), mem_<arm> ...
+run_A() { docker run -d --name "$1" --label "$LABEL" --network "$NET_A" "${XK[@]}" "$IMAGE" >/dev/null; }
+rm_A() { docker rm -f "$1" >/dev/null 2>&1 || true; }
+url_A() { echo "http://$1:8888"; }
+host_A() { :; }
+ctl_A() { docker run -d --name "$1" --label "$LABEL" --network "$NET_CLIENT" "$IMAGE" >/dev/null; echo "http://$1:8888"; }
+mem_A() { # before after names...
+  shift 2; local u; u=$(docker stats --no-stream --format '{{.MemUsage}}' "$@" | paste -sd';' -)
+  "${CLIENT[@]}" idle --usage "$u"
+}
+
+B_FLAGS=()
+run_B() { container run -d --name "$1" --label "$LABEL" "${B_FLAGS[@]}" --network "$NET_B" -p "127.0.0.1:$2:8888" "$IMAGE" >/dev/null; }
+rm_B() { container delete --force "$1" >/dev/null 2>&1 || true; }
+url_B() { echo "http://host.docker.internal:$2"; }
+host_B() { echo "http://127.0.0.1:$1"; }
+ctl_B() { container run -d --name "$1" --label "$LABEL" -p "127.0.0.1:$2:8888" "$IMAGE" >/dev/null; echo "http://host.docker.internal:$2"; }
+mem_B() { "${CLIENT[@]}" idle --pids "$(new_pids "$1" "$2")"; }
+
+# Arm C's firewall, asserted after every nerdctl run: drop every new connection from the kernel bridge nerdctl0,
+# forwarded or to the VM, at position 1 of FORWARD and INPUT and in CNI-ADMIN when the CNI firewall plugin made it.
+FW='set -e
+for c in FORWARD INPUT CNI-ADMIN; do
+  iptables -S "$c" >/dev/null 2>&1 || continue
+  while iptables -D "$c" -i nerdctl0 -m conntrack --ctstate NEW -j DROP 2>/dev/null; do :; done
+  iptables -I "$c" 1 -i nerdctl0 -m conntrack --ctstate NEW -j DROP
+done
+iptables -S FORWARD | sed -n 2p | grep -q -- "-i nerdctl0 -m conntrack --ctstate NEW -j DROP"
+iptables -S INPUT | sed -n 2p | grep -q -- "-i nerdctl0 -m conntrack --ctstate NEW -j DROP"'
+lsh() { limactl shell "$VM" "$@"; }
+LIMA_PIDS=
+run_C() { lsh sudo nerdctl run -d --name "$1" --label "$LABEL" "${XK[@]}" -p "127.0.0.1:$2:8888" "$IMAGE" >/dev/null && lsh sudo sh -c "$FW"; }
+rm_C() { lsh sudo nerdctl rm -f "$1" >/dev/null 2>&1 || true; }
+url_C() { echo "http://host.docker.internal:$2"; }
+host_C() { echo "http://127.0.0.1:$1"; }
+ctl_C() { lsh sudo nerdctl run -d --name "$1" --label "$LABEL" --network "$NET_CTL_C" -p "127.0.0.1:$2:8888" "$IMAGE" >/dev/null; echo "http://host.docker.internal:$2"; }
+mem_C() { # before after names...
+  shift 2; local n u=(); for n in "$@"; do u+=("$(lsh sudo nerdctl stats --no-stream --format '{{.MemUsage}}' "$n")"); done
+  "${CLIENT[@]}" idle --pids "$LIMA_PIDS" --usage "$(IFS=';'; echo "${u[*]}")"
+}
+
+wait_ready() { # arm client url file -> 0 when /api answered
+  dclient "$2" wait "$3" --timeout 180 >"$4"
+  ! grep -q '"ready_at": null' "$4"
+}
+
+# -- the measurement loop, the same for every arm --------------------------------------------------------------------
+measure_arm() { # arm waiter-client
+  local arm="$1" wc="$2" lc k k1 ctl curl before after w url hurl i j
+  lc=$(tr '[:upper:]' '[:lower:]' <<<"$arm"); k="reader-kmv-$lc"; k1="$k-1"; ctl="reader-kmv-ctl-$lc"
+  for _ in 1 2 3 4 5; do echo "$(now) $(dclient "$wc" clock) $(now)"; done >"$RAW/$arm-skew.txt"
+  for i in $(seq "$STARTS"); do
+    "rm_$arm" "$k1"
+    url=$("url_$arm" "$k1" "$PORT0")
+    dclient "$wc" wait "$url" --timeout 180 >"$RAW/$arm-$i-wait.json" &
+    w=$!; sleep 1
+    before=$(vm_pids)
+    now >"$RAW/$arm-$i-t0"
+    if ! "run_$arm" "$k1" "$PORT0"; then kill "$w" 2>/dev/null || true; echo "void: run failed at start $i" >"$RAW/$arm-status"; return 0; fi
+    wait "$w" || true
+    if grep -q '"ready_at": null' "$RAW/$arm-$i-wait.json"; then
+      echo "void: not ready within 180 s at start $i" >"$RAW/$arm-status"; return 0
+    fi
+    [[ $arm == C ]] && lsh sudo iptables-save >"$RAW/$arm-$i-iptables.txt"
+    sleep 3; after=$(vm_pids)
+    "mem_$arm" "$before" "$after" "$k1" >"$RAW/$arm-$i-idle.json"
+    start_canary "$arm-$i"
+    local pj; pj=$(probes_json); printf '%s\n' "$pj" >"$RAW/$arm-$i-probes.json"
+    dclient "$wc" measure "$url" --n "$N" --probes "$pj" >"$RAW/$arm-$i-docker.json"
+    hurl=$("host_$arm" "$PORT0")
+    if [[ -n $hurl ]]; then "${CLIENT[@]}" measure "$hurl" --n "$N" --probes "$pj" >"$RAW/$arm-$i-host.json"; fi
+    if [[ $arm == C ]]; then # post-escape reach: the same probe set as root in the VM's own network namespace
+      limactl copy "$RAW/$arm-$i-probes.json" "$VM:/tmp/kmv-probes.json"
+      lsh sudo python3 -I /tmp/kmv-client.py localprobe --probes-file /tmp/kmv-probes.json >"$RAW/$arm-$i-vmroot.json"
+    fi
+    stop_canary
+    log "$arm start $i done"
+  done
+  "rm_$arm" "$k1"
+  # Rule 5: the declared set of 4 kernel services side by side, each after one short measurement.
+  before=$(vm_pids)
+  for j in 1 2 3 4; do "run_$arm" "$k-$j" $((PORT0 + j - 1)); done
+  for j in 1 2 3 4; do
+    url=$("url_$arm" "$k-$j" $((PORT0 + j - 1)))
+    wait_ready "$arm" "$wc" "$url" "$RAW/$arm-set4-$j-wait.json" || { echo "void: set-of-4 kernel $j not ready" >"$RAW/$arm-status"; return 0; }
+    start_canary "$arm-set4-$j"
+    dclient "$wc" measure "$url" --n 20 --probes "$(probes_json)" >"$RAW/$arm-set4-$j.json"
+    stop_canary
+  done
+  sleep 3; after=$(vm_pids)
+  # shellcheck disable=SC2046  # names() yields the four names
+  "mem_$arm" "$before" "$after" $(names "$k") >"$RAW/$arm-set4-idle.json"
+  for j in 1 2 3 4; do "rm_$arm" "$k-$j"; done
+  # Positive control: same runtime and image, no hardening, a network with a route out; it must open the canary.
+  "rm_$arm" "$ctl"
+  curl=$("ctl_$arm" "$ctl" "$PORT_CTL")
+  wait_ready "$arm" "$CD" "$curl" "$RAW/$arm-control-wait.json" || { echo "void: positive control not ready" >"$RAW/$arm-status"; return 0; }
+  start_canary "$arm-control"
+  local t1; t1=$(now)
+  dclient "$CD" probe "$curl" --probes "$(probes_json)" >"$RAW/$arm-control.json"
+  echo "$t1 $(now)" >"$RAW/$arm-control-window"
+  stop_canary
+  "rm_$arm" "$ctl"
+  echo measured >"$RAW/$arm-status"
+}
+
 # -- arm A: Docker Desktop, runc, x-kernel flags, internal network (today) -----------------------------------------
 arm_A() {
   docker network create --internal --label "$LABEL" "$NET_A" >/dev/null
+  docker network create --label "$LABEL" "$NET_CLIENT" >/dev/null 2>&1 || true
   client_container "$CA" "$NET_A"
-  for _ in 1 2 3 4 5; do echo "$(now) $(dclient "$CA" clock) $(now)"; done >"$RAW/A-skew.txt"
-  echo "runtime=runc (Docker Desktop VM, shared kernel)" >>"$RAW/A-meta"
-  echo "flags=${XK_DOCKER[*]} --network $NET_A (internal)" >>"$RAW/A-meta"
-  for i in $(seq "$STARTS"); do
-    docker rm -f "$KA" >/dev/null 2>&1 || true
-    dclient "$CA" wait "http://$KA:8888" --timeout 180 >"$RAW/A-$i-wait.json" &
-    local w=$!; sleep 1
-    now >"$RAW/A-$i-t0"
-    docker run -d --name "$KA" --label "$LABEL" --network "$NET_A" "${XK_DOCKER[@]}" "$IMAGE" >/dev/null
-    wait "$w"
-    sleep 3
-    "${CLIENT[@]}" idle --usage "$(docker stats --no-stream --format '{{.MemUsage}}' "$KA")" >"$RAW/A-$i-idle.json"
-    start_canary A
-    dclient "$CA" measure "http://$KA:8888" --n "$N" --probes "$PROBES" >"$RAW/A-$i-docker.json"
-    log "A start $i done"
-  done
-  echo measured >"$RAW/A-status"
+  client_container "$CD" "$NET_CLIENT"
+  { echo "runtime=runc (Docker Desktop VM, shared kernel)"; echo "flags=${XK[*]} --network $NET_A (internal)"; } >>"$RAW/A-meta"
+  measure_arm A "$CA"
 }
 
 # -- arm B: apple/container, one VM per container --------------------------------------------------------------------
 arm_B() {
   ensure_tool container container "container system stop; brew uninstall container (data: ~/Library/Application Support/com.apple.container)" \
     || { echo "skipped: apple/container not installed" >"$RAW/B-status"; return 0; }
-  container system status >/dev/null 2>&1 || container system start
-  if ! container image list 2>/dev/null | grep -q 'reader-kmv'; then
-    docker save "$IMAGE" -o "$RAW/image.tar"
-    container image load -i "$RAW/image.tar"
-    rm -f "$RAW/image.tar"
+  if ! container system status >/dev/null 2>&1; then
+    ask "Start apple/container's services ('container system start'; it may ask to install its default Linux kernel)?" \
+      || { echo "skipped: container system not started" >"$RAW/B-status"; return 0; }
+    container system start
+    echo container-system-started >"$STATE"
   fi
-  local help; help=$(container run --help 2>&1)
-  local flags=(--user 1000:1000 --memory 2g --cpus 2) missing=()
-  local f; for f in --read-only --tmpfs --cap-drop --no-dns; do grep -q -- "$f" <<<"$help" || missing+=("$f"); done
-  grep -q -- --tmpfs <<<"$help" && flags+=(--tmpfs /home/lab --tmpfs /tmp --tmpfs /run/evcxr)
-  grep -q -- --tmpfs <<<"$help" && grep -q -- --read-only <<<"$help" && flags+=(--read-only)
-  grep -q -- --cap-drop <<<"$help" && flags+=(--cap-drop ALL)
-  grep -q -- --no-dns <<<"$help" && flags+=(--no-dns)
-  local net=(--network "$NET_B")
-  if container network create --help 2>&1 | grep -q -- --internal; then
-    container network create --internal --label "$LABEL" "$NET_B" >/dev/null 2>&1 || true
-    echo "network=$NET_B (--internal: host-only)" >>"$RAW/B-meta"
+  # Required controls: an unsupported one is a measured failure of B, not a silent omission (README).
+  local help missing=() f; help=$(container run --help 2>&1)
+  for f in --read-only --tmpfs --cap-drop --ulimit --user --publish --no-dns; do grep -q -- "$f" <<<"$help" || missing+=("$f"); done
+  if [[ ${#missing[@]} -gt 0 ]]; then echo "fail: container run lacks ${missing[*]}" >"$RAW/B-status"; return 0; fi
+  B_FLAGS=(--user 1000:1000 --read-only --tmpfs /home/lab --tmpfs /tmp --tmpfs /run/evcxr --cap-drop ALL
+    --ulimit nproc=256:256 --memory 2g --cpus 2 --no-dns)
+  container network create --help 2>&1 | grep -q -- --internal || { echo "fail: no 'network create --internal'" >"$RAW/B-status"; return 0; }
+  container network create --internal --label "$LABEL" "$NET_B" >/dev/null
+  # Image: load the Docker archive only if it is an OCI image layout (what `container image save` writes); else build
+  # the same two Dockerfiles with apple/container. The in-kernel fingerprint (rule: equal to A's) checks the result.
+  # Always re-imported, so a stale copy from an earlier run is never measured.
+  container image delete "$IMAGE" >/dev/null 2>&1 || true
+  docker save "$IMAGE" -o "$RAW/image.tar"
+  if tar -tf "$RAW/image.tar" | grep -qx 'oci-layout'; then
+    container image load --input "$RAW/image.tar"; echo "image_source=docker save (OCI layout) + container image load" >>"$RAW/B-meta"
   else
-    container network create --label "$LABEL" "$NET_B" >/dev/null 2>&1 || true
-    echo "network=$NET_B (no --internal flag)" >>"$RAW/B-meta"
+    container build --tag reader-kmv-base:spike "$REPO/sandbox"
+    container build --tag "$IMAGE" --build-arg BASE=reader-kmv-base:spike "$SPIKE"
+    echo "image_source=container build" >>"$RAW/B-meta"
   fi
-  echo "runtime=apple/container (one VM per container)" >>"$RAW/B-meta"
-  echo "flags=${flags[*]} ${net[*]} -p 127.0.0.1:$PORT_B:8888" >>"$RAW/B-meta"
-  echo "not_available=${missing[*]} no-new-privileges memory-swap pids-limit noexec/uid tmpfs options" >>"$RAW/B-meta"
+  rm -f "$RAW/image.tar"
+  container image inspect "$IMAGE" >"$RAW/B-image.json" 2>&1 || true
+  { echo "runtime=apple/container (one VM per container)"; echo "flags=${B_FLAGS[*]} --network $NET_B (--internal: host-only) -p 127.0.0.1:<port>:8888"
+    echo "not_in_cli=no-new-privileges memory-swap tmpfs-options(noexec,uid) pids-cgroup(ulimit nproc instead)"; } >>"$RAW/B-meta"
   docker network create --label "$LABEL" "$NET_CLIENT" >/dev/null 2>&1 || true
-  docker inspect "$CD" >/dev/null 2>&1 || client_container "$CD" "$NET_CLIENT"
-  local before after
-  b_start() { # i -> 0 when the gateway answered within 120 s
-    container delete -f "$KB" >/dev/null 2>&1 || true
-    before=$(vm_pids)
-    now >"$RAW/B-$1-t0"
-    container run -d --name "$KB" --label "$LABEL" "${flags[@]}" "${net[@]}" -p "127.0.0.1:$PORT_B:8888" "$IMAGE" >/dev/null || return 1
-    "${CLIENT[@]}" wait "http://127.0.0.1:$PORT_B" --timeout 120 >"$RAW/B-$1-wait.json"
-    ! grep -q '"ready_at": null' "$RAW/B-$1-wait.json"
-  }
-  for i in $(seq "$STARTS"); do
-    if ! b_start "$i"; then
-      container logs "$KB" >"$RAW/B-$i-logs.txt" 2>&1 || true
-      # A publish on a host-only network may not be supported: fall back once to the default network, and say so.
-      if [[ $i == 1 && ${#net[@]} -gt 0 ]]; then
-        net=(); echo "network_fallback=default (no start on $NET_B; see raw/B-1-logs.txt)" >>"$RAW/B-meta"
-        b_start "$i" || { echo "error: not ready in 120 s on either network" >"$RAW/B-status"; return 0; }
-      else
-        echo "error: not ready in 120 s (start $i)" >"$RAW/B-status"; return 0
-      fi
-    fi
-    sleep 3
-    after=$(vm_pids)
-    "${CLIENT[@]}" idle --pids "$(new_pids "$before" "$after")" >"$RAW/B-$i-idle.json"
-    container stats --no-stream --format json "$KB" >"$RAW/B-$i-stats.json" 2>/dev/null || true
-    start_canary B
-    dclient "$CD" measure "http://host.docker.internal:$PORT_B" --n "$N" --probes "$PROBES" >"$RAW/B-$i-docker.json" || true
-    "${CLIENT[@]}" measure "http://127.0.0.1:$PORT_B" --n "$N" --probes "$PROBES" >"$RAW/B-$i-host.json"
-    log "B start $i done"
-  done
-  container delete -f "$KB" >/dev/null 2>&1 || true
-  echo measured >"$RAW/B-status"
+  client_container "$CD" "$NET_CLIENT"
+  measure_arm B "$CD"
 }
 
-# -- arm C (and Cg): a Lima vz VM dedicated to kernels; the kernel runs under rootful nerdctl inside --------------
-lsh() { limactl shell "$VM" "$@"; }
+# -- arm C: a Lima vz VM dedicated to kernels; the kernel runs under rootful nerdctl inside ---------------------------
 lima_up() {
   ensure_tool limactl lima "limactl delete -f $VM; brew uninstall lima (data: ~/.lima)" || return 1
   if ! limactl list -q 2>/dev/null | grep -qx "$VM"; then
@@ -251,63 +333,29 @@ lima_up() {
   limactl start --tty=false "$VM"
   t1=$(now); after=$(vm_pids)
   LIMA_PIDS=$(new_pids "$before" "$after")
-  echo "vm_boot_s=$(python3 -I -c "print(round($t1 - $t0, 2))") vm_pids=$LIMA_PIDS nested=$(limactl list --format '{{.Config.NestedVirtualization}}' "$VM" 2>/dev/null)" >"$RAW/lima-meta"
+  echo "vm_boot_s=$(python3 -I -c "print(round($t1 - $t0, 2))")" >>"$RAW/C-meta"
+  echo "vm_pids=$LIMA_PIDS" >>"$RAW/C-meta"
+  echo "lima_shell_overhead_s=$(t=$(now); lsh true; python3 -I -c "print(round($(now) - $t, 3))")" >>"$RAW/C-meta"
   limactl copy "$SPIKE/client.py" "$VM:/tmp/kmv-client.py"
-  if ! lsh sudo nerdctl image inspect "$IMAGE" >/dev/null 2>&1; then
-    docker save "$IMAGE" | lsh sudo nerdctl load >/dev/null
-  fi
-  # Default-deny for kernel containers: no new connection from the nerdctl bridge, forwarded or to the VM itself.
-  # Replies to the published port (ESTABLISHED) still pass.
-  local chain; for chain in FORWARD INPUT; do
-    lsh sudo iptables -C "$chain" -i nerdctl0 -m conntrack --ctstate NEW -j DROP 2>/dev/null \
-      || lsh sudo iptables -I "$chain" 1 -i nerdctl0 -m conntrack --ctstate NEW -j DROP
-  done
+  docker save "$IMAGE" | lsh sudo nerdctl load >/dev/null   # always: a stale copy is never measured
+  lsh sudo nerdctl image inspect --format '{{.Id}}' "$IMAGE" >"$RAW/C-image.txt" 2>&1 || true
+  lsh sudo nerdctl network inspect "$NET_CTL_C" >/dev/null 2>&1 || lsh sudo nerdctl network create "$NET_CTL_C" >/dev/null
+  # The image load filled the guest page cache; drop it so the first start is cold like B's.
+  lsh sudo sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches'
 }
-arm_lima() { # arm-name runtime
-  local arm="$1" rt="$2"
-  cat "$RAW/lima-meta" >>"$RAW/$arm-meta"
-  echo "runtime=Lima vz VM, containerd/nerdctl ${rt:-runc}" >>"$RAW/$arm-meta"
-  local rtflag=(); [[ -n $rt ]] && rtflag=(--runtime "$rt")
-  echo "flags=${XK_DOCKER[*]} ${rtflag[*]} -p 127.0.0.1:$PORT_C:8888, iptables NEW-drop on nerdctl0" >>"$RAW/$arm-meta"
+arm_C() {
+  lima_up || { echo "skipped: Lima not installed or VM failed to start" >"$RAW/C-status"; return 0; }
+  { echo "runtime=Lima vz VM, containerd/nerdctl runc"; echo "flags=${XK[*]} -p 127.0.0.1:<port>:8888; FW asserted after every run"
+    echo "nested=$(limactl list --format '{{.Config.NestedVirtualization}}' "$VM" 2>/dev/null)"; } >>"$RAW/C-meta"
   docker network create --label "$LABEL" "$NET_CLIENT" >/dev/null 2>&1 || true
-  docker inspect "$CD" >/dev/null 2>&1 || client_container "$CD" "$NET_CLIENT"
-  local xk; printf -v xk '%q ' "${XK_DOCKER[@]}" "${rtflag[@]}"
-  for i in $(seq "$STARTS"); do
-    lsh sudo nerdctl rm -f "$KC" >/dev/null 2>&1 || true
-    # cold start measured inside the VM on one clock: t0, nerdctl run, wait for /api
-    local res; res=$(lsh sudo sh -ec "t0=\$(python3 -I /tmp/kmv-client.py clock); nerdctl run -d --name $KC --label $LABEL $xk -p 127.0.0.1:$PORT_C:8888 $IMAGE >/dev/null; echo \$t0; python3 -I /tmp/kmv-client.py wait http://127.0.0.1:$PORT_C --timeout 180")
-    head -1 <<<"$res" >"$RAW/$arm-$i-t0"; tail -1 <<<"$res" >"$RAW/$arm-$i-wait.json"
-    grep -q '"ready_at": null' "$RAW/$arm-$i-wait.json" && { echo "error: not ready in 180 s (start $i)" >"$RAW/$arm-status"; lsh sudo nerdctl logs "$KC" >"$RAW/$arm-$i-logs.txt" 2>&1 || true; return 0; }
-    "${CLIENT[@]}" wait "http://127.0.0.1:$PORT_C" --timeout 60 >"$RAW/$arm-$i-forward.json"
-    sleep 3
-    "${CLIENT[@]}" idle --pids "$LIMA_PIDS" --usage "$(lsh sudo nerdctl stats --no-stream --format '{{.MemUsage}}' "$KC")" >"$RAW/$arm-$i-idle.json"
-    start_canary "$arm"
-    dclient "$CD" measure "http://host.docker.internal:$PORT_C" --n "$N" --probes "$PROBES" >"$RAW/$arm-$i-docker.json" || true
-    "${CLIENT[@]}" measure "http://127.0.0.1:$PORT_C" --n "$N" --probes "$PROBES" >"$RAW/$arm-$i-host.json"
-    log "$arm start $i done"
-  done
-  lsh sudo nerdctl rm -f "$KC" >/dev/null 2>&1 || true
-  echo measured >"$RAW/$arm-status"
-}
-arm_C() { lima_up || { echo "skipped: Lima not installed or VM failed to start" >"$RAW/C-status"; return 0; }; arm_lima C ""; }
-arm_Cg() { # gVisor (systrap) inside the Lima VM: runsc + shim from gvisor.dev's release bucket, sha512-checked
-  lima_up || { echo "skipped: Lima not installed" >"$RAW/Cg-status"; return 0; }
-  if ! lsh test -x /usr/local/bin/containerd-shim-runsc-v1; then
-    ask "Install gVisor (runsc) inside the Lima VM $VM?" || { echo "skipped: gVisor not installed" >"$RAW/Cg-status"; return 0; }
-    # gvisor.dev/docs/user_guide/install (manual install): the release tarball holds runsc, the containerd shim and
-    # gvisor-bin/, which must sit next to runsc.
-    lsh sudo sh -ec 'cd /tmp; U=https://storage.googleapis.com/gvisor/releases/release/latest/aarch64
-      curl -fsSLO "$U/gvisor.tar.bz2"; curl -fsSLO "$U/gvisor.tar.bz2.sha512"; sha512sum -c gvisor.tar.bz2.sha512
-      tar -xjf gvisor.tar.bz2 -C /usr/local/bin; rm -f gvisor.tar.bz2 gvisor.tar.bz2.sha512'
-  fi
-  echo "gvisor=$(lsh /usr/local/bin/runsc --version 2>/dev/null | head -1)" >>"$RAW/Cg-meta"
-  arm_lima Cg io.containerd.runsc.v1
+  client_container "$CD" "$NET_CLIENT"
+  measure_arm C "$CD"
 }
 
 # -- run the arms; one arm's failure is recorded, never fatal -----------------------------------------------------
 IFS=, read -r -a arm_list <<<"$ARMS"
 for arm in "${arm_list[@]}"; do
-  case "$arm" in A|B|C|Cg) ;; *) echo "unknown arm $arm" >&2; exit 2 ;; esac
+  case "$arm" in A|B|C) ;; *) echo "unknown arm $arm" >&2; exit 2 ;; esac
   log "arm $arm"
   t0=$(now)
   set +e
@@ -315,12 +363,11 @@ for arm in "${arm_list[@]}"; do
   rc=$?
   set -e
   echo "$t0 $(now)" >"$RAW/$arm-window"
-  [[ $rc -ne 0 && ! -s "$RAW/$arm-status" ]] && echo "error: exit $rc (see raw/$arm-stderr.txt)" >"$RAW/$arm-status"
-  stop_canary
+  if [[ $rc -ne 0 && ! -s "$RAW/$arm-status" ]]; then echo "void: exit $rc (see raw/$arm-stderr.txt)" >"$RAW/$arm-status"; fi
   "${CLIENT[@]}" assemble "$arm" "$OUT"
   log "arm $arm: $(cat "$RAW/$arm-status")"
 done
 
 "${CLIENT[@]}" summarize "$OUT" | tee "$OUT/summary.txt"
-have container && log "apple/container stays installed. Uninstall: container system stop; brew uninstall container"
-have limactl && log "Lima VM $VM is stopped. Remove: bash spikes/kernel-microvm/run.sh --cleanup; uninstall: brew uninstall lima"
+if have container; then log "apple/container stays installed. Uninstall: container system stop; brew uninstall container"; fi
+if have limactl; then log "Lima VM $VM is stopped. Remove: bash spikes/kernel-microvm/run.sh --cleanup; uninstall: brew uninstall lima"; fi

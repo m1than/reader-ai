@@ -10,6 +10,8 @@ supersedes: []
 
 ## Context
 
+> Amendment proposed by [ADR-0042](0042-kernel-isolation-microvm.md) (2026-12-03): under a VM runtime, the watcher also delivers per-kernel tokens, kernel first and then its caller, on every kernel start and reset. In force once ADR-0042 is accepted; then, where the two disagree, ADR-0042 wins.
+
 ADR-0011 delivers resolved secrets as Compose secrets sourced from the `docker compose` child process's environment (`secrets: <name>: environment: <VAR>`), "nothing written to disk". ADR-0023 (accepted by the owner on 2026-11-20, PR #19) gives the token only to its holder, "through a Compose secret under `/run/secrets`". ADR-0022 and ADR-0025 (accepted by the owner on 2026-11-20, PR #19) require read-only roots for kernel services, `agent-proxy` and `worker`.
 
 Measured in `spikes/compose-secrets-ro`, run `results/20261120T214345/`, canary values only. Every service was `user 1000`, `cap_drop ALL`, `no-new-privileges`.
