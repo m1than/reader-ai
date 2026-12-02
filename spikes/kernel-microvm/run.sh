@@ -189,7 +189,10 @@ run_A() { docker run -d --name "$1" --label "$LABEL" --network "$NET_A" "${XK[@]
 rm_A() { docker rm -f "$1" >/dev/null 2>&1 || true; }
 url_A() { echo "http://$1:8888"; }
 host_A() { :; }
-ctl_A() { docker run -d --name "$1" --label "$LABEL" --network "$NET_CLIENT" "$IMAGE" >/dev/null; echo "http://$1:8888"; }
+# Positive controls run the arm's own kernel flags and differ only in the network (one with a route out): the image
+# has no /home/lab (useradd --no-create-home), so without the tmpfs mounts Kernel Gateway never became ready (owner run
+# 2026-12-03T01:01Z, "positive control not ready"). The control proves the probes detect reach; hardening is not its point.
+ctl_A() { docker run -d --name "$1" --label "$LABEL" --network "$NET_CLIENT" "${XK[@]}" "$IMAGE" >/dev/null; echo "http://$1:8888"; }
 mem_A() { # before after names...
   shift 2; local u; u=$(docker stats --no-stream --format '{{.MemUsage}}' "$@" | paste -sd';' -)
   "${CLIENT[@]}" idle --usage "$u"
@@ -200,7 +203,7 @@ run_B() { container run -d --name "$1" --label "$LABEL" "${B_FLAGS[@]}" --networ
 rm_B() { container delete --force "$1" >/dev/null 2>&1 || true; }
 url_B() { echo "http://host.docker.internal:$2"; }
 host_B() { echo "http://127.0.0.1:$1"; }
-ctl_B() { container run -d --name "$1" --label "$LABEL" -p "127.0.0.1:$2:8888" "$IMAGE" >/dev/null; echo "http://host.docker.internal:$2"; }
+ctl_B() { container run -d --name "$1" --label "$LABEL" "${B_FLAGS[@]}" -p "127.0.0.1:$2:8888" "$IMAGE" >/dev/null; echo "http://host.docker.internal:$2"; }
 mem_B() { "${CLIENT[@]}" idle --pids "$(new_pids "$1" "$2")"; }
 
 # Arm C's firewall, asserted after every nerdctl run: drop every new connection from the kernel bridge nerdctl0,
@@ -219,7 +222,7 @@ run_C() { lsh sudo nerdctl run -d --name "$1" --label "$LABEL" "${XK[@]}" -p "12
 rm_C() { lsh sudo nerdctl rm -f "$1" >/dev/null 2>&1 || true; }
 url_C() { echo "http://host.docker.internal:$2"; }
 host_C() { echo "http://127.0.0.1:$1"; }
-ctl_C() { lsh sudo nerdctl run -d --name "$1" --label "$LABEL" --network "$NET_CTL_C" -p "127.0.0.1:$2:8888" "$IMAGE" >/dev/null; echo "http://host.docker.internal:$2"; }
+ctl_C() { lsh sudo nerdctl run -d --name "$1" --label "$LABEL" --network "$NET_CTL_C" "${XK[@]}" -p "127.0.0.1:$2:8888" "$IMAGE" >/dev/null; echo "http://host.docker.internal:$2"; }
 mem_C() { # before after names...
   shift 2; local n u=(); for n in "$@"; do u+=("$(lsh sudo nerdctl stats --no-stream --format '{{.MemUsage}}' "$n")"); done
   "${CLIENT[@]}" idle --pids "$LIMA_PIDS" --usage "$(IFS=';'; echo "${u[*]}")"

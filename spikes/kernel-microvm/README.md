@@ -66,8 +66,9 @@ first start is cold.
     `/usr`, `/bin`, `/sbin`, `/lib`, `/opt`, `/etc`.
 - **Post-escape reach (arm C):** the same probe set run as root in the VM's own network namespace (the drop rules match
   only `nerdctl0`, so this is the VM's full reach). In B the kernel's probe already runs in the VM's network.
-- **Positive control (every arm):** after the measurements, one unhardened kernel of the same runtime and image on a
-  network with a route out (A: `reader-kmv-client`; B: the default network; C: a second nerdctl network without the
+- **Positive control (every arm):** after the measurements, one kernel of the same runtime and image, with the arm's
+  own kernel flags (revised 2026-12-03 after a void, see the run log: an unhardened kernel cannot start, because the
+  image's writable dirs are the tmpfs mounts), differing only in being on a network with a route out (A: `reader-kmv-client`; B: the default network; C: a second nerdctl network without the
   drop rule) runs the probe. It must open at least one canary target; if it does not, the arm's probes prove nothing.
   The controls have internet egress by design; they run the same image and only the probe cell, for seconds.
 
@@ -162,3 +163,8 @@ Run log (voids and their fixes, as the void rule requires):
   name, so the waiter container `reader-kmv-client` was never created. Fixed by `docker container inspect`. The same
   waiter serves every B and C measurement, so the bug would have voided them too. The five hardened starts did run:
   every probe of the starts was closed (no `open`, no UDP reply), but a void run is not a result; it is re-run.
+- 2026-12-03T01:01Z, owner, `--arms A`: **void**, "positive control not ready" (180 s, 3,252 polls). Cause: the
+  control ran with no flags at all, and the image has no `/home/lab` (`useradd --no-create-home`; the tmpfs mounts of
+  `x-kernel` provide it, and `/tmp` and `/run/evcxr`), so Kernel Gateway could not start as uid 1000. Fixed: every
+  arm's control runs that arm's own kernel flags and differs only in its network. This changes what the control
+  is, not what is judged: it still must open a canary target, which shows the probes detect reach.
