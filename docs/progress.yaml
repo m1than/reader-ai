@@ -3459,7 +3459,8 @@ tasks:
       reason: "ADR-0042 is proposed; accepting or rejecting it is the owner's (H3). Every ADR-0042 task below waits.
         deep-reviewer (Fable): round 1 changes, round 2 changes (13 blocking), round 3 changes (8 blocking), round 4
         changes (1 blocking: attributed_to for multi-speaker transcripts); round 5, allowed by the owner 2026-12-02,
-        changes (1 blocking: the same fix not carried into six summary places, fixed after the round)",
+        changes (1 blocking: the same fix not carried into six summary places, fixed in 01e7555); round 6, allowed by
+        the owner 2026-12-02, VERDICT: approve on 01e7555",
       ask: "Review ADR-0042 (author reasoning from published works only: chapter argument maps built ahead, positions with
         attributed_to and revises, comparison of authors, the 'what would the author say' act at explain, INV-AUT-1 in three
         layers, the kb.argument slot on the index line, aut: in brain/v1; amends ADR-0041, ADR-0039, ADR-0015, ADR-0017);
