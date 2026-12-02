@@ -2098,6 +2098,16 @@ tasks:
         blocked until that spike's outcome answers the MCP question",
       next: "V.spike.mcp-judge answered it (pick V3); the MCP question now waits on the owner's decision on
         ADR-0040: see V.adr-mcp-retrieval" }
+  - { id: V.learning-requirements, stage: V, kind: design, status: blocked, needs: [], branch: V/wave3,
+      what: "2026-12-02: the owner's summary of a mentor review (R1-R18) checked against the repository and the
+        literature, docs/research/learning-requirements-2026-12.md. Authoring side (R2, R15-R17) largely in place;
+        learner model (R5-R12, R14) not built; R9 pulls against ADR-0009 (G1 fixes the plan), R18 against ADR-0014
+        (runc container in Docker Desktop's shared VM). ADR-0010's 85% rule is a model-only result (Wilson 2019).
+        The owner's Mac (M5 Max, macOS 27.2) qualifies for Apple container and Lima nested KVM. $0 spent",
+      reason: "priorities and the two amending ADRs are the owner's call",
+      ask: "which first: (1) learner-model ADR (graded cells, learner events, concept state, diagnosis, route
+        adaptation; amends ADR-0009, ADR-0010), (2) kernel microVM ADR with a zero-credit spike (needs Apple
+        container or Lima installed on the Mac), (3) both in parallel" }
   - { id: V.thinking-off, stage: V, kind: module, track: engineering, status: done, needs: [],
       branch: V/thinking-off,
       review: "deep-reviewer (Fable): round 1 on 1a3b6343 changes (1 blocking: a continued turn's stored usd,
