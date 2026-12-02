@@ -13,6 +13,8 @@ revisit_when: "A lab legitimately needs a capability the sandbox denies, or a co
 
 ## Context
 
+> Amendment proposed by [ADR-0042](0042-kernel-isolation-microvm.md) (2026-12-03): on the Mac, a VM per kernel service (apple/container) or a dedicated kernel VM (Lima), picked by the kernel-microvm spike's pre-registered rule, reached through a loopback port with a per-kernel token. In force once ADR-0042 is accepted; then, where the two disagree, ADR-0042 wins.
+
 The kernel runs code written by the learner and by the agent, and the agent's code is derived from uploaded material that may contain prompt injection. Some labs need the network: the wallet pilot talks to Bitcoin testnet4 and Ethereum Sepolia endpoints.
 
 ## Decision

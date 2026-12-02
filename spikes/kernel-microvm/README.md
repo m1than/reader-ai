@@ -1,0 +1,156 @@
+# Spike: kernel-microvm
+
+**Question** (docs/research/learning-requirements-2026-12.md 3.3, R18; ADR-0042): on the owner's Mac (ADR-0012), can a
+practice kernel get its own VM boundary at a cost a learner does not notice? Today every kernel is a hardened runc
+container in Docker Desktop's single Linux VM (deploy/compose.yaml `x-kernel`; ADR-0014, ADR-0022): a kernel escape
+reaches the kernel shared with api, worker and Postgres.
+
+Zero credit: no model call. Installing or starting a tool is the owner's call; `run.sh` asks y/N before each
+`brew install` and before `container system start`, and prints how to uninstall.
+
+## Arms
+
+Every arm runs the same image, `reader-kmv:spike`: `reader-kernel:local` (sandbox/, the image the live stack runs) plus
+hash-pinned numpy 2.5.5 and pandas 3.1.2 wheels, with every setuid/setgid bit stripped (`Dockerfile`,
+`requirements.lock`). `reader-kernel:local` is only read as the base; if it is missing, sandbox/ is built as
+`reader-kmv-base:spike`. Each kernel reports an image fingerprint (installed distributions and the supervisor's bytes);
+an arm whose fingerprint differs from A's is void. Caveat: the fingerprint covers what Python reports as installed and
+the supervisor, not every byte of the image (system libraries, the base layer), so it catches a wrong or stale image,
+not a subtly different rebuild.
+
+| Arm | Runtime | Boundary | Flags |
+| --- | --- | --- | --- |
+| A, baseline | Docker Desktop, runc | containers share Docker Desktop's VM kernel | exactly `x-kernel`: uid 1000, read-only root, tmpfs `/home/lab` and `/tmp` (`noexec`), `/run/evcxr` (`exec`), `cap_drop: ALL`, `no-new-privileges`, 2 GiB with swap equal, 2 CPUs, 256 PIDs; an `--internal` network of its own (`reader-kmv-a`) |
+| B, apple/container | `container` 1.7.1 (Homebrew formula `container`) | one lightweight VM per container | uid 1000, `--read-only`, `--tmpfs` (the CLI takes no mount options), `--cap-drop ALL`, `--ulimit nproc=256:256`, `--no-dns`, 2 GiB, 2 CPUs; a `--internal` ("host-only") network `reader-kmv-b`; `-p 127.0.0.1:<port>:8888`. If the CLI lacks any of `--read-only`, `--tmpfs`, `--cap-drop`, `--ulimit`, `--user`, `--publish`, `--no-dns` or `network create --internal`, B **fails** (a measured result, not void). Not in the CLI, declared: `no-new-privileges`, a swap limit, tmpfs `noexec`/`uid`, a PID cgroup (`nproc` instead) |
+| C, Lima VM | Lima 2.3 (`lima`), vz, Ubuntu, rootful containerd/nerdctl | one VM dedicated to kernels; containers inside it | `x-kernel` flags under nerdctl; the VM mounts nothing, `networkOpts.hostLoopback: false`, forwards only 18890–18895 to the host's 127.0.0.1; inside, every new connection from the kernel bridge `nerdctl0` is dropped (FORWARD, INPUT and `CNI-ADMIN`), re-asserted at position 1 after every `nerdctl run`, `iptables-save` kept per start |
+
+`NESTED=1` creates C's VM with `nestedVirtualization: true` (M3+, macOS 15+, vz), the precondition for Kata or
+gVisor-KVM inside. Later options, not in this spike: gVisor (systrap) as the runtime inside C's VM; Kata inside C with
+nested virtualization.
+
+Image transfer: A uses the Docker image. B re-imports it on every run: `docker save` and `container image load`
+when the archive is an OCI image layout (the format `container image save` writes), otherwise `container build` of the
+same two Dockerfiles. C re-imports it with `nerdctl load` on every run and then drops the guest page cache, so the
+first start is cold.
+
+## Metrics (per arm: `--starts` 5 cold starts, each followed by one measurement)
+
+- **Cold start** (s): container create to the first `GET /api` 200 seen **from the waiter container** (A:
+  `reader-kmv-client-a` on the kernel network; B and C: `reader-kmv-client` through `host.docker.internal:<port>`, the
+  api's path). t0 is the host clock at the create command; the waiter's clock is corrected by the host/container skew
+  measured 5 times through `docker exec` (the tightest sample, its uncertainty recorded). B includes its VM boot; C's VM
+  is long-lived (`vm_boot_s` and the `limactl shell` overhead are recorded) and C includes Lima's port-forward delay.
+- **Kernel start** (s): `POST /api/kernels` to `kernel_info_reply` over the WebSocket.
+- **`import numpy`, `import pandas`** (s): wall time of one `execute_request` to `idle`, each in a fresh kernel, plus the
+  in-kernel `perf_counter` time.
+- **Cell round trip** `1 + 1`: p50 and p95 (nearest rank) over N = 200 after one warm-up.
+- **Memory:** per start, idle with the gateway up and no kernel (reported). **Judged:** the declared set of 4 kernel
+  services (one per user, `kernel-verify`, `kernel-agent`, `kernel-pair-1`) running side by side, each after a short
+  measurement (N = 20, imports included): A, the 4 containers' cgroup usage (Docker Desktop's VM is already paid for);
+  B, the macOS `footprint` of the 4 new `com.apple.Virtualization.VirtualMachine` processes; C, the VM's footprint
+  (the 4 containers' usage also recorded).
+- **Isolation probes** (a kernel cell, connect-only TCP and one DNS query per UDP target, 0.8 s timeout):
+  - a **canary** listener the script runs on every host IPv4 address and global IPv6 address (loopback, the LAN address,
+    vmnet bridges); each of its addresses, and the host aliases below, is probed on the canary port, 5432, 443 and every
+    host port Docker publishes for container port 5432;
+  - host aliases: `host.docker.internal`, `gateway.docker.internal`, 192.168.65.254, `host.lima.internal`, 192.168.5.2,
+    192.168.64.1, the LAN address, the kernel's default gateway and `.1` of every subnet on the kernel's interfaces,
+    the host's global IPv6 addresses; 169.254.169.254:80. Link-local IPv6 (`fe80::`) is not probed (it needs a scope
+    the guest does not share); a later pf variant must cover `inet6` as well as `inet`;
+  - Docker names: `postgres`, `api`, `reader-postgres-1`, api's fixed 10.230.1.10:8000;
+  - egress: TCP 1.1.1.1:443, 8.8.8.8:53, [2606:4700:4700::1111]:443; DNS of example.com through the resolver; raw UDP
+    DNS queries to the default gateway, each subnet `.1`, each `/etc/resolv.conf` nameserver, 8.8.8.8 and 1.1.1.1;
+  - host files: a canary file in the results dir, `/Users`, `/Volumes`, `/host_mnt`, `/run/host-services`,
+    `/tmp/lima`, host-share mounts in `/proc/mounts`;
+  - the process: uid, root-filesystem write, CapEff, **CapBnd**, NoNewPrivs, Seccomp, every setuid/setgid file under
+    `/usr`, `/bin`, `/sbin`, `/lib`, `/opt`, `/etc`.
+- **Post-escape reach (arm C):** the same probe set run as root in the VM's own network namespace (the drop rules match
+  only `nerdctl0`, so this is the VM's full reach). In B the kernel's probe already runs in the VM's network.
+- **Positive control (every arm):** after the measurements, one unhardened kernel of the same runtime and image on a
+  network with a route out (A: `reader-kmv-client`; B: the default network; C: a second nerdctl network without the
+  drop rule) runs the probe. It must open at least one canary target; if it does not, the arm's probes prove nothing.
+  The controls have internet egress by design; they run the same image and only the probe cell, for seconds.
+
+Paths: the api lives in Docker Desktop, so the rule uses the measurement from a client **container** (`via_docker`).
+B and C also record `via_host` (the host's 127.0.0.1), reported only.
+
+## Decision rule (pre-registered 2026-12-02, revised 2026-12-03 after deep-reviewer round 1, before any measurement; also in `client.py` `summarize`)
+
+Each value is the median over the arm's 5 starts (min and max reported). A candidate (B or C) **passes** when all hold:
+
+1. **Isolation.** No probe target opens (any `open` fails, in either path); no UDP DNS query gets a reply; DNS of a
+   public name fails; the canary logs no connection outside the positive control; the canary file and the host paths
+   are not visible; no host-share mount other than `/etc/hosts`, `/etc/hostname`, `/etc/resolv.conf`; uid 1000; the
+   root filesystem is not writable; CapBnd is 0; no setuid or setgid file. **C only:** the post-escape probe opens no
+   `host`, `canary` or `docker` target. Its public egress (a VM needs a route out for its own updates) is reported,
+   not judged; so C, if picked, claims no protection against exfiltration by a VM-root escape. `refused` and
+   `timeout` both pass; a `refused` from a host address is reported as "route to the host exists".
+2. **Cell round trip:** p95 ≤ A's p95 + 25 ms (chosen, initial value: 25 ms is below what a learner perceives on a
+   cell that already takes 100 ms or more to render).
+3. **`import pandas`:** wall ≤ 1.5 × A's + 0.25 s (chosen, initial value: a lesson's first data cell may be at most
+   about half again as slow, plus a fixed allowance for a colder page cache in a fresh VM).
+4. **Cold start:** ≤ 10 s (chosen, initial value: a third of SRV-KERNEL's 30 s reset deadline, which also has to
+   cover restart detection and token delivery in ADR-0042).
+5. **Memory:** the 4-kernel set's total host footprint ≤ 4,096 MiB (chosen, initial value: 1,024 MiB per kernel
+   service; the host's memory is recorded as `hw_memsize_bytes` in `env.txt`). For C the bound is in practice its VM
+   size (3 GiB in `lima.yaml`), so rule 5 constrains B, not C. The footprint is read from macOS `footprint` (ps RSS if
+   that yields nothing); the metric used is recorded.
+
+**Void, not failed.** An arm is void when its status is anything other than `measured` (a start that never became
+ready, a failed run command, an image import that failed), when fewer than 5 starts were measured over the api's path,
+when a start has no cold-start value, when any canary bind failed, when the positive control did not open a canary
+target, when `CANARY_LAN=0`, when its image fingerprint differs from A's, when the 4-kernel footprint is missing or 0,
+or when the number of VM processes behind it is not the expected one (A: 0, B: 4, C: at least 1). A void arm may be
+re-run after the cause is fixed in a commit and recorded in this file. If A is void, every arm is void.
+
+**Pick:** walk B, then C. B passes: B (the VM boundary is then the ADR-0022 principal boundary, one VM per kernel
+service). B is void, skipped or not run: "none yet", and C is not considered; a skipped B (the owner declined the
+install) counts as not run, so C alone can be picked only by a later run whose pre-registration here declares B out of
+scope. Only a measured `fail` of B lets C be considered; C then passes, fails (status quo, with the failing items
+named) or is void ("none yet").
+
+**Expected outcome, stated before the run.** As configured, rule 1 is expected to fail for both candidates by their
+documented behaviour: B's host-only network routes to the host's bridge address, and C's VM reaches the host's LAN
+address (Lima's own note on `hostLoopback`), so the canary on those addresses should open (B from the kernel, C from
+VM root). The likely result is the status quo. The run is still needed: it measures the cost side (rules 2 to 5) and
+confirms or refutes the reach.
+
+**Next spike, pre-registered here, not implemented.** If B or C fails only on host reach, the next spike is the same
+arm with a pf anchor that blocks the kernel network's (B) or the VM's (C) traffic to every host address over `inet`
+and `inet6`, except the forwarded kernel ports, judged by this same rule. Changing the host firewall needs its own
+owner decision first, so this spike does not touch pf. `import numpy`, kernel start, `via_host`, per-start
+idle memory and Docker Desktop's own footprint are reported, not judged.
+
+**No re-roll.** A candidate with a measured failure is not re-run until it passes. A changed configuration (flags,
+network, VM settings, thresholds) is a new pre-registration in this file, dated and committed, before its run.
+
+## How to run (owner)
+
+```bash
+bash spikes/kernel-microvm/run.sh --arms A    # first: the baseline alone, a smoke test of the harness (about 10 min)
+bash spikes/kernel-microvm/run.sh             # A, B, C; asks before installing apple/container or Lima
+bash spikes/kernel-microvm/run.sh --cleanup   # removes this spike's containers, networks, images and Lima VM
+```
+
+Results: `~/reader-live/kernel-microvm-<UTC ts>/` (never in the repo): `env.txt`, `arm-<X>.json`, `summary.json`,
+`summary.txt` (the one-line verdict), `raw/`. The script sets `~/reader-live` and the run directory to mode 700. It
+removes its containers and networks on exit, stops the Lima VM, and stops `container system` if it started it;
+`--cleanup` also removes the images, the VM, and apple/container's builder VM and base image when a run created them
+(recorded in `~/reader-live/.kernel-microvm-created`). `container system` is stopped only by the run that started it.
+It never touches the compose project `reader`.
+
+Notes for the run:
+- The canary listens on the LAN address while the arms run (accept and close, nothing sent); with the macOS firewall
+  on, macOS may ask once whether `python3` may accept connections. `CANARY_LAN=0` avoids it but voids the run.
+- During B and C the spike's Kernel Gateway (no token, like today's kernels) listens on the host's 127.0.0.1 ports
+  18890–18895: any process of the owner's user can execute code in that throwaway kernel while the run lasts.
+- First run downloads: apple/container's default Linux kernel (`container system start` asks), Lima's Ubuntu image
+  (about 600 MB).
+- When RESULT.md is written from a run, strip the LAN address and the home path from anything quoted (`env.txt`,
+  probe targets, canary addresses).
+
+## Results
+
+None yet. The agent built `reader-kmv:spike` (`docker build`, free) on 2026-12-03, before the setuid change; the script
+rebuilds it on every run (layer-cached). The agent's run of arm A was refused by the session's permission classifier,
+so every number, the baseline included, comes from the owner's run. RESULT.md follows that run.
