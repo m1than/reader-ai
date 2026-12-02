@@ -3,7 +3,7 @@ id: ADR-0041
 title: Learner model — graded cells with concept ids, learner events, concept state and diagnosis by rules, prerequisite edges, route-only adaptation (amends ADR-0004, ADR-0005, ADR-0009, ADR-0010, ADR-0015, ADR-0017, ADR-0039)
 status: proposed            # the owner decides (H3)
 date: 2026-12-02
-verified_by: "proposed: SRV-LESSON cell-schema vectors (graded kinds, concept ids); SRV-PIPELINE rule tests (graded items name one concept, every taught concept has a check item, no `requires` cycle); SRV-LEARNER property tests (state = f(log, rules_version, registry_version); replaying a log with duplicate and reordered deliveries gives the same state, statements and route actions); a test that a route action never writes a lesson revision or a study_plans row; the stage-6 spike learner-rules applying the rules in Decision 3; e2e/live/stage-6.sh; trace-check green"
+verified_by: "proposed: SRV-LESSON cell-schema vectors (graded kinds, concept ids); SRV-PIPELINE rule tests (graded items name one concept, at most 10 taught concepts, each with at least 2 machine-graded check items); a `prerequisites` test that a cycle-closing edge is dropped and reported at G2; SRV-LEARNER property tests (state = f(log, rules_version, registry_version); replaying a log with duplicate and reordered deliveries gives the same state, statements and route actions); a test that a route action never writes a lesson revision or a study_plans row; the stage-6 spike learner-rules applying the rules in Decision 3; e2e/live/stage-6.sh; trace-check green"
 revisit_when: "proposed: learner-rules finds no streak length in {2, 3, 4, 5} that passes its rule on two consecutive runs; more than half of 20 or more disputed statements end with the re-served item answered correctly; or a diagnosis statement is found whose cited events do not satisfy its rule"
 supersedes: []
 amends: [ADR-0004, ADR-0005, ADR-0009, ADR-0010, ADR-0015, ADR-0017, ADR-0039]
@@ -55,10 +55,11 @@ A1, B1, C1, built in stage 6 as a new spec, SRV-LEARNER. Every number marked *ch
 - New kind **`check`** closes the lesson with 1–20 items, each with `concepts` and an `answer`.
 - `answer` is one of `{type: choice, options, correct}`, `{type: number, value, tolerance}`, `{type: exact, values}` (machine-graded), or `{type: self}`, where the learner compares their answer with the key. No model grades free text in v1. The UI hides the key until the attempt.
 - **Concepts.** Pretest and check items name **exactly one** concept. `recall` gains `concepts` (1–5); its answer is the FSRS rating (again, hard, good, easy), which SRV-RECALL schedules from.
-- **`teaches`.** The notebook metadata gains `teaches`, the concepts the lesson introduces, at most 10 (*chosen*). Pipeline `rules` (code) enforce three things:
+- **`teaches`.** The notebook metadata gains `teaches`, the concepts the lesson introduces, at most 10 (*chosen*). Pipeline `rules` (code) enforce two things:
   - pretest concepts are in `teaches`;
-  - every `teaches` concept has at least 2 machine-graded check items (*chosen*), so `gap` is reachable within one session;
-  - 2 × 10 fits the 20-item cap.
+  - every `teaches` concept has at least 2 machine-graded check items (*chosen*), so `gap` is reachable within one session.
+
+  At most 10 concepts × 2 items = 20 items, which equals the check cell's cap.
 - **Where the ids come from.** The drafter proposes `teaches` and the item concepts as `con:` ids, matched against the registry by exact id or alias. An unmatched id is new and is flagged for owner review at G2.
 
 **2. Learner events (R5).** `learner_events` is an append-only table:
@@ -76,14 +77,19 @@ A1, B1, C1, built in stage 6 as a new spec, SRV-LEARNER. Every number marked *ch
 
 How it is written and kept:
 - **Session end.** A session ends on close, or through an idle sweep after 4 hours (*chosen*).
-- **Enqueueing.** The transaction that inserts `session_end` also inserts the `learner.diagnose` row of `job_keys`, keyed by (learner, session), with ON CONFLICT DO NOTHING. It defers no procrastinate job. SRV-EVENTS' reconciling sweep (FR-EVENTS-15) defers it, within about 2 minutes. No outbox is needed.
+- **Enqueueing.** The transaction that inserts `session_end` also inserts the `learner.diagnose` row of `job_keys`, keyed by (learner, session), with ON CONFLICT DO NOTHING. Its args are ids only (learner, session). It defers no procrastinate job: SRV-EVENTS' reconciling sweep (FR-EVENTS-15) defers it, 60–120 s later, so the diagnosis may first appear at the start of the next session. No outbox is needed.
 - **Who reads it.** The events, `diagnoses` and `learner_routes` are the learner's data (ADR-0017). Only the learner reads them; every query filters on `learner`. They never enter span attributes, nor structured logs; ADR-0032's allow-list admits ids and counts only.
 - **Deletion, a new rule of this ADR.** Deleting a learner's data, on account deletion or on the learner's request, removes their `learner_events`, `diagnoses` and `learner_routes` rows and their `learner.diagnose` job keys. Concept state is derived, so nothing else is stored.
 
 **3. Concept state (R6; ADR-0039 L5).** State = f(events in `seq` order, `rules_version`, `registry_version`). The registry version resolves alias merges. The rules and values are in `server/src/reader/learner/rules.yaml`.
 
 - **What counts.** Only *counted* events change state: machine-graded `answer` events on `check` items, first attempt per (item, session). A skipped item is not counted and does not use up that first attempt.
-- **Re-checks.** At the start of a later session, the learner is re-served one previously served machine-graded check item per concept in `learning` or `mastered` whose re-check is due. A re-check is due on the concept's FSRS date if it has a card, otherwise at the next session (*chosen*). At most 5 re-checks run per session (*chosen*). They give the third counted opportunity for `mastered`, and the later item the mastery-precision measure needs.
+- **Re-checks.** At the start of a later session, the learner is re-served one item per concept in `learning` or `mastered` whose re-check is due: the concept's least recently answered machine-graded check item.
+  - A re-check counts only if it is at least 1 calendar day after the concept's last counted event (*chosen*).
+  - **Due date.** If the concept has cards, it is the earliest due date among them. Without a card, it is 1 day after the last counted event for `learning`, and a doubling interval from 1 day for `mastered` (*chosen*).
+  - **The cap.** At most 5 re-checks run per session (*chosen*): `learning` before `mastered`, oldest due date first.
+  - A `disputed` concept gets only its dispute item, which serves as its re-check under the same 1-day rule.
+  - Re-checks give the third counted opportunity for `mastered`, and the later item the mastery-precision measure needs.
 - **What does not.** Pretest answers move `new` to `learning` and nothing else, so they never produce `gap` or `mastered`. Self-graded answers and recall ratings feed FSRS only.
 
 | State | Counted correct | Counted wrong |
@@ -114,7 +120,7 @@ Precedence and counters:
 - L3 concepts gain `requires` edges, a DAG between concepts. It is not a topic level: the topic tree stays shallow (ADR-0039 owner decision 11). It is also not ADR-0015's `depends_on`, which links findings or sectors.
 - A new compile stage, `prerequisites`, runs once per compile: on the final draft, after adversarial review passes and before G2, so it is outside the loops. It only adds `requires` edges from the lesson's `teaches` to the concepts it rests on. An edge records its source when the model names one; G2 shows that source labelled "unverified, model-named".
 - In v1 the edges are not fact-checked, because a learning dependency rarely has a span in the course corpus to check against. The owner approves them at G2, as one review-queue batch with the lesson's new concepts.
-- The rules refuse a cycle. An edge that contradicts the G1 default order, where a lesson requires a concept taught in a later lesson, is reported at G2, and the order is unchanged.
+- **Cycles.** The `prerequisites` stage's own code validation drops an edge that would close a cycle and reports it at G2. It triggers no loop. An edge that contradicts the G1 default order, where a lesson requires a concept taught in a later lesson, is reported at G2, and the order is unchanged.
 
 **5. Diagnosis (R8).**
 - **The job.** `learner.diagnose` runs after each lesson session. It applies the rules to the session's events and the concept state; it never reads the tutor transcript, notes or notebook prose. It makes no model call.
@@ -124,7 +130,7 @@ Precedence and counters:
 
 **6. Route adaptation (R9).**
 - **Two actions in v1.**
-  - (a) Insert a review session made of the `gap` concepts' check and recall items: at most 10 items (*chosen*), counted at 1 minute each (*chosen*). It takes time from an existing study day and moves no dates. The session never exceeds the `minutes_per_day` of the course's `study_plans` row; if the day has less time left, it goes on the next study day.
+  - (a) Insert a review session made of the `gap` concepts' check and recall items: at most 10 items (*chosen*), counted at 1 minute each (*chosen*). It takes time from an existing study day and moves no dates. The session never exceeds the `minutes_per_day` of the course's `study_plans` row: it is shortened to the minutes left, with at least 1 item. If no minute is free on 2 consecutive study days (*chosen*), it is offered as an optional over-budget session the learner may decline.
   - (b) Schedule recall through SRV-RECALL.
 - **Records.** Each action is a row in `learner_routes`, kept apart from `study_plans`. Its id is the hash of (statement id, action), written with insert-or-ignore, and it carries the statement id and `rules_version`. The learner sees the reason and can decline, which records a `decline` event.
 - **What does not change.** The G1 plan, its lesson set, page ranges, order and dates. SRV-PLAN is unchanged, including FR-PLAN-6 and FR-PLAN-21.
@@ -156,7 +162,13 @@ Precedence and counters:
 
 ## Consequences
 
-- **Lessons.** Every compiled lesson carries concept ids, a pretest with keys and a check cell. Recompiling adds the `prerequisites` stage, whose cost is unmeasured. A pre-registered spike, `prerequisites-cost`, runs before the SRV-PIPELINE revision is approved. It makes two runs on L02 of the new drafter prompt plus `prerequisites`, and the stage's floor is the larger measured cost. It passes if and only if the measured draft-pass cost, plus three loops at the measured per-loop cost, plus one measured `prerequisites` run, is ≤ $8. On a fail the stage is not added, and a new ADR is needed.
+- **Lessons.** Every compiled lesson carries concept ids, a pretest with keys and a check cell. Recompiling adds the `prerequisites` stage, whose cost is unmeasured. A pre-registered spike, `prerequisites-cost`, runs before the SRV-PIPELINE revision is approved. It makes two runs on L02 of the new drafter prompt plus `prerequisites`, and the stage's floor is the larger measured cost. It passes if and only if three costs sum to ≤ $8:
+  - the measured first pass (all stages of one pass);
+  - three loops at the per-loop cost: the measured loop cost, or, when no loop occurred, the larger of that and ADR-0039's $1.66 floor sum;
+  - one measured `prerequisites` run.
+
+  It also reports L02's `teaches` count. On a fail the stage is not added, and a new ADR is needed.
+- **Re-checks measure delayed retrieval.** A re-served item measures delayed retrieval of a keyed item the learner has seen before, so learner-rules reports precision separately for re-served and first-exposure items.
 - **Concept ids before SRV-KB.** Stage 6 needs `con:` ids, so a minimal registry slice (ids, aliases, `requires`, G2 approval, the cycle check) moves before stage 6 (open question 1).
 - **Forbidden:**
   - a route action that writes a lesson revision or a `study_plans` row;
