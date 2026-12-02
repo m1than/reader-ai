@@ -2110,12 +2110,33 @@ tasks:
       ask: "which first: (1) learner-model ADR (graded cells, learner events, concept state, diagnosis, route
         adaptation; amends ADR-0009, ADR-0010), (2) kernel microVM ADR with a zero-credit spike (needs Apple
         container or Lima installed on the Mac), (3) both in parallel; answered (3)" }
-  - { id: V.adr-learner-model, stage: V, kind: design, status: in_progress, needs: [V.learning-requirements],
+  - { id: V.adr-learner-model, stage: V, kind: design, status: blocked, needs: [V.learning-requirements],
       branch: V/adr-learner-model,
-      what: "ADR-0041 (proposed): graded cells (pretest, check, recall grade, concept ids), learner_events through
-        the outbox, concept state (ADR-0039 L5) by rules, requires edges and a prerequisites compile stage,
-        diagnosis as a separate worker run citing event ids, route-only adaptation (amends ADR-0009 G1 and
-        SRV-PLAN), placement pretest, ADR-0010 85% wording. deep-reviewer before it merges into V/wave3" }
+      what: "ADR-0041 (proposed), merged into V/wave3 (363824af): graded pretest and check items naming one
+        concept each (>= 2 machine-graded per taught concept, <= 10 taught concepts per lesson); learner_events
+        written directly (client id, server seq), learner.diagnose enqueued as a job_keys row deferred by the
+        FR-EVENTS-15 sweep; concept state by a written transition table (rules.yaml, every value chosen);
+        scheduled re-checks; diagnosis by templates only (no model call in v1), citing event ids; disputes
+        settled by a re-served item; route-only adaptation (review sessions, recall) with SRV-PLAN untouched;
+        requires edges by a prerequisites stage once on the final draft, owner-approved at G2; ADR-0010's 85%
+        becomes a heuristic. Deferred: placement, reorder, depth-optional cells, model phrasing",
+      review: "deep-reviewer (Fable): rounds 1-4 changes (round 1: 10 blocking incl. idempotency, transition
+        table, bank sizes, model text unchecked, SRV-PLAN repack, spike decidability, edges vs fact-check, cost
+        amendment, privacy, roadmap A4; later rounds: reachability, enqueue vs FR-EVENTS-3/4, re-check spacing,
+        cycle check, dispute and gap exits); round 5 approve (5622c3d5)",
+      reason: "ADR status is the owner's (H3)",
+      ask: "ADR-0041: accept, change or reject; and open questions 1-3 in the ADR (a minimal SRV-KB concept
+        registry before stage 6; the deferred items; the 4-hour idle end)" }
+  - { id: V.spike.prerequisites-cost, stage: V, kind: spike, status: todo, needs: [V.adr-learner-model],
+      what: "ADR-0041: two L02 runs of the new drafter prompt plus the prerequisites stage; pass iff first pass +
+        3 loops (measured, else ADR-0039's $1.66 floor) + 1 prerequisites run <= $8; reports L02's teaches count;
+        before the SRV-PIPELINE revision is approved. Paid, owner-run" }
+  - { id: V.spike.learner-rules, stage: 6, kind: spike, status: todo, needs: [V.adr-learner-model],
+      what: "ADR-0041: $0 replay of the owner's learner_events after 4 weeks of use; the pre-registered mastery and
+        gap rules (machine-graded only, censoring, re-served vs first-exposure precision)" }
+  - { id: V.kb-registry-slice, stage: 6, kind: module, status: todo, needs: [V.adr-learner-model],
+      what: "ADR-0041 open question 1: a minimal SRV-KB concept registry (ids, aliases, requires edges) before stage
+        6, plus the SRV-EVENTS requirement for the learner.diagnose job_keys row; waits for the owner's decision" }
   - { id: V.kernel-microvm, stage: V, kind: spike, status: in_progress, needs: [V.learning-requirements],
       branch: V/kernel-microvm,
       what: "spikes/kernel-microvm (zero credit, owner-run: installs apple/container 1.7.1 or Lima 2.3.0 via brew
