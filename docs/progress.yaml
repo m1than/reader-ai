@@ -2098,7 +2098,9 @@ tasks:
         blocked until that spike's outcome answers the MCP question",
       next: "V.spike.mcp-judge answered it (pick V3); the MCP question now waits on the owner's decision on
         ADR-0040: see V.adr-mcp-retrieval" }
-  - { id: V.learning-requirements, stage: V, kind: design, status: blocked, needs: [], branch: V/wave3,
+  - { id: V.learning-requirements, stage: V, kind: design, status: done, needs: [], branch: V/wave3,
+      owner_decision: "2026-12-02 ('Давай все в параллель попробуем и проинициализируем'): both directions in
+        parallel: V.adr-learner-model and V.kernel-microvm",
       what: "2026-12-02: the owner's summary of a mentor review (R1-R18) checked against the repository and the
         literature, docs/research/learning-requirements-2026-12.md. Authoring side (R2, R15-R17) largely in place;
         learner model (R5-R12, R14) not built; R9 pulls against ADR-0009 (G1 fixes the plan), R18 against ADR-0014
@@ -2107,7 +2109,19 @@ tasks:
       reason: "priorities and the two amending ADRs are the owner's call",
       ask: "which first: (1) learner-model ADR (graded cells, learner events, concept state, diagnosis, route
         adaptation; amends ADR-0009, ADR-0010), (2) kernel microVM ADR with a zero-credit spike (needs Apple
-        container or Lima installed on the Mac), (3) both in parallel" }
+        container or Lima installed on the Mac), (3) both in parallel; answered (3)" }
+  - { id: V.adr-learner-model, stage: V, kind: design, status: in_progress, needs: [V.learning-requirements],
+      branch: V/adr-learner-model,
+      what: "ADR-0041 (proposed): graded cells (pretest, check, recall grade, concept ids), learner_events through
+        the outbox, concept state (ADR-0039 L5) by rules, requires edges and a prerequisites compile stage,
+        diagnosis as a separate worker run citing event ids, route-only adaptation (amends ADR-0009 G1 and
+        SRV-PLAN), placement pretest, ADR-0010 85% wording. deep-reviewer before it merges into V/wave3" }
+  - { id: V.kernel-microvm, stage: V, kind: spike, status: in_progress, needs: [V.learning-requirements],
+      branch: V/kernel-microvm,
+      what: "spikes/kernel-microvm (zero credit, owner-run: installs apple/container 1.7.1 or Lima 2.3.0 via brew
+        on confirmation) measuring cold start, import pandas, cell round-trip p95, idle RSS and isolation probes
+        against today's runc kernel; ADR-0042 (proposed, amends ADR-0014) with a pre-registered rule.
+        deep-reviewer before it merges" }
   - { id: V.thinking-off, stage: V, kind: module, track: engineering, status: done, needs: [],
       branch: V/thinking-off,
       review: "deep-reviewer (Fable): round 1 on 1a3b6343 changes (1 blocking: a continued turn's stored usd,
