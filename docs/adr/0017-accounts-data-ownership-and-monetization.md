@@ -9,6 +9,10 @@ revisit_when: "Before open registration and billing go live with the VPS (v2); w
 
 ## Context
 
+> Amendment proposed by [ADR-0041](0041-learning-slices-task-mazes-and-the-retrieval-loop.md) (2026-12-01): the archive gains `learner/signals.jsonl` and `tasks/<task>/` (learner signals and archived task appendices), covered by the import invariant. In force once ADR-0041 is accepted; then, where the two disagree, ADR-0041 wins.
+
+> Amendment proposed by [ADR-0042](0042-author-reasoning-from-published-work.md) (2026-12-02): the owner's archive gains `authors.json` and `maps/<pack>/<chapter>.json`; positions travel as findings with `attributed_to`; all covered by the import invariant. In force once ADR-0042 is accepted; then, where the two disagree, ADR-0042 wins.
+
 Owner decisions, 2026-11-20:
 
 - Users register so that they can always download the knowledge base they built.
