@@ -174,7 +174,9 @@ XK=(--user 1000:1000 --read-only
   --cap-drop ALL --security-opt no-new-privileges --memory 2g --memory-swap 2g --cpus 2 --pids-limit 256)
 
 client_container() { # name network
-  docker inspect "$1" >/dev/null 2>&1 && return 0
+  # typed: an untyped `docker inspect reader-kmv-client` matched the network of the same name (owner run
+  # 2026-12-02T205603Z: the waiter was never created and arm A ended void at its positive control)
+  docker container inspect "$1" >/dev/null 2>&1 && return 0
   docker run -d --name "$1" --label "$LABEL" --network "$2" --read-only --user 1000:1000 --cap-drop ALL \
     -v "$SPIKE/client.py:/opt/kmv/client.py:ro" --entrypoint /usr/local/bin/python3 "$IMAGE" \
     -I -c 'import time; time.sleep(10**9)' >/dev/null

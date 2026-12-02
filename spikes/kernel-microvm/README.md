@@ -154,3 +154,11 @@ Notes for the run:
 None yet. The agent built `reader-kmv:spike` (`docker build`, free) on 2026-12-03, before the setuid change; the script
 rebuilds it on every run (layer-cached). The agent's run of arm A was refused by the session's permission classifier,
 so every number, the baseline included, comes from the owner's run. RESULT.md follows that run.
+
+Run log (voids and their fixes, as the void rule requires):
+
+- 2026-12-02T20:56Z, owner, `--arms A`: **void** at the positive control ("No such container: reader-kmv-client").
+  Cause: `client_container` tested existence with an untyped `docker inspect`, which matched the network of the same
+  name, so the waiter container `reader-kmv-client` was never created. Fixed by `docker container inspect`. The same
+  waiter serves every B and C measurement, so the bug would have voided them too. The five hardened starts did run:
+  every probe of the starts was closed (no `open`, no UDP reply), but a void run is not a result; it is re-run.
