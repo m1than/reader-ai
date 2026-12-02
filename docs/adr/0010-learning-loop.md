@@ -9,6 +9,8 @@ revisit_when: "Over 8 weeks the owner misses two days in a row more than twice, 
 
 ## Context
 
+> Amendment proposed by [ADR-0041](0041-learner-model-telemetry-diagnosis-adaptive-route.md) (2026-12-02): the 80–90% accuracy band is a heuristic to calibrate on stage-6 data, not a derived optimum; Wilson et al. 2019 is a model-only result. In force once ADR-0041 is accepted; then, where the two disagree, ADR-0041 wins.
+
 Owner decisions, 2026-11-20:
 
 - Use the verticals of James Clear's *Atomic Habits*: distance, engagement and principles.

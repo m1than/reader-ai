@@ -9,6 +9,8 @@ revisit_when: "Before open registration and billing go live with the VPS (v2); w
 
 ## Context
 
+> Amendment proposed by [ADR-0041](0041-learner-model-telemetry-diagnosis-adaptive-route.md) (2026-12-02): learner events, concept state and diagnoses are the learner's data and join the export archive. In force once ADR-0041 is accepted; then, where the two disagree, ADR-0041 wins.
+
 Owner decisions, 2026-11-20:
 
 - Users register so that they can always download the knowledge base they built.

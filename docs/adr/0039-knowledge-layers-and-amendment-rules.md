@@ -17,6 +17,8 @@ amends: [ADR-0001, ADR-0005, ADR-0007, ADR-0008, ADR-0009, ADR-0012, ADR-0015, A
 
 > Amendment proposed by [ADR-0040](0040-mcp-card-budget-and-judge-first.md) (2026-12-01): the `mcp` budget becomes 4,000 tokens per answer (decisions 7 and 17, B8, B9), and, staged, the owner channel and, after a stage-7 re-measure, `mcp` judge the top 10 of the preselection before the selection (decisions 18 and 21, B5, B6, B7, B8). In force once ADR-0040 is accepted; then, where the two disagree, ADR-0040 wins.
 
+> Amendment proposed by [ADR-0041](0041-learner-model-telemetry-diagnosis-adaptive-route.md) (2026-12-02): L3 concepts gain `requires` edges (a DAG with citations) approved with their lesson at G2 as one review-queue batch; L5 is a pure function of `learner_events`. In force once ADR-0041 is accepted; then, where the two disagree, ADR-0041 wins.
+
 This ADR was first drafted on 2026-11-25 as ADR-0020 (PR #42) at stage 0. That number now belongs to the toolchain baseline, so it is renumbered ADR-0039 and restated against the code that exists on `V/slice-integration`.
 
 Owner decisions, 2026-11-25:
