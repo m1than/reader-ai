@@ -284,15 +284,16 @@ test('cell.run latency: 30 print(1) runs on the warm kernel, execute_request to 
   for (let i = 0; i < CELL_RUN_N; i += 1) {
     const before = new Set((await kernelTimes()).map(([id]) => id));
     await runCode('print(1)');
-    // This run's own request, finished: its execute_reply frees the cell's slot (kernel.ts) before the next Run.
+    // This run's own request, finished: its execute_reply frees the cell's slot (kernel.ts) before the next Run,
+    // and its stream arrived (iopub and shell are not ordered against each other, so wait for both).
     let mine: KernelTimes[string] | undefined;
     await expect
       .poll(async () => {
-        mine = (await kernelTimes()).find(([id, t]) => !before.has(id) && t.reply !== undefined)?.[1];
+        mine = (await kernelTimes())
+          .find(([id, t]) => !before.has(id) && t.reply !== undefined && t.stream !== undefined)?.[1];
         return mine !== undefined;
       }, { timeout: 30_000 })
       .toBe(true);
-    expect(mine!.stream, 'print(1) streams before its execute_reply').toBeDefined();
     timings.push({ operation: 'cell.run', ms: Math.round(mine!.stream! - mine!.sent), run: RUN });
   }
   await state('done');

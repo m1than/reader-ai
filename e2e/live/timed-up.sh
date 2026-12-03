@@ -16,18 +16,24 @@ CONFIG=""
 RESULTS=""
 while (($#)); do
   case "$1" in
-    --config) CONFIG="${2:-}"; shift 2 ;;
-    --results) RESULTS="${2:-}"; shift 2 ;;
+    --config) (($# >= 2)) || { echo "$USAGE" >&2; exit 2; }; CONFIG="$2"; shift 2 ;;
+    --results) (($# >= 2)) || { echo "$USAGE" >&2; exit 2; }; RESULTS="$2"; shift 2 ;;
     *) echo "$USAGE" >&2; exit 2 ;;
   esac
 done
 [[ -n "$CONFIG" && -f "$CONFIG" && -n "$RESULTS" ]] || { echo "$USAGE" >&2; exit 2; }
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+command -v reader >/dev/null || { [[ -x "$ROOT/server/.venv/bin/reader" ]] && export PATH="$ROOT/server/.venv/bin:$PATH"; }
 for tool in reader jq node; do
   command -v "$tool" >/dev/null || { echo "missing tool: $tool" >&2; exit 2; }
 done
 mkdir -p "$RESULTS"
-if reader status --config "$CONFIG" --json 2>/dev/null \
-    | jq -e '[.services[]? | select(.state == "running")] | length > 0' >/dev/null 2>&1; then
+# Timed only from a known-stopped stack. `reader status` exits non-zero for a stack that is down or unhealthy,
+# so its JSON, not its exit code, decides; no JSON at all is not taken as "down".
+status_json="$(reader status --config "$CONFIG" --json 2>/dev/null || true)"
+jq -e '.services | type == "array"' <<<"$status_json" >/dev/null 2>&1 \
+  || { echo "reader status gave no services list; cannot tell whether the stack is down" >&2; exit 2; }
+if jq -e '[.services[]? | select(.state == "running")] | length > 0' <<<"$status_json" >/dev/null 2>&1; then
   echo "the stack is already running; run reader down --config $CONFIG first" >&2
   exit 2
 fi

@@ -3,15 +3,18 @@
     python3 -I e2e/live/lib/dod_timings.py --slice-results DIR/slice-results.json [--tutor-bench DIR] \
         --out e2e/live/out/results/timings.jsonl
 
-Appends one {operation, ms, run} line per measurement to --out (other producers' rows stay):
+Adds one {operation, ms, run} line per measurement to --out. Other producers' rows stay; a row with the same
+(operation, run) as a new one is replaced, so running this twice over the same files never doubles a sample.
 - lesson.compile: slice-results.json's `compile` (owner.slice.ts step `compile`): wall_s from the compile POST
-  to the terminal state, run = the compile run id. A run that ended without a terminal state (the step's
-  70-minute deadline) is written too: its time is a lower bound, so it can only fail the budget, never pass it.
+  to the end state, run = the compile run id. Written for the successful end states (converged, open_findings)
+  and for a run that ended without an end state (the step's 70-minute deadline: a lower bound, so it can only
+  fail the budget). A run that ended early in budget_exhausted or stage_failed is not a compile's latency.
 - tutor.ask: every record of every tutor-bench-*.json in --tutor-bench (owner.slice.ts step `tutor-bench`, the
-  NFR-TUTOR-1 bench) with a question id and a state: wall_s from the ask POST to the first state other than
-  queued (the bench polls every 500 ms, so up to 0.5 s high), run = the question id. Pending records (no
-  question id yet) are skipped.
-Numbers and ids only; nothing else in the files is copied. Exit 0 appended, 2 a file is missing or malformed.
+  NFR-TUTOR-1 bench) in state answered or expired (an expired question is slow, so it counts): wall_s from the
+  ask POST to the first state other than queued (polled every 500 ms, so up to 0.5 s high), run = the
+  question id. Pending, failed and refused records are skipped. Point --tutor-bench at the directory of the
+  run being measured: every run file there counts.
+Numbers and ids only; nothing else in the files is copied. Exit 0 written, 2 a file is missing or malformed.
 """
 
 from __future__ import annotations
@@ -25,6 +28,8 @@ from typing import Any
 
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 OPERATIONS = ("lesson.compile", "tutor.ask")
+COMPILE_EARLY_END = frozenset({"budget_exhausted", "stage_failed"})
+TUTOR_TIMED = frozenset({"answered", "expired"})
 
 
 def _ms(wall_s: object) -> int:
@@ -41,7 +46,7 @@ def _run(value: object) -> str:
 
 def compile_rows(results: dict[str, Any]) -> list[dict[str, object]]:
     c = results.get("compile")
-    if not isinstance(c, dict):
+    if not isinstance(c, dict) or c.get("state") in COMPILE_EARLY_END:
         return []
     return [{"operation": "lesson.compile", "ms": _ms(c.get("wall_s")), "run": _run(c.get("run_id"))}]
 
@@ -52,7 +57,7 @@ def tutor_rows(bench: dict[str, Any]) -> list[dict[str, object]]:
         raise ValueError("a tutor-bench file has no records list")
     rows: list[dict[str, object]] = []
     for r in records:
-        if not isinstance(r, dict) or r.get("question_id") is None or r.get("state") is None:
+        if not isinstance(r, dict) or r.get("question_id") is None or r.get("state") not in TUTOR_TIMED:
             continue
         rows.append({"operation": "tutor.ask", "ms": _ms(r.get("wall_s")), "run": _run(r.get("question_id"))})
     return rows
@@ -86,10 +91,24 @@ def main(argv: list[str] | None = None) -> int:
     except OSError:
         print("dod_timings: a result file could not be read", file=sys.stderr)
         return 2
-    with Path(args.out).open("a", encoding="utf-8") as out:
-        out.writelines(json.dumps(r, sort_keys=True) + "\n" for r in rows)
+    out = Path(args.out)
+    new = {(r["operation"], r["run"]) for r in rows}
+    kept: list[str] = []
+    if out.exists():
+        for line in out.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                old = json.loads(line)
+            except ValueError:
+                print("dod_timings: --out holds a line that is not JSON", file=sys.stderr)
+                return 2
+            if not (isinstance(old, dict) and (old.get("operation"), old.get("run")) in new):
+                kept.append(line)
+    fresh = "".join(json.dumps(r, sort_keys=True) + "\n" for r in rows)
+    out.write_text("".join(f"{x}\n" for x in kept) + fresh, encoding="utf-8")
     counts = ", ".join(f"{sum(1 for r in rows if r['operation'] == op)} {op}" for op in OPERATIONS)
-    print(f"dod_timings: appended {counts}", file=sys.stderr)
+    print(f"dod_timings: wrote {counts}", file=sys.stderr)
     return 0
 
 

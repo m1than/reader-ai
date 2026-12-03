@@ -26,9 +26,9 @@ SUITES=0
 OUT="$ROOT/docs/dod"
 while (($#)); do
   case "$1" in
-    --results) RESULTS="${2:-}"; shift 2 ;;
+    --results) (($# >= 2)) || { echo "$USAGE" >&2; exit 2; }; RESULTS="$2"; shift 2 ;;
     --suites) SUITES=1; shift ;;
-    --out) OUT="${2:-}"; shift 2 ;;
+    --out) (($# >= 2)) || { echo "$USAGE" >&2; exit 2; }; OUT="$2"; shift 2 ;;
     *) echo "$USAGE" >&2; exit 2 ;;
   esac
 done
@@ -53,7 +53,9 @@ run_suite() { # name, directory, command...
 if ((SUITES)); then
   # Never report an earlier run's results as this run's.
   rm -f "$RESULTS/pytest.xml" "$RESULTS/vitest.json" "$RESULTS/playwright.json"
-  run_suite pytest "$ROOT/server" uv run pytest -q -p no:cacheprovider -o junit_family=xunit1 \
+  # READER_LIVE is unset for the suite so its paid live modules never run here ($0); P3's paid INV-AGENT-1 case
+  # is run on purpose, outside this script.
+  run_suite pytest "$ROOT/server" env -u READER_LIVE -u READER_LIVE_COMPILE uv run pytest -q -p no:cacheprovider -o junit_family=xunit1 \
     --junitxml="$RESULTS/pytest.xml"
   [[ -d "$ROOT/web/node_modules" ]] || (cd "$ROOT/web" && npm ci --no-audit --no-fund --silent)
   run_suite vitest "$ROOT/web" npm test -- --reporter=json --outputFile="$RESULTS/vitest.json"
