@@ -2137,7 +2137,7 @@ tasks:
   - { id: V.kb-registry-slice, stage: 6, kind: module, status: todo, needs: [V.adr-learner-model],
       what: "ADR-0041 open question 1: a minimal SRV-KB concept registry (ids, aliases, requires edges) before stage
         6, plus the SRV-EVENTS requirement for the learner.diagnose job_keys row; waits for the owner's decision" }
-  - { id: V.kernel-microvm, stage: V, kind: spike, status: blocked, needs: [V.learning-requirements],
+  - { id: V.kernel-microvm, stage: V, kind: spike, status: done, needs: [V.learning-requirements],
       branch: V/kernel-microvm,
       what: "Merged into V/wave3 (021fcae8). spikes/kernel-microvm, zero credit, owner-run, never run yet: arm A
         today's x-kernel runc container, B apple/container (one VM per container, --internal network), C a Lima vz
@@ -2153,15 +2153,13 @@ tasks:
         VM-root reach, CNI rule order, IPv6/UDP, void rule, footprint comparability, cold-start path, unmarked
         thresholds, A2-A4/A8, token sequencing, B controls, forwarder); round 2 changes (pick on void B, harness
         artefacts as fail, Amends rows); round 3 approve (55a8e56a); its two cleanup nits fixed by the coordinator",
-      partial_result: "owner run 2026-12-03T09:26Z: A baseline (cold 0.85 s, rt p95 48.9 ms, pandas 0.24 s, set4
-        387 MiB); C measured FAIL (VM root reaches the host LAN address; final, no re-run; cost side: rt p95 51.2 ms,
-        pandas 0.12 s, cold 1.26 s, set4 2,714 MiB); B VOID (canary could not bind the tentative vmnet IPv6 address;
-        reported only: B's VMs reached the canary on the host LAN and bridge IPv4 addresses; cost side rt p95 3.5 ms,
-        pandas 0.17 s, cold 1.57 s, set4 2,212 MiB). Harness fixed (canary bind retry and settle wait); see README run
-        log",
-      reason: "owner-run spike (installs software on the Mac); ADR status is the owner's",
-      ask: "re-run B with the baseline: `bash spikes/kernel-microvm/run.sh --arms A,B` from
-        /Users/m1than/Developer/reader-ai-kl-run; decide ADR-0042 after the result" }
+      result: "spikes/kernel-microvm/RESULT.md. Pick = status quo. B fail (run 2026-12-03T18:29Z): the kernel opens
+        the host LAN, bridge gateway and host IPv6 addresses (canary, 443, 56098). C fail (run 09:26Z): VM root opens
+        the host LAN address; the container's own probes closed. Both pass the cost rules: B cold 1.56 s, rt p95
+        3.5 ms, pandas 0.16 s, 4 kernels 2,216 MiB; C 1.26 s, 51.2 ms, 0.12 s, 2,714 MiB; A 0.85 s, 48.6 ms, 0.24 s,
+        387 MiB. Voids and fixes in the README run log",
+      next: "owner decides ADR-0042 (a VM per kernel is not an egress boundary by itself) and whether to run the
+        pre-registered pf-anchor spike, which changes the host firewall" }
   - { id: V.thinking-off, stage: V, kind: module, track: engineering, status: done, needs: [],
       branch: V/thinking-off,
       review: "deep-reviewer (Fable): round 1 on 1a3b6343 changes (1 blocking: a continued turn's stored usd,

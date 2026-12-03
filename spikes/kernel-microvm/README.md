@@ -152,9 +152,8 @@ Notes for the run:
 
 ## Results
 
-None yet. The agent built `reader-kmv:spike` (`docker build`, free) on 2026-12-03, before the setuid change; the script
-rebuilds it on every run (layer-cached). The agent's run of arm A was refused by the session's permission classifier,
-so every number, the baseline included, comes from the owner's run. RESULT.md follows that run.
+[RESULT.md](RESULT.md): pick = status quo. B and C both fail rule 1 on host reach only and pass rules 2 to 5. Every
+number comes from the owner's runs; the agent's own run of arm A was refused by the session's permission classifier.
 
 Run log (voids and their fixes, as the void rule requires):
 
@@ -185,3 +184,5 @@ Run log (voids and their fixes, as the void rule requires):
   retries a bind that fails with `EADDRNOTAVAIL` for 15 s, and each start waits until every canary address is bound or
   recorded as failed (20 s at most) instead of a fixed 0.5 s. A lasting bind failure still voids the arm. C's fail is a
   measured result and is not re-run; the re-run is `--arms A,B`.
+- 2026-12-03T18:29Z, owner, `--arms A,B` (56cd9573): A measured (baseline); **B measured, fail** on host reach (no
+  canary bind failure, no void condition). With C's measured fail above, the pick is the status quo (RESULT.md).
