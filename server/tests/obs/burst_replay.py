@@ -1,33 +1,44 @@
 """SRV-OBS FR-OBS-35's burst replay (test code, never shipped), after spikes/obs-stack/round9.py `load`.
 
+`wal_store` migrates the fresh MLflow volume first, so the store is WAL as in round 9 and the shipped stack.
 `run` starts one client container from the server image on the otel and obs networks of a test_images._backend
 stack; it sends the load declared in `reader.obs.burst` through Rotel, uploads a bench set, then reads the sampled
 ingest latencies and the stored span counts back from MLflow. `watch` samples `docker stats` on the host while the
-client runs. `verdict` turns the numbers into failures.
+client runs. `watch_failures` and `verdict` turn what was seen into failures.
 
 @trace FR-OBS-35
 """
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
+import subprocess
 import threading
+import time
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Any, Final
 
 from reader.obs import burst
 
 from .test_images import sh
+from .test_images_migrate import DATA, in_volume, migrate
 
 MEMBERS: Final = tuple(burst.LIMITS)
+LOAD_SPANS: Final = (burst.LESSONS * burst.JOBS_PER_LESSON * burst.SPANS_PER_JOB
+                     + burst.QUESTIONS * burst.SPANS_PER_QUESTION)
+BENCH_ANSWERS: Final = 6  # experiment, dataset, records, 3 Runs
+MAX_GAP_S: Final = 15.0
+STATS_TIMEOUT_S: Final = 60
 UNITS: Final = {
     "B": 1, "KiB": 1024, "MiB": 1024**2, "GiB": 1024**3, "TiB": 1024**4,
     "kB": 10**3, "KB": 10**3, "MB": 10**6, "GB": 10**9, "TB": 10**12,
 }
 
 BODY = """
-import json, time, urllib.error, urllib.request
+import http.client, json, time, urllib.error, urllib.request
 from opentelemetry import context as otel_context, trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk.resources import Resource
@@ -42,10 +53,10 @@ def rest(method, path, body=None):
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             raw = r.read()
-            return r.status, (json.loads(raw) if raw[:1] in b"{[" else {})
+            return r.status, (json.loads(raw) if raw[:1] in (b"{", b"[") else {})
     except urllib.error.HTTPError as e:
         return e.code, {}
-    except OSError:
+    except (OSError, ValueError, http.client.HTTPException):
         return 0, {}
 def stored(tid):
     s, b = rest("GET", "/api/3.0/mlflow/traces/get?trace_id=tr-" + tid)
@@ -93,15 +104,15 @@ recs = [{"inputs": {"question_id": "v" + str(i).zfill(2), "chapter": 1 + i % 23}
 bench.append(rest("POST", "/api/3.0/mlflow/datasets/" + str(ds) + "/records", {"records": json.dumps(recs)})[0])
 for i in range(3):
     bench.append(rest("POST", "/api/2.0/mlflow/runs/create", {"experiment_id": exp, "run_name": "bench " + str(i)})[0])
-lat = []
+lat, deadline = [], time.time() + 300  # 300 s for all samples, so a degraded stack still prints its numbers
 for tid, ended in sample:
-    while time.time() - ended < 300:
-        if stored(tid):
+    while time.time() < deadline:
+        if stored(tid):  # round 9's rule: the first of its spans is back
             lat.append(time.time() - ended)
             break
         time.sleep(0.5)
-got, last, quiet, want = {}, -1, 0, sum(expected.values())
-while quiet < 3:
+got, last, quiet, want, deadline = {}, -1, 0, sum(expected.values()), time.time() + 600
+while quiet < 3 and time.time() < deadline:
     for tid, n in expected.items():
         if got.get(tid, 0) < n:
             got[tid] = stored(tid)
@@ -140,28 +151,74 @@ def parse_mem(text: str) -> int:
     return int(float(match.group(1)) * UNITS[match.group(2)])
 
 
-def note_stats(text: str, prefix: str, peaks: dict[str, int]) -> None:
-    """Raise each member's peak from `docker stats --format '{{.Name}}\\t{{.MemUsage}}'` output."""
+def wal_store(prefix: str, mlflow_image: str) -> str:
+    """`{prefix}-data` as the shipped stack has it before MLflow starts: migrated by the image's `mlflow-migrate`
+    (FR-OBS-29), so WAL (FR-OBS-28). Returns the store's journal mode."""
+    vol = f"{prefix}-data"
+    sh("docker", "volume", "create", vol)
+    # A fresh volume takes the ownership of the image's /var/lib/mlflow on first mount: emulate it (as the
+    # migrate test does).
+    sh("docker", "run", "--rm", "--network", "none", "--user", "0", "-v", f"{vol}:{DATA}", "--entrypoint", "sh",
+       mlflow_image, "-c", f"chown 10004:10004 {DATA}")
+    assert migrate(mlflow_image, vol) == 0
+    return in_volume(mlflow_image, vol, f"python -c \"import sqlite3; print(sqlite3.connect('{DATA}/mlflow.db')"
+                     ".execute('pragma journal_mode').fetchone()[0])\"").strip()
+
+
+def note_stats(text: str, prefix: str, peaks: dict[str, int]) -> bool:
+    """Raise each member's peak from `docker stats --format '{{.Name}}\\t{{.MemUsage}}'` output; True when every
+    member reported a figure. A `--` figure (Docker has no sample yet) is not counted; any other unknown figure
+    raises ValueError."""
+    seen = set()
     for line in text.splitlines():
         name, _, usage = line.partition("\t")
         member = name.removeprefix(f"{prefix}-")
-        if name.startswith(f"{prefix}-") and member in MEMBERS:
-            peaks[member] = max(peaks.get(member, 0), parse_mem(usage.split("/")[0]))
+        figure = usage.split("/")[0].strip()
+        if name.startswith(f"{prefix}-") and member in MEMBERS and figure != "--":
+            peaks[member] = max(peaks.get(member, 0), parse_mem(figure))
+            seen.add(member)
+    return seen == set(MEMBERS)
 
 
-def watch(prefix: str, peaks: dict[str, int], errors: list[str], stop: threading.Event) -> None:
-    """Sample the members' memory until `stop` is set (each `docker stats --no-stream` call takes 1-2 s). A sample
-    that does not parse ends the watch and is recorded in `errors`, so the peaks are never silently partial."""
+@dataclass
+class Watch:
+    """What `watch` saw: each member's peak, the monotonic times of the counted samples, and any sampling error."""
+
+    peaks: dict[str, int] = field(default_factory=dict)
+    times: list[float] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+
+
+def watch(prefix: str, seen: Watch, stop: threading.Event) -> None:
+    """Sample the members' memory until `stop` is set (each `docker stats --no-stream` call takes 1-2 s). Any
+    failure (a timeout, a non-zero exit, an unknown figure) ends the watch and is recorded in `seen.errors`."""
     names = [f"{prefix}-{m}" for m in MEMBERS]
     while not stop.is_set():
-        out = sh("docker", "stats", "--no-stream", "--format", "{{.Name}}\t{{.MemUsage}}", *names,
-                 check=False, timeout=60)
         try:
-            note_stats(out, prefix, peaks)
-        except ValueError as exc:
-            errors.append(str(exc))
+            proc = subprocess.run(
+                ["docker", "stats", "--no-stream", "--format", "{{.Name}}\t{{.MemUsage}}", *names],
+                capture_output=True, text=True, check=False, timeout=STATS_TIMEOUT_S,
+            )
+            if proc.returncode != 0:
+                raise RuntimeError(f"docker stats exited {proc.returncode}: {proc.stderr[-300:]}")
+            if note_stats(proc.stdout, prefix, seen.peaks):
+                seen.times.append(time.monotonic())
+        except Exception as exc:  # every failure is a recorded error, never a silently partial peak
+            seen.errors.append(f"{type(exc).__name__}: {exc}")
             return
         stop.wait(1)
+
+
+def watch_failures(seen: Watch, start: float, end: float) -> list[str]:
+    """The sampling failed, never counted a sample, or left a gap above MAX_GAP_S within the client's run."""
+    failures = [f"docker stats: {e}" for e in seen.errors]
+    if not seen.times:
+        failures.append("no counted docker stats sample")
+    points = sorted({start, end, *(t for t in seen.times if start < t < end)})
+    gap = max((b - a for a, b in itertools.pairwise(points)), default=0.0)
+    if gap > MAX_GAP_S:
+        failures.append(f"a {gap:.1f} s gap between docker stats samples (limit {MAX_GAP_S} s)")
+    return failures
 
 
 def pct(xs: list[float], q: float) -> float | None:
@@ -172,19 +229,28 @@ def pct(xs: list[float], q: float) -> float | None:
     return round(ranked[min(len(ranked) - 1, max(0, int(-(-q * len(ranked) // 1)) - 1))], 4)
 
 
-def summarize(raw: Mapping[str, Any], peaks: Mapping[str, int]) -> dict[str, Any]:
+def summarize(raw: Mapping[str, Any], seen: Watch, journal_mode: str) -> dict[str, Any]:
+    """The client's numbers with the latency percentiles, the peaks, the sample count and the journal mode."""
     lat = [float(x) for x in raw["latencies"]]
     return {
         **{k: v for k, v in raw.items() if k != "latencies"},
         "ingest_p50_s": pct(lat, 0.5), "ingest_p95_s": pct(lat, 0.95),
-        "ingest_max_s": round(max(lat), 2) if lat else None, "peaks": dict(peaks),
+        "ingest_max_s": round(max(lat), 2) if lat else None, "peaks": dict(seen.peaks),
+        "stats_samples": len(seen.times), "journal_mode": journal_mode,
     }
 
 
 def verdict(n: Mapping[str, Any]) -> list[str]:
-    """FR-OBS-35's failures: a dropped span, an unfound sample, p95 above MAX_P95_S, a non-2xx bench answer, a peak
-    above MAX_PEAK_RATIO of a limit, or a member never sampled."""
+    """FR-OBS-35's failures: a store that is not WAL, a load other than the declared one, a dropped span, an unfound
+    sample, p95 above MAX_P95_S, a bench upload other than six 2xx answers, a peak above MAX_PEAK_RATIO of a limit,
+    or a member never sampled."""
     failures = []
+    if n["journal_mode"] != "wal":
+        failures.append(f"journal_mode {n['journal_mode']!r}, not wal")
+    if n["spans_sent"] != LOAD_SPANS:
+        failures.append(f"sent {n['spans_sent']} spans, not the declared {LOAD_SPANS}")
+    if len(n["bench"]) != BENCH_ANSWERS:
+        failures.append(f"bench made {len(n['bench'])} requests, not {BENCH_ANSWERS}")
     dropped = n["spans_sent"] - n["spans_stored"]
     if dropped:
         failures.append(f"dropped {dropped} of {n['spans_sent']} spans")

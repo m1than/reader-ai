@@ -1390,20 +1390,26 @@ requirements:
       burst), rotel 256m and jaeger 256m (unchanged), `store_bytes_max` 4 GiB (structural, FR-OBS-31). Growth:
       1.45 KB a stored span (51.6 MB / 35,560). An opt-in [image] burst test replays the same load and fails on a
       dropped span, p95 above 30 s, or a peak above 80 % of a limit. The replay is the test's own code, never
-      shipped (server/tests/obs/burst_replay.py, after spikes/obs-stack/round9.py `load`): one client container
-      from the server image on the otel and obs networks sends the counts in `reader.obs.burst` with round 9's
-      0.2 s pause after each lesson, through a BatchSpanProcessor with round 9's settings (max_queue_size 50,000,
-      batch 512, delay 1 s, so the SDK queue does not drop and the test measures the backend; the shipped
-      exporter keeps its own bounds), to Rotel, which exports to MLflow and Jaeger as test_images._backend runs
-      them; then the bench upload (a 40-record dataset and 3 Runs; every answer must be 2xx). Ingest latency is round 9's: the first job
-      of every third lesson and every fifth question, from its end until `GET /api/3.0/mlflow/traces/get` returns
-      its spans (all must be found). Stored spans are counted per sent trace through the same call, repeated
-      until every trace is complete or three passes 5 s apart add nothing; dropped = sent − stored. Peaks come
-      from `docker stats --no-stream` on the host, sampled while the client runs; a member with no sample
-      or a sample that does not parse fails. test_images_phase2.py's `test_burst_limits` runs only with READER_TEST_BURST=1 on top of
-      READER_TEST_IMAGE_BUILD=1 and prints its numbers, which FR-OBS-34 item 6 records. Until a run is
-      recorded, the limits above rest on round 9's spike only. The shipped `reader.obs.burst` holds only the
-      limits and the load's counts.
+      shipped (server/tests/obs/burst_replay.py, after spikes/obs-stack/round9.py `load`). The store is WAL, as
+      in round 9 and the shipped stack: the image's `mlflow-migrate` runs on the fresh volume first, the test
+      checks `journal_mode` is `wal` and prints it with the numbers; then MLflow, Rotel and Jaeger start as
+      test_images._backend runs them. One client container from the server image on the otel and obs networks
+      sends the counts in `reader.obs.burst` with round 9's 0.2 s pause after each lesson, through a
+      BatchSpanProcessor with round 9's settings (max_queue_size 50,000, batch 512, delay 1 s, so the SDK queue
+      does not drop and the test measures the backend; the shipped exporter keeps its own bounds), to Rotel,
+      which exports to MLflow and Jaeger; then the bench upload (a 40-record dataset and 3 Runs; all six
+      answers must be 2xx). Ingest latency is round 9's: the first job of every third lesson and every fifth
+      question, from its end until `GET /api/3.0/mlflow/traces/get` first returns any of its spans, polled for
+      at most 300 s in all (every sample must be found). Stored spans are counted per sent trace through the
+      same call, repeated until every trace is complete, three passes 5 s apart add nothing, or 600 s pass;
+      dropped = sent − stored, and sent must equal the declared load. Peaks come from `docker stats
+      --no-stream` on the host while the client runs; a call counts only when it reports all three members
+      (a `--` figure of a member not yet sampled by Docker is not counted). The test fails on a sampling error
+      (a non-zero exit, a timeout, an unknown figure), on no counted sample, or on a gap above 15 s between
+      counted samples from the client's start to its end. test_images_phase2.py's `test_burst_limits` runs
+      only with READER_TEST_BURST=1 on top of READER_TEST_IMAGE_BUILD=1 and prints its numbers, which
+      FR-OBS-34 item 6 records. Until a run is recorded, the limits above rest on round 9's spike only. The
+      shipped `reader.obs.burst` holds only the limits and the load's counts.
   - id: FR-OBS-36
     text: >-
       Text-free `find` spans (ADR-0039 B9; ADR-0032 Decision 5 as amended; ADR-0034 stays rejected). SRV-SEARCH

@@ -13,6 +13,7 @@ import json
 import os
 import secrets
 import threading
+import time
 from collections.abc import Iterator
 
 import pytest
@@ -199,19 +200,24 @@ def test_retention_deletes_old_runs_of_both_kinds(prefix: str, mlflow_image: str
 def test_burst_limits(prefix: str, mlflow_image: str, server_image: str) -> None:
     """FR-OBS-35: 60 lessons x 8 jobs x 72 spans plus 100 tutor questions and a bench upload through Rotel;
     0 dropped, every sample found, p95 <= 30 s, peaks <= 80 % of compose's limits. The replay is burst_replay.py.
-    The numbers are printed (`pytest -s`) for FR-OBS-34 item 6."""
-    _backend(prefix, mlflow_image)
-    peaks: dict[str, int] = {}
-    errors: list[str] = []
+    The store is WAL first (mlflow-migrate on the fresh volume). The numbers are printed (`pytest -s`) for FR-OBS-34
+    item 6."""
+    journal_mode = br.wal_store(prefix, mlflow_image)
+    assert journal_mode == "wal", journal_mode
+    _backend(prefix, mlflow_image)  # reuses {prefix}-data
+    seen = br.Watch()
     stop = threading.Event()
-    watcher = threading.Thread(target=br.watch, args=(prefix, peaks, errors, stop), daemon=True)
+    watcher = threading.Thread(target=br.watch, args=(prefix, seen, stop), daemon=True)
     watcher.start()
+    start = time.monotonic()
     try:
         raw = br.run(prefix, server_image)
     finally:
+        end = time.monotonic()
         stop.set()
-        watcher.join(timeout=120)
-    numbers = br.summarize(raw, peaks)
+        watcher.join(timeout=br.STATS_TIMEOUT_S + 30)
+    numbers = br.summarize(raw, seen, journal_mode)
     print("FR-OBS-35 burst:", json.dumps(numbers, sort_keys=True))
-    assert errors == [], errors  # every docker stats sample parsed
+    assert not watcher.is_alive(), "the docker stats watch did not end"
+    assert br.watch_failures(seen, start, end) == [], seen
     assert br.verdict(numbers) == [], numbers
