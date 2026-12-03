@@ -218,9 +218,13 @@ requirements:
       (from the Archived list or Settings → Data) returns at the top (FR-LESSON-24/-25 `at`); a deleted
       course appears only in Settings → Data (FR-MANAGE-8). A course without a study plan (manifest import) has no
       "Change dates and pace" item. Restore answers 409 `material_deleted` with "Restore its source first
-      (Settings → Data)." [unit] the menu per course state, each request's method, path and body, Move up hidden on
-      the first course and Move down on the last; [browser] rename, archive with Undo, delete with typed
-      confirmation and Undo, at the three widths.
+      (Settings → Data)." Check source freshness (paired with WEB-FRESH FR-FRESHUI-8, 2026-12-04): a link item,
+      after "Change dates and pace", to the freshness card of the course's `material_id`, shown only when
+      `freshnessHref` gives an href for it (a manifest course without a material has none); choosing it sends no
+      request. [unit] the menu per course state, each request's method, path and body, Move up hidden on
+      the first course and Move down on the last, the freshness item's href and its absence without a valid
+      material id; [browser] rename, archive with Undo, delete with typed confirmation and Undo, at the three
+      widths.
   - id: FR-MANAGE-4
     text: >-
       **Lesson actions** (the `manage` slot on each lesson row and the lesson page's "More lesson actions" menu).

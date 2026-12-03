@@ -25,9 +25,13 @@
 #   4. the reasons with their citations, the flagged claims with links to their pages (FR-FRESHUI-5);
 #   5. the recommendations as cards: title, host, date "as reported", kind, why, covered sections (FR-FRESHUI-6).
 #
-# Where it mounts is not this spec's to decide: WEB-IMPORT's "Your sources" list and the course page belong to
-# V/onboarding and V/plan (paired changes for later: a "Freshness" link per material row, and the card on the course
-# page under the lesson list). Until then the card has its own lazy route `/materials/{id}/freshness`.
+# Where it mounts (amendment 2026-12-04, V/freshness-mount, FR-FRESHUI-8): the card stays on its own lazy route
+# `/materials/{id}/freshness`, and two entry points link to it: a "Check freshness" link on each imported row of
+# WEB-PLAN's "Your sources" (FR-IMPORT-8) and a "Check source freshness" item in WEB-MANAGE's course actions menu
+# (FR-MANAGE-3). The 2026-11-23 plan put the card itself on "the course page under the lesson list"; there is no
+# course page (a course is a group on `/`), and the card inline on `/` would add one freshness GET per course and the
+# card's chunk to the list page. A link keeps NFR-FRESHUI-1's lazy chunk and WEB-UI NFR-UI-1's initial chunk as they
+# are, and no request is made until the owner opens the card.
 #
 # Design: the Calm system and polish rules of WEB-UI FR-UI-10/-11 (tokens only, the library's spacing steps, 2px focus
 # outline, role=status loading states, no HTML strings, axe with no serious or critical issue at 1280, 1024 and
@@ -124,6 +128,18 @@ requirements:
       Accessibility and layout. axe with no serious or critical issue at 1280, 1024 and 390 px on the card in each
       state (empty, estimate, running, current, outdated with 5 recommendations, failed); no horizontal overflow at
       390 px for a 2,048-character URL (it wraps anywhere); headings in order inside the card. [browser]
+  - id: FR-FRESHUI-8
+    text: >-
+      Entry points (amendment 2026-12-04). `freshnessHref(materialId)` in `web/src/fresh/links.ts` returns
+      `/materials/<id>/freshness` when the id matches the route's pattern (a lowercase UUID,
+      `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`, the form SRV-INGEST's `materials.id` is
+      serialised in), else null; every link to the card is built from it and none is shown when it returns null.
+      Two places use it, both owner-only already: WEB-PLAN FR-IMPORT-8's row of an imported material shows a
+      "Check freshness" link, and WEB-MANAGE FR-MANAGE-3's course menu shows "Check source freshness" for a course
+      whose `material_id` gives an href. Both are plain same-origin anchors (no `target`), not buttons, and neither
+      sends a request: the card loads its data only on its route (FR-FRESHUI-1). The links do not import the card's
+      lazy chunk. [unit] freshnessHref over a UUID, an uppercase UUID, a non-UUID id, `../x` and the empty string;
+      the two entry points in WEB-PLAN's and WEB-MANAGE's tests.
 
 invariants:
   - id: INV-FRESHUI-1
@@ -153,7 +169,7 @@ vectors:
 defers:
   - "Add as source (multi-source courses, SRV-FRESH defers)."
   - "An `Outdated` marker on lesson cells whose cited pages are flagged (WEB-NOTEBOOK change, SRV-FRESH defers)."
-  - "Mounting in WEB-IMPORT's source list and the course page (paired changes for V/onboarding and V/plan)."
+  - "The card inline on `/` or in a source row (FR-FRESHUI-8 links to its route instead), and a verdict badge on the row (it would need one freshness GET per material)."
 
 # ---- Paired note (2026-11-24, V/manage; reviewed with WEB-UI FR-UI-30..32): this spec's interface copy moves into
 # `web/src/fresh/messages.en.ts` (static; the current English) and `messages.ru.ts` (behind `import()`).

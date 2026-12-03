@@ -138,6 +138,10 @@ requirements:
       label is known); the row whose form is open has `aria-current="true"` and the
       `--acme-hover` fill. (The upload drop zone above it is WEB-IMPORT's, on another branch; this pass does not touch
       it.) [unit] the chip text, `aria-current` on the chosen row; [story]
+      Freshness (paired with WEB-FRESH FR-FRESHUI-8, 2026-12-04): an imported row also shows a "Check freshness"
+      link to the card's route, built by `freshnessHref`; a row whose id gives no href, or that is not imported,
+      shows none. Rendering the list sends no freshness request. [unit] the link's href on an imported UUID row, no
+      link on a not-imported or non-UUID row, no request to `/api/materials/*/freshness`; [story]
 
 invariants: []
 
