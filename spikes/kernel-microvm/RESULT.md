@@ -1,5 +1,47 @@
 # Spike: kernel-microvm — RESULT
 
+## pf variant (2026-12-04): pick = B with the host pf anchor
+
+Run 2026-12-03T20:36Z (agent, `--pf`, harness 1a3d571d, spike tree clean), pre-registered in the README ("pf
+variant", revised after the void run 20:10Z). **B passes every rule.**
+
+| Arm | Cold start | Round trip p50 / p95 | `import pandas` | `import numpy` | 4 kernels | Isolation |
+| --- | --- | --- | --- | --- | --- | --- |
+| A (baseline, same run) | 1.75 s | 45.0 / 47.0 ms | 0.33 s | 0.15 s | 415 MiB | baseline |
+| B + pf anchor | 2.88 s | 4.4 / 5.7 ms | 0.29 s | 0.08 s | 2,252 MiB (4 VMs) | **pass**: no probe open, no canary connection outside the control |
+
+- Against the rule: p95 5.7 ≤ 47.0 + 25 ms; pandas 0.29 ≤ 1.5 × 0.33 + 0.25 = 0.74 s; cold 2.88 ≤ 10 s; 2,252 ≤
+  4,096 MiB.
+- Evidence that pf, not something else, closed B's probes: the link-local check from B's network opened before pf
+  (`llcheck=open`) and again after `pf down` (`llcheck_after=open`); at the end the anchor held exactly its four rules
+  with pf enabled, and dropped 4,128 IPv4 packets from B's subnet, 33 from its ULA prefix and 197 more on its bridge;
+  the bridge carried B's gateway at every start (`raw/B-<i>-bridge.txt`). The positive control on the default network,
+  after `pf down`, opened the canary on the LAN, gateway and vmnet addresses.
+- **Host load.** The run shared the Mac with six agents running test suites, so both arms are slower than in the
+  earlier runs (A's cold start 1.75 s against 0.85 s; pandas 0.33 s against 0.24 s). The rule compares B with A of the
+  same run; B's margins are wide on every rule.
+- **Reported, not judged:** the holder's footprint (`raw/B-holder-idle.json`, 15,555 MiB) is contaminated: a second
+  Virtualization.framework process started in its window (Docker Desktop's VM, PID 90025), so the holder's own cost is
+  not measured. From the first B run, one idle VM is about 400 MiB.
+- **pf after the run.** The anchor is empty, but `pfctl -s info` still shows pf enabled (since about 20:13Z). The
+  helper releases only its own reference, so another holder keeps pf on; with an empty anchor and macOS's own rules
+  that is the default pass. Which holder it is needs root to see (`sudo pfctl -s References`).
+
+**What a shipped B needs (findings of this variant, for the ADR-0042 implementation):**
+- **One bridge, reassigned.** apple/container 1.7.1 hands `bridge100` to a default-network (NAT) VM when one starts and
+  detaches the host-only network's VMs from it (reproduced 2026-12-04: the kernel VM lost all connectivity; two
+  host-only networks coexist on bridge100 and bridge101). Any default-network VM, `container build`'s builder
+  included, would cut the kernels off and leave the anchor's `on bridgeN` rule on the wrong network. A shipped B needs
+  either no default-network VM on the host while kernels run, enforced by `reader up` and `reader doctor`, or the
+  bridge rule re-derived on every kernel start; the two source rules follow the subnet regardless.
+- **A bridge holder or equivalent.** vmnet creates the bridge only while a VM is attached, so the anchor has to be
+  loaded after the first VM of the network starts and before any kernel serves, or re-derived per start.
+- **Kernel-to-kernel reach** on one shared host-only network was not probed; ADR-0022's per-principal boundary needs
+  one network per kernel service (coexistence measured above) or a measured block.
+- **pf ownership.** `reader up` installs the anchor through a root-owned helper (sudo once), as this spike did.
+
+The first run's sections follow.
+
 **Question (ADR-0042):** would a VM boundary per kernel, either apple/container (B, one VM per container) or a Lima vz VM
 (C), give isolation from the host at a cost within the pre-registered rule (README), against today's `x-kernel` runc
 container (A)?

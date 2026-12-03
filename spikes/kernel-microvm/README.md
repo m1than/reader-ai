@@ -267,3 +267,6 @@ Run log (voids and their fixes, as the void rule requires):
   control, adds "the bridge still carries B's gateway", and the holder is removed and the anchor flushed before the
   control (pf variant, revised). Cost side of the void run, reported only: cold 1.58 s, rt p95 3.36 ms, pandas
   0.17 s, 4 kernels 2,268 MiB, holder 268 MiB.
+- 2026-12-03T20:36Z, agent, `--pf` (1a3d571d, spike tree clean): A measured (baseline); **B with the pf anchor
+  measured, pass** (no void condition; `llcheck` and `llcheck_after` open; end counters 4,128 / 33 / 197). Pick: "B
+  with the host pf anchor" (RESULT.md, pf variant).

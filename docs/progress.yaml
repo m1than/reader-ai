@@ -2161,7 +2161,7 @@ tasks:
       owner_decision: "2026-12-03, in the session: \"1 - принимаю\" (ADR-0042) and \"2 - делаем, да\" (the pf-anchor
         spike). The H3 hook keeps ADR status edits with the owner: ADR-0042's `status:` line is still `proposed` until
         the owner changes it to `accepted`" }
-  - { id: V.kernel-microvm-pf, stage: V, kind: spike, status: in_progress, needs: [V.kernel-microvm],
+  - { id: V.kernel-microvm-pf, stage: V, kind: spike, status: done, needs: [V.kernel-microvm],
       branch: V/wave3,
       what: "The pre-registered next spike (spikes/kernel-microvm/README.md, pf variant): arm B plus a host pf anchor
         dropping every packet from the kernel network into the host (by source, and everything entering on its vmnet
@@ -2169,7 +2169,22 @@ tasks:
         bridge; link-local now probed, with a pre-check; A as baseline; same rule. C out of scope (its guest traffic leaves through Lima's host process). Privilege:
         pf-install.sh, run once by the owner with sudo, installs a root-owned helper with fixed rules and a sudoers rule
         for exactly that file, so the agent runs the spike itself (owner, 2026-12-03: run spikes yourself)",
-      ask: "once: `sudo bash spikes/kernel-microvm/pf-install.sh` from /Users/m1than/Developer/reader-ai-kl-run" }
+      review: "deep-reviewer (Fable): round 1 changes (DHCP rule, link-local, enable reference, evaluation evidence),
+        round 2 changes (bridge-wide rule, link-local void, end-check fail-open, text), round 3 approve (3c60b7c7);
+        after the void run, the control-reorder revision approve (1a3d571d)",
+      result: "spikes/kernel-microvm/RESULT.md, pf variant. Run 2026-12-03T20:36Z: pick = B with the host pf anchor.
+        B: no probe open, cold 2.88 s, rt p95 5.7 ms, pandas 0.29 s, 4 kernels 2,252 MiB; A same run 1.75 s, 47.0 ms,
+        0.33 s, 415 MiB (host under load from 6 agents). Run 20:10Z was void (the control on the default network
+        took bridge100). Findings for a shipped B: apple/container 1.7.1 reassigns bridge100 to any default-network VM
+        (builder included), detaching the kernels; the anchor must follow the bridge or no default-network VM may run;
+        kernel-to-kernel reach not probed. pf stays enabled by another holder after the run (anchor empty)",
+      next: "V.kernel-runtime-b: implement ADR-0042 for B (Rework table: supervisor token, relay, reader up driver and
+        watcher, forwarder, tests; ~700-1,290 lines), with the findings above as requirements" }
+  - { id: V.kernel-runtime-b, stage: V, kind: module, track: engineering, status: todo, needs: [V.kernel-microvm-pf],
+      what: "ADR-0042 (accepted) with the spike's pick B + host pf anchor: the Rework table's changes across
+        OPS-SANDBOX, SRV-KERNEL, OPS-CLI, OPS-DEPLOY, spec first; requirements from RESULT.md pf variant (bridge
+        reassignment by default-network VMs, anchor per kernel network, one network per kernel service, root helper
+        for pf). Complex area (sandbox and egress, kernel relays): deep-reviewer approve on every spec and change" }
   - { id: V.thinking-off, stage: V, kind: module, track: engineering, status: done, needs: [],
       branch: V/thinking-off,
       review: "deep-reviewer (Fable): round 1 on 1a3b6343 changes (1 blocking: a continued turn's stored usd,
