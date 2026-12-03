@@ -220,4 +220,6 @@ review: "deep-reviewer (Fable), 2026-12-04. Round 1 on a887e3e1: changes — 6 b
   changes — decide's claim UPDATE broke the version CHECK and the transition trigger (now SELECT … FOR UPDATE,
   counter upsert, one UPDATE; lock order batch then counter); non-blocking applied: Decision.restored, READ
   COMMITTED named. Round 3 on 9b4ffbaa: VERDICT approve; its two notes folded in (review returns `restored`;
-  FR-KB-9 covers both fields). Approved by agent with the Red tests."
+  FR-KB-9 covers both fields). Approved by agent with the Red tests. Green (2026-12-04): one Red oracle
+  corrected, not weakened — asyncpg returns pg_constraint's `\"char\"` column `confdeltype` as bytes, so the test
+  casts it to text."

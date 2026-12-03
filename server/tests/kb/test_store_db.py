@@ -326,7 +326,7 @@ async def test_migration_constraints_and_append_only(pg: Pg) -> None:
             lesson_fk = (
                 await conn.execute(
                     text(
-                        "SELECT confdeltype, condeferrable FROM pg_constraint"
+                        "SELECT confdeltype::text, condeferrable FROM pg_constraint"
                         " WHERE contype = 'f' AND conrelid = 'kb_batches'::regclass"
                         " AND confrelid = 'lessons'::regclass"
                     )
