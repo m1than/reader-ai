@@ -154,8 +154,23 @@ requirements:
       non-monotonic bookmark list is ordered by page, ties by outline order; the entry is the shallowest one whose
       page lies in the lesson (the first in that order on a tie), else the last entry before `first` in that order,
       else none. The caller attaches the title: the entry's title, followed by ` (pp. <first>–<last>)` when the entry
-      lies before the lesson, or `pp. <first>–<last>` without an entry; cut to 200 characters (SRV-LESSON's title
-      bound). Titles come from the outline rows and never enter a log, a hash or an error (INV-PLAN-4). [unit]
+      lies before the lesson; without an entry (pages before the first outline entry, or a material without an
+      outline), the lesson's first heading, else `pp. <first>–<last>`; cut to 200 characters (SRV-LESSON's title
+      bound). **The first heading** (amendment V.titles-data, 2026-12-04): a page's heading is the first span (in
+      seq order) of kind `heading` (SRV-INGEST FR-INGEST-8) on that page, of the pack `outline_entries` reads, whose
+      text, with every run of white space (`str.split()`) joined by one space, is not empty; its title is that joined
+      text. The lesson's first heading is the heading of the smallest page in `first..last` that has one.
+      `planner.lesson_title(lesson, titles, headings)` takes `headings`, the map from a page to its heading.
+      `reader.plan.store.page_headings(conn, owner_id, ingest_id, first, last)` builds it from `views.pack_spans`
+      of that pack over `first..last` (only the owner's rows; `{}` for another owner's ingest); `_compute` calls it once, over the
+      smallest `first` to the largest `last` of the lessons without an entry, and not at all when every lesson has
+      one. Measured on the pilot PDF's own bookmarks (pypdfium2, counts only, 2026-12-04): 494 entries, none
+      without a page, the first on page 19, 17 pages with text before it; a 12-week, 60-minute plan has 84 lessons,
+      2 without an entry (p1-11, p12-16) and 11 titled by an entry before them; 26 weeks: 5 of 182 without an entry;
+      52 weeks at 30 minutes: 10 of 364. Whether the pilot's front matter carries heading spans is not measured (the
+      stored spans are in the owner's stack); a lesson without one keeps the page range. Titles and headings come
+      from the ingest's rows and never enter a log, a hash or an error (INV-PLAN-4). [unit] the heading rule;
+      [db] a lesson before the first entry titled by its heading, one without a heading keeps `pp. a–b`.
   - id: FR-PLAN-6
     text: >-
       **Re-planning.** A plan is recomputed from scratch for any change of inputs (weeks, minutes, rate, today).
@@ -229,9 +244,18 @@ requirements:
         `fixed` and the stored `start_date` come from the material's existing plan course, if any (FR-PLAN-6). `today`
         outside the server's UTC date ± `today_skew_days` is 400 `today`. `no_text` is 422 with that code.
       - `POST /api/plans/confirm` with the same fields plus `plan_sha256` and `compile_first: bool`. The course is
-        `plan-<first 12 hex of the material sha256>`, titled with the material id (so lesson citations name the
-        material as, for the pilot, "bashir-2025"; a display title is an uploaded-material defer). In one
-        transaction it takes the
+        `plan-<first 12 hex of the material sha256>`. A course it creates is titled with the material's display
+        title (SRV-INGEST FR-INGEST-23: `title ?? filename without .pdf ?? id`, `reader.ingest.manage.display_title`),
+        read from the material row that FR-PLAN-20's `FOR SHARE` read locks, so a concurrent rename (FR-INGEST-30,
+        which locks that row `FOR UPDATE`) either committed first (the course gets the new title) or waits for this
+        commit and then retitles the new course (its title equals the old display title). An existing plan course
+        keeps its title here; it follows the material's renames by FR-INGEST-30's rule (amendment V.titles-data,
+        2026-12-04; before it, the title was the material id). The pilot's PDF has an empty `/Title` in its document
+        information (pypdfium2, 2026-12-04), so the pilot's human title comes from the owner's rename of the
+        material; until then its display title is its id, "bashir-2025". The course title is in no step's input hash
+        (SRV-PIPELINE FR-PIPELINE-3: the draft hashes the lesson title), so a retitle reuses every step and costs
+        nothing; a reused step keeps the old name in its citations (SRV-LESSON FR-LESSON-22). In one transaction it
+        takes the
         course lock (`reader.pipeline.courses.lock_course(conn, owner_id, plan_course_id)`, FR-PIPELINE-14) and holds
         it across every following read and write:
         - **replay:** when the course's `study_plans` row has the request's `plan_sha256`, nothing is recomputed or
@@ -438,7 +462,9 @@ defers:
   - "Per-kind rates (code, formulas, tables), a per-learner rate learnt from session timings (spike study-rate step 2), and a configurable default rate in reader.yaml."
   - "A schedule of which lesson falls on which date and its notifications (ADR-0010 Notifier)."
   - "Choosing chapters or a page range instead of the whole material."
-  - "Uploaded materials (ADR-0029): their display title and the upload's `ready` state; this spec plans declared, imported materials."
+  - "Uploaded materials (ADR-0029): the upload's `ready` state; this spec plans declared, imported materials (their display title is FR-PLAN-9's course title since V.titles-data)."
+  - "Lesson titles for lessons that lie after an entry and contain none (`Title (pp. a–b)`, FR-PLAN-5): a heading inside the lesson or a part number instead of the page range; V.titles-data changes only lessons without an entry."
+  - "A `title` for a reader.yaml material (SRV-CONFIG), so a declared material has a human display title without a rename; the PDF's `/Title` is empty for the pilot, so the converter's metadata would not give one."
 
 owner_notes:
   - "1. The default study rate comes from your own pilot plan: 81 theory hours for the 890 PDF pages of the 23 lessons, i.e. 5.46 min per page or 2.64 min per 1,000 characters of the stack's spans (spikes/study-rate step 1b). Per stage it ranges from 1.40 to 5.30. For comparison, plain silent reading of English non-fiction is 238 words a minute (Brysbaert 2019), about 1.3 min for a median pilot page. You can change the rate per plan in the form's 'Study pace'."

@@ -1261,10 +1261,19 @@ tasks:
         unit-tested in web/src/app/stale.test.ts; Header stories PendingSignups and DrawerNavWithBadge.",
       owner_notes: "On the Mac, type two spaces after a word in a lab editor: with the system setting 'Add period with
         double-space' on, they become '. ' (FR-NOTEBOOK-9, the editor no longer takes over that input)." }
-  - { id: V.titles-data, stage: V, kind: fix, track: product, status: todo, needs: [V.design-pass],
+  - { id: V.titles-data, stage: V, kind: fix, track: product, status: in_progress, needs: [V.design-pass],
+      branch: V/titles-data-2,
       what: "Server data the design pass cannot fix in the web app: a human course title for plan courses (today the
         material id, e.g. 'bashir-2025') from the ingest metadata, and lesson titles better than page ranges ('pp.
-        9–10') from the outline. SRV-PLAN / SRV-LESSON / SRV-INGEST amendments; the web shows whatever the API returns." }
+        9–10') from the outline. SRV-PLAN / SRV-LESSON / SRV-INGEST amendments; the web shows whatever the API returns.",
+      measured: "2026-12-04, free (pypdfium2 on the pilot PDF, counts only, no book text recorded): the PDF's /Title
+        is empty, so converter metadata gives no title; 494 bookmarks, all with a page, the first on page 19 with 17
+        text pages before it. FR-PLAN-5 already titles lessons from the outline; only lessons before the first entry
+        get `pp. a–b` (12 weeks x 60 min: 2 of 84; 26 weeks: 5 of 182; 52 weeks x 30 min: 10 of 364).",
+      design: "Course: a new plan course takes the material's display title (FR-INGEST-23, title ?? filename ?? id)
+        and courses still titled with it follow a material rename (FR-INGEST-30); the pilot gets its human title when
+        the owner renames the material once (Materials page). Lessons without an outline entry take the first heading
+        span on their pages, else keep the page range. No web change (it shows the API's titles)." }
   - { id: V.ingest-code-hyphen, stage: V, kind: fix, track: engineering, status: todo, needs: [V.live],
       what: "pdfium replaces a line-end hyphen and its break with U+0002 in code, so `alpha-`/`beta + 1` becomes
         `alphabeta + 1`, against FR-INGEST-7's 'no line joined' (investigator, 2026-11-24, synthetic PDF; found with

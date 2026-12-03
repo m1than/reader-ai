@@ -333,6 +333,10 @@ requirements:
       its plan id (SRV-PLAN keys plans by `plan_course_id`, not by title). Revisions written before a rename keep
       the old course name wherever they quote it (citations and the notebook's metadata are immutable revisions;
       stated, not changed). [db] each field, each refusal, the no-op with a stale version.
+      Paired note (V.titles-data, 2026-12-04, no change here): a course on a material whose title equals the
+      material's display title is also retitled by a material rename (SRV-INGEST FR-INGEST-30), with `version + 1`
+      and a `course.rename` audit row; once the owner gives the course a title of its own, a material rename leaves
+      it alone. A new plan course starts with the material's display title (SRV-PLAN FR-PLAN-9).
   - id: FR-LESSON-23
     text: >-
       **Order courses.** `POST /api/courses/order` with `{course_ids: [...]}` — exactly the caller's active courses
