@@ -131,15 +131,19 @@ requirements:
   - id: FR-KB-6
     text: >-
       `decide(conn, owner_id, batch_id, *, approve) -> Decision` is the owner's G2 action on a batch, in the
-      caller's transaction, in this order: (1) claim the batch with one conditional `UPDATE kb_batches SET status,
-      decided_at WHERE id AND owner_id AND status = 'proposed'`; zero rows is `KbError("batch_not_found")` when the
-      owner has no such batch, else `KbError("batch_decided")`, and nothing is written; (2) on an approval,
-      increment the owner's `kb_registries.version` by one (created at 1) in a single upsert, which serializes the
-      owner's approvals on that row, and store it on the batch; (3) only then read the approved batches for the
-      drops. A rejection assigns no version. `Decision` carries the new `version` (the unchanged current version on
-      a rejection) and, on an approval, the drops of view(v) that view(v − 1) does not have (multiset difference
-      of `Drop` tuples), so G2 reports every concept, alias and edge the approval did not apply, including an
-      earlier version's edge that a merge now turns into a cycle.
+      caller's transaction (READ COMMITTED, the engine default), in this order: (1) lock the batch with `SELECT …
+      FROM kb_batches WHERE id AND owner_id AND status = 'proposed' FOR UPDATE`; zero rows is
+      `KbError("batch_not_found")` when the owner has no such batch, else `KbError("batch_decided")`, and nothing
+      is written (a concurrent decider waits on the lock, re-checks the predicate and gets zero rows); (2) on an
+      approval, increment the owner's `kb_registries.version` by one (created at 1) in a single upsert, which
+      serializes the owner's approvals on that row; (3) one UPDATE sets `status`, `version` (approval only) and
+      `decided_at` together; (4) only then read the approved batches for the drops. The lock order is batch row,
+      then counter row, on every path. A rejection is the lock plus one UPDATE and assigns no version. `Decision`
+      carries the new `version` (the unchanged current version on a rejection) and, on an approval, `dropped`: the
+      drops of view(v) that view(v − 1) does not have, and `restored`: the drops of view(v − 1) that view(v) does
+      not have (multiset differences of `Drop` tuples). So G2 reports every item the approval did not apply,
+      including an earlier version's edge that a merge now turns into a cycle, and every earlier drop a merge now
+      applies.
   - id: FR-KB-7
     text: >-
       `load(conn, owner_id, version=None) -> Registry` returns the view (FR-KB-4) of the owner's approved batches
@@ -162,7 +166,7 @@ requirements:
       note): VERSION_LOCATIONS adds `reader/kb/migrations` after `config`, and its declared-list test takes it.
   - id: FR-KB-9
     text: >-
-      Concurrency ([db], `bounds.concurrent_runs` repetitions): N concurrent `decide` calls on one proposed batch
+      Concurrency ([db], READ COMMITTED, `bounds.concurrent_runs` repetitions): N concurrent `decide` calls on one proposed batch
       give exactly one Decision, the others `batch_decided`, and raise the owner's version by exactly 1; k
       concurrent approvals of k different batches give the versions 1..k exactly, and each Decision's drops equal
       the difference of the views at its version − 1 and its version, read after all commits.
