@@ -26,6 +26,16 @@
 //            run-generated request is rejected on the screen. The run's handles and ids go to
 //            READER_LIVE_OUT/signup-created.json; web_live.py deletes exactly those accounts by id afterwards. SKIP
 //            only when the pending cap is full or the first options call answers 429 rate_limited. Spends nothing.
+//   manage   WEB-MANAGE [live] (FR-MANAGE-2, -3, -8; INV-MANAGE-2): a run-generated scratch course `lc-manage-<8 hex>`
+//            with one never-compiled lesson is imported onto the pilot material (POST /api/pipeline/courses, no
+//            compile); on `/` the owner renames it, archives it and undoes that, archives it again and unarchives it
+//            from "Archived (n)", deletes it with typed confirmation, then restores it on Settings → Data. The
+//            configured learner `live-check` (one session row web_live.py creates and deletes by id; no passkey)
+//            gets 404 on every route of that course and lesson and 403 `owner_only` on the owner-only collections,
+//            and sees no owner control. The step ends by deleting the course again; its plan id goes to
+//            READER_LIVE_OUT/manage-created.json first, and web_live.py removes exactly that course's rows by plan
+//            id afterwards (the audit rows stay: SRV-EVENTS keeps them append-only, ids only). Needs the pilot
+//            material imported. Spends nothing.
 //   tutor-bench  SRV-TUTOR's bench (VEC-TUTOR-7): questions-v2 with v03 → t01 (40) over the HTTP API; ≈ $1.9, the
 //            driver stops before a question that could take the recorded spend over $12 (40 × question_cap_usd).
 //            READER_TUTOR_BENCH_DRY=1: only the predictor (POST /api/find) for the 40, no question asked, $0.
@@ -807,6 +817,210 @@ test('signup: a second request is rejected on the screen and is gone', async ({ 
     await other.close();
     await signupState.visitor?.close();
   }
+});
+
+// WEB-MANAGE [live]: the manage page's course flows on a scratch course this run creates, and the learner's refusals
+// (INV-MANAGE-2). The run touches only that course: its plan id is on disk before the import, and web_live.py deletes
+// the course's rows by that plan id afterwards. No compile, no tutor question: $0.
+const LEARNER_SESSION = process.env.READER_LEARNER_SESSION ?? '';
+const scratch = { planId: '', courseId: '', lessonId: '', title: '' };
+const writeScratch = () =>
+  writeFileSync(resolve(OUT, 'manage-created.json'), `${JSON.stringify({ plan_course_ids: scratch.planId ? [scratch.planId] : [], course_ids: scratch.courseId ? [scratch.courseId] : [] })}\n`);
+const onlyScratch = () => {
+  only('manage');
+  test.skip(!scratch.courseId, 'the scratch course was not created (see the first manage test)');
+};
+const del = (path: string, data: unknown) => api.delete(path, { data, headers: { Origin: new URL(test.info().project.use.baseURL!).origin } });
+type CourseRow = { course_id: string; title: string; version: number };
+const coursesIn = async (state: 'active' | 'archived' | 'deleted') => {
+  const res = await api.get(`/api/courses?state=${state}`);
+  expect(res.status(), `GET /api/courses?state=${state}`).toBe(200);
+  return ((await res.json()) as { courses: CourseRow[] }).courses;
+};
+const stateOf = async (courseId: string) => {
+  for (const s of ['active', 'archived', 'deleted'] as const) if ((await coursesIn(s)).some((c) => c.course_id === courseId)) return s;
+  return 'missing';
+};
+// e2e/web/manage/manage.spec.ts's helper: the previous menu is gone before the next opens.
+const courseMenu = async (title: string) => {
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  const trigger = page.getByRole('button', { name: `Actions for ${title}`, exact: true });
+  await expect(trigger).not.toHaveAttribute('aria-expanded', 'true');
+  await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  return page.getByRole('menu');
+};
+const manageDir = () => {
+  const dir = resolve(OUT, 'manage');
+  mkdirSync(dir, { recursive: true });
+  return dir;
+};
+
+test('manage: a scratch course is imported onto the pilot material (no compile)', async () => {
+  only('manage');
+  scratch.planId = `lc-manage-${[...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+  scratch.title = scratch.planId;
+  writeScratch(); // before the import, so a run that dies after it still names the course for the cleanup
+  const res = await post('/api/pipeline/courses', {
+    course: { id: scratch.planId, title: scratch.title, material_sha256: plan().material.sha256 },
+    lessons: [{ id: 'M01', title: 'Live check lesson', pages: { pdf: [1, 1] } }],
+  });
+  expect(res.status(), 'scratch course import (409 no_material: import the pilot first, step `import`)').toBe(200);
+  const body = (await res.json()) as { course_id: string; lessons: { lesson_id: string }[] };
+  scratch.courseId = body.course_id;
+  scratch.lessonId = body.lessons[0]!.lesson_id;
+  writeScratch();
+  expect(await stateOf(scratch.courseId)).toBe('active');
+  results.manage = { course_id: scratch.courseId, lesson_id: scratch.lessonId };
+});
+
+test('manage: the learner gets 404 on the scratch course and 403 on owner-only collections', async ({ browser }) => {
+  onlyScratch();
+  expect(LEARNER_SESSION.length, 'web_live.py hands a learner session (live-check in reader.yaml)').toBeGreaterThan(20);
+  const baseURL = test.info().project.use.baseURL!;
+  const origin = new URL(baseURL).origin;
+  const learner = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-US' });
+  try {
+    await learner.addCookies([{ name: '__Host-reader_session', value: LEARNER_SESSION, url: baseURL, secure: true, httpOnly: true, sameSite: 'Lax' }]);
+    const lp = await learner.newPage();
+    const me = await lp.request.get('/api/me');
+    expect(me.status(), 'the learner session signs in').toBe(200);
+    expect(((await me.json()) as { role: string }).role).toBe('learner');
+    const { courseId: c, lessonId: l } = scratch;
+    // [method, path, body, status, error code]; every write is refused before it touches a row (INV-LESSON-20,
+    // SRV-AUTH INV-AUTH-20, SRV-INGEST FR-INGEST-32). The material id is a run-made one that does not exist.
+    const calls: [string, string, unknown, number, string][] = [
+      ['GET', `/api/courses/${c}/impact`, undefined, 404, 'not_found'],
+      ['GET', `/api/courses/${c}/lessons?state=deleted`, undefined, 404, 'not_found'],
+      ['POST', `/api/courses/${c}`, { version: 1, title: 'lc-learner' }, 404, 'not_found'],
+      ['POST', `/api/courses/${c}/archive`, {}, 404, 'not_found'],
+      ['POST', `/api/courses/${c}/unarchive`, { at: 'first' }, 404, 'not_found'],
+      ['DELETE', `/api/courses/${c}`, { confirm: scratch.title }, 404, 'not_found'],
+      ['POST', `/api/courses/${c}/restore`, { at: 'first' }, 404, 'not_found'],
+      ['GET', `/api/lessons/${l}`, undefined, 404, 'not_found'],
+      ['POST', `/api/lessons/${l}`, { version: 1, title: 'lc-learner' }, 404, 'not_found'],
+      ['POST', `/api/lessons/${l}/skip`, {}, 404, 'not_found'],
+      ['DELETE', `/api/lessons/${l}`, {}, 404, 'not_found'],
+      ['GET', '/api/auth/users', undefined, 403, 'owner_only'],
+      ['GET', '/api/settings', undefined, 403, 'owner_only'],
+      ['GET', '/api/audit', undefined, 403, 'owner_only'],
+      ['DELETE', `/api/materials/${scratch.planId}`, { confirm: 'x' }, 403, 'owner_only'],
+    ];
+    const got: { method: string; path: string; status: number; error: string }[] = [];
+    for (const [method, path, data, status, code] of calls) {
+      const opts = data === undefined ? {} : { data, headers: { Origin: origin } };
+      const res = await lp.request.fetch(path, { method, ...opts });
+      const error = ((await res.json().catch(() => ({}))) as { error?: string }).error ?? '';
+      got.push({ method, path: path.replace(c, '{course}').replace(l, '{lesson}').replace(scratch.planId, '{material}'), status: res.status(), error });
+      expect.soft([res.status(), error], `learner ${method} ${path}`).toEqual([status, code]);
+    }
+    const listed = ((await (await lp.request.get('/api/lessons')).json()) as { lessons: { course_id: string }[] }).lessons;
+    expect.soft(listed.some((x) => x.course_id === c), 'the learner lists no lesson of the scratch course').toBe(false);
+    // No owner control on the learner's pages (INV-MANAGE-2 [browser] on the real stack).
+    await lp.goto('/');
+    await expect(lp.getByRole('heading', { level: 1, name: 'Lessons', exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect.soft(lp.locator(`#course-${c}`), 'the scratch course is not on the learner list').toHaveCount(0);
+    await expect.soft(lp.getByRole('button', { name: /^Actions for / }), 'no course or lesson menu for the learner').toHaveCount(0);
+    await expect.soft(lp.getByRole('button', { name: /^Archived \(/ })).toHaveCount(0);
+    await lp.goto('/settings');
+    await expect.soft(lp.getByRole('tab')).toHaveText(['Appearance', 'Account']);
+    await lp.screenshot({ path: resolve(manageDir(), 'learner-settings.png'), fullPage: true });
+    results.manage = { ...(results.manage as object), learner: got };
+  } finally {
+    await learner.close();
+  }
+  // The owner's course is unchanged by the learner's attempts.
+  const row = (await coursesIn('active')).find((x) => x.course_id === scratch.courseId);
+  expect([row?.title, row?.version], 'scratch course unchanged').toEqual([scratch.title, 1]);
+});
+
+test('manage: the owner renames the scratch course on the list', async () => {
+  onlyScratch();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  const group = page.locator(`#course-${scratch.courseId}`);
+  await expect(group.getByRole('heading', { level: 2 })).toHaveText(scratch.title, { timeout: 30_000 });
+  await (await courseMenu(scratch.title)).getByRole('menuitem', { name: 'Rename' }).click();
+  const box = page.getByRole('textbox', { name: 'Course title' });
+  const renamed = `${scratch.planId} renamed`;
+  await box.fill(renamed);
+  await box.press('Enter');
+  await expect(group.getByRole('heading', { level: 2 })).toHaveText(renamed);
+  scratch.title = renamed;
+  const row = (await coursesIn('active')).find((x) => x.course_id === scratch.courseId);
+  expect([row?.title, row?.version], 'renamed on the server, version 2').toEqual([renamed, 2]);
+  await page.screenshot({ path: resolve(manageDir(), 'renamed.png') });
+});
+
+test('manage: archive with Undo, then archive and unarchive from the Archived list', async () => {
+  onlyScratch();
+  const group = page.locator(`#course-${scratch.courseId}`);
+  await (await courseMenu(scratch.title)).getByRole('menuitem', { name: 'Archive' }).click();
+  await expect(page.getByText('Course archived.')).toBeVisible();
+  await expect(group).toHaveCount(0);
+  expect(await stateOf(scratch.courseId), 'archived on the server').toBe('archived');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('Course restored.')).toBeVisible();
+  await expect(group).toHaveCount(1);
+  expect(await stateOf(scratch.courseId), 'Undo unarchived it').toBe('active');
+
+  await (await courseMenu(scratch.title)).getByRole('menuitem', { name: 'Archive' }).click();
+  await expect(group).toHaveCount(0);
+  const archived = page.getByRole('region', { name: /^Archived \(\d+\)$/ });
+  await archived.getByRole('button', { name: /^Archived \(\d+\)$/ }).click();
+  const row = archived.getByRole('listitem').filter({ hasText: scratch.title });
+  await expect(row).toBeVisible();
+  await page.screenshot({ path: resolve(manageDir(), 'archived-list.png'), fullPage: true });
+  await row.getByRole('button', { name: 'Unarchive' }).click();
+  await expect(group).toHaveCount(1);
+  expect(await stateOf(scratch.courseId), 'unarchived from the Archived list').toBe('active');
+  // FR-MANAGE-3: a course unarchived from the list returns at the top.
+  expect((await coursesIn('active'))[0]?.course_id, 'unarchived at the top').toBe(scratch.courseId);
+});
+
+test('manage: delete with typed confirmation, then restore on Settings → Data', async () => {
+  onlyScratch();
+  const group = page.locator(`#course-${scratch.courseId}`);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await (await courseMenu(scratch.title)).getByRole('menuitem', { name: 'Delete…' }).click();
+  const dialog = page.getByRole('dialog', { name: `Delete the course “${scratch.title}”?` });
+  await expect(dialog).toBeVisible();
+  const confirm = dialog.getByRole('button', { name: 'Delete' });
+  await expect(confirm, 'disabled before the title is typed').toBeDisabled();
+  // FR-MANAGE-2's target: the title's first 40 code points, trimmed (the scratch title is shorter).
+  await dialog.getByRole('textbox', { name: `Type ${scratch.title} to confirm` }).fill(scratch.title);
+  await expect(confirm).toBeEnabled();
+  await page.screenshot({ path: resolve(manageDir(), 'delete-dialog.png') });
+  await confirm.click();
+  await expect(page.getByText('Course deleted.')).toBeVisible();
+  await expect(group).toHaveCount(0);
+  expect(await stateOf(scratch.courseId), 'deleted on the server').toBe('deleted');
+
+  await page.goto('/settings');
+  await page.getByRole('tab', { name: 'Data' }).click();
+  const deleted = page.getByRole('region', { name: 'Recently deleted' });
+  const item = deleted.getByRole('listitem').filter({ hasText: scratch.title });
+  await expect(item).toBeVisible({ timeout: 30_000 });
+  await page.screenshot({ path: resolve(manageDir(), 'recently-deleted.png'), fullPage: true });
+  await item.getByRole('button', { name: 'Restore' }).click();
+  await expect(deleted.getByText('Restored.')).toBeVisible();
+  expect(await stateOf(scratch.courseId), 'restored on the server').toBe('active');
+  await page.goto('/');
+  await expect(group.getByRole('heading', { level: 2 })).toHaveText(scratch.title, { timeout: 30_000 });
+  results.manage = { ...(results.manage as object), flows: ['rename', 'archive', 'undo', 'unarchive', 'delete', 'restore'] };
+});
+
+test('manage: the scratch course is deleted again for the cleanup', async () => {
+  onlyScratch();
+  // Whatever state an earlier failure left: active or archived courses are deleted (soft), so the owner's list
+  // positions close up before web_live.py removes the rows.
+  const state = await stateOf(scratch.courseId);
+  if (state === 'active' || state === 'archived') {
+    const current = [...(await coursesIn('active')), ...(await coursesIn('archived'))].find((x) => x.course_id === scratch.courseId)!;
+    const res = await del(`/api/courses/${scratch.courseId}`, { confirm: [...current.title.normalize('NFC')].slice(0, 40).join('').trim() });
+    expect(res.status(), 'DELETE the scratch course').toBe(200);
+  }
+  expect(await stateOf(scratch.courseId)).toBe('deleted');
 });
 
 // SRV-TUTOR NFR-TUTOR-1..3 over the HTTP API (VEC-TUTOR-7): questions-v2 with v03 → t01 (40 independent questions),

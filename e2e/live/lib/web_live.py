@@ -21,6 +21,9 @@ owner, in one of two modes, chosen by counting the owner's passkeys (owner's liv
     afterwards only the owner's credentials and sessions created since this run started are deleted.
 Neither mode runs an owner-wide delete, and --reset-owner-passkeys is refused. The course plan and questions-v2 are
 handed over as JSON files in the out directory, which is never committed.
+Step `manage` (WEB-MANAGE [live]) adds one id-only session row for the configured learner `live-check`
+(READER_LEARNER_SESSION, deleted by its id hash afterwards, scanned for like the owner's value) and, after the run,
+removes exactly the scratch course the step created, by the run-generated plan id in manage-created.json.
 """
 
 from __future__ import annotations
@@ -194,6 +197,89 @@ def prepare_owner(project: str) -> dict[str, str] | None:
     return {"mode": "bootstrap", "delete": created_since_sql(stamp)}
 
 
+LEARNER = f"handle = '{HANDLE}' AND role = 'learner' AND disabled_at IS NULL"
+
+
+def prepare_learner(project: str) -> dict[str, str] | None:
+    """WEB-MANAGE INV-MANAGE-2 [live] (step `manage`): one id-only session row for the configured learner
+    `live-check`, handed to Playwright as READER_LEARNER_SESSION and deleted by its id hash afterwards. Its passkeys
+    and other sessions are never touched."""
+    from plan_live import session_sql  # here: plan_live imports this module at its top
+
+    code, count = psql(project, EXISTS_SQL)
+    if code != 0 or count != "1":
+        line("FAIL", "browser: manage learner session row created (one row, by id)",
+             "add users: [{handle: live-check, role: learner}] to reader.yaml and run `reader up`")
+        return None
+    token = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip("=")
+    insert, delete = session_sql(token, SESSION_TTL_MIN, user=LEARNER)
+    ok = one_row(project, insert)
+    line("PASS" if ok else "FAIL", "browser: manage learner session row created (one row, by id)")
+    return {"token": token, "delete": delete} if ok else None
+
+
+PLAN_ID_RE = re.compile(r"^lc-manage-[0-9a-f]{8}$")
+
+
+def cleanup_manage(project: str, out: Path) -> None:
+    """WEB-MANAGE [live]: remove exactly the scratch course the `manage` step created, by its run-generated plan id.
+
+    The suite writes the plan id to manage-created.json before the import. The course is the one whose lessons
+    course_plans maps from that plan id; it is removed only if every one of its lessons comes from that plan, in one
+    transaction (progress, bookmarks and notes of those lessons, their course_plans rows, the lessons, the course).
+    Every foreign key is ON DELETE RESTRICT, so a row this step did not expect (a compile run, a tutor question, a
+    revision) aborts the transaction and leaves everything in place. The audit rows stay (append-only, ids only)."""
+    path = out / "manage-created.json"
+    if not path.exists():
+        return
+    created = json.loads(path.read_text("utf-8"))
+    plans = [p for p in created.get("plan_course_ids", []) if isinstance(p, str) and PLAN_ID_RE.fullmatch(p)]
+    removed = 0
+    for plan_id in plans:
+        code, found = psql(
+            project,
+            "SELECT DISTINCT l.course_id FROM course_plans p JOIN lessons l ON l.id = p.lesson_id"
+            f" WHERE p.plan_course_id = '{plan_id}' AND p.owner_id = {OWNER};",
+        )
+        ids = found.split() if code == 0 else []
+        if code != 0 or len(ids) > 1 or not all(UUID_RE.fullmatch(i) for i in ids):
+            line("FAIL", "browser: manage scratch course removed by its plan id", "lookup failed")
+            return
+        if not ids:
+            continue  # the import never happened
+        course = ids[0]
+        lessons = f"(SELECT id FROM lessons WHERE course_id = '{course}')"
+        code, foreign = psql(
+            project,
+            f"SELECT count(*) FROM lessons l WHERE l.course_id = '{course}' AND NOT EXISTS (SELECT 1 FROM course_plans p"
+            f" WHERE p.lesson_id = l.id AND p.plan_course_id = '{plan_id}');",
+        )
+        if code != 0 or foreign != "0":
+            line("FAIL", "browser: manage scratch course removed by its plan id", "the course has lessons from another plan")
+            return
+        code, count = psql(
+            project,
+            f"DELETE FROM lesson_progress WHERE lesson_id IN {lessons}; "
+            f"DELETE FROM lesson_bookmarks WHERE lesson_id IN {lessons}; "
+            f"DELETE FROM lesson_notes WHERE lesson_id IN {lessons}; "
+            f"DELETE FROM course_plans WHERE plan_course_id = '{plan_id}' AND lesson_id IN {lessons}; "
+            f"DELETE FROM lessons WHERE course_id = '{course}'; "
+            f"WITH d AS (DELETE FROM courses WHERE id = '{course}' AND owner_id = {OWNER} RETURNING 1) "
+            "SELECT count(*) FROM d;",
+        )
+        if code != 0:
+            line("FAIL", "browser: manage scratch course removed by its plan id", "psql failed (rolled back)")
+            return
+        removed += int(count.strip().splitlines()[-1] or 0)
+    left = 0
+    for plan_id in plans:
+        _, n = psql(project, f"SELECT count(*) FROM course_plans WHERE plan_course_id = '{plan_id}';")
+        left += int(n.strip() or 0)
+    line("PASS" if left == 0 else "FAIL", "browser: manage scratch course removed by its plan id",
+         f"{removed} course(s) removed, {left} plan row(s) left")
+    path.unlink(missing_ok=True)
+
+
 def slice_inputs(out: Path, steps: str) -> dict[str, str]:
     """The pilot plan (pilot/bashir/course.yaml) and questions-v2 as JSON for the slice suite; ids, pages, questions."""
     from ruamel.yaml import YAML
@@ -321,11 +407,18 @@ def main() -> int:
         owner = prepare_owner(args.project)
         if owner is None:
             return failures
+        (out / "manage-created.json").unlink(missing_ok=True)  # only this run's scratch course is removed
+        learner = prepare_learner(args.project) if "manage" in args.slice_steps.split(",") else None
         try:
-            run_suite(args, out, suite, spki, root_pem, "owner", owner)
+            run_suite(args, out, suite, spki, root_pem, "owner", owner, learner)
         finally:
             # SRV-AUTH FR-AUTH-32: the sign-up accounts this run created, by id, before anything else.
             cleanup_signups(args.project, out)
+            cleanup_manage(args.project, out)  # WEB-MANAGE [live]: the scratch course, by its plan id
+            if learner is not None:
+                ok = one_row(args.project, learner["delete"])
+                line("PASS" if ok else "FAIL", "browser: the run's learner session row deleted by id")
+                learner.clear()
             if owner["mode"] == "session":
                 ok = one_row(args.project, owner["delete"])
                 line("PASS" if ok else "FAIL", "browser: the run's owner session row deleted by id")
@@ -347,9 +440,9 @@ def main() -> int:
 
 
 def run_suite(args: argparse.Namespace, out: Path, suite: Path, spki: str, root_pem: Path, who: str,
-              owner: dict[str, str] | None = None) -> int:
+              owner: dict[str, str] | None = None, learner: dict[str, str] | None = None) -> int:
     """Issue the link (or hand over the session), run Playwright with the secret in its environment only, then
-    guard every artifact."""
+    guard every artifact. `learner` (step `manage`) adds the learner session value, guarded the same way."""
     extra: dict[str, str] = {}
     secret_var = "READER_BOOTSTRAP_TOKEN"
     if who == "owner":
@@ -383,6 +476,9 @@ def run_suite(args: argparse.Namespace, out: Path, suite: Path, spki: str, root_
         **extra,
     }
     del token
+    learner_bytes = learner["token"].encode() if learner else b""
+    if learner:
+        env["READER_LEARNER_SESSION"] = learner["token"]
     started = time.monotonic()
     with (out / "playwright.log").open("wb") as log:
         # Own process group, so a timeout stops Playwright's runner and browsers too, not only npx.
@@ -399,6 +495,7 @@ def run_suite(args: argparse.Namespace, out: Path, suite: Path, spki: str, root_
                 proc.wait()
             rc = -1
     env.pop(secret_var)
+    env.pop("READER_LEARNER_SESSION", None)
     elapsed = time.monotonic() - started
 
     trace = out / "trace.zip"
@@ -406,6 +503,11 @@ def run_suite(args: argparse.Namespace, out: Path, suite: Path, spki: str, root_
         redact_cookies(trace)
     hits = scrub_token(out, token_bytes)
     del token_bytes
+    if learner_bytes:
+        found = scrub_token(out, learner_bytes)
+        line("FAIL" if found else "PASS", "browser: learner session value appears in no artifact",
+             f"(found and removed in: {', '.join(found)})" if found else "")
+    del learner_bytes
     label = ("browser: session value appears in no artifact" if secret_var == "READER_SESSION"
              else "browser: bootstrap token appears in no artifact")
     line("FAIL" if hits else "PASS", label,
