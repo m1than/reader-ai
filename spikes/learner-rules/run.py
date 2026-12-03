@@ -84,7 +84,7 @@ def summarise(name: str, p: Params, runs: list[dict[str, Any]]) -> dict[str, Any
     def col(w: int, f: Any) -> list[float]:
         return [f(r["weeks"][w - 1]) for r in runs]
 
-    per_week = []
+    per_week: list[dict[str, Any]] = []
     for w in range(1, WEEKS + 1):
         n3 = col(w, lambda x: x["n"][3])
         inc = col(w, lambda x: x["included"])
