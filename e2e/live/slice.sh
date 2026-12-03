@@ -5,8 +5,10 @@
 #   bash e2e/live/slice.sh --config PATH --out DIR [--steps LIST] [--no-ingest] [--reset-owner-passkeys]
 #                          [--tutor-bench-dir DIR] [--tutor-bench-from N] [--tutor-bench-dry]
 #
-#   --steps   default: routes,import,embed,bench,compile,lesson,tutor,ui,auth,signup (see e2e/web/live/owner.slice.ts).
-#             `routes` alone, `bench`, `ui`, `auth` or `signup` spends nothing; `compile` spends up to the run cap ($8), `tutor` up to
+#   --steps   default: routes,import,embed,bench,compile,lesson,tutor,ui,auth,signup,manage (see
+#             e2e/web/live/owner.slice.ts). `routes` alone, `bench`, `ui`, `auth`, `signup` or `manage` spends nothing
+#             (`manage` alone, with the pilot already imported: --steps manage --no-ingest; it needs the learner
+#             `live-check` in reader.yaml, as deploy/reader.example.yaml declares it); `compile` spends up to the run cap ($8), `tutor` up to
 #             3 × $0.30; `tutor-bench` (not in the default) asks SRV-TUTOR's 40 bench questions without a cell:
 #             about 40 × $0.046 ≈ $1.8, at most 40 × $0.30 (the driver stops before a question that could take the
 #             spend recorded in --tutor-bench-dir over $12), stopping at the $3 daily cap.
@@ -32,7 +34,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 USAGE="usage: $0 --config PATH --out DIR [--steps LIST] [--no-ingest] [--reset-owner-passkeys] [--tutor-bench-dir DIR] [--tutor-bench-from N] [--tutor-bench-dry]"
 CONFIG=""
-STEPS="routes,import,embed,bench,compile,lesson,tutor,ui,auth,signup"
+STEPS="routes,import,embed,bench,compile,lesson,tutor,ui,auth,signup,manage"
 OUT=""
 INGEST=1
 RESET=()
