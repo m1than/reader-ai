@@ -37,6 +37,7 @@ criteria:
 # guard-tests ratchet (FR-DOD-13); the initial list is reviewed with this spec.
 not_user_facing:
   - { spec: OPS-DOD, reason: "tooling: this index and its verifier" }
+  - { spec: SRV-KB, reason: "library slice with no route yet (SRV-KB defers); the G2 approval operation lands with task V.kb-g2-route" }
   - { route: "GET /api/healthz", reason: "container health probe (FR-AUTH-2), not a user action" }
   - { route: "GET /api/auth/static/passkey.js", reason: "static asset of the bootstrap and sign-in pages" }
   - { command: "reader-server", reason: "container entrypoint: the api, worker and mcp roles and --healthcheck (OPS-DEPLOY); its bootstrap-link runs only through `reader bootstrap` (FR-CLI-21)" }
