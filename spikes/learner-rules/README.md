@@ -128,6 +128,17 @@ flag, a **true false alarm** = the learner knew the concept just before the flag
   why G asks whether flags are classifiable, and why the decline configurations exist.
 - Mastery precision is about K × (1 − slip) × (1 − forget)^gap + (1 − K) × guess, with K the known share among
   decisions: it under-reads K by about slip + forgetting. Reported as a description, not judged.
+- k\* = 2 by arithmetic in every configuration: P(known | 2 correct) = 0.79 × 0.81 / (0.79 × 0.81 + 0.21 × 0.04)
+  = 0.987 at baseline, about 0.98 or more in all others (deep-reviewer round 2). So M reduces to "P(length 2 passes
+  the ADR bar by course end) ≥ 0.5". This learner model never makes a longer streak necessary, so the result cannot
+  show whether the rule discriminates between lengths, and is no evidence for moving the streak to 2.
+- G's baseline verdict and its robustness are fixed by construction (no sensitivity parameter touches the review);
+  the informative G result is the decline configurations' classifiable share, sensitivity and specificity.
+- The learner stops after the last lesson, so the last lessons' decisions and flags get no re-check or review; course
+  end censoring and exclusion are slightly overstated against a learner who keeps reviewing.
+- `p_decline` is drawn once per session for all waiting flags together, not per flag.
+- S: the pre-registered verdict is the `slip` = 0.05 configuration's; `criteria.S.baseline` in `summary.json` is the
+  generic verdict at baseline, the robustness reference only.
 
 ## Measures
 
@@ -197,3 +208,6 @@ results are kept.
   lessons and M, G, S are judged at course end; self-graded answers filtered by `answer_type`. Non-blocking ones
   taken: live state == replay check, verdicts computed in code, by-construction facts listed, `session_start`
   events, the review cap serves whole concepts, the field list, the progress entry, the `revisit_when` note.
+- 2026-12-04, deep-reviewer round 2: **approve**, no blocking. Its notes added above under "Known by construction"
+  before the run. The real replay should assert that at least one event is counted (a log without `answer_type`
+  counts nothing).
