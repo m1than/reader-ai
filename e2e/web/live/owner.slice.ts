@@ -129,6 +129,7 @@ test.afterEach(save);
 
 test.afterAll(async () => {
   save();
+  await softDeleteScratch().catch(() => undefined); // step `manage`: web_live.py removes the rows either way
   await context.close();
 });
 
@@ -850,6 +851,15 @@ const courseMenu = async (title: string) => {
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   return page.getByRole('menu');
 };
+/** An active or archived scratch course is deleted (soft), so the owner's list positions close up before web_live.py
+ * removes the rows. Idempotent; the last manage test and afterAll (which runs after a serial failure) both call it. */
+const softDeleteScratch = async () => {
+  if (!scratch.courseId) return;
+  const current = [...(await coursesIn('active')), ...(await coursesIn('archived'))].find((x) => x.course_id === scratch.courseId);
+  if (!current) return;
+  const res = await del(`/api/courses/${scratch.courseId}`, { confirm: [...current.title.normalize('NFC')].slice(0, 40).join('').trim() });
+  expect(res.status(), 'DELETE the scratch course').toBe(200);
+};
 const manageDir = () => {
   const dir = resolve(OUT, 'manage');
   mkdirSync(dir, { recursive: true });
@@ -914,13 +924,30 @@ test('manage: the learner gets 404 on the scratch course and 403 on owner-only c
       got.push({ method, path: path.replace(c, '{course}').replace(l, '{lesson}').replace(scratch.planId, '{material}'), status: res.status(), error });
       expect.soft([res.status(), error], `learner ${method} ${path}`).toEqual([status, code]);
     }
-    const listed = ((await (await lp.request.get('/api/lessons')).json()) as { lessons: { course_id: string }[] }).lessons;
+    const listed = ((await (await lp.request.get('/api/lessons')).json()) as { lessons: { course_id: string; lesson_id: string; title: string }[] }).lessons;
     expect.soft(listed.some((x) => x.course_id === c), 'the learner lists no lesson of the scratch course').toBe(false);
-    // No owner control on the learner's pages (INV-MANAGE-2 [browser] on the real stack).
+    // No owner control on the learner's pages (INV-MANAGE-2 [browser] on the real stack). The list must have settled
+    // (lessons loaded, the lazy manage slot rendered) before an absence proves anything (deep-reviewer, 2026-12-04).
+    const lessonsLoaded = lp.waitForResponse((r) => new URL(r.url()).pathname === '/api/lessons' && r.request().method() === 'GET');
     await lp.goto('/');
+    await lessonsLoaded;
     await expect(lp.getByRole('heading', { level: 1, name: 'Lessons', exact: true })).toBeVisible({ timeout: 30_000 });
+    if (listed.length > 0) await expect(lp.locator('#content .course-group').first()).toBeVisible({ timeout: 30_000 });
+    const row = lp.locator('#content .course-group li').filter({ has: lp.locator('a[href^="/lessons/"]') }).first();
+    if (listed.length > 0 && (await row.count()) > 0) {
+      // A learner's lesson row keeps the two reader items (FR-MANAGE-4: Mark as done, Clear tutor history); opening
+      // the menu sends no request (INV-MANAGE-1).
+      await row.hover();
+      const trigger = row.getByRole('button', { name: /^Actions for / });
+      await expect(trigger, 'the lesson menu renders for the learner').toBeVisible({ timeout: 30_000 });
+      await trigger.click();
+      await expect.soft(lp.getByRole('menu').getByRole('menuitem'), 'reader items only').toHaveText([/^Mark as (not )?done$/, 'Clear tutor history…']);
+      await lp.keyboard.press('Escape');
+    } else if (listed.length === 0) {
+      await expect(lp.getByText('No lessons yet')).toBeVisible({ timeout: 30_000 });
+    }
     await expect.soft(lp.locator(`#course-${c}`), 'the scratch course is not on the learner list').toHaveCount(0);
-    await expect.soft(lp.getByRole('button', { name: /^Actions for / }), 'no course or lesson menu for the learner').toHaveCount(0);
+    await expect.soft(lp.locator('.course-head').getByRole('button', { name: /^Actions for / }), 'no course menu for the learner').toHaveCount(0);
     await expect.soft(lp.getByRole('button', { name: /^Archived \(/ })).toHaveCount(0);
     await lp.goto('/settings');
     await expect.soft(lp.getByRole('tab')).toHaveText(['Appearance', 'Account']);
@@ -1012,14 +1039,7 @@ test('manage: delete with typed confirmation, then restore on Settings → Data'
 
 test('manage: the scratch course is deleted again for the cleanup', async () => {
   onlyScratch();
-  // Whatever state an earlier failure left: active or archived courses are deleted (soft), so the owner's list
-  // positions close up before web_live.py removes the rows.
-  const state = await stateOf(scratch.courseId);
-  if (state === 'active' || state === 'archived') {
-    const current = [...(await coursesIn('active')), ...(await coursesIn('archived'))].find((x) => x.course_id === scratch.courseId)!;
-    const res = await del(`/api/courses/${scratch.courseId}`, { confirm: [...current.title.normalize('NFC')].slice(0, 40).join('').trim() });
-    expect(res.status(), 'DELETE the scratch course').toBe(200);
-  }
+  await softDeleteScratch();
   expect(await stateOf(scratch.courseId)).toBe('deleted');
 });
 

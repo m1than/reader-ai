@@ -51,7 +51,7 @@ from passkey_check import EXISTS_SQL, RESET_SQL, bootstrap_token, compose, psql 
 HANDLE = "live-check"
 PLAYWRIGHT_TIMEOUT_S = 20 * 60  # whole browser suite; each step inside is bounded by its own timeout
 SLICE_TIMEOUT_S = 225 * 60  # --owner: owner.slice.ts budgets import 10 + embed 80 + bench 20 + compile 75 + 11 + ui 10
-#                              + auth 5
+#                              + auth 5 (+ signup and manage, a few minutes, within the slack)
 REPO = Path(__file__).resolve().parents[3]
 OWNER_PASSKEYS_SQL = (
     "SELECT count(*) FROM webauthn_credentials c JOIN users u ON u.id = c.owner_id WHERE u.role = 'owner';"
@@ -197,9 +197,6 @@ def prepare_owner(project: str) -> dict[str, str] | None:
     return {"mode": "bootstrap", "delete": created_since_sql(stamp)}
 
 
-LEARNER = f"handle = '{HANDLE}' AND role = 'learner' AND disabled_at IS NULL"
-
-
 def prepare_learner(project: str) -> dict[str, str] | None:
     """WEB-MANAGE INV-MANAGE-2 [live] (step `manage`): one id-only session row for the configured learner
     `live-check`, handed to Playwright as READER_LEARNER_SESSION and deleted by its id hash afterwards. Its passkeys
@@ -212,7 +209,7 @@ def prepare_learner(project: str) -> dict[str, str] | None:
              "add users: [{handle: live-check, role: learner}] to reader.yaml and run `reader up`")
         return None
     token = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip("=")
-    insert, delete = session_sql(token, SESSION_TTL_MIN, user=LEARNER)
+    insert, delete = session_sql(token, SESSION_TTL_MIN, who="learner")
     ok = one_row(project, insert)
     line("PASS" if ok else "FAIL", "browser: manage learner session row created (one row, by id)")
     return {"token": token, "delete": delete} if ok else None
@@ -407,14 +404,19 @@ def main() -> int:
         owner = prepare_owner(args.project)
         if owner is None:
             return failures
-        (out / "manage-created.json").unlink(missing_ok=True)  # only this run's scratch course is removed
-        learner = prepare_learner(args.project) if "manage" in args.slice_steps.split(",") else None
+        # A killed earlier run's scratch course (its manifest survived): removed by the same guarded cleanup.
+        cleanup_manage(args.project, out)
+        steps = {s.strip() for s in args.slice_steps.split(",")}
+        learner = prepare_learner(args.project) if "manage" in steps else None
         try:
             run_suite(args, out, suite, spki, root_pem, "owner", owner, learner)
         finally:
-            # SRV-AUTH FR-AUTH-32: the sign-up accounts this run created, by id, before anything else.
-            cleanup_signups(args.project, out)
-            cleanup_manage(args.project, out)  # WEB-MANAGE [live]: the scratch course, by its plan id
+            try:
+                # SRV-AUTH FR-AUTH-32: the sign-up accounts this run created, by id, before anything else.
+                cleanup_signups(args.project, out)
+                cleanup_manage(args.project, out)  # WEB-MANAGE [live]: the scratch course, by its plan id
+            except Exception as e:  # the session rows below are deleted whatever happened here
+                line("FAIL", "browser: run data cleanup finished", type(e).__name__)
             if learner is not None:
                 ok = one_row(args.project, learner["delete"])
                 line("PASS" if ok else "FAIL", "browser: the run's learner session row deleted by id")

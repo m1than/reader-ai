@@ -25,7 +25,7 @@ import secrets
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
@@ -48,9 +48,18 @@ def report(name: str, ok: bool, detail: str = "") -> bool:
     return ok
 
 
-def session_sql(token: str, ttl_min: int = SESSION_TTL_MIN, user: str = "role = 'owner'") -> tuple[str, str]:
-    """The INSERT and the DELETE of this run's one session, by its id hash only. `user` is a fixed condition that
-    picks exactly one user: the owner by default; web_live.py's `manage` step passes the learner `live-check`."""
+SESSION_USERS = {  # fixed conditions, each picking exactly one user
+    "owner": "role = 'owner'",
+    "learner": "handle = 'live-check' AND role = 'learner' AND disabled_at IS NULL",  # web_live.py's `manage` step
+}
+
+
+def session_sql(
+    token: str, ttl_min: int = SESSION_TTL_MIN, who: Literal["owner", "learner"] = "owner"
+) -> tuple[str, str]:
+    """The INSERT and the DELETE of this run's one session (the owner's, or the learner `live-check`'s), by its id
+    hash only."""
+    user = SESSION_USERS[who]
     h = hashlib.sha256(token.encode("utf-8")).hexdigest()
     insert = (
         "INSERT INTO sessions (id_sha256, owner_id, expires_at) "

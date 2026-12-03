@@ -1694,8 +1694,9 @@ tasks:
         material through POST /api/pipeline/courses; the configured learner `live-check`, through one id-only
         session row web_live.py creates and deletes by its id hash (no passkey; its value is scanned for in every
         artifact like the owner's), gets 404 not_found on 11 routes of that course and lesson and 403 owner_only
-        on GET /api/auth/users, /api/settings, /api/audit and DELETE /api/materials/{id}, sees no `Actions for`
-        menu, no Archived list and only the Appearance and Account tabs; the owner on `/` renames the course,
+        on GET /api/auth/users, /api/settings, /api/audit and DELETE /api/materials/{id}, sees no course menu
+        (a lesson row's menu holds only the reader items Mark as done and Clear tutor history), no Archived list
+        and only the Appearance and Account tabs; the owner on `/` renames the course,
         archives it and undoes that, archives it again and unarchives it from 'Archived (n)' (back at the top),
         deletes it with typed confirmation, restores it on Settings → Data, and the step deletes it again.
         web_live.py then removes exactly that course's rows by the plan id written to OUT/manage-created.json before
@@ -1703,7 +1704,12 @@ tasks:
         audit_log rows of the run stay (append-only by SRV-EVENTS FR-EVENTS-30; ids only, they show in Settings →
         Data → Activity as 'course <8 hex>'). Run (coordinator, the stack up, the pilot imported): bash
         e2e/live/slice.sh --config <reader.yaml> --out <dir outside the repo> --steps manage --no-ingest. Not run
-        yet in this branch (a Docker spike holds the machine).",
+        yet in this branch (a Docker spike holds the machine). deep-reviewer (Fable) one round: changes, 1 blocking
+        (the learner's 'no Actions for menu' check was wrong for a learner with lessons, whose rows keep the reader
+        items, and raced the lazy slot) fixed by waiting for GET /api/lessons and scoping the check to course menus,
+        a lesson row's menu checked to hold only the reader items; non-blocking applied: the soft delete also runs
+        in afterAll, the cleanups cannot skip the session-row deletes, a killed run's manifest is cleaned at the
+        next start, steps are trimmed, session_sql takes a two-value `who`, the live-check need is documented.",
       next: "the coordinator runs the `manage` live step and records the result here; owner rules on the declared
         deviations (ask).",
       ask: "Owner: rule on the WEB-MANAGE deviations still open (accept each as built, or ask for the spec's
