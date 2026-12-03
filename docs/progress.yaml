@@ -1282,7 +1282,16 @@ tasks:
         reads the title in the FOR SHARE statement and names its [db] cases. Non-blocking applied: existing lessons
         keep their titles (stated), the read's size bound and the no-outline value stated, INV-INGEST-1 cited, the
         mixed-name cosmetic effect stated. Not applied: the counts-only query on the running stack (Docker is off
-        limits in this run)." }
+        limits in this run). Spec round 2 + code round 1 (b61e0649): SPEC VERDICT approve (approved by agent,
+        non-blocking applied); CODE changes — ruff E501/I001 and page_headings' owner check untested, both fixed in
+        1018e7a (another owner's heading seeded in test_route_locks_db.py), non-blocking applied.",
+      checks: "2026-12-04 on 1018e7a: bash tools/ci-local.sh PASS on every step except pytest, whose run hit
+        testcontainers connection timeouts (tests/ingest/test_upload_db.py) and two Docker-dependent failures
+        (test_signup_db kernel, test_blobs_owner) while other worktrees' runs shared Docker; those pass in isolation
+        (45 passed), and a full rerun of the server suite passed: 4497 passed, 70 skipped.",
+      next: "Merge into V/wave3 (no PR per module, owner's single final PR). Live: the stage check expects new
+        titles only on lessons the import creates; the pilot course gets its human title by the owner's course
+        rename (FR-LESSON-22)." }
   - { id: V.ingest-code-hyphen, stage: V, kind: fix, track: engineering, status: todo, needs: [V.live],
       what: "pdfium replaces a line-end hyphen and its break with U+0002 in code, so `alpha-`/`beta + 1` becomes
         `alphabeta + 1`, against FR-INGEST-7's 'no line joined' (investigator, 2026-11-24, synthetic PDF; found with
