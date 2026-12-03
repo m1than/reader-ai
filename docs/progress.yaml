@@ -1782,6 +1782,8 @@ tasks:
         FR-INGEST-19's busy column is the three-valued text FR-INGEST-20/-23 use; the run-time probe's package copy
         is a data file (cross_process_probe.txt); FR-UI-12's chunk sentence points to FR-UI-13's mount." }
   - { id: V.manage, stage: V, kind: module, track: product, status: in_progress, branch: V/manage,
+      owner_decision: "2026-12-04, owner-confirm (957d89ae): the six declared deviations are accepted as built.
+        Left: one live run of the `manage` step",
       needs: [V.design-pass, V.onboarding-upload, V.compile-ui],
       what: "Owner 2026-11-24 (Russian): no edit buttons, no customization, no deletion. The management layer: every
         create, edit, delete and customize action for courses, lessons, revisions, compile runs, materials, tutor
@@ -2296,7 +2298,9 @@ tasks:
       ask: "which first: (1) learner-model ADR (graded cells, learner events, concept state, diagnosis, route
         adaptation; amends ADR-0009, ADR-0010), (2) kernel microVM ADR with a zero-credit spike (needs Apple
         container or Lima installed on the Mac), (3) both in parallel; answered (3)" }
-  - { id: V.adr-learner-model, stage: V, kind: design, status: blocked, needs: [V.learning-requirements],
+  - { id: V.adr-learner-model, stage: V, kind: design, status: done, needs: [V.learning-requirements],
+      owner_decision: "2026-12-04, owner-confirm (957d89ae): ADR-0041 accepted; Q1 a minimal SRV-KB registry slice
+        before stage 6: yes; Q2 reorder/depth/placement decided after learner-rules; Q3 4 h idle ends a session: yes",
       branch: V/adr-learner-model,
       what: "ADR-0041 (proposed), merged into V/wave3 (363824af): graded pretest and check items naming one
         concept each (>= 2 machine-graded per taught concept, <= 10 taught concepts per lesson); learner_events
@@ -2421,7 +2425,9 @@ tasks:
         budget. Shipped models run in Docker on CPU and ADR-0028 rejected a host-native service, so even a recall
         pass needs a new ADR. Parked by the lead: not worth the owner's run until a CPU-fast reranker exists",
       ask: "none now; revisit with a smaller CPU reranker or if the owner wants a host-native model service" }
-  - { id: V.tutor-grounding, stage: V, kind: spike, status: in_progress, needs: [V.spike.tutor-sources],
+  - { id: V.tutor-grounding, stage: V, kind: spike, status: done, needs: [V.spike.tutor-sources],
+      owner_decision: "2026-12-04, owner-confirm (957d89ae): the tutor stays on answer-v2 (no longer provisional).
+        NFR-TUTOR-3's 0.8 full-grounded target is still unmet; the remaining levers stay in V.tutor-retrieval",
       branch: V/tutor-partial,
       fix2: "2026-12-01, V/tutor-v3 (5d9121f7 spec + Red, d6fb8ce8 Green; round 1 changes applied next):
         SRV-TUTOR tutor_partial_v3, approved by agent 2026-12-01 after deep-reviewer round 2 approve
@@ -2676,7 +2682,8 @@ tasks:
         Estimate (floor bound): e0 $0.40 (fits the $1.00 limit), e0,e3 $1.12 (needs the owner's --allot 1.15),
         e0,e3,e4 $1.30; expected $0.14 / $0.38 / $0.44. A preferred E reverses owner decision 2 (FR-SEARCH-35
         card_context true for mcp), so it ships only by the owner's decision" }
-  - { id: V.adr-mcp-retrieval, stage: V, kind: owner, status: blocked, needs: [V.spike.mcp-judge],
+  - { id: V.adr-mcp-retrieval, stage: V, kind: owner, status: done, needs: [V.spike.mcp-judge],
+      owner_decision: "2026-12-04, owner-confirm (957d89ae): ADR-0040 accepted",
       branch: V/adr-mcp-retrieval, adr: docs/adr/0040-mcp-card-budget-and-judge-first.md,
       reason: "proposed ADR waits for the owner",
       ask: "owner: accept, change or reject ADR-0040 (on the owner-channel stand-in, not real MCP: budget 4,000 gave
