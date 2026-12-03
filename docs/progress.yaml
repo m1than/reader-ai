@@ -2112,7 +2112,7 @@ tasks:
         written back after; the hardened FR-OBS-29 [image] test stays the first Red test). Next: the owner's
         decision on ADR-0038 (his script sets its status on this branch); then the phase 2 requirements move
         into SRV-OBS with their Red tests. The owner accepted ADR-0038 (2026-11-25, b34b712)." }
-  - { id: V.obs-mlflow-phase2-impl, stage: 2, kind: module, track: engineering, status: in_progress,
+  - { id: V.obs-mlflow-phase2-impl, stage: 2, kind: module, track: engineering, status: done,
       needs: [V.obs-mlflow-phase2], branch: V/obs-mlflow-phase2-impl,
       what: "Red and Green of SRV-OBS phase 2 (FR-OBS-20..35, ADR-0038 accepted) with the paired FR-EVENTS-32,
         FR-PIPELINE-18, FR-INGEST-26, FR-TUTOR-15, FR-UI-31, FR-CLI-24 and FR-DEPLOY-15. Ops first; the
@@ -2149,7 +2149,13 @@ tasks:
         [db] and [image] tests skipped; Playwright browser suite (web test server, no stack) 503 passed. Still to
         run with Docker: the full pytest with its [db] tests, test_images_phase2 and test_images_migrate
         (READER_TEST_IMAGE_BUILD=1), and the burst (READER_TEST_BURST=1), whose printed numbers and largest
-        docker stats gap go here (FR-OBS-34 item 6; the 15 s gap tolerance has no measurement yet)." }
+        docker stats gap go here (FR-OBS-34 item 6; the 15 s gap tolerance has no measurement yet).",
+      measured: "2026-12-04 on V/wave3 d07b4c46, coordinator, free: full tools/ci-local.sh PASS with Docker ([db]
+        tests included); test_images_phase2 + test_images_migrate (READER_TEST_IMAGE_BUILD=1) 23 passed, 1 skipped
+        (the opt-in burst); burst (READER_TEST_BURST=1) passed: 35,560 of 35,560 spans stored over 580 traces, ingest
+        p50 0.81 s, p95 11.30 s, max 12.52 s (limit 30 s), send 12.5 s, store journal_mode wal, peaks mlflow 395 MiB,
+        jaeger 53 MiB, rotel 20 MiB, bench 6 x 200, 6 docker stats samples. The largest sampling gap is not printed
+        by the test, so the 15 s tolerance is still unmeasured (a reported-only field to add)." }
   - { id: S2.SRV-NOTIFY, stage: 2, kind: module, track: product, status: todo, needs: [S2.SRV-EVENTS] }
   - { id: S2.live, stage: 2, kind: live, status: todo, needs: [S2.SRV-OBS, S2.SRV-NOTIFY] }
 
