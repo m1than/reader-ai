@@ -46,7 +46,7 @@ approved_at: 2026-11-22
 review: "deep-reviewer (Fable) rounds 1–2 changes, round 3 approve (2026-11-21); FR-KERNEL-2 nonce check on every create (round-3 nit). Approved 2026-11-22 after SRV-AUTH merged, with FR-KERNEL-10's kernel_restarted rule (from WEB) added at approval. Code review round 1 changes (5 blockers): FR-KERNEL-3, -5, -6, -7, -8, -10, -11, -12 and INV-KERNEL-6 amended with their tests. Code review round 2 approve (nit applied: idempotent relay start, FR-KERNEL-7)"
 layer: server
 track: engineering
-adr: [ADR-0022, ADR-0014, ADR-0006, ADR-0012, ADR-0013, ADR-0024, ADR-0026]
+adr: [ADR-0022, ADR-0014, ADR-0006, ADR-0012, ADR-0013, ADR-0024, ADR-0026, ADR-0042]
 
 paths:
   - server/src/reader/kernels/**
@@ -358,9 +358,15 @@ kernel_runtime_b_revision:
         As approved; under B the poll in step (3) also meets 401 answers while the new kernel holds a token the
         caller has not received yet (ADR-0042 "Reload race"): they count as "keep polling" through FR-KERNEL-13's
         retry, and the 30 s deadline is unchanged. The driver writes the kernel's token before the caller's
-        (OPS-CLI FR-CLI-28), so a caller holding the new token never meets a kernel without it.
+        (OPS-CLI FR-CLI-28), so a caller holding the new token never meets a kernel without it. Host anchoring: when
+        step (2) was sent with a token T0 (the file was valid), the reset succeeds only on an answer obtained with a
+        token different from T0; an answer with a new nonce and `gateway: up` under T0 keeps polling. Only the host
+        driver changes the caller's file, and only after it deleted the old VM and wrote the new kernel's token
+        (OPS-CLI FR-CLI-26 g, FR-CLI-28), so a subverted PID 1 that answers 202 and then forges a new nonce cannot
+        complete a reset (ADR-0042 Reset: "nothing of the old guest survives even if PID 1 inside was subverted").
+        With no token file (docker) step (3) is as approved.
       tests_planned:
-        - "VEC-KERNEL-2 gains the case `reset-token-rotation` (old token → 401 for 3 polls → new nonce with the new token): FR-KERNEL-13's test reads it"
+        - "VEC-KERNEL-2 gains the case `reset-token-rotation` (old token → 401 for 3 polls → new nonce with the new token) and `reset-forged-nonce` (a new nonce with `gateway: up` answered under the old token keeps polling; the reset succeeds only after the file changes, or fails at 30 s): FR-KERNEL-13's test reads them"
     - id: INV-KERNEL-4
       text: >-
         As approved, with one stated addition: the api adds to upstream requests exactly one header of its own beyond
@@ -370,13 +376,14 @@ kernel_runtime_b_revision:
         - "change server/tests/kernels/test_relay.py [unit]: the upstream header set is the approved set plus Authorization exactly when the token file is valid; a browser Authorization header never reaches the fake gateway"
     - id: INV-KERNEL-6
       text: >-
-        As approved, plus: no log record of this module contains the token, the `Authorization` header or the token
-        file's content. [unit] the canary scan includes a canary token.
+        As approved, plus: no log record, exception text, span attribute or span event of this module contains the
+        token, the `Authorization` header or the token file's content. [unit] the canary scan includes a canary token
+        and an in-memory span exporter.
       tests_planned:
-        - "change server/tests/kernels/test_relay.py [unit] (INV-KERNEL-6's log scan): a canary token in the file, a 401 retry and a failed call: the canary is absent from captured logs and exception texts"
+        - "change server/tests/kernels/test_relay.py [unit] (INV-KERNEL-6's log scan): a canary token in the file, a 401 retry and a failed call: the canary is absent from captured logs, exception texts and every exported span's attributes and events"
   vectors:
     - id: VEC-KERNEL-2
-      text: "As approved, plus the case `reset-token-rotation` (FR-KERNEL-5 revision)."
+      text: "As approved, plus the cases `reset-token-rotation` and `reset-forged-nonce` (FR-KERNEL-5 revision)."
       tests_planned:
         - "FR-KERNEL-13's test"
   owner_notes:

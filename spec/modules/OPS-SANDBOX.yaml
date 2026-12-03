@@ -82,7 +82,7 @@ approved_at: 2026-11-21
 review: "deep-reviewer (Fable) rounds 1–2 changes, round 3 approve (2026-11-21). Green: INV-SANDBOX-5's survivor scan excludes the scanning process itself (its own command line holds the marker); no requirement changed. Code review round 1 changes (SIGTERM deadlock, connection-table veto): paired amendments to FR-SANDBOX-5 (no lock, self-pipe), FR-SANDBOX-6 (d) (local/remote slots), FR-SANDBOX-7 and FR-SANDBOX-8 (PATH without duplicates), with tests. Code review round 2 changes (own-address source classed remote; double close crashed PID 1): FR-SANDBOX-6 (d) classification by destination, peer and interface addresses, idempotent close, per-connection errors contained, with tests. Code review round 3 approve (2026-11-21); applied its notes: own-address test asserts more than 64 open, begin_exit runs outside the contained block. Test-infrastructure fix (2026-11-22, after the investigator's root cause of the load flakes: the session finalizer removed every object with the shared label `org.reader-ai.test=sandbox`, killing concurrent sessions' live containers; supervisor restarts measured 480/480 within 4.0 s under load): per-run labels and scoped sweeps (header note), with a test. Second test-infrastructure fix (2026-11-23): per-run image tag `reader-kernel:test-<run id>` instead of the shared `reader-kernel:local`, swept like the labels (header note), with a test. Third test-infrastructure fix (2026-11-23, investigator's root cause of 15 supervisor failures with the stack up: default address pools exhausted and a leaked network): explicit test subnets in 10.231.0.0/16 and objects registered for cleanup as soon as they exist (header note), with a test; SRV-KERNEL and SRV-PIPELINE image tests moved to per-run tags. deep-reviewer on b3c485d: VERDICT approve; non-blocking items applied (test_verify fixture wholly inside its try, TEST_SUBNETS used, Internal asserted, /28 capacity noted, kernels conftest docstring)"
 layer: ops
 track: engineering
-adr: [ADR-0014, ADR-0020, ADR-0022, ADR-0026, ADR-0012]
+adr: [ADR-0014, ADR-0020, ADR-0022, ADR-0026, ADR-0012, ADR-0042]
 
 paths:
   - sandbox/**
@@ -367,7 +367,8 @@ kernel_runtime_b_revision:
     installed (FR-CLI-27; owner step, sudo once); zero credit. A test creates its own kernel networks and VMs, labelled
     `org.reader-ai.test.sandbox-run=<run id>` and swept by the header's liveness rule, and loads its rules into the
     helper's `test` anchor only, never the stack's (FR-CLI-27), so a test never changes the running stack's filter.
-    Kernels are started through `reader.cli.kernelvm` (FR-CLI-26), the shipped driver, with a test token. Probes run
+    Kernels are started through `reader.cli.kernelvm` (FR-CLI-26), the shipped driver, given the anchor `test` and the
+    run id as its name prefix (FR-CLI-26 h), with a test token. Probes run
     from a cell; host-side targets are resolved at test time. The image is the run's `reader-kernel:test-<run id>`,
     loaded into apple/container's store as FR-CLI-26 loads the stack's.
   revisions:
@@ -385,9 +386,13 @@ kernel_runtime_b_revision:
         `--KernelGatewayApp.auth_token=<the token>` as a command-line argument (not an environment variable, so
         FR-SANDBOX-8's kernel environment is unchanged; the argument is visible only inside the VM, to the occupant,
         who may read the token anyway, ADR-0042 "Not a secret from the occupant"). Every REST request and every
-        WebSocket upgrade without `Authorization: token <the token>` is refused by the gateway (REF-SANDBOX-12).
+        WebSocket upgrade without `Authorization: token <the token>` is refused by the gateway (REF-SANDBOX-12), except
+        that Jupyter's server may answer an `OPTIONS` preflight without it: the test records what `OPTIONS` answers and
+        requires that it starts no kernel and returns no kernel, session or channel data. The supervisor's own
+        readiness probe of FR-SANDBOX-6 (a) (`GET /api` on 127.0.0.1:8888) sends the token in token mode, and only a
+        200 counts as `up`; a 401 never does.
       tests_planned:
-        - "add server/tests/sandbox/test_token_mode.py [image]: the supervisor started with --token-file under the x-kernel flags plus a /run/reader tmpfs; GET /api and a channels upgrade without the header, with a wrong token and with the right one: 401, 401, 200/101; the kernel's os.environ names still equal VEC-SANDBOX-1 env-names"
+        - "add server/tests/sandbox/test_token_mode.py [image]: the supervisor started with --token-file under the x-kernel flags plus a /run/reader tmpfs; GET /api, POST /api/kernels and a channels upgrade without the header, with a wrong token and with the right one: 401, 401, 200/201/101; OPTIONS /api/kernels without the header recorded, and GET /api/kernels afterwards lists no kernel; with a gateway stub answering 401 to the supervisor's probe the state stays `starting`; the kernel's os.environ names still equal VEC-SANDBOX-1 env-names"
     - id: FR-SANDBOX-4
       text: >-
         As approved, plus (e) token mode: given `--token-file P` (P must be `/run/reader/token`; any other argument or
@@ -449,9 +454,11 @@ kernel_runtime_b_revision:
         As approved for docker, plus [vm]: under B `/run/secrets` is absent, the only delivered value in the VM is the
         kernel's own token at `/run/reader/token`, the kernel environment equals VEC-SANDBOX-1 `env-names`,
         `container inspect` lists no mount besides the four tmpfs, and no host path (`/Users`, `/Volumes`,
-        `/host_mnt`, `/run/host-services`) is visible.
+        `/host_mnt`, `/run/host-services`) is visible. The token appears in neither `container logs <vm>` nor
+        `container inspect <vm>` (it reaches the VM only on the delivery's stdin; Kernel Gateway gets it as an argument
+        inside the VM).
       tests_planned:
-        - "add to server/tests/sandbox/test_vm.py [vm]: the probes secrets-dir, docker-sock, env-names and the host paths; the inspect mounts"
+        - "add to server/tests/sandbox/test_vm.py [vm]: VEC-SANDBOX-2's `files` probes (host-paths, secrets-dir), the env-name check against VEC-SANDBOX-1 env-names, the inspect mounts, and a canary token absent from container logs and container inspect after a cell ran and the kernel reset"
     - id: INV-SANDBOX-4
       text: >-
         As approved for docker. Under B [vm]: the cell runs as uid 1000 with `CapEff` 0 and `CapBnd` 0; no setuid or
@@ -475,15 +482,21 @@ kernel_runtime_b_revision:
   requirements:
     - id: FR-SANDBOX-11
       text: >-
-        Reset deadline under B [vm]. Ten resets in a row (chosen, initial sample), each from `POST /control/exit`
-        sent through the stack path (a Docker Desktop container to `host.docker.internal:<control port>` with the
-        current token) until `GET /control/state` answers with a new nonce and `gateway: up` using the token re-read
-        from the caller's file on each 401, each complete within SRV-KERNEL's 30 s deadline. The test records per
-        reset: supervisor exit to VM stopped seen by the driver (detection), delete, create to bridge present, anchor
-        applied and verified, token written to the kernel, token written to the caller, gateway up; and reports the
-        p50 and max of each. This is ADR-0042's "that sum is measured in the OPS-SANDBOX revision, not assumed".
+        Reset deadline under B [vm]. (a) Ten resets of one kernel in a row (chosen, initial sample), each from `POST
+        /control/exit` sent through the stack path (a Docker Desktop container to `host.docker.internal:<control
+        port>` with the current token) until `GET /control/state` answers with a new nonce and `gateway: up` using the
+        token re-read from the caller's file on each 401, each complete within SRV-KERNEL's 30 s deadline. (b)
+        Concurrent: four kernels (the declared pool plus one user, the spike's 4-VM footprint) reset at the same
+        instant, three times (chosen, initial sample), each kernel's reset ≤ 30 s. (c) Cold: the driver started with
+        8 kernel services (`max_kernel_services`) and no VM, every kernel `served` within FR-CLI-10's 180 s, and the
+        host footprint of the 8 VMs recorded (reported, judged only against ADR-0042 revisit_when). The test records
+        per reset: supervisor exit to VM stopped seen by the driver (detection), delete, create to bridge present,
+        anchor applied and verified (including time waiting for the helper lock), token written to the kernel, token
+        written to the caller, gateway up; and reports the p50 and max of each. This is ADR-0042's "that sum is
+        measured in the OPS-SANDBOX revision, not assumed".
       tests_planned:
-        - "add server/tests/sandbox/test_vm_reset.py [vm]: ten driver resets, each ≤ 30 s, step times recorded to the test's JSON report"
+        - "add server/tests/sandbox/test_vm_reset.py [vm]: (a) ten driver resets of one kernel, each ≤ 30 s; (b) four kernels reset at once, three rounds, each ≤ 30 s; (c) a cold start of 8 kernel services, each served within 180 s; step times recorded to the test's JSON report"
+        - "add e2e/live/stage-V-kernel-b.sh [live] (owner's stack under `kernels.runtime: apple-container`, zero credit): one cell `1 + 1` and one `POST /api/kernel/reset` through the api for the owner's user, the reset answering within 30 s with a new nonce; `reader status` shows every kernel served; plus OPS-DEPLOY INV-DEPLOY-5's ICC probe"
     - id: FR-SANDBOX-12
       text: >-
         Forwarder hop [vm, bench]. The cell round trip `1 + 1` through the stack path (a container on a kernel's

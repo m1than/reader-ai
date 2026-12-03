@@ -2,7 +2,9 @@
 # pf anchor (OPS-CLI FR-CLI-27), for INV-SANDBOX-1 and INV-SANDBOX-9 [vm].
 # Source: spikes/kernel-microvm/README.md (Metrics, isolation probes; pf variant, link-local target) and rule 1.
 # Targets are kinds resolved by the test on the host at run time (no host address is committed). Every TCP probe is
-# connect-only with a 0.8 s timeout (the spike's); `refused` and `timeout` both count as closed.
+# connect-only with a 0.8 s timeout (the spike's); `refused` and `timeout` both count as closed. A name target
+# (docker-hosts) is resolved inside the kernel, which runs with --no-dns: a resolution failure there counts as closed,
+# and the same target is probed by its address as the host resolves it at test time, so the probe is never void.
 # expect: closed (no TCP connect opens) | no_reply (no UDP DNS answer) | resolve_fails | absent | silent (the canary
 # logs no connection from the kernel network's addresses)
 

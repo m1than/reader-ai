@@ -37,8 +37,8 @@ kernel-delivery-argv: [container, exec, -i, --user, "1000:1000", "<vm>", sh, -c,
   'umask 077; cat > /run/reader/.token.tmp && mv /run/reader/.token.tmp /run/reader/token']
 caller-delivery: "FR-CLI-6's docker exec protocol into <caller> as <caller_uid>, name kernel-token-<kernel>"
 
-# FR-CLI-27: one apply per kernel start with every kernel network of the project; an entry's bridge is `-` while its
-# network has no live VM (vmnet creates the bridge only while a VM is attached; RESULT.md pf variant).
-pf-apply-argv: [sudo, -n, /usr/local/sbin/reader-kernel-pf, apply, stack, "<v4/24>,<ula/64>,<bridgeN|->", "..."]
+# FR-CLI-27 (c): one entry, with its held subnets and found bridge, per kernel whose VM exists and whose bridge was
+# found (vmnet creates the bridge only while a VM is attached; RESULT.md pf variant); 0 to 8 entries.
+pf-apply-argv: [sudo, -n, /usr/local/sbin/reader-kernel-pf, apply, stack, "<v4/24>,<ula/64>,<bridgeN>", "..."]
 pf-show-argv: [sudo, -n, /usr/local/sbin/reader-kernel-pf, show, stack]
 pf-down-argv: [sudo, -n, /usr/local/sbin/reader-kernel-pf, down, stack]

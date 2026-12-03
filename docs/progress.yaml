@@ -2369,7 +2369,16 @@ tasks:
   - { id: V.kernel-runtime-b, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kernel-microvm-pf],
       branch: V/kernel-runtime-b,
       phase: "spec (2026-12-04): kernel_runtime_b_revision drafted in OPS-SANDBOX, SRV-KERNEL, OPS-CLI, OPS-DEPLOY and
-        SRV-CONFIG (paired: `kernels.runtime`); deep-reviewer pending",
+        SRV-CONFIG (paired: `kernels.runtime`). deep-reviewer (Fable) round 1 on 68d7dcc3: changes (OPS-CLI,
+        OPS-SANDBOX), approve (SRV-KERNEL, OPS-DEPLOY, SRV-CONFIG); no ADR-0042 contradiction (forwarder two-port
+        reading accepted, recorded as owner note). Blocking fixed in round-1 fixes: B1 running pf check every 2 s
+        (chosen) deletes all kernels on pf disabled / anchor changed / main anchor missing, stale enable reference
+        re-taken, SIGTERM deletes VMs; B2 anchor entries = kernels with existing VM and found bridge, held subnets,
+        no `-` entries, failed apply keeps previous rules; B3 concurrent starts (helper calls serialised), worst
+        case stated, FR-SANDBOX-11 gains concurrent (4) and cold (8) cases. Non-blocking: max_kernel_services 16 -> 8
+        (ADR revisit_when), host-anchored reset (token must change), OPTIONS/probe in token mode, traces in
+        INV-KERNEL-6, helper parent-dir ownership, running-only default-network guard, caller-not-running skip,
+        VEC-CLI-6 recording plan. Round 2 pending",
       what: "ADR-0042 (accepted) with the spike's pick B + host pf anchor: the Rework table's changes across
         OPS-SANDBOX, SRV-KERNEL, OPS-CLI, OPS-DEPLOY, spec first; requirements from RESULT.md pf variant (bridge
         reassignment by default-network VMs, anchor per kernel network, one network per kernel service, root helper

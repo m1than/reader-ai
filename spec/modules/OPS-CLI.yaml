@@ -51,7 +51,7 @@ review: "deep-reviewer (Fable), 2026-11-20. Spec round 1 changes (B1–B10: name
   with this note, no oracle changed: on the owner's Mac they run as before."
 layer: ops
 track: engineering
-adr: [ADR-0011, ADR-0012, ADR-0020, ADR-0022, ADR-0023, ADR-0024, ADR-0025, ADR-0026]
+adr: [ADR-0011, ADR-0012, ADR-0020, ADR-0022, ADR-0023, ADR-0024, ADR-0025, ADR-0026, ADR-0042]
 
 paths:
   - server/src/reader/cli/**
@@ -626,8 +626,11 @@ kernel_runtime_b_revision:
     INV-SANDBOX-9. (4) "pf ownership" → the root-owned helper, installed once by the owner with sudo (FR-CLI-27).
   bounds:  # chosen, initial values unless a source is named; each is a constant in reader.cli.kernelvm
     container_version: "1.7.1"        # measured: the version the spike ran (RESULT.md Setup); any other fails closed
-    max_kernel_services: 16            # chosen: 2 x ADR-0042's revisit_when of 8; the helper's entry limit
+    max_kernel_services: 8             # ADR-0042 revisit_when ("more than 8 kernel services"); the helper's entry limit.
+                                       # Measured: 4 VMs side by side (2,252 MiB); 8 is checked by OPS-SANDBOX FR-SANDBOX-11 (c)
     poll_interval_s: 0.5               # chosen: VM state listing period (detection); measured by OPS-SANDBOX FR-SANDBOX-11
+    pf_check_interval_s: 2             # chosen: period of the running pf check (FR-CLI-27 e); the exposure bound if pf is
+                                       # disabled or the anchor emptied by another process while kernels serve
     bridge_wait_s: 10                  # chosen: VM start to the bridge carrying the network's gateway
     start_backoff_s: [1, 2, 4, 8, 16, 30]  # chosen: between failed starts of one kernel service, capped at 30
     call_timeout_s: 10                 # FR-CLI-6's structural bound, reused for every container and helper call
@@ -642,7 +645,7 @@ kernel_runtime_b_revision:
         equals VEC-DEPLOY-4; for both users, VEC-CLI-2's B case. More than `max_kernel_services` (3 pool services
         plus one per user) stops `up` with code `too_many_kernels` naming the count.
       tests_planned:
-        - "change server/tests/cli/test_stack.py [unit]: under B the override for VEC-CLI-1 (ivan only) equals VEC-DEPLOY-4 and for both users the B case of VEC-CLI-2; 14 users → too_many_kernels"
+        - "change server/tests/cli/test_stack.py [unit]: under B the override for VEC-CLI-1 (ivan only) equals VEC-DEPLOY-4 and for both users the B case of VEC-CLI-2; 5 users (8 services) pass and 6 users (9 services) → too_many_kernels"
     - id: FR-CLI-5
       text: >-
         As approved, with the runtime rule: the `kernels` profile is active exactly when the runtime is `docker`; under
@@ -655,7 +658,10 @@ kernel_runtime_b_revision:
         the delivery plan gains, for each kernel service K, one token delivery `kernel-token-<K>` to K's caller
         (VEC-CLI-5: `worker` for kernel-verify and kernel-agent, `api` for kernel-pair-1 and kernel-user-<h>) at the
         caller's rendered uid; the value is generated, not resolved (FR-CLI-28). Kernel services still receive no
-        resolved secret.
+        resolved secret. The commands that render the model without running `up` (status, down, bootstrap, trust,
+        backup, restore) use `kernels` only when `run/kernel-runtime` is `docker` or absent, and under B the B
+        override instead, so they never name a kernel service that does not exist; `reader doctor` uses the runtime
+        reader.yaml chooses now.
       tests_planned:
         - "change server/tests/cli/test_profiles.py [unit]: kernels off under B; the switch in both directions runs its withdrawal, VM deletes and helper down before up -d, and never when the runtime is unchanged"
         - "change server/tests/cli/test_stack.py [unit]: the B delivery plan adds kernel-token-<K> per caller (VEC-CLI-3's B case)"
@@ -730,19 +736,28 @@ kernel_runtime_b_revision:
         `max_kernel_services`. Each service K gets its own `--internal` network `<project>-net-<K>` (one network per
         kernel service: ADR-0022's per-principal boundary, RESULT.md finding 3) and its VM `<project>-<K>`, both
         labelled `org.reader-ai.project=<project>` and `org.reader-ai.kernel=<K>` (VEC-CLI-5). A network is created
-        when absent; one that exists without both labels stops `up` with `foreign_object`. (c) Ports: service i
+        when absent; one that exists without both labels stops `up` with `foreign_object`. At its start the driver
+        deletes every VM and then every network labelled `org.reader-ai.project=<project>` whose kernel label is not
+        in the declared set (a user removed from reader.yaml), and reads each declared network's `ipv4Subnet`,
+        `ipv6Subnet` and `ipv4Gateway` once (`container network inspect`, as the spike read them) and holds them; a
+        later inspect that differs fails that kernel's start with `network_changed`. (c) Ports: service i
         publishes 8888 on `127.0.0.1:<base + 2i>` and 8889 on `127.0.0.1:<base + 2i + 1>`, base =
         `kernels.host_port_base`; never on another address (ADR-0042 Forbidden). (d) Start of K: `container run`
         with VEC-CLI-5's `run-argv` exactly (the measured B flags, `--tmpfs /run/reader`, the token-mode argument;
         never a host mount or `--virtualization`); then wait up to `bridge_wait_s` for exactly one `bridgeN` carrying
-        the network's IPv4 gateway (`container network inspect`: `ipv4Subnet`, `ipv6Subnet`, `ipv4Gateway`, as the
-        spike read them); then FR-CLI-27's apply and verification; then FR-CLI-28's deliveries; then `served`. Any
-        failure deletes the VM, records `failed` with a code, and retries after the next `start_backoff_s` step (reset
-        to the first after 60 s served). (e) Default network: before every start and on every poll, if `container ls
-        --all` lists any VM attached to apple/container's default network, or the builder runs, the driver starts
-        nothing, deletes the project's kernel VMs (they are detached from their bridges, RESULT.md finding 1) and
-        records `failed: default_network_vm` until none is listed; `reader up` and `reader doctor` refuse/fail on the
-        same condition. (f) Image: under B `reader up` compares `docker image inspect reader-kernel:local` `.Id` with
+        the held IPv4 gateway with netmask 0xffffff00 (`ifconfig`, unprivileged), and hold that bridge as K's; then
+        FR-CLI-27 (c)'s apply and verification; then FR-CLI-28's deliveries; then `served`. Any failure deletes the
+        VM, drops K's entry from the anchor (FR-CLI-27 c), records `failed` with a code, and retries after the next
+        `start_backoff_s` step (reset to the first after 60 s served). **Concurrency:** the start sequences of
+        different kernel services run concurrently, one task per service; only the helper calls (FR-CLI-27) are
+        serialised, each computing its entry list inside the lock at call time. A start of K never runs twice at once,
+        and (g) skips a K whose start is in flight. (e) Default network: before every start and on every poll, if
+        `container ls --format json` lists any **running** VM attached to apple/container's default network (the
+        builder is such a VM; VEC-CLI-6 records its listing), the driver starts nothing, deletes every kernel VM of
+        the project and records `failed: default_network_vm` until none is listed. Deleting all, not only those on
+        bridge100, is the conservative choice: RESULT.md reproduced the detach with one host-only network, and whether
+        kernels on bridge101 and above are detached too is not measured. A stopped default-network VM blocks
+        nothing. `reader up` and `reader doctor` refuse/fail on the same condition. (f) Image: under B `reader up` compares `docker image inspect reader-kernel:local` `.Id` with
         `run/kernel-image-id`; when it differs or apple/container lacks the image, it runs `docker save
         reader-kernel:local -o <run>/kernel-image.tar`, requires an OCI image layout (an `oci-layout` member; else
         `kernel_image_format`), runs `container image load --input` on it, deletes the archive and records the id;
@@ -751,13 +766,21 @@ kernel_runtime_b_revision:
         --format json`, filtered by both labels); a VM of K that is not running, or missing, is deleted (`container
         delete --force`) and K is started again (d) with a new token, so nothing of the old guest survives (ADR-0042
         Reset); this covers `POST /control/exit`, a fail-stop exit and a crash alike. The driver deletes only VMs and
-        networks whose names and labels both match (b). (h) On SIGTERM the driver starts nothing new, finishes or
-        abandons in-flight calls within `call_timeout_s`, and leaves running VMs in place (their callers keep their
-        tokens; resets then fail closed, SRV-KERNEL FR-KERNEL-5); `reader down` removes them (FR-CLI-7). Every
-        `container` call has `call_timeout_s` (image load: `image_load_timeout_s`) and FR-CLI-11's environment.
+        networks whose names and labels both match (b). (h) On SIGTERM the driver starts nothing new, abandons
+        in-flight calls within `call_timeout_s`, and deletes every kernel VM of the project (`container delete
+        --force`, each within `call_timeout_s`): no kernel serves without the watcher's pf check (FR-CLI-27 e), and
+        every `reader up` re-creates them anyway. A watcher killed without SIGTERM leaves kernels serving unmonitored
+        until the next `reader up` or `reader down` (owner note; `reader status` reports the watcher down). Every
+        `container` call has `call_timeout_s` (image load: `image_load_timeout_s`) and FR-CLI-11's environment. The
+        driver takes the anchor name (`stack` or `test`) and the VM and network name prefix as parameters; the
+        watcher passes `stack` and the project, OPS-SANDBOX's [vm] tests `test` and their run id. (i) Deadline: the
+        sum of the per-call timeouts on one reset (10 s for each of the delete, run and exec calls, FR-CLI-6's up to
+        4 attempts on the caller write, `bridge_wait_s`) exceeds SRV-KERNEL's 30 s by design; such a reset fails
+        closed (the caller marks the service unusable until an explicit reset succeeds, SRV-KERNEL FR-KERNEL-5). The
+        typical sum, alone and with the declared pool reset at once, is measured by OPS-SANDBOX FR-SANDBOX-11.
         [unit] against a fake `container` runner with VEC-CLI-6's recorded outputs; [vm] OPS-SANDBOX FR-SANDBOX-11.
       tests_planned:
-        - "add server/tests/cli/test_kernelvm.py [unit]: VEC-CLI-5's plan from VEC-CLI-1 (names, networks, ports, argv) exactly; preconditions per code; a foreign network stops up; the start sequence order (run, bridge wait, apply, show check, kernel delivery, caller delivery, served); a missing bridge after 10 s deletes the VM and backs off 1, 2, 4 s; a stopped VM is deleted and re-created with a new token; a default-network VM in the listing stops every start and deletes the kernels, and starts resume when it is gone; an unlabelled VM with a matching name is never deleted; the image load path with an OCI and a non-OCI archive; no container build call ever; SIGTERM leaves VMs"
+        - "add server/tests/cli/test_kernelvm.py [unit]: VEC-CLI-5's plan from VEC-CLI-1 (names, networks, ports, argv) exactly; preconditions per code; a foreign network stops up; undeclared labelled VMs and networks deleted at driver start; a changed network inspect fails with network_changed; the start sequence order (run, bridge wait, apply, show check, kernel delivery, caller delivery, served); a missing bridge after 10 s deletes the VM and backs off 1, 2, 4 s; a stopped VM is deleted and re-created with a new token; two kernels' starts overlap in time while their helper calls never do; a VM whose start is in flight is never deleted by the poll; a running default-network VM in the listing stops every start and deletes the kernels, and starts resume when it is gone; a stopped default-network VM blocks nothing; an unlabelled VM with a matching name is never deleted; the image load path with an OCI and a non-OCI archive; no container build call ever; SIGTERM deletes every project kernel VM"
     - id: FR-CLI-27
       text: >-
         The pf helper (ADR-0042 Egress: "a pf anchor that `reader up` installs (sudo once)"; RESULT.md finding 4).
@@ -765,35 +788,57 @@ kernel_runtime_b_revision:
         `/usr/local/sbin/reader-kernel-pf` by `deploy/host/kernel-pf-install.sh`, which the owner runs once with
         sudo; it also installs `/etc/sudoers.d/reader-kernel-pf` (0440, validated by `visudo -cf` before install)
         allowing the invoking user to run exactly that path as root without a password, and `--uninstall` flushes
-        both anchors and removes both files (the spike's pf-install.sh, generalised). `reader` never runs `sudo`
-        except `sudo -n /usr/local/sbin/reader-kernel-pf …`, never prompts, and never edits `/etc/pf.conf`. (b)
-        Commands: `apply <stack|test> <entry>…` with 1 to 16 entries `<ipv4 /24>,<ULA /64>,<bridgeN|->`;
-        `down <stack|test>`; `show <stack|test>`. `stack` is the anchor `com.apple/250.reader-kernels`, `test` is
+        both anchors and removes both files (the spike's pf-install.sh, generalised). The install script refuses, and
+        check (d) fails, unless `/usr/local`, `/usr/local/sbin` and `/etc/sudoers.d` are owned by uid 0 and not group-
+        or other-writable (a path-based sudoers rule under a user-writable parent is a root escalation). `reader`
+        never runs `sudo` except `sudo -n /usr/local/sbin/reader-kernel-pf …`, never prompts, and never edits
+        `/etc/pf.conf`. (b) Commands: `apply <stack|test> <entry>…` with 0 to `max_kernel_services` (8) entries
+        `<ipv4 /24>,<ULA /64>,<bridgeN>` (0 entries: the anchor is emptied, the reference kept); `down <stack|test>`;
+        `show <stack|test>`. `stack` is the anchor `com.apple/250.reader-kernels`, `test` is
         `com.apple/251.reader-kernels-test` (OPS-SANDBOX [vm] tests only), both under the `anchor "com.apple/*"`
         that macOS's /etc/pf.conf evaluates (measured for one child anchor by the spike; the [vm] tests check that
-        the anchor's counters move, so an unevaluated anchor fails them). Validation, before any pf call, exactly as
-        the spike's helper per entry (a private IPv4 /24; a ULA /64; `bridge[0-9]{1,3}` carrying the /24's `.1` with
-        netmask 0xffffff00; no other interface with an address in the /24), plus: the /24s are distinct and the
-        bridges are distinct. Rules per entry, loaded for all entries in one `pfctl -a <anchor> -f -` (atomic
-        replacement of the anchor's ruleset): `pass out quick inet from any to <v4> keep state`; `block drop in quick
-        on ! lo0 inet from <v4> to any`; `block drop in quick on ! lo0 inet6 from <v6> to any`; and, when the entry
-        names a bridge, `block drop in quick on <bridge> all`. These are the spike's four rules, measured to close
-        every probe (RESULT.md); cross-network kernel traffic enters the host on the sender's bridge and is dropped
-        by that entry's rules. `apply` takes its own pf enable reference once per anchor (`pfctl -E`, token kept in
-        `/var/run/reader-kernel-pf.<anchor>.token`) and `down` flushes the anchor and releases only that
-        reference. (c) Per kernel start (FR-CLI-26 d), after the bridge appears and before any token delivery, the
-        driver applies `stack` with one entry per kernel network of the project (subnets from `container network
-        inspect`; bridge `-` for a network without a live VM), then runs `show stack` and requires pf `Enabled` and
-        exactly the expected rules for every entry; otherwise the start fails (`pf_not_active`) and no token is
-        delivered (a kernel never serves before its network's rules hold). Apply calls are serialised in the driver.
-        (d) Installed check (FR-CLI-15, FR-CLI-8 1b): `/usr/local/sbin/reader-kernel-pf` is a regular file (not a
-        symlink) owned by uid 0, gid 0, mode 0755, byte-equal to `deploy/host/reader-kernel-pf.sh` of this checkout,
-        and `sudo -n /usr/local/sbin/reader-kernel-pf show stack` exits 0; otherwise `pf_helper_missing`,
-        `pf_helper_stale` or `pf_helper_sudo`, with the owner step in the message. [unit] the argument validation
-        (it runs before any privileged call, so as the invoking user); [vm] the rules and counters.
+        the anchor's counters move, so an unevaluated anchor fails them). Validation, before any pf call, in this
+        order: first the syntax of every argument (the anchor name; each entry a private IPv4 /24, a ULA /64 and
+        `bridge[0-9]{1,3}`, as the spike's helper; the entry count) and the distinctness of the /24s and of the
+        bridges, needing no system call; then per entry, as the spike's helper, the bridge carries the /24's `.1` with
+        netmask 0xffffff00 and no other interface has an address in the /24. Any failure exits 2 and leaves the
+        anchor as it was. Rules per entry, loaded for all entries in one `pfctl -a <anchor> -f -` (atomic replacement
+        of the anchor's ruleset): `pass out quick inet from any to <v4> keep state`; `block drop in quick on ! lo0
+        inet from <v4> to any`; `block drop in quick on ! lo0 inet6 from <v6> to any`; `block drop in quick on
+        <bridge> all`. These are the spike's four rules, measured to close every probe (RESULT.md); cross-network
+        kernel traffic enters the host on the sender's bridge and is dropped by that entry's rules. Enable
+        reference: after loading, `apply` reads `pfctl -s info`; when the kept token file
+        `/var/run/reader-kernel-pf.<stack|test>.token` is absent or pf is not `Enabled` (a kept reference made stale
+        by a forced disable), it takes a fresh reference (`pfctl -E`) and replaces the file; `down` flushes the anchor
+        and releases only that reference. `show` prints, as fixed lines: pf `Status`; whether the main ruleset
+        contains `anchor "com.apple/*"` (`pfctl -s rules`); the anchor's rules. (c) **Entries.** The `stack` anchor
+        holds exactly one entry per kernel service whose VM exists and whose bridge FR-CLI-26 (d) has found: the held
+        subnets and the held bridge. A kernel whose bridge is not yet found has no entry and receives no token; a
+        network without a VM has no entry (no traffic can come from it, and no stale `on <bridge>` rule is left for
+        the next holder of that bridge number). The driver applies `stack` after each start finds its bridge (before
+        any token delivery), after each delete of a kernel VM, and after a failed start; each apply carries the full
+        list computed inside the helper lock. When an apply fails (any entry invalid, for example a serving kernel's
+        bridge no longer carrying its gateway), the anchor keeps its previous rules, the start that triggered it
+        fails (`pf_not_active`), and the next pf check (e) finds the cause. After apply the driver runs `show stack`
+        and requires `Status: Enabled`, the main ruleset's `anchor "com.apple/*"`, and exactly the expected rules for
+        every entry; otherwise the start fails (`pf_not_active`) and no token is delivered. (d) Installed check
+        (FR-CLI-15, FR-CLI-8 1b): `/usr/local/sbin/reader-kernel-pf` is a regular file (not a symlink) owned by uid 0,
+        gid 0, mode 0755, byte-equal to `deploy/host/reader-kernel-pf.sh` of this checkout, its parents as (a)
+        requires, and `sudo -n /usr/local/sbin/reader-kernel-pf show stack` exits 0; otherwise `pf_helper_missing`,
+        `pf_helper_stale`, `pf_helper_parent` or `pf_helper_sudo`, with the owner step in the message. (e) **Running
+        check.** While any kernel VM of the project exists, the driver runs `show stack` every
+        `pf_check_interval_s` (serialised with apply) and checks `ifconfig` for every entry's bridge. When pf is not
+        `Enabled`, the main ruleset lacks `anchor "com.apple/*"`, the anchor's rules differ from the expected set
+        (emptied by `down stack`, replaced by a foreign `apply`, flushed by another tool), or an entry's bridge no
+        longer carries its gateway, the driver deletes every kernel VM of the project, records `failed:
+        pf_not_active` for each, and restarts them through (d) and the backoff; a restart re-takes the reference
+        (b). The exposure after another process disables pf or changes the anchor is thus bounded by
+        `pf_check_interval_s` plus the delete calls. [unit] the argument validation (it runs before any privileged
+        call, so as the invoking user); [vm] the rules, counters and the running check.
       tests_planned:
-        - "add server/tests/cli/test_pf_helper.py [unit]: runs deploy/host/reader-kernel-pf.sh unprivileged with invalid inputs (a public /24, a /23, a non-ULA, bridge names with suffixes, 17 entries, duplicate /24s, duplicate bridges, anchor names other than stack|test) and asserts exit 2 before any pfctl call (a PATH canary pfctl is never reached because the script fixes PATH, and stderr names the rule); the driver's apply argv and show-output check against VEC-CLI-6's recorded show output; the installed-check codes"
-        - "add to server/tests/sandbox/test_vm.py [vm]: apply test with two networks, show lists 3 or 4 rules per entry with pf Enabled, counters of both entries move under the probes, down test empties it and leaves stack untouched"
+        - "add server/tests/cli/test_pf_helper.py [unit, darwin only]: runs deploy/host/reader-kernel-pf.sh unprivileged with invalid inputs (a public /24, a /23, a non-ULA, bridge names with suffixes, 9 entries, duplicate /24s, duplicate bridges, anchor names other than stack|test) and asserts exit 2 with stderr naming the rule (the syntax and distinctness checks run before any system call, so these are reachable unprivileged); the driver's apply argv and the show-output check against VEC-CLI-6's recorded show output (Enabled with the main anchor, Disabled, main anchor missing, rules differing); the installed-check codes including a group-writable parent"
+        - "add to server/tests/cli/test_kernelvm.py [unit]: the entry list of every apply equals the kernels with a found bridge and an existing VM; an entry is dropped after a delete and after a failed start; a failed apply fails only the triggering start and leaves the others served until the pf check; each failing show output in the running check deletes every kernel VM and no kernel stays served"
+        - "add server/tests/cli/test_kernelvm_vm.py [vm] (READER_TEST_VM=1, OPS-SANDBOX's [vm] level): the driver with the `test` anchor and two networks: show lists 4 rules per entry with pf Enabled and the main anchor present, counters of both entries move under OPS-SANDBOX's probes, down test empties it and leaves stack untouched; `down test` run while a test kernel serves makes the driver delete it within pf_check_interval_s plus 10 s"
     - id: FR-CLI-28
       text: >-
         Kernel tokens (ADR-0042 Per-kernel token, Delivery, Reload race; ADR-0026 as amended). (a) Per start of K the
@@ -802,25 +847,33 @@ kernel_runtime_b_revision:
         with VEC-CLI-5's `kernel-delivery-argv` (`container exec -i --user 1000:1000 <vm> sh -c` a constant script,
         the value written to stdin, then stdin closed), then K's caller with FR-CLI-6's protocol under the name
         `kernel-token-<K>` as the caller's uid; each with FR-CLI-6's timeout and retries. A failed kernel write fails
-        the start (FR-CLI-26 d); a failed caller write leaves K `starting` and is retried on the next poll, and K is
-        `served` only once both writes succeeded. (c) Re-delivery: when a caller container starts (FR-CLI-8's event
-        stream, FR-CLI-9's label checks), the watcher writes the current token of every K that caller holds, with
-        `db-password` (the caller's tmpfs is empty after a restart). (d) Inside the 30 s reset deadline: detection
-        (`poll_interval_s`), delete, create, bridge, apply and show, both writes and the gateway's start; measured by
-        OPS-SANDBOX FR-SANDBOX-11, not assumed. [unit] with the fake runner; [vm] FR-SANDBOX-11.
+        the start (FR-CLI-26 d). The caller write runs only while the caller container is running (the watcher's
+        container state); while it is not (at `reader up` kernels start before `up -d`), K stays `starting` with no
+        call and no log line, and (c) delivers on the caller's start. A failed caller write leaves K `starting` and is
+        retried on the next poll; K is `served` only once both writes succeeded. (c) Re-delivery: when a caller
+        container starts (FR-CLI-8's event stream, FR-CLI-9's label checks), the watcher writes, with `db-password`
+        (the caller's tmpfs is empty after a restart), the **current token** of every K that caller holds: the last
+        token whose kernel-side write succeeded for K's current VM. A K with no such token gets no caller write, so
+        re-delivery never precedes the kernel write. (d) Inside the 30 s reset deadline: detection
+        (`poll_interval_s`), delete, create, bridge, apply and show, both writes and the gateway's start; FR-CLI-26
+        (i) states the worst case; the typical sum is measured by OPS-SANDBOX FR-SANDBOX-11, not assumed. [unit]
+        with the fake runner; [vm] FR-SANDBOX-11.
       tests_planned:
-        - "add to server/tests/cli/test_kernelvm.py [unit]: a token per start, never equal across 1,000 starts; the kernel write precedes the caller write in the call order; a failed caller write retries on the next poll and leaves the kernel starting; an api start event delivers db-password and every api-held token; the kernel-delivery argv is VEC-CLI-5's and carries no token"
+        - "add to server/tests/cli/test_kernelvm.py [unit]: a token per start, never equal across 1,000 starts; the kernel write precedes the caller write in the call order; while the caller is not running no caller write is attempted and nothing is logged, and its start event delivers db-password and every current token; a failed caller write retries on the next poll and leaves the kernel starting; a caller start during a kernel's start before its kernel write delivers no token for that kernel; the kernel-delivery argv is VEC-CLI-5's and carries no token"
   invariants:
     - id: INV-CLI-10
       text: >-
-        Fail closed under B: for every recorded call sequence of the fake runner, no `container exec` token write to a
-        kernel happens unless, for that start, (1) no default-network VM or builder was listed, (2) the bridge carrying
-        the kernel network's gateway was found, and (3) `apply stack` with that network's entry succeeded and `show
-        stack` showed pf enabled and the expected rules; and no `container run` argv publishes a port on an address
-        other than 127.0.0.1 or omits `--token-file /run/reader/token`. [unit, property-based over failure
-        injections at each step]
+        Fail closed under B: for every recorded call sequence of the fake runner, (1) no `container exec` token write
+        to a kernel happens unless, for that start, no running default-network VM was listed, the bridge carrying the
+        kernel network's gateway was found, and `apply stack` containing that network's entry succeeded and `show
+        stack` showed pf `Enabled`, the main `anchor "com.apple/*"` and the expected rules; (2) every `apply stack`
+        argv contains the full entry, with its bridge, of every kernel whose kernel-side token write has succeeded
+        and whose VM has not been deleted since; (3) after a failing pf check (FR-CLI-27 e) or a listed running
+        default-network VM, no kernel is `served` until it has been deleted and started again; (4) no `container
+        run` argv publishes a port on an address other than 127.0.0.1 or omits the token-mode argument. [unit,
+        property-based over failure injections and interleavings of concurrent starts]
       tests_planned:
-        - "add to server/tests/cli/test_kernelvm.py [unit, Hypothesis]: random failures injected at each call; the three preconditions hold before every kernel write; every run argv binds 127.0.0.1 and carries the token-mode argument"
+        - "add to server/tests/cli/test_kernelvm.py [unit, Hypothesis]: random failures injected at each call (inspect, bridge lookup, apply, show, exec) and random interleavings of up to 8 concurrent starts, resets and pf-check failures; properties (1)-(4) over every recorded sequence"
   vectors:
     - id: VEC-CLI-2
       text: "As approved, plus a B case: for VEC-CLI-1's two users under B, VEC-DEPLOY-4's body with fwd-user-anna (18808/18809) and sb-user-anna added."
@@ -837,17 +890,23 @@ kernel_runtime_b_revision:
         - "FR-CLI-26's test"
     - id: VEC-CLI-6
       source: >-
-        Recorded outputs of `container --version`, `container system status`, `container ls --all --format json`
-        (with a kernel VM, a default-network VM and the builder), `container network inspect` of a kernel network
-        and the helper's `show stack`, taken on the owner's Mac (apple/container 1.7.1) in Red by the agent with
-        read-only commands; addresses replaced by documentation ranges (RFC 5737, RFC 3849)
+        Recorded outputs of `container --version`, `container system status`, `container ls --format json` (with a
+        kernel VM, a running and a stopped default-network VM, and the builder), `container network inspect` of a
+        kernel network, `ifconfig` of its bridge and the helper's `show test`, taken on the owner's Mac
+        (apple/container 1.7.1) in Red by the agent while no stack kernel exists (`reader down` state, so starting a
+        default-network VM or the builder detaches nothing that serves): a throwaway kernel on a test network, then a
+        throwaway `sleep` VM on the default network, then `container builder start` and its listing, all deleted
+        afterwards; addresses replaced by documentation ranges (RFC 5737, RFC 3849)
       file: spec/fixtures/OPS-CLI/container-outputs/
       tests_planned:
         - "FR-CLI-26's and FR-CLI-15's unit tests read them"
   owner_steps:
-    - "Once, before the [vm] tests and the stage check: `sudo bash deploy/host/kernel-pf-install.sh` (the agent never runs sudo; the spike's helper reader-kmv-pf may be removed with `sudo bash spikes/kernel-microvm/pf-install.sh --uninstall`)."
+    - "Once, before the [vm] tests and the stage check: `sudo bash deploy/host/kernel-pf-install.sh` (the agent never runs sudo with a password or for anything but the installed helper, which `reader up` and the [vm] tests call through `sudo -n`; the spike's helper reader-kmv-pf may be removed with `sudo bash spikes/kernel-microvm/pf-install.sh --uninstall`)."
     - "To switch: `kernels: {runtime: apple-container}` in reader.yaml, `container system start` if stopped, then `reader up`. Back: `runtime: docker` (or remove the key) and `reader up`."
   owner_notes:
     - "Every `reader up` under B deletes and re-creates all kernel VMs (their tokens live only in the old watcher's memory)."
     - "While any apple/container VM runs on its default network (for example one the owner starts by hand, or `container build`'s builder), no kernel serves: apple/container 1.7.1 would detach the kernels from their bridges (RESULT.md)."
     - "A host process that binds a kernel's loopback port while no VM holds it (before the first start, or between a reset's delete and create) makes the next start fail (the publish fails), so the kernel is reported `failed`, not served. Through the forwarder it then receives the api's requests with the token in the api's file, which is the deleted VM's dead token, never a live one (a live token's VM holds the port). It could answer with false outputs; the owner's own host processes are trusted at this level, as under ADR-0026."
+    - "Any process running as the owner's user can run the helper through sudo (`down stack`, or an `apply stack` with other entries): the same trust level as ADR-0026. The running pf check (FR-CLI-27 e) bounds the effect to about `pf_check_interval_s`; it then deletes every kernel."
+    - "A watcher killed without SIGTERM (SIGKILL, a crash) leaves kernel VMs serving without the pf check until the next `reader up` or `reader down`; `reader status` reports the watcher down."
+    - "ADR-0042 Forwarder reading: the ADR's 'relays exactly one destination, host.docker.internal:<port>' is read as one fixed destination host with two fixed port pairs (8888 and 8889 of the one kernel), since the same ADR publishes both ports per kernel and names one forwarder per kernel service (OPS-DEPLOY interpretation)."
