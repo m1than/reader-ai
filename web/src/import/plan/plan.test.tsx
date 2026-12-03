@@ -386,7 +386,7 @@ describe('your sources (FR-IMPORT-8)', () => {
         })),
       });
       await mountPage(api);
-      await waitFor(() => expect(screen.getAllByRole('link')).toHaveLength(2));
+      await waitFor(() => expect(screen.getAllByRole('link', { name: /^Check freshness of / })).toHaveLength(2));
       const a = screen.getByRole('link', { name: 'Check freshness of up-aaaaaaaaaaaa' });
       expect(a.getAttribute('href')).toBe('/materials/up-aaaaaaaaaaaa/freshness');
       expect(a.textContent).toBe('Check freshness');

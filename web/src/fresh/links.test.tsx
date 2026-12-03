@@ -2,7 +2,7 @@
 // The link rule: an anchor only for an http(s) URL whose parsed host is the report's `host`; every anchor from report
 // data opens in a new tab with noopener noreferrer nofollow. Page links: the lesson cell only for valid ids. Entry
 // links to the card: only for an id of the forms the material lists carry.
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import fc from 'fast-check';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readJson } from '../app/testing/fixtures';
@@ -38,8 +38,8 @@ describe('pageHref (FR-FRESHUI-5)', () => {
 });
 
 describe('freshnessHref and the route (FR-FRESHUI-8)', () => {
-  const GOOD = ['up-aaaaaaaaaaaa', 'sre-book', '0b9c2c7e-0000-4000-8000-000000000001', 'книга-1', 'x'.repeat(64)];
-  const BAD = ['.', '..', '../x', 'a/b', 'a%2Fb', 'a b', 'a\tb', 'a​b', 'x'.repeat(65), ''];
+  const GOOD = ['up-aaaaaaaaaaaa', 'sre-book', '0b9c2c7e-0000-4000-8000-000000000001', 'книга-1', 'a?b#c', 'x'.repeat(64)];
+  const BAD = ['.', '..', '../x', 'a/b', 'a%2Fb', '%', 'a b', 'a\tb', 'a b', 'a​b', 'x'.repeat(65), ''];
 
   it('links the card route for the ids the lists carry, and nothing else', async () => {
     const { freshnessHref, isMaterialId } = await load(() => import('./entry'));
@@ -48,9 +48,26 @@ describe('freshnessHref and the route (FR-FRESHUI-8)', () => {
       expect(isMaterialId(id), id).toBe(true);
       expect(freshnessHref(id), id).toBe(`/materials/${encodeURIComponent(id)}/freshness`);
     }
+    expect(freshnessHref('a?b#c')).toBe('/materials/a%3Fb%23c/freshness');
     for (const id of BAD) {
       expect(isMaterialId(id), JSON.stringify(id)).toBe(false);
       expect(freshnessHref(id), JSON.stringify(id)).toBeNull();
+    }
+  });
+
+  it('opens the card at the link of a non-uuid id and requests that material', async () => {
+    const { freshnessHref } = await load(() => import('./entry'));
+    const { AppRoot } = await load(() => import('../app/AppRoot'));
+    const { fakeServer } = await import('../manage/testkit');
+    const body = bodies().states['current']!.body;
+    for (const id of ['up-aaaaaaaaaaaa', 'a?b#c']) {
+      const server = fakeServer({ overrides: { [`GET /api/materials/${encodeURIComponent(id)}/freshness`]: { status: 200, body } } });
+      await act(async () => {
+        render(<AppRoot initialPath={freshnessHref(id)!} fetch={server.fetch} navigateAway={() => undefined} />);
+      });
+      expect(await screen.findByRole('heading', { level: 1, name: 'Source freshness' })).toBeTruthy();
+      await waitFor(() => expect(server.log.filter((r) => r.path.includes('/freshness')).map((r) => r.path)).toEqual([`/api/materials/${encodeURIComponent(id)}/freshness`]));
+      cleanup();
     }
   });
 

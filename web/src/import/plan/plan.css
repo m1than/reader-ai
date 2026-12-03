@@ -28,8 +28,8 @@
   transition: background-color calc(var(--acme-duration) * 0.75) var(--acme-ease);
 }
 
-/* WEB-FRESH FR-FRESHUI-8: the "Check freshness" link after the plan button; its own line under the title at 480 px
-   and below. */
+/* WEB-FRESH FR-FRESHUI-8: the "Check freshness" link after the plan button; its own line under the title below 40rem
+   (manage.css's breakpoint), so the title keeps its width with the Russian copy. */
 .source-row:has(> .source-link) {
   grid-template-columns: minmax(0, 1fr) auto auto auto;
 }
@@ -38,7 +38,7 @@
   font-size: 0.8125rem;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 39.98rem) {
   .source-link {
     grid-column: 1 / -1;
   }
