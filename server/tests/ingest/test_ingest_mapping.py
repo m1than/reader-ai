@@ -459,6 +459,8 @@ def test_progress_lines_are_rendered_only_when_valid(line: bytes, parsed: tuple[
         ("foo\x02\r\nbar", "foo-\r\nbar"),
         ("foo\x02\nbar", "foo-\nbar"),
         ("foo\x02\rbar", "foo-\rbar"),
+        ("a\x02 b", "a-\n b"),
+        ("a\x02\tb", "a-\n\tb"),
         ("a - b\nc-\nd", "a - b\nc-\nd"),
         ("", ""),
     ],
@@ -471,7 +473,12 @@ def test_line_end_hyphens_restore_the_hyphen_and_the_break(text: str, expected: 
 
 @pytest.mark.parametrize(
     ("version", "on"),
-    [("docling-2.151.1+r2", False), ("docling-2.151.1+r3", False), ("docling-2.151.1+r4", True)],
+    [
+        ("docling-2.151.1+r2", False),
+        ("docling-2.151.1+r3", False),
+        ("docling-2.151.1+r4", True),
+        ("docling-2.151.1+r5", True),
+    ],
 )
 def test_code_hyphens_are_held_until_the_next_converter_revision(version: str, on: bool) -> None:
     mapping = need("reader.ingest.host.mapping")

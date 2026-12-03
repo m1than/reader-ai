@@ -103,7 +103,7 @@ def test_a_box_ending_on_the_hyphenated_line_keeps_the_hyphen() -> None:
 
 
 def test_a_line_final_soft_hyphen_becomes_a_hyphen() -> None:
-    data = build_pdf(("x = alpha­", "    beta + 1", "y = 2"))
+    data = build_pdf(("x = alpha\N{SOFT HYPHEN}", "    beta + 1", "y = 2"))
     assert read(data, boxes(data)["block"], hyphens=True) == (SPLIT, "exact")
 
 

@@ -3452,6 +3452,7 @@ code_hyphen_revision:
   approved_at: 2026-12-04
   review: "deep-reviewer (Fable): round 1 on fc3bba87 changes (3 blocking, applied in a663e501), round 2 on a663e501/b05f1838 VERDICT approve; its non-blocking notes applied (read_box takes the widened box; convert reads reader.ingest.CONVERTER_VERSION as a module attribute)"
   green_corrections: "test lines of test_code_hyphen.py and test_ingest_hostlevel.py wrapped for ruff (line length), no oracle change"
+  code_review_round_1: "deep-reviewer (Fable) on ae0d6bd8: VERDICT approve, no blocking; 12 of 14 mutants killed. Non-blocking applied: cases for U+0002 before a space and a tab (kills a `\\s` lookahead) and for docling-2.151.1+r5 (kills an `endswith('+r4')` predicate); the soft hyphen written as an escape; the operator step recorded: this change is in the converter's import closure, so `converter_source_sha256` changes and `reader-ingest` exits 2 `setup_stale` until `reader-ingest --setup` is re-run (FR-INGEST-3, the r3 venv rebuilt, models kept); the [host] case passes only after that re-run."
   evidence: >-
     Measured 2026-12-04 with pypdfium2 5.15.2 (PDFium 159.0.8149.0), the version the converter's requirements.lock
     pins, on reportlab PDFs drawn in DejaVu Sans Mono (scratch probes, counts and synthetic strings only):
