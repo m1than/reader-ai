@@ -11,8 +11,10 @@ parts:
 
 1. **Now ($0, this pre-registration):** the replay harness (`rules.py`), checked against hand-built vectors, and a
    simulation of the ADR's own schedule with simulated learners whose assumptions are stated below. The simulation
-   asks whether the rule *as written* can decide anything in 4 weeks, and whether its two measures track what they are
-   meant to measure. It measures the rule's design, not the owner.
+   asks whether the rule *as written* can decide anything in 4 weeks, whether its streak-length selection picks the
+   length a known truth says it should, and whether its false-alarm measure can classify flags. It measures the
+   rule's design, not the owner. **No simulated number is a measurement of the owner, and this run is not one of the
+   "two consecutive runs" of ADR-0041's `revisit_when`.**
 2. **Later ($0, unchanged rule):** the real replay. `rules.py` runs on the owner's `learner/events.jsonl` export
    (ADR-0017 archive, ADR-0041 Export) with ADR-0041 Decision 3's criteria verbatim and this README's
    operationalisations. Its result goes into its own `RESULT.md` section. The task stays open for it.
@@ -25,8 +27,8 @@ No model call, no network, no secret, no `reader up`. Standard-library Python (`
 | --- | --- |
 | `rules.py` | ADR-0041's transition table (`step`), what counts (`counted`), insert-or-ignore and `seq` order (`normalise`), and the two measures: mastery decisions with their next counted item (`decisions`, `mastery_window`), gap flags with their follow-up (`flags`, `gap_window`); Wilson lower bound |
 | `sim.py` | A simulated learner on ADR-0041's schedule; writes an event log in the shape `rules.py` reads, plus a truth sidecar (did the learner know the concept just before each answer) |
-| `check.py` | Criterion H: vectors for every row of the transition table, what counts, duplicate and reordered delivery, window causality, a positive and a negative control |
-| `run.py` | The pre-registered run: 13 configurations × 1,000 seeds (0–999), 26 simulated weeks each; writes `results/summary.json` |
+| `check.py` | Criterion H: vectors for every row of the transition table, what counts (self-graded included), operationalisation 8, the gap measure on the re-check-then-review shape, the simulator's live state against the replay, no review on its flag's day, duplicate and reordered delivery, window causality, a positive and a negative control |
+| `run.py` | The pre-registered run: 15 configurations × 1,000 seeds (0–999); computes the verdicts D, M, G, S and their robustness; writes `results/summary.json` |
 | `run.sh` | `check.py`, then `run.py` |
 
 ## Operationalisations of ADR-0041 text (fixed before the run)
@@ -49,19 +51,32 @@ ADR-0041 leaves these open; the harness fixes them, and the later real replay us
    session. A flag with fewer than 2 later study days in the window is excluded. An included flag is a **false alarm**
    iff its next two counted answers on the concept are both correct and no review session serving that concept starts
    at or before the second of them. An included flag with fewer than 2 later counted answers in the window is
-   reported as `short` and is not a false alarm (the ADR excludes only flags with fewer than 2 later sessions).
-6. **Windows.** Weeks 1–26 from the first event, `day < 7w`. Every measure is causal, so the log is replayed once and
-   each window evaluated from stored days (checked against replaying the truncated log, `check.py`).
-7. **Pretests, recall, disputes, declines** are not simulated: pretests only move `new` → `learning`; recall ratings
-   and self-graded answers change no state; disputes and declines need a learner model of their own. In the
-   simulator every review session is taken (no decline) and always fits the day.
+   `short` and is not a false alarm (the ADR excludes only flags with fewer than 2 later sessions). An included flag
+   that is neither `short` nor has a review in between is **classifiable**: only those can be read either way.
+6. **Windows.** Weeks 1–26, `day < 7w` from day 0 (the first study day), and **course end**: `day ≤` the course's
+   last study day. Every measure is causal, so the log is replayed once and each window evaluated from stored days
+   (checked against replaying the truncated log, `check.py`).
+7. **Pretests, recall, disputes** are not simulated: pretests only move `new` → `learning`; recall ratings and
+   self-graded answers change no state; disputes need a learner model of their own.
+8. **Review-session answers count**, as first attempts per (item, session), and the 1-day rule is not applied to
+   them: the ADR names the 1-day rule for re-checks and the dispute item only. Consequence (a `check.py` vector): a
+   flag on day 0, a correct re-check on day 1 and both review items correct on day 1 give `gap` → `mastered` on day
+   1, with one item counted twice that day. The alternative reading (the 1-day rule for every counted answer, so
+   review answers on the re-check's day do not count) is not run; the result reports how many decisions come from
+   `gap` and how many are decided in a review session, so the size of this choice is visible.
+9. **Self-graded answers** are recognised by `answer_type` (`self`) and never counted (ADR-0041 Decision 1, 3).
 
 ## What the real replay needs that ADR-0041's event table lacks
 
-`rules.py` reads three fields the table does not have: `day` (derivable from `recorded_at` and the learner's time
-zone), `served_as` (`recheck` vs in-lesson vs review; derivable only if the re-check scheduler records it, e.g. in
-`detail`) and `session_kind` (`review` vs lesson; derivable from `learner_routes`). The real replay needs the stage-6
-spec to record the last two. This is reported, not fixed here.
+`rules.py` reads fields the table does not have:
+- `day`: derivable from `recorded_at` and the learner's time zone;
+- `cell_kind` (`check` vs `diagnostic`) and `answer_type` (`choice`, `number`, `exact`, `self`): derivable from the
+  served revision's cell, if `cell` and `item` resolve to it;
+- `served_as` (`recheck` vs in-lesson vs `review`; a dispute item is a re-check under the same 1-day rule): only if
+  the re-check scheduler records it, e.g. in `detail`;
+- `session_kind` (`review` vs lesson): from `learner_routes`.
+
+The stage-6 spec needs to record `served_as` and `session_kind`. This is reported, not fixed here.
 
 ## Simulated learner (assumptions, none measured)
 
@@ -69,14 +84,17 @@ Schedule, from the ADR and sourced numbers:
 
 | Parameter | Baseline | Source |
 | --- | --- | --- |
-| Sessions | 1 per calendar day, 7 days a week | the owner's 60-minute days (SRV-PLAN default, ADR-0010) |
-| Sessions per lesson | 3 and 4 alternating (mean 3.5) | spikes/study-rate: 4,860 theory minutes / 23 lessons = 211 min ≈ 3.5 sessions of 60 min |
+| Lessons | 23, then the learner stops | pilot/bashir/course.yaml |
+| Sessions | 1 per calendar day, 7 days a week | 60 minutes a day: SRV-PLAN default (ADR-0010); 7 days a week: chosen |
+| Sessions per lesson | 3 and 4 alternating (mean 3.5): 80 sessions, the course ends on day 79, in week 12 | spikes/study-rate: 4,860 theory minutes / 23 lessons = 211 min ≈ 3.5 sessions of 60 min |
 | Concepts per lesson (`teaches`) | 8 | chosen; ADR-0041 caps 10; L02's count is measured later by `prerequisites-cost` |
 | Check items per concept | 2 | ADR-0041 minimum |
 | Check cell | closes the lesson's last session; every item answered once | ADR-0041 Decision 1 |
 | Re-checks | at session start, due concepts in `gap`, `learning`, `mastered`, oldest due first, cap 5; the concept's least recently answered check item; due = last counted day + 1 (`learning`, `gap`), + a doubling interval from 1 day (`mastered`); no recall cards | ADR-0041 Decision 3 (the no-card rule) |
-| Review session | the session after a flag, before the lesson; the flagged concepts' check items, ≤ 10 items | ADR-0041 Decision 6 (a) |
+| Review session | the next session after the flag's session (flags of the current session wait: `learner.diagnose` runs after `session_end`), after its re-checks and before the lesson; whole flagged concepts, ≤ 10 items, the rest at the next session; taken unless declined | ADR-0041 Decisions 2, 5, 6 (a) |
 | Live rules | streak 3, error run 2, 10 attempts | ADR-0041 |
+
+Every session emits a `session_start` event; only `answer` events change state.
 
 Learner, a two-state (known / not known) model per concept in the style of BKT (Corbett & Anderson 1995), all values
 chosen:
@@ -87,60 +105,77 @@ chosen:
 | `p_read` | 0.7 | learned by studying the lesson, before its check |
 | `p_feedback` | 0.3 | learned from the key shown after a wrong answer |
 | `p_review` | 0.6 | learned in a review session |
-| `guess` | 0.2 | correct while not known (a mix of choice and numeric items) |
+| `p_decline` | 0 | a review session is not taken (declined, or no free minute on 2 days) |
+| `guess` | 0.2 | correct while not known |
 | `slip` | 0.10 | wrong while known |
 | `forget` | 0.01 | per calendar day since the concept was last practised, known → not known |
 
 Sensitivity, one parameter at a time (12 configurations): `slip` 0.03, 0.05, 0.15; `guess` 0; `forget` 0, 0.03;
-`teaches` 5, 10; 3 items per concept; 5 study days a week; `p_prior` 0.1, 0.6.
+`teaches` 5, 10; 3 items per concept; 5 study days a week (the course then ends in week 16); `p_prior` 0.1, 0.6.
+Reported separately (2 more): `p_decline` 0.5 and 1, the cases in which the ADR's false-alarm measure can classify a
+flag at all.
 
 **Truth.** For a mastery decision, "known" = the learner knew the concept just before the deciding answer. For a gap
 flag, a **true false alarm** = the learner knew the concept just before the flagging answer.
 
+**Known by construction, not findings:**
+- First-exposure share is 0: every check item is answered in the lesson check, so every later item is re-served. The
+  simulation cannot inform the ADR's re-served vs first-exposure split.
+- D's flag half fails by arithmetic: 8 lesson checks in 4 weeks × 8 concepts × a flag probability of about 0.1 per
+  concept gives about 7 flags against 20.
+- With every review taken, a lesson-check flag is followed by a re-check and then the review on the next study day,
+  so nearly every flag has a review in between and the false-alarm rate reads about 0 whatever the truth. That is
+  why G asks whether flags are classifiable, and why the decline configurations exist.
+- Mastery precision is about K × (1 − slip) × (1 − forget)^gap + (1 − K) × guess, with K the known share among
+  decisions: it under-reads K by about slip + forgetting. Reported as a description, not judged.
+
 ## Measures
 
-Per configuration, over 1,000 seeds, at each week 1–26:
+Per configuration, over 1,000 seeds, at each week 1–26 and at course end:
 
-- mastery decisions at streak 3: uncensored n (median, p10, p90), censored share, first-exposure share and precision;
-- for each streak length 2–5: P(passes: n ≥ 30 and Wilson 95% lower bound ≥ 0.80), P(none passes), the selected length;
-- pooled precision at each streak length, and the pooled known share at streak 3;
-- gap flags: count, excluded share, `short` share, review-in-between share, the operational false-alarm rate, the true
-  false-alarm rate, P(n ≥ 20 included and > half false alarms, i.e. the rule would move the error run to 3);
+- mastery decisions at streak 3: uncensored n (median, p10, p90), censored share, first-exposure share, share from
+  `gap` and its precision, share decided in a review session;
+- for each streak length 2–5: P(passes: n ≥ 30 and Wilson 95% lower bound ≥ 0.80), P(some passes), the selected
+  length (smallest passing; none if none passes; ADR-0041's fallback "keep 3" is **not** counted as selecting 3);
+- pooled precision and pooled known share at each streak length;
+- gap flags: count, excluded, `short`, review-in-between and classifiable shares, the operational and the true
+  false-alarm rate, and among classifiable flags the sensitivity (true false alarms read as false alarms) and
+  specificity (true flags read as not false alarms); P(n ≥ 20 included and > half false alarms);
 - re-checks served per study day and the share of study days at the cap of 5.
 
-## Criteria (pre-registered)
-
-Each criterion is evaluated at the baseline and reported for all 13 configurations. A verdict is **robust** if the
-same verdict holds in at least 10 of the 12 sensitivity configurations; otherwise it is reported as
-assumption-dependent, with the configurations that differ.
+## Criteria (pre-registered; computed by `run.py`)
 
 | Id | Question | Pass iff |
 | --- | --- | --- |
 | H | Does the harness apply ADR-0041's table? | every check in `check.py` passes |
-| D | Can a 4-week replay decide? | at week 4, the median run has ≥ 30 uncensored mastery decisions at streak 3 **and** ≥ 20 included gap flags. Also reported: the first week at which each median reaches its n (or "> 26") |
-| M | Does mastery precision track mastery? | at week 26, \|pooled precision at streak 3 − pooled known share at streak 3\| ≤ 0.10 |
-| G | Does the false-alarm rate track false alarms? | at week 26, \|operational false-alarm rate − true false-alarm rate\| ≤ 0.10 |
-| S | Is the streak rule's bar attainable? | with `slip` = 0.05, P(some streak length passes) ≥ 0.5 at week 26. Also reported: the same at baseline and every configuration, and at weeks 4 and 8 |
+| D | Can a 4-week replay decide? | at week 4, the median of uncensored mastery decisions at streak 3 is ≥ 30 **and** the median of included gap flags is ≥ 20 (two separate medians over runs). Also reported: the first week, up to course end, at which each median reaches its n; "none" if the course ends first |
+| M | Does the streak rule pick the right length? | Let k\* be the smallest streak length in 2–5 whose pooled known share at course end is ≥ 0.90 (none if none). Pass iff, at course end, P(the rule selects k\*) ≥ 0.5 (if k\* is none: P(no length passes) ≥ 0.5) |
+| G | Can the false-alarm measure classify flags? | pooled at course end, classifiable flags / included flags ≥ 0.5. Sensitivity and specificity are reported for every configuration, not judged |
+| S | Is the streak rule's bar attainable? | in the `slip` = 0.05 configuration, P(some streak length passes) ≥ 0.5 at course end. Also reported for every configuration, and at weeks 4 and 8 |
 
-The thresholds 0.10, 0.5, 10 of 12 and 1,000 seeds are chosen. ADR-0041's own numbers (30, 20, 0.80, 2–5, one half)
-are used as written.
+**Robustness.** Each criterion's verdict is also computed for each of the 12 sensitivity configurations (S in its
+generic form: P(some length passes) ≥ 0.5 in that configuration). A baseline verdict is **robust** if the same verdict
+holds in at least 10 of the 12; otherwise it is assumption-dependent, and the differing configurations are listed.
+The two decline configurations are reported for every criterion and are not in the count.
 
-**Expectations written before the run** (so the result can be compared with them, not to decide anything): D fails
-(re-checks are capped at 5 a session and `mastered` is served last, so few decisions get a later item within 4
-weeks); M fails or is close (a known learner still slips and forgets, so precision under-reads mastery by about
-slip + forgetting); G fails (a review session follows almost every flag, so few flags can be classed false alarms);
-S is uncertain.
+The values 0.90, 0.5 (M, G, S), 10 of 12 and 1,000 seeds are chosen. ADR-0041's own numbers (30, 20, 0.80, 2–5, one
+half) are used as written.
+
+**Expectations written before the run** (to compare with, not to decide anything): D fails (above); G fails at
+baseline and passes with `p_decline` = 1; S and M uncertain.
 
 **What each failure would mean for ADR-0041** (decided now, applied after the run):
 
-- **D fail:** the 4-week replay ends "kept, too few decisions" by design, not by little use. Recommend that the real
-  replay run until each n is reached, with the measured weeks as its expected date, and report it.
-- **M fail:** the precision measure mixes slips and forgetting into "wrong mastery". Recommend reporting it next to a
-  slip estimate, or comparing streak lengths by their precision difference rather than an absolute bound.
-- **G fail:** the false-alarm measure is confounded by the route itself (the review session teaches). Recommend a
-  measure that does not depend on the absence of a review session, e.g. the re-check answer served before the review
-  session.
-- **S fail:** with realistic slip the 0.80 bound at n = 30 is not reachable at any streak length, and ADR-0041's
+- **D fail:** the 4-week replay ends "kept, too few decisions" by design, not by little use. If the medians reach
+  their n before course end, recommend that the real replay run until then, with that week as its expected date; if
+  not, the rule cannot decide within one pilot course and needs pooling across courses or a smaller n.
+- **M fail:** the precision bound does not select the length a known truth calls right; recommend comparing streak
+  lengths by a measure that separates slip from mastery (for example the precision difference between lengths), or
+  fitting BKT on the replay (ADR-0041 already allows it at $0).
+- **G fail:** the false-alarm measure is confounded by the route itself (the review session teaches); recommend a
+  measure that does not depend on the absence of a review session, for example the re-check answer served before the
+  review session.
+- **S fail:** with a 5% slip the 0.80 bound at n ≥ 30 is not reached at any length within the course, and ADR-0041's
   `revisit_when` ("no streak length passes on two consecutive runs") would fire because of the measure, not the rule.
 
 Any change to ADR-0041 that follows goes into a new ADR with `status: proposed` (AGENTS.md); this spike edits no ADR.
@@ -151,7 +186,14 @@ results are kept.
 
 ## Run log
 
-- 2026-12-04, before this pre-registration was reviewed: `check.py` was run while writing the harness. Its negative
-  control at 8 concepts per lesson gave only 6 uncensored decisions over 20 seeds and was changed to 1 concept per
-  lesson (n = 708). That is the one observation made before the run: with many gap concepts, the re-check cap
-  censors mastery decisions. One timing call of `run.one_run` (seed 999, output not printed) measured 0.03 s per run.
+- 2026-12-04, before the first review: `check.py` was run while writing the harness. Its negative control at 8
+  concepts per lesson gave only 6 uncensored decisions over 20 seeds and was changed to 1 concept per lesson. That is
+  one observation made before the run: with many gap concepts, the re-check cap censors mastery decisions. One timing
+  call of `run.one_run` (seed 999, output not printed) measured 0.03 s per run.
+- 2026-12-04, deep-reviewer round 1: changes-required (6 blocking). Fixed before any run: same-session review
+  (flags of the current session now wait for the next session); G redefined as classifiability, with decline
+  configurations; M redefined as agreement with the truth-selected length, the precision gap described in closed
+  form; operationalisation 8 stated, with its vector and the from-`gap` and in-review splits; the course stops at 23
+  lessons and M, G, S are judged at course end; self-graded answers filtered by `answer_type`. Non-blocking ones
+  taken: live state == replay check, verdicts computed in code, by-construction facts listed, `session_start`
+  events, the review cap serves whole concepts, the field list, the progress entry, the `revisit_when` note.

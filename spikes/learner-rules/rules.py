@@ -24,6 +24,7 @@ from typing import Any
 Event = dict[str, Any]
 
 WHEEL_ATTEMPTS = 10  # ADR-0041: counted attempts >= 10 without mastery -> gap (Beck & Gong 2013)
+MACHINE_GRADED = frozenset({"choice", "number", "exact"})  # ADR-0041 Decision 1 answer types; `self` is not
 
 
 def wilson_lower(hits: int, n: int, z: float = 1.959963984540054) -> float:
@@ -53,6 +54,8 @@ def counted(events: Sequence[Event]) -> list[Event]:
     for e in events:
         if e["kind"] != "answer" or e.get("cell_kind") != "check" or e.get("outcome") not in ("correct", "wrong"):
             continue
+        if e.get("answer_type") not in MACHINE_GRADED:  # self-graded answers feed FSRS only
+            continue
         key = (str(e["item"]), str(e["session"]))
         if key in used:
             continue
@@ -81,6 +84,8 @@ class Transition:
     session: str
     to: str  # mastered | gap | learning (revocation)
     why: str  # streak | error_run | attempts | revocation
+    src: str = ""  # the state before (learning | gap | mastered)
+    served_as: str = ""  # of the deciding answer: lesson | recheck | review
 
 
 @dataclass
@@ -134,9 +139,12 @@ def replay(events: Iterable[Event], streak_len: int = 3, error_run: int = 2) -> 
     for e in counted(normalise(events)):
         c = str(e["concepts"][0])
         cs = r.states.setdefault(c, ConceptState())
+        src = "learning" if cs.state == "new" else cs.state
         why = step(cs, e["outcome"] == "correct", streak_len, error_run)
         if why is not None:
-            r.transitions.append(Transition(int(e["seq"]), c, int(e["day"]), str(e["session"]), cs.state, why))
+            r.transitions.append(Transition(
+                int(e["seq"]), c, int(e["day"]), str(e["session"]), cs.state, why, src, str(e.get("served_as", ""))
+            ))
     return r
 
 
@@ -156,6 +164,8 @@ class Decision:
     seq: int
     day: int
     nxt: Answer | None
+    src: str = ""  # learning | gap
+    served_as: str = ""  # of the deciding answer
 
 
 @dataclass(frozen=True)
@@ -199,7 +209,7 @@ def decisions(events: Iterable[Event], streak_len: int) -> list[Decision]:
         ans = None if nxt is None else Answer(
             int(nxt["seq"]), int(nxt["day"]), nxt["outcome"] == "correct", reserved[int(nxt["seq"])]
         )
-        out.append(Decision(t.concept, t.seq, t.day, ans))
+        out.append(Decision(t.concept, t.seq, t.day, ans, t.src, t.served_as))
     return out
 
 
