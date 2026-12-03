@@ -1696,7 +1696,7 @@ kl_tutor_find:
 # newer than the head pack that waits to replace it, which is the r3 re-conversion's only path (FR-INGEST-39: "a pack
 # replacing another therefore waits for its own embed").
 kl_mcp_budget:
-  status: draft
+  status: approved
   task: V.mcp-budget-4000
   adr: [ADR-0040, ADR-0039]
   text: >-
@@ -1725,14 +1725,26 @@ kl_mcp_budget:
     judge input cap, so a judged `mcp` response could carry an unjudged remainder; inert while `mcp` is
     `never_judge`. (f) Stage 3 (stage 7, SRV-MCP) re-measures on real MCP over shareable L1 material; a budget that
     does not gain there returns `channels.mcp` to 2,000 (ADR-0040 Decision, stage 3).
+    (g) The moved `policy_version` also makes an in-flight judge-alignment proposal refuse `policy_changed`
+    (SRV-OBS, `reader/obs/align.py`), as any policy change does. (h) Per response an mcp caller can receive up to
+    twice as many L2 cards and quotes; the per-pack 10 % allowance still bounds the total (INV-SEARCH-12).
+    (i) The evaluation (SRV-OBS FR-OBS-44, `budget_profile: mcp`): each `judge.eval.*` call reads up to about twice
+    the card text. The only measured run was at 2,000 ($0.368096 for 90 records, V.kl-eval-run, under the $1.50
+    cap); the cost at 4,000 is unmeasured, and a run over its cap ends `capped` without overspend (SRV-AGENT
+    FR-AGENT-24), so `--eval-cap-usd` is checked before the next paid run. Runs before and after this change differ
+    by `policy_version`; V.kl-eval-run's result is the 2,000 baseline, not comparable as a 4,000 run.
     Paired, outside any spec's paths: `e2e/live/lib/kl_live.py` `TOKENS_MAX` (the --with-eval per-answer token
-    check, B9) 2000 → 4000, since its default `--eval-profile` is mcp.
+    check, B9) 2000 → 4000 with its docstring and comment; the check is the mcp profile's target (with
+    `--eval-profile tutor` it does not apply, which was already so at 2000).
   tests_planned:
     - "change server/tests/search/test_policy_unit.py [unit] (FR-SEARCH-34): the shipped channels have mcp budget_default == budget_max == 4000; owner, tutor and pipeline unchanged; gate never_judge (unchanged assertion)"
+    - "change server/tests/search/test_policy_unit.py [unit] (FR-SEARCH-34) test_out_of_range_values_are_refused: the case `channels.mcp.budget_default` 2001 ('default above max') becomes 4001, and `budget_min` 2001 becomes 4001 ('mcp's budgets below budget_min'), so both still pin what their comments say"
     - "change server/tests/search/test_find_unit.py [unit] (FR-SEARCH-22): an mcp request with budget 999999 is clamped to 4000 (was 2000); a new line: an mcp request without a budget gets 4000; the owner default stays 2000"
     - "change server/tests/obs/test_eval_wired.py [unit] (SRV-OBS FR-OBS-44): the profile budgets read from the bound policy are {mcp: 4000, tutor: 21000}"
     - "NFR-SEARCH-6 stays verified_by bench (paid, outside CI): no CI test; the live check's TOKENS_MAX follows the threshold"
-  review: "draft 2026-12-04"
+  review: "draft 2026-12-04 (d28a5cf8). deep-reviewer (Fable) round 1: VERDICT changes, 1 blocking — test_policy_unit.py's out-of-range case `channels.mcp.budget_default` 2001 stops raising at max 4000 (the reviewer ran the suite with 4000/4000) — fixed: that case and the budget_min case move to 4001 (tests_planned). Non-blocking applied: kl_live.py docstring and comment; effects (g) policy_changed in alignment, (h) up to twice the L2 cards per response, (i) the evaluation's unmeasured cost at 4,000 and baseline comparability. One round per policy (outside the complex areas); approved by agent 2026-12-04."
+  approved_by: agent
+  approved_at: 2026-12-04
 kl_r3_embed:
   status: approved
   approved_by: agent

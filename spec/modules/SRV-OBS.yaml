@@ -120,6 +120,8 @@ track: engineering
 adr: [ADR-0018, ADR-0032, ADR-0033, ADR-0035, ADR-0038, ADR-0011, ADR-0012, ADR-0024, ADR-0025, ADR-0026, ADR-0039, ADR-0040]
 # Paired with SRV-SEARCH kl_mcp_budget (ADR-0040 stage 1, V.mcp-budget-4000, 2026-12-04): FR-OBS-44's mcp profile
 # budget is channels.mcp.budget_default, now 4,000; the code is unchanged, test_eval_wired.py's pin follows it.
+# Approved with that block (deep-reviewer round 1, blocking fixed, 2026-12-04). An evaluation at 4,000 reads up to
+# about twice the card text per judge.eval call; its cost is unmeasured (kl_mcp_budget effect (i)).
 
 paths:
   - server/src/reader/obs/**

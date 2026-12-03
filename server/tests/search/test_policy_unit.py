@@ -64,7 +64,7 @@ def test_shipped_policy_validates_and_carries_the_initial_values() -> None:
     assert data == _shipped()
     assert data["routes"] == {f"{c}.{t}": _expected_route(c, t) for c in CHANNELS for t in TYPES}
     assert data["channels"] == {
-        "mcp": {"budget_default": 2000, "budget_max": 2000, "card_context": True},
+        "mcp": {"budget_default": 4000, "budget_max": 4000, "card_context": True},  # ADR-0040 stage 1
         "owner": {"budget_default": 2000, "budget_max": 21000, "card_context": True},
         "tutor": {"budget_default": 21000, "budget_max": 21000, "card_context": False},
         "pipeline": {"budget_default": 150000, "budget_max": 150000, "card_context": True},
@@ -112,8 +112,8 @@ def test_every_closed_object_refuses_an_extra_key(tmp_path: Path) -> None:
     ("path", "value"),
     [
         (("judge", "timeout_s"), 8.1),
-        (("channels", "mcp", "budget_default"), 2001),  # default above max
-        (("budget_min",), 2001),  # mcp's budgets below budget_min
+        (("channels", "mcp", "budget_default"), 4001),  # default above max
+        (("budget_min",), 4001),  # mcp's budgets below budget_min
         (("owner_judge_run_cap_usd",), 0.001),
         (("preselect_factor",), 0.9),
         (("thresholds", "judge.find.sufficiency_threshold"), 1.1),
