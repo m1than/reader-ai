@@ -522,3 +522,39 @@ vectors:
 # SRV-AUTH FR-AUTH-1 note). A JSON number arrives as an int or a float; a budget override is turned into a Decimal
 # through its shortest decimal text (`Decimal(str(value))`) before the file's models validate it, as the file's
 # Decimals are built from their source text (FR-CONFIG-10).
+
+# ---- Paired revision for ADR-0042 runtime B (V.kernel-runtime-b; the same block name in OPS-SANDBOX, SRV-KERNEL,
+# OPS-CLI and OPS-DEPLOY). ADR-0042's Amends row for ADR-0012 names the field `kernels.runtime`, but `kernels` is a
+# list of language names today, so the section gains a mapping form; the list form stays valid and means the same.
+kernel_runtime_b_revision:
+  task: V.kernel-runtime-b
+  status: draft
+  approved_by: null
+  approved_at: null
+  fields:  # replaces the `kernels` row of `fields`
+    - { path: kernels, type: "list of str, or mapping", required: false, constraint: "list form: as approved (languages); mapping form: keys languages, runtime, host_port_base (FR-CONFIG-30)" }
+    - { path: kernels.languages, type: "list of str", required: false, constraint: "non-empty items, unique (the approved list rules, item paths `kernels.languages.<i>`)" }
+    - { path: kernels.runtime, type: str, required: false, constraint: "one of docker, apple-container; default docker" }
+    - { path: kernels.host_port_base, type: "int (YAML int only)", required: false, constraint: "1024..65504; default 18800 (chosen, initial value)" }
+  requirements:
+    - id: FR-CONFIG-30
+      text: >-
+        `kernels` is either the approved list (language names) or a mapping with exactly the optional keys
+        `languages` (the same list and rules), `runtime` and `host_port_base`. `ReaderConfig.kernels` becomes
+        `Kernels(languages: tuple[str, ...] = (), runtime: Literal["docker", "apple-container"] = "docker",
+        host_port_base: int = 18800)`; the list form loads as `Kernels(languages=<list>)` and an absent section as
+        `Kernels()`, so every existing reader.yaml loads to the same languages with runtime `docker`. `runtime`
+        `apple-container` selects ADR-0042's option B (one apple/container VM per kernel service, OPS-CLI
+        FR-CLI-26); `lima` (option C, not picked by the spike) and any other string are `out_of_range`; a non-string
+        is `wrong_type`. `host_port_base` is a YAML int in 1024..65504 (`out_of_range` outside, `wrong_type` for a
+        float, string or boolean): OPS-CLI derives each kernel service's two loopback ports from it (FR-CLI-26),
+        at most 16 services, so the last port is ≤ 65535. 18800 is a chosen, initial value outside macOS's
+        ephemeral range (49152..65535). Any other key is `unknown_key`. The JSON Schema is regenerated (FR-CONFIG-4).
+        Neither key is overridable (FR-CONFIG-26: kernels are never overridable). [unit]
+      tests_planned:
+        - "add server/tests/config/test_kernels_section.py [unit]: the list form, the mapping form, an absent section → Kernels(); runtime lima, Docker and 1 → out_of_range, out_of_range, wrong_type; host_port_base 1023, 65505, 18800.0, \"18800\", true → out_of_range, out_of_range, wrong_type ×3; an unknown key; a repeated language at kernels.languages.1 → not_unique; the committed JSON Schema equals export_json_schema()"
+  vectors:
+    - id: VEC-CONFIG-1
+      text: "As approved; deploy/reader.example.yaml and spec/fixtures/SRV-CONFIG/reader.example.yaml keep the list form (OPS-DEPLOY FR-DEPLOY-12 documents the mapping form in a comment), so their expected values are unchanged."
+      tests_planned:
+        - "none changed"

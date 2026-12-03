@@ -593,3 +593,120 @@ vectors:
 #   Red tests: the deploy [config] tests gain worker-judge in the service, consumer, bind, environment, health and
 #   network sets; server/tests/deploy/test_judge_lane.py holds FR-DEPLOY-16's and INV-DEPLOY-11's own cases.
 #   Green: compose.yaml and the example; the tests reformatted for ruff (line length), no oracle changed.
+
+# ---- Revision for ADR-0042 runtime B (V.kernel-runtime-b; the same block name in OPS-SANDBOX, SRV-KERNEL, OPS-CLI
+# and SRV-CONFIG). Not in `requirements`/`invariants`/`vectors` until its Red tests land (H2). With
+# `kernels.runtime: docker` the rendered model is unchanged: the template below is an unused extension field.
+kernel_runtime_b_revision:
+  task: V.kernel-runtime-b
+  adr: "ADR-0042 (accepted 2026-12-03), Reach and Amends (ADR-0012: 'Compose then holds one forwarder per kernel service instead'), pick 'B with the host pf anchor'"
+  status: draft
+  approved_by: null
+  approved_at: null
+  interpretation: >-
+    ADR-0042 says a forwarder "relays exactly one destination, `host.docker.internal:<port>`" while each kernel
+    publishes two ports (8888 and 8889). This revision reads it as one destination host with exactly two fixed port
+    pairs, 8888 → the kernel's gateway port and 8889 → its control port, both fixed by OPS-CLI FR-CLI-26 from
+    reader.yaml; no other destination host or port is reachable through a forwarder.
+  requirements:
+    - id: FR-DEPLOY-17
+      text: >-
+        The kernel forwarder (ADR-0042 Reach). (a) Image `reader-kernel-fwd:local` from
+        `deploy/images/kernel-fwd.Dockerfile`, one stage `FROM` a distroless Python 3 image pinned
+        `<name>:<tag>@sha256:<digest>` per FR-DEPLOY-2 (the digest is chosen in Green and checked by FR-DEPLOY-2's
+        [image: registry] test), copying exactly `deploy/images/kernel_fwd.py`, running as its non-root user 65532 with
+        entrypoint `["python3", "-I", "/opt/reader/kernel_fwd.py"]`. The image has no shell: [image] `/bin/sh`,
+        `/bin/bash`, `/bin/dash` and `/busybox/sh` are absent, and `docker run --entrypoint /bin/sh` fails. It holds
+        no secret and runs no user code. (b) `kernel_fwd.py` (standard library only, asyncio) takes exactly
+        `--alias <kernel service name> --map 8888:<gateway port> --map 8889:<control port>` (ports 1024..65535; any
+        other argument exits 2). The destination host is the constant `host.docker.internal` in the script, never an
+        argument. At start it resolves `<alias>` and requires exactly one IPv4 address that binds on this container
+        (the alias exists only on the kernel's internal network, so that address is its address there), then
+        listens on that address only, on 8888 and 8889 (ADR-0042: "it listens only on its address on the kernel's
+        existing internal network"); a resolution or bind failure exits 1. Each accepted connection opens one TCP
+        connection to `host.docker.internal:<mapped port>` (10 s connect timeout; a failure closes the accepted
+        connection) and copies bytes in both directions until either side closes; it parses nothing, so the token
+        transits in the clear on the internal network as today's kernel traffic does (ADR-0042). At most 64 open
+        connections per listener (a structural bound, chosen: the api holds at most 2 WebSockets per session and 4
+        sessions per user, FR-KERNEL-6, -7, plus REST calls); further connections are closed at once. Logs carry
+        counts and errors only, never payload bytes. Any exception in an accept loop ends the process with exit 1
+        (fail-stop; `restart: always` brings it back). `--health` (no other argument) connects to port 8888 on each
+        local IPv4 address of the container's interfaces (read from `/proc/net/fib_trie`, as OPS-SANDBOX
+        FR-SANDBOX-6 (d) reads them) and exits 0 when one accepts within 2 s, 1 otherwise. (c) A top-level extension field `x-kernel-fwd` in compose.yaml is the single template:
+        `image: reader-kernel-fwd:local`, `build: {context: .., dockerfile: deploy/images/kernel-fwd.Dockerfile}`,
+        `pull_policy: build`, `user: "65532:65532"`, `read_only: true`, `cap_drop: [ALL]`,
+        `security_opt: ["no-new-privileges:true"]`, `mem_limit: 64m` and `memswap_limit: 64m`, `cpus: 0.5`,
+        `pids_limit: 64` (chosen, initial values: the [image] test records memory and threads under 64 concurrent
+        connections and fails above the limits), `restart: always`, `init: true`, and the healthcheck
+        `["CMD", "python3", "-I", "/opt/reader/kernel_fwd.py", "--health"]` with FR-DEPLOY-11's timing. No `profiles`: forwarders exist only in OPS-CLI's override under B (FR-CLI-4 revision). [config]
+        [image]
+      tests_planned:
+        - "add server/tests/deploy/test_kernel_fwd.py [config]: x-kernel-fwd's literal keys; the Dockerfile copies exactly kernel_fwd.py, one FROM with tag and digest, USER 65532, no ADD; kernel_fwd.py imports only the standard library and contains the destination constant once and no argument for it"
+        - "add to server/tests/deploy/test_kernel_fwd.py [image]: no shell paths; a run on a throwaway network with the alias relays 8888 and 8889 to a test listener standing in for host.docker.internal (an --add-host on the test container only), byte-exact both ways for 1 MiB; it listens on neither 0.0.0.0 nor the second network's address; the 65th connection is closed; wrong arguments exit 2; an unresolvable alias exits 1; memory and threads under 64 connections recorded and within the limits"
+    - id: FR-DEPLOY-18
+      text: >-
+        The B override (OPS-CLI FR-CLI-4 revision; VEC-DEPLOY-4 for one user `ivan`). For each kernel service K of the
+        declared set (`kernel-verify`, `kernel-agent`, `kernel-pair-1`, `kernel-user-<h>`) it adds a forwarder
+        service named `fwd-<K without the kernel- prefix>` (`fwd-verify`, `fwd-agent`, `fwd-pair-1`,
+        `fwd-user-<h>`; at most 59 characters under FR-CLI-4's 50-character handle rule) equal to `x-kernel-fwd` plus
+        `command: [--alias, K, --map, "8888:<gateway port>", --map, "8889:<control port>"]` (FR-CLI-26's ports) and
+        `networks: {<K's network>: {aliases: [K]}, kfwd-egress: {}}`, where K's network is the one the docker runtime
+        uses (`sb-verify`, `sb-agent`, `sb-pair-1`, `sb-user-<h>`), so ADR-0022's routes stay topological (api to user
+        and pair kernels, worker to verify and agent). It declares `kfwd-egress`: `internal: false`,
+        `driver_opts: {com.docker.network.bridge.enable_icc: "false"}`, `ipam: {config: [{subnet: 10.230.9.0/24}]}`
+        (outside Docker's default pools, next to FR-DEPLOY-16's 10.230.8.0/24), members exactly the forwarders
+        (ADR-0042: "one shared network with inter-container traffic disabled, holding forwarders only"). The
+        `sb-user-<h>` networks and api's attachment to them are as for docker. The `kernels` profile is not active
+        under B (FR-CLI-5 revision), so no kernel service is in the rendered model. [config]
+      tests_planned:
+        - "add to server/tests/deploy/test_kernel_fwd.py [config]: compose.yaml with VEC-DEPLOY-4 renders; the forwarders equal x-kernel-fwd plus command and networks; kfwd-egress's options and members; the `kernels` profile off leaves no kernel service"
+  revisions:
+    - id: INV-DEPLOY-4
+      text: >-
+        As approved for docker. Under B (the rendered model with VEC-DEPLOY-4 and the B profiles): each forwarder
+        shares its `sb-*` network with exactly its kernel's declared caller (`worker` for fwd-verify and fwd-agent,
+        `api` for fwd-pair-1 and fwd-user-<h>) and `kfwd-egress` with forwarders only; the full set of pairs sharing a
+        network equals VEC-DEPLOY-2 with each `kernel-X` replaced by `fwd-X`, plus the forwarder pairs on
+        `kfwd-egress`, listed in VEC-DEPLOY-2's `allowed_icc_off`. [config]
+      tests_planned:
+        - "change server/tests/deploy/test_compose_networks.py [config]: the pair set under B equals VEC-DEPLOY-2's B form"
+    - id: INV-DEPLOY-5
+      text: >-
+        As approved, plus under B: `kfwd-egress` has `internal: false` and its members are exactly the forwarders,
+        with `com.docker.network.bridge.enable_icc` "false". [config] [live] from one forwarder, a TCP connect to
+        another forwarder's `kfwd-egress` address on 8888 fails (a one-off probe joined to `kfwd-egress` stands in,
+        since the forwarder image has no shell).
+      tests_planned:
+        - "change server/tests/deploy/test_compose_networks.py [config]: the internal:false set under B"
+        - "add to e2e/live/stage-V-kernel-b.sh [live]: the kfwd-egress ICC probe"
+    - id: INV-DEPLOY-8
+      text: >-
+        As approved for docker. Under B no kernel service is in the rendered model; all forwarders are equal to each
+        other on every key except `networks` and `command`, one of them equals FR-DEPLOY-17 (c)'s literals after size
+        normalisation, and no forwarder has `secrets`, `volumes`, `ports`, `environment` or `tmpfs`. [config]
+      tests_planned:
+        - "change server/tests/deploy/test_compose_kernels.py [config]: the B branch"
+    - id: INV-DEPLOY-9
+      text: "As approved, also with the B override (VEC-DEPLOY-4) and without a `kernels` profile. [config]"
+      tests_planned:
+        - "change server/tests/deploy/test_compose_render.py [config]: the B override renders with no sandbox/ directory and no secret variable"
+    - id: FR-DEPLOY-12
+      text: >-
+        As approved; deploy/reader.example.yaml keeps `kernels: [python3, rust, deno]` and gains a comment showing
+        the mapping form `kernels: {languages: [...], runtime: apple-container, host_port_base: 18800}` (SRV-CONFIG
+        FR-CONFIG-30) and the owner step it needs (FR-CLI-27), so VEC-DEPLOY-1's expected values are unchanged.
+      tests_planned:
+        - "none changed (test_example_config.py loads the file as before)"
+  vectors:
+    - id: VEC-DEPLOY-2
+      text: "As approved, plus a B form: the `allowed` pairs with kernel-X replaced by fwd-X, and `allowed_icc_off`: every pair of forwarders (kfwd-egress)."
+      tests_planned:
+        - "INV-DEPLOY-4's B test"
+    - id: VEC-DEPLOY-4
+      source: >-
+        The override OPS-CLI must emit under B for one configured user `ivan` with `host_port_base` 18800: the four
+        forwarders with their ports (VEC-CLI-5), `sb-user-ivan` and api's attachment, `kfwd-egress`, and the
+        read-only reader.yaml bind as in VEC-DEPLOY-3; no kernel service; no secret
+      file: spec/fixtures/OPS-DEPLOY/cli-override-b.example.yaml
+      tests_planned:
+        - "FR-DEPLOY-18's test; OPS-CLI FR-CLI-4's B test compares its own output with it"

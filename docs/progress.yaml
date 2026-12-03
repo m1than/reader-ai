@@ -2366,7 +2366,10 @@ tasks:
         kernel-to-kernel reach not probed. pf stays enabled by another holder after the run (anchor empty)",
       next: "V.kernel-runtime-b: implement ADR-0042 for B (Rework table: supervisor token, relay, reader up driver and
         watcher, forwarder, tests; ~700-1,290 lines), with the findings above as requirements" }
-  - { id: V.kernel-runtime-b, stage: V, kind: module, track: engineering, status: todo, needs: [V.kernel-microvm-pf],
+  - { id: V.kernel-runtime-b, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kernel-microvm-pf],
+      branch: V/kernel-runtime-b,
+      phase: "spec (2026-12-04): kernel_runtime_b_revision drafted in OPS-SANDBOX, SRV-KERNEL, OPS-CLI, OPS-DEPLOY and
+        SRV-CONFIG (paired: `kernels.runtime`); deep-reviewer pending",
       what: "ADR-0042 (accepted) with the spike's pick B + host pf anchor: the Rework table's changes across
         OPS-SANDBOX, SRV-KERNEL, OPS-CLI, OPS-DEPLOY, spec first; requirements from RESULT.md pf variant (bridge
         reassignment by default-network VMs, anchor per kernel network, one network per kernel service, root helper

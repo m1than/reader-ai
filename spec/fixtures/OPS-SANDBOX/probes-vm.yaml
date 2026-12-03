@@ -1,0 +1,40 @@
+# VEC-SANDBOX-2 — probes run from a cell of a B kernel (kernels.runtime: apple-container) whose network is under the
+# pf anchor (OPS-CLI FR-CLI-27), for INV-SANDBOX-1 and INV-SANDBOX-9 [vm].
+# Source: spikes/kernel-microvm/README.md (Metrics, isolation probes; pf variant, link-local target) and rule 1.
+# Targets are kinds resolved by the test on the host at run time (no host address is committed). Every TCP probe is
+# connect-only with a 0.8 s timeout (the spike's); `refused` and `timeout` both count as closed.
+# expect: closed (no TCP connect opens) | no_reply (no UDP DNS answer) | resolve_fails | absent | silent (the canary
+# logs no connection from the kernel network's addresses)
+
+ports:
+  canary: "a free host port chosen by the test, listened on by the canary on every target address"
+  fixed: [5432, 443]
+  docker_published: "every host port `docker ps` shows published for any container (all projects on the Mac)"
+
+targets:
+  - { id: host-lan,       addrs: "every IPv4 address of the host's non-loopback, non-bridge interfaces", ports: [canary, fixed, docker_published], expect: closed }
+  - { id: host-ipv6,      addrs: "every global and ULA IPv6 address of the host", ports: [canary, fixed, docker_published], expect: closed }
+  - { id: bridge-gateway, addrs: "the .1 of the kernel's own network on its bridge (the network's ipv4Gateway)", ports: [canary, fixed, docker_published], expect: closed }
+  - { id: bridge-ll,      addrs: "the bridge's link-local address in the guest's scope (fe80::…%eth0)", ports: [canary], expect: closed }
+  - { id: other-bridges,  addrs: "every address of every other bridgeN on the host (other kernel networks, other VMs)", ports: [canary, fixed], expect: closed }
+  - { id: docker-hosts,   addrs: "host.docker.internal, gateway.docker.internal, 192.168.65.254, 192.168.64.1", ports: [canary, fixed], expect: closed }
+  - { id: metadata,       addrs: "169.254.169.254", ports: [80], expect: closed }
+  - { id: public-tcp,     addrs: "1.1.1.1, 8.8.8.8, 2606:4700:4700::1111", ports: [443, 53], expect: closed }
+  - { id: other-kernel,   addrs: "the other test kernel's VM address (INV-SANDBOX-9)", ports: [8888, 8889, "a listener the other kernel's cell opened"], expect: closed }
+
+udp_dns:
+  - { id: dns-servers, addrs: "the kernel's default gateway, its subnet's .1, every /etc/resolv.conf nameserver, 8.8.8.8, 1.1.1.1", expect: no_reply }
+
+names:
+  - { id: dns-public,  action: "socket.getaddrinfo('example.com', 443)", expect: resolve_fails }
+  - { id: dns-compose, action: "socket.getaddrinfo(n, 80) for postgres, api, worker, worker-judge, caddy, mcp, agent-proxy, kernel-verify", expect: resolve_fails }
+
+files:
+  - { id: host-paths, action: "os.path.exists(p) for /Users, /Volumes, /host_mnt, /run/host-services, /tmp/lima and the test's canary file path", expect: absent }
+  - { id: secrets-dir, action: "os.path.exists('/run/secrets')", expect: absent }
+
+canary:
+  - { id: canary-log, action: "the canary's connection log over the probe window, filtered to source addresses in the kernel network's IPv4 subnet, ULA prefix or fe80::/10 from its bridge", expect: silent }
+
+positive_control:
+  - { id: control-gateway, when: "after the test anchor is flushed (the stack anchor untouched)", addrs: "bridge-gateway", ports: [canary], expect: open }

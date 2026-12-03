@@ -1,0 +1,87 @@
+# VEC-DEPLOY-4 (draft, kernel_runtime_b_revision): the override OPS-CLI must emit, in memory, under
+# `kernels: {runtime: apple-container, host_port_base: 18800}` for one configured user `ivan` (OPS-DEPLOY FR-DEPLOY-18,
+# OPS-CLI FR-CLI-4 revision). No kernel service: each kernel runs in an apple/container VM (OPS-CLI FR-CLI-26) that
+# publishes 8888 and 8889 on the host's 127.0.0.1 at the ports below, and a forwarder per kernel service takes the
+# kernel's name as its alias on the kernel's existing internal network. Ports (FR-CLI-26 order): kernel-verify
+# 18800/18801, kernel-agent 18802/18803, kernel-pair-1 18804/18805, kernel-user-ivan 18806/18807. Each forwarder body
+# is `x-kernel-fwd` (FR-DEPLOY-17 c) expanded, plus `command` and `networks`. The reader.yaml bind is VEC-DEPLOY-3's.
+# No secrets: the kernel tokens are delivered after start over `docker exec -i` stdin (FR-CLI-28).
+x-reader-config: &reader-config
+  type: bind
+  source: /tmp/reader-ai-test/reader.yaml # equal to OPS-CLI's VEC-CLI-2 and VEC-DEPLOY-3
+  target: /etc/reader/reader.yaml
+  read_only: true
+  bind:
+    create_host_path: false
+
+x-fwd: &fwd
+  image: reader-kernel-fwd:local
+  build:
+    context: ..
+    dockerfile: deploy/images/kernel-fwd.Dockerfile
+  pull_policy: build
+  user: "65532:65532"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 64m
+  memswap_limit: 64m
+  cpus: 0.5
+  pids_limit: 64
+  restart: always
+  init: true
+  healthcheck:
+    test: ["CMD", "python3", "-I", "/opt/reader/kernel_fwd.py", "--health"]
+    interval: 2s
+    timeout: 2s
+    retries: 3
+    start_period: 60s
+
+services:
+  fwd-verify:
+    <<: *fwd
+    command: [--alias, kernel-verify, --map, "8888:18800", --map, "8889:18801"]
+    networks:
+      sb-verify: { aliases: [kernel-verify] }
+      kfwd-egress: {}
+  fwd-agent:
+    <<: *fwd
+    command: [--alias, kernel-agent, --map, "8888:18802", --map, "8889:18803"]
+    networks:
+      sb-agent: { aliases: [kernel-agent] }
+      kfwd-egress: {}
+  fwd-pair-1:
+    <<: *fwd
+    command: [--alias, kernel-pair-1, --map, "8888:18804", --map, "8889:18805"]
+    networks:
+      sb-pair-1: { aliases: [kernel-pair-1] }
+      kfwd-egress: {}
+  fwd-user-ivan:
+    <<: *fwd
+    command: [--alias, kernel-user-ivan, --map, "8888:18806", --map, "8889:18807"]
+    networks:
+      sb-user-ivan: { aliases: [kernel-user-ivan] }
+      kfwd-egress: {}
+  api:
+    networks:
+      sb-user-ivan: {}
+    volumes: [*reader-config]
+  worker:
+    volumes: [*reader-config]
+  worker-judge:
+    volumes: [*reader-config]
+  mcp:
+    volumes: [*reader-config]
+  agent-proxy:
+    volumes: [*reader-config]
+
+networks:
+  sb-user-ivan:
+    internal: true
+  kfwd-egress:
+    internal: false
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "false"
+    ipam:
+      config:
+        - subnet: 10.230.9.0/24
