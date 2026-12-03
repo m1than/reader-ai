@@ -148,10 +148,11 @@ start_canary() { # tag. Every host IPv4 and global IPv6 address present now (vmn
   local addrs; addrs=$( { host_v4; host_v6; } )
   if [[ ${CANARY_LAN:-1} == 0 && -n $LAN ]]; then addrs=$(grep -v -x -F "$LAN" <<<"$addrs" || true); fi
   CANARY_ADDRS=$(paste -sd, - <<<"$addrs")
-  : >"$RAW/$1-canary.err"
+  : >"$RAW/$1-canary.err"; rm -f "$RAW/$1-canary.err.settled"
   "${CLIENT[@]}" canary --addrs "$CANARY_ADDRS" --port "$CANARY_PORT" --log "$OUT/canary.log" --err "$RAW/$1-canary.err" &
   CANARY_PID=$!
-  sleep 0.5
+  local i; for ((i = 0; i < 40; i++)); do [[ -e "$RAW/$1-canary.err.settled" ]] && return 0; sleep 0.5; done
+  echo "canary did not settle within 20 s" >>"$RAW/$1-canary.err"
 }
 probes_json() {
   "${CLIENT[@]}" probes --canary-port "$CANARY_PORT" --canary-addrs "$CANARY_ADDRS" \

@@ -2153,10 +2153,15 @@ tasks:
         VM-root reach, CNI rule order, IPv6/UDP, void rule, footprint comparability, cold-start path, unmarked
         thresholds, A2-A4/A8, token sequencing, B controls, forwarder); round 2 changes (pick on void B, harness
         artefacts as fail, Amends rows); round 3 approve (55a8e56a); its two cleanup nits fixed by the coordinator",
+      partial_result: "owner run 2026-12-03T09:26Z: A baseline (cold 0.85 s, rt p95 48.9 ms, pandas 0.24 s, set4
+        387 MiB); C measured FAIL (VM root reaches the host LAN address; final, no re-run; cost side: rt p95 51.2 ms,
+        pandas 0.12 s, cold 1.26 s, set4 2,714 MiB); B VOID (canary could not bind the tentative vmnet IPv6 address;
+        reported only: B's VMs reached the canary on the host LAN and bridge IPv4 addresses; cost side rt p95 3.5 ms,
+        pandas 0.17 s, cold 1.57 s, set4 2,212 MiB). Harness fixed (canary bind retry and settle wait); see README run
+        log",
       reason: "owner-run spike (installs software on the Mac); ADR status is the owner's",
-      ask: "run `bash spikes/kernel-microvm/run.sh --arms A` (smoke test, no install), then
-        `bash spikes/kernel-microvm/run.sh` from /Users/m1than/Developer/reader-ai-kl-run; decide ADR-0042 after
-        the result" }
+      ask: "re-run B with the baseline: `bash spikes/kernel-microvm/run.sh --arms A,B` from
+        /Users/m1than/Developer/reader-ai-kl-run; decide ADR-0042 after the result" }
   - { id: V.thinking-off, stage: V, kind: module, track: engineering, status: done, needs: [],
       branch: V/thinking-off,
       review: "deep-reviewer (Fable): round 1 on 1a3b6343 changes (1 blocking: a continued turn's stored usd,

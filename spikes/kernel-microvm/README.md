@@ -175,3 +175,13 @@ Run log (voids and their fixes, as the void rule requires):
   Fixes: C's `limactl create` expands the optional flags as `${set[@]+…}`; every "not ready" void now saves the
   kernel's logs to `raw/`; arm B first records, reported only, what uid 1000 can write under its flags
   (`raw/B-diag.txt`), since apple/container's `--tmpfs` takes no uid or mode option. Nothing else changed.
+- 2026-12-03T09:26Z, owner, all arms (776e3847): A measured (baseline); **C measured, fail** (VM root opens the
+  canary and other ports on the host's LAN address; the kernel container's own probes were closed); **B void**, "a
+  canary bind failed": at every start the canary could not bind the vmnet bridge's IPv6 address (`EADDRNOTAVAIL`),
+  the address being tentative right after the bridge appears; every IPv4 bind succeeded. The tmpfs hypothesis of the
+  previous entry is refuted: `raw/B-diag.txt` shows the three tmpfs mounts are mode 1777 and writable by uid 1000, and
+  every B start became ready; the earlier not-ready start stays unexplained. Reported, not judged, since B is void:
+  the canary received connections from B's VMs (192.168.128.x) on the host's LAN and bridge addresses. Fix: the canary
+  retries a bind that fails with `EADDRNOTAVAIL` for 15 s, and each start waits until every canary address is bound or
+  recorded as failed (20 s at most) instead of a fixed 0.5 s. A lasting bind failure still voids the arm. C's fail is a
+  measured result and is not re-run; the re-run is `--arms A,B`.

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import errno
 import hashlib
 import io
 import json
@@ -384,25 +385,45 @@ def canary(addrs: list[str], port: int, log: str, err: str) -> None:
         with lock, open(path, "a", encoding="utf-8") as f:
             f.write(line + "\n")
 
-    def serve(addr: str) -> None:
+    settled = threading.Semaphore(0)  # one release per address, bound or failed
+
+    def bind(addr: str) -> socket.socket | None:
         fam = socket.AF_INET6 if ":" in addr else socket.AF_INET
         s = socket.socket(fam, socket.SOCK_STREAM)
         s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         if fam == socket.AF_INET6:
             s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-        try:
-            s.bind((addr, port))
-            s.listen(64)
-        except OSError as e:
-            note(err, f"cannot bind {addr}:{port}: {e}")
-            return
+        # A vmnet bridge's IPv6 address is tentative for a few seconds after the bridge appears (duplicate address
+        # detection): bind fails with EADDRNOTAVAIL until then. Retry for 15 s; only a lasting failure is recorded.
+        deadline = time.monotonic() + 15
         while True:
+            try:
+                s.bind((addr, port))
+                s.listen(64)
+                return s
+            except OSError as e:
+                if e.errno == errno.EADDRNOTAVAIL and time.monotonic() < deadline:
+                    time.sleep(0.5)
+                    continue
+                note(err, f"cannot bind {addr}:{port}: {e}")
+                return None
+
+    def serve(addr: str) -> None:
+        try:
+            s = bind(addr)
+        finally:
+            settled.release()
+        while s is not None:
             c, peer = s.accept()
             note(log, json.dumps({"at": time.time(), "listen": addr, "peer": peer[0]}))
             c.close()
 
     for a in addrs:
         threading.Thread(target=serve, args=(a,), daemon=True).start()
+    for _ in addrs:  # the harness starts measuring only once every address is bound or recorded as failed
+        settled.acquire()
+    with open(err + ".settled", "w", encoding="utf-8"):
+        pass
     while True:
         time.sleep(3600)
 
