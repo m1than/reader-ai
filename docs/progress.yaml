@@ -1396,7 +1396,30 @@ tasks:
         The current index has 49 operations (19 added since 1635505: auth.signup, auth.approve, manage.*, obs.*,
         course.plan, search.find, material.upload, material.freshness, ...); their cells are not in INDEX.md until the
         next report run. INDEX.md is regenerated only from a live run's inputs (FR-DOD-10); a Docker-free local run
-        would mark every [db] item MISSING, so it is not regenerated here." }
+        would mark every [db] item MISSING, so it is not regenerated here. Also without a producer (index additions
+        since 1635505): pages /import (course.plan) and /observability (obs.view), course.plan latency (p95 500 ms,
+        n 20).",
+      producers: "2026-12-04 (V/dod-gaps), unexecuted against the stack (no Docker, no reader up, no spend in this
+        session): e2e/live/dod-report.sh (pytest xunit1, Vitest JSON, [browser] Playwright JSON, then report.mjs;
+        READER_LIVE and READER_LIVE_COMPILE unset for pytest, so $0); verify-all.sh runs it last and folds its exit
+        into the verdict, copies live.log, axe.json, timings.jsonl and writes ledger.jsonl; slice.live.ts writes
+        axe.json (P1) and timings.jsonl (P2); e2e/live/lib/dod_ledger.py (settle rows of every run that settled
+        since --since, attributed by run: compile_runs id → lesson.compile, tutor_questions id → tutor.ask);
+        e2e/live/lib/dod_timings.py (lesson.compile and tutor.ask from the slice result files, idempotent per
+        operation and run); e2e/live/timed-up.sh (stack.up). Checked here: pytest and Vitest outputs accepted by
+        report.mjs (Docker hidden), the slice suite offline on port 4199 (axe.json with templates; P1's 10 cells
+        PASS on the offline fixture, not live evidence), the two Python producers against synthetic psql output.
+        Deviation from FR-DOD-10: nothing writes the --resumed file yet (the ledger producer does not call the resume
+        route), so lesson.compile_resume x cost gets no evidence and a resumed run counts as lesson.compile.",
+      run_order: "One measured run, in this order (verify-all.sh removes e2e/live/out first): (1) SINCE=$(cd server &&
+        uv run python -I ../e2e/live/lib/dod_ledger.py --project reader --print-now); (2) bash e2e/live/verify-all.sh
+        --config CFG ($0; P1, P2, item evidence, docs/dod rewritten); (3) paid, about $4 of budget.test_budget_usd:
+        bash e2e/live/verify-all.sh --config CFG --slice compile,tutor-bench --out ~/dod-slice; (4) python3 -I
+        e2e/live/lib/dod_timings.py --slice-results ~/dod-slice/slice-results.json --tutor-bench ~/dod-slice --out
+        e2e/live/out/results/timings.jsonl; (5) cd server && uv run python -I ../e2e/live/lib/dod_ledger.py --project
+        reader --since '<SINCE>' --out ../e2e/live/out/results/ledger.jsonl; (6) reader down --config CFG; bash
+        e2e/live/timed-up.sh --config CFG --results e2e/live/out/results; (7) bash e2e/live/dod-report.sh --results
+        e2e/live/out/results (no --suites: keeps step 2's suite results)." }
   - { id: V.signup, stage: V, kind: module, track: product, status: done, needs: [V.auth-page-style],
       branch: V/signup,
       what: "Owner 2026-11-23: a 'Sign up' page from the sign-in screen; the owner chose open sign-up and accepted rate
