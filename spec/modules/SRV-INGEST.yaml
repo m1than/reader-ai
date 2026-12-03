@@ -353,7 +353,8 @@ requirements:
         U+00AD (code spans follow FR-INGEST-7's order);
       - then NFC.
       **Soft hyphens:** every U+00AD is removed from non-code spans. The spike saw them inside words in table cells;
-      that every U+00AD in this book is a soft hyphen meant for removal is unmeasured. Code spans keep U+00AD.
+      that every U+00AD in this book is a soft hyphen meant for removal is unmeasured. Code spans keep U+00AD (except a
+      line-final U+00AD that pdfium reports as U+0002, FR-INGEST-7).
       [host, VEC-INGEST-2]
   - id: FR-INGEST-7
     text: >-
@@ -361,9 +362,18 @@ requirements:
       widened by 1.0 pt on every side (CODE_MARGIN_PT: Docling's boxes hug the glyph ink, so edge glyphs are kept),
       in provenance order, joined with `\n`; it is read with pypdfium2, not from Docling's code model (ADR-0021). A block
       split across a page break therefore keeps both parts. Line order and line breaks are kept:
+      - pdfium's line-end hyphen (code_hyphen_revision, approved 2026-12-04; held for converter r4): pdfium
+        replaces a `-` (or a soft hyphen U+00AD) that ends a line by U+0002 and drops the line break after it.
+        `reader.ingest.host.mapping.line_end_hyphens(text)` turns each U+0002 into `-` followed by `\n`, or `-`
+        alone when it ends the text or a `\r` or `\n` follows it. `reader.ingest.host.convert.read_box(text_page,
+        box, hyphens)` reads one provenance box, already widened by CODE_MARGIN_PT (left, bottom, right, top;
+        bottom-left origin): the bounded text layer, this mapping when `hyphens`, then the reindentation below.
+        `_code_text` passes `hyphens = mapping.code_hyphens(reader.ingest.CONVERTER_VERSION)`, read at call time,
+        false for r2 and r3 and true for every other version, so r3 output is unchanged until the r4 bump
+        (V.converter-r4). The full rule, its evidence and its known limit are in code_hyphen_revision;
       - `\r\n` → `\n`;
       - FR-INGEST-6's control-character removal (a lone `\r` is a control, not a line break: `a\rb` → `ab`, a
-        known join, tracked with V.ingest-code-hyphen);
+        known join, tracked with V.converter-r4);
       - trailing spaces of each line removed (after the removal, so a control after a space, such as pdfium's
         U+0002 at a line end, leaves no trailing space: investigator, 2026-11-24);
       - no line joined to another;
@@ -3437,7 +3447,10 @@ kl_r3_embed:
 # V/ingest-normalise (2026-11-24, synthetic PDF). Promoted into FR-INGEST-7 with its Red tests once approved.
 code_hyphen_revision:
   task: V.ingest-code-hyphen
-  status: draft
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-04
+  review: "deep-reviewer (Fable): round 1 on fc3bba87 changes (3 blocking, applied in a663e501), round 2 on a663e501/b05f1838 VERDICT approve; its non-blocking notes applied (read_box takes the widened box; convert reads reader.ingest.CONVERTER_VERSION as a module attribute)"
   evidence: >-
     Measured 2026-12-04 with pypdfium2 5.15.2 (PDFium 159.0.8149.0), the version the converter's requirements.lock
     pins, on reportlab PDFs drawn in DejaVu Sans Mono (scratch probes, counts and synthetic strings only):
