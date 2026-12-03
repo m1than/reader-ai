@@ -46,7 +46,7 @@ approved_at: 2026-11-22
 review: "deep-reviewer (Fable) rounds 1–2 changes, round 3 approve (2026-11-21); FR-KERNEL-2 nonce check on every create (round-3 nit). Approved 2026-11-22 after SRV-AUTH merged, with FR-KERNEL-10's kernel_restarted rule (from WEB) added at approval. Code review round 1 changes (5 blockers): FR-KERNEL-3, -5, -6, -7, -8, -10, -11, -12 and INV-KERNEL-6 amended with their tests. Code review round 2 approve (nit applied: idempotent relay start, FR-KERNEL-7)"
 layer: server
 track: engineering
-adr: [ADR-0022, ADR-0014, ADR-0006, ADR-0012, ADR-0013, ADR-0024, ADR-0026]
+adr: [ADR-0022, ADR-0014, ADR-0006, ADR-0012, ADR-0013, ADR-0024, ADR-0026, ADR-0042]
 
 paths:
   - server/src/reader/kernels/**
@@ -318,3 +318,75 @@ vectors:
 #   once. A per-kernel restart comes with stage 4a.
 # - An api restart resets every user's kernel service on first use (FR-KERNEL-9): kernel state does not survive an api
 #   restart in the slice.
+
+# ---- Revision for ADR-0042 runtime B (V.kernel-runtime-b; the same block name in OPS-SANDBOX, OPS-CLI, OPS-DEPLOY
+# and SRV-CONFIG). Not in `requirements` until its Red tests land (H2).
+kernel_runtime_b_revision:
+  task: V.kernel-runtime-b
+  adr: "ADR-0042 (accepted 2026-12-03), pick 'B with the host pf anchor'; ADR-0022 as amended by ADR-0042"
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-04
+  review: "deep-reviewer (Fable), with the four other kernel_runtime_b_revision blocks (record in OPS-CLI's): approve in rounds 1, 2 and 3 (round-1 non-blocking N1 and N7 applied: host-anchored reset, span scan)"
+  design: >-
+    Addresses do not change. Under B the kernel runs in an apple/container VM and its forwarder (OPS-DEPLOY
+    FR-DEPLOY-17) joins the kernel's existing internal network (`sb-user-<handle>`, `sb-verify`, `sb-agent`,
+    `sb-pair-1`) under the network alias equal to the kernel service name, so `kernel-user-<h>:8888` and `:8889`
+    still name the upstream and FR-KERNEL-1's mapping, the routes and every caller stay as approved. The Rework
+    table's "addresses from configuration" is therefore not needed. What changes is the per-kernel token (ADR-0042
+    "Per-kernel token"): the caller sends it, reads it on every connection attempt, and re-reads it on 401/403.
+    The token lookup is keyed by the endpoint's host inside `reader.kernels.upstream`, so SRV-PIPELINE's verifier
+    (`Endpoint("kernel-verify")`, FR-KERNEL-13's paired note) gets it with no change to its own text or code.
+  revisions:
+    - id: FR-KERNEL-13
+      text: >-
+        As approved, plus the token (ADR-0042). For an endpoint host H, the token file is
+        `/run/secrets/kernel-token-<H>` (OPS-CLI FR-CLI-28 delivers it under B; under docker it never exists). On
+        every connection attempt, `http` and `ws_connect` read that file (at most 64 bytes, no cache): when it holds
+        exactly 43 characters of `[A-Za-z0-9_-]`, optionally followed by one newline, the request carries the one
+        extra header `Authorization: token <t>`; when it is absent, unreadable or malformed, the request carries no
+        such header (under B the kernel then answers 401, fail closed on the kernel side, OPS-SANDBOX FR-SANDBOX-3,
+        -6). A 401 or 403 answer (REST) or handshake rejection (WebSocket) makes the call re-read the file and retry
+        the same request every 250 ms (chosen, initial value) inside the call's existing 10 s timeout, clipped as
+        FR-KERNEL-5 clips it; when that time is used up the call fails as `UpstreamError` (502 `kernel_upstream`, or
+        "keep polling" inside a reset). Retrying is safe because a 401 or 403 means the request was not processed.
+        The token never appears in a log line, an exception text, a response or a notice; the module never writes
+        the file. [unit] with a fake gateway and control endpoint that require a token.
+      tests_planned:
+        - "add server/tests/kernels/test_token.py [unit]: no file → no Authorization header (docker unchanged); a valid file → exactly `Authorization: token <t>` on REST and on the WebSocket upgrade; malformed files (42 and 44 characters, a CR, a space, 65 bytes) → no header; a fake endpoint that answers 401 until the file is replaced is retried and succeeds with the new token inside 10 s; a file never replaced fails after 10 s as UpstreamError; the reset loop (VEC-KERNEL-2) treats a 401 as keep polling and completes when the new token appears; Endpoint('kernel-verify') reads kernel-token-kernel-verify"
+    - id: FR-KERNEL-5
+      text: >-
+        As approved; under B the poll in step (3) also meets 401 answers while the new kernel holds a token the
+        caller has not received yet (ADR-0042 "Reload race"): they count as "keep polling" through FR-KERNEL-13's
+        retry, and the 30 s deadline is unchanged. The driver writes the kernel's token before the caller's
+        (OPS-CLI FR-CLI-28), so a caller holding the new token never meets a kernel without it. Host anchoring: when
+        step (2)'s `POST /control/exit` received its 202 on a request carrying a token T0 (T0 is the token of that
+        request, after any FR-KERNEL-13 re-read and retry, not of the first attempt), the reset succeeds only on an answer obtained with a
+        token different from T0; an answer with a new nonce and `gateway: up` under T0 keeps polling. Only the host
+        driver changes the caller's file, and only after it deleted the old VM and wrote the new kernel's token
+        (OPS-CLI FR-CLI-26 g, FR-CLI-28), so a subverted PID 1 that answers 202 and then forges a new nonce cannot
+        complete a reset (ADR-0042 Reset: "nothing of the old guest survives even if PID 1 inside was subverted").
+        With no token file (docker) step (3) is as approved.
+      tests_planned:
+        - "VEC-KERNEL-2 gains the case `reset-token-rotation` (old token → 401 for 3 polls → new nonce with the new token) and `reset-forged-nonce` (a new nonce with `gateway: up` answered under the old token keeps polling; the reset succeeds only after the file changes, or fails at 30 s): FR-KERNEL-13's test reads them"
+    - id: INV-KERNEL-4
+      text: >-
+        As approved, with one stated addition: the api adds to upstream requests exactly one header of its own beyond
+        Host and the handshake headers, `Authorization: token <t>` from FR-KERNEL-13's file, and only when that file
+        is valid. No header, cookie or query string from the browser reaches the kernel service. [unit]
+      tests_planned:
+        - "change server/tests/kernels/test_relay.py [unit]: the upstream header set is the approved set plus Authorization exactly when the token file is valid; a browser Authorization header never reaches the fake gateway"
+    - id: INV-KERNEL-6
+      text: >-
+        As approved, plus: no log record, exception text, span attribute or span event of this module contains the
+        token, the `Authorization` header or the token file's content. [unit] the canary scan includes a canary token
+        and an in-memory span exporter.
+      tests_planned:
+        - "change server/tests/kernels/test_relay.py [unit] (INV-KERNEL-6's log scan): a canary token in the file, a 401 retry and a failed call: the canary is absent from captured logs, exception texts and every exported span's attributes and events"
+  vectors:
+    - id: VEC-KERNEL-2
+      text: "As approved, plus the cases `reset-token-rotation` and `reset-forged-nonce` (FR-KERNEL-5 revision)."
+      tests_planned:
+        - "FR-KERNEL-13's test"
+  owner_notes:
+    - "Under B the kernel token is readable by the kernel's occupant (ADR-0042 'Not a secret from the occupant'); it separates kernels from other host processes and containers and is rotated on every reset."

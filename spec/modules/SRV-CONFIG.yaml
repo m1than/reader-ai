@@ -20,7 +20,7 @@ approved_at: 2026-11-20
 review: "deep-reviewer (Fable) round 3 approve; amended after code review rounds 1 and 2 (2026-11-20): URL parsing, number limits, too_deep, SecretRef constructor, model validation, not_utf8_encodable, model_rule_mismatch, TOCTOU wording; amended for ADR-0026 (paired change, coordinator-scheduled): secret_env_var removed, FR-CONFIG-14 delivery wording; paired change 2026-11-24 (SRV-OBS, ADR-0032 accepted): FR-CONFIG-17, the `observability` section, reviewed in SRV-OBS's code review; paired change FR-CONFIG-18 (2026-11-23, for SRV-INGEST revision 2, ADR-0029 accepted by the owner; drafted and promoted as FR-CONFIG-17, renumbered at the merge into V/slice-integration, 2026-11-24, because SRV-OBS's item took that id first): drafted on V/plan, reviewed in the onboarding deep-reviewer rounds 3–7, promoted with SRV-SEARCH FR-SEARCH-10 on V/upload-impl with its Red test; Green: the Red test's expected key path corrected to the loader's notation `materials.1.id` (FR-CONFIG-10's path form), no requirement changed; the test reformatted for ruff (line length), no oracle change. Amendment 2026-11-24 (V/manage, WEB-MANAGE FR-MANAGE-6): FR-CONFIG-25..26 and the system table `settings_overrides` promoted from `proposed_manage` with the Red tests (tests/config/test_settings_*.py, tests/cli/test_overrides.py) after deep-reviewer rounds 1–3 (round 3 approve on 2a7d86f); ADR-0036 accepted by the owner, so the overlay is built; paired notes in SRV-AUTH (FR-AUTH-1, -10, -23), SRV-OBS, SRV-PIPELINE, SRV-AGENT and OPS-CLI review strings. Approved by agent with Red (2026-11-24). Code review of the management layer (2026-11-24, V/manage-fix-auth): FR-CONFIG-26 states the overlay's number bound `OVERRIDE_MAX` (below 1e15; 1e15 and 1e308 → 400 `value_invalid`) and that budget enforcement is live per call while `compile_runs.task_budgets` is a display snapshot (the code already enforced live); oracles added through the real readers (B5): the sign-up routes with a file `off` and a stored `open` override (tests/config/test_settings_db.py), SRV-AGENT's reserve with lowered monthly and task budget overrides (tests/agent/test_provider_db.py), `create_run`'s snapshot and live enforcement during a run (tests/pipeline/test_overrides_db.py), the retention job's cutoff and the summary's trace cutoff (tests/obs/test_overrides_db.py), POST and DELETE with a stale session, and the bound's refusals at 1e15, 1e308, 10**15 and 10**400 with 999999999999999 accepted (tests/config/test_settings_db.py), and stored values at the bound ignored as `invalid` (the [unit] value table). Paired change (V/manage-fix-srv, 2026-11-24, management code review B2): FR-CONFIG-18 bounds material ids (≤ 64 printable code points, no white space, no `/`; code `bad_material_id`) so SRV-EVENTS' audit object_id rule for a reader.yaml material is exactly this rule; reviewed with the management code review. Code review round 2 (V/manage-fix2, 2026-11-24): FR-CONFIG-18 also refuses the ids `.` and `..` as `bad_material_id` (tests/config/test_reserved_ids.py); FR-CONFIG-26 states that a reset whose reader.yaml value is outside the audit value rule still removes the override (204) and records `file: null` (the route answered 500 before; tests/config/test_settings_db.py). Owner live check fixes (V/live-fixes-4i, 2026-11-24): the settings page read `{settings: [...]}` while this route answers `{rows, ignored}`, so the Instance tab said \"Could not reach reader-ai\"; FR-CONFIG-25 now states the body's shape and a [db] contract oracle (tests/config/test_settings_db.py compares the route's body with spec/fixtures/WEB-MANAGE/settings-view.json, which the web client parses in web/src/manage/contract.test.ts); no route behaviour changed."
 layer: server
 track: engineering
-adr: [ADR-0011, ADR-0006, ADR-0012, ADR-0017, ADR-0020, ADR-0026, ADR-0036]
+adr: [ADR-0011, ADR-0006, ADR-0012, ADR-0017, ADR-0020, ADR-0026, ADR-0036, ADR-0042]
 
 paths:
   - server/src/reader/config/**
@@ -522,3 +522,41 @@ vectors:
 # SRV-AUTH FR-AUTH-1 note). A JSON number arrives as an int or a float; a budget override is turned into a Decimal
 # through its shortest decimal text (`Decimal(str(value))`) before the file's models validate it, as the file's
 # Decimals are built from their source text (FR-CONFIG-10).
+
+# ---- Paired revision for ADR-0042 runtime B (V.kernel-runtime-b; the same block name in OPS-SANDBOX, SRV-KERNEL,
+# OPS-CLI and OPS-DEPLOY). ADR-0042's Amends row for ADR-0012 names the field `kernels.runtime`, but `kernels` is a
+# list of language names today, so the section gains a mapping form; the list form stays valid and means the same.
+kernel_runtime_b_revision:
+  task: V.kernel-runtime-b
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-04
+  review: "deep-reviewer (Fable), with the four other kernel_runtime_b_revision blocks (record in OPS-CLI's): approve in rounds 1, 2 and 3; port range narrowed to 1024..65520 with max_kernel_services 8 (round 1 N3)"
+  fields:  # replaces the `kernels` row of `fields`
+    - { path: kernels, type: "list of str, or mapping", required: false, constraint: "list form: as approved (languages); mapping form: keys languages, runtime, host_port_base (FR-CONFIG-30)" }
+    - { path: kernels.languages, type: "list of str", required: false, constraint: "non-empty items, unique (the approved list rules, item paths `kernels.languages.<i>`)" }
+    - { path: kernels.runtime, type: str, required: false, constraint: "one of docker, apple-container; default docker" }
+    - { path: kernels.host_port_base, type: "int (YAML int only)", required: false, constraint: "1024..65520; default 18800 (chosen, initial value)" }
+  requirements:
+    - id: FR-CONFIG-30
+      text: >-
+        `kernels` is either the approved list (language names) or a mapping with exactly the optional keys
+        `languages` (the same list and rules), `runtime` and `host_port_base`. `ReaderConfig.kernels` becomes
+        `Kernels(languages: tuple[str, ...] = (), runtime: Literal["docker", "apple-container"] = "docker",
+        host_port_base: int = 18800)`; the list form loads as `Kernels(languages=<list>)` and an absent section as
+        `Kernels()`, so every existing reader.yaml loads to the same languages with runtime `docker`. `runtime`
+        `apple-container` selects ADR-0042's option B (one apple/container VM per kernel service, OPS-CLI
+        FR-CLI-26); `lima` (option C, not picked by the spike) and any other string are `out_of_range`; a non-string
+        is `wrong_type`. `host_port_base` is a YAML int in 1024..65520 (`out_of_range` outside, `wrong_type` for a
+        float, string or boolean): OPS-CLI derives each kernel service's two loopback ports from it (FR-CLI-26),
+        at most 8 services (OPS-CLI `max_kernel_services`, ADR-0042 revisit_when), so the last port, base + 15, is
+        ≤ 65535. 18800 is a chosen, initial value outside macOS's
+        ephemeral range (49152..65535). Any other key is `unknown_key`. The JSON Schema is regenerated (FR-CONFIG-4).
+        Neither key is overridable (FR-CONFIG-26: kernels are never overridable). [unit]
+      tests_planned:
+        - "add server/tests/config/test_kernels_section.py [unit]: the list form, the mapping form, an absent section → Kernels(); runtime lima, Docker and 1 → out_of_range, out_of_range, wrong_type; host_port_base 1023, 65521, 18800.0, \"18800\", true → out_of_range, out_of_range, wrong_type ×3; an unknown key; a repeated language at kernels.languages.1 → not_unique; the committed JSON Schema equals export_json_schema()"
+  vectors:
+    - id: VEC-CONFIG-1
+      text: "As approved; deploy/reader.example.yaml and spec/fixtures/SRV-CONFIG/reader.example.yaml keep the list form (OPS-DEPLOY FR-DEPLOY-12 documents the mapping form in a comment), so their expected values are unchanged."
+      tests_planned:
+        - "none changed"

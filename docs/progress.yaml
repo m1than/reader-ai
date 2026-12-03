@@ -2370,7 +2370,35 @@ tasks:
         kernel-to-kernel reach not probed. pf stays enabled by another holder after the run (anchor empty)",
       next: "V.kernel-runtime-b: implement ADR-0042 for B (Rework table: supervisor token, relay, reader up driver and
         watcher, forwarder, tests; ~700-1,290 lines), with the findings above as requirements" }
-  - { id: V.kernel-runtime-b, stage: V, kind: module, track: engineering, status: todo, needs: [V.kernel-microvm-pf],
+  - { id: V.kernel-runtime-b, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kernel-microvm-pf],
+      branch: V/kernel-runtime-b,
+      phase: "spec (2026-12-04): kernel_runtime_b_revision drafted in OPS-SANDBOX, SRV-KERNEL, OPS-CLI, OPS-DEPLOY and
+        SRV-CONFIG (paired: `kernels.runtime`). deep-reviewer (Fable) round 1 on 68d7dcc3: changes (OPS-CLI,
+        OPS-SANDBOX), approve (SRV-KERNEL, OPS-DEPLOY, SRV-CONFIG); no ADR-0042 contradiction (forwarder two-port
+        reading accepted, recorded as owner note). Blocking fixed in round-1 fixes: B1 running pf check every 2 s
+        (chosen) deletes all kernels on pf disabled / anchor changed / main anchor missing, stale enable reference
+        re-taken, SIGTERM deletes VMs; B2 anchor entries = kernels with existing VM and found bridge, held subnets,
+        no `-` entries, failed apply keeps previous rules; B3 concurrent starts (helper calls serialised), worst
+        case stated, FR-SANDBOX-11 gains concurrent (4) and cold (8) cases. Non-blocking: max_kernel_services 16 -> 8
+        (ADR revisit_when), host-anchored reset (token must change), OPTIONS/probe in token mode, traces in
+        INV-KERNEL-6, helper parent-dir ownership, running-only default-network guard, caller-not-running skip,
+        VEC-CLI-6 recording plan. Round 2 on 18a258c5: approve OPS-SANDBOX, SRV-KERNEL, OPS-DEPLOY, SRV-CONFIG;
+        changes OPS-CLI (B4: a stopped-but-undeleted VM's entry could trip the running check and delete every
+        kernel). Fixed in 84409897: entries only for running VMs per a listing taken inside the helper lock, expected
+        set = last successful apply, re-list before judging a bridge and retry once, 0-entry apply after SIGTERM
+        deletes; non-blocking: T0 = token of the 202 request, positive control with the pf check stopped, host-wide
+        [vm] lock, second kernel's nonce unchanged across resets. Round 3 on 84409897: VERDICT approve, all five
+        specs; its two non-blocking clauses applied at approval (driver-start order, O_NOFOLLOW lock). Spec phase
+        done: all five blocks status approved, approved_by agent, 2026-12-04",
+      next: "Red: the tests named in each block's tests_planned (unit first; [vm] needs the owner's one-time `sudo
+        bash deploy/host/kernel-pf-install.sh` after Green writes it, and VEC-CLI-6 recorded on the Mac with no stack
+        kernel running); promote the revised ids into requirements/invariants/vectors with their tests (H2), add
+        `deploy/host/**` to OPS-CLI paths; then Green; deep-reviewer on the code (complex area)",
+      owner_points: "(1) max_kernel_services 8 (ADR-0042 revisit_when) caps users at 5 under B; (2) pf check every
+        2 s (chosen) deletes every kernel when pf is disabled or the anchor changed by another process; (3) a
+        watcher killed without SIGTERM leaves kernels serving without that check until the next reader up/down;
+        (4) under B /tmp and /home/lab are not noexec (ADR-0042 Consequences); (5) the forwarder relays two ports
+        of one destination host (reading of ADR-0042 Reach, judged not a contradiction)",
       what: "ADR-0042 (accepted) with the spike's pick B + host pf anchor: the Rework table's changes across
         OPS-SANDBOX, SRV-KERNEL, OPS-CLI, OPS-DEPLOY, spec first; requirements from RESULT.md pf variant (bridge
         reassignment by default-network VMs, anchor per kernel network, one network per kernel service, root helper
