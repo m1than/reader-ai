@@ -25,9 +25,9 @@
 
 id: SRV-KB
 title: Concept registry (minimal slice) — con ids, aliases, requires edges, G2 batch approval, versions, cycle check
-status: draft
-approved_by: null
-approved_at: null
+status: approved
+approved_by: agent
+approved_at: 2026-12-04
 layer: server
 track: product
 adr: [ADR-0041, ADR-0039, ADR-0015, ADR-0009, ADR-0017]
@@ -149,8 +149,8 @@ requirements:
       `load(conn, owner_id, version=None) -> Registry` returns the view (FR-KB-4) of the owner's approved batches
       with a version ≤ `version` (the current version when None); a `version` above the current one, or below 0,
       is `KbError("version_unknown")`. `review(conn, owner_id, batch_id) -> Review` returns a proposed batch's rows
-      (concepts, aliases, edges with their `source`) and the drops that approving it now would add (FR-KB-6's
-      difference, computed without writing), for the G2 screen; `batch_not_found` and `batch_decided` as in
+      (concepts, aliases, edges with their `source`) and the `dropped` and `restored` that approving it now would
+      give (FR-KB-6's differences, computed without writing), for the G2 screen; `batch_not_found` and `batch_decided` as in
       FR-KB-6. Every query filters on `owner_id`.
   - id: FR-KB-8
     text: >-
@@ -168,8 +168,8 @@ requirements:
     text: >-
       Concurrency ([db], READ COMMITTED, `bounds.concurrent_runs` repetitions): N concurrent `decide` calls on one proposed batch
       give exactly one Decision, the others `batch_decided`, and raise the owner's version by exactly 1; k
-      concurrent approvals of k different batches give the versions 1..k exactly, and each Decision's drops equal
-      the difference of the views at its version − 1 and its version, read after all commits.
+      concurrent approvals of k different batches give the versions 1..k exactly, and each Decision's `dropped` and
+      `restored` equal the differences of the views at its version − 1 and its version, read after all commits.
 
 invariants:
   - id: INV-KB-1
@@ -208,4 +208,16 @@ defers:
   - "Export of the registry (SRV-EXPORT, ADR-0017)."
   - "Unmerge: a merge is undone only by a later version in ADR-0039's full registry."
 
-review: null
+review: "deep-reviewer (Fable), 2026-12-04. Round 1 on a887e3e1: changes — 6 blocking: Drop without batch
+  identity lost repeated drops (Drop gains `version`, Decision is a multiset difference); load above the current
+  version contradicted INV-KB-2 (now `version_unknown`); edge and alias sort keys unstated (raw ids, code-point
+  order; vector case added); decide concurrency unspecified (order stated, FR-KB-9 race requirement); append-only
+  enforced for UPDATE only (INSERT-into-decided, DELETE, TRUNCATE triggers, kb_batches transition trigger);
+  casefold(NFC) not idempotent (NFC(casefold(NFC)), str.split white space). Non-blocking applied: reason precedence
+  as an ordered rule list, merges refused in lesson batches, lesson FK RESTRICT not deferrable, unknown drops
+  declared unreachable through propose, the G2 route and stale-batch withdrawal deferred to V.kb-g2-route, the
+  SRV-EVENTS row split to V.events-learner-diagnose, a cross-version drop-order case. Round 2 on d22fbb26:
+  changes — decide's claim UPDATE broke the version CHECK and the transition trigger (now SELECT … FOR UPDATE,
+  counter upsert, one UPDATE; lock order batch then counter); non-blocking applied: Decision.restored, READ
+  COMMITTED named. Round 3 on 9b4ffbaa: VERDICT approve; its two notes folded in (review returns `restored`;
+  FR-KB-9 covers both fields). Approved by agent with the Red tests."
