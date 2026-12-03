@@ -1685,9 +1685,38 @@ tasks:
         gzip (+2,425 B over 117,829 B; NFR-UI-1 cap 121,153 B). Declared deviations (in the specs' review strings):
         the notes panel sits after the cells behind a toolbar toggle (FR-MANAGE-9), 'Add a passkey' is a hint, not
         an in-page ceremony (FR-MANAGE-7), /import's manage section is headed 'Manage your sources', WEB-PLAN's own
-        page shows course_deleted without a Restore button. Not done: the `manage` live step in e2e/live/slice.sh.",
-      next: "code review (deep-reviewer, full rounds: auth and sessions, jobs and idempotency, secrets) of
-        V/manage-impl; then the `manage` live step; owner decides on the declared deviations.",
+        page shows course_deleted without a Restore button. Code review fixes since (WEB-MANAGE's review string,
+        V/manage-fix-web and V/manage-fix2): B6 withdrew the 'Add a passkey is a hint' deviation (the Account tab now
+        runs FR-AUTH-6's ceremony in the page), and FR-MANAGE-9 was rewritten to state the notes panel as built.",
+      live_step: "2026-12-04, branch V/manage-live-step (from V/wave3): the `manage` step of e2e/live/slice.sh
+        (e2e/web/live/owner.slice.ts, in the default step list, $0: no compile, no tutor question). It imports a
+        run-generated scratch course `lc-manage-<8 hex>` (one never-compiled lesson, pages 1-1) onto the pilot
+        material through POST /api/pipeline/courses; the configured learner `live-check`, through one id-only
+        session row web_live.py creates and deletes by its id hash (no passkey; its value is scanned for in every
+        artifact like the owner's), gets 404 not_found on 11 routes of that course and lesson and 403 owner_only
+        on GET /api/auth/users, /api/settings, /api/audit and DELETE /api/materials/{id}, sees no `Actions for`
+        menu, no Archived list and only the Appearance and Account tabs; the owner on `/` renames the course,
+        archives it and undoes that, archives it again and unarchives it from 'Archived (n)' (back at the top),
+        deletes it with typed confirmation, restores it on Settings → Data, and the step deletes it again.
+        web_live.py then removes exactly that course's rows by the plan id written to OUT/manage-created.json before
+        the import (one transaction; any unexpected referencing row aborts it under ON DELETE RESTRICT). The
+        audit_log rows of the run stay (append-only by SRV-EVENTS FR-EVENTS-30; ids only, they show in Settings →
+        Data → Activity as 'course <8 hex>'). Run (coordinator, the stack up, the pilot imported): bash
+        e2e/live/slice.sh --config <reader.yaml> --out <dir outside the repo> --steps manage --no-ingest. Not run
+        yet in this branch (a Docker spike holds the machine).",
+      next: "the coordinator runs the `manage` live step and records the result here; owner rules on the declared
+        deviations (ask).",
+      ask: "Owner: rule on the WEB-MANAGE deviations still open (accept each as built, or ask for the spec's
+        version): (1) the notes panel sits after the lesson's cells behind a 'Notes' toggle in the lesson toolbar,
+        not as a second tab of the tutor panel; FR-MANAGE-9 was rewritten by the agent to state this, so accepting
+        it keeps the spec, rejecting it reopens FR-MANAGE-9. (2) 'Add a passkey': first built as a hint (sign in on
+        the new device), since withdrawn: the Account tab runs the passkey ceremony in the page (code review B6);
+        confirm that the in-page ceremony is what you want. (3) the sources section on /import is headed 'Manage
+        your sources', not 'Your sources' (WEB-PLAN's list on the same page already uses that heading). (4) WEB-PLAN's
+        own page answers a deleted course (409 course_deleted) with 'Restore it from Settings → Data.' and no
+        'Restore the course' button, unlike WEB-MANAGE's WEB-PLAN paired change. (5) the Undo toast is an app-owned
+        region (one host for the shell, like FR-UI-7's notices), not the library's toast manager. (6) select and
+        switch joined FR-UI-1's allowed list, and the forms use native select and number inputs styled with tokens.",
       owner_decisions: "Owner 2026-11-24 (via the coordinator): D1 soft delete only with restore, no purge ADR; D2
         ADR-0036 yes (option B), the owner flips its status after review, the agent does not; D5 manual lesson order
         kept across re-plan (re-plan changes weeks and dates only; SRV-PLAN FR-PLAN-21, courses.order_source); D7
