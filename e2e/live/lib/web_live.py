@@ -312,7 +312,8 @@ def main() -> int:
     if not spki:
         return failures
 
-    for stale in ("playwright.json", "slice-results.json"):  # never report a previous run's results
+    # never report a previous run's results (axe.json, timings.jsonl: OPS-DOD inputs that slice.live.ts writes)
+    for stale in ("playwright.json", "slice-results.json", "axe.json", "timings.jsonl"):
         (out / stale).unlink(missing_ok=True)
     if args.owner:
         if args.reset_owner_passkeys:
