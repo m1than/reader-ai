@@ -787,3 +787,8 @@ vectors:
 # WEB-ACCOUNTS, WEB-FRESH, SRV-TUTOR's panel, WEB-MANAGE; the observability page (`app/observability`) is an area of
 # this spec. Paired test-locale pins: e2e/web/live/slice.live.ts (SRV-AUTH), e2e/web/live/owner.slice.ts (WEB-UI)
 # and e2e/live/lib/obs_browser.mjs (SRV-OBS) pass `locale: 'en-US'` to `newContext()`.
+
+# Paired note (2026-12-04, V/freshness-mount, WEB-FRESH FR-FRESHUI-8): the lazy `/materials/$materialId/freshness`
+# route accepts the material ids the lists carry (WEB-FRESH's `isMaterialId` in web/src/fresh/entry.ts, imported by
+# routes.tsx; a module with no imports) instead of a uuid only; any other id renders not-found without a request.
+# No requirement or test of this spec changes.

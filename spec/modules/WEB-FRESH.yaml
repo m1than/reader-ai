@@ -1,7 +1,8 @@
 # WEB-FRESH — the "Source freshness" card for a material (owner request 2026-11-23; server side SRV-FRESH,
 # ADR-0030 proposed).
 #
-# Status: approved, revision 2 (follows SRV-FRESH revision 2: bibliography confirmation by sha256, three stages).
+# Status: approved, revision 2 (follows SRV-FRESH revision 2: bibliography confirmation by sha256, three stages);
+# amendment 2026-12-04 adds FR-FRESHUI-8 (entry points; deep-reviewer round 1: changes, findings applied).
 # Red gate met: the deep-reviewer approved this spec (round 3) and the owner accepted ADR-0030 (2026-11-23).
 #
 # Response shapes SRV-FRESH FR-FRESH-11 leaves open, chosen minimal here and pinned by VEC-FRESHUI-1:
@@ -25,7 +26,8 @@
 #   4. the reasons with their citations, the flagged claims with links to their pages (FR-FRESHUI-5);
 #   5. the recommendations as cards: title, host, date "as reported", kind, why, covered sections (FR-FRESHUI-6).
 #
-# Where it mounts (amendment 2026-12-04, V/freshness-mount, FR-FRESHUI-8): the card stays on its own lazy route
+# Where it mounts (amendment 2026-12-04, V/freshness-mount, FR-FRESHUI-8; paired WEB-UI change: routes.tsx takes the
+# id rule from web/src/fresh/entry.ts instead of a uuid pattern): the card stays on its own lazy route
 # `/materials/{id}/freshness`, and two entry points link to it: a "Check freshness" link on each imported row of
 # WEB-PLAN's "Your sources" (FR-IMPORT-8) and a "Check source freshness" item in WEB-MANAGE's course actions menu
 # (FR-MANAGE-3). The 2026-11-23 plan put the card itself on "the course page under the lesson list"; there is no
@@ -130,16 +132,27 @@ requirements:
       390 px for a 2,048-character URL (it wraps anywhere); headings in order inside the card. [browser]
   - id: FR-FRESHUI-8
     text: >-
-      Entry points (amendment 2026-12-04). `freshnessHref(materialId)` in `web/src/fresh/links.ts` returns
-      `/materials/<id>/freshness` when the id matches the route's pattern (a lowercase UUID,
-      `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`, the form SRV-INGEST's `materials.id` is
-      serialised in), else null; every link to the card is built from it and none is shown when it returns null.
-      Two places use it, both owner-only already: WEB-PLAN FR-IMPORT-8's row of an imported material shows a
-      "Check freshness" link, and WEB-MANAGE FR-MANAGE-3's course menu shows "Check source freshness" for a course
-      whose `material_id` gives an href. Both are plain same-origin anchors (no `target`), not buttons, and neither
-      sends a request: the card loads its data only on its route (FR-FRESHUI-1). The links do not import the card's
-      lazy chunk. [unit] freshnessHref over a UUID, an uppercase UUID, a non-UUID id, `../x` and the empty string;
-      the two entry points in WEB-PLAN's and WEB-MANAGE's tests.
+      Entry points (amendment 2026-12-04, revised after deep-reviewer round 1). The ids the entry points read are
+      the ones the lists carry: `GET /api/materials`' `id` and the course list's `material_id` are a reader.yaml id
+      (SRV-CONFIG FR-CONFIG-18) or an upload's `up-<12 hex>` (SRV-INGEST FR-INGEST-23), never the uuid, and SRV-FRESH
+      FR-FRESH-11 accepts the uuid or the reader.yaml id as `{id}`. `isMaterialId(id)` in `web/src/fresh/entry.ts`
+      (a module with no imports, so the shell can use it without the card) is true for 1–64 code points that are
+      not `.` or `..` and hold no `/`, no `%`, no white space and no character of Unicode categories C or Z
+      (FR-CONFIG-18's rule, which covers both uuid and `up-` forms, plus `%`, so a path segment never needs decoding
+      twice). `freshnessHref(id)` there returns `/materials/<encodeURIComponent(id)>/freshness` when
+      `isMaterialId(id)`, else null; every link to the card is built from it and none is shown when it returns
+      null. The route (WEB-UI paired change, `web/src/app/routes.tsx`) renders the card for an `$materialId` with
+      `isMaterialId`, else not-found without a request; it keeps no client owner gate: the server's 404 for a
+      non-owner (SRV-FRESH) is the gate, as before this amendment. Two places link to it, both owner-only:
+      WEB-PLAN FR-IMPORT-8's row of an imported material and WEB-MANAGE FR-MANAGE-3's course menu. Both are
+      same-origin `href`s without `target`; following one is a full page load of the app at the card's route,
+      accepted (the page being left keeps no state a router navigation would keep). Neither sends a request
+      before it is followed. Copy: `import/plan` `sources.freshness` "Check freshness" / "Проверить актуальность",
+      `manage` `course.freshness` "Check source freshness" / "Проверить актуальность источника". [unit]
+      web/src/fresh/links.test.tsx (this id's trace): `up-aaaaaaaaaaaa`, `sre-book`, a uuid and `книга-1` give an
+      href; `.`, `..`, `../x`, `a/b`, `a%2Fb`, `a b`, a tab, a 65-code-point id and the empty string give null; the
+      route renders not-found for `a%2Fb`; [build] web/src/fresh/build.test.ts: the card's marker string is in one
+      chunk only, so no entry point pulls the card in.
 
 invariants:
   - id: INV-FRESHUI-1

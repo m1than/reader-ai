@@ -39,11 +39,21 @@ describe('course menu (FR-MANAGE-3)', () => {
     await mount(server);
     await group('Fixture course');
     let menu = await openMenu('Fixture course');
-    expect(items(menu)).toEqual(['Rename', 'Edit description…', 'Change dates and pace…', 'Move down', 'Archive', 'Delete…']);
+    expect(items(menu)).toEqual(['Rename', 'Edit description…', 'Change dates and pace…', 'Check source freshness', 'Move down', 'Archive', 'Delete…']);
     fireEvent.keyDown(menu, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     menu = await openMenu('Another course');
     expect(items(menu)).toEqual(['Rename', 'Edit description…', 'Move up', 'Archive', 'Delete…']);
+  });
+
+  it('links the course’s source to its freshness card; no material, no item (WEB-FRESH FR-FRESHUI-8)', async () => {
+    const server = fakeServer();
+    await mount(server);
+    const menu = await openMenu('Fixture course');
+    const item = within(menu).getByRole('menuitem', { name: 'Check source freshness' });
+    expect(item.getAttribute('href')).toBe('/materials/up-aaaaaaaaaaaa/freshness');
+    expect(item.getAttribute('target')).toBeNull();
+    expect(server.log.filter((r) => r.path.includes('/freshness'))).toEqual([]);
   });
 
   it('renames in place with the version from the last read', async () => {

@@ -1,4 +1,4 @@
-// @trace NFR-FRESHUI-1
+// @trace NFR-FRESHUI-1 FR-FRESHUI-8
 // The card is a lazy chunk of its own, within the spec's gzip bound, and none of it is in the initial chunks.
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -42,5 +42,11 @@ describe('freshness chunk (NFR-FRESHUI-1)', () => {
     const size = gzipSync(readFileSync(join(assets, card[0]!)), { level: 9 }).length;
     console.info(`NFR-FRESHUI-1 freshness chunk ${card[0]} gzip ${size} B`);
     expect(size).toBeLessThanOrEqual(threshold);
+  });
+
+  it('is pulled in by no entry point: the card-only string is in one chunk (FR-FRESHUI-8)', () => {
+    const assets = join(outDir, 'assets');
+    const js = readdirSync(assets).filter((f) => f.endsWith('.js'));
+    expect(js.filter((f) => readFileSync(join(assets, f), 'utf8').includes(MARKERS[0]!))).toHaveLength(1);
   });
 });

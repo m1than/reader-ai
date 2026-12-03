@@ -372,6 +372,31 @@ describe('your sources (FR-IMPORT-8)', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Plan study time' })));
     expect(rows().map((r) => r.getAttribute('aria-current'))).toEqual(['true', null]);
   });
+
+  it('links each imported source to its freshness card, sending no request (WEB-FRESH FR-FRESHUI-8)', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch');
+    try {
+      const api = fakeApi({
+        materials: vi.fn(async () => ({
+          materials: [
+            { id: 'up-aaaaaaaaaaaa', status: 'imported', page_count: 30 },
+            { id: 'sre-book', status: 'imported', page_count: 12 },
+            { id: 'up-bbbbbbbbbbbb', status: 'queued', page_count: null },
+          ],
+        })),
+      });
+      await mountPage(api);
+      await waitFor(() => expect(screen.getAllByRole('link')).toHaveLength(2));
+      const a = screen.getByRole('link', { name: 'Check freshness of up-aaaaaaaaaaaa' });
+      expect(a.getAttribute('href')).toBe('/materials/up-aaaaaaaaaaaa/freshness');
+      expect(a.textContent).toBe('Check freshness');
+      expect(a.getAttribute('target')).toBeNull();
+      expect(screen.getByRole('link', { name: 'Check freshness of sre-book' }).getAttribute('href')).toBe('/materials/sre-book/freshness');
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
 
 describe('design pass (FR-IMPORT-4, FR-IMPORT-5, FR-IMPORT-6)', () => {

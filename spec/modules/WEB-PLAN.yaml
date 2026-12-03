@@ -139,9 +139,13 @@ requirements:
       `--acme-hover` fill. (The upload drop zone above it is WEB-IMPORT's, on another branch; this pass does not touch
       it.) [unit] the chip text, `aria-current` on the chosen row; [story]
       Freshness (paired with WEB-FRESH FR-FRESHUI-8, 2026-12-04): an imported row also shows a "Check freshness"
-      link to the card's route, built by `freshnessHref`; a row whose id gives no href, or that is not imported,
-      shows none. Rendering the list sends no freshness request. [unit] the link's href on an imported UUID row, no
-      link on a not-imported or non-UUID row, no request to `/api/materials/*/freshness`; [story]
+      link to the card's route, built by `freshnessHref`, after the plan button, in the muted 0.8125rem meta style
+      (the global link colour and focus outline); its accessible name is "Check freshness of <id>" ("Проверить
+      актуальность: <id>"), so each row's link is told apart (WCAG 2.4.4). At widths ≤ 480 px the link wraps to
+      its own line under the title. A row whose id gives no href, or that is not imported, shows none. [unit] the
+      link's href and name on imported rows `up-aaaaaaaaaaaa` and `sre-book`, no link on a queued row; the page
+      makes no call to `fetch` (a spy on `globalThis.fetch`; the list comes from the fake PlanApi); [story] the
+      Sources story's row carries the link, Light and Dark.
 
 invariants: []
 
