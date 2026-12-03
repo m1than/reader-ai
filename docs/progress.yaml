@@ -2383,7 +2383,18 @@ tasks:
         kernel). Fixed in 84409897: entries only for running VMs per a listing taken inside the helper lock, expected
         set = last successful apply, re-list before judging a bridge and retry once, 0-entry apply after SIGTERM
         deletes; non-blocking: T0 = token of the 202 request, positive control with the pf check stopped, host-wide
-        [vm] lock, second kernel's nonce unchanged across resets. Round 3 pending",
+        [vm] lock, second kernel's nonce unchanged across resets. Round 3 on 84409897: VERDICT approve, all five
+        specs; its two non-blocking clauses applied at approval (driver-start order, O_NOFOLLOW lock). Spec phase
+        done: all five blocks status approved, approved_by agent, 2026-12-04",
+      next: "Red: the tests named in each block's tests_planned (unit first; [vm] needs the owner's one-time `sudo
+        bash deploy/host/kernel-pf-install.sh` after Green writes it, and VEC-CLI-6 recorded on the Mac with no stack
+        kernel running); promote the revised ids into requirements/invariants/vectors with their tests (H2), add
+        `deploy/host/**` to OPS-CLI paths; then Green; deep-reviewer on the code (complex area)",
+      owner_points: "(1) max_kernel_services 8 (ADR-0042 revisit_when) caps users at 5 under B; (2) pf check every
+        2 s (chosen) deletes every kernel when pf is disabled or the anchor changed by another process; (3) a
+        watcher killed without SIGTERM leaves kernels serving without that check until the next reader up/down;
+        (4) under B /tmp and /home/lab are not noexec (ADR-0042 Consequences); (5) the forwarder relays two ports
+        of one destination host (reading of ADR-0042 Reach, judged not a contradiction)",
       what: "ADR-0042 (accepted) with the spike's pick B + host pf anchor: the Rework table's changes across
         OPS-SANDBOX, SRV-KERNEL, OPS-CLI, OPS-DEPLOY, spec first; requirements from RESULT.md pf variant (bridge
         reassignment by default-network VMs, anchor per kernel network, one network per kernel service, root helper

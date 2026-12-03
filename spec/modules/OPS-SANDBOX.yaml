@@ -328,9 +328,10 @@ kernel_runtime_b_revision:
   task: V.kernel-runtime-b
   adr: "ADR-0042 (accepted by the owner 2026-12-03), Decision 'If B or C is picked', with the spike's pick 'B with the
     host pf anchor' (spikes/kernel-microvm/RESULT.md, pf variant, run 2026-12-03T20:36Z)"
-  status: draft
-  approved_by: null
-  approved_at: null
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-04
+  review: "deep-reviewer (Fable), with the four other kernel_runtime_b_revision blocks (record in OPS-CLI's): round 1 changes, round 2 approve, round 3 approve"
   evidence: >-
     Measured (RESULT.md pf variant, host under load): B cold start 2.88 s to the first `/api` 200 from a Docker Desktop
     container, round trip p50/p95 4.4/5.7 ms on `host.docker.internal:<port>` (no forwarder), `import pandas` 0.29 s,
@@ -368,7 +369,7 @@ kernel_runtime_b_revision:
     `org.reader-ai.test.sandbox-run=<run id>` and swept by the header's liveness rule, and loads its rules into the
     helper's `test` anchor only, never the stack's (FR-CLI-27), so a test never changes the running stack's filter.
     The `test` anchor is one per host, so a [vm] session first takes an exclusive host-wide `flock` on
-    `/tmp/reader-ai-test-vm.lock` and holds it to its end; a second session waits for it (several agents share the
+    `/tmp/reader-ai-test-vm.lock` (opened with `O_NOFOLLOW`, since `/tmp` is shared) and holds it to its end; a second session waits for it (several agents share the
     Mac).
     Kernels are started through `reader.cli.kernelvm` (FR-CLI-26), the shipped driver, given the anchor `test` and the
     run id as its name prefix (FR-CLI-26 h), with a test token. Probes run

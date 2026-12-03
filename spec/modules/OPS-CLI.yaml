@@ -611,10 +611,11 @@ vectors:
 kernel_runtime_b_revision:
   task: V.kernel-runtime-b
   adr: "ADR-0042 (accepted 2026-12-03): Reach, Per-kernel token, Egress, Reset; Amends ADR-0012, -0014, -0022, -0026; pick 'B with the host pf anchor' (spikes/kernel-microvm/RESULT.md pf variant)"
-  status: draft
-  approved_by: null
-  approved_at: null
-  paths_added: ["deploy/host/**"]   # the root helper and its install script (FR-CLI-27); claimed by this spec at approval
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-04
+  review: "deep-reviewer (Fable), the same review for all five kernel_runtime_b_revision blocks: round 1 on 68d7dcc3 changes (B1 no running pf check; B2 atomic re-apply could drop a live network's rules; B3 30 s budget not specified or measured for concurrent resets), fixed in 18a258c5; round 2 changes (B4 a stopped-but-undeleted VM's entry could trip the running check and delete every kernel), fixed in 84409897; round 3 VERDICT approve, all five specs. Non-blocking of round 3 applied at approval: driver-start order (leftover deletes, then the 0-entry apply), the [vm] lock opened without following symlinks. No ADR-0042 contradiction found; the forwarder's two-port reading is recorded in owner_notes and OPS-DEPLOY's interpretation"
+  paths_added: ["deploy/host/**"]   # the root helper and its install script (FR-CLI-27); added to `paths` when the Red tests land with the H2 promotion
   findings_as_requirements: >-
     RESULT.md pf variant, each mapped: (1) "one bridge, reassigned" (a default-network VM, the builder included, takes
     bridge100 and detaches the kernels) → FR-CLI-26 (e) refuses and stops serving while any default-network VM or the
@@ -820,7 +821,9 @@ kernel_runtime_b_revision:
         number; whether vmnet keeps the bridge of a stopped, undeleted VM is not measured, and either way is safe).
         The driver applies `stack` after each start finds its bridge (before any token delivery), when the listing
         shows a kernel VM stopped, after each delete of a kernel VM, after a failed start, and with 0 entries at
-        driver start and after FR-CLI-26 (h)'s SIGTERM deletes; each apply carries the full list computed inside the
+        driver start (in this order: it first deletes every project VM left by an earlier watcher, FR-CLI-8 step 5,
+        then applies 0 entries, then starts kernels, so a leftover kernel never serves without its rules) and after
+        FR-CLI-26 (h)'s SIGTERM deletes; each apply carries the full list computed inside the
         helper lock from a listing taken inside the lock. When an apply fails validation, the driver re-lists the
         VMs inside the lock: an entry whose VM is no longer running is that kernel's normal stop, so it drops the
         entry and retries the apply once; this neither fails the triggering start nor deletes other kernels. When the
@@ -848,7 +851,7 @@ kernel_runtime_b_revision:
         call, so as the invoking user); [vm] the rules, counters and the running check.
       tests_planned:
         - "add server/tests/cli/test_pf_helper.py [unit, darwin only]: runs deploy/host/reader-kernel-pf.sh unprivileged with invalid inputs (a public /24, a /23, a non-ULA, bridge names with suffixes, 9 entries, duplicate /24s, duplicate bridges, anchor names other than stack|test) and asserts exit 2 with stderr naming the rule (the syntax and distinctness checks run before any system call, so these are reachable unprivileged); the driver's apply argv and the show-output check against VEC-CLI-6's recorded show output (Enabled with the main anchor, Disabled, main anchor missing, rules differing); the installed-check codes including a group-writable parent"
-        - "add to server/tests/cli/test_kernelvm.py [unit]: the entry list of every apply equals the kernels with a found bridge and a running VM in the listing taken inside the lock; an entry is dropped when its VM is listed stopped, after a delete and after a failed start; a validation failure caused by a VM that stopped meanwhile drops it, retries once and fails nothing; a failed apply with a running VM fails only the triggering start and leaves the others served until the pf check; the expected set is the last successful apply's list; each failing show output (Disabled, main anchor missing, rules differing) and a running VM's bridge without its gateway delete every kernel VM and no kernel stays served, while a stopped VM's missing bridge deletes nothing; 0-entry apply at driver start and after the SIGTERM deletes"
+        - "add to server/tests/cli/test_kernelvm.py [unit]: the entry list of every apply equals the kernels with a found bridge and a running VM in the listing taken inside the lock; an entry is dropped when its VM is listed stopped, after a delete and after a failed start; a validation failure caused by a VM that stopped meanwhile drops it, retries once and fails nothing; a failed apply with a running VM fails only the triggering start and leaves the others served until the pf check; the expected set is the last successful apply's list; each failing show output (Disabled, main anchor missing, rules differing) and a running VM's bridge without its gateway delete every kernel VM and no kernel stays served, while a stopped VM's missing bridge deletes nothing; at driver start the call order is leftover VM deletes, then the 0-entry apply, then the first start; 0-entry apply after the SIGTERM deletes"
         - "add server/tests/cli/test_kernelvm_vm.py [vm] (READER_TEST_VM=1, OPS-SANDBOX's [vm] level): the driver with the `test` anchor and two networks: show lists 4 rules per entry with pf Enabled and the main anchor present, counters of both entries move under OPS-SANDBOX's probes, down test empties it and leaves stack untouched; `down test` run while a test kernel serves makes the driver delete it within pf_check_interval_s plus 10 s"
     - id: FR-CLI-28
       text: >-

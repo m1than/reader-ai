@@ -528,9 +528,10 @@ vectors:
 # list of language names today, so the section gains a mapping form; the list form stays valid and means the same.
 kernel_runtime_b_revision:
   task: V.kernel-runtime-b
-  status: draft
-  approved_by: null
-  approved_at: null
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-04
+  review: "deep-reviewer (Fable), with the four other kernel_runtime_b_revision blocks (record in OPS-CLI's): approve in rounds 1, 2 and 3; port range narrowed to 1024..65520 with max_kernel_services 8 (round 1 N3)"
   fields:  # replaces the `kernels` row of `fields`
     - { path: kernels, type: "list of str, or mapping", required: false, constraint: "list form: as approved (languages); mapping form: keys languages, runtime, host_port_base (FR-CONFIG-30)" }
     - { path: kernels.languages, type: "list of str", required: false, constraint: "non-empty items, unique (the approved list rules, item paths `kernels.languages.<i>`)" }

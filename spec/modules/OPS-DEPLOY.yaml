@@ -600,9 +600,10 @@ vectors:
 kernel_runtime_b_revision:
   task: V.kernel-runtime-b
   adr: "ADR-0042 (accepted 2026-12-03), Reach and Amends (ADR-0012: 'Compose then holds one forwarder per kernel service instead'), pick 'B with the host pf anchor'"
-  status: draft
-  approved_by: null
-  approved_at: null
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-04
+  review: "deep-reviewer (Fable), with the four other kernel_runtime_b_revision blocks (record in OPS-CLI's): approve in rounds 1, 2 and 3; the two-port interpretation judged an acceptable reading of ADR-0042, not a contradiction"
   interpretation: >-
     ADR-0042 says a forwarder "relays exactly one destination, `host.docker.internal:<port>`" while each kernel
     publishes two ports (8888 and 8889). This revision reads it as one destination host with exactly two fixed port

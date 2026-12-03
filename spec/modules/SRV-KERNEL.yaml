@@ -324,9 +324,10 @@ vectors:
 kernel_runtime_b_revision:
   task: V.kernel-runtime-b
   adr: "ADR-0042 (accepted 2026-12-03), pick 'B with the host pf anchor'; ADR-0022 as amended by ADR-0042"
-  status: draft
-  approved_by: null
-  approved_at: null
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-04
+  review: "deep-reviewer (Fable), with the four other kernel_runtime_b_revision blocks (record in OPS-CLI's): approve in rounds 1, 2 and 3 (round-1 non-blocking N1 and N7 applied: host-anchored reset, span scan)"
   design: >-
     Addresses do not change. Under B the kernel runs in an apple/container VM and its forwarder (OPS-DEPLOY
     FR-DEPLOY-17) joins the kernel's existing internal network (`sb-user-<handle>`, `sb-verify`, `sb-agent`,
