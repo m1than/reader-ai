@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -58,6 +59,20 @@ INDENT_TOLERANCE: Final = 0.25  # FR-INGEST-7, a chosen bound: |q - n| allowed, 
 MONO_SPREAD: Final = 0.02  # FR-INGEST-7, a chosen bound: a glyph within 2% of the modal advance is in band
 MONO_SHARE: Final = 0.8  # FR-INGEST-7, a chosen bound: at least 80% of a box's glyphs in band
 Glyph = tuple[float, float, float]  # origin x, baseline y (bottom-left origin), advance; points
+
+# FR-INGEST-7 (code_hyphen_revision): pdfium writes a line-final `-` or U+00AD as U+0002, dropping the break.
+_LINE_END_HYPHEN: Final = re.compile("\x02(?![\r\n]|$)")
+_HELD_VERSIONS: Final = frozenset({"docling-2.151.1+r2", "docling-2.151.1+r3"})
+
+
+def line_end_hyphens(text: str) -> str:
+    """FR-INGEST-7: each U+0002 → `-` and `\\n`, or `-` alone at the end or before `\\r` or `\\n`."""
+    return _LINE_END_HYPHEN.sub("-\n", text).replace("\x02", "-")
+
+
+def code_hyphens(version: str) -> bool:
+    """FR-INGEST-7: the mapping is held for r2 and r3 (FR-INGEST-10); every later version applies it."""
+    return version not in _HELD_VERSIONS
 
 
 @dataclass(frozen=True)

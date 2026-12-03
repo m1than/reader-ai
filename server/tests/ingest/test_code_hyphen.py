@@ -23,7 +23,7 @@ SPLIT = "x = alpha-\n    beta + 1\ny = 2"
 
 
 def build_pdf(lines: tuple[str, ...] = LINES) -> bytes:
-    """DejaVu Sans Mono 10 pt, one line every 12 pt, leading spaces drawn as x offsets (as typeset PDFs do)."""
+    """DejaVu Sans Mono 10 pt, a line every 12 pt, leading spaces drawn as x offsets (as typeset PDFs do)."""
     import matplotlib
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.pdfmetrics import stringWidth
@@ -31,7 +31,8 @@ def build_pdf(lines: tuple[str, ...] = LINES) -> bytes:
     from reportlab.pdfgen.canvas import Canvas
 
     font = "DejaVuSansMono"
-    pdfmetrics.registerFont(TTFont(font, str(Path(matplotlib.get_data_path()) / "fonts" / "ttf" / f"{font}.ttf")))
+    ttf = Path(matplotlib.get_data_path()) / "fonts" / "ttf" / f"{font}.ttf"
+    pdfmetrics.registerFont(TTFont(font, str(ttf)))
     cell = stringWidth(" ", font, SIZE)
     buffer = io.BytesIO()
     canvas = Canvas(buffer, invariant=1)
@@ -45,8 +46,8 @@ def build_pdf(lines: tuple[str, ...] = LINES) -> bytes:
 
 
 def boxes(pdf_bytes: bytes) -> dict[str, tuple[float, float, float, float]]:
-    """Widened boxes (left, bottom, right, top; bottom-left origin): the whole block, and one whose bottom edge
-    lies 3 pt above the tops of the second line's glyphs (so no glyph of it intersects the box)."""
+    """Widened boxes (left, bottom, right, top; bottom-left origin): the whole block, and one whose bottom
+    edge lies 3 pt above the tops of the second line's glyphs (so no glyph of it intersects the box)."""
     import pypdfium2
 
     pdf = pypdfium2.PdfDocument(pdf_bytes)
@@ -54,7 +55,8 @@ def boxes(pdf_bytes: bytes) -> dict[str, tuple[float, float, float, float]]:
     second = [
         text_page.get_charbox(i)[3]
         for i in range(text_page.count_chars())
-        if abs(text_page.get_charbox(i)[1] - (TOP - LEADING)) < 3 and not text_page.get_text_range(i, 1).isspace()
+        if abs(text_page.get_charbox(i)[1] - (TOP - LEADING)) < 3
+        and not text_page.get_text_range(i, 1).isspace()
     ]
     text_page.close()
     pdf.close()
@@ -126,7 +128,8 @@ def test_the_converter_applies_the_mapping_by_its_version(
     left, bottom, right, top = boxes(data)["block"]
     margin = convert.CODE_MARGIN_PT
     edges = SimpleNamespace(l=left + margin, b=bottom + margin, r=right - margin, t=top - margin)
-    prov: list[Any] = [SimpleNamespace(page_no=1, bbox=SimpleNamespace(to_bottom_left_origin=lambda _h: edges))]
+    bbox = SimpleNamespace(to_bottom_left_origin=lambda _height: edges)
+    prov: list[Any] = [SimpleNamespace(page_no=1, bbox=bbox)]
     stats = {"code_boxes": 0, "indent_fallbacks": 0, "majority_cell": 0}
     try:
         got = convert._code_text(pdf, prov, {1: height}, stats)

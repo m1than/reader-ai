@@ -106,7 +106,7 @@ def test_synthetic_pdf_converts_as_expected(tmp_path: Path) -> None:
     assert all("­" not in s["text"] for s in spans if s["kind"] != "code")
 
 
-# ---- FR-INGEST-7 [host] (code_hyphen_revision): the line-end hyphen read with the converter venv's pypdfium2 ----
+# ---- FR-INGEST-7 [host] (code_hyphen_revision): the line-end hyphen, the converter venv's pypdfium2 ----
 
 
 @pytest.mark.ingest_host

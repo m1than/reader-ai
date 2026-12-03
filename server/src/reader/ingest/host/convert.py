@@ -16,12 +16,15 @@ import sys
 from pathlib import Path
 from typing import Any, Final
 
+from reader import ingest
 from reader.ingest.artifact import write_artifact
 from reader.ingest.host.mapping import (
     BatchFailed,
     Glyph,
     Item,
+    code_hyphens,
     code_line,
+    line_end_hyphens,
     outline,
     reindent,
     run_batches,
@@ -90,6 +93,17 @@ def _glyphs(text_page: Any, box: tuple[float, float, float, float]) -> list[Glyp
     return glyphs
 
 
+def read_box(text_page: Any, box: tuple[float, float, float, float], hyphens: bool) -> tuple[str, str]:
+    """FR-INGEST-7: one provenance box, already widened by CODE_MARGIN_PT (left, bottom, right, top;
+    bottom-left origin): the bounded text layer, pdfium's line-end hyphens restored when `hyphens`,
+    reindented. Returns the text and how it was indented (`reindent`)."""
+    left, bottom, right, top = box
+    text = text_page.get_text_bounded(left=left, bottom=bottom, right=right, top=top)
+    if hyphens:
+        text = line_end_hyphens(text)
+    return reindent(text, _glyphs(text_page, box))
+
+
 def _code_text(pdf: Any, prov: list[Any], heights: dict[int, float], stats: dict[str, int]) -> str:
     """FR-INGEST-7: the text layer inside every provenance box, reindented, in order, joined with newlines;
     `stats` counts the boxes, those that kept the text layer's indentation and those the majority cell
@@ -102,8 +116,8 @@ def _code_text(pdf: Any, prov: list[Any], heights: dict[int, float], stats: dict
         left, right = box.l - CODE_MARGIN_PT, box.r + CODE_MARGIN_PT
         bottom, top = min(box.b, box.t) - CODE_MARGIN_PT, max(box.b, box.t) + CODE_MARGIN_PT
         try:
-            text = text_page.get_text_bounded(left=left, bottom=bottom, right=right, top=top)
-            reindented, how = reindent(text, _glyphs(text_page, (left, bottom, right, top)))
+            hyphens = code_hyphens(ingest.CONVERTER_VERSION)  # read at call time: held for r2 and r3
+            reindented, how = read_box(text_page, (left, bottom, right, top), hyphens)
             parts.append(reindented)
             stats["code_boxes"] += 1
             stats["indent_fallbacks"] += int(how == "fallback")
