@@ -106,6 +106,34 @@ def test_synthetic_pdf_converts_as_expected(tmp_path: Path) -> None:
     assert all("­" not in s["text"] for s in spans if s["kind"] != "code")
 
 
+# ---- FR-INGEST-7 [host] (code_hyphen_revision): the line-end hyphen, the converter venv's pypdfium2 ----
+
+
+@pytest.mark.ingest_host
+def test_code_hyphen_read_in_the_converter_venv(tmp_path: Path) -> None:
+    from .test_code_hyphen import SPLIT, boxes, build_pdf
+
+    venv_python = need("reader.ingest.host.setup").venv_dir(data_dir()) / "bin" / "python"
+    data = build_pdf()
+    pdf = tmp_path / "hyphen.pdf"
+    pdf.write_bytes(data)
+    code = (
+        "import json, sys, pypdfium2\n"
+        "from reader.ingest.host.convert import read_box\n"
+        "tp = pypdfium2.PdfDocument(sys.argv[1])[0].get_textpage()\n"
+        "box = tuple(json.loads(sys.argv[2]))\n"
+        "print(json.dumps([read_box(tp, box, True), read_box(tp, box, False)]))\n"
+    )
+    out = subprocess.run(
+        [str(venv_python), "-I", "-c", code, str(pdf), json.dumps(boxes(data)["block"])],
+        check=True, capture_output=True, text=True,
+    ).stdout
+    on, off = json.loads(out)
+    assert on == [SPLIT, "exact"]
+    assert "alpha\x02beta" in off[0]
+    assert off[1] == "fallback"
+
+
 # ---- INV-INGEST-5 [host]: the real child, through reader-ingest's own output ----
 
 
