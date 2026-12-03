@@ -77,6 +77,22 @@ async def outline_entries(
     return tuple((e.level, e.page, e.title) for e in await views.pack_outline(conn, pack))
 
 
+async def page_headings(
+    conn: AsyncConnection, owner_id: uuid.UUID, ingest_id: uuid.UUID, first: int, last: int
+) -> dict[int, str]:
+    """FR-PLAN-5: per page in first..last, the first `heading` span (seq order) whose white-space-joined text is
+    not empty, as that joined text; the same pack as `outline_entries`, the owner's rows only."""
+    pack = await views.pack_of_ingest(conn, ingest_id)
+    if pack is None or pack.owner_id != owner_id:
+        return {}
+    out: dict[int, str] = {}
+    for span in await views.pack_spans(conn, pack, first, last):
+        joined = " ".join(span.text.split()) if span.kind == "heading" else ""
+        if joined and span.page not in out:
+            out[span.page] = joined
+    return out
+
+
 @dataclass(frozen=True)
 class Stored:
     course_id: uuid.UUID

@@ -29,15 +29,6 @@ async def _sql(env: Any, sql: str, **params: Any) -> None:
         await conn.execute(text(sql), params)
 
 
-async def _heading(env: Any, ingest: Any, seq: int, page: int, text: str) -> None:
-    await _sql(
-        env,
-        "INSERT INTO material_spans (ingest_id, owner_id, seq, page, kind, text, x0, y0, x1, y1)"
-        " VALUES (:i, :o, :q, :p, 'heading', :t, 0, 0, 0, 0)",
-        i=ingest, o=env.users["ivan"], q=seq, p=page, t=text,
-    )
-
-
 async def _confirm(c: Any, **kw: Any) -> Any:
     sha = (await c.post("/api/plans/preview", json=body(**kw))).json()["plan_sha256"]
     return await c.post("/api/plans/confirm", json=body(plan_sha256=sha, compile_first=False, **kw))
@@ -59,13 +50,20 @@ async def test_lessons_without_an_entry_take_their_first_heading(
 
     caplog.set_level(logging.INFO)
     async with pipeline_env(pg, tmp_path) as env:
-        ingest = await import_plan_material(env.engine, env.users["ivan"], outline=LATE_OUTLINE)
-        # page 1: two headings, the first in seq order wins, white space joined; page 3: a blank heading is skipped
-        await _heading(env, ingest, 100, 1, f"  Front\n\tmatter {CANARY} ")
-        await _heading(env, ingest, 101, 1, "Second heading")
-        await _heading(env, ingest, 99, 3, " \n ")
-        await _heading(env, ingest, 102, 3, f"Third {CANARY}")
-        await _heading(env, ingest, 103, 12, f"Inside a chapter {CANARY}")  # a lesson with an entry ignores it
+        # page 1: two headings, the first in seq order wins, white space joined; page 3: a blank heading is skipped;
+        # page 12 lies in a lesson with an entry, which ignores it
+        await import_plan_material(
+            env.engine,
+            env.users["ivan"],
+            outline=LATE_OUTLINE,
+            headings=(
+                (101, 1, "Second heading"),
+                (100, 1, f"  Front\n\tmatter {CANARY} "),
+                (99, 3, " \n "),
+                (102, 3, f"Third {CANARY}"),
+                (103, 12, f"Inside a chapter {CANARY}"),
+            ),
+        )
         headings = {1: f"Front matter {CANARY}", 3: f"Third {CANARY}"}
         async with client(env) as c:
             r = await c.post("/api/plans/preview", json=body())

@@ -153,7 +153,13 @@ async def _compute(conn: AsyncConnection, owner: uuid.UUID, req: _Request) -> di
     except planner.PlanInputError as e:
         raise _Refused(422 if e.code == "no_text" else 400, e.code) from None
     titles = [title for _, _, title in outline]
-    sha = planner.plan_sha256(req.material.sha256, str(ingest_id), result)
+    bare = [x for x in result.lessons if x.title_entry is None]
+    headings = (
+        await store.page_headings(conn, owner, ingest_id, min(x.first for x in bare), max(x.last for x in bare))
+        if bare
+        else {}
+    )
+    sha =planner.plan_sha256(req.material.sha256, str(ingest_id), result)
     free = [x.chars for x in result.free]
     first = result.lessons[0].chars if result.lessons else None
     return {
@@ -174,7 +180,7 @@ async def _compute(conn: AsyncConnection, owner: uuid.UUID, req: _Request) -> di
                 "pages": [x.first, x.last],
                 "minutes": x.minutes,
                 "fixed": x.fixed,
-                "title": planner.lesson_title(x, titles),
+                "title": planner.lesson_title(x, titles, headings),
             }
             for x in result.lessons
         ],
@@ -229,22 +235,31 @@ async def preview(ctx: Ctx) -> Response:
 SHA256: Final = re.compile(r"[0-9a-f]{64}")
 
 
-async def _material_live_under_positions(conn: AsyncConnection, owner: uuid.UUID, sha256: str) -> None:
+async def _material_live_under_positions(conn: AsyncConnection, owner: uuid.UUID, material: Material) -> str:
     """FR-PLAN-20: before any write, the owner's position lock "RCPO" (after the plan-course lock: SRV-LESSON
     INV-LESSON-23's order), then the material row FOR SHARE. A material delete holds RCPO from before its
     check to its commit and updates that row, so it either committed first (deleted: 404 here) or waits
-    until this confirm has committed and then sees the new course (SRV-INGEST FR-INGEST-31)."""
+    until this confirm has committed and then sees the new course (SRV-INGEST FR-INGEST-31).
+    Returns the material's display title (FR-PLAN-9), selected by the same FOR SHARE statement."""
     from sqlalchemy import text
 
+    from reader.ingest import manage
     from reader.lessons.store import lock_positions
 
     await lock_positions(conn, owner)
-    live = await conn.execute(
-        text("SELECT 1 FROM materials WHERE owner_id = :o AND sha256 = :s AND deleted_at IS NULL FOR SHARE"),
-        {"o": owner, "s": sha256},
-    )
-    if live.first() is None:
+    row = (
+        await conn.execute(
+            text(
+                "SELECT id, sha256, config_id, title, deleted_at, version FROM materials"
+                " WHERE owner_id = :o AND sha256 = :s AND deleted_at IS NULL FOR SHARE"
+            ),
+            {"o": owner, "s": material.sha256},
+        )
+    ).first()
+    if row is None:
         raise _Refused(404, "not_found")
+    found = manage.Material(row[0], row[1], row[2], row[3], row[4], int(row[5]))
+    return await manage.display_title(conn, owner, material.id, found)
 
 
 async def confirm(ctx: Ctx) -> Response:
@@ -280,11 +295,11 @@ async def confirm(ctx: Ctx) -> Response:
                 result: planner.Plan = computed["plan"]
                 if not result.summary["fits"]:
                     raise _Refused(422, "does_not_fit")
-                await _material_live_under_positions(conn, owner, req.material.sha256)
+                course_title = await _material_live_under_positions(conn, owner, req.material)
                 titled = {x["id"]: x["title"] for x in computed["lessons"]}
                 plan = courses.Plan(
                     req.course,
-                    req.material.id,
+                    course_title,
                     req.material.sha256,
                     [courses.PlanLesson(x.id, titled[x.id], x.first, x.last) for x in result.lessons],
                 )
