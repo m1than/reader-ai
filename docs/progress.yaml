@@ -2321,9 +2321,30 @@ tasks:
       what: "ADR-0041: two L02 runs of the new drafter prompt plus the prerequisites stage; pass iff first pass +
         3 loops (measured, else ADR-0039's $1.66 floor) + 1 prerequisites run <= $8; reports L02's teaches count;
         before the SRV-PIPELINE revision is approved. Paid, owner-run" }
-  - { id: V.spike.learner-rules, stage: 6, kind: spike, status: todo, needs: [V.adr-learner-model],
+  - { id: V.spike.learner-rules, stage: 6, kind: spike, status: in_progress, needs: [V.adr-learner-model],
+      branch: V/spike-learner-rules,
       what: "ADR-0041: $0 replay of the owner's learner_events after 4 weeks of use; the pre-registered mastery and
-        gap rules (machine-graded only, censoring, re-served vs first-exposure precision)" }
+        gap rules (machine-graded only, censoring, re-served vs first-exposure precision). No learner data exists
+        yet (stage 6 unbuilt): part 1 now = replay harness (spikes/learner-rules/rules.py) plus a pre-registered
+        simulation of ADR-0041's own schedule with stated-assumption learners; part 2 = the real replay with the same
+        harness after 4 weeks of stage-6 events",
+      review: "deep-reviewer (Fable): pre-registration round 1 changes (6 blocking: same-session review, G undecidable
+        as a rate difference, M fixed by slip = threshold, review answers counted unstated, 26 weeks vs a 23-lesson
+        course, self-graded not filtered); round 2 approve; result round 3 changes (2 blocking: remedies labelled
+        pre-registered, precision-gap claim), fixed in text, no number changed; round 4 approve",
+      result: "part 1 done (spikes/learner-rules/RESULT.md; simulated learners, not the owner): 15 configs x 1,000
+        seeds, $0. D fail, robust: week-4 median uncensored mastery decisions 8 (baseline; 4-30 across configs) and
+        10 gap flags vs n 30/20; mastery n never reaches 30 within the 23-lesson course at baseline; re-check cap hit
+        on 96% of study days (4.81/5 a day), 92% of streak-3 decisions censored. Streak 3 is selected in <= 0.5% of
+        runs (its precision 0.74-0.90 while its known share is >= 0.969); length 2 passes at slip 0.05 (S pass,
+        P 0.997) but M is not robust (8/12; k* = 2 by construction). G fail by construction: with every review taken
+        the false-alarm measure reads 0 (truth 13-28%), so the error run never moves to 3; with no review it
+        over-reads 0.346 vs 0.150. The event table lacks served_as and review session kind, which the replay needs",
+      next: "part 2 waits for 4 weeks of stage-6 learner_events (owner's use). The findings above suggest a
+        proposed ADR amending ADR-0041's learner-rules criteria (re-check budget for mastered: an unmeasured
+        hypothesis, the cap and priority were not varied; a slip-aware
+        streak comparison, a review-independent false-alarm measure, served_as in learner_events) before SRV-LEARNER
+        is specced; that ADR is complex work (Fable) and is not drafted here" }
   - { id: V.kb-registry-slice, stage: 6, kind: module, status: todo, needs: [V.adr-learner-model],
       what: "ADR-0041 open question 1: a minimal SRV-KB concept registry (ids, aliases, requires edges) before stage
         6, plus the SRV-EVENTS requirement for the learner.diagnose job_keys row; waits for the owner's decision" }
