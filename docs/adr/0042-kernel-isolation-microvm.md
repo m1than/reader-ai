@@ -1,7 +1,7 @@
 ---
 id: ADR-0042
 title: Kernel isolation by a VM boundary on the owner's Mac (apple/container or a dedicated Lima VM), conditional on the kernel-microvm spike (amends ADR-0012, ADR-0014, ADR-0022, ADR-0026)
-status: proposed            # the owner decides (H3)
+status: accepted            # the owner decides (H3)
 date: 2026-12-03
 verified_by: "proposed: the owner's run of spikes/kernel-microvm (summary.json `pick`, the pre-registered rule in its README); then OPS-SANDBOX's isolation tests and SRV-KERNEL's reset tests re-run under the picked runtime, with token delivery and restart detection measured inside the 30 s reset deadline; trace-check green"
 revisit_when: "proposed: a Virtualization.framework or apple/container escape advisory; apple/container drops a flag the picked configuration uses (--read-only, --tmpfs, --cap-drop, --ulimit, network --internal); the stack moves to a Linux host (gVisor systrap everywhere, Kata where /dev/kvm exists); more than 8 kernel services are declared (chosen, initial value: 8 x the rule's 1,024 MiB per service = 8 GiB; the host's memory is recorded by the spike as hw.memsize)"
