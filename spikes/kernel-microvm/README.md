@@ -137,8 +137,12 @@ any run.
   same run. Command: `bash spikes/kernel-microvm/run.sh --pf` (arms A and B).
 - **Bridge holder.** vmnet creates the network's bridge only while a VM is attached (measured 2026-12-03: no bridge
   after `network create`; `bridge100`, carrying the gateway `.1` and a link-local address, once a container ran). An
-  idle VM `reader-kmv-hold` (`sleep`, B's flags, on `reader-kmv-b`) is started first and kept for the whole arm, so the
-  bridge the anchor names exists and stays the same. It starts before every process snapshot, so it is never counted
+  idle VM `reader-kmv-hold` (`sleep`, B's flags, on `reader-kmv-b`) is started first and kept until B's last
+  measurement, so the bridge the anchor names exists before the first kernel. It does not pin the bridge against a
+  default-network VM (2026-12-04, below); the end check therefore verifies the bridge still carries B's gateway, and
+  each start records the bridge's addresses (`raw/B-<i>-bridge.txt`, reported). With pf down, the holder repeats the
+  link-local check (`llcheck_after`, must be `open`): open, blocked, open on B's own network in one run. The control's
+  probe set has no link-local target, since the control VM recreates the bridge. It starts before every process snapshot, so it is never counted
   as a kernel VM; it is one more idle peer on the kernel network. Two consequences, stated before the run: B's cold
   start no longer includes the bridge's creation (in the first run each start was the only VM on the network), and
   rule 5 does not count the holder, although a shipped B would need it or an equivalent; its footprint is reported
@@ -164,13 +168,19 @@ any run.
   the bridge's link-local address in the guest's scope (`fe80::…%eth0`), on the canary and gateway ports, with the
   canary also listening on it (`fe80::…%bridgeN`). Measured before the run, without pf, on 2026-12-03: a B guest
   opened a host listener on both that address and the ULA address. B's positive control runs on apple/container's
-  default network, which the anchor does not cover, so it must still open the canary: that shows the probes see
-  reach with pf enabled.
+  default network and must still open the canary. **Revised 2026-12-04, after the first pf run was void, before its
+  re-run:** the control runs after the end check, the holder's removal and `pf down`, because apple/container 1.7.1
+  hands `bridge100` to a default-network VM when one starts and detaches the host-only network's VMs from it
+  (measured 2026-12-04; two host-only networks do coexist on bridge100 and bridge101), so the anchor's bridge rule
+  blocked the control itself. The control then shows the probes and canary detect reach on this host in this run;
+  that pf dropped B's probe traffic is shown by the end check's counters (IPv4 source rule and bridge rule both
+  above 0).
 - **Void, added:** the installed helper differs from `pf-helper.sh` (`cmp`); the subnets cannot be read; the holder
   does not start or no bridge carries the gateway; the helper fails; before the first start, `pfctl` does not show pf
-  enabled and exactly the four rules for this network and bridge; after the positive control, the same (a failing
-  `show` counts as not shown), or the IPv4 source rule or the bridge rule has counted 0 packets (0 means pf never
-  evaluated the anchor for that traffic); the link-local pre-check did not open (before `pf up`, a guest on the
+  enabled and exactly the four rules for this network and bridge; after the last B measurement and before the
+  positive control, the same (a failing `show` counts as not shown), or the IPv4 source rule or the bridge rule has
+  counted 0 packets (0 means pf never evaluated the anchor for that traffic), or the bridge no longer carries B's
+  gateway; the anchor cannot be flushed before the control; the link-local pre-check did not open (before `pf up`, a guest on the
   network connects to a listener on the bridge's link-local address as the probes name it, `fe80::…%eth0`; measured
   open on 2026-12-03 without pf), so a closed link-local probe under pf means blocked, not misaddressed; any start
   whose link-local probe is missing or unresolved (`dns_fail`).
@@ -248,3 +258,12 @@ Run log (voids and their fixes, as the void rule requires):
   measured result and is not re-run; the re-run is `--arms A,B`.
 - 2026-12-03T18:29Z, owner, `--arms A,B` (56cd9573): A measured (baseline); **B measured, fail** on host reach (no
   canary bind failure, no void condition). With C's measured fail above, the pick is the status quo (RESULT.md).
+- 2026-12-03T20:10Z, agent, `--pf` (7d91225f): A measured (baseline); **B void**, "positive control did not open the
+  canary". Every B probe was closed (no isolation failure), `llcheck=open`, and the end counters moved (IPv4 source
+  rule 2,800 packets, bridge rule 389), but the control on the default network timed out on every target, its own
+  gateway 192.168.64.1 included. Cause, reproduced 2026-12-04 without the spike: a default-network VM takes
+  `bridge100` (it then carries 192.168.64.1) and the host-only network's VMs lose their bridge, so the anchor's rule
+  `on bridge100` dropped the control's packets (14 counted in the reproduction). Fix: the end check moves before the
+  control, adds "the bridge still carries B's gateway", and the holder is removed and the anchor flushed before the
+  control (pf variant, revised). Cost side of the void run, reported only: cold 1.58 s, rt p95 3.36 ms, pandas
+  0.17 s, 4 kernels 2,268 MiB, holder 268 MiB.

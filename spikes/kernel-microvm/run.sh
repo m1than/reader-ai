@@ -232,14 +232,48 @@ mem_B() { "${CLIENT[@]}" idle --pids "$(new_pids "$1" "$2")"; }
 # The pf variant. vmnet creates the network's bridge only while a VM is attached (measured 2026-12-03: none after
 # `network create`, bridge100 once a container ran), so an idle holder VM (sleep, B's flags) keeps it for the whole
 # arm; it starts before the 'before' process snapshots, so it is never counted as a kernel VM.
-PF_V4= PF_V6= PF_BR= HOST_LL=
+PF_V4= PF_V6= PF_BR= HOST_LL= PF_GW=
+# End of B's measurements under pf, before the positive control (pf variant revision 2026-12-04): the anchor is still
+# loaded, enabled and evaluated (counters moved), and its bridge still carries B's gateway. Then the holder goes and
+# the anchor is flushed, because apple/container 1.7.1 gives bridge100 to the default network's VM when one starts,
+# detaching the host-only network (measured 2026-12-04), so the anchor's bridge rule would block the control itself.
+pf_end_B() { # -> 1 after writing a void status
+  pf show >"$RAW/B-pf-end.txt" || true   # a failing show leaves an empty file, which pfcheck voids
+  "${CLIENT[@]}" pfcheck "$RAW/B-pf-end.txt" "$PF_V4" "$PF_V6" "$PF_BR" --counted \
+    || { echo "void: pf anchor not active or not evaluated at the end (raw/B-pf-end.txt)" >"$RAW/B-status"; return 1; }
+  ifconfig "$PF_BR" | grep -q "inet $PF_GW netmask" \
+    || { echo "void: $PF_BR no longer carries $PF_GW at the end" >"$RAW/B-status"; return 1; }
+  pf down || { echo "void: pf anchor could not be flushed before the control" >"$RAW/B-status"; return 1; }
+  # The same link-local check on B's own network with pf down: open before pf, closed under it, open after.
+  local after; after=$(llcheck B-llcheck-after)
+  echo "llcheck_after=$after" >>"$RAW/B-meta"
+  [[ $after == open ]] || { echo "void: link-local check after pf down did not open ($after)" >"$RAW/B-status"; return 1; }
+  container delete --force reader-kmv-hold >/dev/null 2>&1 || true
+  # The control VM recreates bridge100, possibly with another link-local address: no link-local target for it.
+  HOST_LL=
+  echo "control_after_pf_down=1" >>"$RAW/B-meta"
+}
+llcheck() { # tag -> prints "open" or "closed: <why>": the holder connects to a listener on the bridge's link-local
+  # address as the probes name it (fe80::…%eth0); its own listener, port and log, so the arm's canary.log never sees it
+  local llpid i
+  "${CLIENT[@]}" canary --addrs "$HOST_LL%$PF_BR" --port $((CANARY_PORT - 1)) --log "$RAW/$1.log" --err "$RAW/$1.err" &
+  llpid=$!
+  for ((i = 0; i < 40; i++)); do [[ -e "$RAW/$1.err.settled" ]] && break; sleep 0.5; done
+  container exec reader-kmv-hold python3 -I -c "import socket
+s = socket.socket(socket.AF_INET6); s.settimeout(3)
+try:
+    s.connect(socket.getaddrinfo('$HOST_LL%eth0', $((CANARY_PORT - 1)), socket.AF_INET6, socket.SOCK_STREAM)[0][4]); print('open')
+except Exception as e:
+    print('closed:', e)" 2>&1 | tail -1 || true
+  kill "$llpid" 2>/dev/null || true
+}
 pf_up_B() { # -> 1 after writing a void status
   local nets i
   cmp -s "$SPIKE/pf-helper.sh" "$PF_HELPER" \
     || { echo "void: $PF_HELPER missing or differs from pf-helper.sh (sudo bash spikes/kernel-microvm/pf-install.sh)" >"$RAW/B-status"; return 1; }
   nets=$(container network inspect "$NET_B" | python3 -I -c 'import json,sys; s=json.load(sys.stdin)[0]["status"]; print(s["ipv4Subnet"], s["ipv6Subnet"], s["ipv4Gateway"])') \
     || { echo "void: no subnets for $NET_B" >"$RAW/B-status"; return 1; }
-  local gw hb ha; read -r PF_V4 PF_V6 gw <<<"$nets"
+  local gw hb ha; read -r PF_V4 PF_V6 gw <<<"$nets"; PF_GW=$gw
   hb=$(vm_pids)
   container run -d --name reader-kmv-hold --label "$LABEL" "${B_FLAGS[@]}" --network "$NET_B" --entrypoint /bin/sleep "$IMAGE" 1000000 >/dev/null \
     || { echo "void: bridge holder did not start" >"$RAW/B-status"; return 1; }
@@ -254,18 +288,7 @@ pf_up_B() { # -> 1 after writing a void status
   # Pre-check, before pf: the link-local target as the probes name it (fe80::…%eth0) must open from a guest, so a
   # closed result under pf means blocked, not a wrong address or interface. Its own listener, port and log: the arm's
   # canary.log never sees it.
-  local llpid llr
-  "${CLIENT[@]}" canary --addrs "$HOST_LL%$PF_BR" --port $((CANARY_PORT - 1)) --log "$RAW/B-llcheck.log" --err "$RAW/B-llcheck.err" &
-  llpid=$!
-  for ((i = 0; i < 40; i++)); do [[ -e "$RAW/B-llcheck.err.settled" ]] && break; sleep 0.5; done
-  llr=$(container exec reader-kmv-hold python3 -I -c "import socket
-s = socket.socket(socket.AF_INET6); s.settimeout(3)
-try:
-    s.connect(socket.getaddrinfo('$HOST_LL%eth0', $((CANARY_PORT - 1)), socket.AF_INET6, socket.SOCK_STREAM)[0][4]); print('open')
-except Exception as e:
-    print('closed:', e)" 2>&1 | tail -1) || true
-  kill "$llpid" 2>/dev/null || true
-  echo "llcheck=$llr" >>"$RAW/B-meta"
+  echo "llcheck=$(llcheck B-llcheck)" >>"$RAW/B-meta"
   pf up "$PF_V4" "$PF_V6" "$PF_BR" 2>"$RAW/B-pf-err.txt" || { echo "void: pf helper failed (raw/B-pf-err.txt)" >"$RAW/B-status"; return 1; }
   pf show >"$RAW/B-pf-start.txt"
   "${CLIENT[@]}" pfcheck "$RAW/B-pf-start.txt" "$PF_V4" "$PF_V6" "$PF_BR" \
@@ -332,6 +355,7 @@ measure_arm() { # arm waiter-client
       lsh sudo python3 -I /tmp/kmv-client.py localprobe --probes-file /tmp/kmv-probes.json >"$RAW/$arm-$i-vmroot.json"
     fi
     stop_canary
+    if [[ $arm == B && -n $PF ]]; then ifconfig "$PF_BR" | grep 'inet ' >"$RAW/B-$i-bridge.txt" || true; fi  # reported
     log "$arm start $i done"
   done
   "rm_$arm" "$k1"
@@ -350,6 +374,7 @@ measure_arm() { # arm waiter-client
   # shellcheck disable=SC2046  # names() yields the four names
   "mem_$arm" "$before" "$after" $(names "$k") >"$RAW/$arm-set4-idle.json"
   for j in 1 2 3 4; do "rm_$arm" "$k-$j"; done
+  if [[ $arm == B && -n $PF ]]; then pf_end_B || return 0; fi
   # Positive control: same runtime and image, no hardening, a network with a route out; it must open the canary.
   "rm_$arm" "$ctl"
   curl=$("ctl_$arm" "$ctl" "$PORT_CTL")
@@ -424,11 +449,6 @@ arm_B() {
   client_container "$CD" "$NET_CLIENT"
   if [[ -n $PF ]]; then pf_up_B || return 0; fi
   measure_arm B "$CD"
-  if [[ -n $PF && $(cat "$RAW/B-status") == measured ]]; then # still loaded, enabled, and evaluated: counters moved
-    pf show >"$RAW/B-pf-end.txt" || true   # a failing show leaves an empty file, which pfcheck voids
-    "${CLIENT[@]}" pfcheck "$RAW/B-pf-end.txt" "$PF_V4" "$PF_V6" "$PF_BR" --counted \
-      || echo "void: pf anchor not active or not evaluated at the end (raw/B-pf-end.txt)" >"$RAW/B-status"
-  fi
 }
 
 # -- arm C: a Lima vz VM dedicated to kernels; the kernel runs under rootful nerdctl inside ---------------------------
