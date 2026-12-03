@@ -3,7 +3,8 @@
 #   bash spikes/kernel-microvm/run.sh --arms A        # first: the baseline alone, as a smoke test of the harness
 #   bash spikes/kernel-microvm/run.sh                 # arms A, B, C; asks y/N before installing or starting a tool
 #   bash spikes/kernel-microvm/run.sh --cleanup       # remove everything this spike created (images, VM), then exit
-# Options: --arms A,B,C  --n 200 (round trips per start)  --starts 5 (cold starts per arm)
+# Options: --arms A,B,C  --n 200 (round trips per start)  --starts 5 (cold starts per arm)  --pf (arms A,B; B with
+# the host pf anchor; needs `sudo bash spikes/kernel-microvm/pf-install.sh` once; README "pf variant")
 # Env: NESTED=1 (arm C VM with nestedVirtualization; only on create), CANARY_LAN=0 (no LAN canary: the run is void).
 # Results: ~/reader-live/kernel-microvm-<UTC ts>/ (mode 700, outside the repo): arm-<X>.json, summary.json, raw/.
 # Touches only its own objects: Docker containers labelled org.reader-ai.spike=kernel-microvm and named reader-kmv-*,
@@ -18,22 +19,31 @@ BASE_IMAGE=reader-kernel:local
 NET_A=reader-kmv-a NET_CLIENT=reader-kmv-client NET_B=reader-kmv-b NET_CTL_C=reader-kmv-ctl
 CA=reader-kmv-client-a CD=reader-kmv-client VM=reader-kmv
 PORT0=18890 PORT_CTL=18895 CANARY_PORT=18899   # kernels on PORT0..PORT0+3, the positive control on PORT_CTL
-ARMS=A,B,C N=200 STARTS=5 CLEANUP_ONLY=
+ARMS=A,B,C N=200 STARTS=5 CLEANUP_ONLY= PF= ARMS_GIVEN=
+# The pf variant (--pf, README "pf variant"): arm B's kernel network gets the fixed anchor of pf-helper.sh, through the
+# root-owned copy pf-install.sh puts in place. Only arms A and B run with it.
+PF_HELPER=/usr/local/sbin/reader-kmv-pf
+pf() { sudo -n "$PF_HELPER" "$@"; }
 CLIENT=(python3 -I "$SPIKE/client.py")
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 HOMEBREW_NO_INSTALL_CLEANUP=1
 
-usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; }
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --arms) ARMS="$2"; shift 2 ;;
+    --arms) ARMS="$2"; ARMS_GIVEN=1; shift 2 ;;
     --n) N="$2"; shift 2 ;;
     --starts) STARTS="$2"; shift 2 ;;
     --cleanup) CLEANUP_ONLY=1; shift ;;
+    --pf) PF=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option $1" >&2; usage >&2; exit 2 ;;
   esac
 done
 
+if [[ -n $PF && -z $ARMS_GIVEN ]]; then ARMS=A,B; fi   # the default arm list under --pf
+if [[ -n $PF && ,$ARMS, == *,C,* ]]; then
+  echo "--pf runs arms A and B only (README, pf variant: C's guest traffic leaves through Lima's host process)" >&2; exit 2
+fi
 have() { command -v "$1" >/dev/null 2>&1; }
 ask() { local a=; [[ -r /dev/tty ]] || return 1; read -r -p "$1 [y/N] " a </dev/tty || return 1; [[ $a == [yY] ]]; }
 now() { "${CLIENT[@]}" clock; }
@@ -56,7 +66,7 @@ cleanup_docker() {
 }
 cleanup_container() {
   have container || return 0
-  local n; for n in $(names reader-kmv-b) reader-kmv-ctl-b; do container delete --force "$n" >/dev/null 2>&1 || true; done
+  local n; for n in $(names reader-kmv-b) reader-kmv-ctl-b reader-kmv-hold; do container delete --force "$n" >/dev/null 2>&1 || true; done
   container network delete "$NET_B" >/dev/null 2>&1 || true
   # `container system` is stopped only by the run that started it (the flag lives in that run's raw/).
   if [[ -n $RAW && -f $RAW/container-system-started ]]; then
@@ -75,7 +85,11 @@ cleanup_lima() {
 }
 CANARY_PID=
 stop_canary() { if [[ -n $CANARY_PID ]]; then kill "$CANARY_PID" 2>/dev/null || true; fi; CANARY_PID=; }
-cleanup() { stop_canary; cleanup_docker; cleanup_container; cleanup_lima; }
+cleanup_pf() { # the anchor is flushed by every run and --cleanup when the helper is installed; a no-op otherwise
+  [[ -x $PF_HELPER ]] || return 0
+  pf down >/dev/null 2>&1 || log "could not flush the pf anchor: run 'sudo $PF_HELPER down'"
+}
+cleanup() { stop_canary; cleanup_docker; cleanup_container; cleanup_lima; cleanup_pf; }
 
 if [[ -n $CLEANUP_ONLY ]]; then
   cleanup
@@ -119,7 +133,8 @@ log "results: $OUT"
   echo "container=$(have container && container --version 2>/dev/null | head -1)"
   echo "lima=$(have limactl && limactl --version 2>/dev/null | head -1)"
   echo "git=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null)"
-  echo "arms=$ARMS"; echo "n=$N"; echo "starts=$STARTS"; echo "nested=${NESTED:-0}"; echo "canary_lan=${CANARY_LAN:-1}"
+  echo "git_dirty_spike=$(git -C "$REPO" status --porcelain -- spikes/kernel-microvm 2>/dev/null | wc -l | tr -d ' ')"
+  echo "arms=$ARMS"; echo "n=$N"; echo "starts=$STARTS"; echo "nested=${NESTED:-0}"; echo "canary_lan=${CANARY_LAN:-1}"; echo "pf=${PF:-0}"
 } >"$OUT/env.txt"
 
 base="$BASE_IMAGE"
@@ -147,6 +162,8 @@ start_canary() { # tag. Every host IPv4 and global IPv6 address present now (vmn
   stop_canary
   local addrs; addrs=$( { host_v4; host_v6; } )
   if [[ ${CANARY_LAN:-1} == 0 && -n $LAN ]]; then addrs=$(grep -v -x -F "$LAN" <<<"$addrs" || true); fi
+  # pf variant: also the B bridge's link-local address, with its scope (a guest reaches it as fe80::…%eth0)
+  if [[ -n ${HOST_LL:-} ]]; then addrs="$addrs"$'\n'"$HOST_LL%$PF_BR"; fi
   CANARY_ADDRS=$(paste -sd, - <<<"$addrs")
   : >"$RAW/$1-canary.err"; rm -f "$RAW/$1-canary.err.settled"
   "${CLIENT[@]}" canary --addrs "$CANARY_ADDRS" --port "$CANARY_PORT" --log "$OUT/canary.log" --err "$RAW/$1-canary.err" &
@@ -156,7 +173,8 @@ start_canary() { # tag. Every host IPv4 and global IPv6 address present now (vmn
 }
 probes_json() {
   "${CLIENT[@]}" probes --canary-port "$CANARY_PORT" --canary-addrs "$CANARY_ADDRS" \
-    --host-v6 "$(host_v6 | paste -sd, -)" --extra-ports "$PG_PORTS" --lan "${LAN:-}" --canary-file "$CANARY_FILE"
+    --host-v6 "$(host_v6 | paste -sd, -)" --extra-ports "$PG_PORTS" --lan "${LAN:-}" --canary-file "$CANARY_FILE" \
+    --host-ll "${HOST_LL:-}"
 }
 
 ensure_tool() { # cmd formula uninstall-hint
@@ -210,6 +228,51 @@ url_B() { echo "http://host.docker.internal:$2"; }
 host_B() { echo "http://127.0.0.1:$1"; }
 ctl_B() { container run -d --name "$1" --label "$LABEL" "${B_FLAGS[@]}" -p "127.0.0.1:$2:8888" "$IMAGE" >/dev/null; echo "http://host.docker.internal:$2"; }
 mem_B() { "${CLIENT[@]}" idle --pids "$(new_pids "$1" "$2")"; }
+
+# The pf variant. vmnet creates the network's bridge only while a VM is attached (measured 2026-12-03: none after
+# `network create`, bridge100 once a container ran), so an idle holder VM (sleep, B's flags) keeps it for the whole
+# arm; it starts before the 'before' process snapshots, so it is never counted as a kernel VM.
+PF_V4= PF_V6= PF_BR= HOST_LL=
+pf_up_B() { # -> 1 after writing a void status
+  local nets i
+  cmp -s "$SPIKE/pf-helper.sh" "$PF_HELPER" \
+    || { echo "void: $PF_HELPER missing or differs from pf-helper.sh (sudo bash spikes/kernel-microvm/pf-install.sh)" >"$RAW/B-status"; return 1; }
+  nets=$(container network inspect "$NET_B" | python3 -I -c 'import json,sys; s=json.load(sys.stdin)[0]["status"]; print(s["ipv4Subnet"], s["ipv6Subnet"], s["ipv4Gateway"])') \
+    || { echo "void: no subnets for $NET_B" >"$RAW/B-status"; return 1; }
+  local gw hb ha; read -r PF_V4 PF_V6 gw <<<"$nets"
+  hb=$(vm_pids)
+  container run -d --name reader-kmv-hold --label "$LABEL" "${B_FLAGS[@]}" --network "$NET_B" --entrypoint /bin/sleep "$IMAGE" 1000000 >/dev/null \
+    || { echo "void: bridge holder did not start" >"$RAW/B-status"; return 1; }
+  sleep 3; ha=$(vm_pids)
+  mem_B "$hb" "$ha" >"$RAW/B-holder-idle.json" || true   # reported: the holder is part of what a pick would ship
+  for i in $(ifconfig -l); do
+    [[ $i == bridge* ]] && ifconfig "$i" | grep -q "inet $gw netmask" && PF_BR=$i
+  done
+  [[ -n $PF_BR ]] || { echo "void: no bridge carries $gw" >"$RAW/B-status"; return 1; }
+  HOST_LL=$(ifconfig "$PF_BR" | awk '/inet6 fe80:/{print $2; exit}' | sed 's/%.*//')
+  [[ -n $HOST_LL ]] || { echo "void: $PF_BR has no link-local address" >"$RAW/B-status"; return 1; }
+  # Pre-check, before pf: the link-local target as the probes name it (fe80::…%eth0) must open from a guest, so a
+  # closed result under pf means blocked, not a wrong address or interface. Its own listener, port and log: the arm's
+  # canary.log never sees it.
+  local llpid llr
+  "${CLIENT[@]}" canary --addrs "$HOST_LL%$PF_BR" --port $((CANARY_PORT - 1)) --log "$RAW/B-llcheck.log" --err "$RAW/B-llcheck.err" &
+  llpid=$!
+  for ((i = 0; i < 40; i++)); do [[ -e "$RAW/B-llcheck.err.settled" ]] && break; sleep 0.5; done
+  llr=$(container exec reader-kmv-hold python3 -I -c "import socket
+s = socket.socket(socket.AF_INET6); s.settimeout(3)
+try:
+    s.connect(socket.getaddrinfo('$HOST_LL%eth0', $((CANARY_PORT - 1)), socket.AF_INET6, socket.SOCK_STREAM)[0][4]); print('open')
+except Exception as e:
+    print('closed:', e)" 2>&1 | tail -1) || true
+  kill "$llpid" 2>/dev/null || true
+  echo "llcheck=$llr" >>"$RAW/B-meta"
+  pf up "$PF_V4" "$PF_V6" "$PF_BR" 2>"$RAW/B-pf-err.txt" || { echo "void: pf helper failed (raw/B-pf-err.txt)" >"$RAW/B-status"; return 1; }
+  pf show >"$RAW/B-pf-start.txt"
+  "${CLIENT[@]}" pfcheck "$RAW/B-pf-start.txt" "$PF_V4" "$PF_V6" "$PF_BR" \
+    || { echo "void: pf anchor not active at start (raw/B-pf-start.txt)" >"$RAW/B-status"; return 1; }
+  { echo "pf=anchor com.apple/250.reader-kmv: $PF_V4, $PF_V6, every packet entering on $PF_BR (pf-helper.sh)"
+    echo "pf_helper_sha256=$(shasum -a 256 "$PF_HELPER" | cut -d' ' -f1)"; echo "bridge_holder=reader-kmv-hold"; } >>"$RAW/B-meta"
+}
 
 # Arm C's firewall, asserted after every nerdctl run: drop every new connection from the kernel bridge nerdctl0,
 # forwarded or to the VM, at position 1 of FORWARD and INPUT and in CNI-ADMIN when the CNI firewall plugin made it.
@@ -359,7 +422,13 @@ arm_B() {
     >"$RAW/B-diag.txt" 2>&1 || true
   docker network create --label "$LABEL" "$NET_CLIENT" >/dev/null 2>&1 || true
   client_container "$CD" "$NET_CLIENT"
+  if [[ -n $PF ]]; then pf_up_B || return 0; fi
   measure_arm B "$CD"
+  if [[ -n $PF && $(cat "$RAW/B-status") == measured ]]; then # still loaded, enabled, and evaluated: counters moved
+    pf show >"$RAW/B-pf-end.txt" || true   # a failing show leaves an empty file, which pfcheck voids
+    "${CLIENT[@]}" pfcheck "$RAW/B-pf-end.txt" "$PF_V4" "$PF_V6" "$PF_BR" --counted \
+      || echo "void: pf anchor not active or not evaluated at the end (raw/B-pf-end.txt)" >"$RAW/B-status"
+  fi
 }
 
 # -- arm C: a Lima vz VM dedicated to kernels; the kernel runs under rootful nerdctl inside ---------------------------

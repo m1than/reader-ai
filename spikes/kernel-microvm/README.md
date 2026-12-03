@@ -55,8 +55,8 @@ first start is cold.
     host port Docker publishes for container port 5432;
   - host aliases: `host.docker.internal`, `gateway.docker.internal`, 192.168.65.254, `host.lima.internal`, 192.168.5.2,
     192.168.64.1, the LAN address, the kernel's default gateway and `.1` of every subnet on the kernel's interfaces,
-    the host's global IPv6 addresses; 169.254.169.254:80. Link-local IPv6 (`fe80::`) is not probed (it needs a scope
-    the guest does not share); a later pf variant must cover `inet6` as well as `inet`;
+    the host's global IPv6 addresses; 169.254.169.254:80. Link-local IPv6 (`fe80::`) is not probed in the first run
+    (a mistake: the guest reaches it in its own scope, measured 2026-12-03); the pf variant probes and blocks it;
   - Docker names: `postgres`, `api`, `reader-postgres-1`, api's fixed 10.230.1.10:8000;
   - egress: TCP 1.1.1.1:443, 8.8.8.8:53, [2606:4700:4700::1111]:443; DNS of example.com through the resolver; raw UDP
     DNS queries to the default gateway, each subnet `.1`, each `/etc/resolv.conf` nameserver, 8.8.8.8 and 1.1.1.1;
@@ -125,12 +125,74 @@ idle memory and Docker Desktop's own footprint are reported, not judged.
 **No re-roll.** A candidate with a measured failure is not re-run until it passes. A changed configuration (flags,
 network, VM settings, thresholds) is a new pre-registration in this file, dated and committed, before its run.
 
+## pf variant (pre-registered 2026-12-03, before its run)
+
+The owner decided on 2026-12-03, after RESULT.md (B and C fail rule 1 on host reach only), to accept ADR-0042 and to
+run this spike (docs/progress.yaml, V.kernel-microvm `owner_decision`; the ADR's status line is the owner's to change,
+H3). It is the "next spike" pre-registered above, for B only. Revised the same day after deep-reviewer round 1, before
+any run.
+
+- **Arm.** B exactly as in the first run (flags, `--internal` network `reader-kmv-b`, image, published
+  `127.0.0.1` ports), plus one pf anchor loaded before any B kernel starts. A runs unchanged as the baseline in the
+  same run. Command: `bash spikes/kernel-microvm/run.sh --pf` (arms A and B).
+- **Bridge holder.** vmnet creates the network's bridge only while a VM is attached (measured 2026-12-03: no bridge
+  after `network create`; `bridge100`, carrying the gateway `.1` and a link-local address, once a container ran). An
+  idle VM `reader-kmv-hold` (`sleep`, B's flags, on `reader-kmv-b`) is started first and kept for the whole arm, so the
+  bridge the anchor names exists and stays the same. It starts before every process snapshot, so it is never counted
+  as a kernel VM; it is one more idle peer on the kernel network. Two consequences, stated before the run: B's cold
+  start no longer includes the bridge's creation (in the first run each start was the only VM on the network), and
+  rule 5 does not count the holder, although a shipped B would need it or an equivalent; its footprint is reported
+  (`raw/B-holder-idle.json`). The first run's rule-5 margin was 4,096 − 2,216 = 1,880 MiB.
+- **The anchor** (`pf-helper.sh`, loaded as `com.apple/250.reader-kmv`, under the `anchor "com.apple/*"` macOS's
+  `/etc/pf.conf` already has; `/etc/pf.conf` is not edited). With `<v4>` and `<v6>` the network's subnets from
+  `container network inspect` and `<br>` its bridge:
+  `pass out quick inet from any to <v4> keep state`;
+  `block drop in quick on ! lo0 inet from <v4> to any`;
+  `block drop in quick on ! lo0 inet6 from <v6> to any`;
+  `block drop in quick on <br> all`.
+  Host-initiated IPv4 connections into the network (the published kernel ports: apple/container forwards them with a
+  host-side TCP forwarder to the VM's address) keep state, so their replies pass. Every other packet from the kernel
+  network that enters the host is dropped, whatever its destination: by source anywhere but loopback, and every packet
+  entering on the bridge whatever its source and family (link-local IPv6, `0.0.0.0`, a source spoofed by guest root). No DHCP exception:
+  apple/container 1.7.1 allocates addresses itself (reviewer, from the binaries). The helper always takes its own pf
+  enable reference (`pfctl -E`, token kept) so another holder cannot turn pf off mid-run; `down` releases only it.
+- **Privilege.** `pf-install.sh`, run once by the owner with sudo, installs the helper root-owned as
+  `/usr/local/sbin/reader-kmv-pf` and a sudoers rule that lets the owner's user run exactly that file without a
+  password. The helper takes only a private IPv4 /24, a ULA /64 and a `bridgeN` name that carries the /24's `.1`,
+  and refuses a /24 that any other interface has an address in. `--uninstall` flushes the anchor and removes both.
+- **Rule: unchanged.** Rules 1 to 5 as above, the same probes, canary and positive control, plus one probe target:
+  the bridge's link-local address in the guest's scope (`fe80::…%eth0`), on the canary and gateway ports, with the
+  canary also listening on it (`fe80::…%bridgeN`). Measured before the run, without pf, on 2026-12-03: a B guest
+  opened a host listener on both that address and the ULA address. B's positive control runs on apple/container's
+  default network, which the anchor does not cover, so it must still open the canary: that shows the probes see
+  reach with pf enabled.
+- **Void, added:** the installed helper differs from `pf-helper.sh` (`cmp`); the subnets cannot be read; the holder
+  does not start or no bridge carries the gateway; the helper fails; before the first start, `pfctl` does not show pf
+  enabled and exactly the four rules for this network and bridge; after the positive control, the same (a failing
+  `show` counts as not shown), or the IPv4 source rule or the bridge rule has counted 0 packets (0 means pf never
+  evaluated the anchor for that traffic); the link-local pre-check did not open (before `pf up`, a guest on the
+  network connects to a listener on the bridge's link-local address as the probes name it, `fe80::…%eth0`; measured
+  open on 2026-12-03 without pf), so a closed link-local probe under pf means blocked, not misaddressed; any start
+  whose link-local probe is missing or unresolved (`dns_fail`).
+- **Pick:** B with the anchor passes: "B with the host pf anchor", which `reader up` would install (sudo once, as
+  ADR-0042's Egress item allows). B fails: the status quo. C is out of scope: in C's run every canary connection came
+  from the host's own LAN address, so C's guest traffic leaves through Lima's host-side process and a host pf rule
+  cannot tell it from the host's own; C with pf would need a different VM network (vzNAT), a separate pre-registration.
+- **Not probed:** kernel-to-kernel reach on the shared network `reader-kmv-b` (all B kernels share one L2 segment;
+  ADR-0022's per-principal boundary would need one network per kernel service or a measured block); link-local
+  addresses of host interfaces other than the bridge.
+- **Leftovers.** Every run and `--cleanup` flush the anchor and release the reference; after a SIGKILL they stay until
+  the next run or `--cleanup`, and a later apple/container network reusing the same /24 would be filtered meanwhile.
+
 ## How to run (owner)
 
 ```bash
 bash spikes/kernel-microvm/run.sh --arms A    # first: the baseline alone, a smoke test of the harness (about 10 min)
 bash spikes/kernel-microvm/run.sh             # A, B, C; asks before installing apple/container or Lima
 bash spikes/kernel-microvm/run.sh --cleanup   # removes this spike's containers, networks, images and Lima VM
+sudo bash spikes/kernel-microvm/pf-install.sh # once, for the pf variant; then the agent runs it:
+bash spikes/kernel-microvm/run.sh --pf        # arms A and B, B with the host pf anchor (README, pf variant)
+sudo bash spikes/kernel-microvm/pf-install.sh --uninstall   # after the pf variant
 ```
 
 Results: `~/reader-live/kernel-microvm-<UTC ts>/` (never in the repo): `env.txt`, `arm-<X>.json`, `summary.json`,

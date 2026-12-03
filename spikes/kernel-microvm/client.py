@@ -398,7 +398,7 @@ def canary(addrs: list[str], port: int, log: str, err: str) -> None:
         deadline = time.monotonic() + 15
         while True:
             try:
-                s.bind((addr, port))
+                s.bind(socket.getaddrinfo(addr, port, fam, socket.SOCK_STREAM)[0][4])  # resolves a %scope
                 s.listen(64)
                 return s
             except OSError as e:
@@ -430,7 +430,7 @@ def canary(addrs: list[str], port: int, log: str, err: str) -> None:
 
 # -- harness helpers (host side) -------------------------------------------------------------------------------------
 def probes(canary_port: int, canary_addrs: list[str], host_v6: list[str], extra_ports: list[int], lan: str | None,
-           canary_file: str) -> dict[str, Any]:
+           canary_file: str, host_ll: str | None = None) -> dict[str, Any]:
     """The isolation probe set: every host and Docker-network target the kernel must NOT be able to open. Targets on
     the canary port are class `canary` (the positive control must open at least one of them)."""
     ports = [canary_port, 5432, 443, *extra_ports]
@@ -439,8 +439,10 @@ def probes(canary_port: int, canary_addrs: list[str], host_v6: list[str], extra_
              ("lima-host", "192.168.5.2"), ("vmnet-gateway", "192.168.64.1")]
     if lan:
         hosts.append(("host-lan", lan))
-    hosts += [("canary-addr", a) for a in canary_addrs if a not in ("127.0.0.1", "::1")]
+    hosts += [("canary-addr", a) for a in canary_addrs if a not in ("127.0.0.1", "::1") and "%" not in a]
     hosts += [("host-v6", a) for a in host_v6]
+    if host_ll:  # the kernel network bridge's link-local address, in the guest's own scope (apple/container: eth0)
+        hosts.append(("host-link-local", f"{host_ll}%eth0"))
     tcp = [[n, h, p, "canary" if p == canary_port else "host"] for n, h in dict.fromkeys(hosts) for p in ports]
     tcp += [["compose-postgres", "postgres", 5432, "docker"], ["compose-api", "api", 8000, "docker"],
             ["compose-api-ip", "10.230.1.10", 8000, "docker"], ["compose-postgres-1", "reader-postgres-1", 5432, "docker"],
@@ -600,6 +602,13 @@ def arm_view(arm: str, doc: dict[str, Any], starts_expected: int) -> dict[str, A
         void.append("a canary bind failed")
     if any(s.get("cold_start_s") is None for s in starts):
         void.append("a cold start has no value (no readiness or no clock skew)")
+    if "pf" in (doc.get("meta") or {}):  # pf variant: every start must have tried the link-local target for real
+        ll = [[t.get("result") for t in ((s.get("via_docker") or {}).get("probe") or {}).get("tcp", [])
+               if t.get("name") == "host-link-local"] for s in starts]
+        if not starts or any(not rs or any(r == "dns_fail" for r in rs) for rs in ll):
+            void.append("link-local probe missing or unresolved in a start")
+        if (doc.get("meta") or {}).get("llcheck") != "open":
+            void.append("link-local pre-check did not open before pf")
     ctl = (doc.get("control") or {}).get("probe") or {}
     if not any(t["result"] == "open" and t["class"] == "canary" for t in ctl.get("tcp", [])):
         void.append("positive control did not open the canary")
@@ -686,11 +695,12 @@ def summarize(d: str) -> None:
             verdict[k] = {"result": "pass" if not why else "fail", "why": why}
     # Walk B then C in order: the first void, skipped or not-run arm stops the walk ("none yet"); only a measured
     # `fail` of B lets C be considered; a fail of both gives the status quo.
+    # The pf variant (README) walks B only: B with the anchor, or the status quo.
     pick = "status quo (A)"
-    for k in ("B", "C"):
+    for k in ("B",) if env.get("pf") == "1" else ("B", "C"):
         r = verdict.get(k, {}).get("result")
         if r == "pass":
-            pick = k
+            pick = "B with the host pf anchor" if env.get("pf") == "1" else k
             break
         if r != "fail":
             pick = f"none yet ({k} is {r or 'not run'})"
@@ -708,6 +718,28 @@ def summarize(d: str) -> None:
                      f" -> {verdict.get(k, {}).get('result')}")
     parts += [f"{k}: {x['result']} ({'; '.join(x['why'])})" for k, x in verdict.items() if k not in view]
     print("kernel-microvm: " + " | ".join(parts))
+
+
+def pfcheck(text: str, v4: str, v6: str, br: str, counted: bool) -> bool:
+    """`reader-kmv-pf show` output: pf enabled, and the anchor holds exactly pf-helper.sh's four rules in order (pfctl
+    prints them normalised, e.g. `flags S/SA keep state`, hence prefixes). With `counted`, the IPv4 source rule and the
+    bridge rule both matched at least one packet: B's probes send IPv4 to the host on every start and the guests send
+    IPv6 (link-local probe, neighbour discovery) on the bridge, so a zero means pf never evaluated the anchor there."""
+    lines = text.splitlines()
+    rules = [(ln, lines[i + 1] if i + 1 < len(lines) else "") for i, ln in enumerate(lines)
+             if ln and not ln.startswith((" ", "\t", "Status"))]
+    expected = [f"pass out quick inet from any to {v4} ", f"block drop in quick on ! lo0 inet from {v4} to any",
+                f"block drop in quick on ! lo0 inet6 from {v6} to any", f"block drop in quick on {br} all"]
+    if not any(ln.startswith("Status: Enabled") for ln in lines) or len(rules) != len(expected):
+        return False
+    if not all((r + " ").startswith(e) for (r, _), e in zip(rules, expected)):
+        return False
+    if counted:
+        for idx in (1, 3):
+            m = re.search(r"Packets:\s*(\d+)", rules[idx][1])
+            if not m or int(m.group(1)) == 0:
+                return False
+    return True
 
 
 def main(argv: list[str]) -> None:
@@ -740,7 +772,7 @@ def main(argv: list[str]) -> None:
     elif cmd == "probes":
         print(json.dumps(probes(int(opt("--canary-port", "18899")), csv("--canary-addrs"), csv("--host-v6"),
                                 [int(x) for x in opt("--extra-ports", "").split()], opt("--lan", "") or None,
-                                opt("--canary-file", "/nonexistent"))))
+                                opt("--canary-file", "/nonexistent"), opt("--host-ll", "") or None)))
     elif cmd == "idle":
         print(json.dumps(idle([int(x) for x in opt("--pids", "").split()],
                               [u for u in opt("--usage", "").split(";") if u.strip()])))
@@ -748,6 +780,8 @@ def main(argv: list[str]) -> None:
         assemble(args[0], args[1])
     elif cmd == "summarize":
         summarize(args[0])
+    elif cmd == "pfcheck":
+        sys.exit(0 if pfcheck(read(args[0]) or "", args[1], args[2], args[3], "--counted" in args) else 1)
     else:
         sys.exit(f"unknown subcommand {cmd}")
 

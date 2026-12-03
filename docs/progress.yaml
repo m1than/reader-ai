@@ -2158,8 +2158,18 @@ tasks:
         the host LAN address; the container's own probes closed. Both pass the cost rules: B cold 1.56 s, rt p95
         3.5 ms, pandas 0.16 s, 4 kernels 2,216 MiB; C 1.26 s, 51.2 ms, 0.12 s, 2,714 MiB; A 0.85 s, 48.6 ms, 0.24 s,
         387 MiB. Voids and fixes in the README run log",
-      next: "owner decides ADR-0042 (a VM per kernel is not an egress boundary by itself) and whether to run the
-        pre-registered pf-anchor spike, which changes the host firewall" }
+      owner_decision: "2026-12-03, in the session: \"1 - принимаю\" (ADR-0042) and \"2 - делаем, да\" (the pf-anchor
+        spike). The H3 hook keeps ADR status edits with the owner: ADR-0042's `status:` line is still `proposed` until
+        the owner changes it to `accepted`" }
+  - { id: V.kernel-microvm-pf, stage: V, kind: spike, status: in_progress, needs: [V.kernel-microvm],
+      branch: V/wave3,
+      what: "The pre-registered next spike (spikes/kernel-microvm/README.md, pf variant): arm B plus a host pf anchor
+        dropping every packet from the kernel network into the host (by source, and everything entering on its vmnet
+        bridge, link-local IPv6 included) except replies to host-initiated connections; an idle holder VM keeps the
+        bridge; link-local now probed, with a pre-check; A as baseline; same rule. C out of scope (its guest traffic leaves through Lima's host process). Privilege:
+        pf-install.sh, run once by the owner with sudo, installs a root-owned helper with fixed rules and a sudoers rule
+        for exactly that file, so the agent runs the spike itself (owner, 2026-12-03: run spikes yourself)",
+      ask: "once: `sudo bash spikes/kernel-microvm/pf-install.sh` from /Users/m1than/Developer/reader-ai-kl-run" }
   - { id: V.thinking-off, stage: V, kind: module, track: engineering, status: done, needs: [],
       branch: V/thinking-off,
       review: "deep-reviewer (Fable): round 1 on 1a3b6343 changes (1 blocking: a continued turn's stored usd,
