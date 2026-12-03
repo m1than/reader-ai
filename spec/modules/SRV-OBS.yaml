@@ -1389,10 +1389,21 @@ requirements:
       CPU, Rotel 32 MiB, Jaeger 50 MiB, the database +51.6 MB. Limits: mlflow 1g (stays; 45 % headroom at the
       burst), rotel 256m and jaeger 256m (unchanged), `store_bytes_max` 4 GiB (structural, FR-OBS-31). Growth:
       1.45 KB a stored span (51.6 MB / 35,560). An opt-in [image] burst test replays the same load and fails on a
-      dropped span, p95 above 30 s, or a peak above 80 % of a limit. Not verified until implemented (code review
-      of 8466329): the replay is not built yet, so the limits above rest on round 9's spike only; the burst test
-      lives in the test suite (its replay is the test's own code, never shipped) and skips with that reason; the
-      shipped `reader.obs.burst` holds only the limits.
+      dropped span, p95 above 30 s, or a peak above 80 % of a limit. The replay is the test's own code, never
+      shipped (server/tests/obs/burst_replay.py, after spikes/obs-stack/round9.py `load`): one client container
+      from the server image on the otel and obs networks sends the counts in `reader.obs.burst` with round 9's
+      0.2 s pause after each lesson, through a BatchSpanProcessor with round 9's settings (max_queue_size 50,000,
+      batch 512, delay 1 s, so the SDK queue does not drop and the test measures the backend; the shipped
+      exporter keeps its own bounds), to Rotel, which exports to MLflow and Jaeger as test_images._backend runs
+      them; then the bench upload (a 40-record dataset and 3 Runs; every answer must be 2xx). Ingest latency is round 9's: the first job
+      of every third lesson and every fifth question, from its end until `GET /api/3.0/mlflow/traces/get` returns
+      its spans (all must be found). Stored spans are counted per sent trace through the same call, repeated
+      until every trace is complete or three passes 5 s apart add nothing; dropped = sent − stored. Peaks come
+      from `docker stats --no-stream` on the host, sampled while the client runs; a member with no sample
+      fails. test_images_phase2.py's `test_burst_limits` runs only with READER_TEST_BURST=1 on top of
+      READER_TEST_IMAGE_BUILD=1 and prints its numbers, which FR-OBS-34 item 6 records. Until a run is
+      recorded, the limits above rest on round 9's spike only. The shipped `reader.obs.burst` holds only the
+      limits and the load's counts.
   - id: FR-OBS-36
     text: >-
       Text-free `find` spans (ADR-0039 B9; ADR-0032 Decision 5 as amended; ADR-0034 stays rejected). SRV-SEARCH
