@@ -105,6 +105,10 @@ AB = [("con:a", "A"), ("con:b", "B")]
         {"concepts": AB, "edges": [("con:a", "con:b", None), ("con:a", "con:b", "s")]},
         {"concepts": [(f"con:c{i}", "C") for i in range(201)]},
         {},
+        {"concepts": A, "lesson_id": None, "aliases": [("con:nope", "con:a")]},  # unknown merge key
+        {"concepts": [("con:a", "A" + chr(0))]},
+        {"concepts": A, "aliases": [("x" + chr(0xD800), "con:a")]},
+        {"concepts": AB, "edges": [("con:a", "con:b", chr(0))]},
         {"concepts": A, "lesson_id": "anna"},
         {"concepts": A, "lesson_id": uuid.uuid4()},
     ],
@@ -118,6 +122,69 @@ async def test_propose_refuses_an_invalid_batch_and_writes_nothing(pg: Pg, bad: 
             await propose(w, **bad)
         assert e.value.code == "batch_invalid"
         assert await counts(w) == before
+
+
+async def test_propose_accepts_every_bound(pg: Pg) -> None:
+    long_id = "con:" + "a" * 60
+    async with world(pg) as w:
+        concepts = [(long_id, "L" * 200), *((f"con:c{i}", "C") for i in range(196))]
+        b = await propose(
+            w,
+            concepts=concepts,
+            aliases=[("y" * 200, long_id), ("z", "con:c1")],
+            edges=[(long_id, "con:c0", "s" * 500)],
+        )
+        assert (await decide(w, b)).version == 1
+        r = await load(w)
+        assert r.concepts[long_id] == "L" * 200
+        assert r.aliases["y" * 200] == long_id
+        assert len(r.concepts) == 197
+
+
+async def test_registries_are_per_owner(pg: Pg) -> None:
+    async with world(pg) as w:
+        await decide(w, await propose(w, **BASE))
+        await decide(w, await propose(w, concepts=[("con:c", "C")]))
+        await decide(w, await propose(w, "anna", concepts=[("con:x", "X")]), handle="anna")
+        ivan, anna = await load(w), await load(w, handle="anna")
+        assert (ivan.version, sorted(ivan.concepts)) == (2, ["con:a", "con:b", "con:c"])
+        assert (anna.version, sorted(anna.concepts)) == (1, ["con:x"])
+
+
+async def test_an_insert_racing_decide_raises(pg: Pg) -> None:
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    async with world(pg) as w:
+        b = await propose(w, **BASE)
+        started = anyio.Event()
+        outcome: list[str] = []
+
+        async def late_insert() -> None:
+            try:
+                async with w.engine.begin() as conn:
+                    started.set()
+                    await conn.execute(
+                        text(
+                            "INSERT INTO kb_concepts (batch_id, owner_id, id, label)"
+                            " SELECT id, owner_id, 'con:late', 'x' FROM kb_batches WHERE id = :b"
+                        ),
+                        {"b": b},
+                    )
+                outcome.append("committed")
+            except DBAPIError as e:
+                outcome.append("refused" if "only a proposed batch" in str(e) else str(e))
+
+        async with w.engine.connect() as conn:
+            await store().decide(conn, w.users["ivan"], b, approve=True)  # holds FOR UPDATE until commit
+            async with anyio.create_task_group() as tg:
+                tg.start_soon(late_insert)
+                await started.wait()
+                await anyio.sleep(0.5)  # the insert now waits on the batch row
+                assert outcome == []
+                await conn.commit()
+        assert outcome == ["refused"]
+        assert "con:late" not in (await load(w, 1)).concepts
 
 
 async def test_propose_may_reference_approved_concepts_and_have_no_lesson(pg: Pg) -> None:
@@ -243,6 +310,32 @@ async def test_concurrent_decisions_serialize(pg: Pg) -> None:
         assert (await load(w)).version == 200
 
 
+async def test_an_approval_racing_a_rejection_decides_once(pg: Pg) -> None:
+    from sqlalchemy import text
+
+    async with world(pg) as w:
+        for _ in range(50):  # bounds.concurrent_runs
+            before = (await load(w)).version
+            b = await propose(w, concepts=[("con:m", "M")])
+            results: list[Any] = []
+
+            async def run(approve: bool, batch: uuid.UUID = b, out: list[Any] = results) -> None:
+                try:
+                    out.append(await decide(w, batch, approve=approve))
+                except store().KbError as e:
+                    out.append(e.code)
+
+            async with anyio.create_task_group() as tg:
+                for approve in (True, False, True, False):
+                    tg.start_soon(run, approve)
+            assert sorted(r for r in results if isinstance(r, str)) == ["batch_decided"] * 3
+            async with w.engine.connect() as conn:
+                status = (
+                    await conn.execute(text("SELECT status FROM kb_batches WHERE id = :b"), {"b": b})
+                ).scalar_one()
+            assert (await load(w)).version == before + (1 if status == "approved" else 0)
+
+
 async def test_load_at_a_version_is_stable_and_review_does_not_write(pg: Pg) -> None:
     async with world(pg) as w:
         await decide(w, await propose(w, **BASE))
@@ -285,7 +378,10 @@ async def test_migration_constraints_and_append_only(pg: Pg) -> None:
             "DELETE FROM kb_concepts",
             "DELETE FROM kb_aliases",
             "DELETE FROM kb_edges",
-            "TRUNCATE kb_concepts, kb_aliases, kb_edges",
+            "TRUNCATE kb_concepts",
+            "TRUNCATE kb_aliases",
+            "TRUNCATE kb_edges",
+            "UPDATE kb_batches SET created_at = now()",  # an update that leaves the batch proposed
             "UPDATE kb_batches SET status = 'approved'",  # approved without a version
             "UPDATE kb_batches SET version = 1",  # a version while proposed
             "INSERT INTO kb_concepts (batch_id, owner_id, id, label)"
@@ -307,12 +403,40 @@ async def test_migration_constraints_and_append_only(pg: Pg) -> None:
             " SELECT id, owner_id, 'con:late', 'x' FROM kb_batches WHERE status = 'approved'",
             # (owner, version) is unique
             "UPDATE kb_batches SET status = 'approved', version = 1 WHERE id = :b2",
+            # the CHECKs of the other item columns, on the proposed batch b2
+            "INSERT INTO kb_concepts (batch_id, owner_id, id, label)"
+            " SELECT :b2, owner_id, 'con:q', repeat('l', 201) FROM kb_batches WHERE id = :b2",
+            "INSERT INTO kb_aliases (batch_id, owner_id, alias, concept_id)"
+            " SELECT :b2, owner_id, repeat('a', 201), 'con:z' FROM kb_batches WHERE id = :b2",
+            "INSERT INTO kb_aliases (batch_id, owner_id, alias, concept_id)"
+            " SELECT :b2, owner_id, 'q', 'con:Z' FROM kb_batches WHERE id = :b2",
+            "INSERT INTO kb_edges (batch_id, owner_id, concept_id, requires_id, source) SELECT :b2, owner_id,"
+            " 'con:z', 'con:a', repeat('s', 501) FROM kb_batches WHERE id = :b2",
+            "INSERT INTO kb_edges (batch_id, owner_id, concept_id, requires_id) SELECT :b2, owner_id,"
+            " 'con:z', 'con:A' FROM kb_batches WHERE id = :b2",
         )
         for sql in decided_refusals:
             with pytest.raises(DBAPIError):
                 async with w.engine.begin() as conn:
                     await conn.execute(text(sql), {"b2": b2} if ":b2" in sql else {})
         assert (await counts(w))["kb_concepts"] == 3
+        # a rejected row is immutable too, and a decided row without items cannot be deleted
+        await decide(w, b2, approve=False)
+        async with w.engine.begin() as conn:
+            bare = (
+                await conn.execute(
+                    text("INSERT INTO kb_batches (owner_id) VALUES (:o) RETURNING id"), {"o": w.users["ivan"]}
+                )
+            ).scalar_one()
+        await decide(w, bare, approve=False)
+        for sql in (
+            "UPDATE kb_batches SET status = 'approved', version = 9 WHERE id = :b2",
+            "UPDATE kb_batches SET decided_at = now() WHERE id = :b2",
+            "DELETE FROM kb_batches WHERE id = :bare",
+        ):
+            with pytest.raises(DBAPIError):
+                async with w.engine.begin() as conn:
+                    await conn.execute(text(sql), {"b2": b2, "bare": bare})
         async with w.engine.connect() as conn:
             fks = (
                 await conn.execute(

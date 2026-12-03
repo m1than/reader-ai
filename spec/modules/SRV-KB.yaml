@@ -123,7 +123,8 @@ requirements:
       writes nothing, when: any concept id fails FR-KB-1; a label is empty or longer than `bounds.label_chars`; an
       alias fails FR-KB-2 or an alias target is not a concept of this batch or of the owner's current registry;
       a lesson batch (`lesson_id` not null) has an alias whose key is a `con:` id (a merge is the owner's own
-      proposal, ADR-0039, never the drafter's); an edge end is not a concept of this batch or of the current
+      proposal, ADR-0039, never the drafter's), or a merge key that is not a concept of the current registry; a
+      label, alias or source contains U+0000 or is not encodable as UTF-8; an edge end is not a concept of this batch or of the current
       registry; a `source` is longer than `bounds.source_chars`; the batch has more than `bounds.batch_items` items
       in total, or none; the same concept id, normalized alias or edge appears twice in the batch; or `lesson_id`
       is not the owner's lesson. Conflicts with the registry (a concept proposed twice, an alias taken, a cycle)
@@ -158,8 +159,9 @@ requirements:
       `tables`, the unique index `(owner_id, version)` on `kb_batches` where `version` is not null, a CHECK that
       `version IS NOT NULL` iff `status = 'approved'`, CHECKs for the id pattern and the text bounds, and the
       append-only triggers: on `kb_concepts`, `kb_aliases` and `kb_edges` an INSERT into a batch that is not
-      `proposed` raises, and every UPDATE, DELETE and TRUNCATE raises; on `kb_batches` an UPDATE of a row that is not
-      `proposed`, a DELETE of a decided row and a TRUNCATE raise. The `lesson_id` foreign key is ON DELETE RESTRICT,
+      `proposed` raises (the trigger reads the batch row FOR KEY SHARE, so an INSERT racing `decide` waits for it,
+      re-checks and raises), and every UPDATE, DELETE and TRUNCATE raises; on `kb_batches` an UPDATE of a row that
+      is not `proposed` or that leaves it `proposed`, a DELETE of a decided row and a TRUNCATE raise. The `lesson_id` foreign key is ON DELETE RESTRICT,
       not deferrable (SRV-LESSON FR-LESSON-20); through FR-LESSON-15's catalog scan any batch, even a rejected one,
       makes its lesson started, which a compile run already does. Every `owner_id` references `users (id)` ON
       DELETE RESTRICT, so SRV-AUTH's `owns_data` counts the rows (FR-AUTH-43). Paired change in SRV-AUTH (FR-AUTH-1
@@ -222,4 +224,14 @@ review: "deep-reviewer (Fable), 2026-12-04. Round 1 on a887e3e1: changes — 6 b
   COMMITTED named. Round 3 on 9b4ffbaa: VERDICT approve; its two notes folded in (review returns `restored`;
   FR-KB-9 covers both fields). Approved by agent with the Red tests. Green (2026-12-04): one Red oracle
   corrected, not weakened — asyncpg returns pg_constraint's `\"char\"` column `confdeltype` as bytes, so the test
-  casts it to text."
+  casts it to text. Code review round 1 on 78c3d187 (deep-reviewer): changes — blocking: the INSERT guard read the
+  batch status without a lock, so an INSERT racing `decide` landed in an approved batch (reproduced); the trigger
+  now reads it FOR KEY SHARE, with a two-connection [db] test. Non-blocking applied: UPDATEs filter on owner_id;
+  review orders ids with COLLATE \"C\"; FR-KB-5 refuses an unknown merge key (so the spec's \"unknown drops cannot
+  arise through propose\" holds) and U+0000 or non-UTF-8 text; a kb_batches UPDATE that leaves the row proposed
+  raises; tests: three TRUNCATE statements, rejected-row immutability and a delete of an item-less decided row,
+  accept-at-the-bound cases, a second owner's version, a mixed approve/reject race. Not applied: a test isolating
+  kb_batches' own TRUNCATE trigger (CASCADE reaches the item triggers, a plain TRUNCATE is refused by the FK),
+  review's unlocked read (writes nothing; the G2 route retries), equal versions in the pure view (unreachable
+  through the unique index). OPS-DOD: the new tracked operation `kb.approve` names SRV-KB (an agent may not add a
+  not_user_facing entry, P8)."

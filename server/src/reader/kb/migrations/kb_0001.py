@@ -68,7 +68,9 @@ UPGRADE = (
     """CREATE FUNCTION kb_items_guard() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN
         IF TG_OP = 'INSERT' THEN
-            IF NOT EXISTS (SELECT 1 FROM kb_batches WHERE id = NEW.batch_id AND status = 'proposed') THEN
+            -- FOR KEY SHARE waits for a deciding transaction's FOR UPDATE, then re-checks the status.
+            PERFORM 1 FROM kb_batches WHERE id = NEW.batch_id AND status = 'proposed' FOR KEY SHARE;
+            IF NOT FOUND THEN
                 RAISE EXCEPTION '% rows join only a proposed batch', TG_TABLE_NAME;
             END IF;
             RETURN NEW;
@@ -83,6 +85,9 @@ UPGRADE = (
         END IF;
         IF OLD.status <> 'proposed' THEN
             RAISE EXCEPTION 'a decided kb_batches row is immutable';
+        END IF;
+        IF TG_OP = 'UPDATE' AND NEW.status = 'proposed' THEN
+            RAISE EXCEPTION 'a kb_batches update only decides the batch';
         END IF;
         IF TG_OP = 'DELETE' THEN
             RETURN OLD;

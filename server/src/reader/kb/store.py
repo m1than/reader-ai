@@ -106,6 +106,15 @@ async def load(conn: AsyncConnection, owner_id: uuid.UUID, version: int | None =
     return view(await _batches(conn, owner_id, version))
 
 
+def _storable(s: str) -> bool:
+    """Postgres text holds no U+0000, and the driver sends UTF-8 (a lone surrogate is not encodable)."""
+    try:
+        s.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return "\x00" not in s
+
+
 def _valid(
     current: Registry,
     lesson: bool,
@@ -117,11 +126,15 @@ def _valid(
     known = set(ids) | set(current.canonical)
     keys = [k for k, _ in aliases]
     pairs = [(a, b) for a, b, _ in edges]
+    merges = [k for k in keys if is_concept_id(k)]
+    texts = [*(label for _, label in concepts), *keys, *(s for _, _, s in edges if s is not None)]
     return (
         0 < len(concepts) + len(aliases) + len(edges) <= BATCH_ITEMS
+        and all(_storable(t) for t in texts)
         and all(is_concept_id(c) and 0 < len(label) <= LABEL_CHARS for c, label in concepts)
         and all(0 < len(k) <= ALIAS_CHARS and t in known for k, t in aliases)
-        and not (lesson and any(is_concept_id(k) for k, _ in aliases))  # a merge is the owner's own proposal
+        and not (lesson and merges)  # a merge is the owner's own proposal
+        and all(k in current.canonical for k in merges)
         and all(a in known and b in known for a, b in pairs)
         and all(s is None or len(s) <= SOURCE_CHARS for _, _, s in edges)
         and len(set(ids)) == len(ids)
@@ -187,6 +200,13 @@ async def _proposed(conn: AsyncConnection, owner_id: uuid.UUID, batch_id: uuid.U
     raise KbError("batch_not_found" if exists.first() is None else "batch_decided")
 
 
+_REJECT = "UPDATE kb_batches SET status = 'rejected', decided_at = now() WHERE id = :b AND owner_id = :o"
+_APPROVE = (
+    "UPDATE kb_batches SET status = 'approved', version = :v, decided_at = now()"
+    " WHERE id = :b AND owner_id = :o"
+)
+
+
 async def decide(
     conn: AsyncConnection, owner_id: uuid.UUID, batch_id: uuid.UUID, *, approve: bool
 ) -> Decision:
@@ -194,9 +214,7 @@ async def decide(
     await _proposed(conn, owner_id, batch_id, lock=True)
     params = {"b": batch_id, "o": owner_id}
     if not approve:
-        await conn.execute(
-            text("UPDATE kb_batches SET status = 'rejected', decided_at = now() WHERE id = :b"), params
-        )
+        await conn.execute(text(_REJECT), params)
         return Decision(await _current(conn, owner_id), (), ())
     version = int(
         (
@@ -210,7 +228,7 @@ async def decide(
         ).scalar_one()
     )
     await conn.execute(
-        text("UPDATE kb_batches SET status = 'approved', version = :v, decided_at = now() WHERE id = :b"),
+        text(_APPROVE),
         {**params, "v": version},
     )
     batches = await _batches(conn, owner_id, version)
@@ -226,15 +244,19 @@ async def review(conn: AsyncConnection, owner_id: uuid.UUID, batch_id: uuid.UUID
     async def rows(sql: str) -> list[tuple[str, ...]]:
         return [tuple(r) for r in await conn.execute(text(sql), params)]
 
+    # Code-point order (COLLATE "C"), the view's order.
     mine = " WHERE batch_id = :b AND owner_id = :o"
-    concepts = await rows("SELECT id, label FROM kb_concepts" + mine + " ORDER BY id")  # noqa: S608
-    aliases = await rows("SELECT alias, concept_id FROM kb_aliases" + mine + ' ORDER BY alias COLLATE "C"')  # noqa: S608
+    concepts = await rows("SELECT id, label FROM kb_concepts" + mine + ' ORDER BY id COLLATE "C"')  # noqa: S608
+    aliases = await rows(
+        "SELECT alias, concept_id FROM kb_aliases" + mine + ' ORDER BY alias COLLATE "C"'  # noqa: S608
+    )
     edges = [
         (r.concept_id, r.requires_id, r.source)
         for r in await conn.execute(
             text(
-                "SELECT concept_id, requires_id, source FROM kb_edges WHERE batch_id = :b AND owner_id = :o"
-                " ORDER BY concept_id, requires_id"
+                "SELECT concept_id, requires_id, source FROM kb_edges"  # noqa: S608
+                + mine
+                + ' ORDER BY concept_id COLLATE "C", requires_id COLLATE "C"'
             ),
             params,
         )
