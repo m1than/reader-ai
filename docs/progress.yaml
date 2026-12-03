@@ -1105,7 +1105,7 @@ tasks:
         step PASS on b42a170. Unit: 207 Vitest tests pass.",
       note: "Screenshots and the L02 replay data stay outside the repository (book text). The stack now runs from the
         V/WEB-polish worktree (reader up); the live agent's next `reader up` from its own worktree restores its build." }
-  - { id: V.design-pass, stage: V, kind: fix, track: product, status: in_progress, needs: [V.WEB-polish],
+  - { id: V.design-pass, stage: V, kind: fix, track: product, status: done, needs: [V.WEB-polish],
       branch: V/design-pass,
       merge: "2026-11-24, into V/slice-integration (two-parent merge of V/design-pass 34666f8 onto cc6f300, both sides
         kept on conflicts, one proposed_* key per kind): FR-UI-15's CompileControl renders through the compile slot
@@ -1210,7 +1210,7 @@ tasks:
         id (owner.slice.ts READER_SESSION mode), without one it removes only rows created since the run started;
         --reset-owner-passkeys is refused. Gate: all steps PASS except pytest's 95 tutor [db] TimeoutErrors under
         parallel load; tests/tutor rerun alone: 128 passed (load flake, owner 2026-11-25: run tracks in parallel)." }
-  - { id: V.live-ui-fixes, stage: V, kind: fix, track: product, status: in_progress, needs: [V.design-pass],
+  - { id: V.live-ui-fixes, stage: V, kind: fix, track: product, status: done, needs: [V.design-pass],
       branch: V/live-ui-fixes,
       what: "Product and test bugs found by the live check at 647cfeb (V/slice-integration with SRV-OBS on the design
         merge) and by the stubbed browser suite (37 failures there).",
@@ -1316,7 +1316,7 @@ tasks:
         contradicting SRV-AGENT FR-AGENT-13 (thinking off). Investigate with the investigator (SDK/CLI version, the
         option's path to the request), then fix spec-first; the settle rows' `thinking` column (agent_0002) is the
         evidence." }
-  - { id: V.auth-page-style, stage: V, kind: module, track: product, status: in_progress, needs: [V.WEB-polish],
+  - { id: V.auth-page-style, stage: V, kind: module, track: product, status: done, needs: [V.WEB-polish],
       branch: V/auth-page-style,
       what: "SRV-AUTH amendment (complex area, full review): style the sign-in and bootstrap pages (browser-default HTML
         today) with a same-origin stylesheet under the existing CSP, or move the ceremony into the SPA (WEB-UI stage-4b
@@ -1356,7 +1356,7 @@ tasks:
         (verify-all.sh writing pytest/vitest/Playwright results and running report.mjs; slice.live.ts writing axe.json;
         timings.jsonl and ledger.jsonl with V.cost-optimize). Done when every operation is `enforced` and PASS in the
         latest live run (OPS-DOD owner note)." }
-  - { id: V.signup, stage: V, kind: module, track: product, status: in_progress, needs: [V.auth-page-style],
+  - { id: V.signup, stage: V, kind: module, track: product, status: done, needs: [V.auth-page-style],
       branch: V/signup,
       what: "Owner 2026-11-23: a 'Sign up' page from the sign-in screen; the owner chose open sign-up and accepted rate
         limiting and owner approval of new accounts. Drafts (stop for review): ADR-0031 (proposed), SRV-AUTH
@@ -1523,7 +1523,7 @@ tasks:
         card; SRV-INGEST PDF Info dictionary (later, paired).",
       paired_later: "SRV-INGEST PDF Info dictionary (V/onboarding); WEB-IMPORT and the course page mount the card
         (V/onboarding, V/plan)." }
-  - { id: V.ingest-profile-v2, stage: V, kind: fix, track: engineering, status: in_progress, branch: V/ingest-profile-v2,
+  - { id: V.ingest-profile-v2, stage: V, kind: fix, track: engineering, status: done, branch: V/ingest-profile-v2,
       needs: [V.live],
       what: "Security fix to the current converter profile (SRV-INGEST FR-INGEST-4, INV-INGEST-4), found in the
         SRV-INGEST revision 2 review (round 3, 2026-11-23) and measured in spikes/ingest-sysctl on V/onboarding: under
@@ -1561,7 +1561,7 @@ tasks:
         of the full pilot under the old and the new profile. (3) The in-sandbox sweep refused `kern.proc.pid.<self>`
         by name (sysctlbyname), while the positive control allows the same query for the own pid by MIB; a
         pid-scoped sysctl rule is not possible, and the converter does not need the by-name form (tests pass)." }
-  - { id: V.onboarding, stage: V, kind: module, track: product, status: in_progress, branch: V/onboarding,
+  - { id: V.onboarding, stage: V, kind: module, track: product, status: done, branch: V/onboarding,
       needs: [V.live, V.WEB-polish],
       what: "Owner 2026-11-23: a first step that imports a source in the browser and asks how long to study it.
         Decision 1: total weeks and minutes per day (default 60, ADR-0010) give the plan; the UI shows ≈ N lessons,
@@ -1577,7 +1577,7 @@ tasks:
         1,000 characters, pilot ≈ $39–93 (spikes/study-rate/RESULT.md). Paired changes to schedule: SRV-AUTH (upload Content-Type), OPS-DEPLOY (Caddy request_body),
         OPS-CLI (reader up starts reader-ingest --watch), SRV-SEARCH (fts_config of uploads), SRV-CONFIG
         (planner.study_minutes_per_kchar), SRV-LESSON (delete_unstarted_lesson, reorder_lessons)." }
-  - { id: V.onboarding-plan, stage: V, kind: module, track: product, status: in_progress, branch: V/plan,
+  - { id: V.onboarding-plan, stage: V, kind: module, track: product, status: done, branch: V/plan,
       needs: [V.live, V.WEB-polish],
       what: "The course-planning track of V.onboarding, split from the upload track (coordinator 2026-11-23): SRV-PLAN
         (planner, estimate, preview/confirm/GET routes, study_plans), SRV-PIPELINE FR-PIPELINE-14/15 (course lock,
@@ -1598,7 +1598,7 @@ tasks:
         vectors, Hypothesis invariants, estimate vectors, [db] routes, replay, lost-response retry, race, migration,
         bench) plus pipeline/lessons/auth suites green; web 228 unit tests; browser /import under the production CSP
         with axe 0 serious at 1280/1024/390." }
-  - { id: V.compile-ui, stage: V, kind: module, track: product, status: in_progress, branch: V/compile-ui,
+  - { id: V.compile-ui, stage: V, kind: module, track: product, status: done, branch: V/compile-ui,
       needs: [V.onboarding-plan],
       what: "The owner cannot study the 105 planned lessons: the list links only published lessons and the only UI path
         that starts a compile is /import's 'Start compiling lesson 1'. An owner-only Compile action with a confirm
@@ -1621,7 +1621,7 @@ tasks:
       note: "Coordination (coordinator, 2026-11-23): this item is FR-UI-15. FR-UI-13 stays the upload track's id
         (V/onboarding, left untouched here): it keeps its first-run bullet and drops its compile-status bullet at merge,
         which FR-UI-15 supersedes. FR-UI-14 is V/signup's; FR-UI-16 and above are the design pass's." }
-  - { id: V.onboarding-upload, stage: V, kind: module, track: product, status: in_progress, branch: V/upload-impl,
+  - { id: V.onboarding-upload, stage: V, kind: module, track: product, status: done, branch: V/upload-impl,
       needs: [V.live, V.WEB-polish],
       what: "The upload track of V.onboarding (ADR-0029, accepted by the owner with its amendment note): SRV-INGEST
         revision 2 (FR-INGEST-18..24, INV-INGEST-8..10, VEC-INGEST-6..7, INV-INGEST-4's run-time probe), SRV-AUTH
@@ -1818,7 +1818,7 @@ tasks:
         (5677fb3); details in the spec's review field. Code review (Fable): round 1 on 08700c5 changes (3 blockers:
         deep blocked paths, days=² 500, surviving mutants in complex areas; plus non-blocking items, all applied in
         8a0e679); round 2 on 8a0e679 VERDICT approve." }
-  - { id: V.obs-analytics, stage: 2, kind: module, track: engineering, status: in_progress,
+  - { id: V.obs-analytics, stage: 2, kind: module, track: engineering, status: done,
       needs: [S2.SRV-OBS], branch: V/obs-analytics,
       what: "Owner 2026-11-24: customize the MLflow dashboard for better analytics with best practices; use every tab;
         is there a Jaeger-like view of spans.",
@@ -1850,7 +1850,7 @@ tasks:
         split to FR-OBS-18, blocked; the Jaeger fill test records times; the catalog generator uses ruamel.yaml).
         Owner 2026-11-24: ADR-0033 and ADR-0035 accepted, ADR-0034 rejected; the whole amendment is built on
         V/obs-analytics-impl." }
-  - { id: V.obs-analytics-impl, stage: 2, kind: module, track: engineering, status: in_progress,
+  - { id: V.obs-analytics-impl, stage: 2, kind: module, track: engineering, status: done,
       needs: [V.obs-analytics], branch: V/obs-analytics-impl,
       what: "Red and Green of SRV-OBS FR-OBS-12..19 (V.obs-analytics; ADR-0033, ADR-0035 accepted) with the paired
         SRV-AGENT, SRV-EVENTS, SRV-TUTOR, SRV-PIPELINE, SRV-INGEST, SRV-SEARCH, OPS-DEPLOY, OPS-CLI and WEB-UI
@@ -2506,7 +2506,7 @@ tasks:
         in {1.5, 2.0} at which, in each run, gain over V0 and V2, no type net loss > 2, p95 < 2.5 s and degraded <=
         20% hold; each distinct set graded once per run; memory with thinking off; a failed confirmation without a
         config change blocks for the owner, no re-roll) and OPS-DEPLOY FR-DEPLOY-16 mem_limit from the larger peak" }
-  - { id: V.judge-gate-budget, stage: V, kind: module, track: engineering, status: in_progress,
+  - { id: V.judge-gate-budget, stage: V, kind: module, track: engineering, status: done,
       needs: [V.kl-search-find], branch: V/judge-gate,
       owner_decision: { decided_by: owner, date: 2026-11-30, usd_per_day: 3.00,
         what: "the owner channel's daily judge budget (ship gate (a) of V.spike.judge-gate), relayed to this task by
@@ -2665,7 +2665,7 @@ tasks:
         consent-gated, filled from judge_requests) and the labelling screen as a new owner tab on /settings; judge.align
         proposals refused at write by a runtime 8-word guard, read through the reader obs proposals export and committed
         by the agent through review. FR-OBS-14, -21, -22, -23, -24; VEC-OBS-1/4/5; FR-MANAGE-6" }
-  - { id: V.kl-ingest-packs, stage: V, kind: module, track: engineering, status: in_progress,
+  - { id: V.kl-ingest-packs, stage: V, kind: module, track: engineering, status: done,
       needs: [V.owner.adr-0039, V.spike.retrieval-ablation],
       merged: "2026-11-27: merged into V/slice-integration together with V.kl-active-view-readers, CONVERTER_VERSION
         held at r2 (r3 code present, gated by FR-INGEST-40/INV-INGEST-16 (e)-(i)). Code reviews: deep-reviewer (Fable)
@@ -2734,7 +2734,7 @@ tasks:
         (ties by ordinal, unequal counts orphan); cards cut at read time; property test over recorded model outputs.
         FR-INGEST-6, -10, -11, -12, -13, -14, -17, -31, -32; INV-INGEST-1, -2; VEC-INGEST-1, -3, -4; FR-PIPELINE-7;
         FR-TUTOR-5/8; INV-SEARCH-2; VEC-LESSON-3; FR-NOTEBOOK-2, INV-NOTEBOOK-2; FR-FRESH-3, -8, -10, VEC-FRESH-7" }
-  - { id: V.kl-active-view-readers, stage: V, kind: module, track: engineering, status: in_progress,
+  - { id: V.kl-active-view-readers, stage: V, kind: module, track: engineering, status: done,
       needs: [V.kl-ingest-packs],
       merged: "2026-11-27: merged into V/slice-integration (code review: deep-reviewer (Fable) round 1 changes (2:
         r3 bump held, FR-TUTOR-5 resolver cases), round 2 approve on b155076). Status stays in_progress only because
@@ -3263,7 +3263,7 @@ tasks:
         grounding re-measured as a gate; L5 boost once learner
         state exists (S6.SRV-RECALL). FR-TUTOR-5; NFR-TUTOR-1, -2, -3; INV-TUTOR-2. Supersedes V.tutor-retrieval where
         both change tutor retrieval" }
-  - { id: V.kl-r3-gates, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kl-search-find],
+  - { id: V.kl-r3-gates, stage: V, kind: module, track: engineering, status: done, needs: [V.kl-search-find],
       branch: V/kl-r3-gates,
       note: "2026-11-28. The r3 converter bump (SRV-INGEST FR-INGEST-40) is held at docling-2.151.1+r2 until gates
         (e)-(i) land on V/slice-integration. Gate status, verified on origin/V/slice-integration at 83e1831 by code
@@ -3383,7 +3383,7 @@ tasks:
           again."
       ],
       what: "spec revisions for FR-INGEST-40 gates (e), (f), (h), (i) and the final CONVERTER_VERSION r3 step" }
-  - { id: V.kl-r3-embed, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kl-search-find],
+  - { id: V.kl-r3-embed, stage: V, kind: module, track: engineering, status: done, needs: [V.kl-search-find],
       branch: V/kl-r3-embed,
       note: "2026-11-29. Blocker from the code review of PR #48 (V/kl-r3-bump): with the r2 legacy pack active and
         embedded, an r3 pack's search.embed dies overlay_superseded (buildable_pack returns the head pack only),
@@ -3426,7 +3426,7 @@ tasks:
         live psql helper, counts only; PASS at 0 locator citations without a valid quote_sha256, SKIP with none),
         run by the owner's `bash e2e/live/kl.sh`; server/tests/tutor/test_live_citations_db.py.",
       what: "test pins for the successor-pack embed fix; owner-run count of tutor citations without quote_sha256" }
-  - { id: V.kl-live, stage: V, kind: live, status: todo, needs: [V.kl-pipeline-checks, V.kl-tutor-find],
+  - { id: V.kl-live, stage: V, kind: live, status: done, needs: [V.kl-pipeline-checks, V.kl-tutor-find],
       branch: V/kl-live,
       notes: "2026-11-30 owner run 2 (zero credit), --material bashir-2025 --config --cascade: PASS 24 of 24, exit 0.
         Remove (2 cascade courses): 200, one manifest entry, no active pack, find no longer sees the material, open on
