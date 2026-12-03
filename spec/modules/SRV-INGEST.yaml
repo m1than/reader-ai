@@ -3449,10 +3449,21 @@ code_hyphen_revision:
     → `ab` U+0002 `cd` U+0002 `end`. The U+0002 character is the hyphen's own glyph: pdfium reports its origin on
     the first line and its glyph box, `FPDFText_GetUnicode` gives 2 and `get_text_range` gives U+FFFE for it, so
     FR-INGEST-7's glyph set already holds it as a glyph of the first line; only the text-layer read loses the break,
-    which makes the box's non-empty text lines one fewer than its visual lines (today: indentation fallback). On the
-    whole pilot text layer (935 pages): 8,151 U+0002, of which 45 in UbuntuMono glyphs on 43 pages, 31 of those
-    with only monospace glyphs within 5 characters on each side (likely inside code blocks); none inside VEC-INGEST-3's
-    21 recorded sample code boxes. Which lie inside Docling's code boxes is not measured (it needs a conversion).
+    which makes the box's non-empty text lines one fewer than its visual lines (today: indentation fallback). The
+    loss is wider than a join: with the continuation outside the box, r3 gives `foo` U+0002 `\r\n` `bar` →
+    `foo\nbar`, and with the box ending on the hyphen line `x = alpha`; both drop the hyphen with no fallback
+    (`exact`), so they never show in FR-INGEST-5's fallback count. A line-final U+00AD (`alpha` U+00AD / `beta + 1`)
+    gives the identical `alpha` U+0002 `beta + 1` (`FPDFText_GetUnicode` 2); a mid-line U+00AD stays U+00AD;
+    U+2010 and U+2212 are not replaced. U+0002 appears only at pdfium line breaks: same-line separate text objects
+    (`a` / `-` / `b`, a 0.8 pt or 4 pt baseline shift) never produce it, and no space directly follows it (the
+    deep-reviewer's probes, round 1). On the whole pilot text layer (935 pages): 8,151 U+0002, 45 of them in
+    UbuntuMono glyphs on 43 pages, but all 45 lie on visual lines that mix monospace and other glyphs, 43 of their
+    hyphens have the inline-code advance of body text (4.5 pt or 1.98 pt), not the 4.05 pt code cell, and over all
+    8,151 only 3 sites (page 359 twice, page 859 once) touch a line whose glyphs are at least 80% code-metric
+    monospace, none with both lines so. None lies inside VEC-INGEST-3's 20 recorded sample code boxes. So the
+    pilot's r3 pack changes in at most about 3 places, possibly none (whether those sites lie in Docling's code
+    boxes is not measured; the stored r3 code spans' bboxes would tell without a conversion). The change matters
+    for any other PDF whose code lines end in a hyphenated word, as the synthetic PDF shows.
   revises: FR-INGEST-7
   text: >-
     In FR-INGEST-7's list "Line order and line breaks are kept", a first item before `\r\n` → `\n`:
@@ -3463,23 +3474,39 @@ code_hyphen_revision:
       `\n`; it becomes `-` alone when it ends the box's text or a `\r` or `\n` follows it (the continuation lies
       outside the box, or pdfium kept the break). The mapping applies to the text-layer read only, before the
       reindentation, so the continuation is its own text line and gets its measured indentation; the glyph set is
-      unchanged (the U+0002 glyph is the hyphen, on the first line). A PDF that maps a real glyph to U+0002 is not
-      told apart: its U+0002 also becomes `-` (no such case measured; U+0002 is not printable text). Non-code spans
-      come from Docling's own parser, not from this read, and are unchanged.
-    **Converter revision (held).** The mapping changes code text of the pilot's r3 pack (the counts above), so by
-    FR-INGEST-10 it belongs to a new converter revision. It is held as the r3 bump was: `reader.ingest.host.mapping.
-    code_hyphens(version)` is false for `docling-2.151.1+r2` and `docling-2.151.1+r3` and true for every other
-    version; the converter applies the mapping only when `code_hyphens(CONVERTER_VERSION)`. While
-    `CONVERTER_VERSION` is r3, r3 output is unchanged byte for byte. The bump to r4 is its own task
-    (V.converter-r4 in docs/progress.yaml): the constant, an r4 PARSE_CONFIGS entry, FR-INGEST-10's version text,
-    the new converter venv FR-INGEST-3 names by version, and the owner's re-conversion, re-embed and prefix
-    build; it bundles any other converter change found meanwhile (such as the lone `\r` join). VEC-INGEST-3 is
-    unaffected (no U+0002 in its boxes); its generator (pilot_expectations.py) implements the mapping again,
-    independently, so it stays FR-INGEST-7's second implementation for r4. [unit; host]
+      unchanged (the U+0002 glyph is the hyphen, on the first line). pdfium also rewrites a line-final soft hyphen
+      U+00AD this way and does not expose which glyph it was, so a line-final U+00AD in code becomes `-`, the mark
+      the page shows: the one exception to FR-INGEST-6's "code spans keep U+00AD" (a mid-line U+00AD is kept). A
+      PDF that maps a real glyph to U+0002 is not told apart either: its U+0002 also becomes `-` (no such case
+      measured; U+0002 is not printable text). Non-code spans come from Docling's own parser, not from this read,
+      and are unchanged. **Known limit:** the bounded read takes glyphs that intersect the box while the glyph
+      set takes glyph centres inside it, so a box edge that cuts the next line's ascenders can pull stray glyphs
+      into the text (measured: `x = alpha` U+0002 `b\r\nt1`); with the mapping such a stray becomes `-\nb`, a line
+      the glyph set lacks, so the line counts differ and the box keeps the text layer's indentation.
+    **Converter revision (held).** The mapping changes code text for inputs that receive accepts under r3 (any PDF
+    with a hyphenated code line, as the synthetic PDF shows; in the pilot at most about 3 sites), and an r3 pack
+    exists outside test runs, so by FR-INGEST-10 it belongs to a new converter revision. It is held as the r3 bump
+    was: `reader.ingest.host.mapping.code_hyphens(version)` is false for `docling-2.151.1+r2` and
+    `docling-2.151.1+r3` and true for every other version; the converter's `_code_text` passes
+    `code_hyphens(reader.ingest.CONVERTER_VERSION)` (read at call time) to `read_box`. While `CONVERTER_VERSION` is
+    r3, r3 output is unchanged byte for byte. The bump to r4 is its own task (V.converter-r4 in docs/progress.yaml):
+    the constant, an r4 PARSE_CONFIGS entry, FR-INGEST-10's version text, the new converter venv FR-INGEST-3 names
+    by version, a hyphenated line in VEC-INGEST-2's synthetic code block, the expectation generator's own mapping
+    with a recorded pilot box holding a hyphen site (pages 359 and 859 are the candidates), and the owner's
+    re-conversion, re-embed (quote hashes of changed code spans change, so their citations re-anchor) and prefix
+    build; it bundles any other converter change found meanwhile (such as the lone `\r` join). VEC-INGEST-3 and its
+    generator are unchanged here (no U+0002 in its boxes). [unit; host]
   tests_planned:
-    - "add to server/tests/ingest/test_ingest_mapping.py [unit]: mapping.line_end_hyphens(text) (the pure text map): `alpha` U+0002 `beta + 1` → `alpha-\\nbeta + 1`; `ab` U+0002 `cd` U+0002 `end` → `ab-\\ncd-\\nend`; a final U+0002 → `-`; U+0002 before `\\r\\n` and before `\\n` → `-` with the existing break kept once; text without U+0002 unchanged; applied twice equals once"
+    - "add to server/tests/ingest/test_ingest_mapping.py [unit]: mapping.line_end_hyphens(text) (the pure text map): `alpha` U+0002 `beta + 1` → `alpha-\\nbeta + 1`; `ab` U+0002 `cd` U+0002 `end` → `ab-\\ncd-\\nend`; a final U+0002 → `-`; U+0002 before `\\r\\n`, before `\\n` and before a lone `\\r` → `-` with the existing character kept once; text without U+0002 unchanged; applied twice equals once"
     - "add to server/tests/ingest/test_ingest_mapping.py [unit]: code_hyphens is false for docling-2.151.1+r2 and +r3, true for docling-2.151.1+r4; false for reader.ingest.CONVERTER_VERSION while it is r3 (pins the hold)"
-    - "add server/tests/ingest/test_code_hyphen.py [unit, pypdfium2 and reportlab from the dev dependencies]: a reportlab PDF (DejaVu Sans Mono 10 pt, lines `x = alpha-`, `    beta + 1`, `y = 2`, indents drawn as x offsets); convert.read_box over the block with hyphens on returns (`x = alpha-\\n    beta + 1\\ny = 2`, `exact`); with hyphens off it returns the r3 result, text with `alpha` U+0002 `beta` and `fallback`; a box that ends at the `alpha-` line returns `x = alpha-` with hyphens on"
+    - "add server/tests/ingest/test_code_hyphen.py [unit, pypdfium2 and reportlab from the dev dependencies]: a reportlab PDF (DejaVu Sans Mono 10 pt, lines `x = alpha-`, `    beta + 1`, `y = 2`, indents drawn as x offsets); convert.read_box over the block with hyphens on returns (`x = alpha-\\n    beta + 1\\ny = 2`, `exact`); with hyphens off it returns the r3 result, text with `alpha` U+0002 `beta` and `fallback`; a box whose bottom edge lies 3 pt above the `beta` line's ascender tops (so no `beta` glyph intersects it) returns `x = alpha-` with hyphens on and `x = alpha` U+0002 off; the same block drawn with a line-final U+00AD in place of `-` returns `x = alpha-\\n    beta + 1\\ny = 2` with hyphens on"
+    - "add to server/tests/ingest/test_code_hyphen.py [unit] (the wiring): convert._code_text with fake provenance (one box over the generated block, the page height from the PDF) and reader.ingest.CONVERTER_VERSION monkeypatched: under docling-2.151.1+r3 the text holds `alpha` U+0002 `beta` and stats count 1 indentation fallback; under docling-2.151.1+r4 the text is `x = alpha-\\n    beta + 1\\ny = 2` with 0 fallbacks (kills hyphens hard-wired on or off)"
     - "add to server/tests/ingest/test_ingest_hostlevel.py [host]: the same generated PDF and box read by convert.read_box inside the converter venv (its pinned pypdfium2) gives the same two results"
+  promotion: >-
+    On approval, with the Red tests: the item above enters FR-INGEST-7's list; FR-INGEST-7's lone-`\r` sentence
+    points at V.converter-r4 instead of this task; FR-INGEST-6's "Code spans keep U+00AD" gains "(except a
+    line-final U+00AD that pdfium reports as U+0002, FR-INGEST-7)". This block keeps the reviewed text and its
+    review record.
   open_points:
-    - "1. Holding versus bumping now: the bump needs a multi-GB venv setup and a re-conversion by the owner, so it is a separate task; the cost of the hold is that up to 31 likely code joins stay in the pilot's r3 pack until then."
+    - "1. Holding versus bumping now: the bump needs a multi-GB venv setup and a re-conversion by the owner, so it is a separate task; the cost of the hold is at most about 3 changed sites in the pilot's r3 pack (unmeasured inside Docling's boxes), plus any other r3 upload with hyphenated code lines."
+  round_1: "deep-reviewer (Fable) on fc3bba87: changes, 3 blocking, applied: B1 the pilot count (31 'likely code' sites refuted: all 45 monospace sites are inline code on mixed lines; at most 3 sites touch a code-metric line), r4 grounded on FR-INGEST-10 over all inputs; B2 the line-final U+00AD case stated, with FR-INGEST-6's exception and a test; B3 the wiring pinned through _code_text under r3 and r4, the generator's copy moved to V.converter-r4 with a recorded hyphen box. Non-blocking applied: the wider r3 loss (hyphen dropped with no fallback), a lone `\\r` unit case, the box edge fixed numerically with the stray-glyph known limit, the lone-`\\r` pointer, V.converter-r4's VEC-INGEST-2 line and re-anchoring note. Kept: the deny-list predicate (minimal; r4 may prefer a PARSE_CONFIGS key); pyproject's `pypdfium2>=5` (the [host] case covers the converter's pin)."
