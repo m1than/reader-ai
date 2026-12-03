@@ -1968,8 +1968,18 @@ tasks:
         migrated, its three prose notes, latency polling 0.5 s, thinking tokens follow-up and the v18 failure,
         recorded here only); integration: FR-DEPLOY-15 (g) exceptions and the six deploy tests, the owner slice
         writes the records and summary files, mirror `queued`. Fast checks: ruff, mypy strict, trace-check 0
-        errors, vitest 537 passed, targeted pytest green; image migrate test 13/14 before the test fix. Not run:
-        the full gate, test_images_phase2, the burst test (burst.run not implemented yet), the browser suite." }
+        errors, vitest 537 passed, targeted pytest green; image migrate test 13/14 before the test fix.
+        FINISH (V/obs-phase2-finish from V/wave3, 2026-12-04): FR-OBS-35's replay built as test code
+        (server/tests/obs/burst_replay.py; FR-OBS-35 text amended to describe it: WAL store through mlflow-migrate,
+        round 9's load and latency rule, per-trace stored counts, fail-closed docker stats sampling with a 15 s gap
+        limit, overall 300/600 s deadlines), [unit] test_burst_replay.py (31 passed, Red first), test_burst_limits
+        opt-in with READER_TEST_BURST=1. deep-reviewer round 1 changes-required (ruff E501 in burst.py; the store
+        was not WAL; peaks could be silently partial), all fixed; round 2 VERDICT approve. Checks without Docker
+        (DOCKER_HOST pointed at a missing socket, a Docker spike was running): tools/ci-local.sh PASS with the
+        [db] and [image] tests skipped; Playwright browser suite (web test server, no stack) 503 passed. Still to
+        run with Docker: the full pytest with its [db] tests, test_images_phase2 and test_images_migrate
+        (READER_TEST_IMAGE_BUILD=1), and the burst (READER_TEST_BURST=1), whose printed numbers and largest
+        docker stats gap go here (FR-OBS-34 item 6; the 15 s gap tolerance has no measurement yet)." }
   - { id: S2.SRV-NOTIFY, stage: 2, kind: module, track: product, status: todo, needs: [S2.SRV-EVENTS] }
   - { id: S2.live, stage: 2, kind: live, status: todo, needs: [S2.SRV-OBS, S2.SRV-NOTIFY] }
 
