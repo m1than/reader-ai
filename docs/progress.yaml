@@ -2378,7 +2378,12 @@ tasks:
         case stated, FR-SANDBOX-11 gains concurrent (4) and cold (8) cases. Non-blocking: max_kernel_services 16 -> 8
         (ADR revisit_when), host-anchored reset (token must change), OPTIONS/probe in token mode, traces in
         INV-KERNEL-6, helper parent-dir ownership, running-only default-network guard, caller-not-running skip,
-        VEC-CLI-6 recording plan. Round 2 pending",
+        VEC-CLI-6 recording plan. Round 2 on 18a258c5: approve OPS-SANDBOX, SRV-KERNEL, OPS-DEPLOY, SRV-CONFIG;
+        changes OPS-CLI (B4: a stopped-but-undeleted VM's entry could trip the running check and delete every
+        kernel). Fixed in 84409897: entries only for running VMs per a listing taken inside the helper lock, expected
+        set = last successful apply, re-list before judging a bridge and retry once, 0-entry apply after SIGTERM
+        deletes; non-blocking: T0 = token of the 202 request, positive control with the pf check stopped, host-wide
+        [vm] lock, second kernel's nonce unchanged across resets. Round 3 pending",
       what: "ADR-0042 (accepted) with the spike's pick B + host pf anchor: the Rework table's changes across
         OPS-SANDBOX, SRV-KERNEL, OPS-CLI, OPS-DEPLOY, spec first; requirements from RESULT.md pf variant (bridge
         reassignment by default-network VMs, anchor per kernel network, one network per kernel service, root helper
