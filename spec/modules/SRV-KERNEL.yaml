@@ -359,7 +359,8 @@ kernel_runtime_b_revision:
         caller has not received yet (ADR-0042 "Reload race"): they count as "keep polling" through FR-KERNEL-13's
         retry, and the 30 s deadline is unchanged. The driver writes the kernel's token before the caller's
         (OPS-CLI FR-CLI-28), so a caller holding the new token never meets a kernel without it. Host anchoring: when
-        step (2) was sent with a token T0 (the file was valid), the reset succeeds only on an answer obtained with a
+        step (2)'s `POST /control/exit` received its 202 on a request carrying a token T0 (T0 is the token of that
+        request, after any FR-KERNEL-13 re-read and retry, not of the first attempt), the reset succeeds only on an answer obtained with a
         token different from T0; an answer with a new nonce and `gateway: up` under T0 keeps polling. Only the host
         driver changes the caller's file, and only after it deleted the old VM and wrote the new kernel's token
         (OPS-CLI FR-CLI-26 g, FR-CLI-28), so a subverted PID 1 that answers 202 and then forges a new nonce cannot

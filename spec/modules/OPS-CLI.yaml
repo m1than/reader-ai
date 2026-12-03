@@ -768,7 +768,8 @@ kernel_runtime_b_revision:
         Reset); this covers `POST /control/exit`, a fail-stop exit and a crash alike. The driver deletes only VMs and
         networks whose names and labels both match (b). (h) On SIGTERM the driver starts nothing new, abandons
         in-flight calls within `call_timeout_s`, and deletes every kernel VM of the project (`container delete
-        --force`, each within `call_timeout_s`): no kernel serves without the watcher's pf check (FR-CLI-27 e), and
+        --force`, each within `call_timeout_s`), then applies `stack` with 0 entries so no stale bridge rule stays
+        (FR-CLI-27 c): no kernel serves without the watcher's pf check (FR-CLI-27 e), and
         every `reader up` re-creates them anyway. A watcher killed without SIGTERM leaves kernels serving unmonitored
         until the next `reader up` or `reader down` (owner note; `reader status` reports the watcher down). Every
         `container` call has `call_timeout_s` (image load: `image_load_timeout_s`) and FR-CLI-11's environment. The
@@ -812,14 +813,20 @@ kernel_runtime_b_revision:
         by a forced disable), it takes a fresh reference (`pfctl -E`) and replaces the file; `down` flushes the anchor
         and releases only that reference. `show` prints, as fixed lines: pf `Status`; whether the main ruleset
         contains `anchor "com.apple/*"` (`pfctl -s rules`); the anchor's rules. (c) **Entries.** The `stack` anchor
-        holds exactly one entry per kernel service whose VM exists and whose bridge FR-CLI-26 (d) has found: the held
-        subnets and the held bridge. A kernel whose bridge is not yet found has no entry and receives no token; a
-        network without a VM has no entry (no traffic can come from it, and no stale `on <bridge>` rule is left for
-        the next holder of that bridge number). The driver applies `stack` after each start finds its bridge (before
-        any token delivery), after each delete of a kernel VM, and after a failed start; each apply carries the full
-        list computed inside the helper lock. When an apply fails (any entry invalid, for example a serving kernel's
-        bridge no longer carrying its gateway), the anchor keeps its previous rules, the start that triggered it
-        fails (`pf_not_active`), and the next pf check (e) finds the cause. After apply the driver runs `show stack`
+        holds exactly one entry per kernel service whose VM is **running** per the driver's latest listing and whose
+        bridge FR-CLI-26 (d) has found: the held subnets and the held bridge. A kernel whose bridge is not yet found
+        has no entry and receives no token; a VM listed as stopped, and a network without a VM, have no entry (no
+        traffic can come from them, and no stale `on <bridge>` rule is left for the next holder of that bridge
+        number; whether vmnet keeps the bridge of a stopped, undeleted VM is not measured, and either way is safe).
+        The driver applies `stack` after each start finds its bridge (before any token delivery), when the listing
+        shows a kernel VM stopped, after each delete of a kernel VM, after a failed start, and with 0 entries at
+        driver start and after FR-CLI-26 (h)'s SIGTERM deletes; each apply carries the full list computed inside the
+        helper lock from a listing taken inside the lock. When an apply fails validation, the driver re-lists the
+        VMs inside the lock: an entry whose VM is no longer running is that kernel's normal stop, so it drops the
+        entry and retries the apply once; this neither fails the triggering start nor deletes other kernels. When the
+        retry also fails, or the failing entry's VM is running, the anchor keeps its previous rules, the start that
+        triggered it fails (`pf_not_active`), and the next pf check (e) finds the cause. The **expected set** is
+        the entry list of the last successful apply. After apply the driver runs `show stack`
         and requires `Status: Enabled`, the main ruleset's `anchor "com.apple/*"`, and exactly the expected rules for
         every entry; otherwise the start fails (`pf_not_active`) and no token is delivered. (d) Installed check
         (FR-CLI-15, FR-CLI-8 1b): `/usr/local/sbin/reader-kernel-pf` is a regular file (not a symlink) owned by uid 0,
@@ -827,17 +834,21 @@ kernel_runtime_b_revision:
         requires, and `sudo -n /usr/local/sbin/reader-kernel-pf show stack` exits 0; otherwise `pf_helper_missing`,
         `pf_helper_stale`, `pf_helper_parent` or `pf_helper_sudo`, with the owner step in the message. (e) **Running
         check.** While any kernel VM of the project exists, the driver runs `show stack` every
-        `pf_check_interval_s` (serialised with apply) and checks `ifconfig` for every entry's bridge. When pf is not
-        `Enabled`, the main ruleset lacks `anchor "com.apple/*"`, the anchor's rules differ from the expected set
-        (emptied by `down stack`, replaced by a foreign `apply`, flushed by another tool), or an entry's bridge no
-        longer carries its gateway, the driver deletes every kernel VM of the project, records `failed:
+        `pf_check_interval_s` (serialised with apply, so it never sees a half-made change) and checks `ifconfig` for
+        every entry's bridge. Before judging a bridge, it re-lists the VMs: an entry whose VM is no longer running is
+        a normal stop, handled by an apply without that entry, not a failure. When pf is not `Enabled`, the main
+        ruleset lacks `anchor "com.apple/*"`, the anchor's rules differ from the expected set (emptied by `down
+        stack`, replaced by a foreign `apply`, flushed by another tool), or the bridge of an entry whose VM is
+        running no longer carries its gateway, the driver deletes every kernel VM of the project, records `failed:
         pf_not_active` for each, and restarts them through (d) and the backoff; a restart re-takes the reference
         (b). The exposure after another process disables pf or changes the anchor is thus bounded by
-        `pf_check_interval_s` plus the delete calls. [unit] the argument validation (it runs before any privileged
+        `pf_check_interval_s` plus the delete calls. Re-taking a stale reference leaves the old token unreleased in
+        pf's table; that is harmless (a reference only keeps pf enabled) and the helper's comment says so. [unit] the
+        argument validation (it runs before any privileged
         call, so as the invoking user); [vm] the rules, counters and the running check.
       tests_planned:
         - "add server/tests/cli/test_pf_helper.py [unit, darwin only]: runs deploy/host/reader-kernel-pf.sh unprivileged with invalid inputs (a public /24, a /23, a non-ULA, bridge names with suffixes, 9 entries, duplicate /24s, duplicate bridges, anchor names other than stack|test) and asserts exit 2 with stderr naming the rule (the syntax and distinctness checks run before any system call, so these are reachable unprivileged); the driver's apply argv and the show-output check against VEC-CLI-6's recorded show output (Enabled with the main anchor, Disabled, main anchor missing, rules differing); the installed-check codes including a group-writable parent"
-        - "add to server/tests/cli/test_kernelvm.py [unit]: the entry list of every apply equals the kernels with a found bridge and an existing VM; an entry is dropped after a delete and after a failed start; a failed apply fails only the triggering start and leaves the others served until the pf check; each failing show output in the running check deletes every kernel VM and no kernel stays served"
+        - "add to server/tests/cli/test_kernelvm.py [unit]: the entry list of every apply equals the kernels with a found bridge and a running VM in the listing taken inside the lock; an entry is dropped when its VM is listed stopped, after a delete and after a failed start; a validation failure caused by a VM that stopped meanwhile drops it, retries once and fails nothing; a failed apply with a running VM fails only the triggering start and leaves the others served until the pf check; the expected set is the last successful apply's list; each failing show output (Disabled, main anchor missing, rules differing) and a running VM's bridge without its gateway delete every kernel VM and no kernel stays served, while a stopped VM's missing bridge deletes nothing; 0-entry apply at driver start and after the SIGTERM deletes"
         - "add server/tests/cli/test_kernelvm_vm.py [vm] (READER_TEST_VM=1, OPS-SANDBOX's [vm] level): the driver with the `test` anchor and two networks: show lists 4 rules per entry with pf Enabled and the main anchor present, counters of both entries move under OPS-SANDBOX's probes, down test empties it and leaves stack untouched; `down test` run while a test kernel serves makes the driver delete it within pf_check_interval_s plus 10 s"
     - id: FR-CLI-28
       text: >-
@@ -868,12 +879,12 @@ kernel_runtime_b_revision:
         kernel network's gateway was found, and `apply stack` containing that network's entry succeeded and `show
         stack` showed pf `Enabled`, the main `anchor "com.apple/*"` and the expected rules; (2) every `apply stack`
         argv contains the full entry, with its bridge, of every kernel whose kernel-side token write has succeeded
-        and whose VM has not been deleted since; (3) after a failing pf check (FR-CLI-27 e) or a listed running
+        and whose VM is running per the latest listing; (3) after a failing pf check (FR-CLI-27 e) or a listed running
         default-network VM, no kernel is `served` until it has been deleted and started again; (4) no `container
         run` argv publishes a port on an address other than 127.0.0.1 or omits the token-mode argument. [unit,
         property-based over failure injections and interleavings of concurrent starts]
       tests_planned:
-        - "add to server/tests/cli/test_kernelvm.py [unit, Hypothesis]: random failures injected at each call (inspect, bridge lookup, apply, show, exec) and random interleavings of up to 8 concurrent starts, resets and pf-check failures; properties (1)-(4) over every recorded sequence"
+        - "add to server/tests/cli/test_kernelvm.py [unit, Hypothesis]: random failures injected at each call (inspect, bridge lookup, apply, show, exec) and random interleavings of up to 8 concurrent starts, resets, VM stops between a listing and an apply or pf check, and pf-check failures; properties (1)-(4) over every recorded sequence, and (5) a VM stopping between the listing and an apply or pf check never deletes another kernel"
   vectors:
     - id: VEC-CLI-2
       text: "As approved, plus a B case: for VEC-CLI-1's two users under B, VEC-DEPLOY-4's body with fwd-user-anna (18808/18809) and sb-user-anna added."

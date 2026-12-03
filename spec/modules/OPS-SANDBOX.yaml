@@ -367,6 +367,9 @@ kernel_runtime_b_revision:
     installed (FR-CLI-27; owner step, sudo once); zero credit. A test creates its own kernel networks and VMs, labelled
     `org.reader-ai.test.sandbox-run=<run id>` and swept by the header's liveness rule, and loads its rules into the
     helper's `test` anchor only, never the stack's (FR-CLI-27), so a test never changes the running stack's filter.
+    The `test` anchor is one per host, so a [vm] session first takes an exclusive host-wide `flock` on
+    `/tmp/reader-ai-test-vm.lock` and holds it to its end; a second session waits for it (several agents share the
+    Mac).
     Kernels are started through `reader.cli.kernelvm` (FR-CLI-26), the shipped driver, given the anchor `test` and the
     run id as its name prefix (FR-CLI-26 h), with a test token. Probes run
     from a cell; host-side targets are resolved at test time. The image is the run's `reader-kernel:test-<run id>`,
@@ -445,8 +448,9 @@ kernel_runtime_b_revision:
         addresses), on the canary port, 5432, 443 and every port Docker publishes on the host; no UDP DNS query gets
         a reply; public TCP over IPv4 and IPv6 fails; 169.254.169.254 fails. A canary listener on every host address
         logs no connection from the kernel network. Positive control in the same test, after the anchor is flushed
-        from the `test` anchor only: the same kernel opens the canary on its bridge gateway, so the probes detect
-        reach on this host.
+        from the `test` anchor only, with the driver's running pf check (FR-CLI-27 e) stopped for the control (it
+        would otherwise delete the kernel within `pf_check_interval_s`): the same kernel opens the canary on its
+        bridge gateway, so the probes detect reach on this host.
       tests_planned:
         - "add to server/tests/sandbox/test_vm.py [vm]: the VEC-SANDBOX-2 probe set under the test anchor (all closed, canary silent), then the positive control with the test anchor flushed (canary opens on the bridge gateway)"
     - id: INV-SANDBOX-2
@@ -485,7 +489,8 @@ kernel_runtime_b_revision:
         Reset deadline under B [vm]. (a) Ten resets of one kernel in a row (chosen, initial sample), each from `POST
         /control/exit` sent through the stack path (a Docker Desktop container to `host.docker.internal:<control
         port>` with the current token) until `GET /control/state` answers with a new nonce and `gateway: up` using the
-        token re-read from the caller's file on each 401, each complete within SRV-KERNEL's 30 s deadline. (b)
+        token re-read from the caller's file on each 401, each complete within SRV-KERNEL's 30 s deadline, while a
+        second, untouched kernel keeps its nonce across all ten (a reset never trips the running pf check). (b)
         Concurrent: four kernels (the declared pool plus one user, the spike's 4-VM footprint) reset at the same
         instant, three times (chosen, initial sample), each kernel's reset ≤ 30 s. (c) Cold: the driver started with
         8 kernel services (`max_kernel_services`) and no VM, every kernel `served` within FR-CLI-10's 180 s, and the
@@ -495,7 +500,7 @@ kernel_runtime_b_revision:
         written to the caller, gateway up; and reports the p50 and max of each. This is ADR-0042's "that sum is
         measured in the OPS-SANDBOX revision, not assumed".
       tests_planned:
-        - "add server/tests/sandbox/test_vm_reset.py [vm]: (a) ten driver resets of one kernel, each ≤ 30 s; (b) four kernels reset at once, three rounds, each ≤ 30 s; (c) a cold start of 8 kernel services, each served within 180 s; step times recorded to the test's JSON report"
+        - "add server/tests/sandbox/test_vm_reset.py [vm]: (a) ten driver resets of one kernel, each ≤ 30 s, a second kernel's nonce unchanged throughout; (b) four kernels reset at once, three rounds, each ≤ 30 s; (c) a cold start of 8 kernel services, each served within 180 s; step times recorded to the test's JSON report"
         - "add e2e/live/stage-V-kernel-b.sh [live] (owner's stack under `kernels.runtime: apple-container`, zero credit): one cell `1 + 1` and one `POST /api/kernel/reset` through the api for the owner's user, the reset answering within 30 s with a new nonce; `reader status` shows every kernel served; plus OPS-DEPLOY INV-DEPLOY-5's ICC probe"
     - id: FR-SANDBOX-12
       text: >-
