@@ -2321,9 +2321,13 @@ tasks:
       what: "ADR-0041: two L02 runs of the new drafter prompt plus the prerequisites stage; pass iff first pass +
         3 loops (measured, else ADR-0039's $1.66 floor) + 1 prerequisites run <= $8; reports L02's teaches count;
         before the SRV-PIPELINE revision is approved. Paid, owner-run" }
-  - { id: V.spike.learner-rules, stage: 6, kind: spike, status: todo, needs: [V.adr-learner-model],
+  - { id: V.spike.learner-rules, stage: 6, kind: spike, status: in_progress, needs: [V.adr-learner-model],
+      branch: V/spike-learner-rules,
       what: "ADR-0041: $0 replay of the owner's learner_events after 4 weeks of use; the pre-registered mastery and
-        gap rules (machine-graded only, censoring, re-served vs first-exposure precision)" }
+        gap rules (machine-graded only, censoring, re-served vs first-exposure precision). No learner data exists
+        yet (stage 6 unbuilt): part 1 now = replay harness (spikes/learner-rules/rules.py) plus a pre-registered
+        simulation of ADR-0041's own schedule with stated-assumption learners; part 2 = the real replay with the same
+        harness after 4 weeks of stage-6 events" }
   - { id: V.kb-registry-slice, stage: 6, kind: module, status: todo, needs: [V.adr-learner-model],
       what: "ADR-0041 open question 1: a minimal SRV-KB concept registry (ids, aliases, requires edges) before stage
         6, plus the SRV-EVENTS requirement for the learner.diagnose job_keys row; waits for the owner's decision" }
