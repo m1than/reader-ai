@@ -1,7 +1,7 @@
 ---
 id: ADR-0040
 title: MCP card budget of 4,000 tokens per answer and the judge on the top 10 before the selection, measured on the owner-channel stand-in and staged to stage 7 (amends ADR-0039)
-status: proposed            # the owner decides (H3)
+status: accepted            # the owner, 2026-12-04 (confirm-all)
 date: 2026-12-01
 verified_by: "proposed: stage 2's lane confirmation run (its RESULT.md applying the rule in Decision, stage 2 (c)); the stage-7 SRV-MCP evaluation on shareable L1 material on the real mcp channel (Decision, stage 3); NFR-SEARCH-6 at threshold 4,000; trace-check green"
 revisit_when: "proposed: the stage-7 real-MCP measurement does not show 4,000 significantly better than 2,000 (exact McNemar p < 0.05); on the owner channel, judge_ran false on more than 20% of judged queries for a week, or find p95 at or above 2.5 s, or 0 thinking tokens no longer holds on judge.find after a CLI bump"

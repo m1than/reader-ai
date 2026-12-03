@@ -1,7 +1,7 @@
 ---
 id: ADR-0041
 title: Learner model — graded cells with concept ids, learner events, concept state and diagnosis by rules, prerequisite edges, route-only adaptation (amends ADR-0004, ADR-0005, ADR-0009, ADR-0010, ADR-0015, ADR-0017, ADR-0039)
-status: proposed            # the owner decides (H3)
+status: accepted            # the owner, 2026-12-04 (confirm-all)
 date: 2026-12-02
 verified_by: "proposed: SRV-LESSON cell-schema vectors (graded kinds, concept ids); SRV-PIPELINE rule tests (graded items name one concept, at most 10 taught concepts, each with at least 2 machine-graded check items); a `prerequisites` test that a cycle-closing edge is dropped and reported at G2; SRV-LEARNER property tests (state = f(log, rules_version, registry_version); replaying a log with duplicate and reordered deliveries gives the same state, statements and route actions); a test that a route action never writes a lesson revision or a study_plans row; the stage-6 spike learner-rules applying the rules in Decision 3; e2e/live/stage-6.sh; trace-check green"
 revisit_when: "proposed: learner-rules finds no streak length in {2, 3, 4, 5} that passes its rule on two consecutive runs; more than half of 20 or more disputed statements end with the re-served item answered correctly; or a diagnosis statement is found whose cited events do not satisfy its rule"
