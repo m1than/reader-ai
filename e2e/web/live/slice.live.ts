@@ -5,8 +5,15 @@
 //
 // One serial session: register (no trace), then everything else under a context trace written at the end.
 // Retries: none. Every wait is bounded by Playwright's expect/action timeouts or an explicit deadline.
+//
+// Definition-of-Done evidence (OPS-DOD FR-DOD-4, FR-DOD-10), written beside a11y.txt at the end and copied into
+// out/results/ by verify-all.sh: axe.json, one entry per axe scan with the page's index template (never a concrete
+// lesson id) and violation counts per impact; timings.jsonl, latency samples for cell.run (NFR-KERNEL-1's metric:
+// execute_request sent to the first iopub stream, in the page's clock) and cell.reset (POST /api/kernel/reset round
+// trip). Numbers and templates only: no node HTML, no test names, no output text.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type CDPSession, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { request as httpsRequest } from 'node:https';
 import { resolve } from 'node:path';
@@ -30,6 +37,40 @@ let authenticatorId = '';
 const csp: string[] = [];
 const a11y: string[] = [];
 
+// --- Definition-of-Done evidence (OPS-DOD FR-DOD-4) ------------------------------------------------------------------
+const IMPACTS = ['minor', 'moderate', 'serious', 'critical'] as const;
+type Impact = (typeof IMPACTS)[number];
+const axePages: { page: string; violations: Record<Impact, number> }[] = [];
+const timings: { operation: string; ms: number; run: string }[] = [];
+const RUN = `browser-${randomUUID()}`;
+const CELL_RUN_N = 30; // the index's cell.run budget: n ≥ 30
+const CELL_RESET_N = 3; // the index's cell.reset budget: n ≥ 3
+// The visited path → the index's page template (spec/fixtures/OPS-DOD/operations.yaml `pages`).
+const PAGE_TEMPLATES: readonly (readonly [RegExp, string])[] = [
+  [/^\/$/, '/'],
+  [/^\/lessons\/[^/]+$/, '/lessons/{lesson_id}'],
+];
+const pageTemplate = (url: string): string => {
+  const path = new URL(url).pathname;
+  const hit = PAGE_TEMPLATES.find(([re]) => re.test(path));
+  if (!hit) throw new Error('axe scan on a page without an index template');
+  return hit[1];
+};
+// One axe scan: counts per impact for axe.json, the serious and critical rules for a11y.txt (report-only there).
+const scan = async (name: string) => {
+  const axe = await new AxeBuilder({ page }).analyze();
+  const violations: Record<Impact, number> = { minor: 0, moderate: 0, serious: 0, critical: 0 };
+  for (const v of axe.violations) if (v.impact && (IMPACTS as readonly string[]).includes(v.impact)) violations[v.impact as Impact] += 1;
+  axePages.push({ page: pageTemplate(page.url()), violations });
+  for (const v of axe.violations.filter((x) => x.impact === 'serious' || x.impact === 'critical'))
+    a11y.push(`${name} ${v.impact} ${v.id}: ${v.help} (${v.nodes.length})`);
+};
+// Kept in the page by the init script below: per execute_request msg_id, when it was sent and when its first iopub
+// stream and its execute_reply arrived (performance.now(), ms).
+type KernelTimes = Record<string, { sent: number; stream?: number; reply?: number }>;
+const kernelTimes = () =>
+  page.evaluate(() => Object.entries((window as unknown as { __readerKernelTimes: KernelTimes }).__readerKernelTimes ?? {}));
+
 const shot = async (name: string) => page.screenshot({ path: resolve(SHOTS, `${name}.png`), fullPage: true });
 
 test.describe.configure({ mode: 'serial' });
@@ -49,6 +90,40 @@ test.beforeAll(async ({ browser }) => {
     document.addEventListener('securitypolicyviolation', (e) => {
       console.error(`Content Security Policy violation: ${e.violatedDirective} ${e.blockedURI}`);
     });
+  });
+  await page.addInitScript(() => {
+    // NFR-KERNEL-1 is measured on the browser side: wrap WebSocket.send to note each execute_request, and listen on
+    // the same socket for the first stream and the execute_reply whose parent is that request. Ids and times only.
+    const times: Record<string, { sent: number; stream?: number; reply?: number }> = {};
+    (window as unknown as { __readerKernelTimes: typeof times }).__readerKernelTimes = times;
+    const watched = new WeakSet<WebSocket>();
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (this: WebSocket, data: Parameters<WebSocket['send']>[0]) {
+      if (typeof data === 'string' && data.includes('execute_request')) {
+        try {
+          const m = JSON.parse(data) as { header?: { msg_type?: string; msg_id?: string } };
+          if (m.header?.msg_type === 'execute_request' && m.header.msg_id) times[m.header.msg_id] = { sent: performance.now() };
+        } catch {
+          // not JSON: not timed
+        }
+      }
+      if (!watched.has(this)) {
+        watched.add(this);
+        this.addEventListener('message', (e: MessageEvent) => {
+          if (typeof e.data !== 'string' || !(e.data.includes('stream') || e.data.includes('execute_reply'))) return;
+          try {
+            const m = JSON.parse(e.data) as { header?: { msg_type?: string }; parent_header?: { msg_id?: string } };
+            const t = times[m.parent_header?.msg_id ?? ''];
+            if (!t) return;
+            if (m.header?.msg_type === 'stream' && t.stream === undefined) t.stream = performance.now();
+            if (m.header?.msg_type === 'execute_reply') t.reply = performance.now();
+          } catch {
+            // not JSON: ignored
+          }
+        });
+      }
+      return send.call(this, data);
+    };
   });
   if (!OFFLINE) {
     // A platform passkey like Apple Passwords: discoverable, UV, backup-eligible and backed up (spike passkey-localhost).
@@ -74,6 +149,8 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   writeFileSync(resolve(OUT, 'a11y.txt'), a11y.length ? `${a11y.join('\n')}\n` : 'no serious or critical issues\n');
+  writeFileSync(resolve(OUT, 'axe.json'), `${JSON.stringify(axePages, null, 2)}\n`);
+  writeFileSync(resolve(OUT, 'timings.jsonl'), timings.map((t) => `${JSON.stringify(t)}\n`).join(''));
   await context.tracing.stop({ path: resolve(OUT, 'trace.zip') }).catch(() => undefined);
   await context.close();
 });
@@ -159,9 +236,7 @@ test('lesson list shows the fixture lesson', async () => {
   // The design pass's Continue block links a published lesson a second time (WEB-UI FR-UI-6).
   await expect(page.getByRole('link', { name: LESSON.title }).first()).toBeVisible();
   await shot('02-lesson-list');
-  const axe = await new AxeBuilder({ page }).analyze();
-  for (const v of axe.violations.filter((x) => x.impact === 'serious' || x.impact === 'critical'))
-    a11y.push(`list ${v.impact} ${v.id}: ${v.help} (${v.nodes.length})`);
+  await scan('list');
 });
 
 test('lesson renders: markdown, references, open finding', async () => {
@@ -177,9 +252,7 @@ test('lesson renders: markdown, references, open finding', async () => {
   await expect(page.locator('.cell[data-kind="open"] .callout[data-tone="warning"]').first()).toBeVisible();
   await expect(page.getByRole('link', { name: /open finding/ })).toBeVisible();
   await shot('03-lesson');
-  const axe = await new AxeBuilder({ page }).analyze();
-  for (const v of axe.violations.filter((x) => x.impact === 'serious' || x.impact === 'critical'))
-    a11y.push(`lesson ${v.impact} ${v.id}: ${v.help} (${v.nodes.length})`);
+  await scan('lesson');
 });
 
 // --- Notebook (SRV-KERNEL relay, OPS-SANDBOX kernel) ---------------------------------------------------------------
@@ -203,6 +276,28 @@ test('cell runs: print(1) outputs 1', async () => {
   await state('done', 90_000); // first run includes the first-use kernel reset (SRV-KERNEL FR-KERNEL-9)
   await expect(outputs()).toContainText('1');
   await shot('04-cell-output');
+});
+
+test('cell.run latency: 30 print(1) runs on the warm kernel, execute_request to first stream', async () => {
+  stackOnly();
+  test.setTimeout(5 * 60_000);
+  for (let i = 0; i < CELL_RUN_N; i += 1) {
+    const before = new Set((await kernelTimes()).map(([id]) => id));
+    await runCode('print(1)');
+    // This run's own request, finished: its execute_reply frees the cell's slot (kernel.ts) before the next Run,
+    // and its stream arrived (iopub and shell are not ordered against each other, so wait for both).
+    let mine: KernelTimes[string] | undefined;
+    await expect
+      .poll(async () => {
+        mine = (await kernelTimes())
+          .find(([id, t]) => !before.has(id) && t.reply !== undefined && t.stream !== undefined)?.[1];
+        return mine !== undefined;
+      }, { timeout: 30_000 })
+      .toBe(true);
+    timings.push({ operation: 'cell.run', ms: Math.round(mine!.stream! - mine!.sent), run: RUN });
+  }
+  await state('done');
+  await expect(outputs()).toContainText('1');
 });
 
 test('math and code render in kernel outputs (KaTeX, Shiki)', async () => {
@@ -285,6 +380,31 @@ test('reset with confirmation, then the cell runs again', async () => {
   await runCode('print(2)');
   await state('done', 90_000);
   await expect(outputs()).toContainText('2');
+});
+
+test('cell.reset latency: 3 resets, POST /api/kernel/reset round trip', async () => {
+  stackOnly();
+  test.setTimeout(5 * 60_000);
+  const more = page.getByRole('button', { name: 'More lesson actions' });
+  for (let i = 0; i < CELL_RESET_N; i += 1) {
+    await more.click();
+    await page.getByRole('menuitem', { name: /Reset kernel/ }).click();
+    await expect(page.getByRole('dialog')).toContainText('Reset the kernel?');
+    const answered = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/kernel/reset',
+      { timeout: 60_000 },
+    );
+    const t0 = Date.now();
+    await page.getByRole('button', { name: 'Reset', exact: true }).click();
+    const res = await answered;
+    const ms = Date.now() - t0;
+    expect(res.ok(), `reset ${i + 1} answered 2xx`).toBe(true);
+    timings.push({ operation: 'cell.reset', ms, run: RUN });
+    await expect(page.getByRole('dialog')).toBeHidden({ timeout: 60_000 });
+    await more.click();
+    await expect(page.getByRole('menuitem', { name: /Reset kernel/ })).toBeEnabled({ timeout: 60_000 });
+    await page.keyboard.press('Escape');
+  }
 });
 
 test('Run all runs the lesson’s labs from their original source', async () => {

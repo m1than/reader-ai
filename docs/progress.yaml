@@ -1349,13 +1349,81 @@ tasks:
         of the agent's own earlier diff (written with the Edit tool, reverted while T10 could not yet pass). That is a
         shell write, which AGENTS.md asks to avoid; the content is the two-line routes change, checked by T10 and the
         P8 ratchet." }
-  - { id: V.DOD-gaps, stage: V, kind: module, track: engineering, status: todo, needs: [V.DOD-index],
+  - { id: V.DOD-gaps, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.DOD-index],
+      branch: V/dod-gaps,
+      review: "deep-reviewer round 1 on the producers: changes (4 blocking, all fixed in 2210866f: ledger attributed by
+        run, not task name; whole runs in the --since window; dod_timings idempotent per operation and run; plus
+        non-blocking items applied); round 2 on 69ebb8f0: VERDICT approve. LOCAL CI PASS (Docker hidden, so [db]
+        cases skipped; no Docker was used while a spike ran).",
       what: "Close the Definition-of-Done gaps in docs/dod/INDEX.md: the 49 declared `missing` cells (latency budgets,
         log lines and tests asserting them, privacy canaries for lesson, material and course text, the backup-restore
         drill after S1.OPS-CLI-restore-seed, an add-passkey page, axe on the auth pages) and the evidence producers
         (verify-all.sh writing pytest/vitest/Playwright results and running report.mjs; slice.live.ts writing axe.json;
         timings.jsonl and ledger.jsonl with V.cost-optimize). Done when every operation is `enforced` and PASS in the
-        latest live run (OPS-DOD owner note)." }
+        latest live run (OPS-DOD owner note).",
+      cell_plan: "2026-12-04, from docs/dod/INDEX.md (report of commit 1635505, 30 operations): 107 MISSING = 30
+        operation statuses + 77 criterion cells. The 77 cells by the producer that fills them:
+        (P1, 10 cells) axe.json from e2e/web/live/slice.live.ts, pages / and /lessons/{lesson_id}: auth.signout,
+        lesson.list, lesson.open, cell.run, cell.interrupt, cell.reset, cell.run_all, lesson.findings, tutor.ask,
+        tutor.history x a11y. Needs the stack (verify-all.sh); no spend.
+        (P2, 2) timings.jsonl from slice.live.ts: cell.run latency (30 print(1), NFR-KERNEL-1's execute_request to
+        first stream, in the page) and cell.reset latency (3 POST /api/kernel/reset round trips). Stack; no spend.
+        (P3, 8) pytest.xml with the opt-in suites, whose items were skipped in the 1635505 run: material.ingest x
+        functional, security, privacy, observability and ingest.requeue x privacy (ingest_host marker: converter
+        venv and models), search.query x privacy (INV-SEARCH-5, image test), stack.up x security (FR-DEPLOY-9, image
+        tests), lesson.compile x security (INV-AGENT-1, server/tests/agent/test_live.py, paid). Docker; one paid.
+        (P4, 3) timings from timed runs: material.ingest latency (reader-ingest on the pilot, n >= 20 pages),
+        search.query latency (NFR-SEARCH-1 bench, 40 queries), stack.up latency (one timed reader up). Stack; no
+        spend.
+        (P5, 5) ledger.jsonl (agent_spend settle rows) plus timings from the paid slice steps: lesson.compile latency
+        and cost, lesson.compile_resume cost, tutor.ask latency and cost. Stack and budget.test_budget_usd (about $4).
+        (P6, 3) axe on pages not yet scanned: auth.bootstrap and auth.signin x a11y (pages /api/auth/bootstrap and
+        /api/auth/signin in slice.live.ts, then the index cells move from missing to pages: an OPS-DOD FR-DOD-10
+        amendment), auth.add_passkey x a11y (needs an add-passkey page first: product work, stage 4b).
+        (P7, 23) latency cells with no sourced budget: auth.bootstrap, auth.signin, auth.signout, auth.add_passkey,
+        ingest.setup, ingest.requeue, material.browse, lesson.list, lesson.open, cell.interrupt, cell.run_all,
+        course.import, lesson.compile_status, lesson.compile_resume, lesson.findings, tutor.history, stack.backup,
+        stack.restore, stack.down, stack.status, stack.doctor, stack.trust, secrets.set. Each needs a budget with a
+        source (spec item, ADR or spike: complex work) before any producer helps; the generic producer is a
+        per-label duration in live.log (stage-1 and browser lines already carry one after the TAB).
+        (P8, 12) observability: a spec item requiring the log line plus a test asserting it: auth.signout,
+        ingest.setup, material.browse, search.query (FR-SEARCH-8 exists, needs the test), lesson.list, lesson.open,
+        cell.run, cell.interrupt, cell.reset, cell.run_all, course.import, lesson.findings. Module spec changes.
+        (P9, 5) privacy canaries ([db] tests under caplog, privacy: deep-reviewer approve): ingest.setup,
+        material.browse, lesson.list, lesson.open, course.import.
+        (P10, 4) the backup-restore drill: stack.backup x functional, security; stack.restore x functional,
+        recovery. Needs S1.OPS-CLI-restore-seed, and a drill that never touches the owner's volumes (today's
+        stage-1.sh --drill removes the project's pgdata and blobs volumes, so it must run on a throwaway compose
+        project, never on the owner's).
+        (P11, 1) lesson.findings x recovery: a [db] test of the status routes with g2 null (SRV-PIPELINE).
+        (P12, 1) stack.trust x recovery: owner-run untrust check (ADR-0024), owner-interactive.
+        The current index has 49 operations (19 added since 1635505: auth.signup, auth.approve, manage.*, obs.*,
+        course.plan, search.find, material.upload, material.freshness, ...); their cells are not in INDEX.md until the
+        next report run. INDEX.md is regenerated only from a live run's inputs (FR-DOD-10); a Docker-free local run
+        would mark every [db] item MISSING, so it is not regenerated here. Also without a producer (index additions
+        since 1635505): pages /import (course.plan) and /observability (obs.view), course.plan latency (p95 500 ms,
+        n 20).",
+      producers: "2026-12-04 (V/dod-gaps), unexecuted against the stack (no Docker, no reader up, no spend in this
+        session): e2e/live/dod-report.sh (pytest xunit1, Vitest JSON, [browser] Playwright JSON, then report.mjs;
+        READER_LIVE and READER_LIVE_COMPILE unset for pytest, so $0); verify-all.sh runs it last and folds its exit
+        into the verdict, copies live.log, axe.json, timings.jsonl and writes ledger.jsonl; slice.live.ts writes
+        axe.json (P1) and timings.jsonl (P2); e2e/live/lib/dod_ledger.py (settle rows of every run that settled
+        since --since, attributed by run: compile_runs id → lesson.compile, tutor_questions id → tutor.ask);
+        e2e/live/lib/dod_timings.py (lesson.compile and tutor.ask from the slice result files, idempotent per
+        operation and run); e2e/live/timed-up.sh (stack.up). Checked here: pytest and Vitest outputs accepted by
+        report.mjs (Docker hidden), the slice suite offline on port 4199 (axe.json with templates; P1's 10 cells
+        PASS on the offline fixture, not live evidence), the two Python producers against synthetic psql output.
+        Deviation from FR-DOD-10: nothing writes the --resumed file yet (the ledger producer does not call the resume
+        route), so lesson.compile_resume x cost gets no evidence and a resumed run counts as lesson.compile.",
+      run_order: "One measured run, in this order (verify-all.sh removes e2e/live/out first): (1) SINCE=$(cd server &&
+        uv run python -I ../e2e/live/lib/dod_ledger.py --project reader --print-now); (2) bash e2e/live/verify-all.sh
+        --config CFG ($0; P1, P2, item evidence, docs/dod rewritten); (3) paid, about $4 of budget.test_budget_usd:
+        bash e2e/live/verify-all.sh --config CFG --slice compile,tutor-bench --out ~/dod-slice; (4) python3 -I
+        e2e/live/lib/dod_timings.py --slice-results ~/dod-slice/slice-results.json --tutor-bench ~/dod-slice --out
+        e2e/live/out/results/timings.jsonl; (5) cd server && uv run python -I ../e2e/live/lib/dod_ledger.py --project
+        reader --since '<SINCE>' --out ../e2e/live/out/results/ledger.jsonl; (6) reader down --config CFG; bash
+        e2e/live/timed-up.sh --config CFG --results e2e/live/out/results; (7) bash e2e/live/dod-report.sh --results
+        e2e/live/out/results (no --suites: keeps step 2's suite results)." }
   - { id: V.signup, stage: V, kind: module, track: product, status: done, needs: [V.auth-page-style],
       branch: V/signup,
       what: "Owner 2026-11-23: a 'Sign up' page from the sign-in screen; the owner chose open sign-up and accepted rate
