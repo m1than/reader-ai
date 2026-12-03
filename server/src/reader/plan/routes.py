@@ -155,11 +155,13 @@ async def _compute(conn: AsyncConnection, owner: uuid.UUID, req: _Request) -> di
     titles = [title for _, _, title in outline]
     bare = [x for x in result.lessons if x.title_entry is None]
     headings = (
-        await store.page_headings(conn, owner, ingest_id, min(x.first for x in bare), max(x.last for x in bare))
+        await store.page_headings(
+            conn, owner, ingest_id, min(x.first for x in bare), max(x.last for x in bare)
+        )
         if bare
         else {}
     )
-    sha =planner.plan_sha256(req.material.sha256, str(ingest_id), result)
+    sha = planner.plan_sha256(req.material.sha256, str(ingest_id), result)
     free = [x.chars for x in result.free]
     first = result.lessons[0].chars if result.lessons else None
     return {

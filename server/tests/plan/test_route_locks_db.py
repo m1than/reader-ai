@@ -70,15 +70,20 @@ async def test_store_reads_only_the_owners_rows(pg: Pg, tmp_path: Path) -> None:
     async with plan_env(pg, tmp_path) as env:
         ivan, anna = env.users["ivan"], env.users["anna"]
         # the same material sha256 imported by another user, with other page characters
-        await import_plan_material(env.engine, anna, page_chars=(7, 7, 7), outline=((1, 1, "Other user's entry"),))
+        await import_plan_material(
+            env.engine, anna, page_chars=(7, 7, 7), outline=((1, 1, "Other user's entry"),),
+            headings=((50, 2, "Theirs!"),),  # 7 characters: page 2 holds 14 in 2 spans
+        )
         async with env.engine.connect() as conn:
             mine = await store.page_chars(conn, ivan, PLAN_SHA)
             theirs = await store.page_chars(conn, anna, PLAN_SHA)
             assert mine is not None
             assert theirs is not None
             assert len(mine[1]) == 30
-            assert theirs[1:] == ((7, 7, 7), (1, 1, 1))
+            assert theirs[1:] == ((7, 14, 7), (1, 2, 1))
             assert await store.outline_entries(conn, ivan, theirs[0]) == ()
+            assert await store.page_headings(conn, anna, theirs[0], 1, 3) == {2: "Theirs!"}
+            assert await store.page_headings(conn, ivan, theirs[0], 1, 3) == {}
         async with client(env) as c:
             p = (await c.post("/api/plans/preview", json=body())).json()
             r = await c.post("/api/plans/confirm", json=body(plan_sha256=p["plan_sha256"], compile_first=False))

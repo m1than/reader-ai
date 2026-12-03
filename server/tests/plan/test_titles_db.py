@@ -14,7 +14,17 @@ from typing import Any
 
 import pytest
 
-from .conftest import CANARY, MATERIAL_ID, PAGE_CHARS, PLAN_SHA, Pg, body, client, import_plan_material, plan_env
+from .conftest import (
+    CANARY,
+    MATERIAL_ID,
+    PAGE_CHARS,
+    PLAN_SHA,
+    Pg,
+    body,
+    client,
+    import_plan_material,
+    plan_env,
+)
 
 pytestmark = pytest.mark.anyio
 PLAN_COURSE = f"plan-{PLAN_SHA[:12]}"
@@ -79,6 +89,7 @@ async def test_lessons_without_an_entry_take_their_first_heading(
             expected = headings[pages[0]] if pages else f"pp. {first}–{last}"
             assert x["title"] == expected, x
         assert any(x["title"].startswith("pp. ") for x in early)  # one lesson without a heading keeps its range
+        assert set(headings.values()) <= {x["title"] for x in early}  # both pages' rules are exercised
         assert all(not x["title"].startswith("Inside") for x in lessons)
         stored = {
             str(r[0])
