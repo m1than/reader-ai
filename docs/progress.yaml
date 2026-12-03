@@ -1268,10 +1268,11 @@ tasks:
   - { id: V.ingest-code-hyphen, stage: V, kind: fix, track: engineering, status: in_progress, needs: [V.live],
       branch: V/ingest-code-hyphen-2,
       learned: "Measured 2026-12-04 (pypdfium2 5.15.2, the converter lock's pin): pdfium rewrites a line-final `-`
-        after a letter, before a line starting with a letter or digit, as U+0002 and drops the break; the pilot's text
-        layer has 45 such characters in UbuntuMono on 43 pages (31 with only monospace neighbours), none in
-        VEC-INGEST-3's sample boxes. So the fix changes the pilot's r3 code text: by FR-INGEST-10 it is held for
-        converter revision r4 (code_hyphen_revision in SRV-INGEST; the bump is V.converter-r4).",
+        (or U+00AD) after a letter, before a line starting with a letter or digit, as U+0002 and drops the break; the
+        pilot's text layer has 8,151 U+0002, 45 in UbuntuMono, all inline code on mixed lines; at most 3 sites (pages
+        359, 859) touch a code-metric line, unmeasured inside Docling's boxes; none in VEC-INGEST-3's sample boxes.
+        The fix changes r3 output for accepted inputs, so by FR-INGEST-10 it is held for converter revision r4
+        (code_hyphen_revision in SRV-INGEST; the bump is V.converter-r4).",
       spec: "SRV-INGEST code_hyphen_revision (draft)",
       what: "pdfium replaces a line-end hyphen and its break with U+0002 in code, so `alpha-`/`beta + 1` becomes
         `alphabeta + 1`, against FR-INGEST-7's 'no line joined' (investigator, 2026-11-24, synthetic PDF; found with
@@ -1283,7 +1284,9 @@ tasks:
       what: "Bump the converter to docling-2.151.1+r4 so the held FR-INGEST-7 changes take effect (SRV-INGEST
         code_hyphen_revision: pdfium's line-end hyphen in code). Spec amendment with review: CONVERTER_VERSION, an r4
         PARSE_CONFIGS entry, FR-INGEST-10's version text, fixtures that name the current version; bundle other
-        converter fixes found meanwhile (the lone `\\r` join). Owner steps: `reader-ingest --setup` for the r4 venv
+        converter fixes found meanwhile (the lone `\\r` join); a hyphenated line in VEC-INGEST-2's synthetic code
+        block (end-to-end through Docling); pilot_expectations.py's own copy of the mapping with a recorded pilot
+        box holding a hyphen site (pages 359, 859). Changed code spans change quote hashes (re-anchoring). Owner steps: `reader-ingest --setup` for the r4 venv
         (several GB), re-conversion of the pilot, its embed and the owner-started prefix build (paid, about $4.79 per
         pack measured), as in FR-INGEST-40-r3-bump's steps. Decide with the owner when; it blocks on the owner's
         re-conversion, not on code." }
