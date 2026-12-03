@@ -1270,10 +1270,19 @@ tasks:
         is empty, so converter metadata gives no title; 494 bookmarks, all with a page, the first on page 19 with 17
         text pages before it. FR-PLAN-5 already titles lessons from the outline; only lessons before the first entry
         get `pp. a–b` (12 weeks x 60 min: 2 of 84; 26 weeks: 5 of 182; 52 weeks x 30 min: 10 of 364).",
-      design: "Course: a new plan course takes the material's display title (FR-INGEST-23, title ?? filename ?? id)
-        and courses still titled with it follow a material rename (FR-INGEST-30); the pilot gets its human title when
-        the owner renames the material once (Materials page). Lessons without an outline entry take the first heading
-        span on their pages, else keep the page range. No web change (it shows the API's titles)." }
+      design: "SRV-PLAN only (SRV-INGEST and SRV-LESSON unchanged after review). Course: a new plan course takes the
+        material's display title (FR-INGEST-23, title ?? id for reader.yaml materials), read in confirm's FOR SHARE
+        statement; existing courses keep their titles (the pilot's: the owner's course rename, FR-LESSON-22). Lessons
+        the import creates without an outline entry take the first heading span on their pages, else keep the page
+        range. No web change (it shows the API's titles).",
+      review: "Spec round 1 (deep-reviewer, 6341c4d): changes. Blocking: (1) the follow-the-rename cascade in
+        FR-INGEST-30 deadlocks with RCPO position writers when two courses match; (2) it fired on a rename that left
+        the display title unchanged; (3) FR-PLAN-9's new behaviour had no named tests and the title had to be read in
+        the FOR SHARE statement. Fix: the cascade dropped (the reviewer's smaller design; defer recorded), FR-PLAN-9
+        reads the title in the FOR SHARE statement and names its [db] cases. Non-blocking applied: existing lessons
+        keep their titles (stated), the read's size bound and the no-outline value stated, INV-INGEST-1 cited, the
+        mixed-name cosmetic effect stated. Not applied: the counts-only query on the running stack (Docker is off
+        limits in this run)." }
   - { id: V.ingest-code-hyphen, stage: V, kind: fix, track: engineering, status: todo, needs: [V.live],
       what: "pdfium replaces a line-end hyphen and its break with U+0002 in code, so `alpha-`/`beta + 1` becomes
         `alphabeta + 1`, against FR-INGEST-7's 'no line joined' (investigator, 2026-11-24, synthetic PDF; found with

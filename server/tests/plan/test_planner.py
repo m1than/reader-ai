@@ -140,6 +140,22 @@ def test_titles() -> None:
     assert len(p.lesson_title(result.lessons[0], ["x" * 300] * 5)) == 200
 
 
+def test_titles_without_an_entry_take_the_first_heading() -> None:
+    """FR-PLAN-5 (V.titles-data): without an entry, the heading of the lesson's smallest page that has one."""
+    p = need("reader.plan.planner")
+    inp = dataclasses.replace(_input({"page_chars": [1000] * 14}), outline=(p.Entry(1, 5),))
+    by_first = {x.first: x for x in p.plan(inp).lessons}  # K 7: two pages a lesson
+    titles = ["Ch 1"]
+    headings = {2: "Preface", 4: "About", 3: "Contents", 5: "Ignored", 7: "Also ignored"}
+    assert p.lesson_title(by_first[1], titles, headings) == "Preface"
+    assert p.lesson_title(by_first[3], titles, headings) == "Contents"  # page 3 before page 4
+    assert p.lesson_title(by_first[5], titles, headings) == "Ch 1"  # an entry inside wins
+    assert p.lesson_title(by_first[7], titles, headings) == "Ch 1 (pp. 7–8)"  # an entry before wins
+    assert p.lesson_title(by_first[1], titles, {9: "Elsewhere"}) == "pp. 1–2"
+    assert p.lesson_title(by_first[1], titles) == "pp. 1–2"
+    assert p.lesson_title(by_first[1], titles, {1: "y" * 300}) == "y" * 200
+
+
 def test_plan_hash_is_canonical_and_titles_free() -> None:
     """FR-PLAN-10: sha256 of sorted-key compact JSON of {inputs, lessons}; no titles and no fixed set."""
     p = need("reader.plan.planner")

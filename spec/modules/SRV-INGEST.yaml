@@ -1200,21 +1200,6 @@ requirements:
       INV-LESSON-21's order: a no-op → 200 with the current row; `version` mismatch → 409 `stale` with the current
       row; else 200 the material as in GET /api/materials with `version + 1`. A reader.yaml material keeps its id;
       only the display title changes. [db] each case; a never-imported reader.yaml material → 404.
-      **Courses follow the rename** (amendment V.titles-data, 2026-12-04; SRV-PLAN FR-PLAN-9 titles a new plan
-      course with the display title): in the same transaction, after the material update and under the material row
-      lock it already holds, every course of the owner on this material (`material_sha256` = its sha256) that is not
-      deleted (archived ones included) and whose title equals the display title before the rename gets the display
-      title after it, with `version + 1` (so an open course edit form answers `stale`, SRV-LESSON FR-LESSON-22). A
-      course whose title differs was named by the owner and keeps it. One `course.rename` audit row per retitled
-      course, `{version}` (SRV-EVENTS' declared detail for that action), after the material's own row. Lock order: the material row, then the course rows; no course operation
-      holds a course row and then waits for this material row while the course is not deleted (SRV-LESSON's restore
-      locks a deleted course, which this update does not match; course edit, archive and SRV-PLAN's confirm take no
-      material row lock after a course row), so the rename adds no lock cycle. Book text never enters the audit row
-      or a log (titles are not logged). The course title is in no compile step's input hash (SRV-PIPELINE
-      FR-PIPELINE-3), so the retitle costs nothing. The rename response is unchanged. [db] a plan course titled with
-      the old display title follows (rename, then clear with `null` back to the default), a course renamed by the
-      owner keeps its title, a deleted course and another owner's course are untouched, the course's version is
-      bumped and an audit row written; a no-op and a `stale` rename retitle nothing.
   - id: FR-INGEST-31
     text: >-
       **Delete and restore.** `GET /api/materials/{material_id}/impact` → `{courses: [{course_id, title}],
