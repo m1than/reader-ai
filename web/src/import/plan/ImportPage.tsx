@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../app/api';
 import { useServices } from '../../app/context';
+import { freshnessHref } from '../../fresh/entry';
 import { useLocale, useT } from '../../ui/i18n';
 import type { MaterialRow, PlanApi } from './api';
 import en from './messages.en';
@@ -21,6 +22,8 @@ const statusText = (s: string): string => {
 
 function SourceRow({ api, material, chosen, onPlan, t }: { api: PlanApi; material: MaterialRow; chosen: boolean; onPlan: () => void; t: PlanT }) {
   const imported = material.status === 'imported';
+  // WEB-FRESH FR-FRESHUI-8: a link to the freshness card, built only from an id inside the route's rule.
+  const fresh = freshnessHref(material.id);
   const stored = useQuery({
     queryKey: ['plan', 'stored', material.id],
     queryFn: () => api.stored(material.id),
@@ -40,6 +43,11 @@ function SourceRow({ api, material, chosen, onPlan, t }: { api: PlanApi; materia
         <Button variant="ghost" color="neutral" size="sm" onClick={onPlan} disabled={stored.isPending}>
           {stored.data ? t('sources.replan') : t('sources.plan')}
         </Button>
+      ) : null}
+      {imported && fresh ? (
+        <a className="source-link" href={fresh} aria-label={t('sources.freshness_label', { id: material.id })}>
+          {t('sources.freshness')}
+        </a>
       ) : null}
     </li>
   );

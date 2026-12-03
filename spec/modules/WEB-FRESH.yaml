@@ -151,7 +151,8 @@ requirements:
       `manage` `course.freshness` "Check source freshness" / "Проверить актуальность источника". [unit]
       web/src/fresh/links.test.tsx (this id's trace): `up-aaaaaaaaaaaa`, `sre-book`, a uuid and `книга-1` give an
       href; `.`, `..`, `../x`, `a/b`, `a%2Fb`, `a b`, a tab, a 65-code-point id and the empty string give null; the
-      route renders not-found for `a%2Fb`; [build] web/src/fresh/build.test.ts: the card's marker string is in one
+      route renders not-found for `a%2Fb` (card.test.tsx's FR-FRESHUI-1 route test, which used `not-a-uuid` for
+      its not-found case, now uses `a%2Fb`: `not-a-uuid` is a valid reader.yaml id); [build] web/src/fresh/build.test.ts: the card's marker string is in one
       chunk only, so no entry point pulls the card in.
 
 invariants:

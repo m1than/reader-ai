@@ -28,6 +28,22 @@
   transition: background-color calc(var(--acme-duration) * 0.75) var(--acme-ease);
 }
 
+/* WEB-FRESH FR-FRESHUI-8: the "Check freshness" link after the plan button; its own line under the title at 480 px
+   and below. */
+.source-row:has(> .source-link) {
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+}
+
+.source-link {
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 480px) {
+  .source-link {
+    grid-column: 1 / -1;
+  }
+}
+
 .source-row:hover,
 .source-row[aria-current='true'] {
   background: var(--acme-hover);
