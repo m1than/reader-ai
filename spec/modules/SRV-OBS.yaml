@@ -1400,7 +1400,7 @@ requirements:
       its spans (all must be found). Stored spans are counted per sent trace through the same call, repeated
       until every trace is complete or three passes 5 s apart add nothing; dropped = sent − stored. Peaks come
       from `docker stats --no-stream` on the host, sampled while the client runs; a member with no sample
-      fails. test_images_phase2.py's `test_burst_limits` runs only with READER_TEST_BURST=1 on top of
+      or a sample that does not parse fails. test_images_phase2.py's `test_burst_limits` runs only with READER_TEST_BURST=1 on top of
       READER_TEST_IMAGE_BUILD=1 and prints its numbers, which FR-OBS-34 item 6 records. Until a run is
       recorded, the limits above rest on round 9's spike only. The shipped `reader.obs.burst` holds only the
       limits and the load's counts.
@@ -2058,7 +2058,8 @@ vectors:
 #            and allow MLflow 180 s to turn healthy (over 60 s was measured on a loaded Mac). Phase 2: the hardened
 #            migrate test (test_images_migrate.py: uid 10004, read-only rootfs, --network none, the volume the only
 #            writable path, previous pin MLflow 3.10.0 by digest) is the first; the no-egress probe and the opt-in
-#            burst test (READER_TEST_BURST=1) are [image] too.
+#            burst test (READER_TEST_BURST=1; its replay is server/tests/obs/burst_replay.py, whose pure parts
+#            have [unit] tests in test_burst_replay.py) are [image] too.
 #   [live]   `bash e2e/live/obs.sh --out DIR [--with-credit]` against `reader up` (e2e/live/lib/obs_live.py, run
 #            as `python -I`, and obs_browser.mjs, which finds the summary's trace links by the exact name `Trace`:
 #            the page's "traces dashboard" link also contains it, live check 2026-11-24). It is run by hand until the stage-2 live check script

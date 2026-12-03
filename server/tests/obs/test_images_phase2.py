@@ -10,11 +10,14 @@ Zero credit.
 from __future__ import annotations
 
 import json
+import os
 import secrets
+import threading
 from collections.abc import Iterator
 
 import pytest
 
+from . import burst_replay as br
 from . import test_images as ti
 from .conftest import REPO
 from .test_images import _backend, sh
@@ -191,9 +194,24 @@ def test_retention_deletes_old_runs_of_both_kinds(prefix: str, mlflow_image: str
     assert got["left"] == got["keep"]
 
 
-@pytest.mark.skip(reason="FR-OBS-35 is not verified until implemented: the burst replay is not built yet (code review "
-                         "of 8466329); its limits rest on spike round 9 only")
+@pytest.mark.skipif(os.environ.get("READER_TEST_BURST") != "1",
+                    reason="opt-in burst (FR-OBS-35): set READER_TEST_BURST=1 on top of READER_TEST_IMAGE_BUILD=1")
 def test_burst_limits(prefix: str, mlflow_image: str, server_image: str) -> None:
-    """FR-OBS-35: 60 lessons x 8 jobs x 72 spans plus 100 tutor questions; 0 dropped, p95 <= 30 s, peaks <= 80 %.
-    The replay is to be this test's own code (never shipped), after spikes/obs-stack/round9.py's `load`."""
-    raise AssertionError("not implemented")
+    """FR-OBS-35: 60 lessons x 8 jobs x 72 spans plus 100 tutor questions and a bench upload through Rotel;
+    0 dropped, every sample found, p95 <= 30 s, peaks <= 80 % of compose's limits. The replay is burst_replay.py.
+    The numbers are printed (`pytest -s`) for FR-OBS-34 item 6."""
+    _backend(prefix, mlflow_image)
+    peaks: dict[str, int] = {}
+    errors: list[str] = []
+    stop = threading.Event()
+    watcher = threading.Thread(target=br.watch, args=(prefix, peaks, errors, stop), daemon=True)
+    watcher.start()
+    try:
+        raw = br.run(prefix, server_image)
+    finally:
+        stop.set()
+        watcher.join(timeout=120)
+    numbers = br.summarize(raw, peaks)
+    print("FR-OBS-35 burst:", json.dumps(numbers, sort_keys=True))
+    assert errors == [], errors  # every docker stats sample parsed
+    assert br.verdict(numbers) == [], numbers
