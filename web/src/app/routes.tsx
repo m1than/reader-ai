@@ -1,6 +1,6 @@
 // Route table (WEB-UI FR-UI-3, FR-UI-12): `/` the lesson list, `/lessons/$lessonId` the lesson view (lazy),
 // `/import` the import page for the owner (lazy), `/materials/$materialId/freshness` the freshness card (lazy;
-// WEB-FRESH), anything else not-found. A lesson id outside the pattern renders not-found without a request. The root
+// WEB-FRESH FR-FRESHUI-8's id rule), anything else not-found. A lesson id outside the pattern renders not-found without a request. The root
 // route renders the shell (FR-UI-11): skip link, header, course sidebar and the single `main#content`, so header and
 // sidebar links are router links.
 import { Button } from '@acme/ui/button';
@@ -12,6 +12,7 @@ import { useLocale, useT, withAreas } from '../ui/i18n';
 import { SearchOffIcon, WarningIcon } from '../ui/icons';
 import en from './messages.en';
 import { StateBlock } from '../ui/StateBlock';
+import { isMaterialId } from '../fresh/entry';
 import type { LessonSummary } from './api';
 import { useServices } from './context';
 import { CourseSidebar } from './CourseSidebar';
@@ -37,8 +38,8 @@ const ObservabilityPage = lazy(
   withAreas(() => import('./observability/ObservabilityPage').then((m) => ({ default: m.ObservabilityPage })), ['app/observability']),
 );
 
-// WEB-FRESH (paired change): the freshness card's own lazy route until it mounts in the sources list.
-const MATERIAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// WEB-FRESH (paired change): the freshness card's lazy route, linked from "Your sources" and the course menu
+// (FR-FRESHUI-8); the id rule is the entry links' own, so every link resolves to the card.
 const FreshnessPage = lazy(withAreas(() => import('../fresh/FreshnessPage').then((m) => ({ default: m.FreshnessPage })), ['fresh']));
 // WEB-MANAGE FR-MANAGE-6: /settings, a lazy chunk with its own catalogues.
 const SettingsPage = lazy(withAreas(() => import('../manage/SettingsPage').then((m) => ({ default: m.SettingsPage })), ['manage', 'accounts']));
@@ -261,7 +262,7 @@ const freshnessRoute = createRoute({
   path: '/materials/$materialId/freshness',
   component: function FreshnessRoute() {
     const { materialId } = freshnessRoute.useParams();
-    if (!MATERIAL_ID.test(materialId)) return <NotFound />;
+    if (!isMaterialId(materialId)) return <NotFound />;
     return (
       <Suspense
         fallback={

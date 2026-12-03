@@ -52,6 +52,8 @@ const en = {
   'sources.pages': '{n} pages',
   'sources.replan': 'Re-plan',
   'sources.plan': 'Plan study time',
+  'sources.freshness': 'Check freshness',
+  'sources.freshness_label': 'Check freshness of {id}',
   'enum.material_status.imported': 'Imported',
   'enum.material_status.declared': 'Declared',
   'enum.material_status.queued': 'Queued',

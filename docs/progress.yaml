@@ -1615,11 +1615,23 @@ tasks:
         INV-FRESH-1 and the owner note widen the residual to a stray or substituted letter (another script's letter,
         an NFKC compatibility letter, a substituted accent or `İ`), still bounded by 60 subject characters per query.
         Note: SRV-OBS's test_cli_canary runs only with READER_TEST_IMAGE_BUILD=1 (tools/ci-local.sh does not set it, so the gate skips it).",
+      mounted: "2026-12-04, V/freshness-mount (from V/wave3; not pushed): WEB-FRESH FR-FRESHUI-8 entry points. A
+        'Check freshness' link on each imported row of WEB-PLAN's 'Your sources' (FR-IMPORT-8) and a 'Check source
+        freshness' item in WEB-MANAGE's course menu (FR-MANAGE-3), both links to the card's lazy route (no card
+        inline on `/`: there is no course page, and an inline card would cost one GET per course). The id rule
+        (web/src/fresh/entry.ts isMaterialId) is SRV-CONFIG FR-CONFIG-18's plus no `%`, because the lists carry
+        reader.yaml ids and `up-<12 hex>`, never the uuid; the route uses the same rule (WEB-UI paired note).
+        deep-reviewer: spec round 1 changes (2 blocking: the uuid-only rule hid every link; T5), applied; code round 1
+        changes (1 blocking: no test that the route opens the card for a non-uuid id), applied with its non-blocking
+        items (a?b#c encoding case, visible Unicode cases, 40rem breakpoint, link-name filter, Cn note, WEB-PLAN wording).
+        Open: the stage live check should open the card from an uploaded row (reviewer: `up-` ids reach
+        find_material's config_id lookup; not traced in the insert).",
       next: "1) Before any live check
-        or `reader up`: the coordinator's approval (a real check ≈ $0.27). 2) WEB-IMPORT and the course page mount the
-        card; SRV-INGEST PDF Info dictionary (later, paired).",
-      paired_later: "SRV-INGEST PDF Info dictionary (V/onboarding); WEB-IMPORT and the course page mount the card
-        (V/onboarding, V/plan)." }
+        or `reader up`: the coordinator's approval (a real check ≈ $0.27). 2) SRV-INGEST PDF Info dictionary: not
+        started; it is new design, not a pairing (the host converter in the sandbox profile, the pack format,
+        a migration, a third bibliography source in SRV-FRESH FR-FRESH-1 with its confirmation rule, WEB-FRESH's
+        source label), so it needs its own task with specs and review.",
+      paired_later: "SRV-INGEST PDF Info dictionary (V/onboarding)." }
   - { id: V.ingest-profile-v2, stage: V, kind: fix, track: engineering, status: done, branch: V/ingest-profile-v2,
       needs: [V.live],
       what: "Security fix to the current converter profile (SRV-INGEST FR-INGEST-4, INV-INGEST-4), found in the
