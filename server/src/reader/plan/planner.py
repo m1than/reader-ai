@@ -10,7 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
@@ -161,12 +161,14 @@ def _title_entry(
     return before, before is not None
 
 
-def lesson_title(lesson: Lesson, titles: Sequence[str]) -> str:
-    """FR-PLAN-5: the entry's title, `(pp. a-b)` when the entry lies before the lesson, else `pp. a-b`
-    (written with an en dash)."""
+def lesson_title(lesson: Lesson, titles: Sequence[str], headings: Mapping[int, str] | None = None) -> str:
+    """FR-PLAN-5: the entry's title, `(pp. a-b)` when the entry lies before the lesson; without an entry, the
+    heading of the lesson's smallest page that has one, else `pp. a-b` (written with an en dash)."""
     pages = f"{lesson.first}{EN_DASH}{lesson.last}"
     if lesson.title_entry is None:
-        out = f"pp. {pages}"
+        heads = headings or {}
+        found = next((heads[p] for p in range(lesson.first, lesson.last + 1) if p in heads), None)
+        out = f"pp. {pages}" if found is None else found
     elif lesson.title_before:
         out = f"{titles[lesson.title_entry]} (pp. {pages})"
     else:

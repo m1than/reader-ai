@@ -74,8 +74,10 @@ async def import_plan_material(
     outline: Sequence[tuple[int, int | None, str]] = OUTLINE,
     sha: str = PLAN_SHA,
     config_id: str = MATERIAL_ID,
+    headings: Sequence[tuple[int, int, str]] = (),
 ) -> uuid.UUID:
-    """A material in SRV-INGEST's tables (ingest_0001) with one span per page that has text."""
+    """A material in SRV-INGEST's tables (ingest_0001) with one span per page that has text, plus `headings`
+    as (seq, page, text) spans of kind `heading` (seq values past the text spans), before the pack is sealed."""
     from sqlalchemy import text
 
     async with engine.begin() as conn:
@@ -106,6 +108,14 @@ async def import_plan_material(
                     " VALUES (:i, :o, :q, :p, 'text', :t, 0, 0, 0, 0)"
                 ),
                 {"i": iid, "o": owner, "q": seq, "p": page, "t": "x" * n},
+            )
+        for seq, page, heading in headings:
+            await conn.execute(
+                text(
+                    "INSERT INTO material_spans (ingest_id, owner_id, seq, page, kind, text, x0, y0, x1, y1)"
+                    " VALUES (:i, :o, :q, :p, 'heading', :t, 0, 0, 0, 0)"
+                ),
+                {"i": iid, "o": owner, "q": seq, "p": page, "t": heading},
             )
         for seq, (level, page, title) in enumerate(outline):
             await conn.execute(
