@@ -117,7 +117,9 @@ review: "deep-reviewer (Fable) design review, 2026-11-24. Round 1 (37ac503..431a
   with slot_unsupported until SRV-AGENT's worker-side eval-line judge.find capability is merged."
 layer: server
 track: engineering
-adr: [ADR-0018, ADR-0032, ADR-0033, ADR-0035, ADR-0038, ADR-0011, ADR-0012, ADR-0024, ADR-0025, ADR-0026, ADR-0039]
+adr: [ADR-0018, ADR-0032, ADR-0033, ADR-0035, ADR-0038, ADR-0011, ADR-0012, ADR-0024, ADR-0025, ADR-0026, ADR-0039, ADR-0040]
+# Paired with SRV-SEARCH kl_mcp_budget (ADR-0040 stage 1, V.mcp-budget-4000, 2026-12-04): FR-OBS-44's mcp profile
+# budget is channels.mcp.budget_default, now 4,000; the code is unchanged, test_eval_wired.py's pin follows it.
 
 paths:
   - server/src/reader/obs/**
@@ -1844,7 +1846,8 @@ requirements:
       - `find(conn, owner, question, profile)`: the owner's `users` row (handle, role) and reader.yaml's
         provider flag make SRV-SEARCH's `Caller(owner, (role,), provider)`; SRV-SEARCH `find` runs on channel
         `owner` (the internal owner channel of ADR-0039 B9) with `budget` = the policy's
-        `channels[<profile>].budget_default` (mcp 2,000, tutor 21,000 tokens), the process's bound policy and
+        `channels[<profile>].budget_default` (mcp 4,000 since ADR-0040 stage 1, was 2,000; tutor 21,000
+        tokens; SRV-SEARCH kl_mcp_budget), the process's bound policy and
         version (`policy.current()`), `StoreCorpus(conn, policy)` and no judge (`judge=None`; under the shipped
         `never_judge` gate the judge is never asked). `FindResult` is built from the response: `card_ids` in
         order; `pack_ids` sorted and distinct, from the candidates' `pack_id` as the corpus returned them;
