@@ -187,6 +187,10 @@ dclient() { local c="$1"; shift; docker exec "$c" python3 -I /opt/kmv/client.py 
 #    host_<arm> PORT (the host's path, reported only), ctl_<arm> NAME PORT (positive control), mem_<arm> ...
 run_A() { docker run -d --name "$1" --label "$LABEL" --network "$NET_A" "${XK[@]}" "$IMAGE" >/dev/null; }
 rm_A() { docker rm -f "$1" >/dev/null 2>&1 || true; }
+# logs_<arm> NAME: the kernel's own output, saved on every "not ready" void before the container is removed
+logs_A() { docker logs --tail 200 "$1"; }
+logs_B() { container logs "$1" | tail -200; }
+logs_C() { lsh sudo nerdctl logs --tail 200 "$1"; }
 url_A() { echo "http://$1:8888"; }
 host_A() { :; }
 # Positive controls run the arm's own kernel flags and differ only in the network (one with a route out): the image
@@ -248,7 +252,8 @@ measure_arm() { # arm waiter-client
     if ! "run_$arm" "$k1" "$PORT0"; then kill "$w" 2>/dev/null || true; echo "void: run failed at start $i" >"$RAW/$arm-status"; return 0; fi
     wait "$w" || true
     if grep -q '"ready_at": null' "$RAW/$arm-$i-wait.json"; then
-      echo "void: not ready within 180 s at start $i" >"$RAW/$arm-status"; return 0
+      "logs_$arm" "$k1" >"$RAW/$arm-$i-logs.txt" 2>&1 || true
+      echo "void: not ready within 180 s at start $i (logs: raw/$arm-$i-logs.txt)" >"$RAW/$arm-status"; return 0
     fi
     [[ $arm == C ]] && lsh sudo iptables-save >"$RAW/$arm-$i-iptables.txt"
     sleep 3; after=$(vm_pids)
@@ -271,7 +276,8 @@ measure_arm() { # arm waiter-client
   for j in 1 2 3 4; do "run_$arm" "$k-$j" $((PORT0 + j - 1)); done
   for j in 1 2 3 4; do
     url=$("url_$arm" "$k-$j" $((PORT0 + j - 1)))
-    wait_ready "$arm" "$wc" "$url" "$RAW/$arm-set4-$j-wait.json" || { echo "void: set-of-4 kernel $j not ready" >"$RAW/$arm-status"; return 0; }
+    wait_ready "$arm" "$wc" "$url" "$RAW/$arm-set4-$j-wait.json" || { "logs_$arm" "$k-$j" >"$RAW/$arm-set4-$j-logs.txt" 2>&1 || true
+      echo "void: set-of-4 kernel $j not ready" >"$RAW/$arm-status"; return 0; }
     start_canary "$arm-set4-$j"
     dclient "$wc" measure "$url" --n 20 --probes "$(probes_json)" >"$RAW/$arm-set4-$j.json"
     stop_canary
@@ -283,7 +289,8 @@ measure_arm() { # arm waiter-client
   # Positive control: same runtime and image, no hardening, a network with a route out; it must open the canary.
   "rm_$arm" "$ctl"
   curl=$("ctl_$arm" "$ctl" "$PORT_CTL")
-  wait_ready "$arm" "$CD" "$curl" "$RAW/$arm-control-wait.json" || { echo "void: positive control not ready" >"$RAW/$arm-status"; return 0; }
+  wait_ready "$arm" "$CD" "$curl" "$RAW/$arm-control-wait.json" || { "logs_$arm" "$ctl" >"$RAW/$arm-control-logs.txt" 2>&1 || true
+    echo "void: positive control not ready" >"$RAW/$arm-status"; return 0; }
   start_canary "$arm-control"
   local t1; t1=$(now)
   dclient "$CD" probe "$curl" --probes "$(probes_json)" >"$RAW/$arm-control.json"
@@ -343,6 +350,12 @@ arm_B() {
   container image inspect "$IMAGE" >"$RAW/B-image.json" 2>&1 || true
   { echo "runtime=apple/container (one VM per container)"; echo "flags=${B_FLAGS[*]} --network $NET_B (--internal: host-only) -p 127.0.0.1:<port>:8888"
     echo "not_in_cli=no-new-privileges memory-swap tmpfs-options(noexec,uid) pids-cgroup(ulimit nproc instead)"; } >>"$RAW/B-meta"
+  # Reported only, not judged: what uid 1000 can write under B's flags (apple/container's --tmpfs takes no uid or
+  # mode option). Owner run 2026-12-03T12:3xZ ended "not ready" at start 1 with no logs; this answers why.
+  container delete --force reader-kmv-diag >/dev/null 2>&1 || true
+  container run --rm --name reader-kmv-diag --label "$LABEL" "${B_FLAGS[@]}" --entrypoint /bin/sh "$IMAGE" -c \
+    'id; ls -ld /home/lab /tmp /run/evcxr; for d in /home/lab /tmp /run/evcxr; do touch "$d/.w" 2>/dev/null && echo "$d writable" || echo "$d NOT writable"; done' \
+    >"$RAW/B-diag.txt" 2>&1 || true
   docker network create --label "$LABEL" "$NET_CLIENT" >/dev/null 2>&1 || true
   client_container "$CD" "$NET_CLIENT"
   measure_arm B "$CD"
@@ -355,7 +368,8 @@ lima_up() {
   if ! grep -qx "$VM" <<<"$vms"; then
     local set=()
     [[ ${NESTED:-0} == 1 ]] && set=(--set '.nestedVirtualization = true')
-    limactl create --tty=false --name "$VM" "${set[@]}" "$SPIKE/lima.yaml"
+    # ${set[@]+...}: macOS /bin/bash 3.2 treats an empty array as unbound under set -u (owner run 2026-12-03, void)
+    limactl create --tty=false --name "$VM" ${set[@]+"${set[@]}"} "$SPIKE/lima.yaml"
   fi
   local before after t0 t1; before=$(vm_pids); t0=$(now)
   limactl start --tty=false "$VM"

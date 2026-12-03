@@ -168,3 +168,10 @@ Run log (voids and their fixes, as the void rule requires):
   `x-kernel` provide it, and `/tmp` and `/run/evcxr`), so Kernel Gateway could not start as uid 1000. Fixed: every
   arm's control runs that arm's own kernel flags and differs only in its network. This changes what the control
   is, not what is judged: it still must open a canary target, which shows the probes detect reach.
+- 2026-12-03T01:18Z, owner, `--arms A`: **A measured** (the baseline; its one isolation note, a reply from Docker's
+  embedded resolver 127.0.0.11 that resolved nothing, is not judged for A).
+- 2026-12-03T12:3xZ, owner, all arms: A measured again; **B void** ("not ready within 180 s at start 1", no kernel logs
+  kept); **C void** (`set[@]: unbound variable`: macOS /bin/bash 3.2 treats an empty array as unbound under `set -u`).
+  Fixes: C's `limactl create` expands the optional flags as `${set[@]+…}`; every "not ready" void now saves the
+  kernel's logs to `raw/`; arm B first records, reported only, what uid 1000 can write under its flags
+  (`raw/B-diag.txt`), since apple/container's `--tmpfs` takes no uid or mode option. Nothing else changed.
