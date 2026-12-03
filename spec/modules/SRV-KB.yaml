@@ -15,8 +15,10 @@
 #     that the `prerequisites` stage (SRV-PIPELINE, Rework row 4) also calls before G2.
 #
 # What it is not (see `defers`): no HTTP route or UI (G2 publish is deferred in SRV-PIPELINE, and no G2 screen
-# exists yet; the callers are Python: SRV-PIPELINE proposes, a later G2 route decides, SRV-LEARNER reads); no pack
-# evidence, link runs, findings or the manifest restriction of ADR-0039 (P5); no export (SRV-EXPORT).
+# exists yet; the callers are Python: SRV-PIPELINE proposes, a later G2 route decides, SRV-LEARNER reads). Until
+# that route lands nothing in a running stack calls `decide`, so the registry stays at version 0: ADR-0041's G2
+# approval is met at function level, and docs/progress.yaml carries the route as its own task before the stage-6
+# live check. No pack evidence, link runs, findings or the manifest restriction of ADR-0039 (P5); no export.
 #
 # Test levels: [unit] pure Python, Hypothesis for the properties; [db] testcontainers Postgres (pgvector pin, as
 # the other server tests), the full migration chain.
@@ -46,7 +48,7 @@ normative:
     title: "Cormen, Leiserson, Rivest, Stein — Introduction to Algorithms, 3rd ed., § 22.3–22.4: a directed graph is acyclic iff depth-first search finds no back edge; an edge u→v closes a cycle iff u is reachable from v"
     url: https://mitpress.mit.edu/9780262033848/introduction-to-algorithms/
   - id: REF-KB-4
-    title: Unicode Standard Annex #15 — Normalization Forms (NFC), and Python `str.casefold` (Unicode default case folding, § 3.13)
+    title: Unicode Standard Annex #15 — Normalization Forms (NFC); Python `str.casefold` (Unicode default case folding) and `str.split()` (white space)
     url: https://www.unicode.org/reports/tr15/
 
 bounds:
@@ -55,15 +57,16 @@ bounds:
   alias_chars: 200          # structural: same as a label
   source_chars: 500         # structural: a citation line, not a quote
   batch_items: 200          # structural: 10 taught concepts (ADR-0041) plus their aliases and edges, with margin
+  concurrent_runs: 50       # structural: the repetition count of SRV-LESSON FR-LESSON-20's race test
 
 tables:
-  kb_batches: { owner_id: true, columns: "id uuid pk, owner_id → users.id, lesson_id uuid null → lessons (id, owner_id), status text (proposed|approved|rejected), version int null (set iff approved; unique per owner), created_at, decided_at null" }
-  kb_concepts: { owner_id: true, columns: "batch_id → kb_batches, owner_id → users.id, id text (bounds.concept_id), label text; pk (batch_id, id); no UPDATE (trigger)" }
-  kb_aliases: { owner_id: true, columns: "batch_id → kb_batches, owner_id → users.id, alias text (normalized, FR-KB-2), concept_id text; pk (batch_id, alias); no UPDATE (trigger)" }
-  kb_edges: { owner_id: true, columns: "batch_id → kb_batches, owner_id → users.id, concept_id text, requires_id text, source text null; pk (batch_id, concept_id, requires_id); no UPDATE (trigger)" }
+  kb_batches: { owner_id: true, columns: "id uuid pk, owner_id → users.id, lesson_id uuid null → lessons (id, owner_id) ON DELETE RESTRICT, status text (proposed|approved|rejected), version int null (set iff approved; unique per owner), created_at, decided_at null; only proposed → approved|rejected updates, no delete of a decided row (trigger)" }
+  kb_concepts: { owner_id: true, columns: "batch_id → kb_batches, owner_id → users.id, id text (bounds.concept_id), label text; pk (batch_id, id); insert only into a proposed batch, no UPDATE, DELETE or TRUNCATE (triggers)" }
+  kb_aliases: { owner_id: true, columns: "batch_id → kb_batches, owner_id → users.id, alias text (normalized, FR-KB-2), concept_id text; pk (batch_id, alias); as kb_concepts" }
+  kb_edges: { owner_id: true, columns: "batch_id → kb_batches, owner_id → users.id, concept_id text, requires_id text, source text null; pk (batch_id, concept_id, requires_id); as kb_concepts" }
   kb_registries: { owner_id: true, columns: "owner_id pk → users.id, version int (the owner's latest approved version)" }
 
-errors: [batch_invalid, batch_not_found, batch_decided]
+errors: [batch_invalid, batch_not_found, batch_decided, version_unknown]
 
 requirements:
   - id: FR-KB-1
@@ -73,10 +76,11 @@ requirements:
       and a 65-character id are not.
   - id: FR-KB-2
     text: >-
-      `normalize(term)` is the NFC form of `term`, case-folded (`str.casefold`), with every run of Unicode white
-      space replaced by one space and leading and trailing white space removed. Aliases are stored and matched in
-      this form; a `con:` id normalizes to itself. A term that normalizes to the empty string or to more than
-      `bounds.alias_chars` characters is not an alias.
+      `normalize(term)` is NFC(casefold(NFC(term))) (`str.casefold`; the outer NFC makes it idempotent, which
+      casefold of NFC alone is not), then split on white space as Python's `str.split()` defines it and joined
+      with one space (so no leading or trailing white space). It is idempotent: normalize(normalize(t)) =
+      normalize(t). Aliases are stored and matched in this form; a `con:` id normalizes to itself. A term that
+      normalizes to the empty string or to more than `bounds.alias_chars` characters is not an alias.
   - id: FR-KB-3
     text: >-
       The cycle check `acyclic(edges, candidates) -> (kept, dropped)` is pure. `edges` is a set of pairs (a, b),
@@ -87,65 +91,81 @@ requirements:
       to drop and report a cycle-closing edge before G2.
   - id: FR-KB-4
     text: >-
-      The view `view(batches) -> Registry` is pure. Its input is the approved batches with their versions; it
-      applies them in version order, and inside a batch concepts, then aliases, then edges, each sorted. The
-      `Registry` holds `version` (the largest applied version; 0 when none), `concepts` (id → label), `canonical`
-      (every known id → its canonical id), `aliases` (normalized alias → canonical id), `requires` (pairs of
-      canonical ids) and `dropped` (one `Drop(kind, item, reason)` per input item not applied, in application
-      order). The rules, each a deterministic first-wins:
+      The view `view(batches) -> Registry` is pure. Its input is the approved batches with their versions. It runs
+      in two passes. Pass 1 takes the batches in version order and, inside a batch, its concepts sorted by id, then
+      its aliases sorted by normalized alias (code-point order). Pass 2 takes every batch's edges, in version order
+      and inside a batch sorted by raw (concept id, requires id). The `Registry` holds `version` (the largest
+      applied version; 0 when none), `concepts` (id → label), `canonical` (every known id → its canonical id),
+      `aliases` (normalized alias → canonical id), `requires` (pairs of canonical ids) and `dropped`: one
+      `Drop(version, kind, item, reason)` per input item not applied, in application order (pass 1, then pass 2),
+      with `version` the item's batch, the alias item normalized and the edge item as raw ids. The rules, each a
+      deterministic first-wins, checked in the order written:
         (a) a concept whose id is already known is dropped (`duplicate`); the first label stays;
-        (b) an alias whose key is already mapped is dropped (`conflict`) unless it maps to the same canonical id
-            (then it is a no-op); an alias whose target is unknown is dropped (`unknown`);
+        (b) an alias whose target is not a known concept is dropped (`unknown`); an alias key that is a `con:` id
+            but not a known concept is dropped (`unknown`);
         (c) an alias whose key is a known `con:` id is a **merge**: the key's concept, and every id and alias that
-            resolved to it, take the target's canonical id. A key already merged is dropped (`conflict`) unless the
-            target resolves to the key's current canonical id (a no-op); a merge
-            whose target resolves to the key itself is dropped (`cycle`). An alias key that is a `con:` id but not
-            a known concept is dropped (`unknown`);
-        (d) after every batch's concepts and aliases are applied, edges are mapped to canonical ids through the
-            final `canonical`, and folded through `acyclic` (FR-KB-3) in batch version order, sorted inside a
-            batch; a dropped edge is `Drop("edge", (a, b), "cycle")` with its raw ids; an edge with an end that is
-            not a known concept is dropped (`unknown`).
-      `resolve(registry, term)` returns the canonical id for a known `con:` id, else the canonical id that the
-      normalized term maps to in `aliases`, else None (ADR-0041 Decision 1: "matched against the registry by exact
-      id or alias").
+            resolved to it, take the target's canonical id. A merge whose target resolves to the key itself is
+            dropped (`cycle`). A key already merged is dropped (`conflict`) unless the target resolves to the
+            key's current canonical id (a no-op);
+        (d) any other alias whose key is already mapped is dropped (`conflict`) unless it maps to the same
+            canonical id (a no-op);
+        (e) in pass 2 each edge is mapped to canonical ids through the final `canonical` and folded through
+            `acyclic` (FR-KB-3); an edge with an end that is not a known concept is dropped (`unknown`), else one
+            that `acyclic` drops is dropped (`cycle`).
+      The `unknown` drops cannot arise from batches written by `propose` (FR-KB-5 validates targets and ends, and
+      concepts are never removed); they keep the pure view total. `resolve(registry, term)` returns the canonical
+      id for a known `con:` id, else the canonical id that `normalize(term)` maps to in `aliases`, else None
+      (ADR-0041 Decision 1: "matched against the registry by exact id or alias").
   - id: FR-KB-5
     text: >-
       `reader.kb.store.propose(conn, owner_id, *, lesson_id, concepts, aliases, edges) -> uuid` writes one
       `proposed` batch and its rows in the caller's transaction. It refuses with `KbError("batch_invalid")`, and
       writes nothing, when: any concept id fails FR-KB-1; a label is empty or longer than `bounds.label_chars`; an
       alias fails FR-KB-2 or an alias target is not a concept of this batch or of the owner's current registry;
-      an edge end is not a concept of this batch or of the current registry; a `source` is longer than
-      `bounds.source_chars`; the batch has more than `bounds.batch_items` items in total, or none; the same
-      concept id, normalized alias or edge appears twice in the batch; or `lesson_id` is not the owner's lesson.
-      Conflicts with the registry (a concept proposed twice, an alias taken, a cycle) are not refusals: the view
-      settles them (FR-KB-4) and FR-KB-6 reports them.
+      a lesson batch (`lesson_id` not null) has an alias whose key is a `con:` id (a merge is the owner's own
+      proposal, ADR-0039, never the drafter's); an edge end is not a concept of this batch or of the current
+      registry; a `source` is longer than `bounds.source_chars`; the batch has more than `bounds.batch_items` items
+      in total, or none; the same concept id, normalized alias or edge appears twice in the batch; or `lesson_id`
+      is not the owner's lesson. Conflicts with the registry (a concept proposed twice, an alias taken, a cycle)
+      are not refusals: the view settles them (FR-KB-4) and FR-KB-6 reports them.
   - id: FR-KB-6
     text: >-
       `decide(conn, owner_id, batch_id, *, approve) -> Decision` is the owner's G2 action on a batch, in the
-      caller's transaction. It sets `status` to `approved` or `rejected` and `decided_at`, only from `proposed`: a
-      batch that is not the owner's is `KbError("batch_not_found")`, a decided one `KbError("batch_decided")`, and
-      neither writes. An approval increments the owner's `kb_registries.version` by one (created at 1) in a single
-      statement and stores it on the batch; a rejection assigns no version. `Decision` carries the new `version`
-      (the unchanged current version on a rejection) and, on an approval, the drops of the new view that the
-      previous version's view did not have (FR-KB-4), so G2 reports every concept, alias and edge the approval
-      did not apply.
+      caller's transaction, in this order: (1) claim the batch with one conditional `UPDATE kb_batches SET status,
+      decided_at WHERE id AND owner_id AND status = 'proposed'`; zero rows is `KbError("batch_not_found")` when the
+      owner has no such batch, else `KbError("batch_decided")`, and nothing is written; (2) on an approval,
+      increment the owner's `kb_registries.version` by one (created at 1) in a single upsert, which serializes the
+      owner's approvals on that row, and store it on the batch; (3) only then read the approved batches for the
+      drops. A rejection assigns no version. `Decision` carries the new `version` (the unchanged current version on
+      a rejection) and, on an approval, the drops of view(v) that view(v − 1) does not have (multiset difference
+      of `Drop` tuples), so G2 reports every concept, alias and edge the approval did not apply, including an
+      earlier version's edge that a merge now turns into a cycle.
   - id: FR-KB-7
     text: >-
       `load(conn, owner_id, version=None) -> Registry` returns the view (FR-KB-4) of the owner's approved batches
-      with a version ≤ `version` (the current version when None); a `version` above the current one is the current
-      view. `review(conn, owner_id, batch_id) -> Review` returns a proposed batch's rows (concepts, aliases, edges
-      with their `source`) and the drops that approving it now would add (FR-KB-6's difference, computed without
-      writing), for the G2 screen; `batch_not_found` and `batch_decided` as in FR-KB-6. Every query filters on
-      `owner_id`.
+      with a version ≤ `version` (the current version when None); a `version` above the current one, or below 0,
+      is `KbError("version_unknown")`. `review(conn, owner_id, batch_id) -> Review` returns a proposed batch's rows
+      (concepts, aliases, edges with their `source`) and the drops that approving it now would add (FR-KB-6's
+      difference, computed without writing), for the G2 screen; `batch_not_found` and `batch_decided` as in
+      FR-KB-6. Every query filters on `owner_id`.
   - id: FR-KB-8
     text: >-
-      Migration `kb_0001` (branch `kb`; its own root, depends on `lessons_0001` for `lessons` and its
-      `lessons_immutable()` function) creates the tables of `tables`, the unique index `(owner_id, version)` on
-      `kb_batches` where `version` is not null, a CHECK that `version IS NOT NULL` iff `status = 'approved'`, CHECKs
-      for the id pattern and the text bounds, and BEFORE UPDATE triggers on `kb_concepts`, `kb_aliases` and
-      `kb_edges` that raise through `lessons_immutable()`. Every `owner_id` references `users (id)` ON DELETE
-      RESTRICT, so SRV-AUTH's `owns_data` counts the rows (FR-AUTH-43). Paired change in SRV-AUTH (FR-AUTH-1
+      Migration `kb_0001` (branch `kb`; its own root, depends on `lessons_0001` for `lessons`) creates the tables of
+      `tables`, the unique index `(owner_id, version)` on `kb_batches` where `version` is not null, a CHECK that
+      `version IS NOT NULL` iff `status = 'approved'`, CHECKs for the id pattern and the text bounds, and the
+      append-only triggers: on `kb_concepts`, `kb_aliases` and `kb_edges` an INSERT into a batch that is not
+      `proposed` raises, and every UPDATE, DELETE and TRUNCATE raises; on `kb_batches` an UPDATE of a row that is not
+      `proposed`, a DELETE of a decided row and a TRUNCATE raise. The `lesson_id` foreign key is ON DELETE RESTRICT,
+      not deferrable (SRV-LESSON FR-LESSON-20); through FR-LESSON-15's catalog scan any batch, even a rejected one,
+      makes its lesson started, which a compile run already does. Every `owner_id` references `users (id)` ON
+      DELETE RESTRICT, so SRV-AUTH's `owns_data` counts the rows (FR-AUTH-43). Paired change in SRV-AUTH (FR-AUTH-1
       note): VERSION_LOCATIONS adds `reader/kb/migrations` after `config`, and its declared-list test takes it.
+  - id: FR-KB-9
+    text: >-
+      Concurrency ([db], `bounds.concurrent_runs` repetitions): N concurrent `decide` calls on one proposed batch
+      give exactly one Decision, the others `batch_decided`, and raise the owner's version by exactly 1; k
+      concurrent approvals of k different batches give the versions 1..k exactly, and each Decision's drops equal
+      the difference of the views at its version − 1 and its version, read after all commits.
 
 invariants:
   - id: INV-KB-1
@@ -155,13 +175,15 @@ invariants:
   - id: INV-KB-2
     text: >-
       The view is a function of the set of (version, batch) pairs: the same batches given in any order give an
-      equal Registry; and `load(version=v)` gives the same Registry before and after later approvals (versions are
-      append-only, so a learner state computed at `registry_version` v replays, ADR-0041 Decision 3).
+      equal Registry; and for every v ≤ the current version, `load(version=v)` gives the same Registry before and
+      after later approvals (versions are append-only, so a learner state computed at `registry_version` v
+      replays, ADR-0041 Decision 3).
   - id: INV-KB-3
     text: >-
-      Every input item of an approved batch is either applied by the view or in `dropped`, never silently lost:
-      each concept id is in `concepts` or dropped as `duplicate`; each alias maps or is dropped; each edge maps
-      to a pair of `requires` (possibly shared with another edge after a merge) or is dropped.
+      Every input item of an approved batch is either applied by the view or in `dropped` with its batch's
+      version, never silently lost: each concept id is in `concepts` or dropped as `duplicate`; each alias maps or
+      is dropped; each edge maps to a pair of `requires` (possibly shared with another edge after a merge) or is
+      dropped.
   - id: INV-KB-4
     text: >-
       `canonical` has no chain: for every known id `i`, `canonical[canonical[i]] == canonical[i]`, and every value
@@ -169,13 +191,14 @@ invariants:
 
 vectors:
   - id: VEC-KB-1
-    source: Hand-built batches (no book text) for the view rules — a duplicate concept, an alias conflict, a merge, a merge cycle, an unknown alias target and a merge that turns an approved edge into a cycle
+    source: Hand-built batches (no book text) for the view rules — a duplicate concept, an alias conflict, a merge, a merge cycle, an unknown alias target, a merge that turns an approved edge into a cycle, the raw-id edge order and the drop order across versions
     file: spec/fixtures/SRV-KB/view.yaml
 
 nfr: []
 
 defers:
-  - "HTTP routes and the G2 screen (WEB-AUTHORING): G2 publish itself is deferred in SRV-PIPELINE; the route that calls `review` and `decide` lands with it, owner-only."
+  - "HTTP routes and the G2 screen (WEB-AUTHORING): G2 publish itself is deferred in SRV-PIPELINE; the owner-only route that calls `review` and `decide` lands with it (docs/progress.yaml task V.kb-g2-route)."
+  - "Withdrawing a lesson's earlier `proposed` batch when the lesson is recompiled (the G2 route's task; until then a stale batch stays proposed and harmless)."
   - "Pack evidence for concepts, link runs, findings and the manifest restriction of the registry view (ADR-0039 B4, P5)."
   - "Labels in more than one language and a label edit (a new label is a new concept plus a merge in this slice)."
   - "Export of the registry (SRV-EXPORT, ADR-0017)."
