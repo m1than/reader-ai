@@ -2324,9 +2324,19 @@ tasks:
   - { id: V.spike.learner-rules, stage: 6, kind: spike, status: todo, needs: [V.adr-learner-model],
       what: "ADR-0041: $0 replay of the owner's learner_events after 4 weeks of use; the pre-registered mastery and
         gap rules (machine-graded only, censoring, re-served vs first-exposure precision)" }
-  - { id: V.kb-registry-slice, stage: 6, kind: module, status: todo, needs: [V.adr-learner-model],
-      what: "ADR-0041 open question 1: a minimal SRV-KB concept registry (ids, aliases, requires edges) before stage
-        6, plus the SRV-EVENTS requirement for the learner.diagnose job_keys row; waits for the owner's decision" }
+  - { id: V.kb-registry-slice, stage: 6, kind: module, status: in_progress, needs: [V.adr-learner-model],
+      branch: V/kb-registry-slice,
+      what: "ADR-0041 open question 1 (owner, 2026-12-04: yes): a minimal SRV-KB concept registry (con ids, aliases,
+        requires edges, G2 batch approval, versions, the cycle check) before stage 6. The SRV-EVENTS job_keys
+        requirement moved to V.events-learner-diagnose; the G2 route to V.kb-g2-route" }
+  - { id: V.events-learner-diagnose, stage: 6, kind: module, status: todo, needs: [V.adr-learner-model],
+      what: "ADR-0041 Rework row 1: SRV-EVENTS requirement for a published insert of a job_keys row (ON CONFLICT DO
+        NOTHING) on the caller's transaction, deferred by FR-EVENTS-15's sweep (the learner.diagnose row). Split
+        out of V.kb-registry-slice (deep-reviewer, 2026-12-04)" }
+  - { id: V.kb-g2-route, stage: 6, kind: module, status: todo, needs: [V.kb-registry-slice],
+      what: "SRV-KB defers: the owner-only G2 route (and screen) calling reader.kb.store.review and decide, and the
+        withdrawal of a lesson's stale proposed batch on recompile; needed before the stage-6 live check, since
+        until then nothing in a running stack approves a batch (registry stays at version 0)" }
   - { id: V.kernel-microvm, stage: V, kind: spike, status: done, needs: [V.learning-requirements],
       branch: V/kernel-microvm,
       what: "Merged into V/wave3 (021fcae8). spikes/kernel-microvm, zero credit, owner-run, never run yet: arm A
