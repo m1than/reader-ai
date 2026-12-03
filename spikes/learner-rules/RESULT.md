@@ -108,7 +108,7 @@ concepts).
    4, but in that configuration P(some length passes) is only 0.16 at course end).
 2. **M pass, not robust; S pass.** At slip 0.05 the 0.80 bound is attainable (length 2, by course end). At slip 0.15
    or forgetting 0.03 a day, nothing passes in 88–93% of runs, and ADR-0041's `revisit_when` ("no streak length in
-   {2, 3, 4, 5} passes on two consecutive runs") would fire although the known share at streak 3 stays ≥ 0.969
+   {2, 3, 4, 5} passes on two consecutive runs") would probably fire (single-run probability 0.88–0.93) although the known share at streak 3 stays ≥ 0.969
    there. Two measured causes: precision counts slips and forgetting as wrong mastery, and n is small (at slip 0.15
    the median uncensored n at streak 3 is 6; at teaches 10, length 2 has precision 0.847 yet passes in only 39% of
    runs). Per the pre-registration: compare
@@ -128,4 +128,5 @@ concepts).
 See README.md "Run log": two pre-registration review rounds (changes-required, then approve) before this single run.
 Result review: deep-reviewer round 3 changes-required (2 blocking: remedies labelled pre-registered that were not;
 the precision-gap claim not shown by the numbers), both fixed in the text with its non-blocking notes; no number
-changed, nothing re-run.
+changed, nothing re-run. Round 4: **approve**. README's "no sensitivity parameter touches the review" is left as
+pre-registered; `items=3` contradicts it (see the verdict table), so cite this file, not that line.

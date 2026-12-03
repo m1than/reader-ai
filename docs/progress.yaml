@@ -2331,7 +2331,7 @@ tasks:
       review: "deep-reviewer (Fable): pre-registration round 1 changes (6 blocking: same-session review, G undecidable
         as a rate difference, M fixed by slip = threshold, review answers counted unstated, 26 weeks vs a 23-lesson
         course, self-graded not filtered); round 2 approve; result round 3 changes (2 blocking: remedies labelled
-        pre-registered, precision-gap claim), fixed in text, no number changed",
+        pre-registered, precision-gap claim), fixed in text, no number changed; round 4 approve",
       result: "part 1 done (spikes/learner-rules/RESULT.md; simulated learners, not the owner): 15 configs x 1,000
         seeds, $0. D fail, robust: week-4 median uncensored mastery decisions 8 (baseline; 4-30 across configs) and
         10 gap flags vs n 30/20; mastery n never reaches 30 within the 23-lesson course at baseline; re-check cap hit
@@ -2341,7 +2341,8 @@ tasks:
         the false-alarm measure reads 0 (truth 13-28%), so the error run never moves to 3; with no review it
         over-reads 0.346 vs 0.150. The event table lacks served_as and review session kind, which the replay needs",
       next: "part 2 waits for 4 weeks of stage-6 learner_events (owner's use). The findings above suggest a
-        proposed ADR amending ADR-0041's learner-rules criteria (re-check budget for mastered, a slip-aware
+        proposed ADR amending ADR-0041's learner-rules criteria (re-check budget for mastered: an unmeasured
+        hypothesis, the cap and priority were not varied; a slip-aware
         streak comparison, a review-independent false-alarm measure, served_as in learner_events) before SRV-LEARNER
         is specced; that ADR is complex work (Fable) and is not drafted here" }
   - { id: V.kb-registry-slice, stage: 6, kind: module, status: todo, needs: [V.adr-learner-model],
