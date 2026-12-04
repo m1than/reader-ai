@@ -115,7 +115,7 @@ set +e
 dc exec -T -e CAP_USD="$CAP" -e CONCURRENCY="$CONCURRENCY" -e RUN="$RUN" -e PREREG="$PREREG" \
   -e GIT_COMMIT="$GIT_COMMIT" -e CODE_TREES="$CODE_TREES" -e IMAGE_ID="$IMAGE_ID" -e EXPECT_FINGERPRINT="$EXPECT" \
   worker python -c "$(cat "$HERE/driver.py")" \
-  < "$EVAL" | sed -n 's/^JG //p' > "$OUT/rows.jsonl"
+  < "$EVAL" | sed -l -n 's/^JG //p' > "$OUT/rows.jsonl"   # line-buffered (macOS sed): the start row lands at once
 status=${PIPESTATUS[0]}
 set -e
 kill "$sampler" 2>/dev/null || true

@@ -259,7 +259,7 @@ def self_test() -> None:
              image: str = "img1") -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = [
             {"kind": "start", "run": run, "prereg": "abc", "started_utc": started.isoformat(), "questions": 30,
-             "policy_version_shipped": "v" * 64, "fingerprint": {"prereg": "abc", "image_id": image}},
+             "policy_version_shipped": "v" * 64, "fingerprint": {"prereg": "abc", "image_ids": image}},
             {"kind": "thinking", "lane_rows": sum(w <= 2.0 for w in wait), "lane_positive": thinking,
              "lane_unreported": unreported, "grade_rows": 60, "grade_positive": grade_thinking},
             {"kind": "phase_spend", "arm": "J", "usd": "0.018"},

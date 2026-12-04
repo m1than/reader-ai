@@ -15,8 +15,9 @@ the shipped provider with thinking_off (the knob V.thinking-off ships), output c
 (at most RETRY_MAX). Last, the owner's judge.find settle rows since the start are counted for thinking: the lane's
 rows with usage (each must report 0) apart from those without usage (failed calls) and from the grades.
 
-Spend: every call carries daily_budget_usd = today's mcp-scope spend + what is left of CAP_USD, so the ledger refuses
-any call past the cap; the driver also stops at the cap. Output: lines "JG <json>" on stdout; ids, enums, counts,
+Spend: each call carries daily_budget_usd = today's mcp-scope spend + what is left of CAP_USD (J's 90 waiters take it
+once, before J: at most 90 x $0.002 reserve past it), so the ledger refuses calls past the cap; the driver also stops
+at the cap. Precondition: the pilot is the owner's only active material. Output: lines "JG <json>" on stdout; ids, enums, counts,
 seconds and USD only (no question, fact, card or model text). Env: CAP_USD, RUN (1|2), PREREG, CONCURRENCY (4),
 GIT_COMMIT, IMAGE_ID, EXPECT_FINGERPRINT (run 1's, for run 2: a different system is refused before any spend).
 """
@@ -254,8 +255,10 @@ async def main() -> int:
         return 3
     base = policy_mod.load()
     first = base.judge_first("owner") if hasattr(base, "judge_first") else None
-    if first is None or base.gate("owner")["mode"] != "never_judge" or base.data["gate"]["mode"] != "never_judge":
-        log("refused: the deployed policy has no owner judge_first with its gate never_judge (stage-2 code not up)")
+    if (first is None or dict(first) != {"gate": {"mode": "never_judge", "margin": None}, "top_k": 10,
+                                         "timeout_s": 2.0} or base.data["gate"]["mode"] != "never_judge"):
+        log("refused: the deployed policy is not the pre-registered owner record (judge_first never_judge, top_k 10,"
+            " timeout_s 2.0); stage-2 code not up")
         return 3
     target = _target(Env.read(os.environ))
     engine = make_engine(target)
@@ -265,9 +268,11 @@ async def main() -> int:
         async with engine.connect() as conn:
             owner_id = (await conn.execute(text("SELECT id FROM users WHERE handle = :h"),
                                            {"h": owner.handle})).scalar_one()
-            pack = await views.active_pack(conn, owner_id, data["source_sha256"])
-        if pack is None:
-            log("refused: the pilot material has no active pack")
+            active = await views.active_packs(conn, owner_id)
+        pack = active.get(data["source_sha256"])
+        if pack is None or len(active) != 1:
+            log("refused: the pilot must be the owner's only active material (the harness scopes find to it, the "
+                f"shipped route searches every active one); active materials: {len(active)}")
             return 3
         run = Run(engine, owner_id, owner.handle, data["source_sha256"], cap,
                   await spent(engine, owner_id=owner_id, line="mcp"), uuid.uuid4(),

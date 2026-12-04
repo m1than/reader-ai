@@ -126,7 +126,10 @@ own figure was about $0.05 of judge calls and $0.20 of grades per run.
 ## How to run (the coordinator, after checking the budget)
 
 Needs: the running stack (`reader up`) built from a commit that contains this task's code, `tasks.judge.find: {
-model: haiku }` in reader.yaml, the pilot imported with its prefixes overlay active, no compile at the same time.
+model: haiku }` in reader.yaml, the pilot imported with its prefixes overlay active and as the owner's only active
+material (the driver scopes `find` to it; the shipped route searches every active material), no compile at the same
+time, and no re-import or rebuild of the pilot between the runs (its brain version is in the fingerprint). Find
+p95 at T leaves out J questions whose find raised; they count as not judged in (a) and are reported.
 
 ```bash
 bash spikes/judge-first-confirm/run.sh --run 1 --dry-run   # checks and estimate only; starts nothing
