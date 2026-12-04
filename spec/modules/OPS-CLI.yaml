@@ -811,6 +811,15 @@ kernel_runtime_b_revision:
     2026-12-04, test corrections in Green (no oracle weakened): test_runtime_b.py's journal lookup matched the
     `run` marker against the argv (a helper bug); kernelvm_fakes.py's call kind for the caller writes.
     Lint-only edits of the new tests (ruff E501, PT018, RUF059, B007, I001), no oracle changed.
+  code_review: >-
+    deep-reviewer (Fable) round 1 on 215a1c40: changes. B1: an unknown `container ls` was read as "no VMs",
+    so `_fail`, the poll and `stop()` could load an anchor without the entries of running, token-holding
+    kernels, and the pf check accepted it; fixed: no apply without a listing (the anchor keeps its rules), and the
+    pf check fails when a running kernel holding a token is not in the expected set. B2: the poll judged kernels
+    against a listing older than a start that finished meanwhile and reset a just-served kernel; fixed: each
+    kernel's in-flight flag and start generation are taken before the listing and must be unchanged when it is
+    judged. Tests added (INV-CLI-10, FR-CLI-26 g): an `ls` that fails after a successful one inside a step
+    (a fail pattern in the fake and the property test), and the threaded reset-during-reset case.
   findings_as_requirements: >-
     RESULT.md pf variant, each mapped: (1) "one bridge, reassigned" (a default-network VM, the builder included, takes
     bridge100 and detaches the kernels) → FR-CLI-26 (e) refuses and stops serving while any default-network VM or the

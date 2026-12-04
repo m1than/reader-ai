@@ -97,7 +97,8 @@ elif [[ $cmd == down ]]; then
 else
   status=$(pfctl -s info 2>/dev/null | awk '/^Status:/ {print $2; exit}')
   echo "Status: ${status:-Unknown}"
-  if pfctl -s rules 2>/dev/null | grep -qF 'anchor "com.apple/*"'; then
+  main=$(pfctl -s rules 2>/dev/null || true)   # captured first: an early grep exit must not SIGPIPE pfctl
+  if grep -qF 'anchor "com.apple/*"' <<<"$main"; then
     echo "main-anchor: present"
   else
     echo "main-anchor: absent"

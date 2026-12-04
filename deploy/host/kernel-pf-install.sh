@@ -34,10 +34,13 @@ safe_dir() { # <dir>: exists, owned by uid 0, not group- or other-writable
   [[ $owner == 0 ]] && (( (8#$mode & 8#022) == 0 ))
 }
 
-install -d -o root -g wheel -m 755 /usr/local/sbin
-for dir in /usr/local /usr/local/sbin /etc/sudoers.d; do
+for dir in /usr/local /etc/sudoers.d; do
   safe_dir "$dir" || { echo "$dir must be owned by root and not group- or other-writable; nothing installed" >&2; exit 1; }
 done
+# /usr/local/sbin is created only when absent (under the checked /usr/local); an existing one is checked, never re-owned.
+[[ -e /usr/local/sbin ]] || install -d -o root -g wheel -m 755 /usr/local/sbin
+safe_dir /usr/local/sbin \
+  || { echo "/usr/local/sbin must be owned by root and not group- or other-writable; nothing installed" >&2; exit 1; }
 
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT

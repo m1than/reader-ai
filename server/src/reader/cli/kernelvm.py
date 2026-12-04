@@ -468,6 +468,7 @@ class _Kernel:
     in_flight: bool = False
     token: str | None = field(default=None, repr=False)   # the current token: kernel-side write succeeded
     pending_caller: bool = False
+    generation: int = 0          # bumped when a start is scheduled
     failures: int = 0
     next_at: float = 0.0
     served_at: float | None = None
@@ -644,6 +645,15 @@ class Driver:
     def step(self) -> None:
         if self._stopping.is_set():
             return
+        # The pf check first, so slow per-kernel calls below never push it past its interval (FR-CLI-27 e).
+        if self.pf_check_enabled and self.clock() - self._last_check >= PF_CHECK_INTERVAL_S:
+            self._last_check = self.clock()
+            self._pf_check()
+        # Every kernel's state is taken before the listing: a kernel judged below was idle before the listing
+        # and is still the same start (generation) when judged, so a start that finished after the listing is
+        # never mistaken for a stopped VM (FR-CLI-26 g).
+        with self._lock:
+            before = {name: (k.in_flight, k.generation) for name, k in self._k.items()}
         vms = self._list()
         if vms is None:
             return
@@ -654,9 +664,9 @@ class Driver:
         mine = self._mine(vms)
         now = self.clock()
         to_start: list[_Kernel] = []
-        for k in self._k.values():
+        for name, k in self._k.items():
             with self._lock:
-                if k.in_flight:
+                if before[name][0] or k.in_flight or k.generation != before[name][1]:
                     continue
                 state = k.status.state
             vm = mine.get(k.spec.kernel)
@@ -665,15 +675,13 @@ class Driver:
                 if vm is not None:
                     self._delete(vm.name, k.spec.kernel)
                 self._forget(k)
-                with self._helper:
-                    self._apply_locked(self._entries_locked())
+                self._reapply()
                 to_start.append(k)
             elif state in ("stopped", "failed") and now >= k.next_at:
                 if vm is None or self._delete(vm.name, k.spec.kernel):
                     to_start.append(k)
                     if vm is not None:
-                        with self._helper:
-                            self._apply_locked(self._entries_locked())
+                        self._reapply()
             elif state == "starting" and k.pending_caller and k.token:
                 self._caller(k)
             if state == "served" and k.served_at is not None and now - k.served_at >= BACKOFF_RESET_S:
@@ -681,10 +689,16 @@ class Driver:
         for k in to_start:
             with self._lock:
                 k.in_flight = True
+                k.generation += 1
             self.submit(functools.partial(self._start, k))
-        if self.pf_check_enabled and self.clock() - self._last_check >= PF_CHECK_INTERVAL_S:
-            self._last_check = self.clock()
-            self._pf_check()
+
+    def _reapply(self) -> None:
+        """Re-apply the anchor from a fresh listing; without a listing the anchor keeps its rules
+        (INV-CLI-10)."""
+        with self._helper:
+            vms = self._list()
+            if vms is not None:
+                self._apply_locked(self._entries_locked(vms))
 
     def _forget(self, k: _Kernel) -> None:
         """Drop the kernel's token; its bridge (anchor entry) goes only with a successful delete."""
@@ -708,8 +722,7 @@ class Driver:
                 idle = not k.in_flight
             if idle:
                 self._set(k, "failed", "default_network_vm")
-        with self._helper:
-            self._apply_locked(self._entries_locked())   # empty unless a delete failed
+        self._reapply()   # empty unless a delete failed
 
     def _caller(self, k: _Kernel) -> None:
         """FR-CLI-28 (b): the caller write, only while the caller runs; `served` once both writes
@@ -733,10 +746,13 @@ class Driver:
                     k.pending_caller = True
                 self._caller(k)
 
-    def delivered(self, caller: str) -> None:
-        """The watcher wrote every current token of `caller` itself (its start event): mark them served."""
+    def delivered(self, caller: str, written: Sequence[tuple[str, str]]) -> None:
+        """The watcher wrote these (kernel, token) pairs into `caller` itself (its start event): a kernel
+        whose current token is still the written one is served."""
+        tokens = dict(written)
         for k in self._k.values():
-            if k.spec.caller == caller and k.token and k.pending_caller:
+            current = k.token is not None and tokens.get(k.spec.kernel) == k.token
+            if k.spec.caller == caller and k.pending_caller and current:
                 with self._lock:
                     k.pending_caller = False
                     k.served_at = self.clock()
@@ -844,8 +860,7 @@ class Driver:
                 with self._lock:
                     k.status.bridge = None
         self._forget(k)
-        with self._helper:
-            self._apply_locked(self._entries_locked())
+        self._reapply()
         with self._lock:
             k.failures += 1
             k.next_at = self.clock() + START_BACKOFF_S[min(k.failures, len(START_BACKOFF_S)) - 1]
@@ -856,9 +871,9 @@ class Driver:
 
     # the anchor (FR-CLI-27 c); every method ending in _locked runs under self._helper
 
-    def _entries_locked(self, vms: Sequence[VmInfo] | None = None) -> list[str]:
-        listed = vms if vms is not None else (self._list() or [])
-        mine = self._mine(listed)
+    def _entries_locked(self, vms: Sequence[VmInfo]) -> list[str]:
+        """The entries of a known listing; callers without one apply nothing (the anchor keeps its rules)."""
+        mine = self._mine(vms)
         entries: list[str] = []
         for k in self._k.values():
             with self._lock:
@@ -921,8 +936,21 @@ class Driver:
                        and set(current) <= set(self.expected))
             if stopped and (self._apply_locked(current) or self._retry_apply_locked(current)):
                 shown = self._run(pf_argv("show", self.anchor))
+                relisted = self._list()   # judged against the VMs as they are after this apply
+                if relisted is None:
+                    return
+                current = self._entries_locked(relisted)
             ok = (shown is not None and shown.code == 0 and self.expected is not None
                   and show_ok(shown.out.decode("utf-8", "replace"), self.expected))
+            # Every running kernel that holds a token must be in the expected set (a dropped entry fails).
+            mine = self._mine(relisted)
+            for k in self._k.values():
+                vm = mine.get(k.spec.kernel)
+                with self._lock:
+                    entry = (f"{k.held.v4},{k.held.v6},{k.status.bridge}"
+                             if k.token and k.held is not None and k.status.bridge else None)
+                if entry is not None and vm is not None and vm.state == "running":
+                    ok = ok and self.expected is not None and entry in self.expected
             text = listing.out.decode("utf-8", "replace") if listing and listing.code == 0 else ""
             for entry in current if ok else []:
                 v4, _v6, bridge = entry.split(",")
@@ -952,18 +980,22 @@ class Driver:
                     k.next_at = self.clock() + START_BACKOFF_S[min(k.failures, len(START_BACKOFF_S)) - 1]
             if idle:
                 self._set(k, "failed", "pf_not_active")
-        self._apply_locked(self._entries_locked())   # empty unless a delete failed
+        self._reapply()   # empty unless a delete failed
 
     # lifecycle (FR-CLI-26 h)
 
     def start(self) -> None:
         def loop() -> None:
-            try:
-                self.prepare()
-            except CliError as error:
-                for k in self._k.values():
-                    self._set(k, "failed", error.code)
-                return
+            attempt = 0
+            while not self._stopping.is_set():   # a failed prepare is retried with the start backoff
+                try:
+                    self.prepare()
+                    break
+                except CliError as error:
+                    for k in self._k.values():
+                        self._set(k, "failed", error.code)
+                    self._stopping.wait(START_BACKOFF_S[min(attempt, len(START_BACKOFF_S) - 1)])
+                    attempt += 1
             while not self._stopping.is_set():
                 try:
                     self.step()
@@ -985,8 +1017,8 @@ class Driver:
         vms = self._list() or self._list()
         for kernel, vm in self._mine(vms or []).items():
             self._delete(vm.name, kernel)
-        with self._helper:
-            self._apply_locked(self._entries_locked() if vms is not None else [])
+        if vms is not None:   # without a listing the anchor keeps its rules (a VM may still run)
+            self._reapply()
         for k in self._k.values():
             self._forget(k)
             self._set(k, "stopped")

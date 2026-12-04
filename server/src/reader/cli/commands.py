@@ -673,6 +673,8 @@ def cmd_up(ctx: Ctx, config_path: Path) -> int:
     argv = watcher_argv(ctx, model.name, since, plan)
     if b:
         argv += ["--kernels", kernels_arg(config, model.name)]
+        # a file left by an earlier watcher (killed without SIGTERM) must not satisfy FR-CLI-10's wait
+        (ctx.run_dir / "kernels.json").unlink(missing_ok=True)
     try:
         process = ctx.spawner.spawn(argv, env=ctx.env, bundle=encode_bundle(values))
     except CommandFailed, OSError:

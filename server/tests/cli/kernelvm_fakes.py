@@ -93,6 +93,7 @@ class HostWorld:
         self.applied: list[list[str]] = []            # entries of every successful apply
         self.fail: dict[str, int] = {}                # kind -> number of next calls of that kind that fail
         self.fail_always: set[str] = set()
+        self.fail_pattern: dict[str, list[bool]] = {}
         self.no_bridge: set[str] = set()              # networks whose bridge never appears
         self.delays: dict[str, float] = {}            # kind -> seconds a call takes (threaded tests)
         self.inspect_override: dict[str, dict[str, str]] = {}
@@ -233,6 +234,9 @@ class HostWorld:
     def _injected(self, kind: str) -> bool:
         if kind in self.fail_always:
             return True
+        pattern = self.fail_pattern.get(kind)
+        if pattern:   # per call of this kind: True fails it (e.g. [False, True]: ok, then a failure)
+            return pattern.pop(0)
         if self.fail.get(kind, 0) > 0:
             self.fail[kind] -= 1
             return True

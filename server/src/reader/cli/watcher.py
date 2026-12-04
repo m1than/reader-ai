@@ -225,11 +225,15 @@ class Watcher:
             tokens = driver.current_tokens(service)
             if uid is None or not tokens:
                 return
-            written = [self._write(container, Delivery(service, uid, KERNEL_TOKEN_PREFIX + kernel),
-                                   token.encode("ascii")) for kernel, token in tokens]
+            written = [
+                (kernel, token) for kernel, token in tokens
+                if self._write(
+                    container, Delivery(service, uid, KERNEL_TOKEN_PREFIX + kernel), token.encode("ascii")
+                )
+            ]
             del tokens
-            if all(written):
-                driver.delivered(service)
+            driver.delivered(service, written)
+            del written
 
     def _deliver_one(self, container: str, delivery: Delivery) -> None:
         self._write(container, delivery, self.values[delivery.name].reveal().encode("utf-8"))
@@ -308,7 +312,11 @@ class Watcher:
             container = self.caller_container(spec.caller)
             if container is None:
                 return False
-            delivery = Delivery(spec.caller, spec.caller_uid, KERNEL_TOKEN_PREFIX + spec.kernel)
+            name = KERNEL_TOKEN_PREFIX + spec.kernel
+            # the caller's rendered uid from the delivery plan (FR-CLI-5); the plan's constant as fallback
+            planned = self.by_service.get(spec.caller, [])
+            uid = next((d.uid for d in planned if d.name == name), spec.caller_uid)
+            delivery = Delivery(spec.caller, uid, name)
             with self._container_lock(container):
                 return self._write(container, delivery, token.encode("ascii"))
 

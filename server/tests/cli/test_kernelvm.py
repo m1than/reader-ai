@@ -651,6 +651,8 @@ OPS = st.one_of(
     st.tuples(st.just("default"), st.booleans()),
     st.tuples(st.just("caller"), st.sampled_from(["api", "worker"]), st.booleans()),
     st.tuples(st.just("advance"), st.sampled_from([0.5, 2.0, 10.0])),
+    st.tuples(st.just("pattern"), st.sampled_from(["ls", "pf-apply", "pf-show", "ifconfig"]),
+              st.lists(st.booleans(), min_size=1, max_size=6)),
 )
 
 
@@ -670,6 +672,8 @@ def _apply_ops(ops: list[tuple[Any, ...]], handles: tuple[str, ...]) -> tuple[An
             driver.step()
         elif op[0] == "fail":
             world.fail[op[1]] = world.fail.get(op[1], 0) + op[2]
+        elif op[0] == "pattern":   # e.g. `ls` succeeds, then fails inside the same step
+            world.fail_pattern[op[1]] = list(op[2])
         elif op[0] == "stop":
             world.stop_vm(specs[op[1] % len(specs)].vm)
         elif op[0] == "stop_at_helper":
@@ -757,3 +761,68 @@ def test_a_vm_stopping_between_listing_and_helper_call_never_deletes_another_ker
         state = c.snapshot.get(c.argv[-1])
         running_served = state is not None and state[0] == "running" and state[1]
         assert not running_served, f"deleted a running kernel {c.argv[-1]}"
+
+
+def test_an_unknown_listing_never_empties_the_anchor_under_running_kernels() -> None:
+    """Code review round 1 B1: a failing restart whose listings fail must not apply an anchor without the
+    entries of the kernels still running with tokens, and the pf check must notice a dropped entry."""
+    driver, world, _callers, clock = make()
+    driver.prepare()
+    run_for(driver, clock, 3)
+    assert len(served(driver)) == 4
+    world.fail_always.add("run")
+    world.stop_vm(f"{PROJECT}-kernel-verify")
+
+    def after_run(argv: list[str]) -> None:
+        if argv[:2] == ["container", "run"]:
+            world.fail_pattern["ls"] = [True, True]   # the failure path's listings
+
+    world.before_call = after_run
+    run_for(driver, clock, 60)
+    for c in world.by_kind("pf-apply"):
+        if c.code != 0:
+            continue
+        for name, (state, token) in c.snapshot.items():
+            if state == "running" and token:
+                v4 = world.networks[world.vms[name].network]["v4"] if name in world.vms else None
+                assert v4 is None or any(e.startswith(f"{v4},") for e in c.argv[5:]), name
+    assert served(driver) == {"kernel-agent", "kernel-pair-1", "kernel-user-ivan"}
+    driver.expected = []                            # an entry dropped by any path: the pf check fails closed
+    run_for(driver, clock, kv().PF_CHECK_INTERVAL_S + 1)
+    assert any(s == "pf_check_failed" for (_t, _k, s) in driver.events())
+
+
+def test_a_reset_during_another_reset_never_deletes_the_just_served_kernel() -> None:
+    """Code review round 1 B2 (FR-CLI-26 g): kernel-verify stops while kernel-agent's restart is in flight;
+    the poll must not judge kernel-agent against a listing older than its finished restart."""
+    driver, world, _callers, _ = make(threaded=True)
+    driver.pf_check_enabled = False
+    driver.start()
+    deadline = time.monotonic() + 10
+    while len(served(driver)) < 4 and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert len(served(driver)) == 4
+    verify, agent = f"{PROJECT}-kernel-verify", f"{PROJECT}-kernel-agent"
+    world.delays.update({"delete": 0.6, "run": 0.7})
+    armed = {"on": True}
+
+    def hook(argv: list[str]) -> None:
+        if armed["on"] and argv[:2] == ["container", "run"] and agent in argv:
+            armed["on"] = False
+            world.stop_vm(verify)
+
+    world.before_call = hook
+    start = len(world.calls)
+    world.stop_vm(agent)
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline and (armed["on"] or len(served(driver)) < 4):
+        time.sleep(0.1)
+    time.sleep(1.5)
+    before_stop = len(world.calls)
+    driver.stop()
+    deletes = [c for c in world.calls[start:before_stop] if c.kind == "delete"]
+    hits = [c.argv[-1] for c in deletes if c.snapshot.get(c.argv[-1]) == ("running", True)]
+    assert hits == []
+    agent_steps = [s for (_t, k, s) in driver.events() if k == "kernel-agent"]
+    assert "vm_exists" not in str(driver.states()["kernel-agent"].last_error)
+    assert agent_steps.count("served") == 2
