@@ -1,6 +1,7 @@
 """SRV-SEARCH [unit]: the find cascade over fake ports (entry, routing, gate, expansion, step 7, card shape).
 
-@trace FR-SEARCH-22 FR-SEARCH-23 FR-SEARCH-24 FR-SEARCH-29 INV-SEARCH-15 VEC-SEARCH-8 VEC-SEARCH-10
+@trace FR-SEARCH-22 FR-SEARCH-23 FR-SEARCH-24 FR-SEARCH-28 FR-SEARCH-29 INV-SEARCH-15 VEC-SEARCH-8
+@trace VEC-SEARCH-10
 """
 
 from __future__ import annotations
@@ -34,8 +35,11 @@ def _cards() -> Any:
 
 
 def _policy(**changes: Any) -> Any:
+    """The shipped policy with `changes`; the owner's judge_first is dropped (B6's order, as every
+    channel without it), unless a change puts it back (kl_owner_judge_first tests_planned)."""
     policy = need("reader.search.policy")
     data = copy.deepcopy(dict(policy.load().data))
+    data["channels"]["owner"].pop("judge_first", None)
     for path, value in changes.items():
         node = data
         keys = path.split("__")
@@ -566,3 +570,112 @@ def test_a_policy_error_is_a_find_error(monkeypatch: pytest.MonkeyPatch) -> None
     with pytest.raises(find.FindError) as caught:
         asyncio.run(find.find(caller, "owner", "q", deps=deps))
     assert caught.value.code == "policy_invalid"
+
+
+# ---- ADR-0040 stage 2: judge first on a judge-first channel (kl_owner_judge_first (2)-(4)) ----------------
+
+FIRST_ON = {"gate": {"mode": "always_judge", "margin": None}, "top_k": 3, "timeout_s": 2.0}
+QUERY = "a judge-first query"
+
+
+def _first(**changes: Any) -> Any:
+    """The owner channel judge-first with its own gate always_judge; the global gate stays never_judge."""
+    return _policy(channels__owner__judge_first=dict(FIRST_ON), **changes)
+
+
+def _six() -> list[Any]:
+    from dataclasses import replace
+
+    cards = [_card(f"c{i}", 0.9 - i / 10, "w " * 600, covers=[f"e{i}"]) for i in range(6)]  # 1,200 characters
+    cards[0] = replace(cards[0], context="ctx " * 300)  # a context longer than half a snippet
+    return cards
+
+
+def _snippet(card: Any, s: int) -> str:
+    """kl_owner_judge_first (3), from its text: the context head (at most s // 2, cut at whitespace),
+    a newline, then the body's head in what is left; without a context the body's head."""
+    def cut(text: str, limit: int) -> str:
+        if len(text) <= limit:
+            return text
+        at = text[: limit + 1].rfind(" ")
+        return text[:at] if at > 0 else text[:limit]
+
+    if card.context is None:
+        return cut(card.text, s)
+    head = cut(card.context, s // 2)
+    return head + "\n" + cut(card.text, max(0, s - len(head) - 1))
+
+
+def test_judge_first_reads_the_top_k_of_the_capped_expanded_set_as_snippets() -> None:
+    from reader.agent.judges import render_find_input
+
+    estimate = need("reader.search.policy").estimate
+    cards = _six()
+    judge = Judge()
+    out = _run(Corpus(cards), policy=_first(), judge=judge, query=QUERY, budget=1000)
+    assert len(judge.calls) == 1
+    sent = judge.calls[0].cards
+    # the top K = 3 by score, although 1.5 x a 1,000-token budget holds fewer of these ~650-token cards
+    assert [i for i, _ in sent] == ["c0", "c1", "c2"]
+    s = (6000 - len(render_find_input(QUERY, []))) // 3 - 8
+    assert [t for _, t in sent] == [_snippet(c, s) for c in cards[:3]]
+    assert all(len(t) <= s for _, t in sent) and len(sent[0][1].split("\n")[0]) <= s // 2
+    assert estimate(render_find_input(QUERY, list(sent))) <= 3000
+    assert out["judge_ran"] is True
+
+
+def test_judge_first_snips_every_layer_and_a_zero_snippet_is_slice_empty() -> None:
+    from reader.agent.judges import render_find_input
+
+    policy = _first()
+    policy.data["routes"]["owner.thematic"]["layers"] = ["L1", "L2"]
+    l2 = _card("sec:a", 0.95, "chapter words " * 200, covers=["e7"], layer="L2")  # 2,800 characters
+    judge = Judge()
+    _run(Corpus([l2, *_six()[1:]]), policy=policy, judge=judge, query=QUERY, budget=4000)
+    s = (6000 - len(render_find_input(QUERY, []))) // 3 - 8
+    first_id, first_text = judge.calls[0].cards[0]
+    assert first_id == "sec:a" and len(first_text) <= s and l2.text.startswith(first_text)
+    tiny = Judge()
+    small = _first(judge__input_cap_tokens=(len(render_find_input(QUERY, [])) + 3 * 8) // 2)  # s = 0
+    out = _run(Corpus(_six()), policy=small, judge=tiny, query=QUERY, budget=4000)
+    assert tiny.calls == [] and out["judge_skip"] == "slice_empty" and out["degraded"] is False
+
+
+def test_judge_first_step_seven_serves_the_rest_of_the_capped_set_and_never_a_dropped_card() -> None:
+    cards = _six()
+    near = _card("n", 0.0, "w " * 600, covers=["e9"])
+    judge = Judge(kept=["c2"])
+    out = _run(Corpus(cards, neighbours_of={"c5": [near]}), policy=_first(), judge=judge, query=QUERY,
+               budget=4000)
+    ids = [(c["id"], c["judged"]) for c in out["cards"]]
+    assert ids[0] == ("c2", True) and all(not j for _, j in ids[1:])
+    assert {"c0", "c1"}.isdisjoint(i for i, _ in ids)  # read and dropped
+    assert "c3" in {i for i, _ in ids}  # outside the top K, from the capped expanded set
+    score = {c.id: c.score for c in cards} | {"n": 0.4 * 0.5}  # n: reached from c5 (0.4) by expansion only
+    rest = [i for i, _ in ids[1:]]
+    assert rest == sorted(rest, key=lambda i: -score[i])  # pass 2 by score
+
+
+def test_judge_first_timeout_is_one_pass_over_the_capped_expanded_set() -> None:
+    cards = _six()
+    out = _run(Corpus(cards), policy=_first(), judge=Judge(skip="timeout"), query=QUERY, budget=4000)
+    never = _run(Corpus(cards), policy=_policy(), query=QUERY, budget=4000)  # no neighbours: the same set
+    assert out["judge_skip"] == "timeout" and out["degraded"] is True
+    assert [c["id"] for c in out["cards"]] == [c["id"] for c in never["cards"]]
+    assert not any(c["judged"] for c in out["cards"])
+
+
+def test_the_gate_and_the_order_are_per_channel() -> None:
+    find = _find()
+    policy = _first()
+    assert find.separated(policy, [0.9, 0.1], "owner") is False  # the owner's judge_first gate
+    assert find.separated(policy, [0.9, 0.1], "tutor") is True  # the global never_judge
+    assert find.separated(policy, [0.9, 0.1]) is True
+    judge = Judge()
+    _run(Corpus(_six()), policy=policy, judge=judge, channel="tutor", query=QUERY)
+    assert judge.calls == []
+    # without judge_first, the global gate always_judge keeps B6's order: the 1.5 x selection, full L1 text
+    judge = Judge()
+    _run(Corpus(_six()[1:]), policy=_policy(gate={"mode": "always_judge", "margin": None}), judge=judge,
+         query=QUERY, budget=1000)
+    assert 0 < len(judge.calls[0].cards) < 3 and judge.calls[0].cards[0][1] == "w " * 600

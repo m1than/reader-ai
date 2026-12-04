@@ -76,23 +76,13 @@
       }
     },
     "same_point_tau": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
-    "gate": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["mode", "margin"],
-      "properties": {
-        "mode": {"enum": ["never_judge", "always_judge", "margin"]},
-        "margin": {"type": ["number", "null"], "minimum": 0, "maximum": 1}
-      },
-      "if": {"properties": {"mode": {"const": "margin"}}},
-      "then": {"properties": {"margin": {"type": "number"}}}
-    },
+    "gate": {"$ref": "#/$defs/gate"},
     "judge": {
       "type": "object",
       "additionalProperties": false,
       "required": ["timeout_s", "input_cap_tokens"],
       "properties": {
-        "timeout_s": {"type": "number", "exclusiveMinimum": 0, "maximum": 8.0},
+        "timeout_s": {"$ref": "#/$defs/timeout"},
         "input_cap_tokens": {"type": "integer", "minimum": 1, "maximum": 3000}
       }
     },
@@ -120,6 +110,18 @@
   },
   "$defs": {
     "tokens": {"type": "integer", "minimum": 1, "maximum": 1000000},
+    "timeout": {"type": "number", "exclusiveMinimum": 0, "maximum": 8.0},
+    "gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "margin"],
+      "properties": {
+        "mode": {"enum": ["never_judge", "always_judge", "margin"]},
+        "margin": {"type": ["number", "null"], "minimum": 0, "maximum": 1}
+      },
+      "if": {"properties": {"mode": {"const": "margin"}}},
+      "then": {"properties": {"margin": {"type": "number"}}}
+    },
     "channel": {
       "type": "object",
       "additionalProperties": false,
@@ -127,7 +129,17 @@
       "properties": {
         "budget_default": {"$ref": "#/$defs/tokens"},
         "budget_max": {"$ref": "#/$defs/tokens"},
-        "card_context": {"type": "boolean"}
+        "card_context": {"type": "boolean"},
+        "judge_first": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["gate", "top_k", "timeout_s"],
+          "properties": {
+            "gate": {"$ref": "#/$defs/gate"},
+            "top_k": {"type": "integer", "minimum": 1, "maximum": 50},
+            "timeout_s": {"$ref": "#/$defs/timeout"}
+          }
+        }
       }
     },
     "patterns": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 500}, "maxItems": 50},

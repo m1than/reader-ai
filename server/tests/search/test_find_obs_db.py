@@ -26,11 +26,18 @@ VERSION = "e" * 64
 CANARY = "kanareyka" + uuid.uuid4().hex[:8]
 
 
-def _policy(mode: str) -> Any:
+def _policy(mode: str, first: bool = False) -> Any:
+    """The global gate as given; the owner's judge_first dropped (B6's order), or, with `first`, kept
+    with its own gate set to `mode` (kl_owner_judge_first tests_planned)."""
     policy = need("reader.search.policy")
     loaded = policy.load()
     data = copy.deepcopy(dict(loaded.data))
     data["gate"] = {"mode": mode, "margin": None}
+    owner = data["channels"]["owner"]
+    if first:
+        owner["judge_first"] = {**owner["judge_first"], "gate": {"mode": mode, "margin": None}}
+    else:
+        owner.pop("judge_first", None)
     return policy.Policy(data, loaded.facets_sha256)
 
 
@@ -123,6 +130,41 @@ def test_the_judged_find_subtree() -> None:
     assert select["reader.doc.0.judged"] is True and select["reader.find.judged_tokens"] > 0
     assert out["judge_source"] == "live"
     _no_canary(spans)
+
+
+def test_the_judge_first_find_subtree() -> None:
+    """kl_owner_judge_first (5): the preselection is the capped expanded set with no budget, so its
+    budget_tokens equal its tokens; the judge_wait input is the top 10 snippets' estimate."""
+    out, spans = _traced(Corpus(), _policy("always_judge", first=True), Judge())
+    named = _by_name(spans)
+    pre = dict(named["find.preselect"].attributes or {})
+    assert pre["reader.find.cards"] == len(CARDS)
+    assert pre["reader.find.budget_tokens"] == pre["reader.find.tokens"]
+    wait = dict(named["find.judge_wait"].attributes or {})
+    render = need("reader.agent.judges").render_find_input
+    estimate = need("reader.search.policy").estimate
+    sent = [(c.id, c.text) for c in CARDS[:10]]  # each text is shorter than its snippet
+    assert wait["reader.judge.input_tokens"] == estimate(render(f"what about {CANARY}", sent))
+    assert out["judge_ran"] is True
+    _no_canary(spans)
+
+
+@pytest.mark.parametrize("gate", ["shipped", "margin"])
+def test_a_separated_judge_first_gate_keeps_todays_preselect_span(gate: str) -> None:
+    """kl_owner_judge_first (5): with the gate separated (the shipped owner record; a margin that the
+    scores pass) the span is as today, budget_tokens the 1.5 x selection's budget."""
+    policy = _policy("never_judge", first=True)
+    if gate == "margin":
+        policy.data["channels"]["owner"]["judge_first"]["gate"] = {"mode": "margin", "margin": 0.05}
+    out, spans = _traced(Corpus(), policy, Judge())
+    pre = dict(_by_name(spans)["find.preselect"].attributes or {})
+    assert (pre["reader.find.expanded"], pre["reader.find.gate"], pre["reader.find.cards"]) == (
+        False, "separated", 0)
+    cards = need("reader.search.cards")
+    find = need("reader.search.find")
+    envelope = need("reader.search.policy").estimate(cards.text_of(find._envelope(BRAIN, VERSION, 21000)))
+    assert pre["reader.find.budget_tokens"] == int(1.5 * (out["budget"] - envelope))
+    assert out["judge_skip"] == "gate"
 
 
 @dataclass

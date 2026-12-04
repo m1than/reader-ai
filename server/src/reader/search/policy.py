@@ -57,6 +57,22 @@ class Policy:
         """FR-SEARCH-35: whether the channel's L1 cards carry their span's context prefix."""
         return bool(self.data["channels"][channel]["card_context"])
 
+    def judge_first(self, channel: str) -> Mapping[str, Any] | None:
+        """ADR-0040 stage 2 (kl_owner_judge_first (1)): the channel's judge-first record, or None (B6)."""
+        found: Mapping[str, Any] | None = self.data["channels"][channel].get("judge_first")
+        return found
+
+    def gate(self, channel: str) -> Mapping[str, Any]:
+        """The channel's own gate on a judge-first channel, else the global gate."""
+        first = self.judge_first(channel)
+        found: Mapping[str, Any] = first["gate"] if first is not None else self.data["gate"]
+        return found
+
+    def judge_timeout_s(self, channel: str) -> float:
+        """The channel's judge timeout on a judge-first channel, else the global `judge.timeout_s`."""
+        first = self.judge_first(channel)
+        return float(first["timeout_s"] if first is not None else self.data["judge"]["timeout_s"])
+
 
 def canonical(value: Any) -> bytes:
     """The module's canonical JSON: sorted keys, no spaces, non-ASCII kept, UTF-8."""

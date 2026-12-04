@@ -2910,8 +2910,36 @@ tasks:
         at 2001); kl_live's token check still runs for --eval-profile tutor (FAIL there, pre-existing)",
       later: "the next paid evaluation (--with-eval, mcp profile) runs at 4,000: its cost is unmeasured (the 2,000 run
         cost $0.368096 of the $1.50 cap); check --eval-cap-usd first. Stage 3 at S7.SRV-MCP may return mcp to 2,000" }
-  - { id: V.owner-judge-first, stage: V, kind: module, track: ai, status: todo,
+  - { id: V.owner-judge-first, stage: V, kind: module, track: ai, status: in_progress,
       needs: [V.adr-mcp-retrieval, V.mcp-budget-4000, V.thinking-off, V.judge-gate-budget],
+      branch: V/owner-judge-first,
+      built: "2026-12-04, $0 spent, not pushed: SRV-SEARCH kl_owner_judge_first (approved by agent; pointers in
+        FR-SEARCH-24/-28/-29/-34, INV-SEARCH-11; paired SRV-OBS FR-OBS-36 (d), OPS-DEPLOY FR-DEPLOY-16 (b)).
+        policy.json channels.owner.judge_first {gate never_judge, top_k 10, timeout_s 2.0} (shipped gate stays
+        never_judge everywhere; only policy_version moves); find.py capped-set preselection, top-K snippets
+        (s = floor((6000 - F) / K) - 8, context head <= s/2), cap-only slice, per-channel gate; judge_wait per-channel
+        timeout; cards.snippet. Spec 62ba4f20 .. c5858dfb, Red d6da9a49 (14 unit failures), Green 72088ddd, harness
+        b6264269 .. 096d18ef (spikes/judge-first-confirm). VEC-SEARCH-9 unchanged (no slice in it).",
+      spec_review: "deep-reviewer (Fable) round 1 changes (3 blocking: pre-registration hash too narrow and no
+        system tie between runs; 0-thinking check pooled lane and grades and had no post-flip live check;
+        find.preselect undefined when a judge-first gate separates), round 2 changes (3 blocking: fingerprint on the
+        host commit blocked run 2 after the ledger commit; failed lane calls (usage-less settle) voided a run;
+        post-flip live check vacuous under recorded replays), round 3 VERDICT approve (2026-12-04). All fixes and
+        non-blocking items listed in the block's review field",
+      code_review: "deep-reviewer (Fable) round 1 VERDICT approve, no blocking (2026-12-04); non-blocking applied to
+        the harness (line-buffered rows, pre-registered owner record and sole-material preconditions, docs); left:
+        room = 1 with a context yields '\\n' (unreachable at shipped bounds, s >= 91), the 8-character frame assumes
+        top_k <= 99 (schema max 50)",
+      checks: "ruff, mypy --strict clean; unit (search policy/find/search_unit, tutor_unit, obs eval_wired/find_spans,
+        agent) 713 passed; [db] test_judge_wait_db, test_find_obs_db, test_find_routes_db, test_tutor_find_db,
+        test_fact_source_db, test_prefix_search_db passed; trace-check 0 errors; guard-tests P7/P8 ok (base V/wave3
+        and origin/main); analyze.py --self-test ok; run.sh --run 1 --dry-run ok",
+      next: "the coordinator, after checking the budget: `bash spikes/judge-first-confirm/run.sh --run 1` in a morning
+        (06:00-11:49) or evening (18:00-23:49) Gulf-time window, then `--run 2` >= 6 h later in the other window, from
+        a checkout at this branch's code with `reader up` rebuilt on it; pilot the only active material, no
+        re-import between runs. Cost per run: upper $0.96 (480 calls at the $0.002 floor; cap $1.00), expected $0.16;
+        both runs upper $1.92, expected $0.33 (estimate.py, from the levers and arm E runs). Then: pick T -> the flip
+        (kl_owner_judge_first (9), after the SRV-OBS evaluation decision, open point 1); fail -> block for the owner",
       what: "ADR-0040 stage 2, spec first, deep-reviewer approval (verification stages, pricing): per-channel gate,
         judge order, K 10, snippets and judge.timeout_s (T from {1.5, 2.0}, chosen by the confirmation rule) in
         policy.json and policy.schema.json; owner channel

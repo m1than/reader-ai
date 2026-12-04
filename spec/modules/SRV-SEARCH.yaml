@@ -558,6 +558,10 @@ requirements:
       **ADR-0040 stage 1 (V.mcp-budget-4000, kl_mcp_budget):** the shipped `channels.mcp` is `budget_default` =
       `budget_max` = 4000 (was 2000 / 2000); every other channel, the routes, `gate` (`never_judge`) and `judge`
       are unchanged. The change moves `policy_version`. [unit] test_policy_unit.py.
+      **ADR-0040 stage 2 (V.owner-judge-first, kl_owner_judge_first (1)):** a channel record may carry the closed
+      object `judge_first` {`gate`, `top_k`, `timeout_s`}; a channel with it uses its own gate and timeout and the
+      judge-first order, a channel without it the global `gate` and `judge.timeout_s`. Shipped: owner only, gate
+      never_judge, top_k 10, timeout_s 2.0. [unit] test_policy_unit.py.
   - id: FR-SEARCH-25   # ADR-0039 revision, promoted in phase 2 (unit 2)
     text: >-
       **The coverage objective (B5).** Query elements E = the lexemes of `to_tsvector(cfg, query)` for each fts_config
@@ -676,6 +680,9 @@ requirements:
       `layers` (a target of a layer the route does not list is not added, e.g. an L2 section on an L1-only route)
       and the channel's eligibility (FR-SEARCH-30): no link into an ineligible L1 card is followed. [unit, db]
       test_find_unit.py ([db] expansion over real next links lands with the candidates, unit 4).
+      **ADR-0040 stage 2 (kl_owner_judge_first (1), (2)):** step 4 reads the channel's gate (`Policy.gate`); on a
+      judge-first channel the preselection is the whole capped expanded set in (score desc, id) order, with no
+      budgeted greedy. [unit] test_find_unit.py.
   - id: FR-SEARCH-29   # ADR-0039 revision, promoted in phase 2 (unit 2)
     text: >-
       **Step 7, final selection and order (B6).** Cards budget B. **Without an applied judge output:** one
@@ -691,6 +698,8 @@ requirements:
       saturated, quota_refused, no_provider} when no judge ran, and the trace the judged and unjudged token counts
       (FR-SEARCH-33; `slice_empty` joins SRV-OBS's enum, kl_paired_changes). The judge's `sufficiency` is recorded for
       the slice only and is not applied to the remainder. [unit] test_find_unit.py.
+      **ADR-0040 stage 2 (kl_owner_judge_first (4)):** unchanged in code; on a judge-first channel the remainder of
+      pass 2 is the rest of the capped expanded set. [unit] test_find_unit.py.
   - id: FR-SEARCH-30   # ADR-0039 revision, promoted in phase 2 (unit 3)
     text: >-
       **Personal-use cards per channel and caller (B8 table).** `entitled(caller, pack)` is true iff the caller owns
@@ -865,6 +874,10 @@ requirements:
       `reader.search.routes.judge_settings(handle) -> (provider, daily_budget_usd)`, gives (false, None) for an
       invalid or missing reader.yaml and (true, 3.00) for the owner with a provider; `post_open`'s provider flag
       comes from the same function (test_find_routes_db.py).
+      **ADR-0040 stage 2 (kl_owner_judge_first (3)):** on a judge-first channel the slice is the longest prefix,
+      within `judge.input_cap_tokens`, of the top `top_k` cards of the preselection sent as snippets, and the wait
+      and the row's deadline use the channel's `judge_first.timeout_s` (`Policy.judge_timeout_s`); every other
+      channel keeps (1) and the global timeout. [unit, db] test_find_unit.py, test_judge_wait_db.py.
   - id: FR-SEARCH-33   # ADR-0039 revision, promoted in phase 2 (unit 5)
     text: >-
       **Tracing and readers for SRV-OBS.** `find` opens FR-OBS-36's subtree through `reader.obs.find` helpers with
@@ -1022,6 +1035,8 @@ invariants:
       selection whose rendered estimate ≤ min(1.5 × budget, the cap); a recorded hit makes no row; an empty slice
       makes no row, no job and no call and reports `slice_empty`. [db] test_judge_wait_db.py (random corpora and
       budgets over a seeded generator instead of Hypothesis, as INV-SEARCH-13: the database state is shared).
+      On a judge-first channel (ADR-0040 stage 2, kl_owner_judge_first (6)) the row's cards are a prefix in score
+      order of the top `top_k` of the capped expanded set, as snippets, with an estimate ≤ the cap.
   - id: INV-SEARCH-14   # ADR-0039 revision, promoted in phase 2 (unit 5)
     text: >-
       **No text in judge job args (waiter side).** With a canary in the query and in a card text, no `judge.find` job's
@@ -1745,6 +1760,179 @@ kl_mcp_budget:
   review: "draft 2026-12-04 (d28a5cf8). deep-reviewer (Fable) round 1: VERDICT changes, 1 blocking — test_policy_unit.py's out-of-range case `channels.mcp.budget_default` 2001 stops raising at max 4000 (the reviewer ran the suite with 4000/4000) — fixed: that case and the budget_min case move to 4001 (tests_planned). Non-blocking applied: kl_live.py docstring and comment; effects (g) policy_changed in alignment, (h) up to twice the L2 cards per response, (i) the evaluation's unmeasured cost at 4,000 and baseline comparability. One round per policy (outside the complex areas); approved by agent 2026-12-04. Code review round 1 (8912b35e): VERDICT approve, no blocking. Lint fix after it: a comment in test_find_unit.py shortened for ruff E501, no oracle changed."
   approved_by: agent
   approved_at: 2026-12-04
+kl_owner_judge_first:
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-04
+  green_corrections: "lint only, no oracle changed: the Red tests' long lines re-wrapped for ruff E501 (test_policy_unit.py, test_find_unit.py, test_judge_wait_db.py, test_find_obs_db.py)"
+  task: V.owner-judge-first
+  adr: [ADR-0040, ADR-0039]
+  text: >-
+    **ADR-0040 stage 2 (accepted by the owner 2026-12-04): judge first on the owner channel, built now, switched on
+    only by two pre-registered confirmation runs.** Stage 1 (kl_mcp_budget) is merged. Prerequisites (ADR-0040 (d)):
+    V.thinking-off and V.judge-gate-budget are done; the 0-thinking live check on the lane's `judge.find` is part of
+    each confirmation run ((7) (v)) and, after the flip, of the stage live check ((9)).
+    (1) **Policy (amends FR-SEARCH-34).** A channel record may carry `judge_first` = {`gate` (the global gate's
+    schema: `mode` never_judge | always_judge | margin, `margin` number or null, a number when the mode is margin),
+    `top_k` (integer 1–50), `timeout_s` (number, 0 < t ≤ 8.0, the global bound)}, a closed object. A channel with
+    it uses its own gate (step 4), its own judge timeout (step 6's wait and the row's deadline) and the judge-first
+    order (2)–(4); a channel without it uses the global `gate`, the global `judge.timeout_s` and B6's order,
+    unchanged. `judge.input_cap_tokens` stays global and binds both orders. Accessors: `Policy.gate(channel)`,
+    `Policy.judge_first(channel)` (the record, or None) and `Policy.judge_timeout_s(channel)`. Shipped:
+    `channels.owner.judge_first` = {gate {mode never_judge, margin null}, top_k 10, timeout_s 2.0}; mcp, tutor and
+    pipeline carry none; the global `gate` stays never_judge and the global `judge` {timeout_s 2.2,
+    input_cap_tokens 3000} is unchanged. So no shipped request calls a judge: the owner's gate stays never_judge
+    until the flip (9). K 10 and the snippet rule are V3's, as measured (spikes/mcp-judge/RESULT.md, "Judge before
+    the selection"); 2.0 s is the confirmation runs' timeout (ADR-0040).
+    (2) **Step 5 on a judge-first channel (amends FR-SEARCH-24).** When its gate does not separate, the one-hop
+    expansion runs as today, and the preselection is the whole capped expanded set (the top `expand_cap` by score,
+    then id) in (score desc, id) order: no budgeted greedy and no `preselect_factor`. This is the spike's
+    `preselect_factor` 1e6, whose fill pass took every card of the capped set (FR-SEARCH-27 (a)'s fill admits any
+    card within the budget, and 50 cards of at most about 640 tokens each stay far below 1e6 × the budget).
+    (3) **Step 6 on a judge-first channel (amends FR-SEARCH-28 (1) and its wait).** The slice candidates are the
+    first `top_k` cards of the preselection. Each is sent as a snippet of s = max(0, ⌊(C − F) / K⌋ − 8) code
+    points, where C = ⌊`judge.input_cap_tokens` × chars_per_token_floor⌋ (3,000 × 2.0 = 6,000), F =
+    len(`judges.render_find_input(query, [])`) (the question and the frame), K = `top_k`, and 8 is the 7 characters
+    of "\n\n[nn] " around a card in the rendered input plus 1 of slack (the spike's constant). s = 0 (a cap too small
+    for the question and K cards) is `slice_empty`: no row, no job, no call. The body is the card's text as today:
+    the channel's served text, with an L1 text cut at `card_budgets.L1`. A card with a context (FR-SEARCH-35)
+    reads head + "\n" + cut_chars(body, max(0, s − len(head) − 1)), head = cut_chars(context, ⌊s / 2⌋); a card
+    without one reads cut_chars(body, s); `cut_chars` is the module's whitespace cut (hard without whitespace).
+    The slice is the longest prefix of those snippets, in that order, whose rendered input estimates ≤
+    `judge.input_cap_tokens` (no 1.5 × budget term). Because s comes from the same cap, F + K × (s + 8) ≤ C, so the
+    prefix rule cuts only when `judges.neutralise` lengthens a snippet (an instructions marker in the text) or the
+    snippets' frame grows; it is kept as the cap's guarantee. The empty slice, the recorded lookup, the context, the
+    request and the notification codes are FR-SEARCH-28's, unchanged; the wait and the row's deadline use the
+    channel's `judge_first.timeout_s`. At K 10 and a 100-character question, s = ⌊(6,000 − 120) / 10⌋ − 8 = 580.
+    Every layer gets the same snippet (the spike patched only the L1 path, a declared difference); the owner routes
+    are L1 only (routes_initial), so the measured inputs and the shipped ones are the same. No vector changes:
+    VEC-SEARCH-9 (named in ADR-0040's Rework) is the per-channel card table and pins no slice, and VEC-SEARCH-10's
+    cases cover the judge-last order, which every channel without `judge_first` keeps.
+    (4) **Step 7 (FR-SEARCH-29), unchanged in code.** With an applied output: pass 1 over the kept cards under B in
+    the judge's order, pass 2 over the preselection minus the slice under the residual budget and k. On a
+    judge-first channel that remainder is the rest of the capped expanded set: the cards outside the top K and the
+    top-K cards the cap cut from the slice. Cards the judge read and dropped are excluded. Without an applied
+    output (timeout, error, budget, saturated, quota_refused, no_provider, slice_empty): one pass over the capped
+    expanded set, as today.
+    (5) **Tracing (paired SRV-OBS FR-OBS-36 (d)).** When the gate separates (`reader.find.expanded` false, the shipped
+    owner state until the flip), `find.preselect` is as today on every channel, `reader.find.budget_tokens` ⌊1.5 ×
+    the cards' budget⌋ included. Only when a judge-first channel's gate does not separate (`reader.find.expanded`
+    true), `find.preselect` records the capped expanded set: `reader.find.cards` is its size, `reader.find.tokens` its cost, and `reader.find.budget_tokens`
+    the same cost, because step 5 applies no budget there. `find.judge_wait`'s `reader.judge.input_tokens` is the
+    estimate of the rendered snippets. Span names, keys and the tree are unchanged.
+    (6) **INV-SEARCH-11 on a judge-first channel.** At most one row and one job; the row's cards are a prefix, in
+    score order, of the top `top_k` cards of the capped expanded set, each card's text its snippet, with a rendered
+    estimate ≤ `judge.input_cap_tokens`; the row's deadline − created_at = the channel's `timeout_s`.
+    (7) **The confirmation runs (pre-registered; spikes/judge-first-confirm/RESULT.md "Pre-registered rule", fixed
+    before the first run and quoted here).** Two runs, at least 6 hours apart, one in the morning (06:00–11:59 Gulf
+    time, UTC+4) and one in the evening (18:00–23:59 Gulf time), in either order. Each run uses the 90 questions of
+    `spec/fixtures/eval/pilot-eval-v1.yaml` on the owner channel of the deployed stack and four arms. V0: the
+    shipped policy at budget 2,000. V2: the shipped policy at budget 4,000. J (judged): the shipped policy with
+    exactly one in-memory change, `channels.owner.judge_first.gate.mode` always_judge, at budget 4,000, through the
+    shipped `Waiter` on the deployed `worker-judge` lane (timeout 2.0 s as shipped). D (degraded, harness-only): J's
+    policy with a judge that degrades at once with `timeout` (no call). Before J, the owner's recorded `judge.find`
+    outputs for the pilot pack are deleted with the shipped `judges.forget_pack` (a cache with 30-day retention; it
+    is the trigger-allowed DELETE, on every line for that pack) in its own committed transaction, the deleted count
+    is recorded, and the run refuses to start (no spend) unless no `judge.find` output for the pack remains; so each
+    J question makes one live call and no recorded output stands in for a measurement. SRV-OBS's `judge_inputs`
+    copies (FR-OBS-38) are not deleted. The lane is restarted and awaited healthy before the run; J runs first, so
+    its first calls are cold, which is accepted as conservative. The response at T for a question is J's cards
+    when J's judge output was applied live and the waiter's wait w is ≤ T, and D's cards otherwise. w is the wall
+    time of the whole `Waiter` call (the recorded lookup, the insert, the queue hop, the call, NOTIFY and the read
+    of the output), a few milliseconds longer than the span the shipped timeout counts (from just before the
+    insert), so a reply that arrives within the timeout can still count as degraded at T = 2.0: conservative, and
+    small against the 0.16 s margin. Its find time at T is t_find − w + min(w, T). Each distinct (question,
+    ordered card id list) among V0, V2 and the responses at 1.5 s and 2.0 s is graded once per run (the driver
+    grades every distinct list of V0, V2, J and D, a superset) by judge-gate's Haiku grader prompt (unchanged),
+    shown each card's title, context and text, through the shipped provider with `thinking_off` (output cap 300);
+    a failed grade is retried once, at most 30 retries per run (a harness choice bounding cost); a set whose grade
+    never comes back ok is missing, never insufficient. For each T in
+    {1.5, 2.0} and each run, `pass(run, T)` holds when all of these hold:
+    (a) degradation: of J's questions whose judge was attempted (`judge_ran`, or `judge_skip` other than gate and
+    slice_empty), at most 20% are not judged at T;
+    (b) gain: the responses at T beat V0 and beat V2, each with an exact two-sided McNemar test at p < 0.05 and more
+    gains than losses, on the questions graded ok in both; no question type (exact, thematic, fact-check) loses a
+    net of more than 2 against either; and find p95 at T (nearest rank) over J's questions is < 2.5 s;
+    (v) validity: the run ended without reaching its cap; no arm and no response at T misses more than 10% of its
+    90 questions or grades; no J row has `judge_source` recorded; and the live 0-thinking check (ADR-0040 (d)),
+    on the owner's `judge.find` settle rows in `agent_spend` since the run started, split by run id: the lane's
+    calls (every run id but the grader's) that carry usage (`output` not null) number at least one per live J
+    output, and every one of them reports a thinking count equal to 0 (a null count on such a row fails); the
+    grades (the grader's run id) have none above 0. Lane rows without usage (a call that failed: `upstream_retry`,
+    `deadline_exceeded`, an SDK error, which settle with no usage) are reported, not gating; (a) already counts
+    their questions as degraded. A J question whose find raised (`find_error`) counts as attempted and not judged
+    in (a), and is reported.
+    The rule picks the smallest T in {1.5, 2.0} with pass(run 1, T) and pass(run 2, T). Preferring the smaller T is a
+    latency choice; both values' numbers are reported. (c) Reported, not gating: judged-path completion at each T,
+    judge USD per query (J's phase spend / 90), mean card tokens, sufficiency by type, D-against-J card-set
+    mismatches on questions J did not judge (0 expected), and `worker-judge`'s cgroup `memory.peak`,
+    `memory.events` oom_kill, `memory.stat` anon and the `/tmp` use at the end, and `docker stats` samples, with
+    thinking off. The windows (06:00–11:59, 18:00–23:59 Gulf time) are a harness reading of ADR-0040's "morning"
+    and "evening"; 00:00 UTC (04:00 Gulf, when the daily ledger scope turns) lies outside both.
+    (8) **Same system, no re-roll.** The pre-registration id is the sha256 (12 hex) of run.sh, driver.py,
+    analyze.py, estimate.py, RESULT.md down to "## Results", `spec/fixtures/eval/pilot-eval-v1.yaml` and
+    policy.json; run.sh refuses uncommitted changes under server/, deploy/, sandbox/, spec/fixtures/eval/ and the
+    harness directory (other files, such as docs/progress.yaml with run 1's ledger row, may change between the
+    runs). Each run's start row records the git commit (reported) and a fingerprint: the pre-registration id, the
+    git tree ids of server/, deploy/ and sandbox/ at HEAD, the `worker` and `worker-judge` image ids, the shipped
+    `policy_version`, V0's `brain_version`, the `judge.find` judge name and model, and the claude-agent-sdk and
+    bundled CLI versions. Run 2 is refused before any spend (the driver compares after V0, which makes no call)
+    when its fingerprint differs from run 1's; a commit that touches none of those trees (a progress.yaml edit)
+    does not change it. run.sh refuses a launch in the last 10 minutes of a window (the start row is written after
+    the lane restart and V0) and a run number that already has a started run under the same id, and
+    refuses run 2 when run 1 is invalid or passes at no T (the outcome is already `fail`). If no T passes in both
+    runs, or a run is invalid, the task blocks for the owner and is not run again; a changed configuration is a
+    new pre-registration and two new runs.
+    (9) **The flip, pre-registered.** Precondition: the SRV-OBS decision of open point 1 (the evaluation after the
+    flip) is approved first. When the rule picks T, one change, spec-first under this block and with a
+    deep-reviewer approve (complex area), sets exactly: `channels.owner.judge_first.gate.mode` always_judge and
+    `channels.owner.judge_first.timeout_s` T; `deploy/compose.yaml` `worker-judge` `mem_limit` = `memswap_limit` =
+    ⌈1.25 × the larger `memory.peak` of the two runs / 128 MiB⌉ × 128 MiB (paired OPS-DEPLOY FR-DEPLOY-16 (b), which
+    the analysis prints; an oom_kill above 0 in either run, a missing memory.events, or a lane restart during a run
+    (its RestartCount and StartedAt recorded before and after) voids the value and the limit stays 2g);
+    test_policy_unit.py's shipped record and test_judge_lane.py's limit with them; and the live checks that expect
+    no judge on `/api/find` (e2e/live/lib/kl_live.py, obs_live.py, e2e/web/live/owner.slice.ts). After the flip the
+    stage live check (kl_live.py) sends its owner `find` question with a per-run nonce appended (so no recorded
+    output can answer it: `judge_outputs` is keyed by owner, query, cards and judge name, not by the CLI), requires
+    `judge_ran` true with `judge_source` live on at least one find (a dead lane or a recorded replay fails it),
+    accepts a degrading skip on the others, and asserts that an owner `judge.find` settle row with usage created
+    after the check started reports a thinking count equal to 0 (ADR-0040 (d)); each call costs about $0.00059,
+    at most the $0.002 reserve floor under the $0.01 run cap, within the owner's $3.00 daily budget. A bump of the
+    bundled CLI fails server/tests/agent/test_thinking_pin.py (SRV-AGENT bounds.cli_version), whose spec requires
+    the override re-measured before the pin moves; the flip change adds a pointer in SRV-AGENT FR-AGENT-13 (a) and
+    the pin test's message that this live check is part of that re-measure. If no T passes, the owner gate stays
+    never_judge and `mem_limit` stays 2g.
+    **Effects.** (a) `policy_version` moves now (a new declared key) and again at the flip; behaviour does not move
+    now: the owner gate is never_judge. Each move changes the pipeline fact-check route key (SRV-PIPELINE's step
+    input hash carries the response's `policy_version`), so recorded fact-check steps are not reused across it,
+    and an in-flight judge-alignment proposal refuses `policy_changed` (as kl_mcp_budget effect (g)). (b) After the flip, every owner-channel `find` that has a judge port calls `judge.find` first: `POST
+    /api/find` (FR-SEARCH-8) at its default 2,000 or a requested budget up to 21,000. The confirmation measures 4,000
+    only. The judge's input (the top 10 of the capped expanded set) does not depend on the budget, so (a) and the
+    judge latency carry over to 2,000; sufficiency at 2,000 rests on the levers and arm E runs (V1offk10 45 and 41
+    of 90 against V0 29 and 30), not on a lane run. (c) After the flip, SRV-OBS's evaluation, which calls `find` on
+    the owner channel with no judge port (`obs/eval.py`, `judge=None`), gets `judge_skip: error` and `degraded`
+    true and measures the degraded set (the capped expanded set under the profile's budget) instead of the
+    never-judge set, which is neither the mcp channel's nor the owner's behaviour; every record is `not_separated`
+    with `judge_ran` false, so the Run metric `judged_completion` becomes 0.0. The SRV-OBS decision (open point 1)
+    is a precondition of the flip (9). After the flip, SRV-OBS `judge_inputs` rows hold the snippet inputs while
+    the label view (`cards.read`) shows the full card text; FR-OBS-41's `judge.find` half, when wired, rebuilds
+    inputs with the snippet rule (3). (d) The tutor (channel tutor), the pipeline and `mcp` are
+    unchanged: no `judge_first`, global gate never_judge, so SRV-SEARCH kl_open_points 5 (c) does not apply.
+    (e) Daily judge spend after the flip: about $0.00059 a query, bounded per UTC day by the owner's
+    `budgets.owner_judge_daily_usd` ($3.00, about 5,080 queries; FR-SEARCH-28, ADR-0040 Consequences).
+    (f) B5's bounds hold per greedy pass of step 7 over its own input; there is no end-to-end bound (ADR-0040
+    Consequences).
+  tests_planned:
+    - "change server/tests/search/test_policy_unit.py [unit] (FR-SEARCH-34): the shipped owner record carries judge_first {gate {never_judge, null}, top_k 10, timeout_s 2.0}; mcp, tutor and pipeline carry no judge_first; the global gate and judge are unchanged; owner's judge_first and its gate join the closed objects (an extra key is refused); refused: top_k 0 and 51, timeout_s 0 and 8.1, its gate mode margin without a margin; accessors: gate('owner') is the owner's never_judge, gate('tutor') the global one; judge_timeout_s('owner') 2.0, ('tutor') 2.2; judge_first('mcp') None; a valid variant with an owner margin gate loads"
+    - "add to server/tests/search/test_find_unit.py [unit] (FR-SEARCH-24, -28, -29; a new trace id FR-SEARCH-28 on the file): on a judge-first channel with its gate always_judge and the global gate never_judge, the judge reads the top K (K 3) of the capped expanded set by score, not the 1.5 × budget selection (a budget at which that selection holds one card); each card's text is its snippet with s = ⌊(6,000 − len(render_find_input(q, []))) / 3⌋ − 8, the context head at most ⌊s/2⌋ and cut at whitespace, a card without context its body's head; a non-L1 card (an L2 card on a route that lists L2) gets the same snippet; a cap so small that s = 0 gives slice_empty with no call; the rendered slice estimates ≤ the cap; kept cards come first, then the rest of the capped expanded set (a card outside the top K is served), and a dropped card never; a timeout gives one pass over the capped expanded set; the same channel without judge_first and the global gate always_judge keeps B6's order (the 1.5 × selection); tutor stays on the global never_judge while the owner's judge_first gate is always_judge"
+    - "change server/tests/search/test_find_unit.py, test_judge_wait_db.py and test_find_obs_db.py helpers [unit, db]: the policies built to exercise B6's order on the owner channel drop `channels.owner.judge_first`, so the existing oracles keep pinning the judge-last order (which stays the behaviour of every channel without judge_first); no oracle changes"
+    - "add to server/tests/search/test_judge_wait_db.py [db] (FR-SEARCH-28, INV-SEARCH-11): on the owner channel with judge_first {always_judge, top_k 2, timeout_s 1.25} the row's deadline − created_at is 1.25 s while the global judge.timeout_s is 2.2, and the row's cards are the snippets of the first two cards; a tutor-channel find with the global gate always_judge keeps the global timeout; INV-SEARCH-11's judge-first clause over a seeded generator (random corpora, top_k and budgets, as the existing judge-last case): at most one row, its cards a score-order prefix of the top top_k, each text at most s, the rendered estimate ≤ the cap"
+    - "add to server/tests/search/test_find_obs_db.py [unit] (FR-SEARCH-33): a judge-first find whose gate does not separate has find.preselect reader.find.cards = the capped expanded set's size and reader.find.budget_tokens = reader.find.tokens, and find.judge_wait's input_tokens is the snippets' estimate; with the shipped owner record (judge_first gate never_judge) and with a judge_first margin gate that separates, find.preselect is as today (expanded false, budget_tokens ⌊1.5 × the cards' budget⌋)"
+    - "the harness (spikes/judge-first-confirm, outside the spec gate, never imported by shipped code): analyze.py --self-test pins the rule (7)-(9) on synthetic rows: assembly at T, find time at T, the degradation share, McNemar against V0 and V2, the type guard, validity (cap, missing, recorded, the lane's and the grades' thinking split, a lane row without a count failing), the smallest-T choice across two runs, the timing rule (6 h, morning and evening Gulf time), a run 2 whose fingerprint differs from run 1's refused, run 2 refused after an invalid or failing run 1, the mem_limit rounding and an oom_kill voiding it, and that the grader prompt equals judge-gate's; run.sh runs it before any spend"
+  open_points:
+    - "1. After the flip, SRV-OBS's evaluation on the owner channel measures the degraded set and reports judged_completion 0.0 (Effects (c)); a SRV-OBS change, approved before the flip (9), decides between passing a waiter (judge spend per evaluated record) and running the evaluation with the owner gate off."
+    - "2. The confirmation measures 4,000; the owner channel's default stays 2,000 (ADR-0040 stage 1 leaves it). Whether `/api/find`'s default should be 4,000 is the owner's (Effects (b))."
+  review: "draft 2026-12-04 (62ba4f20); Red tests written against the draft. deep-reviewer (Fable) round 1 on 62ba4f20: VERDICT changes, 3 blocking, fixed: (1) the pre-registration id covers run.sh, estimate.py, RESULT.md and the fixture too, each run records a system fingerprint and run 2 is refused when it differs or the tree is dirty ((8)); (2) the 0-thinking check splits the lane's calls from the grades and requires every lane row to report 0, and the post-flip stage live check asserts it, tied to the CLI pin ((7) (v), (9)); (3) (5) applies only when a judge-first gate does not separate, the separated span stays as today. Non-blocking applied: s = 0 → slice_empty; the prefix cut's reach; the 8-character constant; forget_pack in its own transaction with a count and a zero-remaining check, judge_inputs untouched; ordered card lists; w's few milliseconds; cold start accepted; run 2 refused after a failed run 1; 'about $0.00059'; the live check needs one judge_ran; Effects (a) pipeline key and alignment, (c) judged_completion 0.0 and the SRV-OBS decision as a precondition, judge_inputs snippets; oom_kill voids the limit and anon and /tmp are recorded; tests for a card without context, a non-L1 snippet and a seeded INV-SEARCH-11 property; no vector changes; reported-wording aligned; harness choices labelled. Round 2 on e4161007: VERDICT changes, 3 blocking, fixed: (1) the fingerprint compares the git trees of server/, deploy/ and sandbox/ (and both image ids), not the commit, and the dirty check covers only those paths, so run 1's ledger commit does not block run 2; (2) the 0-thinking check reads only lane rows with usage (failed calls settle without usage and stay reported); (3) the post-flip live check sends a per-run nonce and requires judge_source live plus a fresh settle row. Non-blocking applied: lane image id, a 10-minute launch margin, a missing memory.events or a lane restart voids mem_limit, J find errors count as attempted and not judged, the SRV-AGENT pointer comes with the flip. Round 3 on f827018a: VERDICT approve, no blocking; non-blocking applied (FR-DEPLOY-16 (b) voiding conditions aligned, run 1's start window checked in decide, harness docstrings). Do not re-import or rebuild the pilot between the runs: brain_version is in the fingerprint. Approved by agent 2026-12-04."
 kl_r3_embed:
   status: approved
   approved_by: agent
