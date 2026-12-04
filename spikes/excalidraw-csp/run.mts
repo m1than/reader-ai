@@ -6,7 +6,7 @@
 // No network beyond 127.0.0.1: any request to another origin is aborted by a route and counted.
 // Usage (after `npm ci && npx vite build`): node run.mts
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, extname, join, normalize, sep } from 'node:path';
@@ -189,6 +189,11 @@ const state = async (page: Page, c: Ctx, name: string, selector: string, open: (
   const s = await scan(page);
   c.egress[name] = s.egress;
   c.links[name] = s.link;
+  // Patched build (README P8(f)): the visible items of a context menu, by label.
+  if (name.endsWith('context_menu'))
+    c.menus[name] = await page.locator('.context-menu li').evaluateAll((els) =>
+      els.filter((e) => (e as HTMLElement).getBoundingClientRect().height > 0).map((e) => (e as HTMLElement).innerText.split('\n')[0]?.trim() ?? ''),
+    );
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
   // A modal (the help dialog) ignores Escape while the canvas has focus (run 1): close it on its backdrop.
@@ -208,7 +213,7 @@ const need = (ok: unknown, what: string) => {
 const FREE = { x: 1100, y: 760 } as const;
 
 // ---- Scenarios (gated: part of the pass rule; reported: numbers only). Names match src/Canvas.tsx.
-interface Ctx { page: Page; checks: Record<string, unknown>; egress: Record<string, unknown[]>; links: Record<string, unknown[]> }
+interface Ctx { page: Page; checks: Record<string, unknown>; egress: Record<string, unknown[]>; links: Record<string, unknown[]>; menus: Record<string, string[]> }
 interface Scenario { name: string; gated: boolean; control?: true; render: boolean; steps: (c: Ctx) => Promise<void> }
 const initialScan = async (c: Ctx) => {
   const s = await scan(c.page);
@@ -287,6 +292,8 @@ const SCENARIOS: Scenario[] = [
       await drag(page, { x: 200, y: 700 }, { x: 320, y: 760 });
       await page.keyboard.press('e');
       await drag(page, { x: 190, y: 690 }, { x: 330, y: 770 });
+      // Patched build (reported): freedraw elements left right after the eraser drag (0: the eraser still erases).
+      checks.freedraw_after_erase = await page.evaluate(() => (window as unknown as W).__harness.elements().filter((e) => e.type === 'freedraw').length);
       await page.keyboard.press('t');
       await page.mouse.click(500, 780);
       await page.keyboard.type('free note');
@@ -418,6 +425,27 @@ const SCENARIOS: Scenario[] = [
 
 // ---- Run.
 interface Csp { directive: string; blocked: string; disposition: string; source: string; line: number; sample: string; frame?: string }
+// ---- Patched build (README "Patched build"): the plugin's manifest; the run stops without it or with a row missing.
+const PATCH_ROWS = [
+  'font-fallback-push', 'font-fallback-const', 'module-img-data', 'eraser-cursor', 'laser-cursor', 'image-preview-cursor',
+  'css-data-urls', 'context-menu-library', 'context-menu-copy-svg',
+];
+const patchManifestPath = join(dist, '.vite/excalidraw-patch.json');
+if (!existsSync(patchManifestPath)) throw new Error('patched build: dist/.vite/excalidraw-patch.json missing (not a patched build)');
+const patchManifest = JSON.parse(readFileSync(patchManifestPath, 'utf8')) as { version: string; rows: { id: string }[]; assets: string[] };
+const unapplied = PATCH_ROWS.filter((id) => !patchManifest.rows.some((r) => r.id === id));
+if (unapplied.length > 0 || patchManifest.version !== '0.18.1') throw new Error(`patched build: rows not applied ${unapplied.join(', ')} (version ${patchManifest.version})`);
+// P7(c): the built JS and CSS hold no esm.sh and no CSS data: URL in any quote form.
+const distScan = () => {
+  const files = readdirSync(join(dist, 'assets')).filter((f) => /\.(js|css)$/.test(f));
+  const esm = files.filter((f) => readFileSync(join(dist, 'assets', f), 'utf8').includes('esm.sh'));
+  const cssData = files.filter((f) => f.endsWith('.css')).flatMap((f) => [...readFileSync(join(dist, 'assets', f), 'utf8').matchAll(/url\(\s*["']?\s*data:/gi)].map(() => f));
+  return { files: files.length, esm_sh: esm, css_data_urls: cssData };
+};
+// The patched run uses the run-3 policy exactly (README "What is fixed").
+const RUN3_CSP_SHA256 = '40acdb0e477c51c5cccb5e53b75b2b8a7d364f519b8d36cd4a660b94e08ded54';
+if (createHash('sha256').update(csp).digest('hex') !== RUN3_CSP_SHA256) throw new Error('patched build: the CSP differs from run 3');
+
 const reportDoc = (b: unknown): string => {
   const r = (b as { 'csp-report'?: { 'document-uri'?: string } })?.['csp-report'];
   return r?.['document-uri'] ?? '';
@@ -483,7 +511,7 @@ const main = async () => {
       if (p !== page) p.on('websocket', (ws) => sockets.push(ws.url()));
     });
     const started = Date.now();
-    const c: Ctx = { page, checks: {}, egress: {}, links: {} };
+    const c: Ctx = { page, checks: {}, egress: {}, links: {}, menus: {} };
     let voidReason: string | undefined;
     try {
       if (sc.control) {
@@ -500,6 +528,23 @@ const main = async () => {
         c.checks.canvas = await staticInk(page);
       }
       await sc.steps(c);
+      // Patched build (reported): each emitted asset loads as an image (naturalWidth > 0).
+      if (!sc.control)
+        c.checks.patch_asset_widths = await page.evaluate(
+          (urls) =>
+            Promise.all(
+              urls.map(
+                (u) =>
+                  new Promise<[string, number]>((resolve) => {
+                    const img = new Image();
+                    img.onload = () => resolve([u, img.naturalWidth]);
+                    img.onerror = () => resolve([u, -1]);
+                    img.src = `/${u}`;
+                  }),
+              ),
+            ),
+          patchManifest.assets,
+        );
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       c.checks.fonts_loaded = await page.evaluate(() =>
         [...(document.fonts as unknown as Iterable<FontFace>)].filter((f) => f.status === 'loaded').map((f) => f.family),
@@ -554,6 +599,8 @@ const main = async () => {
       requests: requests.length,
       egress_ui: c.egress,
       link_ui: c.links,
+      context_menus: c.menus,
+      patch_asset_requests: requests.filter((r) => r.url.startsWith('/assets/excalidraw-patch/')).map((r) => ({ url: r.url, origin: r.origin, status: r.status, ctype: r.ctype })),
       checks: c.checks,
     });
   }
@@ -563,12 +610,18 @@ const main = async () => {
 
   // ---- The pre-registered rule (README "Pass rule"), applied mechanically. FAIL on recorded evidence takes
   // precedence over VOID; VOID needs a thrown step, an unproven detector or a silent endpoint.
-  type S = { name: string; gated: boolean; control: boolean; void: string | null; csp_enforced_events: Csp[]; csp_report_only_events: number; csp_reports_endpoint: unknown[]; console_csp: string[]; foreign_requests: string[]; fonts: { requests: number; not_ok: string[] }; egress_ui: Record<string, unknown[]>; checks: Record<string, unknown> };
+  type S = { name: string; gated: boolean; control: boolean; void: string | null; csp_enforced_events: Csp[]; csp_report_only_events: number; csp_reports_endpoint: unknown[]; console_csp: string[]; page_errors: string[]; foreign_requests: string[]; fonts: { requests: number; not_ok: string[] }; egress_ui: Record<string, unknown[]>; context_menus: Record<string, string[]>; patch_asset_requests: { url: string; origin: string; status?: number; ctype?: string }[]; checks: Record<string, unknown> };
   const all = scenarios as unknown as S[];
   const failures: string[] = [];
   const voids: string[] = [];
+  // P7(c).
+  const scanned = distScan();
+  if (scanned.esm_sh.length > 0 || scanned.css_data_urls.length > 0)
+    failures.push(`P7(c) dist: esm.sh in ${scanned.esm_sh.join(', ') || '-'}; CSS data: URLs ${scanned.css_data_urls.length}`);
   for (const s of all) {
-    if (s.void !== null) voids.push(`${s.name}: ${s.void}`);
+    // Patched build (README P8(c)): run 3 proved every step of the harness, so a thrown step of an Excalidraw scenario
+    // (an unmet read-back included) is a FAIL; only the control's stays VOID.
+    if (s.void !== null) (s.control ? voids : failures).push(`${s.name}: ${s.control ? '' : 'P8(c) '}${s.void}`);
     if (s.control) {
       const doc = s.csp_reports_endpoint.filter((b) => reportDoc(b).endsWith('/control/'));
       const worker = s.csp_reports_endpoint.filter((b) => reportDoc(b).endsWith('/control/worker.js'));
@@ -591,6 +644,12 @@ const main = async () => {
     const c = s.checks;
     const refusedTools = ((c.tools as string[] | undefined) ?? []).filter((t) => /toolbar-(image|embeddable|magicframe)$/.test(t));
     if (refusedTools.length > 0) failures.push(`${s.name}: P5 refused tool(s) visible: ${refusedTools.join(', ')}`);
+    // P8(d)-(f).
+    if (s.page_errors.length > 0) failures.push(`${s.name}: P8(d) ${s.page_errors.length} page error(s)`);
+    const badAssets = s.patch_asset_requests.filter((r) => r.origin !== `http://localhost:${port}` || r.status !== 200 || !/^image\/(svg\+xml|png)/.test(r.ctype ?? ''));
+    if (badAssets.length > 0) failures.push(`${s.name}: P8(e) patch asset request(s) not ok: ${badAssets.map((r) => `${r.status} ${r.ctype} ${r.url}`).join(', ')}`);
+    const banned = Object.entries(s.context_menus).flatMap(([k, items]) => items.filter((i) => /add to library|copy to clipboard as svg/i.test(i)).map((i) => `${k}: ${i}`));
+    if (banned.length > 0) failures.push(`${s.name}: P8(f) ${banned.join('; ')}`);
     if (s.void !== null) continue;
     const fontsFailed = (c.fonts_failed as string[] | undefined) ?? [];
     if (s.fonts.requests === 0 || s.fonts.not_ok.length > 0 || fontsFailed.length > 0)
@@ -603,7 +662,9 @@ const main = async () => {
   }
   const verdict = failures.length > 0 ? 'FAIL' : voids.length > 0 ? 'VOID' : 'PASS';
   const result = {
-    spike: 'excalidraw-csp',
+    spike: 'excalidraw-csp/patched',
+    patch: patchManifest,
+    dist_scan: scanned,
     date: new Date().toISOString(),
     verdict,
     failures,
