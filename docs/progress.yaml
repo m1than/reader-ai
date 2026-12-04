@@ -2428,8 +2428,34 @@ tasks:
         kernel-to-kernel reach not probed. pf stays enabled by another holder after the run (anchor empty)",
       next: "V.kernel-runtime-b: implement ADR-0042 for B (Rework table: supervisor token, relay, reader up driver and
         watcher, forwarder, tests; ~700-1,290 lines), with the findings above as requirements" }
-  - { id: V.kernel-runtime-b, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kernel-microvm-pf],
-      branch: V/kernel-runtime-b,
+  - { id: V.kernel-runtime-b, stage: V, kind: module, track: engineering, status: blocked, needs: [V.kernel-microvm-pf],
+      branch: V/kernel-runtime-b (spec), V/kernel-runtime-b-code (code, from V/wave3),
+      reason: "code phase done and reviewed; the [vm] tests (OPS-SANDBOX test_vm*.py, OPS-CLI test_kernelvm_vm.py,
+        READER_TEST_VM=1) and the live check e2e/live/stage-V-kernel-b.sh need the root pf helper installed once by
+        the owner; the agent never runs sudo with a password",
+      ask: "after V/kernel-runtime-b-code is merged: `sudo bash deploy/host/kernel-pf-install.sh` once from that
+        checkout (the helper changed in code review, so an install from an earlier commit is stale and FR-CLI-27 d
+        reports pf_helper_stale); `container system start`; then the agent runs READER_TEST_VM=1 [vm] tests,
+        re-records VEC-CLI-6 (container ls / network inspect, confirming the `running` state string) and runs
+        stage-V-kernel-b.sh",
+      code: "2026-12-04 on V/kernel-runtime-b-code. Red: 3180ad67 (OPS-DEPLOY), 29ea23b1 (OPS-SANDBOX), 4091749b
+        (SRV-CONFIG, SRV-KERNEL, OPS-CLI; revised ids promoted with their tests, deploy/host/** claimed by OPS-CLI).
+        Green: edd5fae3 (forwarder image, x-kernel-fwd), 4fdd4023 (supervisor token mode, setuid strip), e8c0b8ad and
+        3d4e45d9 (kernels mapping form; token header, 401/403 re-read, host-anchored reset; websockets' DEBUG
+        handshake logging of Authorization silenced, found by INV-KERNEL-6's canary test), ee6a05e5 (reader.cli.kernelvm
+        driver, deploy/host/reader-kernel-pf.sh and kernel-pf-install.sh, B override, plan, up/down/status/doctor,
+        watcher token delivery), 874e10ed (live script), 215a1c40 (ruff), 5b001959 (review round 1 fixes), plus the
+        stop() listing retry. Docker stays the default runtime, existing tests unchanged and green. VEC-CLI-6: version
+        and stopped status recorded; ls/inspect shapes from apple/container 1.7.1's encoders (container system was
+        stopped). Checks: tests/cli 397 passed 3 skipped ([vm]); tests/kernels + tests/pipeline 337 passed; tests/config
+        386 passed; deploy and sandbox suites green per their commits; ruff and mypy --strict clean; trace-check: no new
+        errors (the 21 OPS-DOD T5 errors exist on V/wave3 too); guard-tests P7 clean",
+      review_code: "deep-reviewer (Fable) round 1 on 215a1c40: changes (B1 an unknown container ls read as no VMs let
+        an apply drop running kernels' entries; B2 the poll judged a kernel against a listing older than its finished
+        start and reset it); fixed with regression tests in 5b001959. Round 2 on 5b001959: VERDICT approve.
+        Open non-blocking for the owner: reader down runs `down stack` even after a failed VM delete (FR-CLI-7 text;
+        a spec change would skip it); stop() duration against the watcher's 15 s SIGKILL grace, to measure in [vm];
+        the `running` state string from reconstructed fixtures",
       phase: "spec (2026-12-04): kernel_runtime_b_revision drafted in OPS-SANDBOX, SRV-KERNEL, OPS-CLI, OPS-DEPLOY and
         SRV-CONFIG (paired: `kernels.runtime`). deep-reviewer (Fable) round 1 on 68d7dcc3: changes (OPS-CLI,
         OPS-SANDBOX), approve (SRV-KERNEL, OPS-DEPLOY, SRV-CONFIG); no ADR-0042 contradiction (forwarder two-port

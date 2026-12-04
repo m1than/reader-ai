@@ -1014,7 +1014,9 @@ class Driver:
             self._thread.join(CALL_TIMEOUT_S)
         if self._executor is not None:
             self._executor.shutdown(wait=True, cancel_futures=True)
-        vms = self._list() or self._list()
+        vms = self._list()
+        if vms is None:   # one retry of an unknown listing; an empty one is an answer
+            vms = self._list()
         for kernel, vm in self._mine(vms or []).items():
             self._delete(vm.name, kernel)
         if vms is not None:   # without a listing the anchor keeps its rules (a VM may still run)
