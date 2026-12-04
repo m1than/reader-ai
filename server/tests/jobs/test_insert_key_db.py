@@ -15,6 +15,7 @@ from .conftest import HANDLER_RUNS, KIND, Pg, jobs_env, require_jobs
 
 pytestmark = pytest.mark.anyio
 EFFECT = "INSERT INTO t_effects (key, job_id) VALUES ('caller', 0)"
+MY_ADVISORY_LOCKS = "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()"
 
 
 async def _updated_at(env: Any, name: str) -> Any:
@@ -32,6 +33,7 @@ async def test_insert_commits_with_the_caller(pg: Pg) -> None:
             key = await env.jobs.insert_key(conn, KIND, {"name": "c"})
             assert key == env.key("c")
             assert await env.key_row("c") is None  # another connection sees nothing before the commit
+            assert (await conn.execute(text(MY_ADVISORY_LOCKS))).scalar() == 0  # the key lock was free
         row = await env.rows("SELECT args, attempts, outcome FROM job_keys WHERE key = :k", k=key)
         args = {"name": "c", "mode": "ok", "sleep_s": 0.0, "message": ""}
         assert [tuple(r) for r in row] == [(args, 0, None)]
@@ -56,46 +58,49 @@ async def test_rollback_removes_the_row_and_the_callers_write(pg: Pg) -> None:
 async def test_the_sweep_defers_it_after_60_s_and_it_runs_once(pg: Pg) -> None:
     async with jobs_env(pg) as env:
         async with env.engine.begin() as conn:
-            await env.jobs.insert_key(conn, KIND, {"name": "s"})
+            await env.jobs.insert_key(conn, KIND, {"name": "ik-s"})
         early = await env.jobs.sweep()
-        assert env.key("s") not in early.reenqueued
-        assert await _jobs(env, "s") == 0
+        assert env.key("ik-s") not in early.reenqueued
+        assert await _jobs(env, "ik-s") == 0
         await env.age_keys()
         late = await env.jobs.sweep()
-        assert late.reenqueued == [env.key("s")]
-        assert await env.job_statuses("s") == ["todo"]
-        assert (await env.key_row("s")).attempts == 0
+        assert late.reenqueued == [env.key("ik-s")]
+        assert await env.job_statuses("ik-s") == ["todo"]
+        assert (await env.key_row("ik-s")).attempts == 0
         again = await env.jobs.sweep(reconcile_age_s=0)
-        assert env.key("s") not in again.reenqueued
-        assert await env.job_statuses("s") == ["todo"]
+        assert env.key("ik-s") not in again.reenqueued
+        assert await env.job_statuses("ik-s") == ["todo"]
         await env.work()
-        assert env.runs("s") == 1
-        assert tuple(await env.key_row("s")) == (0, "succeeded", None)
+        assert env.runs("ik-s") == 1
+        assert tuple(await env.key_row("ik-s")) == (0, "succeeded", None)
 
 
 async def test_a_repeated_insert_changes_nothing(pg: Pg) -> None:
     async with jobs_env(pg) as env:
         async with env.engine.begin() as conn:
-            await env.jobs.insert_key(conn, KIND, {"name": "d"})
-        first = await _updated_at(env, "d")
-        async with env.engine.begin() as conn:
-            assert await env.jobs.insert_key(conn, KIND, {"name": "d"}) == env.key("d")
-        assert await _updated_at(env, "d") == first
+            await env.jobs.insert_key(conn, KIND, {"name": "ik-d"})
+        first = await _updated_at(env, "ik-d")
+        async with env.engine.begin() as conn:  # same key, another non-key arg
+            again = await env.jobs.insert_key(conn, KIND, {"name": "ik-d", "mode": "transient"})
+            assert again == env.key("ik-d")
+        assert await _updated_at(env, "ik-d") == first
+        stored = await env.scalar("SELECT args->>'mode' FROM job_keys WHERE key = :k", k=env.key("ik-d"))
+        assert stored == "ok"
         await env.age_keys()
         await env.jobs.sweep()
         await env.work()
-        decided = tuple(await env.key_row("d"))
+        decided = tuple(await env.key_row("ik-d"))
         assert decided == (0, "succeeded", None)
-        finished = await _updated_at(env, "d")
+        finished = await _updated_at(env, "ik-d")
         async with env.engine.begin() as conn:
-            await env.jobs.insert_key(conn, KIND, {"name": "d"})
-        assert await _updated_at(env, "d") == finished
-        assert tuple(await env.key_row("d")) == decided
+            await env.jobs.insert_key(conn, KIND, {"name": "ik-d"})
+        assert await _updated_at(env, "ik-d") == finished
+        assert tuple(await env.key_row("ik-d")) == decided
         await env.age_keys()
         report = await env.jobs.sweep()
-        assert env.key("d") not in report.reenqueued
-        assert await env.job_statuses("d") == ["succeeded"]
-        assert env.runs("d") == 1
+        assert env.key("ik-d") not in report.reenqueued
+        assert await env.job_statuses("ik-d") == ["succeeded"]
+        assert env.runs("ik-d") == 1
 
 
 async def test_never_takes_or_waits_for_the_key_lock(pg: Pg) -> None:
@@ -107,13 +112,7 @@ async def test_never_takes_or_waits_for_the_key_lock(pg: Pg) -> None:
             with anyio.fail_after(2):
                 async with env.engine.begin() as conn:
                     await env.jobs.insert_key(conn, KIND, {"name": "held"})
-                    mine = await conn.execute(
-                        text(
-                            "SELECT count(*) FROM pg_locks"
-                            " WHERE locktype = 'advisory' AND pid = pg_backend_pid()"
-                        )
-                    )
-                    assert mine.scalar() == 0
+                    assert (await conn.execute(text(MY_ADVISORY_LOCKS))).scalar() == 0
             await holder.rollback()
         assert (await env.key_row("held")).attempts == 0
 
