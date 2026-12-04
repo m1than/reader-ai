@@ -129,7 +129,7 @@ def test_each_validation_code(kw: dict[str, Any], code: str) -> None:
 
 def test_budget_min_is_accepted_and_a_budget_above_max_is_clamped() -> None:
     assert _run(Corpus([]), budget=400)["budget"] == 400
-    assert _run(Corpus([]), channel="mcp", budget=999_999)["budget"] == 4000  # ADR-0040 stage 1 (kl_mcp_budget)
+    assert _run(Corpus([]), channel="mcp", budget=999_999)["budget"] == 4000  # ADR-0040 stage 1
     assert _run(Corpus([]), channel="mcp")["budget"] == 4000
     assert _run(Corpus([]), channel="tutor")["budget"] == 21000
     assert _run(Corpus([]), channel="owner", budget=30000)["budget"] == 21000
