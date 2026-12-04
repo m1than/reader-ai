@@ -1,6 +1,7 @@
 """SRV-SEARCH [unit]: the find cascade over fake ports (entry, routing, gate, expansion, step 7, card shape).
 
-@trace FR-SEARCH-22 FR-SEARCH-23 FR-SEARCH-24 FR-SEARCH-28 FR-SEARCH-29 INV-SEARCH-15 VEC-SEARCH-8 VEC-SEARCH-10
+@trace FR-SEARCH-22 FR-SEARCH-23 FR-SEARCH-24 FR-SEARCH-28 FR-SEARCH-29 INV-SEARCH-15 VEC-SEARCH-8
+@trace VEC-SEARCH-10
 """
 
 from __future__ import annotations
@@ -34,8 +35,8 @@ def _cards() -> Any:
 
 
 def _policy(**changes: Any) -> Any:
-    """The shipped policy with `changes`; the owner's judge_first is dropped (B6's order, as every channel without
-    it), unless a change puts it back (kl_owner_judge_first tests_planned)."""
+    """The shipped policy with `changes`; the owner's judge_first is dropped (B6's order, as every
+    channel without it), unless a change puts it back (kl_owner_judge_first tests_planned)."""
     policy = need("reader.search.policy")
     data = copy.deepcopy(dict(policy.load().data))
     data["channels"]["owner"].pop("judge_first", None)
@@ -591,8 +592,8 @@ def _six() -> list[Any]:
 
 
 def _snippet(card: Any, s: int) -> str:
-    """kl_owner_judge_first (3), from its text: the context head (at most s // 2, cut at whitespace), a newline,
-    then the body's head in what is left; without a context the body's head."""
+    """kl_owner_judge_first (3), from its text: the context head (at most s // 2, cut at whitespace),
+    a newline, then the body's head in what is left; without a context the body's head."""
     def cut(text: str, limit: int) -> str:
         if len(text) <= limit:
             return text

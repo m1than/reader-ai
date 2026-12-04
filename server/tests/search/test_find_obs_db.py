@@ -27,8 +27,8 @@ CANARY = "kanareyka" + uuid.uuid4().hex[:8]
 
 
 def _policy(mode: str, first: bool = False) -> Any:
-    """The global gate as given; the owner's judge_first dropped (B6's order), or, with `first`, kept with its own
-    gate set to `mode` (kl_owner_judge_first tests_planned)."""
+    """The global gate as given; the owner's judge_first dropped (B6's order), or, with `first`, kept
+    with its own gate set to `mode` (kl_owner_judge_first tests_planned)."""
     policy = need("reader.search.policy")
     loaded = policy.load()
     data = copy.deepcopy(dict(loaded.data))
@@ -133,12 +133,13 @@ def test_the_judged_find_subtree() -> None:
 
 
 def test_the_judge_first_find_subtree() -> None:
-    """kl_owner_judge_first (5): the preselection is the capped expanded set with no budget, so its budget_tokens
-    equal its tokens; the judge_wait input is the top 10 snippets' estimate."""
+    """kl_owner_judge_first (5): the preselection is the capped expanded set with no budget, so its
+    budget_tokens equal its tokens; the judge_wait input is the top 10 snippets' estimate."""
     out, spans = _traced(Corpus(), _policy("always_judge", first=True), Judge())
     named = _by_name(spans)
     pre = dict(named["find.preselect"].attributes or {})
-    assert pre["reader.find.cards"] == len(CARDS) and pre["reader.find.budget_tokens"] == pre["reader.find.tokens"]
+    assert pre["reader.find.cards"] == len(CARDS)
+    assert pre["reader.find.budget_tokens"] == pre["reader.find.tokens"]
     wait = dict(named["find.judge_wait"].attributes or {})
     render = need("reader.agent.judges").render_find_input
     estimate = need("reader.search.policy").estimate
@@ -150,8 +151,8 @@ def test_the_judge_first_find_subtree() -> None:
 
 @pytest.mark.parametrize("gate", ["shipped", "margin"])
 def test_a_separated_judge_first_gate_keeps_todays_preselect_span(gate: str) -> None:
-    """kl_owner_judge_first (5): with the gate separated (the shipped owner record; a margin that the scores pass)
-    the span is as today, budget_tokens the 1.5 x selection's budget."""
+    """kl_owner_judge_first (5): with the gate separated (the shipped owner record; a margin that the
+    scores pass) the span is as today, budget_tokens the 1.5 x selection's budget."""
     policy = _policy("never_judge", first=True)
     if gate == "margin":
         policy.data["channels"]["owner"]["judge_first"]["gate"] = {"mode": "margin", "margin": 0.05}

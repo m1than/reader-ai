@@ -67,7 +67,8 @@ def test_shipped_policy_validates_and_carries_the_initial_values() -> None:
         "mcp": {"budget_default": 4000, "budget_max": 4000, "card_context": True},  # ADR-0040 stage 1
         "owner": {"budget_default": 2000, "budget_max": 21000, "card_context": True,
                   # ADR-0040 stage 2 (kl_owner_judge_first (1)): built, gate off until the confirmation runs
-                  "judge_first": {"gate": {"mode": "never_judge", "margin": None}, "top_k": 10, "timeout_s": 2.0}},
+                  "judge_first": {"gate": {"mode": "never_judge", "margin": None}, "top_k": 10,
+                                  "timeout_s": 2.0}},
         "tutor": {"budget_default": 21000, "budget_max": 21000, "card_context": False},
         "pipeline": {"budget_default": 150000, "budget_max": 150000, "card_context": True},
     }
@@ -161,8 +162,8 @@ def test_valid_variants_load(tmp_path: Path) -> None:
 
 
 def test_judge_first_is_per_channel_and_its_gate_ships_off(tmp_path: Path) -> None:
-    """ADR-0040 stage 2 (kl_owner_judge_first (1)): owner alone carries judge_first; its gate stays never_judge
-    until the confirmation runs; every other channel reads the global gate and timeout."""
+    """ADR-0040 stage 2 (kl_owner_judge_first (1)): owner alone carries judge_first; its gate stays
+    never_judge until the confirmation runs; every other channel reads the global gate and timeout."""
     loaded = _policy().load()
     assert loaded.judge_first("owner") == {"gate": {"mode": "never_judge", "margin": None}, "top_k": 10,
                                            "timeout_s": 2.0}
@@ -179,7 +180,8 @@ def test_judge_first_is_per_channel_and_its_gate_ships_off(tmp_path: Path) -> No
     assert (varied.judge_timeout_s("owner"), varied.judge_timeout_s("pipeline")) == (1.5, 2.2)
     del data["channels"]["owner"]["judge_first"]
     plain = _load(tmp_path, data)
-    assert plain.judge_first("owner") is None and plain.gate("owner") == {"mode": "always_judge", "margin": None}
+    assert plain.judge_first("owner") is None
+    assert plain.gate("owner") == {"mode": "always_judge", "margin": None}
     assert plain.judge_timeout_s("owner") == 2.2
 
 

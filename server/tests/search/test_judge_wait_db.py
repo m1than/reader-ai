@@ -58,9 +58,10 @@ async def w(pg: Pg, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIte
         await built.engine.dispose()
 
 
-def _policy(timeout_s: float = 2.0, mode: str = "always_judge", first: Mapping[str, Any] | None = None) -> Any:
-    """The global gate and timeout as given; the owner's judge_first is dropped (B6's order) unless `first` sets it
-    (kl_owner_judge_first tests_planned)."""
+def _policy(timeout_s: float = 2.0, mode: str = "always_judge",
+            first: Mapping[str, Any] | None = None) -> Any:
+    """The global gate and timeout as given; the owner's judge_first is dropped (B6's order) unless
+    `first` sets it (kl_owner_judge_first tests_planned)."""
     policy = need("reader.search.policy")
     loaded = policy.load()
     data = copy.deepcopy(dict(loaded.data))
@@ -499,9 +500,9 @@ async def test_one_call_at_most_on_a_prefix_slice(w: World) -> None:
 
 
 async def test_judge_first_uses_the_channels_timeout_and_sends_the_top_k_snippets(w: World) -> None:
-    """ADR-0040 stage 2 (kl_owner_judge_first (3), (6)): the owner's judge_first timeout bounds the row's deadline
-    (the global one is 2.2 s), and the row holds the top K of the capped expanded set as snippets; a tutor find
-    with the global gate always_judge keeps the global timeout."""
+    """ADR-0040 stage 2 (kl_owner_judge_first (3), (6)): the owner's judge_first timeout bounds the row's
+    deadline (the global one is 2.2 s), and the row holds the top K of the capped expanded set as
+    snippets; a tutor find with the global gate always_judge keeps the global timeout."""
     render = need("reader.agent.judges").render_find_input
     estimate = need("reader.search.policy").estimate
     first = {"gate": {"mode": "always_judge", "margin": None}, "top_k": 2, "timeout_s": 1.25}

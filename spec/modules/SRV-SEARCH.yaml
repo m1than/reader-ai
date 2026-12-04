@@ -1764,6 +1764,7 @@ kl_owner_judge_first:
   status: approved
   approved_by: agent
   approved_at: 2026-12-04
+  green_corrections: "lint only, no oracle changed: the Red tests' long lines re-wrapped for ruff E501 (test_policy_unit.py, test_find_unit.py, test_judge_wait_db.py, test_find_obs_db.py)"
   task: V.owner-judge-first
   adr: [ADR-0040, ADR-0039]
   text: >-
