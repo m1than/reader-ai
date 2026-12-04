@@ -429,7 +429,7 @@ requirements:
       `/tmp` use at the end, and `docker stats` samples. If the rule picks a timeout, the flip sets `mem_limit` =
       `memswap_limit` = ⌈1.25 × the larger `memory.peak` of the two runs / 128 MiB⌉ × 128 MiB (memory.peak counts
       anon, file and the `/tmp` tmpfs, so it is at least the anon maximum the rule above names), and
-      test_judge_lane.py's 2g moves with it. An oom_kill above 0 in either run voids the value. Until then, and if
+      test_judge_lane.py's 2g moves with it. An oom_kill above 0 in either run, a missing memory.events, or a lane restart during a run voids the value. Until then, and if
       no timeout passes, the limit stays 2g. The analysis prints the value (spikes/judge-first-confirm/analyze.py).
       (c) **Networks.** `agentnet` keeps `internal: true` and gains `ipam: {config: [{subnet: 10.230.7.0/24,
       ip_range: 10.230.7.128/25, gateway: 10.230.7.1}]}` (outside Docker's default pools, next to FR-DEPLOY-13's

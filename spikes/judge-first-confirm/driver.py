@@ -12,7 +12,8 @@ Before J, the owner's recorded judge.find outputs for the pilot pack are deleted
 judges.forget_pack, so every J question makes one live call. Then every distinct (question, card ids) set of the
 four arms is graded once by judge-gate's grader prompt (unchanged; analyze.py's self-test compares the text) through
 the shipped provider with thinking_off (the knob V.thinking-off ships), output cap 300, failed grades retried once
-(at most RETRY_MAX). Last, the owner's judge.find settle rows since the start are counted for thinking.
+(at most RETRY_MAX). Last, the owner's judge.find settle rows since the start are counted for thinking: the lane's
+rows with usage (each must report 0) apart from those without usage (failed calls) and from the grades.
 
 Spend: every call carries daily_budget_usd = today's mcp-scope spend + what is left of CAP_USD, so the ledger refuses
 any call past the cap; the driver also stops at the cap. Output: lines "JG <json>" on stdout; ids, enums, counts,
@@ -178,8 +179,9 @@ def _version(policy: Any) -> str:
 
 
 async def system_fingerprint(base: Any, v0: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """What run 2 must share with run 1 (kl_owner_judge_first (8)): the pre-registration, the checkout and image,
-    the shipped policy, the pack's brain version, the judge's name and model, and the SDK and bundled CLI."""
+    """What run 2 must share with run 1 (kl_owner_judge_first (8)): the pre-registration, the git trees of server/,
+    deploy/ and sandbox/ (CODE_TREES), the worker and worker-judge images, the shipped policy, the pack's brain
+    version, the judge's name and model, and the SDK and bundled CLI. The commit is recorded outside it."""
     from importlib.metadata import version
 
     from claude_agent_sdk._cli_version import __cli_version__

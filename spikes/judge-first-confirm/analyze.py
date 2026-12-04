@@ -168,6 +168,7 @@ def run_report(rows: list[dict[str, Any]]) -> dict[str, Any]:
                       "missing": missing, "judged_sets": sum(judged_at(r, t) for r in j.values())}
     cards = [r["card_tokens"] for r in j.values()]
     return {"run": start["run"], "prereg": start["prereg"], "started_utc": start["started_utc"],
+            "started_window": window(dt.datetime.fromisoformat(start["started_utc"])),
             "policy_version_shipped": start["policy_version_shipped"], "fingerprint": start.get("fingerprint"),
             "valid": valid, "arms_missing": arms_missing,
             "attempted": len(attempted) + j_errors, "j_find_errors": j_errors, "recorded_rows": recorded,
@@ -183,6 +184,8 @@ def decide(one: dict[str, Any], two: dict[str, Any] | None, peaks: list[int]) ->
     first, second = sorted((one, two), key=lambda r: r["run"])
     starts = [dt.datetime.fromisoformat(r["started_utc"]) for r in (first, second)]
     timing = may_start(2, starts[1], starts[0]) if (first["run"], second["run"]) == (1, 2) else "run numbers"
+    if timing is None and first["started_window"] is None:
+        timing = "run 1's start row lies outside both windows"
     same = first["prereg"] == second["prereg"] and first["fingerprint"] == second["fingerprint"]
     chosen = next((t for t in TIMEOUTS if first["at"][str(t)]["pass"] and second["at"][str(t)]["pass"]), None)
     if timing is not None or not same:
@@ -293,8 +296,9 @@ def self_test() -> None:
                       "mem_limit_note": None}
     assert decide(r1, r2, [700 * MIB, 760 * MIB])["mem_limit_mib"] is None  # memory.events missing: no value
     assert decide({**r1, **sound}, {**r2, **sound, "lane_restarted": True}, [1, 1])["mem_limit_mib"] is None
-    # only the commit moved (a progress.yaml edit): the fingerprint holds, the runs pair
-    assert decide(r1, {**run_report(rows(2, evening, fast, 24)), "git_commit": "other"}, [1, 1])["T"] == 1.5
+    # decide() compares the fingerprint only; driver.py records git_commit outside it (a progress.yaml commit between
+    # the runs pairs them), so equal fingerprints pair whatever the commit
+    assert decide(r1, run_report(rows(2, evening, fast, 24)), [1, 1])["T"] == 1.5
     flaky = rows(2, evening, fast, 24)
     next(r for r in flaky if r["kind"] == "thinking")["lane_without_usage"] = 3  # failed lane calls: not gating
     assert run_report(flaky)["at"]["2.0"]["pass"]
