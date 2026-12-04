@@ -35,7 +35,9 @@
       "Bash(docker compose exec *)",
       "Bash(docker compose * exec *)",
       "Bash(docker run *--pid*)",
-      "Bash(docker container run *--pid*)"
+      "Bash(docker container run *--pid*)",
+      "Read(~/reader-live/datasets/**)",
+      "Bash(*reader-live/datasets*)"
     ]
   },
   "hooks": {
