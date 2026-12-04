@@ -10,13 +10,23 @@ Concurrency rules (FR-SANDBOX-5): no lock exists. Each piece of state is a singl
 thread (`exiting` by the main thread, `gateway_seen` by the monitor) and read by others. Signal handlers never touch
 state: SIGTERM writes one byte to a self-pipe that the control loop watches, and the loop runs the exit path in normal
 context; SIGINT calls `os._exit(1)`.
+
+Token mode (FR-SANDBOX-3, -4 (e), -6; ADR-0042 "Per-kernel token"; B always passes it, docker never):
+started with `--token-file /run/reader/token`, the supervisor generates its nonce, then waits for the file
+with nothing listening, reads it once (43 characters of [A-Za-z0-9_-], optionally one newline; anything
+else ends PID 1 with exit 1), keeps the token in memory only, passes it to Kernel Gateway as
+`auth_token`, sends it on its own readiness probe, and answers the control endpoint only to a request
+with exactly one `Authorization: token <t>`.
 """
 
 import ctypes
 import errno
+import hmac
 import ipaddress
 import json
 import os
+import re
+import select
 import selectors
 import signal
 import socket
@@ -38,11 +48,62 @@ LOCAL_SLOTS = 192       # FR-SANDBOX-6 (d): connections from inside the containe
 REMOTE_SLOTS = 64       # FR-SANDBOX-6 (d): reserved for the caller; the oldest is evicted when full
 PR_SET_DUMPABLE = 4
 NO_IPV6 = {errno.EAFNOSUPPORT, errno.EADDRNOTAVAIL, errno.EPROTONOSUPPORT}
-REASONS = {200: "OK", 202: "Accepted", 404: "Not Found", 413: "Content Too Large"}
+REASONS = {200: "OK", 202: "Accepted", 401: "Unauthorized", 404: "Not Found", 413: "Content Too Large"}
+TOKEN_PATH = "/run/reader/token"  # noqa: S105 - a path; FR-SANDBOX-4 (e): the only accepted --token-file
+TOKEN_POLL_S = 0.1                # FR-SANDBOX-4 (e): chosen, initial value
+TOKEN_READ_MAX = 64               # bytes read once; a valid token with its newline is 44
+TOKEN_FORM = re.compile(rb"([A-Za-z0-9_-]{43})\n?")
 
 
 def die(code: int) -> None:
     os._exit(code)
+
+
+def parse_token_arg(argv: list[str]) -> str | None:
+    """No argument: docker's mode. Exactly `--token-file /run/reader/token`: token mode. Anything else
+    exits 2."""
+    if not argv:
+        return None
+    if argv == ["--token-file", TOKEN_PATH]:
+        return TOKEN_PATH
+    die(2)
+    return None
+
+
+def valid_token(data: bytes) -> str | None:
+    match = TOKEN_FORM.fullmatch(data)
+    return match.group(1).decode("ascii") if match else None
+
+
+def read_token(path: str, wake_fd: int | None = None) -> str:
+    """Wait for `path` (every TOKEN_POLL_S, no upper bound: the driver bounds it), read it once and
+    validate it. A malformed token or a read error ends PID 1 with exit 1; a SIGTERM while waiting ends
+    it with exit 0."""
+    while True:
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        except FileNotFoundError:
+            if wake_fd is not None:
+                if select.select([wake_fd], [], [], TOKEN_POLL_S)[0]:
+                    die(0)
+            else:
+                time.sleep(TOKEN_POLL_S)
+            continue
+        except OSError:
+            die(1)
+            raise
+        try:
+            data = os.read(fd, TOKEN_READ_MAX)
+        except OSError:
+            die(1)
+            raise
+        finally:
+            os.close(fd)
+        token = valid_token(data)
+        if token is None:
+            die(1)
+            raise SystemExit(1)  # unreachable: die() does not return
+        return token
 
 
 def _addr(text: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
@@ -87,8 +148,9 @@ def is_local(conn: socket.socket, peer: str, own: set[ipaddress.IPv4Address | ip
 
 
 class Supervisor:
-    def __init__(self) -> None:
+    def __init__(self, token: str | None = None) -> None:
         self.nonce = os.urandom(16).hex()
+        self.token = token            # token mode when set; written once, before any thread starts
         self.exiting = False          # written only by the main thread
         self.gateway_seen = False     # written only by the monitor thread
         self.exit_armed = threading.Event()
@@ -151,9 +213,11 @@ class Supervisor:
     def monitor(self) -> None:
         """`up` once the gateway's GET /api answered 200 since this start (FR-SANDBOX-6 a)."""
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        headers = {} if self.token is None else {"Authorization": f"token {self.token}"}
         while not self.exiting:
+            request = urllib.request.Request(f"http://127.0.0.1:{GATEWAY_PORT}/api", headers=headers)
             try:
-                with opener.open(f"http://127.0.0.1:{GATEWAY_PORT}/api", timeout=1) as resp:
+                with opener.open(request, timeout=1) as resp:
                     if resp.status == 200:
                         self.gateway_seen = True
                         return
@@ -175,7 +239,8 @@ class Supervisor:
             f"--KernelGatewayApp.port={GATEWAY_PORT}",
             "--KernelGatewayApp.port_retries=0",
             "--KernelGatewayApp.api=kernel_gateway.jupyter_websocket",
-            "--KernelGatewayApp.auth_token=",
+            # FR-SANDBOX-3: empty under docker; in token mode an argument (never the environment)
+            f"--KernelGatewayApp.auth_token={self.token or ''}",
             "--KernelGatewayApp.max_kernels=4",
             "--KernelGatewayApp.default_kernel_name=python3",
             "--JupyterWebsocketPersonality.list_kernels=False",
@@ -200,6 +265,11 @@ class Supervisor:
         except OSError:
             pass
 
+    def authorized(self, values: list[bytes]) -> bool:
+        """Exactly one Authorization header whose value is exactly `token <t>` (leading white space aside)."""
+        expected = f"token {self.token}".encode("ascii")
+        return len(values) == 1 and hmac.compare_digest(values[0], expected)
+
     def handle(self, conn: socket.socket, buf: bytearray) -> bool:
         """Returns True when the request is complete (answered) and the connection can be closed."""
         end = buf.find(b"\r\n\r\n")
@@ -212,9 +282,15 @@ class Supervisor:
         parts = lines[0].split(b" ")
         method, path = (parts[0], parts[1]) if len(parts) >= 2 else (b"", b"")
         headers = {}
+        auth: list[bytes] = []
         for line in lines[1:]:
             name, _, value = line.partition(b":")
             headers[name.strip().lower()] = value.strip()
+            if name.strip().lower() == b"authorization":
+                auth.append(value.lstrip(b" \t"))
+        if self.token is not None and not self.authorized(auth):
+            self.respond(conn, 401)   # FR-SANDBOX-6: before method and path; acts on nothing
+            return True
         if b"transfer-encoding" in headers:
             self.respond(conn, 413)
             return True
@@ -355,6 +431,7 @@ def listeners() -> list[socket.socket]:
 
 
 def main() -> None:
+    token_path = parse_token_arg(sys.argv[1:])  # FR-SANDBOX-4 (e): a wrong argument exits 2 before (b)
     libc = ctypes.CDLL(None, use_errno=True)
     if libc.prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0:
         die(1)
@@ -363,6 +440,9 @@ def main() -> None:
     sup = Supervisor()
     signal.signal(signal.SIGTERM, sup.on_sigterm)
     signal.signal(signal.SIGINT, lambda *_: die(1))
+    if token_path is not None:
+        # FR-SANDBOX-4 (e): before (c) and (d); nothing listens on 8888 or 8889 until a valid token is read.
+        sup.token = read_token(token_path, sup.wake_r)
     socks = listeners()
     sup.start_gateway()
     for target in (sup.reaper, sup.watchdog, sup.monitor):

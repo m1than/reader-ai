@@ -37,6 +37,17 @@ allowed:
   - [worker-judge, rotel]      # otel
   - [api, worker-judge]        # otel
 internet_egress: [caddy, agent-proxy]   # members of the only non-internal networks (edge, egress)
+# B form (ADR-0042, OPS-DEPLOY FR-DEPLOY-18, INV-DEPLOY-4): rendered with every profile but `kernels` plus
+# cli-override-b.example.yaml, the pairs sharing a network equal `allowed` with each `kernel-X` renamed `fwd-X`, plus
+# `allowed_icc_off`: the forwarders share `kfwd-egress`, whose inter-container traffic is disabled
+# (com.docker.network.bridge.enable_icc "false"), so these pairs share a network but cannot connect.
+allowed_icc_off:
+  - [fwd-verify, fwd-agent]
+  - [fwd-verify, fwd-pair-1]
+  - [fwd-verify, fwd-user-ivan]
+  - [fwd-agent, fwd-pair-1]
+  - [fwd-agent, fwd-user-ivan]
+  - [fwd-pair-1, fwd-user-ivan]
 never:
   # explicit negatives, also implied by `allowed` being exact
   - [worker-judge, mcp]

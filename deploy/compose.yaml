@@ -33,6 +33,29 @@ x-kernel: &kernel
   healthcheck:
     test: ["CMD", "/usr/local/bin/reader-kernel-health"]
 
+# Runtime B (ADR-0042; FR-DEPLOY-17 c): the template of the kernel forwarders. No service here uses it and it has no
+# profile: under `kernels.runtime: apple-container` OPS-CLI's override adds one `fwd-<x>` per kernel service, this
+# template plus `command` and `networks` (FR-DEPLOY-18). Under docker it stays an unused extension field.
+x-kernel-fwd:
+  image: reader-kernel-fwd:local
+  build:
+    context: ..
+    dockerfile: deploy/images/kernel-fwd.Dockerfile
+  pull_policy: build
+  user: "65532:65532"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 64m
+  memswap_limit: 64m
+  cpus: 0.5
+  pids_limit: 64
+  restart: always
+  init: true
+  healthcheck:
+    test: ["CMD", "python3", "-I", "/opt/reader/kernel_fwd.py", "--health"]
+    <<: *health
+
 x-server: &server
   image: reader-server:local
   build:

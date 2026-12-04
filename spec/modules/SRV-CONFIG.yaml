@@ -73,7 +73,11 @@ fields:
   - { path: budgets.eval_usd_per_run, type: Decimal, required: false, constraint: "YAML number only; finite, > 0 (FR-CONFIG-27); file only, not overridable" }
   - { path: budgets.owner_judge_daily_usd, type: Decimal, required: false, constraint: "YAML number only; finite, 0 < x <= 999999 (FR-CONFIG-28)", note: "the owner channel's daily judge.find budget in USD, per owner user and UTC day; absent: the owner channel never calls the judge (SRV-SEARCH FR-SEARCH-28)" }
   - { path: budgets.index_usd_per_pack, type: Decimal, required: false, constraint: "YAML number only; finite, > 0", note: "FR-CONFIG-29: SRV-AGENT FR-AGENT-19's cap of the `index` line per prefix overlay (SRV-INGEST FR-INGEST-47); absent = no prefix build" }
-  - { path: kernels, type: "list of str", required: false, constraint: "non-empty items, unique" }
+  # kernels: revised by kernel_runtime_b_revision (FR-CONFIG-30, promoted 2026-12-04)
+  - { path: kernels, type: "list of str, or mapping", required: false, constraint: "list form: non-empty items, unique (languages); mapping form: keys languages, runtime, host_port_base (FR-CONFIG-30)" }
+  - { path: kernels.languages, type: "list of str", required: false, constraint: "non-empty items, unique (the list rules, item paths `kernels.languages.<i>`)" }
+  - { path: kernels.runtime, type: str, required: false, constraint: "one of docker, apple-container; default docker" }
+  - { path: kernels.host_port_base, type: "int (YAML int only)", required: false, constraint: "1024..65520; default 18800 (chosen, initial value)" }
   - { path: materials, type: "list of mapping", required: false, constraint: "ids unique" }
   - { path: "materials[].id", type: str, required: true, constraint: "non-empty" }
   - { path: "materials[].file", type: path, required: true, constraint: "non-empty; lexical, see FR-CONFIG-9" }
@@ -430,6 +434,22 @@ requirements:
       override of it is refused like any other unknown key, and only reader.yaml and a restart change it. Absent, or
       `budgets` absent, it is None; `reader.config.effective.index_cap(config)` is its one reader. The schema export
       (FR-CONFIG-4) carries the field, regenerated with `python -m reader.config.schema --write`.
+  # Promoted from kernel_runtime_b_revision (V.kernel-runtime-b, ADR-0042) with tests/config/test_kernels_section.py.
+  - id: FR-CONFIG-30
+    text: >-
+      `kernels` is either the approved list (language names) or a mapping with exactly the optional keys
+      `languages` (the same list and rules), `runtime` and `host_port_base`. `ReaderConfig.kernels` becomes
+      `Kernels(languages: tuple[str, ...] = (), runtime: Literal["docker", "apple-container"] = "docker",
+      host_port_base: int = 18800)`; the list form loads as `Kernels(languages=<list>)` and an absent section as
+      `Kernels()`, so every existing reader.yaml loads to the same languages with runtime `docker`. `runtime`
+      `apple-container` selects ADR-0042's option B (one apple/container VM per kernel service, OPS-CLI
+      FR-CLI-26); `lima` (option C, not picked by the spike) and any other string are `out_of_range`; a non-string
+      is `wrong_type`. `host_port_base` is a YAML int in 1024..65520 (`out_of_range` outside, `wrong_type` for a
+      float, string or boolean): OPS-CLI derives each kernel service's two loopback ports from it (FR-CLI-26),
+      at most 8 services (OPS-CLI `max_kernel_services`, ADR-0042 revisit_when), so the last port, base + 15, is
+      ≤ 65535. 18800 is a chosen, initial value outside macOS's ephemeral range (49152..65535). Any other key is
+      `unknown_key`. The JSON Schema is regenerated (FR-CONFIG-4). Neither key is overridable (FR-CONFIG-26:
+      kernels are never overridable). [unit]
 
 invariants:
   - id: INV-CONFIG-1
@@ -532,31 +552,10 @@ kernel_runtime_b_revision:
   approved_by: agent
   approved_at: 2026-12-04
   review: "deep-reviewer (Fable), with the four other kernel_runtime_b_revision blocks (record in OPS-CLI's): approve in rounds 1, 2 and 3; port range narrowed to 1024..65520 with max_kernel_services 8 (round 1 N3)"
-  fields:  # replaces the `kernels` row of `fields`
-    - { path: kernels, type: "list of str, or mapping", required: false, constraint: "list form: as approved (languages); mapping form: keys languages, runtime, host_port_base (FR-CONFIG-30)" }
-    - { path: kernels.languages, type: "list of str", required: false, constraint: "non-empty items, unique (the approved list rules, item paths `kernels.languages.<i>`)" }
-    - { path: kernels.runtime, type: str, required: false, constraint: "one of docker, apple-container; default docker" }
-    - { path: kernels.host_port_base, type: "int (YAML int only)", required: false, constraint: "1024..65520; default 18800 (chosen, initial value)" }
-  requirements:
-    - id: FR-CONFIG-30
-      text: >-
-        `kernels` is either the approved list (language names) or a mapping with exactly the optional keys
-        `languages` (the same list and rules), `runtime` and `host_port_base`. `ReaderConfig.kernels` becomes
-        `Kernels(languages: tuple[str, ...] = (), runtime: Literal["docker", "apple-container"] = "docker",
-        host_port_base: int = 18800)`; the list form loads as `Kernels(languages=<list>)` and an absent section as
-        `Kernels()`, so every existing reader.yaml loads to the same languages with runtime `docker`. `runtime`
-        `apple-container` selects ADR-0042's option B (one apple/container VM per kernel service, OPS-CLI
-        FR-CLI-26); `lima` (option C, not picked by the spike) and any other string are `out_of_range`; a non-string
-        is `wrong_type`. `host_port_base` is a YAML int in 1024..65520 (`out_of_range` outside, `wrong_type` for a
-        float, string or boolean): OPS-CLI derives each kernel service's two loopback ports from it (FR-CLI-26),
-        at most 8 services (OPS-CLI `max_kernel_services`, ADR-0042 revisit_when), so the last port, base + 15, is
-        ≤ 65535. 18800 is a chosen, initial value outside macOS's
-        ephemeral range (49152..65535). Any other key is `unknown_key`. The JSON Schema is regenerated (FR-CONFIG-4).
-        Neither key is overridable (FR-CONFIG-26: kernels are never overridable). [unit]
-      tests_planned:
-        - "add server/tests/config/test_kernels_section.py [unit]: the list form, the mapping form, an absent section → Kernels(); runtime lima, Docker and 1 → out_of_range, out_of_range, wrong_type; host_port_base 1023, 65521, 18800.0, \"18800\", true → out_of_range, out_of_range, wrong_type ×3; an unknown key; a repeated language at kernels.languages.1 → not_unique; the committed JSON Schema equals export_json_schema()"
-  vectors:
-    - id: VEC-CONFIG-1
-      text: "As approved; deploy/reader.example.yaml and spec/fixtures/SRV-CONFIG/reader.example.yaml keep the list form (OPS-DEPLOY FR-DEPLOY-12 documents the mapping form in a comment), so their expected values are unchanged."
-      tests_planned:
-        - "none changed"
+  promoted_at: 2026-12-04
+  promoted: >-
+    With its Red test (tests/config/test_kernels_section.py): the four `kernels` rows of `fields` and FR-CONFIG-30
+    in `requirements`. VEC-CONFIG-1 is unchanged: deploy/reader.example.yaml and
+    spec/fixtures/SRV-CONFIG/reader.example.yaml keep the list form (OPS-DEPLOY FR-DEPLOY-12 documents the mapping
+    form in a comment).
+  green: "2026-12-04: the Red test reformatted for ruff's line length only, no oracle changed."

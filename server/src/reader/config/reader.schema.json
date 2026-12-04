@@ -108,6 +108,39 @@
       "title": "Instance",
       "type": "object"
     },
+    "Kernels": {
+      "additionalProperties": false,
+      "description": "FR-CONFIG-30: the kernel languages, the runtime (ADR-0042: docker is option A, apple-container\noption B) and the first of the loopback ports OPS-CLI derives for each kernel service under B.",
+      "properties": {
+        "host_port_base": {
+          "default": 18800,
+          "maximum": 65520,
+          "minimum": 1024,
+          "title": "Host Port Base",
+          "type": "integer"
+        },
+        "languages": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Languages",
+          "type": "array"
+        },
+        "runtime": {
+          "default": "docker",
+          "enum": [
+            "docker",
+            "apple-container"
+          ],
+          "title": "Runtime",
+          "type": "string"
+        }
+      },
+      "title": "Kernels",
+      "type": "object"
+    },
     "Material": {
       "additionalProperties": false,
       "properties": {
@@ -265,13 +298,18 @@
       "$ref": "#/$defs/Instance"
     },
     "kernels": {
-      "default": [],
-      "items": {
-        "minLength": 1,
-        "type": "string"
-      },
-      "title": "Kernels",
-      "type": "array"
+      "anyOf": [
+        {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "$ref": "#/$defs/Kernels"
+        }
+      ]
     },
     "materials": {
       "default": [],

@@ -138,6 +138,17 @@ requirements:
       one runs for the same user joins it and gets its result (coalesced); FR-KERNEL-9's first-use reset is the same
       coalesced reset. The 30 s is a whole: each state read's own timeout is clipped to the time left. [unit] with a
       fake control endpoint and fake clock (VEC-KERNEL-2); [image] against the real image.
+      Under B (ADR-0042, kernel_runtime_b_revision, promoted 2026-12-04): the poll in step (3) also meets 401
+      answers while the new kernel holds a token the caller has not received yet (ADR-0042 "Reload race"): they
+      count as "keep polling" through FR-KERNEL-13's retry, and the 30 s deadline is unchanged. The driver writes the
+      kernel's token before the caller's (OPS-CLI FR-CLI-28), so a caller holding the new token never meets a kernel
+      without it. Host anchoring: when step (2)'s `POST /control/exit` received its 202 on a request carrying a token
+      T0 (T0 is the token of that request, after any FR-KERNEL-13 re-read and retry, not of the first attempt), the
+      reset succeeds only on an answer obtained with a token different from T0; an answer with a new nonce and
+      `gateway: up` under T0 keeps polling. Only the host driver changes the caller's file, and only after it deleted
+      the old VM and wrote the new kernel's token (OPS-CLI FR-CLI-26 g, FR-CLI-28), so a subverted PID 1 that answers
+      202 and then forges a new nonce cannot complete a reset (ADR-0042 Reset). With no token file (docker) step (3)
+      is as above.
   - id: FR-KERNEL-6
     text: >-
       At most 4 sessions per user (OPS-SANDBOX FR-SANDBOX-3 `max_kernels`); a fifth `POST /api/kernel/sessions` answers
@@ -241,6 +252,20 @@ requirements:
       (profile not started), session routes answer 503 `kernel_unavailable`. [unit] Paired SRV-PIPELINE change
       (2026-11-22): `reader.kernels.upstream` (`http`, `ws_connect`, `Endpoint`, `UpstreamError`) is a public client
       that SRV-PIPELINE's worker-side lab verifier reuses against `kernel-verify`, with the same bounds.
+      Kernel token (ADR-0042, kernel_runtime_b_revision, promoted 2026-12-04): for an endpoint host H, the token file
+      is `/run/secrets/kernel-token-<H>` (OPS-CLI FR-CLI-28 delivers it under B; under docker it never exists). On
+      every connection attempt, `http` and `ws_connect` read that file (at most 64 bytes, no cache): when it holds
+      exactly 43 characters of `[A-Za-z0-9_-]`, optionally followed by one newline, the request carries the one
+      extra header `Authorization: token <t>`; when it is absent, unreadable or malformed, the request carries no
+      such header (under B the kernel then answers 401, fail closed on the kernel side, OPS-SANDBOX FR-SANDBOX-3,
+      -6). A 401 or 403 answer (REST) or handshake rejection (WebSocket) makes the call re-read the file and retry
+      the same request every 250 ms (chosen, initial value) inside the call's existing 10 s timeout, clipped as
+      FR-KERNEL-5 clips it; when that time is used up the call fails as `UpstreamError` (502 `kernel_upstream`, or
+      "keep polling" inside a reset). Retrying is safe because a 401 or 403 means the request was not processed.
+      The token never appears in a log line, an exception text, a response or a notice; the module never writes
+      the file. The lookup is keyed by the endpoint's host inside `reader.kernels.upstream`, so SRV-PIPELINE's
+      verifier (`Endpoint("kernel-verify")`) gets it with no change to its own code. [unit] with a fake gateway and
+      control endpoint that require a token.
   - id: FR-KERNEL-14
     text: >-
       Unplanned restarts: the api records the user's nonce at each successful reset and at the first use of the service
@@ -276,7 +301,10 @@ invariants:
   - id: INV-KERNEL-4
     text: >-
       Nothing from the browser request other than the rebuilt message bodies reaches the kernel service: no cookie,
-      session token, Authorization or other header, and no query string. [unit]
+      session token, Authorization or other header, and no query string. [unit] Under B (ADR-0042,
+      kernel_runtime_b_revision): the api adds to upstream requests exactly one header of its own beyond Host and the
+      handshake headers, `Authorization: token <t>` from FR-KERNEL-13's file, and only when that file is valid; no
+      header, cookie or query string from the browser reaches the kernel service.
   - id: INV-KERNEL-5
     text: >-
       No session outlives its nonce: every session belongs to the nonce recorded when it was created or returned
@@ -289,7 +317,10 @@ invariants:
       cell code, outputs or any header value from the browser. Labels of dropped frames come from closed sets: the
       channel in {shell, iopub, stdin, control} else `?`, the type in the known Jupyter message types else `other`, so
       upstream text never reaches a log line and the drop counter stays bounded. [unit] by scanning captured log
-      records for canary code and output strings, including canaries in `channel` and `msg_type`.
+      records for canary code and output strings, including canaries in `channel` and `msg_type`. Under B (ADR-0042,
+      kernel_runtime_b_revision): no log record, exception text, span attribute or span event of this module
+      contains the token, the `Authorization` header or the token file's content; [unit] the canary scan includes a
+      canary token and an in-memory span exporter.
 
 nfr:
   - id: NFR-KERNEL-1
@@ -307,7 +338,10 @@ vectors:
       plus the untrusted-upstream cases of FR-KERNEL-8/12/13; example frames built from the spike's client.py exchange
     file: spec/fixtures/SRV-KERNEL/filter.yaml
   - id: VEC-KERNEL-2
-    source: Reset and unplanned-restart sequences against a fake control endpoint, derived from FR-KERNEL-5/14 and ADR-0022's fail-closed rule
+    source: >-
+      Reset and unplanned-restart sequences against a fake control endpoint, derived from FR-KERNEL-5/14 and
+      ADR-0022's fail-closed rule; plus, under B (kernel_runtime_b_revision), the cases `reset-token-rotation` and
+      `reset-forged-nonce` (FR-KERNEL-5's host anchoring)
     file: spec/fixtures/SRV-KERNEL/reset.yaml
   - id: VEC-KERNEL-3
     source: Handle-to-service mapping per FR-KERNEL-1 against OPS-DEPLOY's pool service names (kernel-pair-<n>, kernel-verify, kernel-agent)
@@ -337,6 +371,16 @@ kernel_runtime_b_revision:
     "Per-kernel token"): the caller sends it, reads it on every connection attempt, and re-reads it on 401/403.
     The token lookup is keyed by the endpoint's host inside `reader.kernels.upstream`, so SRV-PIPELINE's verifier
     (`Endpoint("kernel-verify")`, FR-KERNEL-13's paired note) gets it with no change to its own text or code.
+  promoted_at: 2026-12-04
+  promoted: >-
+    The revision texts below are merged into the top-level FR-KERNEL-13, FR-KERNEL-5, INV-KERNEL-4, INV-KERNEL-6 and
+    VEC-KERNEL-2 with their Red tests (tests/kernels/test_token.py; the B cases in tests/kernels/test_relay.py); the
+    entries below stay as the review record and the test plan.
+  green: >-
+    2026-12-04: INV-KERNEL-6's canary test found websockets' client logging every handshake header, the
+    Authorization header included, at DEBUG; upstream connections now get a logger outside the logging hierarchy
+    that records nothing (`reader.kernels.upstream._WS_LOG`). Test edits in Green: line length and lint only
+    (ruff E501, SIM300, ASYNC110), no oracle changed.
   revisions:
     - id: FR-KERNEL-13
       text: >-

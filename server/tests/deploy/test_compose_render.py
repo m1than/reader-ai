@@ -1,5 +1,5 @@
 # @trace FR-DEPLOY-1, FR-DEPLOY-2, FR-DEPLOY-5, FR-DEPLOY-6, INV-DEPLOY-1, INV-DEPLOY-3
-# @trace INV-DEPLOY-6, INV-DEPLOY-7, INV-DEPLOY-9, INV-DEPLOY-10, VEC-DEPLOY-3
+# @trace INV-DEPLOY-6, INV-DEPLOY-7, INV-DEPLOY-9, INV-DEPLOY-10, VEC-DEPLOY-3, VEC-DEPLOY-4, FR-DEPLOY-17
 """OPS-DEPLOY [config]: services by profile, images and build inputs, volumes and mounts, ports, forbidden
 options."""
 
@@ -12,6 +12,7 @@ import pytest
 from .conftest import (
     COMPOSE,
     DEPLOY,
+    OVERRIDE_B,
     PROFILE_SETS,
     PROFILES,
     SERVER_SERVICES,
@@ -28,6 +29,7 @@ LOCAL_IMAGES = {
     "reader-server:local", "reader-postgres:local", "reader-kernel:local", "reader-agent-proxy:local",
     "reader-caddy:local", "reader-embed:local",
     "reader-mlflow:local",  # FR-DEPLOY-13 (paired SRV-OBS change)
+    "reader-kernel-fwd:local",  # FR-DEPLOY-17 (ADR-0042 runtime B)
 }
 # embed: the paired SRV-SEARCH change (FR-DEPLOY-1); worker-judge: FR-DEPLOY-16
 BASE = {"caddy", "api", "worker", "worker-judge", "postgres", "embed"}
@@ -120,6 +122,8 @@ COPY_ALLOW_LIST = {
     # FR-DEPLOY-13 (paired SRV-OBS change): the pinned MLflow image plus a data directory and, since SRV-OBS
     # FR-OBS-12 (c), the generated all-zero model catalog that replaces MLflow's bundled one.
     "mlflow.Dockerfile": {"deploy/otel/mlflow-catalog/anthropic.json"},
+    # FR-DEPLOY-17 (ADR-0042 runtime B): the forwarder script only.
+    "kernel-fwd.Dockerfile": {"deploy/images/kernel_fwd.py"},
 }
 
 
@@ -327,3 +331,16 @@ def test_renders_without_sandbox_or_secrets(profiles: tuple[str, ...], override:
     assert "sandbox/" not in COMPOSE.read_text(), "compose.yaml must not depend on sandbox/"
     model = render(profiles, override=override)  # render() runs with every READER_* variable removed
     assert model["services"]
+
+
+@pytest.mark.parametrize("profiles", [p for p in PROFILE_SETS if "kernels" not in p])
+def test_b_override_renders_without_sandbox_or_secrets(profiles: tuple[str, ...]) -> None:
+    """INV-DEPLOY-9 under B (ADR-0042): the B override (VEC-DEPLOY-4) renders with every profile combination
+    without `kernels`, with no sandbox/ dependency and no secret variable; no kernel service appears."""
+    model = render(profiles, override=OVERRIDE_B)
+    assert {n for n in model["services"] if n.startswith("fwd-")} == {
+        "fwd-verify", "fwd-agent", "fwd-pair-1", "fwd-user-ivan",
+    }
+    assert not any(n.startswith("kernel-") for n in model["services"])
+    assert "reader-kernel-fwd:local" in {svc.get("image") for svc in model["services"].values()}
+    assert "reader-kernel-fwd:local" in LOCAL_IMAGES

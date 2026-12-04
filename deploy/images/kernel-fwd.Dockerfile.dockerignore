@@ -1,0 +1,4 @@
+# Build context of kernel-fwd.Dockerfile (OPS-DEPLOY FR-DEPLOY-17): the repository root, of which only the forwarder
+# script is sent to the builder.
+*
+!deploy/images/kernel_fwd.py
