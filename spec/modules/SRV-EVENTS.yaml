@@ -564,6 +564,47 @@ requirements:
       - "add to test_judge_requests_db.py [db]: rows written by raw insert with a past created_at and deadline (put refuses those): one 61 s past its deadline is deleted by a direct call of the reap step, one 30 s past stays; the retention case of FR-EVENTS-11; terminal judge-queue procrastinate jobs older than 24 h deleted, a todo one kept; succeeded sweep-queue rows older than 24 h deleted, a failed one kept; judges.expire called once per judge_gc run (spy); a failing step 1 still runs the later steps"
       - "add to test_lanes_db.py [db]: with the main lane busy in a long stub job, one real judge-lane tick (cron every minute, the test waits up to 70 s) deletes an expired row and ends a stalled judge-queue key dead/stalled"
 
+# ---- Proposed amendment (ADR-0041 accepted 2026-12-04, Rework row 1; task V.events-learner-diagnose). Drafted
+# under this key until deep-reviewer approves it; it then moves into `requirements` with its Red test (trace-check
+# reads only `requirements`, `invariants` and `vectors`).
+proposed_learner:
+  - id: FR-EVENTS-35
+    text: >-
+      **A key inserted on the caller's transaction** (ADR-0041 Decision 2: "The transaction that inserts
+      `session_end` also inserts the `learner.diagnose` row of `job_keys` … with ON CONFLICT DO NOTHING. … It defers
+      no procrastinate job: SRV-EVENTS' reconciling sweep (FR-EVENTS-15) defers it"). `Jobs.insert_key(conn,
+      kind_name, args) -> str` first runs FR-EVENTS-3's checks without touching the database: a kind not in the
+      `Jobs`' catalog → `JobError("unknown_kind")`; FR-EVENTS-10's checks against the `Jobs`' resolved secret values →
+      `secret_in_payload`; `args` that fail the kind's model → `args_invalid`. A refusal executes no statement, so the
+      caller's transaction stays usable. It then executes exactly one statement on `conn`, the caller's
+      `AsyncConnection`, inside the caller's open transaction: `INSERT INTO job_keys (kind, key, args, created_at,
+      updated_at) VALUES (…, statement_timestamp(), statement_timestamp()) ON CONFLICT DO NOTHING`, and returns the
+      idempotency key (FR-EVENTS-2). It never commits, rolls back, opens a connection, takes the key lock, defers a
+      job or calls procrastinate. The row commits or rolls back with the caller's transaction. A key that already
+      exists, with or without an outcome, is left unchanged, `updated_at` included, so a repeated insert never
+      postpones the sweep and never reopens a decided key (INV-EVENTS-3).
+      **Who defers it.** A committed row with no procrastinate job is FR-EVENTS-15's "none" case: a sweep that
+      finds its `updated_at` older than 60 s enqueues it through FR-EVENTS-3 without counting an attempt. So the job
+      is deferred no earlier than 60 s after the insert statement and, when the caller commits within 60 s and a
+      main-lane worker runs, within one more sweep period (bounds: 60 s), that is 60–120 s after the insert
+      (ADR-0041's "60–120 s later"). A key whose kind the running worker's catalog lacks is skipped by every sweep
+      (FR-EVENTS-15) until a worker that knows the kind runs; `insert_key` refuses such a kind only when the calling
+      process's own catalog lacks it.
+      **Waits.** Until the caller commits, the row's uncommitted insert is visible to no other session: the sweep
+      enumerates committed rows only, and no job exists for the key. Only a concurrent `enqueue` or `insert_key` of
+      the same key waits, on the unique index, for the caller's commit or rollback. FR-EVENTS-3's bound on that wait
+      ("one statement plus a commit") therefore holds when `insert_key` is the caller's last statement before its
+      commit, which every caller must make it (as FR-EVENTS-3's writers make their key-row writes last).
+      **Callers.** The api role holds the `Jobs` of FR-AUTH-10's seam (`app.state.jobs`) and a worker handler holds
+      `reader.jobs.running()`; both carry the declared catalog and the process's secret values. SRV-LEARNER (Rework
+      row 5) declares `learner.diagnose` (args `{learner, session}`, ids only; key `[learner, session]`), adds its
+      module to KIND_MODULES, and calls `insert_key` in the transaction that inserts `session_end`.
+    tests_planned:
+      - "add server/tests/jobs/test_insert_key_db.py [db]: inside a caller's transaction `insert_key` returns the FR-EVENTS-2 key; a second connection sees no row before the commit; after commit the row holds the args, attempts 0, no outcome and no procrastinate job exists; a rollback (with the caller's own write in the same transaction) leaves neither the row nor the write; a commit keeps both"
+      - "add to test_insert_key_db.py [db]: a sweep at the default 60 s age defers nothing; with the row aged past 60 s one sweep defers exactly one todo job, attempts 0, the key in `reenqueued`; a second sweep defers nothing more; the worker then runs the handler once and the key ends `succeeded`"
+      - "add to test_insert_key_db.py [db]: a repeated `insert_key` of the same args (before and after the outcome) leaves `updated_at`, attempts and outcome unchanged and, after `succeeded`, a sweep with the row aged defers no job"
+      - "add to test_insert_key_db.py [db]: `unknown_kind`, `args_invalid` (an extra field) and `secret_in_payload` (a resolved secret value as an arg) each raise with no row written, and the caller's transaction then still executes a statement and commits"
+
 invariants:
   - id: INV-EVENTS-1
     text: At most one job per key is in procrastinate status `doing` (the `lock` index) and at most one in `todo` (the `queueing_lock` index); with `lock_mode` `ordered`, a `todo` job never starts while the key's `doing` job runs.
@@ -708,6 +749,7 @@ defers:
   - "TypeScript event types generated for `web/`."
   - "Event-driven pipeline consumers (`stage.completed` enqueues the next stage, ADR-0018)."
   - "Notifications (SRV-NOTIFY) and metrics (SRV-OBS) on job outcomes."
+  - "ADR-0041 Decision 2's deletion rule for `learner.diagnose` keys (a learner's keys removed with their data): a published delete by args, specified with SRV-LEARNER, which owns the kind and the deletion (task V.events-learner-diagnose leaves it there)."
 
 owner_notes:
   - "Driver (coordinator decision, 2026-11-20): two drivers. asyncpg stays for SQLAlchemy as ADR-0006 says; psycopg 3 is used only inside procrastinate. One psycopg driver would make enqueue atomic with state now, but contradicts ADR-0006's text and would need a new ADR."
