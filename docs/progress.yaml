@@ -2324,11 +2324,23 @@ tasks:
   - { id: V.spike.learner-rules, stage: 6, kind: spike, status: todo, needs: [V.adr-learner-model],
       what: "ADR-0041: $0 replay of the owner's learner_events after 4 weeks of use; the pre-registered mastery and
         gap rules (machine-graded only, censoring, re-served vs first-exposure precision)" }
-  - { id: V.kb-registry-slice, stage: 6, kind: module, status: in_progress, needs: [V.adr-learner-model],
+  - { id: V.kb-registry-slice, stage: 6, kind: module, status: done, needs: [V.adr-learner-model],
       branch: V/kb-registry-slice,
       what: "ADR-0041 open question 1 (owner, 2026-12-04: yes): a minimal SRV-KB concept registry (con ids, aliases,
         requires edges, G2 batch approval, versions, the cycle check) before stage 6. The SRV-EVENTS job_keys
-        requirement moved to V.events-learner-diagnose; the G2 route to V.kb-g2-route" }
+        requirement moved to V.events-learner-diagnose; the G2 route to V.kb-g2-route. Built: spec SRV-KB
+        (approved by agent), reader.kb.registry (pure: is_concept_id, idempotent normalize, acyclic, view with
+        merges and versioned drops, resolve), reader.kb.store (propose, decide with FOR UPDATE then a per-owner
+        version counter, load at a version, review), migration kb_0001 (branch kb; append-only triggers, insert
+        guard FOR KEY SHARE); VERSION_LOCATIONS paired change (SRV-AUTH note); OPS-DOD tracked operation
+        kb.approve. No route yet: the registry stays at version 0 in a running stack until V.kb-g2-route",
+      review: "deep-reviewer (Fable): spec rounds 1-2 changes (versioned drops, version_unknown, sort keys, decide
+        order and concurrency, append-only triggers, idempotent normalize; then the claim UPDATE vs CHECK/trigger),
+        round 3 approve (9b4ffbaa). Code round 1 on 78c3d187: changes, 1 blocking (insert racing decide landed in an
+        approved batch; fixed with FOR KEY SHARE and a two-connection test), non-blocking applied as listed in the
+        spec's review text (11760692)",
+      result: "bash tools/ci-local.sh PASS on 11760692 (trace, guard-tests P7/P8, ruff, mypy, pytest, web).
+        tests/kb: 68 tests (unit + [db], incl. 50-repetition races). $0 spent" }
   - { id: V.events-learner-diagnose, stage: 6, kind: module, status: todo, needs: [V.adr-learner-model],
       what: "ADR-0041 Rework row 1: SRV-EVENTS requirement for a published insert of a job_keys row (ON CONFLICT DO
         NOTHING) on the caller's transaction, deferred by FR-EVENTS-15's sweep (the learner.diagnose row). Split
