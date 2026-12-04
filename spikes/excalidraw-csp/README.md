@@ -190,6 +190,8 @@ types, links, files and size only, not numeric fields or `points` (a schema or E
 | `fixtures/specs.json`, `fixtures/hostile-scene.json` | synthetic fixtures |
 | `run.mts` | server, scenarios, measures, the pass rule; writes `results/<ts>/result.json` and screenshots |
 | `run.sh` | `npm ci`, unit tests, typecheck, build, `node run.mts` |
+| `compact.mts` | added after run 3: result.json as counts by kind with examples (pass-rule numbers unchanged) |
+| `probes/fonts.mjs` | added after run 1: diagnostic probe of the font requests (RESULT.md F1), not part of the rule |
 
 Disclosure: before this pre-registration the harness was built (to typecheck it; Vite printed chunk sizes) and the
-unit tests ran. No browser run happened before review round 2.
+unit tests ran. No browser run happened before the round-1 fixes were committed (347964c8). Results: RESULT.md.
