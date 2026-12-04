@@ -183,19 +183,88 @@ The steps run in this order:
 
 **Cost estimate.** It uses the committed rates in `server/src/reader/agent/pricing.yaml`: Haiku 5.5 at $0.10 per million input tokens and $0.50 per million output tokens; Sonnet 5.5 at $2 and $10.
 
-- None of these numbers is measured; all are assumptions:
-  - Russian text at about 2.5 characters per token;
+- **Measured inputs:**
+  - Book-derived text runs 0.38–0.40 tokens per character (spikes/retrieval-ablation stage 1, measured on the book).
+  - The CLI adds about 410 tokens beside a custom system prompt (spikes/tutor-call).
+  - The CLI writes the whole prompt to the 1-hour cache at 2× the input rate (spikes/tutor-call finding 4). The upper bound below prices input at that rate.
+- **Assumptions, not measured:**
   - an 800-token rubric;
   - 300 output tokens per moment;
+  - 1,500 output tokens per lesson for keys and check items;
   - 30 s of owner time per moment;
   - the 0.8 agreement threshold.
 
-  Measure the first three on the first call batch, before the full run.
-- With C as the run's `moment_chars_total` and N as its moment count:
-  - Haiku: input ≈ C / 2.5 + 800 · N tokens, output ≈ 300 · N tokens.
-  - Sonnet: the same tokens at 20× the price.
+  Measure the token numbers on the first call batch, before the full run.
+- **Formula.** With C as the run's `moment_chars_total` and N as its moment count:
+  - input ≈ 0.40 · C + (800 + 410) · N tokens;
+  - output ≈ 300 · N tokens.
 - The numbers for this run are in the run log.
 
 ## Run log
 
-Filled in after the run: counts only.
+Counts only. The ids, revision hashes and the manifest stay in the private directory.
+
+### 2026-12-04, `bash spikes/lesson-dataset/run.sh`, generator commit d4b031c6, stack V/wave3 (`reader`)
+
+- **Session.** PASS: one owner session row was created and deleted by its id hash. Cost: $0, no model call.
+- **Source.**
+  - `lessons_listed` 128;
+  - `lessons_with_revision` 3;
+  - `lessons_compiled` 3, in 2 courses. None was skipped for missing stages.
+- **Records.**
+
+  | File | Records |
+  | --- | --- |
+  | `lessons` | 3 |
+  | `moments` | 61 |
+  | `items` | 38 |
+  | `claims` | 129 |
+  | `concepts` | 4 |
+  | `tutor` | 52 |
+  | `bench` | 40 |
+
+- **Moments by type.**
+
+  | Type | Moments |
+  | --- | --- |
+  | `explanation` | 25 |
+  | `open_question` | 17 |
+  | `retrieval` | 12 |
+  | `pretest` | 3 |
+  | `computation` | 3 |
+  | `decision` | 1 |
+
+  `moments_with_pages` is 25, and `moment_chars_total` is 34,379.
+- **Diagram candidates.** 31 of 61 moments, with 28,706 characters.
+- **Items.**
+  - By role: 9 `pretest`, 12 `recall`, 17 `open`.
+  - By answer status: 12 `self` (the recall cards) and 26 `missing`.
+  - `item_prompt_chars_total` is 6,287.
+- **Concepts.** 4, all `lesson_local`: no `con:` id exists in the lessons yet.
+- **Tutor.** 52 questions, all `answered`. `tutor_lessons_at_history_max` is 1, so one lesson's history may be cut at 50.
+- **Bench.** 1 of 40 questions-v2 questions links to a compiled lesson by page.
+
+**Findings.**
+
+1. **Route keys.** `route_keys_unmatched` is 9. The compiled lessons do not key `routes` as `<question id>-<answer>`, which is F01's convention; draft.v1 writes `{route id: [cell ids]}`. So `routes_to` is empty for the compiled pretest items, and a question's route is not derivable without ADR-0041's schema. This is one more reason to recompile under ADR-0041 before building graded items.
+2. **Concept grain.** 4 lesson-local concepts across 3 lessons is coarse. Sectors are not concepts; ADR-0041's `teaches` (at most 10 per lesson) is the right grain.
+3. **Pages.** 25 of 61 moments carry a page. The rest are open questions, recall cards and pretests, which cite nothing in format 1.
+4. **Bench coverage.** Only 1 bench question falls on the pages of the 3 compiled lessons. The bench covers the whole book, the lessons a few pages.
+
+**Cost of the labelling plan for this run.** It is computed from the counts above and the committed rates; nothing was run.
+
+- **Diagram labels, one call per moment (N = 61, C = 34,379).**
+  - Input ≈ 0.40 · 34,379 + 1,210 · 61 ≈ 87,600 tokens.
+  - Output ≈ 18,300 tokens.
+
+  | Model | Input at plain rate | Input at 1-hour cache write (upper bound) |
+  | --- | --- | --- |
+  | Haiku 5.5 | ≈ $0.018 | ≈ $0.027 |
+  | Sonnet 5.5 | ≈ $0.36 | ≈ $0.53 |
+
+- **Answer keys and check items, one call per lesson (3 calls).**
+  - Input ≈ 13,750 + 3 · 1,210 ≈ 17,400 tokens.
+  - Output ≈ 4,500 tokens.
+  - Upper bound: Sonnet ≈ $0.12, Haiku ≈ $0.006.
+- **Both passes.** Upper bound ≈ $0.65 on Sonnet, ≈ $0.03 on Haiku. That is within `budget.live_runs_usd`, but it needs the owner's approval because the dataset holds book text.
+- **The owner pilot alone labels the whole set.** 31 candidates plus 30 non-candidates is the whole set of 61 moments: about 30 minutes at the assumed 30 s per moment, at no cost. At this size, model labelling is worth running only once more lessons are compiled.
