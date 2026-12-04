@@ -2342,6 +2342,19 @@ tasks:
       what: "ADR-0041: two L02 runs of the new drafter prompt plus the prerequisites stage; pass iff first pass +
         3 loops (measured, else ADR-0039's $1.66 floor) + 1 prerequisites run <= $8; reports L02's teaches count;
         before the SRV-PIPELINE revision is approved. Paid, owner-run" }
+  - { id: V.learner-goals, stage: V, kind: design, status: todo, needs: [V.adr-learner-model],
+      what: "R19 (owner, 2026-12-04, docs/research/learning-requirements-2026-12.md): the learner's first step is a
+        goal intake that draws out, as fully as possible, what benefit they want and need from the material — the
+        outcome they are after, why, where and how they will use it, their current level, constraints (time,
+        deadline) — and records it as the learner's goal profile per course. Everything after is steered by it: the
+        plan and route (SRV-PLAN, ADR-0041 route), the tutor's help, hints and questions (SRV-TUTOR), skill selection
+        and far cases (ADR-0044 A11 'mission' moves from deferred to this task), examples and labs, and the
+        diagnosis text. Owner's words: «вытянуть из него максимально, какую пользу он хочет и какая ему нужна, чтобы
+        мы относительно этого помогали, подсказывали, задавали вопросы в рамках освоения системы». Supersedes
+        confirm round 2's 'course mission later'. Next: a research note (goal-setting and motivation evidence:
+        goal-setting theory, implementation intentions, utility-value interventions, self-determination; elicitation
+        interview patterns), then a proposed ADR (where the goal lives, how it is elicited — a short structured
+        interview, not a form — how code, not the model, uses it to select moves; privacy), deep-reviewer approve" }
   - { id: V.learning-skills, stage: V, kind: design, status: blocked, needs: [V.adr-learner-model],
       branch: V/learning-skills,
       what: "Owner 2026-12-04: the hub as a composition of learning skills that push toward abstraction, with the
