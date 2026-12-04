@@ -1,0 +1,53 @@
+// WEB-KB interface copy (WEB-UI FR-UI-30): Russian, reached only through the runtime's import().
+import type { Translation } from '../ui/i18n';
+import type en from './messages.en';
+
+const ru: Translation<typeof en> = {
+  title: 'Концепции на проверку',
+  lead: 'Каждый скомпилированный урок предлагает свои новые концепции и связи между ними. Одобрите пакет, чтобы добавить его в реестр концепций.',
+  version: 'Версия реестра {version}',
+  loading: 'Загружаем концепции',
+  load_failed: 'Не удалось загрузить концепции.',
+  retry: 'Повторить',
+  none: 'Нет концепций на проверку.',
+  own: 'Ваше изменение',
+  'count.concepts': { one: '{count} концепция', few: '{count} концепции', many: '{count} концепций', other: '{count} концепции' },
+  'count.aliases': { one: '{count} синоним', few: '{count} синонима', many: '{count} синонимов', other: '{count} синонима' },
+  'count.edges': { one: '{count} предпосылка', few: '{count} предпосылки', many: '{count} предпосылок', other: '{count} предпосылки' },
+  counts: '{concepts}, {aliases}, {edges}',
+  review: 'Проверить',
+  'review.label': 'Проверить: {title}',
+  'section.concepts': 'Новые концепции',
+  'section.aliases': 'Синонимы',
+  'section.edges': 'Предпосылки',
+  'section.dropped': 'Не будет применено при одобрении',
+  alias: '{alias} → {concept}',
+  requires: '{concept} требует {required}',
+  source: 'Источник (не проверен, назван моделью):',
+  drop: '{kind} {item}: {reason}',
+  'enum.kind.concept': 'Концепция',
+  'enum.kind.alias': 'Синоним',
+  'enum.kind.edge': 'Предпосылка',
+  'enum.reason.duplicate': 'уже есть',
+  'enum.reason.unknown': 'неизвестная концепция',
+  'enum.reason.conflict': 'конфликтует с существующим синонимом',
+  'enum.reason.cycle': 'замкнёт цикл',
+  approve: 'Одобрить',
+  'approve.label': 'Одобрить: {title}',
+  reject: 'Отклонить',
+  'reject.label': 'Отклонить: {title}',
+  'done.approve': 'Одобрено. Версия реестра {version}.',
+  'done.dropped': {
+    one: '{count} элемент не применён.',
+    few: '{count} элемента не применены.',
+    many: '{count} элементов не применены.',
+    other: '{count} элемента не применены.',
+  },
+  'done.reject': 'Отклонено.',
+  'problem.gone': 'Этот пакет больше не ждёт проверки.',
+  'problem.owner_only': 'Проверять концепции может только владелец.',
+  'problem.unreachable': 'Не удалось связаться с reader-ai. Попробуйте ещё раз.',
+  'problem.failed': 'Что-то пошло не так. Попробуйте ещё раз.',
+};
+
+export default ru;

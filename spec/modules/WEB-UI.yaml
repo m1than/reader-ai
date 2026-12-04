@@ -721,7 +721,8 @@ requirements:
       i18n.test.ts's area list. [browser] e2e/web/ui/header.spec.ts (FR-UI-11's overflow matrix: seven widths,
       three display names including 64 code points, four pages) with the fifth owner entry "Concepts" in its
       ENTRIES, run and its result recorded in docs/progress.yaml, since a fourth entry once overflowed 390 px by
-      119 px.
+      119 px. Green: web/src/app/lazy.test.tsx's fallback-nav list (FR-UI-11, the nav shown when the drawer chunk
+      fails) also gains `/concepts`; no other oracle changed.
 
 invariants:
   - id: INV-UI-1

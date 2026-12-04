@@ -14,6 +14,7 @@ const en = {
   'loading.freshness': 'Loading the freshness check',
   'loading.observability': 'Loading observability',
   'loading.settings': 'Loading the settings',
+  'loading.concepts': 'Loading concepts',
   // header (FR-UI-11)
   'header.courses': 'Courses',
   'header.main_nav': 'Main',
@@ -22,6 +23,7 @@ const en = {
   'nav.Import': 'Import',
   'nav.Sign-ups': 'Sign-ups',
   'nav.Observability': 'Observability',
+  'nav.Concepts': 'Concepts',
   'nav.badge.waiting': 'waiting',
   'menu.sign_out': 'Sign out',
   'menu.settings': 'Settings',

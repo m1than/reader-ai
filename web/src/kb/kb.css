@@ -1,0 +1,64 @@
+/* The G2 concept review (WEB-KB) under Calm: tokens and the library's spacing steps only (WEB-UI FR-UI-10). Loaded
+   with the page's lazy chunk; the list rows reuse the Sign-ups screen's `.signup-list` and `.signup-row`. */
+.kb {
+  font-family: var(--acme-font);
+}
+
+.kb-announce:empty {
+  display: none;
+}
+
+.kb-who {
+  display: flex;
+  flex-direction: column;
+  gap: var(--acme-space-1);
+  min-width: 0;
+}
+
+.kb-title {
+  font-weight: 600;
+}
+
+.kb-meta {
+  font-size: 0.8125rem;
+}
+
+.kb-detail {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.kb-detail h3 {
+  margin: var(--acme-space-3) 0 var(--acme-space-2);
+  font-size: 1rem;
+}
+
+.kb-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kb-items li {
+  padding: var(--acme-space-1) 0;
+}
+
+.kb-source {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+/* FR-KBUI-2: a 64-character id, a 200-character label or a 500-character source fits 390 px. */
+.kb,
+.kb-detail code,
+.kb-items li {
+  overflow-wrap: anywhere;
+}
+
+.kb-problem {
+  flex-basis: 100%;
+}
+
+.kb-problem p {
+  margin: 0 0 var(--acme-space-2);
+}

@@ -1025,6 +1025,8 @@ operations:
     title: Approve or reject a lesson's new concepts and prerequisite edges at G2
     surface: [web, api]
     specs: [SRV-KB, WEB-KB]
+    routes: ["GET /api/kb/batches", "GET /api/kb/batches/{batch_id}", "POST /api/kb/batches/{batch_id}/approve",
+             "POST /api/kb/batches/{batch_id}/reject"]
     gate: tracked
     criteria:
       functional:
