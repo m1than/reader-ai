@@ -56,6 +56,17 @@ NONCE = re.compile(r"^[0-9a-f]{32}$")
 RESET_DEADLINE_S = 30.0  # SRV-KERNEL FR-KERNEL-5
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    """Markers of the [vm] level (kernel_runtime_b_revision `test_level_vm`; tests/sandbox/vm_support.py)."""
+    config.addinivalue_line(
+        "markers",
+        "vm: needs apple/container 1.7.1 and the pf helper on the owner's Mac; READER_TEST_VM=1 only",
+    )
+    config.addinivalue_line(
+        "markers", "bench: a measurement against a recorded bound (OPS-SANDBOX FR-SANDBOX-12)"
+    )
+
+
 def _daemon_up() -> bool:
     if shutil.which("docker") is None:
         return False
@@ -353,3 +364,8 @@ def sandbox(image: Build) -> Iterator[Sandbox]:
     sb = Sandbox(image)
     yield sb
     sb.cleanup()
+
+
+# The [vm] fixtures (kernel_runtime_b_revision); vm_support imports this module, so it is imported last.
+from .vm_support import rig_factory, vm_session  # noqa: E402, F401
+
