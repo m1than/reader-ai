@@ -239,6 +239,27 @@ export const layout = (spec: DiagramSpec): Map<string, Point> => {
 // Conversion to Excalidraw skeletons.
 
 export const BLANK_LABEL = '?';
+/** Gap between a box border and an arrow end, in scene pixels. */
+export const ARROW_GAP = 6;
+
+/** The segment between two boxes (top-left corners) along their centre line, clipped at each border plus a gap. */
+export const borderSegment = (a: Point, b: Point): [Point, Point] => {
+  const ca = { x: a.x + BOX.w / 2, y: a.y + BOX.h / 2 };
+  const cb = { x: b.x + BOX.w / 2, y: b.y + BOX.h / 2 };
+  const dx = cb.x - ca.x;
+  const dy = cb.y - ca.y;
+  const len = Math.hypot(dx, dy);
+  // Distance from a centre to its border along (dx, dy), then the gap.
+  const t = Math.min(dx === 0 ? Infinity : BOX.w / 2 / Math.abs(dx), dy === 0 ? Infinity : BOX.h / 2 / Math.abs(dy));
+  const off = t * len + ARROW_GAP;
+  const ux = dx / len;
+  const uy = dy / len;
+  const r = (v: number) => Math.round(v * 100) / 100;
+  return [
+    { x: r(ca.x + ux * off), y: r(ca.y + uy * off) },
+    { x: r(cb.x - ux * off), y: r(cb.y - uy * off) },
+  ];
+};
 export const elementId = (spec: DiagramSpec, localId: string): string => `${spec.id}/${localId}`;
 
 /** The element skeletons of a valid spec: one labelled rectangle per node, one bound arrow per shown edge. */
@@ -257,6 +278,10 @@ export const toSkeleton = (spec: DiagramSpec): ExcalidrawElementSkeleton[] => {
       width: BOX.w,
       height: BOX.h,
       ...common,
+      // A filled box: Excalidraw binds an arrow that starts or ends anywhere inside a filled shape, but only near the
+      // outline of a transparent one (run 2: a centre-to-centre drag stayed unbound).
+      backgroundColor: '#ffffff',
+      fillStyle: 'solid',
       label: { text: blank.has(n.id) ? BLANK_LABEL : n.label },
       customData: { diagram: spec.id, node: n.id, role: spec.role, concept: n.concept, cite: n.cite, blank: blank.has(n.id) },
     };
@@ -266,14 +291,22 @@ export const toSkeleton = (spec: DiagramSpec): ExcalidrawElementSkeleton[] => {
   const arrows: ExcalidrawElementSkeleton[] = shown.map((e) => {
     const a = pos.get(e.from) as Point;
     const b = pos.get(e.to) as Point;
-    const start = { x: a.x + BOX.w / 2, y: a.y + BOX.h / 2 };
+    // From border to border along the centre line (the skeleton API binds but keeps the given points; centre to
+    // centre put arrowheads and labels inside the boxes, measured in the first browser run).
+    const [start, end] = borderSegment(a, b);
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
     return {
       type: 'arrow',
       id: elementId(spec, e.id),
       x: start.x,
       y: start.y,
-      width: b.x - a.x,
-      height: b.y - a.y,
+      width: Math.abs(dx),
+      height: Math.abs(dy),
+      points: [
+        [0, 0],
+        [dx, dy],
+      ],
       ...common,
       start: { id: elementId(spec, e.from) },
       end: { id: elementId(spec, e.to) },

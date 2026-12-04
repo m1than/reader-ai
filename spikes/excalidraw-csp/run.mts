@@ -13,6 +13,7 @@ import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { chromium, type Page } from '@playwright/test';
+import { compact } from './compact.mts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..', '..');
@@ -120,9 +121,12 @@ const scan = (page: Page) =>
     ({ egress, link, selectors }) => {
       const re = new RegExp(egress, 'i');
       const reLink = new RegExp(link, 'i');
+      // Rendered with a size (run 1: an empty inline label around a display:none trigger has a zero-width client
+      // rect); a toolbar radio input is judged by its label.
       const visible = (el: Element) => {
-        const box = (el.closest('label') ?? el) as HTMLElement;
-        return box.getClientRects().length > 0 && getComputedStyle(box).visibility !== 'hidden';
+        const box = (el instanceof HTMLInputElement ? (el.closest('label') ?? el) : el) as HTMLElement;
+        const r = box.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && getComputedStyle(box).visibility !== 'hidden';
       };
       const egressHits: { tag: string; text: string; href?: string; why: string }[] = [];
       const linkHits: { tag: string; text: string }[] = [];
@@ -187,6 +191,12 @@ const state = async (page: Page, c: Ctx, name: string, selector: string, open: (
   c.links[name] = s.link;
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
+  // A modal (the help dialog) ignores Escape while the canvas has focus (run 1): close it on its backdrop.
+  if ((await page.locator(selector).count()) > 0 && (await page.locator('.Modal__background').count()) > 0) {
+    await page.locator('.Modal__background').first().click({ position: { x: 5, y: 5 }, force: true });
+    await page.waitForTimeout(150);
+  }
+  if ((await page.locator(selector).count()) > 0) throw new Error(`state ${name}: ${selector} did not close`);
 };
 
 const need = (ok: unknown, what: string) => {
@@ -256,7 +266,12 @@ const SCENARIOS: Scenario[] = [
       await page.keyboard.press('Escape');
       // 3. Every visible toolbar tool, with the pointer over the canvas (cursors are set per tool).
       const tools = await page.locator('.App-toolbar [data-testid^="toolbar-"]').evaluateAll((els) =>
-        els.filter((e) => ((e.closest('label') ?? e) as HTMLElement).getClientRects().length > 0).map((e) => e.getAttribute('data-testid') as string),
+        els
+          .filter((e) => {
+            const r = ((e.closest('label') ?? e) as HTMLElement).getBoundingClientRect();
+            return r.width > 0 && r.height > 0;
+          })
+          .map((e) => e.getAttribute('data-testid') as string),
       );
       checks.tools = tools;
       for (const t of tools) {
@@ -376,6 +391,21 @@ const SCENARIOS: Scenario[] = [
       // Which hostile elements survived Excalidraw's restore, and what the DOM holds for them.
       checks.elements_after_restore = await page.evaluate(() => (window as unknown as W).__harness.elements());
       checks.iframes = await page.locator('iframe').count();
+      // Added after run 1 (reported scenario): what the iframe is (src, srcdoc, sandbox) and whether its content ran.
+      checks.iframe_attrs = await page.locator('iframe').evaluateAll((els) =>
+        els.map((f) => ({
+          src: f.getAttribute('src'),
+          srcdoc_chars: (f.getAttribute('srcdoc') ?? '').length,
+          sandbox: f.getAttribute('sandbox'),
+          body_text: (() => {
+            try {
+              return (f as HTMLIFrameElement).contentDocument?.body?.innerText?.slice(0, 80) ?? null;
+            } catch {
+              return 'cross-origin';
+            }
+          })(),
+        })),
+      );
       checks.img_elements = await page.locator('.excalidraw img').count();
       // Hover the linked rectangle: Excalidraw shows its link affordance (not clicked).
       const p = await center(page, 'hostile-link').catch(() => undefined);
@@ -588,7 +618,8 @@ const main = async () => {
     bundle: bundle(),
     scenarios,
   };
-  writeFileSync(join(out, 'result.json'), `${JSON.stringify(result, null, 2)}\n`);
+  // The rule above read the full lists; the file keeps counts by kind with examples (compact.mts).
+  writeFileSync(join(out, 'result.json'), `${JSON.stringify(compact(result), null, 2)}\n`);
   console.log(JSON.stringify({ out: out.replace(`${repo}/`, ''), verdict, failures, voids, bundle: { lazy_js_gzip9: result.bundle.lazy_js.gzip9, lazy_css_gzip9: result.bundle.lazy_css.gzip9 } }, null, 2));
 };
 

@@ -13,6 +13,7 @@ import {
   RELS,
   type DiagramSpec,
   type SceneElement,
+  borderSegment,
   fromScene,
   layout,
   shownGraph,
@@ -200,6 +201,29 @@ describe('layout', () => {
           }
       }),
       { numRuns: 300, seed: 20261204 },
+    );
+  });
+
+  it('starts and ends every arrow outside both boxes, pointing from source to target (property)', () => {
+    const inside = (p: { x: number; y: number }, q: { x: number; y: number }) =>
+      p.x >= q.x && p.x <= q.x + BOX.w && p.y >= q.y && p.y <= q.y + BOX.h;
+    fc.assert(
+      fc.property(arbSpec, (spec) => {
+        const pos = layout(spec);
+        for (const e of spec.edges) {
+          const a = pos.get(e.from) as { x: number; y: number };
+          const b = pos.get(e.to) as { x: number; y: number };
+          const [s, t] = borderSegment(a, b);
+          for (const box of [a, b]) {
+            expect(inside(s, box)).toBe(false);
+            expect(inside(t, box)).toBe(false);
+          }
+          // Same direction as the centre line.
+          expect(Math.sign(Math.round(t.x - s.x))).toBe(Math.sign(Math.round(b.x - a.x)));
+          expect(Math.sign(Math.round(t.y - s.y))).toBe(Math.sign(Math.round(b.y - a.y)));
+        }
+      }),
+      { numRuns: 300, seed: 20261207 },
     );
   });
 

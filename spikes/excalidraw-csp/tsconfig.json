@@ -9,8 +9,9 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["node", "vite/client"],
     "lib": ["ES2023", "DOM", "DOM.Iterable"]
   },
-  "include": ["src", "vite.config.ts", "run.mts"]
+  "include": ["src", "vite.config.ts", "run.mts", "compact.mts"]
 }
