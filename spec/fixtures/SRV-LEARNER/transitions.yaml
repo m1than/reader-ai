@@ -3,7 +3,9 @@
 # Event shorthand: [day, kind, cell_kind, answer_type, concept, outcome, attempt, served_as]; seq is the list order;
 # `day` is the calendar day in rules.day_zone (the test builds recorded_at at 12:00 of that day). `c` = con:a.
 # Expected: the concept's ConceptState fields after the last event (state, streak, error_run, attempts).
-# A `dispute` event is [day, dispute, null, null, concept, null, null, null].
+# A `dispute` event is [day, dispute, null, null, concept, null, null, null]. Session rows are
+# [day, session_start | session_end, <session label>]; answer rows without a label belong to no qualifying session.
+# `due`, when given, is the re-check due day (FR-LEARNER-9), null when not due.
 
 defaults: { concept: "con:a" }
 
@@ -102,13 +104,54 @@ cases:
       - [0, dispute, null, null, c, null, null, null]
       - [1, answer, check, choice, c, correct, 1, dispute]
     expect: { state: gap, streak: 1, error_run: 0, attempts: 1, disputed: false }
-  - name: dispute reverts after 2 qualifying sessions without a counted outcome
+  - name: dispute reverts at the session_end of the second qualifying session without a counted dispute answer
     events:
       - [0, answer, check, choice, c, wrong, 1, in_lesson]
       - [0, answer, check, choice, c, wrong, 1, in_lesson]
       - [0, dispute, null, null, c, null, null, null]
-      - [0, session_start, null, null, null, null, null, null]
-      - [1, session_start, null, null, null, null, null, null]
-      - [2, session_start, null, null, null, null, null, null]
+      - [0, session_start, s0]
+      - [0, session_end, s0]
+      - [1, session_start, s1]
+      - [1, session_end, s1]
+      - [2, session_start, s2]
+    expect: { state: gap, streak: 0, error_run: 0, attempts: 0, disputed: true }
+    note: "s0 does not qualify (same day as the last counted event); s1 qualifies and ended; s2 has not ended, so the dispute stands"
+  - name: the same log after s2 ends reverts the dispute
+    events:
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, dispute, null, null, c, null, null, null]
+      - [0, session_start, s0]
+      - [0, session_end, s0]
+      - [1, session_start, s1]
+      - [1, session_end, s1]
+      - [2, session_start, s2]
+      - [2, session_end, s2]
     expect: { state: gap, streak: 0, error_run: 0, attempts: 0, disputed: false }
-    note: "the day-0 session does not qualify (same day as the last counted event); days 1 and 2 do"
+  - name: a counted in-lesson answer while disputed changes the rule state but does not clear the dispute
+    events:
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, dispute, null, null, c, null, null, null]
+      - [1, answer, check, choice, c, correct, 1, in_lesson]
+    expect: { state: gap, streak: 1, error_run: 0, attempts: 1, disputed: true }
+  - name: a concept with only pretest answers is not due
+    events:
+      - [0, answer, diagnostic, choice, c, correct, 1, in_lesson]
+    expect: { state: learning, streak: 0, error_run: 0, attempts: 0, due: null }
+  - name: learning is due one day after the last counted event
+    events:
+      - [3, answer, check, choice, c, correct, 1, in_lesson]
+    expect: { state: learning, streak: 1, error_run: 0, attempts: 1, due: 4 }
+  - name: mastered starts at a 1-day interval, doubles on a counted correct re-check, and an in-lesson correct answer does not double it
+    events:
+      - [0, answer, check, choice, c, correct, 1, in_lesson]
+      - [0, answer, check, choice, c, correct, 1, in_lesson]
+      - [1, answer, check, choice, c, correct, 1, recheck]
+      - [2, answer, check, choice, c, correct, 1, recheck]
+      - [2, answer, check, choice, c, correct, 1, in_lesson]
+    expect: { state: mastered, streak: 3, error_run: 0, attempts: 2, due: 4 }
+    note: "entering mastered on day 1 sets the interval to 1; the day-2 re-check doubles it to 2; the day-2 in-lesson answer counts but does not double; due = 2 + 2"
+  - name: the mastered interval stops at its maximum of 64 days
+    events_generated: "mastered on day 0, then a counted correct re-check on each due day, 10 times"
+    expect: { state: mastered, interval_days: 64 }

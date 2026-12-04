@@ -5,6 +5,7 @@
 rules_version: 1
 
 day_zone: UTC                 # chosen; ADR-0043 open question 3 asks the owner for their zone
+default_language: ru          # chosen: the pilot material is Russian; notebook `language` overrides it
 idle_end_hours: 4             # chosen in ADR-0041; confirmed by the owner 2026-12-04 (Q3)
 idle_sweep_minutes: 15        # chosen: an ended session is seen at most 15 min after 4 h idle
 
@@ -31,7 +32,8 @@ recheck:
   cap: 5                              # chosen (ADR-0041); ADR-0043 H-cap measures it
   order: [gap, learning, mastered]    # ADR-0041
   mastered_interval_start_days: 1     # chosen (ADR-0041): doubling from 1 day
-  mastered_interval_factor: 2
+  mastered_interval_factor: 2         # chosen (ADR-0041: a doubling interval)
+  mastered_interval_max_days: 64      # chosen: bounds the doubling (1, 2, ..., 64 days)
 
 dispute:
   revert_after_sessions: 2    # chosen (ADR-0041)
@@ -58,23 +60,28 @@ transitions:
 
 # Statement templates (ADR-0041 Decision 5): the task and the observations, never the person.
 # Placeholders per rule are closed; FR-LEARNER-12.
+# Word check (FR-LEARNER-12): casefolded NFC words; a word equal to a `forbidden_words` entry, or starting with a
+# `forbidden_stems` entry, is refused.
 forbidden_words:
-  en: [you, your, yours, yourself, lazy, careless, failed]
-  ru: [ты, тебя, тебе, твой, твоя, твои, вы, вас, вам, ваш, ваша, ваши, ленив, невнимател, провал]
+  en: [you, your, yours, yourself, yourselves]
+  ru: [ты, тебя, тебе, тобой, твой, твоя, твоё, твои, вы, вас, вам, вами, ваш, ваша, ваше, ваши]
+forbidden_stems:
+  en: [lazy, careless, fail]
+  ru: [ленив, невнимател, провал]
 templates:
   gap.error_run:
     placeholders: [label, count, items]
     en: "{label}: the last {count} check answers on this concept were wrong (items {items}). A review session is scheduled."
-    ru: "{label}: последние {count} проверочных ответа по этому понятию неверны (задания {items}). Запланировано повторение."
+    ru: "{label}: неверных проверочных ответов подряд по этому понятию: {count} (задания {items}). Запланировано повторение."
   gap.attempts:
     placeholders: [label, count]
     en: "{label}: {count} counted answers on this concept without reaching mastery. A review session is scheduled."
-    ru: "{label}: {count} засчитанных ответов по этому понятию без освоения. Запланировано повторение."
+    ru: "{label}: засчитанных ответов по этому понятию без освоения: {count}. Запланировано повторение."
   mastered.streak:
     placeholders: [label, count, items]
     en: "{label}: {count} correct check answers in a row (items {items}). Marked as mastered; a later re-check will confirm it."
-    ru: "{label}: {count} верных проверочных ответа подряд (задания {items}). Отмечено как освоенное; позднее будет повторная проверка."
+    ru: "{label}: верных проверочных ответов подряд: {count} (задания {items}). Отмечено как освоенное; позднее будет повторная проверка."
   mastered.revoked:
     placeholders: [label, items]
-    en: "{label}: a re-check answer was wrong (item {items}). The concept is back in learning."
-    ru: "{label}: ответ на повторную проверку неверен (задание {items}). Понятие снова в изучении."
+    en: "{label}: a later check answer was wrong (item {items}). The concept is back in learning."
+    ru: "{label}: более поздний проверочный ответ неверен (задание {items}). Понятие снова в изучении."

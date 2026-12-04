@@ -1,20 +1,21 @@
 # VEC-LEARNER-3: one statement per rule with its expected text from rules.yaml rules_version 1 (FR-LEARNER-12).
-# Inputs are the placeholder values the diagnose job fills; no book text. `label` is a registry label.
+# Inputs are the placeholder values the diagnose job fills; no book text. `label` is a registry label; `items` are
+# item labels L<lesson ordinal>.<index of the item among its revision's graded items>, in seq order.
 
 cases:
   - rule: gap.error_run
-    values: { label: "Hardened derivation", count: 2, items: "3, 4" }
-    en: "Hardened derivation: the last 2 check answers on this concept were wrong (items 3, 4). A review session is scheduled."
-    ru: "Hardened derivation: последние 2 проверочных ответа по этому понятию неверны (задания 3, 4). Запланировано повторение."
+    values: { label: "Hardened derivation", count: 2, items: "L3.4, L3.5" }
+    en: "Hardened derivation: the last 2 check answers on this concept were wrong (items L3.4, L3.5). A review session is scheduled."
+    ru: "Hardened derivation: неверных проверочных ответов подряд по этому понятию: 2 (задания L3.4, L3.5). Запланировано повторение."
   - rule: gap.attempts
     values: { label: "Hardened derivation", count: 10 }
     en: "Hardened derivation: 10 counted answers on this concept without reaching mastery. A review session is scheduled."
-    ru: "Hardened derivation: 10 засчитанных ответов по этому понятию без освоения. Запланировано повторение."
+    ru: "Hardened derivation: засчитанных ответов по этому понятию без освоения: 10. Запланировано повторение."
   - rule: mastered.streak
-    values: { label: "Hardened derivation", count: 3, items: "1, 2, 5" }
-    en: "Hardened derivation: 3 correct check answers in a row (items 1, 2, 5). Marked as mastered; a later re-check will confirm it."
-    ru: "Hardened derivation: 3 верных проверочных ответа подряд (задания 1, 2, 5). Отмечено как освоенное; позднее будет повторная проверка."
+    values: { label: "Hardened derivation", count: 3, items: "L3.4, L3.5, L3.4" }
+    en: "Hardened derivation: 3 correct check answers in a row (items L3.4, L3.5, L3.4). Marked as mastered; a later re-check will confirm it."
+    ru: "Hardened derivation: верных проверочных ответов подряд: 3 (задания L3.4, L3.5, L3.4). Отмечено как освоенное; позднее будет повторная проверка."
   - rule: mastered.revoked
-    values: { label: "Hardened derivation", items: "2" }
-    en: "Hardened derivation: a re-check answer was wrong (item 2). The concept is back in learning."
-    ru: "Hardened derivation: ответ на повторную проверку неверен (задание 2). Понятие снова в изучении."
+    values: { label: "Hardened derivation", items: "L2.1" }
+    en: "Hardened derivation: a later check answer was wrong (item L2.1). The concept is back in learning."
+    ru: "Hardened derivation: более поздний проверочный ответ неверен (задание L2.1). Понятие снова в изучении."
