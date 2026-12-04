@@ -167,7 +167,9 @@ priority: "owner 2026-11-20: vertical slice first (docs/roadmap.md 'Vertical sli
   before any task of stages 2–9; stages resume in order after V.live. Review depth (AGENTS.md): full review until approve in the
   complex areas, one deep-reviewer round elsewhere."
 
-integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-integration"
+integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-integration. Current wave: branch V/wave3,
+  checkout /Users/m1than/Developer/reader-ai-kl-run, PR #51 (the merge to main is the owner's, ADR-0039 A9);
+  .claude/skills/iteration names it too"
 
 tasks:
   # Stage 0 — groundwork and spikes
@@ -3881,6 +3883,27 @@ tasks:
         lesson id, longest-prefix route keys, documented 100-revision and 50-question limits, assumptions marked)",
       note: "owner, optional: deny rules for ~/reader-live/datasets/** in .claude/settings.json so agents cannot open the
         private dataset (README privacy rule 4)" }
+  - { id: V.harness-skills, stage: V, kind: setup, status: done, needs: [], branch: V/harness-skills,
+      what: "owner 2026-12-04: Claude Code project skills so iterations are formed and run simply and correctly and the
+        owner's preferences are followed: .claude/skills/iteration (pick ready tasks, brief template brief.md, worktree
+        per task from V/wave3, parallel launch, merge checklist with the progress.yaml conflict rule, one full
+        ci-local, allowed live checks, budget reservation, ledger, PR #51 body, one final report), spike
+        (pre-registration, void vs fail, no re-roll, run log, RESULT.md, owner-run vs agent-run, budget check per
+        funding key), owner-report (Russian report structure, Telegram only for important events via a file,
+        flag-only owner scripts, pushes as m1than), owner-decisions (where decisions are recorded, owner gates
+        prepared as confirm scripts, never-do list). No settings or hook change. $0",
+      review: "deep-reviewer (Fable) round 1: changes-required, 6 blocking, all fixed without a second round:
+        (1) Telegram text inline in double quotes expands $ and backticks -> text via a file and \"$(cat …)\";
+        (2) Keychain-reading runners agent-run only when a budget.*_by_agent line names the script;
+        (3) budget check also against the funding key's remainder (test_budget_usd: 30 - 23.30 ledger = 6.70 left)
+        and per-run caps; (4) iteration reserves the sum of all paid caps up front; (5) DoD waivers and
+        not_user_facing never in an agent-written script, the owner writes the DoD-Owner-Change trailer;
+        (6) e2e/live/** and allow-listed scripts need a secret-handling approve before merge and before running.
+        Non-blocking applied: spike skill named in the brief, four-round bound, never merge PR #51 (A9), review for
+        coordinator fixes, changes-required path, resume step, narrower triggers, cwd for relative allow rules,
+        git -c push not covered by deny rules, GH_TOKEN instead of gh auth switch, 3,488-char Telegram limit,
+        stage-exit notice, durable owner-script location, settings rule made consistent, done tasks record the
+        merge commit, `integration` updated to V/wave3" }
 
   # Stage 3 — ingestion and search
   - { id: S3.SRV-INGEST, stage: 3, kind: module, track: engineering, status: todo, needs: [S2.live, S0.spike.ingest-docling] }
