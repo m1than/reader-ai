@@ -2354,15 +2354,18 @@ tasks:
         streak and gap changes per ADR-0043 Decision 7; A9 excluding gap concepts; principle-pair-cost shared with
         prerequisites-cost or its own runs)" }
   - { id: V.spike.principle-pair-cost, stage: V, kind: spike, status: todo, needs: [V.learning-skills],
-      what: "ADR-0044 Decision 8: two L02 compiles with the skills_plan stage and A1 slots. Pass iff on both runs
-        ADR-0041's formula (measured first pass + 3 loops at the measured per-loop cost + 1 prerequisites run when
-        that stage exists) <= $8, no notebook stage stops at max_output_tokens (32,000), and the A1 rules pass on the
-        final revision; reports L02's teaches count, A1 output tokens per concept, and constructed cases the owner
-        flags at G2. Not run. Paid from budget.live_runs_usd, owner-run. Estimate (hypothesis): ~1,000-1,300 output
-        tokens per concept, +$0.11-0.34 per pass and per loop at 4-10 concepts (Opus $20/MTok output); about
-        $5.3-7.3 for the two runs on L02's measured $2.42-2.97 per run; cap $8 (remaining live budget $23.50 of $66).
-        Risk: revise already reaches 25,825 output tokens, so +13k would exceed the 32,000 cap. Can share the two
-        L02 runs of V.spike.prerequisites-cost if both drafter changes land together (open question 7)" }
+      what: "ADR-0044 Decision 8: two L02 compiles with skills_plan, ADR-0041's keyed items, the prerequisites stage
+        and A1 slots, under the output cap the owner chooses (ADR-0044 open question 8). Pass iff on both runs
+        ADR-0041's formula (measured first pass + 3 loops at the measured per-loop cost + 1 measured prerequisites
+        run) <= $8; no notebook stage stops at max_output_tokens; the 10-concept extrapolation fits the cap; A1's
+        rules pass on M and F's arm invariant holds. Reports L02's teaches count, A1 tokens per concept, constructed
+        cases the owner flags at G2. Not run. Paid from budget.live_runs_usd, owner-run, after or jointly with
+        V.spike.prerequisites-cost (open question 7). Estimate (hypothesis, 2.0-2.5 tokens per Russian word): A1 adds
+        750-900 output tokens per concept (ADR-0041's two items another 680-780), +$0.08-0.23 per pass and per loop at
+        4-10 concepts; two runs about $5.2-6.9 on L02's measured $2.42-2.97 per run; spend cap $8 (chosen), a run cut
+        off by a budget is a fail, no re-run. Remaining live budget $23.50 of $66. Binding risk: revise reached
+        25,825 of 32,000 tokens before ADR-0041's items, so items plus A1 are expected to truncate revise from about
+        4 taught concepts" }
   - { id: V.spike.learner-rules, stage: 6, kind: spike, status: in_progress, needs: [V.adr-learner-model],
       branch: V/spike-learner-rules,
       what: "ADR-0041: $0 replay of the owner's learner_events after 4 weeks of use; the pre-registered mastery and
