@@ -3,8 +3,9 @@
 # approves them at G2, as one review-queue batch with the lesson's new concepts"; ADR-0009's G2 gate; task
 # V.kb-g2-route). Server side: SRV-KB FR-KB-10..12.
 #
-# Status: draft (2026-12-04). Owner-only routes are a complex area (AGENTS.md), so this spec is reviewed with SRV-KB's
-# amendment until the deep-reviewer approves; it is then approved by agent with its Red tests.
+# Status: approved by agent with its Red tests (2026-12-04), after review with SRV-KB's amendment (owner-only routes
+# are a complex area): deep-reviewer round 1 changes (stale reviews after a decision, the drop count, the header's
+# overflow test, wrapping, Reject without a confirmation), round 2 approve on 4b7f73c1.
 #
 # Design: the same Calm system and polish rules as WEB-ACCOUNTS (the closest screen: an owner's list with Approve
 # and Reject) — tokens only (INV-UI-1), the library's spacing steps and `Button` sizes, the sans `--acme-font` for UI
@@ -23,9 +24,9 @@
 
 id: WEB-KB
 title: Owner's G2 concept review — pending batches, their concepts, aliases and prerequisite edges with what approval would not apply, Approve and Reject
-status: draft
-approved_by: null
-approved_at: null
+status: approved
+approved_by: agent
+approved_at: 2026-12-04
 layer: web
 track: product
 adr: [ADR-0041, ADR-0009, ADR-0013]
@@ -81,8 +82,10 @@ requirements:
       says "Approved. Registry version <n>." followed, when the response's `dropped` is not empty, by "<k> items were
       not applied." (a plural message), or "Rejected."; focus moves to the next row's "Review" button, or to the
       section heading when the list is empty.
-      Responses: 409 `batch_decided` and 404 `batch_not_found` → "This batch is no longer waiting." and the list is
-      refetched; 403 `owner_only` → "Only the owner can review concepts."; 401 → the shell's sign-in redirect
+      Responses: 409 `batch_decided` and 404 `batch_not_found` → the page's `role="status"` line says "This batch
+      is no longer waiting.", every open detail is closed and the list is refetched (the registry may have changed
+      in another tab; the row may leave the list, so the message is not in the row); the messages below are shown
+      in the row: 403 `owner_only` → "Only the owner can review concepts."; 401 → the shell's sign-in redirect
       (WEB-UI FR-UI-5); network or 5xx → "Could not reach reader-ai. Try again." with the buttons enabled; any other
       code → "Something went wrong. Try again.". No server text is shown. [unit] each response for both actions with
       the exact request (method, path, body); focus after success; an approval whose response has drops shows the

@@ -1019,21 +1019,21 @@ operations:
       observability: { items: [FR-EVENTS-30] }
       recovery: { items: [FR-TUTOR-20] }
 
-  # SRV-KB (V.kb-registry-slice, 2026-12-04): the G2 approval of a lesson's concepts and requires edges. The slice
-  # is the library (propose, review, decide); its owner-only route lands with task V.kb-g2-route.
+  # SRV-KB (V.kb-registry-slice, 2026-12-04): the G2 approval of a lesson's concepts and requires edges. The owner's
+  # routes (FR-KB-12) and the /concepts screen (WEB-KB) landed with task V.kb-g2-route.
   - id: kb.approve
     title: Approve or reject a lesson's new concepts and prerequisite edges at G2
-    surface: [api]
-    specs: [SRV-KB]
+    surface: [web, api]
+    specs: [SRV-KB, WEB-KB]
     gate: tracked
     criteria:
       functional:
-        items: [FR-KB-4, FR-KB-5, FR-KB-6, FR-KB-7]
-        missing: "no route and no live run yet (V.kb-g2-route)"
-      security: { items: [FR-KB-6, FR-KB-7] }
-      privacy: { missing: "the G2 route's response and log lines are not specified yet (V.kb-g2-route)" }
-      a11y: { na: "api only until the G2 screen (WEB-AUTHORING)" }
+        items: [FR-KB-4, FR-KB-5, FR-KB-6, FR-KB-7, FR-KB-10, FR-KB-11, FR-KB-12, FR-KBUI-1, FR-KBUI-2, FR-KBUI-3]
+        missing: "no live run yet (the prerequisites stage that proposes batches is SRV-PIPELINE Rework row 4)"
+      security: { items: [FR-KB-6, FR-KB-7, FR-KB-12, INV-KBUI-1] }
+      privacy: { items: [FR-KB-12, INV-KBUI-2] }
+      a11y: { missing: "no axe.json pages evidence for /concepts (task V.kb-g2-browser)" }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
-      observability: { missing: "no structured log line yet; the G2 route adds it (V.kb-g2-route)" }
-      recovery: { items: [FR-KB-8, FR-KB-9] }
+      observability: { items: [FR-KB-12] }
+      recovery: { items: [FR-KB-8, FR-KB-9, FR-KB-10, INV-KB-5] }

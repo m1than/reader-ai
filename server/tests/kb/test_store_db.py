@@ -34,7 +34,8 @@ async def counts(w: World) -> dict[str, int]:
 
 
 async def propose(w: World, handle: str = "ivan", **kw: Any) -> uuid.UUID:
-    args: dict[str, Any] = {"lesson_id": w.lessons[handle], "concepts": [], "aliases": [], "edges": []}
+    # No lesson by default: a lesson's new batch withdraws its earlier proposed one (FR-KB-10).
+    args: dict[str, Any] = {"lesson_id": None, "concepts": [], "aliases": [], "edges": []}
     args.update(kw)
     async with w.engine.begin() as conn:
         batch: uuid.UUID = await store().propose(conn, w.users[handle], **args)
@@ -96,7 +97,7 @@ AB = [("con:a", "A"), ("con:b", "B")]
         {"concepts": A, "aliases": [(" \t", "con:a")]},
         {"concepts": A, "aliases": [("y" * 201, "con:a")]},
         {"concepts": A, "aliases": [("t", "con:zzz")]},
-        {"concepts": AB, "aliases": [("con:b", "con:a")]},  # a merge in a lesson batch
+        {"concepts": AB, "aliases": [("con:b", "con:a")], "lesson_id": "ivan"},  # a merge in a lesson batch
         {"concepts": A, "edges": [("con:a", "con:zzz", None)]},
         {"concepts": A, "edges": [("con:zzz", "con:a", None)]},
         {"concepts": AB, "edges": [("con:a", "con:b", "s" * 501)]},
@@ -115,8 +116,8 @@ AB = [("con:a", "A"), ("con:b", "B")]
 )
 async def test_propose_refuses_an_invalid_batch_and_writes_nothing(pg: Pg, bad: dict[str, Any]) -> None:
     async with world(pg) as w:
-        if bad.get("lesson_id") == "anna":
-            bad = {**bad, "lesson_id": w.lessons["anna"]}
+        if bad.get("lesson_id") in ("anna", "ivan"):
+            bad = {**bad, "lesson_id": w.lessons[bad["lesson_id"]]}
         before = await counts(w)
         with pytest.raises(store().KbError) as e:
             await propose(w, **bad)

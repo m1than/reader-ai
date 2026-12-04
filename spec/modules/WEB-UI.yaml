@@ -705,10 +705,8 @@ requirements:
       of interface language × lesson language (en/en, en/ru, ru/en, ru/ru): the toolbar's computed language is the
       interface's, the title, a markdown block and an output carry the lesson's; a Russian course title in an English
       list carries `lang="ru"`.
-
-# ---- Proposed paired item (2026-12-04, task V.kb-g2-route; WEB-KB and SRV-KB FR-KB-12): drafted here until the
-# deep-reviewer approves WEB-KB with SRV-KB's amendment; it then moves into `requirements` with its Red test.
-proposed_kb:
+  # Paired item (2026-12-04, task V.kb-g2-route; WEB-KB and SRV-KB FR-KB-12): reviewed with WEB-KB (deep-reviewer
+  # round 1 changes: the header overflow test; round 2 approve on 4b7f73c1); promoted with its Red tests.
   - id: FR-UI-34
     text: >-
       **Concepts entry points (WEB-KB).** The route table adds `/concepts`, WEB-KB's page as a lazy chunk that loads

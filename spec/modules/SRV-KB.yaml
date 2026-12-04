@@ -14,11 +14,12 @@
 #     view resolves alias merges and keeps `requires` a DAG through the **cycle check** (FR-KB-3), a pure function
 #     that the `prerequisites` stage (SRV-PIPELINE, Rework row 4) also calls before G2.
 #
-# What it is not (see `defers`): no HTTP route or UI (G2 publish is deferred in SRV-PIPELINE, and no G2 screen
-# exists yet; the callers are Python: SRV-PIPELINE proposes, a later G2 route decides, SRV-LEARNER reads). Until
-# that route lands nothing in a running stack calls `decide`, so the registry stays at version 0: ADR-0041's G2
-# approval is met at function level, and docs/progress.yaml carries the route as its own task before the stage-6
-# live check. No pack evidence, link runs, findings or the manifest restriction of ADR-0039 (P5); no export.
+# The G2 routes (amendment 2026-12-04, task V.kb-g2-route): the owner reviews and decides batches through
+# FR-KB-12's four routes and WEB-KB's screen at /concepts; a lesson's new batch withdraws its stale one (FR-KB-10).
+# SRV-PIPELINE proposes (Rework row 4, not built yet), so in a running stack the list stays empty until then.
+#
+# What it is not (see `defers`): no pack evidence, link runs, findings or the manifest restriction of ADR-0039 (P5);
+# no export.
 #
 # Test levels: [unit] pure Python, Hypothesis for the properties; [db] testcontainers Postgres (pgvector pin, as
 # the other server tests), the full migration chain.
@@ -60,7 +61,7 @@ bounds:
   concurrent_runs: 50       # structural: the repetition count of SRV-LESSON FR-LESSON-20's race test
 
 tables:
-  kb_batches: { owner_id: true, columns: "id uuid pk, owner_id → users.id, lesson_id uuid null → lessons (id, owner_id) ON DELETE RESTRICT, status text (proposed|approved|rejected), version int null (set iff approved; unique per owner), created_at, decided_at null; only proposed → approved|rejected updates, no delete of a decided row (trigger)" }
+  kb_batches: { owner_id: true, columns: "id uuid pk, owner_id → users.id, lesson_id uuid null → lessons (id, owner_id) ON DELETE RESTRICT, status text (proposed|approved|rejected|withdrawn; withdrawn since kb_0002, FR-KB-10), version int null (set iff approved; unique per owner), created_at, decided_at null; only proposed → approved|rejected|withdrawn updates, no delete of a decided row (trigger); at most one proposed row per (owner_id, lesson_id) (kb_0002, INV-KB-5)" }
   kb_concepts: { owner_id: true, columns: "batch_id → kb_batches, owner_id → users.id, id text (bounds.concept_id), label text; pk (batch_id, id); insert only into a proposed batch, no UPDATE, DELETE or TRUNCATE (triggers)" }
   kb_aliases: { owner_id: true, columns: "batch_id → kb_batches, owner_id → users.id, alias text (normalized, FR-KB-2), concept_id text; pk (batch_id, alias); as kb_concepts" }
   kb_edges: { owner_id: true, columns: "batch_id → kb_batches, owner_id → users.id, concept_id text, requires_id text, source text null; pk (batch_id, concept_id, requires_id); as kb_concepts" }
@@ -119,7 +120,8 @@ requirements:
   - id: FR-KB-5
     text: >-
       `reader.kb.store.propose(conn, owner_id, *, lesson_id, concepts, aliases, edges) -> uuid` writes one
-      `proposed` batch and its rows in the caller's transaction. It refuses with `KbError("batch_invalid")`, and
+      `proposed` batch and its rows in the caller's transaction (with a `lesson_id`, after withdrawing that lesson's
+      earlier proposed batch, FR-KB-10). It refuses with `KbError("batch_invalid")`, and
       writes nothing, when: any concept id fails FR-KB-1; a label is empty or longer than `bounds.label_chars`; an
       alias fails FR-KB-2 or an alias target is not a concept of this batch or of the owner's current registry;
       a lesson batch (`lesson_id` not null) has an alias whose key is a `con:` id (a merge is the owner's own
@@ -170,15 +172,14 @@ requirements:
     text: >-
       Concurrency ([db], READ COMMITTED, `bounds.concurrent_runs` repetitions): N concurrent `decide` calls on one proposed batch
       give exactly one Decision, the others `batch_decided`, and raise the owner's version by exactly 1; k
-      concurrent approvals of k different batches give the versions 1..k exactly, and each Decision's `dropped` and
+      concurrent approvals of k different batches (batches without a lesson, or of different lessons, since FR-KB-10
+      withdraws a lesson's earlier proposed batch) give the versions 1..k exactly, and each Decision's `dropped` and
       `restored` equal the differences of the views at its version − 1 and its version, read after all commits.
-
-# ---- Proposed amendment (task V.kb-g2-route, 2026-12-04; ADR-0041 Decision 4 "The owner approves them at G2, as one
-# review-queue batch with the lesson's new concepts", ADR-0009's G2 gate). Drafted under this key until deep-reviewer
-# approves it (auth and owner-only routes are a complex area); it then moves into `requirements` / `invariants` with
-# its Red tests. Paired: SRV-AUTH FR-AUTH-10 note (ROUTERS appends `reader.kb.routes`), OPS-DOD `kb.approve` names
-# the four routes and its privacy and observability cells, WEB-KB (the screen) and WEB-UI FR-UI-34 (its route).
-proposed_g2:
+  # Amendment (task V.kb-g2-route, 2026-12-04; ADR-0041 Decision 4 "The owner approves them at G2, as one
+  # review-queue batch with the lesson's new concepts", ADR-0009's G2 gate): FR-KB-10..12 and INV-KB-5, reviewed
+  # with WEB-KB and WEB-UI FR-UI-34 (deep-reviewer round 1 changes, round 2 approve on 4b7f73c1). Paired: SRV-AUTH
+  # FR-AUTH-10 note (ROUTERS appends `reader.kb.routes`), OPS-DOD `kb.approve` (routes, surface web, privacy and
+  # observability cells).
   - id: FR-KB-10
     text: >-
       **Withdrawal.** `withdraw(conn, owner_id, lesson_id) -> int`, in the caller's transaction (READ COMMITTED, the
@@ -236,12 +237,9 @@ proposed_g2:
       (compile, course and material delete); `recent_session` guards only credentials, people and settings
       (SRV-AUTH FR-AUTH-29, -40..48), and a 600 s window would force re-authentication in the middle of a review.
       G2 approval changes only the owner's own concept registry and grants no access.
-  - id: INV-KB-5
-    text: >-
-      At most one `proposed` batch exists per (owner, lesson) (FR-KB-10's unique index), under any interleaving of
-      `propose`, `withdraw` and `decide`; a withdrawn batch never gains rows (FR-KB-10's FOR UPDATE against the item
-      trigger's FOR KEY SHARE), a version or another status.
-proposed_g2_tests:
+
+# Planned tests of the G2 amendment (FR-KB-10..12, INV-KB-5).
+g2_tests_planned:
     - "add server/tests/kb/test_g2_db.py [db]: propose twice for one lesson → the first is withdrawn (decided_at set, no version), review and decide on it answer batch_decided, pending lists only the second; a batch without a lesson is never withdrawn; withdraw returns 1 then 0; inserting an item into a withdrawn batch and updating it are refused by the triggers; a raw second proposed row for one lesson is refused by the unique index; kb_0002's downgrade restores the CHECK on a database without withdrawn rows"
     - "add to test_g2_db.py [db]: 50 repetitions of two concurrent propose calls for one lesson leave exactly one proposed batch and one withdrawn; 50 repetitions of decide racing withdraw on one batch store exactly one of approved, rejected or withdrawn, with a version iff approved; an item INSERT on a second connection racing withdraw (withdraw's transaction held open) waits and then is refused"
     - "add to test_g2_db.py [db]: pending's version and order (created_at, then id), counts and lesson titles (None without a lesson); another owner's batches absent"
@@ -270,6 +268,11 @@ invariants:
     text: >-
       `canonical` has no chain: for every known id `i`, `canonical[canonical[i]] == canonical[i]`, and every value
       of `aliases` is a canonical id.
+  - id: INV-KB-5
+    text: >-
+      At most one `proposed` batch exists per (owner, lesson) (FR-KB-10's unique index), under any interleaving of
+      `propose`, `withdraw` and `decide`; a withdrawn batch never gains rows (FR-KB-10's FOR UPDATE against the item
+      trigger's FOR KEY SHARE), a version or another status.
 
 vectors:
   - id: VEC-KB-1
@@ -279,8 +282,6 @@ vectors:
 nfr: []
 
 defers:
-  - "HTTP routes and the G2 screen (WEB-AUTHORING): G2 publish itself is deferred in SRV-PIPELINE; the owner-only route that calls `review` and `decide` lands with it (docs/progress.yaml task V.kb-g2-route)."
-  - "Withdrawing a lesson's earlier `proposed` batch when the lesson is recompiled (the G2 route's task; until then a stale batch stays proposed and harmless)."
   - "Pack evidence for concepts, link runs, findings and the manifest restriction of the registry view (ADR-0039 B4, P5)."
   - "Labels in more than one language and a label edit (a new label is a new concept plus a merge in this slice)."
   - "Export of the registry (SRV-EXPORT, ADR-0017)."
@@ -312,4 +313,14 @@ review: "deep-reviewer (Fable), 2026-12-04. Round 1 on a887e3e1: changes — 6 b
   kb_batches' own TRUNCATE trigger (CASCADE reaches the item triggers, a plain TRUNCATE is refused by the FK),
   review's unlocked read (writes nothing; the G2 route retries), equal versions in the pure view (unreachable
   through the unique index). OPS-DOD: the new tracked operation `kb.approve` names SRV-KB (an agent may not add a
-  not_user_facing entry, P8)."
+  not_user_facing entry, P8). Amendment V.kb-g2-route (2026-12-04; owner-only routes, a complex area): FR-KB-10
+  (withdrawal, kb_0002), FR-KB-11 (pending), FR-KB-12 (the four routes, the log line), INV-KB-5; reviewed with
+  WEB-KB and WEB-UI FR-UI-34. deep-reviewer (Fable) round 1 changes — blocking: FR-KB-10 broke approved tests whose
+  helper put every batch on one lesson (the helper's default becomes no lesson, FR-KB-9 says which batches); the
+  screen could approve on a stale review (WEB-KB closes open details after a decision and shows the drop count);
+  the header's fifth entry needed its overflow test (FR-UI-34 runs header.spec.ts); ADR-0041's cycle and G1-order
+  reports had no channel (two defers). Non-blocking applied: withdraw locks the rows FOR UPDATE, READ COMMITTED
+  and lock order stated, the replaced CHECK named, pending returns the counter's version, the session precedent,
+  canonical UUID, log after commit, restored not shown. Round 2 on 4b7f73c1: VERDICT approve; its notes applied on
+  promotion (task V.kb-g2-browser added, the racing-insert test, open details also closed on a 404 or 409).
+  Promoted with the Red tests."
