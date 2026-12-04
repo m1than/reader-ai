@@ -49,8 +49,8 @@ class Rec:
 
 
 def kind_of(argv: list[str]) -> str:
-    if argv[:1] == ["ifconfig"]:
-        return "ifconfig"
+    if argv[:1] in (["ifconfig"], ["caller-write"]):
+        return argv[0]
     if argv[:3] == ["sudo", "-n", HELPER] and len(argv) > 3:
         return f"pf-{argv[3]}"
     if argv[:1] == ["container"] and len(argv) > 1:

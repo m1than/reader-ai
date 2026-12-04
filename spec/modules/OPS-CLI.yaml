@@ -807,6 +807,9 @@ kernel_runtime_b_revision:
     they were promoted from); every id under `revisions` and the revised VEC-CLI-2 and -3 carry `revised_under_b` at
     top level, so their revision text here applies under `kernels.runtime: apple-container`. VEC-CLI-6's source was
     amended at promotion (container system stopped during Red; see the top-level item).
+  green: >-
+    2026-12-04, test corrections in Green (no oracle weakened): test_runtime_b.py's journal lookup matched the
+    `run` marker against the argv (a helper bug); kernelvm_fakes.py's call kind for the caller writes.
   findings_as_requirements: >-
     RESULT.md pf variant, each mapped: (1) "one bridge, reassigned" (a default-network VM, the builder included, takes
     bridge100 and detaches the kernels) → FR-CLI-26 (e) refuses and stops serving while any default-network VM or the

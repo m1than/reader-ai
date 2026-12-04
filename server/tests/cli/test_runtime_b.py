@@ -195,7 +195,9 @@ def _up(world: World, config: Path) -> int:
 
 def _at(journal: list[tuple[Any, ...]], *prefix: str) -> int:
     for i, entry in enumerate(journal):
-        if entry[: len(prefix)] == prefix or (entry[:1] == ("run",) and _has(entry[1:], prefix)):
+        if entry[: len(prefix)] == prefix or (
+            entry[:1] == ("run",) == prefix[:1] and _has(entry[1:], prefix[1:])
+        ):
             return i
     raise AssertionError(f"{prefix} not in the journal")
 

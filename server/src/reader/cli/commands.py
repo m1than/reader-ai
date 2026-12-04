@@ -25,7 +25,9 @@ from reader.cli.resolve import (
     resolve_values,
 )
 from reader.cli.runner import CommandFailed, CommandTimeout, Result, Runner, Spawner, WatcherProcess
+from reader.cli import kernelvm
 from reader.cli.stack import (
+    APPLE_CONTAINER,
     Plan,
     Rendered,
     build_override,
@@ -109,6 +111,7 @@ class Project:
     override: bytes
     model: Rendered
     profiles: tuple[str, ...] = ()
+    runtime: str = "docker"  # FR-CLI-5 revision: the kernel runtime this model was rendered for
 
 
 ACTIVE_PROFILES: tuple[str, ...] = ("kernels",)  # FR-CLI-5: the default profile plus these, always
@@ -118,15 +121,26 @@ TRACES_URL: Final = "https://localhost:8443/"  # FR-CLI-22: the dashboard, publi
 JAEGER_URL: Final = "https://localhost:8444/"  # FR-CLI-22 (SRV-OBS FR-OBS-19): the waterfall view
 
 
-def compose_argv(ctx: Ctx, *args: str, extra: Sequence[str] = ()) -> list[str]:
-    """`docker compose --profile … -f deploy/compose.yaml -f - …` (FR-CLI-5; override on stdin, INV-CLI-6)."""
-    names = sorted({*ACTIVE_PROFILES, *extra})
+def compose_argv(ctx: Ctx, *args: str, extra: Sequence[str] = (), runtime: str = "docker") -> list[str]:
+    """`docker compose --profile … -f deploy/compose.yaml -f - …` (FR-CLI-5; override on stdin, INV-CLI-6). The
+    `kernels` profile is active exactly under the docker runtime (FR-CLI-5 revision)."""
+    always = ACTIVE_PROFILES if runtime != APPLE_CONTAINER else ()
+    names = sorted({*always, *extra})
     profiles = [flag for p in names for flag in ("--profile", p)]
     return ["docker", "compose", *profiles, "-f", str(ctx.compose_file), "-f", "-", *args]
 
 
-def compose(ctx: Ctx, override: bytes, *args: str, extra: Sequence[str] = ()) -> Result:
-    return ctx.runner.run(compose_argv(ctx, *args, extra=extra), env=ctx.env, stdin=override)
+def compose(ctx: Ctx, override: bytes, *args: str, extra: Sequence[str] = (), runtime: str = "docker") -> Result:
+    return ctx.runner.run(compose_argv(ctx, *args, extra=extra, runtime=runtime), env=ctx.env, stdin=override)
+
+
+def recorded_runtime(ctx: Ctx) -> str:
+    """The kernel runtime the last `reader up` recorded (FR-CLI-5 revision); docker when absent."""
+    try:
+        name = (ctx.run_dir / "kernel-runtime").read_text(encoding="utf-8").strip()
+    except OSError:
+        return "docker"
+    return APPLE_CONTAINER if name == APPLE_CONTAINER else "docker"
 
 
 def recorded_profiles(ctx: Ctx) -> tuple[str, ...]:
@@ -164,18 +178,24 @@ def profile_services(ctx: Ctx, profile: str) -> list[str]:
 
 
 def load(
-    ctx: Ctx, config_path: Path, profiles: Sequence[str] | None = None, config: ReaderConfig | None = None
+    ctx: Ctx, config_path: Path, profiles: Sequence[str] | None = None, config: ReaderConfig | None = None,
+    runtime: str | None = None,
 ) -> Project:
+    """The rendered model. `runtime`: the one `reader up` and `reader doctor` choose now; the other commands
+    render for the runtime `reader up` recorded (FR-CLI-5 revision), so they never name a service that does
+    not exist."""
     config = config if config is not None else load_config(config_path)
     active = tuple(sorted(profiles)) if profiles is not None else recorded_profiles(ctx)
+    runtime = runtime if runtime is not None else recorded_runtime(ctx)
     path = check_config_path(config_path)
     override = build_override(
         load_compose_source(ctx.compose_file), [u.handle for u in config.users], path,
-        observability="observability" in active,
+        observability="observability" in active, runtime=runtime, host_port_base=config.kernels.host_port_base,
     )
     data = json.dumps(override).encode()
     rendered = _checked(
-        ctx, lambda: compose(ctx, data, "config", "--format", "json", extra=active), "compose_config"
+        ctx, lambda: compose(ctx, data, "config", "--format", "json", extra=active, runtime=runtime),
+        "compose_config",
     )
     parsed: Any = None
     try:
@@ -184,7 +204,7 @@ def load(
         parsed = None
     if not isinstance(parsed, dict):
         raise CliError("bad_model", "docker compose config did not return a JSON object")
-    return Project(config, data, Rendered.parse(parsed), active)
+    return Project(config, data, Rendered.parse(parsed), active, runtime)
 
 
 def _checked(ctx: Ctx, call: Callable[[], Result], code: str) -> Result:
@@ -301,6 +321,10 @@ def cmd_status(ctx: Ctx, config_path: Path, as_json: bool = False, obs_store_siz
     watcher = watcher_running(ctx)
     expected = expected if expected is not None else {str(s.get("Service")) for s in services}
     code = status_code(services, expected, watcher)
+    b = recorded_runtime(ctx) == APPLE_CONTAINER
+    kernels = (kernel_rows(ctx) or []) if b else None   # FR-CLI-13 revision
+    if kernels is not None and (not kernels or any(k.get("state") != "served" for k in kernels)):
+        code |= 1
     rows = [
         {"name": str(s.get("Service")), "state": str(s.get("State")), "health": s.get("Health") or None}
         for s in services
@@ -323,6 +347,8 @@ def cmd_status(ctx: Ctx, config_path: Path, as_json: bool = False, obs_store_siz
         }
         if obs:
             body["obs"] = obs
+        if kernels is not None:
+            body["kernels"] = kernels
         if problem:
             body["ingest_config"] = {"problem": problem, "path": str(config_path)}
         print(json.dumps(body), file=ctx.out)
@@ -340,6 +366,8 @@ def cmd_status(ctx: Ctx, config_path: Path, as_json: bool = False, obs_store_siz
             )
         for row in rows:
             print(f"  {row['name']}: {row['state']} {row['health'] or ''}".rstrip(), file=ctx.out)
+        for k in kernels or []:
+            print(f"  {k.get('kernel')}: {k.get('state')} {k.get('last_error') or ''}".rstrip(), file=ctx.out)
         for line in (*overrides, *obs):
             print(f"  {line}", file=ctx.out)
     return code
@@ -446,6 +474,105 @@ def ensure_db_password(ctx: Ctx, volume: str) -> Secret:
 # up and down (FR-CLI-7, FR-CLI-8, FR-CLI-10) --------------------------------------------------------------
 
 
+def kernels_arg(config: ReaderConfig, project: str) -> str:
+    """The watcher's `--kernels` (FR-CLI-26): the plan's inputs and its services; names and ports, no value."""
+    handles = [u.handle for u in config.users]
+    services = [{"kernel": s.kernel, "vm": s.vm, "gateway_port": s.gateway_port, "control_port": s.control_port}
+                for s in kernelvm.plan(project, handles, config.kernels.host_port_base)]
+    return json.dumps({"anchor": "stack", "host_port_base": config.kernels.host_port_base, "handles": handles,
+                       "services": services})
+
+
+def helper_source(ctx: Ctx) -> Path:
+    """deploy/host/reader-kernel-pf.sh of this checkout (FR-CLI-27 d: the installed helper must equal it)."""
+    return ctx.compose_file.parent / "host" / "reader-kernel-pf.sh"
+
+
+def b_preconditions(ctx: Ctx, project: str, config: ReaderConfig) -> None:
+    """FR-CLI-8 (1b), (1c) under B: apple/container, no default-network VM, the helper, the networks' labels,
+    then the kernel image in apple/container's store. Any failure stops `up` before any container starts."""
+    kernelvm.check_preconditions(ctx.runner, ctx.env)
+    kernelvm.check_default_network(ctx.runner, ctx.env)
+    kernelvm.check_helper(ctx.runner, ctx.env, helper_source(ctx))
+    specs = kernelvm.plan(project, [u.handle for u in config.users], config.kernels.host_port_base)
+    kernelvm.check_networks(ctx.runner, ctx.env, specs, project)
+    kernelvm.ensure_image(ctx.runner, ctx.env, ctx.run_dir)
+
+
+def _owned_networks(ctx: Ctx, project: str) -> list[str] | None:
+    listed = docker(ctx, "container", "network", "ls", "--format", "json", timeout=kernelvm.CALL_TIMEOUT_S)
+    if listed is None or listed.code != 0:
+        return None
+    try:
+        networks = kernelvm.parse_networks(listed.out or b"[]")
+    except ValueError:
+        return None
+    return [n.name for n in networks
+            if n.labels.get(kernelvm.PROJECT_LABEL) == project
+            and kernelvm.KERNEL_NAME.fullmatch(n.labels.get(kernelvm.KERNEL_LABEL, ""))
+            and n.name == f"{project}-net-{n.labels[kernelvm.KERNEL_LABEL]}"]
+
+
+def remove_b_kernels(ctx: Ctx, project: str) -> bool:
+    """FR-CLI-7 and FR-CLI-5 (B → docker): delete every VM of the project's kernels (both labels and the name
+    match), then their networks, then empty the helper's stack anchor. Every step runs; False if any failed."""
+    ok = True
+    try:
+        vms = kernelvm.list_vms(ctx.runner, ctx.env)
+    except CliError:
+        vms, ok = [], False
+    for vm in vms:
+        if vm.owned(project) is not None:
+            done = docker(ctx, *kernelvm.delete_argv(vm.name), timeout=kernelvm.CALL_TIMEOUT_S)
+            ok = ok and done is not None and done.code == 0
+    networks = _owned_networks(ctx, project)
+    ok = ok and networks is not None
+    for name in networks or []:
+        done = docker(ctx, "container", "network", "delete", name, timeout=kernelvm.CALL_TIMEOUT_S)
+        ok = ok and done is not None and done.code == 0
+    down = docker(ctx, *kernelvm.pf_argv("down", "stack"), timeout=kernelvm.CALL_TIMEOUT_S)
+    return ok and down is not None and down.code == 0
+
+
+def switch_runtime(ctx: Ctx, project: Project) -> None:
+    """FR-CLI-5 revision: when the recorded runtime differs from the chosen one, withdraw the other runtime's
+    kernels before `up -d`."""
+    previous, chosen = recorded_runtime(ctx), project.runtime
+    if previous == chosen:
+        return
+    handles = [u.handle for u in project.config.users]
+    if chosen == APPLE_CONTAINER:   # docker → B: the kernel services leave with their containers
+        services = sorted({*profile_services(ctx, "kernels"), *(f"kernel-user-{h}" for h in handles)})
+        removed = docker(ctx, "docker", "compose", "-p", project.model.name, "rm", "-sf", *services)
+        if removed is None or removed.code != 0:
+            raise CliError("withdraw_failed", "could not remove the docker kernel services")
+        return
+    ok = remove_b_kernels(ctx, project.model.name)   # B → docker
+    forwarders = [s.forwarder for s in kernelvm.plan(project.model.name, handles, project.config.kernels.host_port_base)]
+    removed = docker(ctx, "docker", "compose", "-p", project.model.name, "rm", "-sf", *forwarders)
+    if not ok or removed is None or removed.code != 0:
+        raise CliError("withdraw_failed", "could not remove the apple/container kernels or their forwarders")
+
+
+def kernel_rows(ctx: Ctx) -> list[dict[str, Any]] | None:
+    """run/kernels.json (FR-CLI-13 revision), written by the watcher's driver."""
+    return kernelvm.read_states(ctx.run_dir / "kernels.json")
+
+
+def kernels_served(rows: list[dict[str, Any]] | None, expected: int) -> bool:
+    return rows is not None and len(rows) >= expected and all(r.get("state") == "served" for r in rows)
+
+
+def wait_kernels(ctx: Ctx, deadline: float, expected: int) -> bool:
+    """FR-CLI-10 revision: every kernel service `served` within the same 180 s."""
+    while True:
+        if kernels_served(kernel_rows(ctx), expected):
+            return True
+        if ctx.monotonic() >= deadline:
+            return False
+        ctx.sleep(HEALTH_POLL)
+
+
 def watcher_argv(ctx: Ctx, project: str, since: str, plan: Plan) -> list[str]:
     return [
         sys.executable,
@@ -511,11 +638,18 @@ def cmd_up(ctx: Ctx, config_path: Path) -> int:
     config = load_config(config_path)  # a configuration error exits 2 before any docker call
     check_config_path(config_path)
     previous = recorded_profiles(ctx)
-    project = load(ctx, config_path, choose_profiles(ctx, config), config)
+    runtime = config.kernels.runtime
+    project = load(ctx, config_path, choose_profiles(ctx, config), config, runtime=runtime)
     model = project.model
+    b = runtime == APPLE_CONTAINER
     ensure_run_dir(ctx)
     (ctx.run_dir / "project").write_text(model.name + "\n", encoding="utf-8")
-    _checked(ctx, lambda: compose(ctx, project.override, "build", extra=project.profiles), "build_failed")
+    _checked(
+        ctx, lambda: compose(ctx, project.override, "build", extra=project.profiles, runtime=runtime),
+        "build_failed",
+    )
+    if b:  # FR-CLI-8 (1b), (1c): before any container starts
+        b_preconditions(ctx, model.name, config)
     since = (
         _checked(
             ctx,
@@ -530,10 +664,11 @@ def cmd_up(ctx: Ctx, config_path: Path) -> int:
     values = resolve_values(plan, host_resolvers(ctx.keyring, ctx.runner, ctx.env), db_password)
     stop_watcher(ctx)  # after resolution succeeded, so a failed `up` leaves the running watcher in place
     process: WatcherProcess | None = None
+    argv = watcher_argv(ctx, model.name, since, plan)
+    if b:
+        argv += ["--kernels", kernels_arg(config, model.name)]
     try:
-        process = ctx.spawner.spawn(
-            watcher_argv(ctx, model.name, since, plan), env=ctx.env, bundle=encode_bundle(values)
-        )
+        process = ctx.spawner.spawn(argv, env=ctx.env, bundle=encode_bundle(values))
     except CommandFailed, OSError:
         process = None
     del values
@@ -550,9 +685,18 @@ def cmd_up(ctx: Ctx, config_path: Path) -> int:
             raise CliError(
                 "withdraw_failed", f"could not remove {', '.join(withdrawn)}; the watcher was stopped"
             )
+    try:
+        switch_runtime(ctx, project)
+    except CliError:
+        process.terminate()
+        raise
     # Recorded only now, after resolution and readiness: a failed `up` leaves the previous record.
     (ctx.run_dir / "profiles").write_text("".join(p + "\n" for p in project.profiles), encoding="utf-8")
-    started = docker(ctx, *compose_argv(ctx, "up", "-d", extra=project.profiles), stdin=project.override)
+    (ctx.run_dir / "kernel-runtime").write_text(runtime + "\n", encoding="utf-8")
+    started_at = ctx.monotonic()
+    started = docker(
+        ctx, *compose_argv(ctx, "up", "-d", extra=project.profiles, runtime=runtime), stdin=project.override
+    )
     if started is None or started.code != 0:
         process.terminate()
         if "observability" in project.profiles:  # FR-CLI-24: say why mlflow-migrate stopped the stack
@@ -563,6 +707,14 @@ def cmd_up(ctx: Ctx, config_path: Path) -> int:
     if not wait_healthy(ctx, model):
         print(
             f"error: not every service is healthy after {HEALTH_TIMEOUT} s (see `reader status`)",
+            file=ctx.err,
+        )
+        return 1
+    expected = len(kernelvm.kernel_services([u.handle for u in config.users]))
+    if b and not wait_kernels(ctx, started_at + HEALTH_TIMEOUT, expected):  # FR-CLI-10 revision
+        print(
+            f"error: not every kernel is served after {HEALTH_TIMEOUT} s (see `reader status`);"
+            " the watcher keeps trying",
             file=ctx.err,
         )
         return 1
@@ -589,8 +741,11 @@ def cmd_down(ctx: Ctx, config_path: Path, untrust: bool = False) -> int:
         print("error: no project (nothing was started by `reader up`)", file=ctx.err)
         code = 1
     else:
+        if recorded_runtime(ctx) == APPLE_CONTAINER and not remove_b_kernels(ctx, project):  # FR-CLI-7 (B)
+            print("error: could not remove every kernel VM, network or the pf anchor (see above)", file=ctx.err)
+            code = 1
         result = docker(ctx, "docker", "compose", "-p", project, "down", "--remove-orphans")
-        code = 0 if result is not None and result.code == 0 else 1
+        code |= 0 if result is not None and result.code == 0 else 1
     if untrust:
         from reader.cli.maintenance import untrust_all
 
