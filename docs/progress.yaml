@@ -2412,7 +2412,13 @@ tasks:
       next: "V.adr-visual-diagrams. Remedies (unrun hypotheses): build-time rewrite of ASSETS_FALLBACK_URL; patched
         data: icons and cursors or img-src data: (CSP change, ADR); hide Add to library; never exportToSvg;
         validateScene on store, serve, paste and import plus an in-session link guard (Cmd+K)" }
-  - { id: V.adr-visual-diagrams, stage: V, kind: design, status: todo, needs: [V.spike.excalidraw-csp],
+  - { id: V.spike.excalidraw-patch, stage: V, kind: spike, status: in_progress, needs: [V.spike.excalidraw-csp],
+      what: "Owner's choice (2026-12-04): patch @excalidraw/excalidraw 0.18.1 at build time (no esm.sh font
+        fallback, no data: icons/cursors, no 'Add to library'), keep the CSP unchanged; a new pre-registration in
+        spikes/excalidraw-csp/ and a re-run of the same harness under the patched build" }
+  - { id: V.adr-visual-diagrams, stage: V, kind: design, status: todo, needs: [V.spike.excalidraw-patch],
+      owner_decision: "2026-12-04, in the session: of the four options after the excalidraw-csp FAIL, the owner chose
+        \"пропатчить пакет при сборке\" (patch the package at build time); the CSP stays as is",
       what: "Proposed ADR called for by docs/research/visual-learning-excalidraw-2026-12.md section 5.4 (owner open
         question 3): Excalidraw in ADR-0013's rendering table for lesson diagrams and learner canvases (Mermaid stays
         the notebook fallback), with the excalidraw-csp findings and the owner's choice among patching the package,
