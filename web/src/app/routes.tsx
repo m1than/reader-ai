@@ -43,6 +43,8 @@ const ObservabilityPage = lazy(
 const FreshnessPage = lazy(withAreas(() => import('../fresh/FreshnessPage').then((m) => ({ default: m.FreshnessPage })), ['fresh']));
 // WEB-MANAGE FR-MANAGE-6: /settings, a lazy chunk with its own catalogues.
 const SettingsPage = lazy(withAreas(() => import('../manage/SettingsPage').then((m) => ({ default: m.SettingsPage })), ['manage', 'accounts']));
+// FR-UI-34: WEB-KB's G2 concept review, a lazy chunk with its own catalogues, for the owner only.
+const ConceptsPage = lazy(withAreas(() => import('../kb/ConceptsPage').then((m) => ({ default: m.ConceptsPage })), ['kb']));
 
 /** FR-UI-13 first run: an owner with no lessons and no material at all lands on /import (history replace). */
 function useFirstRun(lessons: LessonSummary[] | undefined) {
@@ -83,7 +85,7 @@ function NotFound() {
   );
 }
 
-type LoadingKey = 'loading.lessons' | 'loading.lesson' | 'loading.import' | 'loading.signups' | 'loading.freshness' | 'loading.observability' | 'loading.settings';
+type LoadingKey = 'loading.lessons' | 'loading.lesson' | 'loading.import' | 'loading.signups' | 'loading.freshness' | 'loading.observability' | 'loading.settings' | 'loading.concepts';
 
 function Loading({ label }: { label: LoadingKey }) {
   const t = useAppT();
@@ -299,6 +301,28 @@ const observabilityRoute = createRoute({
   },
 });
 
+const conceptsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/concepts',
+  component: function ConceptsRoute() {
+    const { api } = useServices();
+    const me = useQuery(queries(api).me());
+    // A non-owner gets not-found without any request to /api/kb/* (FR-UI-34).
+    if (me.data?.role !== 'owner') return <NotFound />;
+    return (
+      <Suspense
+        fallback={
+          <div className="page">
+            <Loading label="loading.concepts" />
+          </div>
+        }
+      >
+        <ConceptsPage />
+      </Suspense>
+    );
+  },
+});
+
 // WEB-MANAGE FR-MANAGE-6 (paired FR-UI-3 change): the settings page, for every signed-in user, a lazy chunk.
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -326,6 +350,7 @@ const routeTree = rootRoute.addChildren([
   observabilityRoute,
   freshnessRoute,
   settingsRoute,
+  conceptsRoute,
 ]);
 
 export const createAppRouter = (history: RouterHistory) =>

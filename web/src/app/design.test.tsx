@@ -282,6 +282,8 @@ describe('header and state blocks (FR-UI-11, design pass)', () => {
       { label: 'Sign-ups', to: '/signups', owner_only: true, useBadge: expect.any(Function) },
       // FR-UI-18 (paired SRV-OBS change).
       { label: 'Observability', to: '/observability', owner_only: true },
+      // FR-UI-34 (WEB-KB): the owner's G2 concept review.
+      { label: 'Concepts', to: '/concepts', owner_only: true },
     ]);
     if (!mod.NAV_ITEMS) return;
     // An appended entry with a badge appears without changes to the header: "<label> <shown> <after>" with only
@@ -293,11 +295,11 @@ describe('header and state blocks (FR-UI-11, design pass)', () => {
       const nav = await waitFor(() => screen.getByRole('navigation', { name: 'Main' }));
       const links = within(nav).getAllByRole('link');
       // The owner's Sign-ups count call fails here (404), so its badge renders nothing.
-      expect(links.map((a) => a.textContent)).toEqual(['Lessons', 'Import', 'Sign-ups', 'Observability', 'Test entry 7 waiting']);
+      expect(links.map((a) => a.textContent)).toEqual(['Lessons', 'Import', 'Sign-ups', 'Observability', 'Concepts', 'Test entry 7 waiting']);
       expect(within(nav).getByRole('link', { name: 'Sign-ups' })).toBe(links[2]);
-      expect(links[4]!.getAttribute('aria-label')).toBeNull();
-      expect(links[4]!.querySelector('.nav-badge')?.textContent).toBe('7');
-      expect(links[4]!.querySelector('.visually-hidden')?.textContent).toBe(' waiting');
+      expect(links[5]!.getAttribute('aria-label')).toBeNull();
+      expect(links[5]!.querySelector('.nav-badge')?.textContent).toBe('7');
+      expect(links[5]!.querySelector('.visually-hidden')?.textContent).toBe(' waiting');
       // Below 75rem the same nav sits in the Courses drawer (live fix 2026-11-24): same entries, same names.
       fireEvent.click(screen.getByRole('button', { name: 'Courses' }));
       const drawerNav = await waitFor(() => {
@@ -311,6 +313,7 @@ describe('header and state blocks (FR-UI-11, design pass)', () => {
         'Import',
         'Sign-ups',
         'Observability',
+        'Concepts',
         'Test entry 7 waiting',
       ]);
       fireEvent.click(within(drawerNav).getByRole('link', { name: 'Import' }));

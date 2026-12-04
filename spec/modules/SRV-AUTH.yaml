@@ -332,7 +332,10 @@ requirements:
       after `reader.freshness.routes`, and the declared-list test takes it; FR-AUTH-1's readiness test removes the
       `jobs` branch head, which is now jobs_0003 (SRV-EVENTS FR-EVENTS-30's revision). Manage amendment (2026-11-24,
       V/manage): the session routes add FR-AUTH-40..46 and FR-AUTH-48 with the `auth` kinds they name, and ROUTERS
-      appends `reader.config.routes` (SRV-CONFIG FR-CONFIG-25/-26) after `reader.jobs.audit_routes`.
+      appends `reader.config.routes` (SRV-CONFIG FR-CONFIG-25/-26) after `reader.jobs.audit_routes`. Paired SRV-KB
+      change (2026-12-04, V.kb-g2-route, FR-KB-12; reviewed with SRV-KB's amendment): ROUTERS appends
+      `reader.kb.routes` after `reader.config.routes` (four `session` routes under `/api/kb/`, owner-only inside
+      their handlers), and the declared-list test takes it.
   - id: FR-AUTH-11
     text: >-
       Failure limit. Every failed ceremony verification or invalid bootstrap token inserts an `auth_failures` row

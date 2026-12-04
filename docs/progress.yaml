@@ -2377,14 +2377,42 @@ tasks:
         spec's review text (11760692)",
       result: "bash tools/ci-local.sh PASS on 11760692 (trace, guard-tests P7/P8, ruff, mypy, pytest, web).
         tests/kb: 68 tests (unit + [db], incl. 50-repetition races). $0 spent" }
-  - { id: V.events-learner-diagnose, stage: 6, kind: module, status: todo, needs: [V.adr-learner-model],
+  - { id: V.events-learner-diagnose, stage: 6, kind: module, status: in_progress, needs: [V.adr-learner-model],
+      branch: V/learner-diagnose-g2,
       what: "ADR-0041 Rework row 1: SRV-EVENTS requirement for a published insert of a job_keys row (ON CONFLICT DO
         NOTHING) on the caller's transaction, deferred by FR-EVENTS-15's sweep (the learner.diagnose row). Split
-        out of V.kb-registry-slice (deep-reviewer, 2026-12-04)" }
-  - { id: V.kb-g2-route, stage: 6, kind: module, status: todo, needs: [V.kb-registry-slice],
+        out of V.kb-registry-slice (deep-reviewer, 2026-12-04). Built: FR-EVENTS-35 `Jobs.insert_key(conn,
+        kind_name, args)` (one INSERT … ON CONFLICT DO NOTHING with statement_timestamp() on the caller's
+        transaction; no lock, no defer). The learner.diagnose kind, its KIND_MODULES entry and the deletion of its
+        keys are SRV-LEARNER's (SRV-EVENTS defers line)",
+      review: "deep-reviewer (Fable): spec round 1 changes (the 60–120 s bound only with the main lane's slot free;
+        the last-statement rule restated for handler callers, no self-enqueue; tests for the held key lock, the
+        enqueue race and the statement time), round 2 approve (ea5fdfff). Code review on 77698343: VERDICT approve;
+        its three test items applied (77d23c27)",
+      result: "server/tests/jobs/test_insert_key_db.py 11 passed; ruff, mypy --strict clean; trace-check and
+        guard-tests green. $0 spent" }
+  - { id: V.kb-g2-route, stage: 6, kind: module, status: in_progress, needs: [V.kb-registry-slice],
+      branch: V/learner-diagnose-g2,
       what: "SRV-KB defers: the owner-only G2 route (and screen) calling reader.kb.store.review and decide, and the
         withdrawal of a lesson's stale proposed batch on recompile; needed before the stage-6 live check, since
-        until then nothing in a running stack approves a batch (registry stays at version 0)" }
+        until then nothing in a running stack approves a batch (registry stays at version 0). Specs: SRV-KB
+        FR-KB-10..12 and INV-KB-5 (withdraw, kb_0002, pending, the four /api/kb routes, log line), WEB-KB (new, the
+        /concepts screen), WEB-UI FR-UI-34 (route, nav entry, kb i18n area), SRV-AUTH FR-AUTH-10 note (ROUTERS)",
+      review: "deep-reviewer (Fable): spec round 1 changes (approved tests broken by withdrawal; stale review after a
+        decision; header overflow test for the fifth nav entry; ADR-0041's cycle and G1-order reports without a
+        channel, now defers), round 2 approve (4b7f73c1). Code review round 1 on a2718c70: changes (blocking: a
+        drop's unmapped kind or reason reached the screen; the client now takes picklists) plus test hardening;
+        round 2 on 05757957: VERDICT approve. Open notes: 'log after commit' is pinned by code order, not by a
+        failing-commit test; the empty status line is display:none (Sign-ups precedent, check in V.kb-g2-browser)",
+      result: "server tests/kb 82 passed, tests/auth 338, tests/lessons 252, tests/config + plan 449, migration-head
+        suites 39; web full vitest 764 passed, typecheck clean, build-storybook passes; e2e/web/ui/header.spec.ts
+        8 passed (390, 641, 768, 1024, 1199, 1200, 1280 px; three display names incl. 64 code points; five owner
+        entries, no overflow); ruff, mypy --strict clean; trace-check 0 errors; guard-tests P7/P8 pass. No live
+        run: no running stack proposes a batch until SRV-PIPELINE's prerequisites stage (Rework row 4). $0 spent" }
+  - { id: V.kb-g2-browser, stage: 6, kind: module, status: todo, needs: [V.kb-g2-route],
+      what: "WEB-KB defers: the [browser] matrix of /concepts (1280, 1024 and 390 px, light and dark: axe, overflow,
+        CSP, focus outline) and the WEB-UI test-server stubs of /api/kb/* it needs; closes OPS-DOD kb.approve's
+        a11y cell" }
   - { id: V.kernel-microvm, stage: V, kind: spike, status: done, needs: [V.learning-requirements],
       branch: V/kernel-microvm,
       what: "Merged into V/wave3 (021fcae8). spikes/kernel-microvm, zero credit, owner-run, never run yet: arm A

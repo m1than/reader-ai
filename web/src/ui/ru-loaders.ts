@@ -14,6 +14,7 @@ export const RU_LOADERS: RuLoaders = {
   accounts: () => import('../accounts/messages.ru'),
   fresh: () => import('../fresh/messages.ru'),
   manage: () => import('../manage/messages.ru'),
+  kb: () => import('../kb/messages.ru'),
 };
 
 registerRuLoaders(RU_LOADERS);

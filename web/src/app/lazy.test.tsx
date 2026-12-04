@@ -43,6 +43,6 @@ describe('lazy chunks that fail (FR-UI-11)', () => {
     await waitFor(() => expect(document.querySelector('nav.nav-fallback')).toBeTruthy());
     const fallback = document.querySelector('nav.nav-fallback') as HTMLElement;
     expect(fallback.getAttribute('aria-label')).toBe('Main');
-    expect([...fallback.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/', '/import', '/signups', '/observability']);
+    expect([...fallback.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/', '/import', '/signups', '/observability', '/concepts']);
   });
 });

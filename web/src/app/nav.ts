@@ -25,6 +25,8 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Sign-ups', to: '/signups', owner_only: true, useBadge: useSignupsBadge },
   // FR-UI-18 (SRV-OBS FR-OBS-10): the owner's observability page.
   { label: 'Observability', to: '/observability', owner_only: true },
+  // FR-UI-34: WEB-KB's G2 concept review.
+  { label: 'Concepts', to: '/concepts', owner_only: true },
 ];
 
 /** The item a path belongs to: "/" also for lesson pages. */

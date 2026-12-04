@@ -660,6 +660,7 @@ def test_routers_are_a_declared_list() -> None:
         "reader.freshness.routes",
         "reader.jobs.audit_routes",  # SRV-EVENTS FR-EVENTS-31 (V/manage)
         "reader.config.routes",  # SRV-CONFIG FR-CONFIG-25/-26 (FR-AUTH-10 note, V/manage)
+        "reader.kb.routes",  # SRV-KB FR-KB-12 (FR-AUTH-10 note, V.kb-g2-route)
     ]
 
 
@@ -703,6 +704,13 @@ def test_route_table_is_declared_as_data() -> None:
         assert by_path[("POST", f"/api/auth/signups/{{user_id}}/{action}")] == "recent_session"
     # FR-AUTH-40..46 (manage amendment): the `auth` kind each route names.
     assert {k: v for k, v in by_path.items() if k[1].startswith(MANAGE_PREFIXES)} == MANAGE_ROUTES
+    # SRV-KB FR-KB-12: the owner's G2 routes, all `session`.
+    assert {k: v for k, v in by_path.items() if k[1].startswith("/api/kb/")} == {
+        ("GET", "/api/kb/batches"): "session",
+        ("GET", "/api/kb/batches/{batch_id}"): "session",
+        ("POST", "/api/kb/batches/{batch_id}/approve"): "session",
+        ("POST", "/api/kb/batches/{batch_id}/reject"): "session",
+    }
 
 
 MANAGE_PREFIXES = ("/api/auth/users", "/api/auth/sessions", "/api/auth/credentials")
