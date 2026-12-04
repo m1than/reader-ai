@@ -24,7 +24,7 @@ Write `spikes/<name>/README.md` with:
 - **No re-roll** (below), stated in the file.
 
 Commit it. Then one `deep-reviewer` round on the pre-registration; a spike in a complex area (AGENTS.md) or one whose
-numbers go into a spec or ADR: rounds until `VERDICT: approve`. Revisions after review are dated in the file, before
+numbers go into a spec or ADR: rounds until `VERDICT: approve`, at most four (then `blocked`, AGENTS.md). Revisions after review are dated in the file, before
 the run. Done when the pre-registration commit exists and the review verdict is recorded in progress.yaml.
 
 ## 2. Void vs fail
@@ -42,15 +42,23 @@ classifier refuses it, or it needs sudo, a passkey, an install on the host or an
 answer. Then give one command with flags (`owner-report`, "Owner scripts") and say in one line why. Record who ran
 each run in the run log.
 
-## 4. Budget check (before every paid run)
+A runner that reads a Keychain item (the provider token) is run by the agent only when a `budget.<name>_by_agent`
+line names that exact script (today only `spikes/tutor-call/run.sh`, `budget.tutor_spike_by_agent`). Any other such
+runner, new or changed, is owner-run, whatever the money says.
 
-1. Read `budget` in `docs/progress.yaml`: `live_runs_usd`, `spent_usd`, the funding key (`test_budget_usd`,
-   `compile_cap_usd`, a `*_by_agent` permission) and any `daily_cap_usd` for today.
-2. Remaining = `live_runs_usd` − `spent_usd`. Projected = the run's upper bound (pre-registered), not its mean.
-3. The run is covered only if projected ≤ remaining, the driver enforces the cap, and a recorded owner permission
-   covers this kind of run (a `budget` key or the task's `owner_decision`).
-4. Not covered: do not run. Set the task `blocked` with `reason` (numbers) and `ask` (the amount and what it buys);
-   it goes into the final report as a money decision (`owner-decisions`).
+## 4. Budget check (before every paid run; for an iteration, on the sum of its caps)
+
+Projected = the pre-registered upper bound (the hard cap the driver enforces), never the mean. A run is covered only
+if all hold:
+1. **Overall:** projected ≤ `live_runs_usd` − `spent_usd`.
+2. **Funding key:** projected ≤ that key's `usd` − the sum of `budget.ledger` rows with `funding: <key>` (for
+   example `test_budget_usd`); and ≤ any per-run cap (`compile_cap_usd`, a `*_by_agent` cap) and today's
+   `daily_cap_usd` if dated today.
+3. **Permission:** a recorded owner permission covers this kind of run (a `budget` key or the task's
+   `owner_decision`). Money cover and Keychain cover (§3) are separate conditions.
+
+Not covered: do not run. Set the task `blocked` with `reason` (the numbers) and `ask` (the amount and what it buys);
+it goes into the final report as a money decision (`owner-decisions`).
 
 ## 5. Run log
 
@@ -76,4 +84,4 @@ Then: the task's `result` in progress.yaml (pick, key numbers, path), one ledger
 - Spike code is never imported by shipped code. Results with book text stay outside the repository
   (`~/reader-live/…`); copyrighted material is passed as an argument and referenced by sha256 (AGENTS.md).
 - Secrets reach a spike container only the way `spikes/tutor-call/run.sh` does (read straight into the container,
-  never printed); the agent never reads them.
+  never printed); the agent never reads them, and who may run such a runner is §3.

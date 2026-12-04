@@ -25,10 +25,13 @@ Constraints:
 - No `docker exec` (deny rule). No Telegram messages: the coordinator reports.
 - Write files only with your file tools (AGENTS.md hard rules); the write hook (H1-H4) is the gate, fix the cause
   of a refusal, never route around it. Spec `implemented`, ADR status lines and DoD waivers are the owner's.
-- Review (AGENTS.md "Complex work goes to Fable"): <"complex area: run deep-reviewer until VERDICT: approve" |
-  "one deep-reviewer round; fix its blocking findings, no second round">. If you cannot launch subagents, say so in
-  the report; the coordinator reviews before merging.
+- Review (AGENTS.md "Complex work goes to Fable"): <"complex area: run deep-reviewer until VERDICT: approve, at most
+  four rounds, then report blocked" | "one deep-reviewer round; fix its blocking findings, no second round">. If you
+  cannot launch subagents, say so in the report; the coordinator reviews before merging.
+- A spike, bench or any measurement: follow /Users/m1than/Developer/reader-ai-wt-<slug>/.claude/skills/spike/SKILL.md
+  (pre-register and commit before the first run, void vs fail, no re-roll, run log).
 - A paid run beyond the cap above, or a second paid run: stop and report instead.
+- First, in the fresh worktree: `npm ci --prefix tools` (trace-check and guard-tests need it).
 - Checks: `node tools/trace/check.mjs`, `node tools/trace/guard-tests.mjs --base origin/main`, and the tests of the
   modules you changed. The full tools/ci-local.sh runs once, by the coordinator, after the merges.
 - Do not ask questions; record anything that needs the owner in your report.
