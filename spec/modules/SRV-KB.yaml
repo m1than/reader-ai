@@ -323,4 +323,7 @@ review: "deep-reviewer (Fable), 2026-12-04. Round 1 on a887e3e1: changes — 6 b
   and lock order stated, the replaced CHECK named, pending returns the counter's version, the session precedent,
   canonical UUID, log after commit, restored not shown. Round 2 on 4b7f73c1: VERDICT approve; its notes applied on
   promotion (task V.kb-g2-browser added, the racing-insert test, open details also closed on a 404 or 409).
-  Promoted with the Red tests."
+  Promoted with the Red tests. Green: kb_0002, store.withdraw and pending, propose withdraws, reader.kb.routes,
+  ROUTERS; one Red test corrected, not weakened: the pending-order case set equal `created_at` values with an
+  UPDATE, which the kb_batches trigger refuses for a proposed row (FR-KB-8), so it now proposes both batches in one
+  transaction (one `now()`)."

@@ -5,10 +5,12 @@ Every query filters on the owner. Functions run in the caller's transaction (REA
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -162,6 +164,7 @@ async def propose(
         )
         if mine.first() is None:
             raise KbError("batch_invalid")
+        await withdraw(conn, owner_id, lesson_id)
     batch: uuid.UUID = (
         await conn.execute(
             text("INSERT INTO kb_batches (owner_id, lesson_id) VALUES (:o, :l) RETURNING id"),
@@ -188,6 +191,58 @@ async def propose(
             [{**base, "x": x, "y": y, "s": s} for x, y, s in edges],
         )
     return batch
+
+
+def _lesson_lock(lesson_id: uuid.UUID) -> int:
+    """FR-EVENTS-13's form in this module's namespace: sha256's first 8 bytes, signed big-endian."""
+    digest = hashlib.sha256(b"reader.kb\0" + str(lesson_id).encode("ascii")).digest()
+    return int.from_bytes(digest[:8], "big", signed=True)
+
+
+_LOCK_PROPOSED = (
+    "SELECT id FROM kb_batches WHERE owner_id = :o AND lesson_id = :l AND status = 'proposed'"
+    " FOR UPDATE"
+)
+_WITHDRAW = (
+    "UPDATE kb_batches SET status = 'withdrawn', decided_at = now()"
+    " WHERE owner_id = :o AND lesson_id = :l AND status = 'proposed'"
+)
+
+
+async def withdraw(conn: AsyncConnection, owner_id: uuid.UUID, lesson_id: uuid.UUID) -> int:
+    """FR-KB-10: the lesson's advisory lock, then its proposed batches FOR UPDATE, then one UPDATE."""
+    await conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _lesson_lock(lesson_id)})
+    params = {"o": owner_id, "l": lesson_id}
+    await conn.execute(text(_LOCK_PROPOSED), params)
+    return (await conn.execute(text(_WITHDRAW), params)).rowcount
+
+
+@dataclass(frozen=True)
+class Pending:
+    id: uuid.UUID
+    lesson_id: uuid.UUID | None
+    lesson_title: str | None
+    created_at: datetime
+    concepts: int
+    aliases: int
+    edges: int
+
+
+_PENDING = (
+    "SELECT b.id, b.lesson_id, l.title, b.created_at,"
+    " (SELECT count(*) FROM kb_concepts x WHERE x.batch_id = b.id),"
+    " (SELECT count(*) FROM kb_aliases x WHERE x.batch_id = b.id),"
+    " (SELECT count(*) FROM kb_edges x WHERE x.batch_id = b.id)"
+    " FROM kb_batches b LEFT JOIN lessons l ON l.id = b.lesson_id AND l.owner_id = b.owner_id"
+    " WHERE b.owner_id = :o AND b.status = 'proposed' ORDER BY b.created_at, b.id"
+)
+
+
+async def pending(conn: AsyncConnection, owner_id: uuid.UUID) -> tuple[int, tuple[Pending, ...]]:
+    """FR-KB-11: the current version and the owner's proposed batches, oldest first; writes nothing."""
+    rows = await conn.execute(text(_PENDING), {"o": owner_id})
+    batches = tuple(Pending(r[0], r[1], r[2], r[3], int(r[4]), int(r[5]), int(r[6])) for r in rows)
+    return await _current(conn, owner_id), batches
 
 
 async def _proposed(conn: AsyncConnection, owner_id: uuid.UUID, batch_id: uuid.UUID, lock: bool) -> None:

@@ -208,18 +208,22 @@ async def test_pending_lists_the_owners_proposed_batches_oldest_first(pg: Pg) ->
 
     async with world(pg) as w:
         assert await pending(w) == (0, ())
-        own = await propose(w, concepts=[("con:own", "Own")], aliases=[("свой", "con:own")])
-        mine = await propose(w, lesson_id=w.lessons["ivan"], **BASE)
         approved = await propose(w, concepts=[("con:d", "D")])
         await decide(w, approved)
         rejected = await propose(w, concepts=[("con:e", "E")])
         await decide(w, rejected, approve=False)
-        others = await propose(w, "anna", lesson_id=w.lessons["anna"], concepts=[("con:x", "X")])
-        async with w.engine.begin() as conn:  # equal times order by id
-            await conn.execute(
-                text("UPDATE kb_batches SET created_at = '2026-12-01T00:00:00Z' WHERE id = ANY(:ids)"),
-                {"ids": [own, mine]},
+        async with w.engine.begin() as conn:  # one transaction, one now(): equal times order by id
+            ivan = w.users["ivan"]
+            own = await store().propose(
+                conn, ivan, lesson_id=None, concepts=[("con:own", "Own")], aliases=[("свой", "con:own")],
+                edges=[],
             )
+            mine = await store().propose(conn, ivan, lesson_id=w.lessons["ivan"], **BASE)
+            stamps = await conn.execute(
+                text("SELECT DISTINCT created_at FROM kb_batches WHERE id = ANY(:ids)"), {"ids": [own, mine]}
+            )
+            assert len(stamps.all()) == 1
+        others = await propose(w, "anna", lesson_id=w.lessons["anna"], concepts=[("con:x", "X")])
         version, rows = await pending(w)
         assert version == 1
         assert [r.id for r in rows] == sorted([own, mine])
