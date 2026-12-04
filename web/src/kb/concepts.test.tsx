@@ -122,7 +122,11 @@ describe('review (FR-KBUI-2)', () => {
     expect(screen.getByRole('button', { name: `Review ${T2}` }).getAttribute('aria-expanded')).toBe('true');
     for (const heading of ['New concepts', 'Aliases', 'Prerequisites', 'Not applied if you approve'])
       expect(within(row).getByRole('heading', { name: heading })).toBeTruthy();
-    expect(within(row).getByText('con:hardened-derivation').tagName).toBe('CODE');
+    expect([...row.querySelectorAll('code')].map((c) => c.textContent)).toContain('con:hardened-derivation');
+    // book and model strings inside a sentence are isolated (a bidi control cannot reorder the rest)
+    expect([...row.querySelectorAll('bdi')].map((b) => b.textContent)).toEqual(
+      expect.arrayContaining(['hd wallet', 'con:bip-32', 'con:seed', 'con:hardened-derivation']),
+    );
     expect(within(row).getByText('Усиленная деривация')).toBeTruthy();
     expect(row.textContent).toContain('hd wallet → con:bip-32');
     expect(row.textContent).toContain('con:hardened-derivation requires con:bip-32');
@@ -139,6 +143,17 @@ describe('review (FR-KBUI-2)', () => {
     expect(gets()).toBe(1);
     await expand(T2);
     expect(gets()).toBe(2);
+  });
+
+  it('never shows a drop kind or reason it does not know (no server text)', async () => {
+    const detail = fx().detail as { dropped: Array<Record<string, unknown>> };
+    const odd = { ...detail, dropped: [{ version: 4, kind: 'edge', item: ['con:a', 'con:b'], reason: 'g1_order' }] };
+    await mount(standard({ [`GET /api/kb/batches/${B2}`]: () => json(200, odd) }));
+    await waitFor(() => expect(screen.getByRole('button', { name: `Review ${T2}` })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: `Review ${T2}` }));
+    await waitFor(() => expect(within(rowOf(T2)).getByText('Something went wrong. Try again.')).toBeTruthy());
+    expect(document.body.textContent).not.toContain('g1_order');
+    expect(screen.queryByRole('button', { name: `Approve ${T2}` })).toBeNull();
   });
 
   it('omits empty sections', async () => {
@@ -230,33 +245,62 @@ describe('approve and reject (FR-KBUI-3)', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Concepts to review' })));
   });
 
-  it.each([
-    [409, { error: 'batch_decided' }],
-    [404, { error: 'batch_not_found' }],
-  ])('on %i says the batch is no longer waiting, closes open details and refetches', async (status, body) => {
+  it('moves focus to the row that followed the decided one', async () => {
+    const two = fx().two as { version: number; batches: Array<Record<string, unknown>> };
+    const B3 = '44444444-4444-4444-8444-444444444444';
+    const third = { ...two.batches[0], id: B3, lesson_title: 'Lesson three', lesson_id: '55555555-5555-4555-8555-555555555555' };
     let listed = 0;
     await mount(
       standard({
         'GET /api/kb/batches': () => {
           listed += 1;
-          return json(200, fx().two);
+          const rows = listed === 1 ? [two.batches[0], two.batches[1], third] : [two.batches[0], third];
+          return json(200, { version: 3, batches: rows });
         },
-        [`POST /api/kb/batches/${B2}/approve`]: () => json(status, body),
+        [`POST /api/kb/batches/${B2}/approve`]: () => json(200, fx().approved),
+      }),
+    );
+    await waitFor(() => expect(screen.getByRole('button', { name: `Review ${T2}` })).toBeTruthy());
+    await expand(T2);
+    fireEvent.click(screen.getByRole('button', { name: `Approve ${T2}` }));
+    // the middle of three rows was decided: focus goes to the row after it, not to the first
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Review Lesson three' })));
+  });
+
+  it.each([
+    ['approve', 409, { error: 'batch_decided' }],
+    ['reject', 409, { error: 'batch_decided' }],
+    ['approve', 404, { error: 'batch_not_found' }],
+    ['reject', 404, { error: 'batch_not_found' }],
+  ])('%s answered %i says the batch is no longer waiting, closes open details, refetches and keeps focus', async (action, status, body) => {
+    let listed = 0;
+    await mount(
+      standard({
+        'GET /api/kb/batches': () => {
+          listed += 1;
+          const two = fx().two as { version: number; batches: unknown[] };
+          return json(200, listed === 1 ? two : { version: 3, batches: [two.batches[0]] });
+        },
+        [`POST /api/kb/batches/${B2}/${action}`]: () => json(status, body),
       }),
     );
     await waitFor(() => expect(screen.getByRole('button', { name: `Review ${T2}` })).toBeTruthy());
     await expand('Your own change');
     await expand(T2);
-    fireEvent.click(screen.getByRole('button', { name: `Approve ${T2}` }));
+    fireEvent.click(screen.getByRole('button', { name: `${action === 'approve' ? 'Approve' : 'Reject'} ${T2}` }));
     await waitFor(() => expect(screen.getByText('This batch is no longer waiting.')).toBeTruthy());
     expect(screen.queryByRole('button', { name: 'Approve Your own change' })).toBeNull();
     await waitFor(() => expect(listed).toBe(2));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Review Your own change' })));
   });
 
   it.each([
     ['approve', 403, { error: 'owner_only' }, 'Only the owner can review concepts.'],
+    ['reject', 403, { error: 'owner_only' }, 'Only the owner can review concepts.'],
+    ['approve', 503, { error: 'unavailable' }, 'Could not reach reader-ai. Try again.'],
     ['reject', 503, { error: 'unavailable' }, 'Could not reach reader-ai. Try again.'],
     ['approve', 400, { error: 'something_else' }, 'Something went wrong. Try again.'],
+    ['reject', 400, { error: 'something_else' }, 'Something went wrong. Try again.'],
   ])('%s answered %i shows its message in the row with the buttons enabled', async (action, status, body, message) => {
     await mount(standard({ [`POST /api/kb/batches/${B2}/${action}`]: () => json(status, body) }));
     await waitFor(() => expect(screen.getByRole('button', { name: `Review ${T2}` })).toBeTruthy());
@@ -268,21 +312,21 @@ describe('approve and reject (FR-KBUI-3)', () => {
     expect(screen.queryByText('something_else')).toBeNull();
   });
 
-  it('a network failure says it could not reach reader-ai', async () => {
-    await mount(standard({ [`POST /api/kb/batches/${B2}/approve`]: () => Promise.reject(new TypeError('offline')) }));
+  it.each(['approve', 'reject'])('%s: a network failure says it could not reach reader-ai', async (action) => {
+    await mount(standard({ [`POST /api/kb/batches/${B2}/${action}`]: () => Promise.reject(new TypeError('offline')) }));
     await waitFor(() => expect(screen.getByRole('button', { name: `Review ${T2}` })).toBeTruthy());
     await expand(T2);
-    fireEvent.click(screen.getByRole('button', { name: `Approve ${T2}` }));
+    fireEvent.click(screen.getByRole('button', { name: `${action === 'approve' ? 'Approve' : 'Reject'} ${T2}` }));
     await waitFor(() => expect(within(rowOf(T2)).getByText('Could not reach reader-ai. Try again.')).toBeTruthy());
   });
 
-  it('a 401 goes to the shell sign-in redirect', async () => {
+  it.each(['approve', 'reject'])('%s: a 401 goes to the shell sign-in redirect', async (action) => {
     const { onUnauthorized } = await mount(
-      standard({ [`POST /api/kb/batches/${B2}/approve`]: () => json(401, { error: 'unauthenticated' }) }),
+      standard({ [`POST /api/kb/batches/${B2}/${action}`]: () => json(401, { error: 'unauthenticated' }) }),
     );
     await waitFor(() => expect(screen.getByRole('button', { name: `Review ${T2}` })).toBeTruthy());
     await expand(T2);
-    fireEvent.click(screen.getByRole('button', { name: `Approve ${T2}` }));
+    fireEvent.click(screen.getByRole('button', { name: `${action === 'approve' ? 'Approve' : 'Reject'} ${T2}` }));
     await waitFor(() => expect(onUnauthorized).toHaveBeenCalledTimes(1));
   });
 
@@ -316,6 +360,16 @@ describe('invariants', () => {
     window.dispatchEvent(new Event('focus'));
     expect(calls.length).toBeGreaterThan(2);
     expect(posts(calls)).toEqual([]);
+  });
+
+  it('INV-KBUI-1: a refetch through Retry sends only GETs', async () => {
+    let fail = true;
+    const { calls } = await mount({ 'GET /api/kb/batches': () => (fail ? json(503, { error: 'unavailable' }) : json(200, fx().two)) });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy());
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: `Review ${T2}` })).toBeTruthy());
+    expect(calls.map((c) => c.method)).toEqual(['GET', 'GET']);
   });
 
   it('INV-KBUI-2: no HTML string sink in web/src/kb', () => {

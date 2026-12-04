@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import uuid
 from collections import Counter
+from datetime import UTC, datetime
 from typing import Any
 
 import anyio
@@ -153,6 +154,37 @@ async def test_kb_0002_downgrade_restores_the_check(pg: Pg) -> None:
         assert index == 0
 
 
+async def test_kb_0002_downgrade_is_refused_while_a_withdrawn_row_exists(pg: Pg) -> None:
+    import importlib
+
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    async with world(pg) as w:
+        await propose(w, lesson_id=w.lessons["ivan"], **BASE)
+        await withdraw(w)
+        migration = importlib.import_module("reader.kb.migrations.kb_0002")
+
+        async def downgrade() -> None:
+            async with w.engine.begin() as conn:
+                for statement in migration.DOWNGRADE:
+                    await conn.execute(text(statement))
+
+        with pytest.raises(DBAPIError):
+            await downgrade()
+        async with w.engine.connect() as conn:
+            sql = "SELECT count(*) FROM pg_indexes WHERE indexname = 'kb_batches_one_proposed'"
+            assert (await conn.execute(text(sql))).scalar_one() == 1  # the failed downgrade rolled back
+
+
+def test_the_lesson_lock_is_fr_events_13s_form_in_the_kb_namespace() -> None:
+    import hashlib
+
+    lesson = uuid.UUID("0b5c1f3e-6d2a-4f7e-9a41-2c8d5e7f9b10")
+    digest = hashlib.sha256(b"reader.kb\0" + str(lesson).encode()).digest()
+    assert store()._lesson_lock(lesson) == int.from_bytes(digest[:8], "big", signed=True)
+
+
 async def test_concurrent_proposals_for_one_lesson_leave_one_proposed(pg: Pg) -> None:
     from sqlalchemy import text
 
@@ -234,3 +266,19 @@ async def test_pending_lists_the_owners_proposed_batches_oldest_first(pg: Pg) ->
         assert (by_id[mine].concepts, by_id[mine].aliases, by_id[mine].edges) == (2, 1, 1)
         anna_version, anna_rows = await pending(w, "anna")
         assert (anna_version, [r.id for r in anna_rows]) == (0, [others])
+
+
+async def test_pending_orders_by_time_before_id(pg: Pg) -> None:
+    from sqlalchemy import text
+
+    async with world(pg) as w:
+        older, newer = uuid.UUID("ffffffff-ffff-4fff-bfff-ffffffffffff"), uuid.UUID(int=1)
+        async with w.engine.begin() as conn:  # raw rows at fixed times: id order is the reverse of time order
+            times = ((newer, datetime(2026, 12, 2, tzinfo=UTC)), (older, datetime(2026, 12, 1, tzinfo=UTC)))
+            for batch, at in times:
+                await conn.execute(
+                    text("INSERT INTO kb_batches (id, owner_id, created_at) VALUES (:b, :o, :at)"),
+                    {"b": batch, "o": w.users["ivan"], "at": at},
+                )
+        _, rows = await pending(w)
+        assert [(r.id, r.concepts, r.aliases, r.edges) for r in rows] == [(older, 0, 0, 0), (newer, 0, 0, 0)]

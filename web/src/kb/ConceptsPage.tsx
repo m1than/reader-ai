@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '../app/api';
 import { useServices } from '../app/context';
 import { relativeTime } from '../accounts/SignupsPage';
-import { textLang, useLocale, useT, type T } from '../ui/i18n';
+import { interleave, textLang, useLocale, useT, type T } from '../ui/i18n';
 import { KB_KEY, createKbApi, type KbApi, type KbBatch, type KbDecision, type KbDetail, type KbDrop } from './api';
 import en from './messages.en';
 import './kb.css';
@@ -33,9 +33,15 @@ function Text({ value }: { value: string }) {
   return <span lang={textLang(value)}>{value}</span>;
 }
 
-function dropText(d: KbDrop, t: KbT): string {
-  const item = typeof d.item === 'string' ? d.item : t('requires', { concept: d.item[0], required: d.item[1] });
-  return t('drop', { kind: t.enum('kind', d.kind), item, reason: t.enum('reason', d.reason) });
+/** A book or model string inside a sentence, isolated so a bidi control in it cannot reorder the rest. */
+const iso = (value: string) => <bdi lang={textLang(value)}>{value}</bdi>;
+
+const requires = (concept: string, required: string, t: KbT) =>
+  interleave(t('requires'), { concept: iso(concept), required: iso(required) });
+
+function dropText(d: KbDrop, t: KbT) {
+  const item = typeof d.item === 'string' ? iso(d.item) : requires(d.item[0], d.item[1], t);
+  return interleave(t('drop'), { kind: t.enum('kind', d.kind), item, reason: t.enum('reason', d.reason) });
 }
 
 function Details({ detail, t }: { detail: KbDetail; t: KbT }) {
@@ -58,9 +64,7 @@ function Details({ detail, t }: { detail: KbDetail; t: KbT }) {
           <h3>{t('section.aliases')}</h3>
           <ul role="list" className="kb-items">
             {detail.aliases.map((a) => (
-              <li key={a.alias} lang={textLang(a.alias)}>
-                {t('alias', { alias: a.alias, concept: a.concept_id })}
-              </li>
+              <li key={a.alias}>{interleave(t('alias'), { alias: iso(a.alias), concept: iso(a.concept_id) })}</li>
             ))}
           </ul>
         </>
@@ -71,7 +75,7 @@ function Details({ detail, t }: { detail: KbDetail; t: KbT }) {
           <ul role="list" className="kb-items">
             {detail.edges.map((e) => (
               <li key={`${e.concept_id} ${e.requires_id}`}>
-                <span>{t('requires', { concept: e.concept_id, required: e.requires_id })}</span>
+                <span>{requires(e.concept_id, e.requires_id, t)}</span>
                 {e.source !== null ? (
                   <span className="kb-source muted">
                     <span>{t('source')}</span> <Text value={e.source} />
@@ -250,12 +254,10 @@ export function ConceptsPage() {
     await client.invalidateQueries({ queryKey: KB_KEY });
   };
 
-  const onDone = async (batch: KbBatch, approve: boolean, d: KbDecision) => {
+  // After a decision or a 404/409: focus the next row's Review button, or the heading when the list is empty.
+  const settle = async (batch: KbBatch, message: string) => {
     const reviews = () => [...(listRef.current?.querySelectorAll<HTMLElement>('[data-review]') ?? [])];
     const index = reviews().findIndex((el) => el.closest('[data-row]')?.getAttribute('data-row') === batch.id);
-    const message = approve
-      ? [t('done.approve', { version: d.version }), ...(d.dropped.length > 0 ? [t('done.dropped', { count: d.dropped.length })] : [])].join(' ')
-      : t('done.reject');
     await refresh(message);
     window.setTimeout(() => {
       const now = reviews();
@@ -264,6 +266,14 @@ export function ConceptsPage() {
       else headingRef.current?.focus();
     }, 0);
   };
+
+  const onDone = (batch: KbBatch, approve: boolean, d: KbDecision) =>
+    settle(
+      batch,
+      approve
+        ? [t('done.approve', { version: d.version }), ...(d.dropped.length > 0 ? [t('done.dropped', { count: d.dropped.length })] : [])].join(' ')
+        : t('done.reject'),
+    );
 
   return (
     <section className="page kb" aria-labelledby="kb-title">
@@ -297,7 +307,7 @@ export function ConceptsPage() {
                   open={open.has(b.id)}
                   onToggle={() => toggle(b.id)}
                   onDone={onDone}
-                  onGone={() => refresh(t('problem.gone'))}
+                  onGone={() => settle(b, t('problem.gone'))}
                   api={api}
                   t={t}
                   locale={formatLocale}

@@ -233,6 +233,32 @@ async def test_list_detail_and_decisions(pg: Pg, tmp_path: Path, caplog: Any) ->
         await w.engine.dispose()
 
 
+async def test_a_failed_decision_logs_nothing_and_writes_nothing(
+    pg: Pg, tmp_path: Path, caplog: Any, monkeypatch: Any
+) -> None:
+    need("reader.kb.routes")
+    store = need("reader.kb.store")
+    w = await make_world(pg, tmp_path)
+    try:
+        batch = await propose(w, "ivan", True, concepts=[("con:a", "A")])
+        before = await snapshot(w)
+        decide = store.decide
+
+        async def decide_then_fail(*args: Any, **kwargs: Any) -> Any:
+            await decide(*args, **kwargs)  # the UPDATE ran; the transaction must not commit
+            raise RuntimeError("after the update")
+
+        monkeypatch.setattr(store, "decide", decide_then_fail)
+        caplog.set_level(logging.INFO, logger="reader.kb")
+        async with client(w, "ivan") as c:
+            with pytest.raises(RuntimeError, match="after the update"):
+                await c.post(f"/api/kb/batches/{batch}/approve", json={})
+        assert [r for r in caplog.records if r.name == "reader.kb"] == []
+        assert await snapshot(w) == before
+    finally:
+        await w.engine.dispose()
+
+
 async def test_unknown_malformed_and_foreign_ids_are_not_found(pg: Pg, tmp_path: Path, caplog: Any) -> None:
     need("reader.kb.routes")
     w = await make_world(pg, tmp_path)

@@ -14,11 +14,12 @@ const Batch = v.object({
   edges: count,
 });
 const Batches = v.object({ version: count, batches: v.array(Batch) });
+// Only SRV-KB FR-KB-4's kinds and reasons: an unknown one is a bad response, never server text on screen.
 const Drop = v.object({
   version: count,
-  kind: v.string(),
+  kind: v.picklist(['concept', 'alias', 'edge']),
   item: v.union([v.string(), v.tuple([v.string(), v.string()])]),
-  reason: v.string(),
+  reason: v.picklist(['duplicate', 'unknown', 'conflict', 'cycle']),
 });
 const Detail = v.object({
   id: v.string(),

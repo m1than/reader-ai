@@ -230,9 +230,9 @@ class Pending:
 
 _PENDING = (
     "SELECT b.id, b.lesson_id, l.title, b.created_at,"
-    " (SELECT count(*) FROM kb_concepts x WHERE x.batch_id = b.id),"
-    " (SELECT count(*) FROM kb_aliases x WHERE x.batch_id = b.id),"
-    " (SELECT count(*) FROM kb_edges x WHERE x.batch_id = b.id)"
+    " (SELECT count(*) FROM kb_concepts x WHERE x.batch_id = b.id AND x.owner_id = b.owner_id),"
+    " (SELECT count(*) FROM kb_aliases x WHERE x.batch_id = b.id AND x.owner_id = b.owner_id),"
+    " (SELECT count(*) FROM kb_edges x WHERE x.batch_id = b.id AND x.owner_id = b.owner_id)"
     " FROM kb_batches b LEFT JOIN lessons l ON l.id = b.lesson_id AND l.owner_id = b.owner_id"
     " WHERE b.owner_id = :o AND b.status = 'proposed' ORDER BY b.created_at, b.id"
 )
