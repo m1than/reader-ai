@@ -11,6 +11,8 @@ amends: [ADR-0004, ADR-0005, ADR-0009, ADR-0010, ADR-0015, ADR-0017, ADR-0039]
 
 ## Context
 
+> Amendment proposed by [ADR-0043](0043-learner-rules-criteria-amendment.md) (2026-12-04): learner-rules decides by weekly pooled replays, the streak by a pooled BKT posterior and the gap rule by a re-check probe served before the review, both conditional on a pre-registered part-1b simulation; learner events gain `served_as`, `session_kind` and a server-written `serve` kind; live values are unchanged. In force once ADR-0043 is accepted; then, where the two disagree, ADR-0043 wins.
+
 The owner's mentor review (2026-12-02) set requirements R1–R18; [docs/research/learning-requirements-2026-12.md](../research/learning-requirements-2026-12.md) checks them against V/wave3 and the literature. Owner, 2026-12-02: "do it all in parallel and initialize". This ADR covers R5–R9, R11, R12 and the prerequisite part of R10 and R14 (note section 3.1), and R4 (section 3.2). The sandbox (R18) is a separate ADR. The hub UI (R1) comes later.
 
 What exists today (note section 1):
