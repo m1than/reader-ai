@@ -11,6 +11,8 @@ revisit_when: "Docling processes the 935-page pilot slower than 10 pages per min
 
 ## Context
 
+> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): Decision 4's `personal-use` material leaves its owner only through MCP; the copyleft argument against PyMuPDF4LLM / Marker cites other accounts and v2 users, not study partners. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
+
 > Amendment proposed by [ADR-0039](0039-knowledge-layers-and-amendment-rules.md) (2026-11-26): ingest output is an immutable base pack whose spans take this ADR's locator (page, character offsets) as identity plus a quote hash, and stored citations migrate to it; context prefixes and tags are versioned overlays. In force once ADR-0039 is accepted; then, where the two disagree, ADR-0039 wins.
 
 Owner decision, 2026-11-20: any material can be loaded; the user sets the limits.

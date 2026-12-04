@@ -9,6 +9,8 @@ revisit_when: "The library's component API changes incompatibly at the pinned co
 
 ## Context
 
+> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): shared views and the `CohortBoard` component leave the product. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
+
 Owner decisions, 2026-11-20:
 
 - A web app with its own UI that can be changed on the fly through a component library in Storybook.

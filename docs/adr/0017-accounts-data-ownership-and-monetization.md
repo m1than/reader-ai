@@ -9,6 +9,8 @@ revisit_when: "Before open registration and billing go live with the VPS (v2); w
 
 ## Context
 
+> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): nothing is shared with another user; the plans row for pages shared outside the platform and the export's listing of `personal-use` material shared with a user go. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
+
 > Amendment proposed by [ADR-0041](0041-learner-model-telemetry-diagnosis-adaptive-route.md) (2026-12-02): learner events and diagnoses are the learner's data, readable only by the learner, deleted with their data, and part of the export archive. In force once ADR-0041 is accepted; then, where the two disagree, ADR-0041 wins.
 
 Owner decisions, 2026-11-20:

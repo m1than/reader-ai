@@ -9,6 +9,8 @@ revisit_when: "Kernel Gateway has no release for 12 months, or a lab needs a ker
 
 ## Context
 
+> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): pair sessions leave the product, so Pyodide's lack of shared execution is no longer a reason against it; Python-only and the Rust labs still are. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
+
 Owner decision, 2026-11-20: build on an existing kernel so that anything can be built on top of it. Labs in the pilot are Python today (reference computations for hashes, ECDSA, Nakamoto's attacker probability) and may need other kernels later (Rust through evcxr, TypeScript through Deno's Jupyter kernel).
 
 The kernel executes code written by the learner and by the agent. It must run where it cannot read secrets or the database (ADR-0014).

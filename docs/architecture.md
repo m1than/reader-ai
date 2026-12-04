@@ -9,7 +9,6 @@ All decisions below are recorded as ADRs in [docs/adr](adr/). Every one is `prop
 ```mermaid
 flowchart LR
   user([Learner / owner]) -->|HTTPS, passkey| caddy[Caddy]
-  peer([Study partner]) -->|HTTPS, passkey| caddy
   agent([External agent: Claude Code, Desktop, ...]) -->|MCP Streamable HTTP, OAuth| caddy
   caddy --> web[web: React SPA + Storybook build]
   caddy --> api[server: api]
@@ -69,9 +68,9 @@ Open app → one-click resume to the exact cell → two-minute entry action (one
 
 Findings created during study (conclusions, trade-offs, decisions, open questions, errata) are stored with their source spans and tagged with sectors. The MCP server exposes them read-only by default; writes require an explicit scope. ADR-0039 (proposed) organises the knowledge base as base packs and overlays behind an append-only manifest and exposes it through the `brain/v1` contract.
 
-### 4. Sharing and paired study (ADR-0016)
+### 4. Sharing and paired study: removed
 
-Courses are shared by role (viewer, learner, editor). A paired program is a cohort of learners on one course with shared progress, pair sessions on one notebook, and mutual check-ins. Every learner's tutor runs on that learner's own provider credentials.
+Removed by the owner on 2026-12-04; [ADR-0045](adr/0045-drop-sharing-and-paired-programs.md) (proposed) records it, and ADR-0016 is to be rejected. Every account reads only its own courses and knowledge; other accounts come only from sign-up with owner approval (ADR-0031).
 
 ## Event model (ADR-0006)
 
