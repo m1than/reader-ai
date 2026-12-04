@@ -2347,6 +2347,14 @@ tasks:
         with E1-E7 as proposed amendments (runtime serve rows served_as followup, a skill column, facet columns,
         assist kind, client revisions, principle_pair answers). SRV-SKILLS (draft) with the A1-A11 catalogue fixture
         and vectors for select, arm, A9 follow-up and A1 slot rules. First slice: A1 principle-pair + A9. $0 spent",
+      review: "deep-reviewer (Fable), ADR-0044 with SRV-SKILLS and fixtures: round 1 changes (10 blocking: A9 taking
+        first attempts and preceding re-check probes, rotation as a partial A7, undefined cell concept, exemption
+        holes incl. keys and the tutor's cell text, strip-at-findings vs G2, missing SRV-PIPELINE ids and pointer
+        lines, drafter-written levels selecting skills, cost and output-cap arithmetic, skill column); round 2
+        changes (5 blocking: concept-level in-lesson rule, arm visible to and settable by the model, findings
+        composition, stale artifacts, spike spend rule); round 3 approve (24edd279); its notes for the SRV-PIPELINE
+        revision applied in text (labs binding on the stripped notebook, strip after stamps, pinned-revision items,
+        canonical ids for arm stamps)",
       reason: "ADR status is the owner's (H3); SRV-SKILLS stays draft until ADR-0044 is accepted; A9 also needs
         ADR-0043 (V/learner-model-spec, proposed)",
       ask: "ADR-0044: accept, change or reject; open questions 1-8 (placement and skills_plan; principle_pair kind and

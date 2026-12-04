@@ -154,7 +154,8 @@ requirements:
       and revise output, giving M′; its `findings` step computes (S, removed) = strip_arms(M′, prior_arms) and F =
       append_findings(S, the reports without the findings whose target cell is in `removed`); FR-PIPELINE-8 (d)
       recomputes F from the same stored inputs. `prior_arms` comes from code: the `arms` stamp of the lesson's previous
-      `findings` output, or empty. strip_arms stamps `metadata.reader.arms` = {concept: arm} for every `teaches`
+      `findings` output, or empty; stamps and lookups are keyed by the canonical concept id (SRV-KB `resolve` at the
+      run's registry version), so an alias merge never recomputes an arm. strip_arms stamps `metadata.reader.arms` = {concept: arm} for every `teaches`
       concept, taking an arm from `prior_arms` when present and from FR-SKILLS-4 otherwise, and removes every
       `principle_pair` cell whose concept's stamped arm is `control` for a skill in `policy.arm.skills`. Nothing else
       changes: check items, their facets and the principle claim, other cells and their order stay. It is idempotent.
@@ -171,7 +172,8 @@ requirements:
       `facet: principle` and `concepts` equal to [that concept]; when several have, the one of the earliest lesson in
       the course order wins, then the smallest item id; `items` is given in course order); `first_exposure` (the learner has no non-skipped
       answer to that item in any session; a skipped answer does not count); `in_lesson_unattempted` (some machine-graded
-      check item of that concept in the session's pinned lesson has no non-skipped answer in this session; lessons,
+      check item of that concept in the session's pinned revision (read from that revision, not the newest) has no
+      non-skipped answer in this session; lessons,
       not revisions, are compared, since serve ids and attempts are keyed by (lesson, cell, item); so A9 never precedes
       the first attempt on any of the concept's in-lesson items); `pending_serve` (the concept has a `serve` row in this session with no non-skipped answer yet: a
       pending re-check, dispute or review item); `already_served` (the item has a `serve` row in this session).
@@ -299,4 +301,4 @@ open_points:
   - "ADR-0044 and ADR-0043 are proposed; this spec stays draft until the owner accepts ADR-0044 (H3), and FR-SKILLS-8 waits for ADR-0043."
   - "Approval: by agent with its Red tests and a deep-reviewer approve (compile verification is a complex area), in task V.learning-skills's follow-up."
 
-review: "pending"
+review: "ADR-0044 review rounds 1-3 (deep-reviewer, Fable) covered this draft and its fixtures; round 3 VERDICT approve on 24edd279. This spec still needs its own approval review, with its Red tests, once ADR-0044 is accepted."
