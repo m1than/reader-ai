@@ -1,0 +1,130 @@
+# VEC-KB-1: the registry view (SRV-KB FR-KB-4). Hand-built batches, no book text.
+# Each case: approved batches (any order in the file; the view applies them by version) and the expected Registry.
+# concepts: [id, label]; aliases: [alias as written, target]; edges: [concept, requires];
+# dropped: [version, kind, item, reason] in application order (pass 1: concepts and aliases by version; pass 2:
+# edges by version), with the alias item normalized (FR-KB-2) and the edge item as raw ids.
+cases:
+  - name: duplicate concept, alias conflict after normalization, unknown alias target
+    batches:
+      - version: 2
+        concepts: [[con:a, A2], [con:c, C]]
+        aliases: [[альфа, con:c], ["  Gamma \t Ray ", con:c], [beta, con:zzz]]
+        edges: [[con:c, con:a]]
+      - version: 1
+        concepts: [[con:a, A], [con:b, B]]
+        aliases: [[Альфа, con:a]]
+        edges: [[con:a, con:b]]
+    expect:
+      version: 2
+      concepts: { con:a: A, con:b: B, con:c: C }
+      canonical: { con:a: con:a, con:b: con:b, con:c: con:c }
+      aliases: { альфа: con:a, gamma ray: con:c }
+      requires: [[con:a, con:b], [con:c, con:a]]
+      dropped:
+        - [2, concept, con:a, duplicate]
+        - [2, alias, beta, unknown]
+        - [2, alias, альфа, conflict]
+
+  - name: a merge redirects aliases and turns an approved edge into a cycle
+    batches:
+      - version: 1
+        concepts: [[con:x, X], [con:y, Y], [con:z, Z]]
+        aliases: [[zed, con:z]]
+        edges: [[con:y, con:z], [con:x, con:y]]
+      - version: 2
+        concepts: []
+        aliases: [[con:z, con:x]]
+        edges: []
+    expect:
+      version: 2
+      concepts: { con:x: X, con:y: Y, con:z: Z }
+      canonical: { con:x: con:x, con:y: con:y, con:z: con:x }
+      aliases: { zed: con:x }
+      requires: [[con:x, con:y]]
+      dropped:
+        - [1, edge, [con:y, con:z], cycle]
+
+  - name: merge cycle, merge conflict, repeated merge no-op, unknown merge key
+    batches:
+      - version: 1
+        concepts: [[con:p, P], [con:q, Q], [con:r, R]]
+        aliases: []
+        edges: []
+      - version: 2
+        concepts: []
+        aliases: [[con:p, con:q]]
+        edges: []
+      - version: 3
+        concepts: []
+        aliases: [[con:q, con:p], [con:p, con:r], [con:nope, con:r]]
+        edges: []
+      - version: 4
+        concepts: []
+        aliases: [[con:p, con:q]]
+        edges: []
+    expect:
+      version: 4
+      concepts: { con:p: P, con:q: Q, con:r: R }
+      canonical: { con:p: con:q, con:q: con:q, con:r: con:r }
+      aliases: {}
+      requires: []
+      dropped:
+        - [3, alias, con:nope, unknown]
+        - [3, alias, con:p, conflict]
+        - [3, alias, con:q, cycle]
+
+  - name: self edge, self merge, edge with an unknown end
+    batches:
+      - version: 1
+        concepts: [[con:s, S]]
+        aliases: [[con:s, con:s]]
+        edges: [[con:s, con:t], [con:s, con:s]]
+    expect:
+      version: 1
+      concepts: { con:s: S }
+      canonical: { con:s: con:s }
+      aliases: {}
+      requires: []
+      dropped:
+        - [1, alias, con:s, cycle]
+        - [1, edge, [con:s, con:s], cycle]
+        - [1, edge, [con:s, con:t], unknown]
+
+  - name: edges are sorted by raw ids, not canonical ids
+    batches:
+      - version: 1
+        concepts: [[con:a, A], [con:b, B], [con:z, Z]]
+        aliases: [[con:a, con:z]]
+        edges: [[con:b, con:z], [con:a, con:b]]
+    expect:
+      version: 1
+      concepts: { con:a: A, con:b: B, con:z: Z }
+      canonical: { con:a: con:z, con:b: con:b, con:z: con:z }
+      aliases: {}
+      requires: [[con:z, con:b]]
+      dropped:
+        - [1, edge, [con:b, con:z], cycle]
+
+  - name: drop order across versions, pass 1 before pass 2
+    batches:
+      - version: 1
+        concepts: [[con:x, X], [con:y, Y]]
+        aliases: []
+        edges: [[con:y, con:x], [con:x, con:y]]
+      - version: 2
+        concepts: [[con:x, X again]]
+        aliases: []
+        edges: []
+    expect:
+      version: 2
+      concepts: { con:x: X, con:y: Y }
+      canonical: { con:x: con:x, con:y: con:y }
+      aliases: {}
+      requires: [[con:x, con:y]]
+      dropped:
+        - [2, concept, con:x, duplicate]
+        - [1, edge, [con:y, con:x], cycle]
+
+  - name: no batches
+    batches: []
+    expect: { version: 0, concepts: {}, canonical: {}, aliases: {}, requires: [], dropped: [] }

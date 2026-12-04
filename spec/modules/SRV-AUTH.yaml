@@ -205,7 +205,9 @@ requirements:
       pipeline, tutor, procrastinate. SRV-FRESH (2026-11-23, paired change) adds `reader/freshness/migrations`
       after obs. SRV-CONFIG (2026-11-24, V/manage, FR-CONFIG-26, paired change) adds `reader/config/migrations`
       (its own branch `config`, table `settings_overrides`) after freshness, before procrastinate's directory; the
-      declared-list test follows. The manage amendment adds `0003_manage` to this module's own chain
+      declared-list test follows. SRV-KB (2026-12-04, FR-KB-8, paired change) adds `reader/kb/migrations` (its own
+      branch `kb`) after config, before procrastinate's directory; the declared-list test follows. The manage
+      amendment adds `0003_manage` to this module's own chain
       (`webauthn_credentials.label`, FR-AUTH-45).
       Paths and endpoints default to the container's and may be overridden by six variables (tests, and OPS-DEPLOY's
       static `READER_CONFIG`): `READER_CONFIG` (default `/etc/reader/reader.yaml`), `READER_SECRETS_ROOT`
