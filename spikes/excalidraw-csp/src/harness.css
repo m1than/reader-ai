@@ -1,0 +1,19 @@
+/* Spike excalidraw-csp: an app stylesheet (served from 'self'). The canvas needs a sized container. The rules below
+   hide the entry points that UIOptions cannot turn off and that lead to another origin or to unvetted features:
+   the "more tools" dropdown (web embed, frame, laser, Mermaid, AI), the library sidebar trigger (libraries.excalidraw.com)
+   and the help dialog's external links (docs, blog, GitHub, socials). */
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+.canvas {
+  position: fixed;
+  inset: 0;
+}
+.excalidraw .App-toolbar__extra-tools-trigger,
+.excalidraw .default-sidebar-trigger,
+.excalidraw .HelpDialog__header {
+  display: none !important;
+}
