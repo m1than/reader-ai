@@ -573,28 +573,40 @@ proposed_learner:
       **A key inserted on the caller's transaction** (ADR-0041 Decision 2: "The transaction that inserts
       `session_end` also inserts the `learner.diagnose` row of `job_keys` … with ON CONFLICT DO NOTHING. … It defers
       no procrastinate job: SRV-EVENTS' reconciling sweep (FR-EVENTS-15) defers it"). `Jobs.insert_key(conn,
-      kind_name, args) -> str` first runs FR-EVENTS-3's checks without touching the database: a kind not in the
-      `Jobs`' catalog → `JobError("unknown_kind")`; FR-EVENTS-10's checks against the `Jobs`' resolved secret values →
-      `secret_in_payload`; `args` that fail the kind's model → `args_invalid`. A refusal executes no statement, so the
-      caller's transaction stays usable. It then executes exactly one statement on `conn`, the caller's
-      `AsyncConnection`, inside the caller's open transaction: `INSERT INTO job_keys (kind, key, args, created_at,
-      updated_at) VALUES (…, statement_timestamp(), statement_timestamp()) ON CONFLICT DO NOTHING`, and returns the
-      idempotency key (FR-EVENTS-2). It never commits, rolls back, opens a connection, takes the key lock, defers a
-      job or calls procrastinate. The row commits or rolls back with the caller's transaction. A key that already
-      exists, with or without an outcome, is left unchanged, `updated_at` included, so a repeated insert never
-      postpones the sweep and never reopens a decided key (INV-EVENTS-3).
+      kind_name, args) -> str` first runs FR-EVENTS-3's checks, in FR-EVENTS-3's order and without touching the
+      database: a kind not in the `Jobs`' catalog → `JobError("unknown_kind")`; `args` that fail the kind's model →
+      `args_invalid`; FR-EVENTS-10's checks against the `Jobs`' resolved secret values → `secret_in_payload`. A
+      refusal executes no statement, so the caller's transaction stays usable. It then executes exactly one
+      statement on `conn`, the caller's `AsyncConnection`, inside the caller's open transaction (READ COMMITTED, the
+      engine default; under REPEATABLE READ a conflicting concurrent commit would raise a serialization failure
+      instead of doing nothing): `INSERT INTO job_keys (kind, key, args, created_at, updated_at) VALUES (…,
+      statement_timestamp(), statement_timestamp()) ON CONFLICT DO NOTHING`, and returns the idempotency key
+      (FR-EVENTS-2). It never commits, rolls back, opens a connection, takes the key lock, defers a job or calls
+      procrastinate. The row commits or rolls back with the caller's transaction. A key that already exists, with or
+      without an outcome, is left unchanged, `updated_at` included, so a repeated insert never postpones the sweep
+      and never reopens a decided key (INV-EVENTS-3).
       **Who defers it.** A committed row with no procrastinate job is FR-EVENTS-15's "none" case: a sweep that
       finds its `updated_at` older than 60 s enqueues it through FR-EVENTS-3 without counting an attempt. So the job
-      is deferred no earlier than 60 s after the insert statement and, when the caller commits within 60 s and a
-      main-lane worker runs, within one more sweep period (bounds: 60 s), that is 60–120 s after the insert
-      (ADR-0041's "60–120 s later"). A key whose kind the running worker's catalog lacks is skipped by every sweep
-      (FR-EVENTS-15) until a worker that knows the kind runs; `insert_key` refuses such a kind only when the calling
-      process's own catalog lacks it.
-      **Waits.** Until the caller commits, the row's uncommitted insert is visible to no other session: the sweep
-      enumerates committed rows only, and no job exists for the key. Only a concurrent `enqueue` or `insert_key` of
-      the same key waits, on the unique index, for the caller's commit or rollback. FR-EVENTS-3's bound on that wait
-      ("one statement plus a commit") therefore holds when `insert_key` is the caller's last statement before its
-      commit, which every caller must make it (as FR-EVENTS-3's writers make their key-row writes last).
+      is deferred no earlier than 60 s after the insert statement. When the caller commits within 60 s and a
+      main-lane worker runs with its single slot free at the next sweep tick, it is deferred within one more sweep
+      period (bounds: 60 s), 60–120 s after the insert (ADR-0041's "60–120 s later", the idle-lane case). The sweep is
+      itself a main-lane job (concurrency 1, FR-EVENTS-9), so while a long job runs (e.g. `search.embed`, timeout
+      3,600 s) the deferral waits until that job ends, at most its kind's `timeout_s`; the deferred job then queues
+      behind main-lane work at its kind's priority. A sweep-deferred job carries the sweep's trace context (none,
+      FR-EVENTS-19), not the caller's. A key whose kind the running worker's catalog lacks is skipped by every
+      sweep (FR-EVENTS-15) until a worker that knows the kind runs; `insert_key` refuses such a kind only when the
+      calling process's own catalog lacks it.
+      **Waits.** Until the caller's transaction ends, the row's uncommitted insert is visible to no other session:
+      the sweep enumerates committed rows only, and no job exists for the key. Only a concurrent `enqueue` or
+      `insert_key` of the same key waits, on the primary key's unique index, until the caller commits or rolls
+      back; after a commit it sees the row (and `enqueue` then defers it at once), after a rollback it inserts its
+      own. To keep that wait short: a route makes `insert_key` its last statement before its commit; a job handler
+      makes its `insert_key` calls its final statements, followed only by the wrapper's outcome update and commit
+      (FR-EVENTS-4's "writes the `job_keys` row only in its final statement" is about the run's own key row, which
+      stays last). INV-EVENTS-7's "one statement plus a commit" bound therefore holds for a route's key and, for a
+      handler's key, becomes the rest of that run. A caller must never `enqueue` (or otherwise write through another
+      connection) a key it has inserted in its still-open transaction: the second connection would wait on the
+      caller forever, a wait Postgres cannot detect as a deadlock.
       **Callers.** The api role holds the `Jobs` of FR-AUTH-10's seam (`app.state.jobs`) and a worker handler holds
       `reader.jobs.running()`; both carry the declared catalog and the process's secret values. SRV-LEARNER (Rework
       row 5) declares `learner.diagnose` (args `{learner, session}`, ids only; key `[learner, session]`), adds its
@@ -604,6 +616,9 @@ proposed_learner:
       - "add to test_insert_key_db.py [db]: a sweep at the default 60 s age defers nothing; with the row aged past 60 s one sweep defers exactly one todo job, attempts 0, the key in `reenqueued`; a second sweep defers nothing more; the worker then runs the handler once and the key ends `succeeded`"
       - "add to test_insert_key_db.py [db]: a repeated `insert_key` of the same args (before and after the outcome) leaves `updated_at`, attempts and outcome unchanged and, after `succeeded`, a sweep with the row aged defers no job"
       - "add to test_insert_key_db.py [db]: `unknown_kind`, `args_invalid` (an extra field) and `secret_in_payload` (a resolved secret value as an arg) each raise with no row written, and the caller's transaction then still executes a statement and commits"
+      - "add to test_insert_key_db.py [db]: with the key lock held by another session for the whole call, `insert_key` and its commit complete within 2 s (anyio.fail_after); the key lock is never taken"
+      - "add to test_insert_key_db.py [db]: with `insert_key` uncommitted, a concurrent `enqueue` of the same key is still pending after 0.5 s; after the caller commits it returns `queued`, with one row and one todo job, and an aged sweep then defers nothing more; after a rollback instead, it returns `queued` on its own row"
+      - "add to test_insert_key_db.py [db]: after `pg_sleep(0.2)` inside the caller's transaction, the row's `updated_at` is later than that transaction's `now()` (statement_timestamp, not the transaction start)"
 
 invariants:
   - id: INV-EVENTS-1
@@ -749,7 +764,7 @@ defers:
   - "TypeScript event types generated for `web/`."
   - "Event-driven pipeline consumers (`stage.completed` enqueues the next stage, ADR-0018)."
   - "Notifications (SRV-NOTIFY) and metrics (SRV-OBS) on job outcomes."
-  - "ADR-0041 Decision 2's deletion rule for `learner.diagnose` keys (a learner's keys removed with their data): a published delete by args, specified with SRV-LEARNER, which owns the kind and the deletion (task V.events-learner-diagnose leaves it there)."
+  - "Not a stage-2 item but SRV-LEARNER's gate: ADR-0041 Decision 2's deletion rule for `learner.diagnose` keys (a learner's keys removed with their data), a published delete by args specified with SRV-LEARNER, which owns the kind and the deletion. It must (1) take the key lock or define what a todo or doing job does after its row is gone (today `no_key_row`, the job `failed`); (2) decide whether `procrastinate_jobs.args`, which hold the same ids, are removed too; (3) have the handler tolerate a learner deleted between the insert and the run."
 
 owner_notes:
   - "Driver (coordinator decision, 2026-11-20): two drivers. asyncpg stays for SQLAlchemy as ADR-0006 says; psycopg 3 is used only inside procrastinate. One psycopg driver would make enqueue atomic with state now, but contradicts ADR-0006's text and would need a new ADR."
