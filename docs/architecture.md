@@ -70,7 +70,7 @@ Findings created during study (conclusions, trade-offs, decisions, open question
 
 ### 4. Sharing and paired study: removed
 
-Removed by the owner on 2026-12-04; [ADR-0045](adr/0045-drop-sharing-and-paired-programs.md) (proposed) records it, and ADR-0016 is to be rejected. Every account reads only its own courses and knowledge; other accounts come only from sign-up with owner approval (ADR-0031).
+Removed by the owner on 2026-12-04; [ADR-0045](adr/0045-drop-sharing-and-paired-programs.md) (proposed) records it, and ADR-0016 is to be rejected. Every account reads only its own courses and knowledge (owner isolation). Only the owner creates courses, so other accounts (configured learners, sign-ups approved under ADR-0031) hold none in v1.
 
 ## Event model (ADR-0006)
 

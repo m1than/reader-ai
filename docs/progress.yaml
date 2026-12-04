@@ -4241,20 +4241,23 @@ tasks:
         0022, 0025, 0031, 0032, 0039, 0042 with one pointer line each (A3); roadmap stage 8 marked removed,
         docs/architecture.md section 4 and README.md updated (A4). No code, config or approved spec changed",
       reason: "ADR status is the owner's (H3); a change that adds or amends an ADR is merged by the owner (ADR-0039 A9)",
-      ask: "ADR-0045: accept, change or reject; on accept, set ADR-0016 to rejected. Open question 2: keep open
-        sign-up as it is (an approved account has no lessons, provider or kernel until you grant them), or default
-        `sharing.signup` to \"off\"?" }
+      ask: "ADR-0045: accept, change or reject; on accept, set ADR-0016 to rejected (not superseded). Open question
+        2: without stage 8 a non-owner account (sign-up or configured learner) can never hold a course in v1;
+        (a) keep open sign-up as it is (accounts sign in to an empty app), (b) default `sharing.signup` to \"off\",
+        or (c) a follow-up ADR (remove sign-up and learner accounts, or let an account build its own courses on its
+        own provider)?" }
   - { id: V.drop-sharing-cleanup, stage: V, kind: module, track: engineering, status: todo, needs: [V.owner.adr-0045],
       what: "ADR-0045 Rework rows 1–8, after the owner accepts it: drop the kernel-pair-1 service, sb-pair-1 network
         and fwd-pair-1 forwarder (OPS-DEPLOY, OPS-CLI, OPS-SANDBOX, SRV-KERNEL, deploy/compose.yaml,
         reader.cli.kernelvm POOL, reader.cli.stack token pattern, their fixtures and tests); drop the `invitations`
         stub table by a new migration (SRV-AUTH, reader.auth.manage); `sharing.invitations` out of
-        deploy/reader.example.yaml; the empty `roles` on the find caller (SRV-SEARCH FR-SEARCH-22); text-only
-        'until SRV-SHARE' edits in SRV-LESSON, WEB-MANAGE, WEB-UI, SRV-AGENT, SRV-INGEST, SRV-CONFIG, SRV-LEARNER.
+        deploy/reader.example.yaml (keep `signup` under `sharing`); text-only edits: FR-SEARCH-22 'course roles'
+        becomes 'account role' (Caller.roles and the request hash stay), 'until SRV-SHARE' and 'sharing is deferred'
+        in SRV-SEARCH, SRV-INGEST, SRV-LESSON, WEB-MANAGE, WEB-UI, SRV-AGENT, SRV-CONFIG, SRV-LEARNER.
         Specs change with their tests (H2); deployment and kernel routes are a complex area (sandbox), so
         deep-reviewer must approve. Coordinate with V.kernel-runtime-b (blocked), whose runtime-B plans list
         kernel-pair-1",
-      note: "about 230–480 lines over about 40 files (ADR-0045 Rework estimates)" }
+      note: "about 220–470 lines over about 45 files (ADR-0045 Rework estimates)" }
 
   # Stage 9 — pilot rollout and load measurement
   - { id: S9.rolling-compile, stage: 9, kind: setup, status: todo, needs: [S6.live],

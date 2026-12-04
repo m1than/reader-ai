@@ -27,7 +27,7 @@ supersedes: []
 
 ## Context
 
-> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): sign-up is unchanged; an approved account reads only its own courses, permanently, and the SRV-SHARE clause of `revisit_when` is dropped. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
+> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): sign-up is unchanged, but an approved account now holds no course in v1, permanently rather than until stage 8; the SRV-SHARE clause of `revisit_when` is dropped. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
 
 Owner decision, 2026-11-23: a "Sign up" page reachable from the sign-in screen. Of the options offered, the owner chose
 **open sign-up**: anyone who can reach the server can create an account with a passkey. The owner accepted that this

@@ -9,7 +9,7 @@ revisit_when: "Sustained job throughput above 50 jobs/s, or SSE fan-out above 50
 
 ## Context
 
-> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): the load profile's "few partners" become approved sign-up accounts (ADR-0031); the estimate is unchanged. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
+> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): the load profile has no "few partners": a single owner, since other accounts hold no course in v1; the estimate is unchanged. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
 
 Owner decision, 2026-11-20: Python with proper skills, async, an event-driven architecture and streams; runs in containers; serves any UI as a self-hosted service.
 

@@ -15,7 +15,7 @@ amends: [ADR-0001, ADR-0005, ADR-0007, ADR-0008, ADR-0009, ADR-0012, ADR-0015, A
 
 ## Context
 
-> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): P10 and B8: owner isolation is permanent, with no course roles or course reads; source text leaves its owner only through MCP; the cross-user test stays as an owner-isolation regression test. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
+> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): P10, B1, B5 and B8: owner isolation is permanent, with no course roles or course reads; source text leaves its owner through MCP and the payer's judge and evaluation reads, both under B8's table, and no longer through sharing; the cross-user test stays as an owner-isolation regression test. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
 
 > Amendment proposed by [ADR-0040](0040-mcp-card-budget-and-judge-first.md) (2026-12-01): the `mcp` budget becomes 4,000 tokens per answer (decisions 7 and 17, B8, B9), and, staged, the owner channel and, after a stage-7 re-measure, `mcp` judge the top 10 of the preselection before the selection (decisions 18 and 21, B5, B6, B7, B8). In force once ADR-0040 is accepted; then, where the two disagree, ADR-0040 wins.
 
