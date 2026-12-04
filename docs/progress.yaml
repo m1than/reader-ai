@@ -2412,10 +2412,37 @@ tasks:
       next: "V.adr-visual-diagrams. Remedies (unrun hypotheses): build-time rewrite of ASSETS_FALLBACK_URL; patched
         data: icons and cursors or img-src data: (CSP change, ADR); hide Add to library; never exportToSvg;
         validateScene on store, serve, paste and import plus an in-session link guard (Cmd+K)" }
-  - { id: V.spike.excalidraw-patch, stage: V, kind: spike, status: in_progress, needs: [V.spike.excalidraw-csp],
+  - { id: V.spike.excalidraw-patch, stage: V, kind: spike, status: done, needs: [V.spike.excalidraw-csp],
+      branch: V/spike-excalidraw-patch (not pushed),
       what: "Owner's choice (2026-12-04): patch @excalidraw/excalidraw 0.18.1 at build time (no esm.sh font
         fallback, no data: icons/cursors, no 'Add to library'), keep the CSP unchanged; a new pre-registration in
-        spikes/excalidraw-csp/ and a re-run of the same harness under the patched build" }
+        spikes/excalidraw-csp/ and a re-run of the same harness under the patched build",
+      review: "deep-reviewer (Fable): pre-registration round on 626868b3: changes (5 blocking: CSS data: check for
+        every quote form; a buildEnd module-graph walk against query, dev-condition and second-copy bypasses; the
+        eraser row patches the body of Yb, which has two callers; a thrown step or page error is FAIL, not VOID;
+        P6 proves validateScene the function only, paste/import gap in Limits), fixed in 63ebd2cf before any build
+        or run (task: one round). Result round on fb7beff4..f53df15f: VERDICT approve, no blocking; non-blocking
+        items applied as wording in RESULT.md or carried to the integration (7a016ff5)",
+      result: "spikes/excalidraw-csp/RESULT.md 'Patched build': PASS on the pre-registered rule (P1-P6 unchanged +
+        P7 reproducible/fail-closed + P8 no regression), patched run 1 (results/2026-12-04T04-19-09-438Z), complete,
+        first run. A Vite plugin (patch/excalidraw-patch.ts, build only, load hook) applies 9 data-declared rows to
+        3 files of dist/prod pinned by sha256 (version 0.18.1; exact anchor counts; module-graph walk; output scan
+        for esm.sh and CSS data: URLs): drop the esm.sh font fallback, 4 module data: <img> and 7 CSS data: URLs
+        to 7 emitted same-origin assets (3,027 B), eraser and laser cursors to CSS crosshair, image-preview cursor
+        removed, 'Add to library' and 'Copy to clipboard as SVG' removed from the context menus. Measured: 0 CSP
+        violations / 0 endpoint reports / 0 console CSP lines in all 5 gated scenarios (run 3: 234-237 events
+        each); 0 other-origin requests in all 8 Excalidraw scenarios (run 3: 230 each); fonts same-origin 200;
+        render, read-backs, PNG export (26,223 B), eraser all intact; 0 page errors. Tamper builds (anchor, sha256,
+        development condition) exit 1. Reported: exportToSvg still 9 style-src-attr + 1 eval (integration never
+        calls it); hostile-raw still keeps a link and renders an iframe as sandboxed srcdoc, so validateScene stays
+        the line against link/image/embeddable/iframe elements and files. Bundle: lazy JS 358,747 B gzip (-1,502
+        vs run 3), CSS 21,724 B (-494). PASS covers the production build only (vite dev, Storybook dev, Vitest stay
+        unpatched) and the exercised paths only. $0",
+      next: "V.adr-visual-diagrams: the ADR names the build-time patch (this table, pinned 0.18.1, fail closed; an
+        upgrade = new table + re-run of this harness) as the integration path with the CSP unchanged; the WEB-DIAGRAM
+        spec carries validateScene on store/serve/paste/import, the in-session link guard, hidden tools'
+        shortcuts and the library trigger's focus, Storybook build with the plugin, a non-SPA font path, and the
+        plugin hardening items from the result review" }
   - { id: V.adr-visual-diagrams, stage: V, kind: design, status: todo, needs: [V.spike.excalidraw-patch],
       owner_decision: "2026-12-04, in the session: of the four options after the excalidraw-csp FAIL, the owner chose
         \"пропатчить пакет при сборке\" (patch the package at build time); the CSP stays as is",
@@ -2426,7 +2453,8 @@ tasks:
         (amending ADR-0041); diagram events (diagram_shown / diagram_drawn, read by no rule); the diagram role chosen
         by concept state (worked / completion / draw / none) as a view, suspended while disputed; draw-it moments in
         the review session's 10-item budget, not re-check slots. Drafting an ADR is complex work (deep-reviewer).
-        Not drafted by the spike" }
+        Not drafted by the spike. Integration path after V.spike.excalidraw-patch PASS: the build-time patch of
+        0.18.1 (spikes/excalidraw-csp/patch/), CSP unchanged; validateScene remains mandatory" }
   - { id: V.events-learner-diagnose, stage: 6, kind: module, status: done, needs: [V.adr-learner-model],
       branch: V/learner-diagnose-g2 (merged into V/wave3),
       what: "ADR-0041 Rework row 1: SRV-EVENTS requirement for a published insert of a job_keys row (ON CONFLICT DO
