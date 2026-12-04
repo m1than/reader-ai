@@ -361,8 +361,14 @@ try:
         if not chunk:
             break
         raw += chunk
-        if b"\r\n\r\n" in raw and raw.startswith(b"HTTP/1.1 101"):
-            break
+        if b"\r\n\r\n" in raw:  # a refused upgrade may keep the connection open: stop at the body's end
+            head_, _, rest_ = raw.partition(b"\r\n\r\n")
+            if raw.startswith(b"HTTP/1.1 101"):
+                break
+            lengths = [ln.split(b":", 1)[1].strip() for ln in head_.split(b"\r\n")
+                       if ln.lower().startswith(b"content-length:")]
+            if lengths and lengths[0].isdigit() and len(rest_) >= int(lengths[0]):
+                break
     head, _, rest = raw.partition(b"\r\n\r\n")
     first = head.split(b"\r\n", 1)[0].split(b" ")
     if len(first) >= 2 and first[1].isdigit():
@@ -403,7 +409,7 @@ GATEWAY_PROCS = r"""
 import json, os
 found = []
 for pid in os.listdir("/proc"):
-    if pid.isdigit():
+    if pid.isdigit() and pid != str(os.getpid()):  # this scan's own command line holds the words
         try:
             cmd = open(f"/proc/{pid}/cmdline", "rb").read().replace(b"\0", b" ").decode(errors="replace")
         except OSError:

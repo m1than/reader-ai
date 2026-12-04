@@ -19,6 +19,10 @@ COPY --chmod=0755 reader_kernel_health.py /usr/local/bin/reader-kernel-health
 RUN test "$(ls /usr/local/share/jupyter/kernels)" = "python3" \
  && chown -R root:root /usr/local && chmod -R go-w /usr/local
 
+# No setuid or setgid regular file (FR-SANDBOX-1, kernel_runtime_b_revision): under the B runtime there is no
+# no-new-privileges, so an image without such files and CapBnd 0 replace it (ADR-0042 Consequences).
+RUN find / -xdev -type f -perm /6000 -exec chmod a-s {} +
+
 # PATH without the base image's duplicate /usr/local/bin (FR-SANDBOX-8).
 ENV HOME=/home/lab LANG=C.UTF-8 PATH=/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 WORKDIR /home/lab

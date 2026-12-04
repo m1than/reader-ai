@@ -506,7 +506,8 @@ kernel_runtime_b_revision:
     `normative`; FR-SANDBOX-11, -12 into `requirements`; INV-SANDBOX-8, -9 into `invariants`; VEC-SANDBOX-2 into
     `vectors`; the revised FR-SANDBOX-1, -3, -4, -6, -7, -9, -10 and INV-SANDBOX-1, -2, -4, -5, -6 carry their revision
     text in their own `text` after the lead "Under B / token mode (ADR-0042, kernel_runtime_b_revision)". The fields
-    below stay as the revision's context.
+    below stay as the revision's context. Green: the [image] process scan of test_token_mode.py excludes its own
+    process (its command line holds the searched words), as INV-SANDBOX-5's survivor scan does; no oracle changed.
   terms: >-
     "B" is `kernels.runtime: apple-container` (SRV-CONFIG FR-CONFIG-30): every kernel service of the declared set
     (`kernel-verify`, `kernel-agent`, `kernel-pair-1`, one `kernel-user-<handle>` per user) is one apple/container VM
