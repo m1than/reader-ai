@@ -1,14 +1,20 @@
-# VEC-SKILLS-4: A9 follow-up eligibility (SRV-SKILLS FR-SKILLS-7, `followup(...)`), over the catalogue VEC-SKILLS-1.
-# Hand-built inputs; expected results written by hand from FR-SKILLS-7's order of checks:
-#   1 ungrounded       the tutor answer is not grounded (SRV-TUTOR `grounded` false)
-#   2 no_concept       the focused cell names no single concept (no cell, or 0 or >= 2 concepts)
-#   3 not_selected     select(tutor_answer, state, level, rules, knowledge_type=type) does not contain A9
-#   4 no_item          no check item with facet `principle` naming exactly that concept in `items`
-#   5 first_exposure   the learner has no non-skipped answer to that item in any session
-#   6 already_served   the item already has a `serve` row in this session
+# VEC-SKILLS-4: A9 follow-up eligibility (SRV-SKILLS FR-SKILLS-7, `followup(...)`; ADR-0044 Decision 7), over the
+# catalogue VEC-SKILLS-1. Hand-built inputs; expected results written by hand from FR-SKILLS-7's order of checks:
+#   1 ungrounded             the tutor answer is not grounded (SRV-TUTOR `grounded` false)
+#   2 no_concept             the focused cell names no single concept (no cell, or 0 or >= 2 concepts)
+#   3 not_selected           select(tutor_answer, state, unspecified, rules) does not contain A9
+#   4 no_item                no check item with facet `principle` naming exactly that concept in `items`
+#   5 first_exposure         the learner has no non-skipped answer to that item in any session
+#   6 in_lesson_unattempted  the item is in this session's pinned revision and has no non-skipped answer in this
+#                            session (A9 must not take the end-of-lesson first attempt)
+#   7 pending_serve          the concept has a `serve` row in this session that is not yet answered (non-skipped)
+#   8 already_served         the item itself has a `serve` row in this session
 # otherwise the item is returned (ids only, never its key).
-# `items` stands for the check items of the newest revisions of the lessons that teach the concept (as SRV-LEARNER
-# FR-LEARNER-13 reads them); `answered` and `served` are (lesson, cell, item) triples.
+#
+# Inputs: `items` stands for the check items of the newest revisions of the lessons that teach the concept;
+# `answered_ever` and `answered_session` are (lesson, cell, item) triples with a non-skipped answer (skipped answers
+# are not listed: they do not count as answered); `pinned` is the lesson whose revision the session pinned;
+# `serves` are this session's serve rows with their concept and whether they have a non-skipped answer.
 
 base:
   items:
@@ -22,47 +28,62 @@ base:
     c-explain-chain: { concepts: ["con:chain-code"] }
 
 cases:
-  - name: eligible-learning
-    in: { grounded: true, cell: c-explain-hmac, state: learning, level: unspecified, type: unspecified,
-          answered: [[L1, c-check, q1]], served: [] }
+  - name: eligible-other-lesson
+    in: { grounded: true, cell: c-explain-hmac, state: learning, pinned: L2,
+          answered_ever: [[L1, c-check, q1]], answered_session: [], serves: [] }
     out: { item: [L1, c-check, q1] }
-  - name: eligible-mastered-from-pair-cell
-    in: { grounded: true, cell: c-pair-hmac, state: mastered, level: apply, type: principle,
-          answered: [[L1, c-check, q1], [L1, c-check, q2]], served: [] }
+  - name: eligible-same-lesson-after-attempt
+    in: { grounded: true, cell: c-pair-hmac, state: mastered, pinned: L1,
+          answered_ever: [[L1, c-check, q1]], answered_session: [[L1, c-check, q1]], serves: [] }
     out: { item: [L1, c-check, q1] }
   - name: ungrounded
-    in: { grounded: false, cell: c-explain-hmac, state: learning, level: unspecified, type: unspecified,
-          answered: [[L1, c-check, q1]], served: [] }
+    in: { grounded: false, cell: c-explain-hmac, state: learning, pinned: L2,
+          answered_ever: [[L1, c-check, q1]], answered_session: [], serves: [] }
     out: { none: ungrounded }
   - name: no-cell
-    in: { grounded: true, cell: null, state: learning, level: unspecified, type: unspecified,
-          answered: [[L1, c-check, q1]], served: [] }
+    in: { grounded: true, cell: null, state: learning, pinned: L2,
+          answered_ever: [[L1, c-check, q1]], answered_session: [], serves: [] }
     out: { none: no_concept }
   - name: two-concepts
-    in: { grounded: true, cell: c-explain-two, state: learning, level: unspecified, type: unspecified,
-          answered: [[L1, c-check, q1]], served: [] }
+    in: { grounded: true, cell: c-explain-two, state: learning, pinned: L2,
+          answered_ever: [[L1, c-check, q1]], answered_session: [], serves: [] }
     out: { none: no_concept }
   - name: gap-not-selected
-    in: { grounded: true, cell: c-explain-hmac, state: gap, level: unspecified, type: unspecified,
-          answered: [[L1, c-check, q1]], served: [] }
+    in: { grounded: true, cell: c-explain-hmac, state: gap, pinned: L2,
+          answered_ever: [[L1, c-check, q1]], answered_session: [], serves: [] }
     out: { none: not_selected }
   - name: new-not-selected
-    in: { grounded: true, cell: c-explain-hmac, state: new, level: unspecified, type: unspecified,
-          answered: [], served: [] }
+    in: { grounded: true, cell: c-explain-hmac, state: new, pinned: L2,
+          answered_ever: [], answered_session: [], serves: [] }
     out: { none: not_selected }
   - name: disputed-not-selected
-    in: { grounded: true, cell: c-explain-hmac, state: disputed, level: unspecified, type: unspecified,
-          answered: [[L1, c-check, q1]], served: [] }
+    in: { grounded: true, cell: c-explain-hmac, state: disputed, pinned: L2,
+          answered_ever: [[L1, c-check, q1]], answered_session: [], serves: [] }
     out: { none: not_selected }
   - name: no-principle-item
-    in: { grounded: true, cell: c-explain-chain, state: learning, level: unspecified, type: unspecified,
-          answered: [[L1, c-check, q3]], served: [] }
+    in: { grounded: true, cell: c-explain-chain, state: learning, pinned: L2,
+          answered_ever: [[L1, c-check, q3]], answered_session: [], serves: [] }
     out: { none: no_item }
   - name: first-exposure-protected
-    in: { grounded: true, cell: c-explain-hmac, state: learning, level: unspecified, type: unspecified,
-          answered: [[L1, c-check, q2]], served: [] }
-    out: { none: first_exposure }            # q2 answered, but the principle item q1 never was
+    in: { grounded: true, cell: c-explain-hmac, state: learning, pinned: L2,
+          answered_ever: [[L1, c-check, q2]], answered_session: [], serves: [] }
+    out: { none: first_exposure }            # q2 answered, the principle item q1 never was (a skip would not count)
+  - name: day-2-same-lesson-before-check
+    in: { grounded: true, cell: c-explain-hmac, state: learning, pinned: L1,
+          answered_ever: [[L1, c-check, q1]], answered_session: [], serves: [] }
+    out: { none: in_lesson_unattempted }     # reviewer case B1: the check's first attempt in this session is protected
+  - name: pending-recheck-on-other-item
+    in: { grounded: true, cell: c-explain-hmac, state: learning, pinned: L2,
+          answered_ever: [[L1, c-check, q1]], answered_session: [],
+          serves: [{ item: [L1, c-check, q2], concept: "con:hmac", served_as: recheck, answered: false }] }
+    out: { none: pending_serve }             # reviewer case B2: no key just before a counted delayed answer
+  - name: answered-recheck-then-eligible
+    in: { grounded: true, cell: c-explain-hmac, state: mastered, pinned: L2,
+          answered_ever: [[L1, c-check, q1], [L1, c-check, q2]], answered_session: [[L1, c-check, q2]],
+          serves: [{ item: [L1, c-check, q2], concept: "con:hmac", served_as: recheck, answered: true }] }
+    out: { item: [L1, c-check, q1] }
   - name: already-served-this-session
-    in: { grounded: true, cell: c-explain-hmac, state: mastered, level: unspecified, type: unspecified,
-          answered: [[L1, c-check, q1]], served: [[L1, c-check, q1]] }
+    in: { grounded: true, cell: c-explain-hmac, state: mastered, pinned: L2,
+          answered_ever: [[L1, c-check, q1]], answered_session: [[L1, c-check, q1]],
+          serves: [{ item: [L1, c-check, q1], concept: "con:hmac", served_as: followup, answered: true }] }
     out: { none: already_served }

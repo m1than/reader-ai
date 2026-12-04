@@ -12,6 +12,10 @@
 #   - no `enabled` row has cost_class c2 (no runtime model call: ADR-0041 A3, B3);
 #   - conflicts are symmetric and name known ids; ids are unique; equal ranks are ordered by id.
 #
+# In v1 every caller passes objective_level and knowledge_type `unspecified` (ADR-0044 Decision 1): neither has a
+# schema home until the objectives ADR, and no drafter-written label is ever passed to `select`. The rows still
+# declare the levels and types they would apply to, for later.
+#
 # Every number marked `chosen` is an initial policy value (ADR-0039 A5), a hypothesis.
 # No text from any book appears here.
 
@@ -54,8 +58,8 @@ skills:
       knowledge_types: [principle, pattern, unspecified]
     move: "Two constructed cases, the prompt 'what do both share?', a self-graded compare box, the principle revealed after the attempt; a principle item and a far-case item in the lesson's check."
     abstraction_push: "Comparison before the principle; a far case labelled by what differs (domain, context, representation; Barnett & Ceci 2002)."
-    slots: [principle_pair.cases, principle_pair.prompt, principle_pair.compare, principle_pair.principle,
-      check.item.facet.principle, check.item.facet.far_case]
+    slots: [principle_pair.cases, principle_pair.prompt, principle_pair.compare, principle_pair.principle_item,
+      check.item.facet.principle (with the cited principle claim), check.item.facet.far_case]
     grading: { mode: machine, counted: true, note: "the two faceted check items are the concept's 2 required machine-graded items; compare is self-graded, never counted" }
     cost_class: c1
     conflicts: []
@@ -229,7 +233,7 @@ skills:
     conflicts: [A10]
     rank: 10
     signals: [served, answered, outcome, facet, hint_used, time_to_first_answer]
-    needs: ["ADR-0044 accepted", "ADR-0043 accepted", "ADR-0044 E1, E2 and E6 accepted", "SRV-LEARNER built", "A1 enabled"]
+    needs: ["ADR-0044 accepted", "ADR-0043 accepted", "ADR-0044 E1, E2 and E6 accepted", "SRV-LEARNER built", "A1 enabled", "cell concepts on explain, lab and tradeoff cells (ADR-0044 Amends ADR-0004)"]
     status: enabled
 
   - id: A10

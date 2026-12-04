@@ -18,15 +18,21 @@
 # stages; deep-reviewer approval there). Paired changes, none made here:
 #   - SRV-PIPELINE: stage `skills_plan` (task none, $0), `order.first: [skills_plan, draft]`, calling FR-SKILLS-3's
 #     `plan`; the draft and revise prompts receive the plan as required output slots; the `rules` stage registers
-#     FR-SKILLS-5's rule functions after recomputing the plan on the drafted `teaches`; `findings` calls FR-SKILLS-6's
-#     `apply_arms`; the adversarial-review rubric gains ADR-0044 Decision 5's two questions; `lab_verification`
-#     checks A3 and A5 labs once those rows are enabled.
-#   - SRV-LESSON (with V.lesson-graded-cells): cell kind `principle_pair`; `facet`, `far_label` on check items; `skill`
-#     on cells and items (ADR-0044 Decision 5, Amends).
-#   - SRV-LEARNER (with ADR-0043): E1 (a `serve` row written during a session with `served_as = followup`), E2 (a
-#     `skill` column), E3 (`facet`, `far_label` columns), E6 (followup answers never counted, but answered for the
-#     rotation), E7 (principle_pair answers); a published function `serve_followup(conn, owner_id, session_id, item,
-#     skill)` that FR-SKILLS-8 calls. E4 (`assist`) is SRV-TUTOR's and SRV-LEARNER's; E5 is SRV-LEARNER's.
+#     FR-SKILLS-5's rule functions (run on M) after recomputing the plan on the drafted `teaches`; `findings` computes
+#     F = FR-SKILLS-6's `strip_arms(append_findings(M, reports))` and drops findings on removed cells, and the G2
+#     report recomputes it (FR-PIPELINE-8, -10); the principle claim gets alias expansion, credibility and a verdict
+#     key (FR-PIPELINE-4, -7, -27); the adversarial-review rubric gains ADR-0044 Decision 5's questions;
+#     `lab_verification` checks A3 and A5 labs once those rows are enabled. The full id list is ADR-0044 Rework row 3.
+#   - SRV-LESSON (with V.lesson-graded-cells): kind `principle_pair`; `facet`, `far_label`, `skill` and the cited
+#     `principle` on check items; `concepts` on `explain`, `lab` and `tradeoff` cells; `metadata.reader.arms`;
+#     `skills_plan` in the provenance stage enum (ADR-0044 Amends ADR-0004).
+#   - SRV-LEARNER (with ADR-0043): E1 (a `serve` row written during a session with `served_as = followup`), E2
+#     (`skill` = the serving move, `skills_version`), E3 (`facet`, `far_label` columns), E6 (followup answers never
+#     counted and outside the re-check rotation), E7 (principle_pair answers); a published function
+#     `serve_followup(conn, owner_id, session_id, item, skill, skills_version)` that FR-SKILLS-8 calls. E4 (`assist`)
+#     is SRV-TUTOR's and SRV-LEARNER's; E5 is SRV-LEARNER's.
+#   - SRV-TUTOR: FR-TUTOR-5 sends, for a focused `principle_pair` cell, the cases and the prompt only, and for a
+#     `check` cell no key and no principle.
 #   - SRV-AUTH: ROUTERS lists `reader.skills.routes` (FR-SKILLS-8).
 #   - WEB-NOTEBOOK and the Ask panel (SRV-TUTOR FR-TUTOR-11): render `principle_pair` with the "constructed example,
 #     not from the book" label; show FR-SKILLS-8's item under an answered question.
@@ -100,15 +106,17 @@ requirements:
   - id: FR-SKILLS-3
     text: >-
       **The compile-time skill plan.** `reader.skills.plan.plan(concepts, rules) -> SkillPlan`, pure, for SRV-PIPELINE's
-      `skills_plan` stage (paired change). `concepts` is a sequence of `(concept_id | None, objective_level,
-      knowledge_type)`; for each entry with an id it records `select("compile", "none", level, rules,
-      knowledge_type=type)` under that id, and for the entries without an id (a first compile, whose `teaches` the
-      drafter proposes) it records the same call under the key `(level, type)`. Each recorded skill carries its
-      `slots` from the catalogue. The plan is canonical JSON (sorted keys) with `catalogue_version`, so the stage's
-      input hash changes when the catalogue does. `plan` of an empty sequence is the full table over every (level,
-      type) pair of the enums, which is what the drafter receives when the lesson's concepts are unknown.
+      `skills_plan` stage (paired change), and for the `rules` stage's recomputation on the drafted `teaches`.
+      `concepts` is a sequence of concept ids (possibly empty: a first compile, whose `teaches` the drafter
+      proposes). **In v1 the objective level and knowledge type are always `unspecified`** (ADR-0044 Decision 1):
+      `plan` takes no level or type argument, and no value from the notebook's metadata is passed to `select`. For
+      each id it records `select("compile", "none", "unspecified", rules)` with each skill's `slots` and the id's
+      `arm` (FR-SKILLS-4) for the skills in `policy.arm.skills`; it also records the lesson-wide entry (the same
+      selection without an id), which is what the drafter receives when the concepts are unknown. The plan is
+      canonical JSON (sorted keys) carrying `catalogue_version` and the salt, so the stage's input hash changes when
+      either does.
     tests_planned:
-      - "test_plan.py [unit]: a mix of known and unknown concepts; the empty-sequence table has one entry per (level, type) pair and agrees with select on each; canonical JSON is byte-stable; a catalogue_version change changes the bytes"
+      - "test_plan.py [unit]: known ids and the empty sequence; the lesson-wide entry agrees with select; canonical JSON is byte-stable; a catalogue_version or salt change changes the bytes; plan's signature has no level or type parameter"
   - id: FR-SKILLS-4
     text: >-
       **Arm assignment (A1's within-learner estimate, research note section 6).** `reader.skills.arm.arm(concept_id,
@@ -120,62 +128,76 @@ requirements:
       - "test_arm.py [unit]: every case and refusal of VEC-SKILLS-3; property: the result depends only on (concept_id, salt)"
   - id: FR-SKILLS-5
     text: >-
-      **A1 slot rules** (pure functions over the notebook's reader metadata, the recomputed plan and the set of known
-      span ids; SRV-PIPELINE's `rules` stage registers them, paired change). For each concept whose plan contains A1:
+      **A1 slot rules** (pure functions over the reader metadata of M, the last model-written revision, where both
+      arms still have their cells; the recomputed plan; and the set of known span ids. SRV-PIPELINE's `rules` stage
+      registers them, paired change). For each concept whose plan contains A1:
       `skill_incomplete` when the lesson has no `principle_pair` cell naming exactly that concept, or the cell lacks
-      `prompt`, `compare` or `principle`, or has other than `policy.principle_pair.cases` cases; `case_too_long` when a
-      case text has more than `policy.principle_pair.case_words_max` whitespace-separated words; `principle_uncited`
-      when the principle has no citation or cites a span id outside the known set; `facet_items_missing` unless the
-      check cell has exactly one item with `facet: principle` and one with `facet: far_case` (with a `far_label`) naming
-      that concept, both machine-graded (`choice`, `number` or `exact`); `options_unbalanced` when a `choice` facet
-      item's longest option is more than `policy.principle_pair.options_chars_ratio_max` times its shortest, in
-      characters. For each `principle_pair` cell whose concept's plan does not contain A1: `skill_unplanned`. Failures
-      are reported in concept-id order, then by rule name. The functions read no constructed text for anything but
-      these counts, and never send it anywhere.
+      `prompt` or `compare`, has other than `policy.principle_pair.cases` cases, or its `principle_item` does not name
+      the concept's `facet: principle` item; `case_too_long` when a case text has more than
+      `policy.principle_pair.case_words_max` whitespace-separated words; `principle_uncited` when the principle item's
+      `principle` claim has no citation or cites a span id outside the known set; `facet_items_missing` unless the
+      check cell has a `facet: principle` item and a `facet: far_case` item (with a `far_label`) naming that concept,
+      both machine-graded (`choice`, `number` or `exact`); `options_unbalanced` when a `choice` facet item's longest
+      option is more than `policy.principle_pair.options_chars_ratio_max` times its shortest, in characters. For each
+      concept whose plan does not contain A1: `skill_unplanned` for a `principle_pair` cell naming it, and
+      `facet_unplanned` for any faceted item naming it; and for a planned concept, `facet_unplanned` when it has more
+      than one item per facet (ADR-0044 Decision 5: the exemption is confined to planned items). Failures are reported
+      in concept-id order, then by rule name. The functions read constructed text only for these counts and never send
+      it anywhere.
     tests_planned:
       - "test_principle_pair_rules.py [unit]: every case of VEC-SKILLS-5; the failure order"
   - id: FR-SKILLS-6
     text: >-
-      **Control-arm removal** (`reader.skills.arm.apply_arms(notebook, rules) -> notebook`, pure; SRV-PIPELINE's
-      `findings` step calls it, paired change). It removes every `principle_pair` cell whose concept's `arm` is
-      `control` for a skill in `policy.arm.skills`, and changes nothing else: check items, their facets, other cells and
-      their order stay. It is idempotent.
+      **Control-arm removal** (`reader.skills.arm.strip_arms(notebook, rules) -> (notebook, removed_cell_ids)`, pure;
+      SRV-PIPELINE's `findings` step computes F = strip_arms(append_findings(M, reports)) and drops every finding whose
+      target is a removed cell, and FR-PIPELINE-8 recomputes the same function, paired change). It stamps
+      `metadata.reader.arms` = {concept: arm} for every `teaches` concept, keeping a stamp an earlier revision already
+      has (so an owner edit never flips an arm), and removes every `principle_pair` cell whose concept's stamped arm is
+      `control` for a skill in `policy.arm.skills`. Nothing else changes: check items, their facets and the principle
+      claim, other cells and their order stay. It is idempotent.
     tests_planned:
-      - "test_apply_arms.py [unit]: VEC-SKILLS-5 `apply_arms` cases; property: apply_arms(apply_arms(n)) == apply_arms(n), and every non-principle_pair cell of n survives in order"
+      - "test_strip_arms.py [unit]: VEC-SKILLS-5 `strip_arms` cases; property: strip_arms is idempotent, every non-principle_pair cell survives in order, and after it no control concept has a pair cell and every teaches concept has a stamp"
   - id: FR-SKILLS-7
     text: >-
-      **A9 eligibility** (`reader.skills.followup.followup(question, cell, state, level, knowledge_type, items,
-      answered, served, rules) -> Item | NoFollowup(reason)`, pure). In this order, the first that holds gives
+      **A9 eligibility** (ADR-0044 Decision 7; `reader.skills.followup.followup(grounded, cell, state, items,
+      answered_ever, answered_session, pinned_lesson, serves, rules) -> Item | NoFollowup(reason)`, pure; `state` is
+      the concept state replayed from the live log at the call). In this order, the first that holds gives
       `NoFollowup`: `ungrounded` (the tutor answer's `grounded` is false); `no_concept` (no focused cell, or its
-      `concepts` do not have exactly one entry); `not_selected` (`select("tutor_answer", state, level, rules,
-      knowledge_type=knowledge_type)` does not contain the id of the row named `tutor-abstraction-follow-up`);
-      `no_item` (no item in `items` has `facet: principle` and `concepts` equal to [that concept]); `first_exposure`
-      (that item is not in `answered`: the learner has no non-skipped answer to it in any session, so a follow-up never
-      spends a first exposure or a first attempt of the end-of-lesson check); `already_served` (that item has a `serve`
-      row in this session). Otherwise it returns the item's (lesson, revision, cell, item) ids. It never returns a key.
+      `concepts` do not have exactly one entry); `not_selected` (`select("tutor_answer", state, "unspecified", rules)`
+      does not contain the id of the row named `tutor-abstraction-follow-up`); `no_item` (no item in `items` has
+      `facet: principle` and `concepts` equal to [that concept]); `first_exposure` (the learner has no non-skipped
+      answer to that item in any session; a skipped answer does not count); `in_lesson_unattempted` (the item belongs to
+      the session's pinned lesson and has no non-skipped answer in this session, so A9 never takes the end-of-lesson
+      first attempt); `pending_serve` (the concept has a `serve` row in this session with no non-skipped answer yet: a
+      pending re-check, dispute or review item); `already_served` (the item has a `serve` row in this session).
+      Otherwise it returns the item's (lesson, revision, cell, item) ids. It never returns a key.
     tests_planned:
-      - "test_followup.py [unit]: every case of VEC-SKILLS-4; property: the result is never an item outside `items`, never for a concept in new, gap or disputed with the fixture catalogue"
+      - "test_followup.py [unit]: every case of VEC-SKILLS-4; property over generated inputs: the result is never an item outside `items`, never for a concept in new, gap or disputed with the fixture catalogue, never an item of the pinned lesson without a non-skipped answer in the session, and never while the concept has an unanswered serve row"
   - id: FR-SKILLS-8
     text: >-
       **A9 route (ADR-0044 E1, E2, E6, proposed; needs ADR-0043 Decision 4).** `POST /api/skills/followup` (signed-in
       session; body `{question_id: uuid, session_id: uuid}`, `extra="forbid"`). The question must be the learner's and
       `answered` (SRV-TUTOR), else 404 `question_unknown`; the session must be the learner's, open, and on the question's
-      lesson, else 404 `session_unknown`. The server reads the concept state from SRV-LEARNER's replay, the level and
-      type of the item's objective (`unspecified` until notebooks carry objectives), the items of the newest revisions
-      of the lessons that teach the concept, the learner's answered items and the session's `serve` rows, and calls
-      FR-SKILLS-7. On an item it writes one `serve` row through SRV-LEARNER's published `serve_followup` with
-      `served_as = followup` and `skill` = the A9 row's id (its id from (learner, session, item), so a retry writes
-      nothing new) and answers 200 `{item: {lesson_id, revision_sha256, cell_id, item_id, text, answer_type, options?}}`
-      without the key; otherwise 200 `{item: null, reason}`. It makes no model call; the tutor's answer is not
-      changed. The learner's answer to the item goes through SRV-LEARNER's `POST /api/learner/events` and is never
-      counted (E6).
+      lesson, else 404 `session_unknown` (with no open session the web does not call; no follow-up is shown). In one
+      transaction the server replays the concept state from SRV-LEARNER's live log, reads the items of the newest
+      revisions of the lessons that teach the concept, the learner's non-skipped answers (all sessions and this
+      one), the session's pinned lesson and its `serve` rows, and calls FR-SKILLS-7. On an item it writes one `serve`
+      row through SRV-LEARNER's published `serve_followup` with `served_as = followup`, `skill` = the A9 row's id and
+      `skills_version` = the catalogue version (its id from (learner, session, item), so a retry writes nothing new)
+      and answers 200 `{item: {lesson_id, revision_sha256, cell_id, item_id, text, answer_type, options?}}` without the
+      key; otherwise 200 `{item: null, reason}`. A retried POST answers the same item from the existing `serve` row.
+      It makes no model call; the tutor's answer is not changed. The learner's answer to the item goes through
+      SRV-LEARNER's `POST /api/learner/events`, takes `served_as = followup`, and is never counted and never enters
+      the re-check rotation (E6).
     tests_planned:
-      - "test_followup_api.py [api]: eligible case writes one serve row with served_as followup and skill A9, a retry writes none and answers the same body; the body never contains the key; a foreign question or session 404; an ended session 404; no Provider call (a fake Provider that fails the test if called)"
+      - "test_followup_api.py [api]: eligible case writes one serve row with served_as followup, skill A9 and the catalogue version; a retry writes none and answers the same body; the body never contains the key; a foreign question or session 404; an ended session 404; no Provider call (a fake Provider that fails the test if called)"
   - id: FR-SKILLS-9
     text: >-
       **Per-skill signals report** (ADR-0044 Decisions 6 and 8; report only). `reader.skills.report.signals(events,
-      items) -> list[SkillRow]`, pure, over a learner's events in `seq` order and the served revisions' items: per skill
-      id (the event's `skill`, E2), counts of served, answered and skipped; first-attempt correct share by `served_as`;
+      items) -> list[SkillRow]`, pure, over a learner's events in `seq` order and the served revisions' items: per
+      (skill id, `skills_version`), where a row's skill is the serving move (the event's `skill`, E2) and, for items no
+      move served, the content skill named by the item's own `skill` field in the served revision (A1's arm read from
+      the revision's stamp), counts of served, answered and skipped; first-attempt correct share by `served_as`;
       correct share at the first `recheck` answer at least `recheck.min_days` after the item's first answer (the
       delayed outcome); share of answers preceded in the same session by an `assist` event on the item's cell (hint
       used, E4); median seconds from `serve` to the first answer where a `serve` row exists (server times only); share
@@ -224,8 +246,9 @@ invariants:
       SRV-LEARNER exists).
   - id: INV-SKILLS-7
     text: >-
-      The arm split is reproducible: `arm` depends only on (concept_id, salt), and `apply_arms` removes exactly the
-      `principle_pair` cells of control-arm concepts (property test).
+      The arm split is reproducible: `arm` depends only on (concept_id, salt), and `strip_arms` removes exactly the
+      `principle_pair` cells of concepts whose stamped arm is control, and never changes an existing stamp (property
+      test).
 
 vectors:
   - id: VEC-SKILLS-1
@@ -250,13 +273,14 @@ first_slice:
   A1_principle_pair:
     what: "Compile-time content: per selected concept a principle_pair cell (2 constructed cases, prompt, self-graded compare, cited principle) and two counted check items (facet principle, facet far_case); control-arm cells removed at findings."
     requirements: [FR-SKILLS-1, FR-SKILLS-2, FR-SKILLS-3, FR-SKILLS-4, FR-SKILLS-5, FR-SKILLS-6, INV-SKILLS-2, INV-SKILLS-7]
-    named_tests: [test_catalogue.py, test_select.py, test_plan.py, test_arm.py, test_principle_pair_rules.py, test_apply_arms.py]
+    named_tests: [test_catalogue.py, test_select.py, test_plan.py, test_arm.py, test_principle_pair_rules.py, test_strip_arms.py]
     gates: ["ADR-0044 accepted", "V.lesson-graded-cells (SRV-LESSON schema with principle_pair, facet, skill)", "SRV-PIPELINE revision approved with deep-reviewer (skills_plan, rules, findings, rubric)", "V.spike.principle-pair-cost passed"]
   A9_follow_up:
     what: "Runtime move, $0: after a grounded tutor answer, code attaches the concept's already-answered principle item; served_as followup, skill A9, never counted."
     requirements: [FR-SKILLS-7, FR-SKILLS-8, INV-SKILLS-3, INV-SKILLS-5, INV-SKILLS-6]
     named_tests: [test_followup.py, test_followup_api.py, test_isolation.py]
-    gates: ["ADR-0044 accepted with E1, E2, E6", "ADR-0043 accepted", "SRV-LEARNER built", "A1 enabled (no principle items exist before it)"]
+    gates: ["ADR-0044 accepted with E1, E2, E6", "ADR-0043 accepted", "SRV-LEARNER built", "A1 enabled (no principle items exist before it)", "cell concepts on explain, lab and tradeoff cells (SRV-LESSON)"]
+    pre_registered: "A9 exposure is reported per A1 arm; A1's delayed outcome is also reported excluding concepts with any A9 exposure before their first delayed re-check (ADR-0044 Decision 7)"
 
 defers:
   - "Rows A2–A8, A10, A11: each waits for the ADR or spec its `needs` names; enabling a row is a catalogue_version change proposed to the owner with its numbers (ADR-0044 Decision 8)."

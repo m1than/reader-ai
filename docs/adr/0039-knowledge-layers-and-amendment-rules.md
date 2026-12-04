@@ -19,6 +19,8 @@ amends: [ADR-0001, ADR-0005, ADR-0007, ADR-0008, ADR-0009, ADR-0012, ADR-0015, A
 
 > Amendment proposed by [ADR-0041](0041-learner-model-telemetry-diagnosis-adaptive-route.md) (2026-12-02): L3 concepts gain `requires` edges (a DAG, not a topic level, so owner decision 11 stands) approved with their lesson at G2 as one review-queue batch; L5 is a pure function of `learner_events`; compile cost adds the unmeasured `prerequisites` stage under the unchanged $8 cap. In force once ADR-0041 is accepted; then, where the two disagree, ADR-0041 wins.
 
+> Amendment proposed by [ADR-0044](0044-learning-skills-layer.md) (2026-12-04): compile cost adds the A1 principle-pair slots, unmeasured until `principle-pair-cost`, under the unchanged $8 cap. In force once ADR-0044 is accepted; then, where the two disagree, ADR-0044 wins.
+
 This ADR was first drafted on 2026-11-25 as ADR-0020 (PR #42) at stage 0. That number now belongs to the toolchain baseline, so it is renumbered ADR-0039 and restated against the code that exists on `V/slice-integration`.
 
 Owner decisions, 2026-11-25:
