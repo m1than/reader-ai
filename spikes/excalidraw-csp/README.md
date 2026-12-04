@@ -192,6 +192,137 @@ types, links, files and size only, not numeric fields or `points` (a schema or E
 | `run.sh` | `npm ci`, unit tests, typecheck, build, `node run.mts` |
 | `compact.mts` | added after run 3: result.json as counts by kind with examples (pass-rule numbers unchanged) |
 | `probes/fonts.mjs` | added after run 1: diagnostic probe of the font requests (RESULT.md F1), not part of the rule |
+| `patch/excalidraw-patch.ts`, `patch/excalidraw-patch.test.ts` | patched build (section below): the patch table, the Vite plugin, its fail-closed tests |
 
 Disclosure: before this pre-registration the harness was built (to typecheck it; Vite printed chunk sizes) and the
 unit tests ran. No browser run happened before the round-1 fixes were committed (347964c8). Results: RESULT.md.
+
+---
+
+## Patched build (pre-registration, 2026-12-04)
+
+**Task** (docs/progress.yaml `V.spike.excalidraw-patch`). The run above failed its rule (RESULT.md: F1 to F4). The
+owner chose on 2026-12-04 to patch `@excalidraw/excalidraw` 0.18.1 at build time and to keep the app CSP unchanged.
+This is a **changed configuration**, so it gets a new pre-registration. It is not a re-roll of the failed run, whose
+verdict (FAIL) stands. $0: no model call, no `reader up`, no secret, nothing in `web/` changed, npm installs in this
+directory only.
+
+**Question.** With the patch set below applied at build time, does the same harness, under the same CSP, meet
+P1 to P6 unchanged, plus P7 (the patch is reproducible and fails closed) and P8 (no regression in what the app needs)?
+
+### What is fixed (unchanged from the first pre-registration)
+
+- The CSP: read from `deploy/Caddyfile` at run time, recorded with its sha256. It must equal the run-3 policy
+  (sha256 `40acdb0e…ded54`); `run.mts` stops otherwise.
+- The packages and versions in `package.json` and `package-lock.json`. Excalidraw stays at exactly 0.18.1.
+- The integration under test: `src/Canvas.tsx`, `src/main.tsx`, `src/harness.css`, `src/diagram.ts`, `fixtures/`,
+  `control/`. None of them changes.
+- The server, the browser, the scenarios, their steps, the measures, the egress scan and P1 to P6, as in `run.mts`
+  at 276f37d4. The only changes to `run.mts` are those listed under "Harness changes".
+
+### The patch set
+
+All patches target the production build that Vite resolves (`dist/prod/` of the package, `production` condition).
+They are declared as data, one row per patch, in `patch/excalidraw-patch.ts`. The Vite plugin in `vite.config.ts`
+applies them at build time only (`apply: 'build'`); the unit tests and `web/` never see them.
+
+| Id | File (`dist/prod/`) | Finding | Change | Expected matches |
+| --- | --- | --- | --- | --- |
+| `font-fallback-push` | `chunk-K2UTITRG.js` | F1 | `createUrls` no longer appends `new URL(n, ASSETS_FALLBACK_URL)`: each `FontFace` gets only the self-hosted URL(s) from `EXCALIDRAW_ASSET_PATH` | 1 |
+| `font-fallback-const` | `chunk-K2UTITRG.js` | F1 | the `ASSETS_FALLBACK_URL` value (the `https://esm.sh/…` template) becomes `null`, so no `esm.sh` string is left in the bundle | 1 |
+| `module-img-data` | `chunk-K2UTITRG.js` | F2 | the four module-level `<img>.src = \`data:${H.svg},${encodeURIComponent('<svg…>')}\`` become `src = "<base>assets/excalidraw-patch/<sha256-12>.svg"`. The SVG bytes are decoded from the original literal at build time and emitted as files | 4 |
+| `eraser-cursor` | `chunk-K2UTITRG.js` | F3 | the eraser branch of the cursor function no longer builds a canvas `toDataURL` cursor; it sets the CSS cursor `crosshair` (Excalidraw's own `mo.CROSSHAIR`) | 1 |
+| `laser-cursor` | `chunk-K2UTITRG.js` | F3 (not observed: the laser tool is in the hidden "more tools" menu, but a shortcut may reach it) | the laser branch sets `crosshair` instead of `url(data:image/svg+xml…)` | 1 |
+| `image-preview-cursor` | `index.js` | F3 (not observed: the image tool is off) | the pending-image cursor `url(<data URL>) 4 4` is no longer set | 1 |
+| `css-data-urls` | `index.css` | F3 (the 16 × 16 PNG is the transparency checkerboard of the colour swatches, not a cursor) | every `url(data:…)` and `url('data:…')` (5 identical base64 PNGs, 2 percent-encoded SVGs: the dropdown icon, light and dark) becomes `url("<base>assets/excalidraw-patch/<sha256-12>.<ext>")`, decoded and emitted the same way | 7 |
+| `context-menu-library` | `index.js` | F4 | `addToLibrary` (`jp`) is removed from the selection context menu list (`…,$e,jp,$e,…` → `…,$e,…`) | 1 |
+| `context-menu-copy-svg` | `index.js` | `exportToSvg` (run 3: 9 `style-src-attr`, 1 `unsafe-eval`) | `copyAsSvg` (`vc`) is removed from both context-menu lists (`r.push(wc,vc)` → `r.push(wc)`; `[Qp,$e,wc,vc,Tc` → `[Qp,$e,wc,Tc`) | 2 |
+
+Not patched, by design:
+
+- **`exportToSvg`.** The integration never calls it. The harness still calls it in the reported scenarios
+  `export-svg` and `export-svg-nofonts`, so the report shows what remains (predicted: `style-src-attr`, and
+  `unsafe-eval` with fonts inlined).
+- **Element links** ("Add link", Cmd+K, "Copy link to object"). They are reported, not gated, as before.
+- **Image elements and `iframe` elements.** A raw scene with them still reaches the CSP (`hostile-raw`, reported).
+  `validateScene` stays the line against `link`, `image`, `embeddable` and `iframe` elements and `files`, on every
+  scene that is stored, served, pasted or imported (P6).
+
+**How the patch applies, and how it fails closed.** The plugin owns the `load` hook (`enforce: 'pre'`) for the three
+target files, so it patches the bytes on disk, not the output of another plugin. On each build:
+
+1. the installed package's `package.json` must say version `0.18.1`;
+2. each target file's sha256 must equal the value pinned in the patch table (recorded from the files `npm ci`
+   installs from `package-lock.json`);
+3. each row's anchor (an exact string, or a regex for the two decode-and-emit rows) must match exactly the expected
+   number of times;
+4. at `buildEnd`, every row must have been applied (a target that was never loaded is an error);
+5. at `generateBundle`, no emitted JS or CSS file may contain `esm.sh`, and no emitted CSS file may contain
+   `url(data:` or `url('data:`.
+
+Any failure throws, and `vite build` exits non-zero. The plugin writes the applied rows, their match counts, the file
+hashes and the emitted asset names to `dist/.vite/excalidraw-patch.json`, and `run.mts` copies it into `result.json`.
+The emitted files come from the package's own bytes, at build time. Nothing generated is committed.
+
+### Harness changes (the only ones)
+
+- `run.mts` reads `dist/.vite/excalidraw-patch.json` and records it, and names the run `excalidraw-csp/patched`. It
+  stops if the manifest is missing or if any row is not applied.
+- `edit-draw` records how many `freedraw` elements remain right after the eraser drag (reported, not gated: whether
+  the eraser still erases with the CSS cursor).
+- `run.mts` applies P7(c) and P8 below.
+- `vite.config.ts` registers the plugin and adds `patch/**/*.test.ts` to the Vitest include. `run.sh` is unchanged:
+  `npm ci`, unit tests (now also the patch tests), typecheck, build, run.
+
+### Pass rule (patched build)
+
+**PASS** iff all of:
+
+- **P1 to P6**, exactly as in the first pre-registration and computed by the same code.
+- **P7. The patch is reproducible from a pinned version and fails closed.**
+  - (a) The build applied every row with its expected count, to files with the pinned sha256, of version 0.18.1
+    (the manifest; `run.mts` stops without it).
+  - (b) Unit tests (`patch/excalidraw-patch.test.ts`, run by `run.sh` before the build): the table applies cleanly to
+    the installed files; applying it to a target with one anchor altered, to a target with a different sha256, or
+    with a missing target throws; the decoded SVGs parse as `image/svg+xml` and the decoded PNG starts with the PNG
+    signature.
+  - (c) `run.mts` scans `dist/`: 0 occurrences of `esm.sh` in JS and CSS; 0 `url(data:` and `url('data:` in CSS.
+- **P8. No regression in what the app needs.** P4 as stated (render, element counts, ink, white corner, PNG export
+  blob) and the read-backs (`edit-draw`: the edge `sets → func` and the node "New node"; `edit-completion-ru`: node
+  `rain` labelled "Осадки" and the edge `rain → river`). The read-backs were met under the same harness in run 3, so
+  the pointer path is proven: **an unmet read-back is a FAIL here, not a VOID**. P3 also covers the self-hosted fonts:
+  at least one font request per gated scenario, all same-origin, 200, `font/*`, no face in `error`.
+
+**Verdict.** As before: FAIL on recorded evidence takes precedence; VOID for a thrown step other than a read-back,
+an unproven control, or a silent endpoint; otherwise PASS. A void run is logged with its cause and fix and re-run;
+the patch set, the rule and the integration never change to make a run non-void. A patch change after the first
+non-void run is a remedy: it may be reported, labelled "remedy, not pre-registered", and does not change the verdict.
+
+### Predictions (recorded before the run)
+
+- F1: 0 `font-src` violations; 0 requests to `esm.sh`; 1 to 2 font requests per page (Excalifont; Cyrillic subsets
+  in the ru-RU scenarios).
+- F2: 0 `img-src data` events at load; 4 same-origin requests for `assets/excalidraw-patch/*.svg`, status 200.
+- F3: 0 cursor events in `edit-draw` and `edit-completion-ru`; the checkerboard PNG and the dropdown SVGs are
+  requested only when the swatches or a `<select>` render.
+- F4: no "Add to library" in the selection context menu, which still opens.
+- `export-svg*` (reported): the same `style-src-attr` events as run 3 (9), and `unsafe-eval` (1) with fonts inlined;
+  no `font-src`.
+- `hostile-raw` (reported): only the image's `data:` file events (2); the `iframe` still renders as a sandboxed
+  `srcdoc`.
+- Bundle: the lazy chunk changes by less than 1 KB gzipped; the emitted assets add 7 to 8 small files, a few KB in all.
+- Overall: **PASS** is the prediction, with this risk: a `data:` or cross-origin path that run 3 did not exercise.
+  This run does not exercise new paths either, so a PASS says nothing about them (Limits).
+
+### Limits (in addition to the first pre-registration's)
+
+- The patch targets minified identifiers (`jp`, `vc`, `wc`, `Qp`, `Tc`, `$e`) of one build of 0.18.1. Any other
+  version needs a new table; the sha256 pins make that a build error, not a silent miss.
+- Paths not exercised by the harness keep their behaviour: paste, drag-and-drop, the laser and image tools by
+  shortcut, the library sidebar by keyboard (RESULT.md, reviewer observations), `exportToSvg`.
+
+### Disclosure
+
+Before writing this section, the package's `dist/prod` was read (`grep`) to find the patch anchors, and `npm ci` ran
+in this directory. No build of the patched configuration and no browser run happened before this section was
+committed and reviewed.
