@@ -1,0 +1,6 @@
+Status: Enabled
+main-anchor: present
+rule: pass out quick inet from any to 192.0.2.0/24 flags S/SA keep state
+rule: block drop in quick on ! lo0 inet from 192.0.2.0/24 to any
+rule: block drop in quick on ! lo0 inet6 from fd00:db8:0:1::/64 to any
+rule: block drop in quick on bridge101 all

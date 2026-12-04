@@ -1,0 +1,58 @@
+[
+  {
+    "id": "reader-vec-kernel-verify",
+    "configuration": {
+      "id": "reader-vec-kernel-verify",
+      "labels": {"org.reader-ai.project": "reader-vec", "org.reader-ai.kernel": "kernel-verify"},
+      "networks": [{"network": "reader-vec-net-kernel-verify", "options": {"hostname": "reader-vec-kernel-verify"}}],
+      "readOnly": true,
+      "capDrop": ["ALL"]
+    },
+    "status": {
+      "state": "running",
+      "networks": [{"network": "reader-vec-net-kernel-verify", "hostname": "reader-vec-kernel-verify", "ipv4Address": "192.0.2.2/24", "ipv4Gateway": "192.0.2.1"}]
+    }
+  },
+  {
+    "id": "reader-vec-kernel-agent",
+    "configuration": {
+      "id": "reader-vec-kernel-agent",
+      "labels": {"org.reader-ai.project": "reader-vec", "org.reader-ai.kernel": "kernel-agent"},
+      "networks": [{"network": "reader-vec-net-kernel-agent", "options": {"hostname": "reader-vec-kernel-agent"}}]
+    },
+    "status": {"state": "stopped", "networks": []}
+  },
+  {
+    "id": "scratch",
+    "configuration": {
+      "id": "scratch",
+      "labels": {},
+      "networks": [{"network": "default", "options": {"hostname": "scratch"}}]
+    },
+    "status": {
+      "state": "running",
+      "networks": [{"network": "default", "hostname": "scratch", "ipv4Address": "198.51.100.3/24", "ipv4Gateway": "198.51.100.1"}]
+    }
+  },
+  {
+    "id": "old-scratch",
+    "configuration": {
+      "id": "old-scratch",
+      "labels": {},
+      "networks": [{"network": "default", "options": {"hostname": "old-scratch"}}]
+    },
+    "status": {"state": "stopped", "networks": []}
+  },
+  {
+    "id": "buildkit",
+    "configuration": {
+      "id": "buildkit",
+      "labels": {"com.apple.container.resource.role": "builder"},
+      "networks": [{"network": "default", "options": {"hostname": "buildkit"}}]
+    },
+    "status": {
+      "state": "running",
+      "networks": [{"network": "default", "hostname": "buildkit", "ipv4Address": "198.51.100.2/24", "ipv4Gateway": "198.51.100.1"}]
+    }
+  }
+]

@@ -70,3 +70,18 @@ unplanned:
   - id: delete-upstream-404
     call: "DELETE /api/kernels/<kid> answers 404"
     expect: { session_removed: true }
+
+token_resets:
+  # Under ADR-0042's option B (kernel_runtime_b_revision): FR-KERNEL-5's 401 polls and host anchoring. T0 is the
+  # token the 202 of /control/exit was obtained with; the caller's file is /run/secrets/kernel-token-<host>.
+  - id: reset-token-rotation
+    note: "the driver deleted the VM and started a fresh one with a new token; the caller's file changes later"
+    exit: { status: 202, token: T0 }
+    polls_refused: 3          # old token -> 401 on 3 polls (keep polling through FR-KERNEL-13's retry)
+    then: { nonce: new, gateway: up, token: T1 }
+    expect: { result: ok, recorded_nonce: new }
+  - id: reset-forged-nonce
+    note: "a subverted PID 1 answers 202, then a new nonce with gateway up under T0"
+    exit: { status: 202, token: T0 }
+    polls: ["{ nonce: forged, gateway: up } under T0, on every poll"]
+    expect: { with_file_change: ok, without: kernel_unavailable, fails_at: "the 30 s deadline" }
