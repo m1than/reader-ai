@@ -19,7 +19,8 @@
 #   - SRV-PIPELINE: stage `skills_plan` (task none, $0), `order.first: [skills_plan, draft]`, calling FR-SKILLS-3's
 #     `plan`; the draft and revise prompts receive the plan as required output slots; the `rules` stage registers
 #     FR-SKILLS-5's rule functions (run on M) after recomputing the plan on the drafted `teaches`; `findings` computes
-#     F = FR-SKILLS-6's `strip_arms(append_findings(M, reports))` and drops findings on removed cells, and the G2
+#     F = append_findings(S, reports without findings on removed cells), (S, removed) = FR-SKILLS-6's
+#     `strip_arms(M′, prior_arms)`, and drops model-written `arms` from draft and revise output; the G2
 #     report recomputes it (FR-PIPELINE-8, -10); the principle claim gets alias expansion, credibility and a verdict
 #     key (FR-PIPELINE-4, -7, -27); the adversarial-review rubric gains ADR-0044 Decision 5's questions;
 #     `lab_verification` checks A3 and A5 labs once those rows are enabled. The full id list is ADR-0044 Rework row 3.
@@ -110,13 +111,13 @@ requirements:
       `concepts` is a sequence of concept ids (possibly empty: a first compile, whose `teaches` the drafter
       proposes). **In v1 the objective level and knowledge type are always `unspecified`** (ADR-0044 Decision 1):
       `plan` takes no level or type argument, and no value from the notebook's metadata is passed to `select`. For
-      each id it records `select("compile", "none", "unspecified", rules)` with each skill's `slots` and the id's
-      `arm` (FR-SKILLS-4) for the skills in `policy.arm.skills`; it also records the lesson-wide entry (the same
-      selection without an id), which is what the drafter receives when the concepts are unknown. The plan is
-      canonical JSON (sorted keys) carrying `catalogue_version` and the salt, so the stage's input hash changes when
-      either does.
+      each id it records `select("compile", "none", "unspecified", rules)` with each skill's `slots`; it also records
+      the lesson-wide entry (the same selection without an id), which is what the drafter receives when the concepts
+      are unknown. The plan carries **no arm and no salt** (ADR-0044 Decision 7: the drafter is blind to the arm). It
+      is canonical JSON (sorted keys) carrying `catalogue_version`; the stage's input hash (SRV-PIPELINE) covers the
+      bytes of `skills.yaml`, so a salt or policy change reruns the stage.
     tests_planned:
-      - "test_plan.py [unit]: known ids and the empty sequence; the lesson-wide entry agrees with select; canonical JSON is byte-stable; a catalogue_version or salt change changes the bytes; plan's signature has no level or type parameter"
+      - "test_plan.py [unit]: known ids and the empty sequence; the lesson-wide entry agrees with select; canonical JSON is byte-stable; a catalogue_version change changes the bytes; no key named arm or salt and no salt value appears in the plan's bytes; plan's signature has no level or type parameter"
   - id: FR-SKILLS-4
     text: >-
       **Arm assignment (A1's within-learner estimate, research note section 6).** `reader.skills.arm.arm(concept_id,
@@ -128,8 +129,8 @@ requirements:
       - "test_arm.py [unit]: every case and refusal of VEC-SKILLS-3; property: the result depends only on (concept_id, salt)"
   - id: FR-SKILLS-5
     text: >-
-      **A1 slot rules** (pure functions over the reader metadata of M, the last model-written revision, where both
-      arms still have their cells; the recomputed plan; and the set of known span ids. SRV-PIPELINE's `rules` stage
+      **A1 slot rules** (pure functions over the reader metadata of M′, the last model-written revision with any
+      model-written `arms` dropped, where both arms still have their cells; the recomputed plan; and the set of known span ids. SRV-PIPELINE's `rules` stage
       registers them, paired change). For each concept whose plan contains A1:
       `skill_incomplete` when the lesson has no `principle_pair` cell naming exactly that concept, or the cell lacks
       `prompt` or `compare`, has other than `policy.principle_pair.cases` cases, or its `principle_item` does not name
@@ -148,15 +149,17 @@ requirements:
       - "test_principle_pair_rules.py [unit]: every case of VEC-SKILLS-5; the failure order"
   - id: FR-SKILLS-6
     text: >-
-      **Control-arm removal** (`reader.skills.arm.strip_arms(notebook, rules) -> (notebook, removed_cell_ids)`, pure;
-      SRV-PIPELINE's `findings` step computes F = strip_arms(append_findings(M, reports)) and drops every finding whose
-      target is a removed cell, and FR-PIPELINE-8 recomputes the same function, paired change). It stamps
-      `metadata.reader.arms` = {concept: arm} for every `teaches` concept, keeping a stamp an earlier revision already
-      has (so an owner edit never flips an arm), and removes every `principle_pair` cell whose concept's stamped arm is
-      `control` for a skill in `policy.arm.skills`. Nothing else changes: check items, their facets and the principle
-      claim, other cells and their order stay. It is idempotent.
+      **Control-arm removal** (`reader.skills.arm.strip_arms(notebook, prior_arms, rules) -> (notebook,
+      removed_cell_ids)`, pure). SRV-PIPELINE (paired change) drops any model-written `metadata.reader.arms` from draft
+      and revise output, giving M′; its `findings` step computes (S, removed) = strip_arms(M′, prior_arms) and F =
+      append_findings(S, the reports without the findings whose target cell is in `removed`); FR-PIPELINE-8 (d)
+      recomputes F from the same stored inputs. `prior_arms` comes from code: the `arms` stamp of the lesson's previous
+      `findings` output, or empty. strip_arms stamps `metadata.reader.arms` = {concept: arm} for every `teaches`
+      concept, taking an arm from `prior_arms` when present and from FR-SKILLS-4 otherwise, and removes every
+      `principle_pair` cell whose concept's stamped arm is `control` for a skill in `policy.arm.skills`. Nothing else
+      changes: check items, their facets and the principle claim, other cells and their order stay. It is idempotent.
     tests_planned:
-      - "test_strip_arms.py [unit]: VEC-SKILLS-5 `strip_arms` cases; property: strip_arms is idempotent, every non-principle_pair cell survives in order, and after it no control concept has a pair cell and every teaches concept has a stamp"
+      - "test_strip_arms.py [unit]: VEC-SKILLS-5 `strip_arms` cases (`stamped` is prior_arms); property: strip_arms is idempotent, every non-principle_pair cell survives in order, no control concept keeps a pair cell, every teaches concept has a stamp, and a prior arm is never changed"
   - id: FR-SKILLS-7
     text: >-
       **A9 eligibility** (ADR-0044 Decision 7; `reader.skills.followup.followup(grounded, cell, state, items,
@@ -165,10 +168,12 @@ requirements:
       `NoFollowup`: `ungrounded` (the tutor answer's `grounded` is false); `no_concept` (no focused cell, or its
       `concepts` do not have exactly one entry); `not_selected` (`select("tutor_answer", state, "unspecified", rules)`
       does not contain the id of the row named `tutor-abstraction-follow-up`); `no_item` (no item in `items` has
-      `facet: principle` and `concepts` equal to [that concept]); `first_exposure` (the learner has no non-skipped
-      answer to that item in any session; a skipped answer does not count); `in_lesson_unattempted` (the item belongs to
-      the session's pinned lesson and has no non-skipped answer in this session, so A9 never takes the end-of-lesson
-      first attempt); `pending_serve` (the concept has a `serve` row in this session with no non-skipped answer yet: a
+      `facet: principle` and `concepts` equal to [that concept]; when several have, the one of the earliest lesson in
+      the course order wins, then the smallest item id; `items` is given in course order); `first_exposure` (the learner has no non-skipped
+      answer to that item in any session; a skipped answer does not count); `in_lesson_unattempted` (some machine-graded
+      check item of that concept in the session's pinned lesson has no non-skipped answer in this session; lessons,
+      not revisions, are compared, since serve ids and attempts are keyed by (lesson, cell, item); so A9 never precedes
+      the first attempt on any of the concept's in-lesson items); `pending_serve` (the concept has a `serve` row in this session with no non-skipped answer yet: a
       pending re-check, dispute or review item); `already_served` (the item has a `serve` row in this session).
       Otherwise it returns the item's (lesson, revision, cell, item) ids. It never returns a key.
     tests_planned:

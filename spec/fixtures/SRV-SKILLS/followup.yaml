@@ -3,10 +3,12 @@
 #   1 ungrounded             the tutor answer is not grounded (SRV-TUTOR `grounded` false)
 #   2 no_concept             the focused cell names no single concept (no cell, or 0 or >= 2 concepts)
 #   3 not_selected           select(tutor_answer, state, unspecified, rules) does not contain A9
-#   4 no_item                no check item with facet `principle` naming exactly that concept in `items`
+#   4 no_item                no check item with facet `principle` naming exactly that concept in `items` (several:
+#                            the earliest lesson in course order, then the smallest item id; `items` is in course order)
 #   5 first_exposure         the learner has no non-skipped answer to that item in any session
-#   6 in_lesson_unattempted  the item is in this session's pinned revision and has no non-skipped answer in this
-#                            session (A9 must not take the end-of-lesson first attempt)
+#   6 in_lesson_unattempted  some machine-graded check item of that concept in the session's pinned lesson has no
+#                            non-skipped answer in this session (A9 never precedes an in-lesson first attempt on the
+#                            concept; lessons, not revisions, are compared)
 #   7 pending_serve          the concept has a `serve` row in this session that is not yet answered (non-skipped)
 #   8 already_served         the item itself has a `serve` row in this session
 # otherwise the item is returned (ids only, never its key).
@@ -32,10 +34,20 @@ cases:
     in: { grounded: true, cell: c-explain-hmac, state: learning, pinned: L2,
           answered_ever: [[L1, c-check, q1]], answered_session: [], serves: [] }
     out: { item: [L1, c-check, q1] }
-  - name: eligible-same-lesson-after-attempt
+  - name: same-lesson-far-case-still-open
     in: { grounded: true, cell: c-pair-hmac, state: mastered, pinned: L1,
           answered_ever: [[L1, c-check, q1]], answered_session: [[L1, c-check, q1]], serves: [] }
+    out: { none: in_lesson_unattempted }     # round-2 case N1: q2's first attempt in this session is protected
+  - name: eligible-same-lesson-after-both
+    in: { grounded: true, cell: c-pair-hmac, state: mastered, pinned: L1,
+          answered_ever: [[L1, c-check, q1], [L1, c-check, q2]],
+          answered_session: [[L1, c-check, q1], [L1, c-check, q2]], serves: [] }
     out: { item: [L1, c-check, q1] }
+  - name: tie-earliest-lesson
+    in: { grounded: true, cell: c-explain-hmac, state: learning, pinned: L3,
+          items_extra: [{ lesson: L2, cell: c-check, item: q0, concepts: ["con:hmac"], facet: principle, answer_type: choice }],
+          answered_ever: [[L1, c-check, q1], [L2, c-check, q0]], answered_session: [], serves: [] }
+    out: { item: [L1, c-check, q1] }         # items_extra is appended after base.items (L2 after L1 in course order)
   - name: ungrounded
     in: { grounded: false, cell: c-explain-hmac, state: learning, pinned: L2,
           answered_ever: [[L1, c-check, q1]], answered_session: [], serves: [] }

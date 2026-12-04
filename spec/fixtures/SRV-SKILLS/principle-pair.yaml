@@ -102,7 +102,8 @@ cases:
     spans: ["spn:a"]
     fail: [[facet_unplanned, "con:hmac"]]       # exactly one principle and one far_case item per concept
 
-strip_arms:            # FR-SKILLS-6, salt ps-2026-12-a (VEC-SKILLS-3: con:hmac control, con:seed-entropy pair)
+strip_arms:            # FR-SKILLS-6, salt ps-2026-12-a (VEC-SKILLS-3: con:hmac control, con:seed-entropy pair);
+                       # `stamped` is prior_arms (from the previous findings output, by code); absent means empty
   - name: control-pair-removed-items-kept
     pair_cells: { c-pair-hmac: "con:hmac", c-pair-seed: "con:seed-entropy" }
     teaches: ["con:hmac", "con:seed-entropy"]

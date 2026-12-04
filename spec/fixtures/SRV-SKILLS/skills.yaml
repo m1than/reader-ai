@@ -4,7 +4,8 @@
 #
 # A skill is data: code selects it (SRV-SKILLS FR-SKILLS-2, `select`), never the model (ADR-0044 Decision 2).
 # `status: enabled` marks the first slice (A1, A9). Nothing here ships while SRV-SKILLS is a draft and ADR-0044 is
-# proposed; each enabled row also waits for its `needs`.
+# proposed (H1: no runtime copy and no code reading it before approval). A row whose `needs` have not all landed when
+# SRV-SKILLS is approved ships as `proposed` (ADR-0044 Decision 7).
 #
 # Load-time rules (FR-SKILLS-1), from ADR-0041 as ADR-0044 Decision 1 states them:
 #   - a `content` row's concept_states are exactly [none] (content never depends on a learner: ADR-0041 C1);
@@ -228,7 +229,7 @@ skills:
     move: "Code attaches one approved facet-principle item under the answer, outside the model's blocks; no model call."
     abstraction_push: "Asks for the general rule right after a specific question."
     slots: []
-    grading: { mode: machine, counted: false, note: "served_as followup: never counted, counts as answered for the re-check rotation (ADR-0044 E6)" }
+    grading: { mode: machine, counted: false, note: "served_as followup: never counted and outside the re-check rotation (ADR-0044 E6)" }
     cost_class: c0
     conflicts: [A10]
     rank: 10
