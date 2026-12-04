@@ -33,18 +33,22 @@ async def test_insert_commits_with_the_caller(pg: Pg) -> None:
             assert key == env.key("c")
             assert await env.key_row("c") is None  # another connection sees nothing before the commit
         row = await env.rows("SELECT args, attempts, outcome FROM job_keys WHERE key = :k", k=key)
-        assert [tuple(r) for r in row] == [({"name": "c", "mode": "ok", "sleep_s": 0.0, "message": ""}, 0, None)]
+        args = {"name": "c", "mode": "ok", "sleep_s": 0.0, "message": ""}
+        assert [tuple(r) for r in row] == [(args, 0, None)]
         assert await _jobs(env, "c") == 0
         assert await env.scalar("SELECT count(*) FROM t_effects WHERE key = 'caller'") == 1
 
 
 async def test_rollback_removes_the_row_and_the_callers_write(pg: Pg) -> None:
     async with jobs_env(pg) as env:
-        with pytest.raises(RuntimeError, match="caller fails"):
+        async def caller() -> None:
             async with env.engine.begin() as conn:
                 await conn.execute(text(EFFECT))
                 await env.jobs.insert_key(conn, KIND, {"name": "r"})
                 raise RuntimeError("caller fails")
+
+        with pytest.raises(RuntimeError, match="caller fails"):
+            await caller()
         assert await env.key_row("r") is None
         assert await env.scalar("SELECT count(*) FROM t_effects WHERE key = 'caller'") == 0
 
@@ -98,12 +102,16 @@ async def test_never_takes_or_waits_for_the_key_lock(pg: Pg) -> None:
     jobs = require_jobs()
     async with jobs_env(pg) as env:
         async with env.engine.connect() as holder:
-            await holder.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": jobs.lock_id(env.key("held"))})
+            lock = {"k": jobs.lock_id(env.key("held"))}
+            await holder.execute(text("SELECT pg_advisory_xact_lock(:k)"), lock)
             with anyio.fail_after(2):
                 async with env.engine.begin() as conn:
                     await env.jobs.insert_key(conn, KIND, {"name": "held"})
                     mine = await conn.execute(
-                        text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()")
+                        text(
+                            "SELECT count(*) FROM pg_locks"
+                            " WHERE locktype = 'advisory' AND pid = pg_backend_pid()"
+                        )
                     )
                     assert mine.scalar() == 0
             await holder.rollback()
