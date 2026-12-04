@@ -720,7 +720,10 @@ proposed_kb:
       route's loading state reads "Loading concepts" (`loading.concepts`). The shell is otherwise unchanged.
       [unit] web/src/app/concepts-route.test.tsx: the owner's lazy route renders WEB-KB's page; a learner's
       not-found view and request log without `/api/kb/`; design.test.tsx's NAV_ITEMS list and the link order;
-      i18n.test.ts's area list.
+      i18n.test.ts's area list. [browser] e2e/web/ui/header.spec.ts (FR-UI-11's overflow matrix: seven widths,
+      three display names including 64 code points, four pages) with the fifth owner entry "Concepts" in its
+      ENTRIES, run and its result recorded in docs/progress.yaml, since a fourth entry once overflowed 390 px by
+      119 px.
 
 invariants:
   - id: INV-UI-1

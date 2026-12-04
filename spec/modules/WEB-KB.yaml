@@ -62,33 +62,38 @@ requirements:
       concepts" (each `id` in code style and its label), "Aliases" ("<alias> → <concept id>"), "Prerequisites"
       ("<concept id> requires <requires id>", and its source when present, labelled "Source (unverified,
       model-named):", ADR-0041 Decision 4), each list with `role="list"` and a section omitted when empty; then
-      "Not applied if you approve" for `dropped` and "Applied again if you approve" for `restored`, each item as
-      "<kind> <item>: <reason>" with kind and reason from fixed messages (concept, alias, prerequisite; already
-      exists, unknown concept, conflicts with an existing alias, would close a cycle) and the version it came
-      from, omitted when empty. Approve (solid) and Reject (danger outline) appear only with the details loaded,
-      with accessible names "Approve <lesson title>" and "Reject <lesson title>". A load error of the details shows
-      FR-KBUI-3's messages in the row. [unit] the details from VEC-KBUI-1 including drops and restored, a source
-      label, an empty section omitted, the request log (one GET per expansion, none on collapse).
+      "Not applied if you approve" for `dropped`, each item as "<kind> <item>: <reason>" with kind and reason from
+      fixed messages (concept, alias, prerequisite; already exists, unknown concept, conflicts with an existing
+      alias, would close a cycle), omitted when empty. `restored` is not shown: only an owner's merge proposal
+      fills it, and no route proposes one in this slice (SRV-KB). Long ids, labels and sources wrap
+      (`overflow-wrap: anywhere`), so a 64-character id or a 500-character source fits 390 px. Approve (solid) and
+      Reject (danger outline) appear only with the details loaded, with accessible names "Approve <lesson title>"
+      and "Reject <lesson title>". A load error of the details shows FR-KBUI-3's messages in the row. [unit] the
+      details from VEC-KBUI-1 including drops, a source label, an empty section omitted, the request log (one GET
+      per expansion, none on collapse); [story] a batch with maximum-length id, label and source, expanded.
   - id: FR-KBUI-3
     text: >-
-      **Approve and Reject.** Approve sends `POST /api/kb/batches/{id}/approve` with `{}` at once. Reject asks first,
-      inline in the row ("Reject this batch? Its concepts and prerequisites are not added; the next compile of the
-      lesson proposes them again." with "Reject" and "Cancel"; focus moves to "Cancel"), then sends `POST
-      /api/kb/batches/{id}/reject` with `{}`. While a request runs, the row's buttons are disabled. On success the
-      list is refetched, the row leaves it and a `role="status"` line says "Approved. Registry version <n>." or
-      "Rejected."; focus moves to the next row's "Review" button, or to the section heading when the list is empty.
+      **Approve and Reject.** Approve sends `POST /api/kb/batches/{id}/approve` with `{}`, Reject `POST
+      /api/kb/batches/{id}/reject` with `{}`, each at once: the details are the check before either, and a rejected
+      batch is proposed again by the lesson's next compile. While a request runs, the row's buttons are disabled. On
+      success every open detail is closed (another batch's review may have changed: its drops are computed against
+      the registry the decision just changed), the list is refetched, the row leaves it and a `role="status"` line
+      says "Approved. Registry version <n>." followed, when the response's `dropped` is not empty, by "<k> items were
+      not applied." (a plural message), or "Rejected."; focus moves to the next row's "Review" button, or to the
+      section heading when the list is empty.
       Responses: 409 `batch_decided` and 404 `batch_not_found` → "This batch is no longer waiting." and the list is
       refetched; 403 `owner_only` → "Only the owner can review concepts."; 401 → the shell's sign-in redirect
       (WEB-UI FR-UI-5); network or 5xx → "Could not reach reader-ai. Try again." with the buttons enabled; any other
       code → "Something went wrong. Try again.". No server text is shown. [unit] each response for both actions with
-      the exact request (method, path, body); the confirmation and its focus; focus after success.
+      the exact request (method, path, body); focus after success; an approval whose response has drops shows the
+      count; after an approval, another row that was open is closed and its next expansion sends a new GET.
 
 invariants:
   - id: INV-KBUI-1
     text: >-
-      The screen never sends a request that changes a batch without a click on that batch's own Approve, or its
-      Reject and the confirmation: no request on load, expansion, refetch or focus changes state. [unit] the request
-      log over load, expansion, collapse and refetch holds only GETs.
+      The screen never sends a request that changes a batch without a click on that batch's own Approve or Reject:
+      no request on load, expansion, refetch or focus changes state. [unit] the request log over load, expansion,
+      collapse and refetch holds only GETs.
   - id: INV-KBUI-2
     text: >-
       Labels, aliases, concept ids, sources and lesson titles reach the DOM only as text (INV-UI-2): [unit] a label
@@ -102,10 +107,11 @@ vectors:
     source: >-
       Synthetic `GET /api/kb/batches` and `GET /api/kb/batches/{id}` bodies written for this spec (no book text):
       two batches (one of a lesson with a Cyrillic title, one without a lesson), a detail with concepts, an alias,
-      edges with and without a source, a label with `<b>` and U+202E, a dropped edge (cycle), a dropped alias
-      (conflict) and a restored edge; and the approve response. Written with Red.
+      edges with and without a source, a label with `<b>` and U+202E, a dropped edge (cycle) and a dropped alias
+      (conflict); a detail with a 64-character id, a 200-character label and a 500-character source; and the approve
+      responses with and without drops. Written with Red.
     file: spec/fixtures/WEB-KB/batches.json
 
 defers:
-  - "[browser] checks at 1280, 1024 and 390 px in both schemes (axe, overflow, CSP, focus outline) and the WEB-UI test-server stubs they need; the OPS-DOD `kb.approve` a11y cell stays missing until then."
+  - "[browser] checks of this page at 1280, 1024 and 390 px in both schemes (axe, overflow, CSP, focus outline) and the WEB-UI test-server stubs they need: docs/progress.yaml task V.kb-g2-browser. The OPS-DOD `kb.approve` a11y cell stays missing until then. The shell's header with the new nav entry is checked now (WEB-UI FR-UI-34, e2e/web/ui/header.spec.ts)."
   - "A pending count on the header link (as FR-ACCOUNTS-4's badge)."
