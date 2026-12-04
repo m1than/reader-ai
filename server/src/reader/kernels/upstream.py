@@ -9,13 +9,18 @@ timeout, no redirects and a 4 MiB receive limit enforced while receiving.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import logging
+import re
 import socket
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Final
 
 from websockets.asyncio.client import ClientConnection
 from websockets.asyncio.client import connect as _connect
+from websockets.exceptions import InvalidStatus
 
 from reader.kernels.protocol import UPSTREAM_MESSAGE_MAX, service_name
 
@@ -24,6 +29,37 @@ BODY_MAX: Final = 64 * 1024
 HEAD_MAX: Final = 16 * 1024
 GATEWAY_PORT: Final = 8888
 CONTROL_PORT: Final = 8889
+# FR-KERNEL-13 (ADR-0042 option B): the per-kernel token, delivered by OPS-CLI FR-CLI-28 as
+# /run/secrets/kernel-token-<host>; absent under docker. Read on every connection attempt, never cached or
+# logged.
+TOKEN_DIR = Path("/run/secrets")
+TOKEN_READ_MAX: Final = 64
+TOKEN_RETRY_S = 0.25
+TOKEN_FORM: Final = re.compile(rb"[A-Za-z0-9_-]{43}\n?")
+REFUSED: Final = frozenset({401, 403})
+# INV-KERNEL-6: websockets logs every handshake header at DEBUG, the Authorization header included. The
+# upstream connections get a logger outside the logging hierarchy that records nothing, so no configuration
+# can enable it.
+_WS_LOG: Final = logging.Logger("reader.kernels.upstream.ws", logging.CRITICAL + 1)
+_WS_LOG.addHandler(logging.NullHandler())
+_WS_LOG.propagate = False
+
+
+def read_token(host: str) -> str | None:
+    """The valid token for `host`, or None when the file is absent, unreadable or malformed."""
+    try:
+        with open(TOKEN_DIR / f"kernel-token-{host}", "rb") as file:
+            data = file.read(TOKEN_READ_MAX + 1)
+    except OSError:
+        return None
+    if len(data) > TOKEN_READ_MAX or not TOKEN_FORM.fullmatch(data):
+        return None
+    return data.rstrip(b"\n").decode("ascii")
+
+
+def token_id(token: str | None) -> str | None:
+    """An identifier of the token a reply was obtained with (FR-KERNEL-5's host anchoring); not the token."""
+    return None if token is None else hashlib.sha256(token.encode("ascii")).hexdigest()[:16]
 
 
 class UpstreamError(Exception):
@@ -50,6 +86,8 @@ def default_resolve(handle: str) -> Endpoint:
 class Reply:
     status: int
     body: bytes
+    # FR-KERNEL-5: token_id() of the token this reply was obtained with (None: no token sent)
+    token_id: str | None = field(default=None, compare=False)
 
     def json(self) -> Any:
         try:
@@ -58,7 +96,7 @@ class Reply:
             raise UpstreamError("malformed body") from None
 
 
-async def _http(method: str, host: str, port: int, path: str, body: bytes | None) -> Reply:
+async def _http(method: str, host: str, port: int, path: str, body: bytes | None, token: str | None) -> Reply:
     reader, writer = await asyncio.open_connection(host, port)
     try:
         data = body or b""
@@ -68,6 +106,8 @@ async def _http(method: str, host: str, port: int, path: str, body: bytes | None
             "Connection: close",
             "Accept: application/json",
         ]
+        if token is not None:  # INV-KERNEL-4: the one header of the api's own, only with a valid file
+            head.append(f"Authorization: token {token}")
         if body is not None:
             head += ["Content-Type: application/json", f"Content-Length: {len(data)}"]
         writer.write(("\r\n".join(head) + "\r\n\r\n").encode("ascii") + data)
@@ -99,7 +139,7 @@ async def _http(method: str, host: str, port: int, path: str, body: bytes | None
             payload = await reader.read(BODY_MAX + 1)
             if len(payload) > BODY_MAX:
                 raise UpstreamError("body too large")
-        return Reply(status, payload)
+        return Reply(status, payload, token_id(token))
     except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, UnicodeError, ValueError) as e:
         raise UpstreamError(type(e).__name__) from None
     finally:
@@ -125,7 +165,11 @@ async def http(method: str, host: str, port: int, path: str, body: Any = None) -
     data = None if body is None else json.dumps(body).encode()
     try:
         async with asyncio.timeout(HTTP_TIMEOUT_S):
-            return await _http(method, host, port, path, data)
+            while True:  # FR-KERNEL-13: a 401/403 re-reads the token file and retries inside the timeout
+                reply = await _http(method, host, port, path, data, read_token(host))
+                if reply.status not in REFUSED:
+                    return reply
+                await asyncio.sleep(TOKEN_RETRY_S)
     except UpstreamError:
         raise
     except socket.gaierror:
@@ -144,16 +188,32 @@ class _NoRedirect(_connect):
 async def ws_connect(endpoint: Endpoint, kernel_id: str) -> ClientConnection:
     """The kernel channels WebSocket (FR-KERNEL-7); raises UpstreamError on any failure."""
     uri = f"ws://{endpoint.host}:{endpoint.gateway_port}/api/kernels/{kernel_id}/channels"
+    failure: str | None = None
     try:
-        return await _NoRedirect(
-            uri,
-            open_timeout=HTTP_TIMEOUT_S,
-            max_size=UPSTREAM_MESSAGE_MAX,
-            max_queue=4,
-            proxy=None,
-            user_agent_header=None,
-            compression=None,
-            ping_interval=None,
-        )
-    except Exception as e:  # every handshake failure is an upstream failure
-        raise UpstreamError(type(e).__name__) from None
+        async with asyncio.timeout(HTTP_TIMEOUT_S):
+            while True:  # FR-KERNEL-13: a refused handshake re-reads the token file and retries
+                token = read_token(endpoint.host)
+                headers = None if token is None else {"Authorization": f"token {token}"}
+                refused = False
+                try:
+                    return await _NoRedirect(
+                        uri,
+                        additional_headers=headers,
+                        logger=_WS_LOG,
+                        open_timeout=None,
+                        max_size=UPSTREAM_MESSAGE_MAX,
+                        max_queue=4,
+                        proxy=None,
+                        user_agent_header=None,
+                        compression=None,
+                        ping_interval=None,
+                    )
+                except InvalidStatus as e:
+                    if e.response.status_code not in REFUSED:
+                        raise
+                    refused = True
+                if refused:
+                    await asyncio.sleep(TOKEN_RETRY_S)
+    except Exception as e:  # every handshake failure is an upstream failure; never the token or headers
+        failure = type(e).__name__
+    raise UpstreamError(failure or "handshake") from None

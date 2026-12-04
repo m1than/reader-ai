@@ -558,3 +558,4 @@ kernel_runtime_b_revision:
     in `requirements`. VEC-CONFIG-1 is unchanged: deploy/reader.example.yaml and
     spec/fixtures/SRV-CONFIG/reader.example.yaml keep the list form (OPS-DEPLOY FR-DEPLOY-12 documents the mapping
     form in a comment).
+  green: "2026-12-04: the Red test reformatted for ruff's line length only, no oracle changed."

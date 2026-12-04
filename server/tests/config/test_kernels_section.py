@@ -70,7 +70,8 @@ def test_runtime_values_refused(tmp_path: Path, value: str, code: str) -> None:
     ('"18800"', "wrong_type"), ("true", "wrong_type"),
 ])
 def test_host_port_base_values_refused(tmp_path: Path, value: str, code: str) -> None:
-    assert _problems(tmp_path, f"kernels: {{ host_port_base: {value} }}\n") == [("kernels.host_port_base", code)]
+    problems = _problems(tmp_path, f"kernels: {{ host_port_base: {value} }}\n")
+    assert problems == [("kernels.host_port_base", code)]
 
 
 @pytest.mark.parametrize("value", ["1024", "65520"])

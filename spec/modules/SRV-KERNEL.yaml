@@ -376,6 +376,11 @@ kernel_runtime_b_revision:
     The revision texts below are merged into the top-level FR-KERNEL-13, FR-KERNEL-5, INV-KERNEL-4, INV-KERNEL-6 and
     VEC-KERNEL-2 with their Red tests (tests/kernels/test_token.py; the B cases in tests/kernels/test_relay.py); the
     entries below stay as the review record and the test plan.
+  green: >-
+    2026-12-04: INV-KERNEL-6's canary test found websockets' client logging every handshake header, the
+    Authorization header included, at DEBUG; upstream connections now get a logger outside the logging hierarchy
+    that records nothing (`reader.kernels.upstream._WS_LOG`). Test edits in Green: line length and lint only
+    (ruff E501, SIM300, ASYNC110), no oracle changed.
   revisions:
     - id: FR-KERNEL-13
       text: >-

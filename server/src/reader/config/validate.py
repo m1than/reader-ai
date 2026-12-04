@@ -249,7 +249,33 @@ def opaque(node: Node, path: str, ctx: Context) -> Value:
     return _freeze_tree(node, path, ctx)
 
 
+def one_of(*allowed: str) -> Rule:
+    """A YAML string equal to one of `allowed`; any other string is out_of_range (FR-CONFIG-30)."""
+
+    def rule(node: Node, path: str, ctx: Context) -> Value:
+        value = _string(node, path, ctx)
+        if isinstance(value, _Invalid):
+            return value
+        return value if value in allowed else ctx.fail(node.line, path, "out_of_range")
+
+    return rule
+
+
+def either(seq: Rule, mapping: Rule) -> Rule:
+    """A sequence or a mapping, each with its own rule (FR-CONFIG-30's two forms of `kernels`)."""
+
+    def rule(node: Node, path: str, ctx: Context) -> Value:
+        if isinstance(node, Seq):
+            return seq(node, path, ctx)
+        if isinstance(node, Map):
+            return mapping(node, path, ctx)
+        return ctx.fail(node.line, path, "wrong_type")
+
+    return rule
+
+
 ONE: Final = Decimal(1)
+KERNEL_RUNTIMES: Final = ("docker", "apple-container")  # FR-CONFIG-30; ADR-0042 options A and B
 
 ROOT: Final = record({
     "version": Field(version),
@@ -272,7 +298,14 @@ ROOT: Final = record({
         "owner_judge_daily_usd": Field(decimal(JUDGE_DAILY_MAX), required=False),  # FR-CONFIG-28
         "index_usd_per_pack": Field(decimal(), required=False),  # FR-CONFIG-29
     }), required=False),
-    "kernels": Field(items(text(), unique=True), required=False),
+    "kernels": Field(either(  # FR-CONFIG-30: the list form, or the mapping form
+        items(text(), unique=True),
+        record({
+            "languages": Field(items(text(), unique=True), required=False),
+            "runtime": Field(one_of(*KERNEL_RUNTIMES), required=False),
+            "host_port_base": Field(integer(1024, 65520), required=False),
+        }),
+    ), required=False),
     "materials": Field(items(record({
         "id": Field(text(material_id_problem)),
         "file": Field(path_value),

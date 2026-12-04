@@ -2,11 +2,11 @@
 """SRV-KERNEL under ADR-0042's option B: the per-kernel token (kernel_runtime_b_revision).
 
 `reader.kernels.upstream` reads `<TOKEN_DIR>/kernel-token-<host>` on every connection attempt and sends
-`Authorization: token <t>` only when the file is valid; a 401 or 403 (REST) or a rejected handshake (WebSocket)
-re-reads the file and retries every 250 ms inside the call's 10 s. The reset (FR-KERNEL-5) treats 401s as keep
-polling and is host-anchored: it succeeds only on an answer obtained with a token other than the one its exit
-carried. Local servers stand in for a token-mode kernel (OPS-SANDBOX FR-SANDBOX-3, -6); the token directory is a
-temporary directory.
+`Authorization: token <t>` only when the file is valid; a 401 or 403 (REST) or a rejected handshake
+(WebSocket) re-reads the file and retries every 250 ms inside the call's 10 s. The reset (FR-KERNEL-5) treats
+401s as keep polling and is host-anchored: it succeeds only on an answer obtained with a token other than the
+one its exit carried. Local servers stand in for a token-mode kernel (OPS-SANDBOX FR-SANDBOX-3, -6); the token
+directory is a temporary directory.
 """
 
 from __future__ import annotations
@@ -125,7 +125,7 @@ async def test_valid_file_sends_exactly_one_authorization_header(token_dir: Path
             reply = await upstream.http("POST", "127.0.0.1", port, "/api", {"name": "python3"})
         assert reply.status == 200
         headers = kernel.seen[0]["headers"]
-        assert set(headers) - APPROVED_HEADERS == {"authorization"}   # INV-KERNEL-4: the one header of its own
+        assert set(headers) - APPROVED_HEADERS == {"authorization"}   # INV-KERNEL-4: the api's one header
         assert headers["authorization"] == f"token {t}"
         assert sum(1 for h in kernel.seen[0]["raw"] if h.lower().startswith("authorization:")) == 1
 
@@ -160,12 +160,12 @@ def test_lookup_is_keyed_by_the_endpoint_host(token_dir: Path) -> None:
     assert upstream.read_token(upstream.Endpoint("kernel-verify").host) == verify   # SRV-PIPELINE's verifier
     assert upstream.read_token("kernel-user-ivan") == user
     assert upstream.read_token("kernel-agent") is None
-    assert upstream.TOKEN_DIR == token_dir
+    assert token_dir == upstream.TOKEN_DIR
 
 
 def test_default_token_dir_is_run_secrets() -> None:
     upstream = load("reader.kernels.upstream")
-    assert upstream.TOKEN_DIR == Path("/run/secrets")
+    assert Path("/run/secrets") == upstream.TOKEN_DIR
     assert upstream.TOKEN_RETRY_S == 0.25
 
 
@@ -315,7 +315,7 @@ async def test_reset_token_rotation(token_dir: Path) -> None:
     kernel.on_exit = exited
 
     async def deliver() -> None:
-        while kernel.token != new:
+        while kernel.token != new:  # noqa: ASYNC110 - polls a plain attribute the server flips
             await asyncio.sleep(0.05)
         await asyncio.sleep(0.25 * case["polls_refused"])
         write(token_dir, "127.0.0.1", new)
@@ -334,7 +334,9 @@ async def test_reset_token_rotation(token_dir: Path) -> None:
 
 
 @pytest.mark.parametrize("file_changes", [True, False], ids=["file-changes", "never"])
-async def test_reset_forged_nonce(token_dir: Path, monkeypatch: pytest.MonkeyPatch, file_changes: bool) -> None:
+async def test_reset_forged_nonce(
+    token_dir: Path, monkeypatch: pytest.MonkeyPatch, file_changes: bool
+) -> None:
     """VEC-KERNEL-2 `reset-forged-nonce`: a new nonce with `gateway: up` answered under the exit's token keeps
     polling; the reset succeeds only after the caller's file changes, else fails at the deadline."""
     case = _token_case("reset-forged-nonce")
