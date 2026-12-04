@@ -1,6 +1,6 @@
 # Spike lesson-dataset
 
-Owner, 2026-12-04: "from our lessons, prepare a dataset". Free only: no paid model call.
+Owner, 2026-12-04: "from our lessons, prepare a dataset". Free only: no paid model call. The one exception is the owner-approved [Labelling pass](#labelling-pass) (Haiku 5.5, hard cap $0.10), a separate script.
 
 The dataset serves three uses:
 
@@ -146,16 +146,16 @@ The pilot book is copyrighted. Lesson text, cells, claims, citations, tutor ques
 2. **What is printed.** stdout carries counts, fixed step names and the output path. It never carries text, titles or ids.
    - An HTTP failure prints the route template (`/api/lessons/{id}`) and the status code, never the body.
    - Any other exception, an interrupt included, prints its class name only, never a traceback.
-3. **What the repository gets.** This README, `build.py`, `run.sh` and the counts in the run log below and in `docs/progress.yaml`. Never committed:
-   - JSONL files and sample records;
+3. **What the repository gets.** This README, `build.py`, `run.sh`, `label.py`, `label.sh` and the counts in the run log below and in `docs/progress.yaml`. Never committed:
+   - JSONL files and sample records, labels and model replies included;
    - the manifest, which lists ids and revision hashes;
    - any `lesson_id@sha256` or `title_sha256`, since a short title's hash can be guessed.
 4. **What an agent may see.** An agent working on this spike looks only at counts, kinds, lengths and this schema. It never opens the JSONL files or the manifest.
-   - Today this is enforced only by convention. Suggestion for the owner: add deny rules for `~/reader-live/datasets/**` to `.claude/settings.json`. An agent does not change settings itself.
+   - `.claude/settings.json` denies agents `Read(~/reader-live/datasets/**)` and any Bash command naming `reader-live/datasets` (owner, 2026-12-04, decision item 4).
    - To check the shape, it uses `--selftest`, whose input is the synthetic fixture F01.
-   - Any later tool that reads the dataset (a labeller, the diagram evaluation) runs as a script whose output goes back into the private directory, with counts on stdout.
+   - Any later tool that reads the dataset (the labeller below, the diagram evaluation) runs as a script whose output goes back into the private directory, with counts on stdout.
 5. **Secrets.** The session token exists only in the generator's memory. The database stores its sha256, and the row is deleted after the run. The generator reads no `.env`, no Keychain item and no `~/.config/reader-ai`.
-6. **Sharing.** The dataset stays on the owner's machine. Sending it to a model (the labelling plan below) is a paid, owner-approved step, and nothing in this spike does it.
+6. **Sharing.** The dataset stays on the owner's machine. Sending it to a model is a paid, owner-approved step. The owner approved one pass, Haiku 5.5 on the thinking moments (docs/decisions/2026-12-04-owner-confirm.md, item 3); only `label.sh` does it ([Labelling pass](#labelling-pass)). `build.py` and `run.sh` call no model.
 
 ## What is not derivable for free
 
@@ -167,9 +167,9 @@ The pilot book is copyrighted. Lesson text, cells, claims, citations, tutor ques
 | `con:` concept ids | No ids in cells; the SRV-KB registry has no read route | SRV-KB alias match once readable (free), else labelling |
 | Gold answers for tutor benches | Tutor answers are model output, not gold | Owner review of `tutor.jsonl`, or a judge model |
 
-### Labelling plan (not run)
+### Labelling plan
 
-The steps run in this order:
+The owner approved step 2 for Haiku 5.5 on 2026-12-04 (decision item 3), without the owner pilot first. [Labelling pass](#labelling-pass) implements it; it has not run yet. The steps of the original plan:
 
 1. **Owner pilot, free.** The owner labels 30 diagram candidates and 30 non-candidates, taken from `moments.jsonl` in a fixed order (sorted by `content.sha256`). Each label is `wanted` (yes/no) plus `kind` from the closed list above, written back into the private `diagram` slot with `labelled_by: owner`.
    - At about 30 s per moment, this takes about 30 minutes.
@@ -199,6 +199,102 @@ The steps run in this order:
   - input ≈ 0.40 · C + (800 + 410) · N tokens;
   - output ≈ 300 · N tokens.
 - The numbers for this run are in the run log.
+
+## Labelling pass
+
+`label.py` (prompt version `label-v1`) and `label.sh`. One Claude Haiku 5.5 call per thinking moment of the newest dataset. Status: built, dry run passed, **not run**.
+
+### How to run
+
+```bash
+bash spikes/lesson-dataset/label.sh --dry-run      # free: build.py --selftest (fixture F01) in a temp dir, a fake model, no network, no secret
+bash spikes/lesson-dataset/label.sh                # paid: the newest ~/reader-live/datasets/lessons-*/, cap $0.10
+bash spikes/lesson-dataset/label.sh --cap 0.05     # a lower cap; a cap above $0.10 is refused
+python3 spikes/lesson-dataset/label.py self-test   # the validator, the cost math and the cap loop
+```
+
+- **Who runs it.** The paid run reads the Keychain item `reader-ai/claude-oauth-token`, like `spikes/tutor-call/run.sh`. The owner runs it, or the agent once the owner grants that, as `budget.tutor_spike_by_agent` does for tutor-call (a `budget.*_by_agent` line and an allow rule in `.claude/settings.json`).
+- **Needs.** Docker (the `reader-spike-compile` image is built from `spikes/compile-cost/`, as tutor-call does), `jq`, `uv`. No `reader up`.
+
+### What it does
+
+1. `label.py self-test` must pass.
+2. **Pick the dataset.** The newest `lessons-<ts>/` under `~/reader-live/datasets/` that holds `manifest.json` and `moments.jsonl`. It must be owned by the user, mode 0700, outside any git checkout, and not labelled yet (no `labels.jsonl`).
+3. **`prepare`** (host) builds one request per moment, in dataset order, and checks the cap (below). It writes `labels-work-<ts>/requests.jsonl` and `budget.json`.
+   - Input per moment: `kind`, `moment_type`, the cell text (cut at 8,000 characters) and the cell metadata fields a labeller needs (`questions`, `options`, `rejected_because`, claim texts, `front`, `back`, `finding`, `correction`, `asserts`, `items`, `as_of`; cut at 4,000 characters). Citations, provenance, routes and verification are left out.
+   - Items to key: the moment's `pretest`, `open` and `check` items whose `answer_status` is `missing`. Recall cards already carry a `self` key.
+   - For a moment with items to key, the claim texts of the same lesson (`claims.jsonl`, at most 4,000 characters) are added as `lesson_claims`. The rubric allows a key only when the moment or these claims state it.
+   - Cuts are counted (`cut text / meta / claims` on stdout), never silent.
+4. **The calls.** `label.sh` pipes the token and then the requests into the container: `{ security … -w; cat requests.jsonl; } | docker run -i …`, the hardened flags of tutor-call. The container's shell reads the first line into `CLAUDE_CODE_OAUTH_TOKEN` and runs `label.py call`.
+   - Each call goes through the Agent SDK as `spikes/tutor-call/call.py`: the rubric as the system prompt, no tools, no setting sources, one turn, `model claude-haiku-5-5`.
+   - The CLI environment adds `CLAUDE_CODE_MAX_OUTPUT_TOKENS=1200` and the thinking-off pair of SRV-AGENT FR-AGENT-13 (a): `MAX_THINKING_TOKENS=0` and `CLAUDE_CODE_MODEL_CAPABILITIES=claude-haiku-5-5*=-rejects_disabled_thinking`.
+   - Calls run one at a time, each with a 180 s timeout. The container is killed after 1,800 s.
+   - The container prints one protocol line per call on stdout, which is piped straight into `label.py collect`. Its stderr goes to `labels-work-<ts>/call.stderr`.
+5. **`collect`** (host) appends `responses.jsonl` (the replies) and `spend.jsonl` (index, USD and error class per call) as each call arrives, so a killed run still records its spend. When the stream ends, it validates every reply and writes `labels.jsonl` and `labels-manifest.json`.
+6. `label.sh` prints the `budget.ledger` row to record.
+
+### Prompt `label-v1` and the closed lists
+
+The rubric is the `RUBRIC` constant in `label.py`. Its sha256 is in `labels-manifest.json` as `rubric_sha256`. A change to the rubric or the lists needs a new `PROMPT_VERSION`.
+
+The model returns one JSON object:
+
+```
+{"diagram": {"wanted": bool, "kind": <kind>, "spec": str | null, "confidence": "low" | "medium" | "high"},
+ "keys": [{"item": <item suffix from the input>, "derivable": bool, "key": str | null}]}
+```
+
+- `kind` is one of `flow`, `sequence`, `state_machine`, `comparison_table`, `tree`, `timeline`, `data_structure`, `chart` or `none`. These are the kinds of [What is not derivable for free](#what-is-not-derivable-for-free), written as identifiers.
+- `spec` is a plan an Excalidraw drawing can follow, in the language of the moment, at most 600 characters.
+- `key` is at most 300 characters, in the language of the item. A self-assessment or open research question gets `derivable: false`.
+
+**Validator** (`validate`; each broken rule has a code, counted in `invalid_by_rule`):
+
+| Code | Rule |
+| --- | --- |
+| `json_parse`, `not_object` | The reply is one JSON object (one surrounding code fence is tolerated) |
+| `top_keys`, `diagram_shape`, `key_shape` | Exactly the keys above |
+| `wanted_type`, `derivable_type` | Booleans are booleans |
+| `kind_closed`, `confidence_closed` | Values from the closed lists |
+| `wanted_kind_mismatch` | `wanted` false exactly when `kind` is `none` |
+| `spec_required`, `spec_null_required`, `spec_too_long` | A non-empty spec of at most 600 characters when wanted, null otherwise |
+| `key_item_unknown`, `key_item_duplicate`, `key_item_missing` | One key entry per requested item, no other |
+| `key_required`, `key_null_required`, `key_too_long` | A non-empty key of at most 300 characters when derivable, null otherwise |
+
+An invalid reply is kept as `status: invalid` with its codes. It is not retried.
+
+### Outputs (private, in the dataset directory)
+
+| File | Content |
+| --- | --- |
+| `labels.jsonl` | One row per moment: `moment_id`, `status` (`ok`, `invalid`, `call_error`, `skipped_cap`, `skipped_errors`, `not_called`), `errors`, `diagram`, `keys` (with `item_id`), `usd`, `usage`, `labelled_by: model:claude-haiku-5-5`, `label_version`/`prompt_version: label-v1` |
+| `labels-manifest.json` | `rubric_sha256`, `labeller_sha256`, `dataset_manifest_sha256`, the counts printed on stdout, `spend` |
+| `labels-work-<ts>/` | `requests.jsonl`, `budget.json`, `responses.jsonl` (the replies), `spend.jsonl`, `call.stderr` |
+
+`moments.jsonl` is not rewritten: its sha256 stays the one in `manifest.json`. A consumer joins `labels.jsonl` by `moment_id`.
+
+**stdout** carries the dataset directory's basename (a timestamp), counts, rule codes, token totals and USD only. Never text, ids or a reply. An exception prints its class name only. `candidate_vs_wanted` counts how often `build.py`'s structural hints agree with the model's `wanted`.
+
+### The cap
+
+The hard cap is **$0.10** (`HARD_CAP_USD`), about 3× the owner-approved estimate of $0.03. It is funded from `budget.live_runs_usd`.
+
+- **Before any call**, `prepare` refuses when:
+  - the cap exceeds $0.10, or the live budget left (`live_runs_usd − spent_usd` in docs/progress.yaml);
+  - the sum of the requests' reserves exceeds what is left of the cap after every earlier labelling run (the sum of every `labels-work-*/spend.jsonl` under `~/reader-live/datasets/`, killed runs included);
+  - the dataset is already labelled.
+- **A call's reserve** is its upper-bound cost:
+  - every input token at the 1-hour cache-write rate, $0.20 per million. Input tokens = (prompt + rubric characters) · 0.40 + 410;
+  - plus 1,200 output tokens at $0.50 per million (thinking counts inside that cap).
+- **During the run.** A call starts only when what is left covers its reserve. Otherwise it and every later moment are `skipped_cap`. Each call passes `max_budget_usd = min(left, 2 × reserve)` to the SDK. It is charged max(SDK-reported cost, cost recomputed from its usage at the committed rates), or its full reserve when neither is known (timeout, no result). Three failed calls in a row end the run (`skipped_errors`), so a bad token cannot use up the reserves.
+- **Limit.** The total can pass the cap only if a single call costs more than its reserve: the CLI retrying a request inside one call (the `multiple_2xx` case seen in V.kl-prefixes). The overshoot is bounded by that one call.
+
+**Estimate for the 2026-12-04 dataset** (61 moments, 34,379 text characters, 26 items to key, 3 lessons; computed, not run):
+
+- Input: about 64,000 characters of moment text and metadata (the metadata size is assumed: claim texts repeat part of the cell text), up to 20 × 4,000 characters of lesson claims (the 20 moments with items to key), and 61 × (2,395 rubric characters · 0.40 + 410). That is ≈ 141,000 tokens, ≈ $0.028 at the 1-hour write rate.
+- Output reserve 61 × 1,200 tokens ≈ $0.037.
+- Upper bound ≈ **$0.065**, under the cap. Expected ≈ $0.03–0.04: about 300 output tokens per call, and the rubric is read from the cache after the first call.
+- `prepare` prints the exact upper bound before any spend.
 
 ## Run log
 

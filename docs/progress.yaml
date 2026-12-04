@@ -3987,6 +3987,30 @@ tasks:
         lesson id, longest-prefix route keys, documented 100-revision and 50-question limits, assumptions marked)",
       note: "owner, optional: deny rules for ~/reader-live/datasets/** in .claude/settings.json so agents cannot open the
         private dataset (README privacy rule 4)" }
+  - { id: V.lesson-dataset-label, stage: V, kind: spike, status: blocked, readiness: ready-to-run,
+      needs: [V.lesson-dataset], branch: V/lesson-dataset-label,
+      reason: "ready to run; the paid run reads the Keychain token, which only the owner may start (T9 allows no
+        ready-to-run status, so the task is blocked on that step alone)",
+      ask: "run `bash spikes/lesson-dataset/label.sh` (hard cap $0.10), or grant the agent a budget.*_by_agent line and
+        an allow rule for it",
+      what: "owner 2026-12-04 (docs/decisions/2026-12-04-owner-confirm.md item 3): label the dataset's thinking moments
+        with Haiku 5.5, about $0.03, output private under ~/reader-live/datasets",
+      built: "spikes/lesson-dataset/label.py + label.sh (README 'Labelling pass', prompt label-v1): one Haiku 5.5 call per
+        moment (diagram wanted, kind from a closed list of 9, Excalidraw spec; an answer key per pretest/open item when
+        the moment or the lesson's claims state it); validator with 21 rule codes; labels.jsonl and
+        labels-manifest.json (0600) in the dataset directory; stdout counts and USD only. Token as spikes/tutor-call
+        (Keychain piped into the reader-spike-compile container, never printed). Hard cap $0.10: prepare refuses a cap
+        above it or above the live budget left, or an estimate upper bound above what is left after earlier labelling
+        runs; during the run a call starts only when its reserve is covered. label.py self-test and label.sh --dry-run
+        (fixture F01, fake model, no network) pass. Not run; $0 spent",
+      cost: "estimate for the 2026-12-04 dataset (61 moments, 26 items to key): upper ≈ $0.065 (input ≈ 141k tokens at the
+        1-hour cache-write rate $0.20/M, 1,200 output tokens per call at $0.50/M), expected ≈ $0.03-0.04; cap $0.10 from
+        live_runs_usd",
+      run: "bash spikes/lesson-dataset/label.sh   (cap $0.10; --cap lowers it). Then add the printed budget.ledger row,
+        add its usd to budget.spent_usd, and the counts (never text) to the README run log",
+      run_by: "owner: the script reads the Keychain item reader-ai/claude-oauth-token. The agent may run it only after the
+        owner adds a budget.*_by_agent line and an allow rule for it, as budget.tutor_spike_by_agent for tutor-call;
+        decision item 3 approves the spend, not the Keychain read by the agent" }
   - { id: V.harness-skills, stage: V, kind: setup, status: done, needs: [], branch: V/harness-skills,
       what: "owner 2026-12-04: Claude Code project skills so iterations are formed and run simply and correctly and the
         owner's preferences are followed: .claude/skills/iteration (pick ready tasks, brief template brief.md, worktree
