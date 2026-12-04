@@ -38,9 +38,17 @@ done
 EVAL="$REPO/spec/fixtures/eval/pilot-eval-v1.yaml"
 QUESTIONS=$(grep -c '^  - id: ' "$EVAL" || true)
 [[ "$QUESTIONS" -gt 0 ]] || { echo "no questions found in $EVAL" >&2; exit 2; }
-PREREG="$(cat "$HERE/driver.py" "$HERE/analyze.py" "$REPO/server/src/reader/search/policy/policy.json" \
-  | shasum -a 256 | cut -c1-12)"
+# The pre-registration (kl_owner_judge_first (8)): the harness, RESULT.md down to "## Results", the questions and
+# the policy. A change to any of them is a new pre-registration with two new runs.
+PREREG="$( { cat "$HERE/run.sh" "$HERE/driver.py" "$HERE/analyze.py" "$HERE/estimate.py"
+             sed '/^## Results/,$d' "$HERE/RESULT.md"
+             cat "$EVAL" "$REPO/server/src/reader/search/policy/policy.json"; } | shasum -a 256 | cut -c1-12)"
 RESULTS="$HERE/results/$PREREG"
+if [[ -n "$(git -C "$REPO" status --porcelain --untracked-files=no)" ]]; then
+  echo "refused: the checkout has uncommitted changes to tracked files; the run must match a commit" >&2
+  ((DRY)) || exit 3
+fi
+GIT_COMMIT="$(git -C "$REPO" rev-parse HEAD)"
 
 estimate_json="$(python3 "$HERE/estimate.py" --questions "$QUESTIONS" --json)"
 python3 - "$CAP" "$ALLOT_USD" "$estimate_json" "$REPO/docs/progress.yaml" "$RUN" "$PREREG" <<'PY' || exit 3
@@ -73,6 +81,15 @@ echo "before arm J the owner's recorded judge.find outputs for the pilot pack ar
 dc() { docker compose -p "$PROJECT" "$@"; }
 worker="$(dc ps -q worker)"; lane="$(dc ps -q worker-judge)"
 [[ -n "$worker" && -n "$lane" ]] || { echo "refused: the stack '$PROJECT' is not running (reader up)" >&2; exit 3; }
+IMAGE_ID="$(docker inspect -f '{{.Image}}' "$worker")"
+EXPECT=""
+for dir in "$RESULTS"/run-$((3 - RUN))-*; do   # the other run's fingerprint, if it started
+  [[ -f "$dir/rows.jsonl" ]] || continue
+  EXPECT="$(python3 -c 'import json,sys
+rows=[json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+print(next((json.dumps(r["fingerprint"]) for r in rows if r["kind"]=="start"), ""))' "$dir/rows.jsonl")"
+  [[ -n "$EXPECT" ]] && break
+done
 OUT="$RESULTS/run-$RUN-$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$OUT"
 
@@ -93,6 +110,7 @@ trap 'kill "$sampler" 2>/dev/null || true' EXIT
 
 set +e
 dc exec -T -e CAP_USD="$CAP" -e CONCURRENCY="$CONCURRENCY" -e RUN="$RUN" -e PREREG="$PREREG" \
+  -e GIT_COMMIT="$GIT_COMMIT" -e IMAGE_ID="$IMAGE_ID" -e EXPECT_FINGERPRINT="$EXPECT" \
   worker python -c "$(cat "$HERE/driver.py")" \
   < "$EVAL" | sed -n 's/^JG //p' > "$OUT/rows.jsonl"
 status=${PIPESTATUS[0]}
@@ -100,6 +118,8 @@ set -e
 kill "$sampler" 2>/dev/null || true
 dc exec -T worker-judge cat /sys/fs/cgroup/memory.peak > "$OUT/memory.peak" 2>/dev/null || true
 dc exec -T worker-judge cat /sys/fs/cgroup/memory.events > "$OUT/memory.events" 2>/dev/null || true
+dc exec -T worker-judge cat /sys/fs/cgroup/memory.stat > "$OUT/memory.stat" 2>/dev/null || true
+dc exec -T worker-judge du -sk /tmp > "$OUT/tmp.du" 2>/dev/null || true   # leaked CLI HOMEs would show here
 echo "driver exit $status; rows $(wc -l < "$OUT/rows.jsonl")"
 if ! grep -q '"kind": "start"' "$OUT/rows.jsonl"; then
   echo "the driver refused before the run started (no spend, no start row); see its message above" >&2

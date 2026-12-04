@@ -16,7 +16,8 @@ the shipped provider with thinking_off (the knob V.thinking-off ships), output c
 
 Spend: every call carries daily_budget_usd = today's mcp-scope spend + what is left of CAP_USD, so the ledger refuses
 any call past the cap; the driver also stops at the cap. Output: lines "JG <json>" on stdout; ids, enums, counts,
-seconds and USD only (no question, fact, card or model text). Env: CAP_USD, RUN (1|2), PREREG, CONCURRENCY (4).
+seconds and USD only (no question, fact, card or model text). Env: CAP_USD, RUN (1|2), PREREG, CONCURRENCY (4),
+GIT_COMMIT, IMAGE_ID, EXPECT_FINGERPRINT (run 1's, for run 2: a different system is refused before any spend).
 """
 
 from __future__ import annotations
@@ -176,6 +177,20 @@ def _version(policy: Any) -> str:
     return _VERSIONS[id(policy)]
 
 
+async def system_fingerprint(base: Any, v0: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """What run 2 must share with run 1 (kl_owner_judge_first (8)): the pre-registration, the checkout and image,
+    the shipped policy, the pack's brain version, the judge's name and model, and the SDK and bundled CLI."""
+    from importlib.metadata import version
+
+    from claude_agent_sdk._cli_version import __cli_version__
+
+    return {"prereg": os.environ["PREREG"], "git_commit": os.environ.get("GIT_COMMIT"),
+            "image_id": os.environ.get("IMAGE_ID"), "policy_version_shipped": _version(base),
+            "brain_versions": sorted({r["brain_version"] for r in v0.values()}),
+            "judge": judges.find_judge(MODEL), "model": MODEL, "sdk_version": version("claude-agent-sdk"),
+            "cli_version": __cli_version__}
+
+
 async def one_find(run: Run, policy: Any, judge: Any, budget: int, q: dict[str, Any]) -> dict[str, Any]:
     started = time.monotonic()
     async with run.engine.connect() as conn:
@@ -187,7 +202,8 @@ async def one_find(run: Run, policy: Any, judge: Any, budget: int, q: dict[str, 
     return {"t_find_s": round(time.monotonic() - started, 4), "cards": [c["id"] for c in cards],
             "card_tokens": sum(policy_mod.estimate(card_shape.text_of(c)) for c in cards),
             "judge_ran": out["judge_ran"], "judge_source": out.get("judge_source"),
-            "judge_skip": out.get("judge_skip"), "degraded": out["degraded"], "_cards": cards}
+            "judge_skip": out.get("judge_skip"), "degraded": out["degraded"], "brain_version": out["brain_version"],
+            "_cards": cards}
 
 
 async def phase(run: Run, arm: str, questions: list[dict[str, Any]], policy: Any, judge_for: Any,
@@ -266,14 +282,29 @@ async def main() -> int:
         if share < PREFIX_SHARE_MIN:
             log(f"refused: {share:.0%} of V0's L1 cards carry a context; the prefixes overlay is not active")
             return 3
-        async with engine.begin() as conn:
+        fingerprint = await system_fingerprint(base, rows["V0"])
+        emit({"kind": "fingerprint", **fingerprint})
+        expected = json.loads(os.environ.get("EXPECT_FINGERPRINT") or "null")
+        if expected is not None and expected != fingerprint:
+            differ = sorted(k for k in fingerprint if fingerprint.get(k) != expected.get(k))
+            log(f"refused: the system differs from run 1's ({differ}); a changed configuration is a new "
+                "pre-registration")
+            return 3
+        async with engine.begin() as conn:  # its own committed transaction
             forgot = await judges.forget_pack(conn, owner_id, pack.pack_id)
+        async with engine.connect() as conn:
+            left = (await conn.execute(text(
+                "SELECT count(*) FROM judge_outputs WHERE owner_id = :o AND judge LIKE 'judge.find@%'"
+                " AND :p = ANY(pack_ids)"), {"o": owner_id, "p": pack.pack_id})).scalar_one()
             db_start = (await conn.execute(text("SELECT now()"))).scalar_one()
+        if left:
+            log(f"refused: {left} recorded judge.find outputs remain for the pilot pack")
+            return 3
         emit({"kind": "start", "run": run_no, "prereg": os.environ["PREREG"], "cap_usd": str(cap),
               "started_utc": dt.datetime.now(dt.UTC).isoformat(), "questions": len(questions),
               "concurrency": concurrency, "forgot_recorded": forgot, "judge_first": dict(first),
               "policy_version_shipped": _version(base), "policy_version_judged": _version(judged),
-              "judge_model": MODEL, "run_id": str(run.run_id)})
+              "judge_model": MODEL, "run_id": str(run.run_id), "fingerprint": fingerprint})
 
         async def waiter() -> TimedWaiter:
             return TimedWaiter(Waiter(engine=engine, enqueue=jobs.enqueue, policy=judged,
@@ -306,12 +337,16 @@ async def main() -> int:
         await asyncio.gather(*(grade_one(key, 1) for key in sets))
         retries = failed[:RETRY_MAX]
         await asyncio.gather(*(grade_one(key, 2) for key in retries))
-        async with engine.connect() as conn:
+        async with engine.connect() as conn:  # the lane's calls (every run id but the grader's) and the grades
             counts = (await conn.execute(text(
-                "SELECT count(*), count(*) FILTER (WHERE thinking > 0), count(*) FILTER (WHERE thinking IS NULL)"
+                "SELECT count(*) FILTER (WHERE run_id <> :r),"
+                " count(*) FILTER (WHERE run_id <> :r AND thinking > 0),"
+                " count(*) FILTER (WHERE run_id <> :r AND thinking IS NULL),"
+                " count(*) FILTER (WHERE run_id = :r), count(*) FILTER (WHERE run_id = :r AND thinking > 0)"
                 " FROM agent_spend WHERE owner_id = :o AND task = :t AND kind = 'settle' AND created_at >= :s"),
-                {"o": owner_id, "t": judges.FIND, "s": db_start})).one()
-        emit({"kind": "thinking", "rows": int(counts[0]), "positive": int(counts[1]), "unreported": int(counts[2])})
+                {"o": owner_id, "t": judges.FIND, "s": db_start, "r": run.run_id})).one()
+        emit({"kind": "thinking", "lane_rows": int(counts[0]), "lane_positive": int(counts[1]),
+              "lane_unreported": int(counts[2]), "grade_rows": int(counts[3]), "grade_positive": int(counts[4])})
         emit({"kind": "end", "spent_usd": str(await run.spend()), "stopped_at_cap": run.stop,
               "graded_sets": len(sets), "grade_retries": len(retries)})
     finally:

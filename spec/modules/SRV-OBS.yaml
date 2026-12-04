@@ -1446,9 +1446,11 @@ requirements:
       (d) `find.preselect` (RERANKER): `reader.find.merged` (cards merged by `same_point`), `reader.find.gate`
           ∈ {separated, not_separated}, `reader.find.expanded` (bool, step 5 ran), `reader.find.candidates_in`,
           `reader.find.cards`, `reader.find.tokens`, `reader.find.budget_tokens` (the 1.5 × budget), and the
-          documents of its first 25 selected cards. On a judge-first channel (ADR-0040 stage 2, paired SRV-SEARCH
-          kl_owner_judge_first (5)) step 5 applies no budget: the span records the capped expanded set, and
-          `reader.find.budget_tokens` equals its `reader.find.tokens`; keys and span names are unchanged.
+          documents of its first 25 selected cards. On a judge-first channel whose gate does not separate
+          (`reader.find.expanded` true; ADR-0040 stage 2, paired SRV-SEARCH kl_owner_judge_first (5)) step 5
+          applies no budget: the span records the capped expanded set, and `reader.find.budget_tokens` equals its
+          `reader.find.tokens`. With a separated gate the span is as before on every channel. Keys and span names
+          are unchanged.
       (e) `find.judge_wait` (CHAIN), only when step 6 is attempted: `reader.judge.input_sha256` (64 hex, the key
           of the recorded output), `reader.judge.input_tokens`, `reader.judge.kept`, `reader.judge.dropped`,
           `reader.judge_ran`, `reader.judge_source`, `reader.judge_skip`. The waiter enqueues the `judge.find`

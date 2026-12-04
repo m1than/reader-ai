@@ -522,6 +522,31 @@ async def test_judge_first_uses_the_channels_timeout_and_sends_the_top_k_snippet
     assert tutor.rows[0]["deadline"] - tutor.rows[0]["created_at"] == timedelta(seconds=2.2)
 
 
+async def test_judge_first_one_call_at_most_on_a_prefix_of_the_top_k(w: World) -> None:
+    """INV-SEARCH-11's judge-first clause (kl_owner_judge_first (6)) over a seeded generator."""
+    render = need("reader.agent.judges").render_find_input
+    estimate = need("reader.search.policy").estimate
+    rng = random.Random(41)  # noqa: S311 (test data, not a secret)
+    for case in range(12):
+        k = rng.randint(1, 12)
+        first = {"gate": {"mode": "always_judge", "margin": None}, "top_k": k, "timeout_s": 2.0}
+        lane = Lane(w.engine)
+        corpus = Corpus([_card(f"f{case}-{i}", rng.random(), "x " * rng.randint(1, 700))
+                         for i in range(rng.randint(0, 15))])
+        query = f"first case {case}"
+        out = await run(w, waiter(w, lane, _policy(mode="never_judge", first=first)), [], corpus=corpus,
+                        budget=rng.choice([400, 700, 2000, 4000]), query=query)
+        assert corpus.calls == 1 and len(lane.calls) <= 1 and len(lane.rows) <= 1
+        if not lane.rows:
+            assert out["judge_skip"] == "slice_empty" and not corpus.cards
+            continue
+        sent = list(lane.rows[0]["request"].cards)
+        top = [c.id for c in sorted(corpus.cards, key=lambda c: (-c.score, c.id))][:k]
+        assert [i for i, _ in sent] == top[: len(sent)]
+        s = (6000 - len(render(query, []))) // k - 8
+        assert all(len(t) <= s for _, t in sent) and estimate(render(query, sent)) <= 3000
+
+
 async def test_an_empty_slice_makes_no_row_no_job_and_no_call(w: World) -> None:
     lane = Lane(w.engine)
     assert (await run(w, waiter(w, lane), []))["judge_skip"] == "slice_empty"

@@ -623,6 +623,23 @@ def test_judge_first_reads_the_top_k_of_the_capped_expanded_set_as_snippets() ->
     assert out["judge_ran"] is True
 
 
+def test_judge_first_snips_every_layer_and_a_zero_snippet_is_slice_empty() -> None:
+    from reader.agent.judges import render_find_input
+
+    policy = _first()
+    policy.data["routes"]["owner.thematic"]["layers"] = ["L1", "L2"]
+    l2 = _card("sec:a", 0.95, "chapter words " * 200, covers=["e7"], layer="L2")  # 2,800 characters
+    judge = Judge()
+    _run(Corpus([l2, *_six()[1:]]), policy=policy, judge=judge, query=QUERY, budget=4000)
+    s = (6000 - len(render_find_input(QUERY, []))) // 3 - 8
+    first_id, first_text = judge.calls[0].cards[0]
+    assert first_id == "sec:a" and len(first_text) <= s and l2.text.startswith(first_text)
+    tiny = Judge()
+    small = _first(judge__input_cap_tokens=(len(render_find_input(QUERY, [])) + 3 * 8) // 2)  # s = 0
+    out = _run(Corpus(_six()), policy=small, judge=tiny, query=QUERY, budget=4000)
+    assert tiny.calls == [] and out["judge_skip"] == "slice_empty" and out["degraded"] is False
+
+
 def test_judge_first_step_seven_serves_the_rest_of_the_capped_set_and_never_a_dropped_card() -> None:
     cards = _six()
     near = _card("n", 0.0, "w " * 600, covers=["e9"])

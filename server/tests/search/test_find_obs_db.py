@@ -148,6 +148,24 @@ def test_the_judge_first_find_subtree() -> None:
     _no_canary(spans)
 
 
+@pytest.mark.parametrize("gate", ["shipped", "margin"])
+def test_a_separated_judge_first_gate_keeps_todays_preselect_span(gate: str) -> None:
+    """kl_owner_judge_first (5): with the gate separated (the shipped owner record; a margin that the scores pass)
+    the span is as today, budget_tokens the 1.5 x selection's budget."""
+    policy = _policy("never_judge", first=True)
+    if gate == "margin":
+        policy.data["channels"]["owner"]["judge_first"]["gate"] = {"mode": "margin", "margin": 0.05}
+    out, spans = _traced(Corpus(), policy, Judge())
+    pre = dict(_by_name(spans)["find.preselect"].attributes or {})
+    assert (pre["reader.find.expanded"], pre["reader.find.gate"], pre["reader.find.cards"]) == (
+        False, "separated", 0)
+    cards = need("reader.search.cards")
+    find = need("reader.search.find")
+    envelope = need("reader.search.policy").estimate(cards.text_of(find._envelope(BRAIN, VERSION, 21000)))
+    assert pre["reader.find.budget_tokens"] == int(1.5 * (out["budget"] - envelope))
+    assert out["judge_skip"] == "gate"
+
+
 @dataclass
 class MixedCorpus:
     """One shareable card of a pack the caller is not entitled to among entitled ones."""

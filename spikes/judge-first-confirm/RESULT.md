@@ -1,8 +1,9 @@
 # ADR-0040 stage 2: owner-channel judge-first confirmation runs (prepared 2026-12-04)
 
 **Status: prepared, not run. $0 spent.** Everything down to "Results" is the pre-registration, fixed before the
-first run. Changing any of it (or driver.py, analyze.py, policy.json) is a new pre-registration, and run.sh
-refuses to reuse the old one's run numbers.
+first run. Its id is the sha256 (12 hex) of run.sh, driver.py, analyze.py, estimate.py, this file down to
+"## Results", `spec/fixtures/eval/pilot-eval-v1.yaml` and policy.json. Changing any of them is a new
+pre-registration with two new runs; run.sh refuses to reuse a run number under the same id.
 
 **Why.** ADR-0040 (accepted by the owner 2026-12-04) switches the owner channel to judge first (V3: the judge
 reads the top 10 of the capped expanded set as snippets before the selection, at budget 4,000) only after two
@@ -24,15 +25,25 @@ shipped request calls a judge until the flip below.
 | V0 | shipped (owner gate never_judge) | 2,000 | none |
 | V2 | shipped | 4,000 | none |
 
-- **Order and concurrency.** J first, then D, V0 and V2, all at concurrency 4 (the lane's, as in the measured
-  runs). Then the grades.
+- **Order and concurrency.** V0 first (no model call; it checks that the prefixes overlay is active, at least half
+  of its L1 cards with a context, and gives the brain version), then J, D and V2, all at concurrency 4 (the
+  lane's, as in the measured runs). Then the grades. The lane is restarted and awaited healthy before the run; J's
+  first calls are cold, which is accepted as conservative.
+- **Same system.** After V0 the driver records a fingerprint: the pre-registration id, the git commit, the
+  `worker` image id, the shipped `policy_version`, V0's brain version, the `judge.find` judge name and model, and
+  the claude-agent-sdk and bundled CLI versions. Run 2 stops before any spend when its fingerprint differs from
+  run 1's. run.sh refuses a checkout with uncommitted changes to tracked files.
 - **No recorded outputs.** Before J, the owner's recorded `judge.find` outputs for the pilot pack are deleted with
-  the shipped `judges.forget_pack` (they are a cache with 30-day retention). Otherwise the levers run's lane outputs,
-  or run 1's, would answer run 2's questions at $0 with no latency.
+  the shipped `judges.forget_pack` (a cache with 30-day retention; the trigger-allowed DELETE, every line for that
+  pack) in its own committed transaction; the count is recorded, and the run stops before any spend unless none
+  remains. Otherwise the levers run's lane outputs, or run 1's, would answer run 2's questions at $0 with no
+  latency. SRV-OBS's `judge_inputs` copies are not deleted.
 - **Judge context.** As `post_find` builds it (line `mcp`, a fresh run per request, `owner_judge_run_cap_usd`),
   except that `daily_budget_usd` = today's spend in the owner's `mcp` daily scope + what is left of the run's cap,
   so the ledger refuses any call past the cap (judge-gate's mechanism).
-- **Wait.** w = the wall time of the `Waiter` call (the recorded lookup, the queue hop, the call and NOTIFY).
+- **Wait.** w = the wall time of the whole `Waiter` call (the recorded lookup, the insert, the queue hop, the
+  call, NOTIFY and the output read). It is a few milliseconds longer than what the shipped timeout counts (from
+  just before the insert), so a reply inside the timeout can still count as degraded at T 2.0: conservative.
 
 ## Pre-registered rule (analyze.py `run_report` and `decide`)
 
@@ -40,11 +51,12 @@ shipped request calls a judge until the flip below.
 (`judge_ran`, `judge_source` live) and w ≤ T; otherwise D's cards. **Find time at T** = t_find − w + min(w, T),
 over J's questions.
 
-**Grading.** Each distinct (question, card ids) set among V0, V2 and the responses at 1.5 s and 2.0 s is graded once
-per run. The grader is judge-gate's Haiku sufficiency prompt (unchanged; analyze.py's self-test checks the text
+**Grading.** Each distinct (question, ordered card id list) among V0, V2 and the responses at 1.5 s and 2.0 s is
+graded once per run (the driver grades every distinct list of V0, V2, J and D, a superset). The grader is judge-gate's Haiku sufficiency prompt (unchanged; analyze.py's self-test checks the text
 against spikes/judge-gate/driver.py). It sees each card's title, its context prefix and its text (as in
 mcp-judge), through the shipped provider with `thinking_off`, output cap 300. A failed grade is retried once, at
-most 30 retries per run. A set whose grade never comes back ok is missing, never insufficient.
+most 30 retries per run (a harness choice bounding cost). A set whose grade never comes back ok is missing, never
+insufficient.
 
 **pass(run, T)** holds when all of these hold:
 
@@ -53,9 +65,10 @@ most 30 retries per run. A set whose grade never comes back ok is missing, never
   - No arm misses more than 10% of the 90 questions, and no response set (V0, V2, at T) misses more than 10% of its
     grades.
   - No J row has `judge_source` recorded.
-  - Among the owner's `judge.find` settle rows in `agent_spend` since the run started (the lane's judge calls and
-    the grades), none has thinking > 0, and at least one reports a thinking count. This is the live 0-thinking
-    check of ADR-0040 (d).
+  - The live 0-thinking check of ADR-0040 (d), on the owner's `judge.find` settle rows in `agent_spend` since the
+    run started, split by run id: the lane's calls (every run id but the grader's) number at least one per live J
+    output, and every one reports a thinking count equal to 0 (a missing count fails); no grade (the grader's run
+    id) reports thinking above 0.
 - **(a) Degradation.** Of J's questions whose judge was attempted (`judge_ran`, or a `judge_skip` other than gate and
   slice_empty), at most 20% are not judged at T.
 - **(b) Gain.** On the questions graded ok in both:
@@ -70,23 +83,27 @@ the outcome is `fail`: the task blocks for the owner, the owner gate stays never
 repeated.
 
 **Timing.** Run 2 starts at least 6 hours after run 1 started. One run starts in the morning (06:00–11:59 Gulf time,
-UTC+4) and the other in the evening (18:00–23:59 Gulf time), in either order. run.sh refuses a start outside both
-windows, a second run in the first run's window or less than 6 hours after it, and a run number that already has a
-started run under the same pre-registration id (sha256 of driver.py, analyze.py and policy.json, 12 hex).
+UTC+4) and the other in the evening (18:00–23:59 Gulf time), in either order; the windows are this harness's
+reading of ADR-0040's "morning" and "evening", and 00:00 UTC (04:00 Gulf, when the daily ledger scope turns) lies
+outside both. run.sh refuses a start outside both windows, a second run in the first run's window or less than 6
+hours after it, a run number that already has a started run under the same pre-registration id, and run 2 when run
+1 is invalid or passes at no T (the outcome is already `fail`).
 
 **Reported, not gating.** Judged-path completion at each T, judge USD per query (J's phase spend / 90), mean card
 tokens, sufficiency by type, the McNemar counts, D-against-J card-set mismatches on questions J did not judge (0
-expected), and `worker-judge`'s cgroup `memory.peak`, `memory.events` oom_kill and `docker stats` samples (thinking
-off; the lane is restarted before each run).
+expected), and `worker-judge`'s cgroup `memory.peak`, `memory.events` oom_kill, `memory.stat` and the `/tmp` use at
+the end, and `docker stats` samples (thinking off; the lane is restarted before each run).
 
 **mem_limit.** M = ⌈1.25 × the larger `memory.peak` of the two runs / 128 MiB⌉ × 128 MiB (OPS-DEPLOY FR-DEPLOY-16
-(b) as amended). analyze.py prints it.
+(b) as amended). analyze.py prints it. An oom_kill above 0 in either run voids it (the limit stays 2g).
 
 ## What the outcome changes
 
-- **pick T.** One spec-first change under SRV-SEARCH kl_owner_judge_first (9), with a deep-reviewer approve:
-  `channels.owner.judge_first.gate.mode` always_judge and `timeout_s` T; `deploy/compose.yaml` `worker-judge`
-  `mem_limit` = `memswap_limit` = M; the tests that pin them; the live checks that expect no judge on `/api/find`.
+- **pick T.** After the SRV-OBS decision on the evaluation (kl_owner_judge_first open point 1), one spec-first
+  change under SRV-SEARCH kl_owner_judge_first (9), with a deep-reviewer approve: `channels.owner.judge_first.gate.mode`
+  always_judge and `timeout_s` T; `deploy/compose.yaml` `worker-judge` `mem_limit` = `memswap_limit` = M; the tests
+  that pin them; the live checks that expect no judge on `/api/find`, which then require one `judge_ran` and a
+  thinking count of 0 on the newest owner `judge.find` settle row.
 - **fail.** The task blocks for the owner (ADR-0040 Open question 2 names the likely case: everything but (a)).
   Nothing ships; the owner gate stays never_judge, `mem_limit` stays 2g.
 

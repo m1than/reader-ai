@@ -423,12 +423,14 @@ requirements:
       anon maximum × 1.25, rounded up to 128 MiB (the rule FR-DEPLOY-9 used for `embed`).
       **ADR-0040 stage 2 (V.owner-judge-first; SRV-SEARCH kl_owner_judge_first (7), (9)), replacing the paired
       change's input:** judge-gate's and mcp-judge's 716–718 MiB were measured with thinking on and are not used.
-      The two owner-channel confirmation runs restart `worker-judge`, run 90 judge calls each at concurrency 4 with
-      thinking off and record the cgroup's `memory.peak`, `memory.events` oom_kill and `docker stats` samples. If the
-      rule picks a timeout, the flip sets `mem_limit` = `memswap_limit` = ⌈1.25 × the larger `memory.peak` of the two
-      runs / 128 MiB⌉ × 128 MiB (memory.peak counts anon, file and the `/tmp` tmpfs, so it is at least the anon
-      maximum the rule above names), and test_judge_lane.py's 2g moves with it. Until then, and if no timeout
-      passes, the limit stays 2g. The analysis prints the value (spikes/judge-first-confirm/analyze.py).
+      The two owner-channel confirmation runs restart `worker-judge` (`docker restart` starts a new container
+      process tree, so its cgroup's `memory.peak` restarts with it), run 90 judge calls each at concurrency 4 with
+      thinking off and record the cgroup's `memory.peak`, `memory.events` oom_kill, `memory.stat` anon and the
+      `/tmp` use at the end, and `docker stats` samples. If the rule picks a timeout, the flip sets `mem_limit` =
+      `memswap_limit` = ⌈1.25 × the larger `memory.peak` of the two runs / 128 MiB⌉ × 128 MiB (memory.peak counts
+      anon, file and the `/tmp` tmpfs, so it is at least the anon maximum the rule above names), and
+      test_judge_lane.py's 2g moves with it. An oom_kill above 0 in either run voids the value. Until then, and if
+      no timeout passes, the limit stays 2g. The analysis prints the value (spikes/judge-first-confirm/analyze.py).
       (c) **Networks.** `agentnet` keeps `internal: true` and gains `ipam: {config: [{subnet: 10.230.7.0/24,
       ip_range: 10.230.7.128/25, gateway: 10.230.7.1}]}` (outside Docker's default pools, next to FR-DEPLOY-13's
       10.230.2–6; the gateway explicit, so the rendered model shows that no client address is the bridge's); fixed

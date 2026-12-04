@@ -8,8 +8,8 @@ The rule is RESULT.md "Pre-registered rule" (SRV-SEARCH kl_owner_judge_first (7)
 - Response at T, per question: J's cards when J's judge output was applied live and the waiter's wait w <= T, else
   D's cards. Find time at T = t_find - w + min(w, T).
 - pass(run, T): (v) the run ended under its cap; no arm misses more than 10% of the questions and no response set
-  more than 10% of its grades; no J row recorded; no judge.find settle row thought and at least one reported a
-  thinking count. (a) At most 20% of J's attempted judges are not judged at T. (b) The responses at T beat V0 and
+  more than 10% of its grades; no J row recorded; the lane's judge.find settle rows (at least one per live J output)
+  all report thinking 0, and no grade thought. (a) At most 20% of J's attempted judges are not judged at T. (b) The responses at T beat V0 and
   V2 (exact two-sided McNemar p < 0.05, gains > losses, on the questions graded ok in both), no type loses a net of
   more than 2 against either, and find p95 at T < 2.5 s.
 - The decision: the smallest T in {1.5, 2.0} that passes in both runs; else `fail`.
@@ -118,7 +118,9 @@ def run_report(rows: list[dict[str, Any]]) -> dict[str, Any]:
     qids = sorted(types)
     j, d = finds["J"], finds["D"]
     recorded = sum(r.get("judge_source") == "recorded" for r in j.values())
-    thought = thinking is not None and thinking["positive"] == 0 and thinking["rows"] - thinking["unreported"] >= 1
+    live = sum(bool(r.get("judge_ran")) and r.get("judge_source") == "live" for r in j.values())
+    thought = (thinking is not None and thinking["lane_rows"] >= max(1, live) and thinking["lane_positive"] == 0
+               and thinking["lane_unreported"] == 0 and thinking["grade_positive"] == 0)
     arms_missing = {a: 1 - len(finds[a]) / n for a in ARMS}
     valid = {"ended": end is not None and not end.get("stopped_at_cap"), "recorded": recorded == 0,
              "zero_thinking": thought, "arms_present": all(v <= MISSING_MAX for v in arms_missing.values())}
@@ -159,7 +161,8 @@ def run_report(rows: list[dict[str, Any]]) -> dict[str, Any]:
                       "missing": missing, "judged_sets": sum(judged_at(r, t) for r in j.values())}
     cards = [r["card_tokens"] for r in j.values()]
     return {"run": start["run"], "prereg": start["prereg"], "started_utc": start["started_utc"],
-            "policy_version_shipped": start["policy_version_shipped"], "valid": valid, "arms_missing": arms_missing,
+            "policy_version_shipped": start["policy_version_shipped"], "fingerprint": start.get("fingerprint"),
+            "valid": valid, "arms_missing": arms_missing,
             "attempted": len(attempted), "recorded_rows": recorded, "thinking": thinking,
             "sufficient": {a: sum(bool(v) for v in base[a].values()) for a in base}, "at": at,
             "judge_usd_per_query": spend.get("J", 0.0) / n, "card_tokens_mean_J": sum(cards) / len(cards) if cards else None,
@@ -172,15 +175,37 @@ def decide(one: dict[str, Any], two: dict[str, Any] | None, peaks: list[int]) ->
     first, second = sorted((one, two), key=lambda r: r["run"])
     starts = [dt.datetime.fromisoformat(r["started_utc"]) for r in (first, second)]
     timing = may_start(2, starts[1], starts[0]) if (first["run"], second["run"]) == (1, 2) else "run numbers"
-    same = first["prereg"] == second["prereg"] and first["policy_version_shipped"] == second["policy_version_shipped"]
+    same = first["prereg"] == second["prereg"] and first["fingerprint"] == second["fingerprint"]
     chosen = next((t for t in TIMEOUTS if first["at"][str(t)]["pass"] and second["at"][str(t)]["pass"]), None)
     if timing is not None or not same:
-        return {"outcome": "fail", "T": None, "why": timing or "different pre-registrations or policies",
+        return {"outcome": "fail", "T": None, "why": timing or "different pre-registrations or system fingerprints",
                 "mem_limit_mib": None}
     if chosen is None:
         return {"outcome": "fail", "T": None, "why": "no T passes in both runs", "mem_limit_mib": None}
+    usable = len(peaks) == 2 and not any(r.get("oom_kills") for r in (first, second))
     return {"outcome": "pick", "T": chosen, "why": "smallest T passing in both runs",
-            "mem_limit_mib": mem_limit_mib(peaks) if len(peaks) == 2 else None}
+            "mem_limit_mib": mem_limit_mib(peaks) if usable else None,
+            "mem_limit_note": None if usable else "no value: a memory.peak is missing or a run saw oom_kill > 0 (2g stays)"}
+
+
+def run2_blocked(report: dict[str, Any]) -> str | None:
+    """Run 2 is refused when run 1 already decides `fail`: invalid, or passing at no T."""
+    if not all(report["valid"].values()):
+        return f"run 1 is invalid ({report['valid']}): the outcome is fail; no run 2"
+    if not any(a["pass"] for a in report["at"].values()):
+        return "run 1 passes at no T: the outcome is fail; no run 2"
+    return None
+
+
+def oom_kills(directory: Path) -> int | None:
+    path = directory / "memory.events"
+    if not path.exists():
+        return None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        key, _, value = line.partition(" ")
+        if key == "oom_kill" and value.strip().isdigit():
+            return int(value)
+    return None
 
 
 def peak_of(directory: Path) -> int | None:
@@ -217,11 +242,13 @@ def self_test() -> None:
     assert may_start(2, dt.datetime(2026, 12, 6, 2, 30, tzinfo=utc), evening) is None  # evening, then morning
 
     def rows(run: int, started: dt.datetime, wait: list[float], judged_good: int, *, thinking: int = 0,
-             recorded: int = 0, capped: bool = False) -> list[dict[str, Any]]:
+             recorded: int = 0, capped: bool = False, unreported: int = 0, grade_thinking: int = 0,
+             image: str = "img1") -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = [
             {"kind": "start", "run": run, "prereg": "abc", "started_utc": started.isoformat(), "questions": 30,
-             "policy_version_shipped": "v" * 64},
-            {"kind": "thinking", "rows": 60, "positive": thinking, "unreported": 0},
+             "policy_version_shipped": "v" * 64, "fingerprint": {"prereg": "abc", "image_id": image}},
+            {"kind": "thinking", "lane_rows": sum(w <= 2.0 for w in wait), "lane_positive": thinking,
+             "lane_unreported": unreported, "grade_rows": 60, "grade_positive": grade_thinking},
             {"kind": "phase_spend", "arm": "J", "usd": "0.018"},
             {"kind": "end", "stopped_at_cap": capped}]
         for i in range(30):
@@ -251,15 +278,23 @@ def self_test() -> None:
     assert not r2["at"]["1.5"]["pass"] and not r2["at"]["1.5"]["checks"]["degradation"]
     assert r2["at"]["2.0"]["pass"]
     picked = decide(r1, r2, [700 * MIB, 760 * MIB])
-    assert picked == {"outcome": "pick", "T": 2.0, "why": "smallest T passing in both runs", "mem_limit_mib": 1024}
+    assert picked == {"outcome": "pick", "T": 2.0, "why": "smallest T passing in both runs", "mem_limit_mib": 1024,
+                      "mem_limit_note": None}
     both = decide(r1, run_report(rows(2, evening, fast, 24)), [700 * MIB, 700 * MIB])
     assert both["T"] == 1.5
     assert decide(r1, run_report(rows(2, morning + APART, fast, 24)), [1, 1])["outcome"] == "fail"  # same window
     assert decide(r1, None, [])["outcome"] == "pending"
     for bad in (rows(2, evening, fast, 24, thinking=1), rows(2, evening, fast, 24, recorded=1),
-                rows(2, evening, fast, 24, capped=True)):
+                rows(2, evening, fast, 24, capped=True), rows(2, evening, fast, 24, unreported=1),
+                rows(2, evening, fast, 24, grade_thinking=1)):
         assert not run_report(bad)["at"]["2.0"]["pass"]
         assert decide(r1, run_report(bad), [1, 1])["outcome"] == "fail"
+        assert run2_blocked(run_report(bad)) is not None  # as a run 1, it forbids run 2
+    assert run2_blocked(r1) is None and run2_blocked(run_report(rows(1, morning, [2.6] * 30, 24))) is not None
+    moved = decide(r1, run_report(rows(2, evening, fast, 24, image="img2")), [1, 1])
+    assert moved["outcome"] == "fail" and "fingerprint" in moved["why"]
+    oom = decide({**r1, "oom_kills": 1}, run_report(rows(2, evening, fast, 24)), [700 * MIB, 700 * MIB])
+    assert oom["T"] == 1.5 and oom["mem_limit_mib"] is None
     weak = run_report(rows(2, evening, fast, 9))  # judged sets sufficient on 9: beats V0 (3), not V2 (6)
     assert weak["at"]["2.0"]["vs"]["V0"]["gains"] == 6 and not weak["at"]["2.0"]["checks"]["beats_V2"]
     late = run_report(rows(2, evening, [2.6] * 30, 24))  # nothing in time: degraded everywhere
@@ -271,6 +306,7 @@ def self_test() -> None:
 def report_dir(directory: Path) -> dict[str, Any]:
     found = run_report(load(directory))
     found["memory_peak_bytes"] = peak_of(directory)
+    found["oom_kills"] = oom_kills(directory)
     (directory / "summary.json").write_text(json.dumps(found, indent=2, sort_keys=True, default=str) + "\n",
                                             encoding="utf-8")
     return found
@@ -298,6 +334,9 @@ def main(argv: list[str]) -> int:
             return 1
         other = runs[3 - run][0] if runs[3 - run] else None
         why = may_start(run, now, other)
+        done = [d for d in sorted(prereg.glob(f"run-{3 - run}-*")) if started(d) is not None]
+        if why is None and done:
+            why = run2_blocked(run_report(load(done[0])))
         print("ok" if why is None else f"refused: {why}")
         return 0 if why is None else 1
     if len(argv) not in (2, 3):
