@@ -19,12 +19,15 @@
 # Depends on (each a task in docs/progress.yaml; none of their files is claimed here):
 #   - SRV-LESSON graded cells (V.lesson-graded-cells, ADR-0041 Rework row 3): `diagnostic` questions and `check`
 #     items with `concepts` (exactly one) and `answer` ({type: choice|number|exact|self, ...}), `recall` with
-#     `concepts` (1-5), notebook `teaches`, notebook `language` (`ru`|`en`), and two published reads this spec calls:
-#     `reader.lessons.store.current_sha256(conn, lesson_id)` (exists, FR-LESSON-4) and a new
+#     `concepts` (1-5), notebook `teaches`, notebook `language` (`ru`|`en`), and three published reads this spec
+#     calls: `reader.lessons.store.current_sha256(conn, lesson_id)` (exists, FR-LESSON-4); a new
 #     `reader.lessons.store.graded_items(conn, course_id) -> list[GradedItem]`: for every lesson of the course that is
 #     not deleted or skipped, the items of its current revision with lesson id and ordinal, revision, cell id, cell
 #     index in the notebook, item id, item index in its cell, cell kind, answer type and concepts, in (ordinal, cell
-#     index, item index) order. That task adds the read (paired change).
+#     index, item index) order; and a new `reader.lessons.store.graded_items_of(conn, lesson_id, sha256) ->
+#     RevisionItems`: the same items of one stored revision (any revision, not only the current one) with their
+#     answer keys, plus the notebook `language`, used for grading (FR-LEARNER-6), in-lesson addressing
+#     (FR-LEARNER-5) and statement text (FR-LEARNER-12). That task adds both reads (paired change).
 #   - SRV-EVENTS (V.events-learner-diagnose, ADR-0041 Rework row 1): a published insert of a `job_keys` row (ON
 #     CONFLICT DO NOTHING) on the caller's transaction, deferred by FR-EVENTS-15's sweep, named here
 #     `reader.jobs.queue.insert_key(conn, kind, args)`; a published delete of a learner's keys of one kind,
@@ -195,8 +198,10 @@ requirements:
       (`session_full`).
       **Item addressing.** An `answer` or `recall_rating` with `serve_id` must name a `serve` row of this session
       with the same cell and item, else `item_unknown`; the server copies lesson, revision, `cell_kind`,
-      `answer_type` and `concepts` from that row. Without `serve_id`, the session must be a lesson session and the
-      cell and item must be in its pinned revision, else `item_unknown`; the server copies from that revision. The
+      `answer_type` and `concepts` from that row. Without `serve_id`, the server first looks for the session's `serve`
+      row for the cell and item in the pinned revision's lesson and, if one exists, uses it as if named; otherwise
+      the session must be a lesson session and the cell and item must be in its pinned revision, else
+      `item_unknown`, and the server copies from that revision. The
       event's `lesson_id` and `revision_sha256` are the item's, which in a review session may differ from the
       session's. `detail` holds the response, the self verdict, the rating, `passed`, the client times and the
       reason as canonical JSON of at most `bounds.detail_bytes` (else `detail_too_large`). No rule reads `detail`
@@ -214,7 +219,9 @@ requirements:
       Decision 3);
       `attempt` = 1 + the number of this learner's earlier non-skipped `answer` rows with the same (session_id,
       lesson_id, cell_id, item_id), null when skipped (a skip does not use up the first attempt);
-      `served_as` (ADR-0043 D3) = the `serve` row's `served_as` when `serve_id` is given, else `in_lesson`.
+      `served_as` (ADR-0043 D3) = the `served_as` of the session's `serve` row for (lesson, cell, item), whether or
+      not the client sent `serve_id` (a sent `serve_id` must name that row); `in_lesson` only when the session has
+      no `serve` row for the item.
       `recall_rating` takes `served_as` by the same rule and no outcome. Grading reads only the key; no model is
       called (ADR-0041 Forbidden).
     tests_planned:
@@ -329,7 +336,9 @@ requirements:
       **Disputes** (ADR-0041 Decision 3). A `dispute` event names a statement of the learner (`statement_id`, else
       `statement_unknown`); the server copies the statement's concept into `concepts`. The concept becomes
       `disputed`, recording the dispute's day; its rule state is kept and still changes through counted events. A
-      session **qualifies** when its `session_start` day ≥ the concept's `last_counted_day` + `recheck.min_days`.
+      session **qualifies** when its `session_start` comes after the `dispute` event by `seq` and its day ≥ the
+      concept's `last_counted_day` + `recheck.min_days`; a session already open when the dispute was posted does
+      not qualify.
       The dispute item is served in qualifying sessions (FR-LEARNER-4 b). `disputed` clears on the first counted
       answer on the concept with `served_as = dispute`, which also applies through the table. Otherwise it clears
       at the `session_end` of the `dispute.revert_after_sessions`-th qualifying session that ended without such an
@@ -412,22 +421,27 @@ requirements:
       **Job kinds** (SRV-EVENTS FR-EVENTS-1), exported by `reader.learner.jobs.JOB_KINDS`: `learner.diagnose`:
       queue `learner`, args `{owner_id: uuid, session_id: uuid}` (`extra="forbid"`), key `[owner_id, session_id]`,
       `max_attempts` `bounds.diagnose_max_attempts`, `transient` (asyncpg's connection errors and serialization
-      failures), `timeout_s` `bounds.diagnose_timeout_s`, priority 0. `learner.idle`: queue `learner`, args `{}`,
-      key `[]` (one key; the periodic entry re-enqueues it), `max_attempts` 1, `transient` (), `timeout_s`
-      `bounds.idle_timeout_s`, priority 0, a `periodic` entry every `rules.idle_sweep_minutes`.
+      failures), `timeout_s` `bounds.diagnose_timeout_s`, priority 0. `learner.idle`: queue `learner`, args `{slot: int}`
+      (`extra="forbid"`; the periodic slot, minutes since the epoch divided by `rules.idle_sweep_minutes`), key
+      `[slot]`, so each tick is its own key and a finished key never blocks the next tick, `max_attempts` 1,
+      `transient` (), `timeout_s` `bounds.idle_timeout_s`, priority 0, a `periodic` entry every
+      `rules.idle_sweep_minutes`.
     tests_planned:
-      - "test_jobs.py [unit]: both JobKind records equal the text; the catalog loads them through KIND_MODULES"
+      - "test_jobs.py [unit]: both JobKind records equal the text; the catalog loads them through KIND_MODULES; two consecutive ticks give two distinct learner.idle keys and both run"
   - id: FR-LEARNER-23
     text: >-
       **The item pool of a concept in a course.** `pool(course_items, state_log, concept)` is pure: from
       `reader.lessons.store.graded_items(conn, course_id)` (the course's lessons that are not deleted or skipped,
       current revisions), the items whose canonical concept (FR-LEARNER-9's `resolve`) is the concept and whose
       `cell_kind` is `check` with a machine-graded `answer_type` (for re-check and dispute items) or `check` or
-      `recall` (for review routes, FR-LEARNER-13). Order: by the learner's most recent non-skipped answer to (lesson,
-      cell, item) by `seq`, never-answered first, then lesson ordinal, cell index, item index. Re-checks and dispute
+      `recall` (for review routes, FR-LEARNER-13). Order for re-check and dispute items: items the learner has answered
+      (non-skipped) first, least recently answered first by `seq` of the most recent such answer, then
+      never-answered items (ADR-0041: "the concept's least recently answered machine-graded check item", which
+      presumes an answered item); ties by lesson ordinal, cell index, item index. Order for review routes:
+      never-answered first, then least recently answered, same ties. Re-checks and dispute
       items for a concept are scheduled only in a session of a course whose pool has an item for it.
     tests_planned:
-      - "test_pool.py [unit]: never-answered first; least recently answered next; ties by ordinal, cell index, item index; deleted and skipped lessons excluded; an alias-merged concept pools both ids' items; self-graded items never in a re-check pool"
+      - "test_pool.py [unit]: re-check and dispute order answered-least-recent first then never-answered; review order never-answered first; ties by ordinal, cell index, item index; deleted and skipped lessons excluded; an alias-merged concept pools both ids' items; self-graded items never in a re-check pool"
 
 invariants:
   - id: INV-LEARNER-1

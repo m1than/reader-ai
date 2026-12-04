@@ -4,7 +4,7 @@ title: Learner-rules as reporting, not deciding — pooled replay with two check
 status: proposed            # the owner decides (H3)
 date: 2026-12-04
 verified_by: "proposed: SRV-LEARNER tests that `served_as` is assigned by the server from the session's `serve` rows, that a retried session start writes no second schedule, that no item is served twice in one session, that every session serves its due re-checks before any review item, and that export then import reproduces `serve` rows and `served_as`; spikes/learner-rules part 1b (pre-registered, $0) reporting the serving model and H-cap; trace-check green"
-revisit_when: "proposed: at both checkpoints of Decision 1, with n met: more than half of 30 or more `mastered` decisions are revoked at their next counted re-check; or more than half of 20 or more probed gap flags have a correct probe; or part 1b shows a probe before the review for fewer than 90% of simulated gap flags"
+revisit_when: "proposed: at both checkpoints of Decision 1: (1) of 30 or more `mastered` decisions at the live streak that have a later counted re-check, more than half are revoked at that re-check; or (2) over 20 or more probed gap flags, the 95% Wilson lower bound of the share of probes answered correctly is above 0.5 (chosen); or (3) part 1b, at baseline and at course end, shows a probe before the review for fewer than 90% of simulated gap flags"
 supersedes: []
 amends: [ADR-0041]
 ---
@@ -24,7 +24,7 @@ Part 1 of that spike ([spikes/learner-rules/RESULT.md](../../spikes/learner-rule
 
 Two more facts:
 - **A smaller n does not help under the same bar.** The Wilson 95% lower bound (z = 1.96) of x out of n reaches 0.80 only at n ≥ 16, and for 16 ≤ n ≤ 24 only with every decision correct (16/16: 0.806; 20/20: 0.839; 19/20: 0.764; 23/24: 0.798); at n = 30 it needs 29 (computed, this ADR).
-- **A model fit was tried on paper and dropped.** A first draft of this ADR selected the streak by a pooled 4-parameter BKT fit (Corbett & Anderson 1995), as ADR-0041's Rejected options allow at $0. deep-reviewer's round 2 piloted that fit on part 1's simulated logs and found it failing its own validity criterion at baseline. A selection rule that cannot pass in simulation is not pre-registered here.
+- **A model fit was tried on paper and dropped.** A first draft of this ADR selected the streak by a pooled 4-parameter BKT fit (Corbett & Anderson 1995), as ADR-0041's Rejected options allow at $0. In an unrecorded 30-seed reviewer pilot (deep-reviewer round 2, not a pre-registered run) on part 1's simulated logs, the fit was valid in 16 of 30 baseline runs against the draft's own ≥ 90% criterion, and recovered guess and slip within 0.10 in 8 of 30. It was dropped as likely to fail that criterion, and for simplicity.
 
 Two research notes of 2026-12-04 bear on the items learner-rules reads:
 - [docs/research/learning-skills-abstraction-2026-12.md](../research/learning-skills-abstraction-2026-12.md): far-case check items (its rows A1 and A7);
@@ -38,7 +38,7 @@ Decision 5 takes them up as hypotheses only.
 | --- | --- | --- | --- |
 | What learner-rules does | **R1. Report only: pooled replay, two checkpoints, no automatic change** | No value moves on a measure that slip or the route itself confounds; the owner sees the numbers | Streak 3 and error run 2 stay unmeasured as values, as ADR-0041 already allows ("kept, too few decisions") |
 | | R2. Keep ADR-0041's selection rules | No change | Not robust; selects 2 through slip; the gap measure reads 0 by construction |
-| | R3. Select by a pooled BKT fit | Separates slip from mastery in principle | Fails its own validity criterion in simulation (deep-reviewer round 2 pilot) |
+| | R3. Select by a pooled BKT fit | Separates slip from mastery in principle | Likely to fail its own validity criterion in simulation: valid in 16 of 30 baseline runs against ≥ 90% (unrecorded deep-reviewer round-2 pilot) |
 | The log | **L1. A server-written `serve` row per scheduled item; `served_as` and `session_kind` assigned by the server** | The replay reads them from the log alone; export → import keeps them; served but unanswered items are visible | One event kind and two columns |
 | | L2. Record them in `detail` | No schema change | `detail` is kind-specific free data; nothing makes the server, not the client, the source |
 | Re-check cap and order | **H1. A hypothesis with a measurement plan** | No live change before evidence | Censoring stays as simulated until measured |
@@ -51,11 +51,11 @@ Decision 5 takes them up as hypotheses only.
 R1, L1, H1, T1. Every number marked *chosen* is an initial policy value (ADR-0039 A5). **No live value changes:** streak 3, error run 2, 10 attempts, the 1-day rule, the re-check cap of 5 and its order stay as ADR-0041 set them.
 
 **1. learner-rules reports; it does not change values.** Part 2 replays, at $0, every counted event (ADR-0041 Decision 3's definition, unchanged) since the learner's first stage-6 event, across all of the learner's courses. Concepts are keyed by canonical `con:` id at the run's `registry_version`. It runs weekly from 4 weeks after that first event.
-- **Checkpoint A** of a measure is the first weekly run at which its n is met: 30 mastery decisions, 20 probed gap flags (ADR-0041's n).
+- **Checkpoint A** of a measure is the first weekly run at which its n is met: 30 mastery decisions at the live streak that have a later counted re-check, 20 probed gap flags (ADR-0041's n).
 - **Checkpoint B** is the first later run that adds at least that n of new units since A. B is judged on the whole log, so its data overlap A's; the n new units are the fresh part.
 - **What it reports at A and B**, deciding nothing:
   - ADR-0041's mastery precision with its Wilson bound, by streak length 2–5, separately for re-served and first-exposure items and by `served_as`;
-  - the revocation share: `mastered` decisions whose next counted re-check is wrong;
+  - the revocation share: the share of those decisions whose next counted re-check is wrong;
   - for each gap flag, its **probe**: the concept's first counted answer with `served_as = recheck` after the flag, served before any `review` item on that concept. It reports the share of probes answered correctly, with the share of flags that have no probe, by reason (no re-check yet, review first, disputed first);
   - ADR-0041's false-alarm measure (two correct with no review in between).
 - **What changes a value.** A value changes only through a new ADR the owner accepts, with these reports as its evidence. The `revisit_when` of this ADR names the reports that call for one.
@@ -106,7 +106,7 @@ R1, L1, H1, T1. Every number marked *chosen* is an initial policy value (ADR-003
 ## Rejected options — why (numbers)
 
 - **R2.** It is not robust: 8 of 12 configurations agree. Where it passes, it selects 2 through slip (62% of baseline runs). Where it fails, `revisit_when` would probably fire, with a single-run probability of 0.88–0.93, although streak 3 is ≥ 96.9% known. The gap measure classifies no flag whenever every review is taken.
-- **R3.** In deep-reviewer's round-2 pilot on part 1's simulated logs, the fit fails its own validity criterion at baseline, so it could never decide.
+- **R3.** In an unrecorded 30-seed reviewer pilot (deep-reviewer round 2, not a pre-registered run) on part 1's simulated logs, the fit was valid in 16 of 30 baseline runs against the draft's own ≥ 90% criterion, and recovered guess and slip within 0.10 in 8 of 30. It would probably fail that criterion, and reporting only is simpler.
 - **L2.** A rule would read `detail`, which ADR-0041 keeps free-form and kind-specific.
 - **H2.** Its cost in minutes a day and its effect on gap-flag delay are unmeasured; part 1b measures both first (ADR-0039 rule A7).
 - **T2.** Far-case accuracy relative to principle items is unmeasured. Switching re-checks to far cases first could move revocations and gap flags through item difficulty alone.

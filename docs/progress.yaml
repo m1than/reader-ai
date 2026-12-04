@@ -2395,8 +2395,10 @@ tasks:
         events gain a server-written serve kind, served_as and session_kind; a review session is its own session;
         every session schedules due re-checks first. Re-check cap/order (H-cap, with a recommendation rule),
         far-case items (research note A1, A7) and objectives (course-structure note) are hypotheses with
-        measurement plans. A pooled-BKT selection (draft round 1) was dropped: deep-reviewer's round-2 pilot found
-        it failing its own validity criterion at baseline. Pointer line in ADR-0041, roadmap sentence. $0",
+        measurement plans. A pooled-BKT selection (draft round 1) was dropped: in an unrecorded 30-seed reviewer
+        pilot (deep-reviewer round 2, not a pre-registered run) on part 1's simulated logs, the fit was valid in 16
+        of 30 baseline runs against the draft's own >= 90% criterion, and recovered guess and slip within 0.10 in 8
+        of 30. Pointer line in ADR-0041, roadmap sentence. $0",
       reason: "ADR status is the owner's (H3); an ADR change is merged by the owner (ADR-0039 A9)",
       ask: "ADR-0043: accept, change or reject; open questions: (2) re-check cap/order after part 1b's H-cap numbers,
         (3) the time zone of the 1-day rule (initial UTC), (4) A1 principle-pair via its own spec, A7 and objectives

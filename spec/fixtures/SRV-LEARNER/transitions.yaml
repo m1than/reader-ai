@@ -128,6 +128,17 @@ cases:
       - [2, session_start, s2]
       - [2, session_end, s2]
     expect: { state: gap, streak: 0, error_run: 0, attempts: 0, disputed: false }
+  - name: a session already open when the dispute is posted does not qualify
+    events:
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [1, session_start, s1]
+      - [1, dispute, null, null, c, null, null, null]
+      - [1, session_end, s1]
+      - [2, session_start, s2]
+      - [2, session_end, s2]
+    expect: { state: gap, streak: 0, error_run: 0, attempts: 0, disputed: true }
+    note: "s1 started before the dispute, so only s2 qualifies; one qualifying session ended, so the dispute stands"
   - name: a counted in-lesson answer while disputed changes the rule state but does not clear the dispute
     events:
       - [0, answer, check, choice, c, wrong, 1, in_lesson]
