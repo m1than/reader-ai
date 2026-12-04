@@ -12,6 +12,7 @@ amends: [ADR-0004, ADR-0005, ADR-0009, ADR-0010, ADR-0015, ADR-0017, ADR-0039]
 ## Context
 
 > Amendment proposed by [ADR-0044](0044-learning-skills-layer.md) (2026-12-04): learning skills as `skills.yaml` rows selected by code; a `principle_pair` kind and faceted check items; runtime moves that serve G2-approved items as a third route-only action; follow-up answers never counted; proposed event extensions E1–E7 on top of ADR-0043's `serve` rows. In force once ADR-0044 is accepted; then, where the two disagree, ADR-0044 wins.
+> Amendment proposed by [ADR-0043](0043-learner-rules-criteria-amendment.md) (2026-12-04): learner-rules reports on the pooled log at two checkpoints and no longer changes the streak or the error run (a change needs a new ADR); learner events gain `served_as`, `session_kind` and a server-written `serve` kind, and every session serves its due re-checks first; live values are unchanged. In force once ADR-0043 is accepted; then, where the two disagree, ADR-0043 wins.
 
 The owner's mentor review (2026-12-02) set requirements R1–R18; [docs/research/learning-requirements-2026-12.md](../research/learning-requirements-2026-12.md) checks them against V/wave3 and the literature. Owner, 2026-12-02: "do it all in parallel and initialize". This ADR covers R5–R9, R11, R12 and the prerequisite part of R10 and R14 (note section 3.1), and R4 (section 3.2). The sandbox (R18) is a separate ADR. The hub UI (R1) comes later.
 

@@ -1,0 +1,168 @@
+# VEC-LEARNER-2: hand-built event sequences for reader.learner.state.replay (FR-LEARNER-9, -10, -14), rules_version 1.
+# No book text. Expected values are written by hand from ADR-0041 Decision 3 and spike operationalisations 2 and 8.
+# Event shorthand: [day, kind, cell_kind, answer_type, concept, outcome, attempt, served_as]; seq is the list order;
+# `day` is the calendar day in rules.day_zone (the test builds recorded_at at 12:00 of that day). `c` = con:a.
+# Expected: the concept's ConceptState fields after the last event (state, streak, error_run, attempts).
+# A `dispute` event is [day, dispute, null, null, concept, null, null, null]. Session rows are
+# [day, session_start | session_end, <session label>]; answer rows without a label belong to no qualifying session.
+# `due`, when given, is the re-check due day (FR-LEARNER-9), null when not due.
+
+defaults: { concept: "con:a" }
+
+cases:
+  - name: new + correct behaves as learning
+    events: [[0, answer, check, choice, c, correct, 1, in_lesson]]
+    expect: { state: learning, streak: 1, error_run: 0, attempts: 1 }
+  - name: learning, three correct -> mastered (streak 3); entering resets error run and attempts
+    events:
+      - [0, answer, check, choice, c, correct, 1, in_lesson]
+      - [0, answer, check, number, c, correct, 1, in_lesson]
+      - [1, answer, check, choice, c, correct, 1, recheck]
+    expect: { state: mastered, streak: 3, error_run: 0, attempts: 0 }
+  - name: learning, two wrong -> gap by error run
+    events:
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, answer, check, exact, c, wrong, 1, in_lesson]
+    expect: { state: gap, streak: 0, error_run: 0, attempts: 0 }
+  - name: learning, 10 counted without mastery and never two wrong in a row -> gap by attempts
+    events:
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [1, answer, check, choice, c, correct, 1, recheck]
+      - [2, answer, check, choice, c, wrong, 1, recheck]
+      - [3, answer, check, choice, c, correct, 1, recheck]
+      - [4, answer, check, choice, c, wrong, 1, recheck]
+      - [5, answer, check, choice, c, correct, 1, recheck]
+      - [6, answer, check, choice, c, wrong, 1, recheck]
+      - [7, answer, check, choice, c, correct, 1, recheck]
+      - [8, answer, check, choice, c, wrong, 1, recheck]
+      - [9, answer, check, choice, c, correct, 1, recheck]
+    expect: { state: learning, streak: 1, error_run: 0, attempts: 10 }
+    note: "the 10th counted answer is correct, and a correct answer is tested only for mastered, so no gap yet"
+  - name: the 10-attempt rule fires on a wrong answer
+    events:
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [1, answer, check, choice, c, correct, 1, recheck]
+      - [2, answer, check, choice, c, wrong, 1, recheck]
+      - [3, answer, check, choice, c, correct, 1, recheck]
+      - [4, answer, check, choice, c, wrong, 1, recheck]
+      - [5, answer, check, choice, c, correct, 1, recheck]
+      - [6, answer, check, choice, c, wrong, 1, recheck]
+      - [7, answer, check, choice, c, correct, 1, recheck]
+      - [8, answer, check, choice, c, correct, 1, recheck]
+      - [9, answer, check, choice, c, wrong, 1, recheck]
+    expect: { state: gap, streak: 0, error_run: 0, attempts: 0 }
+  - name: mastered + correct stays
+    events:
+      - [0, answer, check, choice, c, correct, 1, in_lesson]
+      - [0, answer, check, choice, c, correct, 1, in_lesson]
+      - [1, answer, check, choice, c, correct, 1, recheck]
+      - [2, answer, check, choice, c, correct, 1, recheck]
+    expect: { state: mastered, streak: 3, error_run: 0, attempts: 1 }
+    note: "mastered + correct has no operation, so the streak stays 3; attempts still counts the event"
+  - name: mastered + wrong -> learning (revocation), streak 0, error run 1, attempts 1 (operationalisation 2)
+    events:
+      - [0, answer, check, choice, c, correct, 1, in_lesson]
+      - [0, answer, check, choice, c, correct, 1, in_lesson]
+      - [1, answer, check, choice, c, correct, 1, recheck]
+      - [2, answer, check, choice, c, wrong, 1, recheck]
+    expect: { state: learning, streak: 0, error_run: 1, attempts: 1 }
+  - name: gap + wrong -> streak 0, stays gap
+    events:
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [1, answer, check, choice, c, wrong, 1, recheck]
+    expect: { state: gap, streak: 0, error_run: 0, attempts: 1 }
+  - name: gap, three correct -> mastered, with review answers on the re-check's day counted (operationalisation 8)
+    events:
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [1, answer, check, choice, c, correct, 1, recheck]
+      - [1, answer, check, choice, c, correct, 1, review]
+      - [1, answer, check, number, c, correct, 1, review]
+    expect: { state: mastered, streak: 3, error_run: 0, attempts: 0 }
+  - name: a re-check on the same day as the last counted event is not counted
+    events:
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, answer, check, choice, c, correct, 1, recheck]
+    expect: { state: learning, streak: 0, error_run: 1, attempts: 1 }
+  - name: pretest moves new to learning only; it never produces gap
+    events:
+      - [0, answer, diagnostic, choice, c, wrong, 1, in_lesson]
+      - [0, answer, diagnostic, choice, c, wrong, 1, in_lesson]
+    expect: { state: learning, streak: 0, error_run: 0, attempts: 0 }
+  - name: skipped, second attempts and self-graded answers count nothing
+    events:
+      - [0, answer, check, choice, c, skipped, null, in_lesson]
+      - [0, answer, check, choice, c, wrong, 2, in_lesson]
+      - [0, answer, check, self, c, wrong, 1, in_lesson]
+      - [0, answer, check, choice, c, correct, 1, in_lesson]
+    expect: { state: learning, streak: 1, error_run: 0, attempts: 1 }
+  - name: dispute; the dispute item answered on a later day clears it and applies through the table
+    events:
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, dispute, null, null, c, null, null, null]
+      - [1, answer, check, choice, c, correct, 1, dispute]
+    expect: { state: gap, streak: 1, error_run: 0, attempts: 1, disputed: false }
+  - name: dispute reverts at the session_end of the second qualifying session without a counted dispute answer
+    events:
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, dispute, null, null, c, null, null, null]
+      - [0, session_start, s0]
+      - [0, session_end, s0]
+      - [1, session_start, s1]
+      - [1, session_end, s1]
+      - [2, session_start, s2]
+    expect: { state: gap, streak: 0, error_run: 0, attempts: 0, disputed: true }
+    note: "s0 does not qualify (same day as the last counted event); s1 qualifies and ended; s2 has not ended, so the dispute stands"
+  - name: the same log after s2 ends reverts the dispute
+    events:
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, dispute, null, null, c, null, null, null]
+      - [0, session_start, s0]
+      - [0, session_end, s0]
+      - [1, session_start, s1]
+      - [1, session_end, s1]
+      - [2, session_start, s2]
+      - [2, session_end, s2]
+    expect: { state: gap, streak: 0, error_run: 0, attempts: 0, disputed: false }
+  - name: a session already open when the dispute is posted does not qualify
+    events:
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [1, session_start, s1]
+      - [1, dispute, null, null, c, null, null, null]
+      - [1, session_end, s1]
+      - [2, session_start, s2]
+      - [2, session_end, s2]
+    expect: { state: gap, streak: 0, error_run: 0, attempts: 0, disputed: true }
+    note: "s1 started before the dispute, so only s2 qualifies; one qualifying session ended, so the dispute stands"
+  - name: a counted in-lesson answer while disputed changes the rule state but does not clear the dispute
+    events:
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, answer, check, choice, c, wrong, 1, in_lesson]
+      - [0, dispute, null, null, c, null, null, null]
+      - [1, answer, check, choice, c, correct, 1, in_lesson]
+    expect: { state: gap, streak: 1, error_run: 0, attempts: 1, disputed: true }
+  - name: a concept with only pretest answers is not due
+    events:
+      - [0, answer, diagnostic, choice, c, correct, 1, in_lesson]
+    expect: { state: learning, streak: 0, error_run: 0, attempts: 0, due: null }
+  - name: learning is due one day after the last counted event
+    events:
+      - [3, answer, check, choice, c, correct, 1, in_lesson]
+    expect: { state: learning, streak: 1, error_run: 0, attempts: 1, due: 4 }
+  - name: mastered starts at a 1-day interval, doubles on a counted correct re-check, and an in-lesson correct answer does not double it
+    events:
+      - [0, answer, check, choice, c, correct, 1, in_lesson]
+      - [0, answer, check, choice, c, correct, 1, in_lesson]
+      - [1, answer, check, choice, c, correct, 1, recheck]
+      - [2, answer, check, choice, c, correct, 1, recheck]
+      - [2, answer, check, choice, c, correct, 1, in_lesson]
+    expect: { state: mastered, streak: 3, error_run: 0, attempts: 2, due: 4 }
+    note: "entering mastered on day 1 sets the interval to 1; the day-2 re-check doubles it to 2; the day-2 in-lesson answer counts but does not double; due = 2 + 2"
+  - name: the mastered interval stops at its maximum of 64 days
+    events_generated: "mastered on day 0, then a counted correct re-check on each due day, 10 times"
+    expect: { state: mastered, interval_days: 64 }

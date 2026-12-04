@@ -1,0 +1,87 @@
+# SRV-LEARNER rules (VEC-LEARNER-1). Shipped byte-identical as server/src/reader/learner/rules.yaml (FR-LEARNER-1).
+# Every value is an initial policy value (ADR-0039 A5), chosen and unmeasured unless its comment says otherwise.
+# A change of any value or template is a new rules_version.
+
+rules_version: 1
+
+day_zone: UTC                 # chosen; ADR-0043 open question 3 asks the owner for their zone
+default_language: ru          # chosen: the pilot material is Russian; notebook `language` overrides it
+idle_end_hours: 4             # chosen in ADR-0041; confirmed by the owner 2026-12-04 (Q3)
+idle_sweep_minutes: 15        # chosen: an ended session is seen at most 15 min after 4 h idle
+
+mastery_streak: 3             # chosen; Beck & Gong 2013 (ADR-0041 Decision 3)
+gap_error_run: 2              # chosen; no published source (ADR-0041)
+gap_attempts: 10              # chosen; Beck & Gong 2013 wheel-spinning (ADR-0041)
+
+counted:                      # ADR-0041 Decision 3, "What counts"
+  kind: answer
+  cell_kind: check
+  answer_types: [choice, number, exact]
+  outcomes: [correct, wrong]
+  attempt: 1
+  day_rule_for_served_as: [recheck, dispute]   # ADR-0041: the 1-day rule names re-checks and the dispute item
+
+pretest:                      # ADR-0041: pretest answers move new to learning and nothing else
+  cell_kind: diagnostic
+  answer_types: [choice, number, exact]
+  from: new
+  to: learning
+
+recheck:
+  min_days: 1                         # chosen (ADR-0041)
+  cap: 5                              # chosen (ADR-0041); ADR-0043 H-cap measures it
+  order: [gap, learning, mastered]    # ADR-0041
+  mastered_interval_start_days: 1     # chosen (ADR-0041): doubling from 1 day
+  mastered_interval_factor: 2         # chosen (ADR-0041: a doubling interval)
+  mastered_interval_max_days: 64      # chosen: bounds the doubling (1, 2, ..., 64 days)
+
+dispute:
+  revert_after_sessions: 2    # chosen (ADR-0041)
+
+review:
+  max_items: 10               # chosen (ADR-0041)
+  minutes_per_item: 1         # chosen (ADR-0041)
+  no_free_days: 2             # chosen (ADR-0041): no free minute on 2 consecutive study days -> optional
+
+# The transition table (ADR-0041 Decision 3). `new` behaves as `learning` (alias). Operations, applied in order:
+#   streak_inc, streak_zero, error_inc, error_zero, error_set_1, attempts_set_1,
+#   to_mastered_if_streak (streak >= mastery_streak), to_gap_if_error_run (error_run >= gap_error_run),
+#   to_gap_if_attempts (attempts >= gap_attempts, tested only when the error-run test did not fire),
+#   to_learning.
+# Every counted event first increments `attempts`; entering gap or mastered resets error_run and attempts.
+state_alias: { new: learning }
+transitions:
+  - { state: learning, outcome: correct, ops: [streak_inc, error_zero, to_mastered_if_streak] }
+  - { state: learning, outcome: wrong,   ops: [streak_zero, error_inc, to_gap_if_error_run, to_gap_if_attempts] }
+  - { state: mastered, outcome: correct, ops: [] }
+  - { state: mastered, outcome: wrong,   ops: [to_learning, streak_zero, error_set_1, attempts_set_1] }
+  - { state: gap,      outcome: correct, ops: [streak_inc, error_zero, to_mastered_if_streak] }
+  - { state: gap,      outcome: wrong,   ops: [streak_zero] }
+
+# Statement templates (ADR-0041 Decision 5): the task and the observations, never the person.
+# Placeholders per rule are closed; FR-LEARNER-12.
+# Word check (FR-LEARNER-12): casefolded NFC words; a word equal to a `forbidden_words` entry, or starting with a
+# `forbidden_stems` entry, is refused.
+forbidden_words:
+  en: [you, your, yours, yourself, yourselves]
+  ru: [ты, тебя, тебе, тобой, твой, твоя, твоё, твои, вы, вас, вам, вами, ваш, ваша, ваше, ваши]
+forbidden_stems:
+  en: [lazy, careless, fail]
+  ru: [ленив, невнимател, провал]
+templates:
+  gap.error_run:
+    placeholders: [label, count, items]
+    en: "{label}: the last {count} check answers on this concept were wrong (items {items}). A review session is scheduled."
+    ru: "{label}: неверных проверочных ответов подряд по этому понятию: {count} (задания {items}). Запланировано повторение."
+  gap.attempts:
+    placeholders: [label, count]
+    en: "{label}: {count} counted answers on this concept without reaching mastery. A review session is scheduled."
+    ru: "{label}: засчитанных ответов по этому понятию без освоения: {count}. Запланировано повторение."
+  mastered.streak:
+    placeholders: [label, count, items]
+    en: "{label}: {count} correct check answers in a row (items {items}). Marked as mastered; a later re-check will confirm it."
+    ru: "{label}: верных проверочных ответов подряд: {count} (задания {items}). Отмечено как освоенное; позднее будет повторная проверка."
+  mastered.revoked:
+    placeholders: [label, items]
+    en: "{label}: a later check answer was wrong (item {items}). The concept is back in learning."
+    ru: "{label}: более поздний проверочный ответ неверен (задание {items}). Понятие снова в изучении."

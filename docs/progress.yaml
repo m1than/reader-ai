@@ -2406,7 +2406,8 @@ tasks:
         proposed ADR amending ADR-0041's learner-rules criteria (re-check budget for mastered: an unmeasured
         hypothesis, the cap and priority were not varied; a slip-aware
         streak comparison, a review-independent false-alarm measure, served_as in learner_events) before SRV-LEARNER
-        is specced; that ADR is complex work (Fable) and is not drafted here" }
+        is specced; that ADR is complex work (Fable) and is not drafted here. Done: ADR-0043 (proposed),
+        V.adr-learner-rules; part 1b is V.spike.learner-rules-1b, gated on the owner's acceptance" }
   - { id: V.kb-registry-slice, stage: 6, kind: module, status: done, needs: [V.adr-learner-model],
       branch: V/kb-registry-slice,
       what: "ADR-0041 open question 1 (owner, 2026-12-04: yes): a minimal SRV-KB concept registry (con ids, aliases,
@@ -2536,6 +2537,41 @@ tasks:
       what: "WEB-KB defers: the [browser] matrix of /concepts (1280, 1024 and 390 px, light and dark: axe, overflow,
         CSP, focus outline) and the WEB-UI test-server stubs of /api/kb/* it needs; closes OPS-DOD kb.approve's
         a11y cell" }
+  - { id: V.adr-learner-rules, stage: V, kind: design, status: blocked, needs: [V.spike.learner-rules],
+      branch: V/learner-model-spec,
+      what: "ADR-0043 (proposed) amends ADR-0041 from learner-rules part 1: learner-rules reports only (pooled
+        cumulative weekly replay, two checkpoints with fresh n between them; precision by streak length and
+        served_as, revocation share, a re-check probe served before any review, the old measures) and changes no
+        value: streak 3 and error run 2 stay, a change needs a new ADR (revisit_when names the reports). Learner
+        events gain a server-written serve kind, served_as and session_kind; a review session is its own session;
+        every session schedules due re-checks first. Re-check cap/order (H-cap, with a recommendation rule),
+        far-case items (research note A1, A7) and objectives (course-structure note) are hypotheses with
+        measurement plans. A pooled-BKT selection (draft round 1) was dropped: in an unrecorded 30-seed reviewer
+        pilot (deep-reviewer round 2, not a pre-registered run) on part 1's simulated logs, the fit was valid in 16
+        of 30 baseline runs against the draft's own >= 90% criterion, and recovered guess and slip within 0.10 in 8
+        of 30. Pointer line in ADR-0041, roadmap sentence. $0",
+      reason: "ADR status is the owner's (H3); an ADR change is merged by the owner (ADR-0039 A9)",
+      ask: "ADR-0043: accept, change or reject; open questions: (2) re-check cap/order after part 1b's H-cap numbers,
+        (3) the time zone of the 1-day rule (initial UTC), (4) A1 principle-pair via its own spec, A7 and objectives
+        left to their measurements and own ADRs" }
+  - { id: V.spike.learner-rules-1b, stage: 6, kind: spike, status: todo, needs: [V.adr-learner-rules],
+      what: "ADR-0043 Decision 4: $0 simulation, run once, pre-registered in spikes/learner-rules/README.md and
+        reviewed before the run: Decision 3's serving model with served_as/session_kind read from events; the five
+        H-cap configurations (cap 5/8 x reserved mastered slots 0/1/2 minus the baseline); reports uncensored
+        decisions, re-check minutes a day, flag-to-probe days, share of flags probed before the review; the
+        recommendation rule written in the ADR" }
+  - { id: V.lesson-graded-cells, stage: 6, kind: module, status: todo, needs: [V.adr-learner-model],
+      what: "ADR-0041 Rework row 3: SRV-LESSON cell.schema.json gains the graded pretest (`diagnostic` with
+        concepts and answer), the `check` kind (1-20 items, one concept each, answer types choice/number/exact/self),
+        recall concepts 1-5 and notebook `teaches` (<= 10); VEC-LESSON-1 changes with its tests (H2). SRV-LEARNER
+        reads these cells" }
+  - { id: V.learner-spec, stage: 6, kind: design, status: in_progress, needs: [V.adr-learner-model],
+      branch: V/learner-model-spec,
+      what: "spec/modules/SRV-LEARNER.yaml (draft): ADR-0041 plus ADR-0043's Decision 4 as conditional" }
+  - { id: S6.SRV-LEARNER, stage: 6, kind: module, track: product, status: todo,
+      needs: [V.learner-spec, V.lesson-graded-cells, V.events-learner-diagnose, V.kb-registry-slice],
+      what: "SRV-LEARNER Red then Green: approve the spec by agent with its Red tests (T5 needs every FR/INV/VEC
+        traced), then the code. ADR-0043's requirements are built only once the owner accepts it" }
   - { id: V.kernel-microvm, stage: V, kind: spike, status: done, needs: [V.learning-requirements],
       branch: V/kernel-microvm,
       what: "Merged into V/wave3 (021fcae8). spikes/kernel-microvm, zero credit, owner-run, never run yet: arm A
