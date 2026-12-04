@@ -221,17 +221,25 @@ python3 spikes/lesson-dataset/label.py self-test   # the validator, the cost mat
 1. `label.py self-test` must pass.
 2. **Pick the dataset.** The newest `lessons-<ts>/` under `~/reader-live/datasets/` that holds `manifest.json` and `moments.jsonl`. It must be owned by the user, mode 0700, outside any git checkout, and not labelled yet (no `labels.jsonl`).
 3. **`prepare`** (host) builds one request per moment, in dataset order, and checks the cap (below). It writes `labels-work-<ts>/requests.jsonl` and `budget.json`.
-   - Input per moment: `kind`, `moment_type`, the cell text (cut at 8,000 characters) and the cell metadata fields a labeller needs (`questions`, `options`, `rejected_because`, claim texts, `front`, `back`, `finding`, `correction`, `asserts`, `items`, `as_of`; cut at 4,000 characters). Citations, provenance, routes and verification are left out.
-   - Items to key: the moment's `pretest`, `open` and `check` items whose `answer_status` is `missing`. Recall cards already carry a `self` key.
+   - Input per moment: `kind`, `moment_type`, the cell text (cut at 8,000 characters) and the cell metadata fields a labeller needs (`questions`, `options`, `rejected_because`, claim texts, `front`, `back`, `finding`, `correction`, `asserts`, `items`, `as_of`). The metadata goes in as a JSON object; over 4,000 characters it is sent as its cut JSON text. Citations, provenance, routes and verification are left out.
+   - Items to key: the moment's `pretest`, `open` and `check` items whose `answer_status` is `missing`, each prompt cut at 1,000 characters. Recall cards already carry a `self` key.
    - For a moment with items to key, the claim texts of the same lesson (`claims.jsonl`, at most 4,000 characters) are added as `lesson_claims`. The rubric allows a key only when the moment or these claims state it.
    - Cuts are counted (`cut text / meta / claims` on stdout), never silent.
-4. **The calls.** `label.sh` pipes the token and then the requests into the container: `{ security … -w; cat requests.jsonl; } | docker run -i …`, the hardened flags of tutor-call. The container's shell reads the first line into `CLAUDE_CODE_OAUTH_TOKEN` and runs `label.py call`.
+4. **The calls.** `label.sh` pipes the token and then the requests into the container: `{ security … -w && cat requests.jsonl; } | docker run -i …`, with the hardened flags of tutor-call.
+   - The container's shell reads the first line into `CLAUDE_CODE_OAUTH_TOKEN` and runs `label.py call`.
+   - When the Keychain read fails, `&&` sends nothing. An empty first line, or one that starts with `{` (a request), stops the container before any call. A request can therefore never be taken for the token.
+   - The dry run sends a placeholder line and the requests through the same shell snippet.
    - Each call goes through the Agent SDK as `spikes/tutor-call/call.py`: the rubric as the system prompt, no tools, no setting sources, one turn, `model claude-haiku-5-5`.
    - The CLI environment adds `CLAUDE_CODE_MAX_OUTPUT_TOKENS=1200` and the thinking-off pair of SRV-AGENT FR-AGENT-13 (a): `MAX_THINKING_TOKENS=0` and `CLAUDE_CODE_MODEL_CAPABILITIES=claude-haiku-5-5*=-rejects_disabled_thinking`.
    - Calls run one at a time, each with a 180 s timeout. The container is killed after 1,800 s.
-   - The container prints one protocol line per call on stdout, which is piped straight into `label.py collect`. Its stderr goes to `labels-work-<ts>/call.stderr`.
-5. **`collect`** (host) appends `responses.jsonl` (the replies) and `spend.jsonl` (index, USD and error class per call) as each call arrives, so a killed run still records its spend. When the stream ends, it validates every reply and writes `labels.jsonl` and `labels-manifest.json`.
-6. `label.sh` prints the `budget.ledger` row to record.
+   - The container prints protocol lines on stdout, piped straight into `label.py collect`: `start` (before each call, with its reserve), `call`, `skip` and `end`. Its stderr goes to `labels-work-<ts>/call.stderr`; stdout shows only that file's size.
+5. **`collect`** (host) appends to `spend.jsonl` as each line arrives: `start`, `call` (index, USD, error class), `skip` and `end` rows. The replies go to `responses.jsonl`. When the stream ends, it writes an `eof` row.
+   - It ignores Ctrl-C and reads until the container stops (`docker run` forwards the signal), so every started call is recorded.
+   - Then it validates every reply and writes `labels.jsonl` and `labels-manifest.json` into the dataset directory.
+   - A run without one valid label (a bad token, every call failed) writes both files into the work directory instead. The dataset stays unlabelled and can be run again.
+6. `label.sh` prints the run's spend (`label.py spent`: settled and counted USD) and the `budget.ledger` row, at the counted amount.
+
+One labelling run at a time: `label.sh` holds `~/reader-live/datasets/.label-lock` (a directory) while it runs. A `kill -9` leaves it behind; the owner removes it.
 
 ### Prompt `label-v1` and the closed lists
 
@@ -253,6 +261,7 @@ The model returns one JSON object:
 | Code | Rule |
 | --- | --- |
 | `json_parse`, `not_object` | The reply is one JSON object (one surrounding code fence is tolerated) |
+| `keys_not_list` | `keys` is a list |
 | `top_keys`, `diagram_shape`, `key_shape` | Exactly the keys above |
 | `wanted_type`, `derivable_type` | Booleans are booleans |
 | `kind_closed`, `confidence_closed` | Values from the closed lists |
@@ -268,8 +277,8 @@ An invalid reply is kept as `status: invalid` with its codes. It is not retried.
 | File | Content |
 | --- | --- |
 | `labels.jsonl` | One row per moment: `moment_id`, `status` (`ok`, `invalid`, `call_error`, `skipped_cap`, `skipped_errors`, `not_called`), `errors`, `diagram`, `keys` (with `item_id`), `usd`, `usage`, `labelled_by: model:claude-haiku-5-5`, `label_version`/`prompt_version: label-v1` |
-| `labels-manifest.json` | `rubric_sha256`, `labeller_sha256`, `dataset_manifest_sha256`, the counts printed on stdout, `spend` |
-| `labels-work-<ts>/` | `requests.jsonl`, `budget.json`, `responses.jsonl` (the replies), `spend.jsonl`, `call.stderr` |
+| `labels-manifest.json` | `rubric_sha256`, `labeller_sha256`, `dataset_manifest_sha256`, the counts printed on stdout, `spend`, `written_to` |
+| `labels-work-<ts>/` | `requests.jsonl`, `budget.json`, `responses.jsonl` (the replies), `spend.jsonl`, `call.stderr` (the CLI's stderr, which may hold text) |
 
 `moments.jsonl` is not rewritten: its sha256 stays the one in `manifest.json`. A consumer joins `labels.jsonl` by `moment_id`.
 
@@ -279,15 +288,25 @@ An invalid reply is kept as `status: invalid` with its codes. It is not retried.
 
 The hard cap is **$0.10** (`HARD_CAP_USD`), about 3× the owner-approved estimate of $0.03. It is funded from `budget.live_runs_usd`.
 
+- **It is a lifetime cap.** It covers every labelling run under `~/reader-live/datasets/`, for any dataset. Labelling a second dataset needs a new owner approval and a new `HARD_CAP_USD`.
 - **Before any call**, `prepare` refuses when:
   - the cap exceeds $0.10, or the live budget left (`live_runs_usd − spent_usd` in docs/progress.yaml);
-  - the sum of the requests' reserves exceeds what is left of the cap after every earlier labelling run (the sum of every `labels-work-*/spend.jsonl` under `~/reader-live/datasets/`, killed runs included);
+  - the sum of the requests' reserves exceeds what is left of the cap after every earlier labelling run;
   - the dataset is already labelled.
-- **A call's reserve** is its upper-bound cost:
+- **What an earlier run counts** (`work_spend`, per `labels-work-*/`):
+  - its settled calls;
+  - plus the reserve of every call that started but never settled;
+  - plus, when its `spend.jsonl` has no `eof` row (the collector was killed or crashed), the reserve of every request that was neither settled nor skipped.
+- **A call's reserve** is an estimated upper bound of its cost:
   - every input token at the 1-hour cache-write rate, $0.20 per million. Input tokens = (prompt + rubric characters) · 0.40 + 410;
   - plus 1,200 output tokens at $0.50 per million (thinking counts inside that cap).
-- **During the run.** A call starts only when what is left covers its reserve. Otherwise it and every later moment are `skipped_cap`. Each call passes `max_budget_usd = min(left, 2 × reserve)` to the SDK. It is charged max(SDK-reported cost, cost recomputed from its usage at the committed rates), or its full reserve when neither is known (timeout, no result). Three failed calls in a row end the run (`skipped_errors`), so a bad token cannot use up the reserves.
-- **Limit.** The total can pass the cap only if a single call costs more than its reserve: the CLI retrying a request inside one call (the `multiple_2xx` case seen in V.kl-prefixes). The overshoot is bounded by that one call.
+  - 0.40 tokens per character is the top of the range measured on book prose. JSON punctuation, code cells and ids can tokenise denser, so the input part is an estimate, not a bound. The run-time rules below are the guard.
+- **During the run:**
+  - A call starts only when what is left covers its reserve. Otherwise it and every later moment are `skipped_cap`.
+  - Each call passes `max_budget_usd = min(left, 2 × reserve)` to the SDK.
+  - A call is charged max(SDK-reported cost, cost recomputed from its usage at the committed rates). A failed call is charged at least its reserve, and an error raised after the result keeps that result's cost.
+  - Three failed calls in a row end the run (`skipped_errors`), so a bad token cannot use up the reserves.
+- **Limit.** The total can pass the cap only if a single call costs more than its reserve: an input denser than estimated, or the CLI retrying a request inside one call (the `multiple_2xx` case seen in V.kl-prefixes). The overshoot is bounded by that one call.
 
 **Estimate for the 2026-12-04 dataset** (61 moments, 34,379 text characters, 26 items to key, 3 lessons; computed, not run):
 

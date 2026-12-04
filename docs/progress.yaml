@@ -3997,7 +3997,7 @@ tasks:
         with Haiku 5.5, about $0.03, output private under ~/reader-live/datasets",
       built: "spikes/lesson-dataset/label.py + label.sh (README 'Labelling pass', prompt label-v1): one Haiku 5.5 call per
         moment (diagram wanted, kind from a closed list of 9, Excalidraw spec; an answer key per pretest/open item when
-        the moment or the lesson's claims state it); validator with 21 rule codes; labels.jsonl and
+        the moment or the lesson's claims state it); validator with 20 rule codes; labels.jsonl and
         labels-manifest.json (0600) in the dataset directory; stdout counts and USD only. Token as spikes/tutor-call
         (Keychain piped into the reader-spike-compile container, never printed). Hard cap $0.10: prepare refuses a cap
         above it or above the live budget left, or an estimate upper bound above what is left after earlier labelling
@@ -4006,8 +4006,17 @@ tasks:
       cost: "estimate for the 2026-12-04 dataset (61 moments, 26 items to key): upper ≈ $0.065 (input ≈ 141k tokens at the
         1-hour cache-write rate $0.20/M, 1,200 output tokens per call at $0.50/M), expected ≈ $0.03-0.04; cap $0.10 from
         live_runs_usd",
-      run: "bash spikes/lesson-dataset/label.sh   (cap $0.10; --cap lowers it). Then add the printed budget.ledger row,
-        add its usd to budget.spent_usd, and the counts (never text) to the README run log",
+      run: "bash spikes/lesson-dataset/label.sh   (cap $0.10, a lifetime cap over all labelling runs; --cap lowers it).
+        Then add the printed budget.ledger row (the counted USD), add it to budget.spent_usd, and the counts (never
+        text) to the README run log",
+      review: "deep-reviewer round 1 (privacy and cost): changes. Blocking, both fixed: (1) a failed Keychain read let
+        request 0 be taken as the token -> `security -w && cat`, and the entry rejects an empty or `{` first line;
+        (2) spend recorded only after a call returned -> `start` rows before each call, collector `eof` row,
+        work_spend counts unsettled/unseen calls at their reserve, errors keep the result's cost and are charged
+        at least the reserve. Non-blocking, fixed: all-failed run leaves the dataset unlabelled; meta as an object,
+        reserve called an estimate; malformed protocol lines are noise; a run lock; lifetime cap documented;
+        `label.py spent` for the ledger row; dry run exercises the token-line split; stderr size shown; item
+        suffixes with '#'; 20 rule codes, keys_not_list in the table. Kept: default cap $0.10 (the task's cap)",
       run_by: "owner: the script reads the Keychain item reader-ai/claude-oauth-token. The agent may run it only after the
         owner adds a budget.*_by_agent line and an allow rule for it, as budget.tutor_spike_by_agent for tutor-call;
         decision item 3 approves the spend, not the Keychain read by the agent" }

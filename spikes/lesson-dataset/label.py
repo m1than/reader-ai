@@ -2,15 +2,16 @@
 
 Run by spikes/lesson-dataset/label.sh (README "Labelling pass"). Subcommands:
 
-  self-test                  the validator, the cost math and the cap loop on synthetic cases; no file, no network
+  self-test        the validator, the cost math, the cap loop and the spend accounting on synthetic cases; no network
   prepare  --dataset D --work W --cap USD --progress P
-                             host: reads D/moments.jsonl, D/items.jsonl, D/claims.jsonl; checks the cap; writes
-                             W/requests.jsonl and W/budget.json; prints counts and the estimate
-  call [--fake]              container (real) or host (--fake, the dry run): requests on stdin, one protocol line
-                             per call on stdout; real calls go through the Agent SDK as spikes/tutor-call/call.py
+                   host: reads D/moments.jsonl, D/items.jsonl, D/claims.jsonl; checks the cap; writes
+                   W/requests.jsonl and W/budget.json; prints counts and the estimate
+  call [--fake]    container (real) or host (--fake, the dry run): requests on stdin, protocol lines on stdout
+                   (start, call, skip, end); real calls go through the Agent SDK as spikes/tutor-call/call.py
   collect  --dataset D --work W
-                             host: protocol lines on stdin -> W/responses.jsonl, W/spend.jsonl; validates; writes
-                             D/labels.jsonl and D/labels-manifest.json; prints counts and spend
+                   host: protocol lines on stdin -> W/responses.jsonl, W/spend.jsonl; validates; writes
+                   D/labels.jsonl and D/labels-manifest.json (into W when no label is valid); prints counts and spend
+  spent  --work W  host: one run's settled and counted USD (work_spend); numbers only
 
 Privacy (README "Privacy rules"): every file this script writes is created 0600 with O_EXCL in a directory that is
 owned by this user, mode 0700 and outside any git checkout. stdout carries counts, rule codes, USD amounts and the
@@ -21,8 +22,9 @@ the CLI.
 Cost (README "Labelling pass"): each request carries a reserve, its upper-bound cost (every input token at the
 1-hour cache-write rate, the whole output cap at the output rate). `prepare` refuses when the cap exceeds HARD_CAP_USD
 or the live budget left, or the sum of the reserves exceeds what is left of the cap after every earlier labelling
-run under the same base directory. During the run a call starts only when what is left covers its reserve, and each
-call is charged max(SDK-reported cost, cost recomputed from its usage), or its reserve when neither exists.
+run under the same base directory (work_spend). During the run a call starts only when what is left covers its
+reserve; it is charged max(SDK-reported cost, cost recomputed from its usage), and at least its reserve when it
+failed or neither cost is known. A call that started but never settled counts at its reserve.
 """
 
 from __future__ import annotations
@@ -56,6 +58,7 @@ STOP_AFTER_ERRORS: Final = 3  # consecutive failed calls end the run (a bad toke
 TEXT_MAX: Final = 8000
 META_MAX: Final = 4000
 CLAIMS_MAX: Final = 4000
+ITEM_PROMPT_MAX: Final = 1000
 # Output limits the validator enforces
 SPEC_MAX: Final = 600
 KEY_MAX: Final = 300
@@ -189,14 +192,42 @@ def live_budget_left(progress: Path) -> float:
     return float(m_budget.group(1)) - float(m_spent.group(1))
 
 
+def work_spend(work: Path) -> tuple[float, float]:
+    """(settled, counted) for one labelling run. `settled` sums the charged calls. `counted` is what the cap counts:
+    the settled calls, plus the reserve of every call that started but never settled, plus, when the collector did
+    not see the end of the stream (no `eof` row: killed, crashed), the reserve of every request neither settled
+    nor skipped. Unparsable lines (a torn last write) are ignored; the missing `eof` then counts conservatively."""
+    reqs = read_jsonl(work / "requests.jsonl") if (work / "requests.jsonl").exists() else []
+    settled: dict[int, float] = {}
+    started: set[int] = set()
+    skipped: set[int] = set()
+    complete = False
+    if (work / "spend.jsonl").exists():
+        for line in (work / "spend.jsonl").read_text("utf-8").splitlines():
+            try:
+                row = json.loads(line)
+                t = row["t"]
+                if t == "call":
+                    settled[int(row["i"])] = float(row["usd"])
+                elif t == "start":
+                    started.add(int(row["i"]))
+                elif t == "skip":
+                    skipped.add(int(row["i"]))
+                elif t == "eof":
+                    complete = True
+            except (ValueError, KeyError, TypeError):
+                continue
+    counted = sum(settled.values())
+    for r in reqs:
+        i = int(r["i"])
+        if i not in settled and (i in started or not (complete or i in skipped)):
+            counted += float(r["reserve_usd"])
+    return sum(settled.values()), counted
+
+
 def spent_before(base: Path) -> float:
-    """Every earlier labelling run's charges under the base directory (killed runs included: spend.jsonl is
-    written per call)."""
-    total = 0.0
-    for f in sorted(base.glob("lessons-*/labels-work-*/spend.jsonl")):
-        for row in read_jsonl(f):
-            total += float(row.get("usd") or 0)
-    return total
+    """What every earlier labelling run under the base directory counts against the cap (work_spend)."""
+    return sum(work_spend(w)[1] for w in sorted(base.glob("lessons-*/labels-work-*")) if w.is_dir())
 
 
 # ---------------------------------------------------------------------------------------------------- requests
@@ -224,9 +255,13 @@ def build_requests(moments: list[Record], items: list[Record], claims: list[Reco
     out: list[Record] = []
     for index, m in enumerate(moments):
         text, t_cut = cut(str(m["content"]["text"]), TEXT_MAX)
-        meta_json, m_cut = cut(json.dumps(meta_of(m.get("reader") or {}), ensure_ascii=False, sort_keys=True), META_MAX)
+        meta = meta_of(m.get("reader") or {})
+        meta_json = json.dumps(meta, ensure_ascii=False, sort_keys=True)
+        m_cut = len(meta_json) > META_MAX
         its = by_moment.get(m["moment_id"], [])
-        suffixes = [str(i["item_id"]).rsplit("#", 1)[1] for i in its]
+        # item_id = <moment_id>#<question id>; the question id may itself contain '#'
+        suffixes = [str(i["item_id"])[len(m["moment_id"]) + 1:] for i in its]
+        item_prompts = [cut(str(i["prompt"]), ITEM_PROMPT_MAX) for i in its]
         lesson_claims: list[str] = []
         c_cut = False
         if its:
@@ -238,12 +273,16 @@ def build_requests(moments: list[Record], items: list[Record], claims: list[Reco
                 lesson_claims.append(ct)
                 used += len(ct)
         prompt = json.dumps({
-            "moment": {"kind": m["kind"], "moment_type": m["moment_type"], "text": text, "meta": meta_json},
-            "items": [{"item": s, "role": i["role"], "prompt": i["prompt"]} for s, i in zip(suffixes, its, strict=True)],
+            # meta as an object (no escaping); a meta too long is sent as its cut JSON text
+            "moment": {"kind": m["kind"], "moment_type": m["moment_type"], "text": text,
+                       "meta": meta_json[:META_MAX] if m_cut else meta},
+            "items": [{"item": s, "role": i["role"], "prompt": p}
+                      for s, i, (p, _) in zip(suffixes, its, item_prompts, strict=True)],
             "lesson_claims": lesson_claims,
         }, ensure_ascii=False, sort_keys=True)
         stats["text_cut"] += t_cut
         stats["meta_cut"] += m_cut
+        stats["item_prompt_cut"] += sum(c for _, c in item_prompts)
         stats["claims_cut"] += c_cut
         stats["items_to_key"] += len(its)
         stats["prompt_chars"] += len(prompt)
@@ -327,7 +366,9 @@ Caller = Callable[[Record, float], Record]
 
 def run_calls(requests: Iterable[Record], left: float, caller: Caller, emit: Callable[[Record], None]) -> float:
     """Sequential calls under the cap. A call starts only when `left` covers its reserve; after a skip every
-    later request is skipped too. Returns what is left."""
+    later request is skipped too. A `start` row is emitted (and must be written by the collector) before each call,
+    so a call that never settles still counts at its reserve. A failed call is charged at least its reserve.
+    Returns what is left."""
     errors = 0
     stopped: str | None = None
     for req in requests:
@@ -337,8 +378,11 @@ def run_calls(requests: Iterable[Record], left: float, caller: Caller, emit: Cal
         if stopped is not None:
             emit({"t": "skip", "i": req["i"], "reason": stopped})
             continue
+        emit({"t": "start", "i": req["i"], "reserve_usd": reserve})
         row = caller(req, min(left, 2 * reserve))
         row["usd"] = charge(row.get("reported_usd"), row.get("usage"), reserve)
+        if row.get("error"):
+            row["usd"] = max(row["usd"], reserve)
         left -= row["usd"]
         emit({"t": "call", "i": req["i"], **row})
         errors = errors + 1 if row.get("error") else 0
@@ -360,21 +404,31 @@ def sdk_caller(req: Record, budget: float) -> Record:  # pragma: no cover - runs
     opts = ClaudeAgentOptions(system_prompt=RUBRIC, tools=[], allowed_tools=[], setting_sources=[], max_turns=1,
                               model=MODEL, max_budget_usd=budget, env=env)
 
-    async def one() -> Record:
-        text, result = "", None
+    # Filled while the stream runs, so an error raised after the ResultMessage (the SDK raises on an is_error
+    # result, error_max_budget_usd included) keeps the reported cost and usage.
+    seen: Record = {"text": "", "result": None}
+
+    async def one() -> None:
         async for msg in query(prompt=req["prompt"], options=opts):
             if isinstance(msg, AssistantMessage):
-                text += "".join(b.text for b in msg.content if isinstance(b, TextBlock))
+                seen["text"] += "".join(b.text for b in msg.content if isinstance(b, TextBlock))
             elif isinstance(msg, ResultMessage):
-                result = msg
-        return {"text": text, "usage": (result.usage or {}) if result else None,
-                "reported_usd": getattr(result, "total_cost_usd", None),
-                "subtype": getattr(result, "subtype", None), "error": None if result else "no_result"}
+                seen["result"] = msg
 
+    error: str | None = None
     try:
-        return asyncio.run(asyncio.wait_for(one(), CALL_TIMEOUT_S))
+        asyncio.run(asyncio.wait_for(one(), CALL_TIMEOUT_S))
     except Exception as e:  # never the message: it may quote the prompt
-        return {"text": "", "usage": None, "reported_usd": None, "subtype": None, "error": type(e).__name__}
+        error = type(e).__name__
+    result = seen["result"]
+    if error is None and result is None:
+        error = "no_result"
+    if error is None and getattr(result, "is_error", False):
+        error = f"result_{getattr(result, 'subtype', None)}"
+    return {"text": seen["text"] if error is None else "",
+            "usage": (getattr(result, "usage", None) or {}) if result is not None else None,
+            "reported_usd": getattr(result, "total_cost_usd", None), "subtype": getattr(result, "subtype", None),
+            "error": error}
 
 
 def fake_caller(req: Record, budget: float) -> Record:
@@ -476,24 +530,35 @@ def collect(dataset: Path, work: Path, stream: Iterable[str]) -> Record:
         for line in stream:
             try:
                 msg = json.loads(line)
-                kind = msg["t"]
-            except (ValueError, KeyError, TypeError):
+                kind, i = msg["t"], int(msg.get("i", -1))
+                if kind == "start":
+                    spend.write(dump_line({"t": "start", "i": i, "reserve_usd": float(msg["reserve_usd"])}))
+                elif kind == "call":
+                    spend.write(dump_line({"t": "call", "i": i, "usd": float(msg["usd"]), "error": msg.get("error")}))
+                    resp.write(dump_line(msg))
+                    calls[i] = msg
+                elif kind == "skip":
+                    spend.write(dump_line({"t": "skip", "i": i, "reason": str(msg["reason"])}))
+                    skips[i] = str(msg["reason"])
+                elif kind == "end":
+                    spend.write(dump_line({"t": "end"}))
+                else:
+                    noise += 1
+            except (ValueError, KeyError, TypeError, AttributeError):
                 noise += 1
-                continue
-            if kind == "call":
-                i = int(msg["i"])
-                calls[i] = msg
-                spend.write(dump_line({"i": i, "usd": msg["usd"], "error": msg.get("error")}))
-                resp.write(dump_line(msg))
-            elif kind == "skip":
-                skips[int(msg["i"])] = str(msg["reason"])
+        # the whole stream was read: no call can start after this row (work_spend)
+        spend.write(dump_line({"t": "eof"}))
     moments = {m["moment_id"]: m for m in read_jsonl(dataset / "moments.jsonl")}
     rows = label_rows(requests, calls, skips)
     ds_manifest = hashlib.sha256((dataset / "manifest.json").read_bytes()).hexdigest()
     manifest = manifest_of(rows, requests, moments, budget, ds_manifest)
     manifest["counts"]["stdout_noise_lines"] = noise
-    write_private(dataset / "labels.jsonl", "".join(dump_line(r) for r in rows).encode("utf-8"))
-    write_private(dataset / "labels-manifest.json",
+    # A run with no valid label (a bad token, every call failed) leaves the dataset unlabelled, so it can be run
+    # again; its rows and manifest stay in the work directory.
+    dest = dataset if manifest["counts"]["by_status"].get("ok") else work
+    manifest["written_to"] = "dataset" if dest == dataset else "work"
+    write_private(dest / "labels.jsonl", "".join(dump_line(r) for r in rows).encode("utf-8"))
+    write_private(dest / "labels-manifest.json",
                   (json.dumps(manifest, sort_keys=True, indent=2) + "\n").encode("utf-8"))
     return manifest
 
@@ -518,7 +583,8 @@ def prepare(dataset: Path, work: Path, cap: float, progress: Path) -> Record:
     print(f"labelling: cap ${cap:.2f} (hard cap ${HARD_CAP_USD:.2f}); spent by earlier labelling runs "
           f"${before:.6f}; left ${left:.6f}; live budget left ${live_left:.2f}")
     print(f"requests {len(requests)}; items_to_key {stats['items_to_key']}; prompt_chars {stats['prompt_chars']}; "
-          f"cut text {stats['text_cut']} meta {stats['meta_cut']} claims {stats['claims_cut']}")
+          f"cut text {stats['text_cut']} meta {stats['meta_cut']} claims {stats['claims_cut']} "
+          f"item_prompt {stats['item_prompt_cut']}")
     print(f"estimate: upper ${upper:.4f} (every input token at the 1-hour cache-write rate, {MAX_OUTPUT_TOKENS} "
           f"output tokens per call), max reserve per call ${max((r['reserve_usd'] for r in requests), default=0):.6f}")
     if upper > left:
@@ -538,7 +604,8 @@ def print_manifest(m: Mapping[str, Any], dataset: Path) -> None:
         print(f"count {k} {json.dumps(v, sort_keys=True)}")
     for k, v in sorted(m["spend"].items()):
         print(f"spend {k} {v}")
-    print(f"labels written to {dataset.name}/labels.jsonl and {dataset.name}/labels-manifest.json")
+    where = dataset.name if m["written_to"] == "dataset" else f"{dataset.name}/labels-work-* (no valid label)"
+    print(f"labels written to {where}: labels.jsonl, labels-manifest.json")
 
 
 def self_test() -> None:
@@ -612,13 +679,50 @@ def self_test() -> None:
     out: list[Record] = []
     left = run_calls(reqs, 0.10, lambda r, b: {"text": "{}", "usage": {"output_tokens": 50_000},
                                                "reported_usd": 0.0}, out.append)
-    assert [o["t"] for o in out] == ["call"] * 3 + ["skip"] * 2 + ["end"], "cap loop order"
-    assert abs(left - (0.10 - 3 * 0.025)) < 1e-12 and left >= 0, "cap loop charge"
+    assert [o["t"] for o in out] == ["start", "call"] * 3 + ["skip"] * 2 + ["end"], "cap loop order"
+    assert abs(left - (0.10 - 3 * 0.025)) < 1e-12, "cap loop charge"
+    assert left >= 0, "cap loop stays under the cap"
     out = []
     run_calls(reqs, 1.0, lambda r, b: {"text": "", "usage": None, "reported_usd": None, "error": "X"}, out.append)
-    assert [o["t"] for o in out] == ["call"] * STOP_AFTER_ERRORS + ["skip"] * 2 + ["end"], "error stop"
-    assert all(o["usd"] == 0.03 for o in out if o["t"] == "call")  # no cost known: charged the reserve
-    assert all(o.get("reason") == "errors" for o in out if o["t"] == "skip")
+    assert [o["t"] for o in out] == ["start", "call"] * STOP_AFTER_ERRORS + ["skip"] * 2 + ["end"], "error stop"
+    assert all(o["usd"] == 0.03 for o in out if o["t"] == "call"), "no cost known: charged the reserve"
+    assert all(o.get("reason") == "errors" for o in out if o["t"] == "skip"), "skip reason errors"
+    # an error after a result (is_error, max budget): charged max(reported, recomputed, reserve)
+    out = []
+    run_calls(reqs[:2], 1.0, lambda r, b: {"usage": {"output_tokens": 100_000}, "reported_usd": 0.01,
+                                           "error": "result_error_max_budget_usd"}, out.append)
+    assert [o["usd"] for o in out if o["t"] == "call"] == [0.05, 0.05], "error with result: recomputed wins"
+    out = []
+    run_calls(reqs[:1], 1.0, lambda r, b: {"usage": {"output_tokens": 10}, "reported_usd": 0.001,
+                                           "error": "ProcessError"}, out.append)
+    assert [o["usd"] for o in out if o["t"] == "call"] == [0.03], "error with a small result: the reserve"
+
+    # spend accounting across runs (work_spend), in a temporary directory with synthetic rows
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        w = Path(tmp)
+        write_private(w / "requests.jsonl", "".join(dump_line({"i": n, "reserve_usd": 0.01}) for n in range(4))
+                      .encode())
+        rows_killed: list[Record] = [{"t": "start", "i": 0, "reserve_usd": 0.01}, {"t": "call", "i": 0, "usd": 0.001},
+                       {"t": "start", "i": 1, "reserve_usd": 0.01}]
+        (w / "spend.jsonl").write_text("".join(dump_line(r) for r in rows_killed) + '{"t": "ca', "utf-8")
+        settled, counted = work_spend(w)
+        assert abs(settled - 0.001) < 1e-12, "killed run: settled"
+        assert abs(counted - (0.001 + 0.01 + 2 * 0.01)) < 1e-12, "killed run: unsettled and unseen at reserve"
+        done: list[Record] = [*rows_killed, {"t": "call", "i": 1, "usd": 0.002}, {"t": "skip", "i": 2, "reason": "cap"},
+                {"t": "skip", "i": 3, "reason": "cap"}, {"t": "end"}, {"t": "eof"}]
+        (w / "spend.jsonl").write_text("".join(dump_line(r) for r in done), "utf-8")
+        assert abs(work_spend(w)[1] - 0.003) < 1e-12, "complete run: settled only"
+        hung: list[Record] = [{"t": "start", "i": 0, "reserve_usd": 0.01}, {"t": "eof"}]
+        (w / "spend.jsonl").write_text("".join(dump_line(r) for r in hung), "utf-8")
+        assert abs(work_spend(w)[1] - 0.01) < 1e-12, "started, never settled: its reserve"
+        (w / "spend.jsonl").unlink()
+        assert abs(work_spend(w)[1] - 0.04) < 1e-12, "no spend file: every reserve"
+        base = Path(tmp) / "base"
+        (base / "lessons-x" / "labels-work-1").mkdir(parents=True)
+        os.replace(w / "requests.jsonl", base / "lessons-x" / "labels-work-1" / "requests.jsonl")
+        assert abs(spent_before(base) - 0.04) < 1e-12, "spent_before sums every work directory"
     # the budget passed to the SDK never exceeds what is left
     seen: list[float] = []
 
@@ -637,8 +741,14 @@ def self_test() -> None:
              1: {"text": "nope", "usd": 0.001, "usage": {"output_tokens": 1}},
              2: {"text": "", "usd": 0.01, "usage": None, "error": "TimeoutError"}}
     rows = label_rows(reqs2, calls, {3: "cap"})
-    assert [r["status"] for r in rows] == ["ok", "invalid", "call_error", "skipped_cap", "not_called"]
-    assert rows[0]["keys"][0]["item_id"] == "L/c0#q1" and rows[1]["errors"] == ["json_parse"]
+    assert [r["status"] for r in rows] == ["ok", "invalid", "call_error", "skipped_cap", "not_called"], "statuses"
+    assert rows[0]["keys"][0]["item_id"] == "L/c0#q1", "item id rebuilt"
+    assert rows[1]["errors"] == ["json_parse"], "parse error code"
+    # item suffixes keep a '#' inside a question id
+    mom: Record = {"moment_id": "L/c0", "lesson_id": "L", "kind": "diagnostic", "moment_type": "pretest",
+         "content": {"text": "t"}, "reader": {}}
+    it: Record = {"item_id": "L/c0#a#b", "moment_id": "L/c0", "role": "pretest", "answer_status": "missing", "prompt": "p"}
+    assert build_requests([mom], [it], [])[0][0]["items"] == ["a#b"], "suffix with '#'"
     print("self-test ok")
 
 
@@ -656,6 +766,8 @@ def main() -> int:
     pl = sub.add_parser("collect")
     pl.add_argument("--dataset", required=True)
     pl.add_argument("--work", required=True)
+    ps = sub.add_parser("spent")
+    ps.add_argument("--work", required=True)
     args = p.parse_args()
     try:
         if args.cmd == "self-test":
@@ -672,7 +784,15 @@ def main() -> int:
                 sys.stdout.flush()
 
             run_calls(requests, left, caller, emit)
+        elif args.cmd == "spent":
+            settled, counted = work_spend(check_private_dir(Path(args.work)))
+            print(f"{settled:.6f} {counted:.6f}")
         else:
+            # Ctrl-C reaches the whole pipeline: the container stops (docker run forwards it), and the collector
+            # keeps reading until the stream ends, so every started call is recorded and the eof row is written.
+            import signal
+
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
             dataset = check_private_dir(Path(args.dataset))
             work = check_private_dir(Path(args.work))
             print_manifest(collect(dataset, work, sys.stdin), dataset)
