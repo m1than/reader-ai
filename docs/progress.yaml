@@ -2698,10 +2698,26 @@ tasks:
         not re-rolled. Round 3 (195ec6ea): changes, 1 blocking (two timeouts stated; (b) not on the responses at
         T) fixed. Round 4 (aabf1ebc): VERDICT approve; non-blocking applied (cut on the waiter's wait, mem_limit
         from the larger peak). Merged into V/wave3 as proposed. Merge per A9: the owner" }
-  - { id: V.mcp-budget-4000, stage: V, kind: module, track: ai, status: todo, needs: [V.adr-mcp-retrieval],
+  - { id: V.mcp-budget-4000, stage: V, kind: module, track: ai, status: done, needs: [V.adr-mcp-retrieval],
+      branch: V/mcp-budget-4000-2,
       what: "ADR-0040 stage 1, spec first: policy.json channels.mcp budget_default = budget_max = 4000; SRV-SEARCH
         FR-SEARCH-34, NFR-SEARCH-6 (threshold 4,000), proposed_bounds.channel_budgets, kl_tutor_find; SRV-OBS
-        FR-OBS-44 (mcp profile 4,000); owner channel and gate unchanged" }
+        FR-OBS-44 (mcp profile 4,000); owner channel and gate unchanged",
+      result: "SRV-SEARCH kl_mcp_budget (approved by agent 2026-12-04) amends FR-SEARCH-34, NFR-SEARCH-6 (4000),
+        proposed_bounds.channel_budgets and annotates kl_tutor_find.policy_change_wide; SRV-OBS FR-OBS-44 mcp
+        profile 4,000. Spec d28a5cf8, Red 9a2e45b4 (3 tests fail on 2000), Green 8912b35e (policy.json one line;
+        e2e/live/lib/kl_live.py TOKENS_MAX 4000). Nothing under server/src changed besides policy.json;
+        policy_version moves. Not pushed (the coordinator merges)",
+      spec_review: "deep-reviewer (Fable) round 1 VERDICT changes, 1 blocking (test_policy_unit.py's out-of-range
+        case channels.mcp.budget_default 2001 stops raising at max 4000) fixed: that case and budget_min move to 4001;
+        non-blocking applied (kl_live docstring; effects: policy_changed in alignment, twice the L2 cards per response,
+        the evaluation's unmeasured cost at 4,000 and the 2,000 baseline). One round per policy, then approved",
+      code_review: "deep-reviewer (Fable) round 1 VERDICT approve, no blocking; Red verified failing at 9a2e45b4;
+        policy.json mutants (default only, max only, 3999, 4001, 21000, owner default, card_context) all killed.
+        Non-blocking left: the budget_min 4001 case does not isolate mcp (the owner default 2000 is also below it, as
+        at 2001); kl_live's token check still runs for --eval-profile tutor (FAIL there, pre-existing)",
+      later: "the next paid evaluation (--with-eval, mcp profile) runs at 4,000: its cost is unmeasured (the 2,000 run
+        cost $0.368096 of the $1.50 cap); check --eval-cap-usd first. Stage 3 at S7.SRV-MCP may return mcp to 2,000" }
   - { id: V.owner-judge-first, stage: V, kind: module, track: ai, status: todo,
       needs: [V.adr-mcp-retrieval, V.mcp-budget-4000, V.thinking-off, V.judge-gate-budget],
       what: "ADR-0040 stage 2, spec first, deep-reviewer approval (verification stages, pricing): per-channel gate,
