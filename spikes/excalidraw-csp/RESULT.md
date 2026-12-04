@@ -272,7 +272,7 @@ time"; as pre-registered, it leaves them as written.
 | P6 | `diagram/v1` unit and property tests pass (24) |
 | P7(a) | manifest complete, version 0.18.1, pinned sha256 |
 | P7(b) | patch tests pass (9): clean apply; throws on another sha256, on an altered anchor of every row, on a missing target or unapplied row, on a `?query` id, a `dist/dev/` id, a second package root, a `\0` id and a double load; CSS check catches all three quote forms and upper case; decoded SVGs start with `<svg`, the PNG with its signature. `run.sh` ran 33 unit tests in all |
-| P7(c) | `dist/assets/` (159 JS and CSS files): 0 `esm.sh`, 0 CSS `data:` URLs |
+| P7(c) | `dist/assets/` (159 JS and CSS files): 0 `esm.sh`, 0 CSS `data:` URLs. The code scans `dist/assets/` at top level, not all of `dist/` as README says; every JS and CSS file of this build is there (the result reviewer's `find dist` count is also 159) |
 | P8(b) | read-backs met: `edit-draw` edge `sets → func` and "New node"; `edit-completion-ru` node `rain` "Осадки" and edge `rain → river` |
 | P8(c), (d) | no thrown step; 0 page errors in every scenario |
 | P8(e) | every `assets/excalidraw-patch/*` request same-origin, 200, `image/svg+xml` or `image/png` |
@@ -282,7 +282,11 @@ time"; as pre-registered, it leaves them as written.
 `vite build` runs used a scratch config (not committed) that imports the real plugin and the real spike root, with
 one tamper each: none → exit 0; a row's anchor changed → exit 1, "font-fallback-push expected 1 match(es) …, found 0";
 `index.js` pin changed → exit 1, "sha256 … is not the pinned …"; `resolve.conditions` set to `development` (so
-`dist/dev/` is bundled) → exit 1, "rows not applied: …" (all nine).
+`dist/dev/` is bundled) → exit 1, "rows not applied: …" (all nine). The scratch config is not committed, so these
+four builds are described, not reproducible from the repository. The `development` build stopped at the row check
+first, so step 4's module-graph walk has fired only in the unit tests. The result reviewer checked that the walk is
+not vacuous under Vite 8 / Rolldown: `getModuleIds()` returned 1,770 ids, 66 of them under
+`@excalidraw/excalidraw/dist/`, all in `dist/prod/`, none with a query or `\0`.
 
 **Reported, not gated.**
 
@@ -304,7 +308,9 @@ one tamper each: none → exit 0; a row's anchor changed → exit 1, "font-fallb
 
 **Predictions vs results.**
 
-- Right: F1 to F4 gone; `export-svg*` and `hostile-raw` counts; 1 to 2 Excalifont files per page.
+- Right: F1 to F4 gone; `export-svg*` and `hostile-raw` counts.
+- Wrong as written: "1 to 2 font requests per page". Measured 4 (5 with Cyrillic): 1 to 2 Excalifont files, plus the
+  3 Assistant UI fonts the prediction forgot (they loaded in run 3 too).
 - Not checkable: "the checkerboard PNG and dropdown SVGs are requested only when the swatches or a `<select>`
   render". The pre-registered `naturalWidth` probe requests every emitted asset in every scenario, so the request
   lists cannot tell the app's own requests from the probe's.
@@ -322,7 +328,8 @@ one tamper each: none → exit 0; a row's anchor changed → exit 1, "font-fallb
 | Dynamic chunks, not loaded unless used (83) | 3,741,051 | 1,358,000 | +126 |
 
 Bytes transferred per page, uncompressed: scripts 1,363,384 B (1,393,523 B with the ru-RU locale), stylesheet
-141,181 B, images 3,108 B, fonts as P3.
+141,181 B, images 3,108 B, fonts as P3. These include HTTP chunked framing (the spike server sends no
+`content-length`): the 81 B between 3,108 and the 3,027 B emitted are the framing of 7 responses.
 
 ### What this means for the integration (V.adr-visual-diagrams, WEB-DIAGRAM)
 
@@ -336,6 +343,14 @@ Bytes transferred per page, uncompressed: scripts 1,363,384 B (1,393,523 B with 
 - Still open, not closed by the patch: `validateScene` on store, serve, paste and import; the in-session link
   guard; the hidden library trigger's keyboard focus; hidden tools' shortcuts (`f` creates a frame). These belong to
   the WEB-DIAGRAM spec.
+- **Build-time evidence only** for three patched paths that no scenario executes: `laser-cursor`,
+  `image-preview-cursor`, and the eraser function's second caller (a theme change with the eraser active). The
+  anchors and the unit tests show the code is replaced; no browser run shows the result.
+- For the integration's copy of the plugin (result review, not fixed in the spike, whose code is frozen after the
+  verdict run): P8(f) cannot fail on an empty label list, so require both context menus to be non-empty and to hold
+  a known item such as "Paste"; check the manifest against the imported `ROWS` and `PINNED` instead of a hand-copied
+  id list; scan the build output recursively; reset the plugin's load counter per build, since
+  `vite build --watch` would throw "loaded 2 time(s)" on a rebuild (it fails closed).
 
 ### Run log (patched build)
 
@@ -353,3 +368,13 @@ Disclosures:
   jsdom setup file the shared config loads (it now runs under jsdom, which has Node's `Buffer` and `fs`); and one
   assertion matched the minifier's unrelated `vc` identifiers (it now checks the two context-menu anchors).
 - The fail-closed tamper builds wrote to the scratch directory, not to `dist/`, and ran after the verdict run.
+- `tsconfig.json` also gained `"patch"` in `include`, so the typecheck covers the patch module. README's "Harness
+  changes (the only ones)" does not list it; it affects the typecheck only.
+
+**Review.** deep-reviewer on the implementation and this write-up (fb7beff4 … f53df15f): **VERDICT approve**, no
+blocking finding. Its non-blocking items are applied above as wording (font prediction re-scored, P7(c) scan scope,
+tamper builds not reproducible and the walk unit-tested only, chunked framing, build-time-only rows, `tsconfig`)
+or carried to the integration (P8(f) non-empty lists, manifest against `ROWS`, recursive scan, watch-mode reset).
+It confirmed the rows, the fail-closed steps, the rule code, a byte-identical rebuild, sampled numbers against both
+`result.json` files, and the `validateScene` statement. `node tools/trace/check.mjs` could not run in this worktree
+(`Cannot find package 'yaml'`: no root `node_modules`).
