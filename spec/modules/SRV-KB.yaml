@@ -230,7 +230,7 @@ proposed_g2:
     text: >-
       At most one `proposed` batch exists per (owner, lesson) (FR-KB-10's unique index), under any interleaving of
       `propose`, `withdraw` and `decide`; a withdrawn batch never gains rows, a version or another status.
-  tests_planned:
+proposed_g2_tests:
     - "add server/tests/kb/test_g2_db.py [db]: propose twice for one lesson → the first is withdrawn (decided_at set, no version), review and decide on it answer batch_decided, pending lists only the second; a batch without a lesson is never withdrawn; withdraw returns 1 then 0; inserting an item into a withdrawn batch and updating it are refused by the triggers; a raw second proposed row for one lesson is refused by the unique index; kb_0002's downgrade restores the CHECK on a database without withdrawn rows"
     - "add to test_g2_db.py [db]: 50 repetitions of two concurrent propose calls for one lesson leave exactly one proposed batch and one withdrawn; 50 repetitions of decide racing withdraw on one batch store exactly one of approved, rejected or withdrawn, with a version iff approved"
     - "add to test_g2_db.py [db]: pending's order (created_at, then id), counts and lesson titles (None without a lesson); another owner's batches absent"
