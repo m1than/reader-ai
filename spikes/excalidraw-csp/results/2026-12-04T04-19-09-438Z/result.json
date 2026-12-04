@@ -1,0 +1,2222 @@
+{
+  "spike": "excalidraw-csp/patched",
+  "patch": {
+    "version": "0.18.1",
+    "files": {
+      "dist/prod/index.js": "7f651063487849c79a8cdedc3aa6bd04c6b0c717ee63959116f1f12dbc0a51b8",
+      "dist/prod/index.css": "e72092760bae272ebe075bdadaff7f82909d318c5d819313185b19e99be31e49",
+      "dist/prod/chunk-K2UTITRG.js": "72b54e8e9b3c17c69f1dd5e40203bfaed62313bc611b86ecb8a1625a12562e51"
+    },
+    "rows": [
+      {
+        "id": "image-preview-cursor",
+        "matches": [
+          1
+        ],
+        "file": "dist/prod/index.js"
+      },
+      {
+        "id": "context-menu-library",
+        "matches": [
+          1
+        ],
+        "file": "dist/prod/index.js"
+      },
+      {
+        "id": "context-menu-copy-svg",
+        "matches": [
+          1,
+          1
+        ],
+        "file": "dist/prod/index.js"
+      },
+      {
+        "id": "css-data-urls",
+        "matches": [
+          7
+        ],
+        "file": "dist/prod/index.css"
+      },
+      {
+        "id": "font-fallback-push",
+        "matches": [
+          1
+        ],
+        "file": "dist/prod/chunk-K2UTITRG.js"
+      },
+      {
+        "id": "font-fallback-const",
+        "matches": [
+          1
+        ],
+        "file": "dist/prod/chunk-K2UTITRG.js"
+      },
+      {
+        "id": "module-img-data",
+        "matches": [
+          4
+        ],
+        "file": "dist/prod/chunk-K2UTITRG.js"
+      },
+      {
+        "id": "eraser-cursor",
+        "matches": [
+          1
+        ],
+        "file": "dist/prod/chunk-K2UTITRG.js"
+      },
+      {
+        "id": "laser-cursor",
+        "matches": [
+          1
+        ],
+        "file": "dist/prod/chunk-K2UTITRG.js"
+      }
+    ],
+    "assets": [
+      "assets/excalidraw-patch/0ac1d6438a10.png",
+      "assets/excalidraw-patch/4a5abb93346f.svg",
+      "assets/excalidraw-patch/848337cc32af.svg",
+      "assets/excalidraw-patch/bd2422d06bdf.svg",
+      "assets/excalidraw-patch/2add69f16de7.svg",
+      "assets/excalidraw-patch/bdfa9dce1f7c.svg",
+      "assets/excalidraw-patch/12e050171f46.svg"
+    ]
+  },
+  "dist_scan": {
+    "files": 159,
+    "esm_sh": [],
+    "css_data_urls": []
+  },
+  "date": "2026-12-04T04:19:43.371Z",
+  "verdict": "PASS",
+  "failures": [],
+  "voids": [],
+  "csp": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  "csp_sha256": "40acdb0e477c51c5cccb5e53b75b2b8a7d364f519b8d36cd4a660b94e08ded54",
+  "chromium": "159.0.8154.6",
+  "node": "v26.13.0",
+  "packages": {
+    "@excalidraw/excalidraw": "0.18.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.3.8",
+    "@playwright/test": "1.65.1"
+  },
+  "bundle": {
+    "entry_js": {
+      "raw": 222780,
+      "gzip9": 69266
+    },
+    "lazy_js": {
+      "raw": 1133949,
+      "gzip9": 358747,
+      "files": [
+        {
+          "file": "assets/Canvas-pgI_q7HH.js",
+          "raw": 1133949,
+          "gzip9": 358747
+        }
+      ]
+    },
+    "lazy_css": {
+      "raw": 141150,
+      "gzip9": 21724,
+      "files": [
+        {
+          "file": "assets/Canvas-CldvRO6m.css",
+          "raw": 141150,
+          "gzip9": 21724
+        }
+      ]
+    },
+    "lazy_dynamic_not_loaded_unless_used": {
+      "raw": 3741051,
+      "gzip9": 1358000,
+      "chunks": 83
+    }
+  },
+  "scenarios": [
+    {
+      "name": "control",
+      "gated": false,
+      "control": true,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 3,
+        "by_kind": [
+          {
+            "kind": "style-src-attr inline",
+            "count": 1,
+            "examples": [
+              {
+                "directive": "style-src-attr",
+                "blocked": "inline",
+                "disposition": "enforce",
+                "source": "http://localhost:65416/control/control.js",
+                "line": 8,
+                "sample": "",
+                "frame": "/control/"
+              }
+            ]
+          },
+          {
+            "kind": "img-src https://example.invalid",
+            "count": 1,
+            "examples": [
+              {
+                "directive": "img-src",
+                "blocked": "https://example.invalid/control.png",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/control/"
+              }
+            ]
+          },
+          {
+            "kind": "img-src data",
+            "count": 1,
+            "examples": [
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/control/"
+              }
+            ]
+          }
+        ]
+      },
+      "csp_report_only_events": 3,
+      "csp_reports_endpoint": {
+        "count": 4,
+        "by_kind": [
+          {
+            "kind": "style-src-attr inline report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:65416/control/",
+                  "referrer": "",
+                  "violated-directive": "style-src-attr",
+                  "effective-directive": "style-src-attr",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "inline",
+                  "line-number": 8,
+                  "column-number": 8,
+                  "source-file": "http://localhost:65416/control/control.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "img-src https://example.invalid report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:65416/control/",
+                  "referrer": "",
+                  "violated-directive": "img-src",
+                  "effective-directive": "img-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://example.invalid/control.png",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "img-src data report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:65416/control/",
+                  "referrer": "",
+                  "violated-directive": "img-src",
+                  "effective-directive": "img-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "data",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "connect-src https://example.invalid report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:65416/control/worker.js",
+                  "referrer": "",
+                  "violated-directive": "connect-src",
+                  "effective-directive": "connect-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://example.invalid/control-worker",
+                  "line-number": 2,
+                  "column-number": 1,
+                  "source-file": "http://localhost:65416/control/worker.js",
+                  "status-code": 0,
+                  "script-sample": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "console_csp": {
+        "count": 6,
+        "by_kind": [
+          {
+            "kind": "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keywo",
+            "count": 1,
+            "examples": [
+              "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-NerDAUWfwD31YdZHveMrq0GLjsNFMwxLpZl0dPUeCcw='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not app"
+            ]
+          },
+          {
+            "kind": "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keywor",
+            "count": 1,
+            "examples": [
+              "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-NerDAUWfwD31YdZHveMrq0GLjsNFMwxLpZl0dPUeCcw='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not appl"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'https://example.invalid' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The poli",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'https://example.invalid/control.png' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The policy is report-only, so the violation has been logged but no further action has been taken."
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'https://example.invalid' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The act",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'https://example.invalid/control.png' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The action has been blocked."
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:…' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The policy is report-only",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The policy is report-only, so the violation has been logged but no furthe"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:…' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The action has been bloc",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The action has been blocked."
+            ]
+          }
+        ]
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 2,
+        "by_origin": [
+          {
+            "origin": "http://example.invalid",
+            "count": 1,
+            "examples": [
+              "http://example.invalid/control"
+            ]
+          },
+          {
+            "origin": "https://example.invalid",
+            "count": 1,
+            "examples": [
+              "https://example.invalid/control.png"
+            ]
+          }
+        ]
+      },
+      "fonts": {
+        "requests": 0,
+        "bytes": 0,
+        "urls": {
+          "count": 0,
+          "same_origin": []
+        },
+        "not_ok": {
+          "count": 0,
+          "examples": []
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 295
+        },
+        {
+          "type": "script",
+          "bytes": 1705
+        },
+        {
+          "type": "other",
+          "bytes": 0
+        },
+        {
+          "type": "image",
+          "bytes": 0
+        }
+      ],
+      "requests": 9,
+      "egress_ui": {},
+      "link_ui": {},
+      "context_menus": {},
+      "patch_asset_requests": [],
+      "checks": {
+        "worker": "blocked",
+        "fonts_loaded": [],
+        "fonts_failed": [],
+        "proof": {
+          "enforce_events": 3,
+          "endpoint_document": 3,
+          "endpoint_worker": 1,
+          "console": 6,
+          "foreign_aborted": 2
+        },
+        "data_cursor_violation": true
+      },
+      "compacted": true
+    },
+    {
+      "name": "view-worked",
+      "gated": true,
+      "control": false,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 0,
+        "by_kind": []
+      },
+      "csp_report_only_events": 0,
+      "csp_reports_endpoint": {
+        "count": 0,
+        "by_kind": []
+      },
+      "console_csp": {
+        "count": 0,
+        "by_kind": []
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 0,
+        "by_origin": []
+      },
+      "fonts": {
+        "requests": 4,
+        "bytes": 85940,
+        "urls": {
+          "count": 4,
+          "same_origin": [
+            "/assets/Assistant-Bold-gm-uSS1B.woff2",
+            "/assets/Assistant-Regular-DVxZuzxb.woff2",
+            "/assets/Assistant-Medium-DrcxCXg3.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2"
+          ]
+        },
+        "not_ok": {
+          "count": 0,
+          "examples": []
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 430
+        },
+        {
+          "type": "script",
+          "bytes": 1363384
+        },
+        {
+          "type": "stylesheet",
+          "bytes": 141181
+        },
+        {
+          "type": "image",
+          "bytes": 3108
+        },
+        {
+          "type": "font",
+          "bytes": 85940
+        }
+      ],
+      "requests": 21,
+      "egress_ui": {
+        "initial": []
+      },
+      "link_ui": {
+        "initial": []
+      },
+      "context_menus": {},
+      "patch_asset_requests": [
+        {
+          "url": "/assets/excalidraw-patch/bd2422d06bdf.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/2add69f16de7.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/bdfa9dce1f7c.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/12e050171f46.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/0ac1d6438a10.png",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/png"
+        },
+        {
+          "url": "/assets/excalidraw-patch/4a5abb93346f.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/848337cc32af.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        }
+      ],
+      "checks": {
+        "elements": 24,
+        "expected": 24,
+        "canvas": {
+          "ink": 4956,
+          "total": 1152000,
+          "corner": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "patch_asset_widths": [
+          [
+            "assets/excalidraw-patch/0ac1d6438a10.png",
+            16
+          ],
+          [
+            "assets/excalidraw-patch/4a5abb93346f.svg",
+            292
+          ],
+          [
+            "assets/excalidraw-patch/848337cc32af.svg",
+            292
+          ],
+          [
+            "assets/excalidraw-patch/bd2422d06bdf.svg",
+            150
+          ],
+          [
+            "assets/excalidraw-patch/2add69f16de7.svg",
+            150
+          ],
+          [
+            "assets/excalidraw-patch/bdfa9dce1f7c.svg",
+            16
+          ],
+          [
+            "assets/excalidraw-patch/12e050171f46.svg",
+            16
+          ]
+        ],
+        "fonts_loaded": [
+          "Assistant",
+          "Assistant",
+          "Assistant",
+          "Excalifont"
+        ],
+        "fonts_failed": []
+      },
+      "compacted": true
+    },
+    {
+      "name": "view-max-ru",
+      "gated": true,
+      "control": false,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 0,
+        "by_kind": []
+      },
+      "csp_report_only_events": 0,
+      "csp_reports_endpoint": {
+        "count": 0,
+        "by_kind": []
+      },
+      "console_csp": {
+        "count": 0,
+        "by_kind": []
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 0,
+        "by_origin": []
+      },
+      "fonts": {
+        "requests": 5,
+        "bytes": 99249,
+        "urls": {
+          "count": 5,
+          "same_origin": [
+            "/assets/Assistant-Bold-gm-uSS1B.woff2",
+            "/assets/Assistant-Regular-DVxZuzxb.woff2",
+            "/assets/Assistant-Medium-DrcxCXg3.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-b9dcf9d2e50a1eaf42fc664b50a3fd0d.woff2"
+          ]
+        },
+        "not_ok": {
+          "count": 0,
+          "examples": []
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 430
+        },
+        {
+          "type": "script",
+          "bytes": 1393523
+        },
+        {
+          "type": "stylesheet",
+          "bytes": 141181
+        },
+        {
+          "type": "image",
+          "bytes": 3108
+        },
+        {
+          "type": "font",
+          "bytes": 99249
+        }
+      ],
+      "requests": 22,
+      "egress_ui": {
+        "initial": []
+      },
+      "link_ui": {
+        "initial": []
+      },
+      "context_menus": {},
+      "patch_asset_requests": [
+        {
+          "url": "/assets/excalidraw-patch/bd2422d06bdf.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/2add69f16de7.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/bdfa9dce1f7c.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/12e050171f46.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/0ac1d6438a10.png",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/png"
+        },
+        {
+          "url": "/assets/excalidraw-patch/4a5abb93346f.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/848337cc32af.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        }
+      ],
+      "checks": {
+        "elements": 41,
+        "expected": 41,
+        "canvas": {
+          "ink": 25747,
+          "total": 1152000,
+          "corner": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "patch_asset_widths": [
+          [
+            "assets/excalidraw-patch/0ac1d6438a10.png",
+            16
+          ],
+          [
+            "assets/excalidraw-patch/4a5abb93346f.svg",
+            292
+          ],
+          [
+            "assets/excalidraw-patch/848337cc32af.svg",
+            292
+          ],
+          [
+            "assets/excalidraw-patch/bd2422d06bdf.svg",
+            150
+          ],
+          [
+            "assets/excalidraw-patch/2add69f16de7.svg",
+            150
+          ],
+          [
+            "assets/excalidraw-patch/bdfa9dce1f7c.svg",
+            16
+          ],
+          [
+            "assets/excalidraw-patch/12e050171f46.svg",
+            16
+          ]
+        ],
+        "fonts_loaded": [
+          "Assistant",
+          "Assistant",
+          "Assistant",
+          "Excalifont",
+          "Excalifont"
+        ],
+        "fonts_failed": []
+      },
+      "compacted": true
+    },
+    {
+      "name": "edit-draw",
+      "gated": true,
+      "control": false,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 0,
+        "by_kind": []
+      },
+      "csp_report_only_events": 0,
+      "csp_reports_endpoint": {
+        "count": 0,
+        "by_kind": []
+      },
+      "console_csp": {
+        "count": 0,
+        "by_kind": []
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 0,
+        "by_origin": []
+      },
+      "fonts": {
+        "requests": 4,
+        "bytes": 85940,
+        "urls": {
+          "count": 4,
+          "same_origin": [
+            "/assets/Assistant-Regular-DVxZuzxb.woff2",
+            "/assets/Assistant-Bold-gm-uSS1B.woff2",
+            "/assets/Assistant-Medium-DrcxCXg3.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2"
+          ]
+        },
+        "not_ok": {
+          "count": 0,
+          "examples": []
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 430
+        },
+        {
+          "type": "script",
+          "bytes": 1363384
+        },
+        {
+          "type": "stylesheet",
+          "bytes": 141181
+        },
+        {
+          "type": "image",
+          "bytes": 3108
+        },
+        {
+          "type": "font",
+          "bytes": 85940
+        }
+      ],
+      "requests": 21,
+      "egress_ui": {
+        "initial": [],
+        "selection_colour_popover": [],
+        "selection_context_menu": [],
+        "main_menu": [],
+        "help": [],
+        "canvas_context_menu": []
+      },
+      "link_ui": {
+        "initial": [],
+        "selection_colour_popover": [
+          {
+            "tag": "button",
+            "text": "Add link | Link - Cmd+K"
+          }
+        ],
+        "selection_context_menu": [
+          {
+            "tag": "button",
+            "text": "Add link | Link - Cmd+K"
+          },
+          {
+            "tag": "li",
+            "text": "Add link\nCmd+K"
+          },
+          {
+            "tag": "button",
+            "text": "Add link\nCmd+K"
+          },
+          {
+            "tag": "li",
+            "text": "Copy link to object"
+          },
+          {
+            "tag": "button",
+            "text": "Copy link to object"
+          }
+        ],
+        "main_menu": [],
+        "help": [],
+        "canvas_context_menu": []
+      },
+      "context_menus": {
+        "selection_context_menu": [
+          "Cut",
+          "Copy",
+          "Paste",
+          "Wrap selection in frame",
+          "Copy to clipboard as PNG",
+          "Copy styles",
+          "Paste styles",
+          "Send backward",
+          "Bring forward",
+          "Send to back",
+          "Bring to front",
+          "Flip horizontal",
+          "Flip vertical",
+          "Edit arrow",
+          "Add link",
+          "Copy link to object",
+          "Duplicate",
+          "Lock",
+          "Delete"
+        ],
+        "canvas_context_menu": [
+          "Paste",
+          "Copy to clipboard as PNG",
+          "Select all",
+          "Toggle grid",
+          "Snap to objects",
+          "Zen mode",
+          "Canvas & Shape properties"
+        ]
+      },
+      "patch_asset_requests": [
+        {
+          "url": "/assets/excalidraw-patch/bd2422d06bdf.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/2add69f16de7.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/bdfa9dce1f7c.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/12e050171f46.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/0ac1d6438a10.png",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/png"
+        },
+        {
+          "url": "/assets/excalidraw-patch/4a5abb93346f.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/848337cc32af.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        }
+      ],
+      "checks": {
+        "elements": 10,
+        "expected": 10,
+        "canvas": {
+          "ink": 7919,
+          "total": 1152000,
+          "corner": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "tools": [
+          "toolbar-lock",
+          "toolbar-hand",
+          "toolbar-selection",
+          "toolbar-rectangle",
+          "toolbar-diamond",
+          "toolbar-ellipse",
+          "toolbar-arrow",
+          "toolbar-line",
+          "toolbar-freedraw",
+          "toolbar-text",
+          "toolbar-eraser"
+        ],
+        "freedraw_after_erase": 0,
+        "command_palette_dialogs": {
+          "ControlOrMeta+/": 0,
+          "ControlOrMeta+Shift+p": 0
+        },
+        "graph": {
+          "nodes": [
+            {
+              "id": "sets",
+              "label": "Sets",
+              "concept": "con:sets"
+            },
+            {
+              "id": "func",
+              "label": "Functions",
+              "concept": "con:functions"
+            },
+            {
+              "id": "graphs",
+              "label": "Graphs of functions",
+              "concept": "con:graphs"
+            },
+            {
+              "id": "limits",
+              "label": "Limits",
+              "concept": "con:limits"
+            },
+            {
+              "id": "deriv",
+              "label": "Derivatives",
+              "concept": "con:derivatives"
+            },
+            {
+              "id": "GeYc7KE0-QaCui1AI5dAs",
+              "label": "New node"
+            }
+          ],
+          "edges": [
+            {
+              "from": "sets",
+              "to": "func"
+            }
+          ],
+          "unboundArrows": 0,
+          "freeTexts": 1
+        },
+        "drawn_edge": true,
+        "new_node": true,
+        "patch_asset_widths": [
+          [
+            "assets/excalidraw-patch/0ac1d6438a10.png",
+            16
+          ],
+          [
+            "assets/excalidraw-patch/4a5abb93346f.svg",
+            292
+          ],
+          [
+            "assets/excalidraw-patch/848337cc32af.svg",
+            292
+          ],
+          [
+            "assets/excalidraw-patch/bd2422d06bdf.svg",
+            150
+          ],
+          [
+            "assets/excalidraw-patch/2add69f16de7.svg",
+            150
+          ],
+          [
+            "assets/excalidraw-patch/bdfa9dce1f7c.svg",
+            16
+          ],
+          [
+            "assets/excalidraw-patch/12e050171f46.svg",
+            16
+          ]
+        ],
+        "fonts_loaded": [
+          "Assistant",
+          "Assistant",
+          "Assistant",
+          "Excalifont"
+        ],
+        "fonts_failed": []
+      },
+      "compacted": true
+    },
+    {
+      "name": "edit-completion-ru",
+      "gated": true,
+      "control": false,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 0,
+        "by_kind": []
+      },
+      "csp_report_only_events": 0,
+      "csp_reports_endpoint": {
+        "count": 0,
+        "by_kind": []
+      },
+      "console_csp": {
+        "count": 0,
+        "by_kind": []
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 0,
+        "by_origin": []
+      },
+      "fonts": {
+        "requests": 5,
+        "bytes": 99249,
+        "urls": {
+          "count": 5,
+          "same_origin": [
+            "/assets/Assistant-Regular-DVxZuzxb.woff2",
+            "/assets/Assistant-Bold-gm-uSS1B.woff2",
+            "/assets/Assistant-Medium-DrcxCXg3.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-b9dcf9d2e50a1eaf42fc664b50a3fd0d.woff2"
+          ]
+        },
+        "not_ok": {
+          "count": 0,
+          "examples": []
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 430
+        },
+        {
+          "type": "script",
+          "bytes": 1393523
+        },
+        {
+          "type": "stylesheet",
+          "bytes": 141181
+        },
+        {
+          "type": "image",
+          "bytes": 3108
+        },
+        {
+          "type": "font",
+          "bytes": 99249
+        }
+      ],
+      "requests": 22,
+      "egress_ui": {
+        "initial": []
+      },
+      "link_ui": {
+        "initial": []
+      },
+      "context_menus": {},
+      "patch_asset_requests": [
+        {
+          "url": "/assets/excalidraw-patch/bd2422d06bdf.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/2add69f16de7.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/bdfa9dce1f7c.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/12e050171f46.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/0ac1d6438a10.png",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/png"
+        },
+        {
+          "url": "/assets/excalidraw-patch/4a5abb93346f.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/848337cc32af.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        }
+      ],
+      "checks": {
+        "elements": 12,
+        "expected": 12,
+        "canvas": {
+          "ink": 7740,
+          "total": 1152000,
+          "corner": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "graph": {
+          "nodes": [
+            {
+              "id": "evap",
+              "label": "Испарение",
+              "concept": "con:evaporation"
+            },
+            {
+              "id": "cloud",
+              "label": "Облака",
+              "concept": "con:clouds"
+            },
+            {
+              "id": "rain",
+              "label": "Осадки",
+              "concept": "con:precipitation"
+            },
+            {
+              "id": "river",
+              "label": "Реки и моря",
+              "concept": "con:runoff"
+            }
+          ],
+          "edges": [
+            {
+              "from": "evap",
+              "to": "cloud",
+              "rel": "produces"
+            },
+            {
+              "from": "cloud",
+              "to": "rain",
+              "rel": "causes",
+              "label": "конденсация"
+            },
+            {
+              "from": "river",
+              "to": "evap",
+              "rel": "flows_to"
+            },
+            {
+              "from": "rain",
+              "to": "river"
+            }
+          ],
+          "unboundArrows": 0,
+          "freeTexts": 0
+        },
+        "filled_label": true,
+        "drawn_edge": true,
+        "patch_asset_widths": [
+          [
+            "assets/excalidraw-patch/0ac1d6438a10.png",
+            16
+          ],
+          [
+            "assets/excalidraw-patch/4a5abb93346f.svg",
+            292
+          ],
+          [
+            "assets/excalidraw-patch/848337cc32af.svg",
+            292
+          ],
+          [
+            "assets/excalidraw-patch/bd2422d06bdf.svg",
+            150
+          ],
+          [
+            "assets/excalidraw-patch/2add69f16de7.svg",
+            150
+          ],
+          [
+            "assets/excalidraw-patch/bdfa9dce1f7c.svg",
+            16
+          ],
+          [
+            "assets/excalidraw-patch/12e050171f46.svg",
+            16
+          ]
+        ],
+        "fonts_loaded": [
+          "Assistant",
+          "Assistant",
+          "Assistant",
+          "Excalifont",
+          "Excalifont"
+        ],
+        "fonts_failed": []
+      },
+      "compacted": true
+    },
+    {
+      "name": "export-png",
+      "gated": true,
+      "control": false,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 0,
+        "by_kind": []
+      },
+      "csp_report_only_events": 0,
+      "csp_reports_endpoint": {
+        "count": 0,
+        "by_kind": []
+      },
+      "console_csp": {
+        "count": 0,
+        "by_kind": []
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 0,
+        "by_origin": []
+      },
+      "fonts": {
+        "requests": 4,
+        "bytes": 85940,
+        "urls": {
+          "count": 4,
+          "same_origin": [
+            "/assets/Assistant-Bold-gm-uSS1B.woff2",
+            "/assets/Assistant-Regular-DVxZuzxb.woff2",
+            "/assets/Assistant-Medium-DrcxCXg3.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2"
+          ]
+        },
+        "not_ok": {
+          "count": 0,
+          "examples": []
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 430
+        },
+        {
+          "type": "script",
+          "bytes": 1363384
+        },
+        {
+          "type": "stylesheet",
+          "bytes": 141181
+        },
+        {
+          "type": "image",
+          "bytes": 3108
+        },
+        {
+          "type": "font",
+          "bytes": 85940
+        }
+      ],
+      "requests": 21,
+      "egress_ui": {
+        "initial": []
+      },
+      "link_ui": {
+        "initial": []
+      },
+      "context_menus": {},
+      "patch_asset_requests": [
+        {
+          "url": "/assets/excalidraw-patch/bd2422d06bdf.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/2add69f16de7.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/bdfa9dce1f7c.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/12e050171f46.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/0ac1d6438a10.png",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/png"
+        },
+        {
+          "url": "/assets/excalidraw-patch/4a5abb93346f.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/848337cc32af.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        }
+      ],
+      "checks": {
+        "elements": 24,
+        "expected": 24,
+        "canvas": {
+          "ink": 4956,
+          "total": 1152000,
+          "corner": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "png_bytes": 26223,
+        "patch_asset_widths": [
+          [
+            "assets/excalidraw-patch/0ac1d6438a10.png",
+            16
+          ],
+          [
+            "assets/excalidraw-patch/4a5abb93346f.svg",
+            292
+          ],
+          [
+            "assets/excalidraw-patch/848337cc32af.svg",
+            292
+          ],
+          [
+            "assets/excalidraw-patch/bd2422d06bdf.svg",
+            150
+          ],
+          [
+            "assets/excalidraw-patch/2add69f16de7.svg",
+            150
+          ],
+          [
+            "assets/excalidraw-patch/bdfa9dce1f7c.svg",
+            16
+          ],
+          [
+            "assets/excalidraw-patch/12e050171f46.svg",
+            16
+          ]
+        ],
+        "fonts_loaded": [
+          "Assistant",
+          "Assistant",
+          "Assistant",
+          "Excalifont"
+        ],
+        "fonts_failed": []
+      },
+      "compacted": true
+    },
+    {
+      "name": "export-svg",
+      "gated": false,
+      "control": false,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 10,
+        "by_kind": [
+          {
+            "kind": "style-src-attr inline",
+            "count": 9,
+            "examples": [
+              {
+                "directive": "style-src-attr",
+                "blocked": "inline",
+                "disposition": "enforce",
+                "source": "http://localhost:65416/assets/Canvas-pgI_q7HH.js",
+                "line": 37,
+                "sample": "",
+                "frame": "/?scenario=export-svg"
+              },
+              {
+                "directive": "style-src-attr",
+                "blocked": "inline",
+                "disposition": "enforce",
+                "source": "http://localhost:65416/assets/Canvas-pgI_q7HH.js",
+                "line": 37,
+                "sample": "",
+                "frame": "/?scenario=export-svg"
+              },
+              {
+                "directive": "style-src-attr",
+                "blocked": "inline",
+                "disposition": "enforce",
+                "source": "http://localhost:65416/assets/Canvas-pgI_q7HH.js",
+                "line": 37,
+                "sample": "",
+                "frame": "/?scenario=export-svg"
+              }
+            ]
+          },
+          {
+            "kind": "script-src eval",
+            "count": 1,
+            "examples": [
+              {
+                "directive": "script-src",
+                "blocked": "eval",
+                "disposition": "enforce",
+                "source": "http://localhost:65416/assets/chunk-EIO257PC-bQQ1loM7.js",
+                "line": 2,
+                "sample": "",
+                "frame": "/?scenario=export-svg"
+              }
+            ]
+          }
+        ]
+      },
+      "csp_report_only_events": 10,
+      "csp_reports_endpoint": {
+        "count": 2,
+        "by_kind": [
+          {
+            "kind": "script-src eval report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:65416/?scenario=export-svg",
+                  "referrer": "",
+                  "violated-directive": "script-src",
+                  "effective-directive": "script-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "eval",
+                  "line-number": 2,
+                  "column-number": 3020,
+                  "source-file": "http://localhost:65416/assets/chunk-EIO257PC-bQQ1loM7.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "style-src-attr inline report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:65416/?scenario=export-svg",
+                  "referrer": "",
+                  "violated-directive": "style-src-attr",
+                  "effective-directive": "style-src-attr",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "inline",
+                  "line-number": 37,
+                  "column-number": 546,
+                  "source-file": "http://localhost:65416/assets/Canvas-pgI_q7HH.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "console_csp": {
+        "count": 20,
+        "by_kind": [
+          {
+            "kind": "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keywo",
+            "count": 9,
+            "examples": [
+              "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not app",
+              "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not app",
+              "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not app"
+            ]
+          },
+          {
+            "kind": "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keywor",
+            "count": 9,
+            "examples": [
+              "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not appl",
+              "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not appl",
+              "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not appl"
+            ]
+          },
+          {
+            "kind": "info: Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed sou",
+            "count": 1,
+            "examples": [
+              "info: Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: \"default-src 'self'\". Note that 'script-src' was not explicitly set, so 'default-src' is used as a fallback.\n The policy is report-only, so the v"
+            ]
+          },
+          {
+            "kind": "error: Skipped glyph subsetting EvalError: Evaluating a string as JavaScript violates the following Content Security Policy directive becaus",
+            "count": 1,
+            "examples": [
+              "error: Skipped glyph subsetting EvalError: Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: default-src 'self'\".\n\n    at Function (<anonymous>)\n    at pt (http://localhost:65416/assets/chunk-EIO257PC-"
+            ]
+          }
+        ]
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 0,
+        "by_origin": []
+      },
+      "fonts": {
+        "requests": 4,
+        "bytes": 85940,
+        "urls": {
+          "count": 4,
+          "same_origin": [
+            "/assets/Assistant-Bold-gm-uSS1B.woff2",
+            "/assets/Assistant-Regular-DVxZuzxb.woff2",
+            "/assets/Assistant-Medium-DrcxCXg3.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2"
+          ]
+        },
+        "not_ok": {
+          "count": 0,
+          "examples": []
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 430
+        },
+        {
+          "type": "script",
+          "bytes": 6363352
+        },
+        {
+          "type": "stylesheet",
+          "bytes": 141181
+        },
+        {
+          "type": "image",
+          "bytes": 3108
+        },
+        {
+          "type": "font",
+          "bytes": 85940
+        },
+        {
+          "type": "fetch",
+          "bytes": 24969
+        },
+        {
+          "type": "other",
+          "bytes": 0
+        }
+      ],
+      "requests": 32,
+      "egress_ui": {},
+      "link_ui": {},
+      "context_menus": {},
+      "patch_asset_requests": [
+        {
+          "url": "/assets/excalidraw-patch/bd2422d06bdf.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/2add69f16de7.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/bdfa9dce1f7c.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/12e050171f46.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/0ac1d6438a10.png",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/png"
+        },
+        {
+          "url": "/assets/excalidraw-patch/4a5abb93346f.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/848337cc32af.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        }
+      ],
+      "checks": {
+        "elements": 24,
+        "expected": 24,
+        "canvas": {
+          "ink": 4955,
+          "total": 1152000,
+          "corner": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "svg_chars": 45479,
+        "patch_asset_widths": [
+          [
+            "assets/excalidraw-patch/0ac1d6438a10.png",
+            16
+          ],
+          [
+            "assets/excalidraw-patch/4a5abb93346f.svg",
+            292
+          ],
+          [
+            "assets/excalidraw-patch/848337cc32af.svg",
+            292
+          ],
+          [
+            "assets/excalidraw-patch/bd2422d06bdf.svg",
+            150
+          ],
+          [
+            "assets/excalidraw-patch/2add69f16de7.svg",
+            150
+          ],
+          [
+            "assets/excalidraw-patch/bdfa9dce1f7c.svg",
+            16
+          ],
+          [
+            "assets/excalidraw-patch/12e050171f46.svg",
+            16
+          ]
+        ],
+        "fonts_loaded": [
+          "Assistant",
+          "Assistant",
+          "Assistant",
+          "Excalifont"
+        ],
+        "fonts_failed": []
+      },
+      "compacted": true
+    },
+    {
+      "name": "export-svg-nofonts",
+      "gated": false,
+      "control": false,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 9,
+        "by_kind": [
+          {
+            "kind": "style-src-attr inline",
+            "count": 9,
+            "examples": [
+              {
+                "directive": "style-src-attr",
+                "blocked": "inline",
+                "disposition": "enforce",
+                "source": "http://localhost:65416/assets/Canvas-pgI_q7HH.js",
+                "line": 37,
+                "sample": "",
+                "frame": "/?scenario=export-svg-nofonts"
+              },
+              {
+                "directive": "style-src-attr",
+                "blocked": "inline",
+                "disposition": "enforce",
+                "source": "http://localhost:65416/assets/Canvas-pgI_q7HH.js",
+                "line": 37,
+                "sample": "",
+                "frame": "/?scenario=export-svg-nofonts"
+              },
+              {
+                "directive": "style-src-attr",
+                "blocked": "inline",
+                "disposition": "enforce",
+                "source": "http://localhost:65416/assets/Canvas-pgI_q7HH.js",
+                "line": 37,
+                "sample": "",
+                "frame": "/?scenario=export-svg-nofonts"
+              }
+            ]
+          }
+        ]
+      },
+      "csp_report_only_events": 9,
+      "csp_reports_endpoint": {
+        "count": 1,
+        "by_kind": [
+          {
+            "kind": "style-src-attr inline report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:65416/?scenario=export-svg-nofonts",
+                  "referrer": "",
+                  "violated-directive": "style-src-attr",
+                  "effective-directive": "style-src-attr",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "inline",
+                  "line-number": 37,
+                  "column-number": 546,
+                  "source-file": "http://localhost:65416/assets/Canvas-pgI_q7HH.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "console_csp": {
+        "count": 18,
+        "by_kind": [
+          {
+            "kind": "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keywo",
+            "count": 9,
+            "examples": [
+              "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not app",
+              "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not app",
+              "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not app"
+            ]
+          },
+          {
+            "kind": "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keywor",
+            "count": 9,
+            "examples": [
+              "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not appl",
+              "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not appl",
+              "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not appl"
+            ]
+          }
+        ]
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 0,
+        "by_origin": []
+      },
+      "fonts": {
+        "requests": 4,
+        "bytes": 85940,
+        "urls": {
+          "count": 4,
+          "same_origin": [
+            "/assets/Assistant-Bold-gm-uSS1B.woff2",
+            "/assets/Assistant-Regular-DVxZuzxb.woff2",
+            "/assets/Assistant-Medium-DrcxCXg3.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2"
+          ]
+        },
+        "not_ok": {
+          "count": 0,
+          "examples": []
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 430
+        },
+        {
+          "type": "script",
+          "bytes": 1363384
+        },
+        {
+          "type": "stylesheet",
+          "bytes": 141181
+        },
+        {
+          "type": "image",
+          "bytes": 3108
+        },
+        {
+          "type": "font",
+          "bytes": 85940
+        },
+        {
+          "type": "other",
+          "bytes": 0
+        }
+      ],
+      "requests": 22,
+      "egress_ui": {},
+      "link_ui": {},
+      "context_menus": {},
+      "patch_asset_requests": [
+        {
+          "url": "/assets/excalidraw-patch/bd2422d06bdf.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/2add69f16de7.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/bdfa9dce1f7c.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/12e050171f46.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/0ac1d6438a10.png",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/png"
+        },
+        {
+          "url": "/assets/excalidraw-patch/4a5abb93346f.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/848337cc32af.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        }
+      ],
+      "checks": {
+        "elements": 24,
+        "expected": 24,
+        "canvas": {
+          "ink": 4957,
+          "total": 1152000,
+          "corner": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "svg_chars": 12132,
+        "patch_asset_widths": [
+          [
+            "assets/excalidraw-patch/0ac1d6438a10.png",
+            16
+          ],
+          [
+            "assets/excalidraw-patch/4a5abb93346f.svg",
+            292
+          ],
+          [
+            "assets/excalidraw-patch/848337cc32af.svg",
+            292
+          ],
+          [
+            "assets/excalidraw-patch/bd2422d06bdf.svg",
+            150
+          ],
+          [
+            "assets/excalidraw-patch/2add69f16de7.svg",
+            150
+          ],
+          [
+            "assets/excalidraw-patch/bdfa9dce1f7c.svg",
+            16
+          ],
+          [
+            "assets/excalidraw-patch/12e050171f46.svg",
+            16
+          ]
+        ],
+        "fonts_loaded": [
+          "Assistant",
+          "Assistant",
+          "Assistant",
+          "Excalifont"
+        ],
+        "fonts_failed": []
+      },
+      "compacted": true
+    },
+    {
+      "name": "hostile-raw",
+      "gated": false,
+      "control": false,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 2,
+        "by_kind": [
+          {
+            "kind": "img-src data",
+            "count": 2,
+            "examples": [
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=hostile-raw"
+              },
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=hostile-raw"
+              }
+            ]
+          }
+        ]
+      },
+      "csp_report_only_events": 2,
+      "csp_reports_endpoint": {
+        "count": 1,
+        "by_kind": [
+          {
+            "kind": "img-src data report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:65416/?scenario=hostile-raw",
+                  "referrer": "",
+                  "violated-directive": "img-src",
+                  "effective-directive": "img-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "data",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "console_csp": {
+        "count": 4,
+        "by_kind": [
+          {
+            "kind": "info: Loading the image 'data:…' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The policy is report-only",
+            "count": 2,
+            "examples": [
+              "info: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The policy is report-only, so the violation has been logged but no furthe",
+              "info: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The policy is report-only, so the violation has been logged but no furthe"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:…' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The action has been bloc",
+            "count": 2,
+            "examples": [
+              "error: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The action has been blocked.",
+              "error: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The action has been blocked."
+            ]
+          }
+        ]
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 0,
+        "by_origin": []
+      },
+      "fonts": {
+        "requests": 3,
+        "bytes": 60971,
+        "urls": {
+          "count": 3,
+          "same_origin": [
+            "/assets/Assistant-Regular-DVxZuzxb.woff2",
+            "/assets/Assistant-Bold-gm-uSS1B.woff2",
+            "/assets/Assistant-Medium-DrcxCXg3.woff2"
+          ]
+        },
+        "not_ok": {
+          "count": 0,
+          "examples": []
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 430
+        },
+        {
+          "type": "script",
+          "bytes": 1363384
+        },
+        {
+          "type": "stylesheet",
+          "bytes": 141181
+        },
+        {
+          "type": "image",
+          "bytes": 3108
+        },
+        {
+          "type": "font",
+          "bytes": 60971
+        },
+        {
+          "type": "other",
+          "bytes": 0
+        }
+      ],
+      "requests": 21,
+      "egress_ui": {},
+      "link_ui": {},
+      "context_menus": {},
+      "patch_asset_requests": [
+        {
+          "url": "/assets/excalidraw-patch/bd2422d06bdf.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/2add69f16de7.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/bdfa9dce1f7c.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/12e050171f46.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/0ac1d6438a10.png",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/png"
+        },
+        {
+          "url": "/assets/excalidraw-patch/4a5abb93346f.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        },
+        {
+          "url": "/assets/excalidraw-patch/848337cc32af.svg",
+          "origin": "http://localhost:65416",
+          "status": 200,
+          "ctype": "image/svg+xml"
+        }
+      ],
+      "checks": {
+        "elements": 4,
+        "expected": 4,
+        "canvas": {
+          "ink": 5939,
+          "total": 1152000,
+          "corner": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "elements_after_restore": [
+          {
+            "id": "hostile-link",
+            "type": "rectangle",
+            "link": "https://example.invalid/phish"
+          },
+          {
+            "id": "hostile-image",
+            "type": "image",
+            "link": null
+          },
+          {
+            "id": "hostile-embed",
+            "type": "embeddable",
+            "link": "https://www.youtube.com/watch?v=aaaaaaaaaaa"
+          },
+          {
+            "id": "hostile-iframe",
+            "type": "iframe",
+            "link": null
+          }
+        ],
+        "iframes": 1,
+        "iframe_attrs": [
+          {
+            "src": null,
+            "srcdoc_chars": 16,
+            "sandbox": " allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation allow-downloads",
+            "body_text": null
+          }
+        ],
+        "img_elements": 0,
+        "link_affordances": 0,
+        "patch_asset_widths": [
+          [
+            "assets/excalidraw-patch/0ac1d6438a10.png",
+            16
+          ],
+          [
+            "assets/excalidraw-patch/4a5abb93346f.svg",
+            292
+          ],
+          [
+            "assets/excalidraw-patch/848337cc32af.svg",
+            292
+          ],
+          [
+            "assets/excalidraw-patch/bd2422d06bdf.svg",
+            150
+          ],
+          [
+            "assets/excalidraw-patch/2add69f16de7.svg",
+            150
+          ],
+          [
+            "assets/excalidraw-patch/bdfa9dce1f7c.svg",
+            16
+          ],
+          [
+            "assets/excalidraw-patch/12e050171f46.svg",
+            16
+          ]
+        ],
+        "fonts_loaded": [
+          "Assistant",
+          "Assistant",
+          "Assistant"
+        ],
+        "fonts_failed": []
+      },
+      "compacted": true
+    }
+  ]
+}
