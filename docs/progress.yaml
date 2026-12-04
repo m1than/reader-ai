@@ -3834,6 +3834,25 @@ tasks:
       owner_steps: "add to reader.yaml (the file the stack starts with): budgets ... eval_usd_per_run: 1.50 and
         tasks judge.eval.sufficiency: { model: sonnet }; reader up; then e2e/live/kl.sh --material bashir-2025
         --config <reader.yaml> --with-eval --eval-set spec/fixtures/SRV-OBS/brain-eval-v1.yaml --eval-cap-usd 1.50" }
+  - { id: V.lesson-dataset, stage: V, kind: spike, status: done, needs: [],
+      what: "owner 2026-12-04: 'from our lessons, prepare a dataset', free only. Private JSONL dataset of the compiled
+        lessons (thinking moments, ADR-0041-shaped items, lesson-local concepts, page refs, diagram-label slots, the
+        owner's tutor history, questions-v2 links) for the Excalidraw diagram eval, ADR-0041 items and tutor benches",
+      result: "spikes/lesson-dataset/README.md. Generator build.py + run.sh read GET routes as the owner (plan_live's
+        one-row session, deleted by id hash); output ~/reader-live/datasets/lessons-<ts>/ (0700, files 0600), never
+        committed; stdout counts only. Run 2026-12-04: 3 compiled lessons (2 courses) of 128 listed; 61 moments
+        (25 explanation, 17 open, 12 recall, 3 pretest, 3 lab, 1 tradeoff), 31 diagram candidates, 38 items (12 with
+        a self key, 26 without), 129 claims, 4 lesson-local concepts (0 con: ids), 52 tutor questions, 1 of 40
+        questions-v2 linked; $0. Findings: compiled lessons' routes are not keyed per question (9 unmatched), so
+        pretest routing and answer keys need ADR-0041's schema; sectors are too coarse for concepts. Labelling plan
+        (not run): owner labels all 61 moments (~30 min, free); a model pass would cost <= $0.65 Sonnet / ~$0.03
+        Haiku (committed rates, measured tokens per character), needs owner approval since the data is book text",
+      review: "deep-reviewer round 1 (privacy focus) on 9a9e67c5: changes; blocking finding (session row not deleted
+        on every path, failed delete reported success) and the non-blocking ones fixed in d4b031c6 (try before the
+        INSERT, delete failure fails the run, no tracebacks, git-checkout refusal, trust_env off, concept keys by
+        lesson id, longest-prefix route keys, documented 100-revision and 50-question limits, assumptions marked)",
+      note: "owner, optional: deny rules for ~/reader-live/datasets/** in .claude/settings.json so agents cannot open the
+        private dataset (README privacy rule 4)" }
 
   # Stage 3 — ingestion and search
   - { id: S3.SRV-INGEST, stage: 3, kind: module, track: engineering, status: todo, needs: [S2.live, S0.spike.ingest-docling] }
