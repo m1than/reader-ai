@@ -46,9 +46,19 @@ How the session is made. The generator reuses committed live-check code, without
 
 The generator creates no passkey and never touches the owner's other sessions.
 
+- The `try` opens before the INSERT, so an interrupt or a `docker compose` timeout after Postgres has committed the row still reaches the DELETE. A DELETE that fails or raises makes the run fail, and no dataset is written.
+- Only SIGKILL (or a hung Docker during the DELETE) can leave the row behind. It holds no token anyone has, and it expires after 30 minutes.
+- The HTTP client sets `trust_env=False`: it reads no proxy variables, no `.netrc` and no `SSL_CERT_FILE`. TLS is pinned to Caddy's root.
+
 The tutor GET routes run `finalize_stale` (SRV-TUTOR). That marks the owner's own stale `queued` questions as failed, exactly as opening the lesson in the web app does. This is the only write the run can cause.
 
 A lesson is **compiled** when the stages of its latest revision include one of `draft`, `rules`, `fact_check`, `lab_verification`, `adversarial_review`, `revise`, `findings` or `revert`. Template-only and fixture lessons are skipped.
+
+Known limits:
+
+- `GET /api/lessons/{id}` lists only the latest 100 revisions. If a revert made an older revision current, its stages may be missing, and the lesson is skipped. stdout shows this as a gap between `lessons_with_revision` and `lessons_compiled`.
+- A template revision that was reverted to carries `revert` and counts as compiled.
+- `GET …/questions` returns at most 50 questions per lesson (SRV-TUTOR `HISTORY_MAX`), newest first, and leaves out cleared ones. `source tutor_lessons_at_history_max` counts the lessons whose history may be cut.
 
 ## Record schema (schema 1)
 
@@ -57,7 +67,7 @@ Each line is one JSON object with sorted keys. Each JSONL file holds one record 
 ```
 lesson ─┬─ moment (one per thinking cell) ─┬─ item (pretest / recall / open / check)
         │                                  ├─ claim (explain cells)
-        │                                  ├─ concepts  (con: id, else loc:<lesson_key>:<sector>)
+        │                                  ├─ concepts  (con: id, else loc:<lesson_id>:<sector>)
         │                                  ├─ source.pages / source.refs
         │                                  └─ diagram slot {candidate, hints, kind, wanted, spec, labelled_by, label_version}
         ├─ concept (per lesson: moments, items, pages)
@@ -68,7 +78,7 @@ lesson ─┬─ moment (one per thinking cell) ─┬─ item (pretest / recall
 | File | Key | Fields |
 | --- | --- | --- |
 | `lessons.jsonl` | `lesson_id` | `lesson_key` (`L02` = ordinal), `course_id`, `ordinal`, `revision_sha256`, `revision_stages`, `title_sha256`, `title_chars`, `lesson_format`, `teaches` (`con:` ids, empty in format 1), `cell_count`, `kinds` (cell kind → count), `material_sha256[]`, `pages[]` (every cited page), `moment_ids[]`, `concept_keys[]` |
-| `moments.jsonl` | `moment_id` = `<lesson_id>/<cell_id>` | `cell_index`, `cell_type`, `kind`, `moment_type`, `provenance_stage`, `sectors`, `concepts`, `concept_status`, `source {pages, refs[{material_sha256, page, span, quote_sha256}], url_citations}`, `content {text, chars, sha256}`, `reader` (the cell's full `metadata.reader`), `features {claims, options, asserts, questions, list_items, chars}`, `item_ids`, `diagram {candidate, hints, kind, wanted, spec, labelled_by, label_version}` |
+| `moments.jsonl` | `moment_id` = `<lesson_id>/<cell_id>` | `cell_index`, `cell_type`, `kind`, `moment_type`, `provenance_stage`, `sectors`, `concepts`, `concept_status`, `source {pages, refs[{material_sha256, page, span, quote_sha256}], url_citations}`, `content {text, chars, sha256}`, `reader` (the cell's full `metadata.reader`), `features {claims, options, asserts, questions, routes, routes_unmatched, list_items, chars}`, `item_ids`, `diagram {candidate, hints, kind, wanted, spec, labelled_by, label_version}` |
 | `items.jsonl` | `item_id` = `<moment_id>#<question id>` | `role` (`pretest`, `recall`, `open`, `check`), `source_kind`, `prompt`, `answer` (ADR-0041 `answer` object, `{type: self, key}` for recall, or null), `answer_status` (`present`, `self`, `missing`), `concepts`, `concept_status`, `pages`, `routes_to` (diagnostic: answer → cell ids) |
 | `claims.jsonl` | `claim_id` = `<moment_id>#<claim id>` | `text`, `credibility`, `pages`, `refs`, `url_citations` |
 | `concepts.jsonl` | `concept_key` | `status` (`srv_kb` or `lesson_local`), `con_id`, `sector`, `lesson_id`, `moment_ids`, `item_ids`, `pages` |
@@ -93,11 +103,14 @@ lesson ─┬─ moment (one per thinking cell) ─┬─ item (pretest / recall
   | `check` (ADR-0041, future) | `check` |
 
   `route` cells (where to read) and `notes` cells are not moments.
-- **Concepts.** When a cell or an item names SRV-KB ids (`con:…`, FR-KB-1 syntax; ADR-0041's future `concepts` and `teaches`), the record uses them, with `concept_status: srv_kb`. Otherwise the keys are lesson-local, `loc:<lesson_key>:<sector>`, one per entry in the cell's `sectors`.
+- **Concepts.** When a cell or an item names SRV-KB ids (`con:…`, FR-KB-1 syntax; ADR-0041's future `concepts` and `teaches`), the record uses them, with `concept_status: srv_kb`. Otherwise the keys are lesson-local, `loc:<lesson_id>:<sector>`, one per entry in the cell's `sectors`. The lesson id keeps keys unique across courses.
   - Lesson format 1 has no concept ids, and SRV-KB's registry has no HTTP route. On today's stack every key is therefore lesson-local.
   - A later pass maps lesson-local keys to `con:` ids, by the SRV-KB alias match of ADR-0041 Decision 1, once the registry is readable.
 - **Items.** Each item type comes from a different cell kind:
-  - Every `diagnostic` question becomes a `pretest` item. Format 1 stores no key, so `answer` is null and `answer_status` is `missing`. `routes_to` keeps the cell's route map (answer → cell ids).
+  - Every `diagnostic` question becomes a `pretest` item. Format 1 stores no key, so `answer` is null and `answer_status` is `missing`. `routes_to` keeps the part of the cell's route map that belongs to the question (answer → cell ids).
+    - The keys are read as `<question id>-<answer>`. That is F01's convention; the schema allows any slug.
+    - Each key goes to the longest question id it starts with.
+    - Keys that no question claims are counted in `features.routes_unmatched` and in the manifest's `route_keys_unmatched`.
   - A `recall` card becomes a `recall` item with `answer: {type: self, key: <back>}`.
   - An `open` cell becomes an `open` item without a key.
   - ADR-0041 `check` items, if a lesson has them, are kept with their `answer`.
@@ -124,7 +137,7 @@ lesson ─┬─ moment (one per thinking cell) ─┬─ item (pretest / recall
 The pilot book is copyrighted. Lesson text, cells, claims, citations, tutor questions and answers derived from it are private data.
 
 1. **Where it lives.** The dataset is written only under `~/reader-live/datasets/lessons-<ts>/`. `build.py` refuses an output directory that:
-   - is inside the repository;
+   - is inside any git checkout (it or an ancestor holds `.git`, or it is this repository);
    - is not owned by the user;
    - has a mode other than 0700;
    - is not empty.
@@ -132,9 +145,13 @@ The pilot book is copyrighted. Lesson text, cells, claims, citations, tutor ques
    Files are created 0600 with `O_EXCL`, and `run.sh` sets `umask 077`.
 2. **What is printed.** stdout carries counts, fixed step names and the output path. It never carries text, titles or ids.
    - An HTTP failure prints the route template (`/api/lessons/{id}`) and the status code, never the body.
-   - Any other exception prints its class name only.
-3. **What the repository gets.** This README, `build.py`, `run.sh` and the counts in the run log below and in `docs/progress.yaml`. No JSONL, no manifest (it lists ids and revision hashes) and no sample record is ever committed.
-4. **What an agent may see.** An agent working on this spike looks only at ids, counts, kinds, lengths, hashes and this schema. It never opens the JSONL files, which is enforced by convention.
+   - Any other exception, an interrupt included, prints its class name only, never a traceback.
+3. **What the repository gets.** This README, `build.py`, `run.sh` and the counts in the run log below and in `docs/progress.yaml`. Never committed:
+   - JSONL files and sample records;
+   - the manifest, which lists ids and revision hashes;
+   - any `lesson_id@sha256` or `title_sha256`, since a short title's hash can be guessed.
+4. **What an agent may see.** An agent working on this spike looks only at counts, kinds, lengths and this schema. It never opens the JSONL files or the manifest.
+   - Today this is enforced only by convention. Suggestion for the owner: add deny rules for `~/reader-live/datasets/**` to `.claude/settings.json`. An agent does not change settings itself.
    - To check the shape, it uses `--selftest`, whose input is the synthetic fixture F01.
    - Any later tool that reads the dataset (a labeller, the diagram evaluation) runs as a script whose output goes back into the private directory, with counts on stdout.
 5. **Secrets.** The session token exists only in the generator's memory. The database stores its sha256, and the row is deleted after the run. The generator reads no `.env`, no Keychain item and no `~/.config/reader-ai`.
@@ -166,7 +183,14 @@ The steps run in this order:
 
 **Cost estimate.** It uses the committed rates in `server/src/reader/agent/pricing.yaml`: Haiku 5.5 at $0.10 per million input tokens and $0.50 per million output tokens; Sonnet 5.5 at $2 and $10.
 
-- Russian text is taken as about 2.5 characters per token. This is an assumption, not a measurement. Measure it on the first call batch.
+- None of these numbers is measured; all are assumptions:
+  - Russian text at about 2.5 characters per token;
+  - an 800-token rubric;
+  - 300 output tokens per moment;
+  - 30 s of owner time per moment;
+  - the 0.8 agreement threshold.
+
+  Measure the first three on the first call batch, before the full run.
 - With C as the run's `moment_chars_total` and N as its moment count:
   - Haiku: input ≈ C / 2.5 + 800 · N tokens, output ≈ 300 · N tokens.
   - Sonnet: the same tokens at 20× the price.

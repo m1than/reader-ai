@@ -60,7 +60,9 @@ COMPILED_STAGES: Final = frozenset(
 LOCATOR: Final = re.compile(r"^spn:([0-9a-f]{64}):p([1-9][0-9]{0,4}):")
 CON_ID: Final = re.compile(r"^con:[a-z0-9]+(?:-[a-z0-9]+)*$")  # SRV-KB FR-KB-1
 LIST_ITEM: Final = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\S", re.MULTILINE)
-DIAGRAM_SLOT: Final = {"kind": None, "wanted": None, "spec": None, "labelled_by": None, "label_version": None}
+SESSION_TTL_MIN: Final = 30  # the owner session row's expiry if the DELETE never runs (SIGKILL)
+TUTOR_HISTORY_MAX: Final = 50  # SRV-TUTOR params.HISTORY_MAX: GET …/questions returns at most this many
+DIAGRAM_SLOT: Final ={"kind": None, "wanted": None, "spec": None, "labelled_by": None, "label_version": None}
 
 
 # ------------------------------------------------------------------------------------------- pure transform
@@ -98,7 +100,7 @@ def refs_of(reader: Mapping[str, Any]) -> list[Record]:
         if m:
             material = material or m.group(1)
             page = page or int(m.group(2))
-        elif isinstance(span, str) and ":" in span and material is None:
+        elif isinstance(span, str) and ":" in span and material is None and not span.startswith("spn:"):
             material = span.split(":", 1)[0]  # legacy `<material_sha256>:<seq>`: no page
         out.append({"material_sha256": material, "page": page, "span": span,
                     "quote_sha256": r.get("quote_sha256")})
@@ -120,11 +122,11 @@ def named_concepts(value: Any) -> list[str]:
     return sorted({c for c in value or [] if isinstance(c, str) and CON_ID.match(c)})
 
 
-def concept_keys(lesson_key: str, reader: Mapping[str, Any]) -> list[str]:
+def concept_keys(lesson_id: str, reader: Mapping[str, Any]) -> list[str]:
     """SRV-KB `con:` ids when the cell names them (ADR-0041's future `concepts`), else lesson-local keys from
-    the cell's sectors: `loc:<lesson_key>:<sector>`."""
+    the cell's sectors: `loc:<lesson_id>:<sector>` (the lesson id, so keys stay unique across courses)."""
     return named_concepts(reader.get("concepts")) or sorted(
-        f"loc:{lesson_key}:{s}" for s in reader.get("sectors") or []
+        f"loc:{lesson_id}:{s}" for s in reader.get("sectors") or []
     )
 
 
@@ -169,14 +171,17 @@ def items_of(moment_id: str, kind: str, reader: Mapping[str, Any], text: str, co
     """Question and check items in ADR-0041's shape, as far as lesson format 1 holds them.
 
     Diagnostic questions are pretest items without an answer key (format 1 has none); a recall card is a
-    `self` item keyed by its back; an open question has no key. ADR-0041 `check` items, if present, are kept."""
+    `self` item keyed by its back; an open question has no key. ADR-0041 `check` items, if any, are kept."""
     if kind == "diagnostic":
         routes = reader.get("routes") or {}
+        qids = [str(q["id"]) for q in reader.get("questions") or []]
+        # routes keyed `<question id>-<answer>` -> cell ids (F01's convention); each key goes to the longest
+        # question id it starts with, so ids that contain `-` cannot claim the same key twice
+        owner = {k: max((q for q in qids if k.startswith(f"{q}-")), key=len, default=None) for k in routes}
         out = []
         for q in reader.get("questions") or []:
             qid = str(q["id"])
-            # routes are keyed `<question id>-<answer>` -> cell ids (F01's shape)
-            to = {k[len(qid) + 1:]: list(v) for k, v in sorted(routes.items()) if k.startswith(f"{qid}-")}
+            to = {k[len(qid) + 1:]: list(v) for k, v in sorted(routes.items()) if owner[k] == qid}
             out.append(_item(moment_id, qid, "pretest", "diagnostic_question", str(q.get("text", "")),
                              q.get("answer"), named_concepts(q.get("concepts")) or concepts, pages, to))
         return out
@@ -214,7 +219,7 @@ def transform(lesson: Mapping[str, Any], nb: Mapping[str, Any]) -> Files:
         text = source_text(cell)
         cell_id = str(cell.get("id") or f"cell-{index}")
         mid = f"{lid}/{cell_id}"
-        concepts = concept_keys(key, reader)
+        concepts = concept_keys(lid, reader)
         pages = pages_of(refs)
         cell_items = items_of(mid, kind, reader, text, concepts, pages)
         items += cell_items
@@ -227,6 +232,9 @@ def transform(lesson: Mapping[str, Any], nb: Mapping[str, Any]) -> Files:
                            "url_citations": url_count(cits)})
         hints = diagram_hints(kind, reader, text)
         features = {k: len(reader.get(k) or []) for k in ("claims", "options", "asserts", "questions")}
+        # route keys no `<question id>-<answer>` prefix claimed (the convention is F01's, not the schema's)
+        features["routes"] = len(reader.get("routes") or {})
+        features["routes_unmatched"] = features["routes"] - sum(len(i["routes_to"]) for i in cell_items)
         moments.append({
             "schema": SCHEMA_VERSION, "moment_id": mid, "lesson_id": lid, "lesson_key": key,
             "cell_id": cell_id, "cell_index": index, "cell_type": cell.get("cell_type"), "kind": kind,
@@ -317,10 +325,11 @@ def assemble(per_lesson: list[Files], tutor: list[Record], bench: Mapping[str, A
 
 
 def check_out(out: Path) -> Path:
-    """OUT exists, is outside the repository, is a directory owned by this user, mode 0700, and is empty."""
+    """OUT exists, is inside no git checkout (any worktree or clone), is a directory owned by this user,
+    mode 0700, and is empty."""
     real = out.resolve(strict=True)
-    if real == REPO or REPO in real.parents:
-        raise SystemExit("refused: OUT is inside the repository")
+    if any((d / ".git").exists() or os.path.samefile(d, REPO) for d in (real, *real.parents)):
+        raise SystemExit("refused: OUT is inside a git checkout")
     st = real.stat()
     if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) != 0o700:
         raise SystemExit("refused: OUT must be a directory owned by this user with mode 0700")
@@ -362,9 +371,11 @@ def write_dataset(out: Path, files: Files, source: Mapping[str, Any]) -> Record:
         "concepts_by_status": dict(sorted(Counter(c["status"] for c in files.get("concepts", [])).items())),
         "moments_with_pages": sum(1 for m in moments if m["source"]["pages"]),
         "moment_chars_total": sum(m["content"]["chars"] for m in moments),
-        "diagram_candidate_chars_total": sum(m["content"]["chars"] for m in moments if m["diagram"]["candidate"]),
+        "diagram_candidate_chars_total": sum(
+            m["content"]["chars"] for m in moments if m["diagram"]["candidate"]),
         "item_prompt_chars_total": sum(len(i["prompt"]) for i in items),
         "claims": len(files.get("claims", [])),
+        "route_keys_unmatched": sum(m["features"]["routes_unmatched"] for m in moments),
         "bench_questions_linked": sum(1 for b in files.get("bench", []) if b["lessons"]),
         "tutor_by_state": dict(sorted(Counter(str(t["state"]) for t in files.get("tutor", [])).items())),
     }
@@ -404,20 +415,22 @@ def fetch(args: argparse.Namespace, out: Path) -> tuple[Files, Record]:
     from web_live import fetch_root  # type: ignore[import-not-found]
 
     root_pem = out / ".caddy-root.crt"  # Caddy's public root; removed before the dataset is written
-    if fetch_root(args.project, root_pem) is None:
-        raise SystemExit("FAIL caddy root fetched")
     token = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip("=")
-    insert, delete = session_sql(token, 30)
-    code, tag = psql(args.project, insert)
-    if code != 0 or tag.splitlines()[-1:] != ["INSERT 0 1"]:
-        root_pem.unlink(missing_ok=True)
-        raise SystemExit("FAIL owner session row created")
-    print("PASS owner session row created (one row, by id hash)")
+    insert, delete = session_sql(token, SESSION_TTL_MIN)
     per_lesson: list[Files] = []
     tutor: list[Record] = []
     source: Record = {}
+    deleted = False
+    # The try opens before the INSERT: an interrupt or timeout after Postgres committed the row still reaches
+    # the DELETE, which is by id hash and a no-op when nothing was inserted.
     try:
-        with httpx.Client(base_url=args.url, verify=str(root_pem), timeout=60.0,
+        if fetch_root(args.project, root_pem) is None:
+            raise SystemExit("FAIL caddy root fetched")
+        code, tag = psql(args.project, insert)
+        if code != 0 or tag.splitlines()[-1:] != ["INSERT 0 1"]:
+            raise SystemExit("FAIL owner session row created")
+        print("PASS owner session row created (one row, by id hash)")
+        with httpx.Client(base_url=args.url, verify=str(root_pem), timeout=60.0, trust_env=False,
                           cookies={SESSION_COOKIE: token}, headers={"Origin": args.url}) as c:
 
             def get(route: str, path: str) -> Any:
@@ -456,15 +469,23 @@ def fetch(args: argparse.Namespace, out: Path) -> tuple[Files, Record]:
                 if args.no_tutor:
                     continue
                 history = get("/api/lessons/{id}/questions", f"/api/lessons/{lid}/questions")["questions"]
+                source["tutor_lessons_at_history_max"] = (source.get("tutor_lessons_at_history_max", 0)
+                                                          + (len(history) >= TUTOR_HISTORY_MAX))
                 answers = {q["question_id"]: get("/api/lessons/{id}/questions/{qid}",
                                                  f"/api/lessons/{lid}/questions/{q['question_id']}")
                            for q in history if q.get("state") == "answered"}
                 tutor += tutor_rows(row, history, answers, {m["moment_id"] for m in part["moments"]})
     finally:
-        code, _ = psql(args.project, delete)
-        print(f"{'PASS' if code == 0 else 'FAIL'} owner session row deleted (by id hash)")
-        del token
         root_pem.unlink(missing_ok=True)
+        try:
+            code, _ = psql(args.project, delete)
+            deleted = code == 0
+        except Exception:  # a hung docker (TimeoutExpired): reported below, never its message
+            deleted = False
+        print(f"{'PASS' if deleted else 'FAIL'} owner session row deleted (by id hash)")
+        del token
+    if not deleted:  # the dataset is not written; the row expires by itself after SESSION_TTL_MIN
+        raise SystemExit("FAIL owner session row deleted")
     return assemble(per_lesson, tutor, load_bench()), source
 
 
@@ -486,14 +507,16 @@ def main() -> int:
     p.add_argument("--no-tutor", action="store_true", help="skip the owner's tutor question history")
     p.add_argument("--selftest", action="store_true", help="transform the synthetic fixture F01; no stack")
     args = p.parse_args()
-    out = check_out(Path(args.out))
     try:
+        out = check_out(Path(args.out))
         files, source = selftest() if args.selftest else fetch(args, out)
+        print_counts(write_dataset(out, files, source))
     except SystemExit:
         raise
-    except Exception as e:  # never the message: it may quote a response or a path with ids
+    except KeyboardInterrupt:
+        raise SystemExit("FAIL interrupted") from None
+    except Exception as e:  # never the message or a traceback: either may quote a response, a path or an id
         raise SystemExit(f"FAIL {type(e).__name__}") from None
-    print_counts(write_dataset(out, files, source))
     return 0
 
 
