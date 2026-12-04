@@ -9,6 +9,8 @@ revisit_when: "A hook or CI false positive more than once a week, or a process v
 
 ## Context
 
+> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): the `product` track no longer names a mentor; sharing and paired programs are out of scope. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
+
 > Amendment proposed by [ADR-0039](0039-knowledge-layers-and-amendment-rules.md) (2026-11-26): rules A1–A9 for changing an ADR by delta, and an `amends:` field in the template. In force once ADR-0039 is accepted; then, where the two disagree, ADR-0039 wins.
 
 > Amended by [ADR-0019](0019-autonomous-agent-mode.md) (2026-11-20): the agent approves specs and merges its own PRs; the owner keeps `implemented` and ADR decisions. Where the two disagree, ADR-0019 wins.

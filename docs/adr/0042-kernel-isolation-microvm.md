@@ -11,6 +11,8 @@ amends: [ADR-0012, ADR-0014, ADR-0022, ADR-0026]
 
 ## Context
 
+> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): no `kernel-pair-1` and no `sb-pair-1`; a one-user runtime-B plan has 3 kernel VMs, forwarders and tokens. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
+
 R18 (docs/research/learning-requirements-2026-12.md, 3.3) asks for microVM-class isolation of the practice kernel. The
 kernel runs learner and agent code, and the agent's code derives from uploaded material that may carry prompt
 injection (ADR-0014 Context).

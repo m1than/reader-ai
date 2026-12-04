@@ -62,9 +62,9 @@ Live checks follow the owner's preference: real requests against `reader up`, no
 | 5 | Agents and the compile pipeline | SRV-AGENT, SRV-PIPELINE, WEB-AUTHORING | L02 compiled end to end through gates G1 and G2 | 6 | 8–11 |
 | 6 | Daily study loop | SRV-TUTOR, SRV-RECALL, SRV-HABIT, WEB-SESSION | The owner studies Bashir in the app every day | 6 | 7–10 |
 | 7 | Knowledge base, export and MCP | SRV-KB, SRV-EXPORT, SRV-MCP, WEB-KB | Claude Code on the Mac queries the sectorized KB; the owner downloads his whole KB as an open archive | 5 | 6–8 |
-| 8 | Sharing and paired programs | SRV-SHARE, WEB-COHORT | Second account: viewer, learner, pair session | 4 | 5–7 |
+| 8 | ~~Sharing and paired programs~~ **removed** (owner, 2026-12-04; ADR-0045 proposed) | ~~SRV-SHARE, WEB-COHORT~~ | — | 0 | 0 |
 | 9 | Pilot rollout and load measurement | — | All Bashir lessons compiled ahead of study; capacity numbers for the VPS | ongoing | 3–5 for measurement |
-| | **Total** | **28 specs** | | **≈ 49 sessions (24.5 h)** | **58–83, with 25% buffer 73–104** |
+| | **Total** | **26 specs** | | **≈ 45 sessions (22.5 h)** | **53–76, with 25% buffer 67–95** |
 
 Calendar days are hypotheses until stage 1 is measured. They assume the owner starts an agent session on most days and the Mac stays awake while the agent works.
 
@@ -96,11 +96,11 @@ The owner wants a working full-stack product on the Mac as early as possible. Af
 
 | Track | v1 specs (stage) | v2 groundwork inside them |
 | --- | --- | --- |
-| **product** (12) | SRV-AUTH (1), SRV-NOTIFY (2), SRV-LESSON (4), WEB-NOTEBOOK (4), WEB-AUTHORING (5), SRV-RECALL (6), SRV-HABIT (6), WEB-SESSION (6), SRV-EXPORT (7), WEB-KB (7), SRV-SHARE (8), WEB-COHORT (8) | `owner_id` on every row, consent flags, sign-up behind a disabled flag (SRV-AUTH); always-available export (SRV-EXPORT) |
+| **product** (10) | SRV-AUTH (1), SRV-NOTIFY (2), SRV-LESSON (4), WEB-NOTEBOOK (4), WEB-AUTHORING (5), SRV-RECALL (6), SRV-HABIT (6), WEB-SESSION (6), SRV-EXPORT (7), WEB-KB (7); SRV-SHARE and WEB-COHORT (stage 8) removed by the owner on 2026-12-04 (ADR-0045 proposed) | `owner_id` on every row, consent flags, sign-up behind a disabled flag (SRV-AUTH); always-available export (SRV-EXPORT) |
 | **ai** (6) | SRV-SEARCH (3), SRV-AGENT (5), SRV-PIPELINE (5), SRV-TUTOR (6), SRV-KB (7), SRV-MCP (7) | Run records, GenAI spans, ledger with transformation kind and funding (SRV-AGENT); quality signals and event-driven stages (SRV-PIPELINE); answer feedback (SRV-TUTOR) |
 | **engineering** (10) | OPS-DEPLOY (1), OPS-CLI (1), SRV-CONFIG (1), SRV-EVENTS (2), SRV-OBS (2), SRV-INGEST (3), OPS-SANDBOX (4), SRV-KERNEL (4), WEB-UI (4), WEB-RENDER (4) | Stage metrics (SRV-OBS); the event log as the bus (SRV-EVENTS) |
 
-12 + 6 + 10 = 28 specs. SRV-NOTIFY is counted under product because its value is the user-facing cue; its adapter port is engineering work inside it.
+10 + 6 + 10 = 26 specs. SRV-NOTIFY is counted under product because its value is the user-facing cue; its adapter port is engineering work inside it.
 
 ### Why this order (numbers)
 
@@ -115,13 +115,13 @@ Each stage depends only on stages before it:
 | 5 | Sandbox for lab verification (4), search for fact-check (3), jobs (2), notifications for gates (2) |
 | 6 | Lessons (4), compiled lessons (5), search (3), notifications (2) |
 | 7 | Findings produced by the pipeline (5) and tutor (6) |
-| 8 | Everything a second person would use (1–7) |
+| 8 | Removed (owner, 2026-12-04; ADR-0045 proposed) |
 
 Rejected orders:
 
 - **UI first.** Stage 4's UI would render 0 real lessons and 0 real outputs; every screen would be redone when real data arrives.
 - **MCP early (before stage 6).** The knowledge base would hold 0 findings, because findings come from the pipeline (stage 5) and the tutor (stage 6).
-- **Sharing before the study loop.** On a Mac-only instance no partner can reach the app (ADR-0012). Sharing built at stage 2 would sit unused for about 50 days.
+- **Sharing before the study loop.** On a Mac-only instance no partner can reach the app (ADR-0012). Sharing built at stage 2 would sit unused for about 50 days. (Moot since 2026-12-04: sharing left the product, ADR-0045 proposed.)
 
 ---
 
@@ -177,9 +177,9 @@ The library release workflow is work in the library's repository and follows its
 | Spec | Paths | Key requirements |
 | --- | --- | --- |
 | `SRV-CONFIG` | `server/src/reader/config/**` | FR: load and validate `reader.yaml`; export its JSON Schema; resolve `secret://env` and `secret://file`. INV: a `SecretRef` field never accepts a literal value. INV: a resolved secret value never appears in logs, events or error messages (canary test). VEC: `deploy/reader.example.yaml` validates. ADR-0039, once accepted (a revision of the approved spec): judge task classes and the `index`, `eval`, per-pack and per-pair-run caps in the schema; whether the caps join the UI allow-list (FR-CONFIG-26) is the owner's choice |
-| `OPS-CLI` | `server/src/reader/cli/**` | FR: `reader up/down/status`; resolve `secret://keychain` (macOS Keychain, Windows Credential Locker, Linux Secret Service through `keyring`) and `secret://op` on the host, and hand values to Compose only as environment of the child process. FR: `reader doctor`, `reader secrets set`, `reader trust` (Caddy root CA), `reader backup`/`restore`. INV: no resolved secret is written to any file (scan of the work directory and `docker inspect` after `up`). ADR-0039, once accepted (a revision of the approved spec): `worker-judge` gets the `reader.yaml` bind and `db-password` (FR-CLI-4, -5), backup and restore stop and start it with api, worker and mcp (FR-CLI-17, -18); an owner-run `reader obs proposals` export for judge-prompt proposals. ADR-0042, once accepted and if the kernel-microvm spike picks a VM runtime: `kernels.runtime` in reader.yaml, the runtime driver and restart watcher, per-kernel tokens delivered kernel first then caller on every reset, one forwarder per kernel service in the override |
-| `OPS-DEPLOY` | `deploy/**` | FR: compose.yaml with six services, three networks, named volumes and healthchecks; arm64 images; Caddyfile with internal TLS, security headers and routes. NFR: `reader up` to all healthy ≤ 120 s with images built (verified_by: bench). ADR-0039, once accepted (a revision of the approved spec): one more static service, `worker-judge`, from the worker image with the worker's hardening, on `agentnet`, `core` and `otel` only, consuming the `judge.find` queue (SRV-EVENTS: the worker keeps every other queue at concurrency 1); every ADR-0025 isolation test also runs against it (OPS-SANDBOX) |
-| `SRV-AUTH` | `server/src/reader/auth/**` | FR: bootstrap link registers the owner's passkey; passkey sign-in and sign-out; sessions in Postgres. INV: cookie HttpOnly, Secure, SameSite=Lax. FR: sign-in attempts rate-limited. Invitations are stubbed and finished in stage 8. Groundwork (ADR-0017, ADR-0018): INV every user-owned table has `owner_id`; per-user consent flags for evaluation and tuning; self-service sign-up implemented behind a disabled flag |
+| `OPS-CLI` | `server/src/reader/cli/**` | FR: `reader up/down/status`; resolve `secret://keychain` (macOS Keychain, Windows Credential Locker, Linux Secret Service through `keyring`) and `secret://op` on the host, and hand values to Compose only as environment of the child process. FR: `reader doctor`, `reader secrets set`, `reader trust` (Caddy root CA), `reader backup`/`restore`. INV: no resolved secret is written to any file (scan of the work directory and `docker inspect` after `up`). ADR-0039, once accepted (a revision of the approved spec): `worker-judge` gets the `reader.yaml` bind and `db-password` (FR-CLI-4, -5), backup and restore stop and start it with api, worker and mcp (FR-CLI-17, -18); an owner-run `reader obs proposals` export for judge-prompt proposals. ADR-0042, once accepted and if the kernel-microvm spike picks a VM runtime: `kernels.runtime` in reader.yaml, the runtime driver and restart watcher, per-kernel tokens delivered kernel first then caller on every reset, one forwarder per kernel service in the override. ADR-0045, once accepted: no `kernel-pair-1` in the kernel plans, the token names or the delivery plan |
+| `OPS-DEPLOY` | `deploy/**` | FR: compose.yaml with six services, three networks, named volumes and healthchecks; arm64 images; Caddyfile with internal TLS, security headers and routes. NFR: `reader up` to all healthy ≤ 120 s with images built (verified_by: bench). ADR-0039, once accepted (a revision of the approved spec): one more static service, `worker-judge`, from the worker image with the worker's hardening, on `agentnet`, `core` and `otel` only, consuming the `judge.find` queue (SRV-EVENTS: the worker keeps every other queue at concurrency 1); every ADR-0025 isolation test also runs against it (OPS-SANDBOX). ADR-0045, once accepted: no `kernel-pair-1` service, `sb-pair-1` network or `fwd-pair-1` forwarder |
+| `SRV-AUTH` | `server/src/reader/auth/**` | FR: bootstrap link registers the owner's passkey; passkey sign-in and sign-out; sessions in Postgres. INV: cookie HttpOnly, Secure, SameSite=Lax. FR: sign-in attempts rate-limited. Invitations are stubbed and finished in stage 8. ADR-0045, once accepted: no invitations; the stub table is dropped (V.drop-sharing-cleanup). Groundwork (ADR-0017, ADR-0018): INV every user-owned table has `owner_id`; per-user consent flags for evaluation and tuning; self-service sign-up implemented behind a disabled flag |
 
 **Live check** `e2e/live/stage-1.sh`:
 
@@ -266,7 +266,7 @@ check "signed in"       curl -fsS -b ~/.reader/cookie https://localhost/api/me |
 | Spec | Paths | Key requirements |
 | --- | --- | --- |
 | `SRV-INGEST` | `server/src/reader/ingest/**` | FR: upload with sha256 dedupe; outline-first order (PDF bookmarks → EPUB nav → DOCX headings → HTML/Markdown headings → layout → agent proposal); Docling content with OCR for image pages; EPUB read directly; URL fetch with limits (same domain, depth 2, ≤ 200 pages, robots.txt); git repository snapshot; per-material limits and license from config. INV: every chunk has a span (material sha256, page or file+lines, char offsets). VEC: Bashir outline has 494 bookmarks, 23 chapters, contiguous chapter ranges (fixture stores counts and a hash of the normalised outline, not the titles). NFR: throughput from `ingest-docling`. ADR-0039, once accepted (a revision of the approved spec): span identity becomes a locator over the page's canonical span text plus a quote hash; a converter revision and a re-conversion produce a seq-to-locator map, mutable citations migrate through it and published lesson revisions resolve through it (SRV-LESSON, WEB-NOTEBOOK and SRV-FRESH read locator ids); output is an immutable base pack plus versioned overlays (profile, tags, vectors, context prefixes, L2 summaries) behind an append-only manifest with compare-and-swap, garbage collection off the request path and an owner purge; a re-anchoring job maps citations across converter upgrades; INV after any add, remove and rebuild sequence, over recorded model outputs, the active view equals a fresh build of the same pack set |
-| `SRV-SEARCH` | `server/src/reader/search/**` | FR: local embedding model from `embeddings-local`; pgvector HNSW; full-text with Russian and English configurations; reciprocal rank fusion; vectors tagged with model id; re-embed job. NFR: recall@10 ≥ 0.8 on the 30-question pilot set (VEC fixture with expected page ranges). ADR-0039, once accepted (a revision of the approved spec; the exact scan of FR-SEARCH-7 stays): the `find` cascade with routes, a facets file, greedy selection under a token budget and `policy_version`; one online `judge.find` call, last, on the cards already selected, under 1.5 × the response budget (requires the ADR-0025 amendment); steps kept per `retrieval-ablation`, gate per `judge-gate`; NFR `find` p95 < 2.5 s; evaluation with Haiku as caller on the typed set that extends `questions-v2`. ADR-0040, once accepted: the `mcp` record's budget becomes 4,000 tokens per answer; after a lane confirmation run the owner channel judges the top 10 of the preselection before the selection (a per-channel gate, FR-SEARCH-24, -28, -34); real MCP adopts either only after a stage-7 re-measure on shareable L1 material |
+| `SRV-SEARCH` | `server/src/reader/search/**` | FR: local embedding model from `embeddings-local`; pgvector HNSW; full-text with Russian and English configurations; reciprocal rank fusion; vectors tagged with model id; re-embed job. NFR: recall@10 ≥ 0.8 on the 30-question pilot set (VEC fixture with expected page ranges). ADR-0039, once accepted (a revision of the approved spec; the exact scan of FR-SEARCH-7 stays): the `find` cascade with routes, a facets file, greedy selection under a token budget and `policy_version`; one online `judge.find` call, last, on the cards already selected, under 1.5 × the response budget (requires the ADR-0025 amendment); steps kept per `retrieval-ablation`, gate per `judge-gate`; NFR `find` p95 < 2.5 s; evaluation with Haiku as caller on the typed set that extends `questions-v2`. ADR-0040, once accepted: the `mcp` record's budget becomes 4,000 tokens per answer; after a lane confirmation run the owner channel judges the top 10 of the preselection before the selection (a per-channel gate, FR-SEARCH-24, -28, -34); real MCP adopts either only after a stage-7 re-measure on shareable L1 material. ADR-0045, once accepted: owner isolation (INV-SEARCH-1) is the permanent scope, never widened by course reads |
 
 **Live check** `e2e/live/stage-3.sh`: `curl -F file=@$BASHIR_PDF /api/materials` → id; SSE shows progress to `material.ingested`; `/api/materials/{id}/outline` reports 494 bookmarks; `/api/search?q=...` for 5 known questions returns hits inside the expected pages.
 
@@ -287,8 +287,8 @@ check "signed in"       curl -fsS -b ~/.reader/cookie https://localhost/api/me |
 | Spec | Paths | Key requirements |
 | --- | --- | --- |
 | `SRV-LESSON` | `server/src/reader/lessons/**` | FR: cell schema (ADR-0004 kinds) as JSON Schema; lesson revisions as immutable blobs; learner state keyed by cell id; course index. INV: every stored lesson passes `nbformat.validate` and the cell schema. INV: write → read → write is byte-identical. INV: republishing never changes `notes` cells or learner state. VEC: fixture lesson `F01` (one cell of every kind, including the Nakamoto lab with its known values). ADR-0041, once accepted: graded `diagnostic` (pretest) and a new `check` kind with answer keys, exactly one concept per graded item and 1–5 on `recall`, `teaches` per notebook, and a lesson session pins its revision. ADR-0044, once accepted: a `principle_pair` kind, `facet`, `far_label`, `skill` and a cited `principle` on check items, `concepts` on `explain`, `lab` and `tradeoff` cells, and a per-concept arm stamp |
-| `OPS-SANDBOX` | `sandbox/**` | FR: image with python3, evcxr and deno kernels and the pilot's pre-built crates; ADR-0014 hardening; egress proxy with per-lab allowlist. Tests run inside the kernel: cannot resolve `postgres` or `api`; no internet without an allowlist; `/run/secrets` absent; killed at memory, CPU and PID limits; allowlisted host reachable, others refused. ADR-0042, once accepted and if the kernel-microvm spike picks a VM runtime: the supervisor starts fail-closed on a per-kernel token and requires it on `/control/*`, the image has no setuid files, and the isolation tests run under that runtime |
-| `SRV-KERNEL` | `server/src/reader/kernels/**` | FR: authenticated WebSocket relay to Kernel Gateway; one kernel per (user, lesson, language); idle culling; per-participant execution attribution (used by pair sessions in stage 8). NFR: cell execute-to-first-output p95 ≤ 500 ms for a trivial Python cell. ADR-0042, once accepted and if the kernel-microvm spike picks a VM runtime: kernel addresses from configuration (the forwarder), the token on every REST and WebSocket call, re-read on 401/403 within the 30 s reset deadline |
+| `OPS-SANDBOX` | `sandbox/**` | FR: image with python3, evcxr and deno kernels and the pilot's pre-built crates; ADR-0014 hardening; egress proxy with per-lab allowlist. Tests run inside the kernel: cannot resolve `postgres` or `api`; no internet without an allowlist; `/run/secrets` absent; killed at memory, CPU and PID limits; allowlisted host reachable, others refused. ADR-0042, once accepted and if the kernel-microvm spike picks a VM runtime: the supervisor starts fail-closed on a per-kernel token and requires it on `/control/*`, the image has no setuid files, and the isolation tests run under that runtime. ADR-0045, once accepted: the isolation tests and the VM bench run without `kernel-pair-1` |
+| `SRV-KERNEL` | `server/src/reader/kernels/**` | FR: authenticated WebSocket relay to Kernel Gateway; one kernel per (user, lesson, language); idle culling; per-participant execution attribution (used by pair sessions in stage 8). ADR-0045, once accepted: no pair sessions and no `kernel-pair-*` pool; attribution is per user kernel. NFR: cell execute-to-first-output p95 ≤ 500 ms for a trivial Python cell. ADR-0042, once accepted and if the kernel-microvm spike picks a VM runtime: kernel addresses from configuration (the forwarder), the token on every REST and WebSocket call, re-read on 401/403 within the 30 s reset deadline |
 
 ### 4b — UI
 
@@ -364,8 +364,8 @@ check "signed in"       curl -fsS -b ~/.reader/cookie https://localhost/api/me |
 | Spec | Paths | Key requirements |
 | --- | --- | --- |
 | `SRV-KB` | `server/src/reader/kb/**` | FR: sectors top-down (taxonomy approved at G1, lower levels grow from findings); findings of 7 kinds with citations, sectors, origin and `verified`; links (supports, contradicts, supersedes, depends_on); review queue for proposed findings; data for the "book turned around" view (each source section → sectors × learner state). The Claude Docs knowledge base stays a raw snapshot in `pilot/bashir/kb/` in v1; turning it into findings is the v2 epic "Raw knowledge import". ADR-0039, once accepted: sectors are the `topic` facet among declared facets; concept registry (L3) read through the active manifest; pair link runs (B4) stored as `pack-links` decides; findings gain validity and `orphaned`; unreviewed findings never reach agents. ADR-0041, once accepted: a minimal registry slice (`con:` ids, aliases, `requires` edges, G2 batch approval, cycle check) moves before stage 6 |
-| `SRV-MCP` | `server/src/reader/mcp/**` | FR: MCP 2026-07-28 over Streamable HTTP at `/mcp` and stdio; tools `list_sectors`, `get_sector`, `search`, `get_finding`, `get_lesson_outline`, `propose_finding`; resources mirroring the read tools; personal access tokens with scopes `kb:read` and `kb:write` (OAuth waits for the VPS); results filtered by course roles. INV: for `personal-use` material no citation carries more than 300 characters of source text. ADR-0039, once accepted: the tool surface is `brain/v1` (`brain_map`, `find`, `open`, `propose`) with one card shape; role filtering, the 300-character limit and token bounds are invariants of every tool; MLflow spans per call, hashes only |
-| `SRV-EXPORT` | `server/src/reader/export/**` | FR: on-demand export as the open archive of ADR-0017 (Markdown findings with frontmatter and wikilinks, `.ipynb` lessons, notes, recall CSVs, own transcripts, own uploads, `manifest.json` with sha256 per file); available on every plan and to read-only accounts; import of an archive into an empty instance. INV: export → import reproduces findings, sectors, links, lessons, notes and recall state. INV: material shared with the user under `personal-use` is listed, never included. ADR-0039, once accepted: the archive also carries the concept registry and the active link runs, so export → import reproduces links. ADR-0041, once accepted: the archive also carries `learner/events.jsonl` and `learner/diagnoses.md`, and export → import reproduces the concept state |
+| `SRV-MCP` | `server/src/reader/mcp/**` | FR: MCP 2026-07-28 over Streamable HTTP at `/mcp` and stdio; tools `list_sectors`, `get_sector`, `search`, `get_finding`, `get_lesson_outline`, `propose_finding`; resources mirroring the read tools; personal access tokens with scopes `kb:read` and `kb:write` (OAuth waits for the VPS); results filtered by course roles. INV: for `personal-use` material no citation carries more than 300 characters of source text. ADR-0039, once accepted: the tool surface is `brain/v1` (`brain_map`, `find`, `open`, `propose`) with one card shape; role filtering, the 300-character limit and token bounds are invariants of every tool; MLflow spans per call, hashes only. ADR-0045, once accepted: no course roles; results are scoped to the caller's own data (owner isolation), which replaces "filtered by course roles" and "role filtering" above |
+| `SRV-EXPORT` | `server/src/reader/export/**` | FR: on-demand export as the open archive of ADR-0017 (Markdown findings with frontmatter and wikilinks, `.ipynb` lessons, notes, recall CSVs, own transcripts, own uploads, `manifest.json` with sha256 per file); available on every plan and to read-only accounts; import of an archive into an empty instance. INV: export → import reproduces findings, sectors, links, lessons, notes and recall state. INV: material shared with the user under `personal-use` is listed, never included. ADR-0039, once accepted: the archive also carries the concept registry and the active link runs, so export → import reproduces links. ADR-0041, once accepted: the archive also carries `learner/events.jsonl` and `learner/diagnoses.md`, and export → import reproduces the concept state. ADR-0045, once accepted: the archive's `materials/` holds only files this user uploaded; no `personal-use` material is listed as shared with them |
 | `WEB-KB` | `web/src/kb/**` | FR: sector map; finding pages with citations; review queue; the "book turned around" view for the Bashir pilot; "Download my knowledge" in account settings |
 
 **Live check** `e2e/live/stage-7.sh` (export part): `curl -fsS -b ~/.reader/cookie -o kb.zip https://localhost/api/export` → `unzip -t kb.zip`; every sha256 in `manifest.json` matches; import into a scratch instance and compare counts.
@@ -374,24 +374,13 @@ check "signed in"       curl -fsS -b ~/.reader/cookie https://localhost/api/me |
 
 **Exit:** Claude Code on the Mac answers a blockchain question from the owner's own findings with citations; the owner's export opens in Obsidian and re-imports cleanly.
 **Owner:** 4 spec reviews, 1 review of the top-level taxonomy, 1 live check.
-**Hands to stage 8:** role filtering in place for MCP; findings to share.
+**Hands to stage 9:** a complete v1 (stage 8 is removed). MCP results are scoped to the caller's own data.
 
 ---
 
-## Stage 8 — Sharing and paired programs
+## Stage 8 — Sharing and paired programs: removed
 
-**Goal:** a second person can follow, learn and pair, each on their own provider. On the Mac-only instance this is verified with a second account in another browser profile; real partners join after the VPS.
-
-| Spec | Paths | Key requirements |
-| --- | --- | --- |
-| `SRV-SHARE` | `server/src/reader/share/**` | FR: role matrix (viewer, learner, mentor, editor, owner) on every endpoint and MCP tool; invitation links with role and expiry; a member with no provider is a viewer until they connect one; own materials per member; cohort board; pair sessions on one kernel with per-participant attribution; mentor view of learners' stages; partner check-ins through SRV-NOTIFY (opt-in). INV: an agent request is never executed with another member's credentials. INV: `personal-use` source files are never served to another member |
-| `WEB-COHORT` | `web/src/cohort/**` | FR: invite flow; cohort board; pair session UI (shared kernel, both members' tutor turns in one chat); mentor dashboard |
-
-**Live check** `e2e/live/stage-8.sh`: invite a second account as learner. Before it connects a provider, a tutor call returns 403 (viewer). After it connects its own API key, a tutor call is billed to its ledger, not the owner's. In a pair session both accounts run cells in one kernel with correct attribution. Downloading the owner's PDF as the second account returns 403.
-
-**Exit:** all PASS with two local accounts.
-**Owner:** 2 spec reviews, 1 live check (needs an API key for the second account, or a friend's).
-**Hands to stage 9:** a complete v1.
+Removed by the owner on 2026-12-04 («Давай отсюда уберем совместную учебу, лишнее точно»); [ADR-0045](adr/0045-drop-sharing-and-paired-programs.md) (proposed) records it, and ADR-0016 is to be rejected. The stage planned SRV-SHARE (roles, invitations, cohorts, pair sessions, mentor views) and WEB-COHORT, with the live check `e2e/live/stage-8.sh`; none of it was built. The text is in git history before this change.
 
 ---
 
@@ -439,7 +428,6 @@ v2 starts after stage 9 delivers capacity numbers. Its items are epics; each bec
 | The Mac sleeps during long jobs | A compile or ingestion job interrupted | `reader up` holds a power assertion (`caffeinate`) while jobs run; jobs are idempotent and resume |
 | The pinned library commit lacks a needed component | A screen needs a component not on `acc9e4a` | The component is built through the library's own workflow in its repository; reader-ai moves its pin |
 | evcxr cold compile too slow | > 10 s warm compile for pilot crates | Pre-build crates in the image, or run Rust labs through `cargo` in the sandbox |
-| Mac-only blocks real paired study | A partner is ready before stage 9 | Bring the VPS ADR forward with the stage 8 numbers |
 | v2 groundwork crowds out v1 | Groundwork items take more than 15% of a stage's days | Keep only the data capture (run records, signals, `owner_id`); move the rest to v2 |
 | Rotel misses a feature or misbehaves | A span type is dropped or a needed processor is missing | Switch the collector service to the Go OTel Collector: both speak OTLP, so it is a Compose change |
 | Tuning data mixes in Claude outputs | A dataset build reads a run produced by a Claude model | Dataset builder filters by provider; test with a seeded Claude run (ADR-0018 training data rule) |
@@ -450,11 +438,11 @@ v2 starts after stage 9 delivers capacity numbers. Its items are epics; each bec
 | --- | --- | --- |
 | 0 | 1, 3, 4, 5 | Spike numbers become NFR thresholds |
 | 1 | all | Config models, CLI, auth middleware, deploy stack |
-| 2 | 3, 5, 6, 8 | Events, jobs, SSE, notifier |
+| 2 | 3, 5, 6 | Events, jobs, SSE, notifier |
 | 3 | 4, 5, 6 | Spans for citations, search |
-| 4 | 5, 6, 8 | Lesson storage, sandbox, kernel relay, Calm components |
+| 4 | 5, 6 | Lesson storage, sandbox, kernel relay, Calm components |
 | 5 | 6, 7, 9 | Agent port, ledger, compiled lessons, sector taxonomy |
 | 6 | 7, 9 | Findings from study, habit metrics |
-| 7 | 8 | Role-filtered KB access |
-| 8 | 9 | Multi-user model for the VPS |
+| 7 | 9 | Owner-scoped KB access over MCP |
+| 8 | — | Removed (owner, 2026-12-04; ADR-0045 proposed); it was to hand stage 9 the multi-user model for the VPS |
 | 9 | next ADR | Capacity numbers |

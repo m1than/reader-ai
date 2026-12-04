@@ -9,6 +9,8 @@ revisit_when: "A program needs more than 20 participants, or simultaneous text e
 
 ## Context
 
+> Proposed for rejection by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): the owner removed sharing, roles for other people and paired study and teaching programs from the product (roadmap stage 8). When the owner accepts ADR-0045, he sets this ADR to `rejected` (H3).
+
 Owner decision, 2026-11-20: share materials, run paired study and teaching programs, and render all of it correctly.
 
 Constraints:

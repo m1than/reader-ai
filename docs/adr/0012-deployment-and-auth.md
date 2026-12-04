@@ -14,6 +14,8 @@ revisit_when: "Moving from the owner's Mac to a VPS (planned after load measurem
 
 ## Context
 
+> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): no invitation links; accounts come from `users[]` or from approved sign-up (ADR-0031); the declared kernel services have no pair pool. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
+
 > Amendment proposed by [ADR-0042](0042-kernel-isolation-microvm.md) (2026-12-03): on the Mac, `kernels.runtime` may run the kernel services outside Compose (apple/container or a Lima VM), with one forwarder per kernel service in Compose. In force once ADR-0042 is accepted; then, where the two disagree, ADR-0042 wins.
 
 > Amendment proposed by [ADR-0039](0039-knowledge-layers-and-amendment-rules.md) (2026-11-26): one more static Compose service, `worker-judge`, the judge lane for `judge.find`. In force once ADR-0039 is accepted; then, where the two disagree, ADR-0039 wins.
