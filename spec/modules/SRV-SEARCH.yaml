@@ -80,7 +80,7 @@ approved_at: 2026-11-22
 layer: server
 track: ai
 slice: V.SRV-SEARCH-min
-adr: [ADR-0028, ADR-0007, ADR-0006, ADR-0011, ADR-0012, ADR-0017, ADR-0020, ADR-0025, ADR-0026]
+adr: [ADR-0028, ADR-0007, ADR-0006, ADR-0011, ADR-0012, ADR-0017, ADR-0020, ADR-0025, ADR-0026, ADR-0040]
 
 paths:
   - server/src/reader/search/**
@@ -555,6 +555,9 @@ requirements:
       keeps the bound pair (the waiter then degrades `error`, its slot unreadable, so no judge output is attributed
       to a stale version). Pinned: `reader.serve.main._settings` (every api and worker start) stops with
       `policy_invalid` on a bad policy file. [unit] test_policy_unit.py.
+      **ADR-0040 stage 1 (V.mcp-budget-4000, kl_mcp_budget):** the shipped `channels.mcp` is `budget_default` =
+      `budget_max` = 4000 (was 2000 / 2000); every other channel, the routes, `gate` (`never_judge`) and `judge`
+      are unchanged. The change moves `policy_version`. [unit] test_policy_unit.py.
   - id: FR-SEARCH-25   # ADR-0039 revision, promoted in phase 2 (unit 2)
     text: >-
       **The coverage objective (B5).** Query elements E = the lexemes of `to_tsvector(cfg, query)` for each fts_config
@@ -1286,7 +1289,7 @@ proposed_bounds:
   quote_max_chars: "300 — ADR-0008 Decision 4, ADR-0015, B8"
   quotes_per_card_max: "1 — initial: a non-L1 card quotes at most one citation; over the pilot's 494 outline entries that is ≤ 148,200 quoted characters, about 7% of the material's ≈ 2.11 M characters (9,463 spans × 223 mean, spikes/retrieval-ablation)"
   walk_quote_fraction_max: "0.10 — initial: the per-pack quote allowance (FR-SEARCH-30) grants quotes in outline order until the distinct quoted code points reach 10% of the pack's span text, so any walk sees at most that (INV-SEARCH-12); for the pilot about 7% is expected from the line above, so the allowance should not bind there"
-  channel_budgets: "tokens by the estimator: mcp default 2000 / max 2000 (owner decision 17); owner default 2000 / max 21000 (the tutor's maximum, so the internal owner channel can reproduce tutor-sized reads; the B9 target is ≤ 2,000 and the evaluation harness passes its budget explicitly); tutor default = max 21000 (V.kl-tutor-find: kl_tutor_find.policy_change 5,250 → 10,500, an L1 card costs 400.6 estimator tokens on the pilot, SRV-TUTOR M1; then kl_tutor_find.policy_change_wide 10,500 → 21,000, promoted 2026-11-29: 44.8 cards and 34 of 40 gold pages found against 28; SRV-TUTOR's 21,000-byte sources budget still binds what is sent); pipeline default = max 150000 (= SRV-PIPELINE bounds.source_max_chars 300,000 / 2.0)"
+  channel_budgets: "tokens by the estimator: mcp default 4000 / max 4000 (ADR-0040 stage 1, amending ADR-0039 owner decisions 7 and 17, which set 2000 / 2000; kl_mcp_budget); owner default 2000 / max 21000 (the tutor's maximum, so the internal owner channel can reproduce tutor-sized reads; the B9 target is ≤ 4,000 per answer on the evaluation's mcp profile (NFR-SEARCH-6, ADR-0040), and the evaluation passes the profile's budget explicitly, SRV-OBS FR-OBS-44); tutor default = max 21000 (V.kl-tutor-find: kl_tutor_find.policy_change 5,250 → 10,500, an L1 card costs 400.6 estimator tokens on the pilot, SRV-TUTOR M1; then kl_tutor_find.policy_change_wide 10,500 → 21,000, promoted 2026-11-29: 44.8 cards and 34 of 40 gold pages found against 28; SRV-TUTOR's 21,000-byte sources budget still binds what is sent); pipeline default = max 150000 (= SRV-PIPELINE bounds.source_max_chars 300,000 / 2.0)"
   budget_min: "400 — the estimate of the response envelope with no cards (two 64-hex versions and the fixed keys, ≈ 220 characters, ≈ 110 tokens) plus the smallest card (an L2 card with empty text: its id, one citation with a locator and a quote hash, and a source id, four 64-hex values and the fixed keys, ≈ 460 characters, ≈ 230 tokens), rounded up; a unit test pins budget_min ≥ that computed sum; below it → budget_invalid"
   owner_judge_run_cap_usd: "0.01 — initial; schema minimum 0.002 (SRV-AGENT bounds.judge_find_floor_usd), so one judge call always fits its own run"
   open_depth_max: "4 — B8 initial value"
@@ -1552,10 +1555,10 @@ proposed_nfr:
     tests_planned:
       - "change server/tests/search/test_search_local.py: the evaluation records calls per answer and reports the median"
   - id: NFR-SEARCH-6
-    metric: tokens of find/open responses per answer (estimator), maximum over the evaluation set, owner channel
-    threshold: 2000
+    metric: tokens of find/open responses per answer (estimator), maximum over the evaluation set, owner channel at the mcp profile's budget
+    threshold: 4000
     verified_by: bench
-    note: "ADR-0039 B9; the harness passes budget 2,000 explicitly on every call (the owner channel's maximum is the tutor's 10,500); INV-SEARCH-9 bounds one response; this counts all calls of an answer."
+    note: "ADR-0039 B9 as amended by ADR-0040 stage 1 (was 2,000; kl_mcp_budget); the harness passes the mcp profile's budget (channels.mcp.budget_default, 4,000) explicitly on every call (the owner channel's default is 2,000 and its maximum the tutor's 21,000); INV-SEARCH-9 bounds one response; this counts all calls of an answer, find and open sharing the 4,000 (ADR-0039 owner decision 17 as amended). The shared per-answer total is unmeasured (ADR-0040, Measurement limits: one find, no open)."
     tests_planned:
       - "change server/tests/search/test_search_local.py: the evaluation sums response estimates per answer and reports the maximum"
   - id: NFR-SEARCH-7
@@ -1637,13 +1640,13 @@ kl_tutor_find:
       gold page for 34 of 40 questions (28 at 10,500); 42,000 and 150,000 add one found page and none sent; k_max
       50 caps the cards. The tutor's rule (e) at this budget is the coordinator's choice on M1's measured table,
       delegated by the owner 2026-11-29 (SRV-TUTOR kl_revision_wide.choice). Moves `policy_version` (FR-OBS-21); no
-      judge outputs exist while the gate is `never_judge`. No route or k changes; the mcp (2,000) and pipeline
-      channels are unchanged. Every owner-channel call clamps at the new maximum: `POST /api/find`, `open` and
+      judge outputs exist while the gate is `never_judge`. No route or k changes; the mcp (2,000; 4,000 since
+      kl_mcp_budget, ADR-0040 stage 1) and pipeline channels are unchanged. Every owner-channel call clamps at the new maximum: `POST /api/find`, `open` and
       `walk` on the owner channel accept a budget up to 21,000 (FR-SEARCH-22's clamp, unchanged code). Copyright:
       the larger budgets reach no one new: the owner channel is owner-only (FR-SEARCH-8, a learner gets 404) and
       the tutor answers the course's owner; a pack the caller is not entitled to still yields only MCP-row cards,
       at any budget; INV-SEARCH-12's personal-use allowance (10 % per pack) is counted per pack, independent of the
-      budget; the mcp channel stays at 2,000. When promoted this revises proposed_bounds.channel_budgets (owner max
+      budget; the mcp channel stays at 2,000 (raised to 4,000 later by kl_mcp_budget, ADR-0040 stage 1). When promoted this revises proposed_bounds.channel_budgets (owner max
       10500 → 21000; tutor default = max 10500 → 21000).
     tests_planned:
       - "change server/tests/search/test_policy_unit.py [unit]: channels as above; tutor budget_default == budget_max == the owner channel's budget_max == 21000"
@@ -1692,6 +1695,56 @@ kl_tutor_find:
 # the owner's head entry; or else it is the material's newest sealed pack") has the same gap: it never names a pack
 # newer than the head pack that waits to replace it, which is the r3 re-conversion's only path (FR-INGEST-39: "a pack
 # replacing another therefore waits for its own embed").
+kl_mcp_budget:
+  status: approved
+  task: V.mcp-budget-4000
+  adr: [ADR-0040, ADR-0039]
+  text: >-
+    **ADR-0040 stage 1 (accepted by the owner 2026-12-04): the mcp budget, record only.** `policy.json`
+    `channels.mcp.budget_default` = `budget_max` 2000 → 4000; `card_context` stays true. Nothing else in the policy
+    changes: the owner channel stays 2000 / 21000, tutor 21000 / 21000, pipeline 150000 / 150000, the routes, k and
+    `gate.mode` `never_judge` everywhere (stage 2, V.owner-judge-first, is a separate task). Amended items:
+    FR-SEARCH-34 (the shipped `channels.mcp` values), NFR-SEARCH-6 (threshold 2000 → 4000, on the evaluation's mcp
+    profile), proposed_bounds.channel_budgets, the two "the mcp channel stays at 2,000" sentences of
+    kl_tutor_find.policy_change_wide (annotated, history kept), and the paired SRV-OBS FR-OBS-44 (the mcp profile's
+    budget, read from `channels.mcp.budget_default`, is now 4000; its code is unchanged). ADR-0039's owner decisions
+    7 and 17, B8's `find` row and per-channel sentence and B9's target are amended as ADR-0040's Amends table states:
+    on `mcp` at most 4,000 tokens per answer, shared by `find` and `open`.
+    Basis (ADR-0040, all on the owner-channel stand-in at the MCP budget, spikes/mcp-judge/RESULT.md): no judge at
+    4,000 (V2) 42 of 90 sufficient against 29 at 2,000 (V0), 14 / 1, exact McNemar p 0.00098; find p95 0.75 s
+    against 0.71 s; $0 judge spend. Measured on one find, no open; the shared per-answer total is unmeasured.
+    Effects. (a) `policy_version` moves (FR-OBS-21 over `declared()`); no judge outputs exist under `never_judge`.
+    (b) FR-SEARCH-22's clamp, unchanged code: an mcp-channel request with a budget above 4000 is clamped to 4000,
+    and a request without a budget gets 4000. (c) No caller sees the change before stage 7: there is no `mcp`
+    caller (no SRV-MCP spec), `POST /api/find` always runs on the owner channel (FR-SEARCH-8), and the evaluation's
+    `mcp` profile runs on the owner channel with `budget` = `channels.mcp.budget_default` (SRV-OBS FR-OBS-44), so it
+    measures at 4,000. (d) Copyright: the larger budget reaches no one new and admits no new layer; a caller not
+    entitled to a pack still gets only MCP-row cards (on the `personal-use` pilot, L2 and L4 cards, never L1;
+    FR-SEARCH-30), and INV-SEARCH-12's personal-use quote allowance (10 % per pack) is counted per pack,
+    independent of the budget. (e) B6's `judged` paragraph: at 4,000, 1.5 × 4,000 = 6,000 exceeds the 3,000-token
+    judge input cap, so a judged `mcp` response could carry an unjudged remainder; inert while `mcp` is
+    `never_judge`. (f) Stage 3 (stage 7, SRV-MCP) re-measures on real MCP over shareable L1 material; a budget that
+    does not gain there returns `channels.mcp` to 2,000 (ADR-0040 Decision, stage 3).
+    (g) The moved `policy_version` also makes an in-flight judge-alignment proposal refuse `policy_changed`
+    (SRV-OBS, `reader/obs/align.py`), as any policy change does. (h) Per response an mcp caller can receive up to
+    twice as many L2 cards and quotes; the per-pack 10 % allowance still bounds the total (INV-SEARCH-12).
+    (i) The evaluation (SRV-OBS FR-OBS-44, `budget_profile: mcp`): each `judge.eval.*` call reads up to about twice
+    the card text. The only measured run was at 2,000 ($0.368096 for 90 records, V.kl-eval-run, under the $1.50
+    cap); the cost at 4,000 is unmeasured, and a run over its cap ends `capped` without overspend (SRV-AGENT
+    FR-AGENT-24), so `--eval-cap-usd` is checked before the next paid run. Runs before and after this change differ
+    by `policy_version`; V.kl-eval-run's result is the 2,000 baseline, not comparable as a 4,000 run.
+    Paired, outside any spec's paths: `e2e/live/lib/kl_live.py` `TOKENS_MAX` (the --with-eval per-answer token
+    check, B9) 2000 → 4000 with its docstring and comment; the check is the mcp profile's target (with
+    `--eval-profile tutor` it does not apply, which was already so at 2000).
+  tests_planned:
+    - "change server/tests/search/test_policy_unit.py [unit] (FR-SEARCH-34): the shipped channels have mcp budget_default == budget_max == 4000; owner, tutor and pipeline unchanged; gate never_judge (unchanged assertion)"
+    - "change server/tests/search/test_policy_unit.py [unit] (FR-SEARCH-34) test_out_of_range_values_are_refused: the case `channels.mcp.budget_default` 2001 ('default above max') becomes 4001, and `budget_min` 2001 becomes 4001 ('mcp's budgets below budget_min'), so both still pin what their comments say"
+    - "change server/tests/search/test_find_unit.py [unit] (FR-SEARCH-22): an mcp request with budget 999999 is clamped to 4000 (was 2000); a new line: an mcp request without a budget gets 4000; the owner default stays 2000"
+    - "change server/tests/obs/test_eval_wired.py [unit] (SRV-OBS FR-OBS-44): the profile budgets read from the bound policy are {mcp: 4000, tutor: 21000}"
+    - "NFR-SEARCH-6 stays verified_by bench (paid, outside CI): no CI test; the live check's TOKENS_MAX follows the threshold"
+  review: "draft 2026-12-04 (d28a5cf8). deep-reviewer (Fable) round 1: VERDICT changes, 1 blocking — test_policy_unit.py's out-of-range case `channels.mcp.budget_default` 2001 stops raising at max 4000 (the reviewer ran the suite with 4000/4000) — fixed: that case and the budget_min case move to 4001 (tests_planned). Non-blocking applied: kl_live.py docstring and comment; effects (g) policy_changed in alignment, (h) up to twice the L2 cards per response, (i) the evaluation's unmeasured cost at 4,000 and baseline comparability. One round per policy (outside the complex areas); approved by agent 2026-12-04. Code review round 1 (8912b35e): VERDICT approve, no blocking. Lint fix after it: a comment in test_find_unit.py shortened for ruff E501, no oracle changed."
+  approved_by: agent
+  approved_at: 2026-12-04
 kl_r3_embed:
   status: approved
   approved_by: agent

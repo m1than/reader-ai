@@ -32,7 +32,8 @@ with another gate mode stops the run before the first find):
    minus `budget.spent_usd` (the remaining amount is printed); reader.yaml's `budgets.eval_usd_per_run` (the
    server's cap, read from --config, which must be the file the stack started with) must be set and not above it.
    ADR-0039 B9 from the run's Postgres rows (reader.obs.eval.metrics), each line saying what it is:
-   - tokens: at most 2,000 per answer (B9, met or not);
+   - tokens: at most 4,000 per answer (B9 as amended by ADR-0040 stage 1; the mcp profile's target, not the
+     tutor's; met or not);
    - find p95 < 2.5 s: measured under `never_judge`, so it EXCLUDES the judged path that B9's p95 includes;
      reported as substituted, B9's own p95 as deferred (SKIP) until the judge runs;
    - sufficiency: with --reference-sufficiency (the strong model's share on the same set) B9's relative target
@@ -88,7 +89,7 @@ OWNER = "(SELECT id FROM users WHERE role = 'owner' ORDER BY created_at LIMIT 1)
 CONFIRM_CHARS = 40  # SRV-INGEST FR-INGEST-31 (reader.ingest.manage.confirm_matches)
 NFR_SEARCH_3_S = 3600  # SRV-SEARCH NFR-SEARCH-3: the full-pilot embed within 60 min (re-measured on spans here)
 FIND_P95_MS = 2500  # ADR-0039 B9
-TOKENS_MAX = 2000  # ADR-0039 B9: at most 2,000 tokens per answer
+TOKENS_MAX = 4000  # ADR-0039 B9 as amended by ADR-0040 stage 1: at most 4,000 tokens per answer (mcp profile)
 CALLS_MEDIAN_MAX = 3  # ADR-0039 B9
 SUFFICIENCY_SHARE = 0.9  # ADR-0039 B9: 90% of the strong model's sufficiency
 # The judges this check posts: B9's targets read only sufficiency, so the paid run judges only it (one call per
