@@ -26,11 +26,18 @@ VERSION = "e" * 64
 CANARY = "kanareyka" + uuid.uuid4().hex[:8]
 
 
-def _policy(mode: str) -> Any:
+def _policy(mode: str, first: bool = False) -> Any:
+    """The global gate as given; the owner's judge_first dropped (B6's order), or, with `first`, kept with its own
+    gate set to `mode` (kl_owner_judge_first tests_planned)."""
     policy = need("reader.search.policy")
     loaded = policy.load()
     data = copy.deepcopy(dict(loaded.data))
     data["gate"] = {"mode": mode, "margin": None}
+    owner = data["channels"]["owner"]
+    if first:
+        owner["judge_first"] = {**owner["judge_first"], "gate": {"mode": mode, "margin": None}}
+    else:
+        owner.pop("judge_first", None)
     return policy.Policy(data, loaded.facets_sha256)
 
 
@@ -122,6 +129,22 @@ def test_the_judged_find_subtree() -> None:
     select = dict(named["find.select"].attributes or {})
     assert select["reader.doc.0.judged"] is True and select["reader.find.judged_tokens"] > 0
     assert out["judge_source"] == "live"
+    _no_canary(spans)
+
+
+def test_the_judge_first_find_subtree() -> None:
+    """kl_owner_judge_first (5): the preselection is the capped expanded set with no budget, so its budget_tokens
+    equal its tokens; the judge_wait input is the top 10 snippets' estimate."""
+    out, spans = _traced(Corpus(), _policy("always_judge", first=True), Judge())
+    named = _by_name(spans)
+    pre = dict(named["find.preselect"].attributes or {})
+    assert pre["reader.find.cards"] == len(CARDS) and pre["reader.find.budget_tokens"] == pre["reader.find.tokens"]
+    wait = dict(named["find.judge_wait"].attributes or {})
+    render = need("reader.agent.judges").render_find_input
+    estimate = need("reader.search.policy").estimate
+    sent = [(c.id, c.text) for c in CARDS[:10]]  # each text is shorter than its snippet
+    assert wait["reader.judge.input_tokens"] == estimate(render(f"what about {CANARY}", sent))
+    assert out["judge_ran"] is True
     _no_canary(spans)
 
 

@@ -1881,7 +1881,7 @@ kl_owner_judge_first:
   open_points:
     - "1. After the flip, SRV-OBS's evaluation on the owner channel measures the degraded set (Effects (c)); a SRV-OBS follow-up decides between passing a waiter (judge spend per evaluated record) and running the evaluation with the owner gate off."
     - "2. The confirmation measures 4,000; the owner channel's default stays 2,000 (ADR-0040 stage 1 leaves it). Whether `/api/find`'s default should be 4,000 is the owner's (Effects (b))."
-  review: "draft 2026-12-04."
+  review: "draft 2026-12-04 (62ba4f20); Red tests written against the draft while deep-reviewer round 1 runs."
 kl_r3_embed:
   status: approved
   approved_by: agent

@@ -58,12 +58,17 @@ async def w(pg: Pg, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIte
         await built.engine.dispose()
 
 
-def _policy(timeout_s: float = 2.0, mode: str = "always_judge") -> Any:
+def _policy(timeout_s: float = 2.0, mode: str = "always_judge", first: Mapping[str, Any] | None = None) -> Any:
+    """The global gate and timeout as given; the owner's judge_first is dropped (B6's order) unless `first` sets it
+    (kl_owner_judge_first tests_planned)."""
     policy = need("reader.search.policy")
     loaded = policy.load()
     data = copy.deepcopy(dict(loaded.data))
     data["gate"] = {"mode": mode, "margin": None}
     data["judge"]["timeout_s"] = timeout_s
+    data["channels"]["owner"].pop("judge_first", None)
+    if first is not None:
+        data["channels"]["owner"]["judge_first"] = dict(first)
     return policy.Policy(data, loaded.facets_sha256)
 
 
@@ -491,6 +496,30 @@ async def test_one_call_at_most_on_a_prefix_slice(w: World) -> None:
         scores = {c.id: c.score for c in corpus.cards}
         assert [scores[i] for i, _ in sent] == sorted((scores[i] for i, _ in sent), reverse=True)
         assert estimate(render(f"case {case}", sent)) <= min(1.5 * budget, 3000)
+
+
+async def test_judge_first_uses_the_channels_timeout_and_sends_the_top_k_snippets(w: World) -> None:
+    """ADR-0040 stage 2 (kl_owner_judge_first (3), (6)): the owner's judge_first timeout bounds the row's deadline
+    (the global one is 2.2 s), and the row holds the top K of the capped expanded set as snippets; a tutor find
+    with the global gate always_judge keeps the global timeout."""
+    render = need("reader.agent.judges").render_find_input
+    estimate = need("reader.search.policy").estimate
+    first = {"gate": {"mode": "always_judge", "margin": None}, "top_k": 2, "timeout_s": 1.25}
+    policy = _policy(timeout_s=2.2, mode="never_judge", first=first)
+    cards = [_card(f"k{i}", 0.9 - i / 10, "word " * 400) for i in range(4)]  # 2,000 characters, cut at 1,200
+    lane = Lane(w.engine)
+    out = await run(w, waiter(w, lane, policy), cards, budget=1000)
+    row = lane.rows[0]
+    assert row["deadline"] - row["created_at"] == timedelta(seconds=1.25)
+    sent = list(row["request"].cards)
+    s = (6000 - len(render("a query", []))) // 2 - 8
+    assert [i for i, _ in sent] == ["k0", "k1"]
+    assert all(len(t) <= s and ("word " * 400).startswith(t) for _, t in sent)
+    assert estimate(render("a query", sent)) <= 3000 and out["judge_ran"] is True
+    tutor = Lane(w.engine)
+    await run(w, waiter(w, tutor, _policy(timeout_s=2.2, mode="always_judge", first=first)), cards,
+              channel="tutor", ctx=tutor_ctx())
+    assert tutor.rows[0]["deadline"] - tutor.rows[0]["created_at"] == timedelta(seconds=2.2)
 
 
 async def test_an_empty_slice_makes_no_row_no_job_and_no_call(w: World) -> None:
