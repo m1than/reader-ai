@@ -51,8 +51,13 @@ const ID = /^[a-z][a-z0-9_-]{0,31}$/;
 const DIAGRAM_ID = /^dia:[a-z0-9][a-z0-9_.-]{0,63}$/;
 const CONCEPT = /^con:[a-z0-9][a-z0-9_.-]{0,63}$/;
 const CITE = /^spn:[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
-// C0/C1 controls and bidi overrides: a label is one line of plain text.
-const CONTROL = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/;
+// A label is one line of plain text: no C0/C1 controls, zero-width or direction marks (U+200B–U+200F), line or
+// paragraph separators and bidi embeddings or overrides (U+2028–U+202E), word joiner and bidi isolates
+// (U+2060–U+2069), BOM. Built from code points so the source holds no invisible characters.
+const CONTROL_RANGES: readonly (readonly [number, number])[] = [
+  [0x00, 0x1f], [0x7f, 0x9f], [0x200b, 0x200f], [0x2028, 0x202e], [0x2060, 0x2069], [0xfeff, 0xfeff],
+];
+const CONTROL = new RegExp(`[${CONTROL_RANGES.map(([a, b]) => `${String.fromCodePoint(a)}-${String.fromCodePoint(b)}`).join('')}]`, 'u');
 
 export type Result<T> = { ok: true; value: T } | { ok: false; errors: string[] };
 
@@ -69,6 +74,8 @@ const text = (v: unknown, max: number, where: string, errors: string[]): v is st
   }
   if ([...v].length > max) errors.push(`${where}: longer than ${max} characters`);
   if (CONTROL.test(v)) errors.push(`${where}: control or bidi-override character`);
+  // fromScene trims what it reads back, so a label with outer whitespace could not round-trip.
+  if (v !== v.trim()) errors.push(`${where}: leading or trailing whitespace`);
   return true;
 };
 
@@ -161,6 +168,7 @@ export const validate = (input: unknown): Result<DiagramSpec> => {
       for (const b of input.blank)
         if (typeof b !== 'string' || !ids.has(b)) errors.push(`diagram.blank: "${String(b)}" names no node or edge`);
       if (new Set(input.blank).size !== input.blank.length) errors.push('diagram.blank: duplicates');
+      if (input.role === 'completion' && input.blank.length === 0) errors.push('diagram.blank: the completion role needs one');
     }
   } else if (input.role === 'completion') errors.push('diagram.blank: the completion role needs one');
   if (errors.length > 0) return { ok: false, errors };
@@ -337,7 +345,12 @@ export const fromScene = (elements: readonly SceneElement[]): Graph => {
       if (c === undefined) freeTexts += 1;
       else textOf.set(c.id, (t.originalText ?? t.text ?? '').trim());
     }
-  const nodeId = (e: SceneElement): string => (typeof e.customData?.node === 'string' ? e.customData.node : e.id);
+  // A converted node keeps its spec id only while the element id still says so: a duplicated element (Ctrl+D) copies
+  // customData under a new id and is read as a new node.
+  const nodeId = (e: SceneElement): string => {
+    const d = e.customData;
+    return typeof d?.node === 'string' && typeof d.diagram === 'string' && e.id === `${d.diagram}/${d.node}` ? d.node : e.id;
+  };
   const nodes: GraphNode[] = live
     .filter((e) => SHAPES.has(e.type))
     .map((e) => ({

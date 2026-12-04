@@ -45,11 +45,14 @@ const arbSpec: fc.Arbitrary<DiagramSpec> = fc
     pairs: fc.array(fc.tuple(fc.nat(), fc.nat(), fc.constantFrom(...RELS)), { maxLength: 40 }),
     layout: fc.constantFrom('flow-lr', 'tree', 'layers', 'cycle', 'sequence' as const),
     role: fc.constantFrom('worked', 'draw' as const),
-    // Labels as a learner sees them: letters, digits and inner spaces, up to the 60-character cap (long ones wrap).
-    labels: fc.array(fc.string({ minLength: 1, maxLength: LIMITS.nodeLabel }).filter((s) => /^[\p{L}\p{N} ]+$/u.test(s) && s === s.trim()), {
-      minLength: 12,
-      maxLength: 12,
-    }),
+    // Labels up to the 60-character cap (long ones wrap): printable ASCII or any Unicode grapheme (punctuation,
+    // symbols, combining marks), trimmed, without controls, format characters or line separators.
+    labels: fc.array(
+      fc
+        .oneof(fc.string({ minLength: 1, maxLength: LIMITS.nodeLabel }), fc.string({ unit: 'grapheme', minLength: 1, maxLength: 30 }))
+        .filter((s) => s.length > 0 && s === s.trim() && [...s].length <= LIMITS.nodeLabel && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(s)),
+      { minLength: 12, maxLength: 12 },
+    ),
   })
   .map(({ n, pairs, layout: l, role, labels }) => {
     const nodes = Array.from({ length: n }, (_v, i) => ({ id: `n${i}`, label: labels[i] ?? `n${i}`, concept: `con:c${i}` }));
@@ -129,13 +132,22 @@ describe('validate', () => {
     const s = base();
     (s.nodes[0] as { label: string }).label = 'x'.repeat(61);
     (s.edges[0] as { label?: string }).label = 'y'.repeat(41);
-    (s.nodes[1] as { label: string }).label = 'a‮b';
+    (s.nodes[1] as { label: string }).label = `a${String.fromCodePoint(0x202e)}b`;
+    (s.nodes[2] as { label: string }).label = ' padded';
     const errs = errorsOf(s);
     expect(errs).toContain('diagram.nodes[0].label: longer than 60 characters');
     expect(errs).toContain('diagram.edges[0].label: longer than 40 characters');
     expect(errs).toContain('diagram.nodes[1].label: control or bidi-override character');
+    expect(errs).toContain('diagram.nodes[2].label: leading or trailing whitespace');
+    // Every refused range, by code point (the source holds no invisible characters).
+    for (const cp of [0x00, 0x0a, 0x1f, 0x7f, 0x9f, 0x200b, 0x200f, 0x2028, 0x2029, 0x202a, 0x202e, 0x2060, 0x2066, 0x2069, 0xfeff]) {
+      const u = base();
+      (u.nodes[0] as { label: string }).label = `a${String.fromCodePoint(cp)}b`;
+      expect(errorsOf(u), cp.toString(16)).toContain('diagram.nodes[0].label: control or bidi-override character');
+    }
     const t = base();
     (t.nodes[0] as { label: string }).label = 'ж'.repeat(60);
+    (t.nodes[1] as { label: string }).label = 'f(x) = y, O(n²) — «ok»';
     expect(errorsOf(t)).toEqual([]);
   });
 
@@ -161,6 +173,7 @@ describe('validate', () => {
     expect(errorsOf({ ...w, blank: ['ghost'] })).toContain('diagram.blank: "ghost" names no node or edge');
     const { blank: _b, ...noBlank } = w;
     expect(errorsOf(noBlank)).toContain('diagram.blank: the completion role needs one');
+    expect(errorsOf({ ...w, blank: [] })).toContain('diagram.blank: the completion role needs one');
   });
 
   it('refuses non-objects', () => {
@@ -245,7 +258,12 @@ describe('toSkeleton / toExcalidraw', () => {
     });
     fc.assert(
       fc.property(arbSpec, (spec) => {
-        const back = fromScene(convert(spec));
+        // P6 and note 7.1: the skeletons never carry a link, and the converted scene always passes validateScene.
+        expect(toSkeleton(spec).every((e) => (e as { link?: unknown }).link === undefined)).toBe(true);
+        const els = convert(spec);
+        expect(els.every((e) => e.link === null || e.link === undefined)).toBe(true);
+        expect(validateScene({ elements: els, files: {} })).toMatchObject({ ok: true });
+        const back = fromScene(els);
         expect(back.unboundArrows).toBe(0);
         expect(back.freeTexts).toBe(0);
         expect(norm(back)).toEqual(norm(shownGraph(spec)));
@@ -281,6 +299,16 @@ describe('fromScene', () => {
     expect(g.edges).toEqual([{ from: 's1', to: 's2', label: 'needed by' }]);
     expect(g.unboundArrows).toBe(2);
     expect(g.freeTexts).toBe(1);
+  });
+
+  it('keeps a spec node id only on the original element: a duplicate (Ctrl+D copies customData) is a new node', () => {
+    const data = { diagram: 'dia:x', node: 'n1' };
+    const g = fromScene([
+      { id: 'dia:x/n1', type: 'rectangle', customData: data },
+      { id: 'copy-1', type: 'rectangle', customData: data },
+      { id: 'forged', type: 'rectangle', customData: { diagram: 'dia:x', node: 'n2' } },
+    ]);
+    expect(g.nodes.map((n) => n.id)).toEqual(['n1', 'copy-1', 'forged']);
   });
 });
 

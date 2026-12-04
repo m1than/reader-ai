@@ -1,7 +1,8 @@
 // Spike excalidraw-csp runner (README: the pre-registered question and pass rule). Serves the Vite build with the
 // app's exact CSP read from deploy/Caddyfile (site `localhost`), drives each scenario in Chromium (Playwright), records
-// every CSP violation (securitypolicyviolation events, a Report-Only twin of the same policy with a report endpoint,
-// console messages) and every request origin, and writes results/<ts>/result.json plus one screenshot per scenario.
+// every CSP violation (securitypolicyviolation events in every frame, a Report-Only twin of the same policy with a
+// report endpoint, console messages) and every request and WebSocket origin, and writes results/<ts>/result.json
+// plus one screenshot per scenario. A positive control (control/, no Excalidraw) proves each capture path fires.
 // No network beyond 127.0.0.1: any request to another origin is aborted by a route and counted.
 // Usage (after `npm ci && npx vite build`): node run.mts
 import { createHash } from 'node:crypto';
@@ -16,6 +17,7 @@ import { chromium, type Page } from '@playwright/test';
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..', '..');
 const dist = join(here, 'dist');
+const control = join(here, 'control');
 const fontsRoot = join(here, 'node_modules/@excalidraw/excalidraw/dist/prod');
 
 // ---- The CSP, exactly as deploy/Caddyfile sends it for the app site (the first site block, `localhost`).
@@ -24,7 +26,8 @@ const site = /\nlocalhost \{([\s\S]*?)\n\}/.exec(caddy)?.[1] ?? '';
 const csp = /Content-Security-Policy "([^"]+)"/.exec(site)?.[1];
 if (csp === undefined || !csp.startsWith("default-src 'self'; img-src 'self' blob:")) throw new Error('app CSP not found');
 
-// ---- Static server: dist/ for the app, the package's fonts under /excalidraw-assets/fonts/, a CSP report endpoint.
+// ---- Static server: dist/ for the app, control/ for the positive control, the package's fonts under
+// /excalidraw-assets/fonts/, and a CSP report endpoint.
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml',
@@ -50,9 +53,12 @@ const server = createServer((req, res) => {
     });
     return;
   }
-  const file = url.pathname.startsWith('/excalidraw-assets/fonts/')
-    ? within(fontsRoot, url.pathname.slice('/excalidraw-assets/'.length))
-    : within(dist, url.pathname === '/' ? 'index.html' : url.pathname.slice(1));
+  const p = url.pathname;
+  const file = p.startsWith('/excalidraw-assets/fonts/')
+    ? within(fontsRoot, p.slice('/excalidraw-assets/'.length))
+    : p.startsWith('/control/')
+      ? within(control, p.slice('/control/'.length) || 'index.html')
+      : within(dist, p === '/' ? 'index.html' : p.slice(1));
   const headers = {
     'content-security-policy': csp,
     // The same policy, report-only, with an endpoint: catches violations in workers, which no document event sees.
@@ -66,7 +72,7 @@ const server = createServer((req, res) => {
 });
 
 // ---- Bundle growth: the lazily loaded Canvas chunk and its static imports not shared with the entry (gzip -9).
-interface ManifestChunk { file: string; imports?: string[]; dynamicImports?: string[]; css?: string[]; isEntry?: boolean; isDynamicEntry?: boolean; src?: string }
+interface ManifestChunk { file: string; imports?: string[]; dynamicImports?: string[]; css?: string[]; isEntry?: boolean; src?: string }
 const bundle = () => {
   const m = JSON.parse(readFileSync(join(dist, '.vite/manifest.json'), 'utf8')) as Record<string, ManifestChunk>;
   const closure = (key: string, acc = new Set<string>()): Set<string> => {
@@ -97,34 +103,62 @@ const bundle = () => {
 };
 
 // ---- Measures in the page.
-const EGRESS = /collaborat|share|librar|excalidraw\+|sign ?up|text to diagram|mermaid|web embed|embed|wireframe|generate|export|save to|github|discord|twitter|blog|documentation|youtube/i;
-const egressUi = (page: Page) =>
-  page.evaluate((src) => {
-    const re = new RegExp(src, 'i');
-    const out: { tag: string; text: string; href?: string }[] = [];
-    for (const el of Array.from(document.querySelectorAll('a, button, [role=menuitem], [role=option], label, [role=button]'))) {
-      const h = el as HTMLElement;
-      if (h.getClientRects().length === 0 || getComputedStyle(h).visibility === 'hidden') continue;
-      const text = (h.innerText || h.getAttribute('aria-label') || h.getAttribute('title') || '').trim().slice(0, 80);
-      const href = el instanceof HTMLAnchorElement ? el.href : undefined;
-      const foreign = href !== undefined && href !== '' && new URL(href, location.href).origin !== location.origin;
-      if (foreign || re.test(text)) out.push({ tag: el.tagName.toLowerCase(), text, ...(href ? { href } : {}) });
-    }
-    return out;
-  }, EGRESS.source);
+// Egress controls: by text (English and the ru-RU strings of the package's locale) and by structure (any language).
+const EGRESS_TEXT =
+  'collaborat|share|librar|excalidraw\\+|sign ?up|text to diagram|mermaid|web embed|embed|wireframe|generate|export|save to|github|discord|twitter|blog|documentation|youtube' +
+  '|взаимодейств|библиотек|в диаграмм|экспорт|сохранить как|документац|блог|поделит|встраив|сгенерир|отправьте';
+const EGRESS_SELECTORS = [
+  '.default-sidebar-trigger', '.App-toolbar__extra-tools-trigger', '.HelpDialog__header', '.collab-button', '.ttd-dialog',
+  '[data-testid="json-export-button"]', '[data-testid="toolbar-image"]', '[data-testid="toolbar-embeddable"]',
+  '[data-testid="toolbar-magicframe"]', '.library-menu-browse-button', '.layer-ui__library',
+];
+// Element links: reported, not gated (README "Out of scope": link creation rests on validateScene).
+const LINK_TEXT = '\\blink\\b|ссылк';
+interface Hit { tag: string; text: string; href?: string; why: string }
+const scan = (page: Page) =>
+  page.evaluate(
+    ({ egress, link, selectors }) => {
+      const re = new RegExp(egress, 'i');
+      const reLink = new RegExp(link, 'i');
+      const visible = (el: Element) => {
+        const box = (el.closest('label') ?? el) as HTMLElement;
+        return box.getClientRects().length > 0 && getComputedStyle(box).visibility !== 'hidden';
+      };
+      const egressHits: { tag: string; text: string; href?: string; why: string }[] = [];
+      const linkHits: { tag: string; text: string }[] = [];
+      for (const el of Array.from(document.querySelectorAll('a, button, [role=menuitem], [role=option], label, [role=button], li'))) {
+        if (!visible(el)) continue;
+        const h = el as HTMLElement;
+        const text = [h.innerText, h.getAttribute('aria-label'), h.getAttribute('title')].filter(Boolean).join(' | ').trim().slice(0, 120);
+        const href = el instanceof HTMLAnchorElement ? el.href : undefined;
+        const foreign = href !== undefined && href !== '' && new URL(href, location.href).origin !== location.origin;
+        if (foreign) egressHits.push({ tag: el.tagName.toLowerCase(), text, href, why: 'foreign href' });
+        else if (re.test(text)) egressHits.push({ tag: el.tagName.toLowerCase(), text, why: 'text' });
+        if (reLink.test(text)) linkHits.push({ tag: el.tagName.toLowerCase(), text });
+      }
+      for (const sel of selectors)
+        for (const el of Array.from(document.querySelectorAll(sel)))
+          if (visible(el)) egressHits.push({ tag: el.tagName.toLowerCase(), text: sel, why: 'selector' });
+      return { egress: egressHits, link: linkHits };
+    },
+    { egress: EGRESS_TEXT, link: LINK_TEXT, selectors: EGRESS_SELECTORS },
+  );
 
+/** Painted canvas: an opaque white background corner, and opaque dark pixels between 500 and half the canvas. */
 const staticInk = (page: Page) =>
   page.evaluate(() => {
     const c = document.querySelector('canvas.excalidraw__canvas.static') as HTMLCanvasElement | null;
     const ctx = c?.getContext('2d');
-    if (!c || !ctx) return -1;
+    if (!c || !ctx) return { ink: -1, total: 0, corner: [] as number[] };
     const d = ctx.getImageData(0, 0, c.width, c.height).data;
-    let n = 0;
-    for (let i = 0; i < d.length; i += 4) if ((d[i] ?? 255) < 200 || (d[i + 1] ?? 255) < 200 || (d[i + 2] ?? 255) < 200) n += 1;
-    return n;
+    let ink = 0;
+    for (let i = 0; i < d.length; i += 4)
+      if ((d[i + 3] ?? 0) >= 128 && ((d[i] ?? 255) < 200 || (d[i + 1] ?? 255) < 200 || (d[i + 2] ?? 255) < 200)) ink += 1;
+    const k = (5 * c.width + 5) * 4;
+    return { ink, total: c.width * c.height, corner: [d[k], d[k + 1], d[k + 2], d[k + 3]].map((v) => v ?? -1) };
   });
 
-type H = { count: () => number; expected: number; graph: () => { nodes: { id: string; label: string }[]; edges: { from: string; to: string }[]; unboundArrows: number; freeTexts: number }; toViewport: (x: number, y: number) => { x: number; y: number }; element: (id: string) => { x: number; y: number; width: number; height: number } | undefined; exportPng: () => Promise<number>; exportSvg: (skip: boolean) => Promise<number> };
+type H = { count: () => number; expected: number; graph: () => { nodes: { id: string; label: string }[]; edges: { from: string; to: string }[]; unboundArrows: number; freeTexts: number }; toViewport: (x: number, y: number) => { x: number; y: number }; element: (id: string) => { x: number; y: number; width: number; height: number } | undefined; elements: () => { id: string; type: string }[]; exportPng: () => Promise<number>; exportSvg: (skip: boolean) => Promise<number> };
 // The page's globals (src/Canvas.tsx sets __harness; the init script sets __csp). Casts are stripped to plain JS.
 type W = { __harness: H; __csp: unknown[] };
 
@@ -142,58 +176,93 @@ const drag = async (page: Page, a: { x: number; y: number }, b: { x: number; y: 
   await page.mouse.up();
 };
 
+/** Opens a UI state, requires it to be open (else the step throws: VOID), scans it, closes it. */
+const state = async (page: Page, c: Ctx, name: string, selector: string, open: () => Promise<void>) => {
+  await open();
+  await page.waitForTimeout(300);
+  const n = await page.locator(selector).count();
+  if (n === 0) throw new Error(`state ${name}: ${selector} did not open`);
+  const s = await scan(page);
+  c.egress[name] = s.egress;
+  c.links[name] = s.link;
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+};
+
+const need = (ok: unknown, what: string) => {
+  if (!ok) throw new Error(`read-back: ${what}`);
+};
+
 /** A free point on the 1280 × 900 viewport: right of and below every fixture after scrollToContent, clear of the
  * toolbar, the footer and the help button. */
 const FREE = { x: 1100, y: 760 } as const;
 
 // ---- Scenarios (gated: part of the pass rule; reported: numbers only). Names match src/Canvas.tsx.
-interface Ctx { page: Page; checks: Record<string, unknown>; egress: Record<string, unknown[]> }
-const SCENARIOS: { name: string; gated: boolean; render: boolean; steps: (c: Ctx) => Promise<void> }[] = [
+interface Ctx { page: Page; checks: Record<string, unknown>; egress: Record<string, unknown[]>; links: Record<string, unknown[]> }
+interface Scenario { name: string; gated: boolean; control?: true; render: boolean; steps: (c: Ctx) => Promise<void> }
+const initialScan = async (c: Ctx) => {
+  const s = await scan(c.page);
+  c.egress.initial = s.egress;
+  c.links.initial = s.link;
+};
+const SCENARIOS: Scenario[] = [
+  {
+    name: 'control', gated: false, control: true, render: false,
+    steps: async ({ page, checks }) => {
+      await page.locator('#cursor').hover();
+      await page.mouse.move(5, 5);
+      await page.locator('#cursor').hover();
+      await page.locator('#open').click();
+      await page.waitForFunction(() => document.body.dataset.worker !== undefined, undefined, { timeout: 10_000 });
+      checks.worker = await page.evaluate(() => document.body.dataset.worker);
+    },
+  },
   {
     name: 'view-worked', gated: true, render: true,
-    steps: async ({ page, egress }) => {
+    steps: async (c) => {
+      const { page } = c;
       await page.mouse.move(640, 450);
       await page.mouse.wheel(0, 200);
       await page.keyboard.down('Control');
       await page.mouse.wheel(0, -100);
       await page.keyboard.up('Control');
-      egress.initial = await egressUi(page);
+      await initialScan(c);
     },
   },
   {
     name: 'view-max-ru', gated: true, render: true,
-    steps: async ({ page, egress }) => {
-      await page.mouse.move(640, 450);
-      await page.mouse.wheel(0, 200);
-      egress.initial = await egressUi(page);
+    steps: async (c) => {
+      await c.page.mouse.move(640, 450);
+      await c.page.mouse.wheel(0, 200);
+      await initialScan(c);
     },
   },
   {
     name: 'edit-draw', gated: true, render: true,
-    steps: async ({ page, checks, egress }) => {
-      egress.initial = await egressUi(page);
-      const free = FREE;
-      await page.mouse.click(free.x, free.y);
+    steps: async (c) => {
+      const { page, checks } = c;
+      await initialScan(c);
+      await page.mouse.click(FREE.x, FREE.y);
       // 1. Arrow from Sets to Functions, bound at both ends.
       await page.keyboard.press('a');
       await drag(page, await center(page, 'dia:synthetic-calculus/sets'), await center(page, 'dia:synthetic-calculus/func'));
       await page.keyboard.press('Escape');
       // 2. A new labelled rectangle.
       await page.keyboard.press('r');
-      await drag(page, { x: free.x - 200, y: free.y - 120 }, { x: free.x - 40, y: free.y - 60 });
+      await drag(page, { x: FREE.x - 200, y: FREE.y - 120 }, { x: FREE.x - 40, y: FREE.y - 60 });
       await page.keyboard.press('Enter');
       await page.keyboard.type('New node');
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
       // 3. Every visible toolbar tool, with the pointer over the canvas (cursors are set per tool).
       const tools = await page.locator('.App-toolbar [data-testid^="toolbar-"]').evaluateAll((els) =>
-        els.filter((e) => (e as HTMLElement).getClientRects().length > 0 || (e.parentElement?.getClientRects().length ?? 0) > 0).map((e) => e.getAttribute('data-testid') as string),
+        els.filter((e) => ((e.closest('label') ?? e) as HTMLElement).getClientRects().length > 0).map((e) => e.getAttribute('data-testid') as string),
       );
       checks.tools = tools;
       for (const t of tools) {
         await page.locator(`.App-toolbar [data-testid="${t}"]`).first().click({ force: true });
-        await page.mouse.move(free.x - 300, free.y - 300);
-        await page.mouse.move(free.x - 310, free.y - 290);
+        await page.mouse.move(FREE.x - 300, FREE.y - 300);
+        await page.mouse.move(FREE.x - 310, FREE.y - 290);
         await page.waitForTimeout(100);
       }
       await page.keyboard.press('Escape');
@@ -210,39 +279,58 @@ const SCENARIOS: { name: string; gated: boolean; render: boolean; steps: (c: Ctx
       await page.keyboard.press('v');
       await page.keyboard.press('ControlOrMeta+z');
       await page.keyboard.press('ControlOrMeta+Shift+z');
-      // 5. Menus and dialogs: main menu, help, command palette, context menu.
-      await page.getByTestId('main-menu-trigger').click();
-      egress.main_menu = await egressUi(page);
-      await page.keyboard.press('Escape');
-      await page.mouse.click(free.x, free.y);
-      await page.keyboard.press('?');
-      await page.waitForTimeout(300);
-      egress.help = await egressUi(page);
-      checks.help_open = await page.locator('.HelpDialog').count();
-      await page.keyboard.press('Escape');
-      await page.mouse.click(free.x, free.y);
-      await page.keyboard.press('ControlOrMeta+/');
-      await page.waitForTimeout(300);
-      egress.command_palette = await egressUi(page);
-      checks.command_palette_open = await page.locator('.command-palette-dialog').count();
-      await page.keyboard.press('Escape');
-      await page.mouse.click(free.x, free.y, { button: 'right' });
-      await page.waitForTimeout(200);
-      egress.context_menu = await egressUi(page);
-      await page.keyboard.press('Escape');
+      // 5. A selected node: the properties panel's stroke colour popover, then the context menu on the selection.
+      const sets = await center(page, 'dia:synthetic-calculus/sets');
+      await page.mouse.click(sets.x, sets.y);
+      await state(page, c, 'selection_colour_popover', '.color-picker-content', async () => {
+        await page.locator('.color-picker-container button[aria-haspopup="dialog"]').first().click();
+      });
+      await state(page, c, 'selection_context_menu', '.context-menu', async () => {
+        await page.mouse.click(sets.x, sets.y, { button: 'right' });
+      });
+      // 6. Main menu, help dialog, canvas context menu. The command palette is not mounted in 0.18.1: both of its
+      //    shortcuts are pressed and whether anything opened is recorded.
+      await page.mouse.click(FREE.x, FREE.y);
+      await state(page, c, 'main_menu', '[data-testid="dropdown-menu"]', async () => {
+        await page.getByTestId('main-menu-trigger').click();
+      });
+      await page.mouse.click(FREE.x, FREE.y);
+      await state(page, c, 'help', '.HelpDialog', async () => {
+        await page.keyboard.press('?');
+      });
+      await page.mouse.click(FREE.x, FREE.y);
+      await state(page, c, 'canvas_context_menu', '.context-menu', async () => {
+        await page.mouse.click(FREE.x, FREE.y, { button: 'right' });
+      });
+      const palette: Record<string, number> = {};
+      for (const key of ['ControlOrMeta+/', 'ControlOrMeta+Shift+p']) {
+        await page.mouse.click(FREE.x, FREE.y);
+        await page.keyboard.press(key);
+        await page.waitForTimeout(300);
+        palette[key] = await page.locator('.command-palette-dialog, [role=dialog]').count();
+        if (palette[key] > 0) {
+          const s = await scan(page);
+          c.egress[`palette ${key}`] = s.egress;
+          c.links[`palette ${key}`] = s.link;
+        }
+        await page.keyboard.press('Escape');
+      }
+      checks.command_palette_dialogs = palette;
       // Read back: the drawn edge and the new node.
       const g = await page.evaluate(() => (window as unknown as W).__harness.graph());
       checks.graph = g;
       checks.drawn_edge = g.edges.some((e) => e.from === 'sets' && e.to === 'func');
       checks.new_node = g.nodes.some((n) => n.label === 'New node');
+      need(checks.drawn_edge, 'edge sets → func');
+      need(checks.new_node, 'node "New node"');
     },
   },
   {
     name: 'edit-completion-ru', gated: true, render: true,
-    steps: async ({ page, checks, egress }) => {
-      egress.initial = await egressUi(page);
-      const free = FREE;
-      await page.mouse.click(free.x, free.y);
+    steps: async (c) => {
+      const { page, checks } = c;
+      await initialScan(c);
+      await page.mouse.click(FREE.x, FREE.y);
       // Fill the blank node: double-click edits its bound text.
       const rain = await center(page, 'dia:synthetic-water/rain');
       await page.mouse.dblclick(rain.x, rain.y);
@@ -258,12 +346,15 @@ const SCENARIOS: { name: string; gated: boolean; render: boolean; steps: (c: Ctx
       checks.graph = g;
       checks.filled_label = g.nodes.some((n) => n.id === 'rain' && n.label === 'Осадки');
       checks.drawn_edge = g.edges.some((e) => e.from === 'rain' && e.to === 'river');
+      need(checks.filled_label, 'node rain labelled "Осадки"');
+      need(checks.drawn_edge, 'edge rain → river');
     },
   },
   {
     name: 'export-png', gated: true, render: true,
-    steps: async ({ page, checks }) => {
-      checks.png_bytes = await page.evaluate(() => (window as unknown as W).__harness.exportPng());
+    steps: async (c) => {
+      await initialScan(c);
+      c.checks.png_bytes = await c.page.evaluate(() => (window as unknown as W).__harness.exportPng());
     },
   },
   {
@@ -282,13 +373,26 @@ const SCENARIOS: { name: string; gated: boolean; render: boolean; steps: (c: Ctx
     name: 'hostile-raw', gated: false, render: false,
     steps: async ({ page, checks }) => {
       await page.waitForTimeout(1500);
-      checks.elements_kept = await page.evaluate(() => (window as unknown as W).__harness.count());
+      // Which hostile elements survived Excalidraw's restore, and what the DOM holds for them.
+      checks.elements_after_restore = await page.evaluate(() => (window as unknown as W).__harness.elements());
       checks.iframes = await page.locator('iframe').count();
+      checks.img_elements = await page.locator('.excalidraw img').count();
+      // Hover the linked rectangle: Excalidraw shows its link affordance (not clicked).
+      const p = await center(page, 'hostile-link').catch(() => undefined);
+      if (p) await page.mouse.move(p.x, p.y);
+      await page.waitForTimeout(300);
+      checks.link_affordances = await page.locator('.excalidraw-hyperlinkContainer, .excalidraw-link-icon').count();
     },
   },
 ];
 
 // ---- Run.
+interface Csp { directive: string; blocked: string; disposition: string; source: string; line: number; sample: string; frame?: string }
+const reportDoc = (b: unknown): string => {
+  const r = (b as { 'csp-report'?: { 'document-uri'?: string } })?.['csp-report'];
+  return r?.['document-uri'] ?? '';
+};
+
 const main = async () => {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const port = (server.address() as AddressInfo).port;
@@ -301,7 +405,7 @@ const main = async () => {
   const scenarios: Record<string, unknown>[] = [];
   for (const sc of SCENARIOS) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-    const requests: { url: string; origin: string; type: string; status?: number; bytes?: number }[] = [];
+    const requests: { url: string; origin: string; type: string; status?: number; bytes?: number; ctype?: string }[] = [];
     const foreign: string[] = [];
     await context.route('**/*', (route) => {
       const u = route.request().url();
@@ -319,6 +423,7 @@ const main = async () => {
       const row = requests.find((q) => q.url === r.url().replace(origin, '') && q.status === undefined);
       if (row && resp) {
         row.status = resp.status();
+        row.ctype = resp.headers()['content-type'];
         row.bytes = (await r.sizes()).responseBodySize;
       }
     });
@@ -336,29 +441,40 @@ const main = async () => {
     const page = await context.newPage();
     const consoleCsp: string[] = [];
     const errors: string[] = [];
-    page.on('console', (m) => {
+    const sockets: string[] = [];
+    const onConsole = (m: { text: () => string; type: () => string }) => {
       if (/Content Security Policy|Refused to/i.test(m.text())) consoleCsp.push(`${m.type()}: ${m.text().slice(0, 400)}`);
-    });
+    };
+    page.on('console', onConsole);
+    page.on('worker', (w) => w.on('console', onConsole));
     page.on('pageerror', (e) => errors.push(String(e).slice(0, 400)));
+    page.on('websocket', (ws) => sockets.push(ws.url()));
+    context.on('page', (p) => {
+      if (p !== page) p.on('websocket', (ws) => sockets.push(ws.url()));
+    });
     const started = Date.now();
-    const checks: Record<string, unknown> = {};
-    const egress: Record<string, unknown[]> = {};
+    const c: Ctx = { page, checks: {}, egress: {}, links: {} };
     let voidReason: string | undefined;
     try {
-      await page.goto(`${origin}/?scenario=${sc.name}`);
-      await page.waitForFunction(() => (window as unknown as W).__harness !== undefined, undefined, { timeout: 20_000 });
-      await page.locator('.excalidraw').waitFor({ timeout: 20_000 });
+      if (sc.control) {
+        await page.goto(`${origin}/control/`);
+        await page.waitForFunction(() => document.body.dataset.ready === '1', undefined, { timeout: 10_000 });
+      } else {
+        await page.goto(`${origin}/?scenario=${sc.name}`);
+        await page.waitForFunction(() => (window as unknown as W).__harness !== undefined, undefined, { timeout: 20_000 });
+        await page.locator('.excalidraw').waitFor({ timeout: 20_000 });
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        await page.waitForTimeout(1000);
+        c.checks.elements = await page.evaluate(() => (window as unknown as W).__harness.count());
+        c.checks.expected = await page.evaluate(() => (window as unknown as W).__harness.expected);
+        c.checks.canvas = await staticInk(page);
+      }
+      await sc.steps(c);
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      await page.waitForTimeout(1000);
-      checks.elements = await page.evaluate(() => (window as unknown as W).__harness.count());
-      checks.expected = await page.evaluate(() => (window as unknown as W).__harness.expected);
-      checks.ink_px = await staticInk(page);
-      await sc.steps({ page, checks, egress });
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      checks.fonts_loaded = await page.evaluate(() =>
+      c.checks.fonts_loaded = await page.evaluate(() =>
         [...(document.fonts as unknown as Iterable<FontFace>)].filter((f) => f.status === 'loaded').map((f) => f.family),
       );
-      checks.fonts_failed = await page.evaluate(() =>
+      c.checks.fonts_failed = await page.evaluate(() =>
         [...(document.fonts as unknown as Iterable<FontFace>)].filter((f) => f.status === 'error').map((f) => f.family),
       );
       await page.screenshot({ path: join(out, `${sc.name}.png`) });
@@ -366,57 +482,96 @@ const main = async () => {
       voidReason = String(e).slice(0, 600);
     }
     await page.waitForTimeout(1500); // let report-only reports arrive
-    const docEvents = (await page.evaluate(() => (window as unknown as W).__csp).catch(() => [])) as { disposition: string }[];
+    // Document events from every frame of every page in the context; the main frame must answer.
+    const docEvents: Csp[] = [];
+    for (const p of context.pages())
+      for (const f of p.frames()) {
+        try {
+          const ev = (await f.evaluate(() => (window as unknown as W).__csp)) as Csp[] | undefined;
+          for (const e of ev ?? []) docEvents.push({ ...e, frame: f.url().replace(origin, '') });
+        } catch (e) {
+          if (p === page && f === page.mainFrame()) throw new Error(`cannot read __csp in ${sc.name}: ${String(e)}`);
+        }
+      }
     const ended = Date.now();
     await context.close();
-    const scReports = reports.filter((r) => r.at >= started && r.at <= ended + 500).map((r) => r.body);
-    const fontReqs = requests.filter((r) => r.url.startsWith('/excalidraw-assets/fonts/'));
+    // Endpoint reports: by document-uri (the page carries ?scenario=, the control lives under /control/); a report
+    // without either marker (a worker of the app) is attributed by time window.
+    const mine = (doc: string) =>
+      sc.control ? doc.includes('/control/') : doc.includes(`scenario=${sc.name}`) || (!doc.includes('scenario=') && !doc.includes('/control/'));
+    const scReports = reports.filter((r) => mine(reportDoc(r.body)) && (reportDoc(r.body).includes('scenario=') || (r.at >= started && r.at <= ended + 500))).map((r) => r.body);
+    const fontReqs = requests.filter((r) => r.type === 'font');
     scenarios.push({
       name: sc.name,
       gated: sc.gated,
+      control: sc.control === true,
       void: voidReason ?? null,
       csp_enforced_events: docEvents.filter((e) => e.disposition === 'enforce'),
       csp_report_only_events: docEvents.filter((e) => e.disposition === 'report').length,
       csp_reports_endpoint: scReports,
       console_csp: consoleCsp,
       page_errors: errors,
-      foreign_requests: [...new Set([...foreign, ...requests.filter((r) => r.origin !== origin).map((r) => r.url)])],
-      fonts: { requests: fontReqs.length, bytes: fontReqs.reduce((a, r) => a + (r.bytes ?? 0), 0), not_ok: fontReqs.filter((r) => r.status !== 200).map((r) => `${r.status} ${r.url}`) },
+      foreign_requests: [...new Set([...foreign, ...requests.filter((r) => r.origin !== origin).map((r) => r.url), ...sockets.filter((u) => new URL(u).host !== new URL(origin).host)])],
+      fonts: {
+        requests: fontReqs.length,
+        bytes: fontReqs.reduce((a, r) => a + (r.bytes ?? 0), 0),
+        urls: fontReqs.map((r) => r.url),
+        not_ok: fontReqs.filter((r) => r.status !== 200 || r.origin !== origin || !(r.ctype ?? '').startsWith('font/')).map((r) => `${r.status} ${r.ctype} ${r.url}`),
+      },
       transferred: Object.entries(
         requests.reduce<Record<string, number>>((a, r) => ((a[r.type] = (a[r.type] ?? 0) + (r.bytes ?? 0)), a), {}),
       ).map(([type, bytes]) => ({ type, bytes })),
       requests: requests.length,
-      egress_ui: egress,
-      checks,
+      egress_ui: c.egress,
+      link_ui: c.links,
+      checks: c.checks,
     });
   }
   const version = browser.version();
   await browser.close();
   server.close();
 
-  // ---- The pre-registered rule (README "Pass rule"), applied mechanically.
-  type S = { name: string; gated: boolean; void: string | null; csp_enforced_events: unknown[]; csp_reports_endpoint: unknown[]; console_csp: string[]; foreign_requests: string[]; fonts: { requests: number; not_ok: string[] }; egress_ui: Record<string, unknown[]>; checks: Record<string, unknown> };
+  // ---- The pre-registered rule (README "Pass rule"), applied mechanically. FAIL on recorded evidence takes
+  // precedence over VOID; VOID needs a thrown step, an unproven detector or a silent endpoint.
+  type S = { name: string; gated: boolean; control: boolean; void: string | null; csp_enforced_events: Csp[]; csp_report_only_events: number; csp_reports_endpoint: unknown[]; console_csp: string[]; foreign_requests: string[]; fonts: { requests: number; not_ok: string[] }; egress_ui: Record<string, unknown[]>; checks: Record<string, unknown> };
   const all = scenarios as unknown as S[];
   const failures: string[] = [];
-  const voids = all.filter((s) => s.gated && s.void !== null).map((s) => `${s.name}: ${s.void}`);
+  const voids: string[] = [];
   for (const s of all) {
+    if (s.void !== null) voids.push(`${s.name}: ${s.void}`);
+    if (s.control) {
+      const doc = s.csp_reports_endpoint.filter((b) => reportDoc(b).endsWith('/control/'));
+      const worker = s.csp_reports_endpoint.filter((b) => reportDoc(b).endsWith('/control/worker.js'));
+      const proof = {
+        enforce_events: s.csp_enforced_events.length, endpoint_document: doc.length, endpoint_worker: worker.length,
+        console: s.console_csp.length, foreign_aborted: s.foreign_requests.length,
+      };
+      s.checks.proof = proof;
+      s.checks.data_cursor_violation = s.csp_enforced_events.some((e) => e.directive === 'img-src' && e.blocked === 'data');
+      if (Object.values(proof).some((n) => n < 1)) voids.push(`control: a capture path did not fire ${JSON.stringify(proof)}`);
+      continue;
+    }
     if (s.foreign_requests.length > 0) failures.push(`${s.name}: P2 ${s.foreign_requests.length} request(s) to another origin`);
-    if (!s.gated || s.void !== null) continue;
+    if (!s.gated) continue;
     if (s.csp_enforced_events.length + s.csp_reports_endpoint.length + s.console_csp.length > 0)
       failures.push(`${s.name}: P1 CSP violations (events ${s.csp_enforced_events.length}, reports ${s.csp_reports_endpoint.length}, console ${s.console_csp.length})`);
-    if (s.fonts.requests === 0 || s.fonts.not_ok.length > 0) failures.push(`${s.name}: P3 fonts (requests ${s.fonts.requests}, not ok ${s.fonts.not_ok.length})`);
-    const c = s.checks;
-    if (c.elements !== c.expected || !((c.ink_px as number) > 500)) failures.push(`${s.name}: P4 render (elements ${String(c.elements)}/${String(c.expected)}, ink ${String(c.ink_px)})`);
-    if (s.name === 'edit-draw' && !(c.drawn_edge && c.new_node)) failures.push(`${s.name}: P4 read-back (edge ${String(c.drawn_edge)}, node ${String(c.new_node)})`);
-    if (s.name === 'edit-completion-ru' && !(c.filled_label && c.drawn_edge)) failures.push(`${s.name}: P4 read-back (label ${String(c.filled_label)}, edge ${String(c.drawn_edge)})`);
-    if (s.name === 'export-png' && !((c.png_bytes as number) > 0)) failures.push(`${s.name}: P4 export (png ${String(c.png_bytes)})`);
-    if (s.name === 'edit-draw' && !(c.help_open === 1 && c.command_palette_open === 1)) failures.push(`${s.name}: P5 the help dialog or command palette did not open (help ${String(c.help_open)}, palette ${String(c.command_palette_open)})`);
-    const refusedTools = ((c.tools as string[] | undefined) ?? []).filter((t) => /toolbar-(image|embeddable|magicframe)$/.test(t));
-    if (refusedTools.length > 0) failures.push(`${s.name}: P5 refused tool(s) visible: ${refusedTools.join(', ')}`);
+    if (s.csp_report_only_events > 0 && s.csp_reports_endpoint.length === 0) voids.push(`${s.name}: report-only events but no endpoint report`);
     const egressCount = Object.values(s.egress_ui).reduce((a, v) => a + v.length, 0);
     if (egressCount > 0) failures.push(`${s.name}: P5 ${egressCount} visible egress control(s)`);
+    const c = s.checks;
+    const refusedTools = ((c.tools as string[] | undefined) ?? []).filter((t) => /toolbar-(image|embeddable|magicframe)$/.test(t));
+    if (refusedTools.length > 0) failures.push(`${s.name}: P5 refused tool(s) visible: ${refusedTools.join(', ')}`);
+    if (s.void !== null) continue;
+    const fontsFailed = (c.fonts_failed as string[] | undefined) ?? [];
+    if (s.fonts.requests === 0 || s.fonts.not_ok.length > 0 || fontsFailed.length > 0)
+      failures.push(`${s.name}: P3 fonts (requests ${s.fonts.requests}, not ok ${s.fonts.not_ok.length}, faces failed ${fontsFailed.length})`);
+    const cv = c.canvas as { ink: number; total: number; corner: number[] };
+    const white = cv.corner.length === 4 && cv.corner.slice(0, 3).every((v) => v >= 250) && cv.corner[3] === 255;
+    if (c.elements !== c.expected || !white || !(cv.ink > 500) || !(cv.ink < cv.total / 2))
+      failures.push(`${s.name}: P4 render (elements ${String(c.elements)}/${String(c.expected)}, ink ${cv.ink}/${cv.total}, corner ${cv.corner.join(',')})`);
+    if (s.name === 'export-png' && !((c.png_bytes as number) > 0)) failures.push(`${s.name}: P4 export (png ${String(c.png_bytes)})`);
   }
-  const verdict = voids.length > 0 ? 'VOID' : failures.length === 0 ? 'PASS' : 'FAIL';
+  const verdict = failures.length > 0 ? 'FAIL' : voids.length > 0 ? 'VOID' : 'PASS';
   const result = {
     spike: 'excalidraw-csp',
     date: new Date().toISOString(),

@@ -66,6 +66,7 @@ export default function Canvas({ scenario }: { scenario: string }) {
       // Scene coordinates to viewport (client) coordinates, for the pointer.
       toViewport: (x: number, y: number) => sceneCoordsToViewportCoords({ sceneX: x, sceneY: y }, api.getAppState()),
       element: (id: string) => api.getSceneElements().find((e) => e.id === id),
+      elements: () => api.getSceneElements().map((e) => ({ id: e.id, type: e.type, link: e.link })),
       exportPng: async () => (await exportToBlob({ ...scene(), mimeType: 'image/png' })).size,
       exportSvg: async (skipInliningFonts: boolean) =>
         (await exportToSvg({ ...scene(), skipInliningFonts })).outerHTML.length,

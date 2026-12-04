@@ -2377,6 +2377,16 @@ tasks:
         spec's review text (11760692)",
       result: "bash tools/ci-local.sh PASS on 11760692 (trace, guard-tests P7/P8, ruff, mypy, pytest, web).
         tests/kb: 68 tests (unit + [db], incl. 50-repetition races). $0 spent" }
+  - { id: V.spike.excalidraw-csp, stage: V, kind: spike, status: in_progress, needs: [],
+      branch: V/spike-excalidraw,
+      what: "docs/research/visual-learning-excalidraw-2026-12.md section 7.1 slice S1, step 1 and the pure part of
+        step 2, $0: does @excalidraw/excalidraw 0.18.1 render read-only and editable scenes under the app's exact
+        CSP (deploy/Caddyfile, site localhost) with 0 CSP violations and 0 requests to other origins (fonts
+        self-hosted; share, collaboration, library and AI UI hidden; link, image and embeddable refused)? Bundle
+        growth of the lazy chunk reported, not judged. Plus diagram/v1 as pure TypeScript (validate, layout,
+        toExcalidraw via the skeleton API, fromScene, validateScene, toText) with vitest unit and property tests.
+        spikes/excalidraw-csp/ (own package.json; web/ untouched). Deferred from note 7.1 step 1 by design: the
+        Storybook story (a Vite page stands in) and INV-UI-4 (web/ unchanged; belongs to the WEB-DIAGRAM spec)" }
   - { id: V.events-learner-diagnose, stage: 6, kind: module, status: todo, needs: [V.adr-learner-model],
       what: "ADR-0041 Rework row 1: SRV-EVENTS requirement for a published insert of a job_keys row (ON CONFLICT DO
         NOTHING) on the caller's transaction, deferred by FR-EVENTS-15's sweep (the learner.diagnose row). Split
