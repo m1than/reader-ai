@@ -2388,23 +2388,25 @@ tasks:
         until then nothing in a running stack approves a batch (registry stays at version 0)" }
   - { id: V.adr-learner-rules, stage: V, kind: design, status: blocked, needs: [V.spike.learner-rules],
       branch: V/learner-model-spec,
-      what: "ADR-0043 (proposed) amends ADR-0041 from learner-rules part 1: pooled cumulative replay deciding at two
-        checkpoints (fresh n between them), once; streak length by a pooled 4-parameter BKT fit (grid, validity gate,
-        likelihood-set rule), the precision rule reports only; gap rule by a re-check probe served before any review,
-        read through the same fit; learner events gain a server-written serve kind, served_as and session_kind,
-        and every session schedules due re-checks first; re-check cap/order (H-cap) and far-case items (research
-        note A1, A7) are hypotheses with measurement plans; live values unchanged. Part 1b pre-registration
-        criteria B1-B3 with outcomes fixed. Pointer line in ADR-0041, roadmap SRV-LEARNER sentence. $0",
+      what: "ADR-0043 (proposed) amends ADR-0041 from learner-rules part 1: learner-rules reports only (pooled
+        cumulative weekly replay, two checkpoints with fresh n between them; precision by streak length and
+        served_as, revocation share, a re-check probe served before any review, the old measures) and changes no
+        value: streak 3 and error run 2 stay, a change needs a new ADR (revisit_when names the reports). Learner
+        events gain a server-written serve kind, served_as and session_kind; a review session is its own session;
+        every session schedules due re-checks first. Re-check cap/order (H-cap, with a recommendation rule),
+        far-case items (research note A1, A7) and objectives (course-structure note) are hypotheses with
+        measurement plans. A pooled-BKT selection (draft round 1) was dropped: deep-reviewer's round-2 pilot found
+        it failing its own validity criterion at baseline. Pointer line in ADR-0041, roadmap sentence. $0",
       reason: "ADR status is the owner's (H3); an ADR change is merged by the owner (ADR-0039 A9)",
       ask: "ADR-0043: accept, change or reject; open questions: (2) re-check cap/order after part 1b's H-cap numbers,
-        (3) the time zone of the 1-day rule (initial UTC), (4) A1 principle-pair via its own spec and A7 left to the
-        facet measurement, or A7 now" }
+        (3) the time zone of the 1-day rule (initial UTC), (4) A1 principle-pair via its own spec, A7 and objectives
+        left to their measurements and own ADRs" }
   - { id: V.spike.learner-rules-1b, stage: 6, kind: spike, status: todo, needs: [V.adr-learner-rules],
-      what: "ADR-0043 Decision 6: $0 simulation, run once, pre-registered in spikes/learner-rules/README.md and
-        reviewed before the run: Decision 4's serving model, served_as/session_kind read from events, both
-        checkpoints; configurations k3, fa-high, guess-mixed, feedback 0/0.6, negative control, 5 H-cap; criteria
-        B1 (fit valid >= 90%, recovery within 0.10 in >= 80%, negative control), B2 (streak), B3 (gap); outcomes as
-        written in the ADR" }
+      what: "ADR-0043 Decision 4: $0 simulation, run once, pre-registered in spikes/learner-rules/README.md and
+        reviewed before the run: Decision 3's serving model with served_as/session_kind read from events; the five
+        H-cap configurations (cap 5/8 x reserved mastered slots 0/1/2 minus the baseline); reports uncensored
+        decisions, re-check minutes a day, flag-to-probe days, share of flags probed before the review; the
+        recommendation rule written in the ADR" }
   - { id: V.lesson-graded-cells, stage: 6, kind: module, status: todo, needs: [V.adr-learner-model],
       what: "ADR-0041 Rework row 3: SRV-LESSON cell.schema.json gains the graded pretest (`diagnostic` with
         concepts and answer), the `check` kind (1-20 items, one concept each, answer types choice/number/exact/self),
