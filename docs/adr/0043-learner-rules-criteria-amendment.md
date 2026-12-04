@@ -1,7 +1,7 @@
 ---
 id: ADR-0043
 title: Learner-rules as reporting, not deciding — pooled replay with two checkpoints, `served_as` and the session kind in learner events, re-checks before review; the re-check cap and far-case items as hypotheses (amends ADR-0041)
-status: proposed            # the owner decides (H3)
+status: accepted            # the owner, 2026-12-04 (confirm round 3)
 date: 2026-12-04
 verified_by: "proposed: SRV-LEARNER tests that `served_as` is assigned by the server from the session's `serve` rows, that a retried session start writes no second schedule, that no item is served twice in one session, that every session serves its due re-checks before any review item, and that export then import reproduces `serve` rows and `served_as`; spikes/learner-rules part 1b (pre-registered, $0) reporting the serving model and H-cap; trace-check green"
 revisit_when: "proposed: at both checkpoints of Decision 1: (1) of 30 or more `mastered` decisions at the live streak that have a later counted re-check, more than half are revoked at that re-check; or (2) over 20 or more probed gap flags, the 95% Wilson lower bound of the share of probes answered correctly is above 0.5 (chosen); or (3) part 1b, at baseline and at course end, shows a probe before the review for fewer than 90% of simulated gap flags"

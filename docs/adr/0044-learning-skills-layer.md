@@ -1,7 +1,7 @@
 ---
 id: ADR-0044
 title: Learning skills layer — skills as rows of `skills.yaml` selected by code, compile-time skill content approved at G2 and runtime moves over approved items, a scoped citation exemption for constructed exercise text, and the behaviour signals skills need mapped onto learner events (amends ADR-0004, ADR-0005, ADR-0009, ADR-0039, ADR-0041; proposes extensions of ADR-0043's event model)
-status: proposed            # the owner decides (H3)
+status: accepted            # the owner, 2026-12-04 (confirm round 3)
 date: 2026-12-04
 verified_by: "proposed: SRV-SKILLS vectors (VEC-SKILLS-1 catalogue loads and validates; VEC-SKILLS-2 select cases; VEC-SKILLS-3 arm assignment; VEC-SKILLS-4 follow-up cases; VEC-SKILLS-5 principle-pair slot rules and the control-arm removal); property tests that select is pure, never returns a content skill for a learner state, never returns a move without one, returns nothing for a disputed concept, and never returns two conflicting skills; a property test that replaying a log with and without follow-up answers gives the same concept state; a test that reader.skills imports no model client; the spike principle-pair-cost passing its rule before skill A1 is enabled; trace-check green"
 revisit_when: "proposed: principle-pair-cost fails its rule on either run; the pre-registered A1 estimate (research note section 6) has an upper 95% bound below 0; more than 1 in 5 (chosen) constructed cases are found at G2 to contain an uncited factual claim about the material, counted by the owner over the first 3 lessons; or a runtime move is found whose served item was not in a G2-approved revision"
