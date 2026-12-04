@@ -1,0 +1,3399 @@
+{
+  "spike": "excalidraw-csp",
+  "date": "2026-12-04T03:49:50.907Z",
+  "verdict": "FAIL",
+  "failures": [
+    "view-worked: P2 230 request(s) to another origin",
+    "view-worked: P1 CSP violations (events 234, reports 96, console 468)",
+    "view-worked: P3 fonts (requests 234, not ok 230, faces failed 0)",
+    "view-max-ru: P2 230 request(s) to another origin",
+    "view-max-ru: P1 CSP violations (events 234, reports 96, console 468)",
+    "view-max-ru: P3 fonts (requests 235, not ok 230, faces failed 0)",
+    "edit-draw: P2 230 request(s) to another origin",
+    "edit-draw: P1 CSP violations (events 237, reports 98, console 474)",
+    "edit-draw: P5 2 visible egress control(s)",
+    "edit-draw: P3 fonts (requests 234, not ok 230, faces failed 0)",
+    "edit-completion-ru: P2 230 request(s) to another origin",
+    "edit-completion-ru: P1 CSP violations (events 235, reports 96, console 470)",
+    "edit-completion-ru: P3 fonts (requests 235, not ok 230, faces failed 0)",
+    "export-png: P2 230 request(s) to another origin",
+    "export-png: P1 CSP violations (events 234, reports 96, console 468)",
+    "export-png: P3 fonts (requests 234, not ok 230, faces failed 0)",
+    "export-svg: P2 230 request(s) to another origin",
+    "export-svg-nofonts: P2 230 request(s) to another origin",
+    "hostile-raw: P2 230 request(s) to another origin"
+  ],
+  "voids": [],
+  "csp": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  "csp_sha256": "40acdb0e477c51c5cccb5e53b75b2b8a7d364f519b8d36cd4a660b94e08ded54",
+  "chromium": "159.0.8154.6",
+  "node": "v26.13.0",
+  "packages": {
+    "@excalidraw/excalidraw": "0.18.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.3.8",
+    "@playwright/test": "1.65.1"
+  },
+  "bundle": {
+    "entry_js": {
+      "raw": 222780,
+      "gzip9": 69263
+    },
+    "lazy_js": {
+      "raw": 1137880,
+      "gzip9": 360249,
+      "files": [
+        {
+          "file": "assets/Canvas-C2libFPz.js",
+          "raw": 1137880,
+          "gzip9": 360249
+        }
+      ]
+    },
+    "lazy_css": {
+      "raw": 142226,
+      "gzip9": 22218,
+      "files": [
+        {
+          "file": "assets/Canvas-Ckq42nJt.css",
+          "raw": 142226,
+          "gzip9": 22218
+        }
+      ]
+    },
+    "lazy_dynamic_not_loaded_unless_used": {
+      "raw": 3741051,
+      "gzip9": 1357874,
+      "chunks": 83
+    }
+  },
+  "scenarios": [
+    {
+      "name": "control",
+      "gated": false,
+      "control": true,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 3,
+        "by_kind": [
+          {
+            "kind": "style-src-attr inline",
+            "count": 1,
+            "examples": [
+              {
+                "directive": "style-src-attr",
+                "blocked": "inline",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/control/control.js",
+                "line": 8,
+                "sample": "",
+                "frame": "/control/"
+              }
+            ]
+          },
+          {
+            "kind": "img-src https://example.invalid",
+            "count": 1,
+            "examples": [
+              {
+                "directive": "img-src",
+                "blocked": "https://example.invalid/control.png",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/control/"
+              }
+            ]
+          },
+          {
+            "kind": "img-src data",
+            "count": 1,
+            "examples": [
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/control/"
+              }
+            ]
+          }
+        ]
+      },
+      "csp_report_only_events": 3,
+      "csp_reports_endpoint": {
+        "count": 4,
+        "by_kind": [
+          {
+            "kind": "style-src-attr inline report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/control/",
+                  "referrer": "",
+                  "violated-directive": "style-src-attr",
+                  "effective-directive": "style-src-attr",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "inline",
+                  "line-number": 8,
+                  "column-number": 8,
+                  "source-file": "http://localhost:54162/control/control.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "img-src https://example.invalid report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/control/",
+                  "referrer": "",
+                  "violated-directive": "img-src",
+                  "effective-directive": "img-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://example.invalid/control.png",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "img-src data report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/control/",
+                  "referrer": "",
+                  "violated-directive": "img-src",
+                  "effective-directive": "img-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "data",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "connect-src https://example.invalid report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/control/worker.js",
+                  "referrer": "",
+                  "violated-directive": "connect-src",
+                  "effective-directive": "connect-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://example.invalid/control-worker",
+                  "line-number": 2,
+                  "column-number": 1,
+                  "source-file": "http://localhost:54162/control/worker.js",
+                  "status-code": 0,
+                  "script-sample": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "console_csp": {
+        "count": 6,
+        "by_kind": [
+          {
+            "kind": "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keywo",
+            "count": 1,
+            "examples": [
+              "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-NerDAUWfwD31YdZHveMrq0GLjsNFMwxLpZl0dPUeCcw='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not app"
+            ]
+          },
+          {
+            "kind": "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keywor",
+            "count": 1,
+            "examples": [
+              "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-NerDAUWfwD31YdZHveMrq0GLjsNFMwxLpZl0dPUeCcw='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not appl"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'https://example.invalid' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The poli",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'https://example.invalid/control.png' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The policy is report-only, so the violation has been logged but no further action has been taken."
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'https://example.invalid' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The act",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'https://example.invalid/control.png' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The action has been blocked."
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:…' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The policy is report-only",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The policy is report-only, so the violation has been logged but no furthe"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:…' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The action has been bloc",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The action has been blocked."
+            ]
+          }
+        ]
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 2,
+        "by_origin": [
+          {
+            "origin": "http://example.invalid",
+            "count": 1,
+            "examples": [
+              "http://example.invalid/control"
+            ]
+          },
+          {
+            "origin": "https://example.invalid",
+            "count": 1,
+            "examples": [
+              "https://example.invalid/control.png"
+            ]
+          }
+        ]
+      },
+      "fonts": {
+        "requests": 0,
+        "bytes": 0,
+        "urls": {
+          "count": 0,
+          "same_origin": []
+        },
+        "not_ok": {
+          "count": 0,
+          "examples": []
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 295
+        },
+        {
+          "type": "script",
+          "bytes": 1705
+        },
+        {
+          "type": "other",
+          "bytes": 0
+        },
+        {
+          "type": "image",
+          "bytes": 0
+        }
+      ],
+      "requests": 9,
+      "egress_ui": {},
+      "link_ui": {},
+      "checks": {
+        "worker": "blocked",
+        "fonts_loaded": [],
+        "fonts_failed": [],
+        "proof": {
+          "enforce_events": 3,
+          "endpoint_document": 3,
+          "endpoint_worker": 1,
+          "console": 6,
+          "foreign_aborted": 2
+        },
+        "data_cursor_violation": true
+      },
+      "compacted": true
+    },
+    {
+      "name": "view-worked",
+      "gated": true,
+      "control": false,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 234,
+        "by_kind": [
+          {
+            "kind": "font-src https://esm.sh",
+            "count": 230,
+            "examples": [
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=view-worked"
+              },
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=view-worked"
+              },
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=view-worked"
+              }
+            ]
+          },
+          {
+            "kind": "img-src data",
+            "count": 4,
+            "examples": [
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=view-worked"
+              },
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=view-worked"
+              },
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=view-worked"
+              }
+            ]
+          }
+        ]
+      },
+      "csp_report_only_events": 234,
+      "csp_reports_endpoint": {
+        "count": 96,
+        "by_kind": [
+          {
+            "kind": "font-src https://esm.sh report",
+            "count": 95,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=view-worked",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=view-worked",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=view-worked",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "img-src data report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=view-worked",
+                  "referrer": "",
+                  "violated-directive": "img-src",
+                  "effective-directive": "img-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "data",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "console_csp": {
+        "count": 468,
+        "by_kind": [
+          {
+            "kind": "info: Loading the font 'https://esm.sh' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src'",
+            "count": 230,
+            "examples": [
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback. The policy is",
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' i",
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' i"
+            ]
+          },
+          {
+            "kind": "error: Loading the font 'https://esm.sh' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src",
+            "count": 230,
+            "examples": [
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback. The action h",
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' ",
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' "
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-ico",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-icon%3D%22image%22%20class%3D%22svg-inline--fa%20fa-image%20fa-w-16%22%20role%3D%22img%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-ic",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-icon%3D%22image%22%20class%3D%22svg-inline--fa%20fa-image%20fa-w-16%22%20role%3D%22img%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20style%3D%22fill-rule%3Aevenodd%3Bclip-rule%3Aevenodd%3Bstroke-linejoin%3Around%3Bstroke-miterlimit%3A2%22%3E%3Cpath%20d%3D%22M4"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20style%3D%22fill-rule%3Aevenodd%3Bclip-rule%3Aevenodd%3Bstroke-linejoin%3Around%3Bstroke-miterlimit%3A2%22%3E%3Cpath%20d%3D%22M"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231971c2%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%221",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231971c2%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20heigh",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20height%3D%2216%22%20%20viewBox%3D%220%200%2024%2024%22%20%20fill%3D%22none%22%20%20stroke%3D%22%231971c2%22%20%20stroke-width%3D%222%22%20%20stroke-linecap%3D%22roun"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20heig",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20height%3D%2216%22%20%20viewBox%3D%220%200%2024%2024%22%20%20fill%3D%22none%22%20%20stroke%3D%22%231971c2%22%20%20stroke-width%3D%222%22%20%20stroke-linecap%3D%22rou"
+            ]
+          }
+        ]
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 230,
+        "by_origin": [
+          {
+            "origin": "https://esm.sh",
+            "count": 230,
+            "examples": [
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2"
+            ]
+          }
+        ]
+      },
+      "fonts": {
+        "requests": 234,
+        "bytes": 85940,
+        "urls": {
+          "count": 234,
+          "same_origin": [
+            "/assets/Assistant-Bold-gm-uSS1B.woff2",
+            "/assets/Assistant-Regular-DVxZuzxb.woff2",
+            "/assets/Assistant-Medium-DrcxCXg3.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2"
+          ]
+        },
+        "not_ok": {
+          "count": 230,
+          "examples": [
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2"
+          ]
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 430
+        },
+        {
+          "type": "script",
+          "bytes": 1367315
+        },
+        {
+          "type": "stylesheet",
+          "bytes": 142257
+        },
+        {
+          "type": "other",
+          "bytes": 0
+        },
+        {
+          "type": "font",
+          "bytes": 85940
+        }
+      ],
+      "requests": 340,
+      "egress_ui": {
+        "initial": []
+      },
+      "link_ui": {
+        "initial": []
+      },
+      "checks": {
+        "elements": 24,
+        "expected": 24,
+        "canvas": {
+          "ink": 4956,
+          "total": 1152000,
+          "corner": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "fonts_loaded": [
+          "Assistant",
+          "Assistant",
+          "Assistant",
+          "Excalifont"
+        ],
+        "fonts_failed": []
+      },
+      "compacted": true
+    },
+    {
+      "name": "view-max-ru",
+      "gated": true,
+      "control": false,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 234,
+        "by_kind": [
+          {
+            "kind": "font-src https://esm.sh",
+            "count": 230,
+            "examples": [
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=view-max-ru"
+              },
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=view-max-ru"
+              },
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=view-max-ru"
+              }
+            ]
+          },
+          {
+            "kind": "img-src data",
+            "count": 4,
+            "examples": [
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=view-max-ru"
+              },
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=view-max-ru"
+              },
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=view-max-ru"
+              }
+            ]
+          }
+        ]
+      },
+      "csp_report_only_events": 234,
+      "csp_reports_endpoint": {
+        "count": 96,
+        "by_kind": [
+          {
+            "kind": "font-src https://esm.sh report",
+            "count": 95,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=view-max-ru",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=view-max-ru",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=view-max-ru",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "img-src data report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=view-max-ru",
+                  "referrer": "",
+                  "violated-directive": "img-src",
+                  "effective-directive": "img-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "data",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "console_csp": {
+        "count": 468,
+        "by_kind": [
+          {
+            "kind": "info: Loading the font 'https://esm.sh' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src'",
+            "count": 230,
+            "examples": [
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback. The policy is",
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' i",
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' i"
+            ]
+          },
+          {
+            "kind": "error: Loading the font 'https://esm.sh' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src",
+            "count": 230,
+            "examples": [
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback. The action h",
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' ",
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' "
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-ico",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-icon%3D%22image%22%20class%3D%22svg-inline--fa%20fa-image%20fa-w-16%22%20role%3D%22img%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-ic",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-icon%3D%22image%22%20class%3D%22svg-inline--fa%20fa-image%20fa-w-16%22%20role%3D%22img%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20style%3D%22fill-rule%3Aevenodd%3Bclip-rule%3Aevenodd%3Bstroke-linejoin%3Around%3Bstroke-miterlimit%3A2%22%3E%3Cpath%20d%3D%22M4"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20style%3D%22fill-rule%3Aevenodd%3Bclip-rule%3Aevenodd%3Bstroke-linejoin%3Around%3Bstroke-miterlimit%3A2%22%3E%3Cpath%20d%3D%22M"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231971c2%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%221",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231971c2%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20heigh",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20height%3D%2216%22%20%20viewBox%3D%220%200%2024%2024%22%20%20fill%3D%22none%22%20%20stroke%3D%22%231971c2%22%20%20stroke-width%3D%222%22%20%20stroke-linecap%3D%22roun"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20heig",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20height%3D%2216%22%20%20viewBox%3D%220%200%2024%2024%22%20%20fill%3D%22none%22%20%20stroke%3D%22%231971c2%22%20%20stroke-width%3D%222%22%20%20stroke-linecap%3D%22rou"
+            ]
+          }
+        ]
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 230,
+        "by_origin": [
+          {
+            "origin": "https://esm.sh",
+            "count": 230,
+            "examples": [
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2"
+            ]
+          }
+        ]
+      },
+      "fonts": {
+        "requests": 235,
+        "bytes": 99249,
+        "urls": {
+          "count": 235,
+          "same_origin": [
+            "/assets/Assistant-Bold-gm-uSS1B.woff2",
+            "/assets/Assistant-Regular-DVxZuzxb.woff2",
+            "/assets/Assistant-Medium-DrcxCXg3.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-b9dcf9d2e50a1eaf42fc664b50a3fd0d.woff2"
+          ]
+        },
+        "not_ok": {
+          "count": 230,
+          "examples": [
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2"
+          ]
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 430
+        },
+        {
+          "type": "script",
+          "bytes": 1397454
+        },
+        {
+          "type": "stylesheet",
+          "bytes": 142257
+        },
+        {
+          "type": "other",
+          "bytes": 0
+        },
+        {
+          "type": "font",
+          "bytes": 99249
+        }
+      ],
+      "requests": 341,
+      "egress_ui": {
+        "initial": []
+      },
+      "link_ui": {
+        "initial": []
+      },
+      "checks": {
+        "elements": 41,
+        "expected": 41,
+        "canvas": {
+          "ink": 25746,
+          "total": 1152000,
+          "corner": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "fonts_loaded": [
+          "Assistant",
+          "Assistant",
+          "Assistant",
+          "Excalifont",
+          "Excalifont"
+        ],
+        "fonts_failed": []
+      },
+      "compacted": true
+    },
+    {
+      "name": "edit-draw",
+      "gated": true,
+      "control": false,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 237,
+        "by_kind": [
+          {
+            "kind": "font-src https://esm.sh",
+            "count": 230,
+            "examples": [
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=edit-draw"
+              },
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=edit-draw"
+              },
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=edit-draw"
+              }
+            ]
+          },
+          {
+            "kind": "img-src data",
+            "count": 7,
+            "examples": [
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=edit-draw"
+              },
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=edit-draw"
+              },
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=edit-draw"
+              }
+            ]
+          }
+        ]
+      },
+      "csp_report_only_events": 237,
+      "csp_reports_endpoint": {
+        "count": 98,
+        "by_kind": [
+          {
+            "kind": "font-src https://esm.sh report",
+            "count": 95,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=edit-draw",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=edit-draw",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=edit-draw",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "img-src data report",
+            "count": 3,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=edit-draw",
+                  "referrer": "",
+                  "violated-directive": "img-src",
+                  "effective-directive": "img-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "data",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=edit-draw",
+                  "referrer": "",
+                  "violated-directive": "img-src",
+                  "effective-directive": "img-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "data",
+                  "line-number": 104,
+                  "column-number": 52624,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=edit-draw",
+                  "referrer": "",
+                  "violated-directive": "img-src",
+                  "effective-directive": "img-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "data",
+                  "line-number": 105,
+                  "column-number": 10024,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "console_csp": {
+        "count": 474,
+        "by_kind": [
+          {
+            "kind": "info: Loading the font 'https://esm.sh' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src'",
+            "count": 230,
+            "examples": [
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback. The policy is",
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' i",
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' i"
+            ]
+          },
+          {
+            "kind": "error: Loading the font 'https://esm.sh' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src",
+            "count": 230,
+            "examples": [
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback. The action h",
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' ",
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' "
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAYAAACNiR0NAAABk0lEQVR4AeyRPWvCUBSGo4NQ+zHqUJoimA5SE4pQqikI4",
+            "count": 2,
+            "examples": [
+              "info: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAYAAACNiR0NAAABk0lEQVR4AeyRPWvCUBSGo4NQ+zHqUJoimA5SE4pQqikI4h9owFlBoUXc2j/SLtLqooOD/yCCTglIpzYiIggB0xZMtmA/6FB7LhQk15PQoUMHw3m595z3vc9w4mf++FsD0YUmYXoBOgedgDzLa4fBUCikpVIpuVQqXReLxRtRFOVwOPwAxA0QWigwFottcRw3arfbh6qqbtdqt",
+              "info: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAYAAACNiR0NAAABk0lEQVR4AeyRPWvCUBSGo4NQ+zHqUJoimA5SE4pQqikI4h9owFlBoUXc2j/SLtLqooOD/yCCTglIpzYiIggB0xZMtmA/6FB7LhQk15PQoUMHw3m595z3vc9w4mf++FsD0YUmYXoBOgedgDzLa4fBUCikpVIpuVQqXReLxRtRFOVwOPwAxA0QWigwFottcRw3arfbh6qqbtdqt"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAYAAACNiR0NAAABk0lEQVR4AeyRPWvCUBSGo4NQ+zHqUJoimA5SE4pQqikI",
+            "count": 2,
+            "examples": [
+              "error: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAYAAACNiR0NAAABk0lEQVR4AeyRPWvCUBSGo4NQ+zHqUJoimA5SE4pQqikI4h9owFlBoUXc2j/SLtLqooOD/yCCTglIpzYiIggB0xZMtmA/6FB7LhQk15PQoUMHw3m595z3vc9w4mf++FsD0YUmYXoBOgedgDzLa4fBUCikpVIpuVQqXReLxRtRFOVwOPwAxA0QWigwFottcRw3arfbh6qqbtdq",
+              "error: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAYAAACNiR0NAAABk0lEQVR4AeyRPWvCUBSGo4NQ+zHqUJoimA5SE4pQqikI4h9owFlBoUXc2j/SLtLqooOD/yCCTglIpzYiIggB0xZMtmA/6FB7LhQk15PQoUMHw3m595z3vc9w4mf++FsD0YUmYXoBOgedgDzLa4fBUCikpVIpuVQqXReLxRtRFOVwOPwAxA0QWigwFottcRw3arfbh6qqbtdq"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-ico",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-icon%3D%22image%22%20class%3D%22svg-inline--fa%20fa-image%20fa-w-16%22%20role%3D%22img%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-ic",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-icon%3D%22image%22%20class%3D%22svg-inline--fa%20fa-image%20fa-w-16%22%20role%3D%22img%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20style%3D%22fill-rule%3Aevenodd%3Bclip-rule%3Aevenodd%3Bstroke-linejoin%3Around%3Bstroke-miterlimit%3A2%22%3E%3Cpath%20d%3D%22M4"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20style%3D%22fill-rule%3Aevenodd%3Bclip-rule%3Aevenodd%3Bstroke-linejoin%3Around%3Bstroke-miterlimit%3A2%22%3E%3Cpath%20d%3D%22M"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231971c2%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%221",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231971c2%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20heigh",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20height%3D%2216%22%20%20viewBox%3D%220%200%2024%2024%22%20%20fill%3D%22none%22%20%20stroke%3D%22%231971c2%22%20%20stroke-width%3D%222%22%20%20stroke-linecap%3D%22roun"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20heig",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20height%3D%2216%22%20%20viewBox%3D%220%200%2024%2024%22%20%20fill%3D%22none%22%20%20stroke%3D%22%231971c2%22%20%20stroke-width%3D%222%22%20%20stroke-linecap%3D%22rou"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:…' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The policy is report-only",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAMUlEQVQ4T2NkYGAQYcAP3uCTZhw1gGGYhAGBZIA/nYDCgBDAm9BGDWAAJyRCgLaBCAAgXwixzAS0pgAAAABJRU5ErkJggg==' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The policy is report-only"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:…' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The action has been bloc",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAMUlEQVQ4T2NkYGAQYcAP3uCTZhw1gGGYhAGBZIA/nYDCgBDAm9BGDWAAJyRCgLaBCAAgXwixzAS0pgAAAABJRU5ErkJggg==' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The action has been bloc"
+            ]
+          }
+        ]
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 230,
+        "by_origin": [
+          {
+            "origin": "https://esm.sh",
+            "count": 230,
+            "examples": [
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2"
+            ]
+          }
+        ]
+      },
+      "fonts": {
+        "requests": 234,
+        "bytes": 85940,
+        "urls": {
+          "count": 234,
+          "same_origin": [
+            "/assets/Assistant-Regular-DVxZuzxb.woff2",
+            "/assets/Assistant-Bold-gm-uSS1B.woff2",
+            "/assets/Assistant-Medium-DrcxCXg3.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2"
+          ]
+        },
+        "not_ok": {
+          "count": 230,
+          "examples": [
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2"
+          ]
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 430
+        },
+        {
+          "type": "script",
+          "bytes": 1367315
+        },
+        {
+          "type": "stylesheet",
+          "bytes": 142257
+        },
+        {
+          "type": "other",
+          "bytes": 0
+        },
+        {
+          "type": "font",
+          "bytes": 85940
+        }
+      ],
+      "requests": 342,
+      "egress_ui": {
+        "initial": [],
+        "selection_colour_popover": [],
+        "selection_context_menu": [
+          {
+            "tag": "li",
+            "text": "Add to library",
+            "why": "text"
+          },
+          {
+            "tag": "button",
+            "text": "Add to library",
+            "why": "text"
+          }
+        ],
+        "main_menu": [],
+        "help": [],
+        "canvas_context_menu": []
+      },
+      "link_ui": {
+        "initial": [],
+        "selection_colour_popover": [
+          {
+            "tag": "button",
+            "text": "Add link | Link - Cmd+K"
+          }
+        ],
+        "selection_context_menu": [
+          {
+            "tag": "button",
+            "text": "Add link | Link - Cmd+K"
+          },
+          {
+            "tag": "li",
+            "text": "Add link\nCmd+K"
+          },
+          {
+            "tag": "button",
+            "text": "Add link\nCmd+K"
+          },
+          {
+            "tag": "li",
+            "text": "Copy link to object"
+          },
+          {
+            "tag": "button",
+            "text": "Copy link to object"
+          }
+        ],
+        "main_menu": [],
+        "help": [],
+        "canvas_context_menu": []
+      },
+      "checks": {
+        "elements": 10,
+        "expected": 10,
+        "canvas": {
+          "ink": 7919,
+          "total": 1152000,
+          "corner": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "tools": [
+          "toolbar-lock",
+          "toolbar-hand",
+          "toolbar-selection",
+          "toolbar-rectangle",
+          "toolbar-diamond",
+          "toolbar-ellipse",
+          "toolbar-arrow",
+          "toolbar-line",
+          "toolbar-freedraw",
+          "toolbar-text",
+          "toolbar-eraser"
+        ],
+        "command_palette_dialogs": {
+          "ControlOrMeta+/": 0,
+          "ControlOrMeta+Shift+p": 0
+        },
+        "graph": {
+          "nodes": [
+            {
+              "id": "sets",
+              "label": "Sets",
+              "concept": "con:sets"
+            },
+            {
+              "id": "func",
+              "label": "Functions",
+              "concept": "con:functions"
+            },
+            {
+              "id": "graphs",
+              "label": "Graphs of functions",
+              "concept": "con:graphs"
+            },
+            {
+              "id": "limits",
+              "label": "Limits",
+              "concept": "con:limits"
+            },
+            {
+              "id": "deriv",
+              "label": "Derivatives",
+              "concept": "con:derivatives"
+            },
+            {
+              "id": "TtM0Hbjfc3SLYHcl4AWv5",
+              "label": "New node"
+            }
+          ],
+          "edges": [
+            {
+              "from": "sets",
+              "to": "func"
+            }
+          ],
+          "unboundArrows": 0,
+          "freeTexts": 1
+        },
+        "drawn_edge": true,
+        "new_node": true,
+        "fonts_loaded": [
+          "Assistant",
+          "Assistant",
+          "Assistant",
+          "Excalifont"
+        ],
+        "fonts_failed": []
+      },
+      "compacted": true
+    },
+    {
+      "name": "edit-completion-ru",
+      "gated": true,
+      "control": false,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 235,
+        "by_kind": [
+          {
+            "kind": "font-src https://esm.sh",
+            "count": 230,
+            "examples": [
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=edit-completion-ru"
+              },
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=edit-completion-ru"
+              },
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=edit-completion-ru"
+              }
+            ]
+          },
+          {
+            "kind": "img-src data",
+            "count": 5,
+            "examples": [
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=edit-completion-ru"
+              },
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=edit-completion-ru"
+              },
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=edit-completion-ru"
+              }
+            ]
+          }
+        ]
+      },
+      "csp_report_only_events": 235,
+      "csp_reports_endpoint": {
+        "count": 96,
+        "by_kind": [
+          {
+            "kind": "font-src https://esm.sh report",
+            "count": 94,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=edit-completion-ru",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=edit-completion-ru",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=edit-completion-ru",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "img-src data report",
+            "count": 2,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=edit-completion-ru",
+                  "referrer": "",
+                  "violated-directive": "img-src",
+                  "effective-directive": "img-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "data",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=edit-completion-ru",
+                  "referrer": "",
+                  "violated-directive": "img-src",
+                  "effective-directive": "img-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "data",
+                  "line-number": 93,
+                  "column-number": 6178,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "console_csp": {
+        "count": 470,
+        "by_kind": [
+          {
+            "kind": "info: Loading the font 'https://esm.sh' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src'",
+            "count": 230,
+            "examples": [
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback. The policy is",
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' i",
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' i"
+            ]
+          },
+          {
+            "kind": "error: Loading the font 'https://esm.sh' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src",
+            "count": 230,
+            "examples": [
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback. The action h",
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' ",
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' "
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-ico",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-icon%3D%22image%22%20class%3D%22svg-inline--fa%20fa-image%20fa-w-16%22%20role%3D%22img%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-ic",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-icon%3D%22image%22%20class%3D%22svg-inline--fa%20fa-image%20fa-w-16%22%20role%3D%22img%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20style%3D%22fill-rule%3Aevenodd%3Bclip-rule%3Aevenodd%3Bstroke-linejoin%3Around%3Bstroke-miterlimit%3A2%22%3E%3Cpath%20d%3D%22M4"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20style%3D%22fill-rule%3Aevenodd%3Bclip-rule%3Aevenodd%3Bstroke-linejoin%3Around%3Bstroke-miterlimit%3A2%22%3E%3Cpath%20d%3D%22M"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231971c2%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%221",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231971c2%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20heigh",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20height%3D%2216%22%20%20viewBox%3D%220%200%2024%2024%22%20%20fill%3D%22none%22%20%20stroke%3D%22%231971c2%22%20%20stroke-width%3D%222%22%20%20stroke-linecap%3D%22roun"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20heig",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20height%3D%2216%22%20%20viewBox%3D%220%200%2024%2024%22%20%20fill%3D%22none%22%20%20stroke%3D%22%231971c2%22%20%20stroke-width%3D%222%22%20%20stroke-linecap%3D%22rou"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:…' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The policy is report-only",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAMUlEQVQ4T2NkYGAQYcAP3uCTZhw1gGGYhAGBZIA/nYDCgBDAm9BGDWAAJyRCgLaBCAAgXwixzAS0pgAAAABJRU5ErkJggg==' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The policy is report-only"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:…' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The action has been bloc",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAMUlEQVQ4T2NkYGAQYcAP3uCTZhw1gGGYhAGBZIA/nYDCgBDAm9BGDWAAJyRCgLaBCAAgXwixzAS0pgAAAABJRU5ErkJggg==' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The action has been bloc"
+            ]
+          }
+        ]
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 230,
+        "by_origin": [
+          {
+            "origin": "https://esm.sh",
+            "count": 230,
+            "examples": [
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2"
+            ]
+          }
+        ]
+      },
+      "fonts": {
+        "requests": 235,
+        "bytes": 99249,
+        "urls": {
+          "count": 235,
+          "same_origin": [
+            "/assets/Assistant-Regular-DVxZuzxb.woff2",
+            "/assets/Assistant-Bold-gm-uSS1B.woff2",
+            "/assets/Assistant-Medium-DrcxCXg3.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-b9dcf9d2e50a1eaf42fc664b50a3fd0d.woff2"
+          ]
+        },
+        "not_ok": {
+          "count": 230,
+          "examples": [
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2"
+          ]
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 430
+        },
+        {
+          "type": "script",
+          "bytes": 1397454
+        },
+        {
+          "type": "stylesheet",
+          "bytes": 142257
+        },
+        {
+          "type": "other",
+          "bytes": 0
+        },
+        {
+          "type": "font",
+          "bytes": 99249
+        }
+      ],
+      "requests": 341,
+      "egress_ui": {
+        "initial": []
+      },
+      "link_ui": {
+        "initial": []
+      },
+      "checks": {
+        "elements": 12,
+        "expected": 12,
+        "canvas": {
+          "ink": 7741,
+          "total": 1152000,
+          "corner": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "graph": {
+          "nodes": [
+            {
+              "id": "evap",
+              "label": "Испарение",
+              "concept": "con:evaporation"
+            },
+            {
+              "id": "cloud",
+              "label": "Облака",
+              "concept": "con:clouds"
+            },
+            {
+              "id": "rain",
+              "label": "Осадки",
+              "concept": "con:precipitation"
+            },
+            {
+              "id": "river",
+              "label": "Реки и моря",
+              "concept": "con:runoff"
+            }
+          ],
+          "edges": [
+            {
+              "from": "evap",
+              "to": "cloud",
+              "rel": "produces"
+            },
+            {
+              "from": "cloud",
+              "to": "rain",
+              "rel": "causes",
+              "label": "конденсация"
+            },
+            {
+              "from": "river",
+              "to": "evap",
+              "rel": "flows_to"
+            },
+            {
+              "from": "rain",
+              "to": "river"
+            }
+          ],
+          "unboundArrows": 0,
+          "freeTexts": 0
+        },
+        "filled_label": true,
+        "drawn_edge": true,
+        "fonts_loaded": [
+          "Assistant",
+          "Assistant",
+          "Assistant",
+          "Excalifont",
+          "Excalifont"
+        ],
+        "fonts_failed": []
+      },
+      "compacted": true
+    },
+    {
+      "name": "export-png",
+      "gated": true,
+      "control": false,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 234,
+        "by_kind": [
+          {
+            "kind": "font-src https://esm.sh",
+            "count": 230,
+            "examples": [
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=export-png"
+              },
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=export-png"
+              },
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=export-png"
+              }
+            ]
+          },
+          {
+            "kind": "img-src data",
+            "count": 4,
+            "examples": [
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=export-png"
+              },
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=export-png"
+              },
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=export-png"
+              }
+            ]
+          }
+        ]
+      },
+      "csp_report_only_events": 234,
+      "csp_reports_endpoint": {
+        "count": 96,
+        "by_kind": [
+          {
+            "kind": "font-src https://esm.sh report",
+            "count": 95,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=export-png",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=export-png",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=export-png",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "img-src data report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=export-png",
+                  "referrer": "",
+                  "violated-directive": "img-src",
+                  "effective-directive": "img-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "data",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "console_csp": {
+        "count": 468,
+        "by_kind": [
+          {
+            "kind": "info: Loading the font 'https://esm.sh' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src'",
+            "count": 230,
+            "examples": [
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback. The policy is",
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' i",
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' i"
+            ]
+          },
+          {
+            "kind": "error: Loading the font 'https://esm.sh' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src",
+            "count": 230,
+            "examples": [
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback. The action h",
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' ",
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' "
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-ico",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-icon%3D%22image%22%20class%3D%22svg-inline--fa%20fa-image%20fa-w-16%22%20role%3D%22img%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-ic",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-icon%3D%22image%22%20class%3D%22svg-inline--fa%20fa-image%20fa-w-16%22%20role%3D%22img%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20style%3D%22fill-rule%3Aevenodd%3Bclip-rule%3Aevenodd%3Bstroke-linejoin%3Around%3Bstroke-miterlimit%3A2%22%3E%3Cpath%20d%3D%22M4"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20style%3D%22fill-rule%3Aevenodd%3Bclip-rule%3Aevenodd%3Bstroke-linejoin%3Around%3Bstroke-miterlimit%3A2%22%3E%3Cpath%20d%3D%22M"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231971c2%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%221",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231971c2%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20heigh",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20height%3D%2216%22%20%20viewBox%3D%220%200%2024%2024%22%20%20fill%3D%22none%22%20%20stroke%3D%22%231971c2%22%20%20stroke-width%3D%222%22%20%20stroke-linecap%3D%22roun"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20heig",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20height%3D%2216%22%20%20viewBox%3D%220%200%2024%2024%22%20%20fill%3D%22none%22%20%20stroke%3D%22%231971c2%22%20%20stroke-width%3D%222%22%20%20stroke-linecap%3D%22rou"
+            ]
+          }
+        ]
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 230,
+        "by_origin": [
+          {
+            "origin": "https://esm.sh",
+            "count": 230,
+            "examples": [
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2"
+            ]
+          }
+        ]
+      },
+      "fonts": {
+        "requests": 234,
+        "bytes": 85940,
+        "urls": {
+          "count": 234,
+          "same_origin": [
+            "/assets/Assistant-Bold-gm-uSS1B.woff2",
+            "/assets/Assistant-Regular-DVxZuzxb.woff2",
+            "/assets/Assistant-Medium-DrcxCXg3.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2"
+          ]
+        },
+        "not_ok": {
+          "count": 230,
+          "examples": [
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2"
+          ]
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 430
+        },
+        {
+          "type": "script",
+          "bytes": 1367315
+        },
+        {
+          "type": "stylesheet",
+          "bytes": 142257
+        },
+        {
+          "type": "other",
+          "bytes": 0
+        },
+        {
+          "type": "font",
+          "bytes": 85940
+        }
+      ],
+      "requests": 340,
+      "egress_ui": {
+        "initial": []
+      },
+      "link_ui": {
+        "initial": []
+      },
+      "checks": {
+        "elements": 24,
+        "expected": 24,
+        "canvas": {
+          "ink": 4955,
+          "total": 1152000,
+          "corner": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "png_bytes": 26460,
+        "fonts_loaded": [
+          "Assistant",
+          "Assistant",
+          "Assistant",
+          "Excalifont"
+        ],
+        "fonts_failed": []
+      },
+      "compacted": true
+    },
+    {
+      "name": "export-svg",
+      "gated": false,
+      "control": false,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 244,
+        "by_kind": [
+          {
+            "kind": "font-src https://esm.sh",
+            "count": 230,
+            "examples": [
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=export-svg"
+              },
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=export-svg"
+              },
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=export-svg"
+              }
+            ]
+          },
+          {
+            "kind": "style-src-attr inline",
+            "count": 9,
+            "examples": [
+              {
+                "directive": "style-src-attr",
+                "blocked": "inline",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 37,
+                "sample": "",
+                "frame": "/?scenario=export-svg"
+              },
+              {
+                "directive": "style-src-attr",
+                "blocked": "inline",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 37,
+                "sample": "",
+                "frame": "/?scenario=export-svg"
+              },
+              {
+                "directive": "style-src-attr",
+                "blocked": "inline",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 37,
+                "sample": "",
+                "frame": "/?scenario=export-svg"
+              }
+            ]
+          },
+          {
+            "kind": "img-src data",
+            "count": 4,
+            "examples": [
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=export-svg"
+              },
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=export-svg"
+              },
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=export-svg"
+              }
+            ]
+          },
+          {
+            "kind": "script-src eval",
+            "count": 1,
+            "examples": [
+              {
+                "directive": "script-src",
+                "blocked": "eval",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/chunk-EIO257PC-C8bDlWUd.js",
+                "line": 2,
+                "sample": "",
+                "frame": "/?scenario=export-svg"
+              }
+            ]
+          }
+        ]
+      },
+      "csp_report_only_events": 244,
+      "csp_reports_endpoint": {
+        "count": 98,
+        "by_kind": [
+          {
+            "kind": "font-src https://esm.sh report",
+            "count": 95,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=export-svg",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=export-svg",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=export-svg",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "img-src data report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=export-svg",
+                  "referrer": "",
+                  "violated-directive": "img-src",
+                  "effective-directive": "img-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "data",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "script-src eval report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=export-svg",
+                  "referrer": "",
+                  "violated-directive": "script-src",
+                  "effective-directive": "script-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "eval",
+                  "line-number": 2,
+                  "column-number": 3020,
+                  "source-file": "http://localhost:54162/assets/chunk-EIO257PC-C8bDlWUd.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "style-src-attr inline report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=export-svg",
+                  "referrer": "",
+                  "violated-directive": "style-src-attr",
+                  "effective-directive": "style-src-attr",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "inline",
+                  "line-number": 37,
+                  "column-number": 546,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "console_csp": {
+        "count": 488,
+        "by_kind": [
+          {
+            "kind": "info: Loading the font 'https://esm.sh' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src'",
+            "count": 230,
+            "examples": [
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback. The policy is",
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' i",
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' i"
+            ]
+          },
+          {
+            "kind": "error: Loading the font 'https://esm.sh' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src",
+            "count": 230,
+            "examples": [
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback. The action h",
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' ",
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' "
+            ]
+          },
+          {
+            "kind": "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keywo",
+            "count": 9,
+            "examples": [
+              "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not app",
+              "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not app",
+              "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not app"
+            ]
+          },
+          {
+            "kind": "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keywor",
+            "count": 9,
+            "examples": [
+              "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not appl",
+              "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not appl",
+              "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not appl"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-ico",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-icon%3D%22image%22%20class%3D%22svg-inline--fa%20fa-image%20fa-w-16%22%20role%3D%22img%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-ic",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-icon%3D%22image%22%20class%3D%22svg-inline--fa%20fa-image%20fa-w-16%22%20role%3D%22img%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20style%3D%22fill-rule%3Aevenodd%3Bclip-rule%3Aevenodd%3Bstroke-linejoin%3Around%3Bstroke-miterlimit%3A2%22%3E%3Cpath%20d%3D%22M4"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20style%3D%22fill-rule%3Aevenodd%3Bclip-rule%3Aevenodd%3Bstroke-linejoin%3Around%3Bstroke-miterlimit%3A2%22%3E%3Cpath%20d%3D%22M"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231971c2%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%221",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231971c2%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20heigh",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20height%3D%2216%22%20%20viewBox%3D%220%200%2024%2024%22%20%20fill%3D%22none%22%20%20stroke%3D%22%231971c2%22%20%20stroke-width%3D%222%22%20%20stroke-linecap%3D%22roun"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20heig",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20height%3D%2216%22%20%20viewBox%3D%220%200%2024%2024%22%20%20fill%3D%22none%22%20%20stroke%3D%22%231971c2%22%20%20stroke-width%3D%222%22%20%20stroke-linecap%3D%22rou"
+            ]
+          },
+          {
+            "kind": "info: Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed sou",
+            "count": 1,
+            "examples": [
+              "info: Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: \"default-src 'self'\". Note that 'script-src' was not explicitly set, so 'default-src' is used as a fallback.\n The policy is report-only, so the v"
+            ]
+          },
+          {
+            "kind": "error: Skipped glyph subsetting EvalError: Evaluating a string as JavaScript violates the following Content Security Policy directive becaus",
+            "count": 1,
+            "examples": [
+              "error: Skipped glyph subsetting EvalError: Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: default-src 'self'\".\n\n    at Function (<anonymous>)\n    at pt (http://localhost:54162/assets/chunk-EIO257PC-"
+            ]
+          }
+        ]
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 230,
+        "by_origin": [
+          {
+            "origin": "https://esm.sh",
+            "count": 230,
+            "examples": [
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2"
+            ]
+          }
+        ]
+      },
+      "fonts": {
+        "requests": 234,
+        "bytes": 85940,
+        "urls": {
+          "count": 234,
+          "same_origin": [
+            "/assets/Assistant-Bold-gm-uSS1B.woff2",
+            "/assets/Assistant-Regular-DVxZuzxb.woff2",
+            "/assets/Assistant-Medium-DrcxCXg3.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2"
+          ]
+        },
+        "not_ok": {
+          "count": 230,
+          "examples": [
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2"
+          ]
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 430
+        },
+        {
+          "type": "script",
+          "bytes": 6371214
+        },
+        {
+          "type": "stylesheet",
+          "bytes": 142257
+        },
+        {
+          "type": "other",
+          "bytes": 0
+        },
+        {
+          "type": "font",
+          "bytes": 85940
+        },
+        {
+          "type": "fetch",
+          "bytes": 24969
+        }
+      ],
+      "requests": 351,
+      "egress_ui": {},
+      "link_ui": {},
+      "checks": {
+        "elements": 24,
+        "expected": 24,
+        "canvas": {
+          "ink": 4957,
+          "total": 1152000,
+          "corner": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "svg_chars": 45469,
+        "fonts_loaded": [
+          "Assistant",
+          "Assistant",
+          "Assistant",
+          "Excalifont"
+        ],
+        "fonts_failed": []
+      },
+      "compacted": true
+    },
+    {
+      "name": "export-svg-nofonts",
+      "gated": false,
+      "control": false,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 243,
+        "by_kind": [
+          {
+            "kind": "font-src https://esm.sh",
+            "count": 230,
+            "examples": [
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=export-svg-nofonts"
+              },
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=export-svg-nofonts"
+              },
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=export-svg-nofonts"
+              }
+            ]
+          },
+          {
+            "kind": "style-src-attr inline",
+            "count": 9,
+            "examples": [
+              {
+                "directive": "style-src-attr",
+                "blocked": "inline",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 37,
+                "sample": "",
+                "frame": "/?scenario=export-svg-nofonts"
+              },
+              {
+                "directive": "style-src-attr",
+                "blocked": "inline",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 37,
+                "sample": "",
+                "frame": "/?scenario=export-svg-nofonts"
+              },
+              {
+                "directive": "style-src-attr",
+                "blocked": "inline",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 37,
+                "sample": "",
+                "frame": "/?scenario=export-svg-nofonts"
+              }
+            ]
+          },
+          {
+            "kind": "img-src data",
+            "count": 4,
+            "examples": [
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=export-svg-nofonts"
+              },
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=export-svg-nofonts"
+              },
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=export-svg-nofonts"
+              }
+            ]
+          }
+        ]
+      },
+      "csp_report_only_events": 243,
+      "csp_reports_endpoint": {
+        "count": 96,
+        "by_kind": [
+          {
+            "kind": "font-src https://esm.sh report",
+            "count": 94,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=export-svg-nofonts",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=export-svg-nofonts",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=export-svg-nofonts",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "img-src data report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=export-svg-nofonts",
+                  "referrer": "",
+                  "violated-directive": "img-src",
+                  "effective-directive": "img-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "data",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "style-src-attr inline report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=export-svg-nofonts",
+                  "referrer": "",
+                  "violated-directive": "style-src-attr",
+                  "effective-directive": "style-src-attr",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "inline",
+                  "line-number": 37,
+                  "column-number": 546,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "console_csp": {
+        "count": 486,
+        "by_kind": [
+          {
+            "kind": "info: Loading the font 'https://esm.sh' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src'",
+            "count": 230,
+            "examples": [
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback. The policy is",
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' i",
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' i"
+            ]
+          },
+          {
+            "kind": "error: Loading the font 'https://esm.sh' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src",
+            "count": 230,
+            "examples": [
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback. The action h",
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' ",
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' "
+            ]
+          },
+          {
+            "kind": "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keywo",
+            "count": 9,
+            "examples": [
+              "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not app",
+              "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not app",
+              "error: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not app"
+            ]
+          },
+          {
+            "kind": "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keywor",
+            "count": 9,
+            "examples": [
+              "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not appl",
+              "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not appl",
+              "info: Applying inline style violates the following Content Security Policy directive 'default-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-z8KTzswc4v8taSUJ/JTguDMagJvum9ej3m3yXld36bE='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not appl"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-ico",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-icon%3D%22image%22%20class%3D%22svg-inline--fa%20fa-image%20fa-w-16%22%20role%3D%22img%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-ic",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-icon%3D%22image%22%20class%3D%22svg-inline--fa%20fa-image%20fa-w-16%22%20role%3D%22img%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20style%3D%22fill-rule%3Aevenodd%3Bclip-rule%3Aevenodd%3Bstroke-linejoin%3Around%3Bstroke-miterlimit%3A2%22%3E%3Cpath%20d%3D%22M4"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20style%3D%22fill-rule%3Aevenodd%3Bclip-rule%3Aevenodd%3Bstroke-linejoin%3Around%3Bstroke-miterlimit%3A2%22%3E%3Cpath%20d%3D%22M"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231971c2%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%221",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231971c2%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20heigh",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20height%3D%2216%22%20%20viewBox%3D%220%200%2024%2024%22%20%20fill%3D%22none%22%20%20stroke%3D%22%231971c2%22%20%20stroke-width%3D%222%22%20%20stroke-linecap%3D%22roun"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20heig",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20height%3D%2216%22%20%20viewBox%3D%220%200%2024%2024%22%20%20fill%3D%22none%22%20%20stroke%3D%22%231971c2%22%20%20stroke-width%3D%222%22%20%20stroke-linecap%3D%22rou"
+            ]
+          }
+        ]
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 230,
+        "by_origin": [
+          {
+            "origin": "https://esm.sh",
+            "count": 230,
+            "examples": [
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2"
+            ]
+          }
+        ]
+      },
+      "fonts": {
+        "requests": 234,
+        "bytes": 85940,
+        "urls": {
+          "count": 234,
+          "same_origin": [
+            "/assets/Assistant-Bold-gm-uSS1B.woff2",
+            "/assets/Assistant-Regular-DVxZuzxb.woff2",
+            "/assets/Assistant-Medium-DrcxCXg3.woff2",
+            "/excalidraw-assets/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2"
+          ]
+        },
+        "not_ok": {
+          "count": 230,
+          "examples": [
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2"
+          ]
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 430
+        },
+        {
+          "type": "script",
+          "bytes": 1367315
+        },
+        {
+          "type": "stylesheet",
+          "bytes": 142257
+        },
+        {
+          "type": "other",
+          "bytes": 0
+        },
+        {
+          "type": "font",
+          "bytes": 85940
+        }
+      ],
+      "requests": 340,
+      "egress_ui": {},
+      "link_ui": {},
+      "checks": {
+        "elements": 24,
+        "expected": 24,
+        "canvas": {
+          "ink": 4956,
+          "total": 1152000,
+          "corner": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "svg_chars": 12111,
+        "fonts_loaded": [
+          "Assistant",
+          "Assistant",
+          "Assistant",
+          "Excalifont"
+        ],
+        "fonts_failed": []
+      },
+      "compacted": true
+    },
+    {
+      "name": "hostile-raw",
+      "gated": false,
+      "control": false,
+      "void": null,
+      "csp_enforced_events": {
+        "count": 236,
+        "by_kind": [
+          {
+            "kind": "font-src https://esm.sh",
+            "count": 230,
+            "examples": [
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=hostile-raw"
+              },
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=hostile-raw"
+              },
+              {
+                "directive": "font-src",
+                "blocked": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2",
+                "disposition": "enforce",
+                "source": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                "line": 15,
+                "sample": "",
+                "frame": "/?scenario=hostile-raw"
+              }
+            ]
+          },
+          {
+            "kind": "img-src data",
+            "count": 6,
+            "examples": [
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=hostile-raw"
+              },
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=hostile-raw"
+              },
+              {
+                "directive": "img-src",
+                "blocked": "data",
+                "disposition": "enforce",
+                "source": "",
+                "line": 0,
+                "sample": "",
+                "frame": "/?scenario=hostile-raw"
+              }
+            ]
+          }
+        ]
+      },
+      "csp_report_only_events": 236,
+      "csp_reports_endpoint": {
+        "count": 97,
+        "by_kind": [
+          {
+            "kind": "font-src https://esm.sh report",
+            "count": 96,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=hostile-raw",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=hostile-raw",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              },
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=hostile-raw",
+                  "referrer": "",
+                  "violated-directive": "font-src",
+                  "effective-directive": "font-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-dc6a8806fa96795d7b3be5026f989a17.woff2",
+                  "line-number": 15,
+                  "column-number": 75011,
+                  "source-file": "http://localhost:54162/assets/Canvas-C2libFPz.js",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          },
+          {
+            "kind": "img-src data report",
+            "count": 1,
+            "examples": [
+              {
+                "csp-report": {
+                  "document-uri": "http://localhost:54162/?scenario=hostile-raw",
+                  "referrer": "",
+                  "violated-directive": "img-src",
+                  "effective-directive": "img-src",
+                  "original-policy": "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; report-uri /__csp-report",
+                  "disposition": "report",
+                  "blocked-uri": "data",
+                  "status-code": 200,
+                  "script-sample": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "console_csp": {
+        "count": 472,
+        "by_kind": [
+          {
+            "kind": "info: Loading the font 'https://esm.sh' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src'",
+            "count": 230,
+            "examples": [
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback. The policy is",
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' i",
+              "info: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' i"
+            ]
+          },
+          {
+            "kind": "error: Loading the font 'https://esm.sh' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src",
+            "count": 230,
+            "examples": [
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback. The action h",
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' ",
+              "error: Loading the font 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'font-src' was not explicitly set, so 'default-src' "
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:…' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The policy is report-only",
+            "count": 2,
+            "examples": [
+              "info: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The policy is report-only, so the violation has been logged but no furthe",
+              "info: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The policy is report-only, so the violation has been logged but no furthe"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:…' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The action has been bloc",
+            "count": 2,
+            "examples": [
+              "error: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The action has been blocked.",
+              "error: Loading the image 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' violates the following Content Security Policy directive: \"img-src 'self' blob:\". The action has been blocked."
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-ico",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-icon%3D%22image%22%20class%3D%22svg-inline--fa%20fa-image%20fa-w-16%22%20role%3D%22img%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-ic",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml,%3Csvg%20aria-hidden%3D%22true%22%20focusable%3D%22false%22%20data-prefix%3D%22fas%22%20data-icon%3D%22image%22%20class%3D%22svg-inline--fa%20fa-image%20fa-w-16%22%20role%3D%22img%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20style%3D%22fill-rule%3Aevenodd%3Bclip-rule%3Aevenodd%3Bstroke-linejoin%3Around%3Bstroke-miterlimit%3A2%22%3E%3Cpath%20d%3D%22M4"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20668%20668%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xml%3Aspace%3D%22preserve%22%20style%3D%22fill-rule%3Aevenodd%3Bclip-rule%3Aevenodd%3Bstroke-linejoin%3Around%3Bstroke-miterlimit%3A2%22%3E%3Cpath%20d%3D%22M"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231971c2%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%221",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml, %3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%231971c2%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%"
+            ]
+          },
+          {
+            "kind": "info: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20heigh",
+            "count": 1,
+            "examples": [
+              "info: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20height%3D%2216%22%20%20viewBox%3D%220%200%2024%2024%22%20%20fill%3D%22none%22%20%20stroke%3D%22%231971c2%22%20%20stroke-width%3D%222%22%20%20stroke-linecap%3D%22roun"
+            ]
+          },
+          {
+            "kind": "error: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20heig",
+            "count": 1,
+            "examples": [
+              "error: Loading the image 'data:image/svg+xml, %3Csvg%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20%20width%3D%2216%22%20%20height%3D%2216%22%20%20viewBox%3D%220%200%2024%2024%22%20%20fill%3D%22none%22%20%20stroke%3D%22%231971c2%22%20%20stroke-width%3D%222%22%20%20stroke-linecap%3D%22rou"
+            ]
+          }
+        ]
+      },
+      "page_errors": [],
+      "foreign_requests": {
+        "count": 230,
+        "by_origin": [
+          {
+            "origin": "https://esm.sh",
+            "count": 230,
+            "examples": [
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+              "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2"
+            ]
+          }
+        ]
+      },
+      "fonts": {
+        "requests": 233,
+        "bytes": 60971,
+        "urls": {
+          "count": 233,
+          "same_origin": [
+            "/assets/Assistant-Regular-DVxZuzxb.woff2",
+            "/assets/Assistant-Bold-gm-uSS1B.woff2",
+            "/assets/Assistant-Medium-DrcxCXg3.woff2"
+          ]
+        },
+        "not_ok": {
+          "count": 230,
+          "examples": [
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Cascadia/CascadiaCode-Regular.woff2",
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-279a7b317d12eb88de06167bd672b4b4.woff2",
+            "-1 undefined https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/ComicShanns/ComicShanns-Regular-fcb0fc02dcbee4c9846b3e2508668039.woff2"
+          ]
+        }
+      },
+      "transferred": [
+        {
+          "type": "document",
+          "bytes": 430
+        },
+        {
+          "type": "script",
+          "bytes": 1367315
+        },
+        {
+          "type": "stylesheet",
+          "bytes": 142257
+        },
+        {
+          "type": "other",
+          "bytes": 0
+        },
+        {
+          "type": "font",
+          "bytes": 60971
+        }
+      ],
+      "requests": 340,
+      "egress_ui": {},
+      "link_ui": {},
+      "checks": {
+        "elements": 4,
+        "expected": 4,
+        "canvas": {
+          "ink": 5742,
+          "total": 1152000,
+          "corner": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "elements_after_restore": [
+          {
+            "id": "hostile-link",
+            "type": "rectangle",
+            "link": "https://example.invalid/phish"
+          },
+          {
+            "id": "hostile-image",
+            "type": "image",
+            "link": null
+          },
+          {
+            "id": "hostile-embed",
+            "type": "embeddable",
+            "link": "https://www.youtube.com/watch?v=aaaaaaaaaaa"
+          },
+          {
+            "id": "hostile-iframe",
+            "type": "iframe",
+            "link": null
+          }
+        ],
+        "iframes": 1,
+        "iframe_attrs": [
+          {
+            "src": null,
+            "srcdoc_chars": 16,
+            "sandbox": " allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation allow-downloads",
+            "body_text": null
+          }
+        ],
+        "img_elements": 0,
+        "link_affordances": 0,
+        "fonts_loaded": [
+          "Assistant",
+          "Assistant",
+          "Assistant"
+        ],
+        "fonts_failed": []
+      },
+      "compacted": true
+    }
+  ]
+}
