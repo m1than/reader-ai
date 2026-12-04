@@ -1,7 +1,8 @@
 # WEB-FRESH — the "Source freshness" card for a material (owner request 2026-11-23; server side SRV-FRESH,
 # ADR-0030 proposed).
 #
-# Status: approved, revision 2 (follows SRV-FRESH revision 2: bibliography confirmation by sha256, three stages).
+# Status: approved, revision 2 (follows SRV-FRESH revision 2: bibliography confirmation by sha256, three stages);
+# amendment 2026-12-04 adds FR-FRESHUI-8 (entry points; deep-reviewer round 1: changes, findings applied).
 # Red gate met: the deep-reviewer approved this spec (round 3) and the owner accepted ADR-0030 (2026-11-23).
 #
 # Response shapes SRV-FRESH FR-FRESH-11 leaves open, chosen minimal here and pinned by VEC-FRESHUI-1:
@@ -25,9 +26,14 @@
 #   4. the reasons with their citations, the flagged claims with links to their pages (FR-FRESHUI-5);
 #   5. the recommendations as cards: title, host, date "as reported", kind, why, covered sections (FR-FRESHUI-6).
 #
-# Where it mounts is not this spec's to decide: WEB-IMPORT's "Your sources" list and the course page belong to
-# V/onboarding and V/plan (paired changes for later: a "Freshness" link per material row, and the card on the course
-# page under the lesson list). Until then the card has its own lazy route `/materials/{id}/freshness`.
+# Where it mounts (amendment 2026-12-04, V/freshness-mount, FR-FRESHUI-8; paired WEB-UI change: routes.tsx takes the
+# id rule from web/src/fresh/entry.ts instead of a uuid pattern): the card stays on its own lazy route
+# `/materials/{id}/freshness`, and two entry points link to it: a "Check freshness" link on each imported row of
+# WEB-PLAN's "Your sources" (FR-IMPORT-8) and a "Check source freshness" item in WEB-MANAGE's course actions menu
+# (FR-MANAGE-3). The 2026-11-23 plan put the card itself on "the course page under the lesson list"; there is no
+# course page (a course is a group on `/`), and the card inline on `/` would add one freshness GET per course and the
+# card's chunk to the list page. A link keeps NFR-FRESHUI-1's lazy chunk and WEB-UI NFR-UI-1's initial chunk as they
+# are, and no request is made until the owner opens the card.
 #
 # Design: the Calm system and polish rules of WEB-UI FR-UI-10/-11 (tokens only, the library's spacing steps, 2px focus
 # outline, role=status loading states, no HTML strings, axe with no serious or critical issue at 1280, 1024 and
@@ -124,6 +130,33 @@ requirements:
       Accessibility and layout. axe with no serious or critical issue at 1280, 1024 and 390 px on the card in each
       state (empty, estimate, running, current, outdated with 5 recommendations, failed); no horizontal overflow at
       390 px for a 2,048-character URL (it wraps anywhere); headings in order inside the card. [browser]
+  - id: FR-FRESHUI-8
+    text: >-
+      Entry points (amendment 2026-12-04, revised after deep-reviewer round 1). The ids the entry points read are
+      the ones the lists carry: `GET /api/materials`' `id` and the course list's `material_id` are a reader.yaml id
+      (SRV-CONFIG FR-CONFIG-18) or an upload's `up-<12 hex>` (SRV-INGEST FR-INGEST-23), never the uuid, and SRV-FRESH
+      FR-FRESH-11 accepts the uuid or the reader.yaml id as `{id}`. `isMaterialId(id)` in `web/src/fresh/entry.ts`
+      (a module with no imports, so the shell can use it without the card) is true for 1–64 code points that are
+      not `.` or `..` and hold no `/`, no `%`, no white space and no character of Unicode categories C or Z
+      (FR-CONFIG-18's rule, which covers both uuid and `up-` forms, plus `%`, so a path segment never needs decoding
+      twice). `freshnessHref(id)` there returns `/materials/<encodeURIComponent(id)>/freshness` when
+      `isMaterialId(id)`, else null; every link to the card is built from it and none is shown when it returns
+      null. The route (WEB-UI paired change, `web/src/app/routes.tsx`) renders the card for an `$materialId` with
+      `isMaterialId`, else not-found without a request; it keeps no client owner gate: the server's 404 for a
+      non-owner (SRV-FRESH) is the gate, as before this amendment. Two places link to it, both owner-only:
+      WEB-PLAN FR-IMPORT-8's row of an imported material and WEB-MANAGE FR-MANAGE-3's course menu. Both are
+      same-origin `href`s without `target`; following one is a full page load of the app at the card's route,
+      accepted (the page being left keeps no state a router navigation would keep). Neither sends a request
+      before it is followed. Copy: `import/plan` `sources.freshness` "Check freshness" / "Проверить актуальность",
+      `manage` `course.freshness` "Check source freshness" / "Проверить актуальность источника". [unit]
+      web/src/fresh/links.test.tsx (this id's trace): `up-aaaaaaaaaaaa`, `sre-book`, a uuid, `книга-1` and `a?b#c`
+      (→ `/materials/a%3Fb%23c/freshness`) give an href; `.`, `..`, `../x`, `a/b`, `a%2Fb`, `%`, `a b`, a tab,
+      U+00A0, U+200B, a 65-code-point id and the empty string give null; the route at `freshnessHref(id)` for
+      `up-aaaaaaaaaaaa` and `a?b#c` renders the card (heading "Source freshness") and requests exactly
+      `/api/materials/<encodeURIComponent(id)>/freshness` (code review round 1); the route renders not-found for
+      `a%2Fb` (card.test.tsx's FR-FRESHUI-1 route test, which used `not-a-uuid` for
+      its not-found case, now uses `a%2Fb`: `not-a-uuid` is a valid reader.yaml id); [build] web/src/fresh/build.test.ts: the card's marker string is in one
+      chunk only, so no entry point pulls the card in.
 
 invariants:
   - id: INV-FRESHUI-1
@@ -153,7 +186,7 @@ vectors:
 defers:
   - "Add as source (multi-source courses, SRV-FRESH defers)."
   - "An `Outdated` marker on lesson cells whose cited pages are flagged (WEB-NOTEBOOK change, SRV-FRESH defers)."
-  - "Mounting in WEB-IMPORT's source list and the course page (paired changes for V/onboarding and V/plan)."
+  - "The card inline on `/` or in a source row (FR-FRESHUI-8 links to its route instead), and a verdict badge on the row (it would need one freshness GET per material)."
 
 # ---- Paired note (2026-11-24, V/manage; reviewed with WEB-UI FR-UI-30..32): this spec's interface copy moves into
 # `web/src/fresh/messages.en.ts` (static; the current English) and `messages.ru.ts` (behind `import()`).

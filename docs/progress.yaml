@@ -6,7 +6,7 @@
 #   blocked tasks carry `reason` and `ask` (what the owner must do); done tasks carry `pr` and, for spikes, `result`.
 
 budget:
-  live_runs_usd: 40      # Agent SDK credit the agent may spend on spikes and live checks before stage 9; owner can raise
+  live_runs_usd: 66      # Agent SDK credit the agent may spend on spikes and live checks before stage 9; owner can raise
   daily_cap_usd: { date: 2026-11-20, usd: 40, by: owner }   # "only 40 dollars for the full flow run today"
   compile_cap_usd: { usd: 8, per: "one lesson compile (all stages)", date: 2026-11-22, by: owner,
     why: "owner 'accept everything' on the compile budget; spike L02 cost $2.42–$2.97 per run, $8 matches the spike's own cap" }
@@ -17,10 +17,18 @@ budget:
     itself (allow rules in .claude/settings.json). Those scripts docker-exec internally only to fetch the test user's
     one-time bootstrap link and reset the test user; they never print or store a secret, and the agent still never runs
     docker exec directly. Changes to e2e/live/** therefore get a deep-reviewer pass for secret handling."
+  dataset_label_by_agent: "owner 2026-12-04 (confirm round 3): the agent may run `bash spikes/lesson-dataset/label.sh`, which reads the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed). Lifetime cap $0.10 from live_runs_usd, recorded in the ledger."
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 34.332096   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 42.660513   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+                         # (+ V.owner-judge-first confirmation run 1 0.15779, 2026-12-04)
+                         # (+ V.DOD-gaps paid slice 4.1927, 2026-12-04)
+                         # (+ V.tutor-grounding P5 bench 1.023805, 2026-12-02)
+                         # (+ V.tutor-grounding P4 bench 1.050638, 2026-12-01)
+                         # (+ V.spike.mcp-judge arm E 0.184746, 2026-12-01)
+                         # (+ V.spike.mcp-judge 0.600188, 2026-12-01)
+                         # (+ V.tutor-grounding P3 bench 1.11855, 2026-12-01)
                          # (+ V.kl-prefixes finish 0.8292 + V.kl-factcheck-route comparison 5.579289, 2026-12-01)
                          # (+ V.kl-prefixes resumed build, stopped budget at 8,811 rows, 5.71393, 2026-11-30/12-01)
                          # (+ V.kl-eval-run 0.368096 + V.spike.judge-gate 0.907851, 2026-11-30)
@@ -128,6 +136,23 @@ budget:
     - { task: V.kl-factcheck-route, usd: 5.579289, date: 2026-12-01, funding: live_runs_usd,
         what: "owner run e2e/live/factcheck-route.sh --skip-prefixes: 30 section + 30 route fact-checks (section
           3.906979, route 1.67231), cap 9.00; ~/reader-live/fc-1441" }
+    - { task: V.spike.mcp-judge, usd: 0.600188, date: 2026-12-01, funding: live_runs_usd,
+        what: "spikes/mcp-judge/results/20261201T113543Z (cap 2.50; 517 grades, knob probe, V1/V1off/V3 arms)" }
+    - { task: V.tutor-grounding, usd: 1.11855, date: 2026-12-01, funding: live_runs_usd,
+        what: "P3 tutor bench, 40 questions on the shipped stack (prefix index); ~/reader-live/p3-bench" }
+    - { task: V.spike.mcp-judge, usd: 0.184746, date: 2026-12-01, funding: live_runs_usd,
+        what: "arm E grader run --mode e --arms e0,e3 --allot 1.15 (run fa3a80fa; results/e-20261201T174538Z; 351
+          grades, 180 judge calls)" }
+    - { task: V.tutor-grounding, usd: 1.050638, date: 2026-12-01, funding: live_runs_usd,
+        what: "P4 tutor bench, 40 questions, answer-v2 on V/wave3 b7cf59e6 after reader up; ~/reader-live/p4-bench" }
+    - { task: V.tutor-grounding, usd: 1.023805, date: 2026-12-02, funding: live_runs_usd,
+        what: "P5 tutor bench, 40 questions, answer-v3 on V/wave3 f4d0aafa after reader up; ~/reader-live/p5-bench" }
+    - { task: V.owner-judge-first, usd: 0.157790, date: 2026-12-04, funding: live_runs_usd,
+        what: "ADR-0040 stage 2 confirmation run 1 (pre-registration fe3f53a22884, morning window, owner-confirm
+          round 2); spikes/judge-first-confirm/results/fe3f53a22884/run-1-20261204T050527Z" }
+    - { task: V.DOD-gaps, usd: 4.192700, date: 2026-12-04, funding: live_runs_usd,
+        what: "paid DoD slice on V/wave3 94f5cd1d: compile L02 (7 compile settles, 3.1446) and the 40-question
+          tutor bench (41 settles, 1.0482); dod_ledger.py over the run window; ~/reader-live/dod-slice" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
@@ -147,7 +172,9 @@ priority: "owner 2026-11-20: vertical slice first (docs/roadmap.md 'Vertical sli
   before any task of stages 2–9; stages resume in order after V.live. Review depth (AGENTS.md): full review until approve in the
   complex areas, one deep-reviewer round elsewhere."
 
-integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-integration"
+integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-integration. Current wave: branch V/wave3,
+  checkout /Users/m1than/Developer/reader-ai-kl-run, PR #51 (the merge to main is the owner's, ADR-0039 A9);
+  .claude/skills/iteration names it too"
 
 tasks:
   # Stage 0 — groundwork and spikes
@@ -1089,7 +1116,7 @@ tasks:
         step PASS on b42a170. Unit: 207 Vitest tests pass.",
       note: "Screenshots and the L02 replay data stay outside the repository (book text). The stack now runs from the
         V/WEB-polish worktree (reader up); the live agent's next `reader up` from its own worktree restores its build." }
-  - { id: V.design-pass, stage: V, kind: fix, track: product, status: in_progress, needs: [V.WEB-polish],
+  - { id: V.design-pass, stage: V, kind: fix, track: product, status: done, needs: [V.WEB-polish],
       branch: V/design-pass,
       merge: "2026-11-24, into V/slice-integration (two-parent merge of V/design-pass 34666f8 onto cc6f300, both sides
         kept on conflicts, one proposed_* key per kind): FR-UI-15's CompileControl renders through the compile slot
@@ -1194,7 +1221,7 @@ tasks:
         id (owner.slice.ts READER_SESSION mode), without one it removes only rows created since the run started;
         --reset-owner-passkeys is refused. Gate: all steps PASS except pytest's 95 tutor [db] TimeoutErrors under
         parallel load; tests/tutor rerun alone: 128 passed (load flake, owner 2026-11-25: run tracks in parallel)." }
-  - { id: V.live-ui-fixes, stage: V, kind: fix, track: product, status: in_progress, needs: [V.design-pass],
+  - { id: V.live-ui-fixes, stage: V, kind: fix, track: product, status: done, needs: [V.design-pass],
       branch: V/live-ui-fixes,
       what: "Product and test bugs found by the live check at 647cfeb (V/slice-integration with SRV-OBS on the design
         merge) and by the stubbed browser suite (37 failures there).",
@@ -1245,17 +1272,74 @@ tasks:
         unit-tested in web/src/app/stale.test.ts; Header stories PendingSignups and DrawerNavWithBadge.",
       owner_notes: "On the Mac, type two spaces after a word in a lab editor: with the system setting 'Add period with
         double-space' on, they become '. ' (FR-NOTEBOOK-9, the editor no longer takes over that input)." }
-  - { id: V.titles-data, stage: V, kind: fix, track: product, status: todo, needs: [V.design-pass],
+  - { id: V.titles-data, stage: V, kind: fix, track: product, status: done, needs: [V.design-pass],
+      branch: V/titles-data-2 (merged into V/wave3),
       what: "Server data the design pass cannot fix in the web app: a human course title for plan courses (today the
         material id, e.g. 'bashir-2025') from the ingest metadata, and lesson titles better than page ranges ('pp.
-        9–10') from the outline. SRV-PLAN / SRV-LESSON / SRV-INGEST amendments; the web shows whatever the API returns." }
-  - { id: V.ingest-code-hyphen, stage: V, kind: fix, track: engineering, status: todo, needs: [V.live],
+        9–10') from the outline. SRV-PLAN / SRV-LESSON / SRV-INGEST amendments; the web shows whatever the API returns.",
+      measured: "2026-12-04, free (pypdfium2 on the pilot PDF, counts only, no book text recorded): the PDF's /Title
+        is empty, so converter metadata gives no title; 494 bookmarks, all with a page, the first on page 19 with 17
+        text pages before it. FR-PLAN-5 already titles lessons from the outline; only lessons before the first entry
+        get `pp. a–b` (12 weeks x 60 min: 2 of 84; 26 weeks: 5 of 182; 52 weeks x 30 min: 10 of 364).",
+      design: "SRV-PLAN only (SRV-INGEST and SRV-LESSON unchanged after review). Course: a new plan course takes the
+        material's display title (FR-INGEST-23, title ?? id for reader.yaml materials), read in confirm's FOR SHARE
+        statement; existing courses keep their titles (the pilot's: the owner's course rename, FR-LESSON-22). Lessons
+        the import creates without an outline entry take the first heading span on their pages, else keep the page
+        range. No web change (it shows the API's titles).",
+      review: "Spec round 1 (deep-reviewer, 6341c4d): changes. Blocking: (1) the follow-the-rename cascade in
+        FR-INGEST-30 deadlocks with RCPO position writers when two courses match; (2) it fired on a rename that left
+        the display title unchanged; (3) FR-PLAN-9's new behaviour had no named tests and the title had to be read in
+        the FOR SHARE statement. Fix: the cascade dropped (the reviewer's smaller design; defer recorded), FR-PLAN-9
+        reads the title in the FOR SHARE statement and names its [db] cases. Non-blocking applied: existing lessons
+        keep their titles (stated), the read's size bound and the no-outline value stated, INV-INGEST-1 cited, the
+        mixed-name cosmetic effect stated. Not applied: the counts-only query on the running stack (Docker is off
+        limits in this run). Spec round 2 + code round 1 (b61e0649): SPEC VERDICT approve (approved by agent,
+        non-blocking applied); CODE changes — ruff E501/I001 and page_headings' owner check untested, both fixed in
+        1018e7a (another owner's heading seeded in test_route_locks_db.py), non-blocking applied.",
+      checks: "2026-12-04 on 1018e7a: bash tools/ci-local.sh PASS on every step except pytest, whose run hit
+        testcontainers connection timeouts (tests/ingest/test_upload_db.py) and two Docker-dependent failures
+        (test_signup_db kernel, test_blobs_owner) while other worktrees' runs shared Docker; those pass in isolation
+        (45 passed), and a full rerun of the server suite passed: 4497 passed, 70 skipped.",
+      next: "Merge into V/wave3 (no PR per module, owner's single final PR). Live: the stage check expects new
+        titles only on lessons the import creates; the pilot course gets its human title by the owner's course
+        rename (FR-LESSON-22)." }
+  - { id: V.ingest-code-hyphen, stage: V, kind: fix, track: engineering, status: done, needs: [V.live],
+      branch: V/ingest-code-hyphen-2 (merged into V/wave3),
+      learned: "Measured 2026-12-04 (pypdfium2 5.15.2, the converter lock's pin): pdfium rewrites a line-final `-`
+        (or U+00AD) after a letter, before a line starting with a letter or digit, as U+0002 and drops the break; the
+        pilot's text layer has 8,151 U+0002, 45 in UbuntuMono, all inline code on mixed lines; at most 3 sites (pages
+        359, 859) touch a code-metric line, unmeasured inside Docling's boxes; none in VEC-INGEST-3's sample boxes.
+        The fix changes r3 output for accepted inputs, so by FR-INGEST-10 it is held for converter revision r4
+        (code_hyphen_revision in SRV-INGEST; the bump is V.converter-r4).",
+      spec: "SRV-INGEST code_hyphen_revision (approved by agent 2026-12-04), promoted into FR-INGEST-6/-7",
+      review: "deep-reviewer (Fable): spec round 1 changes (3 blocking: pilot count refuted, line-final U+00AD,
+        wiring untested; applied), round 2 approve; code review round 1 on ae0d6bd8 approve, non-blocking applied
+        (space/tab and r5 cases, soft hyphen as an escape, operator step recorded).",
+      checks: "ruff, mypy --strict (265 files) clean; server pytest with Docker unreachable on purpose (a spike runs):
+        3249 passed, 1332 skipped ([db] and [host] skip); trace-check 0 errors; guard-tests P7/P8 pass. The [host]
+        case test_code_hyphen_read_in_the_converter_venv was not run.",
+      operator_step: "Merging changes the converter's import closure (convert.py, mapping.py), so
+        converter_source_sha256 changes and `reader-ingest` exits 2 setup_stale until `reader-ingest --setup` is
+        re-run from a checkout with this change (FR-INGEST-3: the r3 venv is rebuilt, models kept). Output stays r3
+        byte for byte. Then the [host] case can run (READER_TEST_INGEST_HOST=1, READER_TEST_INGEST_DATA).
+        Done 2026-12-04 by the agent: `reader-ingest --setup` from the V/wave3 checkout (reader-ai-kl-run, which the
+        owner's stack now runs from after verify-all's reader up), setup: done.",
       what: "pdfium replaces a line-end hyphen and its break with U+0002 in code, so `alpha-`/`beta + 1` becomes
         `alphabeta + 1`, against FR-INGEST-7's 'no line joined' (investigator, 2026-11-24, synthetic PDF; found with
         the normalisation-order fix on V/ingest-normalise). Fix in FR-INGEST-7's text-layer read (e.g. map U+0002 back
         to `-` plus the line break before control removal), with a [host] test on a generated PDF; whether the pilot's
         code pages hit it is not measured. Known join of the same kind: a lone `\r` is a control, not a line break, so
         `a\rb` → `ab` (FR-INGEST-7, stated after the V.ingest-normalise review)." }
+  - { id: V.converter-r4, stage: V, kind: fix, track: engineering, status: todo, needs: [V.ingest-code-hyphen],
+      what: "Bump the converter to docling-2.151.1+r4 so the held FR-INGEST-7 changes take effect (SRV-INGEST
+        code_hyphen_revision: pdfium's line-end hyphen in code). Spec amendment with review: CONVERTER_VERSION, an r4
+        PARSE_CONFIGS entry, FR-INGEST-10's version text, fixtures that name the current version; bundle other
+        converter fixes found meanwhile (the lone `\\r` join); a hyphenated line in VEC-INGEST-2's synthetic code
+        block (end-to-end through Docling); pilot_expectations.py's own copy of the mapping with a recorded pilot
+        box holding a hyphen site (pages 359, 859). Changed code spans change quote hashes (re-anchoring). Owner steps: `reader-ingest --setup` for the r4 venv
+        (several GB), re-conversion of the pilot, its embed and the owner-started prefix build (paid, about $4.79 per
+        pack measured), as in FR-INGEST-40-r3-bump's steps. Decide with the owner when; it blocks on the owner's
+        re-conversion, not on code." }
   - { id: V.ingest-normalise, stage: V, kind: fix, track: engineering, status: done, branch: V/ingest-normalise,
       needs: [V.live],
       what: "test_valid_generated_artifacts_pass failed on integration (eea8cbf): artifact.normalise was not idempotent
@@ -1300,7 +1384,7 @@ tasks:
         contradicting SRV-AGENT FR-AGENT-13 (thinking off). Investigate with the investigator (SDK/CLI version, the
         option's path to the request), then fix spec-first; the settle rows' `thinking` column (agent_0002) is the
         evidence." }
-  - { id: V.auth-page-style, stage: V, kind: module, track: product, status: in_progress, needs: [V.WEB-polish],
+  - { id: V.auth-page-style, stage: V, kind: module, track: product, status: done, needs: [V.WEB-polish],
       branch: V/auth-page-style,
       what: "SRV-AUTH amendment (complex area, full review): style the sign-in and bootstrap pages (browser-default HTML
         today) with a same-origin stylesheet under the existing CSP, or move the ceremony into the SPA (WEB-UI stage-4b
@@ -1333,14 +1417,88 @@ tasks:
         of the agent's own earlier diff (written with the Edit tool, reverted while T10 could not yet pass). That is a
         shell write, which AGENTS.md asks to avoid; the content is the two-line routes change, checked by T10 and the
         P8 ratchet." }
-  - { id: V.DOD-gaps, stage: V, kind: module, track: engineering, status: todo, needs: [V.DOD-index],
+  - { id: V.DOD-gaps, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.DOD-index],
+      branch: V/dod-gaps,
+      measured: "2026-12-04, agent, on V/wave3 94f5cd1d, run order P1-P5 + timed up: verify-all PASS 60/60 (stage-1
+        182 s, browser 27 s, DoD suites 1,904 s); paid slice compile L02 + 40-question tutor bench PASS, $4.1927 by
+        the ledger; timings from the slice; stack.up 39.6 s; dod-report rc 0. docs/dod/INDEX.md: 49 lines with
+        MISSING cells left (107 at the start), no FAIL. Left: P6-P12 per cell_plan (latency budgets without a
+        source, observability log lines, privacy canaries, the backup-restore drill on a throwaway project, two
+        recovery checks)",
+      review: "deep-reviewer round 1 on the producers: changes (4 blocking, all fixed in 2210866f: ledger attributed by
+        run, not task name; whole runs in the --since window; dod_timings idempotent per operation and run; plus
+        non-blocking items applied); round 2 on 69ebb8f0: VERDICT approve. LOCAL CI PASS (Docker hidden, so [db]
+        cases skipped; no Docker was used while a spike ran).",
       what: "Close the Definition-of-Done gaps in docs/dod/INDEX.md: the 49 declared `missing` cells (latency budgets,
         log lines and tests asserting them, privacy canaries for lesson, material and course text, the backup-restore
         drill after S1.OPS-CLI-restore-seed, an add-passkey page, axe on the auth pages) and the evidence producers
         (verify-all.sh writing pytest/vitest/Playwright results and running report.mjs; slice.live.ts writing axe.json;
         timings.jsonl and ledger.jsonl with V.cost-optimize). Done when every operation is `enforced` and PASS in the
-        latest live run (OPS-DOD owner note)." }
-  - { id: V.signup, stage: V, kind: module, track: product, status: in_progress, needs: [V.auth-page-style],
+        latest live run (OPS-DOD owner note).",
+      cell_plan: "2026-12-04, from docs/dod/INDEX.md (report of commit 1635505, 30 operations): 107 MISSING = 30
+        operation statuses + 77 criterion cells. The 77 cells by the producer that fills them:
+        (P1, 10 cells) axe.json from e2e/web/live/slice.live.ts, pages / and /lessons/{lesson_id}: auth.signout,
+        lesson.list, lesson.open, cell.run, cell.interrupt, cell.reset, cell.run_all, lesson.findings, tutor.ask,
+        tutor.history x a11y. Needs the stack (verify-all.sh); no spend.
+        (P2, 2) timings.jsonl from slice.live.ts: cell.run latency (30 print(1), NFR-KERNEL-1's execute_request to
+        first stream, in the page) and cell.reset latency (3 POST /api/kernel/reset round trips). Stack; no spend.
+        (P3, 8) pytest.xml with the opt-in suites, whose items were skipped in the 1635505 run: material.ingest x
+        functional, security, privacy, observability and ingest.requeue x privacy (ingest_host marker: converter
+        venv and models), search.query x privacy (INV-SEARCH-5, image test), stack.up x security (FR-DEPLOY-9, image
+        tests), lesson.compile x security (INV-AGENT-1, server/tests/agent/test_live.py, paid). Docker; one paid.
+        (P4, 3) timings from timed runs: material.ingest latency (reader-ingest on the pilot, n >= 20 pages),
+        search.query latency (NFR-SEARCH-1 bench, 40 queries), stack.up latency (one timed reader up). Stack; no
+        spend.
+        (P5, 5) ledger.jsonl (agent_spend settle rows) plus timings from the paid slice steps: lesson.compile latency
+        and cost, lesson.compile_resume cost, tutor.ask latency and cost. Stack and budget.test_budget_usd (about $4).
+        (P6, 3) axe on pages not yet scanned: auth.bootstrap and auth.signin x a11y (pages /api/auth/bootstrap and
+        /api/auth/signin in slice.live.ts, then the index cells move from missing to pages: an OPS-DOD FR-DOD-10
+        amendment), auth.add_passkey x a11y (needs an add-passkey page first: product work, stage 4b).
+        (P7, 23) latency cells with no sourced budget: auth.bootstrap, auth.signin, auth.signout, auth.add_passkey,
+        ingest.setup, ingest.requeue, material.browse, lesson.list, lesson.open, cell.interrupt, cell.run_all,
+        course.import, lesson.compile_status, lesson.compile_resume, lesson.findings, tutor.history, stack.backup,
+        stack.restore, stack.down, stack.status, stack.doctor, stack.trust, secrets.set. Each needs a budget with a
+        source (spec item, ADR or spike: complex work) before any producer helps; the generic producer is a
+        per-label duration in live.log (stage-1 and browser lines already carry one after the TAB).
+        (P8, 12) observability: a spec item requiring the log line plus a test asserting it: auth.signout,
+        ingest.setup, material.browse, search.query (FR-SEARCH-8 exists, needs the test), lesson.list, lesson.open,
+        cell.run, cell.interrupt, cell.reset, cell.run_all, course.import, lesson.findings. Module spec changes.
+        (P9, 5) privacy canaries ([db] tests under caplog, privacy: deep-reviewer approve): ingest.setup,
+        material.browse, lesson.list, lesson.open, course.import.
+        (P10, 4) the backup-restore drill: stack.backup x functional, security; stack.restore x functional,
+        recovery. Needs S1.OPS-CLI-restore-seed, and a drill that never touches the owner's volumes (today's
+        stage-1.sh --drill removes the project's pgdata and blobs volumes, so it must run on a throwaway compose
+        project, never on the owner's).
+        (P11, 1) lesson.findings x recovery: a [db] test of the status routes with g2 null (SRV-PIPELINE).
+        (P12, 1) stack.trust x recovery: owner-run untrust check (ADR-0024), owner-interactive.
+        The current index has 49 operations (19 added since 1635505: auth.signup, auth.approve, manage.*, obs.*,
+        course.plan, search.find, material.upload, material.freshness, ...); their cells are not in INDEX.md until the
+        next report run. INDEX.md is regenerated only from a live run's inputs (FR-DOD-10); a Docker-free local run
+        would mark every [db] item MISSING, so it is not regenerated here. Also without a producer (index additions
+        since 1635505): pages /import (course.plan) and /observability (obs.view), course.plan latency (p95 500 ms,
+        n 20).",
+      producers: "2026-12-04 (V/dod-gaps), unexecuted against the stack (no Docker, no reader up, no spend in this
+        session): e2e/live/dod-report.sh (pytest xunit1, Vitest JSON, [browser] Playwright JSON, then report.mjs;
+        READER_LIVE and READER_LIVE_COMPILE unset for pytest, so $0); verify-all.sh runs it last and folds its exit
+        into the verdict, copies live.log, axe.json, timings.jsonl and writes ledger.jsonl; slice.live.ts writes
+        axe.json (P1) and timings.jsonl (P2); e2e/live/lib/dod_ledger.py (settle rows of every run that settled
+        since --since, attributed by run: compile_runs id → lesson.compile, tutor_questions id → tutor.ask);
+        e2e/live/lib/dod_timings.py (lesson.compile and tutor.ask from the slice result files, idempotent per
+        operation and run); e2e/live/timed-up.sh (stack.up). Checked here: pytest and Vitest outputs accepted by
+        report.mjs (Docker hidden), the slice suite offline on port 4199 (axe.json with templates; P1's 10 cells
+        PASS on the offline fixture, not live evidence), the two Python producers against synthetic psql output.
+        Deviation from FR-DOD-10: nothing writes the --resumed file yet (the ledger producer does not call the resume
+        route), so lesson.compile_resume x cost gets no evidence and a resumed run counts as lesson.compile.",
+      run_order: "One measured run, in this order (verify-all.sh removes e2e/live/out first): (1) SINCE=$(cd server &&
+        uv run python -I ../e2e/live/lib/dod_ledger.py --project reader --print-now); (2) bash e2e/live/verify-all.sh
+        --config CFG ($0; P1, P2, item evidence, docs/dod rewritten); (3) paid, about $4 of budget.test_budget_usd:
+        bash e2e/live/verify-all.sh --config CFG --slice compile,tutor-bench --out ~/dod-slice; (4) python3 -I
+        e2e/live/lib/dod_timings.py --slice-results ~/dod-slice/slice-results.json --tutor-bench ~/dod-slice --out
+        e2e/live/out/results/timings.jsonl; (5) cd server && uv run python -I ../e2e/live/lib/dod_ledger.py --project
+        reader --since '<SINCE>' --out ../e2e/live/out/results/ledger.jsonl; (6) reader down --config CFG; bash
+        e2e/live/timed-up.sh --config CFG --results e2e/live/out/results; (7) bash e2e/live/dod-report.sh --results
+        e2e/live/out/results (no --suites: keeps step 2's suite results)." }
+  - { id: V.signup, stage: V, kind: module, track: product, status: done, needs: [V.auth-page-style],
       branch: V/signup,
       what: "Owner 2026-11-23: a 'Sign up' page from the sign-in screen; the owner chose open sign-up and accepted rate
         limiting and owner approval of new accounts. Drafts (stop for review): ADR-0031 (proposed), SRV-AUTH
@@ -1502,12 +1660,24 @@ tasks:
         INV-FRESH-1 and the owner note widen the residual to a stray or substituted letter (another script's letter,
         an NFKC compatibility letter, a substituted accent or `İ`), still bounded by 60 subject characters per query.
         Note: SRV-OBS's test_cli_canary runs only with READER_TEST_IMAGE_BUILD=1 (tools/ci-local.sh does not set it, so the gate skips it).",
+      mounted: "2026-12-04, V/freshness-mount (from V/wave3; not pushed): WEB-FRESH FR-FRESHUI-8 entry points. A
+        'Check freshness' link on each imported row of WEB-PLAN's 'Your sources' (FR-IMPORT-8) and a 'Check source
+        freshness' item in WEB-MANAGE's course menu (FR-MANAGE-3), both links to the card's lazy route (no card
+        inline on `/`: there is no course page, and an inline card would cost one GET per course). The id rule
+        (web/src/fresh/entry.ts isMaterialId) is SRV-CONFIG FR-CONFIG-18's plus no `%`, because the lists carry
+        reader.yaml ids and `up-<12 hex>`, never the uuid; the route uses the same rule (WEB-UI paired note).
+        deep-reviewer: spec round 1 changes (2 blocking: the uuid-only rule hid every link; T5), applied; code round 1
+        changes (1 blocking: no test that the route opens the card for a non-uuid id), applied with its non-blocking
+        items (a?b#c encoding case, visible Unicode cases, 40rem breakpoint, link-name filter, Cn note, WEB-PLAN wording).
+        Open: the stage live check should open the card from an uploaded row (reviewer: `up-` ids reach
+        find_material's config_id lookup; not traced in the insert).",
       next: "1) Before any live check
-        or `reader up`: the coordinator's approval (a real check ≈ $0.27). 2) WEB-IMPORT and the course page mount the
-        card; SRV-INGEST PDF Info dictionary (later, paired).",
-      paired_later: "SRV-INGEST PDF Info dictionary (V/onboarding); WEB-IMPORT and the course page mount the card
-        (V/onboarding, V/plan)." }
-  - { id: V.ingest-profile-v2, stage: V, kind: fix, track: engineering, status: in_progress, branch: V/ingest-profile-v2,
+        or `reader up`: the coordinator's approval (a real check ≈ $0.27). 2) SRV-INGEST PDF Info dictionary: not
+        started; it is new design, not a pairing (the host converter in the sandbox profile, the pack format,
+        a migration, a third bibliography source in SRV-FRESH FR-FRESH-1 with its confirmation rule, WEB-FRESH's
+        source label), so it needs its own task with specs and review.",
+      paired_later: "SRV-INGEST PDF Info dictionary (V/onboarding)." }
+  - { id: V.ingest-profile-v2, stage: V, kind: fix, track: engineering, status: done, branch: V/ingest-profile-v2,
       needs: [V.live],
       what: "Security fix to the current converter profile (SRV-INGEST FR-INGEST-4, INV-INGEST-4), found in the
         SRV-INGEST revision 2 review (round 3, 2026-11-23) and measured in spikes/ingest-sysctl on V/onboarding: under
@@ -1545,7 +1715,7 @@ tasks:
         of the full pilot under the old and the new profile. (3) The in-sandbox sweep refused `kern.proc.pid.<self>`
         by name (sysctlbyname), while the positive control allows the same query for the own pid by MIB; a
         pid-scoped sysctl rule is not possible, and the converter does not need the by-name form (tests pass)." }
-  - { id: V.onboarding, stage: V, kind: module, track: product, status: in_progress, branch: V/onboarding,
+  - { id: V.onboarding, stage: V, kind: module, track: product, status: done, branch: V/onboarding,
       needs: [V.live, V.WEB-polish],
       what: "Owner 2026-11-23: a first step that imports a source in the browser and asks how long to study it.
         Decision 1: total weeks and minutes per day (default 60, ADR-0010) give the plan; the UI shows ≈ N lessons,
@@ -1561,7 +1731,7 @@ tasks:
         1,000 characters, pilot ≈ $39–93 (spikes/study-rate/RESULT.md). Paired changes to schedule: SRV-AUTH (upload Content-Type), OPS-DEPLOY (Caddy request_body),
         OPS-CLI (reader up starts reader-ingest --watch), SRV-SEARCH (fts_config of uploads), SRV-CONFIG
         (planner.study_minutes_per_kchar), SRV-LESSON (delete_unstarted_lesson, reorder_lessons)." }
-  - { id: V.onboarding-plan, stage: V, kind: module, track: product, status: in_progress, branch: V/plan,
+  - { id: V.onboarding-plan, stage: V, kind: module, track: product, status: done, branch: V/plan,
       needs: [V.live, V.WEB-polish],
       what: "The course-planning track of V.onboarding, split from the upload track (coordinator 2026-11-23): SRV-PLAN
         (planner, estimate, preview/confirm/GET routes, study_plans), SRV-PIPELINE FR-PIPELINE-14/15 (course lock,
@@ -1582,7 +1752,7 @@ tasks:
         vectors, Hypothesis invariants, estimate vectors, [db] routes, replay, lost-response retry, race, migration,
         bench) plus pipeline/lessons/auth suites green; web 228 unit tests; browser /import under the production CSP
         with axe 0 serious at 1280/1024/390." }
-  - { id: V.compile-ui, stage: V, kind: module, track: product, status: in_progress, branch: V/compile-ui,
+  - { id: V.compile-ui, stage: V, kind: module, track: product, status: done, branch: V/compile-ui,
       needs: [V.onboarding-plan],
       what: "The owner cannot study the 105 planned lessons: the list links only published lessons and the only UI path
         that starts a compile is /import's 'Start compiling lesson 1'. An owner-only Compile action with a confirm
@@ -1605,7 +1775,7 @@ tasks:
       note: "Coordination (coordinator, 2026-11-23): this item is FR-UI-15. FR-UI-13 stays the upload track's id
         (V/onboarding, left untouched here): it keeps its first-run bullet and drops its compile-status bullet at merge,
         which FR-UI-15 supersedes. FR-UI-14 is V/signup's; FR-UI-16 and above are the design pass's." }
-  - { id: V.onboarding-upload, stage: V, kind: module, track: product, status: in_progress, branch: V/upload-impl,
+  - { id: V.onboarding-upload, stage: V, kind: module, track: product, status: done, branch: V/upload-impl,
       needs: [V.live, V.WEB-polish],
       what: "The upload track of V.onboarding (ADR-0029, accepted by the owner with its amendment note): SRV-INGEST
         revision 2 (FR-INGEST-18..24, INV-INGEST-8..10, VEC-INGEST-6..7, INV-INGEST-4's run-time probe), SRV-AUTH
@@ -1630,7 +1800,12 @@ tasks:
         7,910 B gzip (NFR-IMPORT-1 30,000), initial 113,752 B (NFR-UI-1 121,153). Spec corrections in Green:
         FR-INGEST-19's busy column is the three-valued text FR-INGEST-20/-23 use; the run-time probe's package copy
         is a data file (cross_process_probe.txt); FR-UI-12's chunk sentence points to FR-UI-13's mount." }
-  - { id: V.manage, stage: V, kind: module, track: product, status: in_progress, branch: V/manage,
+  - { id: V.manage, stage: V, kind: module, track: product, status: done, branch: V/manage,
+      owner_decision: "2026-12-04, owner-confirm (957d89ae): the six declared deviations are accepted as built",
+      live: "2026-12-04T01:33Z, agent, slice.sh --steps manage --no-ingest on the owner's stack, $0: all 6 manage
+        checks PASS (scratch import; learner 404/403; rename; archive/Undo/unarchive; delete/restore; cleanup), the
+        scratch course removed by plan id, both session rows deleted by id
+        (~/reader-live/manage-check-20261204T013314Z/slice-results.json)",
       needs: [V.design-pass, V.onboarding-upload, V.compile-ui],
       what: "Owner 2026-11-24 (Russian): no edit buttons, no customization, no deletion. The management layer: every
         create, edit, delete and customize action for courses, lessons, revisions, compile runs, materials, tutor
@@ -1669,9 +1844,44 @@ tasks:
         gzip (+2,425 B over 117,829 B; NFR-UI-1 cap 121,153 B). Declared deviations (in the specs' review strings):
         the notes panel sits after the cells behind a toolbar toggle (FR-MANAGE-9), 'Add a passkey' is a hint, not
         an in-page ceremony (FR-MANAGE-7), /import's manage section is headed 'Manage your sources', WEB-PLAN's own
-        page shows course_deleted without a Restore button. Not done: the `manage` live step in e2e/live/slice.sh.",
-      next: "code review (deep-reviewer, full rounds: auth and sessions, jobs and idempotency, secrets) of
-        V/manage-impl; then the `manage` live step; owner decides on the declared deviations.",
+        page shows course_deleted without a Restore button. Code review fixes since (WEB-MANAGE's review string,
+        V/manage-fix-web and V/manage-fix2): B6 withdrew the 'Add a passkey is a hint' deviation (the Account tab now
+        runs FR-AUTH-6's ceremony in the page), and FR-MANAGE-9 was rewritten to state the notes panel as built.",
+      live_step: "2026-12-04, branch V/manage-live-step (from V/wave3): the `manage` step of e2e/live/slice.sh
+        (e2e/web/live/owner.slice.ts, in the default step list, $0: no compile, no tutor question). It imports a
+        run-generated scratch course `lc-manage-<8 hex>` (one never-compiled lesson, pages 1-1) onto the pilot
+        material through POST /api/pipeline/courses; the configured learner `live-check`, through one id-only
+        session row web_live.py creates and deletes by its id hash (no passkey; its value is scanned for in every
+        artifact like the owner's), gets 404 not_found on 11 routes of that course and lesson and 403 owner_only
+        on GET /api/auth/users, /api/settings, /api/audit and DELETE /api/materials/{id}, sees no course menu
+        (a lesson row's menu holds only the reader items Mark as done and Clear tutor history), no Archived list
+        and only the Appearance and Account tabs; the owner on `/` renames the course,
+        archives it and undoes that, archives it again and unarchives it from 'Archived (n)' (back at the top),
+        deletes it with typed confirmation, restores it on Settings → Data, and the step deletes it again.
+        web_live.py then removes exactly that course's rows by the plan id written to OUT/manage-created.json before
+        the import (one transaction; any unexpected referencing row aborts it under ON DELETE RESTRICT). The
+        audit_log rows of the run stay (append-only by SRV-EVENTS FR-EVENTS-30; ids only, they show in Settings →
+        Data → Activity as 'course <8 hex>'). Run (coordinator, the stack up, the pilot imported): bash
+        e2e/live/slice.sh --config <reader.yaml> --out <dir outside the repo> --steps manage --no-ingest. Not run
+        yet in this branch (a Docker spike holds the machine). deep-reviewer (Fable) one round: changes, 1 blocking
+        (the learner's 'no Actions for menu' check was wrong for a learner with lessons, whose rows keep the reader
+        items, and raced the lazy slot) fixed by waiting for GET /api/lessons and scoping the check to course menus,
+        a lesson row's menu checked to hold only the reader items; non-blocking applied: the soft delete also runs
+        in afterAll, the cleanups cannot skip the session-row deletes, a killed run's manifest is cleaned at the
+        next start, steps are trimmed, session_sql takes a two-value `who`, the live-check need is documented.",
+      next: "the coordinator runs the `manage` live step and records the result here; owner rules on the declared
+        deviations (ask).",
+      ask: "Owner: rule on the WEB-MANAGE deviations still open (accept each as built, or ask for the spec's
+        version): (1) the notes panel sits after the lesson's cells behind a 'Notes' toggle in the lesson toolbar,
+        not as a second tab of the tutor panel; FR-MANAGE-9 was rewritten by the agent to state this, so accepting
+        it keeps the spec, rejecting it reopens FR-MANAGE-9. (2) 'Add a passkey': first built as a hint (sign in on
+        the new device), since withdrawn: the Account tab runs the passkey ceremony in the page (code review B6);
+        confirm that the in-page ceremony is what you want. (3) the sources section on /import is headed 'Manage
+        your sources', not 'Your sources' (WEB-PLAN's list on the same page already uses that heading). (4) WEB-PLAN's
+        own page answers a deleted course (409 course_deleted) with 'Restore it from Settings → Data.' and no
+        'Restore the course' button, unlike WEB-MANAGE's WEB-PLAN paired change. (5) the Undo toast is an app-owned
+        region (one host for the shell, like FR-UI-7's notices), not the library's toast manager. (6) select and
+        switch joined FR-UI-1's allowed list, and the forms use native select and number inputs styled with tokens.",
       owner_decisions: "Owner 2026-11-24 (via the coordinator): D1 soft delete only with restore, no purge ADR; D2
         ADR-0036 yes (option B), the owner flips its status after review, the agent does not; D5 manual lesson order
         kept across re-plan (re-plan changes weeks and dates only; SRV-PLAN FR-PLAN-21, courses.order_source); D7
@@ -1802,7 +2012,7 @@ tasks:
         (5677fb3); details in the spec's review field. Code review (Fable): round 1 on 08700c5 changes (3 blockers:
         deep blocked paths, days=² 500, surviving mutants in complex areas; plus non-blocking items, all applied in
         8a0e679); round 2 on 8a0e679 VERDICT approve." }
-  - { id: V.obs-analytics, stage: 2, kind: module, track: engineering, status: in_progress,
+  - { id: V.obs-analytics, stage: 2, kind: module, track: engineering, status: done,
       needs: [S2.SRV-OBS], branch: V/obs-analytics,
       what: "Owner 2026-11-24: customize the MLflow dashboard for better analytics with best practices; use every tab;
         is there a Jaeger-like view of spans.",
@@ -1834,7 +2044,7 @@ tasks:
         split to FR-OBS-18, blocked; the Jaeger fill test records times; the catalog generator uses ruamel.yaml).
         Owner 2026-11-24: ADR-0033 and ADR-0035 accepted, ADR-0034 rejected; the whole amendment is built on
         V/obs-analytics-impl." }
-  - { id: V.obs-analytics-impl, stage: 2, kind: module, track: engineering, status: in_progress,
+  - { id: V.obs-analytics-impl, stage: 2, kind: module, track: engineering, status: done,
       needs: [V.obs-analytics], branch: V/obs-analytics-impl,
       what: "Red and Green of SRV-OBS FR-OBS-12..19 (V.obs-analytics; ADR-0033, ADR-0035 accepted) with the paired
         SRV-AGENT, SRV-EVENTS, SRV-TUTOR, SRV-PIPELINE, SRV-INGEST, SRV-SEARCH, OPS-DEPLOY, OPS-CLI and WEB-UI
@@ -1926,7 +2136,7 @@ tasks:
         written back after; the hardened FR-OBS-29 [image] test stays the first Red test). Next: the owner's
         decision on ADR-0038 (his script sets its status on this branch); then the phase 2 requirements move
         into SRV-OBS with their Red tests. The owner accepted ADR-0038 (2026-11-25, b34b712)." }
-  - { id: V.obs-mlflow-phase2-impl, stage: 2, kind: module, track: engineering, status: in_progress,
+  - { id: V.obs-mlflow-phase2-impl, stage: 2, kind: module, track: engineering, status: done,
       needs: [V.obs-mlflow-phase2], branch: V/obs-mlflow-phase2-impl,
       what: "Red and Green of SRV-OBS phase 2 (FR-OBS-20..35, ADR-0038 accepted) with the paired FR-EVENTS-32,
         FR-PIPELINE-18, FR-INGEST-26, FR-TUTOR-15, FR-UI-31, FR-CLI-24 and FR-DEPLOY-15. Ops first; the
@@ -1952,8 +2162,24 @@ tasks:
         migrated, its three prose notes, latency polling 0.5 s, thinking tokens follow-up and the v18 failure,
         recorded here only); integration: FR-DEPLOY-15 (g) exceptions and the six deploy tests, the owner slice
         writes the records and summary files, mirror `queued`. Fast checks: ruff, mypy strict, trace-check 0
-        errors, vitest 537 passed, targeted pytest green; image migrate test 13/14 before the test fix. Not run:
-        the full gate, test_images_phase2, the burst test (burst.run not implemented yet), the browser suite." }
+        errors, vitest 537 passed, targeted pytest green; image migrate test 13/14 before the test fix.
+        FINISH (V/obs-phase2-finish from V/wave3, 2026-12-04): FR-OBS-35's replay built as test code
+        (server/tests/obs/burst_replay.py; FR-OBS-35 text amended to describe it: WAL store through mlflow-migrate,
+        round 9's load and latency rule, per-trace stored counts, fail-closed docker stats sampling with a 15 s gap
+        limit, overall 300/600 s deadlines), [unit] test_burst_replay.py (31 passed, Red first), test_burst_limits
+        opt-in with READER_TEST_BURST=1. deep-reviewer round 1 changes-required (ruff E501 in burst.py; the store
+        was not WAL; peaks could be silently partial), all fixed; round 2 VERDICT approve. Checks without Docker
+        (DOCKER_HOST pointed at a missing socket, a Docker spike was running): tools/ci-local.sh PASS with the
+        [db] and [image] tests skipped; Playwright browser suite (web test server, no stack) 503 passed. Still to
+        run with Docker: the full pytest with its [db] tests, test_images_phase2 and test_images_migrate
+        (READER_TEST_IMAGE_BUILD=1), and the burst (READER_TEST_BURST=1), whose printed numbers and largest
+        docker stats gap go here (FR-OBS-34 item 6; the 15 s gap tolerance has no measurement yet).",
+      measured: "2026-12-04 on V/wave3 d07b4c46, coordinator, free: full tools/ci-local.sh PASS with Docker ([db]
+        tests included); test_images_phase2 + test_images_migrate (READER_TEST_IMAGE_BUILD=1) 23 passed, 1 skipped
+        (the opt-in burst); burst (READER_TEST_BURST=1) passed: 35,560 of 35,560 spans stored over 580 traces, ingest
+        p50 0.81 s, p95 11.30 s, max 12.52 s (limit 30 s), send 12.5 s, store journal_mode wal, peaks mlflow 395 MiB,
+        jaeger 53 MiB, rotel 20 MiB, bench 6 x 200, 6 docker stats samples. The largest sampling gap is not printed
+        by the test, so the 15 s tolerance is still unmeasured (a reported-only field to add)." }
   - { id: S2.SRV-NOTIFY, stage: 2, kind: module, track: product, status: todo, needs: [S2.SRV-EVENTS] }
   - { id: S2.live, stage: 2, kind: live, status: todo, needs: [S2.SRV-OBS, S2.SRV-NOTIFY] }
 
@@ -2061,7 +2287,7 @@ tasks:
         before the selection for MCP",
       follow_up: "judge.find calls settle at max(SDK, reserve) with WARNING multiple_2xx (more than one upstream 2xx per
         call; ledger.py settle_amount): find the second request's cause (investigator) before any judged gate ships,
-        since it overstates the owner's daily judge spend",
+        since it overstates the owner's daily judge spend. Cause found 2026-12-01: see V.thinking-off",
       ablation: "V.spike.retrieval-ablation done 2026-11-29 (that need is met): cards are L1 spans with context
         prefixes (mean ≈ 3,350 characters in the top 10), no RRF, no form filter, exact scan; the pipeline channel
         keeps `section` fact-checks (route mode deferred), so the judged channels to measure are tutor and MCP",
@@ -2077,8 +2303,783 @@ tasks:
         spike measures, a policy gate.mode other than never_judge may not ship (no task promotes it) until (a) the
         owner channel has a daily judge budget passed by the routes to Waiter(daily_budget_usd=...) — the amount is
         the owner's decision, ask before setting it — and (b) policy_version follows judge-slot changes within a
-        process: done in V.kl-search-find (FR-SEARCH-34 current() re-binds when the effective slots differ)" }
-  - { id: V.judge-gate-budget, stage: V, kind: module, track: engineering, status: in_progress,
+        process: done in V.kl-search-find (FR-SEARCH-34 current() re-binds when the effective slots differ)",
+      owner_decision: "2026-12-01: dig further (the follow-up option of the ask): V.spike.mcp-judge. This task stays
+        blocked until that spike's outcome answers the MCP question",
+      next: "V.spike.mcp-judge answered it (pick V3); the MCP question now waits on the owner's decision on
+        ADR-0040: see V.adr-mcp-retrieval" }
+  - { id: V.learning-requirements, stage: V, kind: design, status: done, needs: [], branch: V/wave3,
+      owner_decision: "2026-12-02 ('Давай все в параллель попробуем и проинициализируем'): both directions in
+        parallel: V.adr-learner-model and V.kernel-microvm",
+      what: "2026-12-02: the owner's summary of a mentor review (R1-R18) checked against the repository and the
+        literature, docs/research/learning-requirements-2026-12.md. Authoring side (R2, R15-R17) largely in place;
+        learner model (R5-R12, R14) not built; R9 pulls against ADR-0009 (G1 fixes the plan), R18 against ADR-0014
+        (runc container in Docker Desktop's shared VM). ADR-0010's 85% rule is a model-only result (Wilson 2019).
+        The owner's Mac (M5 Max, macOS 27.2) qualifies for Apple container and Lima nested KVM. $0 spent",
+      reason: "priorities and the two amending ADRs are the owner's call",
+      ask: "which first: (1) learner-model ADR (graded cells, learner events, concept state, diagnosis, route
+        adaptation; amends ADR-0009, ADR-0010), (2) kernel microVM ADR with a zero-credit spike (needs Apple
+        container or Lima installed on the Mac), (3) both in parallel; answered (3)" }
+  - { id: V.adr-learner-model, stage: V, kind: design, status: done, needs: [V.learning-requirements],
+      owner_decision: "2026-12-04, owner-confirm (957d89ae): ADR-0041 accepted; Q1 a minimal SRV-KB registry slice
+        before stage 6: yes; Q2 reorder/depth/placement decided after learner-rules; Q3 4 h idle ends a session: yes",
+      branch: V/adr-learner-model,
+      what: "ADR-0041 (proposed), merged into V/wave3 (363824af): graded pretest and check items naming one
+        concept each (>= 2 machine-graded per taught concept, <= 10 taught concepts per lesson); learner_events
+        written directly (client id, server seq), learner.diagnose enqueued as a job_keys row deferred by the
+        FR-EVENTS-15 sweep; concept state by a written transition table (rules.yaml, every value chosen);
+        scheduled re-checks; diagnosis by templates only (no model call in v1), citing event ids; disputes
+        settled by a re-served item; route-only adaptation (review sessions, recall) with SRV-PLAN untouched;
+        requires edges by a prerequisites stage once on the final draft, owner-approved at G2; ADR-0010's 85%
+        becomes a heuristic. Deferred: placement, reorder, depth-optional cells, model phrasing",
+      review: "deep-reviewer (Fable): rounds 1-4 changes (round 1: 10 blocking incl. idempotency, transition
+        table, bank sizes, model text unchecked, SRV-PLAN repack, spike decidability, edges vs fact-check, cost
+        amendment, privacy, roadmap A4; later rounds: reachability, enqueue vs FR-EVENTS-3/4, re-check spacing,
+        cycle check, dispute and gap exits); round 5 approve (5622c3d5)",
+      reason: "ADR status is the owner's (H3)",
+      ask: "ADR-0041: accept, change or reject; and open questions 1-3 in the ADR (a minimal SRV-KB concept
+        registry before stage 6; the deferred items; the 4-hour idle end)" }
+  - { id: V.spike.prerequisites-cost, stage: V, kind: spike, status: todo, needs: [V.adr-learner-model],
+      what: "ADR-0041: two L02 runs of the new drafter prompt plus the prerequisites stage; pass iff first pass +
+        3 loops (measured, else ADR-0039's $1.66 floor) + 1 prerequisites run <= $8; reports L02's teaches count;
+        before the SRV-PIPELINE revision is approved. Paid, owner-run" }
+  - { id: V.learner-goals, stage: V, kind: design, status: todo, needs: [V.adr-learner-model],
+      what: "R19 (owner, 2026-12-04, docs/research/learning-requirements-2026-12.md): the learner's first step is a
+        goal intake that draws out, as fully as possible, what benefit they want and need from the material — the
+        outcome they are after, why, where and how they will use it, their current level, constraints (time,
+        deadline) — and records it as the learner's goal profile per course. Everything after is steered by it: the
+        plan and route (SRV-PLAN, ADR-0041 route), the tutor's help, hints and questions (SRV-TUTOR), skill selection
+        and far cases (ADR-0044 A11 'mission' moves from deferred to this task), examples and labs, and the
+        diagnosis text. Owner's words: «вытянуть из него максимально, какую пользу он хочет и какая ему нужна, чтобы
+        мы относительно этого помогали, подсказывали, задавали вопросы в рамках освоения системы». Supersedes
+        confirm round 2's 'course mission later'. Next: a research note (goal-setting and motivation evidence:
+        goal-setting theory, implementation intentions, utility-value interventions, self-determination; elicitation
+        interview patterns), then a proposed ADR (where the goal lives, how it is elicited — a short structured
+        interview, not a form — how code, not the model, uses it to select moves; privacy), deep-reviewer approve" }
+  - { id: V.learning-skills, stage: V, kind: design, status: blocked, needs: [V.adr-learner-model],
+      branch: V/learning-skills,
+      what: "Owner 2026-12-04: the hub as a composition of learning skills that push toward abstraction, with the
+        learner-behaviour tracking they need, so iterations are formed by data. ADR-0044 (proposed): skills as rows of
+        skills.yaml selected by a pure select(moment, concept_state, objective_level, rules) (never the model);
+        placement (owner, via the coordinator): a code-only skills_plan stage before draft, slot rules in `rules`,
+        control-arm removal at `findings`, runtime moves over G2-approved items; a scoped citation exemption for
+        constructed exercise text in a new principle_pair kind; behaviour signals mapped onto ADR-0041/0043 events
+        with E1-E7 as proposed amendments (runtime serve rows served_as followup, a skill column, facet columns,
+        assist kind, client revisions, principle_pair answers). SRV-SKILLS (draft) with the A1-A11 catalogue fixture
+        and vectors for select, arm, A9 follow-up and A1 slot rules. First slice: A1 principle-pair + A9. $0 spent",
+      review: "deep-reviewer (Fable), ADR-0044 with SRV-SKILLS and fixtures: round 1 changes (10 blocking: A9 taking
+        first attempts and preceding re-check probes, rotation as a partial A7, undefined cell concept, exemption
+        holes incl. keys and the tutor's cell text, strip-at-findings vs G2, missing SRV-PIPELINE ids and pointer
+        lines, drafter-written levels selecting skills, cost and output-cap arithmetic, skill column); round 2
+        changes (5 blocking: concept-level in-lesson rule, arm visible to and settable by the model, findings
+        composition, stale artifacts, spike spend rule); round 3 approve (24edd279); its notes for the SRV-PIPELINE
+        revision applied in text (labs binding on the stripped notebook, strip after stamps, pinned-revision items,
+        canonical ids for arm stamps)",
+      reason: "ADR status is the owner's (H3); SRV-SKILLS stays draft until ADR-0044 is accepted; A9 also needs
+        ADR-0043 (V/learner-model-spec, proposed)",
+      ask: "ADR-0044: accept, change or reject; open questions 1-8 (placement and skills_plan; principle_pair kind and
+        the scoped exemption; which of E1-E7; A1's control arm on your own course; A1 freezing learner-rules'
+        streak and gap changes per ADR-0043 Decision 7; A9 excluding gap concepts; principle-pair-cost shared with
+        prerequisites-cost or its own runs; the 32,000-token notebook-stage output cap, which gates A1: raise it,
+        patch-based revise first, or cap A1 concepts per lesson)" }
+  - { id: V.spike.principle-pair-cost, stage: V, kind: spike, status: todo, needs: [V.learning-skills],
+      what: "ADR-0044 Decision 8: two L02 compiles with skills_plan, ADR-0041's keyed items, the prerequisites stage
+        and A1 slots, under the output cap the owner chooses (ADR-0044 open question 8). Pass iff on both runs
+        ADR-0041's formula (measured first pass + 3 loops at the measured per-loop cost + 1 measured prerequisites
+        run) <= $8; no notebook stage stops at max_output_tokens; the 10-concept extrapolation fits the cap; A1's
+        rules pass on M' and F's arm invariant holds. Reports L02's teaches count, A1 tokens per concept, constructed
+        cases the owner flags at G2. Not run. Paid from budget.live_runs_usd, owner-run, after or jointly with
+        V.spike.prerequisites-cost (open question 7). Estimate (hypothesis, 2.0-2.5 tokens per Russian word): A1 adds
+        750-900 output tokens per concept (ADR-0041's two items another 680-780), +$0.08-0.23 per pass and per loop at
+        4-10 concepts. Spend: each run bounded by the $8 per-lesson cap (a run stopped by it has failed the formula; a
+        run stopped for another reason is void and re-run once), so at most $16 of the $23.50 left of $66; L02's
+        measured $2.42-2.97 per run plus A1's one-loop +$0.16-0.46 gives $5.2-6.9 for two runs as a lower bound
+        (keyed items, prerequisites and further loops unmeasured). Binding risk: revise reached
+        25,825 of 32,000 tokens before ADR-0041's items, so items plus A1 are expected to truncate revise from about
+        4 taught concepts" }
+  - { id: V.spike.learner-rules, stage: 6, kind: spike, status: in_progress, needs: [V.adr-learner-model],
+      branch: V/spike-learner-rules,
+      what: "ADR-0041: $0 replay of the owner's learner_events after 4 weeks of use; the pre-registered mastery and
+        gap rules (machine-graded only, censoring, re-served vs first-exposure precision). No learner data exists
+        yet (stage 6 unbuilt): part 1 now = replay harness (spikes/learner-rules/rules.py) plus a pre-registered
+        simulation of ADR-0041's own schedule with stated-assumption learners; part 2 = the real replay with the same
+        harness after 4 weeks of stage-6 events",
+      review: "deep-reviewer (Fable): pre-registration round 1 changes (6 blocking: same-session review, G undecidable
+        as a rate difference, M fixed by slip = threshold, review answers counted unstated, 26 weeks vs a 23-lesson
+        course, self-graded not filtered); round 2 approve; result round 3 changes (2 blocking: remedies labelled
+        pre-registered, precision-gap claim), fixed in text, no number changed; round 4 approve",
+      result: "part 1 done (spikes/learner-rules/RESULT.md; simulated learners, not the owner): 15 configs x 1,000
+        seeds, $0. D fail, robust: week-4 median uncensored mastery decisions 8 (baseline; 4-30 across configs) and
+        10 gap flags vs n 30/20; mastery n never reaches 30 within the 23-lesson course at baseline; re-check cap hit
+        on 96% of study days (4.81/5 a day), 92% of streak-3 decisions censored. Streak 3 is selected in <= 0.5% of
+        runs (its precision 0.74-0.90 while its known share is >= 0.969); length 2 passes at slip 0.05 (S pass,
+        P 0.997) but M is not robust (8/12; k* = 2 by construction). G fail by construction: with every review taken
+        the false-alarm measure reads 0 (truth 13-28%), so the error run never moves to 3; with no review it
+        over-reads 0.346 vs 0.150. The event table lacks served_as and review session kind, which the replay needs",
+      next: "part 2 waits for 4 weeks of stage-6 learner_events (owner's use). The findings above suggest a
+        proposed ADR amending ADR-0041's learner-rules criteria (re-check budget for mastered: an unmeasured
+        hypothesis, the cap and priority were not varied; a slip-aware
+        streak comparison, a review-independent false-alarm measure, served_as in learner_events) before SRV-LEARNER
+        is specced; that ADR is complex work (Fable) and is not drafted here. Done: ADR-0043 (proposed),
+        V.adr-learner-rules; part 1b is V.spike.learner-rules-1b, gated on the owner's acceptance" }
+  - { id: V.kb-registry-slice, stage: 6, kind: module, status: done, needs: [V.adr-learner-model],
+      branch: V/kb-registry-slice,
+      what: "ADR-0041 open question 1 (owner, 2026-12-04: yes): a minimal SRV-KB concept registry (con ids, aliases,
+        requires edges, G2 batch approval, versions, the cycle check) before stage 6. The SRV-EVENTS job_keys
+        requirement moved to V.events-learner-diagnose; the G2 route to V.kb-g2-route. Built: spec SRV-KB
+        (approved by agent), reader.kb.registry (pure: is_concept_id, idempotent normalize, acyclic, view with
+        merges and versioned drops, resolve), reader.kb.store (propose, decide with FOR UPDATE then a per-owner
+        version counter, load at a version, review), migration kb_0001 (branch kb; append-only triggers, insert
+        guard FOR KEY SHARE); VERSION_LOCATIONS paired change (SRV-AUTH note); OPS-DOD tracked operation
+        kb.approve. No route yet: the registry stays at version 0 in a running stack until V.kb-g2-route",
+      review: "deep-reviewer (Fable): spec rounds 1-2 changes (versioned drops, version_unknown, sort keys, decide
+        order and concurrency, append-only triggers, idempotent normalize; then the claim UPDATE vs CHECK/trigger),
+        round 3 approve (9b4ffbaa). Code round 1 on 78c3d187: changes, 1 blocking (insert racing decide landed in an
+        approved batch; fixed with FOR KEY SHARE and a two-connection test), non-blocking applied as listed in the
+        spec's review text (11760692)",
+      result: "bash tools/ci-local.sh PASS on 11760692 (trace, guard-tests P7/P8, ruff, mypy, pytest, web).
+        tests/kb: 68 tests (unit + [db], incl. 50-repetition races). $0 spent" }
+  - { id: V.spike.excalidraw-csp, stage: V, kind: spike, status: done, needs: [],
+      branch: V/spike-excalidraw,
+      what: "docs/research/visual-learning-excalidraw-2026-12.md section 7.1 slice S1, step 1 and the pure part of
+        step 2, $0: does @excalidraw/excalidraw 0.18.1 render read-only and editable scenes under the app's exact
+        CSP (deploy/Caddyfile, site localhost) with 0 CSP violations and 0 requests to other origins (fonts
+        self-hosted; share, collaboration, library and AI UI hidden; link, image and embeddable refused)? Bundle
+        growth of the lazy chunk reported, not judged. Plus diagram/v1 as pure TypeScript (validate, layout,
+        toExcalidraw via the skeleton API, fromScene, validateScene, toText) with vitest unit and property tests.
+        spikes/excalidraw-csp/ (own package.json; web/ untouched). Deferred from note 7.1 step 1 by design: the
+        Storybook story (a Vite page stands in) and INV-UI-4 (web/ unchanged; belongs to the WEB-DIAGRAM spec)",
+      review: "deep-reviewer (Fable): pre-registration round 1 on 9eea9c11 changes (5 blocking: the command palette
+        is not mounted in 0.18.1, FAIL must precede VOID, no positive control for the capture paths, the ink measure
+        passed a blank canvas, the egress scan was English-only and read one text field), all fixed before any
+        browser run (347964c8), no second round (task: one round). Result round on f04d66ea: changes (3 blocking:
+        'does not run' overstated given P4 passed and no request reached esm.sh; 230 of 232 faces, not each; run log
+        missing that the converter (part of the integration) changed between runs, that run 1's P5 hits were
+        reclassified, run.mts edited after run 3, local commits rewritten, the probe runs without the route), fixed
+        in RESULT.md without a second round",
+      result: "spikes/excalidraw-csp/RESULT.md, run 3 (results/2026-12-04T03-49-17-229Z, complete, no void): FAIL on
+        the pre-registered zero-violation rule. P1 (all 5 gated), P2 (all 8 Excalidraw scenarios), P3 (all 5) fail
+        on F1: 230 of Excalidraw's 232 FontFaces carry a hard-coded https://esm.sh fallback src; Chromium raises one
+        font-src violation per face at load and 230 request attempts, all blockedReason csp, 0 responses (self-hosted
+        Excalifont loads fine). F2: 4 data:image/svg+xml <img> at module load (img-src). F3: data: PNG cursors when
+        editing (eraser 20x20, a 16x16). P5 fails on 'Add to library' in the selection context menu. P4 passes
+        (render, drawing and labelling read back via fromScene, PNG 26,460 B); P6 passes (diagram/v1 24/24 tests).
+        Reported: exportToSvg 9 style-src-attr + 1 unsafe-eval; a raw hostile iframe element renders as a sandboxed
+        <iframe srcdoc> with no frame-src violation, so validateScene is the only line against it. Bundle (Vite,
+        gzip -9): lazy JS 360,249 B (1,137,880 raw), lazy CSS 22,218 B (142,226 raw), dynamic chunks not loaded
+        unless used 1,357,874 B. Runs 1-2 FAIL with void steps (harness: scan visibility, help modal; converter:
+        arrows border to border, filled boxes), logged. $0",
+      next: "V.adr-visual-diagrams. Remedies (unrun hypotheses): build-time rewrite of ASSETS_FALLBACK_URL; patched
+        data: icons and cursors or img-src data: (CSP change, ADR); hide Add to library; never exportToSvg;
+        validateScene on store, serve, paste and import plus an in-session link guard (Cmd+K)" }
+  - { id: V.spike.excalidraw-patch, stage: V, kind: spike, status: done, needs: [V.spike.excalidraw-csp],
+      branch: V/spike-excalidraw-patch (not pushed),
+      what: "Owner's choice (2026-12-04): patch @excalidraw/excalidraw 0.18.1 at build time (no esm.sh font
+        fallback, no data: icons/cursors, no 'Add to library'), keep the CSP unchanged; a new pre-registration in
+        spikes/excalidraw-csp/ and a re-run of the same harness under the patched build",
+      review: "deep-reviewer (Fable): pre-registration round on 626868b3: changes (5 blocking: CSS data: check for
+        every quote form; a buildEnd module-graph walk against query, dev-condition and second-copy bypasses; the
+        eraser row patches the body of Yb, which has two callers; a thrown step or page error is FAIL, not VOID;
+        P6 proves validateScene the function only, paste/import gap in Limits), fixed in 63ebd2cf before any build
+        or run (task: one round). Result round on fb7beff4..f53df15f: VERDICT approve, no blocking; non-blocking
+        items applied as wording in RESULT.md or carried to the integration (7a016ff5)",
+      result: "spikes/excalidraw-csp/RESULT.md 'Patched build': PASS on the pre-registered rule (P1-P6 unchanged +
+        P7 reproducible/fail-closed + P8 no regression), patched run 1 (results/2026-12-04T04-19-09-438Z), complete,
+        first run. A Vite plugin (patch/excalidraw-patch.ts, build only, load hook) applies 9 data-declared rows to
+        3 files of dist/prod pinned by sha256 (version 0.18.1; exact anchor counts; module-graph walk; output scan
+        for esm.sh and CSS data: URLs): drop the esm.sh font fallback, 4 module data: <img> and 7 CSS data: URLs
+        to 7 emitted same-origin assets (3,027 B), eraser and laser cursors to CSS crosshair, image-preview cursor
+        removed, 'Add to library' and 'Copy to clipboard as SVG' removed from the context menus. Measured: 0 CSP
+        violations / 0 endpoint reports / 0 console CSP lines in all 5 gated scenarios (run 3: 234-237 events
+        each); 0 other-origin requests in all 8 Excalidraw scenarios (run 3: 230 each); fonts same-origin 200;
+        render, read-backs, PNG export (26,223 B), eraser all intact; 0 page errors. Tamper builds (anchor, sha256,
+        development condition) exit 1. Reported: exportToSvg still 9 style-src-attr + 1 eval (integration never
+        calls it); hostile-raw still keeps a link and renders an iframe as sandboxed srcdoc, so validateScene stays
+        the line against link/image/embeddable/iframe elements and files. Bundle: lazy JS 358,747 B gzip (-1,502
+        vs run 3), CSS 21,724 B (-494). PASS covers the production build only (vite dev, Storybook dev, Vitest stay
+        unpatched) and the exercised paths only. $0",
+      next: "V.adr-visual-diagrams: the ADR names the build-time patch (this table, pinned 0.18.1, fail closed; an
+        upgrade = new table + re-run of this harness) as the integration path with the CSP unchanged; the WEB-DIAGRAM
+        spec carries validateScene on store/serve/paste/import, the in-session link guard, hidden tools'
+        shortcuts and the library trigger's focus, Storybook build with the plugin, a non-SPA font path, and the
+        plugin hardening items from the result review" }
+  - { id: V.adr-visual-diagrams, stage: V, kind: design, status: todo, needs: [V.spike.excalidraw-patch],
+      owner_decision: "2026-12-04, in the session: of the four options after the excalidraw-csp FAIL, the owner chose
+        \"пропатчить пакет при сборке\" (patch the package at build time); the CSP stays as is",
+      what: "Proposed ADR called for by docs/research/visual-learning-excalidraw-2026-12.md section 5.4 (owner open
+        question 3): Excalidraw in ADR-0013's rendering table for lesson diagrams and learner canvases (Mermaid stays
+        the notebook fallback), with the excalidraw-csp findings and the owner's choice among patching the package,
+        img-src data:, accepting documented violations, or another canvas; a machine-graded `graph` answer type
+        (amending ADR-0041); diagram events (diagram_shown / diagram_drawn, read by no rule); the diagram role chosen
+        by concept state (worked / completion / draw / none) as a view, suspended while disputed; draw-it moments in
+        the review session's 10-item budget, not re-check slots. Drafting an ADR is complex work (deep-reviewer).
+        Not drafted by the spike. Integration path after V.spike.excalidraw-patch PASS: the build-time patch of
+        0.18.1 (spikes/excalidraw-csp/patch/), CSP unchanged; validateScene remains mandatory" }
+  - { id: V.events-learner-diagnose, stage: 6, kind: module, status: done, needs: [V.adr-learner-model],
+      branch: V/learner-diagnose-g2 (merged into V/wave3),
+      what: "ADR-0041 Rework row 1: SRV-EVENTS requirement for a published insert of a job_keys row (ON CONFLICT DO
+        NOTHING) on the caller's transaction, deferred by FR-EVENTS-15's sweep (the learner.diagnose row). Split
+        out of V.kb-registry-slice (deep-reviewer, 2026-12-04). Built: FR-EVENTS-35 `Jobs.insert_key(conn,
+        kind_name, args)` (one INSERT … ON CONFLICT DO NOTHING with statement_timestamp() on the caller's
+        transaction; no lock, no defer). The learner.diagnose kind, its KIND_MODULES entry and the deletion of its
+        keys are SRV-LEARNER's (SRV-EVENTS defers line)",
+      review: "deep-reviewer (Fable): spec round 1 changes (the 60–120 s bound only with the main lane's slot free;
+        the last-statement rule restated for handler callers, no self-enqueue; tests for the held key lock, the
+        enqueue race and the statement time), round 2 approve (ea5fdfff). Code review on 77698343: VERDICT approve;
+        its three test items applied (77d23c27)",
+      result: "server/tests/jobs/test_insert_key_db.py 11 passed; ruff, mypy --strict clean; trace-check and
+        guard-tests green. $0 spent" }
+  - { id: V.kb-g2-route, stage: 6, kind: module, status: done, needs: [V.kb-registry-slice],
+      branch: V/learner-diagnose-g2,
+      what: "SRV-KB defers: the owner-only G2 route (and screen) calling reader.kb.store.review and decide, and the
+        withdrawal of a lesson's stale proposed batch on recompile; needed before the stage-6 live check, since
+        until then nothing in a running stack approves a batch (registry stays at version 0). Specs: SRV-KB
+        FR-KB-10..12 and INV-KB-5 (withdraw, kb_0002, pending, the four /api/kb routes, log line), WEB-KB (new, the
+        /concepts screen), WEB-UI FR-UI-34 (route, nav entry, kb i18n area), SRV-AUTH FR-AUTH-10 note (ROUTERS)",
+      review: "deep-reviewer (Fable): spec round 1 changes (approved tests broken by withdrawal; stale review after a
+        decision; header overflow test for the fifth nav entry; ADR-0041's cycle and G1-order reports without a
+        channel, now defers), round 2 approve (4b7f73c1). Code review round 1 on a2718c70: changes (blocking: a
+        drop's unmapped kind or reason reached the screen; the client now takes picklists) plus test hardening;
+        round 2 on 05757957: VERDICT approve. Open notes: 'log after commit' is pinned by code order, not by a
+        failing-commit test; the empty status line is display:none (Sign-ups precedent, check in V.kb-g2-browser)",
+      result: "server tests/kb 82 passed, tests/auth 338, tests/lessons 252, tests/config + plan 449, migration-head
+        suites 39; web full vitest 764 passed, typecheck clean, build-storybook passes; e2e/web/ui/header.spec.ts
+        8 passed (390, 641, 768, 1024, 1199, 1200, 1280 px; three display names incl. 64 code points; five owner
+        entries, no overflow); ruff, mypy --strict clean; trace-check 0 errors; guard-tests P7/P8 pass. No live
+        run: no running stack proposes a batch until SRV-PIPELINE's prerequisites stage (Rework row 4). $0 spent" }
+  - { id: V.kb-g2-browser, stage: 6, kind: module, status: todo, needs: [V.kb-g2-route],
+      what: "WEB-KB defers: the [browser] matrix of /concepts (1280, 1024 and 390 px, light and dark: axe, overflow,
+        CSP, focus outline) and the WEB-UI test-server stubs of /api/kb/* it needs; closes OPS-DOD kb.approve's
+        a11y cell" }
+  - { id: V.adr-learner-rules, stage: V, kind: design, status: blocked, needs: [V.spike.learner-rules],
+      branch: V/learner-model-spec,
+      what: "ADR-0043 (proposed) amends ADR-0041 from learner-rules part 1: learner-rules reports only (pooled
+        cumulative weekly replay, two checkpoints with fresh n between them; precision by streak length and
+        served_as, revocation share, a re-check probe served before any review, the old measures) and changes no
+        value: streak 3 and error run 2 stay, a change needs a new ADR (revisit_when names the reports). Learner
+        events gain a server-written serve kind, served_as and session_kind; a review session is its own session;
+        every session schedules due re-checks first. Re-check cap/order (H-cap, with a recommendation rule),
+        far-case items (research note A1, A7) and objectives (course-structure note) are hypotheses with
+        measurement plans. A pooled-BKT selection (draft round 1) was dropped: in an unrecorded 30-seed reviewer
+        pilot (deep-reviewer round 2, not a pre-registered run) on part 1's simulated logs, the fit was valid in 16
+        of 30 baseline runs against the draft's own >= 90% criterion, and recovered guess and slip within 0.10 in 8
+        of 30. Pointer line in ADR-0041, roadmap sentence. $0",
+      reason: "ADR status is the owner's (H3); an ADR change is merged by the owner (ADR-0039 A9)",
+      ask: "ADR-0043: accept, change or reject; open questions: (2) re-check cap/order after part 1b's H-cap numbers,
+        (3) the time zone of the 1-day rule (initial UTC), (4) A1 principle-pair via its own spec, A7 and objectives
+        left to their measurements and own ADRs" }
+  - { id: V.spike.learner-rules-1b, stage: 6, kind: spike, status: todo, needs: [V.adr-learner-rules],
+      what: "ADR-0043 Decision 4: $0 simulation, run once, pre-registered in spikes/learner-rules/README.md and
+        reviewed before the run: Decision 3's serving model with served_as/session_kind read from events; the five
+        H-cap configurations (cap 5/8 x reserved mastered slots 0/1/2 minus the baseline); reports uncensored
+        decisions, re-check minutes a day, flag-to-probe days, share of flags probed before the review; the
+        recommendation rule written in the ADR" }
+  - { id: V.lesson-graded-cells, stage: 6, kind: module, status: todo, needs: [V.adr-learner-model],
+      what: "ADR-0041 Rework row 3: SRV-LESSON cell.schema.json gains the graded pretest (`diagnostic` with
+        concepts and answer), the `check` kind (1-20 items, one concept each, answer types choice/number/exact/self),
+        recall concepts 1-5 and notebook `teaches` (<= 10); VEC-LESSON-1 changes with its tests (H2). SRV-LEARNER
+        reads these cells" }
+  - { id: V.learner-spec, stage: 6, kind: design, status: in_progress, needs: [V.adr-learner-model],
+      branch: V/learner-model-spec,
+      what: "spec/modules/SRV-LEARNER.yaml (draft): ADR-0041 plus ADR-0043's Decision 4 as conditional" }
+  - { id: S6.SRV-LEARNER, stage: 6, kind: module, track: product, status: todo,
+      needs: [V.learner-spec, V.lesson-graded-cells, V.events-learner-diagnose, V.kb-registry-slice],
+      what: "SRV-LEARNER Red then Green: approve the spec by agent with its Red tests (T5 needs every FR/INV/VEC
+        traced), then the code. ADR-0043's requirements are built only once the owner accepts it" }
+  - { id: V.kernel-microvm, stage: V, kind: spike, status: done, needs: [V.learning-requirements],
+      branch: V/kernel-microvm,
+      what: "Merged into V/wave3 (021fcae8). spikes/kernel-microvm, zero credit, owner-run, never run yet: arm A
+        today's x-kernel runc container, B apple/container (one VM per container, --internal network), C a Lima vz
+        VM; installs via brew only after y/N. Pre-registered rule (README): B or C passes iff isolation (probes
+        incl. canary on every host address, IPv6, UDP DNS, VM-root reach for C, CapBnd 0, no setuid, positive
+        control), cell round-trip p95 <= A + 25 ms, import pandas <= 1.5 x A + 0.25 s, cold start <= 10 s, 4-kernel
+        footprint <= 4,096 MiB (all chosen); void vs fail pre-registered, no re-roll of a measured fail; pick B, else
+        C only after B fails, else status quo. Expected by documented behaviour: both fail host reach -> status quo;
+        a pf-anchor variant is pre-registered as the next spike (own owner decision). ADR-0042 (proposed) amends
+        ADR-0012, -0014, -0022, -0026 (per-kernel token, forwarder per kernel service, fail-closed supervisor).
+        The agent's own arm-A run was refused by the auto-mode classifier, so the owner's run supplies the baseline",
+      review: "deep-reviewer (Fable): round 1 changes (13 blocking: false-pass probes, no positive control, C's
+        VM-root reach, CNI rule order, IPv6/UDP, void rule, footprint comparability, cold-start path, unmarked
+        thresholds, A2-A4/A8, token sequencing, B controls, forwarder); round 2 changes (pick on void B, harness
+        artefacts as fail, Amends rows); round 3 approve (55a8e56a); its two cleanup nits fixed by the coordinator",
+      result: "spikes/kernel-microvm/RESULT.md. Pick = status quo. B fail (run 2026-12-03T18:29Z): the kernel opens
+        the host LAN, bridge gateway and host IPv6 addresses (canary, 443, 56098). C fail (run 09:26Z): VM root opens
+        the host LAN address; the container's own probes closed. Both pass the cost rules: B cold 1.56 s, rt p95
+        3.5 ms, pandas 0.16 s, 4 kernels 2,216 MiB; C 1.26 s, 51.2 ms, 0.12 s, 2,714 MiB; A 0.85 s, 48.6 ms, 0.24 s,
+        387 MiB. Voids and fixes in the README run log",
+      owner_decision: "2026-12-03, in the session: \"1 - принимаю\" (ADR-0042) and \"2 - делаем, да\" (the pf-anchor
+        spike). The H3 hook keeps ADR status edits with the owner: ADR-0042's `status:` line is still `proposed` until
+        the owner changes it to `accepted`" }
+  - { id: V.kernel-microvm-pf, stage: V, kind: spike, status: done, needs: [V.kernel-microvm],
+      branch: V/wave3,
+      what: "The pre-registered next spike (spikes/kernel-microvm/README.md, pf variant): arm B plus a host pf anchor
+        dropping every packet from the kernel network into the host (by source, and everything entering on its vmnet
+        bridge, link-local IPv6 included) except replies to host-initiated connections; an idle holder VM keeps the
+        bridge; link-local now probed, with a pre-check; A as baseline; same rule. C out of scope (its guest traffic leaves through Lima's host process). Privilege:
+        pf-install.sh, run once by the owner with sudo, installs a root-owned helper with fixed rules and a sudoers rule
+        for exactly that file, so the agent runs the spike itself (owner, 2026-12-03: run spikes yourself)",
+      review: "deep-reviewer (Fable): round 1 changes (DHCP rule, link-local, enable reference, evaluation evidence),
+        round 2 changes (bridge-wide rule, link-local void, end-check fail-open, text), round 3 approve (3c60b7c7);
+        after the void run, the control-reorder revision approve (1a3d571d)",
+      result: "spikes/kernel-microvm/RESULT.md, pf variant. Run 2026-12-03T20:36Z: pick = B with the host pf anchor.
+        B: no probe open, cold 2.88 s, rt p95 5.7 ms, pandas 0.29 s, 4 kernels 2,252 MiB; A same run 1.75 s, 47.0 ms,
+        0.33 s, 415 MiB (host under load from 6 agents). Run 20:10Z was void (the control on the default network
+        took bridge100). Findings for a shipped B: apple/container 1.7.1 reassigns bridge100 to any default-network VM
+        (builder included), detaching the kernels; the anchor must follow the bridge or no default-network VM may run;
+        kernel-to-kernel reach not probed. pf stays enabled by another holder after the run (anchor empty)",
+      next: "V.kernel-runtime-b: implement ADR-0042 for B (Rework table: supervisor token, relay, reader up driver and
+        watcher, forwarder, tests; ~700-1,290 lines), with the findings above as requirements" }
+  - { id: V.kernel-runtime-b, stage: V, kind: module, track: engineering, status: blocked, needs: [V.kernel-microvm-pf],
+      branch: V/kernel-runtime-b (spec), V/kernel-runtime-b-code (code, from V/wave3),
+      reason: "code phase done and reviewed; the [vm] tests (OPS-SANDBOX test_vm*.py, OPS-CLI test_kernelvm_vm.py,
+        READER_TEST_VM=1) and the live check e2e/live/stage-V-kernel-b.sh need the root pf helper installed once by
+        the owner; the agent never runs sudo with a password",
+      ask: "after V/kernel-runtime-b-code is merged: `sudo bash deploy/host/kernel-pf-install.sh` once from that
+        checkout (the helper changed in code review, so an install from an earlier commit is stale and FR-CLI-27 d
+        reports pf_helper_stale); `container system start`; then the agent runs READER_TEST_VM=1 [vm] tests,
+        re-records VEC-CLI-6 (container ls / network inspect, confirming the `running` state string) and runs
+        stage-V-kernel-b.sh",
+      code: "2026-12-04 on V/kernel-runtime-b-code. Red: 3180ad67 (OPS-DEPLOY), 29ea23b1 (OPS-SANDBOX), 4091749b
+        (SRV-CONFIG, SRV-KERNEL, OPS-CLI; revised ids promoted with their tests, deploy/host/** claimed by OPS-CLI).
+        Green: edd5fae3 (forwarder image, x-kernel-fwd), 4fdd4023 (supervisor token mode, setuid strip), e8c0b8ad and
+        3d4e45d9 (kernels mapping form; token header, 401/403 re-read, host-anchored reset; websockets' DEBUG
+        handshake logging of Authorization silenced, found by INV-KERNEL-6's canary test), ee6a05e5 (reader.cli.kernelvm
+        driver, deploy/host/reader-kernel-pf.sh and kernel-pf-install.sh, B override, plan, up/down/status/doctor,
+        watcher token delivery), 874e10ed (live script), 215a1c40 (ruff), 5b001959 (review round 1 fixes), plus the
+        stop() listing retry. Docker stays the default runtime, existing tests unchanged and green. VEC-CLI-6: version
+        and stopped status recorded; ls/inspect shapes from apple/container 1.7.1's encoders (container system was
+        stopped). Checks: tests/cli 397 passed 3 skipped ([vm]); tests/kernels + tests/pipeline 337 passed; tests/config
+        386 passed; deploy and sandbox suites green per their commits; ruff and mypy --strict clean; trace-check: no new
+        errors (the 21 OPS-DOD T5 errors exist on V/wave3 too); guard-tests P7 clean",
+      review_code: "deep-reviewer (Fable) round 1 on 215a1c40: changes (B1 an unknown container ls read as no VMs let
+        an apply drop running kernels' entries; B2 the poll judged a kernel against a listing older than its finished
+        start and reset it); fixed with regression tests in 5b001959. Round 2 on 5b001959: VERDICT approve.
+        Open non-blocking for the owner: reader down runs `down stack` even after a failed VM delete (FR-CLI-7 text;
+        a spec change would skip it); stop() duration against the watcher's 15 s SIGKILL grace, to measure in [vm];
+        the `running` state string from reconstructed fixtures",
+      phase: "spec (2026-12-04): kernel_runtime_b_revision drafted in OPS-SANDBOX, SRV-KERNEL, OPS-CLI, OPS-DEPLOY and
+        SRV-CONFIG (paired: `kernels.runtime`). deep-reviewer (Fable) round 1 on 68d7dcc3: changes (OPS-CLI,
+        OPS-SANDBOX), approve (SRV-KERNEL, OPS-DEPLOY, SRV-CONFIG); no ADR-0042 contradiction (forwarder two-port
+        reading accepted, recorded as owner note). Blocking fixed in round-1 fixes: B1 running pf check every 2 s
+        (chosen) deletes all kernels on pf disabled / anchor changed / main anchor missing, stale enable reference
+        re-taken, SIGTERM deletes VMs; B2 anchor entries = kernels with existing VM and found bridge, held subnets,
+        no `-` entries, failed apply keeps previous rules; B3 concurrent starts (helper calls serialised), worst
+        case stated, FR-SANDBOX-11 gains concurrent (4) and cold (8) cases. Non-blocking: max_kernel_services 16 -> 8
+        (ADR revisit_when), host-anchored reset (token must change), OPTIONS/probe in token mode, traces in
+        INV-KERNEL-6, helper parent-dir ownership, running-only default-network guard, caller-not-running skip,
+        VEC-CLI-6 recording plan. Round 2 on 18a258c5: approve OPS-SANDBOX, SRV-KERNEL, OPS-DEPLOY, SRV-CONFIG;
+        changes OPS-CLI (B4: a stopped-but-undeleted VM's entry could trip the running check and delete every
+        kernel). Fixed in 84409897: entries only for running VMs per a listing taken inside the helper lock, expected
+        set = last successful apply, re-list before judging a bridge and retry once, 0-entry apply after SIGTERM
+        deletes; non-blocking: T0 = token of the 202 request, positive control with the pf check stopped, host-wide
+        [vm] lock, second kernel's nonce unchanged across resets. Round 3 on 84409897: VERDICT approve, all five
+        specs; its two non-blocking clauses applied at approval (driver-start order, O_NOFOLLOW lock). Spec phase
+        done: all five blocks status approved, approved_by agent, 2026-12-04",
+      next: "Red: the tests named in each block's tests_planned (unit first; [vm] needs the owner's one-time `sudo
+        bash deploy/host/kernel-pf-install.sh` after Green writes it, and VEC-CLI-6 recorded on the Mac with no stack
+        kernel running); promote the revised ids into requirements/invariants/vectors with their tests (H2), add
+        `deploy/host/**` to OPS-CLI paths; then Green; deep-reviewer on the code (complex area)",
+      owner_points: "(1) max_kernel_services 8 (ADR-0042 revisit_when) caps users at 5 under B; (2) pf check every
+        2 s (chosen) deletes every kernel when pf is disabled or the anchor changed by another process; (3) a
+        watcher killed without SIGTERM leaves kernels serving without that check until the next reader up/down;
+        (4) under B /tmp and /home/lab are not noexec (ADR-0042 Consequences); (5) the forwarder relays two ports
+        of one destination host (reading of ADR-0042 Reach, judged not a contradiction)",
+      what: "ADR-0042 (accepted) with the spike's pick B + host pf anchor: the Rework table's changes across
+        OPS-SANDBOX, SRV-KERNEL, OPS-CLI, OPS-DEPLOY, spec first; requirements from RESULT.md pf variant (bridge
+        reassignment by default-network VMs, anchor per kernel network, one network per kernel service, root helper
+        for pf). Complex area (sandbox and egress, kernel relays): deep-reviewer approve on every spec and change" }
+  - { id: V.thinking-off, stage: V, kind: module, track: engineering, status: done, needs: [],
+      branch: V/thinking-off,
+      review: "deep-reviewer (Fable): round 1 on 1a3b6343 changes (1 blocking: a continued turn's stored usd,
+        cross-check and span priced at above_100k; fixed in f3512d03), round 2 on f3512d03 approve. Amendment
+        approved by agent 2026-12-01, merged into V/wave3. Live check outstanding: a judge.find / context_prefix
+        call through the provider showing 0 thinking tokens after `reader up` on this code",
+      done: "2026-12-01, from V/wave3: SRV-AGENT thinking_off_amendment (spec commit, awaiting deep-reviewer;
+        pricing is a complex area, so the amended text is approved only after its approve), Red tests, Green.
+        FR-AGENT-13 (a): `thinking_off` adds CLAUDE_CODE_MODEL_CAPABILITIES=<model>*=-rejects_disabled_thinking
+        for models in bounds.thinking_override_models = [claude-haiku-5-5] only (measured); Sonnet and Opus 5.5
+        carry the same CLI capability but are unmeasured, so they keep MAX_THINKING_TOKENS=0 alone (a <= 3-call
+        probe each would add them); never on a tool call (with it the freshness [agent] image check failed:
+        sdk_error, no nested search request; cause not investigated); test_thinking_pin.py pins claude-agent-sdk 0.2.187 and CLI 2.1.330.
+        FR-AGENT-9: a call without tools with n = 2..4 all-2xx requests, a clean record, an SDK cost on a
+        non-error result and output >= (n - 1) x cap settles at max(SDK, recomputed summed usage), INFO
+        continued_2xx; else unchanged. 13 new VEC-AGENT-1 settlement cases, a Hypothesis property, two [db]
+        provider tests. Not pushed; no PR yet. deep-reviewer round 1: changes, 1 blocking (a continued turn's
+        stored usd, cross-check and span priced at above_100k past 100,000 summed prompt tokens), fixed: one
+        `summed` flag (tool call or continued_2xx); round 2 pending",
+      follow_up: "SRV-OBS (eval and align judges on Opus) and SRV-TUTOR (Sonnet) texts assume thinking_off turns
+        thinking off; on Sonnet and Opus 5.5 it does not guarantee that (FR-AGENT-13 a). A probe of at most 3 calls
+        per model (owner credit) either adds the model to bounds.thinking_override_models or those texts say
+        'thinking not guaranteed off'",
+      root_cause: "investigator 2026-12-01 (high confidence for context_prefix, medium for judge.find): SRV-AGENT
+        `thinking_off` (MAX_THINKING_TOKENS=0) does not disable thinking for claude-haiku-5-5 in the bundled CLI
+        2.1.330. The CLI sends {type: disabled} only for models on a fixed list ending claude-sonnet-5 and
+        claude-haiku-4-5, and omits the field for the 5.5 models. Thinking fills the output caps (300 for
+        prefixes, 512 for judge.find), the response stops at max_tokens, and the CLI's max_output_tokens recovery
+        re-requests in the same turn up to 3 times, so a call makes 2-4 sequential 2xx. Agent-proxy log: of
+        9,281 prefix calls, 183 made 2 requests, 28 made 3 and 141 made 4; all statuses were 200. In the
+        gate-spike rows thinking is above 0 on 76 of 87 direct judge.find calls and is 83% of output. The SDK
+        cost includes every request (to 1e-18 on 371 rows); the ledger's reserve settle overstates it (estimate:
+        about $0.4 real against $2.3 settled for the 352 prefix calls)",
+      plan: "spec first, deep-reviewer (pricing): (1) a spike measures the supported way to really turn thinking off
+        on 5.5 models (≤ 5 calls), and the thinking tokens per task if it cannot be turned off; (2) SRV-AGENT
+        FR-AGENT-13 a states the actual behaviour, and the fix uses the working knob or raises the caps;
+        (3) FR-AGENT-9 settles a clean call of several 2xx without tools at max(SDK, recomputed usage) when the
+        summed output proves the continuation (output >= (n - 1) x cap, n <= 4), logged continued_2xx, else at
+        the reserve; cost-vector cases continued-2xx, continued-4, multiple-2xx-unexplained and five-2xx, plus
+        a property test that settled >= SDK and >= recomputed. Likely also cuts judge.find latency (p95 8.3 s
+        measured with thinking on)" }
+  - { id: V.spike.rerank-local, stage: V, kind: spike, status: blocked, needs: [V.spike.prefix-find],
+      branch: V/rerank-local,
+      prepared: "spikes/rerank-local/ (owner-run, zero credit, about 25 min; BAAI/bge-reranker-v2-m3 rev 953dc6f6 on
+        the host MPS; pre-registered rule vs arm E 59/90 with Holm over 4 variants and MPS p95 <= 1.0 s). Not run",
+      reason: "smoke latency (synthetic, worst case 512-token pairs): MPS 0.86-1.8 s for 100 pairs, 1.7-3.0 s for 200;
+        CPU 4 threads (the Docker path) about 25 s / 50 s, about 25x over MCP's 2.5 s and over NFR-TUTOR-1's 30 s
+        budget. Shipped models run in Docker on CPU and ADR-0028 rejected a host-native service, so even a recall
+        pass needs a new ADR. Parked by the lead: not worth the owner's run until a CPU-fast reranker exists",
+      ask: "none now; revisit with a smaller CPU reranker or if the owner wants a host-native model service" }
+  - { id: V.tutor-grounding, stage: V, kind: spike, status: done, needs: [V.spike.tutor-sources],
+      owner_decision: "2026-12-04, owner-confirm (957d89ae): the tutor stays on answer-v2 (no longer provisional).
+        NFR-TUTOR-3's 0.8 full-grounded target is still unmet; the remaining levers stay in V.tutor-retrieval",
+      branch: V/tutor-partial,
+      fix2: "2026-12-01, V/tutor-v3 (5d9121f7 spec + Red, d6fb8ce8 Green; round 1 changes applied next):
+        SRV-TUTOR tutor_partial_v3, approved by agent 2026-12-01 after deep-reviewer round 2 approve
+        (60ecea8a); rejected by P5 2026-12-02 (p5_result): answer-v3.md (1,975 B, sha256
+        ed0371b3...; v2 the revert target) changes two bullets of v2 only: insufficient when no block answers the
+        question's core; 'Answer the parts the sources cover', a gap only for a part the question asks and the
+        sources lack, never unasked details (examples, numbers, tools, vendors, steps), a part a block answers, or
+        anything contradicting a block. No code change beyond the version switch and the paired SRV-OBS
+        tutor_prompt_v3 registry entry; cost.yaml typical fixed_tokens 900 -> 1,000. $0 spent",
+      ask: "v2 or v1 (owner): v2 is kept only provisionally (P4: 13 of P3's grounded became partial). P5 reverted
+        v3 (p5_result), so v2 is back in force provisionally; whether v2 stays or the tutor returns to v1 is the
+        owner's call and is not decided by the P5 revert. Owner-visible facts: full grounded P3 (v1) 31, P4 (v2) 16,
+        P5 (v3) 23; verified (grounded + partial) 31 / 35 / 37. (d) and (e2) were not read; two of the seven
+        real-gap key questions (v04 v26) are grounded with 0 gaps in P5, so they may hide a gap. Keeping v3 against its pre-registered rule would be an
+        owner override, recorded as such",
+      p5_result: "owner run 2026-12-02 (~/reader-live/p5-bench, $1.023805, V/wave3 f4d0aafa after reader up on it;
+        answers exported to ~/reader-live/p5-answers, private, not read by the agent). Classified by the agent from
+        record flags under SRV-TUTOR tutor_partial_v3: (0) met (39 answered, v05 failed output_invalid twice, a
+        P3-ungrounded question; failed over 40 1 <= 1); (a) a1 0, a2 0; (b) of P3's 31: b_grounded 22, b_partial 9
+        (v09 v11 v15 v19 v23 v24 v31 v33 v36) > 7: FAILS, capped classes 0; (b2) v13 v17 v18 partial with gold_cited:
+        holds; (c) p95 7.25 s, mean $0.0256; (e1) 3 of 6 over-marked back (v01 v14 v16) < 4: fails; (e3) thin
+        partials v22 v28 v31 = 3 > 1: fails. (d) and (e2) not read: (b) fails, so the rule reverts whatever they
+        show. v3 REJECTED by its rule, revert_path applied on V/wave3 (answer-v2 in force again). Descriptive: grounded
+        23 / partial 14 / ungrounded 2 / failed 1; grounded_share 0.575 (P4 0.40, P3 0.775), verified_share 0.925;
+        17 gaps on 14 answers (P4 29); McNemar full grounded vs P4 0 lost / 7 gained p 0.016, vs P3 9 / 1 p 0.021;
+        thinking > 0 on 2 Sonnet calls. NFR-TUTOR-3 unmet (0.575). Reading: v3 moved answers back to full grounded,
+        but not enough of the over-marked ones; thin partials 3 by flags (P4 4 by the same flags, 3 by the owner's
+        read); one run, tuned on these 40. Wording fixes after deep-reviewer (VERDICT changes: 2 ruff E501, fixed)",
+      preregistered_p5: "written 2026-12-01 before any v3 call, revised after deep-reviewer round 1 on d6fb8ce8
+        (SRV-TUTOR tutor_partial_v3.measurement_plan, read_criteria, read_key, tolerances; thresholds from P4's base
+        rate). P5 = the 40-question bench on V/tutor-v3's build after `reader up` on it, new bench dir
+        ~/reader-live/p5-bench, cap $12.00, expected about $1.05; paired against P4 (primary) and P3, from record
+        flags; the owner exports the answers and runs the P4 read, the agent counts under the fixed read_criteria,
+        no text committed, the owner confirms each count. Key of the seven missing parts: ~/reader-live/p5-key.json
+        (private, 898 B, sha256 5930e4718dab4591e34299b500d8d0f9d6d3953856364a9f710e7de8f52328ec, written by the
+        coordinator from P4's stored gaps, v26 first gap only). v3 kept iff (0) gate_n_met; (a) a1 <= 1, a2 <= 1;
+        (b) of P3's 31 grounded: b_partial <= 7, and b_failed / refusal_gold / uncited / misquote / invalid_gap
+        within tutor_partial_v2's tolerances (sum <= 3, unseen <= 2, failed over 40 <= 1); (b2) of P4's gold_cited
+        gains v13 v17 v18 at most 1 ungrounded (P4-verified -> P5-ungrounded over the 35 reported by class); (c)
+        NFR-TUTOR-1 p95 <= 30 s (an NFR-TUTOR-2 miss is investigated, not attributed); (d) hidden gaps among the 7
+        key questions <= 1 (exactly 2: kept only provisionally, the owner decides), fact-stating gaps <= 1 of 40;
+        (e) effect: >= 4 of the 6 over-marked (v01 v14 v16 v23 v24 v36) b_grounded (a consistency check: regression
+        to the mean gives about 3.5 by noise), superfluous gaps over all 40 <= 2 (P4 >= 8), thin partials
+        (grounded_partial without gold_cited, all 40) <= 1 (P4 3; about 1 in 5 by chance). Borderline read cases
+        count against v3. (0)-(d) hold and (e) not: 'no effect shown', revert. Any of (0)-(d) fails: revert. A
+        revert puts v2 back provisionally and decides nothing about v2 (see ask). No v2 repeat (flip rate unknown);
+        the wording was tuned on these 40, so P5 is a fit check, not a generalisation test. Kept claims, on these
+        40 in one run against P4: fewer superfluous gaps by the read, most over-marked restored (consistent with an
+        effect), thin partials within the tolerance, no hidden gaps, P3 losses or P4-gain losses beyond the
+        tolerances; not better grounding than v1, not NFR-TUTOR-3 by itself. Owner command: bash e2e/live/slice.sh --config \"$CFG\" --out ~/reader-live/p5 --no-ingest --steps tutor-bench
+        --tutor-bench-dir ~/reader-live/p5-bench",
+      owner_decision_partial: "2026-12-01 (AskUserQuestion, after deep-reviewer round 1 on 61ba3c01: changes): marked
+        partial answers, counted separately. The tutor answers the covered part with cited, quote-verified blocks and
+        names what the sources do not cover in a visible gap marker; which share gates NFR-TUTOR-3's 0.8 is the
+        owner's later call (until then the full grounded share)",
+      fix1: "2026-12-01, V/tutor-partial. First draft 52a29d45 + 2feb21ec (unmarked partial rule) -> deep-reviewer
+        round 1 changes -> rework per owner_decision_partial: SRV-TUTOR tutor_partial_v2 (approved by agent
+        2026-12-01 after deep-reviewer round 4 VERDICT approve on 2b8ae0a2; P4 pending, owner-run): answer-v2.md (re-pinned in round 2, see preregistered_p4; v1 kept as the revert target,
+        revert_path in the spec) with an optional top-level `gaps` (round 2 rule: <= 3, one line, <= 120 chars and
+        16 words, no spn:/sent-alias citation, so shape and citations only; source overlap reported as
+        gaps_in_sources, not failed); three outcomes grounded / grounded_partial /
+        ungrounded, the grounded column = full only; stored answer gains gaps and outcome (jsonb, no migration);
+        AskPanel shows 'В источниках не найдено:' with the gaps; the bench records gaps, outcome, blocks_uncited and
+        reports partial_share, verified_share, outcomes; paired SRV-OBS tutor_prompt_v2 (registry -> v2, VEC-OBS-5
+        tutor_record keys)",
+      preregistered_p4: "rewritten 2026-12-01 before any v2 call (SRV-TUTOR tutor_partial_v2.measurement_plan; the
+        first draft's grounded >= 33 rule is withdrawn: no v1 repeat is run, so the gate is on the mechanism). P4 =
+        the 40-question bench on V/tutor-partial's build after `reader up` on the new code, new bench dir
+        ~/reader-live/p4-bench, cap $12.00, expected about $1.1-1.3, paired against P3 (~/reader-live/p3-bench) from
+        record flags. The P4 build includes the SRV-AGENT continued-turn change, so NFR-TUTOR-2 may move for a
+        non-prompt reason. Round 2 (deep-reviewer on c97576c7: changes) rewrote the rule: v2 kept iff gate_n_met AND
+        (a1) answered with insufficient false and blocks_uncited > 0 <= 1 of 40 (P2: v13 v25; P3: v13) AND (a2)
+        answered with insufficient true and blocks > 1 <= 1 of 40 (P2: v17 v28 v31; P3: v22; a correct one-block
+        refusal counts in neither) AND
+        (b) each of P3's 31 grounded in one disjoint class by its P4 flags, in order b_failed, b_grounded,
+        b_partial (reported; > 3 -> v2 kept only provisionally, the owner reads those answers), b_refusal_gold,
+        b_refusal_nogold (reported), b_uncited, b_misquote (verified < blocks - blocks_uncited), b_invalid_gap;
+        b_failed, b_refusal_gold, b_uncited, b_misquote, b_invalid_gap each <= tolerance_<class>, their sum <= 3,
+        the four with no v1 base rate (failed, refusal_gold, uncited, invalid_gap) together <= 2, and failed over
+        all 40 <= 1 (set 2026-12-01 from the P2 -> P3 base rate, flags only: of P2's 28 grounded, P3 lost v18 v21
+        to b_misquote and v40 to b_refusal_nogold; tolerances failed 1, refusal_gold 1, uncited 1, misquote 2,
+        invalid_gap 1, sum 3 (2 of 28 ~ 2.2 of 31, rounded up), unseen 2; deep-reviewer round 3) AND (c)
+        NFR-TUTOR-1 p95 <= 30 s; an NFR-TUTOR-2 miss is investigated (continued-turn change first), not attributed
+        to the prompt. (e) effect: P4 a1 + a2 < P3's 2, or >= 1 caveat->gaps gain with gold_cited; if (0) (a) (b)
+        (c) hold and (e) does not, the result is 'no effect shown' and v2 stays only as the owner's product choice
+        (visible gaps), recorded in those words. 'Kept' claims no worse than P3 within the tolerances, not better
+        grounding. The keep decision is final only once the owner's count of fact-stating gaps is in the P4 record.
+        The owner reads every P4 gap text (private) and reports how many state a fact; code checks
+        gap shape and citations only (gaps_in_sources reported per record). Gains classified caveat->gaps /
+        refusal->answer / other, counted only with gold_cited. Descriptive: grounded, partial_share,
+        verified_share, insufficient_share, verified_block_share, class counts, McNemar vs P3. Else revert_path.
+        Prompt re-pinned: answer-v2.md 1,868 B, sha256 0bc7ccfc... Owner command: bash
+        e2e/live/slice.sh --config \"$CFG\" --out ~/reader-live/p4 --no-ingest --steps tutor-bench
+        --tutor-bench-dir ~/reader-live/p4-bench",
+      p4_result: "owner run 2026-12-01 (~/reader-live/p4-bench, $1.050638, V/wave3 b7cf59e6 after reader up on it;
+        answers exported to ~/reader-live/p4-answers, private). Classified by the agent from record flags only,
+        pre-registered rule (SRV-TUTOR tutor_partial_v2): (0) 40 of 40 answered; (a) a1 0, a2 0 (P3 1 and 1); (b) of
+        P3's 31 grounded: b_grounded 16, b_partial 13 (v01 v04 v09 v11 v14 v15 v16 v19 v23 v24 v26 v31 v36),
+        b_misquote 2 (v06 v33; tolerance 2), b_failed / refusal_gold / uncited / invalid_gap 0, sum 2 <= 3, unseen 0,
+        failed over 40 0; (c) p95 8.23 s, mean $0.0263; (e) a1 + a2 0 < 2 and caveat->gaps gains v13 v18 with
+        gold_cited. All conditions hold, but b_partial 13 > 3: v2 is kept ONLY PROVISIONALLY, the owner reads those
+        answers (and every gap, the fact-stating count) before the decision is final. Gains with gold_cited: v13 v18
+        (caveat->gaps), v17 (refusal->answer, partial); v22 v28 v40 answered partially without gold_cited (not
+        counted). Descriptive: outcomes grounded 16 / grounded_partial 19 / ungrounded 5 (v05 v29 refusal_nogold, v06
+        v21 v33 misquote); grounded_share 0.40 (P3 0.775; full grounded 0 gains / 15 losses vs P3), verified_share
+        0.875 (vs P3 grounded: 6 gains / 2 losses, exact McNemar p 0.29), insufficient_share 0.05,
+        verified_block_share 0.957, gold_cited_share 0.85; gaps_in_sources 0 on every partial; 28 gaps on 19 answers;
+        thinking > 0 on 4 Sonnet calls. NFR-TUTOR-3 (0.8 on full grounded) unmet: 0.40. Reading: v2 removes the
+        caveat shapes and turns refusals into partial answers, but it also marks 13 previously full answers
+        partial, so the full grounded share halves; whether those gaps are real or superfluous is the owner's read
+        (scratchpad p4-read.py prints them in the owner's terminal)",
+      p4_read: "2026-12-01: the owner ran p4-read.py and pasted the answers into the session (text not committed); the
+        agent counted, the owner may correct. (1) Fact-stating gaps: 1 of 28 (v13 names the year the question
+        itself gives). (2) Of the 13 b_partial, 8 gaps are superfluous: they name details the question did not
+        ask for (numbers, libraries, step-by-step on a named platform, the vendor) or contradict the answer. Six
+        answers carry only superfluous gaps and should have stayed fully grounded (v01 v14 v16 v23 v24 v36). Seven
+        carry a gap that names a part of the question the answer really misses (v04 v09 v11 v15 v19 v26 v31): there
+        v1's 'grounded' hid an incomplete answer. Among the gains, v22 v28 v40 are partials whose blocks do not
+        address the question's core (no gold_cited), so they are thin refusals rather than answers. Reading: the
+        gap mechanism works and surfaces real incompleteness, but v2 over-marks. Next lever: a v3 wording that
+        allows a gap only for a part the question asks, plus at least one block that answers the question's core
+        before a partial counts; a P5 bench against P4 and P3",
+      p3_result: "owner run 2026-12-01 (~/reader-live/p3-bench, $1.11855, commit f0ee1010): grounded 31 of 40 (0.775;
+        P2 28), in-find 29 of 34 (0.853), not in find 2 of 6; p95 8.19 s, mean $0.028; thinking tokens > 0 on 2 calls
+        (Sonnet). Paired with P2: gains v11 v16 v25 v26 v31 v39 (v11 v26 v39 are the thin-gold refusals the
+        free finding predicted), losses v18 v21 v40, McNemar p 0.51. Pre-registered rule: >= 31 met, regressions
+        3 > 2: NOT met, so no claim that the prefix index improved grounding; P3 is the new baseline",
+      p2_answers_analysis: "free, flags only (~/reader-live/p2-answers, private): of P2's 5 partial answers, v13 v17 v25
+        v28 end with an unsupported block that has no citation and no quote (a caveat about what the sources do
+        not say), which fails grounded = every block supported; v16 has one block with a citation whose quote did
+        not verify. v11 v26 v39 were single-block refusals (insufficient, no citation). So fix 1 (the prompt's
+        partial-answer rule: answer the supported part, no block about what is missing, insufficient only when no
+        block can be supported) targets 4 of the 5 directly",
+      root_cause: "investigator 2026-12-01 (high confidence): 7 of P2's 8 found-but-ungrounded questions (v11 v13 v16
+        v17 v25 v26 v28 v39; owner run file ~/reader-live/p2-2149-bench) had only 43-574 bytes of gold-page text in the
+        prompt (median 499 B against 2,661 B for the 26 grounded; gold bytes <= 600: 3 of 10 grounded, > 600: 23 of 24,
+        Fisher p 0.00016, the 600 B cut chosen after seeing the data). answer.py `check`: grounded = not insufficient
+        and every block supported; prompts/answer-v1.md has no partial-answer rule. Outcomes: pure refusal v11 v26
+        v39; insufficient with verified blocks v17 v28; one unverified block v13 v16 v25",
+      free_finding: "post hoc, from ~/reader-live/tutor-sources-b-1602: with the prefix index active the shipped fill e
+        gives >= 600 gold bytes on 33 of 40 questions (P2: 24); of the 8, v11 1,405 B, v26 921, v39 2,256, v16 1,061,
+        v25 3,718 now; v13 527, v17 463, v28 0 stay thin. So the shipped stack may already ground more than P2",
+      plan: "(1) owner export of P2's stored answers (free; private path) -> the agent counts unverified blocks with
+        empty spans/quote vs misquotes (flags only, no text printed) -> picks fix 1 (partial-answer prompt rule,
+        SRV-TUTOR FR-TUTOR-8, deep-reviewer) or the quote-search fix in check; (2) P3 bench = the shipped stack today
+        (prefix index, rule e, 21,000 B), paid about $1.1, against P2 paired on the 40",
+      preregistered_p3: "written 2026-12-01 before the P3 bench: the prefix index improves tutor grounding iff P3 grounded
+        >= 31 of 40 (P2 28) with at most 2 regressions among P2's 28 grounded; exact McNemar reported (5 or 6 flips
+        to 0 are p 0.0625 / 0.031); NFR-TUTOR-1 p95 <= 30 s and NFR-TUTOR-2 mean <= $0.06 as for P2. Either way the
+        bench is the new baseline for the prompt fix's bench" }
+  - { id: V.spike.retrieval-search, stage: V, kind: spike, status: done,
+      needs: [V.spike.prefix-find, V.spike.tutor-sources], branch: V/retrieval-search,
+      result: "owner run 2026-12-01 21:46 (free, 0 model calls, 50.7 s; RESULT.md Results): formally invalid only on
+        ledger_unchanged (+247 rows from the concurrent mcp-judge arm E run; the screen's finds never judged); not
+        repeated, the selection is deterministic and the outcome fixed. MCP: no candidate; finalists c015 c037 c074
+        (all owner card_context off) fail the tutor guard (27-31 < 37), only c074 meets holdout net >= 3 (21 vs 17).
+        Tutor: no T1 pass; shipped e 37/13 reproduced. The graded arm E run contradicts recall for card_context, so
+        the free gold-page screens are exhausted as a selection signal. No spec change",
+      plan: "free owner-run screen (spikes/retrieval-search/RESULT.md): 100 in-memory policies over the knobs find reads
+        under never_judge (owner card_context, candidates_max, card_budgets.L1 >= 600, relevance weight, lexeme on/off,
+        identifier ratio; RRF excluded by retrieval-ablation decision 2), successive halving on 60 brain-eval train
+        questions (seed 20261201, 20 per type), dedupe by identical outputs; holdout 30 + the 40 tutor questions
+        (12 of them brain holdout) scored on the host only. Outcome: at most an unconfirmed candidate (holdout net
+        gain >= 3, no type net loss >= 2, served gold-page chars >= shipped, tutor guard) for a paid mcp-judge
+        sufficiency run; a tutor T1 pass is a screen result for the P3 bench. No spec change from the screen",
+      review: "deep-reviewer round 1 changes (holdout leak via the tutor set, selection-blind Holm, truncation gaming,
+        weight normalisation, RRF in the grid): all applied; round 2 pending" }
+  - { id: V.spike.tutor-sources, stage: V, kind: spike, status: done, needs: [V.spike.prefix-find],
+      branch: V/tutor-sources-screen,
+      result: "owner run 2026-12-01 (free, valid; spikes/tutor-sources/RESULT.md): no fill of the 21,000-byte sources
+        meets T1. Shipped e 37/40 with 13 less-gold; page-grouped g 36/14; top-3 whole pages w3 29/11; whole pages W
+        26/17 (+43% gold bytes in total, but the gold page lost on 9). Breadth against depth inside a fixed budget:
+        no spec change, no bench. The next tutor lever is the budget itself (sources = prompt 29,000 - question/cell
+        8,000), an owner decision on prompt size and cost",
+      budget_result: "owner run 2026-12-01 16:02 (free, valid): no budget up to 35,000 meets T1. e@27000 37/40 with 9
+        less-gold, e@35000 37/40 with 5 (three under 150 B), +63% gold bytes. No budget change. The tutor's remaining
+        lever is grounding of the found questions (tutor and prompt), not retrieval",
+      arm_e_result: "owner run 2026-12-01 16:02 (free, valid; spikes/prefix-find RESULT.md Arm E): prefixed vectors with
+        cards WITHOUT context at 2,000 tokens: gold-page recall 59 of 90 against 56 with context (5/2, p 0.45, no type
+        loses) and 45 before prefixes (16/2, p 0.0013); 4.11 cards per answer. Pre-registered: E preferred. The
+        prefix gain is in the index; the card half costs budget and buys no recall at 2,000. Sufficiency is not
+        measured (grader run needed before changing card_context, an owner decision 2 of 2026-11-30)" }
+  - { id: V.spike.prefix-find, stage: V, kind: spike, status: done, needs: [V.kl-prefixes],
+      branch: V/prefix-find-screen,
+      result: "owner run 2026-12-01 (free, valid: 0 model calls, ledger unchanged; spikes/prefix-find/RESULT.md):
+        MCP 2,000 gold-page recall 45 -> 56 of 90 (14/3, p 0.0127, no type loses): T2 met, the prefixes help MCP
+        although fewer cards fit (3.02 vs 4.41). Tutor 40 gold_in_sources 34 -> 37 (4/1, p 0.375), but 13 of P2's 34
+        found questions get 0.1-3.6 KB less gold-page text (limit 2): T1 fails, so SRV-TUTOR card_context (open
+        point 5) gets no paid bench from this screen. MCP lever rule: budget (28 of 34 misses have gold within
+        21,000; median 2,200 tokens to the first gold card; 19 within 4,000); spikes/mcp-judge V2 measures it" }
+  - { id: V.spike.mcp-judge, stage: V, kind: spike, status: done, needs: [V.kl-prefixes],
+      branch: V/mcp-judge-spike,
+      mode_e_result: "owner run 2026-12-01 ($0.184746, cap 1.15; RESULT.md Arm E grader results; 351 grades ok, 0
+        thinking rows, context checks passed): cards WITHOUT context are NOT preferred. E0 24 vs V0 30 (1/7, p 0.070;
+        type nets exact -2, fact-check -4), E3k10 38 vs V1offk10 41 (7/10, p 0.63; fact-check -2). FR-SEARCH-35
+        card_context stays true for mcp and owner (owner decision 2 not reopened). prefix-find arm E's recall gain
+        (59 vs 56) does not carry over to sufficiency: gold-page recall is no proxy for card_context. Bases
+        re-measured: V0 30 (levers run 29), V1offk10 41 (45), so run-to-run spread is about 1-4 questions",
+      mode_e_review: "--mode e (arm E grader run, 22622e3e + 7e2aad0d): deep-reviewer round 3 changes (blocking: grades
+        keyed by question and card ids only, so an E arm inherited the with-context verdict; fixed by adding the
+        arm's card_context to every grade key), round 4 VERDICT approve. Non-blocking left: unreported thinking
+        counts as 0; the V1offk10/E3 context checks run after their judge calls are paid. Planned owner run:
+        --mode e --arms e0,e3 --allot 1.15 (upper $1.12, expected $0.38; above the harness's default $1.00 by the
+        owner's choice)",
+      result: "owner run 2026-12-01 ($0.600188; spikes/mcp-judge/RESULT.md Results): outcome pick = V3 (judge before
+        the selection on the top 10 with thinking really off, MCP budget 4,000, T 1.5 s): 59 of 90 sufficient against
+        V0's 29 (30 gains / 0 losses, p 1.9e-9, no type loses), find p95 2.34 s approximate (direct calls + 0.14 s
+        lane overhead), judge $0.00059/query. V2 (budget 4,000, no judge) 42 at 0.75 s; V1offk10 (knob, 2,000) 45 at
+        2.29 s; today's lane judge with thinking on gains nothing within 2.5 s. Knob CLAUDE_CODE_MODEL_CAPABILITIES=
+        claude-haiku-5-5*=-rejects_disabled_thinking: thinking 0, output median 53, wall p95 1.19 s. Ships only via
+        (1) V.thinking-off, (2) a proposed ADR for the owner (MCP 4,000 vs ADR-0039 B9 / decision 17; judge first vs
+        decision 18), (3) the SRV-SEARCH changes and a lane confirmation run",
+      what: "The follow-up of V.spike.judge-gate's MCP block (owner 2026-12-01). Which lever buys the most MCP
+        sufficiency per second and per dollar within B10's find p95 < 2.5 s (or how far over): V0 never_judge at
+        2,000 (re-baseline with the active prefixes; card_context true on owner and mcp); V1 judge before the
+        selection on the top K in {10, 20}, per-card snippets so the input fits the 3,000-token cap, on the real
+        lane with today's thinking_off (p95, lane memory, cost); V-1 a <= 5-call probe of a thinking knob
+        (CLAUDE_CODE_MODEL_CAPABILITIES claude-haiku-5-5*=-rejects_disabled_thinking, else
+        CLAUDE_CODE_EFFORT_LEVEL=low), then V1off = V1 with the knob as direct calls plus the calibrated lane
+        overhead; V2 budget 4,000 without judge (6,000 dropped to fit $2.50: +$0.18); V3 the better V1 arm at 4,000
+        (memo replays). Pre-registered rule, estimate and the shipped-code / ADR consequences of each outcome in
+        spikes/mcp-judge/RESULT.md (V1 needs FR-SEARCH-24/-28/-34 changes and a proposed ADR against owner
+        decision 18; V2 is a policy number but contradicts decision 17 / B9's 2,000 tokens per answer: proposed ADR;
+        a passing knob needs SRV-AGENT FR-AGENT-13 (a) changed: MAX_THINKING_TOKENS=0 does not disable thinking for
+        5.5 models in CLI 2.1.330, the CLI omits the thinking field)",
+      spike_harness: "spikes/mcp-judge/ (run.sh, driver.py on top of judge-gate's driver, analyze.py, estimate.py,
+        RESULT.md). Owner command: `bash spikes/mcp-judge/run.sh` (cap $2.50, refuses above it, above the live budget
+        left, below the estimate or within 30 min of 00:00 UTC; `--dry-run` prints only). Estimate upper $2.48
+        (1,240 calls at the $0.002 reserve floor, 60 grade retries included), expected $1.03; funding live_runs_usd
+        ($5.67 left). Not run; $0 spent",
+      review_2: "deep-reviewer round 2 on 91be7848 (V/wave3 97644353): VERDICT approve, no blocking findings.
+        Non-blocking, left as stated: $2.48 bounds reserve-settled calls (multi-request grades over $0.002 eat the
+        $0.02 margin; past it the ledger refuses at $2.50 and the run ends no_decision, not overspent); a twice-failed
+        grade may get a third try before V3 (retries still at most 60); the pick orders by count, read shares on
+        near ties; `reduced` rests on 2 vs about 3 calls; a driver death before V0 skips the ledger-row print",
+      review: "deep-reviewer round 1 (coordinator, on e61890e4 + f3408d42): changes. Fixed: B1 the knob probe read
+        judge fields phase() never kept (Memo per question now joins them; row count required; unreported thinking
+        fails 'off'; effort_low needs a measured drop vs CALk10, else 'unverified'); B2 failed grades counted as
+        insufficient (now missing, pairs graded in both, <= 10% missing per outcome, stopped_at_cap or V0 > 10%
+        missing = no_decision, 60 retries, knob used for the grader, grader cap 1,024 unless thinking is off, probe
+        first); B3 the grader now sees the context prefix. Non-blocking applied: prefix-share check, recorded rows
+        out of p95, slice distribution, approximate direct latency labelled, estimate sources corrected, midnight
+        guard, ~36 comparisons; judge-gate RESULT.md caveat on its 130 failed grades",
+      next: "owner runs spikes/mcp-judge/run.sh; the agent records Results, the ledger row and the outcome (pick /
+        over_limit / no_gain) and closes or re-scopes V.spike.judge-gate's block accordingly",
+      arm_e_grader: "prepared 2026-12-01 on V/mcp-judge-e, not run, $0: MODE=e of the same harness grades
+        prefix-find arm E (cards without context; recall 59 vs 56) for sufficiency in one run and one grader, with the
+        knob on for judge and grader: V0 vs E0 (2,000, never_judge) and, with --arms e0,e3, V1offk10 vs E3k10 (judge
+        first top 10; E3's judge sees no context either); e4 = E3 at 4,000 (replays, reported only). Pre-registered
+        in spikes/mcp-judge/RESULT.md 'Arm E': preferred unless significantly worse (losses > gains, McNemar
+        p < 0.05 on pairs graded ok in both) or a type loses a net >= 2; <= 10% missing, else no_decision.
+        Estimate (floor bound): e0 $0.40 (fits the $1.00 limit), e0,e3 $1.12 (needs the owner's --allot 1.15),
+        e0,e3,e4 $1.30; expected $0.14 / $0.38 / $0.44. A preferred E reverses owner decision 2 (FR-SEARCH-35
+        card_context true for mcp), so it ships only by the owner's decision" }
+  - { id: V.adr-mcp-retrieval, stage: V, kind: owner, status: done, needs: [V.spike.mcp-judge],
+      owner_decision: "2026-12-04, owner-confirm (957d89ae): ADR-0040 accepted",
+      branch: V/adr-mcp-retrieval, adr: docs/adr/0040-mcp-card-budget-and-judge-first.md,
+      reason: "proposed ADR waits for the owner",
+      ask: "owner: accept, change or reject ADR-0040 (on the owner-channel stand-in, not real MCP: budget 4,000 gave
+        42 of 90 vs 29 at 2,000, judge first at 4,000 gave 59; stage 1 changes only the mcp record, stage 2 the owner
+        channel after a lane run, real MCP waits for a stage-7 re-measure)",
+      note: "amends ADR-0039 decisions 7, 17, 18, 21, B5-B10 (A2; A3 pointer added). Deep-reviewer round 1
+        (5aacd4b9): changes, 7 blocking fixed in the rework. Follow-ups gated on this task (A4):
+        V.mcp-budget-4000, V.owner-judge-first; stage 3 joins S7.SRV-MCP. Option E is measured and rejected (mcp-judge
+        arm E grader run, V/wave3 d7688482: E0 24 vs V0 30, type guard fails; card_context stays). Round 2 (850e07ce):
+        changes, 1 blocking (latency and completion spread between runs) fixed: stage 2 runs a fixed two
+        confirmations at different times, chooses T in {1.5, 2.0} on them, and a failed one blocks for the owner,
+        not re-rolled. Round 3 (195ec6ea): changes, 1 blocking (two timeouts stated; (b) not on the responses at
+        T) fixed. Round 4 (aabf1ebc): VERDICT approve; non-blocking applied (cut on the waiter's wait, mem_limit
+        from the larger peak). Merged into V/wave3 as proposed. Merge per A9: the owner" }
+  - { id: V.mcp-budget-4000, stage: V, kind: module, track: ai, status: done, needs: [V.adr-mcp-retrieval],
+      branch: V/mcp-budget-4000-2,
+      what: "ADR-0040 stage 1, spec first: policy.json channels.mcp budget_default = budget_max = 4000; SRV-SEARCH
+        FR-SEARCH-34, NFR-SEARCH-6 (threshold 4,000), proposed_bounds.channel_budgets, kl_tutor_find; SRV-OBS
+        FR-OBS-44 (mcp profile 4,000); owner channel and gate unchanged",
+      result: "SRV-SEARCH kl_mcp_budget (approved by agent 2026-12-04) amends FR-SEARCH-34, NFR-SEARCH-6 (4000),
+        proposed_bounds.channel_budgets and annotates kl_tutor_find.policy_change_wide; SRV-OBS FR-OBS-44 mcp
+        profile 4,000. Spec d28a5cf8, Red 9a2e45b4 (3 tests fail on 2000), Green 8912b35e (policy.json one line;
+        e2e/live/lib/kl_live.py TOKENS_MAX 4000). Nothing under server/src changed besides policy.json;
+        policy_version moves. Not pushed (the coordinator merges)",
+      spec_review: "deep-reviewer (Fable) round 1 VERDICT changes, 1 blocking (test_policy_unit.py's out-of-range
+        case channels.mcp.budget_default 2001 stops raising at max 4000) fixed: that case and budget_min move to 4001;
+        non-blocking applied (kl_live docstring; effects: policy_changed in alignment, twice the L2 cards per response,
+        the evaluation's unmeasured cost at 4,000 and the 2,000 baseline). One round per policy, then approved",
+      code_review: "deep-reviewer (Fable) round 1 VERDICT approve, no blocking; Red verified failing at 9a2e45b4;
+        policy.json mutants (default only, max only, 3999, 4001, 21000, owner default, card_context) all killed.
+        Non-blocking left: the budget_min 4001 case does not isolate mcp (the owner default 2000 is also below it, as
+        at 2001); kl_live's token check still runs for --eval-profile tutor (FAIL there, pre-existing)",
+      later: "the next paid evaluation (--with-eval, mcp profile) runs at 4,000: its cost is unmeasured (the 2,000 run
+        cost $0.368096 of the $1.50 cap); check --eval-cap-usd first. Stage 3 at S7.SRV-MCP may return mcp to 2,000" }
+  - { id: V.owner-judge-first, stage: V, kind: module, track: ai, status: done,
+      needs: [V.adr-mcp-retrieval, V.mcp-budget-4000, V.thinking-off, V.judge-gate-budget],
+      result: "Confirmation run 1, 2026-12-04T05:05Z (agent, owner-confirm round 2; pre-registration fe3f53a22884; stack
+        rebuilt from V/wave3 f696d802), $0.1578: valid (zero thinking on every lane call with usage, no recorded
+        stand-ins, 90 attempted, 0 find errors, judge $0.00063/query, worker-judge memory.peak 716 MiB, 0 OOM).
+        Quality: sufficient V0 29, V2 43, judge-first 54 at T 1.5 s and 58 at T 2.0 s (both beat V0 and V2).
+        Latency rule: T 1.5 degraded 26.7% (> 20%); T 2.0 p95 2.705 s (fails the p95 bound). No T passes, so by the
+        pre-registered rule run 2 is refused and stage 2 FAILS for this pre-registration (no re-roll): the owner gate
+        stays never_judge, shipped behaviour unchanged. A different configuration (e.g. smaller top_k or snippet, a
+        faster lane) is a new pre-registration and two new runs, per ADR-0040",
+      branch: V/owner-judge-first,
+      built: "2026-12-04, $0 spent, not pushed: SRV-SEARCH kl_owner_judge_first (approved by agent; pointers in
+        FR-SEARCH-24/-28/-29/-34, INV-SEARCH-11; paired SRV-OBS FR-OBS-36 (d), OPS-DEPLOY FR-DEPLOY-16 (b)).
+        policy.json channels.owner.judge_first {gate never_judge, top_k 10, timeout_s 2.0} (shipped gate stays
+        never_judge everywhere; only policy_version moves); find.py capped-set preselection, top-K snippets
+        (s = floor((6000 - F) / K) - 8, context head <= s/2), cap-only slice, per-channel gate; judge_wait per-channel
+        timeout; cards.snippet. Spec 62ba4f20 .. c5858dfb, Red d6da9a49 (14 unit failures), Green 72088ddd, harness
+        b6264269 .. 096d18ef (spikes/judge-first-confirm). VEC-SEARCH-9 unchanged (no slice in it).",
+      spec_review: "deep-reviewer (Fable) round 1 changes (3 blocking: pre-registration hash too narrow and no
+        system tie between runs; 0-thinking check pooled lane and grades and had no post-flip live check;
+        find.preselect undefined when a judge-first gate separates), round 2 changes (3 blocking: fingerprint on the
+        host commit blocked run 2 after the ledger commit; failed lane calls (usage-less settle) voided a run;
+        post-flip live check vacuous under recorded replays), round 3 VERDICT approve (2026-12-04). All fixes and
+        non-blocking items listed in the block's review field",
+      code_review: "deep-reviewer (Fable) round 1 VERDICT approve, no blocking (2026-12-04); non-blocking applied to
+        the harness (line-buffered rows, pre-registered owner record and sole-material preconditions, docs); left:
+        room = 1 with a context yields '\\n' (unreachable at shipped bounds, s >= 91), the 8-character frame assumes
+        top_k <= 99 (schema max 50)",
+      checks: "ruff, mypy --strict clean; unit (search policy/find/search_unit, tutor_unit, obs eval_wired/find_spans,
+        agent) 713 passed; [db] test_judge_wait_db, test_find_obs_db, test_find_routes_db, test_tutor_find_db,
+        test_fact_source_db, test_prefix_search_db passed; trace-check 0 errors; guard-tests P7/P8 ok (base V/wave3
+        and origin/main); analyze.py --self-test ok; run.sh --run 1 --dry-run ok",
+      next: "the coordinator, after checking the budget: `bash spikes/judge-first-confirm/run.sh --run 1` in a morning
+        (06:00-11:49) or evening (18:00-23:49) Gulf-time window, then `--run 2` >= 6 h later in the other window, from
+        a checkout at this branch's code with `reader up` rebuilt on it; pilot the only active material, no
+        re-import between runs. Cost per run: upper $0.96 (480 calls at the $0.002 floor; cap $1.00), expected $0.16;
+        both runs upper $1.92, expected $0.33 (estimate.py, from the levers and arm E runs). Then: pick T -> the flip
+        (kl_owner_judge_first (9), after the SRV-OBS evaluation decision, open point 1); fail -> block for the owner",
+      what: "ADR-0040 stage 2, spec first, deep-reviewer approval (verification stages, pricing): per-channel gate,
+        judge order, K 10, snippets and judge.timeout_s (T from {1.5, 2.0}, chosen by the confirmation rule) in
+        policy.json and policy.schema.json; owner channel
+        always_judge, preselection = capped expanded set (expand_cap 50); SRV-SEARCH FR-SEARCH-24/-28/-34,
+        INV-SEARCH-11, VEC-SEARCH-9; SRV-OBS find span tree; a live check of 0 thinking tokens on judge.find (every CLI
+        bump); then two fixed confirmation runs >= 6 h apart (each: V0, V2, the judged arm at 2.0 s and a
+        harness-only degraded arm; responses at T = judged set if the waiter's recorded wait <= T else degraded; the smaller T
+        in {1.5, 2.0} at which, in each run, gain over V0 and V2, no type net loss > 2, p95 < 2.5 s and degraded <=
+        20% hold; each distinct set graded once per run; memory with thinking off; a failed confirmation without a
+        config change blocks for the owner, no re-roll) and OPS-DEPLOY FR-DEPLOY-16 mem_limit from the larger peak" }
+  - { id: V.judge-gate-budget, stage: V, kind: module, track: engineering, status: done,
       needs: [V.kl-search-find], branch: V/judge-gate,
       owner_decision: { decided_by: owner, date: 2026-11-30, usd_per_day: 3.00,
         what: "the owner channel's daily judge budget (ship gate (a) of V.spike.judge-gate), relayed to this task by
@@ -2237,7 +3238,7 @@ tasks:
         consent-gated, filled from judge_requests) and the labelling screen as a new owner tab on /settings; judge.align
         proposals refused at write by a runtime 8-word guard, read through the reader obs proposals export and committed
         by the agent through review. FR-OBS-14, -21, -22, -23, -24; VEC-OBS-1/4/5; FR-MANAGE-6" }
-  - { id: V.kl-ingest-packs, stage: V, kind: module, track: engineering, status: in_progress,
+  - { id: V.kl-ingest-packs, stage: V, kind: module, track: engineering, status: done,
       needs: [V.owner.adr-0039, V.spike.retrieval-ablation],
       merged: "2026-11-27: merged into V/slice-integration together with V.kl-active-view-readers, CONVERTER_VERSION
         held at r2 (r3 code present, gated by FR-INGEST-40/INV-INGEST-16 (e)-(i)). Code reviews: deep-reviewer (Fable)
@@ -2306,7 +3307,7 @@ tasks:
         (ties by ordinal, unequal counts orphan); cards cut at read time; property test over recorded model outputs.
         FR-INGEST-6, -10, -11, -12, -13, -14, -17, -31, -32; INV-INGEST-1, -2; VEC-INGEST-1, -3, -4; FR-PIPELINE-7;
         FR-TUTOR-5/8; INV-SEARCH-2; VEC-LESSON-3; FR-NOTEBOOK-2, INV-NOTEBOOK-2; FR-FRESH-3, -8, -10, VEC-FRESH-7" }
-  - { id: V.kl-active-view-readers, stage: V, kind: module, track: engineering, status: in_progress,
+  - { id: V.kl-active-view-readers, stage: V, kind: module, track: engineering, status: done,
       needs: [V.kl-ingest-packs],
       merged: "2026-11-27: merged into V/slice-integration (code review: deep-reviewer (Fable) round 1 changes (2:
         r3 bump held, FR-TUTOR-5 resolver cases), round 2 approve on b155076). Status stays in_progress only because
@@ -2835,7 +3836,7 @@ tasks:
         grounding re-measured as a gate; L5 boost once learner
         state exists (S6.SRV-RECALL). FR-TUTOR-5; NFR-TUTOR-1, -2, -3; INV-TUTOR-2. Supersedes V.tutor-retrieval where
         both change tutor retrieval" }
-  - { id: V.kl-r3-gates, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kl-search-find],
+  - { id: V.kl-r3-gates, stage: V, kind: module, track: engineering, status: done, needs: [V.kl-search-find],
       branch: V/kl-r3-gates,
       note: "2026-11-28. The r3 converter bump (SRV-INGEST FR-INGEST-40) is held at docling-2.151.1+r2 until gates
         (e)-(i) land on V/slice-integration. Gate status, verified on origin/V/slice-integration at 83e1831 by code
@@ -2955,7 +3956,7 @@ tasks:
           again."
       ],
       what: "spec revisions for FR-INGEST-40 gates (e), (f), (h), (i) and the final CONVERTER_VERSION r3 step" }
-  - { id: V.kl-r3-embed, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kl-search-find],
+  - { id: V.kl-r3-embed, stage: V, kind: module, track: engineering, status: done, needs: [V.kl-search-find],
       branch: V/kl-r3-embed,
       note: "2026-11-29. Blocker from the code review of PR #48 (V/kl-r3-bump): with the r2 legacy pack active and
         embedded, an r3 pack's search.embed dies overlay_superseded (buildable_pack returns the head pack only),
@@ -2998,7 +3999,7 @@ tasks:
         live psql helper, counts only; PASS at 0 locator citations without a valid quote_sha256, SKIP with none),
         run by the owner's `bash e2e/live/kl.sh`; server/tests/tutor/test_live_citations_db.py.",
       what: "test pins for the successor-pack embed fix; owner-run count of tutor citations without quote_sha256" }
-  - { id: V.kl-live, stage: V, kind: live, status: todo, needs: [V.kl-pipeline-checks, V.kl-tutor-find],
+  - { id: V.kl-live, stage: V, kind: live, status: done, needs: [V.kl-pipeline-checks, V.kl-tutor-find],
       branch: V/kl-live,
       notes: "2026-11-30 owner run 2 (zero credit), --material bashir-2025 --config --cascade: PASS 24 of 24, exit 0.
         Remove (2 cascade courses): 200, one manifest entry, no active pack, find no longer sees the material, open on
@@ -3096,6 +4097,79 @@ tasks:
       owner_steps: "add to reader.yaml (the file the stack starts with): budgets ... eval_usd_per_run: 1.50 and
         tasks judge.eval.sufficiency: { model: sonnet }; reader up; then e2e/live/kl.sh --material bashir-2025
         --config <reader.yaml> --with-eval --eval-set spec/fixtures/SRV-OBS/brain-eval-v1.yaml --eval-cap-usd 1.50" }
+  - { id: V.lesson-dataset, stage: V, kind: spike, status: done, needs: [],
+      what: "owner 2026-12-04: 'from our lessons, prepare a dataset', free only. Private JSONL dataset of the compiled
+        lessons (thinking moments, ADR-0041-shaped items, lesson-local concepts, page refs, diagram-label slots, the
+        owner's tutor history, questions-v2 links) for the Excalidraw diagram eval, ADR-0041 items and tutor benches",
+      result: "spikes/lesson-dataset/README.md. Generator build.py + run.sh read GET routes as the owner (plan_live's
+        one-row session, deleted by id hash); output ~/reader-live/datasets/lessons-<ts>/ (0700, files 0600), never
+        committed; stdout counts only. Run 2026-12-04: 3 compiled lessons (2 courses) of 128 listed; 61 moments
+        (25 explanation, 17 open, 12 recall, 3 pretest, 3 lab, 1 tradeoff), 31 diagram candidates, 38 items (12 with
+        a self key, 26 without), 129 claims, 4 lesson-local concepts (0 con: ids), 52 tutor questions, 1 of 40
+        questions-v2 linked; $0. Findings: compiled lessons' routes are not keyed per question (9 unmatched), so
+        pretest routing and answer keys need ADR-0041's schema; sectors are too coarse for concepts. Labelling plan
+        (not run): owner labels all 61 moments (~30 min, free); a model pass would cost <= $0.65 Sonnet / ~$0.03
+        Haiku (committed rates, measured tokens per character), needs owner approval since the data is book text",
+      review: "deep-reviewer round 1 (privacy focus) on 9a9e67c5: changes; blocking finding (session row not deleted
+        on every path, failed delete reported success) and the non-blocking ones fixed in d4b031c6 (try before the
+        INSERT, delete failure fails the run, no tracebacks, git-checkout refusal, trust_env off, concept keys by
+        lesson id, longest-prefix route keys, documented 100-revision and 50-question limits, assumptions marked)",
+      note: "owner, optional: deny rules for ~/reader-live/datasets/** in .claude/settings.json so agents cannot open the
+        private dataset (README privacy rule 4)" }
+  - { id: V.lesson-dataset-label, stage: V, kind: spike, status: blocked, readiness: ready-to-run,
+      needs: [V.lesson-dataset], branch: V/lesson-dataset-label,
+      reason: "ready to run; the paid run reads the Keychain token, which only the owner may start (T9 allows no
+        ready-to-run status, so the task is blocked on that step alone)",
+      ask: "run `bash spikes/lesson-dataset/label.sh` (hard cap $0.10), or grant the agent a budget.*_by_agent line and
+        an allow rule for it",
+      what: "owner 2026-12-04 (docs/decisions/2026-12-04-owner-confirm.md item 3): label the dataset's thinking moments
+        with Haiku 5.5, about $0.03, output private under ~/reader-live/datasets",
+      built: "spikes/lesson-dataset/label.py + label.sh (README 'Labelling pass', prompt label-v1): one Haiku 5.5 call per
+        moment (diagram wanted, kind from a closed list of 9, Excalidraw spec; an answer key per pretest/open item when
+        the moment or the lesson's claims state it); validator with 20 rule codes; labels.jsonl and
+        labels-manifest.json (0600) in the dataset directory; stdout counts and USD only. Token as spikes/tutor-call
+        (Keychain piped into the reader-spike-compile container, never printed). Hard cap $0.10: prepare refuses a cap
+        above it or above the live budget left, or an estimate upper bound above what is left after earlier labelling
+        runs; during the run a call starts only when its reserve is covered. label.py self-test and label.sh --dry-run
+        (fixture F01, fake model, no network) pass. Not run; $0 spent",
+      cost: "estimate for the 2026-12-04 dataset (61 moments, 26 items to key): upper ≈ $0.065 (input ≈ 141k tokens at the
+        1-hour cache-write rate $0.20/M, 1,200 output tokens per call at $0.50/M), expected ≈ $0.03-0.04; cap $0.10 from
+        live_runs_usd",
+      run: "bash spikes/lesson-dataset/label.sh   (cap $0.10, a lifetime cap over all labelling runs; --cap lowers it).
+        Then add the printed budget.ledger row (the counted USD), add it to budget.spent_usd, and the counts (never
+        text) to the README run log",
+      review: "deep-reviewer round 1 (privacy and cost): changes. Blocking, both fixed: (1) a failed Keychain read let
+        request 0 be taken as the token -> `security -w && cat`, and the entry rejects an empty or `{` first line;
+        (2) spend recorded only after a call returned -> `start` rows before each call, collector `eof` row,
+        work_spend counts unsettled/unseen calls at their reserve, errors keep the result's cost and are charged
+        at least the reserve. Non-blocking, fixed: all-failed run leaves the dataset unlabelled; meta as an object,
+        reserve called an estimate; malformed protocol lines are noise; a run lock; lifetime cap documented;
+        `label.py spent` for the ledger row; dry run exercises the token-line split; stderr size shown; item
+        suffixes with '#'; 20 rule codes, keys_not_list in the table. Kept: default cap $0.10 (the task's cap)",
+      run_by: "owner: the script reads the Keychain item reader-ai/claude-oauth-token. The agent may run it only after the
+        owner adds a budget.*_by_agent line and an allow rule for it, as budget.tutor_spike_by_agent for tutor-call;
+        decision item 3 approves the spend, not the Keychain read by the agent" }
+  - { id: V.harness-skills, stage: V, kind: setup, status: done, needs: [], branch: V/harness-skills,
+      what: "owner 2026-12-04: Claude Code project skills so iterations are formed and run simply and correctly and the
+        owner's preferences are followed: .claude/skills/iteration (pick ready tasks, brief template brief.md, worktree
+        per task from V/wave3, parallel launch, merge checklist with the progress.yaml conflict rule, one full
+        ci-local, allowed live checks, budget reservation, ledger, PR #51 body, one final report), spike
+        (pre-registration, void vs fail, no re-roll, run log, RESULT.md, owner-run vs agent-run, budget check per
+        funding key), owner-report (Russian report structure, Telegram only for important events via a file,
+        flag-only owner scripts, pushes as m1than), owner-decisions (where decisions are recorded, owner gates
+        prepared as confirm scripts, never-do list). No settings or hook change. $0",
+      review: "deep-reviewer (Fable) round 1: changes-required, 6 blocking, all fixed without a second round:
+        (1) Telegram text inline in double quotes expands $ and backticks -> text via a file and \"$(cat …)\";
+        (2) Keychain-reading runners agent-run only when a budget.*_by_agent line names the script;
+        (3) budget check also against the funding key's remainder (test_budget_usd: 30 - 23.30 ledger = 6.70 left)
+        and per-run caps; (4) iteration reserves the sum of all paid caps up front; (5) DoD waivers and
+        not_user_facing never in an agent-written script, the owner writes the DoD-Owner-Change trailer;
+        (6) e2e/live/** and allow-listed scripts need a secret-handling approve before merge and before running.
+        Non-blocking applied: spike skill named in the brief, four-round bound, never merge PR #51 (A9), review for
+        coordinator fixes, changes-required path, resume step, narrower triggers, cwd for relative allow rules,
+        git -c push not covered by deny rules, GH_TOKEN instead of gh auth switch, 3,488-char Telegram limit,
+        stage-exit notice, durable owner-script location, settings rule made consistent, done tasks record the
+        merge commit, `integration` updated to V/wave3" }
 
   # Stage 3 — ingestion and search
   - { id: S3.SRV-INGEST, stage: 3, kind: module, track: engineering, status: todo, needs: [S2.live, S0.spike.ingest-docling] }
@@ -3135,7 +4209,10 @@ tasks:
         overlays on a pack rebuild; also runs the facet-filter and current-state ablation on three sources" }
   - { id: S7.SRV-KB, stage: 7, kind: module, track: ai, status: todo, needs: [S5.live, S7.spike.pack-links] }
   - { id: S7.SRV-EXPORT, stage: 7, kind: module, track: product, status: todo, needs: [S7.SRV-KB] }
-  - { id: S7.SRV-MCP, stage: 7, kind: module, track: ai, status: todo, needs: [S7.SRV-KB] }
+  - { id: S7.SRV-MCP, stage: 7, kind: module, track: ai, status: todo, needs: [S7.SRV-KB],
+      note: "ADR-0040 stage 3, once accepted: before 4,000 or the judge-first order is the real mcp default, the SRV-MCP
+        evaluation re-measures them on real MCP over shareable L1 material (4,000 vs 2,000 never judge; judge first at
+        4,000 vs 4,000 never judge; ADR-0040's stage-2 rule)" }
   - { id: S7.WEB-KB, stage: 7, kind: module, track: product, status: todo, needs: [S7.SRV-KB, S4.WEB-UI] }
   - { id: S7.live, stage: 7, kind: live, status: todo, needs: [S7.SRV-EXPORT, S7.SRV-MCP, S7.WEB-KB] }
 

@@ -405,5 +405,5 @@ async def main() -> int:
 
 _original_slice = find_mod.judge_slice
 
-if __name__ == "__main__":
+if __name__ == "__main__" and os.environ.get("JG_AS_LIBRARY") != "1":  # spikes/mcp-judge reuses this file
     raise SystemExit(asyncio.run(main()))

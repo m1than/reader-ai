@@ -31,6 +31,12 @@ PROFILE_SETS: list[tuple[str, ...]] = [
     combo for n in range(len(PROFILES) + 1) for combo in itertools.combinations(PROFILES, n)
 ]
 KERNEL_PREFIX = "kernel-"
+# Runtime B (ADR-0042; FR-DEPLOY-17, -18): the B override and the profiles active under B (`kernels` never).
+OVERRIDE_B = FIXTURES / "cli-override-b.example.yaml"
+B_PROFILES = tuple(p for p in PROFILES if p != "kernels")
+FWD_PREFIX = "fwd-"
+KERNEL_FWD_PY = DEPLOY / "images" / "kernel_fwd.py"
+KERNEL_FWD_DOCKERFILE = DEPLOY / "images" / "kernel-fwd.Dockerfile"
 # worker-judge: FR-DEPLOY-16
 SECRET_CONSUMERS = {"postgres", "api", "worker", "worker-judge", "mcp", "agent-proxy"}
 SERVER_ROLES = ("api", "worker", "mcp")
@@ -67,10 +73,12 @@ def clean_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if not k.startswith("READER_")}
 
 
-def render(profiles: tuple[str, ...] = (), *, override: bool = False) -> dict[str, Any]:
-    """`docker compose config --format json` of deploy/compose.yaml, optionally with the override fixture."""
+def render(profiles: tuple[str, ...] = (), *, override: bool | Path = False) -> dict[str, Any]:
+    """`docker compose config --format json` of deploy/compose.yaml, optionally with an override fixture
+    (`True`: VEC-DEPLOY-3; a path: that fixture, e.g. VEC-DEPLOY-4)."""
     assert COMPOSE.exists(), "deploy/compose.yaml does not exist"
-    files = ["-f", str(COMPOSE)] + (["-f", str(OVERRIDE)] if override else [])
+    second = OVERRIDE if override is True else override if isinstance(override, Path) else None
+    files = ["-f", str(COMPOSE)] + (["-f", str(second)] if second is not None else [])
     args = [arg for p in profiles for arg in ("--profile", p)]
     proc = subprocess.run(  # noqa: S603
         ["docker", "compose", *files, *args, "config", "--format", "json"],  # noqa: S607
@@ -88,6 +96,15 @@ def all_renders() -> list[dict[str, Any]]:
 
 def full_render() -> dict[str, Any]:
     return render(PROFILES, override=True)
+
+
+def b_render() -> dict[str, Any]:
+    """Runtime B (ADR-0042, FR-DEPLOY-18): every profile but `kernels`, plus the B override (VEC-DEPLOY-4)."""
+    return render(B_PROFILES, override=OVERRIDE_B)
+
+
+def forwarders(model: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {name: svc for name, svc in model["services"].items() if name.startswith(FWD_PREFIX)}
 
 
 def kernel_services(model: dict[str, Any]) -> dict[str, dict[str, Any]]:

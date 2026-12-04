@@ -705,6 +705,24 @@ requirements:
       of interface language × lesson language (en/en, en/ru, ru/en, ru/ru): the toolbar's computed language is the
       interface's, the title, a markdown block and an output carry the lesson's; a Russian course title in an English
       list carries `lang="ru"`.
+  # Paired item (2026-12-04, task V.kb-g2-route; WEB-KB and SRV-KB FR-KB-12): reviewed with WEB-KB (deep-reviewer
+  # round 1 changes: the header overflow test; round 2 approve on 4b7f73c1); promoted with its Red tests.
+  - id: FR-UI-34
+    text: >-
+      **Concepts entry points (WEB-KB).** The route table adds `/concepts`, WEB-KB's page as a lazy chunk that loads
+      the `kb` catalogues with it (FR-UI-31's `withAreas`). `NAV_ITEMS` appends `{label: 'Concepts', to:
+      '/concepts', owner_only: true}` after "Observability" (FR-UI-11's header and the Courses drawer show it to the
+      owner; the app catalogue maps `nav.Concepts`, "Концепции" in Russian). A learner sees no link, and on
+      `/concepts` gets the not-found view (FR-UI-3) without any request to `/api/kb/*`. `I18N_AREAS` and the Russian
+      loaders (web/src/ui/ru-loaders.ts) add the area `kb` (web/src/kb/messages.en.ts and messages.ru.ts); the
+      route's loading state reads "Loading concepts" (`loading.concepts`). The shell is otherwise unchanged.
+      [unit] web/src/app/concepts-route.test.tsx: the owner's lazy route renders WEB-KB's page; a learner's
+      not-found view and request log without `/api/kb/`; design.test.tsx's NAV_ITEMS list and the link order;
+      i18n.test.ts's area list. [browser] e2e/web/ui/header.spec.ts (FR-UI-11's overflow matrix: seven widths,
+      three display names including 64 code points, four pages) with the fifth owner entry "Concepts" in its
+      ENTRIES, run and its result recorded in docs/progress.yaml, since a fourth entry once overflowed 390 px by
+      119 px. Green: web/src/app/lazy.test.tsx's fallback-nav list (FR-UI-11, the nav shown when the drawer chunk
+      fails) also gains `/concepts`; no other oracle changed.
 
 invariants:
   - id: INV-UI-1
@@ -787,3 +805,8 @@ vectors:
 # WEB-ACCOUNTS, WEB-FRESH, SRV-TUTOR's panel, WEB-MANAGE; the observability page (`app/observability`) is an area of
 # this spec. Paired test-locale pins: e2e/web/live/slice.live.ts (SRV-AUTH), e2e/web/live/owner.slice.ts (WEB-UI)
 # and e2e/live/lib/obs_browser.mjs (SRV-OBS) pass `locale: 'en-US'` to `newContext()`.
+
+# Paired note (2026-12-04, V/freshness-mount, WEB-FRESH FR-FRESHUI-8): the lazy `/materials/$materialId/freshness`
+# route accepts the material ids the lists carry (WEB-FRESH's `isMaterialId` in web/src/fresh/entry.ts, imported by
+# routes.tsx; a module with no imports) instead of a uuid only; any other id renders not-found without a request.
+# No requirement or test of this spec changes.

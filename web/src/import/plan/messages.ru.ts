@@ -55,6 +55,8 @@ const ru: Translation<typeof en> = {
   'sources.pages': 'Страниц: {n}',
   'sources.replan': 'Перепланировать',
   'sources.plan': 'Распланировать учёбу',
+  'sources.freshness': 'Проверить актуальность',
+  'sources.freshness_label': 'Проверить актуальность: {id}',
   'enum.material_status.imported': 'Импортирован',
   'enum.material_status.declared': 'Объявлен',
   'enum.material_status.queued': 'В очереди',

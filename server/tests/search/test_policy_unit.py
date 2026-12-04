@@ -64,8 +64,11 @@ def test_shipped_policy_validates_and_carries_the_initial_values() -> None:
     assert data == _shipped()
     assert data["routes"] == {f"{c}.{t}": _expected_route(c, t) for c in CHANNELS for t in TYPES}
     assert data["channels"] == {
-        "mcp": {"budget_default": 2000, "budget_max": 2000, "card_context": True},
-        "owner": {"budget_default": 2000, "budget_max": 21000, "card_context": True},
+        "mcp": {"budget_default": 4000, "budget_max": 4000, "card_context": True},  # ADR-0040 stage 1
+        "owner": {"budget_default": 2000, "budget_max": 21000, "card_context": True,
+                  # ADR-0040 stage 2 (kl_owner_judge_first (1)): built, gate off until the confirmation runs
+                  "judge_first": {"gate": {"mode": "never_judge", "margin": None}, "top_k": 10,
+                                  "timeout_s": 2.0}},
         "tutor": {"budget_default": 21000, "budget_max": 21000, "card_context": False},
         "pipeline": {"budget_default": 150000, "budget_max": 150000, "card_context": True},
     }
@@ -94,10 +97,12 @@ def test_judge_input_cap_equals_the_lane_bound() -> None:
 
 def _closed_objects(data: dict[str, Any]) -> list[dict[str, Any]]:
     route = data["routes"]["mcp.exact"]
+    first = data["channels"]["owner"]["judge_first"]
     return [
         data, data["channels"], data["channels"]["mcp"], data["routes"], route, route["filters"],
         data["question_rules"], data["question_rules"]["current_state"], data["card_budgets"],
         data["card_budgets"]["L2"], data["objective"], data["gate"], data["judge"], data["thresholds"],
+        data["channels"]["owner"], first, first["gate"],
     ]
 
 
@@ -112,8 +117,8 @@ def test_every_closed_object_refuses_an_extra_key(tmp_path: Path) -> None:
     ("path", "value"),
     [
         (("judge", "timeout_s"), 8.1),
-        (("channels", "mcp", "budget_default"), 2001),  # default above max
-        (("budget_min",), 2001),  # mcp's budgets below budget_min
+        (("channels", "mcp", "budget_default"), 4001),  # default above max
+        (("budget_min",), 4001),  # mcp's budgets below budget_min
         (("owner_judge_run_cap_usd",), 0.001),
         (("preselect_factor",), 0.9),
         (("thresholds", "judge.find.sufficiency_threshold"), 1.1),
@@ -124,6 +129,12 @@ def test_every_closed_object_refuses_an_extra_key(tmp_path: Path) -> None:
         (("routes", "mcp.exact", "l5_boost"), True),  # tutor only
         (("question_rules", "identifier"), ["(a+)+$"]),  # super-linear backtracking
         (("question_rules", "identifier"), ["("]),  # not a regex
+        (("channels", "owner", "judge_first", "top_k"), 0),
+        (("channels", "owner", "judge_first", "top_k"), 51),
+        (("channels", "owner", "judge_first", "timeout_s"), 0),
+        (("channels", "owner", "judge_first", "timeout_s"), 8.1),
+        (("channels", "owner", "judge_first", "gate", "mode"), "margin"),  # margin mode without a margin
+        (("channels", "owner", "judge_first", "gate", "mode"), "judge_last"),
     ],
 )
 def test_out_of_range_values_are_refused(tmp_path: Path, path: tuple[str, ...], value: Any) -> None:
@@ -148,6 +159,30 @@ def test_valid_variants_load(tmp_path: Path) -> None:
     data["routes"]["mcp.exact"]["filters"]["form"] = "code"
     data["routes"]["mcp.exact"]["filters"]["reliability_min"] = "B"
     assert _load(tmp_path, data).data["gate"]["margin"] == 0.05
+
+
+def test_judge_first_is_per_channel_and_its_gate_ships_off(tmp_path: Path) -> None:
+    """ADR-0040 stage 2 (kl_owner_judge_first (1)): owner alone carries judge_first; its gate stays
+    never_judge until the confirmation runs; every other channel reads the global gate and timeout."""
+    loaded = _policy().load()
+    assert loaded.judge_first("owner") == {"gate": {"mode": "never_judge", "margin": None}, "top_k": 10,
+                                           "timeout_s": 2.0}
+    assert [c for c in CHANNELS if loaded.judge_first(c) is not None] == ["owner"]
+    assert all(loaded.gate(c) == {"mode": "never_judge", "margin": None} for c in CHANNELS)
+    assert (loaded.judge_timeout_s("owner"), loaded.judge_timeout_s("tutor")) == (2.0, 2.2)
+    data = _shipped()
+    data["gate"] = {"mode": "always_judge", "margin": None}
+    data["channels"]["owner"]["judge_first"]["gate"] = {"mode": "margin", "margin": 0.05}
+    data["channels"]["owner"]["judge_first"]["timeout_s"] = 1.5
+    varied = _load(tmp_path, data)
+    assert varied.gate("owner") == {"mode": "margin", "margin": 0.05}
+    assert varied.gate("tutor") == {"mode": "always_judge", "margin": None}
+    assert (varied.judge_timeout_s("owner"), varied.judge_timeout_s("pipeline")) == (1.5, 2.2)
+    del data["channels"]["owner"]["judge_first"]
+    plain = _load(tmp_path, data)
+    assert plain.judge_first("owner") is None
+    assert plain.gate("owner") == {"mode": "always_judge", "margin": None}
+    assert plain.judge_timeout_s("owner") == 2.2
 
 
 def test_find_routes_are_the_route_ids() -> None:

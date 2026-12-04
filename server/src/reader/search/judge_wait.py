@@ -221,7 +221,7 @@ class Waiter:
 
     async def _request(self, call: JudgeCall, request_id: uuid.UUID, input_sha256: str,
                        context: Mapping[str, Any], done: asyncio.Future[str]) -> str:
-        timeout_s = float(self.policy.data["judge"]["timeout_s"])
+        timeout_s = self.policy.judge_timeout_s(call.channel)  # the channel's on a judge-first channel
         started = time.monotonic()
         async with self.engine.begin() as conn:
             deadline = (await conn.execute(text("SELECT now() + make_interval(secs => :t)"),

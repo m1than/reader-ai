@@ -298,6 +298,36 @@ describe('panel layout and grouped citations (FR-TUTOR-11, amended 2026-11-23)',
     expect(shown[0]).toBe(shown[1]);
   });
 
+  it('shows a marked partial answer\'s gaps as a notice, instead of not_grounded (tutor_partial_v2)', async () => {
+    const block = answered.answer!.blocks[0]!;
+    const shownFor = async (answer: Partial<NonNullable<QuestionState['answer']>>, grounded = false) => {
+      const state: QuestionState = { ...answered, grounded, answer: { ...answered.answer!, blocks: [block], ...answer } };
+      const parsed = await createTutorApi({ fetch: async () => new Response(JSON.stringify(state), { status: 200 }), onUnauthorized: () => {} })
+        .getQuestion(LESSON, QID);
+      render(<AskPanel lessonId={LESSON} revision={REV} cellId={null} api={fakeApi([parsed])} />);
+      await flush();
+      await ask();
+      await flush(1000);
+      const live = document.querySelector('[aria-live="polite"]') as HTMLElement;
+      const out = { text: live.textContent ?? '', items: [...live.querySelectorAll('.tutor-gaps li')].map((li) => li.textContent), links: live.querySelectorAll('.tutor-gaps a').length };
+      cleanup();
+      return out;
+    };
+    const partial = await shownFor({ gaps: ['how the reward is set', 'the [difficulty](https://example.com) rule'], outcome: 'grounded_partial' });
+    expect(partial.text).toContain('Not found in the sources:');
+    expect(partial.items).toEqual(['how the reward is set', 'the difficulty (https://example.com) rule']); // TutorText's linksAsText
+    expect(partial.links).toBe(0); // a gap is model text: a link renders as text
+    expect(partial.text).not.toContain('not fully grounded');
+    const invalid = await shownFor({ gaps: ['the reward, see s2'], outcome: 'ungrounded' });
+    expect(invalid.text).toContain('Not found in the sources:');
+    expect(invalid.text).toContain('This answer is not fully grounded in the book.');
+    const full = await shownFor({ gaps: [], outcome: 'grounded' }, true);
+    expect(full.text).not.toContain('Not found in the sources:');
+    const old = await shownFor({}, true); // an answer stored before tutor_partial_v2: neither key
+    expect(old.text).not.toContain('Not found in the sources:');
+    expect(old.text).not.toContain('not fully grounded');
+  });
+
   it('names an unlabelled focused cell generically and shows nothing without a focused cell', async () => {
     const { rerender } = render(<AskPanel lessonId={LESSON} revision={REV} cellId="x" cellLabel={null} api={fakeApi([answered])} />);
     await flush();

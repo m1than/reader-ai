@@ -311,6 +311,25 @@ class Jobs:
         assert row is not None  # noqa: S101 (inserted or present)
         return await self._defer(kind, key, payload, row, schedule_in)
 
+    async def insert_key(
+        self, conn: AsyncConnection, kind_name: str, args: BaseModel | Mapping[str, Any]
+    ) -> str:
+        """FR-EVENTS-35: the key row on the caller's open transaction, no job; the sweep defers it after 60 s.
+        Make it the caller's last statement before commit, and never enqueue the key in that transaction."""
+        kind = self.catalog.get(kind_name)
+        if kind is None:
+            raise JobError("unknown_kind")
+        payload = self._validate(kind, args)
+        key = idempotency_key(kind, payload)
+        await conn.execute(
+            text(
+                "INSERT INTO job_keys (kind, key, args, created_at, updated_at) VALUES (:kind, :key,"
+                " CAST(:args AS jsonb), statement_timestamp(), statement_timestamp()) ON CONFLICT DO NOTHING"
+            ),
+            {"kind": kind.name, "key": key, "args": _json(payload)},
+        )
+        return key
+
     async def _defer(
         self, kind: JobKind, key: str, payload: dict[str, Any], row: Mapping[str, Any], schedule_in: int
     ) -> Result:

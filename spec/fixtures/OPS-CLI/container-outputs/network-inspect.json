@@ -1,0 +1,17 @@
+[
+  {
+    "id": "reader-vec-net-kernel-verify",
+    "config": {
+      "id": "reader-vec-net-kernel-verify",
+      "mode": "hostOnly",
+      "labels": {"org.reader-ai.project": "reader-vec", "org.reader-ai.kernel": "kernel-verify"},
+      "pluginInfo": {"plugin": "container-network-vmnet"}
+    },
+    "status": {
+      "ipv4Subnet": "192.0.2.0/24",
+      "ipv4Gateway": "192.0.2.1",
+      "ipv6Subnet": "fd00:db8:0:1::/64"
+    },
+    "state": "running"
+  }
+]

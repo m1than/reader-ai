@@ -1,9 +1,10 @@
-# @trace FR-DEPLOY-8, INV-DEPLOY-8, VEC-DEPLOY-3
-"""OPS-DEPLOY [config]: the x-kernel template and the equality of every kernel service."""
+# @trace FR-DEPLOY-8, INV-DEPLOY-8, VEC-DEPLOY-3, VEC-DEPLOY-4
+"""OPS-DEPLOY [config]: the x-kernel template and the equality of every kernel service; under runtime B
+(ADR-0042) the equality of every forwarder."""
 
 from typing import Any
 
-from .conftest import full_render, kernel_services, requires_docker_cli, tmpfs_map
+from .conftest import b_render, forwarders, full_render, kernel_services, requires_docker_cli, tmpfs_map
 
 pytestmark = requires_docker_cli
 
@@ -61,3 +62,58 @@ def test_one_kernel_equals_the_spec_literals() -> None:
 def test_kernels_carry_no_secrets_volumes_ports_or_env() -> None:
     for name, svc in kernel_services(full_render()).items():
         assert not any(svc.get(k) for k in FORBIDDEN), name
+
+
+# INV-DEPLOY-8 under B (ADR-0042): forwarders instead of kernel services -------------------------------------
+
+MIB64 = "67108864"
+FWD_LITERAL: dict[str, Any] = {
+    "image": "reader-kernel-fwd:local",
+    "pull_policy": "build",
+    "user": "65532:65532",
+    "read_only": True,
+    "cap_drop": ["ALL"],
+    "security_opt": ["no-new-privileges:true"],
+    "mem_limit": MIB64,
+    "memswap_limit": MIB64,
+    "cpus": 0.5,
+    "pids_limit": 64,
+    "restart": "always",
+    "init": True,
+}
+FWD_HEALTH_TEST = ["CMD", "python3", "-I", "/opt/reader/kernel_fwd.py", "--health"]
+FWD_FORBIDDEN = ("secrets", "volumes", "ports", "environment", "tmpfs")
+FWD_RENDER_KEYS = {"build", "healthcheck", "networks", "command", "entrypoint"}
+
+
+def _without(svc: dict[str, Any], *keys: str) -> dict[str, Any]:
+    return {k: v for k, v in svc.items() if k not in keys}
+
+
+def test_b_has_no_kernel_service_and_equal_forwarders() -> None:
+    model = b_render()
+    assert not kernel_services(model)
+    fwds = forwarders(model)
+    assert set(fwds) == {"fwd-verify", "fwd-agent", "fwd-pair-1", "fwd-user-ivan"}
+    shapes = [_without(svc, "networks", "command") for svc in fwds.values()]
+    assert all(shape == shapes[0] for shape in shapes)
+
+
+def test_b_one_forwarder_equals_the_spec_literals() -> None:
+    model = b_render()
+    svc = forwarders(model)["fwd-verify"]
+    assert {k: svc.get(k) for k in FWD_LITERAL} == FWD_LITERAL
+    assert set(svc) == set(FWD_LITERAL) | FWD_RENDER_KEYS, set(svc) ^ (set(FWD_LITERAL) | FWD_RENDER_KEYS)
+    assert svc["build"]["dockerfile"] == "deploy/images/kernel-fwd.Dockerfile"
+    health = svc["healthcheck"]
+    assert health["test"] == FWD_HEALTH_TEST
+    postgres = model["services"]["postgres"]["healthcheck"]  # FR-DEPLOY-11's timing
+    timing = {k: v for k, v in health.items() if k != "test"}
+    assert timing == {k: v for k, v in postgres.items() if k != "test"}
+    assert svc["entrypoint"] is None
+    assert "profiles" not in svc
+
+
+def test_b_forwarders_carry_no_secrets_volumes_ports_env_or_tmpfs() -> None:
+    for name, svc in forwarders(b_render()).items():
+        assert not any(svc.get(k) for k in FWD_FORBIDDEN), name

@@ -7,7 +7,7 @@ import plistlib
 import re
 import ssl
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -25,6 +25,7 @@ from reader.cli.commands import (
     docker,
     ensure_run_dir,
     guarded,
+    helper_source,
     load,
     ps,
     watcher_running,
@@ -32,7 +33,7 @@ from reader.cli.commands import (
 from reader.cli.errors import CliError
 from reader.cli.resolve import SYSTEM_SERVICE, host_resolvers, in_git_work_tree
 from reader.cli.stack import Rendered, make_plan, volume_user
-from reader.config import SecretResolutionError, load_config, resolve
+from reader.config import ReaderConfig, SecretResolutionError, load_config, resolve
 
 ROOT_CRT: Final = "/data/caddy/pki/authorities/local/root.crt"
 BACKUP_LABEL: Final = "org.reader-ai.backup"
@@ -237,6 +238,54 @@ def judge_slots_check(config: Any, agents: bool) -> tuple[bool, str]:
     return FIND not in missing, hint
 
 
+B_CHECKS: Final = (
+    "container", "container-system", "pf-helper", "default-network", "kernel-ports", "kernel-image"
+)
+
+
+def _doctor_runtime_b(
+    ctx: Ctx, config: ReaderConfig, project: str | None, check: Callable[[str, bool, str], None]
+) -> None:
+    """FR-CLI-15 revision: the B checks, each `ok` with a detail and never a value; skipped under docker."""
+    from reader.cli import kernelvm
+
+    if config.kernels.runtime != "apple-container":
+        for name in B_CHECKS:
+            check(name, True, "runtime docker")
+        return
+
+    def attempt(name: str, call: Callable[[], object], detail: str) -> bool:
+        try:
+            call()
+        except CliError as error:
+            check(name, False, f"{error.code}: {error}")
+            return False
+        check(name, True, detail)
+        return True
+
+    attempt("container", lambda: kernelvm.check_version(ctx.runner, ctx.env),
+            f"apple/container {kernelvm.CONTAINER_VERSION}")
+    attempt("container-system", lambda: kernelvm.check_running(ctx.runner, ctx.env), "running")
+    attempt("pf-helper", lambda: kernelvm.check_helper(ctx.runner, ctx.env, helper_source(ctx)), "installed")
+    vms: list[Any] = []
+    try:
+        vms = kernelvm.list_vms(ctx.runner, ctx.env)
+        default = kernelvm.default_network_running(vms)
+        detail = "a VM runs on the default network" if default else "none running"
+        check("default-network", not default, detail)
+    except CliError as error:
+        check("default-network", False, error.code)
+    handles = [u.handle for u in config.users]
+    specs = kernelvm.plan(project or "reader", handles, config.kernels.host_port_base)
+    held = {v.owned(project) for v in vms if project is not None and v.state == "running"}
+    busy = [p for s in specs if s.kernel not in held for p in (s.gateway_port, s.control_port)
+            if not kernelvm.port_free(p)]
+    check("kernel-ports", not busy, f"in use: {busy}" if busy else f"{2 * len(specs)} ports free or held")
+    image = docker(ctx, "docker", "image", "inspect", kernelvm.KERNEL_IMAGE, "--format", "{{.Id}}")
+    present = image is not None and image.code == 0
+    check("kernel-image", present, "present" if present else f"{kernelvm.KERNEL_IMAGE} missing in Docker")
+
+
 @guarded
 def cmd_doctor(ctx: Ctx, config_path: Path, as_json: bool = False) -> int:
     config = load_config(config_path)  # a configuration error exits 2 before any check runs
@@ -264,9 +313,10 @@ def cmd_doctor(ctx: Ctx, config_path: Path, as_json: bool = False) -> int:
     # the first `up` with agents.
     chosen = choose_profiles(ctx, config)
     try:
-        project = load(ctx, config_path, chosen, config)
+        project = load(ctx, config_path, chosen, config, runtime=config.kernels.runtime)
     except (CliError, OSError) as error:
         check("config", False, error.code if isinstance(error, CliError) else "unreadable")
+    _doctor_runtime_b(ctx, config, project.model.name if project is not None else None, check)
     check("judge_slots", *judge_slots_check(config, "agents" in chosen))  # FR-CLI-25
     if project is not None:
         check("config", True, f"{len(config.users)} user(s)")

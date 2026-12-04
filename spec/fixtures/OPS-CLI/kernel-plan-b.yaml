@@ -1,0 +1,44 @@
+# VEC-CLI-5 (draft, kernel_runtime_b_revision): the B kernel plan (OPS-CLI FR-CLI-26, -27, -28) for VEC-CLI-1's
+# users (ivan, then anna) with `kernels: {runtime: apple-container, host_port_base: 18800}` and the rendered project
+# name `reader-vec`. Input: the config plus the project name; output: the services in port order, their apple/container
+# names, networks, ports, the constant `container run` argv, the caller and its token file. No values: `<token>` is
+# never part of a plan; it exists only in the watcher's memory and on the stdin of FR-CLI-28's two delivery calls.
+input:
+  project: reader-vec
+  users: [ivan, anna]
+  host_port_base: 18800
+
+# FR-CLI-26: the declared set in this order; service i gets gateway port base + 2i and control port base + 2i + 1.
+services:
+  - { kernel: kernel-verify,    vm: reader-vec-kernel-verify,    network: reader-vec-net-kernel-verify,    gateway_port: 18800, control_port: 18801, caller: worker, caller_uid: 10001, forwarder: fwd-verify,    compose_network: sb-verify }
+  - { kernel: kernel-agent,     vm: reader-vec-kernel-agent,     network: reader-vec-net-kernel-agent,     gateway_port: 18802, control_port: 18803, caller: worker, caller_uid: 10001, forwarder: fwd-agent,     compose_network: sb-agent }
+  - { kernel: kernel-pair-1,    vm: reader-vec-kernel-pair-1,    network: reader-vec-net-kernel-pair-1,    gateway_port: 18804, control_port: 18805, caller: api,    caller_uid: 10001, forwarder: fwd-pair-1,    compose_network: sb-pair-1 }
+  - { kernel: kernel-user-ivan, vm: reader-vec-kernel-user-ivan, network: reader-vec-net-kernel-user-ivan, gateway_port: 18806, control_port: 18807, caller: api,    caller_uid: 10001, forwarder: fwd-user-ivan, compose_network: sb-user-ivan }
+  - { kernel: kernel-user-anna, vm: reader-vec-kernel-user-anna, network: reader-vec-net-kernel-user-anna, gateway_port: 18808, control_port: 18809, caller: api,    caller_uid: 10001, forwarder: fwd-user-anna, compose_network: sb-user-anna }
+
+# FR-CLI-26: one network per kernel service, created once if absent (labels checked as for VMs).
+network-create-argv: [container, network, create, --internal, --label, "org.reader-ai.project=<project>", --label, "org.reader-ai.kernel=<kernel>", "<network>"]
+
+# FR-CLI-26 / OPS-SANDBOX FR-SANDBOX-10: the measured B flags (spikes/kernel-microvm run.sh B_FLAGS) plus the /run/reader
+# tmpfs, the per-service network, the loopback-only publishes and the token-mode argument. Constant except the <…> slots.
+run-argv: [container, run, -d, --name, "<vm>",
+  --label, "org.reader-ai.project=<project>", --label, "org.reader-ai.kernel=<kernel>",
+  --user, "1000:1000", --read-only,
+  --tmpfs, /home/lab, --tmpfs, /tmp, --tmpfs, /run/evcxr, --tmpfs, /run/reader,
+  --cap-drop, ALL, --ulimit, "nproc=256:256", --memory, 2g, --cpus, "2", --no-dns,
+  --network, "<network>",
+  -p, "127.0.0.1:<gateway_port>:8888", -p, "127.0.0.1:<control_port>:8889",
+  "reader-kernel:local", --token-file, /run/reader/token]
+
+delete-argv: [container, delete, --force, "<vm>"]
+
+# FR-CLI-28: kernel first, then the caller. The kernel-side script is a constant; the value goes only on stdin.
+kernel-delivery-argv: [container, exec, -i, --user, "1000:1000", "<vm>", sh, -c,
+  'umask 077; cat > /run/reader/.token.tmp && mv /run/reader/.token.tmp /run/reader/token']
+caller-delivery: "FR-CLI-6's docker exec protocol into <caller> as <caller_uid>, name kernel-token-<kernel>"
+
+# FR-CLI-27 (c): one entry, with its held subnets and found bridge, per kernel whose VM exists and whose bridge was
+# found (vmnet creates the bridge only while a VM is attached; RESULT.md pf variant); 0 to 8 entries.
+pf-apply-argv: [sudo, -n, /usr/local/sbin/reader-kernel-pf, apply, stack, "<v4/24>,<ula/64>,<bridgeN>", "..."]
+pf-show-argv: [sudo, -n, /usr/local/sbin/reader-kernel-pf, show, stack]
+pf-down-argv: [sudo, -n, /usr/local/sbin/reader-kernel-pf, down, stack]

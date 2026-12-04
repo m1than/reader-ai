@@ -1,0 +1,21 @@
+# VEC-SKILLS-3: `arm(concept_id, salt) -> "pair" | "control"` (SRV-SKILLS FR-SKILLS-4).
+# Rule: h = sha256 of the UTF-8 bytes of "<salt>:<concept_id>"; the arm is "pair" iff int(first 8 hex digits of h, 16)
+# is even, else "control". The `h8` values were computed with Python's hashlib on 2026-12-04 (a one-line command in
+# the shell, not the code under test) and are pinned here so a change of the rule fails the test.
+# Concept ids are hand-made in the style of ADR-0039's example (`con:bip-32`); no book text.
+
+rule: "sha256(salt + ':' + concept_id), first 8 hex digits as an integer, even -> pair"
+cases:
+  - { salt: ps-2026-12-a, concept: "con:hmac",                h8: 487e5a19, arm: control }
+  - { salt: ps-2026-12-a, concept: "con:hardened-derivation", h8: 7b91a2aa, arm: pair }
+  - { salt: ps-2026-12-a, concept: "con:chain-code",          h8: 7913627f, arm: control }
+  - { salt: ps-2026-12-a, concept: "con:seed-entropy",        h8: 89187ff4, arm: pair }
+  - { salt: ps-2026-12-a, concept: "con:mnemonic-checksum",   h8: 3c3f6e7c, arm: pair }
+  - { salt: ps-2026-12-a, concept: "con:extended-key",        h8: bf2b0f29, arm: control }
+  - { salt: ps-2026-12-a, concept: "con:bip-32",              h8: 3c02d0f9, arm: control }
+  - { salt: ps-2026-12-a, concept: "con:base58check",         h8: a9aa3767, arm: control }
+  - { salt: ps-2026-12-b, concept: "con:hmac",                h8: a28e481e, arm: pair }      # another salt, another arm
+  - { salt: ps-2026-12-b, concept: "con:hardened-derivation", h8: 8eb8f492, arm: pair }
+refusals:
+  - { salt: ps-2026-12-a, concept: "hmac",     error: concept_id_invalid }   # SRV-KB is_concept_id false
+  - { salt: "",           concept: "con:hmac", error: salt_empty }

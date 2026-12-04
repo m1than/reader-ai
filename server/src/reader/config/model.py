@@ -130,6 +130,29 @@ class Observability(BaseModel):
     retention_days: Annotated[int, Field(ge=1, le=365)] = 30
 
 
+class Kernels(BaseModel):
+    """FR-CONFIG-30: the kernel languages, the runtime (ADR-0042: docker is option A, apple-container
+    option B) and the first of the loopback ports OPS-CLI derives for each kernel service under B."""
+
+    model_config = _FROZEN
+    languages: tuple[Text, ...] = ()
+    runtime: Literal["docker", "apple-container"] = "docker"
+    host_port_base: Annotated[int, Field(ge=1024, le=65520)] = 18800
+
+    @model_validator(mode="after")
+    def _unique_languages(self) -> Self:
+        if not unique(list(self.languages)):
+            raise ValueError("not_unique")
+        return self
+
+
+def _kernels_form(value: object) -> object:
+    """The list form is the languages alone (FR-CONFIG-30)."""
+    if isinstance(value, (list, tuple)):
+        return {"languages": tuple(value)}
+    return value
+
+
 class ReaderConfig(BaseModel):
     model_config = _FROZEN
     version: Annotated[Literal[1], BeforeValidator(_exact_int)]  # schema keeps "const": 1
@@ -138,7 +161,9 @@ class ReaderConfig(BaseModel):
     # Mappings are FrozenDict (immutable, yet copyable, picklable, dumpable); defaults come from factories.
     tasks: Annotated[Mapping[str, Task], AfterValidator(_tasks)] = Field(default_factory=_empty)
     budgets: Budgets | None = None
-    kernels: tuple[Text, ...] = ()
+    kernels: Annotated[
+        Kernels, BeforeValidator(_kernels_form, json_schema_input_type=tuple[Text, ...] | Kernels)
+    ] = Field(default_factory=Kernels)
     materials: tuple[Material, ...] = ()
     sectors: Opaque = Field(default_factory=_empty)
     sharing: Opaque = Field(default_factory=_empty)
@@ -146,7 +171,7 @@ class ReaderConfig(BaseModel):
 
     @model_validator(mode="after")
     def _unique(self) -> Self:
-        lists = ([u.handle for u in self.users], [m.id for m in self.materials], list(self.kernels))
+        lists = ([u.handle for u in self.users], [m.id for m in self.materials], list(self.kernels.languages))
         if not all(unique(values) for values in lists):
             raise ValueError("not_unique")
         return self

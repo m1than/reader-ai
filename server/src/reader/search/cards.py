@@ -62,6 +62,16 @@ def judged_text(card: Card, body: str) -> str:
     return body if card.context is None else card.context + "\n" + body
 
 
+def snippet(card: Card, body: str, room: int) -> str:
+    """ADR-0040 stage 2 (kl_owner_judge_first (3)): what the judge reads for a card on a judge-first
+    channel, at most `room` code points: the context's head (at most half), a newline, then the body's
+    head in what is left; without a context the body's head. Both cut at whitespace."""
+    if card.context is None:
+        return cut_chars(body, room)
+    head = cut_chars(card.context, room // 2)
+    return head + "\n" + cut_chars(body, max(0, room - len(head) - 1))
+
+
 def to_json(card: Card, judged: bool) -> dict[str, Any]:
     body: dict[str, Any] = {
         "id": card.id,

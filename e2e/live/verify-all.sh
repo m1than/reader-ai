@@ -5,8 +5,11 @@
 #   bash e2e/live/verify-all.sh --config ~/path/to/reader.yaml
 #
 # Runs e2e/live/stage-1.sh (stack, edge, ADR-0026 secrets, software passkey, watcher) and the Playwright browser suite
-# in e2e/web/live/ (CDP virtual passkey, lesson rendering, notebook cells, sandbox probes, CSP, axe). Writes
-# e2e/live/out/REPORT.md (one PASS/FAIL line per check, timings, artifact paths) and exits 1 on any FAIL.
+# in e2e/web/live/ (CDP virtual passkey, lesson rendering, notebook cells, sandbox probes, CSP, axe), then
+# e2e/live/dod-report.sh: the server, web and [browser] suites with their reporters and tools/dod/report.mjs over
+# e2e/live/out/results/, which rewrites docs/dod/INDEX.md and report.json (OPS-DOD FR-DOD-10). Writes
+# e2e/live/out/REPORT.md (one PASS/FAIL line per check, timings, artifact paths, one line per operation) and exits 1
+# on any FAIL, including a report.mjs exit other than 0.
 # Starts nothing; changes only the test learner `live-check` (reset, fixture lesson) and restarts api and postgres
 # once (stage-1 watcher checks). Never prints a secret, a token or the environment.
 set -euo pipefail
@@ -94,6 +97,9 @@ chmod 700 "$OUT"
 strip() { sed -E $'s/\x1b\\[[0-9;]*m//g'; }
 RESULTS="$OUT/results.txt"
 : >"$RESULTS"
+LEDGER_PY=(uv run --quiet python -I "$ROOT/e2e/live/lib/dod_ledger.py" --project "$PROJECT")
+# The database clock before anything runs: ledger.jsonl counts only this run's settle rows (OPS-DOD FR-DOD-4).
+since="$(cd "$ROOT/server" && "${LEDGER_PY[@]}" --print-now 2>/dev/null || true)"
 
 # --- Stage 1 ----------------------------------------------------------------------------------------------------------
 t0=$SECONDS
@@ -112,11 +118,32 @@ browser_s=$((SECONDS - t0))
 grep -E '^(PASS|FAIL|SKIP) ' "$OUT/browser.txt" >>"$RESULTS" || true
 [[ -s "$OUT/browser.txt" ]] || echo "FAIL browser: helper produced no output" >>"$RESULTS"
 
+# --- Definition of Done (OPS-DOD FR-DOD-4, FR-DOD-10): inputs in out/results/, report.mjs last into docs/dod/ ---------
+# live.log is this run's result lines; axe.json and timings.jsonl are the browser suite's (slice.live.ts). The server,
+# web and [browser] suites run with their reporters inside dod-report.sh ($0; pytest's [db] cases use Docker).
+DOD="$OUT/results"
+mkdir -p "$DOD"
+for f in axe.json timings.jsonl; do
+  if [[ -f "$OUT/$f" ]]; then cp "$OUT/$f" "$DOD/$f"; fi
+done
+# ledger.jsonl: this run's agent_spend settle rows (dod_ledger.py). The run calls no model, so it is normally empty;
+# a row in it is spend made while the run ran. A `FAIL dod:` line fails the run (verdict) but maps no operation.
+if [[ -z "$since" ]]; then
+  echo "FAIL dod: the database clock for ledger.jsonl could not be read" >>"$RESULTS"
+elif ! (cd "$ROOT/server" && "${LEDGER_PY[@]}" --since "$since" --out "$DOD/ledger.jsonl") 2>"$OUT/dod.ledger.txt"; then
+  echo "FAIL dod: ledger.jsonl could not be written (see out/dod.ledger.txt)" >>"$RESULTS"
+fi
+cp "$RESULTS" "$DOD/live.log"
+t0=$SECONDS
+dod_rc=0
+bash "$ROOT/e2e/live/dod-report.sh" --results "$DOD" --suites >"$OUT/dod.txt" 2>&1 || dod_rc=$?
+dod_s=$((SECONDS - t0))
+
 # --- Report -----------------------------------------------------------------------------------------------------------
 pass=$(grep -c '^PASS ' "$RESULTS" || true)
 fail=$(grep -c '^FAIL ' "$RESULTS" || true)
 skip=$(grep -c '^SKIP ' "$RESULTS" || true)
-verdict=PASS; ((fail == 0)) || verdict=FAIL
+verdict=PASS; ((fail == 0 && dod_rc == 0)) || verdict=FAIL
 {
   echo "# Live verification — $verdict"
   echo
@@ -124,15 +151,22 @@ verdict=PASS; ((fail == 0)) || verdict=FAIL
   echo "- Commit: $(git -C "$ROOT" rev-parse --short HEAD) ($(git -C "$ROOT" rev-parse --abbrev-ref HEAD))"
   echo "- Stack: project \`$PROJECT\` at $READER_URL"
   echo "- Totals: $pass passed, $fail failed, $skip skipped"
-  echo "- Timings: stage-1 ${stage1_s}s, browser ${browser_s}s"
+  echo "- Timings: stage-1 ${stage1_s}s, browser ${browser_s}s, Definition-of-Done suites and report ${dod_s}s"
   echo
   echo "| Result | Check |"
   echo "| --- | --- |"
   sed -E 's/^(PASS|FAIL|SKIP) (.*)$/| \1 | \2 |/' "$RESULTS"
   echo
+  echo "## Definition of Done (docs/dod/INDEX.md; dod-report.sh exit $dod_rc)"
+  echo
+  # One `<status> <id> (<n> missing, <n> failed)` line per operation, the suites' FAIL lines and the exit line.
+  grep -E '^(PASS|FAIL|MISSING|WAIVED|NA) |^dod: report' "$OUT/dod.txt" | sed 's/^/    /' \
+    || echo "    dod-report.sh printed no result (see out/dod.txt)"
+  echo
   echo "## Artifacts (in e2e/live/out/, not committed)"
   echo
-  echo "- stage-1.log, browser.txt, playwright.log, playwright.json"
+  echo "- stage-1.log, browser.txt, playwright.log, playwright.json, axe.json, timings.jsonl, dod.txt"
+  echo "- results/: the report.mjs inputs (live.log, pytest.xml, vitest.json, playwright.json, axe.json, timings.jsonl)"
   shots=("$OUT"/screenshots/*.png)
   [[ -e "${shots[0]}" ]] && echo "- screenshots/: ${shots[*]##*/}"
   echo "- trace.zip (cookie values redacted; open with: npx playwright show-trace e2e/live/out/trace.zip)"

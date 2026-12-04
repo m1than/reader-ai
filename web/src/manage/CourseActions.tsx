@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPlanApi, type Preview } from '../import/plan/api';
 import { useServices } from '../app/context';
+import { freshnessHref } from '../fresh/entry';
 import { textLang, useLocale } from '../ui/i18n';
 import type { Course } from './api';
 import { useCourses, useManageApi, useOwner, useRefresh } from './hooks';
@@ -64,10 +65,13 @@ export function CourseActions({ courseId, title }: { courseId: string; title: st
       fail(e);
     }
   };
+  const fresh = course?.material_id ? freshnessHref(course.material_id) : null;
   const items: MenuItemSpec[] = [
     { label: t('rename'), onSelect: () => setMode('rename') },
     { label: t('course.describe'), onSelect: () => setMode('describe') },
     { label: t('course.dates'), onSelect: () => setMode('dates'), hidden: !course?.plan },
+    // WEB-FRESH FR-FRESHUI-8: a link to the freshness card of the course's source, when its id is inside the rule.
+    { label: t('course.freshness'), href: fresh ?? '', hidden: fresh === null },
     { label: t('move_up'), onSelect: () => void move(-1), hidden: !course || index === 0 },
     { label: t('move_down'), onSelect: () => void move(1), hidden: !course || index === list.length - 1 },
     { label: t('course.archive'), onSelect: () => void archive() },

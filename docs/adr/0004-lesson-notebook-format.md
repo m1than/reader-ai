@@ -9,6 +9,10 @@ revisit_when: "A lesson needs a construct that cannot be expressed as a cell plu
 
 ## Context
 
+> Amendment proposed by [ADR-0041](0041-learner-model-telemetry-diagnosis-adaptive-route.md) (2026-12-02): `diagnostic` becomes a graded pretest on the lesson's own concepts, a new `check` kind closes the lesson, graded items name exactly one concept id and `recall` 1–5, and the notebook declares `teaches`. In force once ADR-0041 is accepted; then, where the two disagree, ADR-0041 wins.
+
+> Amendment proposed by [ADR-0044](0044-learning-skills-layer.md) (2026-12-04): a new kind `principle_pair` (two constructed cases, a comparison prompt, a self-graded compare item); check items may carry `facet`, `far_label`, `skill` and, on the principle item, a cited `principle`; `explain`, `lab` and `tradeoff` cells may name `concepts`; the notebook stamps each concept's experiment arm. In force once ADR-0044 is accepted; then, where the two disagree, ADR-0044 wins.
+
 Owner decision, 2026-11-20: one notebook per lesson plus a course index, using the lesson template from the blockchain study. The Chapter 1 lesson in the Claude Docs knowledge base had these parts: diagnostic questions, reading route through the chapter, explanations with derivations, what changed since the book, errata, trade-off tables, labs with self-verifying asserts, notes (konspekt), open questions.
 
 ## Options

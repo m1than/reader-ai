@@ -107,10 +107,10 @@ describe('data and loading (FR-FRESHUI-1)', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Source freshness');
     cleanup();
     await act(async () => {
-      render(<AppRoot initialPath="/materials/not-a-uuid/freshness" fetch={fetchFn as unknown as typeof fetch} navigateAway={vi.fn()} />);
+      render(<AppRoot initialPath="/materials/a%2Fb/freshness" fetch={fetchFn as unknown as typeof fetch} navigateAway={vi.fn()} />);
     });
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Not found' })).toBeTruthy());
-    expect(urls.filter((u) => u.includes('not-a-uuid'))).toEqual([]);
+    expect(urls.filter((u) => u.includes('freshness') && !u.includes(s.material_id))).toEqual([]);
   });
 });
 

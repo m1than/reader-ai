@@ -117,7 +117,11 @@ review: "deep-reviewer (Fable) design review, 2026-11-24. Round 1 (37ac503..431a
   with slot_unsupported until SRV-AGENT's worker-side eval-line judge.find capability is merged."
 layer: server
 track: engineering
-adr: [ADR-0018, ADR-0032, ADR-0033, ADR-0035, ADR-0038, ADR-0011, ADR-0012, ADR-0024, ADR-0025, ADR-0026, ADR-0039]
+adr: [ADR-0018, ADR-0032, ADR-0033, ADR-0035, ADR-0038, ADR-0011, ADR-0012, ADR-0024, ADR-0025, ADR-0026, ADR-0039, ADR-0040]
+# Paired with SRV-SEARCH kl_mcp_budget (ADR-0040 stage 1, V.mcp-budget-4000, 2026-12-04): FR-OBS-44's mcp profile
+# budget is channels.mcp.budget_default, now 4,000; the code is unchanged, test_eval_wired.py's pin follows it.
+# Approved with that block (deep-reviewer round 1, blocking fixed, 2026-12-04). An evaluation at 4,000 reads up to
+# about twice the card text per judge.eval call; its cost is unmeasured (kl_mcp_budget effect (i)).
 
 paths:
   - server/src/reader/obs/**
@@ -1389,10 +1393,27 @@ requirements:
       CPU, Rotel 32 MiB, Jaeger 50 MiB, the database +51.6 MB. Limits: mlflow 1g (stays; 45 % headroom at the
       burst), rotel 256m and jaeger 256m (unchanged), `store_bytes_max` 4 GiB (structural, FR-OBS-31). Growth:
       1.45 KB a stored span (51.6 MB / 35,560). An opt-in [image] burst test replays the same load and fails on a
-      dropped span, p95 above 30 s, or a peak above 80 % of a limit. Not verified until implemented (code review
-      of 8466329): the replay is not built yet, so the limits above rest on round 9's spike only; the burst test
-      lives in the test suite (its replay is the test's own code, never shipped) and skips with that reason; the
-      shipped `reader.obs.burst` holds only the limits.
+      dropped span, p95 above 30 s, or a peak above 80 % of a limit. The replay is the test's own code, never
+      shipped (server/tests/obs/burst_replay.py, after spikes/obs-stack/round9.py `load`). The store is WAL, as
+      in round 9 and the shipped stack: the image's `mlflow-migrate` runs on the fresh volume first, the test
+      checks `journal_mode` is `wal` and prints it with the numbers; then MLflow, Rotel and Jaeger start as
+      test_images._backend runs them. One client container from the server image on the otel and obs networks
+      sends the counts in `reader.obs.burst` with round 9's 0.2 s pause after each lesson, through a
+      BatchSpanProcessor with round 9's settings (max_queue_size 50,000, batch 512, delay 1 s, so the SDK queue
+      does not drop and the test measures the backend; the shipped exporter keeps its own bounds), to Rotel,
+      which exports to MLflow and Jaeger; then the bench upload (a 40-record dataset and 3 Runs; all six
+      answers must be 2xx). Ingest latency is round 9's: the first job of every third lesson and every fifth
+      question, from its end until `GET /api/3.0/mlflow/traces/get` first returns any of its spans, polled for
+      at most 300 s in all (every sample must be found). Stored spans are counted per sent trace through the
+      same call, repeated until every trace is complete, three passes 5 s apart add nothing, or 600 s pass;
+      dropped = sent − stored, and sent must equal the declared load. Peaks come from `docker stats
+      --no-stream` on the host while the client runs; a call counts only when it reports all three members
+      (a `--` figure of a member not yet sampled by Docker is not counted). The test fails on a sampling error
+      (a non-zero exit, a timeout, an unknown figure), on no counted sample, or on a gap above 15 s between
+      counted samples from the client's start to its end. test_images_phase2.py's `test_burst_limits` runs
+      only with READER_TEST_BURST=1 on top of READER_TEST_IMAGE_BUILD=1 and prints its numbers, which
+      FR-OBS-34 item 6 records. Until a run is recorded, the limits above rest on round 9's spike only. The
+      shipped `reader.obs.burst` holds only the limits and the load's counts.
   - id: FR-OBS-36
     text: >-
       Text-free `find` spans (ADR-0039 B9; ADR-0032 Decision 5 as amended; ADR-0034 stays rejected). SRV-SEARCH
@@ -1425,7 +1446,11 @@ requirements:
       (d) `find.preselect` (RERANKER): `reader.find.merged` (cards merged by `same_point`), `reader.find.gate`
           ∈ {separated, not_separated}, `reader.find.expanded` (bool, step 5 ran), `reader.find.candidates_in`,
           `reader.find.cards`, `reader.find.tokens`, `reader.find.budget_tokens` (the 1.5 × budget), and the
-          documents of its first 25 selected cards.
+          documents of its first 25 selected cards. On a judge-first channel whose gate does not separate
+          (`reader.find.expanded` true; ADR-0040 stage 2, paired SRV-SEARCH kl_owner_judge_first (5)) step 5
+          applies no budget: the span records the capped expanded set, and `reader.find.budget_tokens` equals its
+          `reader.find.tokens`. With a separated gate the span is as before on every channel. Keys and span names
+          are unchanged.
       (e) `find.judge_wait` (CHAIN), only when step 6 is attempted: `reader.judge.input_sha256` (64 hex, the key
           of the recorded output), `reader.judge.input_tokens`, `reader.judge.kept`, `reader.judge.dropped`,
           `reader.judge_ran`, `reader.judge_source`, `reader.judge_skip`. The waiter enqueues the `judge.find`
@@ -1827,7 +1852,8 @@ requirements:
       - `find(conn, owner, question, profile)`: the owner's `users` row (handle, role) and reader.yaml's
         provider flag make SRV-SEARCH's `Caller(owner, (role,), provider)`; SRV-SEARCH `find` runs on channel
         `owner` (the internal owner channel of ADR-0039 B9) with `budget` = the policy's
-        `channels[<profile>].budget_default` (mcp 2,000, tutor 21,000 tokens), the process's bound policy and
+        `channels[<profile>].budget_default` (mcp 4,000 since ADR-0040 stage 1, was 2,000; tutor 21,000
+        tokens; SRV-SEARCH kl_mcp_budget), the process's bound policy and
         version (`policy.current()`), `StoreCorpus(conn, policy)` and no judge (`judge=None`; under the shipped
         `never_judge` gate the judge is never asked). `FindResult` is built from the response: `card_ids` in
         order; `pack_ids` sorted and distinct, from the candidates' `pack_id` as the corpus returned them;
@@ -2047,7 +2073,8 @@ vectors:
 #            and allow MLflow 180 s to turn healthy (over 60 s was measured on a loaded Mac). Phase 2: the hardened
 #            migrate test (test_images_migrate.py: uid 10004, read-only rootfs, --network none, the volume the only
 #            writable path, previous pin MLflow 3.10.0 by digest) is the first; the no-egress probe and the opt-in
-#            burst test (READER_TEST_BURST=1) are [image] too.
+#            burst test (READER_TEST_BURST=1; its replay is server/tests/obs/burst_replay.py, whose pure parts
+#            have [unit] tests in test_burst_replay.py) are [image] too.
 #   [live]   `bash e2e/live/obs.sh --out DIR [--with-credit]` against `reader up` (e2e/live/lib/obs_live.py, run
 #            as `python -I`, and obs_browser.mjs, which finds the summary's trace links by the exact name `Trace`:
 #            the page's "traces dashboard" link also contains it, live check 2026-11-24). It is run by hand until the stage-2 live check script
@@ -2724,6 +2751,35 @@ kl_review_round6:
   - { id: all, answer: "deep-reviewer round 6 on 304972f (1 blocker): agree(label, output) defined by the slot family's eq (judge.find: same kept card set and same side of the sufficiency threshold; judge.eval.*: same side of the pass threshold), ok true → eq, ok false → not eq, used for base and candidate re-runs; VEC-OBS-8 agree cases in the unit test. Non-blocking: proposed when the current best is not the base, else the precedence; step-0 refusal order; base_changed between steps in the db test; final-text guard refusal sets the code without a count, n_candidates before the guard; 'for every slot with a section'; long lines wrapped; review keys ordered by round" }
 kl_review_round7:
   - { id: all, answer: "deep-reviewer round 7 on 013c88a (1 blocker): the recorded-output shortcut and base re-runs apply to the base section only; a promoted candidate keeps its work outcomes as the current best's, so round 2 compares against its measured rate; unit cases reworded and added. Non-blocking: threshold policy keys named in the SRV-SEARCH pair, threshold_missing at step 0, policy_version pinned on the row with policy_changed, the ok-false judge.find proxy limit declared, the VEC-OBS-8 sentence reordered, duplicated test clauses merged, line wrapped" }
+
+# Paired with SRV-TUTOR tutor_partial_v2 (V.tutor-grounding, 2026-12-01, V/tutor-partial; awaiting deep-reviewer with it).
+tutor_prompt_v2:
+  task: V.tutor-grounding
+  status: awaiting deep-reviewer
+  text: >-
+    FR-OBS-15 as in force, except the tutor's file is `server/src/reader/tutor/prompts/answer-v2.md`, the prompt
+    SRV-TUTOR FR-TUTOR-6 (tutor_partial_v2) sends: VEC-OBS-4 `prompts.reader.tutor` and `analytics.PROMPTS` name it,
+    so `version_of("reader.tutor")` looks up the sha of the prompt actually sent. The name `reader.tutor` is kept, so
+    MLflow shows v2 as a new version of the same prompt beside v1's (registration is by sha, FR-OBS-15). A revert
+    (SRV-TUTOR tutor_partial_v2.revert_path) names answer-v1.md again. VEC-OBS-5 `bench_results.tutor.tutor_record`
+    gains `gaps` (int 0..3), `gaps_in_sources` (int 0..3), `outcome` (grounded, grounded_partial, ungrounded) and
+    `blocks_uncited` (int 0..1000), the keys SRV-TUTOR VEC-TUTOR-7 (as revised) adds to the bench's records; the shipped copy
+    server/src/reader/obs/phase2.yaml changes with the fixture.
+  tests_planned:
+    - "change spec/fixtures/SRV-OBS/analytics.yaml prompts.reader.tutor; test_analytics.py's PROMPTS == VEC-OBS-4 case and test_feedback_prompts.py's name set (unchanged code)"
+    - "change spec/fixtures/SRV-OBS/phase2.yaml tutor_record and server/tests/obs/test_phase2_review.py's tutor records (the three keys); the shipped phase2.yaml equals the fixture (existing test)"
+
+# Paired with SRV-TUTOR tutor_partial_v3 (V.tutor-grounding, 2026-12-01, V/tutor-v3; rejected with it 2026-12-02).
+tutor_prompt_v3:
+  task: V.tutor-grounding
+  status: rejected   # 2026-12-02 with SRV-TUTOR tutor_partial_v3 (P5, p5_result); the registry names answer-v2.md again
+  text: >-
+    tutor_prompt_v2 as in force, except the tutor's file is `server/src/reader/tutor/prompts/answer-v3.md`, the
+    prompt SRV-TUTOR FR-TUTOR-6 (tutor_partial_v3) sends: VEC-OBS-4 `prompts.reader.tutor` and `analytics.PROMPTS`
+    name it; the name `reader.tutor` is kept (a new version by sha). A revert (SRV-TUTOR tutor_partial_v3.revert_path)
+    names answer-v2.md again. No record key changes.
+  tests_planned:
+    - "change spec/fixtures/SRV-OBS/analytics.yaml prompts.reader.tutor; test_analytics.py's PROMPTS == VEC-OBS-4 case (unchanged code)"
 
 owner_notes:
   - "The dashboard is a second origin, https://localhost:8443, not https://localhost/traces/ (ADR-0032): MLflow's UI then runs its JavaScript outside the app's origin, so a flaw in it cannot call /api/* with your session (the app's Origin check refuses it). Your existing passkey session is reused: browsers send the localhost cookie to every port, and the api checks it, and the request's Origin, on every request to 8443."

@@ -45,8 +45,9 @@ const link = async () => {
 };
 
 // Claude Code hook events (stdin JSON). Messages to the owner are in Russian (AGENTS.md).
+// Stop is silent (owner, 2026-12-04: every turn end sent a message, "хватит спамить"): the agent sends only
+// important results itself, with context, through `notify.mjs "<message>"`.
 const HOOK_MESSAGES = {
-  Stop: () => 'агент остановился. Статус задач: docs/progress.yaml',
   Notification: (e) => `агенту нужно внимание: ${e.message ?? 'без текста'}`,
 };
 

@@ -145,4 +145,5 @@ addopts = ["--strict-markers", "--strict-config", "-ra"]
 markers = [
   "registry: queries a remote image registry on every run; runs only with READER_TEST_REGISTRY=1 (OPS-DEPLOY [image: registry])",
   "ingest_host: needs the converter venv and models (READER_TEST_INGEST_HOST=1, READER_TEST_INGEST_DATA); [local] cases also READER_TEST_PILOT_PDF (SRV-INGEST)",
+  "vm: needs apple/container 1.7.1 running and the kernel pf helper installed on the owner's Mac; runs only with READER_TEST_VM=1 (OPS-SANDBOX test_level_vm, ADR-0042)",
 ]

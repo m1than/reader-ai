@@ -1,6 +1,6 @@
-// @trace FR-UI-11
+// @trace FR-UI-11 FR-UI-34
 // [browser] Run on request: `cd web && npm run build && npm run e2e -- ui/header`. The header's main nav for the owner
-// of the test server (four entries; one sign-up pending). Live fix 2026-11-24: at 390 px the four entries overflowed
+// of the test server (five entries since FR-UI-34; one sign-up pending). Live fix 2026-11-24: at 390 px the four entries overflowed
 // the header by 119 px on every page; code review: a 40rem breakpoint still overflowed up to about 847 px with a long
 // display name. Below 75rem (the Courses breakpoint: a CSS width under 1200 px) the nav lives in the Courses drawer.
 import AxeBuilder from '@axe-core/playwright';
@@ -15,7 +15,8 @@ const NAMES = [
 ];
 const WIDTHS = [390, 641, 768, 1024, 1199, 1200, 1280];
 const PAGES = ['/', '/lessons/w01', '/no-such-page', '/import'];
-const ENTRIES = ['Lessons', 'Import', 'Sign-ups 1 waiting', 'Observability'];
+// FR-UI-34 (2026-12-04): a fifth owner entry, "Concepts" (WEB-KB).
+const ENTRIES = ['Lessons', 'Import', 'Sign-ups 1 waiting', 'Observability', 'Concepts'];
 
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const asOwnerNamed = (page: Page, name: string) =>

@@ -68,6 +68,7 @@ class UserState:
 class State:
     nonce: str
     gateway: str
+    token_id: str | None = None   # FR-KERNEL-5: the token this answer was obtained with (an identifier)
 
 
 def _unavailable(e: UpstreamError) -> bool:
@@ -112,7 +113,7 @@ class KernelService:
             or data.get("gateway") not in _STATES
         ):
             raise UpstreamError("bad state")
-        return State(str(data["nonce"]), str(data["gateway"]))
+        return State(str(data["nonce"]), str(data["gateway"]), getattr(reply, "token_id", None))
 
     def get(self, handle: str, session_id: str) -> Session:
         """FR-KERNEL-1: unknown and other users' sessions give the same 404."""
@@ -222,14 +223,16 @@ class KernelService:
             return
         await self._await_new(handle, st.nonce)
 
-    async def _poll_new(self, handle: str, old: str | None) -> State | None:
+    async def _poll_new(self, handle: str, old: str | None, anchor: str | None = None) -> State | None:
         """Poll until a nonce other than `old` answers with `up`. The 30 s deadline is a whole: each poll's
-        own timeout is clipped to the time left (FR-KERNEL-5)."""
+        own timeout is clipped to the time left (FR-KERNEL-5). Host anchoring (ADR-0042): when the exit was
+        accepted under a token (`anchor`), only an answer obtained with another token counts."""
         deadline = self.clock() + RESET_DEADLINE_S
         while (left := deadline - self.clock()) > 0:
             try:
                 state = await asyncio.wait_for(self.state(handle), left)
-                if state.nonce != old and state.gateway == "up":
+                fresh = anchor is None or state.token_id != anchor
+                if state.nonce != old and state.gateway == "up" and fresh:
                     return state
             except (UpstreamError, TimeoutError):
                 pass
@@ -295,7 +298,7 @@ class KernelService:
         if reply.status != 202:
             raise fail()
         self.drop_all(handle, "kernel_reset", 1012)
-        state = await self._poll_new(handle, n0)
+        state = await self._poll_new(handle, n0, getattr(reply, "token_id", None))
         if state is None:
             raise fail()
         st.nonce, st.usable, st.started = state.nonce, True, True

@@ -2,7 +2,9 @@
 
 Step 1 routes by rules, step 2 asks the `Corpus` for candidates, step 3 merges `Links` by pivot, step 4 gates,
 step 5 expands one hop and preselects under `preselect_factor` times the cards' budget, step 6 makes at most
-one `Judge` call on the top slice, step 7 selects under the cards' budget. Steps 1-5 and 7 make no model call.
+one `Judge` call on the top slice, step 7 selects under the cards' budget. On a judge-first channel (ADR-0040
+stage 2, `channels.<c>.judge_first`) the channel's own gate and timeout apply, step 5 keeps the whole capped
+expanded set and step 6 sends its top K as snippets. Steps 1-5 and 7 make no model call.
 Each call opens SRV-OBS FR-OBS-36's text-free subtree (FR-SEARCH-33): ids, enums, counts and hashes only.
 """
 
@@ -36,6 +38,7 @@ SOURCES: Final = frozenset({"live", "recorded"})
 # The envelope's largest form (FR-SEARCH-22): the longest value of each optional key.
 _LONGEST_SKIP: Final = "quota_refused"
 _LONGEST_SOURCE: Final = "recorded"
+SNIPPET_FRAME_CHARS: Final = 8  # "\n\n[nn] " around a card in the input, plus 1 (kl_owner_judge_first)
 
 
 class FindError(Exception):
@@ -223,9 +226,9 @@ def request_hash(**fields: Any) -> str:
     return hashlib.sha256(canonical(fields)).hexdigest()
 
 
-def separated(policy: Policy, scores: Sequence[float]) -> bool:
-    """FR-SEARCH-24 (4): the gate."""
-    gate = policy.data["gate"]
+def separated(policy: Policy, scores: Sequence[float], channel: str | None = None) -> bool:
+    """FR-SEARCH-24 (4): the gate; the channel's own on a judge-first channel, else the global one."""
+    gate = policy.data["gate"] if channel is None else policy.gate(channel)
     if gate["mode"] == "never_judge":
         return True
     if gate["mode"] == "always_judge":
@@ -269,6 +272,18 @@ def expand(merged: Sequence[Card], neighbours: Mapping[str, Sequence[Card]], pol
             if known is None or score > known.score:
                 found[target.id] = replace(known or target, score=score)
     return _by_score(list(found.values()))[: data["expand_cap"]]
+
+
+def snippet_chars(query: str, top_k: int, cap_tokens: int) -> int:
+    """kl_owner_judge_first (3): s = max(0, floor((C - F) / K) - 8), C the cap in characters, F the
+    length of the input without cards."""
+    frame = len(render_find_input(query, []))
+    return max(0, (card_shape.chars(cap_tokens) - frame) // top_k - SNIPPET_FRAME_CHARS)
+
+
+def _body(card: Card, l1_tokens: float) -> str:
+    """FR-SEARCH-28 (1): a card's text as the judge gets it, L1 cut at its card budget on every channel."""
+    return card_shape.cut(card.text, l1_tokens) if card.layer == "L1" else card.text
 
 
 def judge_slice(query: str, cards: Sequence[tuple[str, str]], limit: float) -> list[str]:
@@ -433,7 +448,8 @@ async def _cascade(
     with obs.preselect() as part:
         merged = merge(pool, deps.links, digest)
         s_top = merged[0].score if merged else 0.0
-        if separated(policy, [c.score for c in merged]):
+        first = policy.judge_first(channel)
+        if separated(policy, [c.score for c in merged], channel):
             considered, skip = merged, "gate"
         else:
             near = await deps.corpus.neighbours(caller, channel, merged)
@@ -447,19 +463,29 @@ async def _cascade(
         score = {c.id: c.score for c in considered}
         f = _objective(policy, found.lexemes, identifiers, considered, s_top)
         factor = policy.data["preselect_factor"]
-        if skip is None:
+        budget_tokens = math.floor(factor * cards_budget)
+        if skip is None and first is not None:  # kl_owner_judge_first (2): the whole capped expanded set
+            preselection = sorted(by_id, key=lambda c: (-score[c], c))
+            budget_tokens = math.ceil(math.fsum(cost[c] for c in preselection))
+        elif skip is None:
             chosen = greedy.budgeted(list(by_id), f.value, cost, factor * cards_budget, score)
             preselection = sorted(chosen, key=lambda c: (-score[c], c))
         part.done(merged=len(merged), gate="separated" if skip == "gate" else "not_separated",
                   expanded=skip is None, candidates_in=len(considered), cards=len(preselection),
-                  tokens=math.ceil(math.fsum(cost[c] for c in preselection)),
-                  budget_tokens=math.floor(factor * cards_budget),
+                  tokens=math.ceil(math.fsum(cost[c] for c in preselection)), budget_tokens=budget_tokens,
                   docs=[_doc(card_shape.to_json(by_id[c], False)) for c in preselection[:DOC_CAP]])
     if skip is None:
         l1 = policy.data["card_budgets"]["L1"]
-        inputs = [(c, card_shape.judged_text(by_id[c], card_shape.cut(by_id[c].text, l1))
-                   if by_id[c].layer == "L1" else by_id[c].text) for c in preselection]
-        limit = min(factor * cards_budget, policy.data["judge"]["input_cap_tokens"])
+        cap = policy.data["judge"]["input_cap_tokens"]
+        if first is None:  # B6: the 1.5 x selection, full (cut) text
+            inputs = [(c, card_shape.judged_text(by_id[c], _body(by_id[c], l1)) if by_id[c].layer == "L1"
+                       else _body(by_id[c], l1)) for c in preselection]
+            limit = min(factor * cards_budget, cap)
+        else:  # kl_owner_judge_first (3): the top K as snippets, within the cap
+            room = snippet_chars(request.query, int(first["top_k"]), cap)
+            top = preselection[: int(first["top_k"])] if room > 0 else []
+            inputs = [(c, card_shape.snippet(by_id[c], _body(by_id[c], l1), room)) for c in top]
+            limit = cap
         judged_slice = judge_slice(request.query, inputs, limit)
         if not judged_slice:
             skip = "slice_empty"

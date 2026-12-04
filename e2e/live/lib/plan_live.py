@@ -25,7 +25,7 @@ import secrets
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
@@ -48,12 +48,22 @@ def report(name: str, ok: bool, detail: str = "") -> bool:
     return ok
 
 
-def session_sql(token: str, ttl_min: int = SESSION_TTL_MIN) -> tuple[str, str]:
-    """The INSERT and the DELETE of this run's one owner session, by its id hash only."""
+SESSION_USERS = {  # fixed conditions, each picking exactly one user
+    "owner": "role = 'owner'",
+    "learner": "handle = 'live-check' AND role = 'learner' AND disabled_at IS NULL",  # web_live.py's `manage` step
+}
+
+
+def session_sql(
+    token: str, ttl_min: int = SESSION_TTL_MIN, who: Literal["owner", "learner"] = "owner"
+) -> tuple[str, str]:
+    """The INSERT and the DELETE of this run's one session (the owner's, or the learner `live-check`'s), by its id
+    hash only."""
+    user = SESSION_USERS[who]
     h = hashlib.sha256(token.encode("utf-8")).hexdigest()
     insert = (
         "INSERT INTO sessions (id_sha256, owner_id, expires_at) "
-        f"SELECT decode('{h}', 'hex'), id, now() + interval '{int(ttl_min)} minutes' FROM users WHERE role = 'owner';"
+        f"SELECT decode('{h}', 'hex'), id, now() + interval '{int(ttl_min)} minutes' FROM users WHERE {user};"
     )
     delete = f"DELETE FROM sessions WHERE id_sha256 = decode('{h}', 'hex');"
     return insert, delete

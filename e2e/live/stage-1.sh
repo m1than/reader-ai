@@ -76,11 +76,12 @@ reader_up() { reader up --config "$CONFIG" </dev/null >/dev/null 2>&1; }   # std
 # --- Stack ------------------------------------------------------------------------------------------------------
 section "Stack (OPS-DEPLOY, OPS-CLI)"
 # Every listed service running and healthy, and the four default-profile services among them (the `kernels` profile,
-# FR-CLI-5, adds kernel-user-<handle>, kernel-verify, kernel-agent and kernel-pair-*).
+# FR-CLI-5, adds kernel-user-<handle>, kernel-verify, kernel-agent and kernel-pair-*). jaeger (SRV-OBS phase 2) is
+# distroless and declares no healthcheck in deploy/compose.yaml, so it has no health: running is its whole check.
 four_healthy_and_watcher() {
   reader status --config "$CONFIG" --json | jq -e '
     .watcher == "running"
-    and all(.services[]; .state == "running" and .health == "healthy")
+    and all(.services[]; .state == "running" and (.health == "healthy" or (.name == "jaeger" and .health == null)))
     and ([.services[].name] | contains(["api","caddy","postgres","worker","worker-judge"]))'
 }
 doctor_ok() { reader doctor --config "$CONFIG" --json | jq -e 'all(.[]; .ok)'; }

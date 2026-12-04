@@ -35,6 +35,7 @@ def test_version_locations_are_a_declared_list() -> None:
         "obs/migrations",  # SRV-OBS paired change (FR-AUTH-33)
         "freshness/migrations",
         "config/migrations",  # SRV-CONFIG FR-CONFIG-26 paired change (FR-AUTH-1 note, V/manage)
+        "kb/migrations",  # SRV-KB FR-KB-8 paired change (FR-AUTH-1 note)
     ]
     assert [p.as_posix().rsplit("/procrastinate/", 1)[1] for p in theirs] == ["contrib/alembic/versions"]
     assert all(p.is_dir() for p in db.VERSION_LOCATIONS)

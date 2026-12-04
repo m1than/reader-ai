@@ -41,6 +41,7 @@ ROUTERS: Final = (
     "reader.freshness.routes",  # SRV-FRESH paired change (FR-AUTH-10 note)
     "reader.jobs.audit_routes",  # SRV-EVENTS FR-EVENTS-31 paired change (FR-AUTH-10 note, V/manage)
     "reader.config.routes",  # SRV-CONFIG FR-CONFIG-25/-26 paired change (FR-AUTH-10 note, V/manage)
+    "reader.kb.routes",  # SRV-KB FR-KB-12 paired change (FR-AUTH-10 note, V.kb-g2-route)
 )
 ROUTES: Final[tuple[Route, ...]] = tuple(
     route for module in ROUTERS for route in importlib.import_module(module).ROUTES

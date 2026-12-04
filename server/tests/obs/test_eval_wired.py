@@ -192,7 +192,7 @@ async def test_wired_find(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
             return Corpus()
 
     budgets = {p: policy_mod.current()[0].channel(p)["budget_default"] for p in ("mcp", "tutor")}
-    assert budgets == {"mcp": 2000, "tutor": 21000}
+    assert budgets == {"mcp": 4000, "tutor": 21000}  # ADR-0040 stage 1 (SRV-SEARCH kl_mcp_budget)
     for profile in ("mcp", "tutor"):
         got = await Ported().find(Conn(), OWNER, "Q?", profile)
         assert (seen["channel"], seen["query"], seen["budget"], seen["kw"]) == ("owner", "Q?", budgets[profile], {})

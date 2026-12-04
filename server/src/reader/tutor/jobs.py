@@ -257,6 +257,9 @@ async def _answer(deps: Deps, conn: AsyncConnection, q: store.Question, ctx: Job
                 }
                 for b in checked.blocks
             ],
+            "gaps": list(checked.gaps),  # tutor_partial_v2: what the sources do not cover, topics only
+            "gaps_in_sources": checked.gaps_in_sources,
+            "outcome": checked.outcome,
             "insufficient": checked.insufficient,
             "retrieval": "degraded" if degraded else "ok",
             "prompt_sha256": prompt_sha256,
@@ -325,9 +328,10 @@ async def answer_question(deps: Deps, args: AnswerArgs, conn: AsyncConnection, c
     annotate_job({"reader.tutor.state": "answered"})
     log.info(
         "tutor_answer question=%s attempt=%s state=answered written=%s model=%s sources=%s blocks=%s"
-        " grounded=%s retrieval=%s spent=%s seconds=%.1f",
+        " grounded=%s outcome=%s gaps=%s retrieval=%s spent=%s seconds=%.1f",
         q.id, ctx.attempts + 1, written, fields["model"], fields["sources"], len(fields["answer"]["blocks"]),
-        fields["grounded"], fields["answer"]["retrieval"], spent, seconds,
+        fields["grounded"], fields["answer"]["outcome"], len(fields["answer"]["gaps"]),
+        fields["answer"]["retrieval"], spent, seconds,
     )
 
 

@@ -1,0 +1,29 @@
+{
+  "name": "spike-excalidraw-csp",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Spike excalidraw-csp: Excalidraw 0.18.1 under the app CSP, and diagram/v1 as pure functions. Never imported by shipped code.",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@excalidraw/excalidraw": "0.18.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "fast-check": "4.11.0",
+    "jsdom": "31.0.1",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "vitest": "5.1.1"
+  }
+}

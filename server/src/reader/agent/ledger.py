@@ -21,7 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from reader.agent.errors import AgentError, agent_error
-from reader.agent.pricing import Usage, load_pricing, micro, rates
+from reader.agent.pricing import Usage, cost, load_pricing, micro, rates
 
 # Bounds (spec `bounds`).
 CHARS_PER_TOKEN_FLOOR: Final = Decimal("2.0")
@@ -30,6 +30,9 @@ CLI_OVERHEAD_TOKENS: Final = 1000  # beside a custom system prompt (FR-AGENT-13 
 # pg_advisory_xact_lock(namespace, hashtext(owner)): serializes check-then-reserve per user ("RAGS").
 LOCK_NAMESPACE: Final = 0x52414753
 JUDGE_FIND: Final = "judge.find"  # FR-AGENT-12: its rows count in the daily scope of their line
+# FR-AGENT-9 continued turn: the CLI's max_output_tokens recovery re-requests at most this often per turn.
+CLI_OUTPUT_RECOVERY_MAX: Final = 3
+INFO_CODES: Final = frozenset({"continued_2xx"})  # logged at INFO; other settle codes: WARNING
 
 log = logging.getLogger("reader.agent")
 _WARNED: set[tuple[uuid.UUID, str]] = set()  # (user, UTC month) already warned (budget_warn)
@@ -145,12 +148,16 @@ def settle_amount(
     error_result: bool = False,
     tool_call: bool = False,
     requests_max: int | None = None,
+    usage: Usage | None = None,
+    model: str | None = None,
+    max_output_tokens: int | None = None,
 ) -> tuple[Decimal, str | None]:
-    """The settled amount, and a WARNING code to log (FR-AGENT-9, VEC-AGENT-1 `settlements`).
+    """The settled amount, and a code to log (FR-AGENT-9, VEC-AGENT-1 `settlements`; INFO_CODES at INFO).
 
     A tool call (FR-AGENT-17) expects several 2xx: with a clean record (no refusal, nothing in flight or
-    failed, at most `requests_max` requests) and an SDK cost, it settles at that cost; every other case keeps
-    FR-AGENT-9's rule.
+    failed, at most `requests_max` requests) and an SDK cost, it settles at that cost. A call without tools
+    whose summed output proves the CLI's max_output_tokens recovery (a continued turn) settles at
+    max(SDK cost, recomputed summed usage). Every other case keeps FR-AGENT-9's rule.
     """
     if record is None:  # revoke answered 404, failed or was not JSON: the upstream outcome is unknown
         return reserve, None
@@ -169,6 +176,20 @@ def settle_amount(
         return max(sdk_usd if sdk_usd is not None else Decimal(0), reserve), "outcome_unknown"
     if record.count_2xx == 0:  # nothing was billed
         return Decimal(0), ("settle_mismatch" if sdk_usd is not None and sdk_usd > 0 else None)
+    n = len(record.statuses)
+    if (
+        not tool_call
+        and record.count_2xx == n
+        and 2 <= n <= 1 + CLI_OUTPUT_RECOVERY_MAX
+        and not record.refused
+        and sdk_usd is not None
+        and not error_result
+        and usage is not None
+        and model is not None
+        and max_output_tokens is not None
+        and usage.output >= (n - 1) * max_output_tokens
+    ):  # in_flight and failed already returned above
+        return max(sdk_usd, cost(model, usage, summed=True)), "continued_2xx"
     if record.count_2xx > 1:
         return max(sdk_usd if sdk_usd is not None else Decimal(0), reserve), "multiple_2xx"
     if sdk_usd is None or (error_result and sdk_usd == 0):  # an error result's 0 is not a bill

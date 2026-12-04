@@ -55,6 +55,20 @@ ERROR_CODES: Final[Mapping[str, str]] = {
 
 log = logging.getLogger("reader.agent")
 
+# FR-AGENT-13 (a): in the bundled CLI 2.1.330, MAX_THINKING_TOKENS=0 alone leaves thinking on for the
+# 5.5 models (their capability `rejects_disabled_thinking` makes the CLI omit the thinking field); the
+# capability override makes it send `disabled`. Only models measured to accept `disabled` (REF-AGENT-9).
+THINKING_OVERRIDE_MODELS: Final = frozenset({"claude-haiku-5-5"})
+
+
+def thinking_env(model: str) -> dict[str, str]:
+    """The CLI variables a `thinking_off` call adds for this resolved model (FR-AGENT-13 a)."""
+    env = {"MAX_THINKING_TOKENS": "0"}
+    if model in THINKING_OVERRIDE_MODELS:
+        env["CLAUDE_CODE_MODEL_CAPABILITIES"] = f"{model}*=-rejects_disabled_thinking"
+    return env
+
+
 # FR-AGENT-15 (ADR-0030): the only (task, stage) that may carry tools, and which.
 TOOL_STAGES: Final[Mapping[tuple[str, str], tuple[str, ...]]] = {("freshness_web", "search"): ("WebSearch",)}
 
@@ -470,17 +484,22 @@ class AgentProvider:
                 error_result=error_result,
                 tool_call=tool_call,
                 requests_max=call.web_search.allowance.requests_max if call.web_search is not None else None,
+                usage=usage,
+                model=model,
+                max_output_tokens=call.max_output_tokens,
             )
             if warn:
-                log.warning("%s stage=%s run=%s", warn, call.stage, call.run_id)
-            usd = cost(model, usage, summed=tool_call) if usage is not None else None
+                level = logging.INFO if warn in ledger.INFO_CODES else logging.WARNING
+                log.log(level, "%s stage=%s run=%s", warn, call.stage, call.run_id)
+            summed = tool_call or warn == "continued_2xx"  # usage over several requests (FR-AGENT-8)
+            usd = cost(model, usage, summed=summed) if usage is not None else None
             if usd is not None and sdk_usd is not None:
-                log_crosscheck(model, sdk_usd, usd, usage if tool_call else None)
+                log_crosscheck(model, sdk_usd, usd, usage if summed else None)
             # FR-AGENT-14: quantized once with the ledger's rounding; the ledger and the span get one value.
             settled = micro(settled)
             await ledger.settle(self.engine, reservation, settled, sdk_usd, usd, usage, record)
             stop = getattr(seen.result, "stop_reason", None)
-            span.settled(usage, settled, stop if isinstance(stop, str) else None, summed=tool_call)
+            span.settled(usage, settled, stop if isinstance(stop, str) else None, summed=summed)
         log.info(
             "agent_call stage=%s run=%s model=%s settled=%s seconds=%.1f",
             call.stage,
@@ -551,8 +570,8 @@ class AgentProvider:
             "DISABLE_TELEMETRY": "1",
             "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(call.max_output_tokens),
         }
-        if call.thinking_off:
-            env["MAX_THINKING_TOKENS"] = "0"
+        if call.thinking_off:  # a tool call keeps the measured request shapes (FR-AGENT-13 a, FR-AGENT-15)
+            env.update(thinking_env(model) if call.web_search is None else {"MAX_THINKING_TOKENS": "0"})
         # FR-AGENT-14 (SRV-OBS FR-OBS-6): traces only, content off. A provider built without a configuration
         # (the [image] CLI check drives `drive_bounded` directly) adds nothing.
         config: ReaderConfig | None = self.config  # None only in that check

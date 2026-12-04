@@ -445,3 +445,49 @@ def test_non_success_batch_stops_the_conversion(status: str) -> None:
 def test_progress_lines_are_rendered_only_when_valid(line: bytes, parsed: tuple[int, int] | None) -> None:
     mapping = need("reader.ingest.host.mapping")
     assert mapping.parse_progress(line) == parsed
+
+
+# ---- FR-INGEST-7 (code_hyphen_revision): pdfium's line-end hyphen U+0002 ----
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("alpha\x02beta + 1", "alpha-\nbeta + 1"),
+        ("ab\x02cd\x02end", "ab-\ncd-\nend"),
+        ("x = alpha\x02", "x = alpha-"),
+        ("foo\x02\r\nbar", "foo-\r\nbar"),
+        ("foo\x02\nbar", "foo-\nbar"),
+        ("foo\x02\rbar", "foo-\rbar"),
+        ("a\x02 b", "a-\n b"),
+        ("a\x02\tb", "a-\n\tb"),
+        ("a - b\nc-\nd", "a - b\nc-\nd"),
+        ("", ""),
+    ],
+)
+def test_line_end_hyphens_restore_the_hyphen_and_the_break(text: str, expected: str) -> None:
+    mapping = need("reader.ingest.host.mapping")
+    assert mapping.line_end_hyphens(text) == expected
+    assert mapping.line_end_hyphens(expected) == expected  # applied twice equals once
+
+
+@pytest.mark.parametrize(
+    ("version", "on"),
+    [
+        ("docling-2.151.1+r2", False),
+        ("docling-2.151.1+r3", False),
+        ("docling-2.151.1+r4", True),
+        ("docling-2.151.1+r5", True),
+    ],
+)
+def test_code_hyphens_are_held_until_the_next_converter_revision(version: str, on: bool) -> None:
+    mapping = need("reader.ingest.host.mapping")
+    assert mapping.code_hyphens(version) is on
+
+
+def test_the_current_converter_version_keeps_r3_output() -> None:
+    """The hold: while CONVERTER_VERSION is r3 the mapping is off (V.converter-r4 lifts it)."""
+    mapping = need("reader.ingest.host.mapping")
+    ingest = need("reader.ingest")
+    assert ingest.CONVERTER_VERSION == "docling-2.151.1+r3"
+    assert mapping.code_hyphens(ingest.CONVERTER_VERSION) is False

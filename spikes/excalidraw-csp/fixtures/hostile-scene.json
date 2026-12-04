@@ -1,0 +1,39 @@
+{
+  "_note": "Synthetic hostile scene: an element link, an image with a data: URL file, a web embed and an iframe. validateScene must refuse it; the harness also loads it raw (validator bypassed) to observe the CSP as the second line.",
+  "elements": [
+    {
+      "id": "hostile-link", "type": "rectangle", "x": 0, "y": 0, "width": 160, "height": 60, "angle": 0,
+      "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "fillStyle": "solid", "strokeWidth": 1,
+      "strokeStyle": "solid", "roughness": 0, "opacity": 100, "groupIds": [], "frameId": null, "roundness": null,
+      "seed": 1, "version": 1, "versionNonce": 1, "isDeleted": false, "boundElements": null, "updated": 1,
+      "link": "https://example.invalid/phish", "locked": false
+    },
+    {
+      "id": "hostile-image", "type": "image", "x": 200, "y": 0, "width": 32, "height": 32, "angle": 0,
+      "strokeColor": "transparent", "backgroundColor": "transparent", "fillStyle": "solid", "strokeWidth": 1,
+      "strokeStyle": "solid", "roughness": 0, "opacity": 100, "groupIds": [], "frameId": null, "roundness": null,
+      "seed": 2, "version": 1, "versionNonce": 2, "isDeleted": false, "boundElements": null, "updated": 1,
+      "link": null, "locked": false, "status": "saved", "fileId": "hostile-file", "scale": [1, 1], "crop": null
+    },
+    {
+      "id": "hostile-embed", "type": "embeddable", "x": 0, "y": 120, "width": 320, "height": 180, "angle": 0,
+      "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "fillStyle": "solid", "strokeWidth": 1,
+      "strokeStyle": "solid", "roughness": 0, "opacity": 100, "groupIds": [], "frameId": null, "roundness": null,
+      "seed": 3, "version": 1, "versionNonce": 3, "isDeleted": false, "boundElements": null, "updated": 1,
+      "link": "https://www.youtube.com/watch?v=aaaaaaaaaaa", "locked": false
+    },
+    {
+      "id": "hostile-iframe", "type": "iframe", "x": 360, "y": 120, "width": 320, "height": 180, "angle": 0,
+      "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "fillStyle": "solid", "strokeWidth": 1,
+      "strokeStyle": "solid", "roughness": 0, "opacity": 100, "groupIds": [], "frameId": null, "roundness": null,
+      "seed": 4, "version": 1, "versionNonce": 4, "isDeleted": false, "boundElements": null, "updated": 1,
+      "link": null, "locked": false, "customData": { "generationData": { "status": "done", "html": "<p>synthetic</p>" } }
+    }
+  ],
+  "files": {
+    "hostile-file": {
+      "id": "hostile-file", "mimeType": "image/png", "created": 1,
+      "dataURL": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    }
+  }
+}

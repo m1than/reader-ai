@@ -93,3 +93,5 @@ export const Sources: Story = {
     </ServicesContext.Provider>
   ),
 };
+// The source row with its "Check freshness" link (WEB-FRESH FR-FRESHUI-8) in the dark theme too.
+export const SourcesDark: Story = { ...Sources, decorators: [themed('dark')] };

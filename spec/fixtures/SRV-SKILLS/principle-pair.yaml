@@ -1,0 +1,131 @@
+# VEC-SKILLS-5: A1 slot rules (SRV-SKILLS FR-SKILLS-5) and the control-arm removal (FR-SKILLS-6), over hand-built
+# lesson metadata (ADR-0044 Decisions 5 and 7). Every text is a placeholder; no book text. Expected failures are
+# written by hand. The rules run on M, the last model-written revision, where both arms still have their cells.
+#
+# Input per case: `plan` (concept -> planned skill ids, as `plan` returns it), `cells` (the reader metadata of the
+# relevant cells), `spans` (span ids that exist). `fail` lists (rule, concept) pairs in the order FR-SKILLS-5 reports
+# them: by concept id, then by rule name.
+
+valid_pair: &pair
+  id: c-pair-hmac
+  kind: principle_pair
+  skill: A1
+  concepts: ["con:hmac"]
+  cases:
+    - { id: k1, text: "case text one, a constructed situation", surface: "a shop" }
+    - { id: k2, text: "case text two, another constructed situation", surface: "a river" }
+  prompt: "What do both cases share?"
+  compare: { id: cmp, answer: { type: self }, key: "the shared structure, as a placeholder" }
+  principle_item: q1
+item_principle: &q1
+  { id: q1, skill: A1, concepts: ["con:hmac"], facet: principle, text: "stem",
+    principle: { text: "principle placeholder", citations: [{ span: "spn:a" }] },
+    answer: { type: choice, options: ["aaaa", "bbbb", "cccc", "dddd"], correct: 0 } }
+item_far: &q2
+  { id: q2, skill: A1, concepts: ["con:hmac"], facet: far_case, far_label: domain, text: "stem",
+    answer: { type: number, value: 4, tolerance: 0 } }
+valid_check: &check
+  { id: c-check, kind: check, items: [*q1, *q2] }
+
+cases:
+  - name: complete
+    plan: { "con:hmac": [A1] }
+    cells: [*pair, *check]
+    spans: ["spn:a"]
+    fail: []
+  - name: pair-missing
+    plan: { "con:hmac": [A1] }
+    cells: [*check]
+    spans: ["spn:a"]
+    fail: [[skill_incomplete, "con:hmac"]]
+  - name: one-case
+    plan: { "con:hmac": [A1] }
+    cells:
+      - { <<: *pair, cases: [{ id: k1, text: "case text one", surface: "a shop" }] }
+      - *check
+    spans: ["spn:a"]
+    fail: [[skill_incomplete, "con:hmac"]]
+  - name: principle-item-reference-wrong
+    plan: { "con:hmac": [A1] }
+    cells:
+      - { <<: *pair, principle_item: q2 }
+      - *check
+    spans: ["spn:a"]
+    fail: [[skill_incomplete, "con:hmac"]]     # principle_item must name the concept's facet-principle item
+  - name: case-too-long
+    plan: { "con:hmac": [A1] }
+    cells:
+      - { <<: *pair, cases: [{ id: k1, text: "w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w", surface: "a shop" }, { id: k2, text: "case text two", surface: "a river" }] }
+      - *check
+    spans: ["spn:a"]
+    fail: [[case_too_long, "con:hmac"]]     # 121 words > policy.principle_pair.case_words_max
+  - name: principle-uncited
+    plan: { "con:hmac": [A1] }
+    cells:
+      - *pair
+      - { id: c-check, kind: check, items: [{ <<: *q1, principle: { text: "principle placeholder", citations: [] } }, *q2] }
+    spans: ["spn:a"]
+    fail: [[principle_uncited, "con:hmac"]]
+  - name: principle-cites-unknown-span
+    plan: { "con:hmac": [A1] }
+    cells: [*pair, *check]
+    spans: []
+    fail: [[principle_uncited, "con:hmac"]]
+  - name: far-case-missing
+    plan: { "con:hmac": [A1] }
+    cells: [*pair, { id: c-check, kind: check, items: [*q1] }]
+    spans: ["spn:a"]
+    fail: [[facet_items_missing, "con:hmac"]]
+  - name: far-case-self-graded
+    plan: { "con:hmac": [A1] }
+    cells: [*pair, { id: c-check, kind: check, items: [*q1, { <<: *q2, answer: { type: self } }] }]
+    spans: ["spn:a"]
+    fail: [[facet_items_missing, "con:hmac"]]   # facet items must be machine-graded
+  - name: options-unbalanced
+    plan: { "con:hmac": [A1] }
+    cells: [*pair, { id: c-check, kind: check, items: [{ <<: *q1, answer: { type: choice, options: ["aa", "bbbbbbbbbb"], correct: 1 } }, *q2] }]
+    spans: ["spn:a"]
+    fail: [[options_unbalanced, "con:hmac"]]    # 10 / 2 = 5 > 1.5
+  - name: unplanned-pair
+    plan: { "con:hmac": [] }
+    cells: [*pair, { id: c-check, kind: check, items: [{ id: q9, concepts: ["con:hmac"], text: "stem", answer: { type: choice, options: ["aaaa", "bbbb"], correct: 0 } }] }]
+    spans: ["spn:a"]
+    fail: [[skill_unplanned, "con:hmac"]]
+  - name: facet-on-unplanned-concept
+    plan: { "con:hmac": [] }
+    cells: [*check]
+    spans: ["spn:a"]
+    fail: [[facet_unplanned, "con:hmac"]]       # facets (and so the exemption) only on planned items
+  - name: two-principle-items
+    plan: { "con:hmac": [A1] }
+    cells: [*pair, { id: c-check, kind: check, items: [*q1, { <<: *q1, id: q3 }, *q2] }]
+    spans: ["spn:a"]
+    fail: [[facet_unplanned, "con:hmac"]]       # exactly one principle and one far_case item per concept
+
+strip_arms:            # FR-SKILLS-6, salt ps-2026-12-a (VEC-SKILLS-3: con:hmac control, con:seed-entropy pair);
+                       # `stamped` is prior_arms (from the previous findings output, by code); absent means empty
+  - name: control-pair-removed-items-kept
+    pair_cells: { c-pair-hmac: "con:hmac", c-pair-seed: "con:seed-entropy" }
+    teaches: ["con:hmac", "con:seed-entropy"]
+    out:
+      removed: [c-pair-hmac]
+      kept_pairs: [c-pair-seed]
+      arms: { "con:hmac": control, "con:seed-entropy": pair }   # stamped into notebook metadata
+      other_cells: unchanged
+  - name: idempotent
+    pair_cells: { c-pair-seed: "con:seed-entropy" }
+    teaches: ["con:hmac", "con:seed-entropy"]
+    out:
+      removed: []
+      kept_pairs: [c-pair-seed]
+      arms: { "con:hmac": control, "con:seed-entropy": pair }
+      other_cells: unchanged
+  - name: existing-stamp-wins
+    pair_cells: { c-pair-hmac: "con:hmac" }
+    teaches: ["con:hmac"]
+    stamped: { "con:hmac": pair }                              # an earlier revision's stamp is kept, not recomputed
+    out:
+      removed: []
+      kept_pairs: [c-pair-hmac]
+      arms: { "con:hmac": pair }
+      other_cells: unchanged

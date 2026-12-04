@@ -74,9 +74,31 @@ settlements:
   - { name: failed-after-connect, reserve: 0.94, upstream: { statuses: [], any_2xx: false, failed: 1 }, sdk_usd: 0, sdk_error: server_error, settled_usd: 0.94, log: outcome_unknown, error: provider_unavailable }
   # An error result after one 2xx with an SDK cost of 0: the 0 is not a bill.
   - { name: zero-cost-error-after-2xx, reserve: 0.94, upstream: { statuses: [200], any_2xx: true }, sdk_usd: 0, error_result: true, sdk_error: server_error, settled_usd: 0.94, error: provider_unavailable }
+  # thinking_off_amendment (FR-AGENT-9 continued turn): the CLI's max_output_tokens recovery. Haiku 5.5, cap 300,
+  # the $0.002 judge floor as the reserve. Recomputed at the lower tier: input x $0.10/M + output x $0.50/M.
+  # continued-2xx: 3,000 x 0.10 + 600 x 0.50 = $0.000600; the SDK's 0.00061 is higher.
+  - { name: continued-2xx, reserve: 0.002, model: claude-haiku-5-5, max_output_tokens: 300, usage: { input: 3000, output: 600, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 }, upstream: { statuses: [200, 200], any_2xx: true }, sdk_usd: 0.00061, settled_usd: 0.00061, log: continued_2xx }
+  # continued-4: n = 4 = 1 + cli_output_recovery_max; output 950 >= 3 x 300; 9,000 x 0.10 + 950 x 0.50 = $0.001375.
+  - { name: continued-4, reserve: 0.002, model: claude-haiku-5-5, max_output_tokens: 300, usage: { input: 9000, output: 950, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 }, upstream: { statuses: [200, 200, 200, 200], any_2xx: true }, sdk_usd: 0.0014, settled_usd: 0.0014, log: continued_2xx }
+  # The recomputed cost above the SDK's: the max takes it ($0.000600 > 0.0005).
+  - { name: continued-recomputed-above, reserve: 0.002, model: claude-haiku-5-5, max_output_tokens: 300, usage: { input: 3000, output: 600, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 }, upstream: { statuses: [200, 200], any_2xx: true }, sdk_usd: 0.0005, settled_usd: 0.0006, log: continued_2xx }
+  # Output 299 < (2 - 1) x 300: the first response did not stop at the cap, so nothing proves a continuation.
+  - { name: multiple-2xx-unexplained, reserve: 0.002, model: claude-haiku-5-5, max_output_tokens: 300, usage: { input: 3000, output: 299, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 }, upstream: { statuses: [200, 200], any_2xx: true }, sdk_usd: 0.00045, settled_usd: 0.002, log: multiple_2xx }
+  # n = 5 > 1 + 3: more requests than the recovery makes.
+  - { name: five-2xx, reserve: 0.002, model: claude-haiku-5-5, max_output_tokens: 300, usage: { input: 15000, output: 1500, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 }, upstream: { statuses: [200, 200, 200, 200, 200], any_2xx: true }, sdk_usd: 0.00225, settled_usd: 0.00225, log: multiple_2xx }
+  - { name: five-2xx-below-reserve, reserve: 0.002, model: claude-haiku-5-5, max_output_tokens: 300, usage: { input: 9000, output: 1500, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 }, upstream: { statuses: [200, 200, 200, 200, 200], any_2xx: true }, sdk_usd: 0.00165, settled_usd: 0.002, log: multiple_2xx }
+  # Unchanged rules: a refusal, a request in flight or failed, a retried status, an error result, no usage.
+  - { name: continued-refused, reserve: 0.002, model: claude-haiku-5-5, max_output_tokens: 300, usage: { input: 3000, output: 600, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 }, upstream: { statuses: [200, 200], any_2xx: true, refused: [output_cap] }, sdk_usd: 0.00061, settled_usd: 0.002, log: multiple_2xx, error: sdk_error }
+  - { name: continued-in-flight, reserve: 0.002, model: claude-haiku-5-5, max_output_tokens: 300, usage: { input: 3000, output: 600, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 }, upstream: { statuses: [200, 200], any_2xx: true, in_flight: 1 }, sdk_usd: 0.00061, settled_usd: 0.002, log: outcome_unknown }
+  - { name: continued-failed, reserve: 0.002, model: claude-haiku-5-5, max_output_tokens: 300, usage: { input: 3000, output: 600, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 }, upstream: { statuses: [200, 200], any_2xx: true, failed: 1 }, sdk_usd: 0.00061, settled_usd: 0.002, log: outcome_unknown }
+  - { name: continued-retried-status, reserve: 0.002, model: claude-haiku-5-5, max_output_tokens: 300, usage: { input: 3000, output: 600, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 }, upstream: { statuses: [529, 200, 200], any_2xx: true }, sdk_usd: 0.00061, settled_usd: 0.002, log: multiple_2xx }
+  - { name: continued-error-result, reserve: 0.002, model: claude-haiku-5-5, max_output_tokens: 300, usage: { input: 3000, output: 600, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 }, upstream: { statuses: [200, 200], any_2xx: true }, sdk_usd: 0.00061, sdk_error: server_error, settled_usd: 0.002, log: multiple_2xx, error: provider_unavailable }
+  - { name: continued-no-sdk-cost, reserve: 0.002, model: claude-haiku-5-5, max_output_tokens: 300, usage: { input: 3000, output: 600, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 }, upstream: { statuses: [200, 200], any_2xx: true }, sdk_usd: null, settled_usd: 0.002, log: multiple_2xx, error: sdk_error }
+  - { name: continued-no-usage, reserve: 0.002, model: claude-haiku-5-5, max_output_tokens: 300, usage: null, upstream: { statuses: [200, 200], any_2xx: true }, sdk_usd: 0.00061, settled_usd: 0.002, log: multiple_2xx }
 # Columns: `sdk_error` is AssistantMessage.error (absent: none); `error` is the adapter's classification (absent: the
-# call succeeded); `log` is a WARNING code the settlement logs; `error_result` is ResultMessage.is_error (absent:
-# true when `sdk_error` is set).
+# call succeeded); `log` is the code the settlement logs (a WARNING, except `continued_2xx`, INFO); `error_result` is
+# ResultMessage.is_error (absent: true when `sdk_error` is set). `model`, `usage` and `max_output_tokens` (the
+# continued-turn cases) are passed to settle_amount; absent, none is passed and the call is not a continued turn.
 # ADR-0039 (FR-AGENT-6, FR-AGENT-9 e): the run_token issue itself refused or failed, so no token reached the CLI and
 # the record is empty. `answer` is agent-proxy's issue answer (status and error body, or `transport` for a failed
 # connection); `error` is the adapter's code.

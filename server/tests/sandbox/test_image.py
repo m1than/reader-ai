@@ -146,3 +146,32 @@ def test_image_env_and_kernel_env(sandbox: Sandbox) -> None:
     assert secrets is False
     entries = path.split(":")
     assert len(entries) == len(set(entries)), path
+
+
+SETID_WALK = r'''
+import json, os, stat
+found, unreadable = [], 0
+root_dev = os.lstat("/").st_dev
+for root, dirs, files in os.walk("/", onerror=lambda e: None):
+    # -xdev: stay on the root filesystem (tmpfs, /proc and /sys are other devices)
+    dirs[:] = [d for d in dirs if os.lstat(os.path.join(root, d)).st_dev == root_dev]
+    for name in files:
+        path = os.path.join(root, name)
+        try:
+            st = os.lstat(path)
+        except OSError:
+            unreadable += 1
+            continue
+        if stat.S_ISREG(st.st_mode) and st.st_mode & (stat.S_ISUID | stat.S_ISGID):
+            found.append([path, oct(st.st_mode)])
+print(json.dumps({"found": found, "unreadable": unreadable}))
+'''
+
+
+@requires_docker_daemon
+def test_no_setuid_or_setgid_regular_file(sandbox: Sandbox) -> None:
+    """FR-SANDBOX-1 (kernel_runtime_b_revision): under B there is no no-new-privileges, so the image
+    carries no setuid or setgid regular file (a walk of / with -xdev as uid 1000, the cell's uid)."""
+    sandbox.start()
+    out = json.loads(sandbox.exec_ok(SETID_WALK, timeout=300))
+    assert out["found"] == [], out["found"]

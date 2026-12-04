@@ -1,0 +1,101 @@
+# VEC-SKILLS-4: A9 follow-up eligibility (SRV-SKILLS FR-SKILLS-7, `followup(...)`; ADR-0044 Decision 7), over the
+# catalogue VEC-SKILLS-1. Hand-built inputs; expected results written by hand from FR-SKILLS-7's order of checks:
+#   1 ungrounded             the tutor answer is not grounded (SRV-TUTOR `grounded` false)
+#   2 no_concept             the focused cell names no single concept (no cell, or 0 or >= 2 concepts)
+#   3 not_selected           select(tutor_answer, state, unspecified, rules) does not contain A9
+#   4 no_item                no check item with facet `principle` naming exactly that concept in `items` (several:
+#                            the earliest lesson in course order, then the smallest item id; `items` is in course order)
+#   5 first_exposure         the learner has no non-skipped answer to that item in any session
+#   6 in_lesson_unattempted  some machine-graded check item of that concept in the session's pinned lesson has no
+#                            non-skipped answer in this session (A9 never precedes an in-lesson first attempt on the
+#                            concept; lessons, not revisions, are compared)
+#   7 pending_serve          the concept has a `serve` row in this session that is not yet answered (non-skipped)
+#   8 already_served         the item itself has a `serve` row in this session
+# otherwise the item is returned (ids only, never its key).
+#
+# Inputs: `items` stands for the check items of the newest revisions of the lessons that teach the concept;
+# `answered_ever` and `answered_session` are (lesson, cell, item) triples with a non-skipped answer (skipped answers
+# are not listed: they do not count as answered); `pinned` is the lesson whose revision the session pinned;
+# `serves` are this session's serve rows with their concept and whether they have a non-skipped answer.
+
+base:
+  items:
+    - { lesson: L1, cell: c-check, item: q1, concepts: ["con:hmac"], facet: principle, answer_type: choice }
+    - { lesson: L1, cell: c-check, item: q2, concepts: ["con:hmac"], facet: far_case,  answer_type: number }
+    - { lesson: L1, cell: c-check, item: q3, concepts: ["con:chain-code"], answer_type: choice }
+  cells:
+    c-explain-hmac:  { concepts: ["con:hmac"] }
+    c-pair-hmac:     { kind: principle_pair, concepts: ["con:hmac"] }
+    c-explain-two:   { concepts: ["con:hmac", "con:chain-code"] }
+    c-explain-chain: { concepts: ["con:chain-code"] }
+
+cases:
+  - name: eligible-other-lesson
+    in: { grounded: true, cell: c-explain-hmac, state: learning, pinned: L2,
+          answered_ever: [[L1, c-check, q1]], answered_session: [], serves: [] }
+    out: { item: [L1, c-check, q1] }
+  - name: same-lesson-far-case-still-open
+    in: { grounded: true, cell: c-pair-hmac, state: mastered, pinned: L1,
+          answered_ever: [[L1, c-check, q1]], answered_session: [[L1, c-check, q1]], serves: [] }
+    out: { none: in_lesson_unattempted }     # round-2 case N1: q2's first attempt in this session is protected
+  - name: eligible-same-lesson-after-both
+    in: { grounded: true, cell: c-pair-hmac, state: mastered, pinned: L1,
+          answered_ever: [[L1, c-check, q1], [L1, c-check, q2]],
+          answered_session: [[L1, c-check, q1], [L1, c-check, q2]], serves: [] }
+    out: { item: [L1, c-check, q1] }
+  - name: tie-earliest-lesson
+    in: { grounded: true, cell: c-explain-hmac, state: learning, pinned: L3,
+          items_extra: [{ lesson: L2, cell: c-check, item: q0, concepts: ["con:hmac"], facet: principle, answer_type: choice }],
+          answered_ever: [[L1, c-check, q1], [L2, c-check, q0]], answered_session: [], serves: [] }
+    out: { item: [L1, c-check, q1] }         # items_extra is appended after base.items (L2 after L1 in course order)
+  - name: ungrounded
+    in: { grounded: false, cell: c-explain-hmac, state: learning, pinned: L2,
+          answered_ever: [[L1, c-check, q1]], answered_session: [], serves: [] }
+    out: { none: ungrounded }
+  - name: no-cell
+    in: { grounded: true, cell: null, state: learning, pinned: L2,
+          answered_ever: [[L1, c-check, q1]], answered_session: [], serves: [] }
+    out: { none: no_concept }
+  - name: two-concepts
+    in: { grounded: true, cell: c-explain-two, state: learning, pinned: L2,
+          answered_ever: [[L1, c-check, q1]], answered_session: [], serves: [] }
+    out: { none: no_concept }
+  - name: gap-not-selected
+    in: { grounded: true, cell: c-explain-hmac, state: gap, pinned: L2,
+          answered_ever: [[L1, c-check, q1]], answered_session: [], serves: [] }
+    out: { none: not_selected }
+  - name: new-not-selected
+    in: { grounded: true, cell: c-explain-hmac, state: new, pinned: L2,
+          answered_ever: [], answered_session: [], serves: [] }
+    out: { none: not_selected }
+  - name: disputed-not-selected
+    in: { grounded: true, cell: c-explain-hmac, state: disputed, pinned: L2,
+          answered_ever: [[L1, c-check, q1]], answered_session: [], serves: [] }
+    out: { none: not_selected }
+  - name: no-principle-item
+    in: { grounded: true, cell: c-explain-chain, state: learning, pinned: L2,
+          answered_ever: [[L1, c-check, q3]], answered_session: [], serves: [] }
+    out: { none: no_item }
+  - name: first-exposure-protected
+    in: { grounded: true, cell: c-explain-hmac, state: learning, pinned: L2,
+          answered_ever: [[L1, c-check, q2]], answered_session: [], serves: [] }
+    out: { none: first_exposure }            # q2 answered, the principle item q1 never was (a skip would not count)
+  - name: day-2-same-lesson-before-check
+    in: { grounded: true, cell: c-explain-hmac, state: learning, pinned: L1,
+          answered_ever: [[L1, c-check, q1]], answered_session: [], serves: [] }
+    out: { none: in_lesson_unattempted }     # reviewer case B1: the check's first attempt in this session is protected
+  - name: pending-recheck-on-other-item
+    in: { grounded: true, cell: c-explain-hmac, state: learning, pinned: L2,
+          answered_ever: [[L1, c-check, q1]], answered_session: [],
+          serves: [{ item: [L1, c-check, q2], concept: "con:hmac", served_as: recheck, answered: false }] }
+    out: { none: pending_serve }             # reviewer case B2: no key just before a counted delayed answer
+  - name: answered-recheck-then-eligible
+    in: { grounded: true, cell: c-explain-hmac, state: mastered, pinned: L2,
+          answered_ever: [[L1, c-check, q1], [L1, c-check, q2]], answered_session: [[L1, c-check, q2]],
+          serves: [{ item: [L1, c-check, q2], concept: "con:hmac", served_as: recheck, answered: true }] }
+    out: { item: [L1, c-check, q1] }
+  - name: already-served-this-session
+    in: { grounded: true, cell: c-explain-hmac, state: mastered, pinned: L2,
+          answered_ever: [[L1, c-check, q1]], answered_session: [[L1, c-check, q1]],
+          serves: [{ item: [L1, c-check, q1], concept: "con:hmac", served_as: followup, answered: true }] }
+    out: { none: already_served }

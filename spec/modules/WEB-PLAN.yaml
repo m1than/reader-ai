@@ -138,6 +138,14 @@ requirements:
       label is known); the row whose form is open has `aria-current="true"` and the
       `--acme-hover` fill. (The upload drop zone above it is WEB-IMPORT's, on another branch; this pass does not touch
       it.) [unit] the chip text, `aria-current` on the chosen row; [story]
+      Freshness (paired with WEB-FRESH FR-FRESHUI-8, 2026-12-04): an imported row also shows a "Check freshness"
+      link to the card's route, built by `freshnessHref`, after the plan button, in the 0.8125rem meta size
+      (the global link colour and focus outline); its accessible name is "Check freshness of <id>" ("Проверить
+      актуальность: <id>"), so each row's link is told apart (WCAG 2.4.4). Below 40rem (manage.css's breakpoint)
+      the link wraps to its own line under the title, so the title keeps its width with the Russian copy. A row whose id gives no href, or that is not imported, shows none. [unit] the
+      link's href and name on imported rows `up-aaaaaaaaaaaa` and `sre-book`, no link on a queued row; the page
+      makes no call to `fetch` (a spy on `globalThis.fetch`; the list comes from the fake PlanApi); [story] the
+      Sources story's row carries the link, Light and Dark.
 
 invariants: []
 

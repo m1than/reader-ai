@@ -1,7 +1,6 @@
 # Spike judge-gate — whether and when the online judge runs (prepared and run 2026-11-30)
 
-**Status: harness prepared, not run. Model calls: 0. USD: 0.** The owner runs it (below). This file gets the
-measured results after the run; until then nothing here is a measurement of the judge.
+**Status: run by the owner 2026-11-30, $0.907851 (Results below, with the 2026-12-01 caveat on failed grades).**
 
 **Question (ADR-0039 B10, docs/progress.yaml V.spike.judge-gate):** on the internal owner channel at the two judged
 channels' budgets (MCP 2,000 tokens; the tutor's source budget 21,000, the judge input at its 3,000-token cap):
@@ -119,3 +118,17 @@ $2.50 cap. This is an upper bound: every `judge.find` call settled at max(SDK co
 - **The MCP budget is the bottleneck.** Even with always-judge, MCP gets 12 of 90 sufficient against the tutor's 38 of 90
   on the same grader. The paid evaluation (V.kl-eval-run, the same day, Sonnet grader) agrees: sufficiency share
   0.144 on the MCP profile.
+
+**Caveat (2026-12-01).** Not every grade came back. In `results/20261130T113510Z` (deep-reviewer's count from the
+rows), 127 of 411 grades failed with `sdk_error` and 3 with `output_invalid`. Graded sets were:
+
+| channel | score | judged | reference |
+|---|---|---|---|
+| MCP | 72 of 90 | 75 of 90 | 47 of 67 |
+| tutor | 49 of 90 | | |
+
+The driver counted a failed grade as insufficient (`grades.get(key, False)`). Every sufficiency number above, the
+pick and the MCP reference block (20 vs 11, p 0.035) are therefore uncertain. The likely cause is thinking, which
+`thinking_off` does not turn off for Haiku 5.5 in CLI 2.1.330, together with the CLI's max_output_tokens recovery
+(spikes/mcp-judge/RESULT.md). spikes/mcp-judge re-measures the MCP question with failed grades retried and treated as
+missing.

@@ -1,0 +1,280 @@
+# VEC-SKILLS-1: the learning-skills catalogue (ADR-0044, proposed), rows A1–A11 of
+# docs/research/learning-skills-abstraction-2026-12.md section 4.2. The runtime copy
+# server/src/reader/skills/skills.yaml must equal this file byte for byte (SRV-SKILLS FR-SKILLS-1).
+#
+# A skill is data: code selects it (SRV-SKILLS FR-SKILLS-2, `select`), never the model (ADR-0044 Decision 2).
+# `status: enabled` marks the first slice (A1, A9). Nothing here ships while SRV-SKILLS is a draft and ADR-0044 is
+# proposed (H1: no runtime copy and no code reading it before approval). A row whose `needs` have not all landed when
+# SRV-SKILLS is approved ships as `proposed` (ADR-0044 Decision 7).
+#
+# Load-time rules (FR-SKILLS-1), from ADR-0041 as ADR-0044 Decision 1 states them:
+#   - a `content` row's concept_states are exactly [none] (content never depends on a learner: ADR-0041 C1);
+#   - a `move` row lists neither `none` nor `disputed` (route actions are suspended while disputed);
+#   - no `enabled` row has cost_class c2 (no runtime model call: ADR-0041 A3, B3);
+#   - conflicts are symmetric and name known ids; ids are unique; equal ranks are ordered by id.
+#
+# In v1 every caller passes objective_level and knowledge_type `unspecified` (ADR-0044 Decision 1): neither has a
+# schema home until the objectives ADR, and no drafter-written label is ever passed to `select`. The rows still
+# declare the levels and types they would apply to, for later.
+#
+# Every number marked `chosen` is an initial policy value (ADR-0039 A5), a hypothesis.
+# No text from any book appears here.
+
+catalogue_version: 1
+
+enums:
+  class: [content, move]
+  layer: [plan, compile, cell, route, tutor]
+  moment: [plan, compile, entry, start, explain, practice, check, review, tutor_answer]
+  concept_state: [none, new, learning, gap, mastered, disputed]
+  objective_level: [remember, understand, apply, analyze, unspecified]
+  knowledge_type: [fact, pattern, principle, unspecified]
+  grading: [machine, self, fsrs, rule, none]
+  cost_class: [c0, c1, c2]
+  status: [enabled, proposed, deferred]
+  signal: [served, answered, outcome, facet, hint_used, time_to_first_answer, revisions, self_explanation_chosen,
+    arm, lab_run]
+
+policy:
+  max_moves_per_moment: 1        # chosen: one scaffold per turn (the `learn` and fintech-highload-tutor skills; skills note 2)
+  arm:
+    salt: "ps-2026-12-a"         # chosen; committed before the first session (skills note 6); FR-SKILLS-4
+    skills: [A1]                 # the skills split by arm; the control arm's cells are removed at `findings`
+  principle_pair:
+    case_words_max: 120          # chosen (skills note 5)
+    cases: 2                     # structural: Gick & Holyoak 1983, two analogs
+    options_chars_ratio_max: 1.5 # chosen: longest option at most 1.5x the shortest, in characters (skills note 5,
+                                 # "options of near-equal length")
+
+skills:
+  - id: A1
+    name: principle-pair
+    purpose: "Compare two cases with different surface features that share the concept's structure, then see the principle and apply it to a third case (Gentner et al. 2003; Alfieri et al. 2013, d about 0.50; Gick & Holyoak 1983)."
+    class: content
+    layer: compile
+    trigger:
+      moments: [compile]
+      concept_states: [none]
+      objective_levels: [understand, apply, analyze, unspecified]
+      knowledge_types: [principle, pattern, unspecified]
+    move: "Two constructed cases, the prompt 'what do both share?', a self-graded compare box, the principle revealed after the attempt; a principle item and a far-case item in the lesson's check."
+    abstraction_push: "Comparison before the principle; a far case labelled by what differs (domain, context, representation; Barnett & Ceci 2002)."
+    slots: [principle_pair.cases, principle_pair.prompt, principle_pair.compare, principle_pair.principle_item,
+      check.item.facet.principle (with the cited principle claim), check.item.facet.far_case]
+    grading: { mode: machine, counted: true, note: "the two faceted check items are the concept's 2 required machine-graded items; compare is self-graded, never counted" }
+    cost_class: c1
+    conflicts: []
+    rank: 10
+    signals: [served, answered, outcome, facet, hint_used, time_to_first_answer, revisions, self_explanation_chosen, arm]
+    needs: ["ADR-0044 accepted", "V.lesson-graded-cells", "SRV-PIPELINE revision: skills_plan, rules, findings", "V.spike.principle-pair-cost passed"]
+    status: enabled
+
+  - id: A2
+    name: name-the-principle
+    purpose: "After a worked step, choose the principle that justifies it (self-explanation, menu form: Atkinson, Renkl & Merrill 2003; Bisra et al. 2018, g = 0.55)."
+    class: content
+    layer: compile
+    trigger:
+      moments: [compile]
+      concept_states: [none]
+      objective_levels: [apply, analyze, unspecified]
+      knowledge_types: [principle, pattern, unspecified]
+    move: "A choice item after a worked step of a lab or worked example; options are the lesson's own taught principles."
+    abstraction_push: "Names the rule behind a concrete step."
+    slots: [lab.step_item]
+    grading: { mode: machine, counted: false, note: "recorded, not counted: it is not a check item" }
+    cost_class: c1
+    conflicts: []
+    rank: 20
+    signals: [served, answered, outcome, time_to_first_answer]
+    needs: ["a proposed ADR adding step items to lab cells (amends ADR-0004)", "the graph note's role facets"]
+    status: proposed
+
+  - id: A3
+    name: faded-worked-example
+    purpose: "A lab with the last step blank, then the last two (backward fading: Renkl et al. 2002; Atkinson, Renkl & Merrill 2003)."
+    class: content
+    layer: compile
+    trigger:
+      moments: [compile]
+      concept_states: [none]
+      objective_levels: [apply, unspecified]
+      knowledge_types: [pattern, unspecified]
+    move: "A completion lab whose reference step lab_verification checks: the asserts fail without the learner's step and pass with the reference step."
+    abstraction_push: "The learner generates the step from the rule."
+    slots: [lab.role.completion]
+    grading: { mode: rule, counted: false, note: "lab asserts; lab_run events are never counted (ADR-0041 Decision 3)" }
+    cost_class: c1
+    conflicts: []
+    rank: 30
+    signals: [served, lab_run, time_to_first_answer]
+    needs: ["the graph note's role facet on lab cells (a proposed ADR)"]
+    status: proposed
+
+  - id: A4
+    name: concrete-first
+    purpose: "A concrete instance precedes the general statement of each taught concept (concreteness fading: Fyfe et al. 2014; a heuristic, questioned in 2020)."
+    class: content
+    layer: compile
+    trigger:
+      moments: [compile]
+      concept_states: [none]
+      objective_levels: [understand, apply, analyze, unspecified]
+      knowledge_types: [pattern, principle, unspecified]
+    move: "An ordering rule checked by code in the rules stage: the first cell naming the concept is a lab, a worked example or a principle_pair."
+    abstraction_push: "The general statement arrives on top of an instance."
+    slots: [order.concrete_first]
+    grading: { mode: rule, counted: false, note: "report-only rule at first" }
+    cost_class: c0
+    conflicts: []
+    rank: 5
+    signals: []
+    needs: ["cell concepts on explain and lab cells (the graph note; a proposed ADR)"]
+    status: proposed
+
+  - id: A5
+    name: predict-then-run
+    purpose: "Predict a lab's output before running it (problem before instruction: Sinha & Kapur 2021, g = 0.36; CS61A unlocking)."
+    class: content
+    layer: compile
+    trigger:
+      moments: [compile]
+      concept_states: [none]
+      objective_levels: [apply, analyze, unspecified]
+      knowledge_types: [pattern, principle, unspecified]
+    move: "A number or choice item before a lab; lab_verification checks that the keyed prediction equals the lab's output."
+    abstraction_push: "Commits to a model of the mechanism before the evidence."
+    slots: [lab.role.predict, lab.prediction_item]
+    grading: { mode: machine, counted: false, note: "pretest-like; never counted" }
+    cost_class: c1
+    conflicts: []
+    rank: 40
+    signals: [served, answered, outcome, revisions, time_to_first_answer]
+    needs: ["the graph note's role facet on lab cells (a proposed ADR)"]
+    status: proposed
+
+  - id: A6
+    name: discriminate-interleaved
+    purpose: "Mixed 'which concept applies here?' items across confusable concepts in a review session (interleaving similar categories: Brunmair & Richter 2019, g about 0.42)."
+    class: move
+    layer: route
+    trigger:
+      moments: [review]
+      concept_states: [learning, gap, mastered]
+      objective_levels: [understand, apply, analyze, unspecified]
+      knowledge_types: [fact, pattern, principle, unspecified]
+    move: "Orders a review session's items so that items of contrasting concepts alternate; serves only approved check items with facet discriminate."
+    abstraction_push: "Forces the learner to find the feature that separates two concepts."
+    slots: []
+    grading: { mode: machine, counted: true, note: "the item names the concept of its correct answer (ADR-0041: one concept per item)" }
+    cost_class: c0
+    conflicts: []
+    rank: 10
+    signals: [served, answered, outcome, facet, time_to_first_answer]
+    needs: ["a contrasts registry relation (a proposed ADR)", "discriminate facet items", "an amendment of ADR-0041 Decision 6: ordering inside review sessions"]
+    status: proposed
+
+  - id: A7
+    name: far-case-recheck
+    purpose: "A due re-check serves the concept's far-case item (a delayed transfer test; ADR-0043 Decision 7, hypothesis H-far)."
+    class: move
+    layer: route
+    trigger:
+      moments: [entry]
+      concept_states: [learning, mastered]
+      objective_levels: [understand, apply, analyze, unspecified]
+      knowledge_types: [principle, pattern, unspecified]
+    move: "Replaces ADR-0041's least-recently-answered choice by the concept's far_case item for a due re-check."
+    abstraction_push: "Tests the principle on a new surface after a delay."
+    slots: []
+    grading: { mode: machine, counted: true, note: "a counted re-check" }
+    cost_class: c0
+    conflicts: []
+    rank: 10
+    signals: [served, answered, outcome, facet]
+    needs: ["ADR-0043 Decision 7's measurement: principle minus far-case accuracy, upper 95% bound <= 0.10", "an amendment of ADR-0041 Decision 3's item choice"]
+    status: proposed
+
+  - id: A8
+    name: principle-card
+    purpose: "A recall card whose front is two cases and whose back is the shared principle with its citation (spaced retrieval of the abstraction)."
+    class: content
+    layer: cell
+    trigger:
+      moments: [compile]
+      concept_states: [none]
+      objective_levels: [understand, apply, analyze, unspecified]
+      knowledge_types: [principle, pattern, unspecified]
+    move: "A recall cell built from the concept's principle_pair: front the two cases, back the cited principle."
+    abstraction_push: "Retrieves the principle, not a fact."
+    slots: [recall.principle_card]
+    grading: { mode: fsrs, counted: false, note: "FSRS rating feeds SRV-RECALL only" }
+    cost_class: c1
+    conflicts: []
+    rank: 50
+    signals: [served, answered]
+    needs: ["A1 enabled", "SRV-RECALL"]
+    status: proposed
+
+  - id: A9
+    name: tutor-abstraction-follow-up
+    purpose: "After a grounded tutor answer, code attaches the concept's principle item: a fact lookup becomes a generalisation attempt."
+    class: move
+    layer: tutor
+    trigger:
+      moments: [tutor_answer]
+      concept_states: [learning, mastered]
+      objective_levels: [remember, understand, apply, analyze, unspecified]
+      knowledge_types: [fact, pattern, principle, unspecified]
+    move: "Code attaches one approved facet-principle item under the answer, outside the model's blocks; no model call."
+    abstraction_push: "Asks for the general rule right after a specific question."
+    slots: []
+    grading: { mode: machine, counted: false, note: "served_as followup: never counted and outside the re-check rotation (ADR-0044 E6)" }
+    cost_class: c0
+    conflicts: [A10]
+    rank: 10
+    signals: [served, answered, outcome, facet, hint_used, time_to_first_answer]
+    needs: ["ADR-0044 accepted", "ADR-0043 accepted", "ADR-0044 E1, E2 and E6 accepted", "SRV-LEARNER built", "A1 enabled", "cell concepts on explain, lab and tradeoff cells (ADR-0044 Amends ADR-0004)"]
+    status: enabled
+
+  - id: A10
+    name: explain-back
+    purpose: "The learner writes the principle in their own words, then sees the key and grades themselves (generation; learning by teaching: Kobayashi 2019)."
+    class: move
+    layer: tutor
+    trigger:
+      moments: [tutor_answer]
+      concept_states: [learning, mastered]
+      objective_levels: [understand, apply, analyze, unspecified]
+      knowledge_types: [principle, pattern, unspecified]
+    move: "Serves the concept's principle_pair compare item as a self-graded prompt; model feedback on the text is excluded (that variant is c2)."
+    abstraction_push: "Generates the abstraction instead of recognising it."
+    slots: []
+    grading: { mode: self, counted: false, note: "never counted" }
+    cost_class: c0
+    conflicts: [A9]
+    rank: 20
+    signals: [served, answered, self_explanation_chosen, time_to_first_answer, revisions]
+    needs: ["A1 enabled", "an owner decision on free-text answers outside a cell"]
+    status: deferred
+
+  - id: A11
+    name: mission-far-case
+    purpose: "Far cases drawn from the learner's stated goal (the owner's fintech systems), so transfer is tested where the learner needs it."
+    class: content
+    layer: plan
+    trigger:
+      moments: [plan]
+      concept_states: [none]
+      objective_levels: [apply, analyze, unspecified]
+      knowledge_types: [principle, pattern, unspecified]
+    move: "A per-course mission approved at G1; A1's far-case slot takes its surface from the mission."
+    abstraction_push: "Transfer to the context the learner cares about."
+    slots: [course.mission, check.item.facet.far_case]
+    grading: { mode: machine, counted: true, note: "as A1's far-case item" }
+    cost_class: c1
+    conflicts: []
+    rank: 60
+    signals: [served, answered, outcome, facet]
+    needs: ["a per-course mission field (a proposed ADR)", "single-learner courses only (ADR-0041 C2 otherwise)"]
+    status: deferred

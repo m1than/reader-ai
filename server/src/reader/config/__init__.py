@@ -2,7 +2,7 @@
 
 from reader.config.errors import ConfigError, Problem
 from reader.config.load import load_config
-from reader.config.model import ReaderConfig, export_json_schema
+from reader.config.model import Kernels, ReaderConfig, export_json_schema
 from reader.config.refs import SecretRef, secret_file_name
 from reader.config.secrets import (
     SECRET_MAX_BYTES,
@@ -18,6 +18,7 @@ from reader.config.secrets import (
 __all__ = [
     "SECRET_MAX_BYTES",
     "ConfigError",
+    "Kernels",
     "Problem",
     "ReaderConfig",
     "Resolver",

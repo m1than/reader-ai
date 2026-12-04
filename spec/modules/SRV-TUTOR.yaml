@@ -110,7 +110,7 @@ bounds:
   sources_bytes_max: 21000      # kl_revision_wide: the sources array's JSON at selection (FR-TUTOR-5), = prompt_bytes_max
                                 # − question_cell_bytes_max, so the prompt bound is implied and a cell never changes
                                 # the passages sent
-  system_bytes_max: 2000        # the versioned system prompt file (1,440 bytes); a test asserts its size
+  system_bytes_max: 2000        # the versioned system prompt file (answer-v1 1,440 bytes; answer-v2 1,868; answer-v3 1,975, tutor_partial_v3); a test asserts its size
   quote_words: [5, 30]          # structural: a verifiable excerpt, short enough not to copy the source wholesale
   spans_per_block_max: 3        # structural
   blocks_max: 20                # structural
@@ -1062,3 +1062,433 @@ kl_citation_hash_check:
     citation, and a non-object citation element as an `other` citation (never a query error).
   tests_planned:
     - "add server/tests/tutor/test_live_citations_db.py [db]: the helper's exact SQL (kl_live.CITATIONS_SQL) against a migrated Postgres: answered rows with a locator citation carrying its hash, a locator citation without one, one with a malformed hash, a legacy-id citation, an answer whose blocks is not an array, an answer with a non-array `citations` and a non-object citation element, a queued row without an answer → (missing 2, locator 3, other 2, answers 3); kl_live.citation_counts parses the psql line and refuses a malformed one (None); [unit] step_tutor_citations over a stubbed psql row prints PASS at 0 missing, FAIL (one failure counted) at 2 missing or when psql fails, SKIP with no locator citation"
+
+# ---- V.tutor-grounding fix 1 (2026-12-01, V/tutor-partial): the answer prompt answer-v2 with a partial-answer rule.
+# Pattern as kl_revision: the texts below replace the in-force texts of the revised ids when promoted together with
+# their Red tests (T5). Awaiting deep-reviewer: not a complex area (AGENTS.md; no pricing number changes), so one round.
+tutor_partial_v2:
+  task: V.tutor-grounding
+  branch: V/tutor-partial
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-01
+  adr: [ADR-0010, ADR-0005]
+  why: >-
+    P2 (2026-11-29, ~/reader-live/p2-answers, the owner's private export; flags only, no text read out): of its 5
+    partial answers, 4 (v13 v17 v25 v28) end with an unsupported block that has no citation and no quote, a caveat
+    about what the sources do not say, so FR-TUTOR-8's grounded (insufficient false and every block supported) is
+    false although every claim the answer makes is quote-verified; v17 and v28 also set insufficient true beside
+    verified blocks. answer-v1.md defines only a full answer or a full refusal ("If the sources do not contain the
+    answer, say so in one block ... and set insufficient to true"), so a partial answer has no shape that grounds.
+    P3 (2026-12-01, shipped prefix index; the baseline): grounded 31 of 40, in-find 29 of 34; the found questions
+    still ungrounded are v13 v17 v18 v21 v22 (docs/progress.yaml V.tutor-grounding p3_result, root_cause).
+  owner_decision: >-
+    2026-12-01 (in the session, after deep-reviewer round 1 on 61ba3c01 returned changes): a MARKED partial answer.
+    The tutor answers the part the sources cover, with cited and quote-verified blocks, and names what they do not
+    cover in a separate gap marker the learner sees; partial answers are counted separately from full ones.
+  round_1: >-
+    deep-reviewer on 61ba3c01: VERDICT changes. Applied here: the product question went to the owner
+    (owner_decision); the prompt's refusal is tied to the question, "every block has spans and a quote" is scoped
+    to answer blocks, and a caveat goes in `gaps`, never inside a cited block; the P4 rule gates on the mechanism,
+    not on a grounded count a v1 repeat would be needed to attribute; the registry has a direct test; stale
+    1,440-byte comments fixed; the revert path spelled out; promotion only after approval.
+  choice: >-
+    A new prompt version, answer-v2.md; answer-v1.md stays in the repository unchanged (its sha256 is stored with
+    every answer it produced, FR-TUTOR-9, and it is the revert target). v2 differs from v1 in the answer bullets and
+    the reply example only: each block answers one part of the question ("Do not write a block that does not
+    answer the question"); every answer block has spans and a verbatim quote; a partial answer lists each part of
+    the question the sources do not cover in "gaps" (≤ gaps_max, each a short topic on one line of at most
+    gap_words_max words: no fact, no source id, no quote, no full sentence), never as a block; "insufficient" is true only when the sources answer no part of the question, with one
+    refusal block (empty spans and quote) and empty gaps. The answer shape gains the optional top-level `gaps`
+    (FR-TUTOR-8 as revised); a v1 reply (no `gaps`) still parses.
+  kept_unchanged: >-
+    NFR-TUTOR-3's metric (the share of grounded = true, full answers only) and its threshold 0.8, so P1-P3 stay
+    comparable. The user prompt, aliases, sizing and drop rule (FR-TUTOR-6 as in force). Bounds: system_bytes_max
+    2,000 still holds (v2 is 1,868 bytes, v1 1,440; 132 bytes of margin), so VEC-TUTOR-3's worst-case reserve
+    (computed from system_bytes_max) and the caps are unchanged; cost.yaml's typical fixed_tokens 900 still covers
+    v2 (1,868 bytes of English ≈ 467 tokens + ≈ 410 overhead = 877). max_output_tokens 2,000 covers the gaps (at
+    most 3 × 120 characters for a valid answer). The tutor_questions table: no migration (`answer` is jsonb; `grounded` keeps the full
+    outcome).
+  alternative: >-
+    Not taken: change the grader so that an uncited closing caveat block still grounds. Rejected by the owner's
+    decision (a marked gap instead of an unmarked caveat block) and because it would move NFR-TUTOR-3's definition
+    after P1-P3 were measured on it.
+  owner_note_gate: >-
+    Which share gates NFR-TUTOR-3's 0.8 (grounded, or verified = grounded + grounded_partial) is the owner's later
+    call; until then 0.8 stays on the full grounded share and partial_share and verified_share are reported only.
+  prompt:
+    file: server/src/reader/tutor/prompts/answer-v2.md
+    bytes: 1868
+    sha256: 0bc7ccfc0733c4f40321031227254b04542029eba7c65bb839fe2623e530ed95
+    revert_to: { file: server/src/reader/tutor/prompts/answer-v1.md, bytes: 1440, sha256: b9a36c511b885b6314dda02e3a75f1dd3703943bc976ca733bc929488c83089e }
+  revert_path: >-
+    If P4 fails its rule: one commit, under H2 (spec, then fixture and test): this block's `prompt` takes
+    `revert_to`'s file, bytes and sha256 (test_system_prompt_file reads the pin); `answer.SYSTEM_PROMPT` names
+    answer-v1.md; SRV-OBS tutor_prompt_v2's file and VEC-OBS-4 `prompts.reader.tutor` name answer-v1.md again
+    (spec/fixtures/SRV-OBS/analytics.yaml, analytics.PROMPTS). answer-v2.md stays in the repository unchanged (its
+    sha is stored with the P4 answers). The grader (gaps parsing, the three outcomes) stays: v1 never emits gaps,
+    so under v1 the outcomes are grounded and ungrounded exactly as before. The block is then recorded rejected.
+  round_2: >-
+    deep-reviewer on c97576c7: VERDICT changes. Applied: rule (a) no longer counts a correct refusal (two counts,
+    a1 and a2); the gap rule rejects only citations (`spn:` and the aliases actually sent, case-sensitive) and
+    structurally invalid gaps, source overlap is reported (`gaps_in_sources`), not a validity test, and gap content
+    is not verified by code (the owner reads the gap texts in P4); rule (b) has disjoint classes computable from
+    flags, a grounded → grounded_partial class with a provisional-keep rule, and per-class tolerances set from the
+    P2 → P3 base rate before P4. Non-blocking: the history list's known limit (FR-TUTOR-11); an NFR-TUTOR-2 miss is
+    investigated, not attributed to the prompt.
+  proposed_bounds:
+    gaps_max: "3: structural, the gap markers of one answer"
+    gap_chars_max: >-
+      120: one missing topic in a short phrase. Source: P2's 4 caveat blocks (v13 v17 v25 v28; flags-only
+      analysis of the owner's private export, lengths only) were 144–206-character sentences; a topic named
+      without a fact should be much shorter, so 120 refuses a P2-style caveat sentence
+    gap_words_max: "16: the same phrase in words (whitespace-separated)"
+    gap_raw_chars_max: "4000: a gap string longer than block_chars_max is output_invalid at parse (a storage bound only)"
+  revised_ids: [FR-TUTOR-6, FR-TUTOR-8, FR-TUTOR-9, FR-TUTOR-11, NFR-TUTOR-3, VEC-TUTOR-1, VEC-TUTOR-7, VEC-TUTOR-8]
+  promotion: >-
+    Not promoted. The texts below become normative for their ids only after deep-reviewer approves this block and
+    the agent records `status: approved`; until then the in-force texts stand and the Red and Green commits on
+    V/tutor-partial are a candidate only (not merged).
+  proposed_revisions:
+    - id: FR-TUTOR-6
+      text: >-
+        As in force (kl_revision_wide), except the system prompt is the versioned file
+        `reader/tutor/prompts/answer-v2.md` (≤ `system_bytes_max`), whose bytes and sha256 are
+        `tutor_partial_v2.prompt`; `prompt_sha256` = sha256 of that file's bytes, stored with the answer. The version
+        is selected in one place, `answer.SYSTEM_PROMPT`; the prompt registry (SRV-OBS FR-OBS-15, VEC-OBS-4
+        `prompts.reader.tutor`) names the same file (paired change), so a trace's `reader.prompt.version` is the
+        registered version of the prompt actually sent. Earlier prompt files stay in the repository unchanged.
+      tests_planned:
+        - "change server/tests/tutor/test_tutor_unit.py test_system_prompt_file [unit]: answer.SYSTEM_PROMPT is tutor_partial_v2.prompt.file, its bytes number prompt.bytes ≤ system_bytes_max and hash to prompt.sha256, and system_prompt() returns them; the text keeps the data-not-instruction sentence, the refusal tied to the question, the gaps rule and the reply example with gaps; answer-v1.md still hashes to revert_to.sha256"
+        - "add to server/tests/tutor/test_tutor_unit.py [unit]: SRV-OBS analytics.PROMPTS['reader.tutor'] resolves to answer.SYSTEM_PROMPT (the registry names the prompt sent)"
+        - "server/tests/tutor/test_tutor_db.py (unchanged): the stored prompt_sha256 equals answer.system_prompt()'s"
+    - id: FR-TUTOR-8
+      text: >-
+        As in force, except the answer shape and the outcome. The model's JSON object is `{"blocks": [...],
+        "insufficient": bool}` with an optional `"gaps": [str]`, no other keys at any level: a list of
+        0–`gaps_max` strings, each ≤ `gap_raw_chars_max` characters, else `output_invalid` (transient), like a
+        block out of its bounds; an absent `gaps` is []. A gap is valid iff (shape) its stripped form is non-empty,
+        holds no line break, has ≤ `gap_chars_max` characters and ≤ `gap_words_max` words, and has no sentence
+        terminator (. ! ? …) followed by whitespace; and (no citation) it holds no span locator (`spn:`) and none of
+        the aliases actually sent as a token (case-sensitive: `s1` … `sN` with no letter, digit or underscore
+        around it; "S1" or an unsent "s99" is not a citation). Gap content is not verified by code: a gap that
+        states a fact passes when its shape is valid; P4 has the owner read the gap texts (measurement_plan). Overlap
+        with the sources is reported, not a validity test: `gaps_in_sources` counts the gaps of which some run of
+        quote_words' lower bound (5) consecutive normalised words is a substring of a sent source's normalised text.
+        Blocks are checked as in force. Outcome: `grounded` iff not insufficient, every block supported and no gap;
+        `grounded_partial` iff not insufficient, every block supported, at least one gap and every gap valid; else
+        `ungrounded` (one invalid gap makes the whole answer ungrounded). `grounded` (the column and the flag) is
+        true iff the outcome is `grounded`. A gap is never a citation and gets none.
+      tests_planned:
+        - "change spec/fixtures/SRV-TUTOR/answers.yaml and test_answer_vectors [unit]: every case's expected outcome and gaps_in_sources (VEC-TUTOR-1)"
+        - "change test_parse_bounds [unit]: 4 gaps, a non-string gap, a non-list gaps, a 4,001-character gap, an extra key → output_invalid; 3 gaps and an absent gaps parse"
+    - id: FR-TUTOR-9
+      text: >-
+        As in force, except the stored answer is `{"blocks": [...], "gaps": [str], "gaps_in_sources": int,
+        "outcome": "grounded" | "grounded_partial" | "ungrounded", "insufficient", "retrieval", "prompt_sha256",
+        "model"}`; answers stored before this revision have none of the three new keys (the web reads them as
+        optional). No migration.
+      tests_planned:
+        - "change server/tests/tutor/test_tutor_db.py [db]: the stored answer of the grounded case carries gaps [] and outcome grounded; add a case whose fake model returns a partial answer with one gap: stored gaps equal it, outcome grounded_partial, the grounded column false"
+    - id: FR-TUTOR-11
+      text: >-
+        As in force, plus: an answer with gaps shows them below its blocks as one notice, "В источниках не найдено:"
+        (en "Not found in the sources:") followed by the gaps, through the tutor area's catalogue (WEB-UI FR-UI-30);
+        a `grounded_partial` answer shows that notice instead of `not_grounded`; an ungrounded answer with gaps shows
+        both. Gap text renders as plain text (TutorText), never as markup or a link. Known limit: the history list
+        reads only `grounded` (FR-TUTOR-2's list has no outcome), so a grounded_partial question is listed as
+        "answered, not fully grounded"; opening it shows the gaps notice.
+      tests_planned:
+        - "change web/src/tutor/AskPanel.test.tsx [unit]: a grounded_partial answer shows the gaps notice with each gap and no not_grounded notice; an ungrounded answer with a gap shows both; an answer without gaps (and an old answer without the keys) shows no gaps notice; a gap holding a link renders as text"
+        - "change web/src/tutor/AskPanel.stories.tsx: a Partial story"
+    - id: NFR-TUTOR-3
+      text: >-
+        As in force (metric: the share of grounded = true, full answers only; threshold 0.8), plus two reported
+        fields that gate nothing until the owner decides (owner_note_gate): `partial_share` (outcome
+        grounded_partial / n) and `verified_share` ((grounded + grounded_partial) / n).
+      tests_planned: ["web/src/tutor/bench.test.ts [unit] (VEC-TUTOR-7's summary case); bench P4 [live] (paid, the owner's run)"]
+    - id: VEC-TUTOR-1
+      text: >-
+        As in force, plus each case's expected `outcome` (stated where a case has gaps; otherwise grounded iff
+        the case's grounded is true, else ungrounded), and cases: `partial-v1-caveat-uncited` (v1's caveat block,
+        insufficient false → ungrounded); `partial-v2-gap` (two supported blocks and one gap → grounded_partial,
+        grounded false); `partial-v2-gap-with-alias` (a gap naming the sent s2 → ungrounded);
+        `partial-v2-gap-uppercase-not-alias` ("S-box S1 design criteria" → grounded_partial);
+        `partial-v2-gap-unsent-alias` (s99 → grounded_partial); `partial-v2-gap-with-locator` (`spn:` →
+        ungrounded); `partial-v2-gap-with-quote` (5 consecutive words of s2 → grounded_partial, gaps_in_sources 1);
+        `partial-v2-gap-honest-russian-overlap` (a Russian topic sharing 5 words with s3 → grounded_partial,
+        gaps_in_sources 1); `partial-v2-gap-fact-phrase` (a general-knowledge claim in one phrase → grounded_partial:
+        content is not verified by code, the owner reads it); `partial-v2-gap-two-sentences` (a terminator then a
+        space → ungrounded); `partial-v2-gap-blank`, `partial-v2-gap-multiline`, `partial-v2-gap-121-chars`,
+        `partial-v2-gap-17-words` (each → ungrounded); `partial-v2-gap-unsupported-block` (a gap beside an
+        unsupported block → ungrounded); `insufficient-with-gap` → ungrounded.
+      tests_planned:
+        - "change spec/fixtures/SRV-TUTOR/answers.yaml and test_answer_vectors [unit]"
+    - id: VEC-TUTOR-7
+      text: >-
+        As in force, plus four record keys, from the answer over HTTP: `gaps` (the stored gap count; 0 for an
+        older answer), `gaps_in_sources` (the stored count; 0 for an older answer), `outcome` (the stored outcome;
+        for an answer without one, grounded when grounded is true, else ungrounded; ungrounded for a pending,
+        failed, refused or expired record) and `blocks_uncited` (blocks with no citation, rule (a)'s count). The summary adds `partial_share`, `verified_share` and
+        `outcomes` ({grounded, grounded_partial, ungrounded} counts).
+      tests_planned:
+        - "change web/src/tutor/bench.ts and bench.test.ts [unit]: pendingRecord's outcome ungrounded, gaps 0, blocks_uncited 0; summary's partial_share, verified_share and outcomes over a mixed set; spec/fixtures/SRV-TUTOR/bench.yaml records and summary; e2e/web/live/owner.slice.ts writes the four keys (gaps, outcome, blocks_uncited, gaps_in_sources)"
+    - id: VEC-TUTOR-8
+      text: "As in force, plus the optional summary keys partial_share, verified_share (floats 0..1) and outcomes (the three counts)."
+      tests_planned:
+        - "change spec/fixtures/SRV-TUTOR/bench-summary.yaml and web/src/tutor/bench-upload.test.ts [unit] (the summary file validates)"
+  paired_changes:
+    - { spec: SRV-OBS, change: "tutor_prompt_v2: VEC-OBS-4 prompts.reader.tutor and analytics.PROMPTS name answer-v2.md (FR-OBS-15's file list); VEC-OBS-5 bench_results.tutor.tutor_record gains gaps, gaps_in_sources, outcome and blocks_uncited" }
+  measurement_plan: >-
+    Pre-registered 2026-12-01, before any v2 call; replaces the first draft's grounded ≥ 33 rule (round 1: a
+    grounded count against P3 cannot attribute a change to the prompt without a v1 repeat, which is NOT run). P4:
+    the same 40-question bench (VEC-TUTOR-7) through slice.sh step tutor-bench on this branch's build, run by the
+    owner after `reader up` on the new code, in a new bench directory, driver cap $12.00, expected about $1.1-1.3
+    (P3 $1.11855). The P4 build also includes the SRV-AGENT continued-turn change, so NFR-TUTOR-2's mean may move
+    for a reason other than the prompt. Paired against P3 (~/reader-live/p3-bench) on the 40, classified by the
+    agent from the record flags (no answer text is read by the agent). v2 is kept iff all hold:
+    (0) gate_n_met (40 terminal records).
+    (a) The caveat shapes v2 targets: a1 = answered records with insufficient false and blocks_uncited > 0 (an
+    uncited caveat block beside an answer; P2: v13 v25; P3: v13) at most 1 of 40; a2 = answered records with
+    insufficient true and blocks > 1 (a refusal beside answer blocks; P2: v17 v28 v31; P3: v22) at most 1 of 40. A
+    correct refusal (one block, insufficient true) counts in neither. P3, the paired v1 run, already has a1 = 1 and
+    a2 = 1, so (a) alone shows no effect.
+    (b) P3's 31 grounded questions, each in exactly one class by its P4 record, in this order: `b_failed` (state
+    not answered; v2 adds a parse refusal for gaps, so it is capped by `tolerance_b_failed`, and failed records
+    over all 40 are at most `tolerance_failed_all40`); `b_grounded` (outcome grounded; no regression); `b_partial` (outcome
+    grounded_partial; reported, and if more than 3 of the 31 fall here, v2 is kept only provisionally and the owner
+    reads those answers before the decision is final); `b_refusal_gold` (insufficient, gold_in_find);
+    `b_refusal_nogold` (insufficient, not gold_in_find; reported); `b_uncited` (blocks_uncited > 0); `b_misquote`
+    (blocks_with_verified_quote < blocks − blocks_uncited); `b_invalid_gap` (the rest: every block supported, not
+    insufficient, ungrounded, so a gap failed its shape or named a citation). The prompt-attributable classes
+    b_failed, b_refusal_gold, b_uncited, b_misquote and b_invalid_gap must each be ≤ its tolerance:
+    `tolerance_b_failed`, `tolerance_b_refusal_gold`, `tolerance_b_uncited`, `tolerance_b_misquote`,
+    `tolerance_b_invalid_gap`; their sum must be ≤ `tolerance_b_sum`; and the classes with no v1 base rate
+    (b_failed, b_refusal_gold, b_uncited, b_invalid_gap) together ≤ `tolerance_b_unseen`, so a pass cannot consist
+    only of failure types never seen under v1 (set 2026-12-01 from the P2 → P3 base rate before P4, by the coordinator from the classified
+    P2 → P3 losses and P3's 9 ungrounded under these same flags; values and derivation under `tolerances`).
+    (c) NFR-TUTOR-1 (p95 ≤ 30 s) holds. An NFR-TUTOR-2 miss (mean > $0.06) does not by itself revert v2: it is
+    investigated (the continued-turn change first), not attributed to the prompt, and the decision waits for it.
+    (e) Effect: P4's a1 + a2 is below P3's 2, or at least one gain is classified caveat → gaps and counted with
+    gold_cited (below). If (0), (a), (b) and (c) hold and (e) does not, the result is "no effect shown". v2 then
+    stays only as the owner's product choice (the visible gaps of owner decision 2026-12-01, «Помеченный
+    частичный»), and the record says it in those words.
+    What "kept" claims: v2 is no worse than P3 within the tolerances of (b), and with (e) it removes caveat
+    shapes. It is not a claim that grounding improved; that is NFR-TUTOR-3's measured share, reported beside.
+    Gap content: the owner reads every P4 gap text (private, never committed) and reports the count of gaps that
+    state a fact rather than name a topic; it is reported beside the gate (code does not verify gap content,
+    FR-TUTOR-8 as revised), with gaps_in_sources per record. That count is the only control on claims inside gaps,
+    so the keep decision is final only once it is in the P4 record. A count above 0 does not revert v2 by itself:
+    the owner decides whether to keep it, and a tighter gap rule (a content check) becomes a follow-up task.
+    Every gain (P3 not grounded → P4 grounded or grounded_partial) is classified caveat → gaps (P4
+    grounded_partial), refusal → answer (P3 insufficient), or other, and counted as a gain only with gold_cited.
+    Reported, descriptive: grounded, partial_share, verified_share, insufficient_share, verified_block_share, the
+    classes' counts, the gains by class, the found-but-ungrounded ids against P3's v13 v17 v18 v21 v22, and the
+    exact McNemar p against P3 (grounded, and verified against P3's grounded). NFR-TUTOR-3 (0.8 on the full
+    grounded share) is recorded met or unmet as measured, never re-thresholded. If (0), (a), (b) or (c) fails:
+    revert_path.
+  tolerances:
+    # Set 2026-12-01 by the coordinator, before any v2 call, from the record flags only (~/reader-live/p2-answers and
+    # p3-answers, private; no answer text read). Base rate: P2's 28 grounded → P3, with the same v1 prompt and a
+    # changed retrieval (prefix index), so the run-to-run noise is an upper bound for the prompt-unchanged case.
+    # Those 28 lost 3 under the disjoint order: b_misquote 2 (v18, v21), b_refusal_nogold 1 (v40), and 0 in
+    # b_refusal_gold, b_uncited, b_invalid_gap. P3's 9 ungrounded under the same flags: refusal_nogold 4 (v05 v28 v29
+    # v40), refusal_gold 2 (v17 v22), misquote 2 (v18 v21), uncited 1 (v13). Rule: the observed count per class, with
+    # a floor of 1 for a class that sampling alone can reach (P2 → P3 changed 11 of 40 records). b_invalid_gap has
+    # no v1 base rate (v1 writes no gaps): floor 1. b_failed: P2 and P3 were both 40 of 40 answered, so 0 observed,
+    # floor 1. The sum cap: the capped classes lost 2 of 28 P2 → P3 (v18, v21; v40's refusal_nogold is uncapped),
+    # about 2.2 of 31, rounded up to 3. A floor of 1 on 0 observed in 28 cannot exclude a rate near 10 %, so the
+    # four classes with no v1 base rate are capped together at 2.
+    tolerance_b_failed: 1         # observed 0 (P2, P3: 40 of 40 answered)
+    tolerance_failed_all40: 1     # failed records over all 40, P3-ungrounded questions included
+    tolerance_b_refusal_gold: 1   # observed 0 (P3's v22 moved refusal_nogold → refusal_gold, not from grounded)
+    tolerance_b_uncited: 1        # observed 0; consistent with rule (a1) ≤ 1 of 40
+    tolerance_b_misquote: 2       # observed 2: v18, v21
+    tolerance_b_invalid_gap: 1    # no base rate (v1 has no gaps)
+    tolerance_b_sum: 3            # all five capped classes; 2 of 28 observed ≈ 2.2 of 31, rounded up
+    tolerance_b_unseen: 2         # b_failed + b_refusal_gold + b_uncited + b_invalid_gap
+  review: "round 1 changes (round_1, owner_decision); round 2 changes (round_2); round 3 changes (d48dd011: no
+    effect condition, b_failed uncapped; fixed in 2b8ae0a2); round 4 VERDICT approve (2b8ae0a2), non-blocking
+    applied: revert wording, (e) placed last, consequence of fact-stating gaps"
+
+# ---- V.tutor-grounding fix 2 (2026-12-01, V/tutor-v3): answer-v3, a wording-only tightening of answer-v2 after P4.
+# Pattern as tutor_partial_v2: FR-TUTOR-6's text below replaces tutor_partial_v2's text of it when promoted with its
+# Red test (T5). Not a complex area (AGENTS.md; no pricing number changes), so one deep-reviewer round.
+tutor_partial_v3:
+  task: V.tutor-grounding
+  branch: V/tutor-v3
+  status: rejected                # 2026-12-02, by its own pre-registered rule on P5 (p5_result); revert_path applied
+  approved_by: agent
+  approved_at: 2026-12-01
+  adr: [ADR-0010, ADR-0005]
+  why: >-
+    P4 (docs/progress.yaml V.tutor-grounding p4_result, p4_read; answer-v2 on V/wave3 b7cf59e6): tutor_partial_v2's
+    rule held except b_partial, 13 of P3's 31 grounded became grounded_partial (> 3), so v2 is kept only
+    provisionally. The owner's read (agent-counted, no text committed): 1 fact-stating gap of 28; on the 13, 8 gaps
+    are superfluous (details the question did not ask for: numbers, libraries, step-by-step on a named platform,
+    the vendor; or a gap that contradicts the answer); 6 answers carry only superfluous gaps (v01 v14 v16 v23 v24
+    v36, over-marked), 7 carry a real gap (v04 v09 v11 v15 v19 v26 v31); v22 v28 v40 became partials whose blocks
+    miss the question's core (no gold_cited): thin refusals, not answers.
+  choice: >-
+    A new prompt file answer-v3.md; answer-v2.md and answer-v1.md stay unchanged (their sha256 values are stored with
+    the answers they produced). v3 differs from v2 in two bullets only (the other lines are v2's byte for byte):
+    (1) the refusal is tied to the core of the question: "If no block answers the core of the question, set
+    "insufficient" to true and reply with one block that says so, with "spans", "quote" and "gaps" empty"
+    (goal 2: no thin partial); (2) the gaps bullet opens with the positive rule "Answer the parts the sources
+    cover." (round 1, item 5), then: a gap lists only parts the question asks for that the sources lack; never
+    details the question did not ask for ("more examples, numbers, tools, vendors, steps"), a part a block
+    answers, or anything contradicting a block; "gaps" is empty when nothing asked is missing; no caveat inside a
+    block (goals 1 and 3). Shape limits as in v2 (at most 3, one line, ≤ 16 words, no fact, source id, quote or
+    sentence).
+  kept_unchanged: >-
+    Everything in tutor_partial_v2 except the prompt file: the answer shape, FR-TUTOR-8's gap rule and three
+    outcomes, the storage, the UI and the bench records. No code changes beyond the version switch
+    (`answer.SYSTEM_PROMPT`) and the paired registry entry. Bounds: v3 is 1,975 bytes ≤ system_bytes_max 2,000 (25
+    bytes of margin; the bound is not raised: a further wording change needs a shorter text, since a new bound
+    moves VEC-TUTOR-3's reserve), so the reserve and caps are unchanged. cost.yaml's typical fixed_tokens is raised
+    900 → 1,000 (round 1, item 7): the prompt at its 2,000-byte bound at an assumed 0.25 tokens per byte of
+    English (≈ 500) plus ≈ 410 overhead, rounded up; the typical cost stays about $0.046, under NFR-TUTOR-2's $0.06.
+  round_1: >-
+    deep-reviewer on d6fb8ce8: VERDICT changes, 3 blocking, applied: (1) P4's gold_cited gains are protected by a
+    capped class and P4-verified → P5-ungrounded is reported by class; (2) written criteria for the owner-read
+    counts, fixed before any v3 call, with the key of the seven missing parts pinned by sha256; (3)
+    tolerance_v3_hidden 1 by the floor rule, exactly 2 → provisional. Non-blocking applied: the regression-to-the-
+    mean and chance notes, no v2 repeat, tuned on these 40 (a fit check); the positive rule restored in the prompt
+    (re-pinned, the bound not raised); the revert decides nothing about v2 (an `ask` on V.tutor-grounding);
+    cost.yaml fixed_tokens 1,000 and stale byte comments fixed.
+  prompt:
+    file: server/src/reader/tutor/prompts/answer-v3.md
+    bytes: 1975
+    sha256: ed0371b33166ead53b9e3f1e8e847015d950f1681d93d44f34aa1a1db6c1a2f8
+    revert_to: { file: server/src/reader/tutor/prompts/answer-v2.md, bytes: 1868, sha256: 0bc7ccfc0733c4f40321031227254b04542029eba7c65bb839fe2623e530ed95 }
+  revert_path: >-
+    If P5 fails its rule: one commit, under H2 (spec, then fixture and test): this block's `prompt` takes
+    `revert_to`'s file, bytes and sha256 (test_system_prompt_file reads the pin); `answer.SYSTEM_PROMPT` names
+    answer-v2.md; SRV-OBS tutor_prompt_v3 and VEC-OBS-4 `prompts.reader.tutor` name answer-v2.md again
+    (spec/fixtures/SRV-OBS/analytics.yaml, analytics.PROMPTS). answer-v3.md stays in the repository unchanged (its
+    sha is stored with the P5 answers), and this block is recorded rejected. A revert decides nothing about v2: v2
+    goes back in force as tutor_partial_v2 left it, kept only provisionally (P4), and whether v2 stays or the tutor
+    returns to v1 is the owner's open question, recorded as an `ask` on V.tutor-grounding in docs/progress.yaml.
+  revised_ids: [FR-TUTOR-6]
+  promotion: >-
+    Not promoted. FR-TUTOR-6's text below becomes normative only after deep-reviewer approves this block and the
+    agent records `status: approved`; until then tutor_partial_v2's text stands and the commits on V/tutor-v3 are a
+    candidate only (not merged).
+  proposed_revisions:
+    - id: FR-TUTOR-6
+      text: >-
+        As in tutor_partial_v2, except the system prompt is the versioned file `reader/tutor/prompts/answer-v3.md`
+        (≤ `system_bytes_max`), whose bytes and sha256 are `tutor_partial_v3.prompt`; the prompt registry (SRV-OBS
+        tutor_prompt_v3) names the same file.
+      tests_planned:
+        - "change server/tests/tutor/test_tutor_unit.py test_system_prompt_file [unit]: answer.SYSTEM_PROMPT is tutor_partial_v3.prompt.file, its bytes and sha256 are the pin's, ≤ system_bytes_max; the text keeps the data-not-instruction sentence, the refusal tied to the core of the question, the positive rule (answer the parts the sources cover), the gaps-only-for-asked-parts rule (no unasked details, no part a block answers, nothing contradicting a block) and the reply example; answer-v2.md still hashes to revert_to.sha256 and answer-v1.md to tutor_partial_v2's revert_to.sha256"
+        - "server/tests/tutor/test_tutor_unit.py test_the_prompt_registry_names_the_prompt_sent (unchanged): the registry names answer.SYSTEM_PROMPT"
+  paired_changes:
+    - { spec: SRV-OBS, change: "tutor_prompt_v3: VEC-OBS-4 prompts.reader.tutor and analytics.PROMPTS name answer-v3.md" }
+  measurement_plan: >-
+    Pre-registered 2026-12-01, before any v3 call. P5: the same 40-question bench (VEC-TUTOR-7) through slice.sh
+    step tutor-bench on this branch's build, run by the owner after `reader up` on the new code, in a new bench
+    directory ~/reader-live/p5-bench, driver cap $12.00, expected about $1.05 (P4 $1.050638). Paired against P4
+    (~/reader-live/p4-bench; primary: the same answer shape, only the wording differs) and P3
+    (~/reader-live/p3-bench; the v1 baseline), classified by the agent from the record flags; no answer text is
+    read by the agent from the records. The owner exports P5's answers (private, as for P4) and runs the same read
+    as P4 (p4_read); the agent counts from what the owner shows, never commits text. Thresholds are set from P4's
+    base rate (p4_result, p4_read). v3 is kept iff all hold:
+    (0) gate_n_met (40 terminal records).
+    (a) a1 ≤ 1 and a2 ≤ 1 of 40, as tutor_partial_v2 (P4: 0 and 0).
+    (b) P3's 31 grounded, in tutor_partial_v2's disjoint classes and order by their P5 records: b_partial ≤
+    `tolerance_v3_b_partial`; b_failed, b_refusal_gold, b_uncited, b_misquote, b_invalid_gap each ≤
+    tutor_partial_v2's tolerance of that class, their sum ≤ tolerance_b_sum, the four with no v1 base rate
+    together ≤ tolerance_b_unseen, failed over all 40 ≤ tolerance_failed_all40 (P4: misquote 2, the others 0).
+    b_refusal_nogold is reported.
+    (b2) P4's gains: of the 3 questions P4 gained with gold_cited (v13 v17 v18), at most `tolerance_v3_p4_gains`
+    are ungrounded in P5 (the floor rule: at least 1 may move by sampling alone). Reported, not gated: P4's 35
+    verified questions (grounded 16 + grounded_partial 19) that are ungrounded in P5, by class (failed,
+    refusal_gold, refusal_nogold, uncited, misquote, invalid_gap, in tutor_partial_v2's order).
+    (c) NFR-TUTOR-1 p95 ≤ 30 s (P4 8.23 s). An NFR-TUTOR-2 miss is investigated, not attributed to the prompt.
+    (d) No over-correction, from the owner's read under `read_criteria`: of the 7 real-gap questions (v04 v09 v11
+    v15 v19 v26 v31), at most `tolerance_v3_hidden` are hidden gaps; exactly `tolerance_v3_hidden` + 1 (2) hidden
+    gaps keeps v3 only provisionally and the owner decides, as b_partial was handled in P4; more reverts.
+    Fact-stating gaps over all 40 ≤ `tolerance_v3_fact_gaps`.
+    (e) Effect (last): (e1) at least `min_v3_overmarked_back` of the 6 over-marked (v01 v14 v16 v23 v24 v36) are
+    b_grounded in P5; AND (e2) superfluous gaps over all 40, by the owner's read under `read_criteria`, ≤
+    `tolerance_v3_superfluous` (P4: 8 on the 13 b_partial; P4's other gaps were not classified, so 8 is a lower
+    bound of P4's count over 40); AND (e3) thin partials, P5 records with outcome grounded_partial and gold_cited
+    false over all 40, ≤ `tolerance_v3_thin` (P4: 3, v22 v28 v40), each reported with its outcome (a refusal is the
+    intended one).
+    What (e) can show: (e1) is a consistency check, not evidence of an effect: the six were selected on their P4
+    outcome, so they regress to the mean: under pure noise about 3.5 of 6 would return (deep-reviewer round 1's
+    estimate), so min 4 barely separates an effect from noise; (e3) 3 → ≤ 1 happens about 1 in 5 by chance. There is no v2 repeat, so v2's run-to-run flip
+    rate is unknown. The wording was tuned on these same 40 questions (from P4's read), so P5 is a fit check on
+    them, not a test of generalisation to other questions. (e2) and (d) rest on the owner's read, with fixed
+    criteria; they are the conditions that carry the claim.
+    If (0)-(d) hold and (e) does not, the result is "no effect shown" and v3 is reverted (revert_path): its only
+    claim is the effect. If any of (0)-(d) fails: revert_path. Kept claims: on these 40 questions, in one run,
+    against v2's P4, v3 marks fewer superfluous gaps (by the owner's read under fixed criteria), restores most
+    over-marked answers to full grounded (consistent with, not proof of, the wording's effect), shows no more thin
+    partials than the tolerance, neither hides real gaps beyond the tolerance nor loses P3's grounded answers
+    beyond tutor_partial_v2's tolerances, and keeps P4's gains within the floor. It claims no better grounding
+    than v1 (P3), no change of NFR-TUTOR-3's status by itself (0.8 on the full grounded share is recorded met or
+    unmet as measured), and no generalisation beyond these 40. Reported, descriptive: outcomes, grounded_share,
+    partial_share, verified_share, insufficient_share, verified_block_share, gold_cited_share, gaps per answer,
+    gaps_in_sources, the classes' counts, the gains and losses against P4 and against P3 by class, and the exact
+    McNemar p against P4 and against P3 (full grounded, and verified).
+  read_criteria: >-
+    Fixed 2026-12-01, before any v3 call; the owner-read counts of (d), (e2) and the fact-stating count use only
+    these. A gap is superfluous iff the question text neither names its topic nor needs it to be answered, or a
+    block of the same answer covers or contradicts it. A hidden gap is a P5 answer to one of the seven key
+    questions with outcome grounded where no block covers the part the key lists for that question, or with
+    outcome grounded_partial where neither a block nor a gap covers that part. A
+    fact-stating gap asserts something that can be true or false (a topic names; it does not assert). A
+    borderline case counts against v3 (superfluous, hidden or fact-stating). The record of each count states who
+    counted (the agent from what the owner shows in the session, or the owner) and that the owner confirmed it.
+  read_key:
+    file: ~/reader-live/p5-key.json   # private, never committed; the seven questions' missing parts
+    bytes: 898
+    sha256: 5930e4718dab4591e34299b500d8d0f9d6d3953856364a9f710e7de8f52328ec
+    derivation: >-
+      Written by the coordinator on 2026-12-01, before any v3 call, from P4's stored gaps of the seven real-gap
+      questions (v04 v09 v11 v15 v19 v26 v31; ~/reader-live/p4-answers), one entry per question with its real gap;
+      v26 takes its first gap only. The owner had already shown those answers in the session (p4_read), so the
+      key exposed no answer text the agent had not seen; it is the one exception to the flags-only reading, and
+      its content is the stored P4 gap strings, unedited. The file is checked against this sha256 before the P5 read; a key that does not
+      match is not used, and the read waits for the owner.
+  tolerances:
+    # Set 2026-12-01 from P4's base rate (p4_result, p4_read), before any v3 call.
+    tolerance_v3_b_partial: 7        # P4: 13, of which 7 carried a real gap; v3 aims to drop the 6 over-marked
+    tolerance_v3_p4_gains: 1         # of P4's 3 gold_cited gains (v13 v17 v18); floor rule
+    min_v3_overmarked_back: 4        # of P4's 6 over-marked, "mostly back" (a consistency check, see (e))
+    tolerance_v3_superfluous: 2      # over all 40 (P4: 8 on the 13 b_partial alone)
+    tolerance_v3_thin: 1             # P4: 3 (v22 v28 v40)
+    tolerance_v3_hidden: 1           # of the 7 key questions; floor rule (no base rate); exactly 2 → provisional
+    tolerance_v3_fact_gaps: 1        # P4: 1 of 28
+  review: "round 1 changes (d6fb8ce8: P4 gains unprotected, owner-read criteria unwritten, hidden tolerance
+    unsourced), applied in d9ffea37 + 60ecea8a; round 2 VERDICT approve (60ecea8a); non-blocking applied: hidden
+    gap covers grounded_partial without the key's part, key derivation states the owner-shown exception"
+  p5_result: >-
+    P5, 2026-12-02, owner-run on V/wave3 f4d0aafa (answer-v3), $1.023805, 40 terminal (39 answered, 1 failed: v05,
+    a P3-ungrounded question, output_invalid on both attempts by the worker log). Classified by the agent from the record flags (no answer text read). (0) met. (a) a1 0,
+    a2 0: holds. (b) P3's 31 grounded: b_grounded 22, b_partial 9 (v09 v11 v15 v19 v23 v24 v31 v33 v36) >
+    tolerance_v3_b_partial 7: FAILS; every capped class 0; failed over all 40 1 ≤ 1. (b2) v13 v17 v18 all
+    grounded_partial with gold_cited, 0 ungrounded: holds. (c) p95 7.25 s: holds; mean $0.0256. (e1) 3 of the 6
+    over-marked back to grounded (v01 v14 v16; v23 v24 v36 still partial) < 4: fails. (e3) thin partials 3 (v22
+    v28 v31) > 1: fails; P4's v40 became a refusal (refusal_nogold). (d) and (e2) were not read: (b) already fails,
+    so the rule's outcome is revert_path whatever they show, and the owner's read would decide nothing. Result: v3
+    rejected by its rule; revert_path applied. Reported, descriptive: outcomes grounded 23, grounded_partial 14,
+    ungrounded 2, failed 1 (P4: 16 / 19 / 5; P3: 31 / 0 / 9); grounded_share 0.575 (P4 0.40, P3 0.775),
+    verified_share 0.925 (P4 0.875); gaps 17 over 14 answers (P4 29); gold_cited_share 0.825. P4's 35 verified →
+    P5 ungrounded: 1 (v40, refusal_nogold). Exact McNemar on full grounded: against P4 lost 0, gained 7, p 0.016;
+    against P3 lost 9, gained 1, p 0.021; verified against P4 lost 1, gained 3, p 0.63. The 7 full-grounded gains against P4 are
+    v01 v14 v16 (named over-marked), v04 v26 (key questions, now grounded with 0 gaps: the only hidden-gap
+    candidates of the unread (d)) and v06 v21 (P4 ungrounded). So in this one run v3 moved answers back to full
+    grounded (P4 → P5 nominally significant; no v2 repeat, flip rate unknown), but not enough of the over-marked
+    ones and not far enough for (b) and (e); tuned on these 40. Further descriptive: partial_share 0.35,
+    insufficient_share 0.05, verified_block_share 0.9813, gaps_in_sources 0 on every record; verified against P3's
+    grounded lost 0, gained 6 (v13 v17 v18 v21 v22 v28), p 0.031. Thin partials by the (e3) flag definition: P5 3,
+    P4 4 (v22 v28 v31 v40; the tolerance comment's 3 is the owner-read count). P4's gaps by flags are 29 over 20
+    answers (p4_read counted 28 in the shown text). v05's code is from the worker log; the bench recorded none. Revert as executed: answer.SYSTEM_PROMPT, analytics.PROMPTS
+    and VEC-OBS-4 name answer-v2.md; test_system_prompt_file returns to its tutor_partial_v2 form (it reads
+    tutor_partial_v2.prompt, the FR-TUTOR-6 in force once this block is rejected, instead of copying v2's pin into
+    this block's `prompt`, which stays as the record of what P5 sent); cost.yaml's fixed_tokens stays 1,000 (an
+    upper bound for v2's 1,868 bytes as well); answer-v3.md stays unchanged. v2 is in force only provisionally
+    (P4); v2 or v1 is the owner's open question (docs/progress.yaml V.tutor-grounding ask).

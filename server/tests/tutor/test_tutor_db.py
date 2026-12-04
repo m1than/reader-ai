@@ -66,6 +66,7 @@ async def test_answer_is_validated_and_stored_with_citations_from_the_database(p
     assert stored["model"] == "claude-sonnet-5-5"
     assert stored["retrieval"] == "ok"
     assert stored["insufficient"] is False
+    assert (stored["gaps"], stored["gaps_in_sources"], stored["outcome"]) == ([], 0, "grounded")  # tutor_partial_v2 (FR-TUTOR-9 as revised)
     assert stored["blocks"] == [
         {
             "text": "Miners search for a nonce.",
@@ -106,6 +107,22 @@ async def test_answer_is_validated_and_stored_with_citations_from_the_database(p
     assert [s["id"] for s in sent["sources"]] == ["s1", "s2", "s3"]
     assert [s["page"] for s in sent["sources"]] == [61, 62, 63]
     assert all(MAT not in s["text"] for s in sent["sources"])  # the model never sees a span id
+
+
+async def test_a_marked_partial_answer_is_stored_grounded_partial(pg: Pg, tmp_path: Path) -> None:
+    """tutor_partial_v2 (FR-TUTOR-8, -9 as revised): supported blocks plus a valid gap are stored with the gap
+    and outcome grounded_partial; the grounded column keeps the full outcome only (false)."""
+    w = await world(pg, tmp_path)
+    qid = await insert_question(w)
+    reply = json.dumps({"blocks": [{"text": "Miners search for a nonce.", "spans": ["s1"],
+                                    "quote": "Miners vary the nonce until the hash"}],
+                        "gaps": ["how the block reward is set"], "insufficient": False})
+    await run_handler(w, qid, deps(w, FakeProvider([Reply(text=reply)]), FakeFind()))
+    state, stored, grounded, code, _ = await question_row(w, qid)
+    assert (state, grounded, code) == ("answered", False, None)
+    assert (stored["gaps"], stored["gaps_in_sources"], stored["outcome"], stored["insufficient"]) == (
+        ["how the block reward is set"], 0, "grounded_partial", False)
+    assert [b["supported"] for b in stored["blocks"]] == [True]
 
 
 async def test_degraded_search_is_recorded_and_unsupported_blocks_kept(pg: Pg, tmp_path: Path) -> None:
