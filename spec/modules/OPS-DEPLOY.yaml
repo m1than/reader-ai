@@ -699,3 +699,9 @@ kernel_runtime_b_revision:
   promoted_ids: [FR-DEPLOY-17, FR-DEPLOY-18, VEC-DEPLOY-4, INV-DEPLOY-4, INV-DEPLOY-5, INV-DEPLOY-8, INV-DEPLOY-9,
     FR-DEPLOY-12, VEC-DEPLOY-2]
   live: "INV-DEPLOY-5's kfwd-egress ICC probe runs in e2e/live/stage-V-kernel-b.sh (OPS-SANDBOX FR-SANDBOX-11)"
+  green: "2026-12-04: the [image] listening-socket check of FR-DEPLOY-17 ignores 127.0.0.11, Docker's embedded DNS
+    resolver, whose listener exists in every container's network namespace on a user-defined network and is not the
+    forwarder's (measured: one 127.0.0.11:<random> TCP listener beside the forwarder's two); the forwarder's own
+    listeners must still be exactly <alias address>:8888 and :8889; the [image] fixture also waits until the test
+    listener accepts on both ports before any relay case (one run of the whole deploy suite raced its start). No
+    oracle changed. Measured under 64 held connections: 19.25 MiB, 11 pids (limits 64 MiB, 64)"

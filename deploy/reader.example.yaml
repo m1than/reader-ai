@@ -42,6 +42,10 @@ budgets: { monthly_usd: 200, warn_at: 0.8, eval_usd_per_run: 1.50 }
 # SRV-INGEST FR-INGEST-47): without it no prefix build spends. 5.75 is the measured pilot cost ($4.79) + 20%.
 # Even with it set, only `python -m reader.ingest.prefixes start --material <id> --spend-up-to <usd>` (in the
 # worker) starts a build; `reader up` never does. To enable it, add `index_usd_per_pack: 5.75` to the line above.
+# Kernel runtime (SRV-CONFIG FR-CONFIG-30, ADR-0042): the list form runs every kernel as a Docker container. The
+# mapping form `kernels: {languages: [python3, rust, deno], runtime: apple-container, host_port_base: 18800}` runs
+# each kernel in its own apple/container VM instead; it needs apple/container 1.7.1 started (`container system
+# start`) and the owner's one-time `sudo bash deploy/host/kernel-pf-install.sh` (OPS-CLI FR-CLI-27).
 kernels: [python3, rust, deno]
 materials:
   - id: bashir-2025

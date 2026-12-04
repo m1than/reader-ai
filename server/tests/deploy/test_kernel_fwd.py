@@ -265,6 +265,7 @@ for line in open("/proc/net/tcp").read().splitlines()[1:]:
 print(" ".join(sorted(out)))
 """
 SHELLS = ["/bin/sh", "/bin/bash", "/bin/dash", "/busybox/sh"]
+DOCKER_DNS = "127.0.0.11"
 
 
 def _docker(*args: str, check: bool = True, timeout: float = 120) -> subprocess.CompletedProcess[str]:
@@ -304,6 +305,11 @@ def relay(image: str) -> Iterator[dict[str, str]]:
                 "-I", "-c", LISTENER)
         target = _ip(listener, net_b)
         assert target
+        ready = "import socket\nfor p in 18801, 18802: socket.create_connection(('127.0.0.1', p), 1).close()"
+        deadline = time.monotonic() + 30
+        while _docker("exec", listener, "python3", "-I", "-c", ready, check=False).returncode != 0:
+            assert time.monotonic() < deadline, _docker("logs", listener, check=False).stderr
+            time.sleep(0.2)
         _docker("create", "--name", fwd, "--network", net_a, "--network-alias", ALIAS,
                 "--add-host", f"{DESTINATION}:{target}", "--user", "65532:65532", "--read-only",
                 "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true", "--memory", "64m",
@@ -346,7 +352,9 @@ def test_relays_both_ports_byte_exact(relay: dict[str, str]) -> None:
 
 @requires_docker_daemon
 def test_listens_only_on_the_alias_address(relay: dict[str, str]) -> None:
-    listening = _docker("exec", relay["fwd"], "python3", "-I", "-c", LISTENING).stdout.split()
+    found = _docker("exec", relay["fwd"], "python3", "-I", "-c", LISTENING).stdout.split()
+    # Docker's embedded DNS resolver listens on 127.0.0.11 in every container's namespace on a user network.
+    listening = [entry for entry in found if not entry.startswith(f"{DOCKER_DNS}:")]
     assert sorted(listening) == sorted([f"{relay['fwd_a']}:8888", f"{relay['fwd_a']}:8889"]), listening
     probe = (f"import socket\ntry:\n socket.create_connection(({relay['fwd_b']!r}, 8888), timeout=3)\n"
              " print('open')\nexcept OSError:\n print('closed')")
