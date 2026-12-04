@@ -45,10 +45,12 @@ This ADR changes how learner-rules decides and what the log records. It changes 
 | | L2. Record them in `detail` | No schema change | `detail` is kind-specific free data; rules would read an unconstrained field |
 | Re-check cap and order | **H1. A hypothesis with a measurement plan** | No live change before evidence | Censoring stays as simulated until measured |
 | | H2. Change the cap or reserve slots for `mastered` now | More uncensored decisions | Unmeasured: minutes a day and gap-flag delay unknown |
+| Far-case items (research note A1, A7) | **T1. A1 as ordinary check items; A7 a hypothesis with a measurement plan** | No rule change; facet accuracy measured before re-checks change | Delayed transfer unmeasured until A1 items exist |
+| | T2. A7 now: re-checks serve the far-case item | Every re-check tests transfer | Harder items read as slips or forgetting under one pooled guess and slip; unmeasured revocation and gap-flag rise |
 
 ## Decision
 
-P1, S1, F1, L1, H1. Every number marked *chosen* is an initial policy value (ADR-0039 A5).
+P1, S1, F1, L1, H1, T1. Every number marked *chosen* is an initial policy value (ADR-0039 A5).
 
 **1. Pooled, cumulative, weekly replay.** learner-rules part 2 runs weekly, $0, from 4 weeks after the learner's first stage-6 event. Each run replays every counted event since that first event, across all of the learner's courses; concepts are keyed by canonical `con:` id at the run's `registry_version`. Each criterion below acts only once its own n is met; until then it reports "kept, too few decisions". "Two consecutive runs" (ADR-0041 `revisit_when`, and Decisions 2 and 3 here) means two consecutive weekly runs that each meet that n. n is not lowered (P2 rejected).
 
@@ -98,6 +100,21 @@ Criteria, judged at course end, robust if the same verdict holds in at least 10 
 
 Either outcome is reported to the owner. A failed criterion is not retuned and re-run (part 1's no-re-roll rule).
 
+**7. Far-case items: hypotheses with a measurement plan, not a decision.** The research note [docs/research/learning-skills-abstraction-2026-12.md](../research/learning-skills-abstraction-2026-12.md) (2026-12-04) proposes two skills that touch the items learner-rules reads. Section 4.2 has its catalogue, rows A1 and A7. Section 7, question 5, asks whether A7 belongs in this amendment.
+- **A1, principle-pair.** For each `teaches` concept, the drafter writes two cases and a principle, and the lesson's check gets two machine-graded items naming that concept: a principle item and a far-case item. They are labelled `facet: principle` and `facet: far_case`, and the far case is labelled by what differs (domain, context or representation; Barnett & Ceci 2002).
+  - This fits ADR-0041 as it stands. The two items are the concept's 2 required machine-graded items, so 10 concepts × 2 = 20 stays within the check cell's cap. They count as ordinary first-attempt `check` items, and no live rule changes.
+  - It is compile-time content, approved at G2, so it is route-only for the learner (ADR-0041 C1).
+  - Its cost spike, `principle-pair-cost`, and its within-learner experiment are pre-registered in the note (sections 5 and 6). Its decision belongs to its own spec, not to this ADR.
+- **A7, the far-case probe in re-checks.** A due re-check would serve the concept's `far_case` item instead of ADR-0041's "least recently answered machine-graded check item". That changes ADR-0041 Decision 3's item choice, so it would need this or a later amendment.
+  - **Hypothesis H-far:** a far-case re-check measures delayed transfer of the concept, not recall of a seen item. It does so without changing the mastery rule's evidence more than the item's difficulty does.
+  - **Risk:** far-case items are harder (the note expects this, unmeasured). Pooled BKT (Decision 2) assumes one guess and one slip for every item. Harder re-checks would read as slips or forgetting after mastery, so A7 would raise revocations and gap flags through item difficulty, not through the learner. It would also change Decision 3's probe.
+- **Measurement plan.** A7 is not switched on here.
+  - The real replay reads each item's `facet` from the served revision, as it reads `answer_type`.
+  - Once A1 items exist, each weekly run reports first-attempt accuracy by facet and by `served_as`, and Decision 2's fit with guess and slip fitted per facet. The fit's validity gate is unchanged.
+  - A7 is proposed to the owner only if, over at least 30 first-attempt answers per facet (ADR-0041's n), far-case accuracy on concepts in `mastered` is within 0.10 of principle-item accuracy (*chosen*).
+  - Otherwise re-checks keep ADR-0041's item choice, and far-case items are reported only.
+- **ADR-0041's limits hold** for both: adaptation stays route-only, and no model decides mastery or grades an item.
+
 ## Rejected options — why (numbers)
 
 - **P2.** Under the 0.80 Wilson bound no n below 16 can pass, and 16–20 needs a perfect run (19 of 20 gives 0.764). At a slip of 0.10, a run of 16 correct has probability 0.9^16 ≈ 0.19 even when every decision is right.
@@ -107,7 +124,8 @@ Either outcome is reported to the owner. A failed criterion is not retuned and r
 - **F2.** It reads guessing as a false alarm. Guess is 0.2 in the simulation, against a true false-alarm rate of 0.15–0.19. The raw share is dominated by the error it should measure.
 - **F3.** It classifies no flag whenever every review is taken: the baseline and 11 of the 12 sensitivity configurations, by construction.
 - **L2.** A rule would read `detail`, which ADR-0041 keeps free-form and kind-specific. Nothing would make the server, not the client, the source.
-- **H2.** Its cost in minutes a day and its effect on gap-flag delay are unmeasured; part 1b measures both first (A7).
+- **H2.** Its cost in minutes a day and its effect on gap-flag delay are unmeasured; part 1b measures both first (ADR-0039 rule A7).
+- **T2.** Far-case accuracy relative to principle items is unmeasured, and Decision 2's pooled fit has one guess and one slip for all items. Switching re-checks to far cases before facet accuracy is known could move revocations and gap flags through item difficulty alone.
 
 ## Consequences
 
@@ -143,9 +161,11 @@ This ADR adds one pointer line to ADR-0041 (A3).
 1. Accept the change of learner-rules' criteria (Decisions 1–3, conditional on part 1b) and the event-log additions (Decision 4)?
 2. After part 1b reports H-cap's numbers, which cap and order should stage 6 use? The answer is a policy value; this ADR only measures.
 3. The calendar day for the 1-day rule needs a time zone that the server, not the client, supplies. SRV-LEARNER puts it in `rules.yaml` with the initial value `UTC`, a chosen value. Which zone do you study in?
+4. Far-case items (Decision 7; research note section 7, question 5): build A1 principle-pair through its own spec and cost spike, and leave A7 (far-case re-checks) to the facet measurement? Or fold A7 in now? This ADR recommends the first.
 
 ## Sources
 
 - Corbett & Anderson 1995, doi:10.1007/BF01099821 (BKT; the 0.95 mastery criterion).
 - Wilson 1927, doi:10.1080/01621459.1927.10502953 (the score interval used by ADR-0041's bound).
 - spikes/learner-rules/README.md and RESULT.md (part 1, 2026-12-04): every simulated number above.
+- docs/research/learning-skills-abstraction-2026-12.md (2026-12-04): skills A1 and A7, sections 4.2, 4.4, 5–7. Barnett & Ceci 2002, Psychol. Bull. 128(4), PMID 12081085 (far-transfer distance labels), as cited there.
