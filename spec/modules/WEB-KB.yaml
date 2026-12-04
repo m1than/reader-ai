@@ -1,0 +1,111 @@
+# WEB-KB — the owner's G2 screen for the concept registry: the batches a lesson compile proposes (new concepts,
+# aliases and prerequisite edges), each reviewed and then approved or rejected (ADR-0041 Decision 4: "The owner
+# approves them at G2, as one review-queue batch with the lesson's new concepts"; ADR-0009's G2 gate; task
+# V.kb-g2-route). Server side: SRV-KB FR-KB-10..12.
+#
+# Status: draft (2026-12-04). Owner-only routes are a complex area (AGENTS.md), so this spec is reviewed with SRV-KB's
+# amendment until the deep-reviewer approves; it is then approved by agent with its Red tests.
+#
+# Design: the same Calm system and polish rules as WEB-ACCOUNTS (the closest screen: an owner's list with Approve
+# and Reject) — tokens only (INV-UI-1), the library's spacing steps and `Button` sizes, the sans `--acme-font` for UI
+# chrome, a 2px `--acme-focus` outline, one `main#content` from the shell (this page renders a `section`),
+# `role="status"` loading states with visually hidden text and the library's `Skeleton`, lists without bullets carry
+# `role="list"`, no HTML strings (INV-UI-2). Labels, aliases, sources and lesson titles come from the book and the
+# model: they reach the DOM as text only, with `lang` from the Cyrillic rule (WEB-UI FR-UI-32's `textLang`).
+#
+# Cross-spec items (paired changes, written with Green):
+#   - WEB-UI FR-UI-34 (proposed there): the lazy route `/concepts`, the owner's "Concepts" header link, the `kb` i18n
+#     area and its Russian loader, the route's loading label.
+#   - SRV-KB FR-KB-12: the routes, bodies and codes this screen shows.
+#
+# Test levels: [unit] Vitest in jsdom; [story] Storybook Light and Dark. Not in this revision (see `defers`): the
+# [browser] matrix of WEB-ACCOUNTS FR-ACCOUNTS-5 and the test-server stubs it needs.
+
+id: WEB-KB
+title: Owner's G2 concept review — pending batches, their concepts, aliases and prerequisite edges with what approval would not apply, Approve and Reject
+status: draft
+approved_by: null
+approved_at: null
+layer: web
+track: product
+adr: [ADR-0041, ADR-0009, ADR-0013]
+
+paths:
+  - web/src/kb/**
+  - spec/fixtures/WEB-KB/**
+
+normative:
+  - id: REF-KBUI-1
+    title: WCAG 2.2 — 2.4.3 Focus Order, 3.3.4 Error Prevention (Legal, Financial, Data), 4.1.2 Name, Role, Value, 4.1.3 Status Messages
+    url: https://www.w3.org/TR/WCAG22/
+  - id: REF-KBUI-2
+    title: SRV-KB FR-KB-12 — the G2 routes, bodies and codes this screen shows
+    url: spec/modules/SRV-KB.yaml
+
+requirements:
+  - id: FR-KBUI-1
+    text: >-
+      **The list.** `/concepts` (owner only; WEB-UI FR-UI-34) shows a `section` with the `h1` "Concepts to review"
+      and the lead "Each compiled lesson proposes its new concepts and the prerequisites between them. Approve a
+      batch to add it to your concept registry." and the line "Registry version <n>". Under it a list
+      (`role="list"`) of `GET /api/kb/batches`'s `batches` in the order received (oldest first); each row shows the
+      lesson title (or "Your own change" when `lesson_id` is null), the proposal time as relative text with the
+      exact time in a `<time datetime>` element, the counts ("3 concepts, 1 alias, 2 prerequisites", plural
+      messages) and a toggle button "Review" (`aria-expanded`, accessible name "Review <lesson title>"). Empty: "No
+      concepts are waiting for review." Loading: WEB-UI FR-UI-11's pattern with the hidden text "Loading concepts".
+      A load error shows the text "The concepts could not be loaded." with a Retry button. [unit] the list from
+      VEC-KBUI-1 (order, text, counts, accessible names), empty, loading, error and Retry; [story] Light and Dark
+      with 2 batches, and Empty.
+  - id: FR-KBUI-2
+    text: >-
+      **Review.** "Review" sends `GET /api/kb/batches/{id}` once per expansion and shows, inside the row: "New
+      concepts" (each `id` in code style and its label), "Aliases" ("<alias> → <concept id>"), "Prerequisites"
+      ("<concept id> requires <requires id>", and its source when present, labelled "Source (unverified,
+      model-named):", ADR-0041 Decision 4), each list with `role="list"` and a section omitted when empty; then
+      "Not applied if you approve" for `dropped` and "Applied again if you approve" for `restored`, each item as
+      "<kind> <item>: <reason>" with kind and reason from fixed messages (concept, alias, prerequisite; already
+      exists, unknown concept, conflicts with an existing alias, would close a cycle) and the version it came
+      from, omitted when empty. Approve (solid) and Reject (danger outline) appear only with the details loaded,
+      with accessible names "Approve <lesson title>" and "Reject <lesson title>". A load error of the details shows
+      FR-KBUI-3's messages in the row. [unit] the details from VEC-KBUI-1 including drops and restored, a source
+      label, an empty section omitted, the request log (one GET per expansion, none on collapse).
+  - id: FR-KBUI-3
+    text: >-
+      **Approve and Reject.** Approve sends `POST /api/kb/batches/{id}/approve` with `{}` at once. Reject asks first,
+      inline in the row ("Reject this batch? Its concepts and prerequisites are not added; the next compile of the
+      lesson proposes them again." with "Reject" and "Cancel"; focus moves to "Cancel"), then sends `POST
+      /api/kb/batches/{id}/reject` with `{}`. While a request runs, the row's buttons are disabled. On success the
+      list is refetched, the row leaves it and a `role="status"` line says "Approved. Registry version <n>." or
+      "Rejected."; focus moves to the next row's "Review" button, or to the section heading when the list is empty.
+      Responses: 409 `batch_decided` and 404 `batch_not_found` → "This batch is no longer waiting." and the list is
+      refetched; 403 `owner_only` → "Only the owner can review concepts."; 401 → the shell's sign-in redirect
+      (WEB-UI FR-UI-5); network or 5xx → "Could not reach reader-ai. Try again." with the buttons enabled; any other
+      code → "Something went wrong. Try again.". No server text is shown. [unit] each response for both actions with
+      the exact request (method, path, body); the confirmation and its focus; focus after success.
+
+invariants:
+  - id: INV-KBUI-1
+    text: >-
+      The screen never sends a request that changes a batch without a click on that batch's own Approve, or its
+      Reject and the confirmation: no request on load, expansion, refetch or focus changes state. [unit] the request
+      log over load, expansion, collapse and refetch holds only GETs.
+  - id: INV-KBUI-2
+    text: >-
+      Labels, aliases, concept ids, sources and lesson titles reach the DOM only as text (INV-UI-2): [unit] a label
+      holding `<b>x</b>` and U+202E renders as that text; the build's source scan finds no `dangerouslySetInnerHTML`
+      or `innerHTML` in web/src/kb.
+
+nfr: []
+
+vectors:
+  - id: VEC-KBUI-1
+    source: >-
+      Synthetic `GET /api/kb/batches` and `GET /api/kb/batches/{id}` bodies written for this spec (no book text):
+      two batches (one of a lesson with a Cyrillic title, one without a lesson), a detail with concepts, an alias,
+      edges with and without a source, a label with `<b>` and U+202E, a dropped edge (cycle), a dropped alias
+      (conflict) and a restored edge; and the approve response. Written with Red.
+    file: spec/fixtures/WEB-KB/batches.json
+
+defers:
+  - "[browser] checks at 1280, 1024 and 390 px in both schemes (axe, overflow, CSP, focus outline) and the WEB-UI test-server stubs they need; the OPS-DOD `kb.approve` a11y cell stays missing until then."
+  - "A pending count on the header link (as FR-ACCOUNTS-4's badge)."

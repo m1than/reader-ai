@@ -173,6 +173,70 @@ requirements:
       concurrent approvals of k different batches give the versions 1..k exactly, and each Decision's `dropped` and
       `restored` equal the differences of the views at its version − 1 and its version, read after all commits.
 
+# ---- Proposed amendment (task V.kb-g2-route, 2026-12-04; ADR-0041 Decision 4 "The owner approves them at G2, as one
+# review-queue batch with the lesson's new concepts", ADR-0009's G2 gate). Drafted under this key until deep-reviewer
+# approves it (auth and owner-only routes are a complex area); it then moves into `requirements` / `invariants` with
+# its Red tests. Paired: SRV-AUTH FR-AUTH-10 note (ROUTERS appends `reader.kb.routes`), OPS-DOD `kb.approve` names
+# the four routes and its privacy and observability cells, WEB-KB (the screen) and WEB-UI FR-UI-34 (its route).
+proposed_g2:
+  - id: FR-KB-10
+    text: >-
+      **Withdrawal.** `withdraw(conn, owner_id, lesson_id) -> int`, in the caller's transaction, first takes the
+      lesson's transaction advisory lock (`pg_advisory_xact_lock` on the first 8 bytes of sha256("reader.kb\0" +
+      the lesson id's canonical text), a signed big-endian int64; SRV-EVENTS FR-EVENTS-13's form with its own
+      namespace), then sets every `proposed` batch of that owner and lesson to `withdrawn` with `decided_at` in one
+      UPDATE, and returns how many it changed. `propose` with a `lesson_id` calls it after its validation and before
+      its insert, so a lesson's new batch replaces its stale one in the same transaction; SRV-PIPELINE (ADR-0041
+      Rework row 4) calls it when a recompile of the lesson ends without a batch. A withdrawn batch is decided:
+      `review` and `decide` answer `batch_decided`, it gets no version, and the view never reads it. The advisory
+      lock serializes two `propose` or `withdraw` calls for one lesson; a `decide` racing a `withdraw` on the same
+      batch is serialized by the batch row (FR-KB-6's FOR UPDATE, the UPDATE's row lock), so exactly one of
+      `approved`, `rejected` or `withdrawn` is stored. Migration `kb_0002` (branch `kb`, down_revision `kb_0001`)
+      widens the status CHECK to `proposed|approved|rejected|withdrawn` and adds the unique index
+      `kb_batches_one_proposed` on `(owner_id, lesson_id)` where `status = 'proposed' AND lesson_id IS NOT NULL`
+      (INV-KB-5); the transition trigger already allows `proposed` → any other status and nothing after it. Its
+      downgrade drops the index and restores the CHECK (refused while a withdrawn row exists).
+  - id: FR-KB-11
+    text: >-
+      **Pending list.** `pending(conn, owner_id) -> tuple[Pending, ...]`: the owner's `proposed` batches, oldest
+      first (`created_at`, then `id`), each `Pending(id, lesson_id, lesson_title, created_at, concepts, aliases,
+      edges)`, the last three the batch's item counts and `lesson_title` the owner's `lessons.title` (None for a
+      batch without a lesson). It filters on `owner_id` and writes nothing.
+  - id: FR-KB-12
+    text: >-
+      **The G2 routes** (`reader.kb.routes`, declared as data for SRV-AUTH's ROUTERS; all `session`). Every handler
+      first refuses a user whose role is not `owner` with 403 `owner_only` before any read, and acts on the signed-in
+      owner's own registry (`owner_id` = the session user). A `{batch_id}` that is not a canonical UUID answers 404
+      `batch_not_found` without a query.
+      (a) `GET /api/kb/batches` → 200 `{version, batches: [{id, lesson_id, lesson_title, created_at, concepts,
+      aliases, edges}]}` from `load`'s current version and FR-KB-11 (`created_at` ISO 8601).
+      (b) `GET /api/kb/batches/{batch_id}` → 200 `{id, concepts: [{id, label}], aliases: [{alias, concept_id}],
+      edges: [{concept_id, requires_id, source}], dropped: [drop], restored: [drop]}` from `review` (FR-KB-7), in its
+      order; `drop` is `{version, kind, item, reason}` with `item` a string, or `[concept_id, requires_id]` for an
+      edge.
+      (c) `POST /api/kb/batches/{batch_id}/approve` and (d) `POST /api/kb/batches/{batch_id}/reject` (no body is
+      read; FR-AUTH-12's CSRF gate applies) run `decide` with `approve` true or false in one transaction → 200
+      `{version, dropped: [drop], restored: [drop]}` (FR-KB-6's Decision; both lists empty on a rejection).
+      Errors of (b)–(d): `batch_not_found` → 404 (also another owner's batch), `batch_decided` → 409 (a decided or
+      withdrawn batch, and the loser of a concurrent decide); nothing is written on an error. No response carries
+      text that the owner's own batches do not hold.
+      **Log.** Each applied decision writes one INFO record on logger `reader.kb`: `kb.decide batch=<uuid>
+      approve=<true|false> version=<n> dropped=<n> restored=<n>` (ids and counts only: no label, alias, concept id
+      or source, which come from the book and the model); a refusal writes none.
+      G2 approval changes only the owner's own concept registry, which every later version keeps and replays
+      (INV-KB-2); it grants no access, so the routes need a session, not a recent one (unlike SRV-AUTH FR-AUTH-29's
+      sign-up approval).
+  - id: INV-KB-5
+    text: >-
+      At most one `proposed` batch exists per (owner, lesson) (FR-KB-10's unique index), under any interleaving of
+      `propose`, `withdraw` and `decide`; a withdrawn batch never gains rows, a version or another status.
+  tests_planned:
+    - "add server/tests/kb/test_g2_db.py [db]: propose twice for one lesson → the first is withdrawn (decided_at set, no version), review and decide on it answer batch_decided, pending lists only the second; a batch without a lesson is never withdrawn; withdraw returns 1 then 0; inserting an item into a withdrawn batch and updating it are refused by the triggers; a raw second proposed row for one lesson is refused by the unique index; kb_0002's downgrade restores the CHECK on a database without withdrawn rows"
+    - "add to test_g2_db.py [db]: 50 repetitions of two concurrent propose calls for one lesson leave exactly one proposed batch and one withdrawn; 50 repetitions of decide racing withdraw on one batch store exactly one of approved, rejected or withdrawn, with a version iff approved"
+    - "add to test_g2_db.py [db]: pending's order (created_at, then id), counts and lesson titles (None without a lesson); another owner's batches absent"
+    - "add server/tests/kb/test_routes_db.py [db] through the ASGI app: a learner gets 403 owner_only on all four routes and no row changes; no session → 401; the list and detail bodies equal pending/load/review's values for VEC-KB-1-style batches; approve → 200 with the Decision's version and drops, then the batch leaves the list and a second approve or a reject → 409 batch_decided; reject keeps the version; a malformed id, an unknown id and another owner's id → 404 batch_not_found; the log record of an approval and of a rejection matches the format exactly and holds no label or concept id; a refusal logs nothing on reader.kb"
+    - "change server/tests/auth/test_auth_api.py (paired SRV-AUTH FR-AUTH-10 note): ROUTERS ends with reader.kb.routes and the four routes are `session`"
+
 invariants:
   - id: INV-KB-1
     text: >-

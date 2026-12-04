@@ -706,6 +706,22 @@ requirements:
       interface's, the title, a markdown block and an output carry the lesson's; a Russian course title in an English
       list carries `lang="ru"`.
 
+# ---- Proposed paired item (2026-12-04, task V.kb-g2-route; WEB-KB and SRV-KB FR-KB-12): drafted here until the
+# deep-reviewer approves WEB-KB with SRV-KB's amendment; it then moves into `requirements` with its Red test.
+proposed_kb:
+  - id: FR-UI-34
+    text: >-
+      **Concepts entry points (WEB-KB).** The route table adds `/concepts`, WEB-KB's page as a lazy chunk that loads
+      the `kb` catalogues with it (FR-UI-31's `withAreas`). `NAV_ITEMS` appends `{label: 'Concepts', to:
+      '/concepts', owner_only: true}` after "Observability" (FR-UI-11's header and the Courses drawer show it to the
+      owner; the app catalogue maps `nav.Concepts`, "Концепции" in Russian). A learner sees no link, and on
+      `/concepts` gets the not-found view (FR-UI-3) without any request to `/api/kb/*`. `I18N_AREAS` and the Russian
+      loaders (web/src/ui/ru-loaders.ts) add the area `kb` (web/src/kb/messages.en.ts and messages.ru.ts); the
+      route's loading state reads "Loading concepts" (`loading.concepts`). The shell is otherwise unchanged.
+      [unit] web/src/app/concepts-route.test.tsx: the owner's lazy route renders WEB-KB's page; a learner's
+      not-found view and request log without `/api/kb/`; design.test.tsx's NAV_ITEMS list and the link order;
+      i18n.test.ts's area list.
+
 invariants:
   - id: INV-UI-1
     text: >-
