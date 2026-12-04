@@ -245,7 +245,9 @@ library sidebar by keyboard); or safe against hostile scenes without `validateSc
 
 Commands: `bash spikes/excalidraw-csp/run.sh`. Versions as run 3: Chromium 159.0.8154.6 (Playwright 1.65.1), Node
 v26.13.0, Excalidraw 0.18.1, React 19.3.1, Vite 8.3.8. CSP sha256 `40acdb0e…ded54`, equal to run 3 (`run.mts`
-checks it). Cost $0: no model call, no `reader up`. `git diff --stat ff3e1c53 HEAD -- web` is empty.
+checks it). Cost $0: no model call, no `reader up`. `git diff --stat 176f8f50 HEAD -- web` (this branch's base,
+V/wave3) is empty: nothing in `web/` changed. (`ff3e1c53..HEAD` is not empty any more: V/wave3 merged other web
+work since run 3.)
 
 ### The patch (`patch/excalidraw-patch.ts`)
 
