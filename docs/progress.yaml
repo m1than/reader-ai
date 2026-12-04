@@ -2377,7 +2377,7 @@ tasks:
         spec's review text (11760692)",
       result: "bash tools/ci-local.sh PASS on 11760692 (trace, guard-tests P7/P8, ruff, mypy, pytest, web).
         tests/kb: 68 tests (unit + [db], incl. 50-repetition races). $0 spent" }
-  - { id: V.spike.excalidraw-csp, stage: V, kind: spike, status: in_progress, needs: [],
+  - { id: V.spike.excalidraw-csp, stage: V, kind: spike, status: done, needs: [],
       branch: V/spike-excalidraw,
       what: "docs/research/visual-learning-excalidraw-2026-12.md section 7.1 slice S1, step 1 and the pure part of
         step 2, $0: does @excalidraw/excalidraw 0.18.1 render read-only and editable scenes under the app's exact
@@ -2386,7 +2386,39 @@ tasks:
         growth of the lazy chunk reported, not judged. Plus diagram/v1 as pure TypeScript (validate, layout,
         toExcalidraw via the skeleton API, fromScene, validateScene, toText) with vitest unit and property tests.
         spikes/excalidraw-csp/ (own package.json; web/ untouched). Deferred from note 7.1 step 1 by design: the
-        Storybook story (a Vite page stands in) and INV-UI-4 (web/ unchanged; belongs to the WEB-DIAGRAM spec)" }
+        Storybook story (a Vite page stands in) and INV-UI-4 (web/ unchanged; belongs to the WEB-DIAGRAM spec)",
+      review: "deep-reviewer (Fable): pre-registration round 1 on 9eea9c11 changes (5 blocking: the command palette
+        is not mounted in 0.18.1, FAIL must precede VOID, no positive control for the capture paths, the ink measure
+        passed a blank canvas, the egress scan was English-only and read one text field), all fixed before any
+        browser run (347964c8), no second round (task: one round). Result round on f04d66ea: changes (3 blocking:
+        'does not run' overstated given P4 passed and no request reached esm.sh; 230 of 232 faces, not each; run log
+        missing that the converter (part of the integration) changed between runs, that run 1's P5 hits were
+        reclassified, run.mts edited after run 3, local commits rewritten, the probe runs without the route), fixed
+        in RESULT.md without a second round",
+      result: "spikes/excalidraw-csp/RESULT.md, run 3 (results/2026-12-04T03-49-17-229Z, complete, no void): FAIL on
+        the pre-registered zero-violation rule. P1 (all 5 gated), P2 (all 8 Excalidraw scenarios), P3 (all 5) fail
+        on F1: 230 of Excalidraw's 232 FontFaces carry a hard-coded https://esm.sh fallback src; Chromium raises one
+        font-src violation per face at load and 230 request attempts, all blockedReason csp, 0 responses (self-hosted
+        Excalifont loads fine). F2: 4 data:image/svg+xml <img> at module load (img-src). F3: data: PNG cursors when
+        editing (eraser 20x20, a 16x16). P5 fails on 'Add to library' in the selection context menu. P4 passes
+        (render, drawing and labelling read back via fromScene, PNG 26,460 B); P6 passes (diagram/v1 24/24 tests).
+        Reported: exportToSvg 9 style-src-attr + 1 unsafe-eval; a raw hostile iframe element renders as a sandboxed
+        <iframe srcdoc> with no frame-src violation, so validateScene is the only line against it. Bundle (Vite,
+        gzip -9): lazy JS 360,249 B (1,137,880 raw), lazy CSS 22,218 B (142,226 raw), dynamic chunks not loaded
+        unless used 1,357,874 B. Runs 1-2 FAIL with void steps (harness: scan visibility, help modal; converter:
+        arrows border to border, filled boxes), logged. $0",
+      next: "V.adr-visual-diagrams. Remedies (unrun hypotheses): build-time rewrite of ASSETS_FALLBACK_URL; patched
+        data: icons and cursors or img-src data: (CSP change, ADR); hide Add to library; never exportToSvg;
+        validateScene on store, serve, paste and import plus an in-session link guard (Cmd+K)" }
+  - { id: V.adr-visual-diagrams, stage: V, kind: design, status: todo, needs: [V.spike.excalidraw-csp],
+      what: "Proposed ADR called for by docs/research/visual-learning-excalidraw-2026-12.md section 5.4 (owner open
+        question 3): Excalidraw in ADR-0013's rendering table for lesson diagrams and learner canvases (Mermaid stays
+        the notebook fallback), with the excalidraw-csp findings and the owner's choice among patching the package,
+        img-src data:, accepting documented violations, or another canvas; a machine-graded `graph` answer type
+        (amending ADR-0041); diagram events (diagram_shown / diagram_drawn, read by no rule); the diagram role chosen
+        by concept state (worked / completion / draw / none) as a view, suspended while disputed; draw-it moments in
+        the review session's 10-item budget, not re-check slots. Drafting an ADR is complex work (deep-reviewer).
+        Not drafted by the spike" }
   - { id: V.events-learner-diagnose, stage: 6, kind: module, status: todo, needs: [V.adr-learner-model],
       what: "ADR-0041 Rework row 1: SRV-EVENTS requirement for a published insert of a job_keys row (ON CONFLICT DO
         NOTHING) on the caller's transaction, deferred by FR-EVENTS-15's sweep (the learner.diagnose row). Split
