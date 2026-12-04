@@ -20,7 +20,8 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 42.502723   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 42.660513   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+                         # (+ V.owner-judge-first confirmation run 1 0.15779, 2026-12-04)
                          # (+ V.DOD-gaps paid slice 4.1927, 2026-12-04)
                          # (+ V.tutor-grounding P5 bench 1.023805, 2026-12-02)
                          # (+ V.tutor-grounding P4 bench 1.050638, 2026-12-01)
@@ -145,6 +146,9 @@ budget:
         what: "P4 tutor bench, 40 questions, answer-v2 on V/wave3 b7cf59e6 after reader up; ~/reader-live/p4-bench" }
     - { task: V.tutor-grounding, usd: 1.023805, date: 2026-12-02, funding: live_runs_usd,
         what: "P5 tutor bench, 40 questions, answer-v3 on V/wave3 f4d0aafa after reader up; ~/reader-live/p5-bench" }
+    - { task: V.owner-judge-first, usd: 0.157790, date: 2026-12-04, funding: live_runs_usd,
+        what: "ADR-0040 stage 2 confirmation run 1 (pre-registration fe3f53a22884, morning window, owner-confirm
+          round 2); spikes/judge-first-confirm/results/fe3f53a22884/run-1-20261204T050527Z" }
     - { task: V.DOD-gaps, usd: 4.192700, date: 2026-12-04, funding: live_runs_usd,
         what: "paid DoD slice on V/wave3 94f5cd1d: compile L02 (7 compile settles, 3.1446) and the 40-question
           tutor bench (41 settles, 1.0482); dod_ledger.py over the run window; ~/reader-live/dod-slice" }
@@ -2910,8 +2914,16 @@ tasks:
         at 2001); kl_live's token check still runs for --eval-profile tutor (FAIL there, pre-existing)",
       later: "the next paid evaluation (--with-eval, mcp profile) runs at 4,000: its cost is unmeasured (the 2,000 run
         cost $0.368096 of the $1.50 cap); check --eval-cap-usd first. Stage 3 at S7.SRV-MCP may return mcp to 2,000" }
-  - { id: V.owner-judge-first, stage: V, kind: module, track: ai, status: in_progress,
+  - { id: V.owner-judge-first, stage: V, kind: module, track: ai, status: done,
       needs: [V.adr-mcp-retrieval, V.mcp-budget-4000, V.thinking-off, V.judge-gate-budget],
+      result: "Confirmation run 1, 2026-12-04T05:05Z (agent, owner-confirm round 2; pre-registration fe3f53a22884; stack
+        rebuilt from V/wave3 f696d802), $0.1578: valid (zero thinking on every lane call with usage, no recorded
+        stand-ins, 90 attempted, 0 find errors, judge $0.00063/query, worker-judge memory.peak 716 MiB, 0 OOM).
+        Quality: sufficient V0 29, V2 43, judge-first 54 at T 1.5 s and 58 at T 2.0 s (both beat V0 and V2).
+        Latency rule: T 1.5 degraded 26.7% (> 20%); T 2.0 p95 2.705 s (fails the p95 bound). No T passes, so by the
+        pre-registered rule run 2 is refused and stage 2 FAILS for this pre-registration (no re-roll): the owner gate
+        stays never_judge, shipped behaviour unchanged. A different configuration (e.g. smaller top_k or snippet, a
+        faster lane) is a new pre-registration and two new runs, per ADR-0040",
       branch: V/owner-judge-first,
       built: "2026-12-04, $0 spent, not pushed: SRV-SEARCH kl_owner_judge_first (approved by agent; pointers in
         FR-SEARCH-24/-28/-29/-34, INV-SEARCH-11; paired SRV-OBS FR-OBS-36 (d), OPS-DEPLOY FR-DEPLOY-16 (b)).
