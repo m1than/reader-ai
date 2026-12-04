@@ -1,4 +1,4 @@
-# VEC-DEPLOY-4 (draft, kernel_runtime_b_revision): the override OPS-CLI must emit, in memory, under
+# VEC-DEPLOY-4 (ADR-0042 runtime B): the override OPS-CLI must emit, in memory, under
 # `kernels: {runtime: apple-container, host_port_base: 18800}` for one configured user `ivan` (OPS-DEPLOY FR-DEPLOY-18,
 # OPS-CLI FR-CLI-4 revision). No kernel service: each kernel runs in an apple/container VM (OPS-CLI FR-CLI-26) that
 # publishes 8888 and 8889 on the host's 127.0.0.1 at the ports below, and a forwarder per kernel service takes the
