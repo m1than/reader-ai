@@ -13,6 +13,8 @@ revisit_when: "An error is found in a published lesson that a stage should have 
 
 > Amendment proposed by [ADR-0041](0041-learner-model-telemetry-diagnosis-adaptive-route.md) (2026-12-02): G1's plan is unchanged; a per-learner route adds review sessions and recall beside it; a `prerequisites` stage runs once, after the checks pass and before G2, and its `requires` edges are approved at G2. In force once ADR-0041 is accepted; then, where the two disagree, ADR-0041 wins.
 
+> Amendment proposed by [ADR-0044](0044-learning-skills-layer.md) (2026-12-04): a code stage `skills_plan` runs before `draft` and the drafter fills the planned skill slots; `rules` checks them; constructed exercise text in exactly the fields ADR-0044 names is exempt from citation while the principle stays a cited, fact-checked claim; `findings` removes control-arm cells of the A1 experiment. In force once ADR-0044 is accepted; then, where the two disagree, ADR-0044 wins.
+
 Owner decision, 2026-11-20: the agent does all authoring tasks in staged steps with fact-checking and validation, so that material passes a thorough check.
 
 Evidence from the manual pilot (Chapter 1 lesson, 2026-11-07): the Nakamoto attacker-success table first showed 63.4% for q = 0.3, z = 1; an independent recomputation gave 62.8%. One wrong number in one table, caught only because the value was recomputed by separate code. The pipeline makes that recomputation mandatory instead of lucky.

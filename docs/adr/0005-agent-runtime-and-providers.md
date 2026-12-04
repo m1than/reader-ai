@@ -15,6 +15,8 @@ revisit_when: "Anthropic changes the subscription terms for the Agent SDK, or a 
 
 > Amendment proposed by [ADR-0041](0041-learner-model-telemetry-diagnosis-adaptive-route.md) (2026-12-02): compile cost adds a `prerequisites` stage, unmeasured until the `prerequisites-cost` spike; the $8 per-lesson cap is unchanged. In force once ADR-0041 is accepted; then, where the two disagree, ADR-0041 wins.
 
+> Amendment proposed by [ADR-0044](0044-learning-skills-layer.md) (2026-12-04): compile cost adds the A1 principle-pair slots, unmeasured until the `principle-pair-cost` spike; the $8 per-lesson cap is unchanged, and the 32,000-token notebook-stage output cap needs the owner's decision before A1. In force once ADR-0044 is accepted; then, where the two disagree, ADR-0044 wins.
+
 Owner decision, 2026-11-20: only the owner's $200 subscription, no API spending here; "not everyone fits this, then different providers must be configurable".
 
 Anthropic's terms as of 2026-11-20 (code.claude.com, Legal and compliance; Agent SDK billing notice):
