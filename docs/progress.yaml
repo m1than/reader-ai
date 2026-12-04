@@ -1314,7 +1314,9 @@ tasks:
       operator_step: "Merging changes the converter's import closure (convert.py, mapping.py), so
         converter_source_sha256 changes and `reader-ingest` exits 2 setup_stale until `reader-ingest --setup` is
         re-run from a checkout with this change (FR-INGEST-3: the r3 venv is rebuilt, models kept). Output stays r3
-        byte for byte. Then the [host] case can run (READER_TEST_INGEST_HOST=1, READER_TEST_INGEST_DATA).",
+        byte for byte. Then the [host] case can run (READER_TEST_INGEST_HOST=1, READER_TEST_INGEST_DATA).
+        Done 2026-12-04 by the agent: `reader-ingest --setup` from the V/wave3 checkout (reader-ai-kl-run, which the
+        owner's stack now runs from after verify-all's reader up), setup: done.",
       what: "pdfium replaces a line-end hyphen and its break with U+0002 in code, so `alpha-`/`beta + 1` becomes
         `alphabeta + 1`, against FR-INGEST-7's 'no line joined' (investigator, 2026-11-24, synthetic PDF; found with
         the normalisation-order fix on V/ingest-normalise). Fix in FR-INGEST-7's text-layer read (e.g. map U+0002 back
