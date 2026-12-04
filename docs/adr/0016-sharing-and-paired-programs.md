@@ -1,7 +1,7 @@
 ---
 id: ADR-0016
 title: Sharing, roles and paired study and teaching programs
-status: proposed
+status: rejected            # the owner, 2026-12-04 (confirm round 4; ADR-0045)
 date: 2026-11-20
 verified_by: "SRV-SHARE tests: role matrix enforced on every endpoint and MCP tool; agent requests run on the acting user's credentials only; personal-use source files are never served to another user"
 revisit_when: "A program needs more than 20 participants, or simultaneous text editing of the same cell"

@@ -1,7 +1,7 @@
 ---
 id: ADR-0045
 title: Sharing, roles for other people, paired study and teaching programs leave the product (stage 8 removed; ADR-0016 to be rejected)
-status: proposed            # proposed -> accepted | rejected; accepted -> superseded. Only the owner raises status (hook H3)
+status: accepted            # the owner, 2026-12-04 (confirm round 4)
 date: 2026-12-04
 verified_by: "proposed: trace-check green with no task, spec `paths` or roadmap stage naming SRV-SHARE or WEB-COHORT as work to do; after V.drop-sharing-cleanup, `git grep -nE 'kernel-pair|sb-pair|fwd-pair'` over deploy/, server/, spec/, sandbox/ and e2e/ finds only refusal cases (a name that must be rejected, such as `kernel-token-kernel-pair-1`); OPS-DEPLOY's VEC-DEPLOY-2 and VEC-DEPLOY-4, OPS-CLI's VEC-CLI-3 (delivery plan) and VEC-CLI-5 (runtime-B kernel plan) list no pair kernel; the SRV-AUTH data model has no `invitations` table"
 revisit_when: "The owner asks again for any capability in Decision 1 (a course or page shown to another person, a role on someone else's course, a joint session or a cohort): that needs a new ADR, not a revival of ADR-0016"
