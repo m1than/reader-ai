@@ -1,0 +1,89 @@
+# VEC-SKILLS-2: cases of `select(moment, concept_state, objective_level, rules, *, knowledge_type="unspecified")`
+# (SRV-SKILLS FR-SKILLS-2) over the catalogue VEC-SKILLS-1 (spec/fixtures/SRV-SKILLS/skills.yaml).
+# Expected values are written by hand from FR-SKILLS-2's text, not computed by the code under test.
+#
+# Per case: `in` = the arguments (knowledge_type omitted means the default `unspecified`); optional `enable` = the
+# exact set of ids whose status is set to `enabled` before the call (every other row keeps its fixture status if
+# `enable` is absent, or becomes `proposed` if present); optional `patch` = per-id field replacements applied to the
+# loaded rows before the call (the patched catalogue must still pass load-time validation); optional `policy` =
+# policy replacements. `out` = the ordered ids, or `error` = the SkillsError code.
+
+cases:
+  # --- the fixture as is: only A1 (content) and A9 (move) are enabled
+  - { name: compile-principle-understand, in: { moment: compile, concept_state: none, objective_level: understand, knowledge_type: principle }, out: [A1] }
+  - { name: compile-defaults-unspecified, in: { moment: compile, concept_state: none, objective_level: unspecified }, out: [A1] }
+  - { name: compile-remember-excluded, in: { moment: compile, concept_state: none, objective_level: remember, knowledge_type: principle }, out: [] }
+  - { name: compile-fact-excluded, in: { moment: compile, concept_state: none, objective_level: apply, knowledge_type: fact }, out: [] }
+  - { name: compile-with-learner-state-never-content, in: { moment: compile, concept_state: learning, objective_level: apply }, out: [] }
+  - { name: tutor-learning, in: { moment: tutor_answer, concept_state: learning, objective_level: apply }, out: [A9] }
+  - { name: tutor-mastered-fact, in: { moment: tutor_answer, concept_state: mastered, objective_level: remember, knowledge_type: fact }, out: [A9] }
+  - { name: tutor-new-excluded, in: { moment: tutor_answer, concept_state: new, objective_level: apply }, out: [] }
+  - { name: tutor-gap-excluded, in: { moment: tutor_answer, concept_state: gap, objective_level: apply }, out: [] }
+  - { name: tutor-disputed-nothing, in: { moment: tutor_answer, concept_state: disputed, objective_level: apply }, out: [] }
+  - { name: tutor-none-never-a-move, in: { moment: tutor_answer, concept_state: none, objective_level: apply }, out: [] }
+  - { name: check-moment-nothing-enabled, in: { moment: check, concept_state: learning, objective_level: apply }, out: [] }
+
+  # --- unknown values raise; they never select nothing silently
+  - { name: unknown-moment, in: { moment: lecture, concept_state: none, objective_level: apply }, error: moment_unknown }
+  - { name: unknown-state, in: { moment: compile, concept_state: forgotten, objective_level: apply }, error: concept_state_unknown }
+  - { name: unknown-level, in: { moment: compile, concept_state: none, objective_level: create }, error: objective_level_unknown }
+  - { name: unknown-type, in: { moment: compile, concept_state: none, objective_level: apply, knowledge_type: skill }, error: knowledge_type_unknown }
+
+  # --- other enabled sets: order by rank then id; content is not capped
+  - name: compile-all-content-apply-pattern
+    enable: [A1, A2, A3, A4, A5, A8, A11]
+    in: { moment: compile, concept_state: none, objective_level: apply, knowledge_type: pattern }
+    out: [A4, A1, A2, A3, A5, A8]          # A11 fires only at `plan`
+  - name: compile-all-content-understand-principle
+    enable: [A1, A2, A3, A4, A5, A8]
+    in: { moment: compile, concept_state: none, objective_level: understand, knowledge_type: principle }
+    out: [A4, A1, A8]                       # A2, A5 need apply or analyze; A3 needs apply and pattern
+  - name: plan-mission
+    enable: [A11]
+    in: { moment: plan, concept_state: none, objective_level: analyze, knowledge_type: principle }
+    out: [A11]
+
+  # --- conflicts and the move cap
+  - name: conflict-rank-wins
+    enable: [A9, A10]
+    in: { moment: tutor_answer, concept_state: learning, objective_level: understand }
+    out: [A9]                               # A9 rank 10 beats A10 rank 20; they conflict
+  - name: conflict-loser-alone
+    enable: [A10]
+    in: { moment: tutor_answer, concept_state: learning, objective_level: understand }
+    out: [A10]
+  - name: conflict-winner-not-triggered
+    enable: [A9, A10]
+    in: { moment: tutor_answer, concept_state: learning, objective_level: remember }
+    out: [A9]                               # A10 does not trigger at remember; A9 does
+  - name: cap-one-move
+    enable: [A9, A10]
+    patch: { A9: { conflicts: [] }, A10: { conflicts: [] } }
+    in: { moment: tutor_answer, concept_state: learning, objective_level: understand }
+    out: [A9]                               # policy.max_moves_per_moment = 1
+  - name: cap-two-moves
+    enable: [A9, A10]
+    patch: { A9: { conflicts: [] }, A10: { conflicts: [] } }
+    policy: { max_moves_per_moment: 2 }
+    in: { moment: tutor_answer, concept_state: learning, objective_level: understand }
+    out: [A9, A10]
+  - name: rank-tie-by-id
+    enable: [A9, A10]
+    patch: { A9: { conflicts: [] }, A10: { conflicts: [], rank: 10 } }
+    policy: { max_moves_per_moment: 2 }
+    in: { moment: tutor_answer, concept_state: mastered, objective_level: understand }
+    out: [A10, A9]                          # equal rank 10: "A10" < "A9" as strings
+
+  # --- route moves
+  - { name: review-gap-discriminate, enable: [A6, A7, A9], in: { moment: review, concept_state: gap, objective_level: apply }, out: [A6] }
+  - { name: entry-gap-no-far-recheck, enable: [A7], in: { moment: entry, concept_state: gap, objective_level: apply }, out: [] }
+  - { name: entry-mastered-far-recheck, enable: [A7], in: { moment: entry, concept_state: mastered, objective_level: apply, knowledge_type: principle }, out: [A7] }
+  - { name: review-disputed-nothing, enable: [A6, A7, A9, A10], in: { moment: review, concept_state: disputed, objective_level: apply }, out: [] }
+
+  # --- load-time refusals reached through `patch` (the call never happens)
+  - { name: refuse-content-with-learner-state, patch: { A1: { trigger: { moments: [compile], concept_states: [none, learning], objective_levels: [apply], knowledge_types: [principle] } } }, in: { moment: compile, concept_state: none, objective_level: apply }, error: content_depends_on_learner }
+  - { name: refuse-move-for-disputed, patch: { A9: { trigger: { moments: [tutor_answer], concept_states: [learning, disputed], objective_levels: [apply], knowledge_types: [fact] } } }, in: { moment: tutor_answer, concept_state: learning, objective_level: apply }, error: move_while_disputed }
+  - { name: refuse-move-at-compile, patch: { A9: { trigger: { moments: [tutor_answer], concept_states: [none, learning], objective_levels: [apply], knowledge_types: [fact] } } }, in: { moment: tutor_answer, concept_state: learning, objective_level: apply }, error: move_without_learner }
+  - { name: refuse-enabled-c2, patch: { A9: { cost_class: c2 } }, in: { moment: tutor_answer, concept_state: learning, objective_level: apply }, error: runtime_model_call }
+  - { name: refuse-asymmetric-conflict, patch: { A9: { conflicts: [] } }, in: { moment: tutor_answer, concept_state: learning, objective_level: apply }, error: conflict_asymmetric }
+  - { name: refuse-unknown-conflict, patch: { A9: { conflicts: [A10, A99] } }, in: { moment: tutor_answer, concept_state: learning, objective_level: apply }, error: conflict_unknown }

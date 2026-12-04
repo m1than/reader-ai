@@ -1,0 +1,68 @@
+# VEC-SKILLS-4: A9 follow-up eligibility (SRV-SKILLS FR-SKILLS-7, `followup(...)`), over the catalogue VEC-SKILLS-1.
+# Hand-built inputs; expected results written by hand from FR-SKILLS-7's order of checks:
+#   1 ungrounded       the tutor answer is not grounded (SRV-TUTOR `grounded` false)
+#   2 no_concept       the focused cell names no single concept (no cell, or 0 or >= 2 concepts)
+#   3 not_selected     select(tutor_answer, state, level, rules, knowledge_type=type) does not contain A9
+#   4 no_item          no check item with facet `principle` naming exactly that concept in `items`
+#   5 first_exposure   the learner has no non-skipped answer to that item in any session
+#   6 already_served   the item already has a `serve` row in this session
+# otherwise the item is returned (ids only, never its key).
+# `items` stands for the check items of the newest revisions of the lessons that teach the concept (as SRV-LEARNER
+# FR-LEARNER-13 reads them); `answered` and `served` are (lesson, cell, item) triples.
+
+base:
+  items:
+    - { lesson: L1, cell: c-check, item: q1, concepts: ["con:hmac"], facet: principle, answer_type: choice }
+    - { lesson: L1, cell: c-check, item: q2, concepts: ["con:hmac"], facet: far_case,  answer_type: number }
+    - { lesson: L1, cell: c-check, item: q3, concepts: ["con:chain-code"], answer_type: choice }
+  cells:
+    c-explain-hmac:  { concepts: ["con:hmac"] }
+    c-pair-hmac:     { kind: principle_pair, concepts: ["con:hmac"] }
+    c-explain-two:   { concepts: ["con:hmac", "con:chain-code"] }
+    c-explain-chain: { concepts: ["con:chain-code"] }
+
+cases:
+  - name: eligible-learning
+    in: { grounded: true, cell: c-explain-hmac, state: learning, level: unspecified, type: unspecified,
+          answered: [[L1, c-check, q1]], served: [] }
+    out: { item: [L1, c-check, q1] }
+  - name: eligible-mastered-from-pair-cell
+    in: { grounded: true, cell: c-pair-hmac, state: mastered, level: apply, type: principle,
+          answered: [[L1, c-check, q1], [L1, c-check, q2]], served: [] }
+    out: { item: [L1, c-check, q1] }
+  - name: ungrounded
+    in: { grounded: false, cell: c-explain-hmac, state: learning, level: unspecified, type: unspecified,
+          answered: [[L1, c-check, q1]], served: [] }
+    out: { none: ungrounded }
+  - name: no-cell
+    in: { grounded: true, cell: null, state: learning, level: unspecified, type: unspecified,
+          answered: [[L1, c-check, q1]], served: [] }
+    out: { none: no_concept }
+  - name: two-concepts
+    in: { grounded: true, cell: c-explain-two, state: learning, level: unspecified, type: unspecified,
+          answered: [[L1, c-check, q1]], served: [] }
+    out: { none: no_concept }
+  - name: gap-not-selected
+    in: { grounded: true, cell: c-explain-hmac, state: gap, level: unspecified, type: unspecified,
+          answered: [[L1, c-check, q1]], served: [] }
+    out: { none: not_selected }
+  - name: new-not-selected
+    in: { grounded: true, cell: c-explain-hmac, state: new, level: unspecified, type: unspecified,
+          answered: [], served: [] }
+    out: { none: not_selected }
+  - name: disputed-not-selected
+    in: { grounded: true, cell: c-explain-hmac, state: disputed, level: unspecified, type: unspecified,
+          answered: [[L1, c-check, q1]], served: [] }
+    out: { none: not_selected }
+  - name: no-principle-item
+    in: { grounded: true, cell: c-explain-chain, state: learning, level: unspecified, type: unspecified,
+          answered: [[L1, c-check, q3]], served: [] }
+    out: { none: no_item }
+  - name: first-exposure-protected
+    in: { grounded: true, cell: c-explain-hmac, state: learning, level: unspecified, type: unspecified,
+          answered: [[L1, c-check, q2]], served: [] }
+    out: { none: first_exposure }            # q2 answered, but the principle item q1 never was
+  - name: already-served-this-session
+    in: { grounded: true, cell: c-explain-hmac, state: mastered, level: unspecified, type: unspecified,
+          answered: [[L1, c-check, q1]], served: [[L1, c-check, q1]] }
+    out: { none: already_served }

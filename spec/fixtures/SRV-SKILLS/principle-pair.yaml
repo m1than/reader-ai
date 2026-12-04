@@ -1,0 +1,96 @@
+# VEC-SKILLS-5: A1 slot rules (SRV-SKILLS FR-SKILLS-5) and the control-arm removal (FR-SKILLS-6), over hand-built
+# lesson metadata. Every text is a placeholder ("case text …"); no book text. Expected failures are written by hand.
+#
+# Input per case: `plan` (concept -> planned skill ids, as `plan` returns it), `cells` (the reader metadata of the
+# relevant cells), `spans` (span ids that exist). `fail` lists (rule, concept) pairs in the order FR-SKILLS-5 reports
+# them: by concept id, then by rule name.
+
+valid_pair: &pair
+  kind: principle_pair
+  skill: A1
+  concepts: ["con:hmac"]
+  cases:
+    - { id: k1, text: "case text one, a constructed situation", surface: "a shop" }
+    - { id: k2, text: "case text two, another constructed situation", surface: "a river" }
+  prompt: "What do both cases share?"
+  compare: { id: cmp, answer: { type: self }, key: "the shared structure, as a placeholder" }
+  principle: { text: "principle placeholder", citations: [{ span: "spn:a" }] }
+valid_check: &check
+  kind: check
+  items:
+    - { id: q1, skill: A1, concepts: ["con:hmac"], facet: principle, text: "stem", answer: { type: choice, options: ["aaaa", "bbbb", "cccc", "dddd"], correct: 0 } }
+    - { id: q2, skill: A1, concepts: ["con:hmac"], facet: far_case, far_label: domain, text: "stem", answer: { type: number, value: 4, tolerance: 0 } }
+
+cases:
+  - name: complete
+    plan: { "con:hmac": [A1] }
+    cells: [*pair, *check]
+    spans: ["spn:a"]
+    fail: []
+  - name: pair-missing
+    plan: { "con:hmac": [A1] }
+    cells: [*check]
+    spans: ["spn:a"]
+    fail: [[skill_incomplete, "con:hmac"]]
+  - name: one-case
+    plan: { "con:hmac": [A1] }
+    cells:
+      - { <<: *pair, cases: [{ id: k1, text: "case text one", surface: "a shop" }] }
+      - *check
+    spans: ["spn:a"]
+    fail: [[skill_incomplete, "con:hmac"]]
+  - name: case-too-long
+    plan: { "con:hmac": [A1] }
+    cells:
+      - { <<: *pair, cases: [{ id: k1, text: "w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w", surface: "a shop" }, { id: k2, text: "case text two", surface: "a river" }] }
+      - *check
+    spans: ["spn:a"]
+    fail: [[case_too_long, "con:hmac"]]     # 121 words > policy.principle_pair.case_words_max
+  - name: principle-uncited
+    plan: { "con:hmac": [A1] }
+    cells:
+      - { <<: *pair, principle: { text: "principle placeholder", citations: [] } }
+      - *check
+    spans: ["spn:a"]
+    fail: [[principle_uncited, "con:hmac"]]
+  - name: principle-cites-unknown-span
+    plan: { "con:hmac": [A1] }
+    cells: [*pair, *check]
+    spans: []
+    fail: [[principle_uncited, "con:hmac"]]
+  - name: far-case-missing
+    plan: { "con:hmac": [A1] }
+    cells:
+      - *pair
+      - { kind: check, items: [{ id: q1, skill: A1, concepts: ["con:hmac"], facet: principle, text: "stem", answer: { type: choice, options: ["aaaa", "bbbb"], correct: 0 } }] }
+    spans: ["spn:a"]
+    fail: [[facet_items_missing, "con:hmac"]]
+  - name: far-case-self-graded
+    plan: { "con:hmac": [A1] }
+    cells:
+      - *pair
+      - { kind: check, items: [{ id: q1, skill: A1, concepts: ["con:hmac"], facet: principle, text: "stem", answer: { type: choice, options: ["aaaa", "bbbb"], correct: 0 } }, { id: q2, skill: A1, concepts: ["con:hmac"], facet: far_case, far_label: context, text: "stem", answer: { type: self } }] }
+    spans: ["spn:a"]
+    fail: [[facet_items_missing, "con:hmac"]]   # facet items must be machine-graded
+  - name: options-unbalanced
+    plan: { "con:hmac": [A1] }
+    cells:
+      - *pair
+      - { kind: check, items: [{ id: q1, skill: A1, concepts: ["con:hmac"], facet: principle, text: "stem", answer: { type: choice, options: ["aa", "bbbbbbbbbb"], correct: 1 } }, { id: q2, skill: A1, concepts: ["con:hmac"], facet: far_case, far_label: domain, text: "stem", answer: { type: number, value: 4, tolerance: 0 } }] }
+    spans: ["spn:a"]
+    fail: [[options_unbalanced, "con:hmac"]]    # 10 / 2 = 5 > 1.5
+  - name: unplanned-pair
+    plan: { "con:hmac": [] }
+    cells: [*pair, *check]
+    spans: ["spn:a"]
+    fail: [[skill_unplanned, "con:hmac"]]
+
+apply_arms:            # FR-SKILLS-6, salt ps-2026-12-a (VEC-SKILLS-3: con:hmac control, con:seed-entropy pair)
+  - name: control-pair-removed-items-kept
+    concepts_with_pairs: ["con:hmac", "con:seed-entropy"]
+    out_pairs_kept: ["con:seed-entropy"]
+    out_items_kept: all
+  - name: idempotent
+    concepts_with_pairs: ["con:seed-entropy"]
+    out_pairs_kept: ["con:seed-entropy"]
+    out_items_kept: all
