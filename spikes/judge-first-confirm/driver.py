@@ -184,8 +184,8 @@ async def system_fingerprint(base: Any, v0: dict[str, dict[str, Any]]) -> dict[s
 
     from claude_agent_sdk._cli_version import __cli_version__
 
-    return {"prereg": os.environ["PREREG"], "git_commit": os.environ.get("GIT_COMMIT"),
-            "image_id": os.environ.get("IMAGE_ID"), "policy_version_shipped": _version(base),
+    return {"prereg": os.environ["PREREG"], "code_trees": os.environ.get("CODE_TREES"),
+            "image_ids": os.environ.get("IMAGE_ID"), "policy_version_shipped": _version(base),
             "brain_versions": sorted({r["brain_version"] for r in v0.values()}),
             "judge": judges.find_judge(MODEL), "model": MODEL, "sdk_version": version("claude-agent-sdk"),
             "cli_version": __cli_version__}
@@ -304,7 +304,8 @@ async def main() -> int:
               "started_utc": dt.datetime.now(dt.UTC).isoformat(), "questions": len(questions),
               "concurrency": concurrency, "forgot_recorded": forgot, "judge_first": dict(first),
               "policy_version_shipped": _version(base), "policy_version_judged": _version(judged),
-              "judge_model": MODEL, "run_id": str(run.run_id), "fingerprint": fingerprint})
+              "judge_model": MODEL, "run_id": str(run.run_id), "fingerprint": fingerprint,
+              "git_commit": os.environ.get("GIT_COMMIT")})
 
         async def waiter() -> TimedWaiter:
             return TimedWaiter(Waiter(engine=engine, enqueue=jobs.enqueue, policy=judged,
@@ -339,14 +340,16 @@ async def main() -> int:
         await asyncio.gather(*(grade_one(key, 2) for key in retries))
         async with engine.connect() as conn:  # the lane's calls (every run id but the grader's) and the grades
             counts = (await conn.execute(text(
-                "SELECT count(*) FILTER (WHERE run_id <> :r),"
-                " count(*) FILTER (WHERE run_id <> :r AND thinking > 0),"
-                " count(*) FILTER (WHERE run_id <> :r AND thinking IS NULL),"
+                "SELECT count(*) FILTER (WHERE run_id <> :r AND output IS NOT NULL),"
+                " count(*) FILTER (WHERE run_id <> :r AND output IS NOT NULL AND thinking > 0),"
+                " count(*) FILTER (WHERE run_id <> :r AND output IS NOT NULL AND thinking IS NULL),"
+                " count(*) FILTER (WHERE run_id <> :r AND output IS NULL),"
                 " count(*) FILTER (WHERE run_id = :r), count(*) FILTER (WHERE run_id = :r AND thinking > 0)"
                 " FROM agent_spend WHERE owner_id = :o AND task = :t AND kind = 'settle' AND created_at >= :s"),
                 {"o": owner_id, "t": judges.FIND, "s": db_start, "r": run.run_id})).one()
         emit({"kind": "thinking", "lane_rows": int(counts[0]), "lane_positive": int(counts[1]),
-              "lane_unreported": int(counts[2]), "grade_rows": int(counts[3]), "grade_positive": int(counts[4])})
+              "lane_unreported": int(counts[2]), "lane_without_usage": int(counts[3]),
+              "grade_rows": int(counts[4]), "grade_positive": int(counts[5])})
         emit({"kind": "end", "spent_usd": str(await run.spend()), "stopped_at_cap": run.stop,
               "graded_sets": len(sets), "grade_retries": len(retries)})
     finally:

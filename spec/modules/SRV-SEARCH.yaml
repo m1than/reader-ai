@@ -1853,8 +1853,12 @@ kl_owner_judge_first:
     (v) validity: the run ended without reaching its cap; no arm and no response at T misses more than 10% of its
     90 questions or grades; no J row has `judge_source` recorded; and the live 0-thinking check (ADR-0040 (d)),
     on the owner's `judge.find` settle rows in `agent_spend` since the run started, split by run id: the lane's
-    calls (every run id but the grader's) number at least one per live J output, and every one of them reports a
-    thinking count equal to 0 (a missing count fails); the grades (the grader's run id) have none above 0.
+    calls (every run id but the grader's) that carry usage (`output` not null) number at least one per live J
+    output, and every one of them reports a thinking count equal to 0 (a null count on such a row fails); the
+    grades (the grader's run id) have none above 0. Lane rows without usage (a call that failed: `upstream_retry`,
+    `deadline_exceeded`, an SDK error, which settle with no usage) are reported, not gating; (a) already counts
+    their questions as degraded. A J question whose find raised (`find_error`) counts as attempted and not judged
+    in (a), and is reported.
     The rule picks the smallest T in {1.5, 2.0} with pass(run 1, T) and pass(run 2, T). Preferring the smaller T is a
     latency choice; both values' numbers are reported. (c) Reported, not gating: judged-path completion at each T,
     judge USD per query (J's phase spend / 90), mean card tokens, sufficiency by type, D-against-J card-set
@@ -1864,11 +1868,15 @@ kl_owner_judge_first:
     and "evening"; 00:00 UTC (04:00 Gulf, when the daily ledger scope turns) lies outside both.
     (8) **Same system, no re-roll.** The pre-registration id is the sha256 (12 hex) of run.sh, driver.py,
     analyze.py, estimate.py, RESULT.md down to "## Results", `spec/fixtures/eval/pilot-eval-v1.yaml` and
-    policy.json; run.sh refuses a checkout with uncommitted changes to tracked files. Each run's start row records
-    a fingerprint: the pre-registration id, the git commit, the `worker` image id, the shipped `policy_version`,
-    V0's `brain_version`, the `judge.find` judge name and model, and the claude-agent-sdk and bundled CLI versions.
-    Run 2 is refused before any spend (the driver compares after V0, which makes no call) when its fingerprint
-    differs from run 1's. run.sh refuses a run number that already has a started run under the same id, and
+    policy.json; run.sh refuses uncommitted changes under server/, deploy/, sandbox/, spec/fixtures/eval/ and the
+    harness directory (other files, such as docs/progress.yaml with run 1's ledger row, may change between the
+    runs). Each run's start row records the git commit (reported) and a fingerprint: the pre-registration id, the
+    git tree ids of server/, deploy/ and sandbox/ at HEAD, the `worker` and `worker-judge` image ids, the shipped
+    `policy_version`, V0's `brain_version`, the `judge.find` judge name and model, and the claude-agent-sdk and
+    bundled CLI versions. Run 2 is refused before any spend (the driver compares after V0, which makes no call)
+    when its fingerprint differs from run 1's; a commit that touches none of those trees (a progress.yaml edit)
+    does not change it. run.sh refuses a launch in the last 10 minutes of a window (the start row is written after
+    the lane restart and V0) and a run number that already has a started run under the same id, and
     refuses run 2 when run 1 is invalid or passes at no T (the outcome is already `fail`). If no T passes in both
     runs, or a run is invalid, the task blocks for the owner and is not run again; a changed configuration is a
     new pre-registration and two new runs.
@@ -1877,16 +1885,20 @@ kl_owner_judge_first:
     deep-reviewer approve (complex area), sets exactly: `channels.owner.judge_first.gate.mode` always_judge and
     `channels.owner.judge_first.timeout_s` T; `deploy/compose.yaml` `worker-judge` `mem_limit` = `memswap_limit` =
     ⌈1.25 × the larger `memory.peak` of the two runs / 128 MiB⌉ × 128 MiB (paired OPS-DEPLOY FR-DEPLOY-16 (b), which
-    the analysis prints; an oom_kill above 0 in either run voids the value and the limit stays 2g);
+    the analysis prints; an oom_kill above 0 in either run, a missing memory.events, or a lane restart during a run
+    (its RestartCount and StartedAt recorded before and after) voids the value and the limit stays 2g);
     test_policy_unit.py's shipped record and test_judge_lane.py's limit with them; and the live checks that expect
     no judge on `/api/find` (e2e/live/lib/kl_live.py, obs_live.py, e2e/web/live/owner.slice.ts). After the flip the
-    stage live check (kl_live.py) requires `judge_ran` true on at least one owner `find` (a dead lane fails it),
-    accepts a degrading skip on the others, and asserts that the newest owner `judge.find` settle row in
-    `agent_spend` reports a thinking count equal to 0 (ADR-0040 (d)); each call costs about $0.00059, at most the
-    $0.002 reserve floor under the $0.01 run cap, within the owner's $3.00 daily budget. A bump of the bundled CLI
-    fails server/tests/agent/test_thinking_pin.py (SRV-AGENT bounds.cli_version), whose spec requires the override
-    re-measured before the pin moves; that re-measure includes this live check. If no T passes, the owner gate
-    stays never_judge and `mem_limit` stays 2g.
+    stage live check (kl_live.py) sends its owner `find` question with a per-run nonce appended (so no recorded
+    output can answer it: `judge_outputs` is keyed by owner, query, cards and judge name, not by the CLI), requires
+    `judge_ran` true with `judge_source` live on at least one find (a dead lane or a recorded replay fails it),
+    accepts a degrading skip on the others, and asserts that an owner `judge.find` settle row with usage created
+    after the check started reports a thinking count equal to 0 (ADR-0040 (d)); each call costs about $0.00059,
+    at most the $0.002 reserve floor under the $0.01 run cap, within the owner's $3.00 daily budget. A bump of the
+    bundled CLI fails server/tests/agent/test_thinking_pin.py (SRV-AGENT bounds.cli_version), whose spec requires
+    the override re-measured before the pin moves; the flip change adds a pointer in SRV-AGENT FR-AGENT-13 (a) and
+    the pin test's message that this live check is part of that re-measure. If no T passes, the owner gate stays
+    never_judge and `mem_limit` stays 2g.
     **Effects.** (a) `policy_version` moves now (a new declared key) and again at the flip; behaviour does not move
     now: the owner gate is never_judge. Each move changes the pipeline fact-check route key (SRV-PIPELINE's step
     input hash carries the response's `policy_version`), so recorded fact-check steps are not reused across it,
@@ -1917,7 +1929,7 @@ kl_owner_judge_first:
   open_points:
     - "1. After the flip, SRV-OBS's evaluation on the owner channel measures the degraded set and reports judged_completion 0.0 (Effects (c)); a SRV-OBS change, approved before the flip (9), decides between passing a waiter (judge spend per evaluated record) and running the evaluation with the owner gate off."
     - "2. The confirmation measures 4,000; the owner channel's default stays 2,000 (ADR-0040 stage 1 leaves it). Whether `/api/find`'s default should be 4,000 is the owner's (Effects (b))."
-  review: "draft 2026-12-04 (62ba4f20); Red tests written against the draft. deep-reviewer (Fable) round 1 on 62ba4f20: VERDICT changes, 3 blocking, fixed: (1) the pre-registration id covers run.sh, estimate.py, RESULT.md and the fixture too, each run records a system fingerprint and run 2 is refused when it differs or the tree is dirty ((8)); (2) the 0-thinking check splits the lane's calls from the grades and requires every lane row to report 0, and the post-flip stage live check asserts it, tied to the CLI pin ((7) (v), (9)); (3) (5) applies only when a judge-first gate does not separate, the separated span stays as today. Non-blocking applied: s = 0 → slice_empty; the prefix cut's reach; the 8-character constant; forget_pack in its own transaction with a count and a zero-remaining check, judge_inputs untouched; ordered card lists; w's few milliseconds; cold start accepted; run 2 refused after a failed run 1; 'about $0.00059'; the live check needs one judge_ran; Effects (a) pipeline key and alignment, (c) judged_completion 0.0 and the SRV-OBS decision as a precondition, judge_inputs snippets; oom_kill voids the limit and anon and /tmp are recorded; tests for a card without context, a non-L1 snippet and a seeded INV-SEARCH-11 property; no vector changes; reported-wording aligned; harness choices labelled."
+  review: "draft 2026-12-04 (62ba4f20); Red tests written against the draft. deep-reviewer (Fable) round 1 on 62ba4f20: VERDICT changes, 3 blocking, fixed: (1) the pre-registration id covers run.sh, estimate.py, RESULT.md and the fixture too, each run records a system fingerprint and run 2 is refused when it differs or the tree is dirty ((8)); (2) the 0-thinking check splits the lane's calls from the grades and requires every lane row to report 0, and the post-flip stage live check asserts it, tied to the CLI pin ((7) (v), (9)); (3) (5) applies only when a judge-first gate does not separate, the separated span stays as today. Non-blocking applied: s = 0 → slice_empty; the prefix cut's reach; the 8-character constant; forget_pack in its own transaction with a count and a zero-remaining check, judge_inputs untouched; ordered card lists; w's few milliseconds; cold start accepted; run 2 refused after a failed run 1; 'about $0.00059'; the live check needs one judge_ran; Effects (a) pipeline key and alignment, (c) judged_completion 0.0 and the SRV-OBS decision as a precondition, judge_inputs snippets; oom_kill voids the limit and anon and /tmp are recorded; tests for a card without context, a non-L1 snippet and a seeded INV-SEARCH-11 property; no vector changes; reported-wording aligned; harness choices labelled. Round 2 on e4161007: VERDICT changes, 3 blocking, fixed: (1) the fingerprint compares the git trees of server/, deploy/ and sandbox/ (and both image ids), not the commit, and the dirty check covers only those paths, so run 1's ledger commit does not block run 2; (2) the 0-thinking check reads only lane rows with usage (failed calls settle without usage and stay reported); (3) the post-flip live check sends a per-run nonce and requires judge_source live plus a fresh settle row. Non-blocking applied: lane image id, a 10-minute launch margin, a missing memory.events or a lane restart voids mem_limit, J find errors count as attempted and not judged, the SRV-AGENT pointer comes with the flip."
 kl_r3_embed:
   status: approved
   approved_by: agent

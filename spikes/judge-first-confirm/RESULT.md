@@ -29,10 +29,12 @@ shipped request calls a judge until the flip below.
   of its L1 cards with a context, and gives the brain version), then J, D and V2, all at concurrency 4 (the
   lane's, as in the measured runs). Then the grades. The lane is restarted and awaited healthy before the run; J's
   first calls are cold, which is accepted as conservative.
-- **Same system.** After V0 the driver records a fingerprint: the pre-registration id, the git commit, the
-  `worker` image id, the shipped `policy_version`, V0's brain version, the `judge.find` judge name and model, and
-  the claude-agent-sdk and bundled CLI versions. Run 2 stops before any spend when its fingerprint differs from
-  run 1's. run.sh refuses a checkout with uncommitted changes to tracked files.
+- **Same system.** After V0 the driver records the git commit (reported) and a fingerprint: the pre-registration
+  id, the git tree ids of server/, deploy/ and sandbox/, the `worker` and `worker-judge` image ids, the shipped
+  `policy_version`, V0's brain version, the `judge.find` judge name and model, and the claude-agent-sdk and bundled
+  CLI versions. Run 2 stops before any spend when its fingerprint differs from run 1's; a commit that touches none
+  of those trees (run 1's ledger row in docs/progress.yaml) does not change it. run.sh refuses uncommitted changes
+  under server/, deploy/, sandbox/, spec/fixtures/eval/ and this directory.
 - **No recorded outputs.** Before J, the owner's recorded `judge.find` outputs for the pilot pack are deleted with
   the shipped `judges.forget_pack` (a cache with 30-day retention; the trigger-allowed DELETE, every line for that
   pack) in its own committed transaction; the count is recorded, and the run stops before any spend unless none
@@ -66,11 +68,12 @@ insufficient.
     grades.
   - No J row has `judge_source` recorded.
   - The live 0-thinking check of ADR-0040 (d), on the owner's `judge.find` settle rows in `agent_spend` since the
-    run started, split by run id: the lane's calls (every run id but the grader's) number at least one per live J
-    output, and every one reports a thinking count equal to 0 (a missing count fails); no grade (the grader's run
-    id) reports thinking above 0.
+    run started, split by run id: the lane's calls (every run id but the grader's) that carry usage (`output` not
+    null) number at least one per live J output, and every one reports a thinking count equal to 0 (a null count
+    there fails); no grade (the grader's run id) reports thinking above 0. Lane rows without usage (failed calls,
+    which settle with no usage) are reported, not gating; (a) already counts their questions as degraded.
 - **(a) Degradation.** Of J's questions whose judge was attempted (`judge_ran`, or a `judge_skip` other than gate and
-  slice_empty), at most 20% are not judged at T.
+  slice_empty, or a find that raised), at most 20% are not judged at T.
 - **(b) Gain.** On the questions graded ok in both:
   - The responses at T beat V0 with an exact two-sided McNemar test at p < 0.05 and more gains than losses.
   - The same holds against V2.
@@ -85,7 +88,8 @@ repeated.
 **Timing.** Run 2 starts at least 6 hours after run 1 started. One run starts in the morning (06:00–11:59 Gulf time,
 UTC+4) and the other in the evening (18:00–23:59 Gulf time), in either order; the windows are this harness's
 reading of ADR-0040's "morning" and "evening", and 00:00 UTC (04:00 Gulf, when the daily ledger scope turns) lies
-outside both. run.sh refuses a start outside both windows, a second run in the first run's window or less than 6
+outside both. run.sh refuses a start outside both windows or in the last 10 minutes of one (the start row is
+written after the lane restart and V0), a second run in the first run's window or less than 6
 hours after it, a run number that already has a started run under the same pre-registration id, and run 2 when run
 1 is invalid or passes at no T (the outcome is already `fail`).
 
@@ -95,15 +99,17 @@ expected), and `worker-judge`'s cgroup `memory.peak`, `memory.events` oom_kill, 
 the end, and `docker stats` samples (thinking off; the lane is restarted before each run).
 
 **mem_limit.** M = ⌈1.25 × the larger `memory.peak` of the two runs / 128 MiB⌉ × 128 MiB (OPS-DEPLOY FR-DEPLOY-16
-(b) as amended). analyze.py prints it. An oom_kill above 0 in either run voids it (the limit stays 2g).
+(b) as amended). analyze.py prints it. An oom_kill above 0 in either run, a missing memory.events, or a lane
+restart during a run (RestartCount and StartedAt recorded before and after) voids it (the limit stays 2g).
 
 ## What the outcome changes
 
 - **pick T.** After the SRV-OBS decision on the evaluation (kl_owner_judge_first open point 1), one spec-first
   change under SRV-SEARCH kl_owner_judge_first (9), with a deep-reviewer approve: `channels.owner.judge_first.gate.mode`
   always_judge and `timeout_s` T; `deploy/compose.yaml` `worker-judge` `mem_limit` = `memswap_limit` = M; the tests
-  that pin them; the live checks that expect no judge on `/api/find`, which then require one `judge_ran` and a
-  thinking count of 0 on the newest owner `judge.find` settle row.
+  that pin them; the live checks that expect no judge on `/api/find`, which then send a per-run nonce in the
+  question, require one `judge_ran` with `judge_source` live, and a thinking count of 0 on an owner `judge.find`
+  settle row with usage created during the check.
 - **fail.** The task blocks for the owner (ADR-0040 Open question 2 names the likely case: everything but (a)).
   Nothing ships; the owner gate stays never_judge, `mem_limit` stays 2g.
 

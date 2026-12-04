@@ -36,6 +36,7 @@ MISSING_MAX = 0.10
 NET_LOSS_MAX = 2
 ALPHA = 0.05
 APART = dt.timedelta(hours=6)
+LAUNCH_MARGIN = dt.timedelta(minutes=10)
 GULF = dt.timezone(dt.timedelta(hours=4))
 WINDOWS = {"morning": (6, 12), "evening": (18, 24)}  # Gulf hours [start, end)
 MIB = 1024 * 1024
@@ -66,10 +67,14 @@ def window(at: dt.datetime) -> str | None:
     return next((name for name, (lo, hi) in WINDOWS.items() if lo <= hour < hi), None)
 
 
-def may_start(run: int, now: dt.datetime, earlier: dt.datetime | None) -> str | None:
-    """None when run `run` may start at `now` (UTC), given the other run's start; else the reason."""
+def may_start(run: int, now: dt.datetime, earlier: dt.datetime | None,
+              margin: dt.timedelta = dt.timedelta(0)) -> str | None:
+    """None when run `run` may start at `now` (UTC), given the other run's start; else the reason. A launch keeps
+    LAUNCH_MARGIN to its window's end, because the start row is written after the lane restart and V0."""
     if window(now) is None:
         return "outside both windows (06:00-11:59 and 18:00-23:59 Gulf time)"
+    if window(now + margin) != window(now):
+        return f"within {margin} of the window's end"
     if run == 2 and earlier is None:
         return "run 1 has not started under this pre-registration"
     if earlier is not None and now - earlier < APART:
@@ -115,6 +120,7 @@ def run_report(rows: list[dict[str, Any]]) -> dict[str, Any]:
             grades[(r["qid"], tuple(r["cards"]))] = bool(r["sufficient"])
         elif r["kind"] == "phase_spend":
             spend[r["arm"]] = float(r["usd"])
+    j_errors = sum(r["kind"] == "find_error" and r["arm"] == "J" for r in rows)  # attempted, not judged
     qids = sorted(types)
     j, d = finds["J"], finds["D"]
     recorded = sum(r.get("judge_source") == "recorded" for r in j.values())
@@ -142,8 +148,9 @@ def run_report(rows: list[dict[str, Any]]) -> dict[str, Any]:
             cards_of[q] = row["cards"] if row is not None and judged_at(row, t) else (d[q]["cards"] if q in d else None)
         s = suff(cards_of)
         times = [r["t_find_s"] - (r.get("t_wait_s") or 0.0) + min(r.get("t_wait_s") or 0.0, t) for r in j.values()]
-        not_judged = sum(not judged_at(r, t) for r in attempted)
-        degraded = not_judged / len(attempted) if attempted else 1.0
+        not_judged = sum(not judged_at(r, t) for r in attempted) + j_errors
+        tried = len(attempted) + j_errors
+        degraded = not_judged / tried if tried else 1.0
         missing = {"at_T": sum(v is None for v in s.values()) / n,
                    **{a: sum(v is None for v in base[a].values()) / n for a in base}}
         vs = {a: paired(s, base[a], types) for a in base}
@@ -163,7 +170,8 @@ def run_report(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return {"run": start["run"], "prereg": start["prereg"], "started_utc": start["started_utc"],
             "policy_version_shipped": start["policy_version_shipped"], "fingerprint": start.get("fingerprint"),
             "valid": valid, "arms_missing": arms_missing,
-            "attempted": len(attempted), "recorded_rows": recorded, "thinking": thinking,
+            "attempted": len(attempted) + j_errors, "j_find_errors": j_errors, "recorded_rows": recorded,
+            "thinking": thinking,
             "sufficient": {a: sum(bool(v) for v in base[a].values()) for a in base}, "at": at,
             "judge_usd_per_query": spend.get("J", 0.0) / n, "card_tokens_mean_J": sum(cards) / len(cards) if cards else None,
             "degraded_mismatch": mismatch, "end": end}
@@ -182,10 +190,12 @@ def decide(one: dict[str, Any], two: dict[str, Any] | None, peaks: list[int]) ->
                 "mem_limit_mib": None}
     if chosen is None:
         return {"outcome": "fail", "T": None, "why": "no T passes in both runs", "mem_limit_mib": None}
-    usable = len(peaks) == 2 and not any(r.get("oom_kills") for r in (first, second))
+    usable = len(peaks) == 2 and all(r.get("oom_kills") == 0 and not r.get("lane_restarted")
+                                     for r in (first, second))
     return {"outcome": "pick", "T": chosen, "why": "smallest T passing in both runs",
             "mem_limit_mib": mem_limit_mib(peaks) if usable else None,
-            "mem_limit_note": None if usable else "no value: a memory.peak is missing or a run saw oom_kill > 0 (2g stays)"}
+            "mem_limit_note": None if usable else ("no value: a memory.peak or memory.events is missing, a run saw "
+                                                     "oom_kill > 0, or the lane restarted during a run (2g stays)")}
 
 
 def run2_blocked(report: dict[str, Any]) -> str | None:
@@ -277,9 +287,24 @@ def self_test() -> None:
     r2 = run_report(rows(2, evening, slow, 24))
     assert not r2["at"]["1.5"]["pass"] and not r2["at"]["1.5"]["checks"]["degradation"]
     assert r2["at"]["2.0"]["pass"]
-    picked = decide(r1, r2, [700 * MIB, 760 * MIB])
+    sound = {"oom_kills": 0, "lane_restarted": False}
+    picked = decide({**r1, **sound}, {**r2, **sound}, [700 * MIB, 760 * MIB])
     assert picked == {"outcome": "pick", "T": 2.0, "why": "smallest T passing in both runs", "mem_limit_mib": 1024,
                       "mem_limit_note": None}
+    assert decide(r1, r2, [700 * MIB, 760 * MIB])["mem_limit_mib"] is None  # memory.events missing: no value
+    assert decide({**r1, **sound}, {**r2, **sound, "lane_restarted": True}, [1, 1])["mem_limit_mib"] is None
+    # only the commit moved (a progress.yaml edit): the fingerprint holds, the runs pair
+    assert decide(r1, {**run_report(rows(2, evening, fast, 24)), "git_commit": "other"}, [1, 1])["T"] == 1.5
+    flaky = rows(2, evening, fast, 24)
+    next(r for r in flaky if r["kind"] == "thinking")["lane_without_usage"] = 3  # failed lane calls: not gating
+    assert run_report(flaky)["at"]["2.0"]["pass"]
+    errs = [r for r in rows(2, evening, fast, 24) if not (r["kind"] == "find" and r["arm"] == "J"
+                                                          and r["qid"] in ("q00", "q01"))]
+    errs += [{"kind": "find_error", "arm": "J", "qid": q} for q in ("q00", "q01")]
+    erred = run_report(errs)  # find errors count as attempted and not judged
+    assert erred["attempted"] == 30 and abs(erred["at"]["2.0"]["degraded_share"] - 2 / 30) < 1e-9
+    assert may_start(1, dt.datetime(2026, 12, 5, 7, 55, tzinfo=utc), None, LAUNCH_MARGIN) is not None  # 11:55
+    assert may_start(1, dt.datetime(2026, 12, 5, 7, 45, tzinfo=utc), None, LAUNCH_MARGIN) is None  # 11:45
     both = decide(r1, run_report(rows(2, evening, fast, 24)), [700 * MIB, 700 * MIB])
     assert both["T"] == 1.5
     assert decide(r1, run_report(rows(2, morning + APART, fast, 24)), [1, 1])["outcome"] == "fail"  # same window
@@ -306,7 +331,10 @@ def self_test() -> None:
 def report_dir(directory: Path) -> dict[str, Any]:
     found = run_report(load(directory))
     found["memory_peak_bytes"] = peak_of(directory)
-    found["oom_kills"] = oom_kills(directory)
+    found["oom_kills"] = oom_kills(directory)  # None (file missing) voids the mem_limit value
+    before, after = (directory / "lane.before", directory / "lane.after")
+    found["lane_restarted"] = (not before.exists() or not after.exists()
+                               or before.read_text(encoding="utf-8") != after.read_text(encoding="utf-8"))
     (directory / "summary.json").write_text(json.dumps(found, indent=2, sort_keys=True, default=str) + "\n",
                                             encoding="utf-8")
     return found
@@ -333,7 +361,7 @@ def main(argv: list[str]) -> int:
             print(f"refused: run {run} already started under this pre-registration ({runs[run][0]}); no re-roll")
             return 1
         other = runs[3 - run][0] if runs[3 - run] else None
-        why = may_start(run, now, other)
+        why = may_start(run, now, other, LAUNCH_MARGIN)
         done = [d for d in sorted(prereg.glob(f"run-{3 - run}-*")) if started(d) is not None]
         if why is None and done:
             why = run2_blocked(run_report(load(done[0])))

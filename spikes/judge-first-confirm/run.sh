@@ -44,11 +44,13 @@ PREREG="$( { cat "$HERE/run.sh" "$HERE/driver.py" "$HERE/analyze.py" "$HERE/esti
              sed '/^## Results/,$d' "$HERE/RESULT.md"
              cat "$EVAL" "$REPO/server/src/reader/search/policy/policy.json"; } | shasum -a 256 | cut -c1-12)"
 RESULTS="$HERE/results/$PREREG"
-if [[ -n "$(git -C "$REPO" status --porcelain --untracked-files=no)" ]]; then
-  echo "refused: the checkout has uncommitted changes to tracked files; the run must match a commit" >&2
+if [[ -n "$(git -C "$REPO" status --porcelain --untracked-files=no -- server deploy sandbox spec/fixtures/eval \
+  spikes/judge-first-confirm)" ]]; then
+  echo "refused: uncommitted changes under server/, deploy/, sandbox/, spec/fixtures/eval/ or the harness" >&2
   ((DRY)) || exit 3
 fi
 GIT_COMMIT="$(git -C "$REPO" rev-parse HEAD)"
+CODE_TREES="$(git -C "$REPO" rev-parse HEAD:server HEAD:deploy HEAD:sandbox | paste -sd, -)"
 
 estimate_json="$(python3 "$HERE/estimate.py" --questions "$QUESTIONS" --json)"
 python3 - "$CAP" "$ALLOT_USD" "$estimate_json" "$REPO/docs/progress.yaml" "$RUN" "$PREREG" <<'PY' || exit 3
@@ -81,7 +83,7 @@ echo "before arm J the owner's recorded judge.find outputs for the pilot pack ar
 dc() { docker compose -p "$PROJECT" "$@"; }
 worker="$(dc ps -q worker)"; lane="$(dc ps -q worker-judge)"
 [[ -n "$worker" && -n "$lane" ]] || { echo "refused: the stack '$PROJECT' is not running (reader up)" >&2; exit 3; }
-IMAGE_ID="$(docker inspect -f '{{.Image}}' "$worker")"
+IMAGE_ID="$(docker inspect -f '{{.Image}}' "$worker"),$(docker inspect -f '{{.Image}}' "$lane")"
 EXPECT=""
 for dir in "$RESULTS"/run-$((3 - RUN))-*; do   # the other run's fingerprint, if it started
   [[ -f "$dir/rows.jsonl" ]] || continue
@@ -100,6 +102,7 @@ for _ in $(seq 1 60); do
 done
 [[ "$(docker inspect -f '{{.State.Health.Status}}' "$lane")" == healthy ]] \
   || { echo "refused: worker-judge is not healthy after its restart" >&2; exit 3; }
+docker inspect -f '{{.RestartCount}} {{.State.StartedAt}}' "$lane" > "$OUT/lane.before"
 
 ( while :; do
     printf '%s\t%s\n' "$(date -u +%s)" "$(docker stats --no-stream --format '{{.MemUsage}}' "$lane" 2>/dev/null)"
@@ -110,12 +113,13 @@ trap 'kill "$sampler" 2>/dev/null || true' EXIT
 
 set +e
 dc exec -T -e CAP_USD="$CAP" -e CONCURRENCY="$CONCURRENCY" -e RUN="$RUN" -e PREREG="$PREREG" \
-  -e GIT_COMMIT="$GIT_COMMIT" -e IMAGE_ID="$IMAGE_ID" -e EXPECT_FINGERPRINT="$EXPECT" \
+  -e GIT_COMMIT="$GIT_COMMIT" -e CODE_TREES="$CODE_TREES" -e IMAGE_ID="$IMAGE_ID" -e EXPECT_FINGERPRINT="$EXPECT" \
   worker python -c "$(cat "$HERE/driver.py")" \
   < "$EVAL" | sed -n 's/^JG //p' > "$OUT/rows.jsonl"
 status=${PIPESTATUS[0]}
 set -e
 kill "$sampler" 2>/dev/null || true
+docker inspect -f '{{.RestartCount}} {{.State.StartedAt}}' "$lane" > "$OUT/lane.after"
 dc exec -T worker-judge cat /sys/fs/cgroup/memory.peak > "$OUT/memory.peak" 2>/dev/null || true
 dc exec -T worker-judge cat /sys/fs/cgroup/memory.events > "$OUT/memory.events" 2>/dev/null || true
 dc exec -T worker-judge cat /sys/fs/cgroup/memory.stat > "$OUT/memory.stat" 2>/dev/null || true
