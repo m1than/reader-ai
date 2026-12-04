@@ -1,11 +1,12 @@
-"""OPS-CLI's kernel driver under B (`reader.cli.kernelvm`; FR-CLI-26, -27 driver side, -28; INV-CLI-10) against a
-simulated host (kernelvm_fakes.HostWorld) with VEC-CLI-5's plan and VEC-CLI-6's output shapes.
+"""OPS-CLI's kernel driver under B (`reader.cli.kernelvm`; FR-CLI-26, -27 driver side, -28; INV-CLI-10)
+against a simulated host (kernelvm_fakes.HostWorld) with VEC-CLI-5's plan and VEC-CLI-6's output shapes.
 
 @trace FR-CLI-26, FR-CLI-27, FR-CLI-28, INV-CLI-10, VEC-CLI-5, VEC-CLI-6
 """
 
 from __future__ import annotations
 
+import itertools
 import json
 import threading
 import time
@@ -167,7 +168,8 @@ def test_stopped_default_network_vm_blocks_nothing() -> None:
 
 
 def test_unparseable_running_vm_counts_as_default_network() -> None:
-    vms = kv().parse_ls(json.dumps([{"id": "x", "configuration": {"id": "x"}, "status": {"state": "running"}}]))
+    item = {"id": "x", "configuration": {"id": "x"}, "status": {"state": "running"}}
+    vms = kv().parse_ls(json.dumps([item]))
     assert kv().default_network_running(vms) is True
 
 
@@ -183,7 +185,7 @@ def test_prepare_creates_networks_holds_subnets_and_orders_deletes_before_the_em
     world.add_network("reader-vec-net-kernel-user-bob", bob)
     world.add_vm("reader-vec-kernel-user-bob", bob, "reader-vec-net-kernel-user-bob")         # a removed user
     world.add_vm("reader-vec-kernel-agent", {}, "elsewhere", state="stopped")                 # unlabelled
-    driver, world, callers, clock = make(world=world)
+    driver, world, _callers, _clock = make(world=world)
     driver.prepare()
     kinds = world.kinds()
     deletes = [c.argv[-1] for c in world.by_kind("delete")]
@@ -207,7 +209,8 @@ def test_foreign_network_stops_up() -> None:
     from reader.cli.errors import CliError
 
     world = HostWorld()
-    world.add_network("reader-vec-net-kernel-agent", {"org.reader-ai.project": PROJECT})   # kernel label missing
+    # the kernel label is missing
+    world.add_network("reader-vec-net-kernel-agent", {"org.reader-ai.project": PROJECT})
     driver, *_ = make(world=world)
     with pytest.raises(CliError) as caught:
         driver.prepare()
@@ -215,7 +218,7 @@ def test_foreign_network_stops_up() -> None:
 
 
 def test_changed_network_inspect_fails_the_start_with_network_changed() -> None:
-    driver, world, callers, clock = make()
+    driver, world, _callers, _clock = make()
     driver.prepare()
     world.inspect_override["reader-vec-net-kernel-verify"] = {
         "ipv4Subnet": "192.0.99.0/24", "ipv4Gateway": "192.0.99.1", "ipv6Subnet": "fd00:db8:0:99::/64"}
@@ -229,7 +232,7 @@ def test_changed_network_inspect_fails_the_start_with_network_changed() -> None:
 
 
 def test_start_sequence_order_and_served() -> None:
-    driver, world, callers, clock = make()
+    driver, world, callers, _clock = make()
     driver.prepare()
     start = len(world.calls)
     driver.step()
@@ -255,7 +258,7 @@ def test_start_sequence_order_and_served() -> None:
 
 def test_missing_bridge_deletes_the_vm_and_backs_off() -> None:
     m = kv()
-    driver, world, callers, clock = make()
+    driver, world, _callers, clock = make()
     driver.prepare()
     world.no_bridge.add("reader-vec-net-kernel-verify")
     run_for(driver, clock, 60)
@@ -283,7 +286,8 @@ def test_stopped_vm_is_deleted_and_recreated_with_a_new_token() -> None:
     deletes = [c.argv for c in world.by_kind("delete")]
     assert ["container", "delete", "--force", "reader-vec-kernel-user-ivan"] in deletes
     new = world.vms["reader-vec-kernel-user-ivan"].token
-    assert new is not None and new != old
+    assert new is not None
+    assert new != old
     assert callers.files[("api", "kernel-user-ivan")] == new
     assert world.vms["reader-vec-kernel-verify"].token == other      # another kernel untouched
     assert served(driver) == {"kernel-verify", "kernel-agent", "kernel-pair-1", "kernel-user-ivan"}
@@ -292,7 +296,7 @@ def test_stopped_vm_is_deleted_and_recreated_with_a_new_token() -> None:
 def test_starts_overlap_while_helper_calls_never_do() -> None:
     world = HostWorld()
     world.delays = {"run": 0.3, "pf-apply": 0.05, "pf-show": 0.05}
-    driver, world, callers, _ = make(world=world, threaded=True)
+    driver, world, _callers, _ = make(world=world, threaded=True)
     driver.prepare()
     driver.step()
     deadline = time.monotonic() + 15
@@ -304,15 +308,15 @@ def test_starts_overlap_while_helper_calls_never_do() -> None:
     runs = sorted(world.by_kind("run"), key=lambda c: c.start)[:4]
     assert runs[1].start < runs[0].end            # two starts ran at the same time
     helper = sorted((c for c in world.calls if c.kind.startswith("pf-")), key=lambda c: c.start)
-    for a, b in zip(helper, helper[1:], strict=False):
+    for a, b in itertools.pairwise(helper):
         assert a.end <= b.start + 1e-6            # serialised
 
 
 def test_poll_never_deletes_a_vm_whose_start_is_in_flight() -> None:
-    """Every start is held in its bridge wait while the poll runs 30 times: the poll sees each VM running or not
-    yet listed, and must neither delete it nor start it a second time."""
+    """Every start is held in its bridge wait while the poll runs 30 times: the poll sees each VM running or
+    not yet listed, and must neither delete it nor start it a second time."""
     gate = threading.Event()
-    driver, world, callers, _ = make(threaded=True)
+    driver, world, _callers, _ = make(threaded=True)
     world.delays = {"run": 0.4}      # the VM is not listed yet while its start is in flight
     driver.prepare()
     world.before_call = lambda argv: gate.wait(1.0) if argv == ["ifconfig"] and not gate.is_set() else None
@@ -335,7 +339,7 @@ def test_poll_never_deletes_a_vm_whose_start_is_in_flight() -> None:
 
 
 def test_running_default_network_vm_stops_starts_and_deletes_kernels() -> None:
-    driver, world, callers, clock = make()
+    driver, world, _callers, clock = make()
     driver.prepare()
     driver.step()
     assert len(served(driver)) == 4
@@ -355,7 +359,7 @@ def test_running_default_network_vm_stops_starts_and_deletes_kernels() -> None:
 def test_stopped_default_network_vm_does_not_block_starts() -> None:
     world = HostWorld()
     world.add_default_vm("old-scratch", state="stopped")
-    driver, world, callers, clock = make(world=world)
+    driver, world, _callers, _clock = make(world=world)
     driver.prepare()
     driver.step()
     assert len(served(driver)) == 4
@@ -391,7 +395,7 @@ def test_image_load(tmp_path: Path, layout: str) -> None:
 
 
 def test_stop_deletes_every_project_kernel_vm_then_applies_zero_entries() -> None:
-    driver, world, callers, clock = make()
+    driver, world, _callers, _clock = make()
     driver.prepare()
     driver.step()
     world.add_vm("reader-vec-kernel-agent-copy", {}, "x")
@@ -421,7 +425,7 @@ def _entry_of(world: HostWorld, network: str, bridge: str | None = None) -> str:
 
 
 def test_each_apply_lists_the_running_kernels_with_a_found_bridge() -> None:
-    driver, world, callers, clock = make()
+    driver, world, _callers, clock = make()
     driver.prepare()
     driver.step()
     last = _entries(world)[-1]
@@ -433,25 +437,27 @@ def test_each_apply_lists_the_running_kernels_with_a_found_bridge() -> None:
     world.fail_always.add("run")         # keep it down to see the apply without it
     driver.step()
     without = [e for e in _entries(world) if agent not in e]
-    assert without and len(without[-1]) == 3
+    assert without
+    assert len(without[-1]) == 3
 
 
 def test_failed_start_drops_its_entry() -> None:
     world = HostWorld()
-    driver, world, callers, clock = make(world=world)
+    driver, world, _callers, _clock = make(world=world)
     driver.prepare()
     world.fail["exec"] = 4                 # the first kernel's token write fails (1 + 3 retries)
     driver.step()
     assert driver.states()["kernel-verify"].state == "failed"
     applies = _entries(world)
-    verify_entries = [e for e in applies if any(x.startswith(world.networks["reader-vec-net-kernel-verify"]["v4"])
-                                                   for x in e)]
-    assert verify_entries and verify_entries[-1] is not applies[-1]
-    assert not any(x.startswith(world.networks["reader-vec-net-kernel-verify"]["v4"]) for x in applies[-1])
+    v4 = world.networks["reader-vec-net-kernel-verify"]["v4"]
+    verify_entries = [e for e in applies if any(x.startswith(v4) for x in e)]
+    assert verify_entries
+    assert verify_entries[-1] is not applies[-1]
+    assert not any(x.startswith(v4) for x in applies[-1])
 
 
 def test_validation_failure_from_a_vm_that_stopped_meanwhile_retries_once_and_fails_nothing() -> None:
-    driver, world, callers, clock = make()
+    driver, world, _callers, clock = make()
     driver.prepare()
     driver.step()
     world.stop_vm("reader-vec-kernel-agent")             # stops after the listing the next apply is based on
@@ -468,11 +474,12 @@ def test_validation_failure_from_a_vm_that_stopped_meanwhile_retries_once_and_fa
     failed = {k for k, s in driver.states().items() if s.state == "failed"}
     assert failed == set()
     assert world.vms["reader-vec-kernel-verify"].token is not None
-    assert "kernel-verify" in served(driver) and "kernel-user-ivan" in served(driver)
+    assert "kernel-verify" in served(driver)
+    assert "kernel-user-ivan" in served(driver)
 
 
 def test_failed_apply_with_a_running_vm_fails_only_the_triggering_start() -> None:
-    driver, world, callers, clock = make()
+    driver, world, _callers, clock = make()
     driver.prepare()
     driver.step()
     world.stop_vm("reader-vec-kernel-agent")
@@ -483,12 +490,13 @@ def test_failed_apply_with_a_running_vm_fails_only_the_triggering_start() -> Non
     states = driver.states()
     assert served(driver) >= {"kernel-verify", "kernel-pair-1", "kernel-user-ivan"}
     assert states["kernel-agent"].state in ("failed", "starting", "served")
-    assert driver.expected != [] and (driver.expected == expected_before or len(driver.expected) >= 3)
+    assert driver.expected != []
+    assert driver.expected == expected_before or len(driver.expected) >= 3
 
 
 @pytest.mark.parametrize("break_it", ["disable", "no-main-anchor", "flush", "bridge-gone"])
 def test_failing_pf_check_deletes_every_kernel(break_it: str) -> None:
-    driver, world, callers, clock = make()
+    driver, world, _callers, clock = make()
     driver.prepare()
     driver.step()
     if break_it == "disable":
@@ -521,19 +529,20 @@ def test_show_failures_from_vec_cli_6() -> None:
 
 
 def test_stopped_vms_missing_bridge_deletes_nothing() -> None:
-    driver, world, callers, clock = make()
+    driver, world, _callers, clock = make()
     driver.prepare()
     driver.step()
     world.fail_always.add("run")
     world.stop_vm("reader-vec-kernel-agent")             # its bridge goes with it
     run_for(driver, clock, kv().PF_CHECK_INTERVAL_S + 1)
-    assert {"reader-vec-kernel-verify", "reader-vec-kernel-pair-1", "reader-vec-kernel-user-ivan"} <= set(world.vms)
+    kept = {"reader-vec-kernel-verify", "reader-vec-kernel-pair-1", "reader-vec-kernel-user-ivan"}
+    assert kept <= set(world.vms)
     assert served(driver) == {"kernel-verify", "kernel-pair-1", "kernel-user-ivan"}
     assert not any(s == "pf_check_failed" for (_t, _k, s) in driver.events())
 
 
 def test_pf_check_can_be_paused() -> None:
-    driver, world, callers, clock = make()
+    driver, world, _callers, clock = make()
     driver.prepare()
     driver.step()
     driver.pf_check_enabled = False
@@ -552,12 +561,13 @@ def test_new_token_is_43_urlsafe_characters_never_repeated() -> None:
 
 
 def test_kernel_write_precedes_caller_write_and_argv_carries_no_token() -> None:
-    driver, world, callers, clock = make()
+    driver, world, _callers, _clock = make()
     driver.prepare()
     driver.step()
     for c in world.by_kind("exec"):
         assert c.argv == kv().kernel_delivery_argv(c.argv[5])
-        assert c.stdin is not None and c.stdin.decode() not in " ".join(c.argv)
+        assert c.stdin is not None
+        assert c.stdin.decode() not in " ".join(c.argv)
     kinds = world.kinds()
     assert kinds.index("exec") < kinds.index("caller-write")
 
@@ -586,7 +596,7 @@ def test_caller_not_running_gets_no_write_and_no_log(caplog: pytest.LogCaptureFi
 def test_failed_caller_write_retries_on_the_next_poll() -> None:
     callers = Callers()
     callers.fail_next = 1
-    driver, world, callers, clock = make(callers=callers)
+    driver, _world, callers, clock = make(callers=callers)
     driver.prepare()
     driver.step()
     assert driver.states()["kernel-verify"].state == "starting"
@@ -597,7 +607,7 @@ def test_failed_caller_write_retries_on_the_next_poll() -> None:
 
 
 def test_caller_start_before_the_kernel_write_delivers_no_token() -> None:
-    driver, world, callers, clock = make()
+    driver, world, _callers, _clock = make()
     driver.prepare()
     seen: list[list[tuple[str, str]]] = []
 
@@ -614,7 +624,7 @@ def test_caller_start_before_the_kernel_write_delivers_no_token() -> None:
 def test_on_change_never_sees_a_token(tmp_path: Path) -> None:
     snapshots: list[str] = []
     tokens = [f"CANARY{i:037d}" for i in range(100)]
-    driver, world, callers, clock = make(tokens=tokens)
+    driver, world, _callers, clock = make(tokens=tokens)
     driver.on_change = lambda states: snapshots.append(json.dumps(states))
     driver.prepare()
     driver.step()
@@ -624,7 +634,8 @@ def test_on_change_never_sees_a_token(tmp_path: Path) -> None:
     assert snapshots
     assert all("CANARY" not in s for s in snapshots)
     rows = json.loads(snapshots[-1])
-    assert {r["kernel"] for r in rows} == {"kernel-verify", "kernel-agent", "kernel-pair-1", "kernel-user-ivan"}
+    kernels = {"kernel-verify", "kernel-agent", "kernel-pair-1", "kernel-user-ivan"}
+    assert {r["kernel"] for r in rows} == kernels
     assert set(rows[0]) == {"kernel", "vm", "state", "network", "bridge", "since", "last_error"}
 
 
@@ -688,7 +699,8 @@ def _check_inv_cli_10(driver: Any, world: HostWorld) -> None:
     for i, c in enumerate(calls):
         if c.kind == "run":    # (4)
             ports = [c.argv[j + 1] for j, a in enumerate(c.argv) if a == "-p"]
-            assert ports and all(p.startswith("127.0.0.1:") for p in ports)
+            assert ports
+            assert all(p.startswith("127.0.0.1:") for p in ports)
             assert c.argv[-2:] == ["--token-file", "/run/reader/token"]
         if c.kind == "exec" and c.code == 0:    # (1)
             vm = c.argv[5]
@@ -702,7 +714,8 @@ def _check_inv_cli_10(driver: Any, world: HostWorld) -> None:
             assert applies, "token written without a successful apply of its entry"
             last = applies[-1]
             shows = [x for x in calls[last:i] if x.kind == "pf-show"]
-            assert shows and show_ok(shows[-1].out.decode(), calls[last].argv[5:])
+            assert shows
+            assert show_ok(shows[-1].out.decode(), calls[last].argv[5:])
         if c.kind == "pf-apply":    # (2)
             entries = c.argv[5:]
             for name, (state, token) in c.snapshot.items():
@@ -713,7 +726,7 @@ def _check_inv_cli_10(driver: Any, world: HostWorld) -> None:
                     v4 = world.networks[vm_network]["v4"]
                     assert any(e.startswith(f"{v4},") for e in entries), f"{name} missing from an apply"
     events = driver.events()    # (3)
-    for idx, (_t, kernel, step) in enumerate(events):
+    for idx, (_t, _kernel, step) in enumerate(events):
         if step in ("pf_check_failed", "default_network_vm"):
             later = events[idx + 1:]
             for k in {k for (_t2, k, _s) in later}:
@@ -739,7 +752,8 @@ def test_a_vm_stopping_between_listing_and_helper_call_never_deletes_another_ker
     ops: list[tuple[Any, ...]],
 ) -> None:
     """INV-CLI-10 (5): without pf or default-network faults, no running, served kernel VM is ever deleted."""
-    driver, world = _apply_ops([("step",), *ops], ("ivan", "anna"))
+    _driver, world = _apply_ops([("step",), *ops], ("ivan", "anna"))
     for c in world.by_kind("delete"):
         state = c.snapshot.get(c.argv[-1])
-        assert state is None or state[0] != "running" or not state[1], f"deleted a running kernel {c.argv[-1]}"
+        running_served = state is not None and state[0] == "running" and state[1]
+        assert not running_served, f"deleted a running kernel {c.argv[-1]}"

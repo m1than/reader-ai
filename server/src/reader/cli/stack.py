@@ -69,7 +69,8 @@ KFWD_EGRESS: Final = {  # OPS-DEPLOY FR-DEPLOY-18: forwarders only, inter-contai
 
 
 def _forwarders(source: Mapping[str, Any], handles: list[str], host_port_base: int) -> dict[str, Any]:
-    """FR-CLI-4 under B: one forwarder per kernel service (OPS-DEPLOY FR-DEPLOY-17, -18) with FR-CLI-26's ports."""
+    """FR-CLI-4 under B: one forwarder per kernel service (OPS-DEPLOY FR-DEPLOY-17, -18) with FR-CLI-26's
+    ports."""
     from reader.cli.kernelvm import plan
 
     template = source.get("x-kernel-fwd")

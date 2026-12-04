@@ -810,6 +810,7 @@ kernel_runtime_b_revision:
   green: >-
     2026-12-04, test corrections in Green (no oracle weakened): test_runtime_b.py's journal lookup matched the
     `run` marker against the argv (a helper bug); kernelvm_fakes.py's call kind for the caller writes.
+    Lint-only edits of the new tests (ruff E501, PT018, RUF059, B007, I001), no oracle changed.
   findings_as_requirements: >-
     RESULT.md pf variant, each mapped: (1) "one bridge, reassigned" (a default-network VM, the builder included, takes
     bridge100 and detaches the kernels) → FR-CLI-26 (e) refuses and stops serving while any default-network VM or the

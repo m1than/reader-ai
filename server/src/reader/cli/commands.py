@@ -13,7 +13,7 @@ from typing import Any, Concatenate, Final, TextIO
 
 import keyring.errors
 
-from reader.cli import ingest_watch
+from reader.cli import ingest_watch, kernelvm
 from reader.cli.errors import CliError
 from reader.cli.log import LOGGER, log_event
 from reader.cli.resolve import (
@@ -25,7 +25,6 @@ from reader.cli.resolve import (
     resolve_values,
 )
 from reader.cli.runner import CommandFailed, CommandTimeout, Result, Runner, Spawner, WatcherProcess
-from reader.cli import kernelvm
 from reader.cli.stack import (
     APPLE_CONTAINER,
     Plan,
@@ -122,15 +121,17 @@ JAEGER_URL: Final = "https://localhost:8444/"  # FR-CLI-22 (SRV-OBS FR-OBS-19): 
 
 
 def compose_argv(ctx: Ctx, *args: str, extra: Sequence[str] = (), runtime: str = "docker") -> list[str]:
-    """`docker compose --profile … -f deploy/compose.yaml -f - …` (FR-CLI-5; override on stdin, INV-CLI-6). The
-    `kernels` profile is active exactly under the docker runtime (FR-CLI-5 revision)."""
+    """`docker compose --profile … -f deploy/compose.yaml -f - …` (FR-CLI-5; override on stdin, INV-CLI-6).
+    The `kernels` profile is active exactly under the docker runtime (FR-CLI-5 revision)."""
     always = ACTIVE_PROFILES if runtime != APPLE_CONTAINER else ()
     names = sorted({*always, *extra})
     profiles = [flag for p in names for flag in ("--profile", p)]
     return ["docker", "compose", *profiles, "-f", str(ctx.compose_file), "-f", "-", *args]
 
 
-def compose(ctx: Ctx, override: bytes, *args: str, extra: Sequence[str] = (), runtime: str = "docker") -> Result:
+def compose(
+    ctx: Ctx, override: bytes, *args: str, extra: Sequence[str] = (), runtime: str = "docker"
+) -> Result:
     return ctx.runner.run(compose_argv(ctx, *args, extra=extra, runtime=runtime), env=ctx.env, stdin=override)
 
 
@@ -190,7 +191,8 @@ def load(
     path = check_config_path(config_path)
     override = build_override(
         load_compose_source(ctx.compose_file), [u.handle for u in config.users], path,
-        observability="observability" in active, runtime=runtime, host_port_base=config.kernels.host_port_base,
+        observability="observability" in active, runtime=runtime,
+        host_port_base=config.kernels.host_port_base,
     )
     data = json.dumps(override).encode()
     rendered = _checked(
@@ -475,9 +477,11 @@ def ensure_db_password(ctx: Ctx, volume: str) -> Secret:
 
 
 def kernels_arg(config: ReaderConfig, project: str) -> str:
-    """The watcher's `--kernels` (FR-CLI-26): the plan's inputs and its services; names and ports, no value."""
+    """The watcher's `--kernels` (FR-CLI-26): the plan's inputs and its services; names and ports, no
+    value."""
     handles = [u.handle for u in config.users]
-    services = [{"kernel": s.kernel, "vm": s.vm, "gateway_port": s.gateway_port, "control_port": s.control_port}
+    services = [{"kernel": s.kernel, "vm": s.vm, "gateway_port": s.gateway_port,
+                 "control_port": s.control_port}
                 for s in kernelvm.plan(project, handles, config.kernels.host_port_base)]
     return json.dumps({"anchor": "stack", "host_port_base": config.kernels.host_port_base, "handles": handles,
                        "services": services})
@@ -515,7 +519,8 @@ def _owned_networks(ctx: Ctx, project: str) -> list[str] | None:
 
 def remove_b_kernels(ctx: Ctx, project: str) -> bool:
     """FR-CLI-7 and FR-CLI-5 (B → docker): delete every VM of the project's kernels (both labels and the name
-    match), then their networks, then empty the helper's stack anchor. Every step runs; False if any failed."""
+    match), then their networks, then empty the helper's stack anchor. Every step runs; False if any
+    failed."""
     ok = True
     try:
         vms = kernelvm.list_vms(ctx.runner, ctx.env)
@@ -548,7 +553,8 @@ def switch_runtime(ctx: Ctx, project: Project) -> None:
             raise CliError("withdraw_failed", "could not remove the docker kernel services")
         return
     ok = remove_b_kernels(ctx, project.model.name)   # B → docker
-    forwarders = [s.forwarder for s in kernelvm.plan(project.model.name, handles, project.config.kernels.host_port_base)]
+    specs = kernelvm.plan(project.model.name, handles, project.config.kernels.host_port_base)
+    forwarders = [s.forwarder for s in specs]
     removed = docker(ctx, "docker", "compose", "-p", project.model.name, "rm", "-sf", *forwarders)
     if not ok or removed is None or removed.code != 0:
         raise CliError("withdraw_failed", "could not remove the apple/container kernels or their forwarders")
@@ -742,7 +748,9 @@ def cmd_down(ctx: Ctx, config_path: Path, untrust: bool = False) -> int:
         code = 1
     else:
         if recorded_runtime(ctx) == APPLE_CONTAINER and not remove_b_kernels(ctx, project):  # FR-CLI-7 (B)
-            print("error: could not remove every kernel VM, network or the pf anchor (see above)", file=ctx.err)
+            print(
+                "error: could not remove every kernel VM, network or the pf anchor (see above)", file=ctx.err
+            )
             code = 1
         result = docker(ctx, "docker", "compose", "-p", project, "down", "--remove-orphans")
         code |= 0 if result is not None and result.code == 0 else 1

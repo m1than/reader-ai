@@ -238,7 +238,9 @@ def judge_slots_check(config: Any, agents: bool) -> tuple[bool, str]:
     return FIND not in missing, hint
 
 
-B_CHECKS: Final = ("container", "container-system", "pf-helper", "default-network", "kernel-ports", "kernel-image")
+B_CHECKS: Final = (
+    "container", "container-system", "pf-helper", "default-network", "kernel-ports", "kernel-image"
+)
 
 
 def _doctor_runtime_b(
@@ -269,17 +271,19 @@ def _doctor_runtime_b(
     try:
         vms = kernelvm.list_vms(ctx.runner, ctx.env)
         default = kernelvm.default_network_running(vms)
-        check("default-network", not default, "a VM runs on the default network" if default else "none running")
+        detail = "a VM runs on the default network" if default else "none running"
+        check("default-network", not default, detail)
     except CliError as error:
         check("default-network", False, error.code)
-    specs = kernelvm.plan(project or "reader", [u.handle for u in config.users], config.kernels.host_port_base)
+    handles = [u.handle for u in config.users]
+    specs = kernelvm.plan(project or "reader", handles, config.kernels.host_port_base)
     held = {v.owned(project) for v in vms if project is not None and v.state == "running"}
     busy = [p for s in specs if s.kernel not in held for p in (s.gateway_port, s.control_port)
             if not kernelvm.port_free(p)]
     check("kernel-ports", not busy, f"in use: {busy}" if busy else f"{2 * len(specs)} ports free or held")
     image = docker(ctx, "docker", "image", "inspect", kernelvm.KERNEL_IMAGE, "--format", "{{.Id}}")
-    check("kernel-image", image is not None and image.code == 0,
-          "present" if image is not None and image.code == 0 else f"{kernelvm.KERNEL_IMAGE} missing in Docker")
+    present = image is not None and image.code == 0
+    check("kernel-image", present, "present" if present else f"{kernelvm.KERNEL_IMAGE} missing in Docker")
 
 
 @guarded

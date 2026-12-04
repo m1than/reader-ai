@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 from reader.cli.errors import CliError
+from reader.cli.kernelvm import Driver, KernelSpec, plan, write_states
 from reader.cli.log import LOGGER, log_event, open_watcher_log
 from reader.cli.runner import (
     BUNDLE_FD,
@@ -36,7 +37,6 @@ from reader.cli.runner import (
     SubprocessRunner,
     safe_env,
 )
-from reader.cli.kernelvm import Driver, KernelSpec, plan, write_states
 from reader.cli.stack import DELIVERY_SCRIPT, KERNEL_TOKEN_PREFIX, NAME_PATTERN, Delivery
 from reader.config import Secret
 
@@ -181,7 +181,7 @@ class Watcher:
         self._guard = threading.Lock()
         self._containers: dict[str, threading.Lock] = {}
         self._stream: Stream | None = None
-        self.driver: Driver | None = None   # FR-CLI-26: the kernel driver under kernels.runtime apple-container
+        self.driver: Driver | None = None   # FR-CLI-26: the kernel driver under runtime apple-container
         self._executor: ThreadPoolExecutor | None = None
         if submit is None:
             self._executor = ThreadPoolExecutor(max_workers=8, thread_name_prefix="deliver")
@@ -314,7 +314,8 @@ class Watcher:
 
         self.driver = Driver(
             runner=self.runner, env=self.env, project=self.project, kernels=kernels, anchor=anchor,
-            caller_write=caller_write, caller_running=lambda caller: self.caller_container(caller) is not None,
+            caller_write=caller_write,
+            caller_running=lambda caller: self.caller_container(caller) is not None,
             on_change=write_states(run_dir / "kernels.json"), **driver_args,
         )
         return self.driver

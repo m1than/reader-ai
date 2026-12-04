@@ -71,7 +71,8 @@ def driver(vm_lock: None) -> Iterator[Any]:
 def test_show_lists_four_rules_per_entry_with_pf_enabled(driver: Any) -> None:
     assert {s.state for s in driver.states().values()} == {"served"}
     shown = sh("sudo", "-n", HELPER, "show", "test").stdout
-    assert "Status: Enabled" in shown and "main-anchor: present" in shown
+    assert "Status: Enabled" in shown
+    assert "main-anchor: present" in shown
     assert sum(1 for line in shown.splitlines() if line.startswith("rule: ")) == 4 * len(driver.states())
     stack = sh("sudo", "-n", HELPER, "show", "stack").stdout
     assert stack is not None    # the stack anchor is never touched by this test
@@ -83,7 +84,7 @@ def test_counters_move_under_probes(driver: Any) -> None:
     token = driver.tokens[spec.kernel]
     import urllib.request
 
-    request = urllib.request.Request(f"http://127.0.0.1:{spec.gateway_port}/api",  # noqa: S310
+    request = urllib.request.Request(f"http://127.0.0.1:{spec.gateway_port}/api",
                                      headers={"Authorization": f"token {token}"})
     with urllib.request.urlopen(request, timeout=10) as resp:  # noqa: S310
         assert resp.status == 200

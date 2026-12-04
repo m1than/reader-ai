@@ -1,6 +1,6 @@
-"""`reader` under `kernels.runtime: apple-container` (ADR-0042 option B): the override, profiles and runtime switch,
-the delivery plan with kernel tokens, up/down/status/doctor, and the token leak scans. Under `docker` none of the
-B calls runs (the existing tests keep their oracles).
+"""`reader` under `kernels.runtime: apple-container` (ADR-0042 option B): the override, profiles and runtime
+switch, the delivery plan with kernel tokens, up/down/status/doctor, and the token leak scans. Under `docker`
+none of the B calls runs (the existing tests keep their oracles).
 
 @trace FR-CLI-4, FR-CLI-5, FR-CLI-6, FR-CLI-7, FR-CLI-8, FR-CLI-10, FR-CLI-13, FR-CLI-15
 @trace INV-CLI-1, INV-CLI-2, VEC-CLI-2, VEC-CLI-3, FR-CLI-26, FR-CLI-28
@@ -106,7 +106,8 @@ def test_docker_override_is_unchanged_by_the_runtime_parameter(tmp_path: Path) -
 
     config = write_config(tmp_path / "cfg")
     source = load_compose_source(COMPOSE)
-    assert build_override(source, ["ivan"], config) == build_override(source, ["ivan"], config, runtime="docker")
+    default = build_override(source, ["ivan"], config)
+    assert default == build_override(source, ["ivan"], config, runtime="docker")
 
 
 # FR-CLI-6: the delivery names
@@ -137,7 +138,8 @@ def test_b_delivery_plan_adds_one_token_file_per_kernel_to_its_caller(tmp_path: 
     from reader.cli.stack import Rendered, make_plan
     from reader.config import load_config
 
-    case = next(c for c in load_yaml(FIXTURES / "delivery-plan.yaml")["cases"] if c["id"] == "default-profile")
+    cases = load_yaml(FIXTURES / "delivery-plan.yaml")["cases"]
+    case = next(c for c in cases if c["id"] == "default-profile")
     config = load_config(_config(tmp_path))
     plan = make_plan(Rendered.parse(case["rendered"]), config)
     tokens = [(d.service, d.uid, d.name) for d in plan.deliveries if d.name.startswith("kernel-token-")]
@@ -228,7 +230,8 @@ def test_up_under_b_order_and_no_kernels_profile(tmp_path: Path, monkeypatch: py
     assert (world.ctx.run_dir / "kernel-runtime").read_text() == "apple-container\n"
     spawned = world.spawner.spawned[0]["argv"]
     kernels = json.loads(spawned[spawned.index("--kernels") + 1])
-    assert kernels["anchor"] == "stack" and kernels["host_port_base"] == 18800
+    assert kernels["anchor"] == "stack"
+    assert kernels["host_port_base"] == 18800
     assert [k["kernel"] for k in kernels["services"]] == list(KERNEL_SERVICES)
     assert not any(a.startswith("container") and "build" in a for a in spawned)
     assert not world.runner.argvs("container", "build")
@@ -256,7 +259,8 @@ def test_up_under_docker_runs_no_b_call(tmp_path: Path, monkeypatch: pytest.Monk
     assert _up(world, _config(tmp_path, runtime=None)) == 0
     assert not world.runner.argvs("container")
     assert not world.runner.argvs("sudo")
-    assert ("check_helper",) not in world.journal and ("ensure_image",) not in world.journal
+    assert ("check_helper",) not in world.journal
+    assert ("ensure_image",) not in world.journal
     assert any("kernels" in argv for argv in world.runner.argvs("docker", "compose", "up"))
     spawned = world.spawner.spawned[0]["argv"]
     assert "--kernels" not in spawned
@@ -271,7 +275,7 @@ def test_switch_docker_to_b_withdraws_kernel_services_before_up(
     rm = _at(world.journal, "run", "docker", "compose", "-p", "reader-vec", "rm", "-sf")
     assert rm < _at(world.journal, "run", "docker", "compose", "up", "-d")
     argv = world.runner.argvs("docker", "compose", "-p", "reader-vec", "rm", "-sf")[0]
-    assert {"kernel-verify", "kernel-agent", "kernel-pair-1", "kernel-user-ivan", "kernel-user-anna"} <= set(argv)
+    assert set(KERNEL_SERVICES) <= set(argv)
 
 
 def test_switch_b_to_docker_deletes_vms_and_helper_anchor_before_up(
@@ -348,7 +352,8 @@ def test_down_under_docker_runs_no_b_call(tmp_path: Path) -> None:
     from reader.cli.commands import cmd_down
 
     assert cmd_down(world.ctx, tmp_path / "missing.yaml") == 0
-    assert not world.runner.argvs("container") and not world.runner.argvs("sudo")
+    assert not world.runner.argvs("container")
+    assert not world.runner.argvs("sudo")
 
 
 # `reader status` under B (FR-CLI-13)
@@ -400,15 +405,17 @@ def test_status_text_prints_one_line_per_kernel(tmp_path: Path) -> None:
 # `reader doctor` under B (FR-CLI-15)
 
 
-def _doctor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runtime: str | None, **breaks: bool) -> dict[str, Any]:
+def _doctor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runtime: str | None, **breaks: bool
+) -> dict[str, Any]:
     from reader.cli import kernelvm
     from reader.cli.errors import CliError
 
     world = make_world(tmp_path)
     stack(world, rendered(agents=True), volume_exists=True)
     world.runner.on("docker", "compose", "version", result=b"5.6.1\n")
-    world.runner.on("container", "--version",
-                    result=b"container CLI version 1.6.0\n" if breaks.get("version") else output("version.txt"))
+    old = b"container CLI version 1.6.0\n"
+    world.runner.on("container", "--version", result=old if breaks.get("version") else output("version.txt"))
     world.runner.on("container", "system", "status", result=(1, output("system-status-stopped.json"), b"")
                     if breaks.get("stopped") else output("system-status-running.json"))
     world.runner.on("container", "ls", result=output("ls.json") if breaks.get("default") else b"[]")
@@ -441,7 +448,9 @@ def test_doctor_under_b_all_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ("version", "container"), ("stopped", "container-system"), ("helper", "pf-helper"),
     ("default", "default-network"), ("port", "kernel-ports"), ("image", "kernel-image"),
 ])
-def test_doctor_under_b_each_check_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, brk: str, name: str) -> None:
+def test_doctor_under_b_each_check_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, brk: str, name: str
+) -> None:
     checks = _doctor(tmp_path, monkeypatch, "apple-container", **{brk: True})
     assert checks[name]["ok"] is False
     assert all(checks[n]["ok"] for n in B_CHECKS if n != name)
@@ -461,12 +470,12 @@ def test_kernel_tokens_only_on_the_two_delivery_stdins(tmp_path: Path) -> None:
     `container exec -i` and the caller's `docker exec -i`, never in argv, env, a log or a file."""
     import logging
 
-    from .kernelvm_fakes import HostWorld
-
     from reader.cli import kernelvm
     from reader.cli.stack import Delivery
     from reader.cli.watcher import Watcher
     from reader.config import Secret
+
+    from .kernelvm_fakes import HostWorld
 
     tokens = iter(f"CANARY{i:037d}" for i in range(1000))
     host = HostWorld()
@@ -483,7 +492,9 @@ def test_kernel_tokens_only_on_the_two_delivery_stdins(tmp_path: Path) -> None:
         def __init__(self) -> None:
             self.calls: list[tuple[list[str], dict[str, str], bytes | None]] = []
 
-        def run(self, argv: Any, *, env: Any, stdin: bytes | None = None, timeout: float | None = None) -> Any:
+        def run(
+            self, argv: Any, *, env: Any, stdin: bytes | None = None, timeout: float | None = None
+        ) -> Any:
             from reader.cli.runner import Result
 
             argv = [str(a) for a in argv]
@@ -521,7 +532,8 @@ def test_kernel_tokens_only_on_the_two_delivery_stdins(tmp_path: Path) -> None:
     for argv, _stdin in canary_calls:
         assert argv[:3] in (["container", "exec", "-i"], ["docker", "exec", "-i"])
     for argv, env, _stdin in both.calls:
-        assert "CANARY" not in " ".join(argv) and "CANARY" not in json.dumps(env)
+        assert "CANARY" not in " ".join(argv)
+        assert "CANARY" not in json.dumps(env)
     for path in written:
         if os.path.isfile(path):
             assert b"CANARY" not in Path(path).read_bytes(), path

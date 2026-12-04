@@ -189,7 +189,8 @@ class HostWorld:
                 "status": status, "state": "running"}
 
     def _ifconfig(self) -> bytes:
-        lines = ["lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384", "\tinet 127.0.0.1 netmask 0xff000000"]
+        lines = ["lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384",
+                 "\tinet 127.0.0.1 netmask 0xff000000"]
         for network, bridge in sorted(self.bridge_of.items(), key=lambda kv: kv[1]):
             gw = self.networks[network]["gw"]
             lines += [f"{bridge}: flags=8a63<UP,BROADCAST,RUNNING> mtu 1500",
@@ -237,7 +238,7 @@ class HostWorld:
             return True
         return False
 
-    def answer(self, argv: list[str], stdin: bytes | None) -> tuple[int, bytes, bytes]:  # noqa: C901, PLR0911, PLR0912
+    def answer(self, argv: list[str], stdin: bytes | None) -> tuple[int, bytes, bytes]:
         kind = kind_of(argv)
         if self._injected(kind):
             return 1, b"", b"injected failure\n"
@@ -257,7 +258,9 @@ class HostWorld:
             return 0, json.dumps([self._net_json(name)]).encode(), b""
         if kind == "network-create":
             name = argv[-1]
-            labels = dict(a.split("=", 1) for a, prev in zip(argv[1:], argv) if prev == "--label")
+            labels = dict(
+                a.split("=", 1) for a, prev in zip(argv[1:], argv, strict=False) if prev == "--label"
+            )
             self.add_network(name, labels)
             return 0, b"", b""
         if kind == "network-delete":
@@ -265,7 +268,9 @@ class HostWorld:
             return 0, b"", b""
         if kind == "run":
             name = argv[argv.index("--name") + 1]
-            labels = dict(a.split("=", 1) for a, prev in zip(argv[1:], argv) if prev == "--label")
+            labels = dict(
+                a.split("=", 1) for a, prev in zip(argv[1:], argv, strict=False) if prev == "--label"
+            )
             network = argv[argv.index("--network") + 1]
             if name in self.vms:
                 return 1, b"", b"Error: exists\n"

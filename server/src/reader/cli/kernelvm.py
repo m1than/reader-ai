@@ -1,14 +1,16 @@
-"""The kernel driver under `kernels.runtime: apple-container` (ADR-0042 option B; OPS-CLI FR-CLI-26, -27, -28).
+"""The kernel driver under `kernels.runtime: apple-container` (ADR-0042 option B; OPS-CLI FR-CLI-26, -27,
+-28).
 
 One apple/container VM per kernel service, each on its own `--internal` network, publishing 8888 and 8889 on
-127.0.0.1 only. The driver runs inside the watcher: it starts the VMs, finds each network's vmnet bridge, loads
-the pf anchor through the root-owned helper (`sudo -n /usr/local/sbin/reader-kernel-pf`), delivers a fresh token
-to the kernel and then to its caller, re-creates a VM whose supervisor exited (the reset), and every
-`PF_CHECK_INTERVAL_S` checks that pf still enforces the expected rules, deleting every kernel when it does not.
+127.0.0.1 only. The driver runs inside the watcher: it starts the VMs, finds each network's vmnet bridge,
+loads the pf anchor through the root-owned helper (`sudo -n /usr/local/sbin/reader-kernel-pf`), delivers a
+fresh token to the kernel and then to its caller, re-creates a VM whose supervisor exited (the reset), and
+every `PF_CHECK_INTERVAL_S` checks that pf still enforces the expected rules, deleting every kernel when it
+does not.
 
-Fail closed (INV-CLI-10): no token reaches a kernel unless its bridge was found, the anchor holding its entry was
-applied and shown as expected, and no running VM on apple/container's default network was listed during its
-start. Tokens live only in this process's memory and on the stdin of the two delivery calls (INV-CLI-2).
+Fail closed (INV-CLI-10): no token reaches a kernel unless its bridge was found, the anchor holding its entry
+was applied and shown as expected, and no running VM on apple/container's default network was listed during
+its start. Tokens live only in this process's memory and on the stdin of the two delivery calls (INV-CLI-2).
 """
 
 from __future__ import annotations
@@ -56,7 +58,7 @@ OWNER_STEP: Final = "run `sudo bash deploy/host/kernel-pf-install.sh` once"
 ANCHORS: Final = {"stack": "com.apple/250.reader-kernels", "test": "com.apple/251.reader-kernels-test"}
 PROJECT_LABEL: Final = "org.reader-ai.project"
 KERNEL_LABEL: Final = "org.reader-ai.kernel"
-TOKEN_FILE: Final = "/run/reader/token"
+TOKEN_FILE: Final = "/run/reader/token"  # noqa: S105 - a path inside the VM, not a password
 KERNEL_DELIVERY_SCRIPT: Final = (
     "umask 077; cat > /run/reader/.token.tmp && mv /run/reader/.token.tmp /run/reader/token"
 )
@@ -227,7 +229,8 @@ def _net(item: Mapping[str, Any]) -> NetInfo:
         if isinstance(section, Mapping) and isinstance(section.get("labels"), Mapping):
             labels = section["labels"]
     return NetInfo(
-        name=str(item.get("id", "")), v4=str(status.get("ipv4Subnet", "")), v6=str(status.get("ipv6Subnet", "")),
+        name=str(item.get("id", "")), v4=str(status.get("ipv4Subnet", "")),
+        v6=str(status.get("ipv6Subnet", "")),
         gateway=str(status.get("ipv4Gateway", "")), labels={str(k): str(v) for k, v in labels.items()},
     )
 
@@ -255,7 +258,8 @@ def bridges_carrying(ifconfig: str, gateway: str) -> list[str]:
             interface = line.split(":", 1)[0]
             continue
         match = _INET.match(line)
-        if match and match.group(1) == gateway and match.group(2) == "0xffffff00" and _BRIDGE.fullmatch(interface):
+        if (match and match.group(1) == gateway and match.group(2) == "0xffffff00"
+                and _BRIDGE.fullmatch(interface)):
             found.append(interface)
     return found
 
@@ -280,8 +284,8 @@ def _normal(rule: str) -> str:
 
 
 def show_ok(text: str, entries: Sequence[str]) -> bool:
-    """`show` says pf is Enabled, the main ruleset has `anchor "com.apple/*"`, and the anchor holds exactly the
-    rules of `entries` (FR-CLI-27 c, e)."""
+    """`show` says pf is Enabled, the main ruleset has `anchor "com.apple/*"`, and the anchor holds exactly
+    the rules of `entries` (FR-CLI-27 c, e)."""
     lines = text.splitlines()
     rules = [_normal(line[len("rule: "):]) for line in lines if line.startswith("rule: ")]
     return (
@@ -349,30 +353,37 @@ def check_helper(
     runner: Runner, env: Mapping[str, str], source: Path, *,
     lstat: Callable[[str], Any] = os.lstat, read: Callable[[str], bytes] = lambda p: Path(p).read_bytes(),
 ) -> None:
-    """FR-CLI-27 (d): the installed helper is the checkout's, root-owned under root-owned parents, and sudo runs
-    it without a password."""
+    """FR-CLI-27 (d): the installed helper is the checkout's, root-owned under root-owned parents, and sudo
+    runs it without a password."""
     try:
         st = lstat(HELPER)
     except OSError:
         st = None
     if st is None or not stat.S_ISREG(st.st_mode):
         raise CliError("pf_helper_missing", f"{HELPER} is not installed: {OWNER_STEP}")
-    if (st.st_uid, st.st_gid, stat.S_IMODE(st.st_mode)) != (0, 0, 0o755) or read(HELPER) != source.read_bytes():
-        raise CliError("pf_helper_stale", f"{HELPER} differs from deploy/host/reader-kernel-pf.sh: {OWNER_STEP}")
+    owner = (st.st_uid, st.st_gid, stat.S_IMODE(st.st_mode))
+    if owner != (0, 0, 0o755) or read(HELPER) != source.read_bytes():
+        raise CliError(
+            "pf_helper_stale", f"{HELPER} differs from deploy/host/reader-kernel-pf.sh: {OWNER_STEP}"
+        )
     for parent in HELPER_PARENTS:
         try:
             pst = lstat(parent)
         except OSError:
             pst = None
         if pst is None or pst.st_uid != 0 or stat.S_IMODE(pst.st_mode) & 0o022:
-            raise CliError("pf_helper_parent", f"{parent} must be owned by root and not group- or other-writable;"
-                           f" fix it, then {OWNER_STEP}")
+            raise CliError(
+                "pf_helper_parent",
+                f"{parent} must be owned by root and not group- or other-writable; fix it, then {OWNER_STEP}",
+            )
     shown = _call(runner, env, pf_argv("show", "stack"))
     if shown is None or shown.code != 0:
         raise CliError("pf_helper_sudo", f"`sudo -n {HELPER} show stack` failed: {OWNER_STEP}")
 
 
-def check_networks(runner: Runner, env: Mapping[str, str], kernels: Sequence[KernelSpec], project: str) -> None:
+def check_networks(
+    runner: Runner, env: Mapping[str, str], kernels: Sequence[KernelSpec], project: str
+) -> None:
     """FR-CLI-26 (b): an existing kernel network without both labels stops `up` (`foreign_object`)."""
     listed = _call(runner, env, ["container", "network", "ls", "--format", "json"])
     if listed is None or listed.code != 0:
@@ -383,7 +394,8 @@ def check_networks(runner: Runner, env: Mapping[str, str], kernels: Sequence[Ker
         raise CliError("container_unreachable", "container network ls returned unparseable output") from None
     for spec in kernels:
         net = networks.get(spec.network)
-        if net is not None and (net.labels.get(PROJECT_LABEL), net.labels.get(KERNEL_LABEL)) != (project, spec.kernel):
+        labels = (net.labels.get(PROJECT_LABEL), net.labels.get(KERNEL_LABEL)) if net is not None else None
+        if labels is not None and labels != (project, spec.kernel):
             raise CliError("foreign_object", f"network {spec.network} exists without this project's labels")
 
 
@@ -490,9 +502,11 @@ class Driver:
     ) -> None:
         if anchor not in ANCHORS:
             raise ValueError("anchor must be stack or test")
-        self.runner, self.env, self.project, self.anchor, self.image = runner, dict(env), project, anchor, image
+        self.runner, self.env, self.project = runner, dict(env), project
+        self.anchor, self.image = anchor, image
         self.kernels = tuple(kernels)
-        self.caller_write, self.caller_running, self.token_factory = caller_write, caller_running, token_factory
+        self.caller_write, self.caller_running = caller_write, caller_running
+        self.token_factory = token_factory
         self.clock = clock
         self._stopping = threading.Event()
         self.sleep: Callable[[float], object] = sleep if sleep is not None else self._stopping.wait
@@ -592,8 +606,8 @@ class Driver:
             raise CliError("container_unreachable", "container ls failed")
         declared = {s.kernel for s in self.kernels}
         for kernel, vm in self._mine(vms).items():
-            # every project VM: its token died with the earlier watcher. A leftover that cannot be deleted keeps
-            # the anchor as the earlier watcher left it (no 0-entry apply), and nothing starts.
+            # every project VM: its token died with the earlier watcher. A leftover that cannot be deleted
+            # keeps the anchor as the earlier watcher left it (no 0-entry apply), and nothing starts.
             if not self._delete(vm.name, kernel):
                 raise CliError("leftover_delete_failed", f"cannot delete the leftover VM {vm.name}")
         listed = self._run(["container", "network", "ls", "--format", "json"])
@@ -617,8 +631,11 @@ class Driver:
                 held = self._inspect(k.spec.network)
             if held is None:
                 raise CliError("network_create_failed", f"cannot inspect network {k.spec.network}")
-            if (held.labels.get(PROJECT_LABEL), held.labels.get(KERNEL_LABEL)) != (self.project, k.spec.kernel):
-                raise CliError("foreign_object", f"network {k.spec.network} exists without this project's labels")
+            labels = (held.labels.get(PROJECT_LABEL), held.labels.get(KERNEL_LABEL))
+            if labels != (self.project, k.spec.kernel):
+                raise CliError(
+                    "foreign_object", f"network {k.spec.network} exists without this project's labels"
+                )
             k.held = held
         self._publish()
 
@@ -675,7 +692,8 @@ class Driver:
             k.token, k.pending_caller, k.served_at = None, False, None
 
     def _default_network(self, vms: Sequence[VmInfo]) -> None:
-        """FR-CLI-26 (e): start nothing, delete every kernel VM, `failed: default_network_vm` until none runs."""
+        """FR-CLI-26 (e): start nothing, delete every kernel VM, `failed: default_network_vm` until none
+        runs."""
         with self._lock:
             self._epoch += 1
             first = not self._blocked
@@ -694,7 +712,8 @@ class Driver:
             self._apply_locked(self._entries_locked())   # empty unless a delete failed
 
     def _caller(self, k: _Kernel) -> None:
-        """FR-CLI-28 (b): the caller write, only while the caller runs; `served` once both writes succeeded."""
+        """FR-CLI-28 (b): the caller write, only while the caller runs; `served` once both writes
+        succeeded."""
         token = k.token
         if token is None or not self.caller_running(k.spec.caller):
             return
@@ -735,7 +754,9 @@ class Driver:
         except _StartFailed as failed:
             self._fail(k, failed.code)
         except Exception as error:  # a start must never die silently in the executor
-            log_event(LOGGER, "kernel_start_error", logging.ERROR, kernel=k.spec.kernel, error=type(error).__name__)
+            log_event(
+                LOGGER, "kernel_start_error", logging.ERROR, kernel=k.spec.kernel, error=type(error).__name__
+            )
             self._fail(k, "start_error")
         finally:
             with self._lock:
@@ -791,7 +812,8 @@ class Driver:
         deadline = self.clock() + BRIDGE_WAIT_S
         while True:
             shown = self._run(["ifconfig"])
-            found = bridges_carrying(shown.out.decode("utf-8", "replace"), gateway) if shown and shown.code == 0 else []
+            text = shown.out.decode("utf-8", "replace") if shown and shown.code == 0 else ""
+            found = bridges_carrying(text, gateway) if text else []
             if len(found) == 1:
                 return found[0]
             if self.clock() >= deadline or self._stopping.is_set():
@@ -895,9 +917,10 @@ class Driver:
             if relisted is None:
                 return
             current = self._entries_locked(relisted)
-            if self.expected is not None and current != self.expected and set(current) <= set(self.expected):
-                if self._apply_locked(current) or self._retry_apply_locked(current):
-                    shown = self._run(pf_argv("show", self.anchor))
+            stopped = (self.expected is not None and current != self.expected
+                       and set(current) <= set(self.expected))
+            if stopped and (self._apply_locked(current) or self._retry_apply_locked(current)):
+                shown = self._run(pf_argv("show", self.anchor))
             ok = (shown is not None and shown.code == 0 and self.expected is not None
                   and show_ok(shown.out.decode("utf-8", "replace"), self.expected))
             text = listing.out.decode("utf-8", "replace") if listing and listing.code == 0 else ""

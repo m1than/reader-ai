@@ -31,7 +31,8 @@ darwin = pytest.mark.skipif(sys.platform != "darwin", reason="the helper is a ma
 
 def helper(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: S603 - the repository's own script, fixed argv
-        ["/bin/bash", str(HELPER_SRC), *args], capture_output=True, text=True, env=ENV, timeout=10, check=False
+        ["/bin/bash", str(HELPER_SRC), *args],
+        capture_output=True, text=True, env=ENV, timeout=10, check=False,
     )
 
 
@@ -72,14 +73,18 @@ def test_helper_text_rules() -> None:
                  "block drop in quick on ! lo0 inet6 from $v6 to any",
                  "block drop in quick on $br all"):
         assert rule in text
-    assert "com.apple/250.reader-kernels" in text and "com.apple/251.reader-kernels-test" in text
+    assert "com.apple/250.reader-kernels" in text
+    assert "com.apple/251.reader-kernels-test" in text
     assert "/var/run/reader-kernel-pf." in text
-    assert "pfctl -E" in text and "pfctl -X" in text
+    assert "pfctl -E" in text
+    assert "pfctl -X" in text
     assert "/etc/pf.conf" not in text.replace("# never edits /etc/pf.conf", "")
     assert "harmless" in text                  # the stale-reference comment (FR-CLI-27 e)
     install = INSTALL_SRC.read_text(encoding="utf-8")
-    assert "visudo -cf" in install and "/etc/sudoers.d/reader-kernel-pf" in install
-    assert "/usr/local/sbin/reader-kernel-pf" in install and "--uninstall" in install
+    assert "visudo -cf" in install
+    assert "/etc/sudoers.d/reader-kernel-pf" in install
+    assert "/usr/local/sbin/reader-kernel-pf" in install
+    assert "--uninstall" in install
     for parent in ("/usr/local", "/usr/local/sbin", "/etc/sudoers.d"):
         assert parent in install
 
@@ -101,7 +106,8 @@ def _check(tmp_path: Path, *, stats: dict[str, Any] | None = None, content: byte
     source.write_bytes(b"#!/bin/bash\necho helper\n")
     installed = content if content is not None else source.read_bytes()
     table: dict[str, Any] = {
-        HELPER: FakeStat(), "/usr/local": FakeStat(), "/usr/local/sbin": FakeStat(), "/etc/sudoers.d": FakeStat(),
+        HELPER: FakeStat(), "/usr/local": FakeStat(), "/usr/local/sbin": FakeStat(),
+        "/etc/sudoers.d": FakeStat(),
     }
     table.update(stats or {})
 
@@ -114,11 +120,14 @@ def _check(tmp_path: Path, *, stats: dict[str, Any] | None = None, content: byte
     world = HostWorld()
     if sudo_code:
         world.fail_always.add("pf-show")
+    failure: CliError | None = None
     try:
         kernelvm.check_helper(world, ENV, source, lstat=lstat, read=lambda _p: installed)
     except CliError as error:
-        assert "sudo bash deploy/host/kernel-pf-install.sh" in str(error)
-        return error.code
+        failure = error
+    if failure is not None:
+        assert "sudo bash deploy/host/kernel-pf-install.sh" in str(failure)
+        return failure.code
     assert world.by_kind("pf-show")[0].argv == ["sudo", "-n", HELPER, "show", "stack"]
     return None
 
@@ -130,7 +139,8 @@ def test_installed_check_codes(tmp_path: Path) -> None:
     assert _check(tmp_path, stats={HELPER: FakeStat(uid=501)}) == "pf_helper_stale"
     assert _check(tmp_path, stats={HELPER: FakeStat(mode=0o775)}) == "pf_helper_stale"
     assert _check(tmp_path, content=b"#!/bin/bash\necho other\n") == "pf_helper_stale"
-    assert _check(tmp_path, stats={"/usr/local": FakeStat(mode=0o775)}) == "pf_helper_parent"     # group-writable
+    group_writable = FakeStat(mode=0o775)
+    assert _check(tmp_path, stats={"/usr/local": group_writable}) == "pf_helper_parent"
     assert _check(tmp_path, stats={"/usr/local/sbin": FakeStat(uid=501)}) == "pf_helper_parent"
     assert _check(tmp_path, stats={"/etc/sudoers.d": FakeStat(mode=0o757)}) == "pf_helper_parent"
     assert _check(tmp_path, sudo_code=1) == "pf_helper_sudo"
@@ -144,8 +154,11 @@ def test_reader_never_runs_sudo_but_the_helper() -> None:
             if '"sudo"' in line:
                 assert path.name == "kernelvm.py", path
     text = (root / "kernelvm.py").read_text(encoding="utf-8")
-    assert text.count('"sudo"') == 1 and '"-n"' in text and "pf.conf" not in text
+    assert text.count('"sudo"') == 1
+    assert '"-n"' in text
+    assert "pf.conf" not in text
 
 
 def test_helper_is_executable_in_the_checkout() -> None:
-    assert os.access(HELPER_SRC, os.R_OK) and os.access(INSTALL_SRC, os.R_OK)
+    assert os.access(HELPER_SRC, os.R_OK)
+    assert os.access(INSTALL_SRC, os.R_OK)
