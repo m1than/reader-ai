@@ -1781,9 +1781,12 @@ tasks:
         7,910 B gzip (NFR-IMPORT-1 30,000), initial 113,752 B (NFR-UI-1 121,153). Spec corrections in Green:
         FR-INGEST-19's busy column is the three-valued text FR-INGEST-20/-23 use; the run-time probe's package copy
         is a data file (cross_process_probe.txt); FR-UI-12's chunk sentence points to FR-UI-13's mount." }
-  - { id: V.manage, stage: V, kind: module, track: product, status: in_progress, branch: V/manage,
-      owner_decision: "2026-12-04, owner-confirm (957d89ae): the six declared deviations are accepted as built.
-        Left: one live run of the `manage` step",
+  - { id: V.manage, stage: V, kind: module, track: product, status: done, branch: V/manage,
+      owner_decision: "2026-12-04, owner-confirm (957d89ae): the six declared deviations are accepted as built",
+      live: "2026-12-04T01:33Z, agent, slice.sh --steps manage --no-ingest on the owner's stack, $0: all 6 manage
+        checks PASS (scratch import; learner 404/403; rename; archive/Undo/unarchive; delete/restore; cleanup), the
+        scratch course removed by plan id, both session rows deleted by id
+        (~/reader-live/manage-check-20261204T013314Z/slice-results.json)",
       needs: [V.design-pass, V.onboarding-upload, V.compile-ui],
       what: "Owner 2026-11-24 (Russian): no edit buttons, no customization, no deletion. The management layer: every
         create, edit, delete and customize action for courses, lessons, revisions, compile runs, materials, tutor

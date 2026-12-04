@@ -1,7 +1,7 @@
 {
-  "commit": "1635505",
-  "exit_code": 0,
-  "live_fail_unmapped": 0,
+  "commit": "481cde65",
+  "exit_code": 1,
+  "live_fail_unmapped": 1,
   "operations": [
     {
       "cost": {
@@ -447,13 +447,11 @@
             {
               "id": "/",
               "kind": "page",
-              "status": "NONE"
+              "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for page /"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "latency",
@@ -500,7 +498,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 3,
+      "missing": 2,
       "status": "MISSING",
       "title": "Sign out"
     },
@@ -647,9 +645,364 @@
           "criterion": "functional",
           "evidence": [
             {
-              "id": "FR-INGEST-1",
+              "id": "FR-AUTH-23",
               "kind": "item",
               "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-24",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-25",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-26",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-27",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-31",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-32",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no live run yet: the owner suite's `signup` step in open mode (FR-AUTH-32 [live])"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-AUTH-12",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-26",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-28",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-AUTH-10",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-AUTH-12",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-AUTH-13",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-AUTH-14",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-AUTH-15",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "FR-AUTH-30",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [
+            "no live axe run on /api/auth/signup (the [browser] axe runs of FR-AUTH-32 are not pages evidence; axe.json has no producer yet)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget for the sign-up ceremony"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-AUTH-30",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-AUTH-27",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-30",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-31",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "auth.signup",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 3,
+      "status": "MISSING",
+      "title": "Ask for an account on the sign-up page (handle, display name, passkey); wait for the owner's approval"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-ACCOUNTS-1",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-ACCOUNTS-2",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-ACCOUNTS-3",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-ACCOUNTS-4",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-ACCOUNTS-5",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-29",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-UI-14",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "VEC-ACCOUNTS-1",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no live run yet: the owner suite's `signup` step approves and rejects through the screen in open mode"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-AUTH-12",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-29",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-ACCOUNTS-1",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-AUTH-11",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "FR-AUTH-30",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-ACCOUNTS-2",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [
+            "no live axe run on /signups (the [browser] axe runs of FR-ACCOUNTS-5 are not pages evidence; axe.json has no producer yet)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-AUTH-30",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-ACCOUNTS-2",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-29",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "auth.approve",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 3,
+      "status": "MISSING",
+      "title": "Approve, reject or disable sign-up accounts on the owner's Sign-ups screen"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-INGEST-1",
+              "kind": "item",
+              "status": "NONE"
             },
             {
               "id": "FR-INGEST-10",
@@ -698,6 +1051,7 @@
             }
           ],
           "gaps": [
+            "no evidence in this run for item FR-INGEST-1",
             "no evidence in this run for item FR-INGEST-5",
             "no evidence in this run for item FR-INGEST-7",
             "no evidence in this run for item FR-INGEST-8",
@@ -1073,6 +1427,727 @@
           "criterion": "functional",
           "evidence": [
             {
+              "id": "FR-INGEST-41",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-INGEST-41",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "FR-INGEST-41",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-INGEST-41",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "INV-INGEST-15",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "ingest.migrate_citations",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 1,
+      "status": "MISSING",
+      "title": "Rewrite mutable legacy citations to locators (reader-ingest --migrate-citations)"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-INGEST-45",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-INGEST-45",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-INGEST-14",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "FR-INGEST-45",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-SEARCH-21",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-EVENTS-19",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-EVENTS-30",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-INGEST-45",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-INGEST-44",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "material.purge_pack",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 1,
+      "status": "MISSING",
+      "title": "List a material's packs and purge one (owner)"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-CLI-23",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-IMPORT-1",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-IMPORT-2",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-IMPORT-3",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-INGEST-18",
+              "kind": "item",
+              "status": "NONE"
+            },
+            {
+              "id": "FR-INGEST-20",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-INGEST-21",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-INGEST-23",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-UI-13",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "VEC-INGEST-6",
+              "kind": "item",
+              "status": "NONE"
+            },
+            {
+              "id": "VEC-INGEST-7",
+              "kind": "item",
+              "status": "NONE"
+            }
+          ],
+          "gaps": [
+            "no evidence in this run for item FR-INGEST-18",
+            "no evidence in this run for item VEC-INGEST-6",
+            "no evidence in this run for item VEC-INGEST-7"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-AUTH-22",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-CONFIG-18",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-DEPLOY-14",
+              "kind": "item",
+              "status": "NONE"
+            },
+            {
+              "id": "FR-INGEST-22",
+              "kind": "item",
+              "status": "NONE"
+            },
+            {
+              "id": "INV-IMPORT-1",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-IMPORT-3",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-INGEST-10",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-INGEST-4",
+              "kind": "item",
+              "status": "NONE"
+            },
+            {
+              "id": "INV-INGEST-8",
+              "kind": "item",
+              "status": "NONE"
+            },
+            {
+              "id": "INV-INGEST-9",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no evidence in this run for item FR-DEPLOY-14",
+            "no evidence in this run for item FR-INGEST-22",
+            "no evidence in this run for item INV-INGEST-4",
+            "no evidence in this run for item INV-INGEST-8"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "FR-IMPORT-7",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-INGEST-24",
+              "kind": "item",
+              "status": "NONE"
+            },
+            {
+              "id": "INV-INGEST-5",
+              "kind": "item",
+              "status": "NONE"
+            }
+          ],
+          "gaps": [
+            "no evidence in this run for item FR-INGEST-24",
+            "no evidence in this run for item INV-INGEST-5"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [
+            "axe runs on /import in the [browser] test (WEB-IMPORT FR-IMPORT-9, e2e/web/import/upload.spec.ts at 1280, 1024 and 390 px), but no live pages evidence of /import is produced yet"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget for upload and pickup; conversion keeps material.ingest's 6,000 ms/page target, not yet measured under the watcher; fetch throughput is an ADR-0029 hypothesis that the [live] exact-cap case records"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-INGEST-24",
+              "kind": "item",
+              "status": "NONE"
+            }
+          ],
+          "gaps": [
+            "no evidence in this run for item FR-INGEST-24"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-INGEST-19",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-INGEST-21",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-INGEST-23",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-SEARCH-10",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-IMPORT-2",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "material.upload",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 6,
+      "status": "MISSING",
+      "title": "Upload a PDF in the browser, follow its host-side conversion and indexing, cancel or retry it"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-IMPORT-4",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-IMPORT-5",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-IMPORT-6",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-IMPORT-8",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-LESSON-15",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PIPELINE-14",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PLAN-1",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PLAN-3",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PLAN-4",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PLAN-6",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PLAN-7",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PLAN-9",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-UI-12",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-PLAN-2",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-PLAN-3",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "VEC-PLAN-1",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-PLAN-9",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-PLAN-5",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "FR-PLAN-10",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PLAN-12",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-PLAN-4",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [
+            {
+              "id": "/import",
+              "kind": "page",
+              "status": "NONE"
+            }
+          ],
+          "gaps": [
+            "no evidence in this run for page /import"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [
+            {
+              "id": "latency",
+              "kind": "budget",
+              "status": "NONE"
+            },
+            {
+              "id": "NFR-PLAN-1",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no evidence in this run for budget latency"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [
+            "the estimate (FR-PLAN-8, VEC-PLAN-2) scales one measured lesson and is not a bound; confirm with compile_first spends under SRV-PIPELINE's $8.00 cap and the live check never sets it, so no spend through this operation is measured yet"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-PLAN-12",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-IMPORT-6",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PIPELINE-14",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PIPELINE-15",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PLAN-9",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-PLAN-5",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "course.plan",
+      "latency": {
+        "budget": {
+          "kind": "target",
+          "n_min": 20,
+          "p95_ms_max": 500,
+          "source": "SRV-PLAN NFR-PLAN-1: preview of a pilot-sized material (935 pages, 494 outline entries) including the suggestion search; a chosen interactive target"
+        },
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 3,
+      "status": "MISSING",
+      "title": "Answer the study-time question, preview the plan and its estimate, confirm or re-plan the course"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
               "id": "FR-INGEST-15",
               "kind": "item",
               "status": "PASS"
@@ -1185,6 +2260,11 @@
         {
           "criterion": "functional",
           "evidence": [
+            {
+              "id": "FR-SEARCH-20",
+              "kind": "item",
+              "status": "PASS"
+            },
             {
               "id": "FR-SEARCH-7",
               "kind": "item",
@@ -1321,6 +2401,149 @@
           "criterion": "functional",
           "evidence": [
             {
+              "id": "FR-SEARCH-20",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-SEARCH-22",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-SEARCH-31",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-SEARCH-8",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-SEARCH-9",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "INV-SEARCH-1",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-SEARCH-12",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-SEARCH-13",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "FR-SEARCH-33",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-SEARCH-14",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "NFR-SEARCH-7 (find p95 ≤ 2,500 ms on the live stack) is a paid bench, still proposed"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [
+            "per request capped by owner_judge_run_cap_usd (FR-SEARCH-28); no daily judge budget for the mcp line until SRV-MCP (kl_open_points 5)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-SEARCH-33",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-SEARCH-28",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "search.find",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 2,
+      "status": "MISSING",
+      "title": "Find and open cards of the owner's materials (owner channel)"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
               "id": "FR-LESSON-7",
               "kind": "item",
               "status": "PASS"
@@ -1380,13 +2603,11 @@
             {
               "id": "/",
               "kind": "page",
-              "status": "NONE"
+              "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for page /"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "latency",
@@ -1433,7 +2654,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 4,
+      "missing": 3,
       "status": "MISSING",
       "title": "List my lessons"
     },
@@ -1571,13 +2792,11 @@
             {
               "id": "/lessons/{lesson_id}",
               "kind": "page",
-              "status": "NONE"
+              "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for page /lessons/{lesson_id}"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "latency",
@@ -1629,7 +2848,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 4,
+      "missing": 3,
       "status": "MISSING",
       "title": "Open a lesson and read it (markdown, math, code, citations, open findings)"
     },
@@ -1796,13 +3015,11 @@
             {
               "id": "/lessons/{lesson_id}",
               "kind": "page",
-              "status": "NONE"
+              "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for page /lessons/{lesson_id}"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "latency",
@@ -1810,13 +3027,11 @@
             {
               "id": "latency",
               "kind": "budget",
-              "status": "NONE"
+              "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for budget latency"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "cost",
@@ -1865,12 +3080,12 @@
           "p95_ms_max": 500,
           "source": "NFR-KERNEL-1, roadmap SRV-KERNEL row; reviewer measured 47 ms median, 51 ms p95 over 30 runs direct to the gateway"
         },
-        "n": 0,
-        "p50_ms": null,
-        "p95_ms": null,
+        "n": 30,
+        "p50_ms": 17,
+        "p95_ms": 18,
         "per": null
       },
-      "missing": 3,
+      "missing": 1,
       "status": "MISSING",
       "title": "Run a lab cell"
     },
@@ -1937,13 +3152,11 @@
             {
               "id": "/lessons/{lesson_id}",
               "kind": "page",
-              "status": "NONE"
+              "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for page /lessons/{lesson_id}"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "latency",
@@ -1995,7 +3208,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 3,
+      "missing": 2,
       "status": "MISSING",
       "title": "Interrupt a running cell"
     },
@@ -2082,13 +3295,11 @@
             {
               "id": "/lessons/{lesson_id}",
               "kind": "page",
-              "status": "NONE"
+              "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for page /lessons/{lesson_id}"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "latency",
@@ -2096,7 +3307,7 @@
             {
               "id": "latency",
               "kind": "budget",
-              "status": "NONE"
+              "status": "PASS"
             },
             {
               "id": "FR-SANDBOX-9",
@@ -2104,10 +3315,8 @@
               "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for budget latency"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "cost",
@@ -2151,12 +3360,12 @@
           "p95_ms_max": 30000,
           "source": "FR-KERNEL-5 reset deadline (a hard deadline, so a baseline); measured 1.12–1.20 s round trips over 3 resets (docs/progress.yaml:541, OPS-SANDBOX)"
         },
-        "n": 0,
-        "p50_ms": null,
-        "p95_ms": null,
+        "n": 3,
+        "p50_ms": 1808,
+        "p95_ms": 2556,
         "per": null
       },
-      "missing": 3,
+      "missing": 1,
       "status": "MISSING",
       "title": "Reset the notebook kernel (fresh container)"
     },
@@ -2228,13 +3437,11 @@
             {
               "id": "/lessons/{lesson_id}",
               "kind": "page",
-              "status": "NONE"
+              "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for page /lessons/{lesson_id}"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "latency",
@@ -2286,7 +3493,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 3,
+      "missing": 2,
       "status": "MISSING",
       "title": "Run all cells of a lesson"
     },
@@ -2456,6 +3663,16 @@
               "id": "FR-PIPELINE-9",
               "kind": "item",
               "status": "PASS"
+            },
+            {
+              "id": "FR-PLAN-13",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-UI-15",
+              "kind": "item",
+              "status": "PASS"
             }
           ],
           "gaps": [],
@@ -2530,8 +3747,10 @@
         {
           "criterion": "a11y",
           "evidence": [],
-          "gaps": [],
-          "status": "NA"
+          "gaps": [
+            "axe runs on the Compile confirm only in the [browser] spec against the test server (e2e/web/ui/compile.spec.ts, 1280/1024/390); not yet in the live ui step"
+          ],
+          "status": "MISSING"
         },
         {
           "criterion": "latency",
@@ -2641,7 +3860,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 3,
+      "missing": 4,
       "status": "MISSING",
       "title": "Compile a lesson with agents (draft, fact-check, review, revise, labs, G2 report)"
     },
@@ -2660,12 +3879,37 @@
           "criterion": "functional",
           "evidence": [
             {
+              "id": "FR-EVENTS-17",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-NOTEBOOK-12",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
               "id": "FR-PIPELINE-11",
               "kind": "item",
               "status": "PASS"
             },
             {
+              "id": "FR-PIPELINE-16",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PIPELINE-17",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
               "id": "FR-PIPELINE-6",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-UI-15",
               "kind": "item",
               "status": "PASS"
             }
@@ -2678,6 +3922,11 @@
           "evidence": [
             {
               "id": "FR-PIPELINE-11",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PIPELINE-17",
               "kind": "item",
               "status": "PASS"
             }
@@ -2700,8 +3949,10 @@
         {
           "criterion": "a11y",
           "evidence": [],
-          "gaps": [],
-          "status": "NA"
+          "gaps": [
+            "axe runs on the list's compile states only in the [browser] spec against the test server (e2e/web/ui/compile.spec.ts); not yet in the live ui step"
+          ],
+          "status": "MISSING"
         },
         {
           "criterion": "latency",
@@ -2752,7 +4003,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 1,
+      "missing": 2,
       "status": "MISSING",
       "title": "Watch a compile run (state, stages, spend)"
     },
@@ -2983,13 +4234,11 @@
             {
               "id": "/lessons/{lesson_id}",
               "kind": "page",
-              "status": "NONE"
+              "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for page /lessons/{lesson_id}"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "latency",
@@ -3043,7 +4292,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 4,
+      "missing": 3,
       "status": "MISSING",
       "title": "Read open findings and the G2 report of a compiled lesson"
     },
@@ -3170,13 +4419,11 @@
             {
               "id": "/lessons/{lesson_id}",
               "kind": "page",
-              "status": "NONE"
+              "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for page /lessons/{lesson_id}"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "latency",
@@ -3271,7 +4518,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 3,
+      "missing": 2,
       "status": "MISSING",
       "title": "Ask the tutor about the open lesson"
     },
@@ -3343,13 +4590,11 @@
             {
               "id": "/lessons/{lesson_id}",
               "kind": "page",
-              "status": "NONE"
+              "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for page /lessons/{lesson_id}"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "latency",
@@ -3410,9 +4655,412 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 2,
+      "missing": 1,
       "status": "MISSING",
       "title": "Read a tutor answer and my earlier questions on a lesson"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-OBS-10",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-OBS-9",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-UI-18",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-OBS-9",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-OBS-5",
+              "kind": "item",
+              "status": "NONE"
+            }
+          ],
+          "gaps": [
+            "no evidence in this run for item INV-OBS-5"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "INV-OBS-1",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-OBS-2",
+              "kind": "item",
+              "status": "NONE"
+            }
+          ],
+          "gaps": [
+            "no evidence in this run for item INV-OBS-2"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [
+            {
+              "id": "FR-UI-18",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "/observability",
+              "kind": "page",
+              "status": "NONE"
+            }
+          ],
+          "gaps": [
+            "no evidence in this run for page /observability"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-OBS-4",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-OBS-11",
+              "kind": "item",
+              "status": "NONE"
+            },
+            {
+              "id": "INV-OBS-3",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no evidence in this run for item FR-OBS-11"
+          ],
+          "status": "MISSING"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "obs.view",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 5,
+      "status": "MISSING",
+      "title": "Open the traces dashboard and the observability page"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-OBS-22",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-OBS-23",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-OBS-24",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-OBS-23",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-OBS-24",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "INV-OBS-2",
+              "kind": "item",
+              "status": "NONE"
+            }
+          ],
+          "gaps": [
+            "no evidence in this run for item INV-OBS-2"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [
+            "no page-level a11y check for the label and upload controls yet"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [],
+          "gaps": [
+            "no spec requires a log line for an upload or a label"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "INV-OBS-3",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "obs.evaluate",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 4,
+      "status": "MISSING",
+      "title": "Record a bench result and label a lesson or an answer"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-OBS-24",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-OBS-39",
+              "kind": "item",
+              "status": "NONE"
+            },
+            {
+              "id": "FR-OBS-40",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no evidence in this run for item FR-OBS-39"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-OBS-39",
+              "kind": "item",
+              "status": "NONE"
+            },
+            {
+              "id": "FR-OBS-40",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no evidence in this run for item FR-OBS-39"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "INV-OBS-2",
+              "kind": "item",
+              "status": "NONE"
+            },
+            {
+              "id": "INV-OBS-6",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no evidence in this run for item INV-OBS-2"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [
+            "the WEB-MANAGE judge tab (FR-MANAGE-6, paired) is not built yet"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [
+            "the eval cap budgets.eval_usd_per_run is set from judge-gate's measured run cost"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [],
+          "gaps": [
+            "no spec requires a log line for a judge label or an eval start"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "INV-OBS-3",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "obs.judge",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 7,
+      "status": "MISSING",
+      "title": "Label judge outputs and start a judge evaluation"
     },
     {
       "cost": {
@@ -3681,11 +5329,11 @@
             {
               "id": "stage-1: all services healthy (four default plus kernels), watcher running",
               "kind": "label",
-              "status": "PASS"
+              "status": "FAIL"
             }
           ],
           "gaps": [],
-          "status": "PASS"
+          "status": "FAIL"
         },
         {
           "criterion": "security",
@@ -3839,7 +5487,7 @@
           "status": "PASS"
         }
       ],
-      "fail": 0,
+      "fail": 1,
       "gate": "tracked",
       "id": "stack.up",
       "latency": {
@@ -3855,7 +5503,7 @@
         "per": null
       },
       "missing": 2,
-      "status": "MISSING",
+      "status": "FAIL",
       "title": "Start the stack (reader up)"
     },
     {
@@ -4408,6 +6056,1542 @@
       "missing": 1,
       "status": "MISSING",
       "title": "Store a secret in the Keychain (reader secrets set NAME)"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-FRESH-1",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESH-10",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESH-11",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESH-2",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESH-20",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESH-3",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESH-4",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESH-5",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESH-7",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESH-8",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESHUI-1",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESHUI-2",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESHUI-3",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESHUI-4",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESHUI-5",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESHUI-6",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESHUI-8",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "VEC-FRESH-1",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "VEC-FRESH-4",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "VEC-FRESH-7",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "VEC-FRESHUI-1",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "the live check FR-FRESH-14 has not run (owner, READER_LIVE=1, about $0.27 of budget.test_budget_usd)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-AGENT-15",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AGENT-16",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESH-6",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-AGENT-6",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-FRESH-3",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-FRESH-4",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-FRESH-5",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-FRESHUI-1",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-FRESHUI-2",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "VEC-AGENT-3",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "VEC-AGENT-4",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "VEC-FRESH-2",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "VEC-FRESH-3",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "VEC-FRESH-5",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "FR-FRESH-13",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-FRESH-1",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-FRESH-2",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "INV-FRESH-1's [agent] check (every body agent-proxy forwards to the stub during stage (b)) is not written; the plan and gate parts are"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [
+            "no axe.json pages evidence for the freshness card (WEB-FRESH FR-FRESHUI-7's [browser] axe runs are not pages evidence)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget; the job timeouts are timeouts, not latency targets"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [
+            {
+              "id": "FR-AGENT-17",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESH-9",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "VEC-FRESH-6",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no measured cost per check yet (FR-FRESH-14 not run); estimate ≈ $0.27, run cap $1.00, daily cap $2.00"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-AGENT-16",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESH-13",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-FRESH-10",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESH-12",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-FRESH-3",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "material.freshness",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 5,
+      "status": "MISSING",
+      "title": "Check how current a material is and get recommendations for newer sources (estimate, run, read the report)"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-EVENTS-30",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-EVENTS-31",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no live run yet: the `manage` live step reads the audit after its course actions"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-EVENTS-31",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "FR-EVENTS-30",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [
+            "no axe.json pages evidence for /settings (WEB-MANAGE FR-MANAGE-8)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-EVENTS-30",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-EVENTS-31",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "manage.audit",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 3,
+      "status": "MISSING",
+      "title": "Read the activity log of management actions (owner, Settings → Data → Activity)"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-LESSON-20",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-LESSON-21",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-LESSON-22",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-LESSON-23",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-LESSON-24",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-LESSON-25",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PIPELINE-22",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PLAN-20",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PLAN-21",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no live run yet: the `manage` live step works on a scratch course of its own"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "INV-LESSON-20",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-LESSON-23",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "INV-LESSON-20",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [
+            "no axe.json pages evidence for the course management pages (WEB-MANAGE)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-LESSON-25",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "INV-LESSON-21",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-LESSON-22",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "manage.course",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 3,
+      "status": "MISSING",
+      "title": "Manage courses (rename, describe, order, archive, delete and restore; re-plan from a course)"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-LESSON-26",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-LESSON-27",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-LESSON-28",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-LESSON-29",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-LESSON-30",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-LESSON-31",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PIPELINE-20",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PIPELINE-21",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-PIPELINE-22",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no live run yet: the `manage` live step works on a scratch course of its own"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "INV-LESSON-20",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-LESSON-23",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "INV-LESSON-20",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [
+            "no axe.json pages evidence for the lesson management pages (WEB-MANAGE)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-PIPELINE-20",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-PIPELINE-20",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-LESSON-21",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "manage.lesson",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 3,
+      "status": "MISSING",
+      "title": "Manage lessons (rename, order, skip, delete, done, revert, notes, bookmarks; cancel a compile and its history)"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-FRESH-20",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-INGEST-30",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-INGEST-31",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-SEARCH-20",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no live run yet: the `manage` live step works on a scratch course of its own"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-INGEST-32",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [],
+          "gaps": [
+            "no test asserts that a renamed title or a confirm text never reaches a log line"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [
+            "no axe.json pages evidence for the Materials page (WEB-MANAGE)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-INGEST-31",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-INGEST-31",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-INGEST-32",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "manage.material",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 4,
+      "status": "MISSING",
+      "title": "Rename, delete (with its courses) and restore a material (owner, Materials page)"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-AUTH-40",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-41",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-42",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-43",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-48",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no live run yet: the `manage` live step"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-AUTH-43",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-AUTH-20",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-AUTH-21",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "FR-AUTH-40",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-EVENTS-30",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [
+            "no axe.json pages evidence for /settings (WEB-MANAGE FR-MANAGE-8)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-EVENTS-30",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-AUTH-43",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-48",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "manage.people",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 3,
+      "status": "MISSING",
+      "title": "Manage people (owner, Settings → People) — list, sign out everywhere, remove a passkey, delete, enable"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-AUTH-44",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-45",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-46",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-AUTH-47",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no live run yet: the `manage` live step"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "INV-AUTH-20",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-AUTH-21",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "FR-AUTH-44",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [
+            "no axe.json pages evidence for /settings (WEB-MANAGE FR-MANAGE-8)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-EVENTS-30",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-AUTH-46",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-AUTH-21",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "manage.self",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 3,
+      "status": "MISSING",
+      "title": "My sessions and passkeys (any user, Settings → Account) — list, sign out others, rename, remove"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-CONFIG-25",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-CONFIG-26",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no live run yet: the `manage` live step"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-CONFIG-25",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-CONFIG-26",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "FR-CONFIG-25",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [
+            "no axe.json pages evidence for /settings (WEB-MANAGE FR-MANAGE-8)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-CONFIG-26",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-EVENTS-30",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-CONFIG-26",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "manage.settings",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 3,
+      "status": "MISSING",
+      "title": "Read and override instance settings (owner, Settings → Instance)"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-TUTOR-20",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-TUTOR-21",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no live run yet: the `manage` live step"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-TUTOR-21",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-TUTOR-1",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "FR-TUTOR-20",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [
+            "no axe.json pages evidence for the Ask panel's clear control (WEB-MANAGE)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-EVENTS-30",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-TUTOR-20",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "manage.tutor",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 3,
+      "status": "MISSING",
+      "title": "Clear my tutor history on a lesson, or one question"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-KB-4",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-KB-5",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-KB-6",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-KB-7",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no route and no live run yet (V.kb-g2-route)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-KB-6",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-KB-7",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [],
+          "gaps": [
+            "the G2 route's response and log lines are not specified yet (V.kb-g2-route)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [],
+          "gaps": [
+            "no structured log line yet; the G2 route adds it (V.kb-g2-route)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-KB-8",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-KB-9",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "kb.approve",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 4,
+      "status": "MISSING",
+      "title": "Approve or reject a lesson's new concepts and prerequisite edges at G2"
     }
   ]
 }
