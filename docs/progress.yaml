@@ -20,7 +20,8 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 38.310023   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 42.502723   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+                         # (+ V.DOD-gaps paid slice 4.1927, 2026-12-04)
                          # (+ V.tutor-grounding P5 bench 1.023805, 2026-12-02)
                          # (+ V.tutor-grounding P4 bench 1.050638, 2026-12-01)
                          # (+ V.spike.mcp-judge arm E 0.184746, 2026-12-01)
@@ -144,6 +145,9 @@ budget:
         what: "P4 tutor bench, 40 questions, answer-v2 on V/wave3 b7cf59e6 after reader up; ~/reader-live/p4-bench" }
     - { task: V.tutor-grounding, usd: 1.023805, date: 2026-12-02, funding: live_runs_usd,
         what: "P5 tutor bench, 40 questions, answer-v3 on V/wave3 f4d0aafa after reader up; ~/reader-live/p5-bench" }
+    - { task: V.DOD-gaps, usd: 4.192700, date: 2026-12-04, funding: live_runs_usd,
+        what: "paid DoD slice on V/wave3 94f5cd1d: compile L02 (7 compile settles, 3.1446) and the 40-question
+          tutor bench (41 settles, 1.0482); dod_ledger.py over the run window; ~/reader-live/dod-slice" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
@@ -1406,6 +1410,12 @@ tasks:
         P8 ratchet." }
   - { id: V.DOD-gaps, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.DOD-index],
       branch: V/dod-gaps,
+      measured: "2026-12-04, agent, on V/wave3 94f5cd1d, run order P1-P5 + timed up: verify-all PASS 60/60 (stage-1
+        182 s, browser 27 s, DoD suites 1,904 s); paid slice compile L02 + 40-question tutor bench PASS, $4.1927 by
+        the ledger; timings from the slice; stack.up 39.6 s; dod-report rc 0. docs/dod/INDEX.md: 49 lines with
+        MISSING cells left (107 at the start), no FAIL. Left: P6-P12 per cell_plan (latency budgets without a
+        source, observability log lines, privacy canaries, the backup-restore drill on a throwaway project, two
+        recovery checks)",
       review: "deep-reviewer round 1 on the producers: changes (4 blocking, all fixed in 2210866f: ledger attributed by
         run, not task name; whole runs in the --since window; dod_timings idempotent per operation and run; plus
         non-blocking items applied); round 2 on 69ebb8f0: VERDICT approve. LOCAL CI PASS (Docker hidden, so [db]

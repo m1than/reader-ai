@@ -1,7 +1,7 @@
 {
-  "commit": "481cde65",
-  "exit_code": 1,
-  "live_fail_unmapped": 1,
+  "commit": "94f5cd1d",
+  "exit_code": 0,
+  "live_fail_unmapped": 0,
   "operations": [
     {
       "cost": {
@@ -3082,7 +3082,7 @@
         },
         "n": 30,
         "p50_ms": 17,
-        "p95_ms": 18,
+        "p95_ms": 17,
         "per": null
       },
       "missing": 1,
@@ -3361,8 +3361,8 @@
           "source": "FR-KERNEL-5 reset deadline (a hard deadline, so a baseline); measured 1.12–1.20 s round trips over 3 resets (docs/progress.yaml:541, OPS-SANDBOX)"
         },
         "n": 3,
-        "p50_ms": 1808,
-        "p95_ms": 2556,
+        "p50_ms": 2062,
+        "p95_ms": 2818,
         "per": null
       },
       "missing": 1,
@@ -3608,12 +3608,92 @@
           "source": "ADR-0005 per-lesson target ($100 for 23 lessons); the SRV-PIPELINE run cap is $8.00 (bounds.run_cap_usd, a declared deviation); measured $2.42–2.97 for L02",
           "usd_per_run_max": 4.35
         },
-        "by_model": {},
-        "by_stage": {},
-        "cache_read_share": null,
-        "per_run_max": null,
-        "per_run_mean": null,
-        "runs": 0
+        "by_model": {
+          "claude-opus-5-5": {
+            "cache_read": 26895,
+            "cache_write_1h": 153577,
+            "cache_write_5m": 0,
+            "input": 8,
+            "output": 66361,
+            "thinking": 5725,
+            "usd": "2.561247",
+            "usd_micro": 2561247
+          },
+          "claude-sonnet-5-5": {
+            "cache_read": 53376,
+            "cache_write_1h": 93313,
+            "cache_write_5m": 0,
+            "input": 6,
+            "output": 20474,
+            "thinking": 4666,
+            "usd": "0.583342",
+            "usd_micro": 583342
+          }
+        },
+        "by_stage": {
+          "adversarial_review": {
+            "cache_read": 0,
+            "cache_write_1h": 46378,
+            "cache_write_5m": 0,
+            "input": 2,
+            "output": 1942,
+            "thinking": 1212,
+            "usd": "0.409872",
+            "usd_micro": 409872
+          },
+          "draft": {
+            "cache_read": 0,
+            "cache_write_1h": 27534,
+            "cache_write_5m": 0,
+            "input": 2,
+            "output": 23238,
+            "thinking": 3040,
+            "usd": "0.685040",
+            "usd_micro": 685040
+          },
+          "fact_check": {
+            "cache_read": 53376,
+            "cache_write_1h": 93313,
+            "cache_write_5m": 0,
+            "input": 6,
+            "output": 20474,
+            "thinking": 4666,
+            "usd": "0.583342",
+            "usd_micro": 583342
+          },
+          "revise": {
+            "cache_read": 26895,
+            "cache_write_1h": 79665,
+            "cache_write_5m": 0,
+            "input": 4,
+            "output": 41181,
+            "thinking": 1473,
+            "usd": "1.466335",
+            "usd_micro": 1466335
+          }
+        },
+        "cache_read_share": 0.2453,
+        "per_run_max": {
+          "cache_read": 80271,
+          "cache_write_1h": 246890,
+          "cache_write_5m": 0,
+          "input": 14,
+          "output": 86835,
+          "thinking": 10391,
+          "usd": "3.144589",
+          "usd_micro": 3144589
+        },
+        "per_run_mean": {
+          "cache_read": 80271,
+          "cache_write_1h": 246890,
+          "cache_write_5m": 0,
+          "input": 14,
+          "output": 86835,
+          "thinking": 10391,
+          "usd": "3.144589",
+          "usd_micro": 3144589
+        },
+        "runs": 1
       },
       "criteria": [
         {
@@ -3758,13 +3838,11 @@
             {
               "id": "latency",
               "kind": "budget",
-              "status": "NONE"
+              "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for budget latency"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "cost",
@@ -3772,7 +3850,7 @@
             {
               "id": "cost",
               "kind": "budget",
-              "status": "NONE"
+              "status": "PASS"
             },
             {
               "id": "FR-AGENT-8",
@@ -3795,10 +3873,8 @@
               "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for budget cost"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "observability",
@@ -3855,12 +3931,12 @@
           "p95_ms_max": 2700000,
           "source": "NFR-PIPELINE-1, 45 min per lesson (ADR-0005 / spikes/compile-cost pass criterion); measured 8.3–9.4 min for L02. n_min 1: each sample costs ≈ $2.4–3.0 (structural)"
         },
-        "n": 0,
-        "p50_ms": null,
-        "p95_ms": null,
+        "n": 1,
+        "p50_ms": 586000,
+        "p95_ms": 586000,
         "per": null
       },
-      "missing": 4,
+      "missing": 2,
       "status": "MISSING",
       "title": "Compile a lesson with agents (draft, fact-check, review, revise, labs, G2 report)"
     },
@@ -4304,12 +4380,52 @@
           "source": "SRV-TUTOR bounds.question_cap_usd = 0.30 (derived by VEC-TUTOR-3: attempts_max × worst-case reserve), a hard cap, so a baseline; NFR-TUTOR-2 expects a mean of about $0.048",
           "usd_per_run_max": 0.3
         },
-        "by_model": {},
-        "by_stage": {},
-        "cache_read_share": null,
-        "per_run_max": null,
-        "per_run_mean": null,
-        "runs": 0
+        "by_model": {
+          "claude-sonnet-5-5": {
+            "cache_read": 30457,
+            "cache_write_1h": 210810,
+            "cache_write_5m": 0,
+            "input": 82,
+            "output": 20171,
+            "thinking": 2065,
+            "usd": "1.048160",
+            "usd_micro": 1048160
+          }
+        },
+        "by_stage": {
+          "tutor": {
+            "cache_read": 30457,
+            "cache_write_1h": 210810,
+            "cache_write_5m": 0,
+            "input": 82,
+            "output": 20171,
+            "thinking": 2065,
+            "usd": "1.048160",
+            "usd_micro": 1048160
+          }
+        },
+        "cache_read_share": 0.1262,
+        "per_run_max": {
+          "cache_read": 6137,
+          "cache_write_1h": 7081,
+          "cache_write_5m": 0,
+          "input": 4,
+          "output": 926,
+          "thinking": 552,
+          "usd": "0.033452",
+          "usd_micro": 33452
+        },
+        "per_run_mean": {
+          "cache_read": 761,
+          "cache_write_1h": 5270,
+          "cache_write_5m": 0,
+          "input": 2,
+          "output": 504,
+          "thinking": 52,
+          "usd": "0.026204",
+          "usd_micro": 26204
+        },
+        "runs": 40
       },
       "criteria": [
         {
@@ -4431,13 +4547,11 @@
             {
               "id": "latency",
               "kind": "budget",
-              "status": "NONE"
+              "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for budget latency"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "cost",
@@ -4445,7 +4559,7 @@
             {
               "id": "cost",
               "kind": "budget",
-              "status": "NONE"
+              "status": "PASS"
             },
             {
               "id": "INV-TUTOR-5",
@@ -4458,10 +4572,8 @@
               "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for budget cost"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "observability",
@@ -4513,13 +4625,13 @@
           "p95_ms_max": 30000,
           "source": "NFR-TUTOR-1 (20 questions on L02, idle worker)"
         },
-        "n": 0,
-        "p50_ms": null,
-        "p95_ms": null,
+        "n": 40,
+        "p50_ms": 5130,
+        "p95_ms": 7690,
         "per": null
       },
-      "missing": 2,
-      "status": "MISSING",
+      "missing": 0,
+      "status": "PASS",
       "title": "Ask the tutor about the open lesson"
     },
     {
@@ -5329,11 +5441,11 @@
             {
               "id": "stage-1: all services healthy (four default plus kernels), watcher running",
               "kind": "label",
-              "status": "FAIL"
+              "status": "PASS"
             }
           ],
           "gaps": [],
-          "status": "FAIL"
+          "status": "PASS"
         },
         {
           "criterion": "security",
@@ -5423,7 +5535,7 @@
             {
               "id": "latency",
               "kind": "budget",
-              "status": "NONE"
+              "status": "PASS"
             },
             {
               "id": "FR-CLI-10",
@@ -5431,10 +5543,8 @@
               "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for budget latency"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "cost",
@@ -5487,7 +5597,7 @@
           "status": "PASS"
         }
       ],
-      "fail": 1,
+      "fail": 0,
       "gate": "tracked",
       "id": "stack.up",
       "latency": {
@@ -5497,13 +5607,13 @@
           "p95_ms_max": 180000,
           "source": "FR-CLI-10 health deadline (a hard deadline, so a baseline; NFR-DEPLOY-1 120 s plus initdb)"
         },
-        "n": 0,
-        "p50_ms": null,
-        "p95_ms": null,
+        "n": 1,
+        "p50_ms": 39595,
+        "p95_ms": 39595,
         "per": null
       },
-      "missing": 2,
-      "status": "FAIL",
+      "missing": 1,
+      "status": "MISSING",
       "title": "Start the stack (reader up)"
     },
     {

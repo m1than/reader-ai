@@ -1,6 +1,6 @@
 # Definition of Done
 
-Commit 481cde65. Report exit code 1. FAIL lines in live.log that no operation maps: 1.
+Commit 94f5cd1d. Report exit code 0. FAIL lines in live.log that no operation maps: 0.
 
 | Operation | Gate | Status | functional | security | privacy | a11y | latency | cost | observability | recovery |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -27,18 +27,18 @@ Commit 481cde65. Report exit code 1. FAIL lines in live.log that no operation ma
 | cell.reset — Reset the notebook kernel (fresh container) | tracked | MISSING | PASS | PASS | PASS | PASS | PASS | NA | MISSING | PASS |
 | cell.run_all — Run all cells of a lesson | tracked | MISSING | PASS | PASS | PASS | PASS | MISSING | NA | MISSING | PASS |
 | course.import — Import a course plan (gate G1) | tracked | MISSING | PASS | PASS | MISSING | NA | MISSING | NA | MISSING | PASS |
-| lesson.compile — Compile a lesson with agents (draft, fact-check, review, revise, labs, G2 report) | tracked | MISSING | PASS | MISSING | PASS | MISSING | MISSING | MISSING | PASS | PASS |
+| lesson.compile — Compile a lesson with agents (draft, fact-check, review, revise, labs, G2 report) | tracked | MISSING | PASS | MISSING | PASS | MISSING | PASS | PASS | PASS | PASS |
 | lesson.compile_status — Watch a compile run (state, stages, spend) | tracked | MISSING | PASS | PASS | PASS | MISSING | MISSING | NA | PASS | PASS |
 | lesson.compile_resume — Resume a compile run with a dead step | tracked | MISSING | PASS | PASS | PASS | NA | MISSING | MISSING | PASS | PASS |
 | lesson.findings — Read open findings and the G2 report of a compiled lesson | tracked | MISSING | PASS | PASS | PASS | PASS | MISSING | NA | MISSING | MISSING |
-| tutor.ask — Ask the tutor about the open lesson | tracked | MISSING | PASS | PASS | PASS | PASS | MISSING | MISSING | PASS | PASS |
+| tutor.ask — Ask the tutor about the open lesson | tracked | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
 | tutor.history — Read a tutor answer and my earlier questions on a lesson | tracked | MISSING | PASS | PASS | PASS | PASS | MISSING | NA | PASS | PASS |
 | obs.view — Open the traces dashboard and the observability page | tracked | MISSING | PASS | MISSING | MISSING | MISSING | MISSING | NA | PASS | MISSING |
 | obs.evaluate — Record a bench result and label a lesson or an answer | tracked | MISSING | PASS | PASS | MISSING | MISSING | MISSING | NA | MISSING | PASS |
 | obs.judge — Label judge outputs and start a judge evaluation | tracked | MISSING | MISSING | MISSING | MISSING | MISSING | MISSING | MISSING | MISSING | PASS |
 | stack.backup — Back up the stack (reader backup DIR) | tracked | MISSING | MISSING | MISSING | PASS | NA | MISSING | NA | PASS | PASS |
 | stack.restore — Restore the stack from a backup (reader restore DIR) | tracked | MISSING | MISSING | PASS | PASS | NA | MISSING | NA | PASS | MISSING |
-| stack.up — Start the stack (reader up) | tracked | FAIL | FAIL | MISSING | PASS | NA | MISSING | NA | PASS | PASS |
+| stack.up — Start the stack (reader up) | tracked | MISSING | PASS | MISSING | PASS | NA | PASS | NA | PASS | PASS |
 | stack.down — Stop the stack (reader down, reader watcher stop) | tracked | MISSING | PASS | PASS | PASS | NA | MISSING | NA | PASS | PASS |
 | stack.status — Show stack health (reader status, reader watcher status) | tracked | MISSING | PASS | PASS | PASS | NA | MISSING | NA | PASS | PASS |
 | stack.doctor — Check the host setup (reader doctor) | tracked | MISSING | PASS | PASS | PASS | NA | MISSING | NA | PASS | PASS |
@@ -77,23 +77,23 @@ Commit 481cde65. Report exit code 1. FAIL lines in live.log that no operation ma
 | search.find | 0 | – | – | – | 0 | – | – | – | – |
 | lesson.list | 0 | – | – | – | 0 | – | – | – | – |
 | lesson.open | 0 | – | – | – | 0 | – | – | – | – |
-| cell.run | 30 | 17 | 18 | p95 ≤ 500 ms; n ≥ 30; target; NFR-KERNEL-1, roadmap SRV-KERNEL row; reviewer measured 47 ms median, 51 ms p95 over 30 runs direct to the gateway | 0 | – | – | – | – |
+| cell.run | 30 | 17 | 17 | p95 ≤ 500 ms; n ≥ 30; target; NFR-KERNEL-1, roadmap SRV-KERNEL row; reviewer measured 47 ms median, 51 ms p95 over 30 runs direct to the gateway | 0 | – | – | – | – |
 | cell.interrupt | 0 | – | – | – | 0 | – | – | – | – |
-| cell.reset | 3 | 1808 | 2556 | p95 ≤ 30000 ms; n ≥ 3; baseline; FR-KERNEL-5 reset deadline (a hard deadline, so a baseline); measured 1.12–1.20 s round trips over 3 resets (docs/progress.yaml:541, OPS-SANDBOX) | 0 | – | – | – | – |
+| cell.reset | 3 | 2062 | 2818 | p95 ≤ 30000 ms; n ≥ 3; baseline; FR-KERNEL-5 reset deadline (a hard deadline, so a baseline); measured 1.12–1.20 s round trips over 3 resets (docs/progress.yaml:541, OPS-SANDBOX) | 0 | – | – | – | – |
 | cell.run_all | 0 | – | – | – | 0 | – | – | – | – |
 | course.import | 0 | – | – | – | 0 | – | – | – | – |
-| lesson.compile | 0 | – | – | p95 ≤ 2700000 ms; n ≥ 1; target; NFR-PIPELINE-1, 45 min per lesson (ADR-0005 / spikes/compile-cost pass criterion); measured 8.3–9.4 min for L02. n_min 1: each sample costs ≈ $2.4–3.0 (structural) | 0 | – | – | – | ≤ $4.350000 per run; n ≥ 1; target; ADR-0005 per-lesson target ($100 for 23 lessons); the SRV-PIPELINE run cap is $8.00 (bounds.run_cap_usd, a declared deviation); measured $2.42–2.97 for L02 |
+| lesson.compile | 1 | 586000 | 586000 | p95 ≤ 2700000 ms; n ≥ 1; target; NFR-PIPELINE-1, 45 min per lesson (ADR-0005 / spikes/compile-cost pass criterion); measured 8.3–9.4 min for L02. n_min 1: each sample costs ≈ $2.4–3.0 (structural) | 1 | 3.144589 | 3.144589 | 0.2453 | ≤ $4.350000 per run; n ≥ 1; target; ADR-0005 per-lesson target ($100 for 23 lessons); the SRV-PIPELINE run cap is $8.00 (bounds.run_cap_usd, a declared deviation); measured $2.42–2.97 for L02 |
 | lesson.compile_status | 0 | – | – | – | 0 | – | – | – | – |
 | lesson.compile_resume | 0 | – | – | – | 0 | – | – | – | ≤ $8.000000 per run; n ≥ 1; baseline; SRV-PIPELINE bounds.run_cap_usd: a resume requeues the dead step of the same run, which keeps its stored cap_usd (FR-PIPELINE-11, FR-AGENT-9); a hard cap, so a baseline |
 | lesson.findings | 0 | – | – | – | 0 | – | – | – | – |
-| tutor.ask | 0 | – | – | p95 ≤ 30000 ms; n ≥ 20; target; NFR-TUTOR-1 (20 questions on L02, idle worker) | 0 | – | – | – | ≤ $0.300000 per run; n ≥ 20; baseline; SRV-TUTOR bounds.question_cap_usd = 0.30 (derived by VEC-TUTOR-3: attempts_max × worst-case reserve), a hard cap, so a baseline; NFR-TUTOR-2 expects a mean of about $0.048 |
+| tutor.ask | 40 | 5130 | 7690 | p95 ≤ 30000 ms; n ≥ 20; target; NFR-TUTOR-1 (20 questions on L02, idle worker) | 40 | 0.033452 | 0.026204 | 0.1262 | ≤ $0.300000 per run; n ≥ 20; baseline; SRV-TUTOR bounds.question_cap_usd = 0.30 (derived by VEC-TUTOR-3: attempts_max × worst-case reserve), a hard cap, so a baseline; NFR-TUTOR-2 expects a mean of about $0.048 |
 | tutor.history | 0 | – | – | – | 0 | – | – | – | – |
 | obs.view | 0 | – | – | – | 0 | – | – | – | – |
 | obs.evaluate | 0 | – | – | – | 0 | – | – | – | – |
 | obs.judge | 0 | – | – | – | 0 | – | – | – | – |
 | stack.backup | 0 | – | – | – | 0 | – | – | – | – |
 | stack.restore | 0 | – | – | – | 0 | – | – | – | – |
-| stack.up | 0 | – | – | p95 ≤ 180000 ms; n ≥ 1; baseline; FR-CLI-10 health deadline (a hard deadline, so a baseline; NFR-DEPLOY-1 120 s plus initdb) | 0 | – | – | – | – |
+| stack.up | 1 | 39595 | 39595 | p95 ≤ 180000 ms; n ≥ 1; baseline; FR-CLI-10 health deadline (a hard deadline, so a baseline; NFR-DEPLOY-1 120 s plus initdb) | 0 | – | – | – | – |
 | stack.down | 0 | – | – | – | 0 | – | – | – | – |
 | stack.status | 0 | – | – | – | 0 | – | – | – | – |
 | stack.doctor | 0 | – | – | – | 0 | – | – | – | – |
@@ -254,8 +254,6 @@ Commit 481cde65. Report exit code 1. FAIL lines in live.log that no operation ma
 
 - lesson.compile × security — no evidence in this run for item INV-AGENT-1
 - lesson.compile × a11y — axe runs on the Compile confirm only in the [browser] spec against the test server (e2e/web/ui/compile.spec.ts, 1280/1024/390); not yet in the live ui step
-- lesson.compile × latency — no evidence in this run for budget latency
-- lesson.compile × cost — no evidence in this run for budget cost
 
 ### lesson.compile_status
 
@@ -272,11 +270,6 @@ Commit 481cde65. Report exit code 1. FAIL lines in live.log that no operation ma
 - lesson.findings × latency — no sourced budget
 - lesson.findings × observability — no spec requires a log line for reading the G2 report
 - lesson.findings × recovery — no test asserts the status routes' answer while the G2 report is absent (run running, stalled or stage_failed: g2 null, FR-PIPELINE-11)
-
-### tutor.ask
-
-- tutor.ask × latency — no evidence in this run for budget latency
-- tutor.ask × cost — no evidence in this run for budget cost
 
 ### tutor.history
 
@@ -322,7 +315,6 @@ Commit 481cde65. Report exit code 1. FAIL lines in live.log that no operation ma
 ### stack.up
 
 - stack.up × security — no evidence in this run for item FR-DEPLOY-9
-- stack.up × latency — no evidence in this run for budget latency
 
 ### stack.down
 
