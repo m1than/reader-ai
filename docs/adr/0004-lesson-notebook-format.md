@@ -9,6 +9,8 @@ revisit_when: "A lesson needs a construct that cannot be expressed as a cell plu
 
 ## Context
 
+> Amendment proposed by [ADR-0047](0047-visual-diagrams-excalidraw.md) (2026-12-05): cells may carry a `diagram/v1` spec in `reader.diagram` with a code-generated Mermaid fallback block in their source, and check items may have a machine-graded `graph` answer. In force once ADR-0047 is accepted; then, where the two disagree, ADR-0047 wins.
+
 > Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): pair sessions leave the product; the MyST rejection rests on its 0 stored outputs alone. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
 
 > Amendment proposed by [ADR-0041](0041-learner-model-telemetry-diagnosis-adaptive-route.md) (2026-12-02): `diagnostic` becomes a graded pretest on the lesson's own concepts, a new `check` kind closes the lesson, graded items name exactly one concept id and `recall` 1–5, and the notebook declares `teaches`. In force once ADR-0041 is accepted; then, where the two disagree, ADR-0041 wins.

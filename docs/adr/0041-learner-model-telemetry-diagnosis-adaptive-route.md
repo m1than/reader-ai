@@ -11,6 +11,7 @@ amends: [ADR-0004, ADR-0005, ADR-0009, ADR-0010, ADR-0015, ADR-0017, ADR-0039]
 
 ## Context
 
+> Amendment proposed by [ADR-0047](0047-visual-diagrams-excalidraw.md) (2026-12-05): a machine-graded `graph` answer type kept out of the re-check and dispute pools; graph items in review sessions within the 10-item budget; `diagram_shown` and `diagram_drawn` events read by no rule; diagram roles by concept state as a view, suspended while disputed. In force once ADR-0047 is accepted; then, where the two disagree, ADR-0047 wins.
 > Amendment proposed by [ADR-0044](0044-learning-skills-layer.md) (2026-12-04): learning skills as `skills.yaml` rows selected by code; a `principle_pair` kind and faceted check items; runtime moves that serve G2-approved items as a third route-only action; follow-up answers never counted; proposed event extensions E1–E7 on top of ADR-0043's `serve` rows. In force once ADR-0044 is accepted; then, where the two disagree, ADR-0044 wins.
 > Amendment proposed by [ADR-0043](0043-learner-rules-criteria-amendment.md) (2026-12-04): learner-rules reports on the pooled log at two checkpoints and no longer changes the streak or the error run (a change needs a new ADR); learner events gain `served_as`, `session_kind` and a server-written `serve` kind, and every session serves its due re-checks first; live values are unchanged. In force once ADR-0043 is accepted; then, where the two disagree, ADR-0043 wins.
 
