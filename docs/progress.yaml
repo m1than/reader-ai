@@ -2348,7 +2348,35 @@ tasks:
       what: "ADR-0041: two L02 runs of the new drafter prompt plus the prerequisites stage; pass iff first pass +
         3 loops (measured, else ADR-0039's $1.66 floor) + 1 prerequisites run <= $8; reports L02's teaches count;
         before the SRV-PIPELINE revision is approved. Paid, owner-run" }
-  - { id: V.learner-goals, stage: V, kind: design, status: todo, needs: [V.adr-learner-model],
+  - { id: V.learner-goals, stage: V, kind: design, status: blocked, needs: [V.adr-learner-model],
+      branch: V/goals-adr, adr: docs/adr/0046-learner-goal-profile.md,
+      result: "ADR-0046 (proposed, 2026-12-05) from docs/research/learner-goals-2026-12.md: a versioned goal profile
+        per (learner, course) in a new spec SRV-GOAL (`learner_goals`, append-only, only the learner approves);
+        elicited by a short structured interview (I2: code owns slots, caps and stop rule, the model phrases one
+        probe per turn and the draft statement, I1 scripted fallback); code reads only enums and ids the learner
+        picked; pace stays in study_plans; steering by code: pace prefill and focus flags (slice 1), the tutor's
+        goal key and a `closing_question` answer key under consent behind the M3 test (slice 1), goal-relevant
+        first within re-check tiers and review items (slice 2, O1 until goal-route-order), a read-time diagnosis
+        suffix, A11 deferred → proposed as a consented compile-time read of the goal (per-lesson surface), progress
+        toward the goal; privacy (three consent flags off by default, no goal text in spans, logs, MLflow, job args
+        or stored diagnoses, export goals.jsonl, deletion); conflicts with the material (the material and the
+        learning rules win). Amends ADR-0005, 0009, 0010, 0017, 0041, 0043, 0044 (pointer lines); one roadmap
+        sentence under the stage-6 table; research-note corrections (needed_concepts, ADR-0016, live prompt v2,
+        bench cost). No spec written, no model call, $0. Next tasks once accepted (for the coordinator, A4):
+        V.goal-spec (SRV-GOAL draft), spikes intake-cost (paid, $1 cap), goal-route-order ($0) and mission-cost
+        (paid, $8 cap, after principle-pair-cost), per-row roadmap sentences",
+      review: "deep-reviewer (Fable) on ADR-0046: round 1 (f2ce1565) changes, 11 blocking: (1) live prompt is answer-v2 not v3 → fixed, v4 derives from v2, P4 $1.05; (2) closing question had no answer-schema key and escaped deletion → `closing_question` key outside grounded, FR-TUTOR-8/-9/-11, VEC-TUTOR-1 in rework, deleted with the goal; (3) M3 rules unresolvable → bench paired per question on two UTC days with a committed synthetic goal, outcome A report-only; (4) A11 rule ill-defined and unreachable → keep/drop/extend bands, lesson cluster bootstrap, expected n first, report-only below 100 per arm; (5) mission-cost riding on principle-pair-cost → separate one-run spike after it, count-based flag rule, budget sum and owner ask; (6) goal never changes a counted item contradicted A11 → reworded, ADR-0043 split by surface, ADR-0044 D7 row; (7) needed_concepts minus mastered → no subtraction; (8) keys before the course exists and unstable lesson ids → (owner_id, material_id) drafts with expiry, read-time id validation; (9) mission as unconsented copy → compile-time read under consent.compile, canary; (10) goal_kind A11 trigger → reports only; (11) A4/A8 gaps → rework ids added, one roadmap sentence naming every spec, records paragraph. Round 2 (13bae36b) approve, no blocking; its 11 non-blocking notes applied without a further round (records in the same merge; goal content in the input hash, version in provenance; draft and revise get the mission; goal words only in closing_question, residual at Q0, none on graded cells; serve-row goal_relevant boolean; M3 exposure per A1 arm; extend looks capped; mission-cost forces the surface and keeps goal text out of the repo; A11 catalogue fields in the Amends Was; which delete request removes what; not-needed lever after Q6)",
+      reason: "ADR status is the owner's (H3)",
+      ask: "ADR-0046: accept, change or reject. Open questions (recommended answer in brackets): (1) accept [yes];
+        (2) intake mode I2 model-phrased probes or I1 fixed script [I2 with I1 fallback if intake-cost passes];
+        (3) consent defaults [all three flags off until turned on]; (4) profile home [new spec SRV-GOAL]; (5) A11
+        mission read from your goal at compile time, single-learner courses, compile consent, a goal change only
+        offers a paid recompile, per-lesson assignment [yes]; (6) re-ask cadence [50% of lessons, re-plan, passed
+        end date, at most weekly; more only after M1]; (7) A12 utility reflection [neither now, decide after M3];
+        (8) run the intake on Bashir once slice 1 is built [yes]; (9) cross-course 'about me' [not in v1]; (10) M3:
+        half of tutor answers without the goal during the test [yes, at most 6 weeks or 40 rated per arm]; (11)
+        money: let the agent run intake-cost ($1 lifetime cap, Keychain read like label.sh) [yes], and raise
+        budget.live_runs_usd for mission-cost ($8) when principle-pair-cost has passed [decide then]",
       what: "R19 (owner, 2026-12-04, docs/research/learning-requirements-2026-12.md): the learner's first step is a
         goal intake that draws out, as fully as possible, what benefit they want and need from the material — the
         outcome they are after, why, where and how they will use it, their current level, constraints (time,
