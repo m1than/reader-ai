@@ -10,7 +10,11 @@ This note is research and a design proposal. It decides nothing. The ADR that fo
 it is the owner's decision (H3). Inputs read on V/wave3 at ba291911:
 
 - ADR-0041 (accepted 2026-12-04), ADR-0043 and ADR-0044 (proposed), ADR-0010 and ADR-0017 (proposed);
-- SRV-PLAN (approved), SRV-TUTOR (approved; prompt `answer-v3.md`, 1,975 bytes against `system_bytes_max` 2,000);
+- SRV-PLAN (approved), SRV-TUTOR (approved; prompt `answer-v3.md`, 1,975 bytes against `system_bytes_max` 2,000).
+  (Corrected 2026-12-05, ADR-0046: the prompt in force is `answer-v2.md`, 1,868 bytes, 132 bytes of headroom;
+  v3 was rejected by its P5 rule on 2026-12-02 (`server/src/reader/tutor/answer.py`; docs/progress.yaml
+  `p5_result`). The same holds for the v3 figures in sections 5 and 8. The tutor answer schema (FR-TUTOR-8) also
+  has no place for a closing question: ADR-0046 adds an answer key for it);
 - SRV-LEARNER and SRV-SKILLS (draft), the SRV-SKILLS catalogue row A11;
 - the roadmap rows for SRV-HABIT and WEB-SESSION;
 - the skills note and the course-graph note.
@@ -156,7 +160,10 @@ they can run **while the material ingests**, which spends the wait instead of ad
 The **need** the learner cannot state is computed, not asked:
 
 - `needed_concepts` = the `requires` closure (ADR-0041 Decision 4) of the concepts taught in `focus_lessons`;
-- minus whatever pretests mark known.
+- with no subtraction: concept state orders and displays the needed concepts. (Corrected 2026-12-05, ADR-0046:
+  this said "minus whatever pretests mark known", but pretests move `new` to `learning` only and never produce
+  `mastered` (ADR-0041 Decision 3), and subtracting mastered concepts would drop them from goal relevance and from
+  "toward your goal" progress the moment they are mastered.)
 
 That is the owner's «какая ему нужна»: the system tells the learner what the goal rests on, by data.
 
@@ -274,8 +281,9 @@ Forbidden, added to ADR-0041's list:
 The goal profile is personal data. It says what the learner wants from their life and work, and it may mention an
 employer or a career change. It follows ADR-0041 Decision 2's learner-data rules:
 
-- **Storage.** In Postgres, per `owner_id`. Every query filters on the learner. It is never shown to another user,
-  including in ADR-0016 paired programs, unless the learner shares it later (out of scope).
+- **Storage.** In Postgres, per `owner_id`. Every query filters on the learner. It is never shown to another user.
+  (Corrected 2026-12-05: this named ADR-0016 paired programs and a later sharing option; ADR-0045, accepted
+  2026-12-04, removed sharing and paired programs, and ADR-0016 is rejected.)
 - **Model use.** Only under `consent`:
   - the intake (I2) sends the learner's answers to the provider, stated at Q0;
   - the tutor sends `statement` and one `use`;
@@ -353,8 +361,10 @@ says what it does when n is not reached.
   - **Assignment.** Code assigns each question to an arm by the parity of `sha256(question_id)`: goal sent or not.
     The learner is not told the arm per answer, but is told that an experiment runs.
   - **Outcome A.** A one-click "useful / not useful" on answers: a new report-only signal, never read by a rule.
-  - **Outcome B.** The 40-question bench's grounded share, goal on vs off, run once with the owner's go (about $1.5–1.9
-    per run, the SRV-TUTOR figure).
+  - **Outcome B.** The 40-question bench's grounded share, goal on vs off, run once with the owner's go. (Corrected
+    2026-12-05: this said "about $1.5–1.9 per run, the SRV-TUTOR figure"; SRV-TUTOR states no such figure. The last
+    measured bench cost $1.02, ledger row V.tutor-grounding P5, 2026-12-02; docs/progress.yaml projects about $1.9
+    for larger prompts.)
   - **Rule.** After ≥ 40 rated answers per arm, keep the goal framing iff (useful share, goal) ≥ (useful share, no
     goal) − 0.10 *and* the bench's grounded count with the goal is not lower than without it by more than 2 of 40.
   - **Below n.** If fewer than 40 per arm are rated in 6 weeks, keep the framing only if outcome B passes, and say so.

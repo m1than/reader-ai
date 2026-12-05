@@ -11,6 +11,8 @@ amends: [ADR-0041]
 
 ## Context
 
+> Amendment proposed by [ADR-0046](0046-learner-goal-profile.md) (2026-12-05): the reports of Decision 1 are also split by goal relevance at serve time and by far-case surface, and Decision 2 gains two confounds: goal-first ordering censors other concepts more, and mission far cases may be easier. No live value changes. In force once ADR-0046 is accepted; then, where the two disagree, ADR-0046 wins.
+
 ADR-0041 (accepted by the owner, 2026-12-04; open questions answered the same day: Q1 a minimal SRV-KB registry slice before stage 6, built; Q2 reorder, depth and placement decided after learner-rules; Q3 a 4-hour idle end of a session) fixes the learner model and pre-registers a $0 replay, learner-rules, that may change two values after 4 weeks of the owner's stage-6 events: the mastery streak (3) and the gap error run (2).
 
 Part 1 of that spike ([spikes/learner-rules/RESULT.md](../../spikes/learner-rules/RESULT.md), 2026-12-04; pre-registration and result each approved by deep-reviewer) ran ADR-0041's own schedule with simulated learners: 15 configurations × 1,000 seeds, $0. **No number in it is a measurement of the owner.** It found that the criteria, as written, cannot do their job:
