@@ -80,8 +80,6 @@ INVALID = [
     ("cell id shape", ev("answer", cell_id="bad id", item_id="k", response=0)),
     ("cell id too long", ev("answer", cell_id="c" * 65, item_id="k", response=0)),
     ("item id too long", ev("answer", cell_id="c", item_id="k" * 65, response=0)),
-    ("choice above 9", ev("answer", cell_id="c", item_id="k", response=10)),
-    ("negative choice", ev("answer", cell_id="c", item_id="k", response=-1)),
     ("bool response", ev("answer", cell_id="c", item_id="k", response=True)),
     ("number above 1e15", ev("answer", cell_id="c", item_id="k", response=1.0000001e15)),
     ("exact too long", ev("answer", cell_id="c", item_id="k", response="x" * 201)),
@@ -120,6 +118,18 @@ def test_invalid_items_are_event_invalid(name: str, raw: dict[str, Any]) -> None
     contract = need("reader.learner.contract")
     with pytest.raises(contract.Refused) as refused:
         contract.parse(raw)
+    assert refused.value.code == "event_invalid"
+
+
+@pytest.mark.parametrize("response", [10, -1])
+def test_choice_range_is_checked_with_the_item_type(response: int) -> None:
+    """10 and -1 are valid number responses, so the choice range applies once the item is known."""
+    contract = need("reader.learner.contract")
+    grading = need("reader.learner.grading")
+    raw = ev("answer", cell_id="c", item_id="k", response=response)
+    assert contract.parse(raw).response == response
+    with pytest.raises(contract.Refused) as refused:
+        grading.grade("choice", {"type": "choice", "options": ["A", "B"], "correct": 0}, response, None)
     assert refused.value.code == "event_invalid"
 
 

@@ -287,6 +287,8 @@ JOB_ARGS: Final[Mapping[str, Mapping[str, str]]] = {
     "ingest.purge": {},
     "ingest.reconcile": {},
     "ingest.prefix": {},  # FR-INGEST-47 (V.kl-prefixes): ids and numbers, none copied
+    "learner.diagnose": {},  # SRV-LEARNER FR-LEARNER-20 (paired): learner ids never reach a span
+    "learner.idle": {},
 }
 
 # The declared error catalogues: the `errors` lists of SRV-AGENT, SRV-TUTOR and SRV-PIPELINE (a test compares

@@ -202,7 +202,7 @@ async def test_attempts_served_as_and_concurrency(pg: Pg, tmp_path: Path) -> Non
                 answer(sid, "k2", 0.628),
                 answer(sid, "k2", 0.7, serve_id=recheck["serve_id"]),
             )
-            assert [(x["outcome"], x["attempt"], x["served_as"]) for x in res] == [
+            assert [(x["outcome"], x.get("attempt"), x["served_as"]) for x in res] == [
                 ("skipped", None, "in_lesson"),
                 ("wrong", 1, "in_lesson"),
                 ("skipped", None, "in_lesson"),

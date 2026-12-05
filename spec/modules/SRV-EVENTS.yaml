@@ -123,7 +123,9 @@ requirements:
       `KIND_MODULES` (each module exports `JOB_KINDS`; SRV-INGEST, SRV-SEARCH, SRV-PIPELINE and SRV-TUTOR add
       theirs; integrated order on V/slice-integration: ingest, search, pipeline, tutor, giving kinds `ingest.import`,
       `search.embed`, `pipeline.stage`, `pipeline.verify`, `tutor.answer`; SRV-FRESH, paired change 2026-11-23,
-      appends `reader.freshness.jobs` with `freshness.scan` and `freshness.web`). Paired SRV-AGENT/SRV-PIPELINE amendment:
+      appends `reader.freshness.jobs` with `freshness.scan` and `freshness.web`; SRV-LEARNER, paired change
+      2026-12-05, appends `reader.learner.jobs` last, with `learner.diagnose` and `learner.idle` on queue `learner`,
+      served by the main lane). Paired SRV-AGENT/SRV-PIPELINE amendment:
       a handler may
       (a) append spend rows through SRV-AGENT's ledger, which opens its own connection and commits at once (append-only,
       never an outcome effect, so a rolled-back run still records its spend), and (b) enqueue through

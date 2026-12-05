@@ -158,7 +158,7 @@ def _daemon_up() -> bool:
 def pg_container() -> Iterator[tuple[Pg, Any]]:
     if not _daemon_up():
         pytest.skip("docker daemon not reachable (Postgres via testcontainers)")
-    from testcontainers.postgres import PostgresContainer
+    from testcontainers.community.postgres import PostgresContainer
 
     password = "pw-" + secrets.token_hex(8)
     container = PostgresContainer(
@@ -198,6 +198,7 @@ class World:
 def make_jobs(engine: Any) -> Any:
     """A real SRV-EVENTS `Jobs` over an in-memory procrastinate connector, with the learner kinds."""
     import procrastinate
+    import procrastinate.testing
 
     from reader.jobs.catalog import Catalog
     from reader.jobs.queue import Jobs
@@ -388,7 +389,7 @@ async def seed_session(
         "item": None,
         "ck": None,
         "at": None,
-        "cs": "{}",
+        "cs": [],
         "out": None,
         "att": None,
         "sa": None,
@@ -407,7 +408,7 @@ async def seed_session(
                     "item": item,
                     "ck": kind,
                     "at": atype,
-                    "cs": "{" + concept + "}",
+                    "cs": [concept],
                     "out": outcome,
                     "att": 1,
                     "sa": served_as,

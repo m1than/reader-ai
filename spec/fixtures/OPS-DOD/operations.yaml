@@ -1048,6 +1048,7 @@ operations:
     title: Open a lesson or review session with its re-checks served first, and end it (by the learner or idle)
     surface: [api]
     specs: [SRV-LEARNER]
+    routes: ["POST /api/learner/sessions", "POST /api/learner/sessions/{session_id}/end"]
     gate: tracked
     criteria:
       functional:
@@ -1065,6 +1066,7 @@ operations:
     title: Answer graded items and rate recall cards; the server grades, numbers attempts and records how each was served
     surface: [api]
     specs: [SRV-LEARNER]
+    routes: ["POST /api/learner/events", "GET /api/learner/state"]
     gate: tracked
     criteria:
       functional:
@@ -1083,6 +1085,7 @@ operations:
     title: Dispute a diagnosis statement or decline a review route
     surface: [api]
     specs: [SRV-LEARNER]
+    routes: ["GET /api/learner/diagnoses", "GET /api/learner/routes", "POST /api/learner/events"]
     gate: tracked
     criteria:
       functional:
@@ -1100,6 +1103,7 @@ operations:
     title: Delete my learner data (events, statements, routes and diagnose keys); export and restore the log
     surface: [api]
     specs: [SRV-LEARNER]
+    routes: ["DELETE /api/learner/data"]
     gate: tracked
     criteria:
       functional:
