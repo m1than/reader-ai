@@ -1525,6 +1525,19 @@ tasks:
         would mark every [db] item MISSING, so it is not regenerated here. Also without a producer (index additions
         since 1635505): pages /import (course.plan) and /observability (obs.view), course.plan latency (p95 500 ms,
         n 20).",
+      p8_p9_p11: "2026-12-06 (V/dod-p8), done: 18 cells moved from `missing` to traced items (P8 observability 12:
+        auth.signout FR-AUTH-49, ingest.setup FR-INGEST-50, material.browse FR-INGEST-51, search.query FR-SEARCH-8,
+        lesson.list and lesson.open FR-LESSON-35, cell.run/interrupt/reset/run_all FR-KERNEL-15, course.import and
+        lesson.findings FR-PIPELINE-28; P9 privacy 5: INV-INGEST-17, INV-INGEST-18, INV-LESSON-24 (x2),
+        INV-PIPELINE-6; P11 lesson.findings recovery: FR-PIPELINE-29). New log lines in code: sign-out, material
+        reads, lesson reads, kernel_execute and kernel_interrupt (source=user|timeout), course import and compile
+        status; INV-KERNEL-6 amended for durations, the closed-set execute status and the interrupt source. 7 new
+        test files: 17 tests (11 [unit], 6 [db]), all pass. trace-check: 94 declared missing over 54 operations (112
+        before). INDEX.md not regenerated (live run only). Review: deep-reviewer round 1 on fe629520 changes (4 blocking:
+        INV-INGEST-17 overclaimed probe envs, FR-INGEST-50 vs code, FR-PIPELINE-29 404/5xx scope, FR-KERNEL-15 fields
+        outside INV-KERNEL-6), all fixed in 9aaf69a8; round 2 on 9aaf69a8 VERDICT approve; its non-blocking items
+        (Literal `source`, exc_text scan in the search test) applied. Owner item: compile_status writes one INFO
+        line per status poll (beside FR-OBS-4's request line); volume left as specified.",
       producers: "2026-12-04 (V/dod-gaps), unexecuted against the stack (no Docker, no reader up, no spend in this
         session): e2e/live/dod-report.sh (pytest xunit1, Vitest JSON, [browser] Playwright JSON, then report.mjs;
         READER_LIVE and READER_LIVE_COMPILE unset for pytest, so $0); verify-all.sh runs it last and folds its exit

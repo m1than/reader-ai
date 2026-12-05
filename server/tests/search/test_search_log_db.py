@@ -96,3 +96,4 @@ async def test_search_logs_lengths_and_counts_never_the_query(
     for record in caplog.records:
         assert "querycanary" not in record.getMessage()
         assert "querycanary" not in repr(record.args)
+        assert "querycanary" not in (record.exc_text or "")

@@ -15,7 +15,7 @@ import secrets
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from reader.kernels import upstream
 from reader.kernels.protocol import KERNEL_ID, LESSON_ID
@@ -188,7 +188,9 @@ class KernelService:
             if st.sessions.get(session.id) is session:
                 self.drop(session, None, 1000)
 
-    async def interrupt(self, handle: str, session_id: str, source: str = "user") -> None:
+    async def interrupt(
+        self, handle: str, session_id: str, source: Literal["user", "timeout"] = "user"
+    ) -> None:
         session = self.get(handle, session_id)
         try:
             reply = await self.gateway(handle, "POST", f"/api/kernels/{session.kernel_id}/interrupt", {})
