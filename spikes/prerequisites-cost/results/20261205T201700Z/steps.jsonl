@@ -1,0 +1,1 @@
+{"step": "skills_plan", "loop": 0, "plan": {"catalogue_version": 1, "skill": "A1", "slots": ["principle_pair.cases", "principle_pair.prompt", "principle_pair.compare", "principle_pair.principle_item", "check.item.facet.principle (with the cited principle claim)", "check.item.facet.far_case"], "max_concepts": 4, "cases": 2, "case_words_max": 120, "options_chars_ratio_max": 1.5}}
