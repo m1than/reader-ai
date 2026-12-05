@@ -58,7 +58,12 @@ is read as: every override call succeeds with 0 thinking tokens, and the probe s
   `ResultMessage.model_usage[*].thinkingTokens` (as `map_model_usage`), and per upstream request the response's
   `output_tokens_details.thinking_tokens` and its `thinking` / `redacted_thinking` content blocks (proxy).
 - **The request's `thinking` field**, per upstream request (proxy): expected `{"type": "disabled"}` on O calls and
-  absent on C.
+  anything but `disabled` on C (the dry run shows `{"type": "adaptive", "display": "updates"}`).
+- **Evidence for 0 thinking.** The settle-path count alone is weak: the CLI fills it with 0 even for a call whose
+  every request was answered 400 (dry run). So the per-response evidence carries the judgement: every request of a
+  successful override call must be a settled, parsed 200 with no `thinking` / `redacted_thinking` block and no
+  `output_tokens_details.thinking_tokens` > 0 (absent per response is allowed), and the request must have carried
+  `disabled`.
 - Output tokens (`ResultMessage.usage.output_tokens`), upstream requests per call, statuses, stop reason, wall time,
   the answer (≤ 200 characters).
 - Cost: SDK `total_cost_usd` (reported) and the proxy's sum recomputed from each response's usage with
@@ -71,30 +76,41 @@ is read as: every override call succeeds with 0 thinking tokens, and the probe s
 Per model, from its O1 and O2 (the owner's rule: "a model passes iff every call reports 0 thinking tokens and no
 error; else it fails"), made checkable:
 
-A **measured fail code** on an override call is any of:
+An error counts as measured only when the API answered the `disabled` request itself; an error that never reached
+the API, or that the API gave for a reason the control shares (token, model id, route), measured nothing about the
+override and is void (revision 1 below). A **measured fail code** on an override call is any of:
 
-1. `override_rejected`: an upstream 4xx other than 429 answered a request that carried `thinking: {type:
-   "disabled"}`. This is the override being rejected by the API; its `error.message` is reported.
+1. `override_rejected`: the API answered 400 with `error.type` `invalid_request_error` to a request that carried
+   `thinking: {type: "disabled"}`, and the same model's control was answered 200 (the control is the differential:
+   same token, model id, route and prompt, without `disabled`). This is the override being rejected by the API; its
+   `error.message` is reported.
 2. `thinking_nonzero`: the settle-path count > 0, or any 200 response with `thinking` / `redacted_thinking` blocks or
    `output_tokens_details.thinking_tokens` > 0.
 3. `request_not_disabled`: a forwarded request without `thinking: {type: "disabled"}` (the override did not reach the
    request builder; thinking was then the model's choice, so a 0 would prove nothing).
 4. `thinking_unreported`: the call succeeded but the settle path has no count (the server could not show thinking 0
    either; as spikes/mcp-judge V-1, "an unreported count fails").
-5. `other_error:<class>`: the call failed for a reason that is neither 1 nor a void condition below (for example the
-   CLI exits without a result).
+5. `other_error:<class>`: the API answered a `disabled` request 200 and the call still failed (the CLI or SDK
+   rejected what came back).
 
 **Outcome per model:**
 
-- **fail** if any override call has a measured fail code (whatever the control did).
+- **fail** if any override call has a measured fail code (whatever else holds).
 - else **void** if any void condition below holds for the model;
 - else **pass**: both override calls succeeded, every one of their upstream requests carried `disabled` and was
-  answered 200, and each reports 0 thinking tokens on the settle path, with no thinking block; and the control
-  thought.
+  answered by a settled, parsed 200 with no thinking block and no per-response thinking tokens, the settle path
+  reports 0 on each; and the control was answered and thought.
 
-A pass adds the model to `bounds.thinking_override_models` (SRV-AGENT amendment, deep-reviewer). A fail keeps it out
-and the follow-up texts say "thinking not guaranteed off"; with `override_rejected` the report says the API refuses
-`disabled` for that model.
+A pass adds the model to `bounds.thinking_override_models` (SRV-AGENT amendment, deep-reviewer); the amendment cites
+it as "2 of 2 override calls plus one control", not "3 calls" (Haiku's REF-AGENT-9 was 3 of 3), and corrects
+FR-AGENT-13 (a)'s "sends no `thinking` field" to the observed `{"type": "adaptive", "display": "updates"}`. A fail
+keeps it out and the follow-up texts say "thinking not guaranteed off"; with `override_rejected` the report says the
+API refuses `disabled` for that model.
+
+**Scope of a result.** The probe's call differs from a production call in: no `cli_env_additions()` (observability
+variables, on when the stack's observability is enabled), `Accept-Encoding: identity` and a buffered response at the
+proxy, this custom system prompt and prompt, an output cap of 1,024. The forwarded header set is agent-proxy's
+(`proxy.py`).
 
 ## Void conditions
 
@@ -105,15 +121,23 @@ Per model, the run did not measure what the rule judges when, and no measured fa
 - an override call is missing (`override_calls_missing`, `:cap` when the cap refused it);
 - an override call failed only transiently: `api_retry`, a 120 s timeout, an upstream 429 / 5xx / 529, or a forwarded
   request the proxy could not settle (`transient`);
+- an override call failed and no `disabled` request of it was answered by the API (`harness_error:<class>`: the CLI
+  did not start, ran out of memory, the proxy saw nothing);
+- an upstream 4xx other than 429 and other than code 1's 400 (`upstream_4xx:<status>`: an expired token 401, a
+  refused credential 403, an unknown model id 404), or code 1's 400 while the control got no 200
+  (`override_400_control_unanswered`);
+- a successful override call with a request that was not a settled, parsed 200 (`response_unverified`);
 - the proxy refused one of the call's requests (`proxy_refused:<code>`: tools, another model, `max_tokens` > 1,024, a
   fifth request);
-- a reply names another model (`model_mismatch`) or none (`model_unverified`); a result with no request seen by the
-  proxy (`no_request_seen`);
-- the positive control is missing: C did not think (`control_no_thinking`), C's request carried `disabled`
-  (`control_request_disabled`), or C is missing (`control_missing`).
+- a successful reply names another model (`model_mismatch`) or none (`model_unverified`); a result with no request
+  seen by the proxy (`no_request_seen`);
+- the positive control is missing: C got no 200 (`control_failed:<error>`), C was answered and did not think
+  (`control_no_thinking`), C's request carried `disabled` (`control_request_disabled`), or C is missing
+  (`control_missing`).
 
 A void is fixed in a commit, logged below, and re-run only for the void model (the per-model no-re-roll record lets
-run.sh skip a model already measured), inside what is left of the $1 lifetime cap. A re-run is a second paid run: the
+run.sh skip a model already measured), inside what is left of the $1 lifetime cap; a void model's re-run repeats all
+three of its calls, and its earlier override calls are discarded, not counted. A re-run is a second paid run: the
 coordinator decides it.
 
 ## Expected outcome (stated before the run)
@@ -135,7 +159,11 @@ estimate fits what is left of the cap after every earlier run (host-global ledge
 as intake-cost) and the live budget left (`live_runs_usd − spent_usd`) is ≥ $1.00; a call starts only when what is
 left covers its reserve; each call is charged max(SDK-reported cost, the proxy's recomputed sum), and its reserve
 when anything forwarded went unsettled or it failed with nothing seen by the proxy; the proxy refuses a fifth request
-or a larger `max_tokens`. The ledger row's `usd` is the SDK-reported total (spike skill § 6).
+(count and record in one critical section) or a larger `max_tokens`. The input side of the reserve is assumed, not
+enforced: the dry run's request bodies were 2,291–2,398 bytes, which at SRV-AGENT's `chars_per_token_floor` 2.0 is
+at most 1,199 tokens against the reserve's 1,315-token base. If a call still overshoots its reserve, `left` shrinks by
+its real charge and later calls are skipped, so at most one call can pass its reserve, and the run's margin under
+the cap is $0.180640. The ledger row's `usd` is the SDK-reported total (spike skill § 6).
 
 ## No re-roll
 
@@ -148,8 +176,9 @@ pre-registration, committed before its run.
 `bash spikes/thinking-probe/run.sh --dry-run`: the same image, CLI and proxy, with `--network none`, a placeholder
 token and a stub upstream inside the proxy: a request with `disabled` on Opus answers 400 (`invalid_request_error`);
 any other `disabled` request answers text with `thinking_tokens` 0; a request without `disabled` answers a thinking
-block, then text, with `thinking_tokens` 60. Its harness checks: Sonnet passes, Opus fails with `override_rejected`,
-every override request carried `disabled` and every control request none, nothing voids the run, the spend settles.
+block, then text, with `thinking_tokens` 60. Its harness checks: Sonnet passes, Opus fails with `override_rejected`
+and no other code, every override request carried `disabled` and no control request did, nothing voids the run, the
+spend settles. The 401 / 404 / harness-error / control-failed paths are covered by `self-test` on synthetic rows.
 Results go to a temporary directory; no ledger row. It is a harness check, not a measurement, except that it shows
 what the CLI's request builder sends (no model involved).
 
@@ -157,14 +186,16 @@ Dry run at the pre-registration commit (agent, 2026-12-06, $0): harness checks o
 stub: with the override the request carries `{"type": "disabled"}` for both `claude-sonnet-5-5` and
 `claude-opus-5-5`; without it, `{"type": "adaptive", "display": "updates"}`; after a 400 the CLI sends the same
 request once more (2 requests per call, both 400), then the SDK raises `ResultError`; `ResultMessage.usage` carries
-`output_tokens_details.thinking_tokens` from the response and `model_usage[*].thinkingTokens` the same number.
+`output_tokens_details.thinking_tokens` from the response and `model_usage[*].thinkingTokens` the same number, but
+also 0 on a call whose requests were all answered 400 (so the settle path alone cannot show thinking off). Request
+bodies 2,291–2,398 bytes, `max_tokens` 1,024 on every request. Re-run after revision 1: harness checks ok.
 
 ## Privacy
 
 The prompt is synthetic. stdout and results hold codes, counts, USD, the requests' `thinking` / `output_config`
 fields, the API's error messages and the ≤ 200-character answers. No header value, token or environment value is
 recorded. The container's stderr goes to `~/reader-live/thinking-probe/<run id>.stderr` (owner only), outside the
-repository.
+repository. Before `results/` is committed, each recorded `error_message` (≤ 300 characters of API text) is read.
 
 ## Files
 
@@ -175,7 +206,14 @@ repository.
 
 ## Revisions before the run
 
-(none yet)
+1. 2026-12-06, after deep-reviewer round 1 (changes, on 35445cf3). Blocking: a 401/403/404 on every call (an
+   expired token, an unknown model id) or a CLI that never reached the API was a measured fail. Now:
+   `override_rejected` needs a 400 `invalid_request_error` on `disabled` and a control answered 200; other 4xx are
+   void (`upstream_4xx`); an error with no `disabled` request answered is void (`harness_error`); `other_error` fails
+   only after a 200. Non-blocking, applied: `response_unverified` (every request of a successful override call a
+   settled, parsed 200); `control_failed`; the proxy's request cap counts and records in one critical section; the
+   call's records are copied under the lock; request body bytes and `max_tokens` recorded; the Metrics line on the
+   control's field, the evidence note, the amendment wording, the scope list, the error-message read before commit.
 
 ## Run log
 

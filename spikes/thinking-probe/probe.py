@@ -415,16 +415,15 @@ def start_proxy(dry: bool) -> Record:  # pragma: no cover - container only (the 
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             with lock:
                 n, model = state["call"] if state["call"] else (None, None)
-                i = sum(1 for r in state["records"] if r.get("call") == n and r.get("forwarded"))
             rec: Record = {"call": n, "path": self.path.split("?")[0], "method": "POST", "forwarded": False,
-                           "settled": False}
+                           "settled": False, "body_bytes": len(body)}
             if rec["path"] != "/v1/messages":
                 return self.refuse(rec, "path")
             try:
                 payload = json.loads(body)
             except ValueError:
                 return self.refuse(rec, "body_not_json")
-            rec.update({"i": i, "model": payload.get("model"), "max_tokens": payload.get("max_tokens"),
+            rec.update({"model": payload.get("model"), "max_tokens": payload.get("max_tokens"),
                         "thinking": small(payload.get("thinking")), "thinking_present": "thinking" in payload,
                         "output_config": small(payload.get("output_config")),
                         "tools_n": len(payload.get("tools") or []), "stream": payload.get("stream")})
@@ -434,11 +433,13 @@ def start_proxy(dry: bool) -> Record:  # pragma: no cover - container only (the 
                 return self.refuse(rec, "tools")
             if not isinstance(payload.get("max_tokens"), int) or payload["max_tokens"] > MAX_OUTPUT_TOKENS:
                 return self.refuse(rec, "output_cap")
-            if i >= REQUESTS_PER_CALL_MAX:
+            with lock:  # the count and the append in one critical section: never a fifth forward
+                i = sum(1 for r in state["records"] if r.get("call") == n and r.get("forwarded"))
+                if i < REQUESTS_PER_CALL_MAX:
+                    rec.update({"i": i, "forwarded": True})
+                    state["records"].append(rec)
+            if not rec["forwarded"]:
                 return self.refuse(rec, "request_cap")
-            rec["forwarded"] = True
-            with lock:
-                state["records"].append(rec)
             t0 = time.monotonic()
             request_id = None
             try:
@@ -619,7 +620,8 @@ def make_container_caller(state: Record) -> Caller:  # pragma: no cover - contai
         row = sdk_call(plan, budget, state)
         with state["lock"]:
             state["call"] = None
-            row["requests"] = [r for r in state["records"] if r.get("call") == n]
+            # a copy: after a timeout a handler thread may still be filling its record
+            row["requests"] = json.loads(json.dumps([r for r in state["records"] if r.get("call") == n]))
         return row
 
     return call
@@ -628,22 +630,37 @@ def make_container_caller(state: Record) -> Caller:  # pragma: no cover - contai
 # ---------------------------------------------------------------------------------------------------- the verdict
 
 
-def call_codes(c: Mapping[str, Any]) -> tuple[list[str], list[str]]:
-    """(measured fail codes, void codes) of one override call."""
+def _disabled(q: Mapping[str, Any]) -> bool:
+    return (q.get("thinking") or {}).get("type") == "disabled"
+
+
+def _thought(c: Mapping[str, Any], ok: list[Record]) -> bool:
+    """Thinking shown by the settle path, a response's thinking_tokens, or a thinking block in a 200 response."""
+    ts = c.get("thinking_settle")
+    blocks = sum(int((q.get("blocks") or {}).get(t, 0)) for q in ok for t in ("thinking", "redacted_thinking"))
+    per_response = [settle_thinking(q.get("usage")) for q in ok]
+    return (is_num(ts) and ts > 0) or blocks > 0 or any(is_num(x) and x > 0 for x in per_response)
+
+
+def call_codes(c: Mapping[str, Any], control_answered: bool) -> tuple[list[str], list[str]]:
+    """(measured fail codes, void codes) of one override call. control_answered: the same model's control got a 200,
+    so the token, the model id and the route work, and a 400 on `disabled` is the differential (README)."""
     reqs = c.get("requests") or []
     fwd = [q for q in reqs if q.get("forwarded")]
     fail: list[str] = []
     void: list[str] = []
-    rejected = [q for q in fwd if is_num(q.get("status")) and 400 <= q["status"] < 500 and q["status"] != 429]
-    if any((q.get("thinking") or {}).get("type") == "disabled" for q in rejected):
-        fail.append("override_rejected")
+    rejected = [q for q in fwd if q.get("status") == 400 and q.get("error_type") == "invalid_request_error"
+                and _disabled(q)]
+    if rejected:
+        (fail if control_answered else void).append(
+            "override_rejected" if control_answered else "override_400_control_unanswered")
+    other_4xx = sorted({q["status"] for q in fwd if is_num(q.get("status")) and 400 <= q["status"] < 500
+                        and q["status"] != 429 and q not in rejected})
+    void += [f"upstream_4xx:{s}" for s in other_4xx]
     ok = [q for q in fwd if q.get("status") == 200]
-    blocks = sum(int((q.get("blocks") or {}).get(t, 0)) for q in ok for t in ("thinking", "redacted_thinking"))
-    ts = c.get("thinking_settle")
-    if (is_num(ts) and ts > 0) or blocks > 0 or any(
-            is_num(settle_thinking(q.get("usage"))) and settle_thinking(q.get("usage")) > 0 for q in ok):
+    if _thought(c, ok):
         fail.append("thinking_nonzero")
-    if any((q.get("thinking") or {}).get("type") != "disabled" for q in fwd):
+    if any(not _disabled(q) for q in fwd):
         fail.append("request_not_disabled")
     model = c.get("result_model")
     err = c.get("error")
@@ -655,36 +672,42 @@ def call_codes(c: Mapping[str, Any]) -> tuple[list[str], list[str]]:
     if err:
         statuses = {q.get("status") for q in fwd}
         transient = err in ("upstream_retry", "TimeoutError") or bool(statuses & TRANSIENT_STATUSES) or any(
-            q.get("forwarded") and not q.get("settled") for q in fwd)
+            not q.get("settled") for q in fwd)
         if not fail and not void:
-            (void if transient else fail).append("transient" if transient else f"other_error:{err}")
+            if transient:
+                void.append("transient")
+            elif any(q.get("status") == 200 and _disabled(q) for q in fwd):
+                fail.append(f"other_error:{err}")  # the API answered `disabled` and the call still failed
+            else:
+                void.append(f"harness_error:{err}")  # no `disabled` request was answered: nothing measured
     else:
         if not fwd:
             void.append("no_request_seen")  # a result without a request through the proxy: not observed
-        if ts is None and not fail:
+        elif any(q.get("status") != 200 or not q.get("settled") or not q.get("usage") for q in fwd):
+            void.append("response_unverified")  # every response is the evidence: each a settled, parsed 200
+        if c.get("thinking_settle") is None and not fail:
             fail.append("thinking_unreported")
         if not model and not void:
             void.append("model_unverified")
     return fail, void
 
 
-def control_codes(c: Mapping[str, Any] | None) -> tuple[bool, list[str]]:
-    """(thinking occurred, void codes) of a control call: thinking shown by the settle path or by a thinking block in
-    any 200 response; its requests should carry no `disabled` (today's setting)."""
+def control_codes(c: Mapping[str, Any] | None) -> tuple[bool, bool, list[str]]:
+    """(answered: a 200 reached it, thought, void codes) of a control call; its requests must not carry `disabled`
+    (today's setting)."""
     if c is None:
-        return False, ["control_missing"]
+        return False, False, ["control_missing"]
     fwd = [q for q in c.get("requests") or [] if q.get("forwarded")]
     ok = [q for q in fwd if q.get("status") == 200]
-    blocks = sum(int((q.get("blocks") or {}).get(t, 0)) for q in ok for t in ("thinking", "redacted_thinking"))
-    ts = c.get("thinking_settle")
-    thought = (is_num(ts) and ts > 0) or blocks > 0 or any(
-        is_num(settle_thinking(q.get("usage"))) and settle_thinking(q.get("usage")) > 0 for q in ok)
+    thought = _thought(c, ok)
     void = []
-    if any((q.get("thinking") or {}).get("type") == "disabled" for q in fwd):
+    if any(_disabled(q) for q in fwd):
         void.append("control_request_disabled")
-    if not thought:
+    if not ok:
+        void.append(f"control_failed:{c.get('error')}")
+    elif not thought:
         void.append("control_no_thinking")
-    return thought, void
+    return bool(ok), thought, void
 
 
 def verdict_of(rows: list[Record], models: list[str], dry_run: bool) -> Record:
@@ -705,15 +728,15 @@ def verdict_of(rows: list[Record], models: list[str], dry_run: bool) -> Record:
         per_call = {}
         fails: list[str] = []
         voids: list[str] = list(run_void)
+        answered, thought, cvoid = control_codes(control)
         for c in overrides:
-            f, v = call_codes(c)
+            f, v = call_codes(c, answered)
             per_call[c["label"]] = {"fail": f, "void": v}
             fails += f
             voids += v
         n_override = sum(1 for _, a in ARMS if a == "override")
         if len(overrides) < n_override:
             voids.append("override_calls_missing" + (":cap" if any(s["model"] == m for s in skips) else ""))
-        thought, cvoid = control_codes(control)
         if fails:
             outcome = "fail"
         elif voids or cvoid:
@@ -734,7 +757,8 @@ def verdict_of(rows: list[Record], models: list[str], dry_run: bool) -> Record:
             "reported_usd": c.get("reported_usd"), "usd": c.get("usd"), "wall_s": c.get("wall_s"),
             "stop_reason": c.get("stop_reason"), "requests": len(fwd),
             "request_thinking": [q.get("thinking") for q in fwd],
-            "statuses": [q.get("status") for q in fwd],
+            "statuses": [q.get("status") for q in fwd], "body_bytes": [q.get("body_bytes") for q in fwd],
+            "max_tokens": [q.get("max_tokens") for q in fwd],
             "blocks": [q.get("blocks") for q in fwd],
             "error_messages": [q.get("error_message") for q in fwd if q.get("error_message")],
             "answer": c.get("answer")})
@@ -834,6 +858,7 @@ def print_verdict(v: Mapping[str, Any]) -> None:
         print(f"call {c['model']} {c['label']} {c['arm']} error {c['error']} thinking_settle {c['thinking_settle']} "
               f"thinking_model_usage {c['thinking_model_usage']} output {c['output_tokens']} requests {c['requests']} "
               f"request_thinking {json.dumps(c['request_thinking'], sort_keys=True)} statuses {c['statuses']} "
+              f"body_bytes {c['body_bytes']} max_tokens {c['max_tokens']} "
               f"blocks {json.dumps(c['blocks'], sort_keys=True)} usd {c['usd']} reported {c['reported_usd']} "
               f"wall_s {c['wall_s']} stop {c['stop_reason']}")
     for m, r in v["models"].items():
@@ -928,6 +953,9 @@ def self_test(here: Path) -> None:
                      "blocks": dict(blocks or {"text": 1}), "usd": 0.001}
         if status == 200:
             r["usage"] = {"output_tokens": 10 + ts, "output_tokens_details": {"thinking_tokens": ts}}
+        else:
+            r["error_type"] = {400: "invalid_request_error", 401: "authentication_error", 404: "not_found_error",
+                               529: "overloaded_error"}.get(status, "api_error")
         return r
 
     def call(model: str, label: str, arm: str, reqs: list[Record], ts: int | None = 0, error: str | None = None,
@@ -958,10 +986,27 @@ def self_test(here: Path) -> None:
     r = outcome(ok1, call(S, "O2", "override", [req(dis, status=529)], ts=None, error="upstream_retry"))
     assert r["outcome"] == "void" and "transient" in r["void"], "529 only: void"
     r = outcome(ok1, call(S, "O2", "override", [], ts=None, error="ProcessError"))
-    assert r["outcome"] == "fail" and r["fail"] == ["other_error:ProcessError"], "unexplained error: fail"
+    assert r["outcome"] == "void" and r["void"] == ["harness_error:ProcessError"], "nothing reached the API: void"
+    r = outcome(ok1, call(S, "O2", "override", [req(dis)], ts=0, error="ProcessError"))
+    assert r["outcome"] == "fail" and r["fail"] == ["other_error:ProcessError"], "API answered, call failed: fail"
+    # an expired token (401 everywhere) or an unknown model id (404) is never a measured fail
+    for st in (401, 404):
+        r = outcome(call(S, "O1", "override", [req(dis, status=st)], ts=0, error="ResultError"),
+                    call(S, "O2", "override", [req(dis, status=st)], ts=0, error="ResultError"),
+                    call(S, "C", "control", [req(None, status=st)], ts=0, error="ResultError"))
+        assert r["outcome"] == "void" and f"upstream_4xx:{st}" in r["void"] and r["fail"] == [], f"{st}: void"
+    r = outcome(call(S, "O1", "override", [req(dis, status=400)], ts=0, error="ResultError"), ok2,
+                call(S, "C", "control", [req(None, status=529)], ts=None, error="upstream_retry"))
+    assert r["outcome"] == "void" and "override_400_control_unanswered" in r["void"], "400 without a control"
+    r = outcome(ok1, call(S, "O2", "override", [req(dis, status=529), req(dis)], ts=0))
+    assert r["outcome"] == "void" and r["void"] == ["response_unverified"], "a non-200 inside a success"
+    unparsed = req(dis) | {"usage": {}, "settled": False}
+    assert outcome(ok1, call(S, "O2", "override", [unparsed]))["void"] == ["response_unverified"], "unparsed 200"
     assert outcome(ok1, None)["outcome"] == "void", "a missing override call: void"
     r = outcome(ok1, ok2, call(S, "C", "control", [req(None)]))
     assert r["outcome"] == "void" and "control_no_thinking" in r["void"], "no positive control: void"
+    r = outcome(ok1, ok2, call(S, "C", "control", [req(None, status=529)], ts=None, error="upstream_retry"))
+    assert r["outcome"] == "void" and r["void"] == ["control_failed:upstream_retry"], "control failed: void"
     assert outcome(ok1, ok2, None)["void"] == ["control_missing"]
     r = outcome(call(S, "O1", "override", [req(dis, ts=5)], ts=5), ok2, None)
     assert r["outcome"] == "fail", "a measured fail stands without the control"
