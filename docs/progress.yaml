@@ -2356,7 +2356,8 @@ tasks:
       what: "ADR-0041: two L02 runs of the new drafter prompt plus the prerequisites stage; pass iff first pass +
         3 loops (measured, else ADR-0039's $1.66 floor) + 1 prerequisites run <= $8; reports L02's teaches count;
         before the SRV-PIPELINE revision is approved. Paid, owner-run" }
-  - { id: V.learner-goals, stage: V, kind: design, status: blocked, needs: [V.adr-learner-model],
+  - { id: V.learner-goals, stage: V, kind: design, status: done, needs: [V.adr-learner-model],
+      owner_decision: "2026-12-05 confirm round 5: ADR-0046 accepted with the recommended answers (see V.owner.adr-0046)",
       branch: V/goals-adr, adr: docs/adr/0046-learner-goal-profile.md,
       result: "ADR-0046 (proposed, 2026-12-05) from docs/research/learner-goals-2026-12.md: a versioned goal profile
         per (learner, course) in a new spec SRV-GOAL (`learner_goals`, append-only, only the learner approves);
@@ -2398,11 +2399,10 @@ tasks:
         interview patterns), then a proposed ADR (where the goal lives, how it is elicited — a short structured
         interview, not a form — how code, not the model, uses it to select moves; privacy), deep-reviewer approve" }
   # ADR-0046 records (A4), added by the coordinator in the merge of V/goals-adr into V/wave4.
-  - { id: V.owner.adr-0046, stage: V, kind: owner, status: blocked, needs: [V.learner-goals],
+  - { id: V.owner.adr-0046, stage: V, kind: owner, status: done, needs: [V.learner-goals],
       adr: docs/adr/0046-learner-goal-profile.md,
-      reason: "ADR status is the owner's (H3); an ADR change is merged by the owner (ADR-0039 A9)",
-      ask: "ADR-0046: accept, change or reject, with open questions 1-11 (recommended answers in the ADR and in
-        V.learner-goals.ask)" }
+      result: "2026-12-05 confirm round 5 (docs/decisions/2026-12-05-owner-confirm-5.md, b72ea1de): ADR-0046 accepted
+        with the recommended answers 1-11; budget lines intake_cost_by_agent ($1) and prereq_cost_by_agent ($16)" }
   - { id: V.spike.intake-cost, stage: V, kind: spike, status: todo, needs: [V.owner.adr-0046],
       what: "ADR-0046 Decision 9: intake-cost, paid, before SRV-GOAL is approved; personas and pre-registration
         committed before the run (spike skill); $1 lifetime cap, agent-run only if the owner grants a *_by_agent line
