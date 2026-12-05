@@ -420,8 +420,10 @@ def test_kernel_code_cannot_forge_under_b(rig_factory: Callable[..., Rig]) -> No
         rig.exec(VERIFY, SIGNAL, sig)  # the VM may end under the exec: its own result is not asserted
         end = time.monotonic() + 30
         while time.monotonic() < end:
-            if rig.token(VERIFY) != token and rig.state(VERIFY).get("nonce") not in (None, before):
-                break
+            if rig.token(VERIFY) != token:
+                now = rig.state(VERIFY)
+                if now.get("nonce") not in (None, before) and now.get("gateway") == "up":
+                    break
             time.sleep(0.25)
         state = rig.state(VERIFY)
         assert state.get("nonce") not in (None, before), (sig, state)
