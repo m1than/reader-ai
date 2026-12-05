@@ -37,6 +37,11 @@ class Params:
     guess: float = 0.2  # correct while not known
     slip: float = 0.10  # wrong while known
     forget: float = 0.01  # per calendar day since the concept was last practised
+    # Part 1b (README "Part 1b"): "adr0041" is part 1's schedule, unchanged; "adr0043" is ADR-0043 Decision 3's
+    # serving model (a review session of its own, server-written `serve` rows, re-checks first in every session).
+    serving: str = "adr0041"
+    reserved_mastered: int = 0  # re-check slots reserved for due `mastered` concepts (ADR-0043 Decision 4, H-cap)
+    review_first: bool = True  # 1b: on a review day the review session is opened before the lesson session
 
 
 @dataclass
@@ -55,6 +60,8 @@ class Sim:
     pending_review: list[str] = field(default_factory=list)
     seq: int = 0
     last_day: int = -1  # day of the course's last session
+    served: dict[int, str] = field(default_factory=dict)  # 1b: answer seq -> the sim's own served_as (check.py)
+    slots: list[tuple[int, int]] = field(default_factory=list)  # 1b: (due mastered, mastered served) per session
 
     def emit(self, e: Event) -> None:
         self.seq += 1
@@ -73,11 +80,20 @@ class Sim:
         self.decay(c, day)
         k = self.known[c]
         correct = self.rng.random() < ((1 - self.p.slip) if k else self.p.guess)
-        self.emit({
-            "day": day, "session": session, "session_kind": session_kind, "served_as": served_as,
-            "kind": "answer", "cell_kind": "check", "answer_type": "choice", "item": item, "concepts": [c],
-            "outcome": "correct" if correct else "wrong",
-        })
+        if self.p.serving == "adr0043":
+            # The server sets served_as and session_kind (ADR-0043 Decision 3): the answer row carries neither, and
+            # rules.derive() reads them from the session's `session_start` and `serve` rows.
+            self.emit({
+                "day": day, "session": session, "kind": "answer", "cell_kind": "check", "answer_type": "choice",
+                "item": item, "concepts": [c], "outcome": "correct" if correct else "wrong",
+            })
+            self.served[self.seq] = served_as
+        else:
+            self.emit({
+                "day": day, "session": session, "session_kind": session_kind, "served_as": served_as,
+                "kind": "answer", "cell_kind": "check", "answer_type": "choice", "item": item, "concepts": [c],
+                "outcome": "correct" if correct else "wrong",
+            })
         self.truth[self.seq] = k
         self.item_last_answer[item] = self.seq
         # Live rules: every simulated check answer is a first attempt per (item, session) and re-checks are served
@@ -90,8 +106,8 @@ class Sim:
             self.mastered_interval[c] = 1
         elif before == "mastered" and cs.state == "mastered":
             self.mastered_interval[c] *= 2
-        if why in ("error_run", "attempts"):
-            self.pending_review.append(c)
+        if why in ("error_run", "attempts") and not (self.p.serving == "adr0043" and c in self.pending_review):
+            self.pending_review.append(c)  # 1b: a concept re-flagged while its review waits is queued once
         if not correct and not self.known[c] and self.rng.random() < self.p.p_feedback:
             self.known[c] = True
 
@@ -100,7 +116,91 @@ class Sim:
         gap = self.mastered_interval.get(c, 1) if cs.state == "mastered" else 1
         return self.last_counted_day[c] + gap
 
+    def schedule(self, day: int) -> list[str]:
+        """Due re-checks for a session opened now (ADR-0041 order: gap, learning, mastered; oldest due first), with
+        `reserved_mastered` of the cap taken first by the oldest due `mastered` concepts; unused reserved slots go
+        to the others. Served in the ADR-0041 order."""
+        due = [c for c, cs in self.live.items() if cs.state in PRIORITY and self.due(c) <= day]
+        order = sorted(due, key=lambda c: (PRIORITY[self.live[c].state], self.due(c)))
+        mastered = [c for c in order if self.live[c].state == "mastered"]
+        first = mastered[: min(self.p.reserved_mastered, self.p.recheck_cap)]
+        rest = [c for c in order if c not in first][: self.p.recheck_cap - len(first)]
+        chosen = [c for c in order if c in first or c in rest]
+        self.slots.append((len(mastered), sum(1 for c in chosen if self.live[c].state == "mastered")))
+        return chosen
+
+    def open(self, day: int, sid: str, kind: str, rows: list[tuple[str, str, str]]) -> None:
+        """`session_start` with its server-set kind, then one `serve` row per scheduled (concept, item, served_as)."""
+        self.emit({"day": day, "session": sid, "session_kind": kind, "kind": "session_start", "concepts": []})
+        for c, item, served_as in rows:
+            self.emit({"day": day, "session": sid, "kind": "serve", "item": item, "concepts": [c],
+                       "served_as": served_as})
+
+    def recheck_item(self, c: str) -> str:
+        return min(self.items[c], key=lambda i: self.item_last_answer.get(i, 0))
+
+    def session_1b(self, day: int, sid: str, lesson: tuple[int, int]) -> None:
+        """ADR-0043 Decision 3. A study day with earlier flags waiting (and the review not declined) has a review
+        session and the lesson session, the review first unless `review_first` is False (README, part 1b); each
+        session schedules its due re-checks before anything else."""
+        to_review = list(self.pending_review)  # flags of earlier sessions only, as in part 1
+        take = bool(to_review) and not self.rng.random() < self.p.p_decline
+        if to_review and not take:
+            for c in to_review:
+                self.pending_review.remove(c)
+        if take and self.p.review_first:
+            self.review_session(day, f"{sid}r", to_review)
+        self.lesson_session(day, sid, lesson)
+        if take and not self.p.review_first:
+            self.review_session(day, f"{sid}r", to_review)
+
+    def review_session(self, day: int, rid: str, to_review: list[str]) -> None:
+        rechecks = [(c, self.recheck_item(c)) for c in self.schedule(day)]
+        taken = {i for _, i in rechecks}
+        budget, review = self.p.review_cap, []
+        for c in to_review:
+            items = [i for i in self.items[c] if i not in taken]
+            if len(items) > budget:
+                break
+            budget -= len(items)
+            self.pending_review.remove(c)
+            review.append((c, items))
+        self.open(day, rid, "review", [(c, i, "recheck") for c, i in rechecks]
+                  + [(c, i, "review") for c, items in review for i in items])
+        for c, item in rechecks:
+            self.answer(c, item, day, rid, "review", "recheck")
+        for c, items in review:
+            self.decay(c, day)
+            if not self.known[c] and self.rng.random() < self.p.p_review:
+                self.known[c] = True
+            for item in items:
+                self.answer(c, item, day, rid, "review", "review")
+
+    def lesson_session(self, day: int, sid: str, lesson: tuple[int, int]) -> None:
+        rechecks = [(c, self.recheck_item(c)) for c in self.schedule(day)]
+        self.open(day, sid, "lesson", [(c, i, "recheck") for c, i in rechecks])
+        for c, item in rechecks:
+            self.answer(c, item, day, sid, "lesson", "recheck")
+        index, part = lesson
+        concepts = [f"L{index}c{j}" for j in range(self.p.teaches)]
+        if part == 0:
+            for c in concepts:
+                self.known[c] = self.rng.random() < self.p.p_prior
+                self.last_practice[c] = day
+                self.items[c] = [f"{c}i{n}" for n in range(self.p.items_per_concept)]
+        if part == self.lesson_len(index) - 1:
+            for c in concepts:
+                self.decay(c, day)
+                if not self.known[c] and self.rng.random() < self.p.p_read:
+                    self.known[c] = True
+            for c in concepts:
+                for item in self.items[c]:
+                    self.answer(c, item, day, sid, "lesson", "in_lesson")
+
     def session(self, day: int, sid: str, lesson: tuple[int, int]) -> None:
+        if self.p.serving == "adr0043":
+            self.session_1b(day, sid, lesson)
+            return
         self.emit({"day": day, "session": sid, "session_kind": "lesson", "served_as": "", "kind": "session_start",
                    "concepts": []})
         # Flags of earlier sessions only: learner.diagnose runs after session_end (ADR-0041 Decisions 2 and 5).

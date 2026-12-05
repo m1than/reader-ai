@@ -5,6 +5,8 @@ Usage: python3 -I spikes/learner-rules/check.py
 
 from __future__ import annotations
 
+import hashlib
+import json
 import random
 import sys
 from pathlib import Path
@@ -12,7 +14,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from rules import (  # noqa: E402
-    ConceptState, Event, decisions, flags, gap_window, mastery_window, replay, step, wilson_lower,
+    ConceptState, Event, Refused, day_of, decisions, derive, flags, gap_window, mastery_window, probe_window, probes,
+    replay, step, wilson_lower,
 )
 from sim import Params, Sim, simulate  # noqa: E402
 
@@ -142,7 +145,103 @@ def main() -> None:
         if seed == 0:
             ok(not any(truth.values()), "negative control: never known")
     ok(n > 100 and abs(hits / n - 0.5) < 0.05, f"negative control: precision {hits / n:.3f} ~ guess 0.5 (n={n})")
+    part_1b()
     print("all checks passed")
+
+
+# sha256 of part 1's simulate(Params(), seed) output, computed on commit 9c4b00b0 before part 1b changed sim.py.
+PART1_SHA = {
+    7: "9524a2f7b3927ea10401e314b9266bb7d8fab022f7947132cb09b2240db5e67f",
+    8: "c97578311b1b02e81715a245dc77f5e65979cfd0b423a3f8703da2980ff9ddcd",
+    11: "41d9c90dc552890ef9a4451c2bc282f916896a86b320ae5c7868e9e90f5e2031",
+}
+
+
+def part_1b() -> None:
+    """Criterion H1b (README, part 1b)."""
+    for seed, sha in PART1_SHA.items():
+        ev_, tr_, last_ = simulate(Params(), seed)
+        got = hashlib.sha256(json.dumps([ev_, sorted(tr_.items()), last_], sort_keys=True).encode()).hexdigest()
+        ok(got == sha, f"part 1 simulation unchanged (seed {seed})")
+
+    # The day of the 1-day rule in Asia/Dubai (UTC+4, no daylight saving).
+    ok(str(day_of("2026-12-04T19:59:59+00:00")) == "2026-12-04" and str(day_of("2026-12-04T20:00:00Z")) == "2026-12-05"
+       and str(day_of("2026-12-05T00:30:00+04:00")) == "2026-12-05", "day boundary: 20:00 UTC = midnight Asia/Dubai")
+
+    # derive(): served_as and session_kind from session_start and serve rows; client values ignored; refusals.
+    def row(seq: int, session: str, kind: str, **kw: object) -> Event:
+        return {"id": f"e{seq}", "seq": seq, "day": 0, "session": session, "kind": kind, "concepts": ["x"], **kw}
+
+    log = [
+        row(1, "s", "session_start", session_kind="lesson", concepts=[]),
+        row(2, "s", "session_start", session_kind="review", concepts=[]),  # retried start: ignored
+        row(3, "s", "serve", item="a", served_as="recheck"),
+        row(4, "s", "answer", item="a", served_as="review", session_kind="review"),  # client values: ignored
+        row(5, "s", "answer", item="b"),
+        row(6, "r", "session_start", session_kind="review", concepts=[]),
+        row(7, "r", "serve", item="b", served_as="review"),
+        row(8, "r", "answer", item="b"),
+    ]
+    d = {e["seq"]: (e["session_kind"], e["served_as"]) for e in derive(log) if e["kind"] == "answer"}
+    ok(d == {4: ("lesson", "recheck"), 5: ("lesson", "in_lesson"), 8: ("review", "review")},
+       "derive: serve row, in-lesson default, review session, retried start, client values ignored")
+    for bad, what in ((log + [row(9, "r", "answer", item="c")], "an unserved answer in a review session"),
+                      ([row(1, "z", "answer", item="a")], "an answer with no session_start")):
+        try:
+            derive(bad)
+            ok(False, f"derive refuses {what}")
+        except Refused:
+            ok(True, f"derive refuses {what}")
+
+    # probes(): probe before review, review first, no re-check yet; the window.
+    def a(seq: int, day: int, session: str, item: str, outcome: str, served_as: str, sk: str = "lesson") -> Event:
+        return ev(seq, day, session, item, outcome, served_as=served_as, session_kind=sk)
+
+    flag = [a(1, 0, "s0", "a", "wrong", "in_lesson"), a(2, 0, "s0", "b", "wrong", "in_lesson")]
+    pr = probes(flag + [a(3, 1, "s1r", "a", "correct", "recheck", "review"),
+                        a(4, 1, "s1r", "b", "correct", "review", "review")])
+    ok(len(pr) == 1 and pr[0].probe is not None and pr[0].probe.day - pr[0].day == 1 and pr[0].probe.correct,
+       "probe: re-check before the review, 1 day after the flag, correct")
+    ok([st for _, st in probe_window(pr, 1)] == ["no_recheck"] and [st for _, st in probe_window(pr, 2)] == ["probed"],
+       "probe window is causal")
+    pr = probes(flag + [a(3, 1, "s1r", "b", "correct", "review", "review"),
+                        a(4, 2, "s2", "a", "correct", "recheck")])
+    ok(pr[0].probe is None and pr[0].review_day == 1 and [st for _, st in probe_window(pr, 9)] == ["review_first"],
+       "probe: a review answer first -> review_first")
+    ok([st for _, st in probe_window(probes(flag), 9)] == ["no_recheck"], "probe: nothing after the flag -> no_recheck")
+
+    # The 1b simulator: answers carry no served_as; derive() equals the sim's own; live state == replay; no item twice
+    # in a session; every session's re-checks precede its review items (serve rows and answers); the cap per session;
+    # reserved slots taken when mastered concepts are due.
+    for cap, res, rfirst in ((5, 0, True), (5, 2, True), (8, 1, True), (5, 0, False)):
+        for seed in (7, 8):
+            s = Sim(Params(serving="adr0043", recheck_cap=cap, reserved_mastered=res, review_first=rfirst),
+                    random.Random(seed))
+            s.run()
+            tag = f"1b cap {cap} slots {res}{'' if rfirst else ' lesson-first'} seed {seed}"
+            ok(not any("served_as" in e or "session_kind" in e for e in s.events if e["kind"] == "answer"),
+               f"{tag}: answer rows carry no served_as or session_kind")
+            dv = derive(s.events)
+            ok({e["seq"]: e["served_as"] for e in dv if e["kind"] == "answer"} == s.served, f"{tag}: derive == sim")
+            rp = replay(dv)
+            ok({c: vars(x) for c, x in s.live.items()} == {c: vars(x) for c, x in rp.states.items()},
+               f"{tag}: live state == replay")
+            by_session: dict[str, list[Event]] = {}
+            for e in dv:
+                by_session.setdefault(str(e["session"]), []).append(e)
+            twice = order = over = False
+            for es in by_session.values():
+                served = [str(e["item"]) for e in es if e["kind"] == "serve"]
+                twice |= len(served) != len(set(served))
+                for k in ("serve", "answer"):
+                    seen = [str(e["served_as"]) for e in es if e["kind"] == k and e["served_as"] in ("recheck", "review")]
+                    order |= seen != sorted(seen)  # "recheck" < "review"
+                over |= sum(1 for e in es if e["kind"] == "serve" and e["served_as"] == "recheck") > cap
+            ok(not twice and not order and not over, f"{tag}: no item twice, re-checks first, cap {cap} per session")
+            ok(all(m >= min(res, due) for due, m in s.slots), f"{tag}: reserved slots go to due mastered concepts")
+            ok(any(e["served_as"] == "review" for e in dv) and any(e["session_kind"] == "review" for e in dv)
+               and any(e["served_as"] == "recheck" and e["session_kind"] == "review" for e in dv),
+               f"{tag}: review sessions exist and serve re-checks first")
 
 
 if __name__ == "__main__":
