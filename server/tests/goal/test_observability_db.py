@@ -65,7 +65,7 @@ async def exercise(pg: Pg, tmp_path: Path) -> list[str]:
             await c.post("/api/goal/reasks", json={"course_id": str(w.courses["ivan"])})
             await c.get(f"/api/goal?course_id={w.courses['ivan']}")
         await run_sweep(w)
-        job_args = [json.dumps(a) for _k, a in jobs.enqueued]
+        job_args = [json.dumps(a, default=str) for _k, a in jobs.enqueued]
         job_args += [r[0] for r in await rows(w.engine, "SELECT args::text FROM job_keys WHERE kind LIKE 'goal.%'")]
     return job_args
 
@@ -77,6 +77,9 @@ async def test_canaries_reach_no_span_log_or_job_args(pg: Pg, tmp_path: Path, ca
         job_args = await exercise(pg, tmp_path)
         spans = finished(handle, memory)
     assert spans, "the tracer recorded spans (the oracle is not vacuous)"
+    # The allow-list exporter drops unlisted keys and every span event before the memory exporter sees them, and
+    # logs each drop; a goal attribute or event would show up there.
+    assert not [r for r in caplog.records if "obs dropped" in r.getMessage()]
     texts = [json.dumps(dict(s.attributes or {}), ensure_ascii=False) for s in spans]
     texts += [json.dumps(dict(e.attributes or {}), ensure_ascii=False) for s in spans for e in s.events]
     texts += [rec.getMessage() for rec in caplog.records]

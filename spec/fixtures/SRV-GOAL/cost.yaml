@@ -25,9 +25,10 @@ inputs:
   cli_overhead_tokens: 1000          # SRV-AGENT bounds (≈ 410 measured, 2.4×)
   chars_per_token_floor: 2.0         # SRV-AGENT bounds (the reserve's estimator)
   cli_output_recovery_max: 3         # SRV-AGENT bounds: a continued turn re-requests at most 3 times
-  tokens_per_byte_max: 0.6           # spikes/intake-cost README (upper bound; Russian measured 0.53 tokens per byte)
+  tokens_per_byte_sizing: 0.6        # spikes/intake-cost README (Russian measured 0.53): used only to SIZE the statement's output, not as a bound
+  tokens_per_byte_bound: 1.0         # the worst case's bound: a token is at least one UTF-8 byte (as SRV-TUTOR's cost.yaml: tokens ≤ bytes)
   statement_bytes_per_char: 2        # the statement's size for max_output_tokens: ru/en text, Cyrillic 2 bytes (a longer output only truncates and falls back)
-  input_bytes_per_char_max: 4        # the prompt's bound: answers accept any code point, and UTF-8 takes at most 4 bytes
+  input_bytes_per_char_max: 4        # the prompt's byte bound: answers accept any code point, UTF-8 takes at most 4 bytes, and a JSON-escaped ASCII character takes 2
   system_chars_max: 2000             # FR-GOAL-7: the prompt file's bound (intake-v1.md is 1,792 bytes, ASCII)
   # FR-GOAL-6's user prompt bound, worst case, JSON-escaped (every character of an answer or a probe may escape to
   # two: a quote, a backslash, a newline or a tab; other C0 controls are refused in answers, titles and outputs, so
@@ -43,6 +44,9 @@ inputs:
   entry_overhead_chars: 43
   header_overhead_chars: 150
   prompt_chars_max: 19500            # SRV-GOAL bounds: ≥ the formula above (19,223), rounded up
+  # The same prompt in UTF-8 bytes: 11 × (4 × 500 + 4 × 300 + 43) + (4 × 200 + 4 × 300 + 150) = 37,823 (an escaped
+  # character is 2 bytes of ASCII and a 4-byte character never escapes, so 4 bytes per character bounds both).
+  prompt_bytes_max: 38000
   statement_chars: 500
   thinking_allowance_tokens: 900     # chosen: ≥ 2.5 × the measured per-call maximum (347 thinking tokens)
   intake_cap_usd: 0.15               # FR-GOAL-7 (chosen from the measurement below; equals ADR-0046 D9's pass bar)
@@ -64,13 +68,22 @@ measured:                            # spikes/intake-cost/RESULT.md
 
 derived_by_test:                     # USD and tokens, for readers
   prompt_chars_formula: 19223        # 11 × (1000 + 600 + 43) + (400 + 600 + 150) = 18,073 + 1,150 (≤ prompt_chars_max)
-  statement_tokens_max: 600          # 500 chars × 2 bytes × 0.6
+  statement_tokens_max: 600          # 500 chars × 2 bytes × 0.6 (sizing)
   max_output_tokens: 1500            # 600 + 900 (FR-GOAL-7)
   reserve_per_call_max: 0.062        # (1000 + ceil((2000 + 19500) / 2.0)) × 4e-6 + 1500 × 10e-6 = 11,750 × 4e-6 + 0.015
-  worst_call_actual: 0.256           # (1000 + 0.6 × (2000 + 4 × 19500)) × 4e-6 + (1 + 3) × 1500 × 10e-6 = 0.196 + 0.06
+  prompt_bytes_formula: 37823
+  input_tokens_max: 41000            # cli_overhead 1000 + system 2000 bytes + prompt_bytes_max 38000, at ≤ 1 token per byte
+  # The worst call, with the CLI's continued turn (SRV-AGENT FR-AGENT-9: at most 3 re-requests; its measured
+  # 4-request row re-read the cached prompt and re-wrote the growing output): the first request writes the input to
+  # the 1-hour cache; each of the 3 re-requests reads the input and the output so far (at most 4 × 1,500) from the
+  # cache and writes the previous outputs (1,500 + 3,000 + 4,500) to it; 4 outputs of 1,500 tokens.
+  #   41,000 × 4e-6 + 3 × (41,000 + 6,000) × 0.1e-6 + 9,000 × 4e-6 + 4 × 1,500 × 10e-6
+  #   = 0.164 + 0.0141 + 0.036 + 0.06
+  worst_call_actual: 0.2741
   # One call of an intake is in flight at a time: `goal.turn` runs on the worker's main lane, concurrency 1
-  # (SRV-EVENTS), so a discarded call settles before the next call's run-cap check. Hence the bound below.
-  intake_spend_bound: 0.406          # intake_cap_usd + worst_call_actual (SRV-AGENT FR-AGENT-9: overshoot bounded by the call in flight)
+  # (SRV-EVENTS), so a discarded call settles before the next call's run-cap check. Hence the bound below, an upper
+  # bound under those three facts (tokens ≤ bytes, ≤ 3 re-requests, one call in flight).
+  intake_spend_bound: 0.4241         # intake_cap_usd + worst_call_actual (SRV-AGENT FR-AGENT-9: overshoot bounded by the call in flight)
   # max_output_tokens 1500 is above the spike's 1000; the measured cost stands because no measured call came near
   # either (largest output 355 tokens): the cap prices the reserve, which grows by $0.005 per call.
   headroom_over_measured: 4.46       # 0.15 / 0.033632 (the measured 7-call figure)

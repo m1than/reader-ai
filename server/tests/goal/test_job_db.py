@@ -7,6 +7,7 @@ the SRV-AGENT code mapping, exactly-once resolution and its write set. [db, fake
 from __future__ import annotations
 
 import asyncio
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -70,9 +71,9 @@ async def test_the_stage_call(pg: Pg, tmp_path: Path) -> None:
         )
         assert call.system == (FIXTURES / "intake-v1.md").read_text(encoding="utf-8")
         assert (call.max_output_tokens, call.run_cap_usd, call.daily_budget_usd) == (
-            b["max_output_tokens"], b["intake_cap_usd"], b["intake_daily_usd"],
+            b["max_output_tokens"], Decimal(str(b["intake_cap_usd"])), Decimal(str(b["intake_daily_usd"])),
         )
-        assert call.floor_usd == 0
+        assert call.floor_usd == Decimal(0)
         assert call.thinking_off is True and call.abort_on_retry is True
         assert 7.5 <= call.deadline_s <= 8.0  # 10 s from submission, 2 s already gone
         assert await scalar(w.engine, "SELECT state FROM goal_calls WHERE id = :i", i=call_id) == "done"
@@ -100,8 +101,24 @@ async def test_no_call_when_not_pending_or_too_late_or_without_consent(pg: Pg, t
         )
 
 
+async def test_a_tombstoned_course_refuses_the_call(pg: Pg, tmp_path: Path) -> None:
+    need("reader.goal.jobs")
+    jobs = FakeJobs()
+    async with world(pg, tmp_path) as w, client(w, jobs=jobs) as c:
+        _v, call_id = await pending_call(w, jobs, c)
+        await execute(w.engine, "UPDATE courses SET deleted_at = now(), position = NULL WHERE id = :c",
+                      c=w.courses["ivan"])
+        provider = FakeProvider()
+        await run_turn(w, call_id, provider)
+        assert provider.calls == []
+        assert (await rows(w.engine, "SELECT state, codes FROM goal_calls WHERE id = :i", i=call_id))[0] == (
+            "refused", ["course_deleted"],
+        )
+
+
 CODES = [
     ("budget_exhausted", "refused"), ("daily_budget_exhausted", "refused"), ("monthly_budget_exhausted", "refused"),
+    ("task_budget_exhausted", "refused"), ("index_budget_exhausted", "refused"),
     ("provider_missing", "refused"), ("unknown_model", "refused"), ("line_invalid", "refused"),
     ("cap_missing", "refused"), ("deadline_exceeded", "late"), ("sdk_error", "error"), ("rate_limited", "error"),
     ("provider_unavailable", "error"), ("upstream_retry", "error"), ("tools_mismatch", "error"),

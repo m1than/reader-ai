@@ -90,6 +90,8 @@ async def test_yes_after_a_withdraw_and_foreign_reasks(pg: Pg, tmp_path: Path) -
             r = await c.post("/api/goal/versions", json={"course_id": str(w.courses["ivan"]), "base_version": 1,
                                                          "action": "withdraw"})
             assert r.status_code == 201
+            still = await ask(c, w)  # the open re-ask outlives the withdrawal
+            assert (still["id"], still["statement"], still["refocus"]) == (offered["id"], None, False)
             r = await c.post(f"/api/goal/reasks/{offered['id']}", json={"answer": "yes"})
             assert r.status_code == 200
             assert await scalar(w.engine, "SELECT max(version) FROM learner_goals") == 2  # no recheck version

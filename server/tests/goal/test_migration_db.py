@@ -19,7 +19,8 @@ pytestmark = pytest.mark.anyio
 async def insert_goal(w: World, handle: str = "ivan", **cols: Any) -> uuid.UUID:
     from sqlalchemy import text
 
-    values = {"owner_id": w.users[handle], "course_id": w.courses[handle], "state": "draft", "source": "intake", **cols}
+    values = {"owner_id": w.users[handle], "course_id": w.courses.get(handle), "state": "draft", "source": "intake",
+              **cols}
     names = ", ".join(values)
     params = ", ".join(f":{k}" for k in values)
     async with w.engine.begin() as conn:
@@ -109,11 +110,22 @@ async def test_reask_answer_is_set_once(pg: Pg, tmp_path: Path) -> None:
 async def test_owns_data_counts_a_goal_row(pg: Pg, tmp_path: Path) -> None:
     need("reader.goal")
     async with world(pg, tmp_path) as w:
+        import secrets
+
         from reader.auth import manage
 
-        await insert_goal(w, "anna", course_id=None, material_id="m-3")
+        await execute(
+            w.engine,
+            "INSERT INTO users (handle, role, webauthn_user_id, display_name, consent_evaluation, handle_skeleton)"
+            " VALUES ('zoe', 'learner', :w, 'zoe', false, 'zoe')", w=secrets.token_bytes(64),
+        )
+        zoe = await scalar(w.engine, "SELECT id FROM users WHERE handle = 'zoe'")
+        w.users["zoe"] = zoe
         async with w.engine.connect() as conn:
-            assert await manage.owns_data(conn, w.users["anna"]) is True
+            assert await manage.owns_data(conn, zoe) is False
+        await insert_goal(w, "zoe", course_id=None, material_id="m-3")
+        async with w.engine.connect() as conn:
+            assert await manage.owns_data(conn, zoe) is True
 
 
 async def test_downgrade_drops_exactly_the_goal_tables(pg: Pg, tmp_path: Path) -> None:

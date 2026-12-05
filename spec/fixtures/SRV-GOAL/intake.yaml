@@ -128,8 +128,8 @@ summary_template:
 # `compile` texts state the residuals ADR-0046 Decisions 4 and 5 require.
 consent_texts:
   intake:
-    ru: "Отправлять мои ответы модели, чтобы она задавала уточняющие вопросы и предложила формулировку цели. Без этого вопросы будут из готового списка."
-    en: "Send my answers to the model, so it can ask follow-up questions and draft my goal statement. Without this, the questions come from a fixed list."
+    ru: "Отправлять мои ответы модели, чтобы она задавала уточняющие вопросы и предложила формулировку цели (если включить посреди интервью, уйдут и уже данные ответы). Без этого вопросы будут из готового списка."
+    en: "Send my answers to the model, so it can ask follow-up questions and draft my goal statement (turned on mid-interview, it also sends the answers already given). Without this, the questions come from a fixed list."
   tutor:
     ru: "Отправлять тьютору мою формулировку цели и одно место применения вместе с вопросами. Тьютор отвечает только по материалу; цель может прозвучать в тексте ответа, а ответ хранится как обычно."
     en: "Send my goal statement and one place of use to the tutor with my questions. The tutor answers from the material only; an answer may still echo my goal, and answers are stored as usual."

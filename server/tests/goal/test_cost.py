@@ -23,19 +23,28 @@ def derived() -> dict[str, Any]:
     formula = i["transcript_entries_max"] * (
         2 * i["answer_chars"] + 2 * i["probe_chars"] + i["entry_overhead_chars"]
     ) + (2 * i["title_chars"] + 2 * i["probe_chars"] + i["header_overhead_chars"])
-    statement_tokens = i["statement_chars"] * i["statement_bytes_per_char"] * i["tokens_per_byte_max"]
+    bytes_formula = i["transcript_entries_max"] * (
+        i["input_bytes_per_char_max"] * (i["answer_chars"] + i["probe_chars"]) + i["entry_overhead_chars"]
+    ) + (i["input_bytes_per_char_max"] * (i["title_chars"] + i["probe_chars"]) + i["header_overhead_chars"])
+    statement_tokens = i["statement_chars"] * i["statement_bytes_per_char"] * i["tokens_per_byte_sizing"]
     max_output = statement_tokens + i["thinking_allowance_tokens"]
     prompt_max = i["prompt_chars_max"]
     reserve = (
         i["cli_overhead_tokens"] + math.ceil((i["system_chars_max"] + prompt_max) / i["chars_per_token_floor"])
     ) * p["cache_write_1h"] / 1e6 + max_output * p["output"] / 1e6
+    tokens_in = i["cli_overhead_tokens"] + i["tokens_per_byte_bound"] * (i["system_chars_max"] + i["prompt_bytes_max"])
+    again = i["cli_output_recovery_max"]
+    rewritten = sum(k * max_output for k in range(1, again + 1))  # 1,500 + 3,000 + 4,500 written back to the cache
     worst = (
-        i["cli_overhead_tokens"]
-        + i["tokens_per_byte_max"] * (i["system_chars_max"] + i["input_bytes_per_char_max"] * prompt_max)
-    ) * p["cache_write_1h"] / 1e6 + (1 + i["cli_output_recovery_max"]) * max_output * p["output"] / 1e6
+        tokens_in * p["cache_write_1h"]
+        + again * (tokens_in + (1 + again) * max_output) * p["cache_read"]
+        + rewritten * p["cache_write_1h"]
+        + (1 + again) * max_output * p["output"]
+    ) / 1e6
     return {
-        "formula": formula, "statement_tokens": statement_tokens, "max_output": max_output, "reserve": reserve,
-        "worst": worst, "bound": i["intake_cap_usd"] + worst, "headroom": i["intake_cap_usd"] / m["usd_per_intake_at_7_calls"],
+        "formula": formula, "bytes_formula": bytes_formula, "tokens_in": tokens_in,
+        "statement_tokens": statement_tokens, "max_output": max_output, "reserve": reserve, "worst": worst,
+        "bound": i["intake_cap_usd"] + worst, "headroom": i["intake_cap_usd"] / m["usd_per_intake_at_7_calls"],
         "largest_plus_reserve": m["usd_intake_max"] + reserve,
     }
 
@@ -44,6 +53,8 @@ def test_written_values_match_the_derivation() -> None:
     need("reader.goal.script")
     d, w = derived(), COST["derived_by_test"]
     assert d["formula"] == w["prompt_chars_formula"] <= COST["inputs"]["prompt_chars_max"]
+    assert d["bytes_formula"] == w["prompt_bytes_formula"] <= COST["inputs"]["prompt_bytes_max"]
+    assert d["tokens_in"] == w["input_tokens_max"]
     assert d["statement_tokens"] == w["statement_tokens_max"]
     assert d["max_output"] == w["max_output_tokens"]
     assert round(d["reserve"], 6) == w["reserve_per_call_max"]
@@ -62,7 +73,7 @@ def test_the_caps_follow_the_measurement_with_headroom() -> None:
     assert cap >= m["usd_intake_max"] + d["reserve"]
     assert cap >= 2 * d["reserve"]
     assert cap <= i["adr_pass_bar_usd"]
-    assert i["intake_daily_usd"] == 3 * cap
+    assert i["intake_daily_usd"] == round(3 * cap, 6)
     assert i["thinking_allowance_tokens"] >= 2.5 * m["thinking_tokens_call_max"]
     assert d["max_output"] >= d["statement_tokens"] + m["thinking_tokens_call_max"]
 

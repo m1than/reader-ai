@@ -157,6 +157,8 @@ async def test_chips_and_picks(pg: Pg, tmp_path: Path) -> None:
         v = await step(c, v, skip=True)  # Q3 probe
         v = await step(c, v, skip=True, self_level="some")  # Q4 skipped with its chip
         assert await scalar(w.engine, "SELECT self_level FROM learner_goals") == "some"
+        r = await c.post(f"/api/goal/intakes/{v['intake_id']}/steps", json={"step": v["step"], "skip": True})
+        assert (r.status_code, r.json()["error"]) == (400, "goal_invalid")  # in the form phase only `form`
         v = await step(c, v, form=True)
         assert v["slot"] == "Q6" and [x["ordinal"] for x in v["lessons"]] == [1, 2, 3, 4]
         ivan, anna = w.lessons["ivan"], w.lessons["anna"]
@@ -174,6 +176,46 @@ async def test_chips_and_picks(pg: Pg, tmp_path: Path) -> None:
         assert (r.status_code, r.json()["error"]) == (400, "lesson_unknown")
         v = await step(c, v, focus_lessons=[str(ivan[0]), str(ivan[1])], skip_lessons=[str(ivan[3])])
         assert v["slot"] == "Q7"
+
+
+async def test_redo_supersedes_turns_and_keeps_or_replaces_picks(pg: Pg, tmp_path: Path) -> None:
+    need("reader.goal.routes")
+    async with world(pg, tmp_path) as w, client(w) as c:
+        v = await i1_to_summary(c, w)
+        r = await c.post(f"/api/goal/intakes/{v['intake_id']}/redo", json={"slot": "Q2"})
+        v = r.json()
+        assert (v["phase"], v["slot"], v["probe"]) == ("ask", "Q2", 0)
+        assert await scalar(w.engine, "SELECT count(*) FROM goal_turns WHERE slot = 'Q2' AND superseded") == 2
+        v = await step(c, v, answer="Новый ответ Q2")
+        v = await step(c, v, skip=True)
+        assert v["phase"] == "summary"
+        assert v["fields"]["use_contexts"] == [{"where": "", "how": "Новый ответ Q2"}]
+        assert "Новый ответ Q2" in v["statement_draft"] and "Ответ Q2.0" not in v["statement_draft"]
+        v = (await c.post(f"/api/goal/intakes/{v['intake_id']}/redo", json={"slot": "Q6"})).json()
+        v = await step(c, v, skip=True)  # a skipped redo keeps the picks
+        assert await scalar(w.engine, "SELECT focus_lessons::text FROM learner_goals") == f"{{{w.lessons['ivan'][0]}}}"
+        v = (await c.post(f"/api/goal/intakes/{v['intake_id']}/redo", json={"slot": "Q6"})).json()
+        v = await step(c, v, focus_lessons=[str(w.lessons["ivan"][2])], skip_lessons=[])
+        assert await scalar(w.engine, "SELECT focus_lessons::text FROM learner_goals") == f"{{{w.lessons['ivan'][2]}}}"
+        r = await c.post(f"/api/goal/intakes/{v['intake_id']}/redo", json={"slot": "Q1"})
+        assert (r.status_code, r.json()["error"]) == (409, "redo_limit")
+
+
+async def test_a_tombstoned_course_hides_its_intake(pg: Pg, tmp_path: Path) -> None:
+    need("reader.goal.routes")
+    async with world(pg, tmp_path) as w, client(w) as c:
+        v = await start_intake(c, w)
+        await execute(w.engine, "UPDATE courses SET deleted_at = now(), position = NULL WHERE id = :c",
+                      c=w.courses["ivan"])
+        for method, path, body in (
+            ("GET", f"/api/goal/intakes/{v['intake_id']}", None),
+            ("POST", f"/api/goal/intakes/{v['intake_id']}/steps", {"step": v["step"], "answer": "a"}),
+            ("POST", f"/api/goal/intakes/{v['intake_id']}/done", {}),
+        ):
+            r = await c.request(method, path, json=body)
+            assert (r.status_code, r.json()["error"]) == (404, "course_unknown"), path
+        r = await c.delete(f"/api/goal/intakes/{v['intake_id']}")
+        assert r.status_code == 204
 
 
 async def test_another_learners_intake_and_discard(pg: Pg, tmp_path: Path) -> None:
