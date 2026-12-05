@@ -53,7 +53,8 @@ async def test_course_items_in_order_with_tombstones(pg: Pg, tmp_path: Path) -> 
     expected = graded()["expected"]["items"]
 
     items = await _items(w, "ivan", course)
-    assert [(i.lesson_id, i.ordinal) for i in items] == [(first, 1)] * 6 + [(second, 2)] * 6 + [(third, 3)] * 6
+    lessons = [(first, 1)] * 6 + [(second, 2)] * 6 + [(third, 3)] * 6
+    assert [(i.lesson_id, i.ordinal) for i in items] == lessons
     assert {i.sha256 for i in items} == {sha}
     assert [as_dict(i.item) for i in items] == expected * 3
 
@@ -81,14 +82,14 @@ async def test_course_of_another_owner_or_deleted_is_empty(pg: Pg, tmp_path: Pat
 
 async def test_revision_items_any_revision(pg: Pg, tmp_path: Path) -> None:
     w = await world(pg, tmp_path)
-    course, lesson = await course_and_lesson(w, "ivan")
+    course, lesson = await course_and_lesson(w, "ivan", 3)
     sha, _ = await write(w, "ivan", lesson, graded_bytes())
     await write(w, "ivan", lesson, F01)
     expected = graded()["expected"]
 
     old = await _of(w, "ivan", lesson, sha)
     assert old is not None
-    assert (old.lesson_id, old.sha256) == (lesson, sha)
+    assert (old.lesson_id, old.ordinal, old.sha256) == (lesson, 3, sha)
     assert old.teaches == tuple(expected["teaches"])
     assert old.language == expected["language"]
     assert [as_dict(i) for i in old.items] == expected["items"]
@@ -100,12 +101,17 @@ async def test_revision_items_any_revision(pg: Pg, tmp_path: Path) -> None:
     assert await _of(w, "ivan", lesson, "0" * 64) is None
     assert await _of(w, "ivan", lesson, "not-a-sha") is None
     assert await _of(w, "ivan", "not-a-uuid", sha) is None
+    assert await _of(w, "ivan", uuid.uuid4(), sha) is None
     assert await _of(w, "anna", lesson, sha) is None
+
+    # Tombstones keep their rows and blobs: a replayed log may cite them (FR-LESSON-34).
+    await _sql(w, "UPDATE lessons SET skipped_at = now() WHERE id = :id", id=lesson)
     await _sql(w, "UPDATE lessons SET deleted_at = now() WHERE id = :id", id=lesson)
-    assert await _of(w, "ivan", lesson, sha) is None
-    await _sql(w, "UPDATE lessons SET deleted_at = NULL WHERE id = :id", id=lesson)
     await _sql(w, "UPDATE courses SET deleted_at = now(), position = NULL WHERE id = :id", id=course)
-    assert await _of(w, "ivan", lesson, sha) is None
+    tomb = await _of(w, "ivan", lesson, sha)
+    assert tomb is not None
+    assert [as_dict(i) for i in tomb.items] == expected["items"]
+    assert await _of(w, "anna", lesson, sha) is None
     await w.engine.dispose()
 
 

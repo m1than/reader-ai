@@ -325,13 +325,13 @@
       "type": "array", "minItems": 1, "maxItems": 1, "items": { "$ref": "#/$defs/concept" }
     },
     "answer": {
-      "description": "The key of a graded item (ADR-0041 Decision 1). choice, number and exact are machine-graded; self is compared by the learner with `key`. FR-LESSON-1 step 7c checks that `correct` is a JSON integer below the number of options.",
+      "description": "The key of a graded item (ADR-0041 Decision 1). choice, number and exact are machine-graded; self is compared by the learner with `key`. FR-LESSON-1 step 7c checks that `correct` is a JSON integer below the number of options. A number key and its tolerance stay within 1e15, so a grader's float arithmetic on them stays finite and exact for integers.",
       "oneOf": [
         {
           "type": "object", "required": ["type", "options", "correct"], "additionalProperties": false,
           "properties": {
             "type": { "const": "choice" },
-            "options": { "type": "array", "minItems": 2, "maxItems": 10, "items": { "$ref": "#/$defs/text" } },
+            "options": { "type": "array", "minItems": 2, "maxItems": 10, "uniqueItems": true, "items": { "$ref": "#/$defs/text" } },
             "correct": { "type": "integer", "minimum": 0 }
           }
         },
@@ -339,15 +339,15 @@
           "type": "object", "required": ["type", "value", "tolerance"], "additionalProperties": false,
           "properties": {
             "type": { "const": "number" },
-            "value": { "type": "number" },
-            "tolerance": { "type": "number", "minimum": 0 }
+            "value": { "type": "number", "minimum": -1e15, "maximum": 1e15 },
+            "tolerance": { "type": "number", "minimum": 0, "maximum": 1e15 }
           }
         },
         {
           "type": "object", "required": ["type", "values"], "additionalProperties": false,
           "properties": {
             "type": { "const": "exact" },
-            "values": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 200 } }
+            "values": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" } }
           }
         },
         {

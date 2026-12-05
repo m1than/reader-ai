@@ -2,13 +2,14 @@
 # `ops` mutate F01.ipynb (VEC-LESSON-2) exactly as VEC-LESSON-3's cases do (RFC 6902; json.dumps with
 # ensure_ascii=False). The result must write successfully; `expected` is what `reader.lessons.schema.graded_items` and
 # `lesson_meta` read from the validated notebook. Concept ids are synthetic; F01 contains no text from any book.
-# Question q2 stays ungraded (no `concepts`), so it is not an item; the recall card is one item whose id is its cell id.
+# Question q1 stays ungraded (no `concepts`), so it is not an item, and q2's item index is its list position, 1; the
+# recall card is one item whose id is its cell id.
 source: F01.ipynb
 ops:
   - { op: add, path: /metadata/reader/teaches, value: ["con:longest-chain", "con:catch-up-probability"] }
   - { op: add, path: /metadata/reader/language, value: en }
-  - { op: add, path: /cells/0/metadata/reader/questions/0/concepts, value: ["con:longest-chain"] }
-  - { op: add, path: /cells/0/metadata/reader/questions/0/answer, value: { type: choice, options: ["Yes", "No"], correct: 0 } }
+  - { op: add, path: /cells/0/metadata/reader/questions/1/concepts, value: ["con:catch-up-probability"] }
+  - { op: add, path: /cells/0/metadata/reader/questions/1/answer, value: { type: choice, options: ["Yes", "No"], correct: 1 } }
   - { op: add, path: /cells/7/metadata/reader/concepts, value: ["con:catch-up-probability"] }
   - op: add
     path: /cells/-
@@ -30,7 +31,7 @@ expected:
   teaches: ["con:longest-chain", "con:catch-up-probability"]
   language: en
   items:
-    - { cell_id: f01-diagnostic, cell_index: 0, item_id: q1, item_index: 0, cell_kind: diagnostic, answer_type: choice, concepts: ["con:longest-chain"], answer: { type: choice, options: ["Yes", "No"], correct: 0 } }
+    - { cell_id: f01-diagnostic, cell_index: 0, item_id: q2, item_index: 1, cell_kind: diagnostic, answer_type: choice, concepts: ["con:catch-up-probability"], answer: { type: choice, options: ["Yes", "No"], correct: 1 } }
     - { cell_id: f01-recall, cell_index: 7, item_id: f01-recall, item_index: 0, cell_kind: recall, answer_type: null, concepts: ["con:catch-up-probability"], answer: null }
     - { cell_id: f01-check, cell_index: 10, item_id: k1, item_index: 0, cell_kind: check, answer_type: choice, concepts: ["con:longest-chain"], answer: { type: choice, options: ["The honest chain", "The attacker's chain"], correct: 0 } }
     - { cell_id: f01-check, cell_index: 10, item_id: k2, item_index: 1, cell_kind: check, answer_type: number, concepts: ["con:catch-up-probability"], answer: { type: number, value: 0.628, tolerance: 0.0005 } }

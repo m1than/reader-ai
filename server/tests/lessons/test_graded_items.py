@@ -71,7 +71,7 @@ def test_graded_positions_come_from_the_schema() -> None:
     vector = json.loads((FIXTURES / "cell.schema.json").read_text(encoding="utf-8"))
     assert vector["x-graded-items"] == {"diagnostic": "questions", "check": "items", "recall": "$cell"}
     assert vector["x-cell-type"]["check"] == "markdown"
-    assert schema.GRADED_ITEMS == vector["x-graded-items"]
+    assert vector["x-graded-items"] == schema.GRADED_ITEMS
 
 
 def _check_doc() -> dict[str, Any]:
@@ -107,12 +107,14 @@ def test_choice_option_count_bound() -> None:
         assert _code(json.dumps(doc, ensure_ascii=False).encode()) == code, count
 
 
-def test_graded_and_ungraded_question_may_share_an_id() -> None:
-    """Step 7c checks distinct ids among graded items only; an ungraded question is not an item."""
+def test_several_check_cells_validate() -> None:
+    """FR-LESSON-33: one check cell per lesson is a compile rule, not a write refusal; ids may repeat across
+    cells."""
     schema = need("reader.lessons.schema")
-    doc = json.loads(F01)
-    questions = doc["cells"][0]["metadata"]["reader"]["questions"]
-    questions[0].update(concepts=["con:longest-chain"], answer={"type": "self", "key": "k"})
-    questions[1]["id"] = questions[0]["id"]
+    doc = _check_doc()
+    second = copy.deepcopy(doc["cells"][10])
+    second["id"] = "f01-check-2"
+    doc["cells"].append(second)
     notebook = schema.validate(json.dumps(doc, ensure_ascii=False).encode()).notebook
-    assert [i.item_id for i in schema.graded_items(notebook)] == [questions[0]["id"]]
+    pairs = [(i.cell_id, i.item_id) for i in schema.graded_items(notebook) if i.cell_kind == "check"]
+    assert pairs == [(c, k) for c in ("f01-check", "f01-check-2") for k in ("k1", "k2", "k3", "k4")]

@@ -275,6 +275,11 @@ cases:
   - { id: graded-number-negative-tolerance, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/1/answer/tolerance, value: -0.1 }], write: cell_schema }
   - { id: graded-number-bool-value, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/1/answer/value, value: true }], write: cell_schema }
   - { id: graded-number-string-value, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/1/answer/value, value: "0.628" }], write: cell_schema }
+  - { id: graded-number-bound-value, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/1/answer/value, value: -1000000000000000 }], write: null }
+  - { id: graded-number-huge-int, note: "step 3 refuses non-finite floats, not huge integers; the schema bound does", ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/1/answer/value, value: 1000000000000000000000000000000 }], write: cell_schema }
+  - { id: graded-number-huge-tolerance, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/1/answer/tolerance, value: 1000000000000001 }], write: cell_schema }
+  - { id: graded-choice-repeated-option, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/0/answer/options, value: ["x", "x"] }], write: cell_schema }
+  - { id: graded-exact-blank-value, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/2/answer/values, value: [" \t"] }], write: cell_schema }
   - { id: graded-exact-no-values, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/2/answer/values, value: [] }], write: cell_schema }
   - { id: graded-exact-empty-value, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/2/answer/values, value: [""] }], write: cell_schema }
   - { id: graded-self-without-key, ops: [{ op: add, path: /cells/-, value: *check }, { op: remove, path: /cells/10/metadata/reader/items/3/answer/key }], write: cell_schema }
@@ -296,7 +301,14 @@ cases:
       - { op: add, path: /cells/0/metadata/reader/questions/1/concepts, value: ["con:catch-up-probability"] }
       - { op: add, path: /cells/0/metadata/reader/questions/1/answer, value: { type: self, key: "k" } }
     write: cell_schema
-  - { id: pretest-ungraded-duplicate-ids, note: "ungraded questions are not checked for distinct ids, as stored before graded cells", ops: [{ op: replace, path: /cells/0/metadata/reader/questions/1/id, value: q1 }], write: null }
+  - { id: pretest-ungraded-duplicate-ids, note: "a list with no graded item is not checked for distinct ids, as stored before graded cells", ops: [{ op: replace, path: /cells/0/metadata/reader/questions/1/id, value: q1 }], write: null }
+  - id: graded-pretest-id-of-ungraded
+    note: "step 7c: once a list holds a graded item, every id in it is distinct"
+    ops:
+      - { op: replace, path: /cells/0/metadata/reader/questions/1/id, value: q1 }
+      - { op: add, path: /cells/0/metadata/reader/questions/0/concepts, value: ["con:longest-chain"] }
+      - { op: add, path: /cells/0/metadata/reader/questions/0/answer, value: { type: self, key: "k" } }
+    write: cell_schema
   - { id: graded-recall-concepts, ops: [{ op: add, path: /cells/7/metadata/reader/concepts, value: ["con:catch-up-probability", "con:longest-chain"] }], write: null }
   - { id: graded-recall-concepts-empty, ops: [{ op: add, path: /cells/7/metadata/reader/concepts, value: [] }], write: cell_schema }
   - { id: graded-recall-concepts-six, ops: [{ op: add, path: /cells/7/metadata/reader/concepts, value: ["con:a1", "con:a2", "con:a3", "con:a4", "con:a5", "con:a6"] }], write: cell_schema }
