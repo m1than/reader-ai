@@ -62,8 +62,8 @@ TOKEN_FILE: Final = "/run/reader/token"  # noqa: S105 - a path inside the VM, no
 KERNEL_DELIVERY_SCRIPT: Final = (
     "umask 077; cat > /run/reader/.token.tmp && mv /run/reader/.token.tmp /run/reader/token"
 )
-KERNEL_NAME: Final = re.compile(r"kernel-(?:verify|agent|pair-1|user-[a-z0-9][a-z0-9-]{0,49})")
-POOL: Final = (("kernel-verify", "worker"), ("kernel-agent", "worker"), ("kernel-pair-1", "api"))
+KERNEL_NAME: Final = re.compile(r"kernel-(?:verify|agent|user-[a-z0-9][a-z0-9-]{0,49})")
+POOL: Final = (("kernel-verify", "worker"), ("kernel-agent", "worker"))
 CALLER_UID: Final = 10001                 # api and worker (OPS-DEPLOY's server image user)
 B_FLAGS: Final = (                        # spikes/kernel-microvm run.sh B_FLAGS plus /run/reader (VEC-CLI-5)
     "--user", "1000:1000", "--read-only",

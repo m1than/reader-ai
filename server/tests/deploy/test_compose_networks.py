@@ -40,7 +40,6 @@ def test_network_membership() -> None:
     assert members["egress"] == {"agent-proxy"}
     assert members["sb-verify"] == {"worker", "kernel-verify"}
     assert members["sb-agent"] == {"worker", "kernel-agent"}
-    assert members["sb-pair-1"] == {"api", "kernel-pair-1"}
     assert members["sb-user-ivan"] == {"api", "kernel-user-ivan"}
     # Paired SRV-SEARCH change (FR-DEPLOY-3, ADR-0028): embed's own internal network, and embed on no other.
     assert members["embed"] == {"api", "worker", "embed"}
@@ -74,10 +73,7 @@ def test_api_binds_front_address_and_worker_listens_nowhere() -> None:
 def test_kernel_resolves_only_its_declared_caller() -> None:
     model = full_render()
     services = model["services"]
-    callers = {
-        "kernel-verify": "worker", "kernel-agent": "worker",
-        "kernel-pair-1": "api", "kernel-user-ivan": "api",
-    }
+    callers = {"kernel-verify": "worker", "kernel-agent": "worker", "kernel-user-ivan": "api"}
     for kernel, caller in callers.items():
         peers = {
             other for other, svc in services.items()
@@ -106,9 +102,8 @@ def test_override_adds_only_kernel_and_its_network() -> None:
 
 # Runtime B (ADR-0042; INV-DEPLOY-4 and INV-DEPLOY-5 under B, VEC-DEPLOY-2's B form, FR-DEPLOY-18) ---------
 
-B_CALLERS = {"fwd-verify": "worker", "fwd-agent": "worker", "fwd-pair-1": "api", "fwd-user-ivan": "api"}
-B_NETWORKS = {"fwd-verify": "sb-verify", "fwd-agent": "sb-agent", "fwd-pair-1": "sb-pair-1",
-              "fwd-user-ivan": "sb-user-ivan"}
+B_CALLERS = {"fwd-verify": "worker", "fwd-agent": "worker", "fwd-user-ivan": "api"}
+B_NETWORKS = {"fwd-verify": "sb-verify", "fwd-agent": "sb-agent", "fwd-user-ivan": "sb-user-ivan"}
 
 
 def _b_name(name: str) -> str:

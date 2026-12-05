@@ -45,7 +45,7 @@ def driver(vm_lock: None) -> Iterator[Any]:
 
     run_id = "rk" + secrets.token_hex(3)
     image = f"reader-kernel:test-{run_id}"
-    kernels = kernelvm.plan(run_id, ["a", "b"], 28800)[3:]          # two user kernels on two networks
+    kernels = kernelvm.plan(run_id, ["a", "b"], 28800)[len(kernelvm.POOL):]  # two user kernels, two networks
     tokens: dict[str, str] = {}
 
     def caller_write(spec: Any, token: str) -> bool:

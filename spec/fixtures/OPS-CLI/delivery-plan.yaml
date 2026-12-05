@@ -15,7 +15,7 @@ cases:
         worker: { user: "10001:10001" }
         worker-judge: { user: "10001:10001" }   # ADR-0039 B7b: the judge lane (FR-CLI-5 amended)
         caddy: { user: "0:0" }
-        kernel-pair-1: { user: "1000:1000" }
+        kernel-verify: { user: "1000:1000" }
         kernel-user-ivan: { user: "1000:1000" }
     expected:
       project: reader-vec

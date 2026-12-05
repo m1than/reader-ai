@@ -3,7 +3,7 @@
 # OPS-CLI FR-CLI-4 revision). No kernel service: each kernel runs in an apple/container VM (OPS-CLI FR-CLI-26) that
 # publishes 8888 and 8889 on the host's 127.0.0.1 at the ports below, and a forwarder per kernel service takes the
 # kernel's name as its alias on the kernel's existing internal network. Ports (FR-CLI-26 order): kernel-verify
-# 18800/18801, kernel-agent 18802/18803, kernel-pair-1 18804/18805, kernel-user-ivan 18806/18807. Each forwarder body
+# 18800/18801, kernel-agent 18802/18803, kernel-user-ivan 18804/18805. Each forwarder body
 # is `x-kernel-fwd` (FR-DEPLOY-17 c) expanded, plus `command` and `networks`. The reader.yaml bind is VEC-DEPLOY-3's.
 # No secrets: the kernel tokens are delivered after start over `docker exec -i` stdin (FR-CLI-28).
 x-reader-config: &reader-config
@@ -50,15 +50,9 @@ services:
     networks:
       sb-agent: { aliases: [kernel-agent] }
       kfwd-egress: {}
-  fwd-pair-1:
-    <<: *fwd
-    command: [--alias, kernel-pair-1, --map, "8888:18804", --map, "8889:18805"]
-    networks:
-      sb-pair-1: { aliases: [kernel-pair-1] }
-      kfwd-egress: {}
   fwd-user-ivan:
     <<: *fwd
-    command: [--alias, kernel-user-ivan, --map, "8888:18806", --map, "8889:18807"]
+    command: [--alias, kernel-user-ivan, --map, "8888:18804", --map, "8889:18805"]
     networks:
       sb-user-ivan: { aliases: [kernel-user-ivan] }
       kfwd-egress: {}

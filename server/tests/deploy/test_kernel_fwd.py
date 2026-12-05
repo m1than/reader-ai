@@ -62,10 +62,9 @@ TEMPLATE: dict[str, Any] = {
 EXPECTED_B = {
     "fwd-verify": ("kernel-verify", "sb-verify", 18800),
     "fwd-agent": ("kernel-agent", "sb-agent", 18802),
-    "fwd-pair-1": ("kernel-pair-1", "sb-pair-1", 18804),
-    "fwd-user-ivan": ("kernel-user-ivan", "sb-user-ivan", 18806),
+    "fwd-user-ivan": ("kernel-user-ivan", "sb-user-ivan", 18804),
 }
-CALLERS = {"fwd-verify": "worker", "fwd-agent": "worker", "fwd-pair-1": "api", "fwd-user-ivan": "api"}
+CALLERS = {"fwd-verify": "worker", "fwd-agent": "worker", "fwd-user-ivan": "api"}
 
 
 def _command(kernel: str, gateway: int) -> list[str]:

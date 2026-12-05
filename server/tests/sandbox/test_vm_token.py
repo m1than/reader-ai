@@ -28,7 +28,7 @@ from .vm_support import (
 
 pytestmark = [vm, requires_vm]
 
-PAIR = "kernel-pair-1"
+KERNEL = "kernel-user-a"  # a user kernel (ADR-0045 removed the pair kernel this test used)
 
 
 def _fill(argv: list[str], values: dict[str, str]) -> list[str]:
@@ -115,29 +115,29 @@ def _from_docker(port: int, method: str, path: str, headers: list[str]) -> dict[
 
 def test_token_gate_and_rotation(rig_factory: Callable[..., Rig]) -> None:
     """(b), (c) and rotation, from both paths."""
-    rig = rig_factory(only=[PAIR])
+    rig = rig_factory(handles=["a"], only=[KERNEL])
     rig.wait_served()
-    spec = rig.spec(PAIR)
-    old = rig.token(PAIR)
-    nonce = rig.state(PAIR)["nonce"]
-    rig.reset(PAIR)
-    current = rig.token(PAIR)
+    spec = rig.spec(KERNEL)
+    old = rig.token(KERNEL)
+    nonce = rig.state(KERNEL)["nonce"]
+    rig.reset(KERNEL)
+    current = rig.token(KERNEL)
     assert current != old
-    nonce = rig.state(PAIR)["nonce"]
+    nonce = rig.state(KERNEL)["nonce"]
     created = rig.http(
-        PAIR, "gateway", "POST", "/api/kernels", current, json.dumps({"name": "python3"}).encode()
+        KERNEL, "gateway", "POST", "/api/kernels", current, json.dumps({"name": "python3"}).encode()
     )
     assert created[0] == 201, created
     channels = f"/api/kernels/{json.loads(created[1])['id']}/channels"
     for token in (None, old):
         auth = [] if token is None else [f"Authorization: token {token}"]
         # host process
-        assert rig.http(PAIR, "gateway", "GET", "/api", token)[0] == 401
-        assert rig.http(PAIR, "control", "GET", "/control/state", token)[0] == 401
-        assert rig.http(PAIR, "control", "POST", "/control/exit", token)[0] == 401
+        assert rig.http(KERNEL, "gateway", "GET", "/api", token)[0] == 401
+        assert rig.http(KERNEL, "control", "GET", "/control/state", token)[0] == 401
+        assert rig.http(KERNEL, "control", "POST", "/control/exit", token)[0] == 401
         assert (
             rig.http(
-                PAIR, "gateway", "GET", channels, token, extra=[tuple(h.split(": ", 1)) for h in UPGRADE]
+                KERNEL, "gateway", "GET", channels, token, extra=[tuple(h.split(": ", 1)) for h in UPGRADE]
             )[0]
             == 401
         )
@@ -147,10 +147,10 @@ def test_token_gate_and_rotation(rig_factory: Callable[..., Rig]) -> None:
         assert _from_docker(spec.control_port, "GET", "/control/state", auth)["status"] == 401
         assert _from_docker(spec.control_port, "POST", "/control/exit", auth)["status"] == 401
     time.sleep(3.0)  # an accepted exit would have stopped the VM within 2 s
-    assert rig.state(PAIR) == {"nonce": nonce, "gateway": "up"}
-    assert rig.token(PAIR) == current
+    assert rig.state(KERNEL) == {"nonce": nonce, "gateway": "up"}
+    assert rig.token(KERNEL) == current
     right = [f"Authorization: token {current}"]
-    assert rig.http(PAIR, "gateway", "GET", "/api", current)[0] == 200
+    assert rig.http(KERNEL, "gateway", "GET", "/api", current)[0] == 200
     assert _from_docker(spec.gateway_port, "GET", "/api", right)["status"] == 200
     assert _from_docker(spec.gateway_port, "GET", channels, [*UPGRADE, *right])["status"] == 101
     assert _from_docker(spec.control_port, "GET", "/control/state", right)["status"] == 200
