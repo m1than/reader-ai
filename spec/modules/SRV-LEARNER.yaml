@@ -43,7 +43,7 @@
 #     `learner.session`, `learner.dispute`, `learner.delete`).
 #
 # Learner and owner. Every table here has `owner_id` = the learner (ADR-0017; SRV-AUTH INV-AUTH-8). Lessons belong
-# to their content owner; in v1 a learner reads only their own lessons (sharing is stage 8), but nothing here assumes
+# to their content owner; in v1 a learner reads only their own lessons (no sharing, ADR-0045), but nothing here assumes
 # the two coincide. The concept registry is the content owner's (SRV-KB); a learner's state is pooled by canonical
 # concept id within one content owner's registry, and never across owners.
 #
