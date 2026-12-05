@@ -91,8 +91,31 @@ def response_shape_ok(value: object) -> bool:
     if isinstance(value, bool):
         return False
     if isinstance(value, int | float):
-        return math.isfinite(value) and abs(value) <= NUMBER_ABS_MAX
+        return abs(value) <= NUMBER_ABS_MAX and math.isfinite(
+            value
+        )  # the bound first: a huge int overflows isfinite
     return isinstance(value, str) and len(value) <= EXACT_CHARS
+
+
+def storable(value: object) -> bool:
+    """No string in `value` (keys included) holds U+0000 or a lone surrogate (Postgres, UTF-8 refuse them)."""
+    if isinstance(value, str):
+        if "\x00" in value:
+            return False
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            return False
+        return True
+    if isinstance(value, dict):
+        return all(storable(k) and storable(v) for k, v in value.items())
+    if isinstance(value, list):
+        return all(storable(v) for v in value)
+    return True
+
+
+def _member(value: object, allowed: frozenset[str]) -> bool:
+    return isinstance(value, str) and value in allowed
 
 
 def _rfc3339(value: object) -> bool:
@@ -129,12 +152,12 @@ def _kind_ok(kind: str, raw: Mapping[str, Any]) -> bool:
             and _short(raw["item_id"])
             and ("serve_id" not in raw or canonical_uuid(raw["serve_id"]) is not None)
             and response_shape_ok(raw.get("response"))
-            and ("self_verdict" not in raw or raw["self_verdict"] in VERDICTS)
+            and ("self_verdict" not in raw or _member(raw["self_verdict"], VERDICTS))
         )
     if kind == "recall_rating":
         return (
             _cell(raw["cell_id"])
-            and raw["rating"] in RATINGS
+            and _member(raw["rating"], RATINGS)
             and ("serve_id" not in raw or canonical_uuid(raw["serve_id"]) is not None)
             and raw.get("item_id", raw["cell_id"]) == raw["cell_id"]
         )
@@ -150,7 +173,7 @@ def _kind_ok(kind: str, raw: Mapping[str, Any]) -> bool:
 
 def parse(raw: object) -> Event:
     """The checked event, or Refused('event_invalid')."""
-    if not isinstance(raw, dict):
+    if not isinstance(raw, dict) or not storable(raw):
         raise Refused("event_invalid")
     kind = raw.get("kind")
     if not isinstance(kind, str) or kind not in KINDS:

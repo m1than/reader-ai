@@ -121,6 +121,35 @@ def test_invalid_items_are_event_invalid(name: str, raw: dict[str, Any]) -> None
     assert refused.value.code == "event_invalid"
 
 
+BAD_STRINGS = [
+    ("rating list", ev("recall_rating", cell_id="c", rating=[])),
+    ("verdict object", ev("answer", cell_id="c", item_id="k", response="x", self_verdict={})),
+    ("400-digit response", ev("answer", cell_id="c", item_id="k", response=int("9" * 400))),
+    ("NUL in response", ev("answer", cell_id="c", item_id="k", response="x\u0000y")),
+    ("surrogate in response", ev("answer", cell_id="c", item_id="k", response="x\ud800")),
+    ("NUL in item id", ev("answer", cell_id="c", item_id="k\u0000", response=0)),
+    ("surrogate in item id", ev("answer", cell_id="c", item_id="k\ud800", response=0)),
+    ("NUL in reason", ev("dispute", statement_id="a" * 64, reason="a\u0000")),
+    ("surrogate in id", {**ev("decline", route_id="b" * 64), "id": "\ud800"}),
+    ("rating object", ev("recall_rating", cell_id="c", rating={"x": 1})),
+]
+
+
+@pytest.mark.parametrize(("name", "raw"), BAD_STRINGS, ids=[n for n, _ in BAD_STRINGS])
+def test_unstorable_or_mistyped_values_are_event_invalid(name: str, raw: dict[str, Any]) -> None:
+    contract = need("reader.learner.contract")
+    with pytest.raises(contract.Refused) as refused:
+        contract.parse(raw)
+    assert refused.value.code == "event_invalid"
+
+
+def test_grading_handles_huge_integers() -> None:
+    contract = need("reader.learner.contract")
+    grading = need("reader.learner.grading")
+    with pytest.raises(contract.Refused):
+        grading.grade("number", {"type": "number", "value": 1, "tolerance": 0}, int("9" * 400), None)
+
+
 @pytest.mark.parametrize("response", [10, -1])
 def test_choice_range_is_checked_with_the_item_type(response: int) -> None:
     """10 and -1 are valid number responses, so the choice range applies once the item is known."""

@@ -231,6 +231,38 @@ async def test_attempts_served_as_and_concurrency(pg: Pg, tmp_path: Path) -> Non
         await w.engine.dispose()
 
 
+async def test_a_malformed_middle_item_never_poisons_the_batch(pg: Pg, tmp_path: Path) -> None:
+    need("reader.learner.routes")
+    w = await make_world(pg, tmp_path)
+    try:
+        async with client(w, "anna") as c:
+            sid = (await open_lesson(c, w.lessons["anna"]))["session_id"]
+            middles = [
+                answer(sid, "k3", "x\u0000y"),
+                {
+                    "id": new_id(),
+                    "kind": "recall_rating",
+                    "session_id": sid,
+                    "cell_id": "f01-recall",
+                    "rating": [],
+                },
+                answer(sid, "k2", int("9" * 400)),
+                answer(sid, "k1", 10),
+            ]
+            for middle in middles:
+                before, after = answer(sid, "k1", 0), answer(sid, "k1", 1)
+                r = await c.post("/api/learner/events", json={"events": [before, middle, after]})
+                assert r.status_code == 200, r.text
+                statuses = [(x["status"], x.get("code")) for x in r.json()["results"]]
+                assert statuses == [("inserted", None), ("refused", "event_invalid"), ("inserted", None)]
+                stored = await scalar(
+                    w, "SELECT count(*) FROM learner_events WHERE id = :i", i=uuid.UUID(middle["id"])
+                )
+                assert stored == 0
+    finally:
+        await w.engine.dispose()
+
+
 async def test_session_full(pg: Pg, tmp_path: Path) -> None:
     need("reader.learner.routes")
     w = await make_world(pg, tmp_path)

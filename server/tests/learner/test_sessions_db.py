@@ -114,6 +114,7 @@ async def test_open_retry_conflicts_and_pinning(pg: Pg, tmp_path: Path) -> None:
                 {"session_id": new_id()},
                 {"session_id": new_id(), "lesson_id": str(w.lessons["anna"]), "extra": 1},
                 {"session_id": new_id(), "lesson_id": "not-a-uuid"},
+                {"session_id": new_id(), "lesson_id": "garbage", "route_id": "a" * 64},
             ):
                 r = await c.post("/api/learner/sessions", json=bad)
                 assert (r.status_code, r.json()) == (400, {"error": "body_invalid"}), bad

@@ -293,7 +293,7 @@ def make_kinds(blobs_root: Path, rules: Rules = store.RULES) -> tuple[JobKind, .
         from reader.jobs import running
 
         jobs = running()
-        await store.end_idle(jobs.engine, jobs)
+        await store.end_idle(jobs.engine, jobs, rules=rules)
 
     return (
         JobKind(

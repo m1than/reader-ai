@@ -19,7 +19,7 @@ def _is_int(value: object) -> bool:
 def _number(value: object) -> bool:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return False
-    return math.isfinite(value) and abs(value) <= NUMBER_ABS_MAX
+    return abs(value) <= NUMBER_ABS_MAX and math.isfinite(value)  # the bound first: a huge int overflows
 
 
 def _exact(text: str) -> str:

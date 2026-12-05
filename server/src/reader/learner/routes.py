@@ -28,10 +28,12 @@ async def open_session(ctx: Ctx) -> Response:
     body = await ctx.json()
     if not isinstance(body, dict) or not set(body) <= {"session_id", "lesson_id", "route_id"}:
         return error(400, "body_invalid")
+    if ("lesson_id" in body) == ("route_id" in body):  # exactly one of the two keys
+        return error(400, "body_invalid")
     session_id = ids.client_id(body.get("session_id"))
-    lesson_id = ids.canonical_uuid(body.get("lesson_id")) if "lesson_id" in body else None
-    route_id = ids.hex64(body.get("route_id")) if "route_id" in body else None
-    if session_id is None or (lesson_id is None) == (route_id is None):
+    lesson_id = ids.canonical_uuid(body["lesson_id"]) if "lesson_id" in body else None
+    route_id = ids.hex64(body["route_id"]) if "route_id" in body else None
+    if session_id is None or (lesson_id is None and route_id is None):
         return error(400, "body_invalid")
     try:
         async with ctx.engine.begin() as conn:
@@ -66,9 +68,9 @@ async def post_events(ctx: Ctx) -> Response:
         return error(400, "body_invalid")
     results = []
     for raw in events:
-        echo = (
-            raw.get("id") if isinstance(raw.get("id"), str) and len(raw["id"]) <= contract.ID_CHARS else None
-        )
+        given = raw.get("id")
+        fits = isinstance(given, str) and len(given) <= contract.ID_CHARS and contract.storable(given)
+        echo = given if fits else None
         try:
             event = contract.parse(raw)
             async with ctx.engine.begin() as conn:

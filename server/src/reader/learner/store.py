@@ -5,6 +5,7 @@ takes the learner lock first in its transaction."""
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -29,6 +30,7 @@ from reader.lessons.store import GradedItem
 # pg_advisory_xact_lock(namespace, hashtext(owner)): one writer per learner ("RDLE"); distinct from every
 # other two-int namespace in server/src (FR-LEARNER-21).
 NS_LEARNER: Final = 0x52444C45
+log = logging.getLogger("reader.learner.store")
 EVENTS_PER_SESSION: Final = 2000
 DIAGNOSE_KIND: Final = "learner.diagnose"
 RULES: Final = load()
@@ -511,14 +513,6 @@ async def _address(
         found = None
     if found is None:
         raise contract.Refused("item_unknown")
-    if serve is None:
-        again = (
-            await conn.execute(
-                text(serve_sql + " AND lesson_id = :l AND cell_id = :c AND item_id = :t"),
-                {"o": owner, "s": start.id, "l": found.lesson_id, "c": cell, "t": item_id},
-            )
-        ).first()
-        served_as = str(again[5]) if again is not None else served_as
     return _Target(found.lesson_id, found.sha256, found.item, served_as)
 
 
@@ -677,7 +671,9 @@ async def idle_sessions(
     engine: AsyncEngine, now: datetime | None, rules: Rules = RULES
 ) -> list[tuple[Any, Any]]:
     async with engine.connect() as conn:
-        rows = await conn.execute(text(_IDLE_SQL), {"now": now, "h": rules.idle_end_hours})
+        rows = await conn.execute(
+            text(_IDLE_SQL + " ORDER BY s.seq"), {"now": now, "h": rules.idle_end_hours}
+        )
         return [(r[0], r[1]) for r in rows.all()]
 
 
@@ -688,24 +684,30 @@ async def end_listed(
     now: datetime | None,
     rules: Rules = RULES,
 ) -> int:
-    """Each listed session in its own transaction: lock, re-read under the lock, end it only if still idle."""
+    """Each listed session in its own transaction: lock, re-read under the lock, end it only if still idle.
+    A failure ends that session's transaction only; the next tick lists it again."""
     ended = 0
     for owner, session_id in listed:
-        async with engine.begin() as conn:
-            await lock(conn, owner)
-            still = (
-                await conn.execute(
-                    text(_IDLE_SQL + " AND s.owner_id = :o AND s.session_id = :s"),
-                    {"now": now, "h": rules.idle_end_hours, "o": owner, "s": session_id},
-                )
-            ).first()
-            if still is not None and await end_session(conn, jobs, owner, session_id):
-                ended += 1
+        try:
+            async with engine.begin() as conn:
+                await lock(conn, owner)
+                still = (
+                    await conn.execute(
+                        text(_IDLE_SQL + " AND s.owner_id = :o AND s.session_id = :s"),
+                        {"now": now, "h": rules.idle_end_hours, "o": owner, "s": session_id},
+                    )
+                ).first()
+                if still is not None and await end_session(conn, jobs, owner, session_id):
+                    ended += 1
+        except Exception as failure:  # one session never blocks the others; code-only log (FR-LEARNER-20)
+            log.warning("learner.idle end_failed error=%s", type(failure).__name__)
     return ended
 
 
-async def end_idle(engine: AsyncEngine, jobs: KeyInserter, now: datetime | None = None) -> int:
-    return await end_listed(engine, jobs, await idle_sessions(engine, now), now)
+async def end_idle(
+    engine: AsyncEngine, jobs: KeyInserter, now: datetime | None = None, rules: Rules = RULES
+) -> int:
+    return await end_listed(engine, jobs, await idle_sessions(engine, now, rules), now, rules)
 
 
 # ---- deletion (FR-LEARNER-18) ------------------------------------------------------------------------
