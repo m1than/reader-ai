@@ -9,7 +9,7 @@ revisit_when: "An error is found in a published lesson that a stage should have 
 
 ## Context
 
-> Amendment proposed by [ADR-0047](0047-visual-diagrams-excalidraw.md) (2026-12-05): every edge of a drafter-written diagram is a cited, fact-checked claim; the rules stage checks diagrams and graph items and refuses a model-written fallback block; code writes each diagram's Mermaid fallback as part of the deterministic G2 function. In force once ADR-0047 is accepted; then, where the two disagree, ADR-0047 wins.
+> Amendment proposed by [ADR-0047](0047-visual-diagrams-excalidraw.md) (2026-12-05): every edge of a drafter-written diagram is a cited, fact-checked claim, and the rules stage checks diagrams and graph items; G2's deterministic function is unchanged. In force once ADR-0047 is accepted; then, where the two disagree, ADR-0047 wins.
 
 > Amendment proposed by [ADR-0039](0039-knowledge-layers-and-amendment-rules.md) (2026-11-26): stage 1 outputs a base pack and overlays; fact-check uses the fact-check retrieval route; the checks after drafting run cheapest first (rules, lab, claim support, adversarial review last), the first failure loops back, at most 3 loops with every return counted. In force once ADR-0039 is accepted; then, where the two disagree, ADR-0039 wins.
 
