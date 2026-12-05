@@ -12,12 +12,15 @@ compile, does one L02 lesson still fit the $8 per-lesson cap and the 32,000-toke
   - item 8: until patch-based revise lands, A1 is capped at **4 concepts per lesson**, and the output cap stays
     32,000.
 
-Pre-registered 2026-12-05, before any measured run. Paid. The dry run (`--dry-run`) uses a fake model and spends $0.
+Pre-registered 2026-12-05, before any measured run. Revised the same day after deep-reviewer round 1, still before
+any run (see "Revisions"). Paid. The dry run (`--dry-run`) uses a fake model and spends $0.
 
 ## Configuration (one arm, two runs)
 
 Both runs use the same configuration. Everything here is fixed by the commit that `run.sh` records in each
-`summary.json`.
+`summary.json`. `summary.json` also records the sha256 of the three inputs read from outside this directory:
+`spec/fixtures/SRV-SKILLS/skills.yaml`, `spec/fixtures/SRV-AGENT/pricing.yaml` and
+`spikes/compile-cost/lesson-L02.json`. `run.sh` refuses uncommitted changes to them.
 
 ### Material
 
@@ -36,8 +39,14 @@ The stage order follows SRV-PIPELINE FR-PIPELINE-5 as ADR-0039 revised it (`pipe
 3. The checks, cheapest first: `rules` (code), `fact_check`, `adversarial_review`.
 4. The first check that fails loops back to `revise`, then the checks run again from `rules`. At most 3 loops
    (`stages.yaml` `max_loops`). Each loop starts only under the loop rule below.
-5. `prerequisites`: once, on the final model-written notebook.
-6. `findings` (code: arms).
+5. **Measurement only.** If the run never got a valid `fact_check` or `adversarial_review` output, that stage runs once
+   on the last valid notebook. This happens, for example, when every pass failed earlier, or after a truncated
+   revise. Its verdict changes nothing.
+6. `prerequisites`: once, on the last valid model-written notebook.
+7. `findings` (code: arms).
+
+Steps 5 and 6 also run after a truncated call, so the formula is still measured. They are skipped after a void, after
+`stage_failed`, and when the draft itself produced no valid notebook.
 
 | Stage | Model | `max_output_tokens` | Source of the setting |
 | --- | --- | --- | --- |
@@ -53,7 +62,9 @@ The stage order follows SRV-PIPELINE FR-PIPELINE-5 as ADR-0039 revised it (`pipe
   every stage shares the source prefix;
 - `CLAUDE_CODE_MAX_OUTPUT_TOKENS` set to the stage's cap;
 - thinking at its default, as for pipeline stages, which do not set `thinking_off`;
-- up to 3 attempts per stage, as `bounds.stage_max_attempts`, retried on `output_invalid` or a provider error.
+- up to 3 attempts per stage (`bounds.stage_max_attempts`). An attempt is retried after `output_invalid`, which
+  includes any validator exception on the model's output, or after a provider error. A provider error includes a
+  call with no result and a call past the 1,200 s per-call timeout (*chosen*: 6 × the slowest measured stage, 190 s).
 
 **Prompts** (`prompts.py`). Each is the shipped v1 prompt at 83bb8095, copied into the spike, plus:
 - **Keys and concepts** (ADR-0041 Decision 1, in SRV-LESSON FR-LESSON-33's shapes):
@@ -82,6 +93,7 @@ The stage order follows SRV-PIPELINE FR-PIPELINE-5 as ADR-0039 revised it (`pipe
 dropped:
 - the shipped rules that apply without labs: `explain_without_claims`, `claim_uncited`, `cell_uncited`,
   `citation_stripped`;
+- `claim_invalid` (spike only: a claim needs a unique slug id, because it keys the fact report);
 - `lab_present` (spike only: there is no kernel here, and L02 has no labs);
 - ADR-0041's rules: `teaches_invalid`, `pretest_ungraded`, `pretest_concept_untaught`, `check_cell_count`,
   `check_items_count`, `item_invalid`, `answer_invalid`, `check_concept_untaught` (*chosen*: check items name taught
@@ -89,6 +101,9 @@ dropped:
 - SRV-SKILLS FR-SKILLS-5's A1 rules, on the plan recomputed from the drafted `teaches`: `skill_incomplete`,
   `skill_unplanned`, `facet_unplanned`, `case_too_long`, `principle_uncited`, `facet_items_missing`,
   `options_unbalanced`.
+
+An unforeseen value in the model's output gives the rule failure `rule_check_error`, never a crash. That failure is
+counted as an A1 rule failure on the final M′.
 
 **Reports.** A fact report must have exactly one verdict per key, with credibility 1–6; otherwise it is
 `output_invalid`. Code forces `unsupported` on a `supported` verdict that cites no known span. A review report must
@@ -111,79 +126,111 @@ edge that would close a cycle. It reports how many it dropped and why.
 
 None of these changes a model call's inputs in kind:
 - **Source blocks.** The source is split into blocks at blank lines, not read as SRV-INGEST spans from the database.
+- **A per-run first line.** Every system prompt starts with "Compile run <run-id>.", so run 2 cannot read run 1's
+  1-hour cache. A real first compile of a lesson is cold: compile-cost measured a warm draft at $0.296 against a cold
+  one at $0.605. Within a run, stages still share the source prefix, as shipped.
 - **No `lab_verification`.**
+- **Credibility stamps.** The review gets the notebook without the credibility stamps (FR-PIPELINE-5 revised gives
+  it the stamped revision). The stamps are short, code-written integers.
 - **No step reuse** across runs.
 - **No G2 and no `append_findings`.**
+- **Measurement-only checks** (stage 5 above).
 - **Admission estimates.** The loop rule and the per-call guards use the spike's own reserve estimate (below), not
-  SRV-AGENT's reservation table.
+  SRV-AGENT's reservation table:
+  - it counts 7,000 CLI-overhead tokens per call, where the shipped `cli_overhead_tokens` is 1,000 (about $0.05 more
+    per Opus call);
+  - the loop rule also holds back the `prerequisites` reserve.
 
 ## Metrics
 
 Per run, from `results/<run-id>/summary.json`, `calls.jsonl` and `steps.jsonl`. N = 2 runs; each value is reported
 per run.
 
-- **Cost per stage call**: `total_cost_usd` as the SDK reports it, which ADR-0005 makes authoritative. The cost of a
-  stage invocation is the sum of its attempts.
-- **Usage per call**: `output_tokens` and the cache usage; `thinking_tokens` where the SDK reports them.
+- **Cost per stage call**: `total_cost_usd` as the SDK reports it, which ADR-0005 makes authoritative. A call that
+  returned no cost (an exception, a timeout, a killed container) is booked at its bound (below) and flagged
+  `cost_assumed`. The cost of a stage invocation is the sum of its attempts.
+- **Usage per call**: `output_tokens`, the cache usage (`cache_read` included); `thinking_tokens` where the SDK
+  reports them.
 - **Per call**: `stop_reason`, `subtype`, and the assistant-message count, which is the evidence of a recovery.
 - **The notebook**: `teaches` count (**reported**, as both tasks ask), A1 concepts, cells by kind, items.
-- **A1 tokens per concept**, per notebook-stage call. The tokens of the A1 cells are estimated as their characters in
-  the call's output times the call's text tokens per character. Text tokens = output tokens minus thinking tokens
-  when the SDK reports thinking; otherwise all output tokens, which overstates them.
-- **Check-item tokens per taught concept**, measured the same way.
+- **A1 tokens per concept**, per notebook-stage call: A = text tokens × (characters of the A1 cells / characters of the
+  whole notebook), both measured on the notebook's compact JSON, divided by the A1 concept count.
+  - Text tokens = output tokens minus thinking tokens when the SDK reports thinking. Otherwise all output tokens are
+    used, which overstates A.
+- **Check-item tokens per taught concept**: I, measured the same way, divided by the taught concept count.
 - **`prerequisites` edges**: kept, dropped by reason, and edges that cite a source block.
 - **Loops**: count and stop code.
 
 ## Decision rules
 
-Let, per measured run r:
-- **draft_r**: the draft's cost.
-- **fc_r**: the largest measured `fact_check` invocation cost of the run (floor 0.25 if none ran).
-- **rv_r**: the largest measured `adversarial_review` invocation cost (floor 0.53 if none ran).
+Let, per measured run r, where an invocation's cost is the sum of its attempts:
+- **draft_r**: the draft's cost; it needs a valid draft.
+- **fc_r**: the largest cost of a `fact_check` invocation, provided at least one produced a valid output.
+- **rv_r**: the same for `adversarial_review`.
 - **first_r** = draft_r + fc_r + rv_r. This is "the measured first pass (all stages of one pass)". The largest check
   costs are used because a first pass that stops at `rules` never runs the model checks.
-- **loop_r** = the largest measured `revise` cost + fc_r + rv_r. When no loop ran, loop_r = **$1.66**, ADR-0039's
-  floor sum (ADR-0041 Consequences).
-- **P**: the larger of the measured `prerequisites` costs of the measured runs (ADR-0041: "the stage's floor is the
+- **loop_r** = the largest `revise` invocation cost, a truncated revise included, + fc_r + rv_r. When no loop ran,
+  loop_r = **$1.66**, ADR-0039's floor sum (ADR-0041 Consequences). This is the only floor used.
+- **P**: the larger of the valid `prerequisites` costs of the measured runs (ADR-0041: "the stage's floor is the
   larger measured cost").
 - **F_r** = first_r + 3 × loop_r + P.
 
-A run is **complete** when its stop is `passed`, `loop_limit`, `loop_cap` or `budget_refused` and its
-`prerequisites` call succeeded. ADR-0044 Decision 8 says the formula is "applied to the measured values however a run
-stopped". A run that does not complete (`truncated`, `budget_stop`, `cap`, `stage_failed`) means this configuration
-cannot compile L02, so it fails both rules.
+**When F_r is not measured.** F_r is not measured when the run has no valid draft, no valid fact_check, no valid
+review, or no valid prerequisites output. Steps 5 and 6 make this rare. F_r is never filled with a floor.
 
-**V.spike.prerequisites-cost passes** if and only if both runs are complete and F_r ≤ $8.00 on both
-(`budget.compile_cap_usd`, ADR-0041). It reports L02's `teaches` count.
+Each rule below gives each run one of three outcomes:
+- **fail**: one of its checks failed;
+- **undecided**: no check failed, but one was not measured;
+- **pass**: every check passed.
+
+A task passes only when both runs pass. It fails when either run fails. Otherwise it is undecided, which ends the
+task `blocked` with the reason.
+
+**Stops that fail both rules.** `stage_failed` (3 invalid outputs in one stage) and `cap` (the `prerequisites` call
+refused by the guard) fail both. A compile that cannot finish within the cap fits no budget. ADR-0044: "a run stopped
+by the cap has failed".
+
+**All other measured stops apply the formula.** That covers `passed`, `loop_limit`, `loop_cap`, `budget_refused` and
+`truncated`, because ADR-0044 Decision 8 says the formula is "applied to the measured values however a run stopped".
+
+**V.spike.prerequisites-cost**, per run (ADR-0041):
+- the stop is not `stage_failed` or `cap`;
+- F_r ≤ $8.00 (`budget.compile_cap_usd`).
+
+It reports L02's `teaches` count.
 
 On a fail: the joint configuration includes A1. A fail means "this configuration does not fit". The configuration
 without A1 is then **not measured**; deciding it needs a new pre-registration (no re-roll).
 
-**V.spike.principle-pair-cost passes** if and only if, on both runs (ADR-0044 Decision 8):
-1. the run is complete and F_r ≤ $8.00;
+**V.spike.principle-pair-cost**, per run (ADR-0044 Decision 8):
+1. the stop is not `stage_failed` or `cap`, and F_r ≤ $8.00;
 2. no notebook-stage call (`draft`, `revise`) stopped at `max_output_tokens`, meaning `output_tokens` ≥ 32,000 or
    `stop_reason` = `max_tokens`;
-3. the **10-concept extrapolation** fits on every notebook-stage call:
+3. the **10-concept extrapolation** fits on every valid **revise** call (ADR-0044: "the measured revise output"):
    out − A − I + 4·a + 10·i ≤ 32,000, where:
    - out is the call's output tokens;
-   - A and I are its A1-cell and check-item tokens;
+   - A and I are its A1-cell and check-item tokens (Metrics);
    - a = A / (A1 concepts) and i = I / (taught concepts).
 
-   The "4" is the owner's cap: ADR-0044's form, 10 × (A1 + items), predates it. That uncapped form is
-   **reported**, not judged. A call with no A1 cell or no taught concept is not measurable, so it fails;
-4. A1's rules pass on the final M′ (0 failures of the seven A1 rules, with ≥ 1 planned concept), and F's arm invariant
-   holds: no control concept keeps a `principle_pair` cell, and every taught concept has a stamp.
+   A call with no A1 cell or no taught concept is not measurable, so it fails. A run with no valid revise leaves this
+   check **unmeasured** (undecided): the draft is reported, not judged, because compile-cost measured revise at
+   1.47 × the draft.
+
+   **Deviation from ADR-0044's literal text.** ADR-0044 writes "10 × the measured A1-and-item tokens per concept". It
+   predates the owner's cap of 4 A1 concepts, so the judged form is 4·a + 10·i. The literal form, out − A − I +
+   10·(a + i), is computed and **reported** beside it.
+4. A1's rules pass on the final M′ (0 failures of the seven A1 rules or `rule_check_error`, with ≥ 1 planned
+   concept), and F's arm invariant holds: no control concept keeps a `principle_pair` cell, and every taught concept
+   has a stamp.
 
 It reports L02's `teaches` count and A1 tokens per concept.
 
 The constructed cases the owner flags at G2 are **not measured** here, because there is no G2. The final M′ and F
 are kept for the owner in `data/spikes/prerequisites-cost/runs/<run-id>/` (`final-M.json`, `F.json`).
 
-**Run 2 is not run when run 1 already fails both rules.** P can only grow and both rules need both runs, so run 2
-could not change either decision. `driver.py decide` applies this.
-
-**Outcome of each task:** `pass`, or `fail`. `undecided` when fewer than two measured runs exist and neither rule has
-failed; that ends `blocked` with the reason.
+**Run 2 is not run when run 1 already fails both rules.** Both rules need both runs and P can only grow, so run 2
+could not change either decision (`driver.py decide`). A run 1 that fails only principle-pair-cost (for example a
+truncated revise) is followed by run 2.
 
 ## Stops, void and fail
 
@@ -191,28 +238,38 @@ failed; that ends `blocked` with the reason.
 | --- | --- | --- |
 | `passed` | all checks pass | measured |
 | `loop_limit` | the 4th check failure (3 loops done) | measured |
-| `loop_cap` | the loop rule refused a loop: what is left of the $8 is below the reserves of revise + fact_check + review + prerequisites (FR-PIPELINE-23's shape) | measured; the formula applies |
-| `budget_refused` | a check inside a loop was refused by its per-call guard | measured; the formula applies |
-| `truncated` | a call reached its `max_output_tokens` | measured **fail** (both) |
-| `budget_stop` | the CLI stopped a call at `max_budget_usd`, and its output was incomplete | measured **fail** (cap) |
-| `cap` | the `prerequisites` call was refused by the guard | measured **fail** (cap) |
-| `stage_failed` | 3 invalid outputs in one stage | measured **fail** |
-| `void_provider` | 3 attempts ended in a provider or CLI error | **void** |
-| `source_mismatch`, `refused` (the draft), `no_summary` (killed or crashed container) | did not measure | **void** |
+| `loop_cap` | the loop rule refused a loop: what is left of the $8 is below the reserves of revise + fact_check + review + prerequisites (FR-PIPELINE-23's shape) | measured |
+| `budget_refused` | a check inside a pass was refused by its per-call guard | measured |
+| `truncated` | a call reached its `max_output_tokens`. This includes a budget-stopped recovery (`error_max_budget_usd` with more than one assistant message and an invalid output) | measured; principle-pair-cost fails if it is a notebook stage |
+| `cap` | the `prerequisites` call was refused by its guard | measured; **fails both** |
+| `stage_failed` | 3 invalid outputs in one stage | measured; **fails both** |
+| `void_provider` | an attempt sequence that ended in provider errors, timeouts or calls with no result | **void**, from outside the compile |
+| `source_mismatch`, `refused` (the draft), `no_summary` (a killed or crashed container) | did not measure | **void**, a harness cause |
 
-**Void runs.** A void run is fixed in a commit (when the cause is the harness), logged, and re-run once. Its spend
-counts against the $16. A second void run blocks the task for the owner.
+Two edge cases:
+- A single response flagged `error_max_budget_usd` that is complete (it parses, validates and is under the output
+  cap) is accepted.
+- A single flagged response that is invalid is `output_invalid` and is retried.
+
+**Void runs.**
+- A void run is logged and re-run once; its spend counts against the $16.
+- `void_provider` is re-run at the same commit.
+- A harness void stops `run.sh` until a commit fixes its cause: `driver.py decide` refuses a re-run at the void
+  run's commit.
+- A second void run blocks the task for the owner.
 
 **Fails.** A measured fail is final for this configuration.
 
 ## Money: the caps the driver enforces
 
-- **Before the first run** `driver.py` refuses unless both hold:
-  - `budget.live_runs_usd − budget.spent_usd` (`docs/progress.yaml`) ≥ the invocation's cap: min($16 − the spike's
-    recorded spend, $8 × the runs still needed);
-  - the spike's lifetime spend + $8 ≤ $16.
-- **Before every later run** the same checks repeat, with the invocation's spend subtracted.
-- The spike's lifetime spend is the sum of every `calls.jsonl` under `results/`, void runs included.
+**Before every run** `driver.py` refuses unless both hold:
+- `budget.live_runs_usd − budget.spent_usd − this spike's recorded spend` ≥ min($16 − the spike's recorded spend,
+  $8 × the runs still needed). This is conservative: spend already in the ledger is counted twice, which can only
+  refuse.
+- The spike's recorded spend + $8 ≤ $16.
+
+The recorded spend is the sum of every completed call in `results/*/calls.jsonl`, void runs included, plus the bound
+of any call whose intent row has no completed row (a call cut by a killed container).
 
 **Per run, $8** (`budget.compile_cap_usd`). Two estimates are used:
 - **R(stage)**: one response at the stage's output cap, with every input token at the 1-hour cache-write rate (the
@@ -225,22 +282,21 @@ Prices are from `spec/fixtures/SRV-AGENT/pricing.yaml`.
 **Before each call**, the guard computes limit = $8 − spent − the R of the stages still planned in this pass (the
 `prerequisites` R is always held back).
 - The call is refused when limit < R(stage).
-- Otherwise it runs with `max_budget_usd` = max($0.01, limit − R_rec).
+- Otherwise it runs with `max_budget_usd` = max($0.01, min(limit − R_rec, R)).
+- An intent row with the call's bound, min(limit, `max_budget_usd` + R_rec), is written before the call.
 
-The CLI 2.1.330 checks `max_budget_usd` on every message of the turn: read in the bundled binary, `rt =
-"budget_exhausted"` in the message loop. So a call stops after the first request that crosses that value, and the
-crossing request costs at most R_rec. This keeps each call within its limit, so each run stays within $8.
+**Why each call stays within its limit.** The CLI 2.1.330 checks `max_budget_usd` on every message of the turn: read
+in the bundled binary, `rt = "budget_exhausted"; break` in the engine's message loop, as deep-reviewer round 1
+confirmed. So a call stops after the first request that crosses `max_budget_usd`, and the crossing request costs at
+most R_rec. The call therefore costs at most its bound, which is at most the limit, and each run stays within $8.
 
-The CLI's budget check is read, not tested: no measured run has hit it (compile-cost's per-stage budgets were never
-reached). If the check did not hold, the bound would degrade to $8 plus one recovered call.
+- A call that returns no cost is booked at its bound, so the guards never undercount.
+- With `max_budget_usd` ≤ R, a call cut at the cap stops after at most one recovery request.
+- The CLI's budget check is read, not tested: no measured run has hit it (compile-cost's per-stage budgets were never
+  reached). If the check did not hold, the bound would degrade to $8 plus one recovered call.
 
-Two edge cases:
-- **A complete output flagged by the budget.** A single-request response that is complete (it parses and is under
-  the output cap) but is flagged `error_max_budget_usd` is accepted. Otherwise the stop is `budget_stop`.
-- **Recovery.** CLI recovery past the output cap happens only on a truncated call, which already fails both rules.
-
-**In all, $16** for both runs, void runs included (the owner's `prereq_cost_by_agent` line). The lifetime check plus
-the per-run bound keep the total at or under $16.
+**In all, $16** for both runs, void runs included (ADR-0044 Decision 8; `budget.prereq_cost_by_agent`). The lifetime
+check plus the per-run bound keep the total at or under $16.
 
 ## Expected outcome (stated before the run)
 
@@ -261,6 +317,7 @@ measurements.
   17,591 (draft) and 25,825 (revise), plus about 5,100 tokens of items and 3,300 of A1.
 - Thinking counts against the same cap.
 - A revise near 30,000 makes the 10-concept extrapolation (+6 concepts' items, about 4,400) exceed 32,000.
+- A run that passes its first pass with no revise leaves rule 3 undecided.
 
 **Teaches count:** 5–8.
 
@@ -272,8 +329,9 @@ measurements.
 | Two runs | $9–13 |
 | Hard cap | $16 |
 
-**Loops:** the loop rule is expected to refuse the third loop of a run. Its reserve sum is about $3.7 against
-about $3 left. That stop is `loop_cap`, and the formula still applies.
+**Loops:** the loop rule is expected to refuse the third loop of a run. Its reserve sum is about $3.7 against about
+$3 left (computed on the real source: $3.4–4.0 for notebooks of 50,000–90,000 characters). That stop is `loop_cap`,
+and the formula still applies.
 
 ## No re-roll
 
@@ -287,15 +345,16 @@ thresholds and the source rendering.
 - `bash spikes/prerequisites-cost/run.sh`: paid.
 
 The paid script needs:
-- the committed pre-registration (`run.sh` refuses uncommitted changes in this directory outside `results/`);
+- the committed pre-registration (`run.sh` refuses uncommitted changes in this directory outside `results/`, and in
+  its three inputs);
 - the source pages at the pre-registered sha256;
 - Docker.
 
 It reads the Keychain item `reader-ai/claude-oauth-token` straight into the container, never printed (the
 `spikes/compile-cost` pattern).
 
-**Who runs it.** The owner, or the agent only under a `budget.prereq_cost_by_agent` line naming this exact script
-(spike skill §3).
+**Who runs it.** The owner, or the agent under `budget.prereq_cost_by_agent` (owner, 2026-12-05, confirm round 5:
+this exact script, after deep-reviewer approval of this pre-registration, $16 lifetime).
 
 **Docker objects.** The image is `reader-spike-prereq-cost:<commit>` and the containers are
 `prereq-cost-<run-id>`, all labelled `prereq-cost`.
@@ -303,28 +362,63 @@ It reads the Keychain item `reader-ai/claude-oauth-token` straight into the cont
 **After the runs**, commit `results/` (numbers only, no book text). Then write RESULT.md with the rules applied line
 by line, add one `budget.ledger` row per run, and update both tasks in `docs/progress.yaml`.
 
-## Dry run (2026-12-05, commit of this file)
+## Dry run (2026-12-05)
 
 `bash spikes/prerequisites-cost/run.sh --dry-run`:
 
 ```
-{"dry_run": "PASS", "checks": 79, "fake_runs": 12, "fake_model_calls": 54, "rule_mutations": 27, "network": false, "keychain": false, "spend_usd": 0}
+{"dry_run": "PASS", "checks": 499, "fake_runs": 17, "fake_model_calls": 76, "rule_mutations": 30, "fuzz_rounds": 400, "network": false, "keychain": false, "spend_usd": 0}
 ```
 
 It covers:
-- every stop: passed, three loops, loop_limit, loop_cap, a refused draft, truncated, void_provider, stage_failed,
-  output_invalid retry, an accepted budget-flagged output, budget_stop, source_mismatch;
-- 27 single-rule mutations, each firing its rule;
-- the fact-report and review validators;
-- `prerequisites` edge drops;
-- `strip_arms` and the arm invariant;
-- the evaluator (the formula, the $1.66 floor, the larger P, truncation, a formula above $8, the extrapolation, A1
-  rules, the arm invariant);
-- the driver's budget, lifetime, void and run-2 decisions.
+- **Every stop:** passed, three loops, loop_limit, loop_cap, budget_refused with an unmeasured review, cap, a refused
+  draft, a truncated revise followed by measurement-only checks and prerequisites, void_provider, timeouts booked at
+  their bound, stage_failed, the output_invalid retry, an accepted budget-flagged output, a budget-flagged invalid
+  output retried, a budget-stopped recovery, source_mismatch.
+- **Rules:** 30 single-rule mutations, each firing its rule.
+- **Fuzzing:** 400 rounds that put wrongly typed values anywhere in a notebook or a report. They produce no exception
+  other than `output_invalid`.
+- **Validators and arms:** the fact-report and review validators; `prerequisites` edge drops; `strip_arms` and the arm
+  invariant.
+- **The per-run first line** and the intent rows.
+- **The evaluator:** the formula, the $1.66 floor, the larger P, undecided without a revise, thinking unknown,
+  truncation, stage_failed, cap, an unmeasured review, a formula above $8, the extrapolation on the share basis, A1
+  rules, the arm invariant.
+- **The driver:** budget, lifetime, provider and harness voids, the killed-container booking, `close`, `prep`, and the
+  run-2 decision.
+
+## Revisions (before any run)
+
+**2026-12-05, after deep-reviewer round 1 (changes, 8 blocking):**
+1. No floor stands in for an unmeasured fact_check or review. Missing checks run once as measurement-only calls; if
+   still missing, the run is undecided.
+2. A per-run first line keeps run 2 cold.
+3. A call with no cost is booked at its bound. Intent rows let a killed container's in-flight call be counted.
+4. A truncated call no longer ends the measurement: checks and prerequisites run on the last valid notebook.
+   Truncation fails only principle-pair-cost; ADR-0041's question stays a dollar rule.
+5. The validators are hardened against wrongly typed values and fuzzed, with a safety net in the harness. A harness
+   void stops `run.sh` until a fixing commit.
+6. A budget-flagged invalid single response is retried as `output_invalid`. `budget_stop` is gone.
+7. Rule 3 is judged on revise calls only. No revise means undecided.
+8. Part tokens use one basis: the share of the compact JSON.
+
+Non-blocking changes in the same revision:
+- `max_budget_usd` ≤ R;
+- inputs hashed and checked;
+- a per-call timeout;
+- the loop count after a refused revise;
+- void if any attempt was a provider error;
+- the deviations listed;
+- the extrapolation deviation named;
+- the budget line cited;
+- the driver subtracts the spike's recorded spend;
+- dry-run coverage.
 
 ## Review
 
-deep-reviewer (Fable): pending.
+deep-reviewer (Fable):
+- round 1 on e1bf59e7: changes, 8 blocking, fixed as listed under Revisions;
+- round 2: pending.
 
 ## Run log
 

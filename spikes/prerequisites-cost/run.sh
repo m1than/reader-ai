@@ -3,8 +3,9 @@
 #   bash spikes/prerequisites-cost/run.sh --dry-run    fake model, synthetic source: no network, no Keychain, $0
 #   bash spikes/prerequisites-cost/run.sh              the paid runs (owner, or the agent under a *_by_agent line)
 # Paid: runs until two measured runs exist (or run 1 already fails both rules), re-running one void run once; before
-# each run driver.py refuses unless budget.live_runs_usd - budget.spent_usd (docs/progress.yaml) covers the cap and
-# the spike's lifetime spend + $8 <= $16. Numbers go to results/<run-id>/ (committed); stage outputs (book-derived
+# each run driver.py refuses unless budget.live_runs_usd - budget.spent_usd - this spike's recorded spend
+# (docs/progress.yaml) covers the remaining cap and the spike's lifetime spend + $8 <= $16. A harness void (no summary)
+# stops the loop until a fixing commit. Numbers go to results/<run-id>/ (committed); stage outputs (book-derived
 # text) to the gitignored data/spikes/prerequisites-cost/runs/<run-id>/. Source pages: data/spikes/compile-cost/source
 # (PDF pages 60-84, as spikes/compile-cost; override with SOURCE_DIR); their rendering must hash to the pre-registered
 # sha256. Token: the Keychain item reader-ai/claude-oauth-token is piped straight into the container on stdin,
@@ -23,9 +24,10 @@ RESULTS="$HERE/results"
 TEXT_ROOT="$REPO/data/spikes/prerequisites-cost/runs"
 cd "$HERE"
 
-# The pre-registration and the code are committed (spike skill §1): no change outside results/.
-if [[ -n "$(git -C "$REPO" status --porcelain -- spikes/prerequisites-cost ':(exclude)spikes/prerequisites-cost/results')" ]]; then
-  echo "uncommitted changes in spikes/prerequisites-cost: commit the pre-registration first"; exit 1
+# The pre-registration, the code and the inputs it reads are committed (spike skill §1): no change outside results/.
+if [[ -n "$(git -C "$REPO" status --porcelain -- spikes/prerequisites-cost ':(exclude)spikes/prerequisites-cost/results' \
+      spec/fixtures/SRV-SKILLS/skills.yaml spec/fixtures/SRV-AGENT/pricing.yaml spikes/compile-cost/lesson-L02.json)" ]]; then
+  echo "uncommitted changes in the spike or its inputs: commit the pre-registration first"; exit 1
 fi
 COMMIT="$(git -C "$REPO" rev-parse HEAD)"
 python3 -E driver.py source-sha "$SRC" >/dev/null || { echo "source does not match the pre-registered sha256"; exit 1; }
@@ -33,9 +35,8 @@ python3 -E driver.py source-sha "$SRC" >/dev/null || { echo "source does not mat
 IMAGE="reader-spike-prereq-cost:${COMMIT:0:12}"
 docker build -q --platform linux/arm64 --label prereq-cost=1 -t "$IMAGE" "$HERE" >/dev/null
 mkdir -p "$RESULTS"
-invocation=0
 while :; do
-  next="$(python3 -E driver.py next "$RESULTS" "$REPO/docs/progress.yaml" "$invocation")"
+  next="$(python3 -E driver.py next "$RESULTS" "$REPO/docs/progress.yaml" "$COMMIT")"
   echo "next: $next"
   [[ "$next" == run ]] || break
   RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -45,15 +46,14 @@ while :; do
   mkdir -p "$NUM" "$TEXT"
   python3 -E driver.py prep "$WORK/config.json" "$RUN_ID" "$COMMIT"
   security find-generic-password -s reader-ai -a claude-oauth-token -w | docker run --rm -i --platform linux/arm64 \
-    --name "prereq-cost-$RUN_ID" --label prereq-cost=1 -e CAP_S=5400 -e SPIKE_IMAGE="$IMAGE" \
+    --name "prereq-cost-$RUN_ID" --label prereq-cost=1 -e CAP_S=7200 -e SPIKE_IMAGE="$IMAGE" \
     --read-only --tmpfs /home/worker:uid=1000,size=256m --tmpfs /tmp:uid=1000,size=256m \
     --cap-drop ALL --security-opt no-new-privileges --memory 2g --memory-swap 2g --pids-limit 256 \
     -v "$SRC:/in/source:ro" -v "$WORK/config.json:/in/config.json:ro" \
     -v "$TEXT:/out/text" -v "$NUM:/out/numbers" \
     "$IMAGE" /in/config.json || echo "container exited non-zero (the run is closed as void if it left no summary)"
-  python3 -E driver.py close "$NUM"
-  invocation="$(python3 -E -c 'import sys; print(float(sys.argv[1]) + float(sys.argv[2]))' \
-    "$invocation" "$(python3 -E driver.py spent "$NUM")")"
+  python3 -E driver.py close "$NUM" "$COMMIT"
+  echo "run $RUN_ID spent \$$(python3 -E driver.py spent "$NUM")"
   rm -rf "$WORK"
 done
 python3 -E evaluate.py "$RESULTS"

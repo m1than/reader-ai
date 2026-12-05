@@ -91,7 +91,7 @@ def build_notebook(raw: Any, aliases: dict[str, int]) -> tuple[dict[str, Any], l
     strips: list[dict[str, Any]] = []
     ids: set[str] = set()
     for cell in raw["cells"]:
-        if not isinstance(cell, dict) or cell.get("kind") not in NOTEBOOK_KINDS:
+        if not isinstance(cell, dict) or not isinstance(cell.get("kind"), str) or cell["kind"] not in NOTEBOOK_KINDS:
             raise Invalid("notebook: unknown cell kind")
         cid = cell.get("id")
         if not isinstance(cid, str) or not SLUG_RE.match(cid) or cid in ids:
@@ -100,10 +100,11 @@ def build_notebook(raw: Any, aliases: dict[str, int]) -> tuple[dict[str, Any], l
         cell = {k: v for k, v in cell.items() if k not in ("provenance", "verified", "credibility", "arms")}
         for where, holder in _citation_holders(cell):
             kept = []
-            for c in holder.get("citations") or []:
-                if isinstance(c, dict) and "span" in c and c["span"] not in aliases:
+            cites = holder.get("citations")
+            for c in cites if isinstance(cites, list) else []:
+                if isinstance(c, dict) and "span" in c and not (isinstance(c["span"], str) and c["span"] in aliases):
                     strips.append({"cell": cid, "where": where})
-                elif isinstance(c, dict) and ("span" in c or "url" in c):
+                elif isinstance(c, dict) and ("span" in c or isinstance(c.get("url"), str)):
                     kept.append(c)
             holder["citations"] = kept
         nb["cells"].append(cell)
@@ -112,14 +113,15 @@ def build_notebook(raw: Any, aliases: dict[str, int]) -> tuple[dict[str, Any], l
 
 def _citation_holders(cell: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     out: list[tuple[str, dict[str, Any]]] = []
-    if cell.get("kind") == "explain":
-        for cl in cell.get("claims") or []:
+    claims, items = cell.get("claims"), cell.get("items")
+    if cell.get("kind") == "explain" and isinstance(claims, list):
+        for cl in claims:
             if isinstance(cl, dict):
                 out.append((f"claim:{cl.get('id')}", cl))
     if cell.get("kind") in ("changed", "erratum"):
         out.append(("cell", cell))
-    if cell.get("kind") == "check":
-        for it in cell.get("items") or []:
+    if cell.get("kind") == "check" and isinstance(items, list):
+        for it in items:
             if isinstance(it, dict) and isinstance(it.get("principle"), dict):
                 out.append((f"principle:{it.get('id')}", it["principle"]))
     return out
@@ -148,7 +150,9 @@ def skills_plan(policy: dict[str, Any]) -> dict[str, Any]:
 
 def a1_concepts(teaches: Any) -> list[str]:
     """The plan recomputed on the drafted teaches (code): the first A1_MAX_CONCEPTS concepts in teaches order."""
-    return list(teaches[:A1_MAX_CONCEPTS]) if isinstance(teaches, list) else []
+    if not isinstance(teaches, list) or not all(isinstance(x, str) for x in teaches):
+        return []
+    return list(teaches[:A1_MAX_CONCEPTS])
 
 
 # ---------------------------------------------------------------- rules (code, $0)
@@ -201,6 +205,10 @@ def run_rules(nb: dict[str, Any], strips: list[dict[str, Any]], policy: dict[str
             claims = c.get("claims") if isinstance(c.get("claims"), list) else []
             if not claims:
                 fail("explain_without_claims", cid)
+            ids = [cl.get("id") for cl in claims if isinstance(cl, dict)]
+            if len(ids) != len(claims) or not all(isinstance(x, str) and SLUG_RE.match(x) for x in ids) \
+                    or len(set(ids)) != len(ids):
+                fail("claim_invalid", cid)  # a claim needs a unique slug id: it is the fact report's key
             for cl in claims:
                 if not isinstance(cl, dict) or not cl.get("citations"):
                     fail("claim_uncited", cid, str(cl.get("id")) if isinstance(cl, dict) else None)
@@ -208,8 +216,9 @@ def run_rules(nb: dict[str, Any], strips: list[dict[str, Any]], policy: dict[str
             fail("cell_uncited", cid)
     # ADR-0041 Decision 1
     teaches = nb.get("teaches")
-    t_ok = (isinstance(teaches, list) and 1 <= len(teaches) <= TEACHES_MAX and len(set(teaches)) == len(teaches)
-            and all(isinstance(x, str) and len(x) <= 64 and CONCEPT_RE.match(x) for x in teaches))
+    t_ok = (isinstance(teaches, list) and 1 <= len(teaches) <= TEACHES_MAX
+            and all(isinstance(x, str) and len(x) <= 64 and CONCEPT_RE.match(x) for x in teaches)
+            and len(set(teaches)) == len(teaches))
     if not t_ok:
         fail("teaches_invalid")
         teaches = []
@@ -227,8 +236,8 @@ def run_rules(nb: dict[str, Any], strips: list[dict[str, Any]], policy: dict[str
                     fail("answer_invalid", c["id"], qid, con)
         if c["kind"] == "recall" and "concepts" in c:
             rc = c["concepts"]
-            if not (isinstance(rc, list) and 1 <= len(rc) <= 5 and len(set(rc)) == len(rc)
-                    and all(isinstance(x, str) and CONCEPT_RE.match(x) for x in rc)):
+            if not (isinstance(rc, list) and 1 <= len(rc) <= 5
+                    and all(isinstance(x, str) and CONCEPT_RE.match(x) for x in rc) and len(set(rc)) == len(rc)):
                 fail("recall_concepts_invalid", c["id"])
     checks = [c for c in cells if c["kind"] == "check"]
     if len(checks) != 1:
@@ -332,13 +341,14 @@ def claim_keys(nb: dict[str, Any]) -> list[dict[str, Any]]:
     (ADR-0044 Decision 5: a cited claim with its own verdict key), keyed (check cell id, item id)."""
     keys: list[dict[str, Any]] = []
     for c in nb["cells"]:
-        if c["kind"] == "explain":
-            keys += [{"cell": c["id"], "claim": cl.get("id")} for cl in c.get("claims") or [] if isinstance(cl, dict)]
+        if c["kind"] == "explain" and isinstance(c.get("claims"), list):
+            keys += [{"cell": c["id"], "claim": cl["id"]} for cl in c["claims"]
+                     if isinstance(cl, dict) and isinstance(cl.get("id"), str)]
         elif c["kind"] in ("changed", "erratum"):
             keys.append({"cell": c["id"], "claim": None})
-        elif c["kind"] == "check":
-            keys += [{"cell": c["id"], "claim": it.get("id")} for it in c.get("items") or []
-                     if isinstance(it, dict) and isinstance(it.get("principle"), dict)]
+        elif c["kind"] == "check" and isinstance(c.get("items"), list):
+            keys += [{"cell": c["id"], "claim": it["id"]} for it in c["items"]
+                     if isinstance(it, dict) and isinstance(it.get("principle"), dict) and isinstance(it.get("id"), str)]
     return keys
 
 
@@ -351,13 +361,15 @@ def check_fact_report(raw: Any, keys: list[dict[str, Any]], aliases: dict[str, i
     seen: dict[tuple[Any, Any], str] = {}
     forced = 0
     for v in raw["verdicts"]:
-        if not isinstance(v, dict):
+        if not isinstance(v, dict) or not isinstance(v.get("cell"), str) \
+                or not (v.get("claim") is None or isinstance(v.get("claim"), str)):
             raise Invalid("fact report: item")
-        key = (v.get("cell"), v.get("claim"))
+        key = (v["cell"], v.get("claim"))
         verdict, cred, spans = v.get("verdict"), v.get("credibility"), v.get("spans")
         if key not in want or key in seen or verdict not in ("supported", "unsupported", "contradicted") \
-                or type(cred) is not int or not 1 <= cred <= 6 or not isinstance(spans, list):
-            raise Invalid("fact report: key, verdict or credibility")
+                or type(cred) is not int or not 1 <= cred <= 6 or not isinstance(spans, list) \
+                or not all(isinstance(s, str) for s in spans):
+            raise Invalid("fact report: key, verdict, spans or credibility")
         if verdict == "supported" and (not spans or any(s not in aliases for s in spans)):
             verdict, forced = "unsupported", forced + 1
         seen[key] = verdict
@@ -389,8 +401,8 @@ def check_prerequisites(raw: Any, teaches: list[str], aliases: dict[str, int]) -
     per: dict[str, int] = {}
     sourced = 0
     for e in raw["edges"]:
-        if not isinstance(e, dict) or e.get("from") not in taught or not isinstance(e.get("to"), str) \
-                or not CONCEPT_RE.match(e["to"]) or len(e["to"]) > 64:
+        if not isinstance(e, dict) or not isinstance(e.get("from"), str) or e["from"] not in taught \
+                or not isinstance(e.get("to"), str) or not CONCEPT_RE.match(e["to"]) or len(e["to"]) > 64:
             dropped["invalid"] += 1
             continue
         a, b = e["from"], e["to"]
@@ -410,7 +422,7 @@ def check_prerequisites(raw: Any, teaches: list[str], aliases: dict[str, int]) -
         adj.setdefault(a, set()).add(b)
         per[a] = per.get(a, 0) + 1
         src = e.get("source")
-        if isinstance(src, dict) and src.get("span") in aliases:
+        if isinstance(src, dict) and isinstance(src.get("span"), str) and src["span"] in aliases:
             sourced += 1
     return {"edges": len(kept), "sourced": sourced, "dropped": dropped,
             "outside_teaches": sum(1 for _, b in kept if b not in taught)}
@@ -438,7 +450,7 @@ def arm(concept: str, salt: str) -> str:
 def strip_arms(nb: dict[str, Any], policy: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """F's composition minus append_findings (open cells are not costed here): stamp every taught concept's arm,
     remove control concepts' principle_pair cells. prior_arms is empty (a first compile)."""
-    teaches = nb["teaches"] if isinstance(nb.get("teaches"), list) else []
+    teaches = [c for c in nb["teaches"] if isinstance(c, str)] if isinstance(nb.get("teaches"), list) else []
     arms = {c: arm(c, policy["salt"]) for c in teaches}
     removed = [c["id"] for c in nb["cells"] if c["kind"] == "principle_pair" and "A1" in policy["arm_skills"]
                and arms.get(_one_concept(c) or "") == "control"]
