@@ -182,7 +182,8 @@ if ((DRILL)); then
   DRILL_REPORT="$WORK/drill.json"
   DRILL_LOG="$WORK/drill.log"
   (cd "$ROOT/server" && READER_TEST_DRILL=1 READER_DRILL_REPORT="$DRILL_REPORT" \
-    uv run --quiet pytest -q -p no:cacheprovider tests/cli/test_restore_drill.py) >"$DRILL_LOG" 2>&1 || true
+    uv run --quiet pytest -q -p no:cacheprovider --basetemp "$WORK/drill-tmp" tests/cli/test_restore_drill.py) \
+    >"$DRILL_LOG" 2>&1 || true
   grep -E '^[0-9]+ (passed|failed|skipped|error)' "$DRILL_LOG" | tail -n 1 | sed 's/^/  drill: /' || true
   drill_step() { [[ -f "$DRILL_REPORT" && "$(jq -r --arg s "$1" '.steps[$s] // false' "$DRILL_REPORT")" == "true" ]]; }
   check "reader backup" drill_step "reader backup"
@@ -191,7 +192,7 @@ if ((DRILL)); then
   check "fresh stack (volumes recreated)" drill_step "fresh stack (volumes recreated)"
   check "reader restore onto the fresh stack" drill_step "reader restore onto the fresh stack"
   check "stack healthy after restore" drill_step "stack healthy after restore"
-  check "restored database holds this run's live-check passkey" drill_step "restored database holds this run's live-check passkey"
+  check "restored database holds the drill's passkey row" drill_step "restored database holds the drill's passkey row"
   check "restored blob" drill_step "restored blob"
   drill_removed() { [[ -f "$DRILL_REPORT" && "$(jq -r '.cleanup // false' "$DRILL_REPORT")" == "true" ]]; }
   check "drill project removed (containers and volumes)" drill_removed

@@ -135,7 +135,7 @@ LABELS = (  # e2e/live/stage-1.sh --drill reads these keys
     "fresh stack (volumes recreated)",
     "reader restore onto the fresh stack",
     "stack healthy after restore",
-    "restored database holds this run's live-check passkey",
+    "restored database holds the drill's passkey row",
     "restored blob",
 )
 
@@ -312,7 +312,7 @@ def test_backup_restore_drill_on_a_throwaway_project(drill: tuple[Any, str, Path
     throwaway(name)
     step("reader restore onto the fresh stack", cmd_restore(ctx, config, backup) == 0)
     step("stack healthy after restore", wait_healthy(ctx, load(ctx, config).model) and watcher_running(ctx))
-    step("restored database holds this run's live-check passkey", _psql(ctx, name, PASSKEY_COUNT_SQL) == "1")
+    step("restored database holds the drill's passkey row", _psql(ctx, name, PASSKEY_COUNT_SQL) == "1")
     read = _docker(ctx, *_blob_argv(name, "cat /v/drill-blob", read_only=True))
     step("restored blob", read is not None and read.code == 0 and read.out == BLOB)
     assert list(steps) == list(LABELS)
