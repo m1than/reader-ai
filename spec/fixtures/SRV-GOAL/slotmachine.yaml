@@ -123,6 +123,16 @@ cases:
       - { event: { done_for_now: true }, then: "summary_pending Q8.0 - t=3 c=2" }
       - { event: { model: fallback }, then: "summary Q8.0 template t=3 c=2" }
 
+  - id: consent-off-while-the-summary-is-pending-gives-the-template
+    start: { has_course: false, consent: true }
+    then: "ask Q1.0 script t=0 c=0"
+    events:
+      - { event: { answer: Q1, seconds: 5 }, then: "pending Q1.0 - t=1 c=1" }
+      - { event: { model: done }, then: "ask Q2.0 script t=1 c=1" }
+      - { event: { done_for_now: true }, then: "summary_pending Q8.0 - t=1 c=2" }
+      - { event: { consent: false }, then: "summary Q8.0 template t=1 c=2" }
+      - { event: { model: ok }, error: not_pending }
+
   - id: skips
     start: { has_course: false, consent: false }
     then: "ask Q1.0 script t=0 c=0"

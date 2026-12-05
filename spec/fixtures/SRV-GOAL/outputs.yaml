@@ -1,6 +1,7 @@
 # VEC-GOAL-3 — model output validation (SRV-GOAL FR-GOAL-8), hand-written from ADR-0046 Decision 2 and the
 # validator of spikes/intake-cost/intake.py (validate_probe, validate_summary, parse_reply), whose rule codes are
-# kept. Each case: `kind` (probe | summary), the raw reply either as `reply` (verbatim text) or `build` (a JSON object
+# kept; SRV-GOAL adds `probe_control` and `statement_control` (a C0 control other than newline and tab), checked
+# last. Each case: `kind` (probe | summary), the raw reply either as `reply` (verbatim text) or `build` (a JSON object
 # {<key>: fill × (length − len(end)) + end}, serialised with json.dumps(ensure_ascii=False)), the expected rule
 # `codes` (in this order; [] = valid), and for a valid case the `value` (a probe's text, `done`, or the statement).
 # Lengths are Python code points. The JSON Schemas (probe.schema.json, summary.schema.json) accept exactly the cases
@@ -17,6 +18,10 @@ cases:
   - { id: list, kind: probe, reply: '["Why?"]', codes: [not_object] }
   - { id: done-false, kind: probe, reply: '{"done": false}', codes: [done_not_true] }
   - { id: done-string, kind: probe, reply: '{"done": "true"}', codes: [done_not_true] }
+  - { id: done-one, kind: probe, reply: '{"done": 1}', codes: [done_not_true] }
+  - { id: probe-control, kind: probe, reply: '{"probe": "Где\u0007 это?"}', codes: [probe_control] }
+  - { id: probe-control-and-no-question, kind: probe, reply: '{"probe": "Где\u001f это."}', codes: [probe_no_question_end, probe_question_count, probe_control] }
+  - { id: probe-newline-and-tab-ok, kind: probe, reply: '{"probe": "Вы сказали: аудит.\n\tГде именно?"}', codes: [], value: "Вы сказали: аудит.\n\tГде именно?" }
   - { id: extra-key, kind: probe, reply: '{"probe": "Why?", "note": "x"}', codes: [keys] }
   - { id: both-keys, kind: probe, reply: '{"probe": "Why?", "done": true}', codes: [keys] }
   - { id: statement-in-probe, kind: probe, reply: '{"statement": "I want X."}', codes: [keys] }
@@ -36,6 +41,7 @@ cases:
   - { id: statement-empty, kind: summary, reply: '{"statement": ""}', codes: [statement_empty] }
   - { id: statement-blank, kind: summary, reply: '{"statement": " \n "}', codes: [statement_empty] }
   - { id: statement-type, kind: summary, reply: '{"statement": ["a"]}', codes: [statement_type] }
+  - { id: statement-control, kind: summary, reply: '{"statement": "Я\u001bхочу."}', codes: [statement_control] }
   - { id: statement-extra-key, kind: summary, reply: '{"statement": "I want X.", "goal_kind": "exam"}', codes: [keys] }
   - { id: probe-as-summary, kind: summary, reply: '{"probe": "Why?"}', codes: [keys] }
   - { id: summary-not-object, kind: summary, reply: '"I want X."', codes: [not_object] }

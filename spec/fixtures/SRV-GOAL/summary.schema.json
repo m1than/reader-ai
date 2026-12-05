@@ -2,10 +2,18 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "spec/fixtures/SRV-GOAL/summary.schema.json",
   "title": "SRV-GOAL VEC-GOAL-3: the summary turn's output (ADR-0046 Decision 2)",
-  "description": "{\"statement\": text}, 1..500 code points with at least one non-whitespace character (SRV-GOAL FR-GOAL-8). No code-read field: the learner picks those as chips.",
+  "description": "{\"statement\": text}, 1..500 code points with at least one non-whitespace character and no C0 control other than newline and tab (SRV-GOAL FR-GOAL-8). No code-read field: the learner picks those as chips.",
   "type": "object",
   "properties": {
-    "statement": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" }
+    "statement": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "allOf": [
+        { "pattern": "\\S" },
+        { "not": { "pattern": "[\\u0000-\\u0008\\u000B-\\u001F]" } }
+      ]
+    }
   },
   "required": ["statement"],
   "additionalProperties": false

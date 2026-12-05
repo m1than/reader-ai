@@ -145,5 +145,5 @@ notices:
     ru: "Удалить: все версии цели, ответы интервью и вопросы тьютора о цели удаляются без возможности восстановления."
     en: "Delete: every version of the goal, the interview answers and the tutor's goal questions are deleted for good."
   course_delete:
-    ru: "Удаление курса удаляет его цель в течение часа; курс, восстановленный позже, будет без цели."
-    en: "Deleting the course deletes its goal within an hour; a course restored after that has no goal."
+    ru: "У удалённого курса цель скрыта и ни на что не влияет; при восстановлении курса она вернётся. Чтобы удалить цель совсем, удалите её здесь."
+    en: "A deleted course's goal is hidden and steers nothing; restoring the course brings it back. To delete the goal for good, delete it here."
