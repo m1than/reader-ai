@@ -106,7 +106,8 @@ async def test_import_and_status_lines_and_no_course_text(
                 for _ in range(4):
                     await env.work()
                 for body in await _both(c, run, lesson):
-                    assert (body["state"], body["g2"]) == ("stage_failed", None)
+                    # an invalid fact_check output is not an AgentError: no recorded code (FR-PIPELINE-16)
+                    assert (body["state"], body["g2"], body["error"]) == ("stage_failed", None, None)
                 env.cli.scripts[:] = scripts_for(
                     [
                         {"stage": "fact_check", "cost": 0.24, "unsupported": 0, "contradicted": 0},

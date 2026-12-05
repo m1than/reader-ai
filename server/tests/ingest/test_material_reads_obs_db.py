@@ -71,8 +71,8 @@ async def test_reads_log_ids_and_counts_and_no_material_text(
             async with client(w, "anna") as c:
                 assert (await c.get("/api/materials")).status_code == 403
             spans = finished(handle, memory)
-    lines = [r.getMessage() for r in caplog.records if r.name == "reader.ingest" and r.getMessage().startswith(
-        "material_")]
+    messages = [r.getMessage() for r in caplog.records if r.name == "reader.ingest"]
+    lines = [m for m in messages if m.startswith("material_")]
     assert lines == [
         "material_list state=active count=2",
         "material_list state=deleted count=0",

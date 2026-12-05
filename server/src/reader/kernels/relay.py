@@ -320,14 +320,11 @@ class Hub:
         if msg["channel"] == "shell":
             if mt == "execute_reply" and self.inflight is not None and pid == self.inflight.msg_id:
                 status = msg["content"].get("status")
+                label = status if isinstance(status, str) and status in EXECUTE_STATUSES else "other"
                 ms = int((self.service.clock() - self.inflight.started) * 1000)
-                log.info(  # FR-KERNEL-15: a closed-set status, never the reply's text (INV-KERNEL-6)
-                    "kernel_execute session=%s status=%s ms=%d",
-                    self.session.id,
-                    status if isinstance(status, str) and status in EXECUTE_STATUSES else "other",
-                    ms,
-                )
                 await self._finished(pid)
+                # FR-KERNEL-15: a closed-set status, never the reply's text (INV-KERNEL-6)
+                log.info("kernel_execute session=%s status=%s ms=%d", self.session.id, label, ms)
             elif pid is not None:
                 self.pending_other.discard(pid)
 
@@ -387,7 +384,7 @@ class Hub:
                     fl.interrupting = True
                     self._broadcast(notice("timeout", fl.msg_id))
                     with contextlib.suppress(Exception):
-                        await self.service.interrupt(self.session.handle, self.session.id)
+                        await self.service.interrupt(self.session.handle, self.session.id, "timeout")
                     fl.interrupted_at = self.service.clock()   # the grace starts once the interrupt returned
                 elif (
                     fl.interrupted_at is not None

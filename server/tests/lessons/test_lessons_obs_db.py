@@ -1,5 +1,5 @@
-"""SRV-LESSON [db]: the read log lines (FR-LESSON-35) and no lesson text in logs or spans (INV-LESSON-24), through
-the app factory with SRV-OBS's tracing installed on an in-memory exporter behind the real allow-list exporter.
+"""SRV-LESSON [db]: the read log lines (FR-LESSON-35) and no lesson text in logs or spans (INV-LESSON-24),
+through the app factory with SRV-OBS's tracing on an in-memory exporter behind the real allow-list exporter.
 
 @trace FR-LESSON-35 INV-LESSON-24
 """
@@ -54,13 +54,17 @@ async def test_reads_log_ids_and_counts_and_no_lesson_text(
         with obs_setup("api", route_templates=frozenset(r.path for r in ROUTES)) as (handle, memory):
             async with client(w) as c:
                 listed = await c.get("/api/lessons")
-                assert listed.status_code == 200 and CANARY in listed.text  # the canary is really served
+                assert listed.status_code == 200
+                assert CANARY in listed.text  # the canary is really served
                 assert (await c.get("/api/lessons", params={"archived": "1"})).status_code == 200
                 opened = await c.get(f"/api/lessons/{lesson}")
-                assert opened.status_code == 200 and CANARY in opened.text
-                body = await c.get(f"/api/lessons/{lesson}/revisions/{sha}")
-                assert body.status_code == 200 and CANARY.encode() in body.content
-                cached = await c.get(f"/api/lessons/{lesson}/revisions/{sha}", headers={"If-None-Match": f'"{sha}"'})
+                assert opened.status_code == 200
+                assert CANARY in opened.text
+                path = f"/api/lessons/{lesson}/revisions/{sha}"
+                body = await c.get(path)
+                assert body.status_code == 200
+                assert CANARY.encode() in body.content
+                cached = await c.get(path, headers={"If-None-Match": f'"{sha}"'})
                 assert cached.status_code == 304
                 unknown = await c.get(f"/api/lessons/{lesson}/revisions/{'0' * 64}")
                 assert unknown.status_code == 404

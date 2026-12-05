@@ -11,7 +11,8 @@
 # V.DOD-gaps P8/P9/P11 (2026-12-06): 18 cells move from `missing` to traced items (observability: auth.signout,
 # ingest.setup, material.browse, search.query, lesson.list, lesson.open, cell.run, cell.interrupt, cell.reset,
 # cell.run_all, course.import, lesson.findings; privacy: ingest.setup, material.browse, lesson.list, lesson.open,
-# course.import; recovery: lesson.findings).
+# course.import; recovery: lesson.findings). The counts above are the 2026-11-23 index's; after this change
+# trace-check counts 94 declared `missing` cells over 54 operations (112 before it).
 # Every `na`, `missing` and `source` string that holds a comma or a colon is quoted: inside a `{ … }` flow mapping
 # an unquoted comma ends the value and starts a second key.
 #

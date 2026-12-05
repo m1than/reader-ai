@@ -43,7 +43,7 @@ title: Kernel sessions and the authenticated WebSocket relay to Kernel Gateway, 
 status: approved
 approved_by: agent
 approved_at: 2026-11-22
-review: "deep-reviewer (Fable) rounds 1–2 changes, round 3 approve (2026-11-21); FR-KERNEL-2 nonce check on every create (round-3 nit). Approved 2026-11-22 after SRV-AUTH merged, with FR-KERNEL-10's kernel_restarted rule (from WEB) added at approval. Code review round 1 changes (5 blockers): FR-KERNEL-3, -5, -6, -7, -8, -10, -11, -12 and INV-KERNEL-6 amended with their tests. Code review round 2 approve (nit applied: idempotent relay start, FR-KERNEL-7). ADR-0045 cleanup (V.drop-sharing-cleanup, 2026-12-05; ADR-0045 accepted by the owner 2026-12-04, Rework row 4): the stage-8 defers item (pair routing, leases, per-participant attribution) is dropped; FR-KERNEL-1 and VEC-KERNEL-3 name the pool as `kernel-verify`, `kernel-agent`; naming.yaml loses its `pair-1` row, whose point (a handle never reaches a pool service) the `verify` and `agent` rows keep; no code or test changed (test_protocol.py reads the fixture). V.DOD-gaps (2026-12-06, P8): FR-KERNEL-15 requires the kernel action log lines (session created and reset existed; the execute and interrupt lines are new), with a [unit] test; reviewed with the V.DOD-gaps P8/P9/P11 batch by deep-reviewer; agent-approved."
+review: "deep-reviewer (Fable) rounds 1–2 changes, round 3 approve (2026-11-21); FR-KERNEL-2 nonce check on every create (round-3 nit). Approved 2026-11-22 after SRV-AUTH merged, with FR-KERNEL-10's kernel_restarted rule (from WEB) added at approval. Code review round 1 changes (5 blockers): FR-KERNEL-3, -5, -6, -7, -8, -10, -11, -12 and INV-KERNEL-6 amended with their tests. Code review round 2 approve (nit applied: idempotent relay start, FR-KERNEL-7). ADR-0045 cleanup (V.drop-sharing-cleanup, 2026-12-05; ADR-0045 accepted by the owner 2026-12-04, Rework row 4): the stage-8 defers item (pair routing, leases, per-participant attribution) is dropped; FR-KERNEL-1 and VEC-KERNEL-3 name the pool as `kernel-verify`, `kernel-agent`; naming.yaml loses its `pair-1` row, whose point (a handle never reaches a pool service) the `verify` and `agent` rows keep; no code or test changed (test_protocol.py reads the fixture). V.DOD-gaps (2026-12-06, P8): FR-KERNEL-15 requires the kernel action log lines (session created and reset existed; the execute and interrupt lines are new), with a [unit] test. Reviewed with the V.DOD-gaps P8/P9/P11 batch by deep-reviewer: round 1 (fe629520) changes, blocking here: FR-KERNEL-15's `status` and `ms` were outside INV-KERNEL-6's field list, fixed by amending INV-KERNEL-6 (durations, the closed-set execute status and the interrupt source); non-blocking applied: the execute line is written after the slot is released, and `kernel_interrupt` carries `source=user|timeout`."
 layer: server
 track: engineering
 adr: [ADR-0022, ADR-0014, ADR-0006, ADR-0012, ADR-0013, ADR-0024, ADR-0026, ADR-0042, ADR-0045]
@@ -284,10 +284,11 @@ requirements:
       each `execute_reply` to the in-flight request `kernel_execute session=<session id> status=<s> ms=<int>`, where
       `s` is the reply's `content.status` when it is one of `ok`, `error`, `aborted` and `other` otherwise, and `ms`
       runs from forwarding the request upstream to the reply on the service clock (one record per cell, so Run all
-      leaves one per cell it ran); an accepted interrupt `kernel_interrupt handle=<handle> session=<session id>`;
-      a completed reset `kernel_reset handle=<handle>` (a failed one stays the WARNING `kernel_reset_failed
+      leaves one per cell it ran); an accepted interrupt `kernel_interrupt handle=<handle> session=<session id>
+      source=<user|timeout>` (`user`: the interrupt route; `timeout`: the relay's own FR-KERNEL-10 interrupt of a
+      request past its timeout); a completed reset `kernel_reset handle=<handle>` (a failed one stays the WARNING `kernel_reset_failed
       handle=<handle>`). [unit] against FakeUpstream with caplog: each line once per action, the status mapping
-      with a canary status string, and no cell code or output canary in any record.
+      with a canary status string, both interrupt sources, and no cell code or output canary in any record.
 
 invariants:
   - id: INV-KERNEL-1
@@ -323,8 +324,9 @@ invariants:
       opened between a reset's step 2 and a confirmed new nonce, nor while the service is marked unusable. [unit]
   - id: INV-KERNEL-6
     text: >-
-      Logs from this module carry route, handle, session id, message types, counts, sizes and notice codes only; never
-      cell code, outputs or any header value from the browser. Labels of dropped frames come from closed sets: the
+      Logs from this module carry route, handle, session id, message types, counts, sizes, durations, notice codes
+      and FR-KERNEL-15's closed-set execute status and interrupt source only (amended 2026-12-06, V.DOD-gaps);
+      never cell code, outputs or any header value from the browser. Labels of dropped frames come from closed sets: the
       channel in {shell, iopub, stdin, control} else `?`, the type in the known Jupyter message types else `other`, so
       upstream text never reaches a log line and the drop counter stays bounded. [unit] by scanning captured log
       records for canary code and output strings, including canaries in `channel` and `msg_type`. Under B (ADR-0042,

@@ -92,9 +92,9 @@
 id: SRV-PIPELINE
 title: Compile pipeline — stages as data, checks cheapest first with up to 3 loops, budgeted agent stages, findings as open cells, lab verification, G2 report (slice)
 status: approved
-approved_by: owner          # ADR-0039 revision: owner-approved, conditional on the round-5 fix (relayed by the coordinator, 2026-11-26); first approval 2026-11-22 by agent
+approved_by: owner          # ADR-0039 revision: owner-approved, conditional on the round-5 fix (relayed by the coordinator, 2026-11-26); first approval 2026-11-22 by agent; FR-PIPELINE-28, -29 and INV-PIPELINE-6 agent-approved 2026-12-06 (V.DOD-gaps)
 approved_at: 2026-11-22
-review: "ADR-0039 revision (V.kl-pipeline-checks): deep-reviewer (Fable) rounds 1–5 changes; owner-approved with the round-5 fix (2026-11-26), no further round. V.DOD-gaps (2026-12-06, P8/P9/P11): FR-PIPELINE-28 (import and status log lines), FR-PIPELINE-29 (status routes while the G2 report is absent) and INV-PIPELINE-6 (no course text in logs or spans), with one [db] test file; additions reviewed with the V.DOD-gaps P8/P9/P11 batch by deep-reviewer and agent-approved (the owner's approval above covers the ADR-0039 revision, not these additions)."
+review: "ADR-0039 revision (V.kl-pipeline-checks): deep-reviewer (Fable) rounds 1–5 changes; owner-approved with the round-5 fix (2026-11-26), no further round. V.DOD-gaps (2026-12-06, P8/P9/P11): FR-PIPELINE-28 (import and status log lines), FR-PIPELINE-29 (status routes while the G2 report is absent) and INV-PIPELINE-6 (no course text in logs or spans), with one [db] test file; the owner's approval above covers the ADR-0039 revision, not these additions, which are agent-approved. Reviewed with the V.DOD-gaps P8/P9/P11 batch by deep-reviewer: round 1 (fe629520) changes, blocking here: FR-PIPELINE-29 said never a 404 (a deleted lesson's runs answer 404, INV-LESSON-22) and never a 5xx; now scoped to the owner and a live lesson, with when a stalled run reads `stalled` stated, and the stage_failed `error` value asserted."
 layer: server
 track: ai
 adr: [ADR-0009, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0022, ADR-0025, ADR-0017, ADR-0039]
@@ -679,12 +679,15 @@ requirements:
       finding text. [db] test_pipeline_logs_db.py: each line once per call, with its values.
   - id: FR-PIPELINE-29   # V.DOD-gaps (2026-12-06): OPS-DOD lesson.findings × recovery
     text: >-
-      **Status while the G2 report is absent.** While a run has no G2 report (state `running`, `stalled` or
-      `stage_failed`), both status routes of FR-PIPELINE-11 answer 200 with the full body, `g2: null`, the state
-      and, for `stage_failed`, the step's recorded error code (FR-PIPELINE-16) or null; never a 404 or a 5xx. The
+      **Status while the G2 report is absent.** For the owner and a run of a lesson that is not deleted (a deleted
+      lesson's or course's runs answer 404 `not_found`, SRV-LESSON INV-LESSON-22; any other role 404, FR-PIPELINE-11),
+      while the run has no G2 report both status routes of FR-PIPELINE-11 answer 200 with the full body, `g2: null`
+      and the state, never a 404: `running`; `stalled` only for a run whose next step `ensure` cannot prepare (a
+      stalled run whose step can be re-enqueued is re-enqueued by the read, FR-PIPELINE-6, and answers `running`);
+      `stage_failed` with `error` = the step's recorded code (FR-PIPELINE-16) or null when none is recorded. The
       client shows the lesson as not published yet (WEB-NOTEBOOK FR-NOTEBOOK-1). [db] test_pipeline_logs_db.py: a
-      running run, a stalled run (its next step cannot be prepared) and a stage_failed run, each through both
-      routes, then the converged run's g2 present.
+      running run, a stalled run whose next step cannot be prepared and a stage_failed run with its exact `error`,
+      each through both routes, then the converged run's g2 present.
 
 invariants:
   - id: INV-PIPELINE-1
@@ -717,7 +720,7 @@ invariants:
       **No course text in logs or spans.** With a canary in the course title and in every lesson title of a plan, an
       accepted `POST /api/pipeline/courses`, a re-import, a refused one (`plan_invalid`: a lesson with the canary
       title and a reversed page range; `no_material`) and the status reads of a run of that course leave the canary in no
-      log record (message, arguments or exception text, captured at DEBUG on every logger) and in no attribute,
+      log record (message, arguments or exception text of every record reaching the root logger's handlers at DEBUG) and in no attribute,
       event or status of any span the api exports (in-memory exporter behind SRV-OBS's allow-list exporter). [db]
       test_pipeline_logs_db.py.
 
