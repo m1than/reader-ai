@@ -85,7 +85,8 @@ async def import_course(ctx: Ctx) -> Response:
 
 
 def _status(body: dict[str, Any]) -> JSONResponse:
-    """FR-PIPELINE-28: one line per 200 status answer, ids and the state only (FR-PIPELINE-29: g2 may be null)."""
+    """FR-PIPELINE-28: one line per 200 status answer, ids and the state only (FR-PIPELINE-29: g2 may be
+    null)."""
     g2 = "absent" if body.get("g2") is None else "present"
     log.info("compile_status run=%s state=%s g2=%s", body["run_id"], body["state"], g2)
     return JSONResponse(body)
