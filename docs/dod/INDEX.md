@@ -1,43 +1,43 @@
 # Definition of Done
 
-Commit 2b694a1a. Report exit code 0. FAIL lines in live.log that no operation maps: 0.
+Commit bbc931f2. Report exit code 0. FAIL lines in live.log that no operation maps: 0.
 
 | Operation | Gate | Status | functional | security | privacy | a11y | latency | cost | observability | recovery |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | auth.bootstrap — Register the first passkey from a one-time bootstrap link | tracked | MISSING | PASS | PASS | PASS | MISSING | MISSING | NA | PASS | PASS |
 | auth.signin — Sign in with a passkey | tracked | MISSING | PASS | PASS | PASS | MISSING | MISSING | NA | PASS | PASS |
-| auth.signout — Sign out | tracked | MISSING | PASS | PASS | PASS | PASS | MISSING | NA | MISSING | PASS |
+| auth.signout — Sign out | tracked | MISSING | PASS | PASS | PASS | PASS | MISSING | NA | PASS | PASS |
 | auth.add_passkey — Add another passkey to my account (recent session) | tracked | MISSING | PASS | PASS | PASS | MISSING | MISSING | NA | PASS | PASS |
 | auth.signup — Ask for an account on the sign-up page (handle, display name, passkey); wait for the owner's approval | tracked | MISSING | MISSING | PASS | PASS | MISSING | MISSING | NA | PASS | PASS |
 | auth.approve — Approve, reject or disable sign-up accounts on the owner's Sign-ups screen | tracked | MISSING | MISSING | PASS | PASS | MISSING | MISSING | NA | PASS | PASS |
 | material.ingest — Add a material to reader.yaml and ingest it (reader-ingest, confined native converter, import job) | tracked | MISSING | MISSING | MISSING | MISSING | NA | MISSING | NA | MISSING | PASS |
-| ingest.setup — Prepare the converter venv and models (reader-ingest --setup) | tracked | MISSING | PASS | PASS | MISSING | NA | MISSING | NA | MISSING | PASS |
+| ingest.setup — Prepare the converter venv and models (reader-ingest --setup) | tracked | MISSING | PASS | PASS | PASS | NA | MISSING | NA | PASS | PASS |
 | ingest.requeue — Requeue a dead import (reader-ingest --requeue) | tracked | MISSING | PASS | PASS | MISSING | NA | MISSING | NA | PASS | PASS |
 | ingest.migrate_citations — Rewrite mutable legacy citations to locators (reader-ingest --migrate-citations) | tracked | MISSING | PASS | PASS | PASS | NA | MISSING | NA | PASS | PASS |
 | material.purge_pack — List a material's packs and purge one (owner) | tracked | MISSING | PASS | PASS | PASS | NA | MISSING | NA | PASS | PASS |
 | material.upload — Upload a PDF in the browser, follow its host-side conversion and indexing, cancel or retry it | tracked | MISSING | MISSING | MISSING | MISSING | MISSING | MISSING | NA | MISSING | PASS |
 | course.plan — Answer the study-time question, preview the plan and its estimate, confirm or re-plan the course | tracked | MISSING | PASS | PASS | PASS | MISSING | MISSING | MISSING | PASS | PASS |
-| material.browse — Browse my materials (list, outline, spans of a page) | tracked | MISSING | PASS | PASS | MISSING | NA | MISSING | NA | MISSING | PASS |
-| search.query — Search the owner's materials (hybrid dense + full text) | tracked | MISSING | PASS | PASS | MISSING | NA | MISSING | NA | MISSING | PASS |
+| material.browse — Browse my materials (list, outline, spans of a page) | tracked | MISSING | PASS | PASS | PASS | NA | MISSING | NA | PASS | PASS |
+| search.query — Search the owner's materials (hybrid dense + full text) | tracked | MISSING | PASS | PASS | MISSING | NA | MISSING | NA | PASS | PASS |
 | search.find — Find and open cards of the owner's materials (owner channel) | tracked | MISSING | PASS | PASS | PASS | NA | MISSING | MISSING | PASS | PASS |
-| lesson.list — List my lessons | tracked | MISSING | PASS | PASS | MISSING | PASS | MISSING | NA | MISSING | PASS |
-| lesson.open — Open a lesson and read it (markdown, math, code, citations, open findings) | tracked | MISSING | PASS | PASS | MISSING | PASS | MISSING | NA | MISSING | PASS |
-| cell.run — Run a lab cell | tracked | MISSING | PASS | MISSING | MISSING | PASS | PASS | NA | MISSING | PASS |
-| cell.interrupt — Interrupt a running cell | tracked | MISSING | PASS | PASS | PASS | PASS | MISSING | NA | MISSING | PASS |
-| cell.reset — Reset the notebook kernel (fresh container) | tracked | MISSING | MISSING | MISSING | PASS | PASS | MISSING | NA | MISSING | PASS |
-| cell.run_all — Run all cells of a lesson | tracked | MISSING | PASS | PASS | PASS | PASS | MISSING | NA | MISSING | PASS |
-| course.import — Import a course plan (gate G1) | tracked | MISSING | PASS | PASS | MISSING | NA | MISSING | NA | MISSING | PASS |
+| lesson.list — List my lessons | tracked | MISSING | PASS | PASS | PASS | PASS | MISSING | NA | PASS | PASS |
+| lesson.open — Open a lesson and read it (markdown, math, code, citations, open findings) | tracked | MISSING | PASS | PASS | PASS | PASS | MISSING | NA | PASS | PASS |
+| cell.run — Run a lab cell | tracked | MISSING | PASS | MISSING | MISSING | PASS | PASS | NA | PASS | PASS |
+| cell.interrupt — Interrupt a running cell | tracked | MISSING | PASS | PASS | PASS | PASS | MISSING | NA | PASS | PASS |
+| cell.reset — Reset the notebook kernel (fresh container) | tracked | MISSING | MISSING | MISSING | PASS | PASS | MISSING | NA | PASS | PASS |
+| cell.run_all — Run all cells of a lesson | tracked | MISSING | PASS | PASS | PASS | PASS | MISSING | NA | PASS | PASS |
+| course.import — Import a course plan (gate G1) | tracked | MISSING | PASS | PASS | PASS | NA | MISSING | NA | PASS | PASS |
 | lesson.compile — Compile a lesson with agents (draft, fact-check, review, revise, labs, G2 report) | tracked | MISSING | PASS | MISSING | PASS | MISSING | MISSING | MISSING | PASS | PASS |
 | lesson.compile_status — Watch a compile run (state, stages, spend) | tracked | MISSING | PASS | PASS | PASS | MISSING | MISSING | NA | PASS | PASS |
 | lesson.compile_resume — Resume a compile run with a dead step | tracked | MISSING | PASS | PASS | PASS | NA | MISSING | MISSING | PASS | PASS |
-| lesson.findings — Read open findings and the G2 report of a compiled lesson | tracked | MISSING | PASS | PASS | PASS | PASS | MISSING | NA | MISSING | MISSING |
+| lesson.findings — Read open findings and the G2 report of a compiled lesson | tracked | MISSING | PASS | PASS | PASS | PASS | MISSING | NA | PASS | PASS |
 | tutor.ask — Ask the tutor about the open lesson | tracked | MISSING | PASS | PASS | PASS | PASS | MISSING | MISSING | PASS | PASS |
 | tutor.history — Read a tutor answer and my earlier questions on a lesson | tracked | MISSING | PASS | PASS | PASS | PASS | MISSING | NA | PASS | PASS |
 | obs.view — Open the traces dashboard and the observability page | tracked | MISSING | PASS | MISSING | MISSING | MISSING | MISSING | NA | PASS | MISSING |
 | obs.evaluate — Record a bench result and label a lesson or an answer | tracked | MISSING | PASS | PASS | MISSING | MISSING | MISSING | NA | MISSING | PASS |
 | obs.judge — Label judge outputs and start a judge evaluation | tracked | MISSING | MISSING | MISSING | MISSING | MISSING | MISSING | MISSING | MISSING | PASS |
-| stack.backup — Back up the stack (reader backup DIR) | tracked | MISSING | MISSING | MISSING | PASS | NA | MISSING | NA | PASS | PASS |
-| stack.restore — Restore the stack from a backup (reader restore DIR) | tracked | MISSING | MISSING | PASS | PASS | NA | MISSING | NA | PASS | MISSING |
+| stack.backup — Back up the stack (reader backup DIR) | tracked | MISSING | MISSING | MISSING | PASS | NA | MISSING | NA | PASS | MISSING |
+| stack.restore — Restore the stack from a backup (reader restore DIR) | tracked | MISSING | MISSING | MISSING | PASS | NA | MISSING | NA | PASS | MISSING |
 | stack.up — Start the stack (reader up) | tracked | MISSING | PASS | MISSING | PASS | NA | MISSING | NA | PASS | PASS |
 | stack.down — Stop the stack (reader down, reader watcher stop) | tracked | MISSING | PASS | PASS | PASS | NA | MISSING | NA | PASS | PASS |
 | stack.status — Show stack health (reader status, reader watcher status) | tracked | MISSING | PASS | PASS | PASS | NA | MISSING | NA | PASS | PASS |
@@ -81,9 +81,9 @@ Commit 2b694a1a. Report exit code 0. FAIL lines in live.log that no operation ma
 | search.find | 0 | – | – | – | 0 | – | – | – | – |
 | lesson.list | 0 | – | – | – | 0 | – | – | – | – |
 | lesson.open | 0 | – | – | – | 0 | – | – | – | – |
-| cell.run | 30 | 17 | 19 | p95 ≤ 500 ms; n ≥ 30; target; NFR-KERNEL-1, roadmap SRV-KERNEL row; reviewer measured 47 ms median, 51 ms p95 over 30 runs direct to the gateway | 0 | – | – | – | – |
+| cell.run | 30 | 17 | 18 | p95 ≤ 500 ms; n ≥ 30; target; NFR-KERNEL-1, roadmap SRV-KERNEL row; reviewer measured 47 ms median, 51 ms p95 over 30 runs direct to the gateway | 0 | – | – | – | – |
 | cell.interrupt | 0 | – | – | – | 0 | – | – | – | – |
-| cell.reset | 3 | 1824 | 2564 | p95 ≤ 30000 ms; n ≥ 3; baseline; FR-KERNEL-5 reset deadline (a hard deadline, so a baseline); measured 1.12–1.20 s round trips over 3 resets (docs/progress.yaml:541, OPS-SANDBOX) | 0 | – | – | – | – |
+| cell.reset | 3 | 1812 | 2567 | p95 ≤ 30000 ms; n ≥ 3; baseline; FR-KERNEL-5 reset deadline (a hard deadline, so a baseline); measured 1.12–1.20 s round trips over 3 resets (docs/progress.yaml:541, OPS-SANDBOX) | 0 | – | – | – | – |
 | cell.run_all | 0 | – | – | – | 0 | – | – | – | – |
 | course.import | 0 | – | – | – | 0 | – | – | – | – |
 | lesson.compile | 0 | – | – | p95 ≤ 2700000 ms; n ≥ 1; target; NFR-PIPELINE-1, 45 min per lesson (ADR-0005 / spikes/compile-cost pass criterion); measured 8.3–9.4 min for L02. n_min 1: each sample costs ≈ $2.4–3.0 (structural) | 0 | – | – | – | ≤ $4.350000 per run; n ≥ 1; target; ADR-0005 per-lesson target ($100 for 23 lessons); the SRV-PIPELINE run cap is $8.00 (bounds.run_cap_usd, a declared deviation); measured $2.42–2.97 for L02 |
@@ -133,7 +133,6 @@ Commit 2b694a1a. Report exit code 0. FAIL lines in live.log that no operation ma
 ### auth.signout
 
 - auth.signout × latency — no sourced budget
-- auth.signout × observability — no spec requires a log line for sign-out (FR-AUTH-18 covers failures only)
 
 ### auth.add_passkey
 
@@ -167,9 +166,7 @@ Commit 2b694a1a. Report exit code 0. FAIL lines in live.log that no operation ma
 
 ### ingest.setup
 
-- ingest.setup × privacy — no canary check for the setup step's output
 - ingest.setup × latency — no sourced budget (a multi-GB download, network dependent)
-- ingest.setup × observability — no spec requires a log line for setup
 
 ### ingest.requeue
 
@@ -207,15 +204,12 @@ Commit 2b694a1a. Report exit code 0. FAIL lines in live.log that no operation ma
 
 ### material.browse
 
-- material.browse × privacy — canary: span text never reaches api logs (INV-INGEST-5's [db] test reads a spans page that does not hold the canary span; a read of that span's page under caplog is needed)
 - material.browse × latency — no sourced budget
-- material.browse × observability — no spec requires a log line for material reads
 
 ### search.query
 
 - search.query × privacy — no evidence in this run for item INV-SEARCH-5
 - search.query × latency — no evidence in this run for budget latency
-- search.query × observability — FR-SEARCH-8 requires the line; no test asserts it is emitted
 
 ### search.find
 
@@ -224,27 +218,21 @@ Commit 2b694a1a. Report exit code 0. FAIL lines in live.log that no operation ma
 
 ### lesson.list
 
-- lesson.list × privacy — canary: lesson titles and text never reach api logs
 - lesson.list × latency — no sourced budget (NFR-UI-1 bounds bundle bytes, not time)
-- lesson.list × observability — no spec requires a log line for lesson reads
 
 ### lesson.open
 
-- lesson.open × privacy — canary: lesson cell text never reaches api logs
 - lesson.open × latency — no sourced budget for time to first render of a lesson
-- lesson.open × observability — no spec requires a log line for lesson reads
 
 ### cell.run
 
 - cell.run × security — no evidence in this run for item INV-SANDBOX-1
 - cell.run × security — no evidence in this run for item INV-SANDBOX-4
 - cell.run × privacy — no evidence in this run for item INV-SANDBOX-2
-- cell.run × observability — no spec requires a log line for this kernel action (INV-KERNEL-6 limits what kernel logs may hold: a privacy item)
 
 ### cell.interrupt
 
 - cell.interrupt × latency — no sourced budget for interrupt-to-idle
-- cell.interrupt × observability — no spec requires a log line for this kernel action (INV-KERNEL-6 limits what kernel logs may hold: a privacy item)
 
 ### cell.reset
 
@@ -252,18 +240,14 @@ Commit 2b694a1a. Report exit code 0. FAIL lines in live.log that no operation ma
 - cell.reset × security — no evidence in this run for item INV-SANDBOX-5
 - cell.reset × security — no evidence in this run for item INV-SANDBOX-6
 - cell.reset × latency — no evidence in this run for item FR-SANDBOX-9
-- cell.reset × observability — no spec requires a log line for this kernel action (INV-KERNEL-6 limits what kernel logs may hold: a privacy item)
 
 ### cell.run_all
 
 - cell.run_all × latency — no sourced budget (bounded per cell by FR-KERNEL-10's 60 s timeout)
-- cell.run_all × observability — no spec requires a log line for this kernel action (INV-KERNEL-6 limits what kernel logs may hold: a privacy item)
 
 ### course.import
 
-- course.import × privacy — canary: course titles never reach api logs
 - course.import × latency — no sourced budget
-- course.import × observability — no spec requires a log line for course import
 
 ### lesson.compile
 
@@ -285,8 +269,6 @@ Commit 2b694a1a. Report exit code 0. FAIL lines in live.log that no operation ma
 ### lesson.findings
 
 - lesson.findings × latency — no sourced budget
-- lesson.findings × observability — no spec requires a log line for reading the G2 report
-- lesson.findings × recovery — no test asserts the status routes' answer while the G2 report is absent (run running, stalled or stage_failed: g2 null, FR-PIPELINE-11)
 
 ### tutor.ask
 
@@ -324,15 +306,17 @@ Commit 2b694a1a. Report exit code 0. FAIL lines in live.log that no operation ma
 
 ### stack.backup
 
-- stack.backup × functional — live label 'stage-1: reader backup' runs only under --drill, disabled until S1.OPS-CLI-restore-seed
-- stack.backup × security — live label 'stage-1: backup files are 0600' runs only under --drill (disabled)
+- stack.backup × functional — no evidence in this run for item FR-CLI-17
+- stack.backup × security — no evidence in this run for item FR-CLI-17
 - stack.backup × latency — no sourced budget (FR-CLI-17 bounds pg_dump at 600 s, a hard deadline)
+- stack.backup × recovery — no evidence in this run for item FR-CLI-17
 
 ### stack.restore
 
-- stack.restore × functional — drill labels (restore onto a fresh stack, restored passkey) disabled until S1.OPS-CLI-restore-seed
+- stack.restore × functional — no evidence in this run for item FR-CLI-18
+- stack.restore × security — no evidence in this run for item FR-CLI-18
 - stack.restore × latency — no sourced budget (FR-CLI-18 bounds pg_restore at 600 s, a hard deadline)
-- stack.restore × recovery — the backup-restore drill is disabled until S1.OPS-CLI-restore-seed
+- stack.restore × recovery — no evidence in this run for item FR-CLI-18
 
 ### stack.up
 

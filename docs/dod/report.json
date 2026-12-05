@@ -1,5 +1,5 @@
 {
-  "commit": "2b694a1a",
+  "commit": "bbc931f2",
   "exit_code": 0,
   "live_fail_unmapped": 0,
   "operations": [
@@ -469,11 +469,15 @@
         },
         {
           "criterion": "observability",
-          "evidence": [],
-          "gaps": [
-            "no spec requires a log line for sign-out (FR-AUTH-18 covers failures only)"
+          "evidence": [
+            {
+              "id": "FR-AUTH-49",
+              "kind": "item",
+              "status": "PASS"
+            }
           ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "recovery",
@@ -498,7 +502,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 2,
+      "missing": 1,
       "status": "MISSING",
       "title": "Sign out"
     },
@@ -1233,11 +1237,15 @@
         },
         {
           "criterion": "privacy",
-          "evidence": [],
-          "gaps": [
-            "no canary check for the setup step's output"
+          "evidence": [
+            {
+              "id": "INV-INGEST-17",
+              "kind": "item",
+              "status": "PASS"
+            }
           ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "a11y",
@@ -1261,11 +1269,15 @@
         },
         {
           "criterion": "observability",
-          "evidence": [],
-          "gaps": [
-            "no spec requires a log line for setup"
+          "evidence": [
+            {
+              "id": "FR-INGEST-50",
+              "kind": "item",
+              "status": "PASS"
+            }
           ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "recovery",
@@ -1290,7 +1302,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 3,
+      "missing": 1,
       "status": "MISSING",
       "title": "Prepare the converter venv and models (reader-ingest --setup)"
     },
@@ -2185,11 +2197,15 @@
         },
         {
           "criterion": "privacy",
-          "evidence": [],
-          "gaps": [
-            "canary: span text never reaches api logs (INV-INGEST-5's [db] test reads a spans page that does not hold the canary span; a read of that span's page under caplog is needed)"
+          "evidence": [
+            {
+              "id": "INV-INGEST-18",
+              "kind": "item",
+              "status": "PASS"
+            }
           ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "a11y",
@@ -2213,11 +2229,15 @@
         },
         {
           "criterion": "observability",
-          "evidence": [],
-          "gaps": [
-            "no spec requires a log line for material reads"
+          "evidence": [
+            {
+              "id": "FR-INGEST-51",
+              "kind": "item",
+              "status": "PASS"
+            }
           ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "recovery",
@@ -2242,7 +2262,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 3,
+      "missing": 1,
       "status": "MISSING",
       "title": "Browse my materials (list, outline, spans of a page)"
     },
@@ -2348,11 +2368,15 @@
         },
         {
           "criterion": "observability",
-          "evidence": [],
-          "gaps": [
-            "FR-SEARCH-8 requires the line; no test asserts it is emitted"
+          "evidence": [
+            {
+              "id": "FR-SEARCH-8",
+              "kind": "item",
+              "status": "PASS"
+            }
           ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "recovery",
@@ -2382,7 +2406,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 3,
+      "missing": 2,
       "status": "MISSING",
       "title": "Search the owner's materials (hybrid dense + full text)"
     },
@@ -2586,11 +2610,15 @@
         },
         {
           "criterion": "privacy",
-          "evidence": [],
-          "gaps": [
-            "canary: lesson titles and text never reach api logs"
+          "evidence": [
+            {
+              "id": "INV-LESSON-24",
+              "kind": "item",
+              "status": "PASS"
+            }
           ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "a11y",
@@ -2625,11 +2653,15 @@
         },
         {
           "criterion": "observability",
-          "evidence": [],
-          "gaps": [
-            "no spec requires a log line for lesson reads"
+          "evidence": [
+            {
+              "id": "FR-LESSON-35",
+              "kind": "item",
+              "status": "PASS"
+            }
           ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "recovery",
@@ -2654,7 +2686,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 3,
+      "missing": 1,
       "status": "MISSING",
       "title": "List my lessons"
     },
@@ -2775,11 +2807,15 @@
         },
         {
           "criterion": "privacy",
-          "evidence": [],
-          "gaps": [
-            "canary: lesson cell text never reaches api logs"
+          "evidence": [
+            {
+              "id": "INV-LESSON-24",
+              "kind": "item",
+              "status": "PASS"
+            }
           ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "a11y",
@@ -2814,11 +2850,15 @@
         },
         {
           "criterion": "observability",
-          "evidence": [],
-          "gaps": [
-            "no spec requires a log line for lesson reads"
+          "evidence": [
+            {
+              "id": "FR-LESSON-35",
+              "kind": "item",
+              "status": "PASS"
+            }
           ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "recovery",
@@ -2848,7 +2888,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 3,
+      "missing": 1,
       "status": "MISSING",
       "title": "Open a lesson and read it (markdown, math, code, citations, open findings)"
     },
@@ -3046,11 +3086,15 @@
         },
         {
           "criterion": "observability",
-          "evidence": [],
-          "gaps": [
-            "no spec requires a log line for this kernel action (INV-KERNEL-6 limits what kernel logs may hold: a privacy item)"
+          "evidence": [
+            {
+              "id": "FR-KERNEL-15",
+              "kind": "item",
+              "status": "PASS"
+            }
           ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "recovery",
@@ -3087,10 +3131,10 @@
         },
         "n": 30,
         "p50_ms": 17,
-        "p95_ms": 19,
+        "p95_ms": 18,
         "per": null
       },
-      "missing": 3,
+      "missing": 2,
       "status": "MISSING",
       "title": "Run a lab cell"
     },
@@ -3179,11 +3223,15 @@
         },
         {
           "criterion": "observability",
-          "evidence": [],
-          "gaps": [
-            "no spec requires a log line for this kernel action (INV-KERNEL-6 limits what kernel logs may hold: a privacy item)"
+          "evidence": [
+            {
+              "id": "FR-KERNEL-15",
+              "kind": "item",
+              "status": "PASS"
+            }
           ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "recovery",
@@ -3213,7 +3261,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 2,
+      "missing": 1,
       "status": "MISSING",
       "title": "Interrupt a running cell"
     },
@@ -3338,11 +3386,15 @@
         },
         {
           "criterion": "observability",
-          "evidence": [],
-          "gaps": [
-            "no spec requires a log line for this kernel action (INV-KERNEL-6 limits what kernel logs may hold: a privacy item)"
+          "evidence": [
+            {
+              "id": "FR-KERNEL-15",
+              "kind": "item",
+              "status": "PASS"
+            }
           ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "recovery",
@@ -3373,11 +3425,11 @@
           "source": "FR-KERNEL-5 reset deadline (a hard deadline, so a baseline); measured 1.12–1.20 s round trips over 3 resets (docs/progress.yaml:541, OPS-SANDBOX)"
         },
         "n": 3,
-        "p50_ms": 1824,
-        "p95_ms": 2564,
+        "p50_ms": 1812,
+        "p95_ms": 2567,
         "per": null
       },
-      "missing": 4,
+      "missing": 3,
       "status": "MISSING",
       "title": "Reset the notebook kernel (fresh container)"
     },
@@ -3471,11 +3523,15 @@
         },
         {
           "criterion": "observability",
-          "evidence": [],
-          "gaps": [
-            "no spec requires a log line for this kernel action (INV-KERNEL-6 limits what kernel logs may hold: a privacy item)"
+          "evidence": [
+            {
+              "id": "FR-KERNEL-15",
+              "kind": "item",
+              "status": "PASS"
+            }
           ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "recovery",
@@ -3505,7 +3561,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 2,
+      "missing": 1,
       "status": "MISSING",
       "title": "Run all cells of a lesson"
     },
@@ -3551,11 +3607,15 @@
         },
         {
           "criterion": "privacy",
-          "evidence": [],
-          "gaps": [
-            "canary: course titles never reach api logs"
+          "evidence": [
+            {
+              "id": "INV-PIPELINE-6",
+              "kind": "item",
+              "status": "PASS"
+            }
           ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "a11y",
@@ -3579,11 +3639,15 @@
         },
         {
           "criterion": "observability",
-          "evidence": [],
-          "gaps": [
-            "no spec requires a log line for course import"
+          "evidence": [
+            {
+              "id": "FR-PIPELINE-28",
+              "kind": "item",
+              "status": "PASS"
+            }
           ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "recovery",
@@ -3608,7 +3672,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 3,
+      "missing": 1,
       "status": "MISSING",
       "title": "Import a course plan (gate G1)"
     },
@@ -4268,11 +4332,15 @@
         },
         {
           "criterion": "observability",
-          "evidence": [],
-          "gaps": [
-            "no spec requires a log line for reading the G2 report"
+          "evidence": [
+            {
+              "id": "FR-PIPELINE-28",
+              "kind": "item",
+              "status": "PASS"
+            }
           ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "recovery",
@@ -4283,15 +4351,18 @@
               "status": "PASS"
             },
             {
+              "id": "FR-PIPELINE-29",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
               "id": "FR-PIPELINE-6",
               "kind": "item",
               "status": "PASS"
             }
           ],
-          "gaps": [
-            "no test asserts the status routes' answer while the G2 report is absent (run running, stalled or stage_failed: g2 null, FR-PIPELINE-11)"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         }
       ],
       "fail": 0,
@@ -4304,7 +4375,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 3,
+      "missing": 1,
       "status": "MISSING",
       "title": "Read open findings and the G2 report of a compiled lesson"
     },
@@ -5091,11 +5162,16 @@
             {
               "id": "FR-CLI-17",
               "kind": "item",
+              "status": "NONE"
+            },
+            {
+              "id": "stage-1: reader backup",
+              "kind": "label",
               "status": "PASS"
             }
           ],
           "gaps": [
-            "live label 'stage-1: reader backup' runs only under --drill, disabled until S1.OPS-CLI-restore-seed"
+            "no evidence in this run for item FR-CLI-17"
           ],
           "status": "MISSING"
         },
@@ -5105,11 +5181,16 @@
             {
               "id": "FR-CLI-17",
               "kind": "item",
+              "status": "NONE"
+            },
+            {
+              "id": "stage-1: backup files are 0600",
+              "kind": "label",
               "status": "PASS"
             }
           ],
           "gaps": [
-            "live label 'stage-1: backup files are 0600' runs only under --drill (disabled)"
+            "no evidence in this run for item FR-CLI-17"
           ],
           "status": "MISSING"
         },
@@ -5163,11 +5244,13 @@
             {
               "id": "FR-CLI-17",
               "kind": "item",
-              "status": "PASS"
+              "status": "NONE"
             }
           ],
-          "gaps": [],
-          "status": "PASS"
+          "gaps": [
+            "no evidence in this run for item FR-CLI-17"
+          ],
+          "status": "MISSING"
         }
       ],
       "fail": 0,
@@ -5180,7 +5263,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 3,
+      "missing": 4,
       "status": "MISSING",
       "title": "Back up the stack (reader backup DIR)"
     },
@@ -5201,11 +5284,31 @@
             {
               "id": "FR-CLI-18",
               "kind": "item",
+              "status": "NONE"
+            },
+            {
+              "id": "stage-1: fresh stack (volumes recreated)",
+              "kind": "label",
+              "status": "PASS"
+            },
+            {
+              "id": "stage-1: reader restore onto the fresh stack",
+              "kind": "label",
+              "status": "PASS"
+            },
+            {
+              "id": "stage-1: restored blob",
+              "kind": "label",
+              "status": "PASS"
+            },
+            {
+              "id": "stage-1: restored database holds the drill's passkey row",
+              "kind": "label",
               "status": "PASS"
             }
           ],
           "gaps": [
-            "drill labels (restore onto a fresh stack, restored passkey) disabled until S1.OPS-CLI-restore-seed"
+            "no evidence in this run for item FR-CLI-18"
           ],
           "status": "MISSING"
         },
@@ -5215,11 +5318,13 @@
             {
               "id": "FR-CLI-18",
               "kind": "item",
-              "status": "PASS"
+              "status": "NONE"
             }
           ],
-          "gaps": [],
-          "status": "PASS"
+          "gaps": [
+            "no evidence in this run for item FR-CLI-18"
+          ],
+          "status": "MISSING"
         },
         {
           "criterion": "privacy",
@@ -5271,11 +5376,21 @@
             {
               "id": "FR-CLI-18",
               "kind": "item",
+              "status": "NONE"
+            },
+            {
+              "id": "stage-1: restored database holds the drill's passkey row",
+              "kind": "label",
+              "status": "PASS"
+            },
+            {
+              "id": "stage-1: stack healthy after restore",
+              "kind": "label",
               "status": "PASS"
             }
           ],
           "gaps": [
-            "the backup-restore drill is disabled until S1.OPS-CLI-restore-seed"
+            "no evidence in this run for item FR-CLI-18"
           ],
           "status": "MISSING"
         }
@@ -5290,7 +5405,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 3,
+      "missing": 4,
       "status": "MISSING",
       "title": "Restore the stack from a backup (reader restore DIR)"
     },
