@@ -2571,7 +2571,48 @@ tasks:
         spec carries validateScene on store/serve/paste/import, the in-session link guard, hidden tools'
         shortcuts and the library trigger's focus, Storybook build with the plugin, a non-SPA font path, and the
         plugin hardening items from the result review" }
-  - { id: V.adr-visual-diagrams, stage: V, kind: design, status: todo, needs: [V.spike.excalidraw-patch],
+  - { id: V.adr-visual-diagrams, stage: V, kind: design, status: blocked, needs: [V.spike.excalidraw-patch],
+      branch: V/diagrams-adr,
+      reason: "ADR status is the owner's (H3): docs/adr/0047-visual-diagrams-excalidraw.md is `proposed`, with
+        spec/modules/WEB-DIAGRAM.yaml as `draft`. Also: deep-reviewer did not return approve within the four allowed
+        rounds (round 4: changes, 1 blocking, fixed in f22b9f16 without a fifth round)",
+      ask: "ADR-0047 open questions, each with the agent's recommendation: (1) accept Excalidraw 0.18.1 patched at
+        build time by the fail-closed plugin, CSP unchanged, Mermaid the notebook fallback — yes; (2) `graph` grading
+        by exact edge-set equality, no partial credit — yes (alternative: extras allowed); (3) the role table new →
+        worked, learning → completion, gap → draw, mastered → none, disputed → worked — yes, as an initial policy
+        value; (4) at most 3 diagrams and 2 graph items (1 per concept) per lesson, 3 minutes per graph item in a
+        review session — yes; (5) maps of the `requires` graph (hub, course, prerequisite strip) as native SVG, decided
+        with the hub — yes; (6) roughness 0 (clean, Calm) — yes; (7) stay on 0.18.1 until an advisory or a needed fix,
+        upgrade only with a new table and a passing harness — yes; (8) the paid `diagram-cost` spike after
+        prerequisites-cost and principle-pair-cost, with a budget raise then ($23.34 of live_runs_usd left) — yes.
+        Then accept or reject ADR-0047",
+      review: "deep-reviewer (Fable), 4 rounds, all `changes`. Round 1 on f2a40131, 9 blocking → 0c08809b: plugin path
+        web/build/ git-ignored → web/patch/; graph item underspecified → key derived by code from one diagram's edges
+        of one rel, diagrams in notebook metadata; code-derived diagrams contradicted cells, ADR-0005/0009/0039
+        amendments missing → added with pointer lines and FR-PIPELINE ids; direction from bindings → from arrowheads,
+        duplicates are new shapes; paste/drop/import relied on the package → capture-phase stops, shortcut allow-list;
+        Mermaid injection → escaping, a marker, one implementation; review minutes ill-defined → weights and cut
+        stated; harder item in the counted stream → reports by answer_type, confound stated, revisit_when; import
+        contradiction FR-1/FR-5 → injected converter, type-only imports. Round 2 on 0c08809b, 7 blocking → 95a7e911
+        and 9dd1d5d7: context-menu Paste bypasses DOM listeners → three lines (capture stop, hidden menu item,
+        onPaste false), after reading the 0.18.1 bundle showed mixed-content paste runs before onPaste; Storybook
+        CSP claim unholdable → dropped, asset checks kept; requires edges uncheckable before `prerequisites` →
+        `requires` removed from diagram relations; dependencies view ill-defined → out of scope (native SVG maps
+        later); negative `extra` and self-loops → reversed defined on K∖S and S∖K, no self-loop or duplicate edges;
+        graph concept untaught and cut ambiguous → concept in teaches, example; unbounded diagrams and incomplete
+        diagram-cost rule → at most 3, rule completed. Round 3 on 9dd1d5d7, 4 blocking → be9ceb0c: Mermaid block in
+        a lab's code source → diagrams on explain and tradeoff only; fallback lifecycle self-contradictory → the
+        store writes it on every revision, F unchanged; guaranteed review item lost at the session-open cut → list
+        starts with it, kept at both cuts; Storybook asset path not base-relative → absolute font URL, CSS URLs
+        relative to the stylesheet. Round 4 on be9ceb0c, 1 blocking → f22b9f16 (not re-reviewed): the guard reset
+        typed completion labels → labels typed into fields, canvas labels never edited; non-blocking items applied
+        in the same commit (learner-drawn pairs only, cut after ADR-0043's skip, owner path named, dangling
+        references refused by the store, markdown-only fence removal, Mermaid ids, Storybook CSP sentence scoped,
+        mid-session dispute)",
+      result: "docs/adr/0047-visual-diagrams-excalidraw.md (proposed; amends ADR-0004, 0005, 0009, 0013, 0039, 0041,
+        one pointer line each); spec/modules/WEB-DIAGRAM.yaml (draft); one sentence in the WEB-RENDER roadmap row. A4
+        still owed in the integration merge: sentences in the SRV-PIPELINE, SRV-LESSON, SRV-LEARNER, WEB-NOTEBOOK and
+        WEB-UI rows, an owner task to accept ADR-0047, and WEB-DIAGRAM and diagram-cost tasks gated on it. $0",
       owner_decision: "2026-12-04, in the session: of the four options after the excalidraw-csp FAIL, the owner chose
         \"пропатчить пакет при сборке\" (patch the package at build time); the CSP stays as is",
       what: "Proposed ADR called for by docs/research/visual-learning-excalidraw-2026-12.md section 5.4 (owner open
@@ -2583,6 +2624,25 @@ tasks:
         the review session's 10-item budget, not re-check slots. Drafting an ADR is complex work (deep-reviewer).
         Not drafted by the spike. Integration path after V.spike.excalidraw-patch PASS: the build-time patch of
         0.18.1 (spikes/excalidraw-csp/patch/), CSP unchanged; validateScene remains mandatory" }
+  # ADR-0047 records (A4), added by the coordinator in the merge of V/diagrams-adr into V/wave4.
+  - { id: V.owner.adr-0047, stage: V, kind: owner, status: blocked, needs: [],
+      adr: docs/adr/0047-visual-diagrams-excalidraw.md,
+      reason: "ADR status is the owner's (H3); deep-reviewer returned changes in 4 rounds (AGENTS.md: blocked after
+        four rounds); the round-4 blocking finding (the in-session guard wiped labels typed in the completion view) is
+        fixed in f22b9f16 but not re-reviewed",
+      ask: "ADR-0047: (a) allow a fifth deep-reviewer round on f22b9f16 [recommended], then accept or reject; open
+        questions 1-8 with recommended answers in the ADR (Excalidraw 0.18.1 patched at build, CSP unchanged, Mermaid
+        fallback; graph answers by exact edge-set equality; role table; at most 3 diagrams and 2 graph items per
+        lesson; hub/course maps as native SVG; roughness 0; stay on 0.18.1; diagram-cost after the cost spikes with a
+        budget raise then)" }
+  - { id: V.web-diagram, stage: 6, kind: module, status: todo, needs: [V.owner.adr-0047],
+      what: "WEB-DIAGRAM (draft) approved after deep-reviewer, Red, Green: the patched Excalidraw view with
+        validateScene on store/serve/paste/import, the paste block, the in-session link guard, shortcuts allow-list,
+        Storybook with the plugin, absolute font path; plus ADR-0047's SRV-LESSON/SRV-LEARNER/SRV-SKILLS rework rows" }
+  - { id: V.spike.diagram-cost, stage: V, kind: spike, status: todo,
+      needs: [V.owner.adr-0047, V.spike.principle-pair-cost],
+      what: "ADR-0047: paid compile with diagrams (at most 3 per lesson) and graph items; pass rule in the ADR; needs a
+        budget.live_runs_usd raise (open question 8)" }
   - { id: V.events-learner-diagnose, stage: 6, kind: module, status: done, needs: [V.adr-learner-model],
       branch: V/learner-diagnose-g2 (merged into V/wave3),
       what: "ADR-0041 Rework row 1: SRV-EVENTS requirement for a published insert of a job_keys row (ON CONFLICT DO
