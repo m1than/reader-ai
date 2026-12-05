@@ -370,10 +370,12 @@ requirements:
       `procrastinate_periodic_defers`, `procrastinate_workers`, `job_keys`), `obs_tracing`, `obs_stack_status`,
       `ingest_hosts`, `auth_challenges`, `auth_failures` and `bootstrap_tokens`; (b) seeded tables, whose rows are
       ignored while a declared predicate holds: `users` rows with `source = 'config'` that no
-      `webauthn_credentials` row and no `sessions` row names (a configured user nobody has signed in as); every
-      other `users` row counts; (c) application tables, every row of which counts. A table in no class (added by a
-      later migration before it is classified) counts as an application table, so the default refuses. The query
-      is built from the declared names only, which must match `[a-z_][a-z0-9_]*`. `--clean --if-exists` then drops
+      `webauthn_credentials` row and no surviving `sessions` row names (no passkey; the api's start cleanup deletes
+      expired and revoked sessions, and a session needs a passkey); every other `users` row counts; (c)
+      application tables, every row of which counts. A table in no class (added by a later migration before it is
+      classified) counts as an application table, so the default refuses. The query is built from the declared
+      names only, which must match `[a-z_][a-z0-9_]*`; it reads `public.users`, so on a database the api never
+      migrated it fails and the restore reports `restore_failed`. `--clean --if-exists` then drops
       and recreates every table in the archive, so the ignored rows are replaced by the backup's; the api's next
       start re-seeds a configured user the backup lacks. A [db] test migrates an empty database to heads and runs
       the api's start work (SRV-AUTH `prepare`), then checks that every table is in exactly one class, that every
@@ -383,13 +385,19 @@ requirements:
       runs `reader up`, `backup`, `down` and `restore` in process on a throwaway Compose project named
       `restore-seed-<random hex>`, generated in a temporary directory from the local images
       (`reader-server:local`, `reader-postgres:local`, `reader-caddy:local`), with no host port, its own run, log
-      and backup directories and an in-memory keyring whose database password is generated in the test. Every
-      container, volume and network carries the label `restore-seed`. Before every destructive step (down, volume
-      removal, restore) it asserts that the project name starts with `restore-seed-`, is not `reader`, and that
-      every volume it removes is the project's own and carries the label; it removes what it created in a
-      `finally`. Steps: up; a passkey for the reader.yaml user `live-check` and a blob; backup (files 0600); down
-      and removal of the pgdata and blobs volumes; up again (a fresh stack the api has seeded); restore; healthy
-      again; the passkey and the blob are back. On the fresh stack it also records which tables hold rows (the
+      and backup directories and an in-memory keyring whose database password is generated in the test. Its
+      services are postgres, api, worker and caddy only (the default topology without worker-judge, mcp,
+      agent-proxy, kernels, embed or observability), so the stop list's other roles and the obs_mlflow path stay
+      covered by the [unit] tests. Every container and volume carries the label `restore-seed`; every network
+      carries the project's name as prefix (the override's `sb-user-<handle>` networks have no other label).
+      Before every destructive step (down, volume removal, restore) it asserts that the project name matches
+      `restore-seed-<8 hex>`, is not `reader`, and that every volume it removes is the project's own and carries
+      the label; it removes what it created in a `finally` and checks that no container, volume or network of the
+      project is left (after a killed run: remove what carries the label, and the networks named with the
+      prefix, by hand). Steps: up; a passkey row for the reader.yaml user `live-check` and a blob; backup (files
+      0600); restore refused on that stack with data (`database_not_empty`); down and removal of the pgdata and
+      blobs volumes; up again (a fresh stack the api has seeded); restore; healthy again; the passkey row and the
+      blob are back. On the fresh stack it also records which tables hold rows (the
       measurement behind the system class) and fails if one is outside the system and seeded classes. With
       `READER_DRILL_REPORT=<file>` it writes each step's result there as JSON (no value, no secret).
       `e2e/live/stage-1.sh --drill` runs this test and reads that file; it never touches the owner's project.

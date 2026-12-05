@@ -5,9 +5,11 @@ reader-postgres:local and reader-caddy:local (built by `reader up`; the drill ne
 one). `reader up`, `backup`, `down` and `restore` run in process on project `restore-seed-<8 hex>`, generated
 here from a compose file in a temporary directory: no host port, its own run, log and backup directories, an
 in-memory keyring whose database password `reader up` generates (never the owner's Keychain), the label
-`restore-seed` on every container, volume and network. `throwaway()` and `own_volumes()` assert, before every
+`restore-seed` on every container and volume, the project name as prefix of every network (the override's
+`sb-user-<handle>` networks carry no other label). `throwaway()` and `own_volumes()` assert, before every
 destructive step, that nothing outside that project is touched; the owner's project `reader` and its volumes
-never are.
+never are. Services: postgres, api, worker and caddy only. After a killed run, remove by hand what carries the
+label `restore-seed` and the networks named `restore-seed-*`.
 
 With READER_DRILL_REPORT=<file> the steps' results are written there as JSON for e2e/live/stage-1.sh --drill:
 step names, booleans and table names with row counts, never a value.
@@ -129,6 +131,7 @@ BLOB = b"restore-seed drill blob\n"
 LABELS = (  # e2e/live/stage-1.sh --drill reads these keys
     "reader backup",
     "backup files are 0600",
+    "restore refuses a stack holding data",
     "fresh stack (volumes recreated)",
     "reader restore onto the fresh stack",
     "stack healthy after restore",
@@ -255,9 +258,12 @@ def drill(tmp_path: Path) -> Iterator[tuple[Any, str, Path, dict[str, Any]]]:
     finally:
         throwaway(name)
         cmd_down(ctx, config)  # the watcher of this run directory, then `docker compose -p <name> down`
-        report["cleanup"] = _remove_volumes(ctx, name)
-        left = _docker(ctx, "docker", "ps", "-aq", "--filter", f"label=com.docker.compose.project={name}")
-        report["cleanup"] = report["cleanup"] and left is not None and left.out.strip() == b""
+        removed = _remove_volumes(ctx, name)
+        project = f"label=com.docker.compose.project={name}"
+        for kind in (("ps", "-aq"), ("network", "ls", "-q")):
+            left = _docker(ctx, "docker", *kind, "--filter", project)
+            removed = removed and left is not None and left.code == 0 and left.out.strip() == b""
+        report["cleanup"] = removed
         target = os.environ.get("READER_DRILL_REPORT")
         if target:
             Path(target).write_text(json.dumps(report, indent=2), encoding="utf-8")
@@ -284,6 +290,9 @@ def test_backup_restore_drill_on_a_throwaway_project(drill: tuple[Any, str, Path
     step("reader backup", cmd_backup(ctx, config, backup) == 0)
     files = [p for p in backup.iterdir() if p.is_file()]
     step("backup files are 0600", bool(files) and all(stat.S_IMODE(p.stat().st_mode) == 0o600 for p in files))
+    throwaway(name)
+    refused = cmd_restore(ctx, config, backup) == 1 and "database_not_empty" in ctx.err.getvalue()
+    step("restore refuses a stack holding data", refused)
 
     throwaway(name)
     fresh = cmd_down(ctx, config) == 0 and _remove_volumes(ctx, name, ("pgdata", "blobs"))

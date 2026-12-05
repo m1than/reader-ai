@@ -16,7 +16,7 @@ import shutil
 import subprocess
 import textwrap
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -89,7 +89,7 @@ def test_a_malformed_declared_name_is_refused(monkeypatch: pytest.MonkeyPatch) -
 class Pg:
     host: str
     port: int
-    password: str
+    password: str = field(repr=False)
 
 
 def _daemon_up() -> bool:

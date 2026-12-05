@@ -61,7 +61,8 @@ SYSTEM_TABLES: Final = (
 )
 # Seeded tables: the api writes rows from reader.yaml at every start (SRV-AUTH FR-AUTH-1: one `users` row
 # per configured user, source 'config'). A row is ignored while the predicate holds (no passkey and no
-# session ever, so nobody has used it); any other row counts. `t` is the table's alias.
+# surviving session: the api's start cleanup deletes expired and revoked ones, and a session needs a passkey);
+# any other row counts. `t` is the table's alias.
 SEEDED_TABLES: Final = {
     "users": (
         "t.source = 'config'"

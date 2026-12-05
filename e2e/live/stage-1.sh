@@ -182,10 +182,11 @@ if ((DRILL)); then
   DRILL_LOG="$WORK/drill.log"
   (cd "$ROOT/server" && READER_TEST_DRILL=1 READER_DRILL_REPORT="$DRILL_REPORT" \
     uv run --quiet pytest -q -p no:cacheprovider tests/cli/test_restore_drill.py) >"$DRILL_LOG" 2>&1 || true
-  grep -E '[0-9]+ (passed|failed|skipped|error)' "$DRILL_LOG" | tail -n 1 | sed 's/^/  drill: /' || true
+  grep -E '^[0-9]+ (passed|failed|skipped|error)' "$DRILL_LOG" | tail -n 1 | sed 's/^/  drill: /' || true
   drill_step() { [[ -f "$DRILL_REPORT" && "$(jq -r --arg s "$1" '.steps[$s] // false' "$DRILL_REPORT")" == "true" ]]; }
   check "reader backup" drill_step "reader backup"
   check "backup files are 0600" drill_step "backup files are 0600"
+  check "restore refuses a stack holding data" drill_step "restore refuses a stack holding data"
   check "fresh stack (volumes recreated)" drill_step "fresh stack (volumes recreated)"
   check "reader restore onto the fresh stack" drill_step "reader restore onto the fresh stack"
   check "stack healthy after restore" drill_step "stack healthy after restore"
