@@ -290,23 +290,27 @@ parsed 200 with no `thinking` / `redacted_thinking` block, the response reported
 A **measured fail code** on a call is any of:
 
 1. `between_tools_rejected`: the API answered 400 with `error.type` `invalid_request_error` to a request that carried
-   `between_tools`. Its `error.message` is reported. There is no control differential in this probe: run 1's controls
-   showed the token, model ids and route answered 200, and any other 4xx is void (below). After this code the
-   fallback arm is **not** run here.
+   `between_tools`, and the recorded `error.message` names the field (case-insensitive `thinking` or `between_tools`,
+   as run 1's message did). Its `error.message` is reported. There is no control differential in this probe: run 1's
+   controls showed the token, model ids and route answered 200; the message criterion keeps an account error with the
+   same status and type (for example "Your credit balance is too low …") from becoming a measured fail, and such a 400,
+   like any other 4xx, is void (below). After this code the fallback arm is **not** run here.
 2. `thinking_nonzero`: the settle-path count > 0, or any 200 response with a `thinking` / `redacted_thinking` block or
    `output_tokens_details.thinking_tokens` > 0.
 3. `request_not_between_tools`: a forwarded request whose `thinking` is not exactly `{"type": "between_tools"}` (the
    extra body did not reach the request builder, or was merged with other keys; the CLI's own `adaptive`, no field,
    or `disabled`).
 4. `thinking_unreported`: the call succeeded and has no void code, but the settle path or a response reported no
-   thinking count (the server could not show thinking 0; run 1's 200 responses all reported it).
-5. `multiple_requests`: the call succeeded with no other code and no void code, but more than one request was
-   forwarded, each a settled 200 (the CLI's output recovery re-requested); a pass needs exactly one.
+   thinking count (the server could not show thinking 0; run 1's 200 responses all reported it). Unlike probe 1, a
+   response without the count fails here. RESULT.md reports this code as "thinking count unreported", never as
+   "thought".
+5. `multiple_requests`: the call succeeded, but more than one request was forwarded, each a settled 200 (the CLI's
+   output recovery re-requested); a pass needs exactly one.
 6. `other_error:<class>`: the API answered a `between_tools` request 200 and the call still failed (the CLI or SDK
    rejected what came back, or the output cap was exhausted through all four requests).
 
 Precedence: a run-level void outranks everything, then a measured fail code, then a call-level void. Codes 4 and 5
-apply only to a call with no other fail code and no void code.
+apply only to a call with no void code and none of codes 1, 2, 3 and 6; they may occur together.
 
 **Outcome per model:** **fail** if either call has a measured fail code; else **void** if a void condition holds;
 else **pass** (both calls passed).
@@ -315,8 +319,9 @@ else **pass** (both calls passed).
 `calls_missing` (`:cap` when the cap refused a call); `transient` (`api_retry`, the 120 s timeout, an upstream 429 /
 5xx / 529, or a forwarded request the proxy could not settle); `harness_error:<class>` (the call failed and no
 `between_tools` request was answered: the CLI did not start, a connect failure, nothing reached the proxy);
-`upstream_4xx:<status>` (any 4xx other than 429 and other than code 1's 400 `invalid_request_error`: an expired token
-401, a refused credential 403, an unknown model id 404, a 400 of another error type); `response_unverified` (a
+`upstream_4xx:<status>` (any 4xx other than 429 and other than code 1's 400: an expired token 401, a refused
+credential 403, an unknown model id 404, a 400 of another error type, a 400 `invalid_request_error` whose message
+names neither `thinking` nor `between_tools`, such as a credit-balance error); `response_unverified` (a
 successful call with a request that was not a settled, parsed 200); `proxy_refused:<code>` (tools, another model —
 the extra body applies to every request of the CLI process, so a side request would show here — `max_tokens` >
 1,024, a fifth request); `model_mismatch`, `model_unverified`, `no_request_seen`.
@@ -328,6 +333,10 @@ field), cited as "2 of 2 calls, thinking-probe probe 2, with run 1's control"; i
 "thinking not guaranteed off" (SRV-OBS / SRV-TUTOR texts); with `between_tools_rejected` the report quotes the API's
 message and the coordinator decides whether the fallback arm runs as a third run. A void is fixed in a commit,
 logged, and re-run only for the void model (both its calls), inside what is left of the cap; the coordinator decides.
+A call that fails with nothing seen by the proxy is charged its full reserve (probe 1's rule), so a run where all four
+calls do so counts $0.546240 and leaves $0.442060, less than a full re-run's estimate: such a run ends this line
+under the $1 cap for a two-model re-run (prepare would refuse it; a one-model re-run, Sonnet $0.182080 or Opus
+$0.364160, would still fit).
 
 **Expected outcome** (stated before the run): both models pass, with medium-high confidence: the API's own message
 names `between_tools` as the off value and says the model does not think before responding, and the dry run shows
@@ -338,15 +347,21 @@ tools).
 **Cost.** Each call's reserve as in probe 1 (Cost): Sonnet $0.091040, Opus $0.182080 (4 requests at the 1,024 cap,
 input at the 1-hour cache-write rate, base 1,294 tokens; the dry run's bodies, 2,377–2,383 bytes, are inside probe
 1's 2,291–2,398). Probe 2's upper estimate is 2 × 0.091040 + 2 × 0.182080 = **$0.546240**, below the **$0.988300**
-left of the $1.00 lifetime cap after run 1 counted $0.011700 (host ledger end row; self-test asserts both numbers).
+left of the $1.00 lifetime cap after run 1 counted $0.011700 (host ledger end row; self-test asserts the estimate
+and that it fits under 1.00 − 0.0117 as a literal; prepare reads the real ledger, which at this revision gives
+$0.0117 spent and no model measured in probe 2).
 Enforcement is probe 1's, unchanged: prepare sums every earlier run of every probe (host ledger and local results)
 and refuses an estimate above what is left; the live budget left must be ≥ $1.00 ($43.95 at this revision); a call
 starts only while what is left covers its reserve; each call is charged as in probe 1.
 
 **Permission.** `budget.thinking_probe_by_agent` lets the agent run `bash spikes/thinking-probe/run.sh` "(<= 3 calls
 each on claude-sonnet-5-5 and claude-opus-5-5)", lifetime cap $1. Run 1 made 3 calls a model; probe 2 adds 2 (5 in
-all). Whether that line covers probe 2 (read per run) is the coordinator's call before the paid run; the money fits
-the lifetime cap either way.
+all). On its face the recorded permission (progress.yaml `budget.thinking_probe_by_agent`,
+docs/decisions/2026-12-06-owner-confirm-6.md: "at most 3 calls each") does not cover probe 2, and the runner reads
+the Keychain token (spike skill §3, §4.3: a recorded owner permission for the kind of run, separate from the money).
+So **the paid run waits for a recorded owner decision** that extends the line to probe 2 (2 calls per model, inside
+the same $1 lifetime cap), or the owner runs it. No agent reading of the line, and no review verdict, stands in for
+that decision. The money fits the lifetime cap either way.
 
 **No re-roll (per probe).** A measured pass or fail in probe 2 is final for this configuration. Host-ledger rows,
 `budget.json`, `run.json` and `verdict.json` now carry `probe`; a record without it is probe 1's. run.sh refuses a
@@ -368,9 +383,23 @@ merged; no `temperature`; `output_config` `{"effort": "medium"}` (as run 1's con
 2,383 bytes (Sonnet) and 2,377 (Opus); `anthropic-beta`: `claude-code-20250219, oauth-2025-04-20,
 interleaved-thinking-2025-05-14, context-management-2025-06-27, per-turn-control-2026-07-01,
 mid-conversation-tool-changes-2026-07-01, thinking-token-count-2026-05-13, effort-2025-11-24,
-extended-cache-ttl-2025-04-11`.
+extended-cache-ttl-2025-04-11`. Re-run after probe 2 revision 1: harness checks ok, the same observations.
 
-**Privacy.** As probe 1, plus the `anthropic-beta` value (feature names, no credential).
+**Privacy.** As probe 1, plus the `anthropic-beta` value (feature names, no credential; at most 300 characters,
+with its full length recorded as `anthropic_beta_chars`, so a truncation shows). stdout now also prints the recorded
+request fields (`thinking`, `output_config`, `max_tokens`, `temperature`, `anthropic-beta`); no other header value,
+token or environment value.
+
+**Probe 2 revisions before its run.**
+
+1. 2026-12-06, after deep-reviewer round 1 (changes, on ef56da60). Blocking: (a) a 400 `invalid_request_error` on a
+   `between_tools` request was a measured fail whatever its cause, so an account error with the same status and type
+   (an exhausted credit balance) would have been final; now code 1 needs the message to name `thinking` or
+   `between_tools`, any other such 400 is void `upstream_4xx:400` (self-test rows for a credit-balance and an empty
+   message). (b) The permission sentence left a question only the owner can answer to the coordinator; now the paid run
+   waits for a recorded owner decision (Permission). Non-blocking, applied: codes 4 and 5 may co-occur (text aligned
+   with the code); `thinking_unreported` is reported as "count unreported", not "thought"; the all-harness-error cost
+   note; the self-test wording in Cost; `anthropic_beta_chars`; the stdout privacy text in probe.py and here.
 
 **Files.** `probe.py` (the arm, the stub, the proxy's two extra fields, the probe 2 verdict and dry-run check, the
 per-probe no-re-roll), `run.sh` (comments and the ledger row's text); `Dockerfile` unchanged.

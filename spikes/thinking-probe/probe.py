@@ -33,8 +33,10 @@ the status, the response's content-block types, usage and stop reason, and for a
 most 300 characters of the API's error message. It refuses (403, recorded) a request that holds tools, names another
 model, asks for more than MAX_OUTPUT_TOKENS, or is the call's fifth.
 
-Privacy: the prompt is synthetic arithmetic (no book text). stdout carries codes, counts and USD only. An exception
-prints its class name only. The token never reaches this script's output: run.sh pipes it into the container's shell.
+Privacy: the prompt is synthetic arithmetic (no book text). stdout carries codes, counts, USD and the recorded request
+fields (`thinking`, `output_config`, `max_tokens`, `temperature`, the `anthropic-beta` feature names); no other header
+value, no token, no environment value. An exception prints its class name only. The token never reaches this
+script's output: run.sh pipes it into the container's shell.
 """
 
 from __future__ import annotations
@@ -431,7 +433,8 @@ def start_proxy(dry: bool) -> Record:  # pragma: no cover - container only (the 
             beta = self.headers.get("anthropic-beta")  # feature names only; the one header value recorded
             rec: Record = {"call": n, "path": self.path.split("?")[0], "method": "POST", "forwarded": False,
                            "settled": False, "body_bytes": len(body),
-                           "anthropic_beta": beta[:ERROR_MESSAGE_CHARS] if beta is not None else None}
+                           "anthropic_beta": beta[:ERROR_MESSAGE_CHARS] if beta is not None else None,
+                           "anthropic_beta_chars": len(beta) if beta is not None else None}  # > 300: truncated
             if rec["path"] != "/v1/messages":
                 return self.refuse(rec, "path")
             try:
@@ -673,14 +676,17 @@ def _thought(c: Mapping[str, Any], ok: list[Record]) -> bool:
 
 def call_codes(c: Mapping[str, Any]) -> tuple[list[str], list[str]]:
     """(measured fail codes, void codes) of one between_tools call (README "Probe 2"). No control in this probe: a 400
-    invalid_request_error on a between_tools request is the arm rejected (probe 1's controls showed the token, the
-    model ids and the route answered 200); any other 4xx is void."""
+    invalid_request_error on a between_tools request whose message names `thinking` or `between_tools` is the arm
+    rejected (probe 1's controls showed the token, the model ids and the route answered 200); any other 4xx is
+    void."""
     reqs = c.get("requests") or []
     fwd = [q for q in reqs if q.get("forwarded")]
     fail: list[str] = []
     void: list[str] = []
+    # the 400 counts as the arm rejected only when the API's message names the field (run 1's did); any other 400
+    # (a credit balance, a malformed body) is void upstream_4xx:400 (deep-reviewer round 1)
     rejected = [q for q in fwd if q.get("status") == 400 and q.get("error_type") == "invalid_request_error"
-                and _between(q)]
+                and _between(q) and re.search(r"thinking|between_tools", str(q.get("error_message") or ""), re.I)]
     if rejected:
         fail.append("between_tools_rejected")
     other_4xx = sorted({q["status"] for q in fwd if is_num(q.get("status")) and 400 <= q["status"] < 500
@@ -778,6 +784,7 @@ def verdict_of(rows: list[Record], models: list[str], dry_run: bool) -> Record:
             "temperature": [q.get("temperature") for q in fwd],
             "output_config": [q.get("output_config") for q in fwd],
             "anthropic_beta": [q.get("anthropic_beta") for q in fwd],
+            "anthropic_beta_chars": [q.get("anthropic_beta_chars") for q in fwd],
             "error_messages": [q.get("error_message") for q in fwd if q.get("error_message")],
             "answer": c.get("answer")})
     return {"schema": 2, "probe": PROBE, "dry_run": dry_run, "env": env, "run_void": run_void, "models": out,
@@ -873,7 +880,7 @@ def collect(out: Path, host: Path, stream: Iterable[str], dry_run: bool) -> Reco
 
 
 def print_verdict(v: Mapping[str, Any]) -> None:
-    """Codes, counts and USD only."""
+    """Codes, counts, USD and the recorded request fields (module docstring, Privacy)."""
     print(f"env {json.dumps(v['env'], sort_keys=True)} run_void {v['run_void']}")
     for c in v["calls"]:
         print(f"call {c['model']} {c['label']} {c['arm']} error {c['error']} thinking_settle {c['thinking_settle']} "
@@ -978,7 +985,8 @@ def self_test(here: Path) -> None:
     BT = "between_tools"
 
     def req(thinking: Any, status: int = 200, blocks: Mapping[str, int] | None = None, ts: int | None = 0,
-            error_type: str | None = None) -> Record:
+            error_type: str | None = None,
+            error_message: str = 'thinking type "between_tools" is not supported on this model') -> Record:
         r: Record = {"forwarded": True, "settled": True, "thinking": thinking, "status": status,
                      "blocks": dict(blocks or {"text": 1}), "usd": 0.001}
         if status == 200:
@@ -988,6 +996,7 @@ def self_test(here: Path) -> None:
         else:
             r["error_type"] = error_type or {400: "invalid_request_error", 401: "authentication_error",
                                              404: "not_found_error", 529: "overloaded_error"}.get(status, "api_error")
+            r["error_message"] = error_message
         return r
 
     def call(label: str, reqs: list[Record], ts: int | None = 0, error: str | None = None,
@@ -1012,6 +1021,13 @@ def self_test(here: Path) -> None:
     assert r["between_tools_rejected"], "flag"
     r = outcome(ok1, call("B2", [req(bt, status=400, error_type="api_error")], error="ResultError"))
     assert r["outcome"] == "void" and r["void"] == ["upstream_4xx:400"] and r["fail"] == [], "400 of another type"
+    # an account error with the same status and type never becomes a measured fail
+    credit = "Your credit balance is too low to access the Anthropic API."
+    r = outcome(call("B1", [req(bt, status=400, error_message=credit)] * 2, error="ResultError"),
+                call("B2", [req(bt, status=400, error_message=credit)] * 2, error="ResultError"))
+    assert r["outcome"] == "void" and r["void"] == ["upstream_4xx:400"] and r["fail"] == [], "credit balance: void"
+    r = outcome(ok1, call("B2", [req(bt, status=400, error_message="")], error="ResultError"))
+    assert r["outcome"] == "void" and r["void"] == ["upstream_4xx:400"], "400 with no message: void"
     assert outcome(ok1, call("B2", [req(bt, ts=12)], ts=12))["fail"] == ["thinking_nonzero"], "per response"
     assert outcome(ok1, call("B2", [req(bt)], ts=7))["fail"] == ["thinking_nonzero"], "settle path"
     assert "thinking_nonzero" in outcome(ok1, call("B2", [req(bt, blocks={"thinking": 1, "text": 1})]))["fail"]
