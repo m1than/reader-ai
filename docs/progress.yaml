@@ -572,7 +572,9 @@ tasks:
         reader.cli.maintenance in one class: SYSTEM_TABLES (12: alembic_version, procrastinate_events/_jobs/
         _periodic_defers/_workers, job_keys, obs_tracing, obs_stack_status, ingest_hosts, auth_challenges,
         auth_failures, bootstrap_tokens; ignored), SEEDED_TABLES (users rows with source 'config', no passkey and no
-        surviving session; ignored), DATA_TABLES (59; counted; an unlisted table is counted too). rows_sql() builds the
+        surviving session; ignored), DATA_TABLES (59; counted; an unlisted table is counted too; moved into
+        tests/cli/test_restore_tables.py on 2026-12-06 because the SRV-INGEST and SRV-FRESH scans forbid shipped
+        modules naming their tables, deep-reviewer approve). rows_sql() builds the
         query from the declared names. Tests: server/tests/cli/test_restore_tables.py (11: [unit] 3, [db] 8),
         server/tests/cli 408 passed + 1 skipped (the opt-in drill). Drill: server/tests/cli/test_restore_drill.py
         (READER_TEST_DRILL=1) on a throwaway project restore-seed-<8 hex> (postgres, api, worker, caddy from the local

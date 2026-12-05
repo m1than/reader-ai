@@ -364,7 +364,7 @@ requirements:
       Amended (S1.OPS-CLI-restore-seed, 2026-12-06): a fresh stack is never empty, because the api seeds one `users`
       row per reader.yaml user at every start (SRV-AUTH FR-AUTH-1) and the worker and the host write queue, health
       and heartbeat rows, so the earlier precondition refused every fresh stack. Every table the migrations create
-      in schema `public` is declared, as data in `reader.cli.maintenance`, in exactly one class: (a) system tables,
+      in schema `public` belongs to exactly one class: (a) system tables,
       whose rows the stack writes without any user or which are short-lived anonymous or single-use auth rows, all
       ignored: `alembic_version`, the job queue (`procrastinate_events`, `procrastinate_jobs`,
       `procrastinate_periodic_defers`, `procrastinate_workers`, `job_keys`), `obs_tracing`, `obs_stack_status`,
@@ -373,7 +373,9 @@ requirements:
       `webauthn_credentials` row and no surviving `sessions` row names (no passkey; the api's start cleanup deletes
       expired and revoked sessions, and a session needs a passkey); every other `users` row counts; (c)
       application tables, every row of which counts. A table in no class (added by a later migration before it is
-      classified) counts as an application table, so the default refuses. The query is built from the declared
+      classified) counts as an application table, so the default refuses. The code declares only classes (a) and
+      (b); the list of application tables lives in the classification test, so no shipped module outside a table's
+      owner names it (SRV-INGEST and SRV-FRESH scan for that). The query is built from the declared
       names only, which must match `[a-z_][a-z0-9_]*`; it reads `public.users`, so on a database the api never
       migrated it fails and the restore reports `restore_failed`. `--clean --if-exists` then drops
       and recreates every table in the archive, so the ignored rows are replaced by the backup's; the api's next

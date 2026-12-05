@@ -41,8 +41,9 @@ WRITERS: Final = ("api", "worker", "worker-judge", "mcp")  # FR-CLI-17/-18 (work
 RESTORE_SCRIPT: Final = "find /v -mindepth 1 -delete && tar -C /v -xf -"
 EMPTY_CHECK: Final = "find /v -mindepth 1 -print -quit"
 # FR-CLI-18: every table the migrations create (schema public), by what restore's precondition does with
-# its rows. Declared as data; server/tests/cli/test_restore_tables.py checks that every migrated table is in
-# exactly one class. A table in no class (a later migration's) counts as an application table (safe default).
+# its rows. Classes (a) and (b) are declared here; server/tests/cli/test_restore_tables.py lists (c) and
+# checks that every migrated table is in exactly one class. A table in no class (a later migration's) counts
+# as an application table (safe default).
 # System tables: rows the stack writes without any user (migrations, the api's and the worker's start, host
 # heartbeats), plus short-lived anonymous or single-use auth rows. No user content; ignored.
 SYSTEM_TABLES: Final = (
@@ -70,21 +71,10 @@ SEEDED_TABLES: Final = {
         " AND NOT EXISTS (SELECT 1 FROM public.sessions s WHERE s.owner_id = t.id)"
     ),
 }
-# Application tables: any row refuses the restore (listed for the classification test; the query counts
-# every table outside the two classes above, so a new table is counted even before it is listed here).
-DATA_TABLES: Final = (
-    "agent_spend", "anchor_maps", "anchor_runs", "audit_log", "base_packs", "citation_migrations",
-    "compile_runs", "compile_steps", "course_plans", "courses", "diagnoses", "freshness_reports", "ingests",
-    "judge_inputs", "judge_outputs", "judge_prompt_proposals", "judge_requests", "kb_aliases", "kb_batches",
-    "kb_concepts", "kb_edges", "kb_registries", "learner_events", "learner_routes", "lesson_bookmarks",
-    "lesson_notes", "lesson_progress", "lesson_revision_stages", "lesson_revisions", "lessons",
-    "manifest_entries", "material_bibliography", "material_outline", "material_spans", "materials",
-    "obs_bench_results", "obs_eval_records", "obs_eval_runs", "obs_eval_scores", "overlays", "owner_labels",
-    "pack_profiles", "pending_activations", "prefix_builds", "revision_packs", "search_chunks",
-    "search_embeds", "search_span_vectors", "seq_maps", "sessions", "settings_overrides", "signup_attempts",
-    "span_prefixes", "span_seq_map", "span_tags", "study_plans", "tutor_questions", "uploads",
-    "webauthn_credentials",
-)  # fmt: skip
+# Application tables (every other table): any row refuses the restore. The query counts every table
+# outside the two classes above, so they are not listed here; the classification test
+# (tests/cli/test_restore_tables.py) lists them, so no shipped module outside a table's owner names it
+# (OPS-CLI FR-CLI-18).
 
 
 def _quoted(names: Sequence[str]) -> str:

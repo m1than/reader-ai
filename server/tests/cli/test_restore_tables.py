@@ -35,6 +35,21 @@ users:
   - { handle: anna, role: learner }
 """
 os.environ.setdefault("TESTCONTAINERS_RYUK_DISABLED", "true")  # removed by its context manager
+# Application tables: every row refuses the restore. Listed here, not in reader.cli.maintenance, so no shipped
+# module outside a table's owner names it (FR-CLI-18; SRV-INGEST and SRV-FRESH scan src for that).
+DATA_TABLES = (
+    "agent_spend", "anchor_maps", "anchor_runs", "audit_log", "base_packs", "citation_migrations",
+    "compile_runs", "compile_steps", "course_plans", "courses", "diagnoses", "freshness_reports", "ingests",
+    "judge_inputs", "judge_outputs", "judge_prompt_proposals", "judge_requests", "kb_aliases", "kb_batches",
+    "kb_concepts", "kb_edges", "kb_registries", "learner_events", "learner_routes", "lesson_bookmarks",
+    "lesson_notes", "lesson_progress", "lesson_revision_stages", "lesson_revisions", "lessons",
+    "manifest_entries", "material_bibliography", "material_outline", "material_spans", "materials",
+    "obs_bench_results", "obs_eval_records", "obs_eval_runs", "obs_eval_scores", "overlays", "owner_labels",
+    "pack_profiles", "pending_activations", "prefix_builds", "revision_packs", "search_chunks",
+    "search_embeds", "search_span_vectors", "seq_maps", "sessions", "settings_overrides", "signup_attempts",
+    "span_prefixes", "span_seq_map", "span_tags", "study_plans", "tutor_questions", "uploads",
+    "webauthn_credentials",
+)  # fmt: skip
 
 
 def _m() -> Any:
@@ -48,9 +63,9 @@ def _m() -> Any:
 
 def test_classes_are_disjoint_and_well_formed() -> None:
     m = _m()
-    system, seeded, data = set(m.SYSTEM_TABLES), set(m.SEEDED_TABLES), set(m.DATA_TABLES)
+    system, seeded, data = set(m.SYSTEM_TABLES), set(m.SEEDED_TABLES), set(DATA_TABLES)
     assert len(system) == len(m.SYSTEM_TABLES)
-    assert len(data) == len(m.DATA_TABLES)
+    assert len(data) == len(DATA_TABLES)
     assert not system & seeded
     assert not system & data
     assert not seeded & data
@@ -71,7 +86,7 @@ def test_query_skips_exactly_the_system_and_seeded_tables() -> None:
     assert "NOT IN ('pg_catalog', 'information_schema')" in sql
     for table, ignored in m.SEEDED_TABLES.items():
         assert f" + (SELECT count(*) FROM public.{table} t WHERE NOT ({ignored}))" in sql  # noqa: S608
-    for name in m.DATA_TABLES:
+    for name in DATA_TABLES:
         assert f"'{name}'" not in sql
 
 
@@ -194,7 +209,7 @@ def test_every_migrated_table_is_classified(fresh: tuple[Pg, str]) -> None:
     m = _m()
     tables = asyncio.run(_tables(*fresh))
     assert set(tables) == {"public"}, "a table outside schema public: classify it and extend the query"
-    declared = {*m.SYSTEM_TABLES, *m.SEEDED_TABLES, *m.DATA_TABLES}
+    declared = {*m.SYSTEM_TABLES, *m.SEEDED_TABLES, *DATA_TABLES}
     assert sorted(tables["public"] - declared) == [], "unclassified tables: add each to one class"
     assert sorted(declared - tables["public"]) == [], "declared tables the migrations no longer create"
 
