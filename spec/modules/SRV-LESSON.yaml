@@ -9,7 +9,7 @@
 #     blobs on the `blobs` volume (ADR-0007), through a minimal `reader.blobs` store this spec owns (SRV-INGEST reuses
 #     it for uploads);
 #   - the write path V.COMPILE-min calls (a Python function, no HTTP route);
-#   - read routes for the signed-in user's own lessons (ADR-0017: sharing arrives in stage 8);
+#   - read routes for the signed-in user's own lessons (ADR-0017; v1 has no sharing, ADR-0045);
 #   - a fixture loader that puts the synthetic fixture lesson F01 (VEC-LESSON-2) into a user's account for the UI and
 #     the live checks. F01 contains no text from any book.
 #
@@ -53,6 +53,27 @@
 # expected: [text]}`, `{kind: library, module}` or `{kind: second_implementation}`, SRV-PIPELINE FR-PIPELINE-25);
 # and `rules` in the provenance stage enum and in `finding.stage`. No requirement text and no oracle of an existing
 # SRV-LESSON test changes; the schema-equality test reads the new fixture bytes.
+#
+# Amendment (2026-12-05, V.lesson-graded-cells, `graded_cells_revision`): ADR-0041 (accepted) Decision 1 and Rework
+# row 3. The cell schema gains the graded pretest (`diagnostic` questions with `concepts` and `answer`), the kind
+# `check`, `recall` `concepts` and the notebook-level `teaches` and `language`; FR-LESSON-1 gains steps 6b and 7c;
+# FR-LESSON-33 states the graded cells, FR-LESSON-34 the reads SRV-LEARNER (draft) names. Every new field is optional
+# where ADR-0041 lets it be (old pretest questions, recall cards and notebooks), so every stored revision stays valid
+# (INV-LESSON-1; a revert re-validates an old blob, FR-LESSON-30) and F01 (VEC-LESSON-2) is unchanged. What a compile
+# must produce (every pretest question graded, pretest concepts in `teaches`, at least 2 machine-graded check items
+# per taught concept) is SRV-PIPELINE's `rules` stage (ADR-0041 Decision 1; Rework row 4), not a write refusal here.
+# Evidence that step 6b narrows nothing stored: no writer has produced `teaches` or `language` (SRV-PIPELINE's
+# notebook.py writes only `lesson_format` and `title`; F01 likewise). ADR-0041 Rework row 3's "session revision
+# pinning": SRV-LESSON's share is `graded_items_of` by sha256 (any stored revision) and FR-LESSON-9; the session and
+# its pin are SRV-LEARNER's (FR-LEARNER-3). Paired change (SRV-LEARNER, draft, its own task): its header and
+# FR-LEARNER-23 name the reads with FR-LESSON-34's signatures (`blobs_root`, `owner_id`), and a card's `item_id`
+# equals its `cell_id`; since `graded_items_of` also reads tombstoned lessons, SRV-LEARNER refuses a new answer on a
+# deleted lesson with its own check; and its `event_contract` bounds a `number` response like the key (1e15), since
+# a huge finite JSON integer would overflow `response - value`.
+# Not here: ADR-0044's `principle_pair` kind and item `facet`/`principle`/`skill` (SRV-SKILLS, draft): each is an
+# additive schema change later (a new kind; new optional item properties; a `principle_item` reference names a
+# (cell, item) pair or needs notebook-unique ids, its choice). Also ADR-0045 Rework row 8's wording (header,
+# FR-LESSON-11, FR-LESSON-20, `defers`): wording only, no test changes.
 
 id: SRV-LESSON
 title: Lesson notebooks (ADR-0004) — validate, store as content-addressed revisions with stage records, list and open (slice subset)
@@ -61,7 +82,7 @@ approved_by: agent
 approved_at: 2026-11-22
 layer: server
 track: product
-adr: [ADR-0004, ADR-0007, ADR-0009, ADR-0017, ADR-0006, ADR-0020, ADR-0039]
+adr: [ADR-0004, ADR-0007, ADR-0009, ADR-0017, ADR-0006, ADR-0020, ADR-0039, ADR-0041, ADR-0045]
 slice: V.SRV-LESSON-min
 review: "deep-reviewer (Fable) round 1 on abe2d25: changes (B1–B7 plus non-blocking); one round outside complex areas (AGENTS.md), findings applied in f2ce56b with coordinator decisions; coordinator diff check passed; approved with Red (2026-11-22). FR-LESSON-15 (2026-11-23, V/plan) reviewed with SRV-PLAN (deep-reviewer round 4 approve on d9f655a); Green: the foreign-key pin reads `confdeltype::text` (the catalog's `char` type arrives as bytes), no oracle changed. Amendment V/manage (2026-11-24): FR-LESSON-20..31 and INV-LESSON-20..23, deep-reviewer rounds 1–3 (round 3 VERDICT approve on 2a7d86f), promoted with Red; two existing tests change with it — the lesson routes' declared set gains the amendment's routes, and the migration test downgrades `lessons@-1` twice (the new head first), each oracle extended, none weakened. Green (V/manage): see the amendment note's Green paragraph. Merge with the SRV-INGEST slice (2026-11-24): `material_is_live` adds `AND deleted_at IS NULL`, so FR-LESSON-25's restore refusal `material_deleted` is live and its test loses the strict xfail marker it carried before the merge; that test also deletes the course before restoring it (the pre-merge version restored a course that was never deleted, a no-op the marker hid), so its oracle now reaches the refusal. Code-review fixes (V/manage-fix-srv, 2026-11-24): FR-LESSON-25's confirm target defined once (NFC, first 40 code points, then trimmed), identical in SRV-INGEST FR-INGEST-31 and WEB-MANAGE FR-MANAGE-2, with the 39-plus-space vector; INV-LESSON-23 gains deterministic lock-order oracles read from `pg_locks` (held and awaited advisory locks per waiting backend); INV-LESSON-20's deleted-lesson writes (progress, note, bookmark) get a 404-and-nothing-written test."
 
@@ -159,7 +180,15 @@ requirements:
       `sha256`, `cell_count`), raising `reader.lessons.schema.LessonWriteError` whose `code` is one of `write_errors`.
       **Promoted revision (r3_gates_revision, unit e):** this id's text in `proposed_revisions` (step 7b: every
       `span` that starts with `spn:` parses with `reader.ingest.locator.parse`, else `cell_schema`) extends the text
-      above. test_lessons_schema.py.
+      above. **Graded cells (graded_cells_revision):** step (6b), after step 6: the notebook `metadata.reader`
+      passes the schema's `$defs/notebook_reader` (its `teaches` and `language` when present; other keys such as
+      `lesson_format` and `title` are not constrained by it), else `cell_schema`. Step (7c), with 7b: in each cell,
+      what the schema cannot express is checked, else `cell_schema`: in a list that holds a graded item
+      (FR-LESSON-33), every entry's id is distinct (a list with no graded item, such as every pretest stored
+      before this revision, is not checked); a `choice` answer's `correct` is a JSON integer (a float such as
+      `1.0` is refused) below the number of its `options`. Where graded items sit is read from the schema's
+      `x-graded-items` map (kind → the list that holds them), so no kind is named in Python here either.
+      test_lessons_schema.py.
   - id: FR-LESSON-2
     text: >-
       Canonical form. The canonical bytes of a valid notebook are `nbformat.writes(nb).encode("utf-8")` of the
@@ -241,7 +270,7 @@ requirements:
     text: >-
       `reader.lessons.access.can_open(conn, user_id, lesson_id) -> bool` is true exactly when `lesson_id` is a
       lowercase canonical UUID string, the lesson exists and its course's owner is `user_id`; any other input returns
-      False without a query (stage 1: own courses only; ADR-0016 roles arrive in stage 8).
+      False without a query (own courses only; v1 has no sharing or course roles, ADR-0045).
   - id: FR-LESSON-12
     text: >-
       Not-found is uniform: a lesson that does not exist and one owned by another user both answer 404
@@ -305,7 +334,8 @@ requirements:
       `pg_advisory_xact_lock(<namespace "RCPO">, hashtext(owner_id))`, after any course and lesson locks the same
       request takes (INV-LESSON-23's order, extended), so two position writes of one owner never interleave. Every
       new foreign key is ON DELETE RESTRICT, not deferrable (FR-LESSON-15's catalog check covers them). `user_id`
-      is the reader; `owner_id` is the course owner (INV-LESSON-7); they are equal until SRV-SHARE. [db] the
+      is the reader; `owner_id` is the course owner (INV-LESSON-7); in v1 they are always equal (ADR-0045: no
+      sharing). [db] the
       migration's order for three courses; a new course goes first; the CHECK refuses a positioned archived
       course; a create and an order route of one owner run together 50 times and always leave positions 1..n.
   - id: FR-LESSON-21
@@ -479,6 +509,70 @@ requirements:
       downgrade drops only revision_packs; the test downgrades `lessons@-1` three times. FR-LESSON-20's migration
       test (test_manage_courses_db.py) downgrades to `lessons_0001` by id instead of `lessons@-1`, since
       lessons_0003 now sits above lessons_0002 (its oracle unchanged).
+  # Amendment (2026-12-05, V.lesson-graded-cells, graded_cells_revision; see the header note).
+  - id: FR-LESSON-33
+    text: >-
+      **Graded cells** (ADR-0041 Decision 1), as data in cell.schema.json (VEC-LESSON-1):
+      - A **concept id** is a string of at most 64 characters matching `^con:[a-z0-9]+(-[a-z0-9]+)*$` (SRV-KB
+        `concept_id`), under `single_line`.
+      - An **answer** is exactly one of: `{type: "choice", options: [text] (2–10 distinct items, chosen: enough for
+        a multiple-choice item, few enough to read), correct: integer ≥ 0}`; `{type: "number", value: number in
+        [-1e15, 1e15], tolerance: number in [0, 1e15]}` (structural: step 3 refuses non-finite floats but not huge
+        integers, and SRV-LEARNER subtracts a float response from `value`; 1e15 keeps that arithmetic finite and
+        below 2^53, so every integer key is exact as a float); `{type: "exact", values: [string of 1–200
+        characters with at least one non-space character] (1–20 items, chosen: the accepted spellings of one
+        answer; 200 is SRV-LEARNER's `exact_answer_chars`; a blank value would match a blank response after
+        SRV-LEARNER's NFC-and-strip)}` — these three are machine-graded; or `{type: "self", key: text}`, where the
+        learner compares their answer with `key` (ADR-0041: "the learner compares their answer with the key"). No
+        other key is allowed in an answer.
+      - A **`diagnostic`** question (the pretest) may carry `concepts` (exactly 1 concept id) and `answer`, both or
+        neither (a question without them is an ungraded question, as every question stored before this revision);
+        `routes` stays as approved.
+      - The kind **`check`** (cell type markdown) has `items`: 1–20 objects `{id: slug, text, concepts (exactly 1),
+        answer}`, all four required, no other key.
+      - A **`recall`** cell may carry `concepts`: 1–5 distinct concept ids. Its answer is the FSRS rating, recorded
+        by SRV-LEARNER; the cell holds no `answer`.
+      - The notebook `metadata.reader` may carry `teaches` (1–10 distinct concept ids; 10 is ADR-0041's chosen
+        cap) and `language` (`ru` or `en`, the language of the lesson text; SRV-LEARNER FR-LEARNER-12 reads it).
+      - A **graded item** is an entry of the list that the schema's `x-graded-items` map names for the cell's kind
+        (`diagnostic` → `questions`, `check` → `items`) that carries `concepts`, or, for a kind mapped to `$cell`
+        (`recall`), the cell itself when it carries `concepts`. Its item id is the entry's `id`, or the cell id
+        for `$cell` (so a card's `item_id` equals its `cell_id`); its index is its 0-based position in that list,
+        ungraded entries counted (0 for `$cell`). An item is addressed by (cell id, item id): ids are distinct
+        within a list that holds a graded item (step 7c), not across cells. A `recall` cell without `concepts` is
+        not an item.
+      Cross-cell rules (pretest concepts within `teaches`; at least 2 machine-graded check items per taught
+      concept; every pretest question graded; one `check` cell per lesson, ADR-0041's cap of 20 items) are
+      SRV-PIPELINE's compile rules, not write refusals: several `check` cells validate here.
+      test_lessons_schema.py (VEC-LESSON-3's graded cases; a 21-item check cell and an 11-concept `teaches` are
+      refused).
+  - id: FR-LESSON-34
+    text: >-
+      **Graded-item reads** (for SRV-LEARNER, draft; no route). In `reader.lessons.schema`:
+      `graded_items(notebook) -> list[Item]`, pure, over a validated notebook, the graded items (FR-LESSON-33) in
+      (cell index, item index) order, each `Item(cell_id, cell_index, item_id, item_index, cell_kind, answer_type,
+      concepts, answer)` where `cell_index` is the 0-based position of the cell in the notebook, `answer_type` is
+      the answer's `type` (None for a `recall` card), `concepts` a tuple, and `answer` the answer object (None for a
+      card); and `lesson_meta(notebook) -> (teaches: tuple[str, ...], language: str | None)`. In
+      `reader.lessons.store`, both reading only through FR-LESSON-4's current-revision rule and `reader.blobs.get`:
+      - `graded_items(conn, blobs_root, owner_id, course_id) -> list[GradedItem]`: for every lesson of the course
+        that is not deleted or skipped and has a current revision, the graded items of its current revision, each
+        `GradedItem(lesson_id, ordinal, sha256, item)`, in (lesson ordinal, cell index, item index) order. A
+        course that is missing, deleted or not `owner_id`'s gives `[]`.
+      - `graded_items_of(conn, blobs_root, owner_id, lesson_id, sha256) -> RevisionItems | None`: for one stored
+        revision of the lesson (any revision, not only the current one), `RevisionItems(lesson_id, ordinal, sha256,
+        teaches, language, items)`, with the lesson's current ordinal (SRV-LEARNER FR-LEARNER-12's item labels).
+        A skipped or soft-deleted lesson, or one in a deleted course, is still read: its rows and blobs stay
+        (INV-LESSON-22), and SRV-LEARNER's diagnosis replays a log that may cite it after the tombstone. None when
+        the lesson is missing or not `owner_id`'s, or `sha256` is not one of its revisions (malformed ids
+        included, without a query).
+      `BlobMissing` and `BlobCorrupt` propagate (fail closed). These functions are internal (no route).
+      FR-LESSON-9 returns the revision bytes with their keys; hiding a key until the attempt is the UI's job
+      (ADR-0041 Decision 1; WEB-NOTEBOOK). test_graded_items.py [unit] over VEC-LESSON-4; [db]
+      test_graded_items_db.py: order across lessons, deleted, skipped and revision-less lessons excluded, a foreign
+      owner's or deleted course `[]`, an old revision read by sha256 after a newer one with its ordinal, a skipped,
+      deleted or deleted-course lesson still read, an unknown or malformed sha256 None, a foreign lesson None, a
+      missing blob raising.
 
 invariants:
   - id: INV-LESSON-1
@@ -569,12 +663,16 @@ vectors:
       The packaged copy server/src/reader/lessons/cell.schema.json must be byte-identical (test).
       **Promoted revision (r3_gates_revision, unit e):** this id's text in `proposed_revisions` (`span_ref` accepts
       the legacy id or a PDF locator; `quote_sha256` required beside a locator and refused otherwise) replaces the
-      schema's span rules.
+      schema's span rules. **graded_cells_revision:** the schema gains FR-LESSON-33's `$defs` (`concept`,
+      `answer`, `graded_item`, `notebook_reader`), the kind `check` (`x-cell-type` markdown), optional `concepts` and
+      `answer` on `diagnostic` questions, optional `concepts` on `recall`, and the `x-graded-items` map; nothing
+      approved is narrowed.
   - id: VEC-LESSON-2
     source: "Synthetic fixture lesson F01, generated by spec/fixtures/SRV-LESSON/gen_f01.py (nbformat 5.11.1, jsonschema 4.26.0); lab values from REF-LESSON-4 section 11 and ADR-0009 (q = 0.3, z = 1: 0.628)"
     file: spec/fixtures/SRV-LESSON/F01.ipynb
     note: >-
-      One cell of every kind; canonical (FR-LESSON-2), sha256 97935aac5a208197d81b5a3de70d01496ba652b91acf933bc0b454072331c0bf,
+      One cell of every kind of the slice (no `check`: F01 predates graded cells and stays unchanged, the evidence
+      that pre-graded notebooks still validate; VEC-LESSON-3 and -4 add graded cells by mutation); canonical (FR-LESSON-2), sha256 97935aac5a208197d81b5a3de70d01496ba652b91acf933bc0b454072331c0bf,
       7201 bytes. Tests regenerate it with the generator and compare bytes; the lab's asserts run in a plain Python
       process (the kernel run belongs to SRV-KERNEL). The packaged copy under server/src/reader/lessons/fixtures/ is
       byte-identical.
@@ -584,10 +682,25 @@ vectors:
     note: >-
       **Promoted revision (r3_gates_revision, unit e):** this id's text in `proposed_revisions` adds the locator
       and quote-hash cases (synthetic hashes over F01's synthetic material; no book text).
+      **graded_cells_revision:** adds the graded cases (FR-LESSON-1 steps 6b and 7c, FR-LESSON-33), each a
+      mutation of F01 with synthetic concept ids: valid `check`, graded pretest, recall concepts, `teaches` and
+      `language`; refused: empty items, two concepts, no concepts, a non-`con:` id, a trailing newline, a 65-character
+      id, a code cell of kind check, duplicate graded ids, an out-of-range, one-option, repeated-option or float
+      `choice`, a negative or too large tolerance, a boolean, string or too large (huge integer) number value, empty
+      or blank exact values, a self answer without a key, an unknown answer type, an
+      extra answer key, `answer` without `concepts` and the reverse, recall concepts empty, six or repeated, `teaches`
+      empty, eleven, repeated or malformed, `language` outside ru/en. Duplicate ids among ungraded pretest questions
+      stay valid (as stored today); a graded question sharing an id with an ungraded one is refused.
+  - id: VEC-LESSON-4
+    source: "Written for this spec (2026-12-05, graded_cells_revision): one mutation of F01 with graded cells, synthetic concept ids, and the graded items FR-LESSON-34 must read from it"
+    file: spec/fixtures/SRV-LESSON/graded.yaml
+    note: >-
+      The expected items are the oracle: their order, ids, indexes, kinds, answer types, concepts and answers, and
+      the notebook's `teaches` and `language`. F01 itself has no graded item.
 
 test_levels:
-  unit: "FR-LESSON-1, 2, 3, 5 and VEC-LESSON-1..3 without a database (blobs in a temporary directory)."
-  db: "FR-LESSON-4, 6..14 and every INV against Postgres via testcontainers on the pinned postgres:18-trixie digest, with SRV-AUTH's migrations applied; skipped without a Docker daemon. Routes are exercised in-process through SRV-AUTH's app factory with a session created through SRV-AUTH's internal session function (no WebAuthn ceremony needed)."
+  unit: "FR-LESSON-1, 2, 3, 5, 33, FR-LESSON-34's pure functions and VEC-LESSON-1..4 without a database (blobs in a temporary directory)."
+  db: "FR-LESSON-4, 6..14, FR-LESSON-34's store reads and every INV against Postgres via testcontainers on the pinned postgres:18-trixie digest, with SRV-AUTH's migrations applied; skipped without a Docker daemon. Routes are exercised in-process through SRV-AUTH's app factory with a session created through SRV-AUTH's internal session function (no WebAuthn ceremony needed)."
   live: "e2e/live/slice.sh, on a fresh `blobs` volume: `docker compose exec api python -m reader.lessons.fixture load --handle live-check` must exit 0 (the first blob write on the fresh volume, which proves the OPS-DEPLOY ownership item), then `GET /api/lessons` and the revision route with the live-check session return F01's sha256 and bytes."
 
 defers:
@@ -597,7 +710,7 @@ defers:
   - "Learner state keyed by cell id: progress, notes text, recall schedule (stage 4 SRV-LESSON, SRV-RECALL, WEB-NOTEBOOK)."
   - "Course index notebook `index.ipynb` (ADR-0004); course routes; the slice lists lessons from Postgres."
   - "Kinds beyond the slice's lab settings: `kernel` rust and deno, `network: allowlist` (stage 4 with OPS-SANDBOX)."
-  - "Sharing and roles (viewer, learner, editor; ADR-0016), exports (SRV-EXPORT), KB sectors use (ADR-0015)."
+  - "Exports (SRV-EXPORT), KB sectors use (ADR-0015). Sharing and course roles are out of scope (ADR-0045; ADR-0016 rejected)."
   - "Garbage collection of unreferenced blobs."
   - "Migration of the Chapter 1 lesson from Claude Docs (ADR-0004 consequences)."
   - "Per-lab timeout from cell metadata (SRV-KERNEL defers it here; stage 4)."
@@ -764,3 +877,13 @@ r3_gates_revision:  # the review record of V/kl-r3-gates' revision, the same blo
     `CONVERTER_VERSION` stays `docling-2.151.1+r2` until gate (g) (V.kl-tutor-find, SRV-TUTOR FR-TUTOR-8) is Green
     on V/slice-integration too.
   code_review_round_1: "deep-reviewer (Fable) on cb82561: VERDICT approve, no blocking. Non-blocking, applied: (1) FR-LESSON-1 step 7b and FR-LESSON-32's span_refs walked free-key maps (a tradeoff's rejected_because): the walk now visits only the schema's span holders (claims[].citations, citations, source_ref, source_refs, the lab reference); VEC-LESSON-3 case rejected-because-span-key (valid, no span ref); (2) test_citing_packs_db.py pins FR-INGEST-49's sealed and purged filters with an unsealed and a purged pack holding the same (locator, hash); (3) test_source_and_reports.py: a model-supplied quote_sha256 on a lab reference is overwritten for a known alias and dropped with the span for an unknown one (FR-PIPELINE-7); (4) the redundant check: kept for readability; (5) SRV-FRESH Picked.ref raises AssertionError explicitly (survives python -O); (6) the recorded deviations: accepted."
+
+graded_cells_revision:  # the review record of V.lesson-graded-cells (ADR-0041 Rework row 3; see the header note)
+  task: V.lesson-graded-cells
+  scope: "FR-LESSON-1 (steps 6b, 7c), FR-LESSON-33, FR-LESSON-34, VEC-LESSON-1, -2 (note), -3, -4; ADR-0045 Rework row 8 wording (header, FR-LESSON-11, FR-LESSON-20, defers)"
+  tests: "Red with the amendment: test_graded_items.py [unit] (VEC-LESSON-4, the item, option and exact-value bounds), test_graded_items_db.py [db]; test_lessons_schema.py and test_lessons_store.py run the new VEC-LESSON-3 cases through their existing parametrisation (oracles unchanged); test_lessons_schema.py's equality test reads the new schema bytes"
+  round_1: "deep-reviewer (Fable) on de096a53: changes, 4 blocking, applied: (1) the false claim that keys leave the server only after an attempt: FR-LESSON-9 returns the bytes with keys, hiding is the UI's (FR-LESSON-34); (2) unbounded number keys (a huge integer crashed float grading): value in [-1e15, 1e15], tolerance in [0, 1e15], cases graded-number-huge-int, -huge-tolerance, -bound-value; (3) RevisionItems gains `ordinal`, and tombstoned lessons are read by graded_items_of (a replayed log may cite them), [db] case; (4) the Red tests were not committed with the ids: committed in c2ad51a8. Non-blocking taken: blank exact values and repeated options refused; reasons for 1–20 exact values; graded.yaml grades q2 (index 1, list position); a list holding a graded item has distinct ids (simpler rule); several check cells validate, one per lesson is a compile rule; header evidence for 6b, the session-pinning share, the paired SRV-LEARNER change; test_levels.db names FR-LESSON-34. Recorded for Green: graded_items reads every current blob of the course per call (cost unmeasured; one missing blob fails the whole pool, fail-closed)"
+  round_2: "deep-reviewer (Fable) on 56a1e2f3 (spec and Green code): VERDICT approve, no blocking. Non-blocking, applied: the paired SRV-LEARNER items (refuse answers on a deleted lesson; bound the number response) added to the header; store.graded_items' current-revision subquery points at current_sha256. The [db] tests it did not run pass (362 lessons tests)"
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-05

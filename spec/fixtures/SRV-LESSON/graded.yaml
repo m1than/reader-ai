@@ -1,0 +1,41 @@
+# VEC-LESSON-4 — graded items of one notebook (SRV-LESSON FR-LESSON-33, FR-LESSON-34; graded_cells_revision).
+# `ops` mutate F01.ipynb (VEC-LESSON-2) exactly as VEC-LESSON-3's cases do (RFC 6902; json.dumps with
+# ensure_ascii=False). The result must write successfully; `expected` is what `reader.lessons.schema.graded_items` and
+# `lesson_meta` read from the validated notebook. Concept ids are synthetic; F01 contains no text from any book.
+# Question q1 stays ungraded (no `concepts`), so it is not an item, and q2's item index is its list position, 1; the
+# recall card is one item whose id is its cell id.
+source: F01.ipynb
+ops:
+  - { op: add, path: /metadata/reader/teaches, value: ["con:longest-chain", "con:catch-up-probability"] }
+  - { op: add, path: /metadata/reader/language, value: en }
+  - { op: add, path: /cells/0/metadata/reader/questions/1/concepts, value: ["con:catch-up-probability"] }
+  - { op: add, path: /cells/0/metadata/reader/questions/1/answer, value: { type: choice, options: ["Yes", "No"], correct: 1 } }
+  - { op: add, path: /cells/7/metadata/reader/concepts, value: ["con:catch-up-probability"] }
+  - op: add
+    path: /cells/-
+    value:
+      cell_type: markdown
+      id: f01-check
+      source: ["Check yourself."]
+      metadata:
+        reader:
+          kind: check
+          sectors: [consensus]
+          provenance: { stage: fixture }
+          items:
+            - { id: k1, text: "Which chain wins when q < p?", concepts: ["con:longest-chain"], answer: { type: choice, options: ["The honest chain", "The attacker's chain"], correct: 0 } }
+            - { id: k2, text: "Catch-up probability for q = 0.3, z = 1, to three decimals?", concepts: ["con:catch-up-probability"], answer: { type: number, value: 0.628, tolerance: 0.0005 } }
+            - { id: k3, text: "Which distribution models the attacker's progress?", concepts: ["con:catch-up-probability"], answer: { type: exact, values: ["Poisson"] } }
+            - { id: k4, text: "Why do more confirmations help?", concepts: ["con:longest-chain"], answer: { type: self, key: "Each block the attacker must make up lowers the catch-up chance by a factor of q/p." } }
+expected:
+  teaches: ["con:longest-chain", "con:catch-up-probability"]
+  language: en
+  items:
+    - { cell_id: f01-diagnostic, cell_index: 0, item_id: q2, item_index: 1, cell_kind: diagnostic, answer_type: choice, concepts: ["con:catch-up-probability"], answer: { type: choice, options: ["Yes", "No"], correct: 1 } }
+    - { cell_id: f01-recall, cell_index: 7, item_id: f01-recall, item_index: 0, cell_kind: recall, answer_type: null, concepts: ["con:catch-up-probability"], answer: null }
+    - { cell_id: f01-check, cell_index: 10, item_id: k1, item_index: 0, cell_kind: check, answer_type: choice, concepts: ["con:longest-chain"], answer: { type: choice, options: ["The honest chain", "The attacker's chain"], correct: 0 } }
+    - { cell_id: f01-check, cell_index: 10, item_id: k2, item_index: 1, cell_kind: check, answer_type: number, concepts: ["con:catch-up-probability"], answer: { type: number, value: 0.628, tolerance: 0.0005 } }
+    - { cell_id: f01-check, cell_index: 10, item_id: k3, item_index: 2, cell_kind: check, answer_type: exact, concepts: ["con:catch-up-probability"], answer: { type: exact, values: ["Poisson"] } }
+    - { cell_id: f01-check, cell_index: 10, item_id: k4, item_index: 3, cell_kind: check, answer_type: self, concepts: ["con:longest-chain"], answer: { type: self, key: "Each block the attacker must make up lowers the catch-up chance by a factor of q/p." } }
+# F01 without these ops: no item, `teaches` () and `language` null.
+f01_expected: { teaches: [], language: null, items: [] }

@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
@@ -21,14 +23,27 @@ from reader import blobs
 from reader.config import Secret
 from reader.ingest import views
 from reader.lessons.access import lesson_uuid
-from reader.lessons.schema import STAGES, LessonWriteError, notes_ids, span_refs, validate
+from reader.lessons.schema import (
+    STAGES,
+    Item,
+    LessonWriteError,
+    lesson_meta,
+    notes_ids,
+    span_refs,
+    validate,
+)
+from reader.lessons.schema import graded_items as notebook_items
 
 __all__ = [
+    "GradedItem",
     "LessonWriteError",
+    "RevisionItems",
     "create_course",
     "current_sha256",
     "delete_unstarted_lesson",
     "ensure_lesson",
+    "graded_items",
+    "graded_items_of",
     "lock_positions",
     "place_at",
     "place_first",
@@ -364,3 +379,80 @@ async def write_revision(
         {"o": owner_id, "l": lesson, "s": validated.sha256, "st": stage, "p": stage_json},
     )
     return validated.sha256, not exists
+
+
+# --- Graded-item reads (FR-LESSON-34, for SRV-LEARNER; internal, no route) ---
+
+_SHA256: Final = re.compile(r"[0-9a-f]{64}")
+
+
+@dataclass(frozen=True)
+class GradedItem:
+    lesson_id: uuid.UUID
+    ordinal: int
+    sha256: str
+    item: Item
+
+
+@dataclass(frozen=True)
+class RevisionItems:
+    lesson_id: uuid.UUID
+    ordinal: int
+    sha256: str
+    teaches: tuple[str, ...]
+    language: str | None
+    items: tuple[Item, ...]
+
+
+async def _notebook(blobs_root: Path, sha256: str) -> dict[str, Any]:
+    """A stored revision's notebook; BlobMissing and BlobCorrupt propagate (fail closed)."""
+    notebook: dict[str, Any] = json.loads(await anyio.to_thread.run_sync(blobs.get, blobs_root, sha256))
+    return notebook
+
+
+async def graded_items(
+    conn: AsyncConnection, blobs_root: Path, owner_id: uuid.UUID, course_id: uuid.UUID
+) -> list[GradedItem]:
+    """The graded items of the current revisions of the course's lessons that are neither deleted nor skipped,
+    in (ordinal, cell index, item index) order; [] for a missing, deleted or foreign course."""
+    # The subquery is current_sha256's rule (FR-LESSON-4); change both together.
+    rows = await conn.execute(
+        text(
+            "SELECT l.id, l.ordinal, (SELECT s.sha256 FROM lesson_revision_stages s WHERE s.lesson_id = l.id"
+            " ORDER BY s.id DESC LIMIT 1) FROM lessons l JOIN courses c ON c.id = l.course_id"
+            " WHERE c.id = :c AND c.owner_id = :o AND c.deleted_at IS NULL"
+            " AND l.deleted_at IS NULL AND l.skipped_at IS NULL ORDER BY l.ordinal"
+        ),
+        {"c": course_id, "o": owner_id},
+    )
+    result: list[GradedItem] = []
+    for lesson_id, ordinal, sha256 in rows.all():
+        if sha256 is not None:
+            items = notebook_items(await _notebook(blobs_root, sha256))
+            result += [GradedItem(lesson_id, ordinal, sha256, item) for item in items]
+    return result
+
+
+async def graded_items_of(
+    conn: AsyncConnection, blobs_root: Path, owner_id: uuid.UUID, lesson_id: uuid.UUID | str, sha256: str
+) -> RevisionItems | None:
+    """The graded items, `teaches` and `language` of one stored revision of the owner's lesson, with the
+    lesson's ordinal. Tombstoned (skipped, deleted, deleted-course) lessons are read: a replayed log may cite
+    them. None when the lesson is missing or foreign, or `sha256` is not one of its revisions."""
+    lesson = lesson_id if isinstance(lesson_id, uuid.UUID) else lesson_uuid(lesson_id)
+    if lesson is None or not _SHA256.fullmatch(sha256):
+        return None
+    ordinal: int | None = (
+        await conn.execute(
+            text(
+                "SELECT l.ordinal FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id"
+                " WHERE r.lesson_id = :l AND r.sha256 = :s AND l.owner_id = :o"
+            ),
+            {"l": lesson, "s": sha256, "o": owner_id},
+        )
+    ).scalar()
+    if ordinal is None:
+        return None
+    notebook = await _notebook(blobs_root, sha256)
+    teaches, language = lesson_meta(notebook)
+    return RevisionItems(lesson, ordinal, sha256, teaches, language, tuple(notebook_items(notebook)))
