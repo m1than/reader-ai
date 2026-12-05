@@ -47,8 +47,8 @@ def components(s: dict[str, Any]) -> dict[str, Any]:
         return max(i["usd"] for i in of(stage)) if any(i["ok"] for i in of(stage)) else None
 
     def in_pass(stage: str, loop: int) -> float | None:
-        own = of(stage, loop)
-        return own[0]["usd"] if own and fallback(stage) is not None else fallback(stage)
+        own = of(stage, loop)   # the pass's own invocation, when it produced a valid output
+        return own[0]["usd"] if own and own[0]["ok"] else fallback(stage)
 
     drafts = of("draft")
     draft = drafts[0]["usd"] if drafts and drafts[0]["ok"] else None

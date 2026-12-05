@@ -34,12 +34,12 @@ STAGES: dict[str, tuple[str, int]] = {
     "revise": (OPUS, 32000), "prerequisites": (OPUS, 16000),
 }
 MAX_LOOPS = 3            # stages.yaml max_loops
-MAX_ATTEMPTS = 3         # bounds.stage_max_attempts (output_invalid and transient provider errors)
+MAX_ATTEMPTS = 3         # bounds.stage_max_attempts; here for output_invalid only (a provider error voids the run)
 CHARS_PER_TOKEN = 2.0    # reserve estimate; measured 2.51 on L02's source (compile-cost RESULT.md), 25% margin
 CLI_OVERHEAD_TOKENS = 7000  # the CLI's own prompt: 6,803 measured with the preset (compile-cost); margin over 1,000
 RECOVERY = 3             # bounds.cli_output_recovery_max: the CLI re-requests at most 3 times past the output cap
 REPORT_CHARS = 32000     # a planned revise's report: at most 16,000 tokens at 2 characters a token
-CALL_TIMEOUT_S = 1200    # chosen: 6x the slowest measured stage (190 s, compile-cost revise); a timeout is transient
+CALL_TIMEOUT_S = 1200    # chosen: 6x the slowest measured stage (190 s, compile-cost revise); a timeout voids the run
 CHECK_ERRORS = (R.Invalid, TypeError, ValueError, KeyError, AttributeError, IndexError)
 
 
@@ -130,7 +130,9 @@ class Run:
             self.spent += cost
             usage = res.get("usage") or {}
             out = int(usage.get("output_tokens") or 0)
-            multi = int(res.get("assistant_messages") or 0) > 1
+            # A recovery shows as summed output >= the cap (the result's usage sums every request, FR-AGENT-9), so a
+            # budget-stopped recovery is caught here. The assistant-message count is not evidence: the CLI emits one
+            # message per content block (thinking, text).
             truncated = out >= cap or res.get("stop_reason") == "max_tokens"
             text = res.get("text") or ""
             (self.text / f"{self.seq:02d}-{stage}.json").write_text(text, encoding="utf-8")
@@ -156,9 +158,6 @@ class Run:
                     outcome = "ok"
                 except CHECK_ERRORS as e:
                     outcome = f"output_invalid: {type(e).__name__}"
-                if outcome != "ok" and res.get("is_error") and multi:
-                    outcome = "truncated"  # the budget stopped a recovery: the first response reached the cap
-                    row["truncated"] = True
             row["outcome"] = outcome
             row["measure_only"] = measure_only
             self.log(row)
@@ -274,7 +273,7 @@ class Run:
                 keys = R.claim_keys(nb)
                 if name == "fact_check":
                     user["claims"] = keys
-                rest = [x for x in todo if x != name and x not in ran] + ["prerequisites"]
+                rest = [x for x in todo if x != name and x not in ran and x not in cut] + ["prerequisites"]
                 chk = (lambda x: R.check_fact_report(x, keys, self.aliases)) if name == "fact_check" \
                     else R.check_review
                 try:
@@ -374,7 +373,7 @@ async def sdk_provider(model: str, system: str, user: str, max_output: int, max_
                 texts.append("".join(b.text for b in msg.content if isinstance(b, TextBlock)))
             elif isinstance(msg, ResultMessage):
                 result = msg
-    except Exception as e:  # noqa: BLE001 - a CLI or transport failure is a transient attempt (void if it persists)
+    except Exception as e:  # noqa: BLE001 - a CLI or transport failure: no result, so the run is void
         print(json.dumps({"provider_exception": type(e).__name__}), flush=True)
     finally:
         path.unlink(missing_ok=True)

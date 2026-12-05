@@ -156,8 +156,10 @@ class Fake:
             is_error, subtype = True, "error_max_budget_usd"
         if how in ("budget_flag_bad", "budget_recovery"):
             text = text[: len(text) // 2]
+        if how == "budget_flag_bad":
+            messages = 2   # a thinking block and a text block: one response, two assistant messages
         if how == "budget_recovery":
-            messages = 2
+            messages, out_tokens = 3, cap + 500   # the result's usage sums the recovery requests
         if how == "noresult":
             return {"text": "", "usage": {}, "cost": None, "stop_reason": None, "subtype": None, "is_error": True,
                     "num_turns": None, "assistant_messages": 0, "thinking_tokens": None, "wall_s": 0.0}
@@ -379,6 +381,11 @@ def rule_cases(policy: dict[str, Any]) -> int:
     for fn, rule in cases:
         mut(fn, rule)
     expect(R.a1_concepts(CONCEPTS + ["con:foxtrot"]) == CONCEPTS[:4], "A1 plan is the first 4 taught concepts")
+    odd_items = copy.deepcopy(base)
+    next(c for c in odd_items["cells"] if c["id"] == "check")["items"] = 5
+    expect(R.part_chars(odd_items)["n_items"] == 0
+           and "concept_items_missing" in {x["rule"] for x in R.run_rules(odd_items, [], policy)},
+           "a non-list items value is a rule failure, never a crash")
     raw = copy.deepcopy(base) | {"arms": {"con:alpha": "control"}}
     raw["cells"][2]["claims"][0]["citations"] = [{"span": "s999"}, {"span": ["s1", "s2"]}]
     nb, strips, dropped = R.build_notebook(raw, {f"s{k}": 1 for k in range(1, 13)})

@@ -203,8 +203,12 @@ A task passes only when both runs pass. It fails when either run fails. Otherwis
 task `blocked` with the reason.
 
 **Stops that fail both rules.** `stage_failed` (3 invalid outputs in any one stage, `prerequisites` and
-measurement-only checks included) and `cap` (the `prerequisites` call refused by the guard) fail both. A compile that cannot finish within the cap fits no budget. ADR-0044: "a run stopped
-by the cap has failed".
+measurement-only checks included) and `cap` fail both.
+- `cap` means a `prerequisites` attempt was refused by its guard. This includes a retry refused after an
+  `output_invalid` first attempt.
+- A compile that cannot finish within the cap fits no budget. This is the task's own rule: docs/progress.yaml
+  V.spike.principle-pair-cost says "a run stopped by it has failed the formula". ADR-0044 Decision 8 makes the
+  formula "the only dollar pass criterion".
 
 **All other measured stops apply the formula.** That covers `passed`, `loop_limit`, `loop_cap`, `budget_refused` and
 `truncated`, because ADR-0044 Decision 8 says the formula is "applied to the measured values however a run stopped".
@@ -260,16 +264,16 @@ truncated revise) is followed by run 2.
 | `loop_limit` | the 4th check failure (3 loops done) | measured |
 | `loop_cap` | the loop rule refused a loop: what is left of the $8 is below the reserves of revise + fact_check + review + prerequisites (FR-PIPELINE-23's shape) | measured |
 | `budget_refused` | a check inside a pass was refused by its per-call guard | measured |
-| `truncated` | a call reached its `max_output_tokens`. This includes a budget-stopped recovery (`error_max_budget_usd` with more than one assistant message and an invalid output), whose row is flagged `truncated` | measured; principle-pair-cost fails if it is a notebook stage |
+| `truncated` | a call reached its `max_output_tokens`: `output_tokens` ≥ the cap or `stop_reason` = `max_tokens`. The result's usage sums every recovery request (FR-AGENT-9), so a recovery stopped by the budget is caught by the same test | measured; principle-pair-cost fails if it is a notebook stage |
 | `cap` | the `prerequisites` call was refused by its guard | measured; **fails both** |
 | `stage_failed` | 3 invalid outputs in one stage, wherever it ran | measured; **fails both** |
 | `void_provider` | a provider error, a timeout or a call with no result or cost, at the first occurrence | **void**, from outside the compile |
 | `source_mismatch`, `refused` (the draft), `no_summary` (a killed or crashed container) | did not measure | **void**, a harness cause |
 
-Two edge cases:
-- A single response flagged `error_max_budget_usd` that is complete (it parses, validates and is under the output
-  cap) is accepted.
-- A single flagged response that is invalid is `output_invalid` and is retried.
+**Responses flagged `error_max_budget_usd`.** The assistant-message count is not evidence of a recovery: the CLI emits
+one message per content block, such as thinking and then text.
+- A flagged response under the output cap that parses and validates is accepted.
+- A flagged response under the output cap that is invalid is `output_invalid` and is retried under the guard.
 
 **Void runs.**
 - A void run is logged and re-run once; its spend counts against the $16.
@@ -279,6 +283,9 @@ Two edge cases:
 - A container that left no summary and spent $0 (for example no token reached it) is not counted as a void. It
   still stops `run.sh`, so it is investigated before the next run.
 - A second void run blocks the task for the owner.
+- **A void run can block a measured run.** A void run's spend can leave too little of the $16 for the remaining
+  runs. For example, a $6 void plus a $5 measured run refuses the next run (11 + 8 > 16), and the task ends blocked
+  with the money decision for the owner. That is the hard cap working.
 
 **Fails.** A measured fail is final for this configuration.
 
@@ -313,6 +320,11 @@ confirmed. So a call stops after the first request that crosses `max_budget_usd`
 most R_rec. The call therefore costs at most its bound, which is at most the limit, and each run stays within $8.
 
 - A call that returns no cost is booked at its bound, so the guards never undercount.
+- **The budget flag is the normal case late in a run, not an edge case.** With $4.0–5.0 left, a loop-2 revise gets
+  `max_budget_usd` of $0.01–0.71, against a revise cost near $0.8 (computed on the real source). Its single response
+  then comes back `error_max_budget_usd`. It is still complete, because the CLI credits the cost at `message_delta`,
+  after the content blocks, and checks the budget after that (deep-reviewer round 3, bundled binary). So it is
+  accepted as above.
 - With `max_budget_usd` ≤ R, a call cut at the cap stops after at most one recovery request.
 - The CLI's budget check is read, not tested: no measured run has hit it (compile-cost's per-stage budgets were never
   reached). If the check did not hold, the bound would degrade to $8 plus one recovered call.
@@ -396,7 +408,7 @@ by line, add one `budget.ledger` row per run, and update both tasks in `docs/pro
 `bash spikes/prerequisites-cost/run.sh --dry-run`:
 
 ```
-{"dry_run": "PASS", "checks": 508, "fake_runs": 20, "fake_model_calls": 85, "rule_mutations": 30, "fuzz_rounds": 400, "network": false, "keychain": false, "spend_usd": 0}
+{"dry_run": "PASS", "checks": 509, "fake_runs": 20, "fake_model_calls": 85, "rule_mutations": 30, "fuzz_rounds": 400, "network": false, "keychain": false, "spend_usd": 0}
 ```
 
 It covers:
@@ -465,13 +477,30 @@ Non-blocking changes in the same revision:
 - "How to run" names `SOURCE_DIR` and commit-after-each-run;
 - dry-run cases for each.
 
+**2026-12-06, after deep-reviewer round 3 (changes, 1 blocking):**
+1. Recovery is no longer inferred from the assistant-message count (one message per content block). A recovery is
+   output ≥ the cap, because the result's usage is summed. A budget-flagged invalid response under the cap is
+   `output_invalid` and retried. Dry-run cases: a flagged invalid response with 2 messages is retried; a
+   budget-stopped recovery has summed output ≥ the cap.
+
+Non-blocking changes in the same revision:
+- the budget flag is documented as the normal late-run case;
+- the "stopped by the cap" quote is cited to the task, not ADR-0044;
+- `part_chars` guards a non-list `items`;
+- `cap` through a refused retry is stated;
+- a check cut at its cap is not held back in reserves;
+- a pass's own check counts only when it produced a valid output, else the fallback;
+- the stale comments are fixed;
+- the void-blocks-a-run case is stated.
+
 ## Review
 
 deep-reviewer (Fable):
 - round 1 on e1bf59e7: changes, 8 blocking;
-- round 2 on 98e356ea: changes, 4 blocking.
+- round 2 on 98e356ea: changes, 4 blocking;
+- round 3 on e5876660: changes, 1 blocking.
 
-Both rounds' findings are fixed as listed under Revisions. Round 3 is pending.
+All three rounds' findings are fixed as listed under Revisions. Round 4 is pending.
 
 ## Run log
 

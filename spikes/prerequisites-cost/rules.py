@@ -473,7 +473,8 @@ def part_chars(nb: dict[str, Any]) -> dict[str, Any]:
     def size(x: Any) -> int:
         return len(json.dumps(x, ensure_ascii=False, separators=(",", ":")))
     pairs = [c for c in nb["cells"] if c["kind"] == "principle_pair"]
-    items = [it for c in nb["cells"] if c["kind"] == "check" for it in c.get("items") or []]
+    items = [it for c in nb["cells"] if c["kind"] == "check" and isinstance(c.get("items"), list)
+             for it in c["items"]]
     return {"total": size({"teaches": nb.get("teaches"), "cells": nb["cells"]}),
             "a1_cells": sum(size(p) for p in pairs), "a1_concepts": len({_one_concept(p) for p in pairs} - {None}),
             "items": sum(size(i) for i in items), "n_items": len(items),
