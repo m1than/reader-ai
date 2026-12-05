@@ -853,3 +853,9 @@ r3_gates_revision:  # the review record of V/kl-r3-gates' revision, the same blo
     `CONVERTER_VERSION` stays `docling-2.151.1+r2` until gate (g) (V.kl-tutor-find, SRV-TUTOR FR-TUTOR-8) is Green
     on V/slice-integration too.
   code_review_round_1: "deep-reviewer (Fable) on cb82561: VERDICT approve, no blocking. Non-blocking, applied: (1) FR-LESSON-1 step 7b and FR-LESSON-32's span_refs walked free-key maps (a tradeoff's rejected_because): the walk now visits only the schema's span holders (claims[].citations, citations, source_ref, source_refs, the lab reference); VEC-LESSON-3 case rejected-because-span-key (valid, no span ref); (2) test_citing_packs_db.py pins FR-INGEST-49's sealed and purged filters with an unsealed and a purged pack holding the same (locator, hash); (3) test_source_and_reports.py: a model-supplied quote_sha256 on a lab reference is overwritten for a known alias and dropped with the span for an unknown one (FR-PIPELINE-7); (4) the redundant check: kept for readability; (5) SRV-FRESH Picked.ref raises AssertionError explicitly (survives python -O); (6) the recorded deviations: accepted."
+
+graded_cells_revision:  # the review record of V.lesson-graded-cells (ADR-0041 Rework row 3; see the header note)
+  task: V.lesson-graded-cells
+  scope: "FR-LESSON-1 (steps 6b, 7c), FR-LESSON-33, FR-LESSON-34, VEC-LESSON-1, -2 (note), -3, -4; ADR-0045 Rework row 8 wording (header, FR-LESSON-11, FR-LESSON-20, defers)"
+  tests: "Red with the amendment: test_graded_items.py [unit] (VEC-LESSON-4, the item, option and exact-value bounds), test_graded_items_db.py [db]; test_lessons_schema.py and test_lessons_store.py run the new VEC-LESSON-3 cases through their existing parametrisation (oracles unchanged); test_lessons_schema.py's equality test reads the new schema bytes"
+  round_1: pending
