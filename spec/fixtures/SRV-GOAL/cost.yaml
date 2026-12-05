@@ -1,0 +1,69 @@
+# VEC-GOAL-8 — cost inputs of the intake (SRV-GOAL FR-GOAL-7, FR-GOAL-24). The test DERIVES every value under
+# `derived_by_test` from `inputs` and `measured` and asserts the spec's bounds against them; the written values are
+# for readers.
+#
+# Sources:
+#   - prices: server/src/reader/agent/pricing.yaml (claude-sonnet-5-5), the tutor's model (ADR-0046 D2; SRV-AGENT's
+#     alias `sonnet`); the intake writes its prompt to the 1-hour cache like the tutor (spikes/intake-cost: cache
+#     writes 18,180 tokens, reads 11,324, plain input 40);
+#   - the reserve: SRV-AGENT FR-AGENT-6 `reserve_for` / FR-AGENT-9 with a custom system prompt (FR-AGENT-13 b):
+#     (cli_overhead_tokens + ceil((system chars + prompt chars) / chars_per_token_floor)) × cache_write_1h
+#     + max_output_tokens × output;
+#   - the measurement: spikes/intake-cost/RESULT.md, run 20261205T194715Z (3 synthetic personas, 20 calls, all valid).
+#
+# Thinking (RESULT.md "Finding outside the rule"): Sonnet 5.5 spent 931 thinking tokens over the 20 calls although
+# MAX_THINKING_TOKENS=0 was set, because the bundled CLI sends no `thinking: disabled` for that model and SRV-AGENT's
+# capability override covers only claude-haiku-5-5 (FR-AGENT-13 a). Thinking tokens are output tokens: they count
+# against max_output_tokens and are billed at the output rate. This spec BUDGETS for them (no override is required):
+# max_output_tokens = the largest valid output + a thinking allowance, so the reserve and the caps already price it.
+# When SRV-AGENT adds claude-sonnet-5-5 to bounds.thinking_override_models after its probe, the intake's
+# `thinking_off` call gets the override with no change here, and the allowance becomes headroom.
+
+inputs:
+  model: claude-sonnet-5-5
+  price_per_mtok: { input: 2.00, output: 10.00, cache_write_1h: 4.00, cache_read: 0.10 }
+  cli_overhead_tokens: 1000          # SRV-AGENT bounds (≈ 410 measured, 2.4×)
+  chars_per_token_floor: 2.0         # SRV-AGENT bounds (the reserve's estimator)
+  cli_output_recovery_max: 3         # SRV-AGENT bounds: a continued turn re-requests at most 3 times
+  tokens_per_byte_max: 0.6           # spikes/intake-cost README (upper bound; Russian measured 0.53 tokens per byte)
+  bytes_per_char_max: 2              # UTF-8: Cyrillic letters are 2 bytes; ASCII 1
+  system_chars_max: 2000             # FR-GOAL-7: the prompt file's bound (intake-v1.md is 1,792 bytes, ASCII)
+  # FR-GOAL-6's user prompt bound, worst case, JSON-escaped (every character of an answer or a probe may escape to
+  # two: a quote, a backslash, a newline or a tab): 11 transcript entries (Q1-Q4 and Q7: 5 questions and at most 6
+  # probes) × (2 × answer_chars 500 + 2 × probe_chars 300 + 40 of keys and slot id) + the header (2 × 200 of course
+  # title + 2 × 300 of the slot's question + 150 of keys and values).
+  transcript_entries_max: 11
+  answer_chars: 500
+  probe_chars: 300
+  title_chars: 200
+  entry_overhead_chars: 40
+  header_overhead_chars: 150
+  statement_chars: 500
+  thinking_allowance_tokens: 900     # chosen: ≥ 2.5 × the measured per-call maximum (347 thinking tokens)
+  intake_cap_usd: 0.15               # FR-GOAL-7 (chosen from the measurement below; equals ADR-0046 D9's pass bar)
+  intake_daily_usd: 0.45             # FR-GOAL-7 (chosen: 3 intakes at the cap per learner and UTC day)
+  adr_pass_bar_usd: 0.15             # ADR-0046 Decision 9: mean cost per completed intake ≤ $0.15
+
+measured:                            # spikes/intake-cost/RESULT.md
+  calls: 20
+  usd_total: 0.096092
+  usd_per_call_mean: 0.004805
+  usd_per_intake_at_7_calls: 0.033632
+  usd_intake_max: 0.038093
+  usd_call_max: 0.0080736
+  thinking_tokens_total: 931
+  thinking_tokens_call_max: 347      # results/20261205T194715Z/calls.jsonl (P3, Q4 probe: output 355 of which 347 thinking)
+  output_tokens_call_max: 355
+  wall_s: { median: 2.017, p95: 3.241, max: 4.484 }
+  fallbacks: 0
+
+derived_by_test:                     # USD and tokens, for readers
+  prompt_chars_max: 19190            # 11 × (1000 + 600 + 40) + (400 + 600 + 150) = 18,040 + 1,150
+  statement_tokens_max: 600          # 500 chars × 2 bytes × 0.6
+  max_output_tokens: 1500            # 600 + 900 (FR-GOAL-7)
+  reserve_per_call_max: 0.06138      # (1000 + ceil((2000 + 19190) / 2.0)) × 4e-6 + 1500 × 10e-6 = 11,595 × 4e-6 + 0.015
+  worst_call_actual: 0.160912        # (1000 + 0.6 × (2000 + 2 × 19190)) × 4e-6 + (1 + 3) × 1500 × 10e-6 = 0.100912 + 0.06
+  intake_spend_bound: 0.310912       # intake_cap_usd + worst_call_actual (SRV-AGENT FR-AGENT-9: overshoot bounded by the call in flight)
+  headroom_over_measured: 4.46       # 0.15 / 0.033632 (the measured 7-call figure)
+  measured_shape_last_call_fits: true  # usd_intake_max + reserve_per_call_max = 0.099473 ≤ 0.15: a measured-size intake never meets the cap
+  calls_at_worst_reserve: 2          # floor(0.15 / 0.06138): an intake of maximal prompts still makes at least 2 calls before falling back

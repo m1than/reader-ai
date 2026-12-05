@@ -1,0 +1,41 @@
+# VEC-GOAL-3 — model output validation (SRV-GOAL FR-GOAL-8), hand-written from ADR-0046 Decision 2 and the
+# validator of spikes/intake-cost/intake.py (validate_probe, validate_summary, parse_reply), whose rule codes are
+# kept. Each case: `kind` (probe | summary), the raw reply either as `reply` (verbatim text) or `build` (a JSON object
+# {<key>: fill × (length − len(end)) + end}, serialised with json.dumps(ensure_ascii=False)), the expected rule
+# `codes` (in this order; [] = valid), and for a valid case the `value` (a probe's text, `done`, or the statement).
+# Lengths are Python code points. The JSON Schemas (probe.schema.json, summary.schema.json) accept exactly the cases
+# whose parsed object has codes [] (the parse codes aside).
+
+cases:
+  - { id: probe-ok, kind: probe, reply: '{"probe": "Вы хотите сами проверять транзакции. Где это понадобится?"}', codes: [], value: "Вы хотите сами проверять транзакции. Где это понадобится?" }
+  - { id: probe-ok-trailing-space, kind: probe, reply: '{"probe": "Where would you use it?  "}', codes: [], value: "Where would you use it?  " }
+  - { id: done, kind: probe, reply: '{"done": true}', codes: [], value: done }
+  - { id: done-fenced, kind: probe, reply: "```json\n{\"done\": true}\n```", codes: [], value: done }
+  - { id: probe-fenced-plain, kind: probe, reply: "```\n{\"probe\": \"Why?\"}\n```", codes: [], value: "Why?" }
+  - { id: not-json, kind: probe, reply: "Sure! Where would you use it?", codes: [json_parse] }
+  - { id: two-objects, kind: probe, reply: '{"done": true} {"done": true}', codes: [json_parse] }
+  - { id: list, kind: probe, reply: '["Why?"]', codes: [not_object] }
+  - { id: done-false, kind: probe, reply: '{"done": false}', codes: [done_not_true] }
+  - { id: done-string, kind: probe, reply: '{"done": "true"}', codes: [done_not_true] }
+  - { id: extra-key, kind: probe, reply: '{"probe": "Why?", "note": "x"}', codes: [keys] }
+  - { id: both-keys, kind: probe, reply: '{"probe": "Why?", "done": true}', codes: [keys] }
+  - { id: statement-in-probe, kind: probe, reply: '{"statement": "I want X."}', codes: [keys] }
+  - { id: probe-number, kind: probe, reply: '{"probe": 7}', codes: [probe_type] }
+  - { id: probe-empty, kind: probe, reply: '{"probe": ""}', codes: [probe_empty, probe_no_question_end, probe_question_count] }
+  - { id: probe-blank, kind: probe, reply: '{"probe": "   "}', codes: [probe_empty, probe_no_question_end, probe_question_count] }
+  - { id: probe-no-question, kind: probe, reply: '{"probe": "Tell me more."}', codes: [probe_no_question_end, probe_question_count] }
+  - { id: probe-question-inside, kind: probe, reply: '{"probe": "Why? Tell me more."}', codes: [probe_no_question_end] }
+  - { id: probe-two-questions, kind: probe, reply: '{"probe": "Where? And how?"}', codes: [probe_question_count] }
+  - { id: probe-fullwidth-mark, kind: probe, reply: '{"probe": "Где？"}', codes: [probe_no_question_end, probe_question_count] }
+  - { id: probe-300, kind: probe, build: { key: probe, fill: "а", length: 300, end: "?" }, codes: [] }
+  - { id: probe-301, kind: probe, build: { key: probe, fill: "а", length: 301, end: "?" }, codes: [probe_too_long] }
+  - { id: statement-ok, kind: summary, reply: '{"statement": "Я хочу сам проверять подписи транзакций на работе."}', codes: [], value: "Я хочу сам проверять подписи транзакций на работе." }
+  - { id: statement-fenced, kind: summary, reply: "```json\n{\"statement\": \"I want to read block headers.\"}\n```", codes: [], value: "I want to read block headers." }
+  - { id: statement-500, kind: summary, build: { key: statement, fill: "я", length: 500, end: "." }, codes: [] }
+  - { id: statement-501, kind: summary, build: { key: statement, fill: "я", length: 501, end: "." }, codes: [statement_too_long] }
+  - { id: statement-empty, kind: summary, reply: '{"statement": ""}', codes: [statement_empty] }
+  - { id: statement-blank, kind: summary, reply: '{"statement": " \n "}', codes: [statement_empty] }
+  - { id: statement-type, kind: summary, reply: '{"statement": ["a"]}', codes: [statement_type] }
+  - { id: statement-extra-key, kind: summary, reply: '{"statement": "I want X.", "goal_kind": "exam"}', codes: [keys] }
+  - { id: probe-as-summary, kind: summary, reply: '{"probe": "Why?"}', codes: [keys] }
+  - { id: summary-not-object, kind: summary, reply: '"I want X."', codes: [not_object] }

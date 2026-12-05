@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "spec/fixtures/SRV-GOAL/probe.schema.json",
+  "title": "SRV-GOAL VEC-GOAL-3: one probe turn's output (ADR-0046 Decision 2)",
+  "description": "Either {\"done\": true} or {\"probe\": text}. A probe is 1..300 code points and ends with one question: right-stripped it ends with '?' and it contains exactly one '?' (SRV-GOAL FR-GOAL-8). No other key at any level.",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": { "done": { "const": true } },
+      "required": ["done"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "probe": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[^?]*\\?\\s*$" }
+      },
+      "required": ["probe"],
+      "additionalProperties": false
+    }
+  ]
+}

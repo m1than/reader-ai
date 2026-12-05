@@ -1,0 +1,210 @@
+# VEC-GOAL-4 — the slot machine (SRV-GOAL FR-GOAL-4), hand-written from ADR-0046 Decision 2 and FR-GOAL-4's rules
+# over the script of VEC-GOAL-1 (intake.yaml). No model, no clock: a model outcome is an event, and each answer
+# carries the seconds the learner took (the time between the step being shown and the answer).
+#
+# A case starts with `start` (FR-GOAL-4: `start(script, has_course, consent)`) and applies its events in order with
+# `advance`. After `start` and after each event, `describe(state)` must equal the `then` string:
+#   "<phase> <slot>.<probe> <by> t=<learner turns> c=<calls requested>[ cap=<turns|time>]"
+# phase: ask | pending | form | wait_course | summary_pending | summary; probe: probes already asked in the slot
+# (0 = its question is the current step); by: script | model for `ask`, model | template for `summary`, "-" else.
+# An event with `error` must raise StepError with that code and leave the state unchanged (`then` omitted).
+# Events: {answer: slot, seconds}, {skip: slot}, {form: Q5}, {pick: Q6, seconds}, {model: ok | done | fallback},
+# {consent: bool}, {attach: true}, {done_for_now: true}, {redo: slot}.
+
+cases:
+  - id: i2-every-outcome
+    start: { has_course: false, consent: true }
+    then: "ask Q1.0 script t=0 c=0"
+    events:
+      - { event: { answer: Q1, seconds: 30 }, then: "pending Q1.0 - t=1 c=1" }
+      - { event: { model: ok }, then: "ask Q1.1 model t=1 c=1" }
+      - { event: { answer: Q1, seconds: 30 }, then: "pending Q1.1 - t=2 c=2" }
+      - { event: { model: fallback }, then: "ask Q1.2 script t=2 c=2" }
+      - { event: { answer: Q1, seconds: 30 }, then: "ask Q2.0 script t=3 c=2" }
+      - { event: { answer: Q2, seconds: 30 }, then: "pending Q2.0 - t=4 c=3" }
+      - { event: { model: done }, then: "ask Q3.0 script t=4 c=3" }
+      - { event: { answer: Q3, seconds: 30 }, then: "pending Q3.0 - t=5 c=4" }
+      - { event: { model: ok }, then: "ask Q3.1 model t=5 c=4" }
+      - { event: { answer: Q3, seconds: 30 }, then: "ask Q4.0 script t=6 c=4" }
+      - { event: { skip: Q4 }, then: "form Q5.0 - t=6 c=4" }
+      - { event: { form: Q5 }, then: "wait_course Q6.0 - t=6 c=4" }
+      - { event: { attach: true }, then: "ask Q6.0 script t=6 c=4" }
+      - { event: { pick: Q6, seconds: 20 }, then: "ask Q7.0 script t=7 c=4" }
+      - { event: { answer: Q7, seconds: 30 }, then: "pending Q7.0 - t=8 c=5" }
+      - { event: { model: ok }, then: "ask Q7.1 model t=8 c=5" }
+      - { event: { answer: Q7, seconds: 30 }, then: "summary_pending Q8.0 - t=9 c=6" }
+      - { event: { model: ok }, then: "summary Q8.0 model t=9 c=6" }
+
+  - id: i1-every-slot-reaches-twelve-turns-without-a-cap
+    start: { has_course: true, consent: false }
+    then: "ask Q1.0 script t=0 c=0"
+    events:
+      - { event: { answer: Q1, seconds: 10 }, then: "ask Q1.1 script t=1 c=0" }
+      - { event: { answer: Q1, seconds: 10 }, then: "ask Q1.2 script t=2 c=0" }
+      - { event: { answer: Q1, seconds: 10 }, then: "ask Q2.0 script t=3 c=0" }
+      - { event: { answer: Q2, seconds: 10 }, then: "ask Q2.1 script t=4 c=0" }
+      - { event: { answer: Q2, seconds: 10 }, then: "ask Q3.0 script t=5 c=0" }
+      - { event: { answer: Q3, seconds: 10 }, then: "ask Q3.1 script t=6 c=0" }
+      - { event: { answer: Q3, seconds: 10 }, then: "ask Q4.0 script t=7 c=0" }
+      - { event: { answer: Q4, seconds: 10 }, then: "ask Q4.1 script t=8 c=0" }
+      - { event: { answer: Q4, seconds: 10 }, then: "form Q5.0 - t=9 c=0" }
+      - { event: { form: Q5 }, then: "ask Q6.0 script t=9 c=0" }
+      - { event: { pick: Q6, seconds: 10 }, then: "ask Q7.0 script t=10 c=0" }
+      - { event: { answer: Q7, seconds: 10 }, then: "ask Q7.1 script t=11 c=0" }
+      - { event: { answer: Q7, seconds: 10 }, then: "summary Q8.0 template t=12 c=0" }
+
+  - id: turn-cap-after-a-redo
+    start: { has_course: true, consent: false }
+    then: "ask Q1.0 script t=0 c=0"
+    events:
+      - { event: { answer: Q1, seconds: 10 }, then: "ask Q1.1 script t=1 c=0" }
+      - { event: { answer: Q1, seconds: 10 }, then: "ask Q1.2 script t=2 c=0" }
+      - { event: { answer: Q1, seconds: 10 }, then: "ask Q2.0 script t=3 c=0" }
+      - { event: { answer: Q2, seconds: 10 }, then: "ask Q2.1 script t=4 c=0" }
+      - { event: { answer: Q2, seconds: 10 }, then: "ask Q3.0 script t=5 c=0" }
+      - { event: { answer: Q3, seconds: 10 }, then: "ask Q3.1 script t=6 c=0" }
+      - { event: { answer: Q3, seconds: 10 }, then: "ask Q4.0 script t=7 c=0" }
+      - { event: { answer: Q4, seconds: 10 }, then: "ask Q4.1 script t=8 c=0" }
+      - { event: { answer: Q4, seconds: 10 }, then: "form Q5.0 - t=9 c=0" }
+      - { event: { form: Q5 }, then: "ask Q6.0 script t=9 c=0" }
+      - { event: { pick: Q6, seconds: 10 }, then: "ask Q7.0 script t=10 c=0" }
+      - { event: { answer: Q7, seconds: 10 }, then: "ask Q7.1 script t=11 c=0" }
+      - { event: { answer: Q7, seconds: 10 }, then: "summary Q8.0 template t=12 c=0" }
+      - { event: { redo: Q1 }, then: "ask Q1.0 script t=12 c=0" }
+      - { event: { answer: Q1, seconds: 10 }, then: "summary Q8.0 template t=13 c=0 cap=turns" }
+
+  - id: time-cap
+    start: { has_course: false, consent: true }
+    then: "ask Q1.0 script t=0 c=0"
+    events:
+      - { event: { answer: Q1, seconds: 470 }, then: "pending Q1.0 - t=1 c=1" }
+      - { event: { model: ok }, then: "ask Q1.1 model t=1 c=1" }
+      - { event: { answer: Q1, seconds: 15 }, then: "summary_pending Q8.0 - t=2 c=2 cap=time" }
+      - { event: { model: fallback }, then: "summary Q8.0 template t=2 c=2 cap=time" }
+
+  - id: time-cap-not-reached-at-479
+    start: { has_course: false, consent: false }
+    then: "ask Q1.0 script t=0 c=0"
+    events:
+      - { event: { answer: Q1, seconds: 479 }, then: "ask Q1.1 script t=1 c=0" }
+      - { event: { answer: Q1, seconds: 1 }, then: "summary Q8.0 template t=2 c=0 cap=time" }
+
+  - id: time-cap-binds-at-the-next-ask-after-the-form
+    start: { has_course: true, consent: false }
+    then: "ask Q1.0 script t=0 c=0"
+    events:
+      - { event: { answer: Q1, seconds: 10 }, then: "ask Q1.1 script t=1 c=0" }
+      - { event: { skip: Q1 }, then: "ask Q2.0 script t=1 c=0" }
+      - { event: { answer: Q2, seconds: 10 }, then: "ask Q2.1 script t=2 c=0" }
+      - { event: { skip: Q2 }, then: "ask Q3.0 script t=2 c=0" }
+      - { event: { answer: Q3, seconds: 10 }, then: "ask Q3.1 script t=3 c=0" }
+      - { event: { skip: Q3 }, then: "ask Q4.0 script t=3 c=0" }
+      - { event: { answer: Q4, seconds: 10 }, then: "ask Q4.1 script t=4 c=0" }
+      - { event: { answer: Q4, seconds: 460 }, then: "form Q5.0 - t=5 c=0" }
+      - { event: { form: Q5 }, then: "summary Q8.0 template t=5 c=0 cap=time" }
+
+  - id: done-for-now-discards-a-pending-probe
+    start: { has_course: false, consent: true }
+    then: "ask Q1.0 script t=0 c=0"
+    events:
+      - { event: { answer: Q1, seconds: 5 }, then: "pending Q1.0 - t=1 c=1" }
+      - { event: { done_for_now: true }, then: "summary_pending Q8.0 - t=1 c=2" }
+      - { event: { model: ok }, then: "summary Q8.0 model t=1 c=2" }
+
+  - id: consent-off-while-pending-falls-back-at-once
+    start: { has_course: false, consent: true }
+    then: "ask Q1.0 script t=0 c=0"
+    events:
+      - { event: { answer: Q1, seconds: 5 }, then: "pending Q1.0 - t=1 c=1" }
+      - { event: { consent: false }, then: "ask Q1.1 script t=1 c=1" }
+      - { event: { answer: Q1, seconds: 5 }, then: "ask Q1.2 script t=2 c=1" }
+      - { event: { consent: true }, then: "ask Q1.2 script t=2 c=1" }
+      - { event: { answer: Q1, seconds: 5 }, then: "ask Q2.0 script t=3 c=1" }
+      - { event: { done_for_now: true }, then: "summary_pending Q8.0 - t=3 c=2" }
+      - { event: { model: fallback }, then: "summary Q8.0 template t=3 c=2" }
+
+  - id: skips
+    start: { has_course: false, consent: false }
+    then: "ask Q1.0 script t=0 c=0"
+    events:
+      - { event: { skip: Q1 }, error: not_skippable }
+      - { event: { answer: Q1, seconds: 5 }, then: "ask Q1.1 script t=1 c=0" }
+      - { event: { skip: Q1 }, then: "ask Q2.0 script t=1 c=0" }
+      - { event: { answer: Q2, seconds: 5 }, then: "ask Q2.1 script t=2 c=0" }
+      - { event: { skip: Q2 }, then: "ask Q3.0 script t=2 c=0" }
+      - { event: { skip: Q3 }, error: not_skippable }
+      - { event: { answer: Q3, seconds: 5 }, then: "ask Q3.1 script t=3 c=0" }
+      - { event: { skip: Q3 }, then: "ask Q4.0 script t=3 c=0" }
+      - { event: { skip: Q4 }, then: "form Q5.0 - t=3 c=0" }
+      - { event: { form: Q5 }, then: "wait_course Q6.0 - t=3 c=0" }
+      - { event: { done_for_now: true }, then: "summary Q8.0 template t=3 c=0" }
+
+  - id: skip-the-pick-and-the-obstacle
+    start: { has_course: true, consent: true }
+    then: "ask Q1.0 script t=0 c=0"
+    events:
+      - { event: { done_for_now: true }, then: "summary Q8.0 template t=0 c=0" }
+      - { event: { redo: Q6 }, then: "ask Q6.0 script t=0 c=0" }
+      - { event: { skip: Q6 }, then: "summary Q8.0 template t=0 c=0" }
+      - { event: { redo: Q7 }, then: "ask Q7.0 script t=0 c=0" }
+      - { event: { skip: Q7 }, then: "summary Q8.0 template t=0 c=0" }
+
+  - id: redo-with-the-model-and-its-limit
+    start: { has_course: true, consent: true }
+    then: "ask Q1.0 script t=0 c=0"
+    events:
+      - { event: { answer: Q1, seconds: 5 }, then: "pending Q1.0 - t=1 c=1" }
+      - { event: { model: done }, then: "ask Q2.0 script t=1 c=1" }
+      - { event: { done_for_now: true }, then: "summary_pending Q8.0 - t=1 c=2" }
+      - { event: { redo: Q2 }, error: not_in_summary }
+      - { event: { model: ok }, then: "summary Q8.0 model t=1 c=2" }
+      - { event: { redo: Q5 }, error: not_redoable }
+      - { event: { redo: Q2 }, then: "ask Q2.0 script t=1 c=2" }
+      - { event: { answer: Q2, seconds: 5 }, then: "pending Q2.0 - t=2 c=3" }
+      - { event: { model: ok }, then: "ask Q2.1 model t=2 c=3" }
+      - { event: { answer: Q2, seconds: 5 }, then: "summary_pending Q8.0 - t=3 c=4" }
+      - { event: { model: ok }, then: "summary Q8.0 model t=3 c=4" }
+      - { event: { redo: Q3 }, then: "ask Q3.0 script t=3 c=4" }
+      - { event: { done_for_now: true }, then: "summary_pending Q8.0 - t=3 c=5" }
+      - { event: { model: fallback }, then: "summary Q8.0 template t=3 c=5" }
+      - { event: { redo: Q4 }, then: "ask Q4.0 script t=3 c=5" }
+      - { event: { skip: Q4 }, then: "summary_pending Q8.0 - t=3 c=6" }
+      - { event: { model: ok }, then: "summary Q8.0 model t=3 c=6" }
+      - { event: { redo: Q1 }, error: redo_limit }
+
+  - id: redo-the-pick-needs-the-course
+    start: { has_course: false, consent: false }
+    then: "ask Q1.0 script t=0 c=0"
+    events:
+      - { event: { done_for_now: true }, then: "summary Q8.0 template t=0 c=0" }
+      - { event: { redo: Q6 }, error: no_course }
+      - { event: { attach: true }, then: "summary Q8.0 template t=0 c=0" }
+      - { event: { redo: Q6 }, then: "ask Q6.0 script t=0 c=0" }
+      - { event: { pick: Q6, seconds: 4 }, then: "summary Q8.0 template t=1 c=0" }
+
+  - id: wrong-events
+    start: { has_course: false, consent: true }
+    then: "ask Q1.0 script t=0 c=0"
+    events:
+      - { event: { answer: Q2, seconds: 5 }, error: step_stale }
+      - { event: { model: ok }, error: not_pending }
+      - { event: { pick: Q6, seconds: 5 }, error: step_stale }
+      - { event: { form: Q5 }, error: step_stale }
+      - { event: { redo: Q1 }, error: not_in_summary }
+      - { event: { answer: Q1, seconds: 5 }, then: "pending Q1.0 - t=1 c=1" }
+      - { event: { answer: Q1, seconds: 5 }, error: pending }
+      - { event: { skip: Q1 }, error: pending }
+      - { event: { model: ok }, then: "ask Q1.1 model t=1 c=1" }
+      - { event: { attach: true }, then: "ask Q1.1 model t=1 c=1" }
+      - { event: { attach: true }, then: "ask Q1.1 model t=1 c=1" }
+
+  - id: a-summary-takes-no-done
+    start: { has_course: false, consent: true }
+    then: "ask Q1.0 script t=0 c=0"
+    events:
+      - { event: { answer: Q1, seconds: 5 }, then: "pending Q1.0 - t=1 c=1" }
+      - { event: { model: done }, then: "ask Q2.0 script t=1 c=1" }
+      - { event: { done_for_now: true }, then: "summary_pending Q8.0 - t=1 c=2" }
+      - { event: { model: done }, error: not_a_probe }
+      - { event: { model: fallback }, then: "summary Q8.0 template t=1 c=2" }
+      - { event: { done_for_now: true }, error: in_summary }
