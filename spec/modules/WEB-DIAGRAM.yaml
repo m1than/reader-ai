@@ -220,18 +220,24 @@ requirements:
     text: >-
       **Every boundary.** (a) **Serve:** `validateScene` runs on every scene before it reaches the component, as
       `initialData` or through `updateScene`; a refused scene renders the text equivalent and the line "This diagram
-      cannot be shown." (b) **Paste:** the component's `onPaste` prop returns false for every paste, so the package
-      adds nothing from a keyboard paste or from the context menu's "Paste", whatever the clipboard holds (scene JSON,
-      an image, SVG text, HTML with `<img>`, a URL). Typing into a label stays available; pasting into a label does
-      not. Pastes outside the canvas container are the package's no-op and reach the app's own fields as before.
+      cannot be shown." (b) **Paste**, in three lines, because in 0.18.1 the package adds HTML ("mixed") content before
+      it calls `onPaste`, and the context menu's "Paste" calls its handler with no DOM `paste` event (read in
+      `dist/prod/index.js`, ADR-0047 Decision 1): (1) a listener on `window` in the capture phase stops
+      (`preventDefault` and `stopImmediatePropagation`) every `paste` event while the focused element is inside a
+      canvas container, before the package's document listener runs; (2) the context menu's "Paste" item
+      (`li[data-testid="paste"]` in `.context-menu`) is hidden by the module's stylesheet and a click on it is cancelled
+      in the capture phase; (3) the `onPaste` prop returns false. With `UIOptions.tools.image` false the package itself
+      refuses image paste. Whatever the clipboard holds (scene JSON, an image, SVG text, HTML with `<img>` or text, a
+      URL), nothing is added. Typing into a label stays available; pasting into a label does not. Pastes into the
+      app's own fields outside every canvas container are untouched.
       (c) **Drop:** a listener on the canvas container in the capture phase stops (`preventDefault` and
       `stopPropagation`) every `drop` and `dragover` event inside it, so no file, URL or text dropped on the canvas
       reaches the package. (d) **Import:** no file chooser and no open-scene action is reachable (FR-DIAGRAM-10,
       FR-DIAGRAM-11). (e) **Store:** in v1 nothing leaves the component but FR-DIAGRAM-6's pairs and counts (no scene
       is posted, written to localStorage or exported), computed from a scene that passed `validateScene`.
     tests_planned:
-      - "boundaries.test.tsx [unit]: a hostile initial scene shows the text equivalent; the onPaste prop returns false; the container listener stops drop and dragover; a source scan finds no localStorage, export or fetch of a scene in web/src/diagram"
-      - "e2e/web/diagram/boundaries.spec.ts [browser]: with a canvas focused, a keyboard paste and a context-menu Paste of each VEC-DIAGRAM-2 payload, a PNG blob, SVG text and HTML with `<img>`, and drops of a .excalidraw file, a PNG and a dragged URL, each add 0 elements, never attach an iframe (a MutationObserver on the document), open no file chooser, raise 0 violations and make 0 requests; text pasted into the lab editor and the tutor box on the same page arrives there and adds nothing to the canvas"
+      - "boundaries.test.tsx [unit]: a hostile initial scene shows the text equivalent; the window listener stops a paste whose focus is in a canvas container and lets others through; a click on the context menu's paste item is cancelled; the onPaste prop returns false; the container listener stops drop and dragover; a source scan finds no localStorage, export or fetch of a scene in web/src/diagram"
+      - "e2e/web/diagram/boundaries.spec.ts [browser]: the context menu shows no Paste item; with a canvas focused, a keyboard paste and a plain paste (Ctrl+Shift+V) of each VEC-DIAGRAM-2 payload, a PNG blob, SVG text and HTML with `<img>`, and drops of a .excalidraw file, a PNG and a dragged URL, each add 0 elements, never attach an iframe (a MutationObserver on the document), open no file chooser, raise 0 violations and make 0 requests; text pasted into the lab editor and the tutor box on the same page arrives there and adds nothing to the canvas"
   - id: FR-DIAGRAM-9
     text: >-
       **The in-session guard.** No element carries a link, a refused type or a refused font when the change handler
@@ -254,11 +260,12 @@ requirements:
       its trigger (removed from the DOM, or `inert` when removal is impossible), a main menu with no item that opens a
       dialog or a link, and no help dialog. In every view and state the tests reach (load, after drawing, both context
       menus open, the properties panel open), no visible control reaches an egress feature (share, export to file,
-      collaborate, library, AI, embed, image, help links), and both context menus are non-empty and contain "Paste"
-      (hardening: the spike's menu check passed on an empty list). Tabbing through the canvas never focuses a hidden
+      collaborate, library, AI, embed, image, help links), and both context menus are non-empty, the selection menu
+      containing "Copy" and the canvas menu "Select all" (hardening: the spike's menu check passed on an empty list;
+      "Paste" is hidden by FR-DIAGRAM-8 (b)). Tabbing through the canvas never focuses a hidden
       control (the library trigger's checkbox was the 4th Tab stop in the spike's review probe).
     tests_planned:
-      - "e2e/web/diagram/ui.spec.ts [browser]: the egress scan in each view and state above, in English and Russian; no more-tools trigger and no font picker; both context menus non-empty with 'Paste'; 'Add to library' and 'Copy to clipboard as SVG' absent; a Tab walk lists no hidden control"
+      - "e2e/web/diagram/ui.spec.ts [browser]: the egress scan in each view and state above, in English and Russian; no more-tools trigger and no font picker; both context menus non-empty, with 'Copy' and 'Select all' and without 'Paste'; 'Add to library' and 'Copy to clipboard as SVG' absent; a Tab walk lists no hidden control"
   - id: FR-DIAGRAM-11
     text: >-
       **Shortcuts by allow-list.** `ALLOWED_KEYS` (data, in web/src/diagram) lists, per view, the key combinations the
@@ -395,7 +402,7 @@ defers:
 
 open_points:
   - "ADR-0047 is proposed; this spec stays draft until the owner accepts it (H3). Its open questions 2 (grading rule), 3 (role table), 4 (limits) and 6 (roughness) set values this spec names."
-  - "Read from the package at Red: the font files of FONTS, the exact key names behind ALLOWED_KEYS, that `onPaste` runs before the package adds content on both the keyboard and the context-menu path (FR-DIAGRAM-8's browser test proves it either way), that the label editor sits inside the container (FR-DIAGRAM-11's exception), and the count of data: literals in the patched JS for FR-UI-9."
+  - "Read from the package at Red: the font files of FONTS, the exact key names behind ALLOWED_KEYS, the paste paths of FR-DIAGRAM-8 (b) (read in the bundle for ADR-0047, not run; the browser test proves them), that the label editor sits inside the container (FR-DIAGRAM-11's exception), and the count of data: literals in the patched JS for FR-UI-9."
   - "Paths reached only by build-time evidence in the spike (laser cursor, image-preview cursor, the eraser function's theme-change caller) get a browser scenario at Red if the canvas can reach them; laser and image are hidden tools, so likely only the eraser on a theme change."
 
 review: null
