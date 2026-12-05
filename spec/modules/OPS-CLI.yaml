@@ -389,8 +389,10 @@ requirements:
       every volume it removes is the project's own and carries the label; it removes what it created in a
       `finally`. Steps: up; a passkey for the reader.yaml user `live-check` and a blob; backup (files 0600); down
       and removal of the pgdata and blobs volumes; up again (a fresh stack the api has seeded); restore; healthy
-      again; the passkey and the blob are back. `e2e/live/stage-1.sh --drill` runs this test and never touches the
-      owner's project.
+      again; the passkey and the blob are back. On the fresh stack it also records which tables hold rows (the
+      measurement behind the system class) and fails if one is outside the system and seeded classes. With
+      `READER_DRILL_REPORT=<file>` it writes each step's result there as JSON (no value, no secret).
+      `e2e/live/stage-1.sh --drill` runs this test and reads that file; it never touches the owner's project.
     tests_planned:
       - "change server/tests/cli/test_maintenance.py [unit]: the restore's stop and start argv name api, worker, worker-judge, mcp and caddy; a failing pg_restore still starts all five"
       - "add server/tests/cli/test_restore_tables.py [unit, db]: the three classes are disjoint and every name is well formed; the query skips exactly the system and seeded tables and adds each seeded predicate; on a migrated database after SRV-AUTH prepare, every table is classified, the query returns 0, and counted rows make it non-zero"
