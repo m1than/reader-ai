@@ -4,7 +4,9 @@
 # `day` is the calendar day in rules.day_zone (the test builds recorded_at at 12:00 of that day). `c` = con:a.
 # Expected: the concept's ConceptState fields after the last event (state, streak, error_run, attempts).
 # A `dispute` event is [day, dispute, null, null, concept, null, null, null]. Session rows are
-# [day, session_start | session_end, <session label>]; answer rows without a label belong to no qualifying session.
+# [day, session_start | session_end, <session label>]; a dispute item's serve row is [day, serve, <session label>,
+# concept, dispute] (FR-LEARNER-14: a session qualifies iff it has one); answer rows without a label belong to a
+# session of their own.
 # `due`, when given, is the re-check due day (FR-LEARNER-9), null when not due.
 
 defaults: { concept: "con:a" }
@@ -112,10 +114,12 @@ cases:
       - [0, session_start, s0]
       - [0, session_end, s0]
       - [1, session_start, s1]
+      - [1, serve, s1, c, dispute]
       - [1, session_end, s1]
       - [2, session_start, s2]
+      - [2, serve, s2, c, dispute]
     expect: { state: gap, streak: 0, error_run: 0, attempts: 0, disputed: true }
-    note: "s0 does not qualify (same day as the last counted event); s1 qualifies and ended; s2 has not ended, so the dispute stands"
+    note: "s0 has no dispute serve row (same day as the last counted event, FR-LEARNER-4 b); s1 qualifies and ended; s2 has not ended, so the dispute stands"
   - name: the same log after s2 ends reverts the dispute
     events:
       - [0, answer, check, choice, c, wrong, 1, in_lesson]
@@ -124,11 +128,13 @@ cases:
       - [0, session_start, s0]
       - [0, session_end, s0]
       - [1, session_start, s1]
+      - [1, serve, s1, c, dispute]
       - [1, session_end, s1]
       - [2, session_start, s2]
+      - [2, serve, s2, c, dispute]
       - [2, session_end, s2]
     expect: { state: gap, streak: 0, error_run: 0, attempts: 0, disputed: false }
-  - name: a session already open when the dispute is posted does not qualify
+  - name: a session without a dispute serve row does not qualify (here, one already open when the dispute is posted)
     events:
       - [0, answer, check, choice, c, wrong, 1, in_lesson]
       - [0, answer, check, choice, c, wrong, 1, in_lesson]
@@ -136,9 +142,10 @@ cases:
       - [1, dispute, null, null, c, null, null, null]
       - [1, session_end, s1]
       - [2, session_start, s2]
+      - [2, serve, s2, c, dispute]
       - [2, session_end, s2]
     expect: { state: gap, streak: 0, error_run: 0, attempts: 0, disputed: true }
-    note: "s1 started before the dispute, so only s2 qualifies; one qualifying session ended, so the dispute stands"
+    note: "s1 was opened before the dispute, so it has no dispute serve row; only s2 qualifies; one qualifying session ended, so the dispute stands"
   - name: a counted in-lesson answer while disputed changes the rule state but does not clear the dispute
     events:
       - [0, answer, check, choice, c, wrong, 1, in_lesson]

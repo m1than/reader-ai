@@ -4,10 +4,10 @@
 
 rules_version: 1
 
-day_zone: UTC                 # chosen; ADR-0043 open question 3 asks the owner for their zone
+day_zone: Asia/Dubai          # the owner, 2026-12-04 (ADR-0043 open question 3, confirm round 3)
 default_language: ru          # chosen: the pilot material is Russian; notebook `language` overrides it
 idle_end_hours: 4             # chosen in ADR-0041; confirmed by the owner 2026-12-04 (Q3)
-idle_sweep_minutes: 15        # chosen: an ended session is seen at most 15 min after 4 h idle
+idle_sweep_minutes: 15        # chosen: an ended session is seen at most 15 min after 4 h idle; divides 60
 
 mastery_streak: 3             # chosen; Beck & Gong 2013 (ADR-0041 Decision 3)
 gap_error_run: 2              # chosen; no published source (ADR-0041)
@@ -30,7 +30,10 @@ pretest:                      # ADR-0041: pretest answers move new to learning a
 recheck:
   min_days: 1                         # chosen (ADR-0041)
   cap: 5                              # chosen (ADR-0041); ADR-0043 H-cap measures it
-  order: [gap, learning, mastered]    # ADR-0041
+  order: [gap, learning, mastered]    # ADR-0041; ties: oldest due date, then concept id (SRV-LEARNER FR-LEARNER-4)
+  reserved_mastered_slots: 1          # of the cap, taken first by due mastered concepts: ADR-0043 Decision 4's rule
+                                      # output in learner-rules part 1b (RESULT.md, cap5/slots1), which the owner
+                                      # adopted in advance (confirm round 3, 2026-12-04, open question 2)
   mastered_interval_start_days: 1     # chosen (ADR-0041): doubling from 1 day
   mastered_interval_factor: 2         # chosen (ADR-0041: a doubling interval)
   mastered_interval_max_days: 64      # chosen: bounds the doubling (1, 2, ..., 64 days)

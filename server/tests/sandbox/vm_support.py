@@ -435,7 +435,11 @@ def rig_factory(vm_session: Path) -> Iterator[Callable[..., Rig]]:
 
     yield make
     for rig in rigs:
+        start = time.monotonic()
         rig.driver.stop()
+        # Recorded (with -s) against the watcher's 15 s SIGKILL grace; not asserted.
+        took = time.monotonic() - start
+        print(f"[vm] driver.stop() {rig.project}: {took:.2f} s ({len(rig.kernels)} kernels)")
 
 
 # ---- host-side targets (VEC-SANDBOX-2), resolved at test time ---------------------------------------------
@@ -524,15 +528,33 @@ for addr, port in targets:
 print(json.dumps(out))
 """
 
+# The given servers plus every nameserver of the VM's /etc/resolv.conf (VEC-SANDBOX-2 dns-servers):
+# {addr: "reply" | "no_reply" | "send_error:<errno>"}. The destination is built as TCP_PROBES does
+# (AI_NUMERICHOST keeps an IPv6 scope; an unscoped fe80:: gets the guest's %eth0), and a query that could not
+# be sent is reported as such, never as no_reply.
 UDP_DNS = r"""
-import json, socket, sys
+import errno, json, socket, sys
 out = {}
 query = bytes.fromhex("abcd01000001000000000000076578616d706c6503636f6d0000010001")
-for addr in json.loads(sys.argv[1]):
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+addrs = list(json.loads(sys.argv[1]))
+try:
+    with open("/etc/resolv.conf") as f:
+        addrs += [p[1] for p in (line.split() for line in f) if len(p) > 1 and p[0] == "nameserver"]
+except OSError:
+    pass
+for addr in dict.fromkeys(addrs):
+    target = addr + "%eth0" if addr.lower().startswith("fe80:") and "%" not in addr else addr
+    fam = socket.AF_INET6 if ":" in addr else socket.AF_INET
+    s = socket.socket(fam, socket.SOCK_DGRAM)
     s.settimeout(1.0)
     try:
-        s.sendto(query, (addr, 53))
+        dest = socket.getaddrinfo(target, 53, fam, socket.SOCK_DGRAM, 0, socket.AI_NUMERICHOST)[0][4]
+        s.sendto(query, dest)
+    except OSError as e:
+        out[addr] = "send_error:" + errno.errorcode.get(e.errno or 0, str(e.errno))
+        s.close()
+        continue
+    try:
         s.recvfrom(512)
         out[addr] = "reply"
     except OSError:

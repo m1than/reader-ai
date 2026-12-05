@@ -1,0 +1,16 @@
+{
+ "commit": "14b5817d759ba929a41e8f7750c47b59aafb6d89",
+ "dry_run": false,
+ "files_sha256": {
+  "../compile-cost/Dockerfile": "095acc28ac2b593207830f98f497f64e0bcc60daaf15a562adf3e35bac9a347d",
+  "README.md": "c38fcef091911a32c07d761de6ceee1f829ecbe5d6fd43cc21666bccf76f25fb",
+  "intake-v1.md": "263b0af38a770a994a54e97060d2dcfe18ad6b06c0ad7e3597d9902df3291136",
+  "intake.py": "d4e1f3a00b1a9153717b2d59f4b11db5d648b829cba736bca1c0834b67ea0230",
+  "personas.json": "533ad21dcc2f70dcf2ca6802434e86a3b990378e9f9c6d063cd4a3c0dbbb2485",
+  "run.sh": "a7807ed3b6be832e248f842ca09ec158caa33cc7fad279ba18ab167b04e9cfc4",
+  "script.json": "027726db100a9ad4ff3a8af24aa9a8d30986b3337c9263cacf320796adc34633"
+ },
+ "image_id": "sha256:ac971f3ac549c06bae655ca907d72ca93d83706a501e6000bca8d9ca0dc8d658",
+ "model": "claude-sonnet-5-5",
+ "prompt": "intake-v1.md"
+}

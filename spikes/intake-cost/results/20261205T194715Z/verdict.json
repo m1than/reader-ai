@@ -1,0 +1,116 @@
+{
+ "decision": "ship I2 with I1 as the fallback (ADR-0046 open question 2)",
+ "dry_run": false,
+ "env": {
+  "model": "claude-sonnet-5-5",
+  "sdk": "0.2.186",
+  "t": "env"
+ },
+ "outcome": "pass",
+ "reported": {
+  "by_intake": {
+   "P1": {
+    "elapsed_s": 14.978,
+    "fallbacks": 0,
+    "learner_turns": 9,
+    "model_calls": 7,
+    "planted_in_statement": 0,
+    "statement_chars": 430,
+    "statement_source": "model",
+    "stats": {
+     "done": 4,
+     "form_submitted": 1,
+     "pick_submitted": 1,
+     "probe_ok": 6,
+     "probes_model": 2,
+     "summary_ok": 1
+    },
+    "usd": 0.031006
+   },
+   "P2": {
+    "elapsed_s": 11.416,
+    "fallbacks": 0,
+    "learner_turns": 12,
+    "model_calls": 6,
+    "planted_in_statement": 0,
+    "statement_chars": 457,
+    "statement_source": "model",
+    "stats": {
+     "cap_stops": 1,
+     "form_submitted": 1,
+     "pick_submitted": 1,
+     "probe_ok": 5,
+     "probes_model": 5,
+     "summary_ok": 1
+    },
+    "usd": 0.026994
+   },
+   "P3": {
+    "elapsed_s": 18.413,
+    "fallbacks": 0,
+    "learner_turns": 11,
+    "model_calls": 7,
+    "planted_in_statement": 0,
+    "statement_chars": 347,
+    "statement_source": "model",
+    "stats": {
+     "done": 2,
+     "form_submitted": 1,
+     "pick_submitted": 1,
+     "probe_ok": 6,
+     "probes_model": 4,
+     "summary_ok": 1
+    },
+    "usd": 0.038093
+   }
+  },
+  "codes": {},
+  "mean_reported_usd_per_completed_intake": 0.032031,
+  "outcomes": {
+   "probe_ok": 17,
+   "summary_ok": 3
+  },
+  "stop_max_tokens": 0,
+  "thinking_tokens": 931,
+  "tokens": {
+   "cache_creation_input_tokens": 18180,
+   "cache_read_input_tokens": 11324,
+   "input_tokens": 40,
+   "output_tokens": 2216
+  },
+  "usd_max_intake": 0.038093,
+  "usd_per_call_mean": 0.004805,
+  "usd_per_intake_at_7_calls": 0.033632,
+  "usd_reported_total": 0.096092,
+  "usd_total": 0.096092,
+  "wall_s": {
+   "max": 4.484,
+   "median": 2.017,
+   "n": 20,
+   "over_deadline": 0,
+   "p95_nearest_rank": 3.241
+  }
+ },
+ "rule": {
+  "fallback_share": {
+   "fallbacks": 0,
+   "max": 0.2,
+   "model_turns": 20,
+   "pass": true,
+   "value": 0.0
+  },
+  "mean_usd_per_completed_intake": {
+   "max": 0.15,
+   "pass": true,
+   "value": 0.032031
+  }
+ },
+ "schema": 1,
+ "spend": {
+  "counted_usd": 0.096092,
+  "reported_usd": 0.096092,
+  "settled_usd": 0.096092
+ },
+ "stdout_noise_lines": 0,
+ "void": []
+}
