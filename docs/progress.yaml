@@ -2392,6 +2392,30 @@ tasks:
         goal-setting theory, implementation intentions, utility-value interventions, self-determination; elicitation
         interview patterns), then a proposed ADR (where the goal lives, how it is elicited — a short structured
         interview, not a form — how code, not the model, uses it to select moves; privacy), deep-reviewer approve" }
+  # ADR-0046 records (A4), added by the coordinator in the merge of V/goals-adr into V/wave4.
+  - { id: V.owner.adr-0046, stage: V, kind: owner, status: blocked, needs: [V.learner-goals],
+      adr: docs/adr/0046-learner-goal-profile.md,
+      reason: "ADR status is the owner's (H3); an ADR change is merged by the owner (ADR-0039 A9)",
+      ask: "ADR-0046: accept, change or reject, with open questions 1-11 (recommended answers in the ADR and in
+        V.learner-goals.ask)" }
+  - { id: V.spike.intake-cost, stage: V, kind: spike, status: todo, needs: [V.owner.adr-0046],
+      what: "ADR-0046 Decision 9: intake-cost, paid, before SRV-GOAL is approved; personas and pre-registration
+        committed before the run (spike skill); $1 lifetime cap, agent-run only if the owner grants a *_by_agent line
+        (open question 11)" }
+  - { id: V.goal-spec, stage: 6, kind: design, status: todo, needs: [V.owner.adr-0046, V.spike.intake-cost],
+      what: "ADR-0046 Rework row 1: spec/modules/SRV-GOAL.yaml draft (learner_goals with pre-course keys and expiry,
+        intake.yaml, slot machine, prompt and output schemas, I1 templates, consent, read-time id validation, goal
+        routes, drift triggers, export and deletion, goal_relevant; web/src/goal/**); deep-reviewer approve; then rows
+        3-7 (WEB-IMPORT/PLAN/MANAGE, SRV-AGENT/CONFIG, SRV-TUTOR, SRV-OBS, SRV-AUTH) with their tests (H2)" }
+  - { id: V.spike.goal-route-order, stage: 6, kind: spike, status: todo,
+      needs: [V.owner.adr-0046, V.spike.learner-rules-1b, S6.SRV-LEARNER],
+      what: "ADR-0046 Decision 9, slice 2: $0 simulation on the learner-rules harness after part 1b, at the owner's
+        cap and order; focus shares 10/30/60%; decides O1 (tie-break) vs O2 (second key)" }
+  - { id: V.spike.mission-cost, stage: V, kind: spike, status: todo,
+      needs: [V.owner.adr-0046, V.spike.principle-pair-cost],
+      what: "ADR-0046 Decision 9: one L02 run with A11 mission far cases forced to the mission surface, after
+        principle-pair-cost; $8 cap; needs budget.live_runs_usd raised (caps $16 + $1 + $8 = $25 against $23.32 left);
+        the owner's mission text and far cases stay out of the repository" }
   - { id: V.learning-skills, stage: V, kind: design, status: done, needs: [V.adr-learner-model],
       branch: V/learning-skills,
       owner_decision: "2026-12-04, confirm round 3 (docs/decisions/2026-12-04-owner-confirm-3.md): ADR-0044 accepted
