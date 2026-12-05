@@ -2688,7 +2688,8 @@ tasks:
       branch: V/diagrams-adr,
       reason: "ADR status is the owner's (H3): docs/adr/0047-visual-diagrams-excalidraw.md is `proposed`, with
         spec/modules/WEB-DIAGRAM.yaml as `draft`. Also: deep-reviewer did not return approve within the four allowed
-        rounds (round 4: changes, 1 blocking, fixed in f22b9f16 without a fifth round)",
+        rounds (round 4: changes, 1 blocking, fixed in f22b9f16); the owner-allowed fifth round returned changes (3
+        blocking, fixed on V/diagrams-r5, not re-reviewed); a sixth round needs the owner",
       ask: "ADR-0047 open questions, each with the agent's recommendation: (1) accept Excalidraw 0.18.1 patched at
         build time by the fail-closed plugin, CSP unchanged, Mermaid the notebook fallback — yes; (2) `graph` grading
         by exact edge-set equality, no partial credit — yes (alternative: extras allowed); (3) the role table new →
@@ -2696,9 +2697,9 @@ tasks:
         value; (4) at most 3 diagrams and 2 graph items (1 per concept) per lesson, 3 minutes per graph item in a
         review session — yes; (5) maps of the `requires` graph (hub, course, prerequisite strip) as native SVG, decided
         with the hub — yes; (6) roughness 0 (clean, Calm) — yes; (7) stay on 0.18.1 until an advisory or a needed fix,
-        upgrade only with a new table and a passing harness — yes; (8) the paid `diagram-cost` spike after
-        prerequisites-cost and principle-pair-cost, with a budget raise then ($23.34 of live_runs_usd left) — yes.
-        Then accept or reject ADR-0047",
+        upgrade only with a new table and a passing harness — yes; (8) the paid `diagram-cost` spike (<= $16) after the
+        prerequisites-cost re-run (bounded by $12.74), under its own budget line ($43.96 of live_runs_usd $90 left on
+        2026-12-06) — yes. Then accept or reject ADR-0047, or allow a sixth deep-reviewer round",
       review: "deep-reviewer (Fable), 4 rounds, all `changes`. Round 1 on f2a40131, 9 blocking → 0c08809b: plugin path
         web/build/ git-ignored → web/patch/; graph item underspecified → key derived by code from one diagram's edges
         of one rel, diagrams in notebook metadata; code-derived diagrams contradicted cells, ADR-0005/0009/0039
@@ -2721,11 +2722,28 @@ tasks:
         typed completion labels → labels typed into fields, canvas labels never edited; non-blocking items applied
         in the same commit (learner-drawn pairs only, cut after ADR-0043's skip, owner path named, dangling
         references refused by the store, markdown-only fence removal, Mermaid ids, Storybook CSP sentence scoped,
-        mid-session dispute)",
+        mid-session dispute). Round 5 (owner-allowed, confirm round 6) on V/wave4 at 0ff01631: changes, 3 blocking,
+        fixed on V/diagrams-r5 (fa639c18 ADR, 1e16ba9f spec, b9d3c1a0 roadmap): (1) Rework row 4 called SRV-LEARNER
+        draft → marked approved and built, with the ids that change with their tests (H2: FR-LEARNER-2 table CHECKs,
+        new columns and a migration, -3 roles on session_start, -4 (c) weighted cut, -5 and event_contract
+        server-derived-id kinds and graph responses, -6 grading, -9 (a) counted, -13 list order and minutes, -23
+        recheck pool, -17 and INV-LEARNER-3 export, VEC-LEARNER-1/-2), re-estimated 400-700 lines; Decision 5 and 6
+        wording as an H2 revision; (2) FR-DIAGRAM-6 free text counted an edge label → free text is a text whose
+        container is no live element, as the spike reads it; labelled-edge cases in scene.test.ts and INV-DIAGRAM-1's
+        generator; (3) stale budget → restated with 2026-12-06 figures ($90, $46.04 spent, $43.96 left; joint run
+        $3.26 undecided and fail; re-run bounded by $12.74; A1 off), open question 8 reworded (diagram-cost after
+        the prerequisites-cost re-run). Non-blocking applied in the same commits: ADR-0046 in constraints and in the
+        Was cells of the Decision 2, Decision 6 and Forbidden rows, its order across concepts vs this ADR's within a
+        route; FR-DIAGRAM-9's compared fields and the arrow-binding test; canvas container defined, label-field
+        paste test; validateScene refuses unknown top-level keys and passes only elements; composite ids
+        everywhere; the session-open cut replaces max(1, …), and a remaining graph item that fits is served; one
+        matching vector for a contrasts edge beside an antiparallel edge; roles in their own session_start columns,
+        not detail; build count wording; roadmap A4 sentences; diagram-cost needs prerequisites-cost; id bounds
+        marked chosen. Not re-reviewed (a sixth round needs the owner)",
       result: "docs/adr/0047-visual-diagrams-excalidraw.md (proposed; amends ADR-0004, 0005, 0009, 0013, 0039, 0041,
-        one pointer line each); spec/modules/WEB-DIAGRAM.yaml (draft); one sentence in the WEB-RENDER roadmap row. A4
-        still owed in the integration merge: sentences in the SRV-PIPELINE, SRV-LESSON, SRV-LEARNER, WEB-NOTEBOOK and
-        WEB-UI rows, an owner task to accept ADR-0047, and WEB-DIAGRAM and diagram-cost tasks gated on it. $0",
+        one pointer line each); spec/modules/WEB-DIAGRAM.yaml (draft); one sentence in the WEB-RENDER roadmap row and
+        A4 sentences in the SRV-PIPELINE, SRV-LESSON, SRV-LEARNER, WEB-NOTEBOOK and WEB-UI rows; the owner task
+        V.owner.adr-0047, V.web-diagram and V.spike.diagram-cost gated on it. $0",
       owner_decision: "2026-12-04, in the session: of the four options after the excalidraw-csp FAIL, the owner chose
         \"пропатчить пакет при сборке\" (patch the package at build time); the CSP stays as is",
       what: "Proposed ADR called for by docs/research/visual-learning-excalidraw-2026-12.md section 5.4 (owner open
@@ -2743,21 +2761,22 @@ tasks:
       owner_decision: "2026-12-06 confirm round 6: a fifth deep-reviewer round on f22b9f16 is allowed; acceptance is
         decided after it",
       reason: "ADR status is the owner's (H3); deep-reviewer returned changes in 4 rounds (AGENTS.md: blocked after
-        four rounds); the round-4 blocking finding (the in-session guard wiped labels typed in the completion view) is
-        fixed in f22b9f16 but not re-reviewed",
-      ask: "ADR-0047: (a) allow a fifth deep-reviewer round on f22b9f16 [recommended], then accept or reject; open
-        questions 1-8 with recommended answers in the ADR (Excalidraw 0.18.1 patched at build, CSP unchanged, Mermaid
-        fallback; graph answers by exact edge-set equality; role table; at most 3 diagrams and 2 graph items per
-        lesson; hub/course maps as native SVG; roughness 0; stay on 0.18.1; diagram-cost after the cost spikes with a
-        budget raise then)" }
+        four rounds); the owner-allowed fifth round (on 0ff01631) returned changes, 3 blocking, fixed on V/diagrams-r5
+        but not re-reviewed (V.adr-visual-diagrams review)",
+      ask: "ADR-0047: accept or reject as fixed after round 5, or allow a sixth deep-reviewer round; open questions
+        1-8 with recommended answers in the ADR (Excalidraw 0.18.1 patched at build, CSP unchanged, Mermaid fallback;
+        graph answers by exact edge-set equality; role table; at most 3 diagrams and 2 graph items per lesson;
+        hub/course maps as native SVG; roughness 0; stay on 0.18.1; diagram-cost (<= $16) after the
+        prerequisites-cost re-run, under its own budget line)" }
   - { id: V.web-diagram, stage: 6, kind: module, status: todo, needs: [V.owner.adr-0047],
       what: "WEB-DIAGRAM (draft) approved after deep-reviewer, Red, Green: the patched Excalidraw view with
         validateScene on store/serve/paste/import, the paste block, the in-session link guard, shortcuts allow-list,
         Storybook with the plugin, absolute font path; plus ADR-0047's SRV-LESSON/SRV-LEARNER/SRV-SKILLS rework rows" }
   - { id: V.spike.diagram-cost, stage: V, kind: spike, status: todo,
-      needs: [V.owner.adr-0047, V.spike.principle-pair-cost],
-      what: "ADR-0047: paid compile with diagrams (at most 3 per lesson) and graph items; pass rule in the ADR; needs a
-        budget.live_runs_usd raise (open question 8)" }
+      needs: [V.owner.adr-0047, V.spike.prerequisites-cost],
+      what: "ADR-0047: paid compile with diagrams (at most 3 per lesson) and graph items; pass rule in the ADR; at most
+        $16, run after the prerequisites-cost re-run so its formula includes the measured prerequisites stage and the
+        fixed draft headroom; needs its own budget line from the owner (open question 8)" }
   - { id: V.events-learner-diagnose, stage: 6, kind: module, status: done, needs: [V.adr-learner-model],
       branch: V/learner-diagnose-g2 (merged into V/wave3),
       what: "ADR-0041 Rework row 1: SRV-EVENTS requirement for a published insert of a job_keys row (ON CONFLICT DO
