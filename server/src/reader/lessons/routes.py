@@ -38,13 +38,17 @@ def _iso(value: datetime) -> str:
 
 async def list_lessons(ctx: Ctx) -> Response:
     """FR-LESSON-7; archived courses' lessons only with `?archived=1` (FR-LESSON-24)."""
-    archived = "" if ctx.request.query_params.get("archived") == "1" else " AND c.archived_at IS NULL"
+    with_archived = ctx.request.query_params.get("archived") == "1"
+    archived = "" if with_archived else " AND c.archived_at IS NULL"
     async with ctx.engine.connect() as conn:
         rows = await conn.execute(
             text(_LESSON_COLUMNS + archived + " ORDER BY c.created_at DESC, c.id, l.ordinal"),
             {"u": ctx.signed_in.id},
         )
-        return JSONResponse({"lessons": [_lesson(row) for row in rows]})
+        lessons = [_lesson(row) for row in rows]
+    # FR-LESSON-35: ids and counts only, never a title
+    log.info("lesson_list user=%s count=%d archived=%d", ctx.signed_in.id, len(lessons), int(with_archived))
+    return JSONResponse({"lessons": lessons})
 
 
 async def _own_lesson(ctx: Ctx, conn: Any, lesson: uuid.UUID) -> Any:
@@ -69,21 +73,18 @@ async def get_lesson(ctx: Ctx) -> Response:
             ),
             {"l": lesson, "n": REVISIONS_LISTED},
         )
-        return JSONResponse(
+        listed = [
             {
-                "lesson": _lesson(row),
-                "revisions": [
-                    {
-                        "sha256": r[0],
-                        "byte_size": r[1],
-                        "cell_count": r[2],
-                        "created_at": _iso(r[3]),
-                        "stages": list(r[4]),
-                    }
-                    for r in revisions
-                ],
+                "sha256": r[0],
+                "byte_size": r[1],
+                "cell_count": r[2],
+                "created_at": _iso(r[3]),
+                "stages": list(r[4]),
             }
-        )
+            for r in revisions
+        ]
+    log.info("lesson_open lesson=%s revisions=%d", lesson, len(listed))  # FR-LESSON-35
+    return JSONResponse({"lesson": _lesson(row), "revisions": listed})
 
 
 def _matches(if_none_match: str, etag: str) -> bool:
@@ -120,6 +121,7 @@ async def get_revision(ctx: Ctx) -> Response:
         "X-Content-Type-Options": "nosniff",
     }
     if _matches(ctx.request.headers.get("if-none-match", ""), etag):
+        log.info("lesson_revision lesson=%s sha256=%s status=304", lesson, sha256)  # FR-LESSON-35
         return Response(status_code=304, headers=headers)
     root: Path = getattr(ctx.request.app.state, "blobs_root", blobs.DEFAULT_ROOT)
     try:
@@ -127,6 +129,7 @@ async def get_revision(ctx: Ctx) -> Response:
     except (blobs.BlobMissing, blobs.BlobCorrupt) as failure:
         log.warning("blob_unavailable lesson=%s sha256=%s %s", lesson, sha256, type(failure).__name__)
         return error(500, "blob_unavailable")
+    log.info("lesson_revision lesson=%s sha256=%s status=200", lesson, sha256)  # FR-LESSON-35
     return Response(data, media_type="application/x-ipynb+json", headers=headers)
 
 
