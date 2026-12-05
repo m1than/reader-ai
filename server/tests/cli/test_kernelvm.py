@@ -457,7 +457,7 @@ def test_failed_start_drops_its_entry() -> None:
 
 
 def test_validation_failure_from_a_vm_that_stopped_meanwhile_retries_once_and_fails_nothing() -> None:
-    driver, world, _callers, clock = make(("ivan", "anna"))  # anna: the VM that stops between listing and apply
+    driver, world, _callers, clock = make(("ivan", "anna"))  # anna stops between listing and apply
     driver.prepare()
     driver.step()
     world.stop_vm("reader-vec-kernel-agent")             # stops after the listing the next apply is based on

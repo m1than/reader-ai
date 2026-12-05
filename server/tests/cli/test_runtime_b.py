@@ -84,8 +84,9 @@ def test_b_override_forwarders_come_from_x_kernel_fwd(tmp_path: Path) -> None:
 
     override, _ = _override(tmp_path, ["ivan"])
     template = load_compose_source(COMPOSE)["x-kernel-fwd"]
-    assert {n for n in override["services"] if n.startswith("fwd-")} == {"fwd-verify", "fwd-agent", "fwd-user-ivan"}
-    for name in ("fwd-verify", "fwd-agent", "fwd-user-ivan"):
+    names = ("fwd-verify", "fwd-agent", "fwd-user-ivan")
+    assert {n for n in override["services"] if n.startswith("fwd-")} == set(names)
+    for name in names:
         body = dict(override["services"][name])
         body.pop("command")
         body.pop("networks")
