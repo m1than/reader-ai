@@ -3065,6 +3065,24 @@ tasks:
         the reserve; cost-vector cases continued-2xx, continued-4, multiple-2xx-unexplained and five-2xx, plus
         a property test that settled >= SDK and >= recomputed. Likely also cuts judge.find latency (p95 8.3 s
         measured with thinking on)" }
+  - { id: V.spike.thinking-probe, stage: V, kind: spike, status: todo, needs: [V.thinking-off],
+      branch: V/thinking-probe,
+      what: "V.thinking-off follow_up (owner confirm round 6, item 3): does FR-AGENT-13 (a)'s capability override turn
+        thinking off on claude-sonnet-5-5 and claude-opus-5-5? Per model O1, O2 with the override and one control
+        without it; a model passes iff both override calls succeed, every request carries thinking disabled and the
+        settle path reports 0 thinking tokens, and the control thought. A pass joins bounds.thinking_override_models
+        (SRV-AGENT amendment); a fail keeps SRV-OBS / SRV-TUTOR texts at 'thinking not guaranteed off'",
+      owner_decision: "2026-12-06, confirm round 6 item 3: the agent may run `bash spikes/thinking-probe/run.sh` (<= 3
+        calls per model), budget line thinking_probe_by_agent, lifetime cap $1 from live_runs_usd",
+      built: "spikes/thinking-probe/ (README.md = pre-registration): run.sh, probe.py (self-test, prepare, container
+        call with a recording proxy that records each request's thinking field, collect, spent), Dockerfile
+        (claude-agent-sdk 0.2.187, CLI 2.1.330 = SRV-AGENT's pins). Upper estimate $0.819360 (Sonnet $0.091040, Opus
+        $0.182080 a call: 4 requests at the 1,024 cap, input at the 1-hour write rate). Dry run (stub upstream,
+        --network none, $0) ok: the CLI sends {type: disabled} with the override for both models and {type:
+        adaptive, display: updates} without it; after a 400 it re-sends once",
+      review: "pending",
+      run: "not run; the coordinator runs `bash spikes/thinking-probe/run.sh` after the merge, then records the run
+        log, RESULT.md and the budget.ledger row" }
   - { id: V.spike.rerank-local, stage: V, kind: spike, status: blocked, needs: [V.spike.prefix-find],
       branch: V/rerank-local,
       prepared: "spikes/rerank-local/ (owner-run, zero credit, about 25 min; BAAI/bge-reranker-v2-m3 rev 953dc6f6 on
