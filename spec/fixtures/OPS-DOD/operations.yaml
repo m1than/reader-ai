@@ -1041,3 +1041,78 @@ operations:
       cost: { na: no provider call }
       observability: { items: [FR-KB-12] }
       recovery: { items: [FR-KB-8, FR-KB-9, FR-KB-10, INV-KB-5] }
+
+  # SRV-LEARNER (S6.SRV-LEARNER, 2026-12-05): the learner model's API. Its UI is WEB-NOTEBOOK's and WEB-SESSION's
+  # (not specified yet); the stage-6 live check is the coordinator's.
+  - id: learner.session
+    title: Open a lesson or review session with its re-checks served first, and end it (by the learner or idle)
+    surface: [api]
+    specs: [SRV-LEARNER]
+    routes: ["POST /api/learner/sessions", "POST /api/learner/sessions/{session_id}/end"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-LEARNER-3, FR-LEARNER-4, FR-LEARNER-7, FR-LEARNER-8, FR-LEARNER-22, FR-LEARNER-23, INV-LEARNER-7]
+        missing: "no live run yet (e2e/live/stage-6.sh)"
+      security: { items: [FR-LEARNER-3, FR-LEARNER-16, FR-LEARNER-24] }
+      privacy: { items: [FR-LEARNER-20, FR-LEARNER-24] }
+      a11y: { na: no web surface yet (WEB-SESSION is not specified) }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-LEARNER-20] }
+      recovery: { items: [FR-LEARNER-7, FR-LEARNER-21, INV-LEARNER-2] }
+
+  - id: learner.answer
+    title: Answer graded items and rate recall cards; the server grades, numbers attempts and records how each was served
+    surface: [api]
+    specs: [SRV-LEARNER]
+    routes: ["POST /api/learner/events", "GET /api/learner/state"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-LEARNER-5, FR-LEARNER-6, FR-LEARNER-9, FR-LEARNER-10, FR-LEARNER-11, FR-LEARNER-12, FR-LEARNER-13,
+                FR-LEARNER-16, VEC-LEARNER-1, VEC-LEARNER-2, VEC-LEARNER-3, INV-LEARNER-1, INV-LEARNER-5]
+        missing: "no live run yet (e2e/live/stage-6.sh)"
+      security: { items: [FR-LEARNER-5, FR-LEARNER-16, INV-LEARNER-6] }
+      privacy: { items: [FR-LEARNER-20] }
+      a11y: { na: no web surface yet (WEB-NOTEBOOK's answer cells are not specified) }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-LEARNER-20] }
+      recovery: { items: [FR-LEARNER-5, FR-LEARNER-21, INV-LEARNER-2, INV-LEARNER-4] }
+
+  - id: learner.dispute
+    title: Dispute a diagnosis statement or decline a review route
+    surface: [api]
+    specs: [SRV-LEARNER]
+    routes: ["GET /api/learner/diagnoses", "GET /api/learner/routes", "POST /api/learner/events"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-LEARNER-14, FR-LEARNER-15, FR-LEARNER-16]
+        missing: "no live run yet (e2e/live/stage-6.sh)"
+      security: { items: [FR-LEARNER-14, FR-LEARNER-15, FR-LEARNER-16] }
+      privacy: { items: [FR-LEARNER-20] }
+      a11y: { na: no web surface yet (WEB-SESSION is not specified) }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-LEARNER-20] }
+      recovery: { items: [FR-LEARNER-5, INV-LEARNER-2] }
+
+  - id: learner.delete
+    title: Delete my learner data (events, statements, routes and diagnose keys); export and restore the log
+    surface: [api]
+    specs: [SRV-LEARNER]
+    routes: ["DELETE /api/learner/data"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-LEARNER-17, FR-LEARNER-18, INV-LEARNER-3, FR-LEARNER-2]
+        missing: "no live run yet (e2e/live/stage-6.sh); the archive wiring is SRV-EXPORT's"
+      security: { items: [FR-LEARNER-18, FR-LEARNER-2] }
+      privacy: { items: [FR-LEARNER-18, FR-LEARNER-17] }
+      a11y: { na: no web surface yet (the delete control is WEB-SESSION's) }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-LEARNER-20] }
+      recovery: { items: [FR-LEARNER-18, FR-LEARNER-21] }
