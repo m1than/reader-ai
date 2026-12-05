@@ -2854,11 +2854,36 @@ tasks:
         kernel-to-kernel reach not probed. pf stays enabled by another holder after the run (anchor empty)",
       next: "V.kernel-runtime-b: implement ADR-0042 for B (Rework table: supervisor token, relay, reader up driver and
         watcher, forwarder, tests; ~700-1,290 lines), with the findings above as requirements" }
-  - { id: V.kernel-runtime-b, stage: V, kind: module, track: engineering, status: blocked, needs: [V.kernel-microvm-pf],
-      branch: V/kernel-runtime-b (spec), V/kernel-runtime-b-code (code, from V/wave3),
-      reason: "code phase done and reviewed; the [vm] tests (OPS-SANDBOX test_vm*.py, OPS-CLI test_kernelvm_vm.py,
-        READER_TEST_VM=1) and the live check e2e/live/stage-V-kernel-b.sh need the root pf helper installed once by
-        the owner; the agent never runs sudo with a password",
+  - { id: V.kernel-runtime-b, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kernel-microvm-pf],
+      branch: "V/kernel-runtime-b (spec), V/kernel-runtime-b-code (code, from V/wave3), V/kernelb-vm ([vm] run, from
+        V/wave4)",
+      reason: "resolved 2026-12-05: the owner installed the pf helper and the container system runs; left: the live
+        check e2e/live/stage-V-kernel-b.sh (coordinator)",
+      vm_run: "2026-12-05 on V/kernelb-vm, agent: READER_TEST_VM=1 `pytest -m vm tests/sandbox/test_kernelvm_vm.py
+        tests/sandbox/test_vm.py tests/sandbox/test_vm_reset.py tests/sandbox/test_vm_token.py
+        tests/sandbox/test_vm_bench.py -p no:randomly -s` at 124d8f0c (19:52:52Z): 17 passed in 243.8 s, one session.
+        Fixed on the way, tests and spec only (no shipped code changed): (1) INV-SANDBOX-1 names probe timed out: the
+        guest's /etc/resolv.conf lists 1.1.1.1 and 1.0.0.1 despite --no-dns, an unanswered lookup takes 20.0 s, 11
+        sequential lookups exceeded the 120 s exec; now concurrent with a 60 s deadline (fails/timeout both
+        unresolved, VEC-SANDBOX-2 amended), and the UDP DNS probe adds the guest's resolv.conf nameservers and reports
+        send_error instead of no_reply when a query cannot be sent; measured all 11 names `fails`, 4 servers
+        no_reply. (2) INV-SANDBOX-6 (a): process_vm_readv gives ENOSYS in the VM (kernel 6.18.56,
+        CONFIG_CROSS_MEMORY_ATTACH not set, Seccomp 0, ENOSYS also on the caller's own memory); the spec accepts
+        ENOSYS only when the self-read is ENOSYS too. (3) the SIGTERM/SIGINT wait loop now waits for gateway `up`.
+        (4) OPS-CLI's FR-CLI-27 [vm] tests (were tests/cli/test_kernelvm_vm.py, unmarked, so `-m vm` deselected them)
+        started VMs from an image never loaded; moved to tests/sandbox/ under the shared vm_session, marked vm.
+        Measured (stdout of that run): driver.stop() 0.13-0.56 s for 1-4 kernels, 4.04 s for 8 kernels (well under
+        the watcher's 15 s SIGKILL grace); reset single p50 2.53 s max 2.78 s (n 10), 4 at once p50 5.21 s max
+        5.90 s (n 12), cold 8 kernels 11.66 s; bench p95 docker 48.9 ms vs B through the forwarder 52.1 ms (bound
+        +25 ms). VEC-CLI-6 re-recorded (6fa9bb77): running system status, ls with running/stopped kernel and
+        default-network VMs (state strings `running`/`stopped` confirmed), network inspect (labels under
+        `configuration`); the builder row stays reconstructed. deep-reviewer (Fable): round 1 changes (scoped fe80::
+        nameserver read as no_reply), round 2 approve, round 3 changes (second session fixture deadlocked the host
+        lock), round 4 approve on 124d8f0c; the VEC-CLI-6 recording commit was not reviewed",
+      follow_up_vm: "the three FR-CLI-27 [vm] tests' oracles are weaker than their tests_planned line: `show stack`
+        is not compared before/after, the counters check passes when the output has no `Evaluations`, and one kernel
+        is probed from the host, not both entries from a kernel (deep-reviewer round 3, non-blocking); tighten with
+        OPS-CLI's line (H2)",
       ask: "after V/kernel-runtime-b-code is merged: `sudo bash deploy/host/kernel-pf-install.sh` once from that
         checkout (the helper changed in code review, so an install from an earlier commit is stale and FR-CLI-27 d
         reports pf_helper_stale); `container system start`; then the agent runs READER_TEST_VM=1 [vm] tests,
