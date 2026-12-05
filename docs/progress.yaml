@@ -1387,7 +1387,10 @@ tasks:
         ungrounded at P2: investigator on those records); or the owner's call on sources_bytes_max (reserve math,
         REF-TUTOR-9). The relevance-only objective (+1, 0 regressions) is a ride-along candidate for the next
         SRV-SEARCH change (global objective, moves policy_version, needs the other channels' recall checked)." }
-  - { id: V.agent-thinking, stage: V, kind: fix, track: ai, status: todo, needs: [V.live],
+  - { id: V.agent-thinking, stage: V, kind: fix, track: ai, status: done, needs: [V.live],
+      result: "2026-12-05, coordinator: covered by V.thinking-off (root cause by investigator; FR-AGENT-13 (a) override
+        for claude-haiku-5-5, approved and merged). Left as V.thinking-off's follow_up: a <= 3-call probe per model for
+        Sonnet and Opus 5.5 (owner credit) before they join bounds.thinking_override_models",
       what: "4 tutor answers in the live bench carried thinking tokens (88–533) although MAX_THINKING_TOKENS=0 is set,
         contradicting SRV-AGENT FR-AGENT-13 (thinking off). Investigate with the investigator (SDK/CLI version, the
         option's path to the request), then fix spec-first; the settle rows' `thinking` column (agent_0002) is the
@@ -2634,6 +2637,9 @@ tasks:
         (3) the time zone of the 1-day rule (initial UTC), (4) A1 principle-pair via its own spec, A7 and objectives
         left to their measurements and own ADRs" }
   - { id: V.spike.learner-rules-1b, stage: 6, kind: spike, status: done, needs: [V.adr-learner-rules],
+      applied: "2026-12-05, coordinator: the owner decided in confirm round 3 (ADR-0043 open question 2) that the
+        re-check cap and order follow this result by the ADR's recommendation rule; its output, cap 5 with 1 reserved
+        mastered slot, goes into SRV-LEARNER's rules.yaml (S6.SRV-LEARNER)",
       branch: V/lrules-1b,
       review: "deep-reviewer (Fable): pre-registration round 1 changes-required on 04d6bc92 (1 blocking: review-first
         session order justified by a false claim; fixed: stated as the less favourable order, lesson-first baseline
