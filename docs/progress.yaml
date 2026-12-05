@@ -2692,7 +2692,7 @@ tasks:
         (Rework row 4) owns the cross-cell rules (pretest concepts in teaches, >= 2 machine-graded items per taught
         concept, one check cell)" }
   - { id: V.learner-spec, stage: 6, kind: design, status: done, needs: [V.adr-learner-model],
-      branch: V/learner-model-spec, then V/learner-impl,
+      branch: "V/learner-model-spec, then V/learner-impl",
       what: "spec/modules/SRV-LEARNER.yaml: ADR-0041 plus ADR-0043 Decision 3 (accepted 2026-12-04, no longer
         conditional); approved by agent 2026-12-05 in S6.SRV-LEARNER (deep-reviewer round 3 approve)" }
   - { id: S6.SRV-LEARNER, stage: 6, kind: module, track: product, status: done,
@@ -2714,8 +2714,12 @@ tasks:
         two Row oracles, lab_run cell read), round 2 changes (gap.attempts predicate, dispute serve rows in
         INV-LEARNER-1), round 3 approve (d21de26b). Code round 1 on de66bb92 changes (1 blocking: client strings
         with U+0000 or lone surrogates and mistyped ratings/verdicts/huge ints escaped the per-item refusal and
-        poisoned a batch; fixed in 83a97382 with spec event_contract `strings` and tests)",
-      result: "server/tests/learner 212 passed (unit + db + api); tests/jobs/test_jobs_unit, tests/auth declared
+        poisoned a batch; fixed in 83a97382 with spec event_contract `strings` and tests); round 2 on 83a97382
+        changes (1 blocking: `storable` recursed over client nesting before the shape checks, RecursionError gave
+        a 500; fixed in 7a2b60a4); round 3 on 7a2b60a4 VERDICT approve (fuzz of all seven routes, no 5xx). Open
+        notes: a >4300-digit integer makes the whole request 400 body_invalid (Python's int-digit limit in the
+        shared JSON reader), not a per-item refusal",
+      result: "server/tests/learner 214 passed (unit + db + api); tests/jobs/test_jobs_unit, tests/auth declared
         lists, tests/obs allowlist/canary pass; ruff, mypy --strict clean; trace-check 0 errors; guard-tests P7/P8
         pass. A pre-existing isolation failure: tests/jobs/test_obs_phase2_kinds.py + test_insert_key_db.py run
         together fail 3 insert_key refusal cases, also without this branch's changes (each passes alone). $0",
