@@ -747,13 +747,12 @@ vectors:
       Outputs of `container --version`, `container system status`, `container ls --all --format json` (with a kernel
       VM, a running and a stopped default-network VM, and the builder), `container network inspect` of a kernel
       network, `ifconfig` of its bridge and the helper's `show`, with addresses in documentation ranges (RFC 5737,
-      RFC 3849). Recorded on the owner's Mac (apple/container 1.7.1): `--version` and the stopped `system status`.
-      The JSON shapes of `ls` and `network inspect` follow apple/container 1.7.1's encoders (ManagedContainer:
-      `id`, `configuration.{id, labels, networks[].network}`, `status.{state, networks[]}`; NetworkStatus:
-      `ipv4Subnet`, `ipv4Gateway`, `ipv6Subnet`) and the spike's reads, because the container system was stopped
-      when Red ran and starting it, a default-network VM or the builder is a host change left to the owner's session;
-      re-recording them on the Mac before the [vm] run is part of the task's owner ask (docs/progress.yaml).
-      The helper's `show` lines are this checkout's deploy/host/reader-kernel-pf.sh format.
+      RFC 3849). Recorded on the owner's Mac (apple/container 1.7.1): `--version` and the stopped `system status`
+      (2026-12-04); the running `system status`, `ls` (running and stopped kernel VM, running and stopped
+      default-network VM; state strings `running` and `stopped` confirmed) and `network inspect` (2026-12-05, after
+      the owner started the container system; provenance.yaml lists the substitutions). The builder's `ls` row stays
+      reconstructed from apple/container 1.7.1's encoders (the builder was not started). The helper's `show` lines
+      are this checkout's deploy/host/reader-kernel-pf.sh format.
     file: spec/fixtures/OPS-CLI/container-outputs/
 
 # Test levels. [unit]: pytest with a fake process runner (records argv, env, stdin, extra descriptors, timeouts and the

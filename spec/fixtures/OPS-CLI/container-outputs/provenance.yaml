@@ -1,19 +1,26 @@
 # VEC-CLI-6: outputs of `container` (apple/container 1.7.1), `ifconfig` and the pf helper's `show`, read by OPS-CLI
 # FR-CLI-26, FR-CLI-15 and FR-CLI-27's unit tests. Addresses are documentation ranges: RFC 5737 192.0.2.0/24 and
 # 198.51.100.0/24 stand in for the vmnet /24s, RFC 3849 2001:db8::/32 for global IPv6; ULA prefixes are fd00:db8:…
-# The JSON shapes of `ls` and `network inspect` follow apple/container 1.7.1's encoders (ManagedContainer: `id`,
-# `configuration.{id, labels, networks[].{network, options}}`, `status.{state, networks[]}`; NetworkStatus:
-# `ipv4Subnet`, `ipv4Gateway`, `ipv6Subnet`) because the container system was stopped when Red ran; starting it, a
-# default-network VM or the builder is the owner's host change, and re-recording these files on the Mac before the
-# [vm] run is part of the task's owner ask (docs/progress.yaml, V.kernel-runtime-b).
-version.txt: "recorded on the owner's Mac 2026-12-04: `container --version`, exit 0"
+# Re-recorded on the owner's Mac 2026-12-05 (apple/container 1.7.1, container system running) for `system status`,
+# `ls` and `network inspect`: VMs and networks were created under the host-wide [vm] lock with the names
+# rkt-kernelb-vec-*, recorded, and deleted. Substitutions only: names (rkt-kernelb-vec- → reader-vec-, the two
+# default-network VMs → scratch and old-scratch), addresses into the documentation ranges above, MAC addresses
+# into 00:00:5e:00:53:xx, the home directory into <home>. The `running` and `stopped` state strings and every key are
+# as recorded.
+version.txt: "recorded on the owner's Mac 2026-12-04 and again 2026-12-05 (same text): `container --version`, exit 0"
 system-status-stopped.json: "recorded on the owner's Mac 2026-12-04: `container system status --format json`, exit 1"
-system-status-running.json: "the recorded shape with status running (exit 0); to be re-recorded"
+system-status-running.json: "recorded on the owner's Mac 2026-12-05: `container system status --format json`, exit 0"
 ls.json: >-
-  `container ls --all --format json`: a running kernel VM (reader-vec-kernel-verify), a stopped kernel VM
-  (reader-vec-kernel-agent), a running and a stopped default-network VM, and the builder (`buildkit`, running,
-  default network); to be re-recorded
-network-inspect.json: "`container network inspect reader-vec-net-kernel-verify`; to be re-recorded"
+  `container ls --all --format json`, recorded 2026-12-05: a running kernel VM (reader-vec-kernel-verify, on its
+  `--internal` network, `--no-dns`), a stopped kernel VM (reader-vec-kernel-agent, `container stop`), a running and
+  a stopped default-network VM (scratch, old-scratch). The VMs ran `sleep` in the spike image reader-kmv:spike, not
+  the kernel image, so `initProcess` and `image` differ from a driver-started kernel; the parser reads only `id`,
+  `configuration.{id, labels, networks}` and `status.{state, networks}`. The fifth row, the builder (`buildkit`,
+  running, default network, label com.apple.container.resource.role=builder), is still reconstructed from the
+  encoders: starting the builder was not done (it would hold the default network's bridge).
+network-inspect.json: >-
+  `container network inspect reader-vec-net-kernel-verify`, recorded 2026-12-05: labels sit under `configuration`
+  (the reconstructed file had `config`, which the parser also reads), and there is no top-level `state`
 ifconfig.txt: "`ifconfig` with the kernel network's bridge bridge101 carrying 192.0.2.1 netmask 0xffffff00"
 show-enabled.txt: "`reader-kernel-pf show stack` (this checkout's format) for the one entry 192.0.2.0/24,fd00:db8:0:1::/64,bridge101"
 show-disabled.txt: "the same with pf disabled"

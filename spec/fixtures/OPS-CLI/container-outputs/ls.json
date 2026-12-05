@@ -1,58 +1,7 @@
 [
-  {
-    "id": "reader-vec-kernel-verify",
-    "configuration": {
-      "id": "reader-vec-kernel-verify",
-      "labels": {"org.reader-ai.project": "reader-vec", "org.reader-ai.kernel": "kernel-verify"},
-      "networks": [{"network": "reader-vec-net-kernel-verify", "options": {"hostname": "reader-vec-kernel-verify"}}],
-      "readOnly": true,
-      "capDrop": ["ALL"]
-    },
-    "status": {
-      "state": "running",
-      "networks": [{"network": "reader-vec-net-kernel-verify", "hostname": "reader-vec-kernel-verify", "ipv4Address": "192.0.2.2/24", "ipv4Gateway": "192.0.2.1"}]
-    }
-  },
-  {
-    "id": "reader-vec-kernel-agent",
-    "configuration": {
-      "id": "reader-vec-kernel-agent",
-      "labels": {"org.reader-ai.project": "reader-vec", "org.reader-ai.kernel": "kernel-agent"},
-      "networks": [{"network": "reader-vec-net-kernel-agent", "options": {"hostname": "reader-vec-kernel-agent"}}]
-    },
-    "status": {"state": "stopped", "networks": []}
-  },
-  {
-    "id": "scratch",
-    "configuration": {
-      "id": "scratch",
-      "labels": {},
-      "networks": [{"network": "default", "options": {"hostname": "scratch"}}]
-    },
-    "status": {
-      "state": "running",
-      "networks": [{"network": "default", "hostname": "scratch", "ipv4Address": "198.51.100.3/24", "ipv4Gateway": "198.51.100.1"}]
-    }
-  },
-  {
-    "id": "old-scratch",
-    "configuration": {
-      "id": "old-scratch",
-      "labels": {},
-      "networks": [{"network": "default", "options": {"hostname": "old-scratch"}}]
-    },
-    "status": {"state": "stopped", "networks": []}
-  },
-  {
-    "id": "buildkit",
-    "configuration": {
-      "id": "buildkit",
-      "labels": {"com.apple.container.resource.role": "builder"},
-      "networks": [{"network": "default", "options": {"hostname": "buildkit"}}]
-    },
-    "status": {
-      "state": "running",
-      "networks": [{"network": "default", "hostname": "buildkit", "ipv4Address": "198.51.100.2/24", "ipv4Gateway": "198.51.100.1"}]
-    }
-  }
+  {"configuration": {"capAdd": [], "capDrop": ["ALL"], "creationDate": "2026-12-05T19:57:24Z", "id": "reader-vec-kernel-verify", "image": {"descriptor": {"annotations": {"io.containerd.image.name": "docker.io/library/reader-kmv:spike", "org.opencontainers.image.ref.name": "spike"}, "digest": "sha256:71ce95e321d11bade279347f21fdc09f665450d1c0bc038254bfe1fd1ab1cafd", "mediaType": "application/vnd.oci.image.index.v1+json", "size": 856}, "reference": "docker.io/library/reader-kmv:spike"}, "initProcess": {"arguments": ["600"], "environment": ["HOME=/home/lab", "LANG=C.UTF-8", "PATH=/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin", "PYTHON_SHA256=de414a57119abef52784d8993e341d53aed635fc2b05c2607d9f98a2c5b72032", "PYTHON_VERSION=3.14.10"], "executable": "sleep", "rlimits": [], "supplementalGroups": [], "terminal": false, "user": {"raw": {"userString": "1000:1000"}}, "workingDirectory": "/home/lab"}, "labels": {"org.reader-ai.kernel": "kernel-verify", "org.reader-ai.project": "reader-vec"}, "mounts": [], "networks": [{"network": "reader-vec-net-kernel-verify", "options": {"hostname": "reader-vec-kernel-verify", "mtu": 1280}}], "platform": {"architecture": "arm64", "os": "linux"}, "publishedPorts": [], "publishedSockets": [], "readOnly": true, "resources": {"cpuOverhead": 1, "cpus": 4, "memoryInBytes": 1073741824}, "rosetta": false, "runtimeHandler": "container-runtime-linux", "ssh": false, "sysctls": {}, "useInit": false, "virtualization": false}, "id": "reader-vec-kernel-verify", "status": {"networks": [{"hostname": "reader-vec-kernel-verify", "ipv4Address": "192.0.2.2/24", "ipv4Gateway": "192.0.2.1", "ipv6Address": "fd00:db8:0:1:f420:e0ff:fe97:f8f2/64", "macAddress": "00:00:5e:00:53:f2", "mtu": 1280, "network": "reader-vec-net-kernel-verify", "variant": "reserved"}], "startedDate": "2026-12-05T19:57:25Z", "state": "running"}},
+  {"configuration": {"capAdd": [], "capDrop": ["ALL"], "creationDate": "2026-12-05T19:57:25Z", "id": "reader-vec-kernel-agent", "image": {"descriptor": {"annotations": {"io.containerd.image.name": "docker.io/library/reader-kmv:spike", "org.opencontainers.image.ref.name": "spike"}, "digest": "sha256:71ce95e321d11bade279347f21fdc09f665450d1c0bc038254bfe1fd1ab1cafd", "mediaType": "application/vnd.oci.image.index.v1+json", "size": 856}, "reference": "docker.io/library/reader-kmv:spike"}, "initProcess": {"arguments": ["600"], "environment": ["HOME=/home/lab", "LANG=C.UTF-8", "PATH=/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin", "PYTHON_SHA256=de414a57119abef52784d8993e341d53aed635fc2b05c2607d9f98a2c5b72032", "PYTHON_VERSION=3.14.10"], "executable": "sleep", "rlimits": [], "supplementalGroups": [], "terminal": false, "user": {"raw": {"userString": "1000:1000"}}, "workingDirectory": "/home/lab"}, "labels": {"org.reader-ai.kernel": "kernel-agent", "org.reader-ai.project": "reader-vec"}, "mounts": [], "networks": [{"network": "reader-vec-net-kernel-agent", "options": {"hostname": "reader-vec-kernel-agent", "mtu": 1280}}], "platform": {"architecture": "arm64", "os": "linux"}, "publishedPorts": [], "publishedSockets": [], "readOnly": true, "resources": {"cpuOverhead": 1, "cpus": 4, "memoryInBytes": 1073741824}, "rosetta": false, "runtimeHandler": "container-runtime-linux", "ssh": false, "sysctls": {}, "useInit": false, "virtualization": false}, "id": "reader-vec-kernel-agent", "status": {"networks": [], "startedDate": "2026-12-05T19:57:25Z", "state": "stopped"}},
+  {"configuration": {"capAdd": [], "capDrop": [], "creationDate": "2026-12-05T19:57:31Z", "dns": {"nameservers": [], "options": [], "searchDomains": []}, "id": "scratch", "image": {"descriptor": {"annotations": {"io.containerd.image.name": "docker.io/library/reader-kmv:spike", "org.opencontainers.image.ref.name": "spike"}, "digest": "sha256:71ce95e321d11bade279347f21fdc09f665450d1c0bc038254bfe1fd1ab1cafd", "mediaType": "application/vnd.oci.image.index.v1+json", "size": 856}, "reference": "docker.io/library/reader-kmv:spike"}, "initProcess": {"arguments": ["600"], "environment": ["HOME=/home/lab", "LANG=C.UTF-8", "PATH=/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin", "PYTHON_SHA256=de414a57119abef52784d8993e341d53aed635fc2b05c2607d9f98a2c5b72032", "PYTHON_VERSION=3.14.10"], "executable": "sleep", "rlimits": [], "supplementalGroups": [], "terminal": false, "user": {"raw": {"userString": "1000:1000"}}, "workingDirectory": "/home/lab"}, "labels": {}, "mounts": [], "networks": [{"network": "default", "options": {"hostname": "scratch", "mtu": 1280}}], "platform": {"architecture": "arm64", "os": "linux"}, "publishedPorts": [], "publishedSockets": [], "readOnly": false, "resources": {"cpuOverhead": 1, "cpus": 4, "memoryInBytes": 1073741824}, "rosetta": false, "runtimeHandler": "container-runtime-linux", "ssh": false, "sysctls": {}, "useInit": false, "virtualization": false}, "id": "scratch", "status": {"networks": [{"hostname": "scratch", "ipv4Address": "198.51.100.2/24", "ipv4Gateway": "198.51.100.1", "ipv6Address": "fd00:db8:0:64:f0a9:e8ff:fee4:a599/64", "macAddress": "00:00:5e:00:53:99", "mtu": 1280, "network": "default", "variant": "reserved"}], "startedDate": "2026-12-05T19:57:31Z", "state": "running"}},
+  {"configuration": {"capAdd": [], "capDrop": [], "creationDate": "2026-12-05T19:57:31Z", "dns": {"nameservers": [], "options": [], "searchDomains": []}, "id": "old-scratch", "image": {"descriptor": {"annotations": {"io.containerd.image.name": "docker.io/library/reader-kmv:spike", "org.opencontainers.image.ref.name": "spike"}, "digest": "sha256:71ce95e321d11bade279347f21fdc09f665450d1c0bc038254bfe1fd1ab1cafd", "mediaType": "application/vnd.oci.image.index.v1+json", "size": 856}, "reference": "docker.io/library/reader-kmv:spike"}, "initProcess": {"arguments": ["600"], "environment": ["HOME=/home/lab", "LANG=C.UTF-8", "PATH=/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin", "PYTHON_SHA256=de414a57119abef52784d8993e341d53aed635fc2b05c2607d9f98a2c5b72032", "PYTHON_VERSION=3.14.10"], "executable": "sleep", "rlimits": [], "supplementalGroups": [], "terminal": false, "user": {"raw": {"userString": "1000:1000"}}, "workingDirectory": "/home/lab"}, "labels": {}, "mounts": [], "networks": [{"network": "default", "options": {"hostname": "old-scratch", "mtu": 1280}}], "platform": {"architecture": "arm64", "os": "linux"}, "publishedPorts": [], "publishedSockets": [], "readOnly": false, "resources": {"cpuOverhead": 1, "cpus": 4, "memoryInBytes": 1073741824}, "rosetta": false, "runtimeHandler": "container-runtime-linux", "ssh": false, "sysctls": {}, "useInit": false, "virtualization": false}, "id": "old-scratch", "status": {"networks": [], "startedDate": "2026-12-05T19:57:32Z", "state": "stopped"}},
+  {"id": "buildkit", "configuration": {"id": "buildkit", "labels": {"com.apple.container.resource.role": "builder"}, "networks": [{"network": "default", "options": {"hostname": "buildkit"}}]}, "status": {"state": "running", "networks": [{"network": "default", "hostname": "buildkit", "ipv4Address": "198.51.100.3/24", "ipv4Gateway": "198.51.100.1"}]}}
 ]
