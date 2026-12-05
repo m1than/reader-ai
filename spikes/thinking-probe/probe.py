@@ -71,6 +71,7 @@ MAX_OUTPUT_TOKENS: Final = 1024  # CLAUDE_CODE_MAX_OUTPUT_TOKENS (chosen: room f
 REQUESTS_PER_CALL_MAX: Final = 4
 RECOVERY_INPUT_TOKENS: Final = 200  # (chosen) bound on the CLI's recovery message added per re-request
 CALL_TIMEOUT_S: Final = 120
+CONNECT_TIMEOUT_S: Final = 10  # well inside a call's 120 s, so a hung connect settles ($0) before the call ends
 CONTAINER_KILL_S: Final = 900
 PROXY_PORT: Final = 8080
 ERROR_MESSAGE_CHARS: Final = 300
@@ -453,7 +454,9 @@ def start_proxy(dry: bool) -> Record:  # pragma: no cover - container only (the 
                     conn = http.client.HTTPSConnection("api.anthropic.com", 443, timeout=CALL_TIMEOUT_S,
                                                        context=ssl.create_default_context())
                     try:
+                        conn.timeout = CONNECT_TIMEOUT_S  # read by connect(); the socket then gets the call's
                         conn.connect()  # DNS, TCP, TLS: a failure here sent nothing, so it settles at $0
+                        conn.sock.settimeout(CALL_TIMEOUT_S)
                     except Exception as exc:
                         conn.close()
                         rec.update({"error_type": f"connect:{type(exc).__name__}", "usd": 0.0, "settled": True,
@@ -652,8 +655,8 @@ def _thought(c: Mapping[str, Any], ok: list[Record]) -> bool:
 
 
 def call_codes(c: Mapping[str, Any], control_answered: bool) -> tuple[list[str], list[str]]:
-    """(measured fail codes, void codes) of one override call. control_answered: the same model's control got a 200,
-    so the token, the model id and the route work, and a 400 on `disabled` is the differential (README)."""
+    """(measured fail codes, void codes) of one override call. control_answered: the same model's control got a 200
+    and no 400, so the token, the model id and the route work, and a 400 on `disabled` is the differential (README)."""
     reqs = c.get("requests") or []
     fwd = [q for q in reqs if q.get("forwarded")]
     fail: list[str] = []
@@ -694,15 +697,15 @@ def call_codes(c: Mapping[str, Any], control_answered: bool) -> tuple[list[str],
             void.append("no_request_seen")  # a result without a request through the proxy: not observed
         elif any(q.get("status") != 200 or not q.get("settled") or not q.get("usage") for q in fwd):
             void.append("response_unverified")  # every response is the evidence: each a settled, parsed 200
-        if c.get("thinking_settle") is None and not fail and not void:
-            fail.append("thinking_unreported")
         if not model and not void:
             void.append("model_unverified")
+        if c.get("thinking_settle") is None and not fail and not void:
+            fail.append("thinking_unreported")
     return fail, void
 
 
 def control_codes(c: Mapping[str, Any] | None) -> tuple[bool, bool, list[str]]:
-    """(answered: a 200 reached it, thought, void codes) of a control call; its requests must not carry `disabled`
+    """(answered: a 200 and no 400, thought, void codes) of a control call; its requests must not carry `disabled`
     (today's setting)."""
     if c is None:
         return False, False, ["control_missing"]

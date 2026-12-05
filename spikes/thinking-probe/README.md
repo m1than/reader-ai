@@ -171,7 +171,9 @@ at most 1,199 tokens against the reserve's 1,294-token base (490 bytes × 0.6 + 
 reserves, `left` shrinks by their real charges and a call starts only while `left` covers its reserve, so the total
 passes $1.00 only by what the last started call charges beyond `left`; reaching that needs more than the run's
 $0.180640 margin in cumulative input overshoot (about 22,500 Opus input tokens against 2.4 kB bodies). A connection
-failure before anything is sent (DNS, TCP, TLS) settles at $0, so a down network does not use up the cap. The ledger row's `usd` is the SDK-reported total (spike skill § 6).
+that fails before anything is sent (DNS, TCP, TLS; connect timeout 10 s, inside the call's 120 s) settles at $0, so a
+down network does not use up the cap. When `run_void` is set, a model's `fail` codes and `override_rejected` flag in
+verdict.json are not measurements and RESULT.md does not quote them as such. The ledger row's `usd` is the SDK-reported total (spike skill § 6).
 
 ## No re-roll
 
@@ -227,6 +229,8 @@ repository. Before `results/` is committed, each recorded `error_message` (≤ 3
    void `harness_error`; run-level voids outrank measured fails; `thinking_unreported` only on a call with no void
    code; the control counts as answered for code 1 only with a 200 and no 400; code 5 names the output-cap case.
    Self-test cases added for each; dry run re-run ok.
+3. 2026-12-06, after deep-reviewer round 3 (approve, on 24c61a2b), its non-blocking items: `model_unverified` is
+   checked before `thinking_unreported`; the connect timeout is 10 s; docstrings and the Cost sentence match.
 
 ## Run log
 
