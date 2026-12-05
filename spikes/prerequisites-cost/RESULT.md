@@ -18,8 +18,13 @@ pages. Both runs are measured; there were 0 void runs.
 - the source at the pre-registered sha256 `5a1972c84277…`;
 - input hashes, which are in each `summary.json`.
 
-Run 2 started only after run 1, and both draft prompts wrote their 28,096-token prefix to the cache cold (`cache_read`
-0 in both runs). So the per-run first line did its job.
+**Cache.** All five calls report `cache_read` 0, including the same-model review and `prerequisites` calls within run
+2 that share the source prefix. So no cache read happened anywhere in this setup. Run 2 was cold, but that does not
+show the per-run first line was what kept it cold. The README's "stages share the source prefix" did not
+materialise as cache reads.
+
+**No hidden recovery in run 2.** All four of run 2's costs recompute to the cent as single requests at `pricing.yaml`
+rates.
 
 Files: `results/<run-id>/{calls.jsonl, steps.jsonl, summary.json}` and `results/verdict.json`. The stage outputs, which
 are book-derived, are in the gitignored `data/spikes/prerequisites-cost/runs/<run-id>/`.
@@ -76,7 +81,7 @@ get a second measured run. Deciding it needs a new dated pre-registration, or an
 | 1. complete stop and F_r ≤ $8 | F not measured (undecided) | $6.8739, pass |
 | 2. no notebook-stage call stopped at `max_output_tokens` | **fail**: the draft's `output_tokens` = 32,000 ≥ 32,000 | pass: 26,733 |
 | 3. 10-concept extrapolation on revise calls ≤ 32,000 | not measured (no revise) | **not measured** (0 loops, no revise) |
-| 4. A1 rules on M′ (0 failures, ≥ 1 planned concept) and F's arm invariant | not measured (no notebook) | pass: 0 failures, 4 A1 concepts, invariant holds |
+| 4. A1 rules on M′ (0 failures, ≥ 1 planned concept) and F's arm invariant | evaluator: false (an empty `final` scores as failed); read here as not measured, because there is no notebook. No outcome changes | pass: 0 failures, 4 A1 concepts, invariant holds |
 | run outcome | **fail** | undecided |
 
 **Task outcome: fail**, because run 1 fails check 2. ADR-0044's `revisit_when` names this case ("principle-pair-cost
@@ -101,25 +106,38 @@ judged the call by its output-token count and never used this text.
 | thinking tokens | **12,935** | 6,371 |
 
 **Estimates.** These are labelled as estimates and are not measured.
-- **Run 1's total output** is about 44,000–44,600 tokens. Two independent estimates agree:
+- **Run 1's total output** is about 44,000–44,600 tokens, from two estimates:
   - characters × run 2's text tokens per character (20,362 / 47,304 = 0.430), plus 12,935 thinking tokens, gives
-    ≈ 44,600;
-  - the cost: $1.366 minus one capped request ($0.865 = 28,096 × $8/M + 32,000 × $20/M) leaves $0.50. At the recovery
-    request's cache prices that is ≈ 12,000 more output tokens, so ≈ 44,000 in all.
-- **The reported usage is not summed across the recovery.** `output_tokens` reads exactly 32,000, so it does not
-  include the recovery request's output, although the cost does. This contradicts the assumption that the result's
-  usage sums the recovery requests (FR-AGENT-9). The pre-registered test (output ≥ the cap) still caught the
-  truncation.
-- **Without A1**, the draft would be about 44,600 − 4,562 × 0.430 ≈ **42,600** tokens. Without A1 and without the
-  ADR-0041 items, it would be ≈ **39,500**. Both are above 32,000.
+    ≈ 44,600. The 12,935 thinking tokens are the first request's only; any thinking in the recovery request is unseen,
+    so this is a lower figure;
+  - the cost: $1.366 minus one capped request ($0.865 = 28,096 × $8/M + 32,000 × $20/M) leaves $0.50. If the 32,000
+    tokens the recovery request re-sends are billed as a 1-hour cache write ($8/M), that leaves ≈ 12,000 more output
+    tokens, ≈ 44,000 in all. At plain input ($4/M) it would be ≈ 18,400 more. The assumption is not verified.
+- **The reported usage is not summed across the recovery (observed once).**
+  - `output_tokens` reads exactly 32,000, and `cache_creation` 28,096, `cache_read` 0 and `input_tokens` 2 are
+    identical to run 2's single-request usage.
+  - A single request at 32,000 output tokens costs at most $0.864776, yet the call cost $1.366091, so the cost covers
+    a second request that the usage does not show.
+  - This contradicts FR-AGENT-9's assumption that the result's usage is summed. The pre-registered test (output ≥ the
+    cap) still caught the truncation.
+- **The effect of A1, by subtraction (a hypothesis).** Subtracting only A1's own text gives ≈ 42,600 tokens, and A1
+  plus the ADR-0041 items ≈ 39,500. That assumes removing them changes neither the prose nor the thinking, which is
+  not measured.
 
-**Conclusion: the draft prompt's prose drove the cap hit, not the A1 slots.** Explain cells, and thinking that ran
-twice as long as run 2's, drove it. The two runs' A1 cells differ by only about 830 characters. Run 1 wrote 23,000
-more characters of explain text (109 against 81 claims) and 6,564 more thinking tokens.
-
-**The same prompt landed on both sides of the cap.** On the same prompt, one draft finished at 26,733 tokens and one
-went over 32,000. Compile-cost's draft, before keys or A1, measured 17,591 and 14,374. So the 32,000-token cap is not
-safe for an L02 **draft** even without A1. This is n = 2; the variance is not characterised.
+**Conclusion.**
+- **A1's own output did not account for the overshoot (estimate).** Run 1's A1 cells are 4,562 characters, about
+  2,000 tokens, and differ from run 2's by about 830 characters.
+- **What grew instead:** run 1 wrote 23,000 more characters of explain text than run 2 (109 against 81 claims) and
+  6,564 more thinking tokens. Explain prose plus thinking alone come to about 36,000 tokens (estimate).
+- **Whether keys and A1 lengthen the prose and the thinking indirectly is not measured.** The prompts here differ
+  from compile-cost's in keys and A1 at once, and the compile-cost drafts point that way:
+  - compile-cost (no keys, no A1): 17,591 and 14,374 output tokens, with about 1,400 thinking tokens by its own
+    cross-check;
+  - here: 6,371 and 12,935 thinking tokens;
+  - at equal claim counts (80 then, 81 in run 2), output grew by about 9,000 tokens.
+- **"The 32,000-token cap is not safe for an L02 draft even without A1" is a hypothesis**, not a finding. The same
+  prompt landed on both sides of the cap: 26,733 tokens on run 2, over 32,000 on run 1. This is n = 2, and the
+  variance is not characterised.
 
 **Budget behaviour, observed once.**
 - The truncated draft ran with `max_budget_usd` $0.9812 and cost $1.366: one request past the budget, as the README
@@ -135,7 +153,8 @@ safe for an L02 **draft** even without A1. This is n = 2; the variance is not ch
   - A1 ≈ 403 tokens per concept and items ≈ 304 tokens per taught concept, on the compact-JSON share basis;
   - `teaches` is already 10, so the capped form is 26,733 and the uncapped form 29,151.
   - The share basis leans low for key-heavy JSON (README, Metrics).
-- **ADR-0044's hypotheses, checked against run 2:**
+- **ADR-0044's hypotheses, checked against run 2.** Run 2's two figures are on the compact-JSON share basis, which
+  leans low for key-heavy JSON (README, Metrics).
 
   | Quantity | Hypothesis | Run 2 |
   | --- | --- | --- |
@@ -144,8 +163,13 @@ safe for an L02 **draft** even without A1. This is n = 2; the variance is not ch
 
 - **Run 1's draft cost with run 2's checks.** A hypothetical F that uses run 1's draft cost with run 2's checks and P:
   1.366091 + 0.259528 + 0.446020 + 3 × 1.66 + 0.428904 = $7.48. It is reported only; it is not a measured run-1 F.
+  It is **a lower bound**:
+  - run 1's notebook (73,579 characters, 109 claims) is larger than run 2's (47,131 characters, 81 claims), so its
+    fact_check, review and `prerequisites` would cost more, about +$0.2–0.3 (deep-reviewer's estimate);
+  - the 3 × $1.66 floor assumes a revise that a notebook of this size could not fit in 32,000 tokens.
 - **`prerequisites` stage.** It measured $0.428904 and 2,372 output tokens with 0 thinking tokens, for 10 concepts and
-  29 edges, so the stage's floor is **$0.43**. All 29 edges were valid: 0 dropped, no cycle.
+  29 edges, so the stage's floor is **$0.43**. That rests on one valid run (n = 1), where ADR-0041 takes the larger
+  of two. All 29 edges were valid: 0 dropped, no cycle.
 - **Expected outcome against measured:**
 
   | Quantity | Expected | Measured |
@@ -163,6 +187,8 @@ safe for an L02 **draft** even without A1. This is n = 2; the variance is not ch
 - **Per-loop cost.** No loop ran in either run, so loop_r is ADR-0039's floor.
 - **Revise output size and its extrapolation.**
 - **Run 1's checks and `prerequisites`.**
+- **The ADR-0041 configuration without A1.** Its output size and cost were not measured; the subtraction above is a
+  hypothesis.
 - **The constructed cases the owner flags at G2.** There is no G2 here. Run 2's final M′ and F are in
   `data/spikes/prerequisites-cost/runs/20261205T202254Z/` (gitignored).
 
@@ -172,7 +198,8 @@ No re-roll applies. Each item below needs the owner's choice; any new run is a n
 `prereq_cost_by_agent` line has $12.74 left of its $16. `live_runs_usd` has $19.96 left after this ledger.
 
 1. **prerequisites-cost (undecided).** Choose one:
-   - (a) accept run 2's measured F = $6.87, with run 1's hypothetical $7.48 as context, and treat the task as passed
+   - (a) accept run 2's measured F = $6.87, with run 1's hypothetical $7.48 as context (a lower bound, likely
+     $7.7–7.8), and treat the task as passed
      on one measured run (a deviation from "both runs");
    - (b) a new pre-registration of two L02 runs of the ADR-0041 configuration without A1, at most $16;
    - (c) first fix the draft's output headroom (below), then re-measure.
