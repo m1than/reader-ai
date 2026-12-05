@@ -52,10 +52,18 @@ review: "deep-reviewer (Fable): spec rounds 1–3 changes, round 4 approve; code
   length, split assertions), no oracle change. The [image] `caddy adapt` test's set of proxied paths gains
   `/api/materials/uploads` (same api upstream), as FR-DEPLOY-14 requires; at the merge it sits beside SRV-OBS's
   8443 site and its upstreams. Revision for ADR-0039 B7b (V.kl-deploy-judge-lane, 2026-11-26): FR-DEPLOY-16,
-  INV-DEPLOY-11, VEC-DEPLOY-2/-3 revised; deep-reviewer (Fable) rounds 1–2 changes, round 3 approve; approved_by agent."
+  INV-DEPLOY-11, VEC-DEPLOY-2/-3 revised; deep-reviewer (Fable) rounds 1–2 changes, round 3 approve; approved_by agent.
+  ADR-0045 cleanup (V.drop-sharing-cleanup, 2026-12-05; ADR-0045 accepted by the owner 2026-12-04, Rework row 1):
+  compose.yaml loses the pair kernel service, its network and api's membership in it; FR-DEPLOY-1,
+  FR-DEPLOY-3, FR-DEPLOY-18, INV-DEPLOY-4, VEC-DEPLOY-2 and VEC-DEPLOY-4 no longer name them (the B override has
+  three forwarders, kernel-user-ivan on 18804/18805 after OPS-CLI FR-CLI-26's renumbering); the fixtures
+  reachability.yaml (every row of the pair kernel and its forwarder out; the kernel-to-kernel negative now kernel-user-ivan
+  with kernel-verify) and cli-override-b.example.yaml follow, with the tests test_compose_kernels.py,
+  test_compose_networks.py, test_compose_render.py and test_kernel_fwd.py. No oracle is weakened: each exact set
+  loses only the removed names."
 layer: ops
 track: engineering
-adr: [ADR-0012, ADR-0006, ADR-0011, ADR-0014, ADR-0020, ADR-0022, ADR-0023, ADR-0024, ADR-0025, ADR-0026, ADR-0042]
+adr: [ADR-0012, ADR-0006, ADR-0011, ADR-0014, ADR-0020, ADR-0022, ADR-0023, ADR-0024, ADR-0025, ADR-0026, ADR-0042, ADR-0045]
 
 paths:
   - deploy/compose.yaml
@@ -101,8 +109,8 @@ requirements:
     text: >-
       `deploy/compose.yaml` declares, by profile: default (no profile) `caddy`, `api`, `worker`, `postgres`, `embed`
       (paired SRV-SEARCH change, ADR-0028); profile
-      `kernels` `kernel-verify`, `kernel-agent`, `kernel-pair-1`; profile `agents` `agent-proxy`; profile `mcp` `mcp`.
-      Further `kernel-pair-<n>` and every `kernel-<user>` come only from OPS-CLI's override. `agent-proxy` carries
+      `kernels` `kernel-verify`, `kernel-agent`; profile `agents` `agent-proxy`; profile `mcp` `mcp`.
+      Every `kernel-<user>` comes only from OPS-CLI's override; there is no pair kernel (ADR-0045). `agent-proxy` carries
       `pull_policy: never` (amended 2026-11-22 with OPS-CLI FR-CLI-5): its image `reader-agent-proxy:local` is built
       locally (SRV-AGENT), and a missing image must fail the start rather than pull a same-named image from a
       registry. [config]
@@ -153,7 +161,7 @@ requirements:
       dynamic addresses limited by `ip_range: 10.230.1.128/25` so no other container can take api's address);
       `core` (api, worker, mcp, postgres; internal); `agentnet` (worker, agent-proxy; internal); `egress` (agent-proxy
       only; `internal: false`); per kernel service one internal network shared only with its declared caller (ADR-0022
-      routes): `sb-verify` and `sb-agent` with `worker`, `sb-pair-<n>` and `sb-user-<handle>` with `api`. [config]
+      routes): `sb-verify` and `sb-agent` with `worker`, `sb-user-<handle>` with `api`. [config]
       Paired SRV-SEARCH change (ADR-0028): network `embed` (internal) with exactly `api`, `worker` and `embed`; `embed`
       joins no other network, so it has no route to postgres, mcp, agent-proxy, any kernel or the internet. No service
       `depends_on` embed (callers wait for its `/health`, SRV-SEARCH FR-SEARCH-5).
@@ -517,13 +525,13 @@ requirements:
   - id: FR-DEPLOY-18
     text: >-
       The B override (OPS-CLI FR-CLI-4 revision; VEC-DEPLOY-4 for one user `ivan`). For each kernel service K of the
-      declared set (`kernel-verify`, `kernel-agent`, `kernel-pair-1`, `kernel-user-<h>`) it adds a forwarder
-      service named `fwd-<K without the kernel- prefix>` (`fwd-verify`, `fwd-agent`, `fwd-pair-1`,
+      declared set (`kernel-verify`, `kernel-agent`, `kernel-user-<h>`) it adds a forwarder
+      service named `fwd-<K without the kernel- prefix>` (`fwd-verify`, `fwd-agent`,
       `fwd-user-<h>`; at most 59 characters under FR-CLI-4's 50-character handle rule) equal to `x-kernel-fwd` plus
       `command: [--alias, K, --map, "8888:<gateway port>", --map, "8889:<control port>"]` (FR-CLI-26's ports) and
       `networks: {<K's network>: {aliases: [K]}, kfwd-egress: {}}`, where K's network is the one the docker runtime
-      uses (`sb-verify`, `sb-agent`, `sb-pair-1`, `sb-user-<h>`), so ADR-0022's routes stay topological (api to user
-      and pair kernels, worker to verify and agent). It declares `kfwd-egress`: `internal: false`,
+      uses (`sb-verify`, `sb-agent`, `sb-user-<h>`), so ADR-0022's routes stay topological (api to user
+      kernels, worker to verify and agent). It declares `kfwd-egress`: `internal: false`,
       `driver_opts: {com.docker.network.bridge.enable_icc: "false"}`, `ipam: {config: [{subnet: 10.230.9.0/24}]}`
       (outside Docker's default pools, next to FR-DEPLOY-16's 10.230.8.0/24), members exactly the forwarders
       (ADR-0042: "one shared network with inter-container traffic disabled, holding forwarders only"). The
@@ -556,11 +564,11 @@ invariants:
     text: >-
       Per kernel class, a kernel resolves only its declared caller: in the rendered model (all profiles plus the
       override) each kernel service shares networks with exactly one other service, `worker` for kernel-verify and
-      kernel-agent and `api` for kernel-pair-* and kernel-<user>. The full set of service pairs that share a network
+      kernel-agent and `api` for kernel-<user>. The full set of service pairs that share a network
       equals VEC-DEPLOY-2 exactly. [config]
       Under B (ADR-0042, kernel_runtime_b_revision; the rendered model with VEC-DEPLOY-4 and the B profiles, i.e. every
       profile but `kernels`): each forwarder shares its `sb-*` network with exactly its kernel's declared caller
-      (`worker` for fwd-verify and fwd-agent, `api` for fwd-pair-1 and fwd-user-<h>) and `kfwd-egress` with forwarders
+      (`worker` for fwd-verify and fwd-agent, `api` for fwd-user-<h>) and `kfwd-egress` with forwarders
       only; the full set of pairs sharing a network equals VEC-DEPLOY-2 with each `kernel-X` replaced by `fwd-X`, plus
       the forwarder pairs on `kfwd-egress`, listed in VEC-DEPLOY-2's `allowed_icc_off`. [config]
   - id: INV-DEPLOY-5
@@ -631,8 +639,8 @@ vectors:
       Revised (ADR-0039 B7b, ADR-0025 rule 5 as amended): `allowed` gains [worker, worker-judge] (agentnet, otel;
       neither listens, FR-DEPLOY-4), [worker-judge, agent-proxy] (agentnet), [worker-judge, postgres] (judge-db),
       [worker-judge, rotel] (otel) and [api, worker-judge] (otel; api listens on `front` only); `never` gains
-      worker-judge with mcp, caddy, embed, mlflow, jaeger, kernel-verify, kernel-agent, kernel-pair-1 and
-      kernel-user-ivan.
+      worker-judge with mcp, caddy, embed, mlflow, jaeger, kernel-verify, kernel-agent and
+      kernel-user-ivan. ADR-0045: no pair kernel and no pair network; every pair that named them is gone.
       Under B (ADR-0042, kernel_runtime_b_revision): a B form, the `allowed` pairs with kernel-X replaced by fwd-X,
       and `allowed_icc_off`: every pair of forwarders (they share `kfwd-egress`, whose inter-container traffic is off).
     file: spec/fixtures/OPS-DEPLOY/reachability.yaml
@@ -647,7 +655,7 @@ vectors:
   - id: VEC-DEPLOY-4
     source: >-
       The override OPS-CLI must emit under B (ADR-0042, kernel_runtime_b_revision) for one configured user `ivan` with
-      `host_port_base` 18800: the four forwarders with their ports (OPS-CLI VEC-CLI-5), `sb-user-ivan` and api's
+      `host_port_base` 18800: the three forwarders with their ports (OPS-CLI VEC-CLI-5), `sb-user-ivan` and api's
       attachment, `kfwd-egress`, and the read-only reader.yaml bind as in VEC-DEPLOY-3; no kernel service; no secret.
       FR-DEPLOY-18's test renders it; OPS-CLI FR-CLI-4's B test compares its own output with it
     file: spec/fixtures/OPS-DEPLOY/cli-override-b.example.yaml

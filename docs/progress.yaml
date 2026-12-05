@@ -18,6 +18,8 @@ budget:
     one-time bootstrap link and reset the test user; they never print or store a secret, and the agent still never runs
     docker exec directly. Changes to e2e/live/** therefore get a deep-reviewer pass for secret handling."
   dataset_label_by_agent: "owner 2026-12-04 (confirm round 3): the agent may run `bash spikes/lesson-dataset/label.sh`, which reads the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed). Lifetime cap $0.10 from live_runs_usd, recorded in the ledger."
+  intake_cost_by_agent: "owner 2026-12-05 (confirm round 5): the agent may run `bash spikes/intake-cost/run.sh`, which reads the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed). Lifetime cap $1 from live_runs_usd, recorded in the ledger."
+  prereq_cost_by_agent: "owner 2026-12-05 (confirm round 5): the agent may run `bash spikes/prerequisites-cost/run.sh` (joint prerequisites-cost + principle-pair-cost, two L02 runs) after its pre-registration has deep-reviewer approval; Keychain read inside the spike container only (never printed). Lifetime cap $16 from live_runs_usd, recorded in the ledger."
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
@@ -2354,7 +2356,8 @@ tasks:
       what: "ADR-0041: two L02 runs of the new drafter prompt plus the prerequisites stage; pass iff first pass +
         3 loops (measured, else ADR-0039's $1.66 floor) + 1 prerequisites run <= $8; reports L02's teaches count;
         before the SRV-PIPELINE revision is approved. Paid, owner-run" }
-  - { id: V.learner-goals, stage: V, kind: design, status: blocked, needs: [V.adr-learner-model],
+  - { id: V.learner-goals, stage: V, kind: design, status: done, needs: [V.adr-learner-model],
+      owner_decision: "2026-12-05 confirm round 5: ADR-0046 accepted with the recommended answers (see V.owner.adr-0046)",
       branch: V/goals-adr, adr: docs/adr/0046-learner-goal-profile.md,
       result: "ADR-0046 (proposed, 2026-12-05) from docs/research/learner-goals-2026-12.md: a versioned goal profile
         per (learner, course) in a new spec SRV-GOAL (`learner_goals`, append-only, only the learner approves);
@@ -2396,11 +2399,10 @@ tasks:
         interview patterns), then a proposed ADR (where the goal lives, how it is elicited — a short structured
         interview, not a form — how code, not the model, uses it to select moves; privacy), deep-reviewer approve" }
   # ADR-0046 records (A4), added by the coordinator in the merge of V/goals-adr into V/wave4.
-  - { id: V.owner.adr-0046, stage: V, kind: owner, status: blocked, needs: [V.learner-goals],
+  - { id: V.owner.adr-0046, stage: V, kind: owner, status: done, needs: [V.learner-goals],
       adr: docs/adr/0046-learner-goal-profile.md,
-      reason: "ADR status is the owner's (H3); an ADR change is merged by the owner (ADR-0039 A9)",
-      ask: "ADR-0046: accept, change or reject, with open questions 1-11 (recommended answers in the ADR and in
-        V.learner-goals.ask)" }
+      result: "2026-12-05 confirm round 5 (docs/decisions/2026-12-05-owner-confirm-5.md, b72ea1de): ADR-0046 accepted
+        with the recommended answers 1-11; budget lines intake_cost_by_agent ($1) and prereq_cost_by_agent ($16)" }
   - { id: V.spike.intake-cost, stage: V, kind: spike, status: todo, needs: [V.owner.adr-0046],
       what: "ADR-0046 Decision 9: intake-cost, paid, before SRV-GOAL is approved; personas and pre-registration
         committed before the run (spike skill); $1 lifetime cap, agent-run only if the owner grants a *_by_agent line
@@ -2569,7 +2571,48 @@ tasks:
         spec carries validateScene on store/serve/paste/import, the in-session link guard, hidden tools'
         shortcuts and the library trigger's focus, Storybook build with the plugin, a non-SPA font path, and the
         plugin hardening items from the result review" }
-  - { id: V.adr-visual-diagrams, stage: V, kind: design, status: todo, needs: [V.spike.excalidraw-patch],
+  - { id: V.adr-visual-diagrams, stage: V, kind: design, status: blocked, needs: [V.spike.excalidraw-patch],
+      branch: V/diagrams-adr,
+      reason: "ADR status is the owner's (H3): docs/adr/0047-visual-diagrams-excalidraw.md is `proposed`, with
+        spec/modules/WEB-DIAGRAM.yaml as `draft`. Also: deep-reviewer did not return approve within the four allowed
+        rounds (round 4: changes, 1 blocking, fixed in f22b9f16 without a fifth round)",
+      ask: "ADR-0047 open questions, each with the agent's recommendation: (1) accept Excalidraw 0.18.1 patched at
+        build time by the fail-closed plugin, CSP unchanged, Mermaid the notebook fallback — yes; (2) `graph` grading
+        by exact edge-set equality, no partial credit — yes (alternative: extras allowed); (3) the role table new →
+        worked, learning → completion, gap → draw, mastered → none, disputed → worked — yes, as an initial policy
+        value; (4) at most 3 diagrams and 2 graph items (1 per concept) per lesson, 3 minutes per graph item in a
+        review session — yes; (5) maps of the `requires` graph (hub, course, prerequisite strip) as native SVG, decided
+        with the hub — yes; (6) roughness 0 (clean, Calm) — yes; (7) stay on 0.18.1 until an advisory or a needed fix,
+        upgrade only with a new table and a passing harness — yes; (8) the paid `diagram-cost` spike after
+        prerequisites-cost and principle-pair-cost, with a budget raise then ($23.34 of live_runs_usd left) — yes.
+        Then accept or reject ADR-0047",
+      review: "deep-reviewer (Fable), 4 rounds, all `changes`. Round 1 on f2a40131, 9 blocking → 0c08809b: plugin path
+        web/build/ git-ignored → web/patch/; graph item underspecified → key derived by code from one diagram's edges
+        of one rel, diagrams in notebook metadata; code-derived diagrams contradicted cells, ADR-0005/0009/0039
+        amendments missing → added with pointer lines and FR-PIPELINE ids; direction from bindings → from arrowheads,
+        duplicates are new shapes; paste/drop/import relied on the package → capture-phase stops, shortcut allow-list;
+        Mermaid injection → escaping, a marker, one implementation; review minutes ill-defined → weights and cut
+        stated; harder item in the counted stream → reports by answer_type, confound stated, revisit_when; import
+        contradiction FR-1/FR-5 → injected converter, type-only imports. Round 2 on 0c08809b, 7 blocking → 95a7e911
+        and 9dd1d5d7: context-menu Paste bypasses DOM listeners → three lines (capture stop, hidden menu item,
+        onPaste false), after reading the 0.18.1 bundle showed mixed-content paste runs before onPaste; Storybook
+        CSP claim unholdable → dropped, asset checks kept; requires edges uncheckable before `prerequisites` →
+        `requires` removed from diagram relations; dependencies view ill-defined → out of scope (native SVG maps
+        later); negative `extra` and self-loops → reversed defined on K∖S and S∖K, no self-loop or duplicate edges;
+        graph concept untaught and cut ambiguous → concept in teaches, example; unbounded diagrams and incomplete
+        diagram-cost rule → at most 3, rule completed. Round 3 on 9dd1d5d7, 4 blocking → be9ceb0c: Mermaid block in
+        a lab's code source → diagrams on explain and tradeoff only; fallback lifecycle self-contradictory → the
+        store writes it on every revision, F unchanged; guaranteed review item lost at the session-open cut → list
+        starts with it, kept at both cuts; Storybook asset path not base-relative → absolute font URL, CSS URLs
+        relative to the stylesheet. Round 4 on be9ceb0c, 1 blocking → f22b9f16 (not re-reviewed): the guard reset
+        typed completion labels → labels typed into fields, canvas labels never edited; non-blocking items applied
+        in the same commit (learner-drawn pairs only, cut after ADR-0043's skip, owner path named, dangling
+        references refused by the store, markdown-only fence removal, Mermaid ids, Storybook CSP sentence scoped,
+        mid-session dispute)",
+      result: "docs/adr/0047-visual-diagrams-excalidraw.md (proposed; amends ADR-0004, 0005, 0009, 0013, 0039, 0041,
+        one pointer line each); spec/modules/WEB-DIAGRAM.yaml (draft); one sentence in the WEB-RENDER roadmap row. A4
+        still owed in the integration merge: sentences in the SRV-PIPELINE, SRV-LESSON, SRV-LEARNER, WEB-NOTEBOOK and
+        WEB-UI rows, an owner task to accept ADR-0047, and WEB-DIAGRAM and diagram-cost tasks gated on it. $0",
       owner_decision: "2026-12-04, in the session: of the four options after the excalidraw-csp FAIL, the owner chose
         \"пропатчить пакет при сборке\" (patch the package at build time); the CSP stays as is",
       what: "Proposed ADR called for by docs/research/visual-learning-excalidraw-2026-12.md section 5.4 (owner open
@@ -2581,6 +2624,25 @@ tasks:
         the review session's 10-item budget, not re-check slots. Drafting an ADR is complex work (deep-reviewer).
         Not drafted by the spike. Integration path after V.spike.excalidraw-patch PASS: the build-time patch of
         0.18.1 (spikes/excalidraw-csp/patch/), CSP unchanged; validateScene remains mandatory" }
+  # ADR-0047 records (A4), added by the coordinator in the merge of V/diagrams-adr into V/wave4.
+  - { id: V.owner.adr-0047, stage: V, kind: owner, status: blocked, needs: [],
+      adr: docs/adr/0047-visual-diagrams-excalidraw.md,
+      reason: "ADR status is the owner's (H3); deep-reviewer returned changes in 4 rounds (AGENTS.md: blocked after
+        four rounds); the round-4 blocking finding (the in-session guard wiped labels typed in the completion view) is
+        fixed in f22b9f16 but not re-reviewed",
+      ask: "ADR-0047: (a) allow a fifth deep-reviewer round on f22b9f16 [recommended], then accept or reject; open
+        questions 1-8 with recommended answers in the ADR (Excalidraw 0.18.1 patched at build, CSP unchanged, Mermaid
+        fallback; graph answers by exact edge-set equality; role table; at most 3 diagrams and 2 graph items per
+        lesson; hub/course maps as native SVG; roughness 0; stay on 0.18.1; diagram-cost after the cost spikes with a
+        budget raise then)" }
+  - { id: V.web-diagram, stage: 6, kind: module, status: todo, needs: [V.owner.adr-0047],
+      what: "WEB-DIAGRAM (draft) approved after deep-reviewer, Red, Green: the patched Excalidraw view with
+        validateScene on store/serve/paste/import, the paste block, the in-session link guard, shortcuts allow-list,
+        Storybook with the plugin, absolute font path; plus ADR-0047's SRV-LESSON/SRV-LEARNER/SRV-SKILLS rework rows" }
+  - { id: V.spike.diagram-cost, stage: V, kind: spike, status: todo,
+      needs: [V.owner.adr-0047, V.spike.principle-pair-cost],
+      what: "ADR-0047: paid compile with diagrams (at most 3 per lesson) and graph items; pass rule in the ADR; needs a
+        budget.live_runs_usd raise (open question 8)" }
   - { id: V.events-learner-diagnose, stage: 6, kind: module, status: done, needs: [V.adr-learner-model],
       branch: V/learner-diagnose-g2 (merged into V/wave3),
       what: "ADR-0041 Rework row 1: SRV-EVENTS requirement for a published insert of a job_keys row (ON CONFLICT DO
@@ -2613,10 +2675,23 @@ tasks:
         8 passed (390, 641, 768, 1024, 1199, 1200, 1280 px; three display names incl. 64 code points; five owner
         entries, no overflow); ruff, mypy --strict clean; trace-check 0 errors; guard-tests P7/P8 pass. No live
         run: no running stack proposes a batch until SRV-PIPELINE's prerequisites stage (Rework row 4). $0 spent" }
-  - { id: V.kb-g2-browser, stage: 6, kind: module, status: todo, needs: [V.kb-g2-route],
+  - { id: V.kb-g2-browser, stage: 6, kind: module, status: done, needs: [V.kb-g2-route],
+      branch: V/kb-browser,
       what: "WEB-KB defers: the [browser] matrix of /concepts (1280, 1024 and 390 px, light and dark: axe, overflow,
         CSP, focus outline) and the WEB-UI test-server stubs of /api/kb/* it needs; closes OPS-DOD kb.approve's
-        a11y cell" }
+        a11y cell. Built: WEB-KB FR-KBUI-4 (paths + e2e/web/kb/**) with e2e/web/kb/concepts.spec.ts; web/playwright.
+        config.ts runs kb/** in auth-dark and auth-light. No test-server stub: every /api/kb/* request is answered
+        per test by page.route and the shell sends none (FR-UI-34). OPS-DOD kb.approve a11y: `missing` → `{items:
+        [FR-KBUI-4], pages: [/concepts]}`; the cell still reports MISSING until a live producer writes an axe.json
+        entry for /concepts (slice.live.ts scans only / and /lessons/{lesson_id}; WEB-KB defers). The empty status
+        line's display:none: visibility after each decision checked; announcement not testable here",
+      review: "deep-reviewer (Fable) round 1 on 5e98f3b6: changes; blocking: the empty and maximum-length tests did
+        not assert the request log FR-KBUI-4 claims (fixed); non-blocking applied: 409 status visible, run command
+        kb/concepts, the announcement note in WEB-KB's review; noted for later: WEB-UI's header comment on the auth
+        projects is stale, `.kb-announce:empty { margin: 0 }` instead of display:none",
+      result: "e2e/web/kb/concepts.spec.ts 60 passed (10 states x 3 widths x 2 schemes); the full [browser] suite 563
+        passed on 5e98f3b6; web vitest 764 passed, typecheck clean; trace-check 0 errors; guard-tests P7/P8 pass;
+        tools/dod 105 pass. $0 spent" }
   - { id: V.adr-learner-rules, stage: V, kind: design, status: done, needs: [V.spike.learner-rules],
       branch: V/learner-model-spec,
       owner_decision: "2026-12-04, confirm round 3: ADR-0043 accepted; the 1-day rule uses Asia/Dubai; re-check
@@ -4350,7 +4425,20 @@ tasks:
         config (no ADR), (b2) make \"off\" the absent-key default (owner amendment note on ADR-0031 plus SRV-AUTH
         FR-AUTH-23 and its tests), or (c) a follow-up ADR (remove sign-up and learner accounts, or let an account build its own courses on its
         own provider)?" }
-  - { id: V.drop-sharing-cleanup, stage: V, kind: module, track: engineering, status: todo, needs: [V.owner.adr-0045],
+  - { id: V.drop-sharing-cleanup, stage: V, kind: module, track: engineering, status: done, needs: [V.owner.adr-0045],
+      branch: V/sharing-cleanup,
+      result: "2026-12-05. Rows 1–7 and row 8 except SRV-LESSON (V.lesson-graded-cells does its wording line). Pair
+        kernel, its network and forwarder gone from compose.yaml, OPS-DEPLOY/-CLI/-SANDBOX, SRV-KERNEL, kernelvm POOL
+        and KERNEL_NAME, the kernel-token pattern (three forms; `kernel-token-kernel-pair-1` refused); runtime-B ports
+        renumbered (users start at host_port_base + 4: kernel-user-ivan 18804/18805), so max_kernel_services 8 admits
+        six users. Migration 0004_drop_invitations drops the stub table ([db] round-trip test). Text-only wording in
+        SRV-CONFIG, -SEARCH, -INGEST, -AGENT, -LEARNER, WEB-MANAGE, WEB-UI. [vm] tests adapted (pool plus two users
+        for the four-kernel reset, plus six for the cold eight; bench and token on a user kernel) but not run here.
+        A running stack keeps an orphaned pair kernel container and network until `reader down` (`reader up` has no
+        --remove-orphans): run `reader down` once before the next `reader up`. e2e/live/stage-V-kernel-b.sh expects
+        >= 3 kernels. The owner's reader.yaml may still carry `sharing.invitations`; it loads (opaque) and is ignored",
+      review: "deep-reviewer (Fable) round 1: changes (3 blocking: stage-V-kernel-b.sh kernel count, FR-CLI-4's planned
+        user counts, pair names in spec prose against ADR-0045 verified_by), all fixed",
       what: "ADR-0045 Rework rows 1–8, after the owner accepts it: drop the kernel-pair-1 service, sb-pair-1 network
         and fwd-pair-1 forwarder (OPS-DEPLOY, OPS-CLI, OPS-SANDBOX, SRV-KERNEL, deploy/compose.yaml,
         reader.cli.kernelvm POOL, reader.cli.stack token pattern, their fixtures and tests); drop the `invitations`

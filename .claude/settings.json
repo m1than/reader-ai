@@ -7,7 +7,9 @@
       "Bash(bash spikes/tutor-call/run.sh)",
       "Bash(bash spikes/tutor-call/run.sh *)",
       "Bash(bash /Users/m1than/Developer/reader-ai-tutor/spikes/tutor-call/run.sh)",
-      "Bash(bash spikes/lesson-dataset/label.sh)"
+      "Bash(bash spikes/lesson-dataset/label.sh)",
+      "Bash(bash spikes/intake-cost/run.sh)",
+      "Bash(bash spikes/prerequisites-cost/run.sh)"
     ],
     "deny": [
       "Read(~/Developer/.token_tg_bot)",

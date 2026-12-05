@@ -12,9 +12,8 @@ input:
 services:
   - { kernel: kernel-verify,    vm: reader-vec-kernel-verify,    network: reader-vec-net-kernel-verify,    gateway_port: 18800, control_port: 18801, caller: worker, caller_uid: 10001, forwarder: fwd-verify,    compose_network: sb-verify }
   - { kernel: kernel-agent,     vm: reader-vec-kernel-agent,     network: reader-vec-net-kernel-agent,     gateway_port: 18802, control_port: 18803, caller: worker, caller_uid: 10001, forwarder: fwd-agent,     compose_network: sb-agent }
-  - { kernel: kernel-pair-1,    vm: reader-vec-kernel-pair-1,    network: reader-vec-net-kernel-pair-1,    gateway_port: 18804, control_port: 18805, caller: api,    caller_uid: 10001, forwarder: fwd-pair-1,    compose_network: sb-pair-1 }
-  - { kernel: kernel-user-ivan, vm: reader-vec-kernel-user-ivan, network: reader-vec-net-kernel-user-ivan, gateway_port: 18806, control_port: 18807, caller: api,    caller_uid: 10001, forwarder: fwd-user-ivan, compose_network: sb-user-ivan }
-  - { kernel: kernel-user-anna, vm: reader-vec-kernel-user-anna, network: reader-vec-net-kernel-user-anna, gateway_port: 18808, control_port: 18809, caller: api,    caller_uid: 10001, forwarder: fwd-user-anna, compose_network: sb-user-anna }
+  - { kernel: kernel-user-ivan, vm: reader-vec-kernel-user-ivan, network: reader-vec-net-kernel-user-ivan, gateway_port: 18804, control_port: 18805, caller: api,    caller_uid: 10001, forwarder: fwd-user-ivan, compose_network: sb-user-ivan }
+  - { kernel: kernel-user-anna, vm: reader-vec-kernel-user-anna, network: reader-vec-net-kernel-user-anna, gateway_port: 18806, control_port: 18807, caller: api,    caller_uid: 10001, forwarder: fwd-user-anna, compose_network: sb-user-anna }
 
 # FR-CLI-26: one network per kernel service, created once if absent (labels checked as for VMs).
 network-create-argv: [container, network, create, --internal, --label, "org.reader-ai.project=<project>", --label, "org.reader-ai.kernel=<kernel>", "<network>"]

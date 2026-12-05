@@ -104,9 +104,7 @@ def test_no_valid_handle_gets_no_credential(service: str) -> None:
 
 def test_worker_judge_resolves_only_its_routes() -> None:
     reachable = ["agent-proxy", "postgres"]
-    unreachable = [
-        "mcp", "embed", "caddy", "mlflow", "jaeger", "kernel-verify", "kernel-agent", "kernel-pair-1"
-    ]
+    unreachable = ["mcp", "embed", "caddy", "mlflow", "jaeger", "kernel-verify", "kernel-agent"]
     out = _python("worker-judge", f"NAMES = {reachable + unreachable!r}\n" + RESOLVE)
     assert isinstance(out, dict)
     assert all(out[n] for n in reachable), out

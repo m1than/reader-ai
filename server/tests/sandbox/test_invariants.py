@@ -45,7 +45,7 @@ def test_other_names_unresolvable_and_caller_ports_closed(sandbox: Sandbox) -> N
 import json, socket
 names = {}
 for n in ("postgres", "worker", "caddy", "mcp", "agent-proxy", "kernel-verify", "kernel-agent",
-          "kernel-pair-1", "kernel-user-someone-else"):
+          "kernel-user-someone-else"):
     try:
         socket.getaddrinfo(n, 80)
         names[n] = "resolves"
