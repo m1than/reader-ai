@@ -231,6 +231,13 @@ async def test_attempts_served_as_and_concurrency(pg: Pg, tmp_path: Path) -> Non
         await w.engine.dispose()
 
 
+def _nested(depth: int) -> list[Any]:
+    value: list[Any] = []
+    for _ in range(depth - 1):
+        value = [value]
+    return value
+
+
 async def test_a_malformed_middle_item_never_poisons_the_batch(pg: Pg, tmp_path: Path) -> None:
     need("reader.learner.routes")
     w = await make_world(pg, tmp_path)
@@ -248,6 +255,7 @@ async def test_a_malformed_middle_item_never_poisons_the_batch(pg: Pg, tmp_path:
                 },
                 answer(sid, "k2", int("9" * 400)),
                 answer(sid, "k1", 10),
+                answer(sid, "k1", _nested(600)),
             ]
             for middle in middles:
                 before, after = answer(sid, "k1", 0), answer(sid, "k1", 1)

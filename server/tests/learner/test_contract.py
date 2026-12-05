@@ -121,6 +121,13 @@ def test_invalid_items_are_event_invalid(name: str, raw: dict[str, Any]) -> None
     assert refused.value.code == "event_invalid"
 
 
+def _nested(depth: int) -> list[Any]:
+    value: list[Any] = []
+    for _ in range(depth - 1):
+        value = [value]
+    return value
+
+
 BAD_STRINGS = [
     ("rating list", ev("recall_rating", cell_id="c", rating=[])),
     ("verdict object", ev("answer", cell_id="c", item_id="k", response="x", self_verdict={})),
@@ -132,6 +139,8 @@ BAD_STRINGS = [
     ("NUL in reason", ev("dispute", statement_id="a" * 64, reason="a\u0000")),
     ("surrogate in id", {**ev("decline", route_id="b" * 64), "id": "\ud800"}),
     ("rating object", ev("recall_rating", cell_id="c", rating={"x": 1})),
+    ("response nested 600 deep", ev("answer", cell_id="c", item_id="k", response=_nested(600))),
+    ("client nested 600 deep", ev("decline", route_id="b" * 64, client=_nested(600))),
 ]
 
 

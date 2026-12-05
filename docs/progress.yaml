@@ -2691,13 +2691,37 @@ tasks:
         its cell_id, refuse new answers on deleted lessons itself, bound the number response to 1e15. SRV-PIPELINE
         (Rework row 4) owns the cross-cell rules (pretest concepts in teaches, >= 2 machine-graded items per taught
         concept, one check cell)" }
-  - { id: V.learner-spec, stage: 6, kind: design, status: in_progress, needs: [V.adr-learner-model],
-      branch: V/learner-model-spec,
-      what: "spec/modules/SRV-LEARNER.yaml (draft): ADR-0041 plus ADR-0043's Decision 4 as conditional" }
-  - { id: S6.SRV-LEARNER, stage: 6, kind: module, track: product, status: todo,
+  - { id: V.learner-spec, stage: 6, kind: design, status: done, needs: [V.adr-learner-model],
+      branch: V/learner-model-spec, then V/learner-impl,
+      what: "spec/modules/SRV-LEARNER.yaml: ADR-0041 plus ADR-0043 Decision 3 (accepted 2026-12-04, no longer
+        conditional); approved by agent 2026-12-05 in S6.SRV-LEARNER (deep-reviewer round 3 approve)" }
+  - { id: S6.SRV-LEARNER, stage: 6, kind: module, track: product, status: done,
       needs: [V.learner-spec, V.lesson-graded-cells, V.events-learner-diagnose, V.kb-registry-slice],
-      what: "SRV-LEARNER Red then Green: approve the spec by agent with its Red tests (T5 needs every FR/INV/VEC
-        traced), then the code. ADR-0043's requirements are built only once the owner accepts it" }
+      branch: V/learner-impl,
+      what: "SRV-LEARNER Red then Green. Spec revision 2: ADR-0043 D3 unconditional; day_zone Asia/Dubai (owner);
+        re-check cap 5, order gap/learning/mastered, recheck.reserved_mastered_slots 1 (learner-rules part 1b's
+        rule output cap5/slots1, owner confirm round 3), ties by oldest due date then concept id (part 1b broke
+        ties by earlier lesson: part 2's replay must use this order); SRV-LESSON graded_items/graded_items_of
+        signatures; deleted lessons refused here (lesson_unknown); number responses bounded 1e15, choice 0..9;
+        ADR-0044 E5 (client.revisions) and the four forbidden client fields in, E1-E3, E6, E7 deferred (need
+        SRV-SKILLS, facets, principle_pair); dispute qualification = a session with the concept's dispute serve
+        row; review routes offered from statement day + min_days; FR-AUTH-43 amendment deferred (account
+        deletion keeps answering 409 while learner rows exist). Built: reader.learner (rules, state, serve,
+        contract, grading, ids, store, jobs, export, routes, workflow, migration learner_0001 on branch learner);
+        paired declared lists: SRV-AUTH VERSION_LOCATIONS and ROUTERS, SRV-EVENTS KIND_MODULES (and FR-EVENTS-35's
+        arg names), SRV-OBS VEC-OBS-1 job_args, OPS-DOD learner.session/answer/dispute/delete (tracked)",
+      review: "deep-reviewer (Fable): spec revision 2 round 1 changes (3 blocking: route without servable items,
+        two Row oracles, lab_run cell read), round 2 changes (gap.attempts predicate, dispute serve rows in
+        INV-LEARNER-1), round 3 approve (d21de26b). Code round 1 on de66bb92 changes (1 blocking: client strings
+        with U+0000 or lone surrogates and mistyped ratings/verdicts/huge ints escaped the per-item refusal and
+        poisoned a batch; fixed in 83a97382 with spec event_contract `strings` and tests)",
+      result: "server/tests/learner 212 passed (unit + db + api); tests/jobs/test_jobs_unit, tests/auth declared
+        lists, tests/obs allowlist/canary pass; ruff, mypy --strict clean; trace-check 0 errors; guard-tests P7/P8
+        pass. A pre-existing isolation failure: tests/jobs/test_obs_phase2_kinds.py + test_insert_key_db.py run
+        together fail 3 insert_key refusal cases, also without this branch's changes (each passes alone). $0",
+      next: "Live check (coordinator): stage-6 learner routes need a running stack; the UI is WEB-NOTEBOOK and
+        WEB-SESSION's. Deferred to their tasks: deleting learner data with the account (FR-AUTH-43), ADR-0044
+        E1/E2/E3/E6/E7 with SRV-SKILLS and principle_pair, SRV-RECALL card dates, SRV-EXPORT wiring" }
   - { id: V.kernel-microvm, stage: V, kind: spike, status: done, needs: [V.learning-requirements],
       branch: V/kernel-microvm,
       what: "Merged into V/wave3 (021fcae8). spikes/kernel-microvm, zero credit, owner-run, never run yet: arm A

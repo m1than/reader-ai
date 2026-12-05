@@ -173,7 +173,7 @@ def _kind_ok(kind: str, raw: Mapping[str, Any]) -> bool:
 
 def parse(raw: object) -> Event:
     """The checked event, or Refused('event_invalid')."""
-    if not isinstance(raw, dict) or not storable(raw):
+    if not isinstance(raw, dict):
         raise Refused("event_invalid")
     kind = raw.get("kind")
     if not isinstance(kind, str) or kind not in KINDS:
@@ -190,6 +190,10 @@ def parse(raw: object) -> Event:
     if "client" in raw and not _client_ok(raw["client"]):
         raise Refused("event_invalid")
     if not _kind_ok(kind, raw):
+        raise Refused("event_invalid")
+    # Only now, with every value a scalar or the flat client object (depth <= 2), walk the strings: a client
+    # may nest a value arbitrarily deep, and the shape checks above refuse that without recursion.
+    if not storable(raw):
         raise Refused("event_invalid")
     fields = {k: v for k, v in raw.items() if k not in COMMON_REQUIRED}
     return Event(event_id, kind, session_id, fields)
