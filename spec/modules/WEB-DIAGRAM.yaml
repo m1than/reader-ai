@@ -1,0 +1,348 @@
+# WEB-DIAGRAM — lesson diagrams and learner canvases with Excalidraw (ADR-0047, proposed): the pinned 0.18.1 package
+# patched at build time by a fail-closed Vite plugin so that it runs under the app's CSP unchanged; `diagram/v1` specs
+# turned into scenes, text equivalents and Mermaid fallbacks by code; `validateScene` at every boundary a scene crosses;
+# the canvas with every egress and hidden tool made unreachable; the views of ADR-0047 Decision 5 (worked, completion,
+# draw, none); the `graph` answer control with its keyboard form; the client side of `diagram_shown` and
+# `diagram_drawn`.
+#
+# Status: draft. It stays draft until the owner accepts ADR-0047 (H3: the agent never raises an ADR's status). It claims
+# paths so that the gate is explicit, but no implementation file may be written while it is a draft (H1). Approval needs
+# its Red tests and a deep-reviewer approve: CSP and rendering of untrusted content are security-adjacent (AGENTS.md
+# "Complex work"; visual note section 7.1).
+#
+# Evidence (spikes/excalidraw-csp/RESULT.md, $0, each run pre-registered and reviewed): unpatched run 3 FAIL (F1 230 of
+# 232 font faces with an esm.sh fallback, F2 4 module data: images, F3 data: cursors, F4 "Add to library"); patched
+# run 1 PASS in the production build (0 violations, 0 other-origin requests, fail-closed tamper builds). The spike's
+# code (spikes/excalidraw-csp/patch/, src/diagram.ts) is never imported by shipped code (AGENTS.md); this module
+# re-implements it under web/ with the result review's hardening (FR-DIAGRAM-2) and the items the patch left open
+# (FR-DIAGRAM-8 to FR-DIAGRAM-11).
+#
+# Threat model: diagram specs come from the compile pipeline (agent output, G2-approved) or from approved registry data;
+# scenes come from code, from the learner's own drawing, from the clipboard and from dropped files. The app document
+# holds the learner's session (an HttpOnly cookie) and can call the api. The CSP (deploy/Caddyfile, site `localhost`:
+# no data:, no 'unsafe-inline', no 'unsafe-eval', frame-src 'none', connect-src 'self') is the second line; this
+# module is the first. `personal-use` text must never leave the host (ADR-0039 B8), so no UI that reaches a third-party
+# host may be reachable.
+#
+# Paired changes, none made here (each in its own spec's revision):
+#   - WEB-UI: `web/package.json` and the lockfile pin `@excalidraw/excalidraw` exactly at 0.18.1; `web/vite.config.ts`
+#     and `web/.storybook/` register FR-DIAGRAM-2's plugin (build only); INV-UI-4 extended by FR-DIAGRAM-14; FR-UI-9's
+#     data: scan covers the patched chunks; the test server serves `/assets/*` as files only (404 on a miss, as the
+#     Caddyfile does) and stubs the learner-event routes FR-DIAGRAM-13 posts to; `web/playwright.config.ts` matches
+#     e2e/web/diagram/**.
+#   - WEB-NOTEBOOK: a diagram slot in cells that carry `reader.diagram`, which renders FR-DIAGRAM-12's component and
+#     skips the cell's Mermaid fallback block; the `graph` answer control of FR-DIAGRAM-12 among the answer controls
+#     of ADR-0041's revision.
+#   - SRV-LESSON: `reader.diagram` (`diagram/v1`) and `answer.type: graph` in `cell.schema.json` (ADR-0047 Amends
+#     ADR-0004); VEC-DIAGRAM-1's valid specs must validate against it.
+#   - SRV-LEARNER: `answer_type` `graph` graded by exact set equality (VEC-DIAGRAM-3 is the shared oracle); kinds
+#     `diagram_shown` and `diagram_drawn` with server-derived ids and a server-set `diagram_role`; the role function
+#     and its `rules.yaml` table; the session payload carries each diagram's role; graph items outside the re-check
+#     and dispute pools; review minutes per graph item.
+#   - SRV-PIPELINE: rules on `diagram/v1` and graph items; the Mermaid fallback block written by code with the same
+#     text as FR-DIAGRAM-5's `toMermaid`.
+#
+# Test levels: [unit] Vitest in jsdom (Node for the plugin); [property] fast-check; [build] a real `vite build` of a
+# fixture root with the plugin, in a temporary directory; [story] the story builds in `npm run build-storybook`;
+# [browser] Playwright (Chromium) against the built app and the built Storybook behind WEB-UI's test server with the
+# production CSP, network logged. Every fixture is hand-built and holds no book text.
+
+id: WEB-DIAGRAM
+title: Diagrams — Excalidraw 0.18.1 patched at build time, diagram/v1 conversion, validateScene at every boundary, diagram views by role, the graph answer control
+status: draft
+approved_by: null
+approved_at: null
+layer: web
+track: product
+adr: [ADR-0047, ADR-0013, ADR-0041, ADR-0043, ADR-0004, ADR-0039]
+
+paths:
+  - web/src/diagram/**
+  - web/build/excalidraw-patch.ts
+  - web/build/excalidraw-patch.test.ts
+  - e2e/web/diagram/**
+  - spec/fixtures/WEB-DIAGRAM/**
+
+normative:
+  - id: REF-DIAGRAM-1
+    title: ADR-0047 (proposed) — visual diagrams; Decisions 1–6, Forbidden list
+    url: docs/adr/0047-visual-diagrams-excalidraw.md
+  - id: REF-DIAGRAM-2
+    title: Content Security Policy Level 3 (W3C) — directives, violation reports, `securitypolicyviolation`
+    url: https://www.w3.org/TR/CSP3/
+  - id: REF-DIAGRAM-3
+    title: Excalidraw developer docs — installation (assets path, self-hosted fonts), props (UIOptions, viewModeEnabled, onPaste), element skeleton API
+    url: https://docs.excalidraw.com/docs/@excalidraw/excalidraw/installation
+  - id: REF-DIAGRAM-4
+    title: Vite plugin API (Rollup-compatible hooks `configResolved`, `load`, `buildStart`, `buildEnd`, `generateBundle`)
+    url: https://vite.dev/guide/api-plugin
+  - id: REF-DIAGRAM-5
+    title: spikes/excalidraw-csp RESULT.md — run 3 (unpatched, FAIL) and patched run 1 (PASS); the patch table; observations for this spec
+    url: spikes/excalidraw-csp/RESULT.md
+  - id: REF-DIAGRAM-6
+    title: WCAG 2.2 — 1.1.1 non-text content, 1.4.1 use of colour, 1.4.11 non-text contrast, 2.1.1 keyboard, 2.3.3 animation from interactions
+    url: https://www.w3.org/TR/WCAG22/
+
+errors: [spec_invalid, scene_invalid, scene_too_large, element_type_refused, link_refused, files_refused,
+  patch_version, patch_sha256, patch_anchor, patch_row_missing, patch_module_outside, patch_double_load,
+  patch_output, pair_unknown_node, pair_self_loop, pairs_too_many]
+
+requirements:
+  - id: FR-DIAGRAM-1
+    text: >-
+      **The package and its loading.** `@excalidraw/excalidraw` is a dependency at exactly `0.18.1` (no range; the
+      lockfile resolves that version). Only `web/src/diagram/Canvas.tsx` imports it, and only through
+      `React.lazy`, so a lesson without a diagram loads none of it and no initial chunk contains it. Before that
+      import, module code (never an inline script) sets `window.EXCALIDRAW_ASSET_PATH` to `/assets/excalidraw/`. If the
+      lazy chunk fails to load, the component shows the diagram's text equivalent (FR-DIAGRAM-5) with the line
+      "The diagram could not be loaded." and no retry loop.
+    tests_planned:
+      - "deps.test.ts [unit]: package.json and the lockfile name exactly 0.18.1; a source scan finds the package imported only by Canvas.tsx, through a dynamic import"
+      - "build.test.ts [build]: no initial chunk of the app build contains Excalidraw code (WEB-UI NFR-UI-1's build)"
+      - "DiagramView.test.tsx [unit]: a rejected lazy import renders the text equivalent and the line"
+  - id: FR-DIAGRAM-2
+    text: >-
+      **The build-time patch.** `web/build/excalidraw-patch.ts` exports `PINNED` (version `0.18.1` and the sha256 of
+      `dist/prod/chunk-K2UTITRG.js`, `dist/prod/index.js`, `dist/prod/index.css`), `ROWS` (the 9 rows of the spike's
+      table, each with its id, target file, finding and edits with an exact match count, declared as data) and the
+      plugin `excalidrawPatch()` with `apply: 'build'` and `enforce: 'pre'`. The plugin fails the build (throws, so
+      `vite build` exits non-zero) with these codes: `patch_version` when the installed package is not
+      `PINNED.version`; `patch_sha256` when a target's bytes differ from its pin; `patch_anchor` when an edit matches
+      other than its count; `patch_row_missing` when a row was not applied by the end of the build;
+      `patch_module_outside` when the module graph holds an id under `@excalidraw/excalidraw/dist/` that is outside the
+      pinned root's `dist/prod/`, carries a query or starts with `\0`; `patch_double_load` when a target is loaded more
+      than once in one build; `patch_output` when any `.js` or `.css` file anywhere in the output (a recursive walk of
+      the bundle, every depth) contains `esm.sh`, or a `.css` file contains a `url(…data:` in any quote form or case.
+      Hardening from the spike's result review: (a) the load counters and applied-row set reset in `buildStart`, so
+      `vite build --watch` rebuilds without a false `patch_double_load`; (b) the emitted manifest
+      (`.vite/excalidraw-patch.json`: version, the three sha256, each row with its match counts, the emitted assets) is
+      checked in the same build against the imported `ROWS` and `PINNED`, never against a hand-copied list; (c) the
+      emitted assets are decoded from the package's own bytes, named by content hash under
+      `assets/excalidraw-patch/`, and an SVG must start with `<svg` and a PNG with its signature.
+    tests_planned:
+      - "web/build/excalidraw-patch.test.ts [unit]: a clean apply over the pinned bytes; each code above from a tampered copy (another version, one byte changed per target, each row's anchor altered, a row removed, a `?query` id, a `dist/dev/` id, a second package root, a `\\0` id, a double load); the CSS check over the three quote forms and upper case; the counters reset on buildStart; the manifest check against ROWS"
+      - "patch-build.test.ts [build]: a real vite build of a fixture root exits 0 with the manifest equal to ROWS; with each tamper (anchor, sha256, `resolve.conditions: ['development']`) it exits non-zero naming the code; a second build in watch mode succeeds; the output walk finds no esm.sh and no CSS data: URL at any depth"
+  - id: FR-DIAGRAM-3
+    text: >-
+      **Where the patch applies.** The production build of the app and the Storybook build (`npm run
+      build-storybook`) both run FR-DIAGRAM-2's plugin; each writes the manifest. `vite dev`, Storybook dev and Vitest
+      run the unpatched package and are never used for a CSP assertion; every [browser] test of this spec runs against
+      a built app or a built Storybook.
+    tests_planned:
+      - "patch-build.test.ts [build]: the app's dist/.vite/excalidraw-patch.json and storybook-static's manifest both list the 9 rows with the pinned sha256"
+  - id: FR-DIAGRAM-4
+    text: >-
+      **Fonts on a non-SPA path.** The build emits only the Excalidraw font files that the integration can request
+      (the families the canvas allows: FR-DIAGRAM-10 fixes the font family; the Cyrillic and Latin subsets of those
+      families) under `dist/assets/excalidraw/fonts/`. They are served by the `/assets/*` route, which answers a
+      missing file with 404, never with the SPA's `index.html` (deploy/Caddyfile; WEB-UI's test server mirrors it).
+      Every font request a diagram page makes is same-origin, answers 200 with `font/woff2`, and leaves no FontFace in
+      the `error` state, for English and Cyrillic labels.
+    tests_planned:
+      - "fonts.spec.ts [browser]: font requests on an English and a Russian diagram (same-origin, 200, font/woff2, no FontFace error); a request for a missing file under /assets/excalidraw/fonts/ answers 404 and not text/html"
+      - "build.test.ts [build]: the emitted font set equals the declared family list's files, no others"
+  - id: FR-DIAGRAM-5
+    text: >-
+      **`diagram/v1` by code.** `web/src/diagram/spec.ts` has pure functions: `validate(input) -> Result<Spec>`
+      (`spec_invalid` with every reason: ADR-0047 Decision 2's bounds, 2–12 nodes and 1–16 edges, labels ≤ 60 and ≤ 40
+      characters of one line with no control, zero-width or bidi characters, unique ids, edges between existing nodes,
+      `blank` naming existing ids, `rel` and `layout` from their lists, `con:` and `spn:` id patterns, no field
+      outside the schema); `layout(spec)` (a layered layout, deterministic); `toExcalidraw(spec, role)` (skeletons
+      converted with the spec's own ids, `customData: {diagram, node | edge, concept?, cite?}` on every element,
+      node boxes filled white so drawn arrows bind, arrows from border to border, `roughness` from the config value,
+      every element `locked` in the worked view); `toText(spec, role, lang)` (the text equivalent: "A → <rel> → B"
+      lines in the course language, blanked labels as "(blank)"); `toMermaid(spec)` (the fallback block, the same
+      bytes SRV-PIPELINE writes). Box sizes follow the measured label after the fonts are ready (the spike saw a
+      label overflow a 200 px box when measured before the font loaded). A diagram taller than its container opens
+      scrolled to content and zoomed to fit.
+    tests_planned:
+      - "spec.test.ts [unit]: VEC-DIAGRAM-1 valid and invalid cases with their reasons; toText and toMermaid golden outputs in English and Russian"
+      - "layout.test.ts [unit]: determinism; arrows border to border; boxes filled; worked elements locked"
+      - "labels.spec.ts [browser]: a 60-character Cyrillic and a long English label stay inside their boxes after fonts load; a 12-node diagram fits its container"
+  - id: FR-DIAGRAM-6
+    text: >-
+      **Reading a scene.** `fromScene(elements, spec) -> {pairs, unbound_arrows, free_texts, new_shapes}` is pure: a
+      shape whose `customData.node` names a given node is that node; an arrow whose start and end bindings both point
+      at such shapes is the ordered pair (start node, end node); pairs are deduplicated; arrows bound at fewer than two
+      ends, text not bound to a given node and shapes without a given node are counted, never turned into pairs.
+      Deleted elements are ignored.
+    tests_planned:
+      - "scene.test.ts [unit]: bound, half-bound and unbound arrows; free text; new shapes; duplicates; deleted elements; a reversed arrow gives the reversed pair"
+  - id: FR-DIAGRAM-7
+    text: >-
+      **`validateScene`.** `validateScene(scene) -> Result<Scene>` is pure and refuses, with every reason: a
+      non-object or missing `elements` (`scene_invalid`); more than 500 elements or more than 512 KiB of JSON
+      (`scene_too_large`, *chosen* in the spike); an element whose `type` is not one of rectangle, ellipse, diamond,
+      arrow, line, freedraw, text, frame (`element_type_refused`: image, embeddable, iframe, magicframe and anything
+      unknown); a non-null `link` on any element (`link_refused`); a non-empty or malformed `files` (`files_refused`).
+      It never repairs a scene; a refused scene is not used.
+    tests_planned:
+      - "validate-scene.test.ts [unit]: VEC-DIAGRAM-2 (the spike's hostile scene and one case per code)"
+  - id: FR-DIAGRAM-8
+    text: >-
+      **Every boundary.** `validateScene` runs (a) **serve**: on every scene before it reaches the component, as
+      `initialData` or through `updateScene` (a refused scene renders the text equivalent and the line "This diagram
+      cannot be shown."); (b) **paste**: in `onPaste`, on the parsed clipboard data, which is dropped (the handler
+      returns false) with the status line "Pasted content was not added." when it is refused or carries files;
+      (c) **import**: dragover and drop of files on the canvas container are cancelled in the capture phase, and no
+      file chooser or open-scene action is reachable, so no file reaches the component; (d) **store**: before any scene
+      leaves the component. In v1 nothing leaves but FR-DIAGRAM-6's pairs and counts (no scene is posted, written to
+      localStorage or exported); the pairs are computed from a scene that passed `validateScene`.
+    tests_planned:
+      - "boundaries.test.tsx [unit]: a hostile initial scene shows the text equivalent; onPaste returns false for each VEC-DIAGRAM-2 case; the drop handler cancels a file drop; a source scan finds no localStorage, export or fetch of a scene in web/src/diagram"
+      - "boundaries.spec.ts [browser]: pasting VEC-DIAGRAM-2's hostile scene adds no element; dropping a .excalidraw file and a PNG adds none; neither raises a CSP violation or a request"
+  - id: FR-DIAGRAM-9
+    text: >-
+      **The in-session link guard.** No element carries a link at any time the learner can act on it: the canvas's
+      `onChange` handler checks every change and, when any element has a non-null `link` or a refused type, replaces
+      the scene through `updateScene` with those links set to null and those elements removed, before the next frame.
+      The link shortcut (Cmd+K and Ctrl+K) is cancelled by FR-DIAGRAM-11's key filter. "Add link" in the context
+      menu and the properties panel may still open its editor; whatever it sets is removed by the guard, so no anchor to
+      any URL is rendered.
+    tests_planned:
+      - "link-guard.test.tsx [unit]: an onChange with a linked element and one with an iframe element lead to updateScene without them"
+      - "link-guard.spec.ts [browser]: Cmd+K on a selected node, and 'Add link' from the context menu with a URL to another origin submitted, leave no element with a link and no anchor with an href in the canvas container, with no request and no violation"
+  - id: FR-DIAGRAM-10
+    text: >-
+      **Hidden UI.** The canvas is mounted with: `UIOptions.canvasActions` export, loadScene, saveToActiveFile,
+      saveAsImage and clearCanvas off; `UIOptions.tools.image` false; no collaboration trigger, no text-to-diagram or
+      Mermaid dialog, no library sidebar or its trigger (removed from the DOM, or `inert` when removal is impossible),
+      a main menu with no item that opens a dialog or a link, and no help dialog. The font family is fixed to one
+      family (FR-DIAGRAM-4). In every view and state the tests reach (load, after drawing, both context menus open,
+      the properties panel open), no visible control reaches an egress feature (share, export to file, collaborate,
+      library, AI, embed, image, help links), and both context menus are non-empty and contain "Paste" (hardening:
+      the spike's menu check passed on an empty list).
+    tests_planned:
+      - "ui.spec.ts [browser]: the egress scan in each view and state above, in English and Russian; both context menus non-empty with 'Paste'; 'Add to library' and 'Copy to clipboard as SVG' absent"
+  - id: FR-DIAGRAM-11
+    text: >-
+      **Inert shortcuts and focus.** `HIDDEN_KEYS` (data, in web/src/diagram) lists the 0.18.1 shortcuts of every
+      hidden tool or dialog: frame (`f`), image (`9`), laser (`k`), embeddable and text-to-diagram, the library, the
+      help dialog (`?`) and the link editor (Cmd+K, Ctrl+K), each with its modifiers as the package declares it. A
+      keydown listener on the canvas container in the capture phase cancels each listed combination before the canvas
+      sees it. Tabbing through the canvas never focuses a hidden control (the library trigger's checkbox was the 4th Tab
+      stop in the spike's review probe).
+    tests_planned:
+      - "keys.spec.ts [browser]: each HIDDEN_KEYS entry, pressed with a node selected, changes neither the active tool, the element count nor the open dialogs; a Tab walk through the canvas lists no hidden control"
+  - id: FR-DIAGRAM-12
+    text: >-
+      **Views and the graph control.** `DiagramView({spec, role, lang})` renders ADR-0047 Decision 5's role: `worked`
+      (view mode, every element locked); `completion` (the `blank` labels empty and `blank` edges absent; given
+      elements locked; the learner types labels or draws edges, then "Check" shows the reference and the difference);
+      `draw` (given nodes locked, no edges; the learner draws, then "Check" shows the reference and the difference);
+      `none` (a collapsed "Show diagram" button that opens the worked view). Before SRV-LEARNER serves roles, the role
+      is `worked`. `GraphAnswer({item})` renders a `graph` item: the given nodes on the canvas and a keyboard form
+      ("A — relation — B" chosen from the given nodes, added and removed as a list) that edits the same pair set the
+      canvas produces; unbound arrows and free text are counted on screen ("2 arrows are not connected") before
+      submit; submit posts the learner event of ADR-0041 with `response` = the pairs; the key stays hidden until the
+      server returns the outcome, then the reference and the counts of missing, reversed and extra edges are shown.
+      The client refuses to submit a pair with an unknown node (`pair_unknown_node`), a self-loop (`pair_self_loop`) or
+      more than 32 pairs (`pairs_too_many`), as the server does. The difference shown is computed by `diff(pairs,
+      key)`, whose outcome equals VEC-DIAGRAM-3's expected outcome; the server's grade is the one recorded.
+    tests_planned:
+      - "views.test.tsx [unit]: each role's elements and locks; none opens worked; completion and draw show the reference after Check"
+      - "graph-answer.test.tsx [unit]: canvas and keyboard form give the same pairs; the refusals; the key hidden before the outcome"
+      - "diff.test.ts [unit]: VEC-DIAGRAM-3"
+  - id: FR-DIAGRAM-13
+    text: >-
+      **Diagram events (client side).** When a diagram's view is first displayed in a learner session, the component
+      posts `diagram_shown` with the session, cell and diagram ids only; it never sends a role. Submitting a completion
+      or draw view posts `diagram_drawn` with the pairs and `detail.client` `{unbound_arrows, free_texts}`. A failed post
+      is retried with the same body and never blocks the view. With no learner session open (the owner's preview, G2,
+      Storybook), nothing is posted.
+    tests_planned:
+      - "events.test.tsx [unit]: one diagram_shown per first display, none on re-render; diagram_drawn body; no role field; no post without a session; a failed post retried and the view unaffected"
+  - id: FR-DIAGRAM-14
+    text: >-
+      **The built app under the CSP.** Under the production CSP (WEB-UI's test server, read from deploy/Caddyfile), a
+      lesson with VEC-DIAGRAM-4's diagrams in each role and one graph item raises zero `securitypolicyviolation`
+      events, zero report-endpoint reports and zero requests or WebSockets to another origin while it loads, while each
+      view is completed or drawn, while the graph item is answered by canvas and by keyboard, and during the
+      FR-DIAGRAM-8, -9, -10 and -11 interactions. The same holds for the built Storybook's diagram stories. A positive
+      control on the same page (one injected `data:` image) raises exactly one violation, so the capture is live. This
+      is WEB-UI INV-UI-4's diagram clause (paired change).
+    tests_planned:
+      - "csp.spec.ts [browser]: the scenarios above against dist/ and storybook-static/; the positive control"
+  - id: FR-DIAGRAM-15
+    text: >-
+      **Never SVG.** No module under web/src/diagram imports `exportToSvg`, `exportToBlob` or `exportToCanvas`, or
+      creates a `Blob` or object URL; no diagram is ever rendered as an `image/svg+xml` blob (WEB-RENDER).
+    tests_planned:
+      - "no-export.test.ts [unit]: a source scan of web/src/diagram"
+  - id: FR-DIAGRAM-16
+    text: >-
+      **Accessibility.** Every diagram has its text equivalent in a collapsed disclosure ("Diagram as text") after it;
+      the canvas container has an accessible name from the diagram's first node labels; the keyboard form reaches every
+      action the canvas offers for a graph item or a draw view; state is never carried by colour alone (a blanked label
+      shows "?"); with `prefers-reduced-motion: reduce` nothing animates. Contrast follows Calm (text 4.5:1, graphics
+      3:1) in light and dark.
+    tests_planned:
+      - "a11y.spec.ts [browser]: axe on each view in light and dark; the disclosure; a graph item answered by keyboard alone; no animation under reduced motion"
+  - id: FR-DIAGRAM-17
+    text: >-
+      **Stories.** Storybook stories for each role (English and Russian labels), a graph item before and after its
+      outcome, the load-failure fallback and a refused scene, built by `npm run build-storybook` with FR-DIAGRAM-2's
+      plugin.
+    tests_planned:
+      - "DiagramView.stories.tsx [story]; the stories render through composeStories in jsdom without an error"
+
+invariants:
+  - id: INV-DIAGRAM-1
+    text: >-
+      Conversion and reading agree: for every spec that `validate` accepts and every role, `toExcalidraw(spec, role)`
+      passes `validateScene`, and `fromScene` of it returns exactly the pairs the role shows (all edges for worked,
+      the non-blanked edges for completion, none for draw), with zero unbound arrows, free texts and new shapes
+      (property test over generated specs).
+  - id: INV-DIAGRAM-2
+    text: >-
+      No refused content passes: for every generated scene that contains a link, a refused element type or files,
+      `validateScene` refuses it; every scene it accepts contains none of them (property test).
+  - id: INV-DIAGRAM-3
+    text: >-
+      The patch fails closed: for every single-byte change in a pinned target and every change of a row's anchor, the
+      plugin throws before any output is written (property test over generated mutations of the pinned bytes, run in
+      Node).
+  - id: INV-DIAGRAM-4
+    text: >-
+      `diff` is total and consistent: for every key and response over the same given nodes, missing + reversed and
+      extra + reversed equal the sizes of key ∖ response and response ∖ key (a reversed edge counted once), and the
+      outcome is `correct` iff both are empty (property test).
+
+vectors:
+  - id: VEC-DIAGRAM-1
+    source: Hand-built diagram/v1 specs, English and Russian placeholder labels (from the spike's fixtures/specs.json), plus one invalid case per reason of FR-DIAGRAM-5
+    file: spec/fixtures/WEB-DIAGRAM/specs.json
+  - id: VEC-DIAGRAM-2
+    source: The spike's fixtures/hostile-scene.json (link, image with a data: file, embeddable, iframe) split into one case per FR-DIAGRAM-7 code, plus a valid scene
+    file: spec/fixtures/WEB-DIAGRAM/scenes.json
+  - id: VEC-DIAGRAM-3
+    source: Hand-built graph grading cases (exact, missing, reversed, extra, mixed, empty = skipped, unknown node, self-loop, 33 pairs), expected values from ADR-0047 Decision 3; shared with SRV-LEARNER's grader
+    file: spec/fixtures/WEB-DIAGRAM/graph.yaml
+  - id: VEC-DIAGRAM-4
+    source: A hand-built lesson fixture (nbformat, placeholder text) with one diagram per role and one graph item, for the [browser] tests and stories
+    file: spec/fixtures/WEB-DIAGRAM/lesson.json
+
+nfr:
+  - id: NFR-DIAGRAM-1
+    metric: >-
+      gzip size in bytes (Node zlib, level 9) of the lazy canvas chunk (web/src/diagram/Canvas.tsx and what it pulls
+      in eagerly) in the production build. Initial value: the spike's patched lazy chunk, 358,747 B (patched run 1,
+      Vite 8.3.8), + 10 %; re-measured at Green and the threshold reset to the measured value + 10 % in the same
+      change.
+    threshold: 394622
+    verified_by: test
+
+defers:
+  - "Hub and course maps (ADR-0047 open question 5): native SVG or Excalidraw, decided when the hub is specified."
+  - "Drafter-written diagrams: after the visual note's `diagram-cost` spike passes (ADR-0047 Decision 2); until then only code-derived dependency diagrams."
+  - "Tutor-time diagrams: not in ADR-0047; would need a tutor-cost spike and their own ADR."
+  - "Storing learner scenes on the server: none in v1 (ADR-0047 Decision 6); a later change validates on the server too."
+  - "The `visual-moments` experiment: its own pre-registration and arm stamp."
+  - "An Excalidraw upgrade: a new patch table and a re-run of the spike harness, or its successor in e2e/, under the unchanged CSP (ADR-0047 Decision 1)."
+
+open_points:
+  - "ADR-0047 is proposed; this spec stays draft until the owner accepts it (H3). Its open questions 2 (grading rule), 3 (role table), 4 (limits) and 6 (roughness) set values this spec names."
+  - "The 0.18.1 shortcut list of FR-DIAGRAM-11 is read from the package at Red time; the spike's review found `f` and Cmd+K live and `9` opening no chooser; the rest are unmeasured."
+  - "Paths reached only by build-time evidence in the spike (laser cursor, image-preview cursor, the eraser function's theme-change caller) get a browser scenario at Red if the canvas can reach them; laser and image are hidden tools, so likely only the eraser on a theme change."
+
+review: null
