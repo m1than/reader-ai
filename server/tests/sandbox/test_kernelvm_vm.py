@@ -2,9 +2,10 @@
 owner's Mac with apple/container 1.7.1 running and `sudo bash deploy/host/kernel-pf-install.sh` done once.
 
 Opt-in: READER_TEST_VM=1 (OPS-SANDBOX test_level_vm). The tests use the helper's `test` anchor only, never the
-stack's. OPS-SANDBOX's session fixture `vm_session` holds the host-wide lock /tmp/reader-ai-test-vm.lock
-(opened with O_NOFOLLOW), sweeps stale `rkt-` projects and loads the run's kernel image into apple/container's
-store; the projects here are named under that session's prefix, so its sweep removes them. Zero credit.
+stack's. They live beside OPS-SANDBOX's [vm] tests so that one session fixture, `vm_session`, holds the
+host-wide lock /tmp/reader-ai-test-vm.lock (opened with O_NOFOLLOW), sweeps stale `rkt-` projects and loads
+the run's kernel image into apple/container's store; the projects here are named under that session's prefix,
+so its sweep removes them. Zero credit.
 
 @trace FR-CLI-27
 """
@@ -20,8 +21,8 @@ from typing import Any
 
 import pytest
 
-from sandbox.conftest import IMAGE, image  # noqa: F401 - the session image fixture vm_session needs
-from sandbox.vm_support import PROJECT, free_port_base, requires_vm, vm, vm_session  # noqa: F401
+from .conftest import IMAGE
+from .vm_support import PROJECT, free_port_base, requires_vm, vm
 
 pytestmark = [vm, requires_vm]
 HELPER = "/usr/local/sbin/reader-kernel-pf"
@@ -34,7 +35,7 @@ def sh(*argv: str) -> subprocess.CompletedProcess[str]:
 
 
 @pytest.fixture
-def driver(vm_session: Path) -> Iterator[Any]:  # noqa: F811 - the imported session fixture
+def driver(vm_session: Path) -> Iterator[Any]:
     from reader.cli import kernelvm
     from reader.cli.runner import SubprocessRunner
 
@@ -51,11 +52,11 @@ def driver(vm_session: Path) -> Iterator[Any]:  # noqa: F811 - the imported sess
     d = kernelvm.Driver(runner=SubprocessRunner(), env=ENV, project=run_id, kernels=kernels, anchor="test",
                         image=IMAGE, caller_write=caller_write, caller_running=lambda _c: True)
     d.tokens = tokens
-    d.start()
-    deadline = time.monotonic() + 180
-    while time.monotonic() < deadline and any(s.state != "served" for s in d.states().values()):
-        time.sleep(0.5)
     try:
+        d.start()
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline and any(s.state != "served" for s in d.states().values()):
+            time.sleep(0.5)
         yield d
     finally:
         d.stop()
