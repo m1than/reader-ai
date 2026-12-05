@@ -3124,7 +3124,18 @@ tasks:
         applied as README revision 2 (connect failure settles $0, run-level voids outrank fails, reserve base 1,294);
         round 3 on 24c61a2b (revision 2 diff) VERDICT approve, its non-blocking items applied as revision 3 (89364765)",
       run: "not run; the coordinator runs `bash spikes/thinking-probe/run.sh` after the merge, then records the run
-        log, RESULT.md and the budget.ledger row" }
+        log, RESULT.md and the budget.ledger row",
+      probe2: { branch: V/thinking-probe-2,
+        built: "README section 'Probe 2' (pre-registered 2026-12-06): per model B1, B2 with MAX_THINKING_TOKENS=0 +
+          CLAUDE_CODE_EXTRA_BODY={\"thinking\":{\"type\":\"between_tools\"}}, no capability override, no new control
+          (run 1's controls stand: 225 / 115 thinking tokens); pass iff exactly one 200 per call carrying exactly
+          between_tools, no thinking block, response and settle-path thinking 0; fail codes between_tools_rejected,
+          thinking_nonzero, request_not_between_tools, thinking_unreported, multiple_requests, other_error; fallback
+          arm (+ override) not run here. No re-roll per probe (ledger rows carry `probe`). Upper estimate $0.546240
+          <= $0.988300 left. Dry run ($0) ok: between_tools on the wire for both models, one request per call, no
+          temperature, output_config {effort: medium}",
+        review: "pending",
+        run: "not run" } }
   - { id: V.spike.rerank-local, stage: V, kind: spike, status: blocked, needs: [V.spike.prefix-find],
       branch: V/rerank-local,
       prepared: "spikes/rerank-local/ (owner-run, zero credit, about 25 min; BAAI/bge-reranker-v2-m3 rev 953dc6f6 on
