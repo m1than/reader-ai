@@ -15,8 +15,8 @@
 #
 # Refuses before any call: a live budget left (docs/progress.yaml) below the $1.00 cap; every model already measured
 # in this probe (no re-roll, per probe; a model measured earlier in it is skipped); an upper estimate above what is
-# left of the lifetime cap; files under spikes/thinking-probe that differ from HEAD. During the run a call starts only when what is left covers its
-# reserve.
+# left of the lifetime cap; files under spikes/thinking-probe that differ from HEAD. During the run a call starts only
+# when what is left covers its reserve.
 #
 # Token: as spikes/intake-cost/run.sh, this runner reads the Keychain item reader-ai/claude-oauth-token and pipes it to
 # the container on stdin, never printed, never in `docker inspect`. The agent may run it (budget

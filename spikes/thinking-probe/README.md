@@ -400,6 +400,11 @@ token or environment value.
    waits for a recorded owner decision (Permission). Non-blocking, applied: codes 4 and 5 may co-occur (text aligned
    with the code); `thinking_unreported` is reported as "count unreported", not "thought"; the all-harness-error cost
    note; the self-test wording in Cost; `anthropic_beta_chars`; the stdout privacy text in probe.py and here.
+2. 2026-12-06, after deep-reviewer round 2 (approve, on 6fdb946d), its non-blocking items: code 1 matches against the
+   recorded `error_message`, which keeps at most 300 characters of the API's text; a field name beyond character 300
+   would be missed, so the cut can only turn a rejection into void `upstream_4xx:400`, never a void into a fail (it
+   errs safe; run 1's message named the field within its first 60 characters). A run.sh comment rewrapped; the Review
+   section records both rounds. No rule or code change.
 
 **Files.** `probe.py` (the arm, the stub, the proxy's two extra fields, the probe 2 verdict and dry-run check, the
 per-probe no-re-roll), `run.sh` (comments and the ledger row's text); `Dockerfile` unchanged.
@@ -412,4 +417,11 @@ per-probe no-re-roll), `run.sh` (comments and the ledger row's text); `Dockerfil
 
 ## Review
 
-(pending)
+- Probe 1: deep-reviewer rounds 1 (changes), 2 and 3 (approve); recorded in docs/progress.yaml
+  (`V.spike.thinking-probe` `review`) and in "Revisions before the run".
+- Probe 2, round 1 on ef56da60: VERDICT changes. Blocking: an account-error 400 could become a final
+  `between_tools_rejected` (fixed: the message must name `thinking` or `between_tools`); the permission question was
+  left to the coordinator (fixed: the paid run waits for a recorded owner decision). Applied as probe 2 revision 1.
+- Probe 2, round 2 on 6fdb946d: VERDICT approve, no blocking. Non-blocking: keep the owner ask (kept); the
+  300-character `error_message` cut errs safe (noted in probe 2 revision 2); a run.sh comment width and this section
+  (fixed in revision 2).

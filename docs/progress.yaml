@@ -3138,7 +3138,8 @@ tasks:
           invalid_request_error from an account error, e.g. credit balance, would be a final fail -> code 1 now needs
           the message to name thinking/between_tools, else void upstream_4xx:400; the permission question was left to
           the coordinator -> the paid run waits for a recorded owner decision); non-blocking applied as README probe 2
-          revision 1",
+          revision 1 (6fdb946d); round 2 on 6fdb946d VERDICT approve, no blocking; its non-blocking items applied as
+          revision 2 (the 300-character error_message cut errs safe, noted; run.sh comment; README Review)",
         run: "not run; waits for the owner's permission (ask)",
         ask: "owner: extend budget.thinking_probe_by_agent ('at most 3 calls each', used up by run 1) to probe 2's 2
           calls per model (between_tools), inside the same $1 lifetime cap ($0.9883 left, upper estimate $0.546240)?
