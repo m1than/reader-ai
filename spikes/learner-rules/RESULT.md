@@ -169,9 +169,9 @@ configuration.
 
 **Also reported:** the next counted event after every uncensored decision is a `recheck` (share 1.000 everywhere),
 so part 1's unit and Decision 1's "later counted re-check" agree. Probes answered correctly: 0.475–0.496.
-Flags per run (median): 41 at baseline, 37–42.5 at cap 5, 56 at cap 8. Study days with two sessions: 0.32–0.37 at
-cap 5, 0.45–0.46 at cap 8. Review items a study day: 0.51–0.55 at cap 5 review-first, 1.05 lesson-first, 0.68–0.70
-at cap 8.
+Flags per run (median): 41 at baseline, 37–42.5 at cap 5 review-first, 43 lesson-first, 56 at cap 8. Study days
+with two sessions: 0.32–0.37 at cap 5, 0.45–0.46 at cap 8. Review items a study day: 0.50–0.55 at cap 5
+review-first, 1.05 lesson-first, 0.68–0.70 at cap 8.
 
 ## The recommendation rule (ADR-0043 Decision 4, applied mechanically by `run1b.py`)
 
@@ -197,22 +197,24 @@ meet their review first.
 ## Compared with the expectations (written before the run)
 
 - Baseline decisions: expected near part 1's 12; **measured 46** (censored 0.754 against part 1's 0.92). Wrong.
-  Part 1b's serving model differs from part 1's in two ways: review days run two sessions, each with its own cap
-  (6.53 re-check minutes a day against part 1's 4.81 re-checks), and the review skips an item already served as a
-  re-check in its session. How much each contributes to the difference was **not measured**; the first is the
+  Part 1b's serving model differs from part 1's in three ways: review days run two sessions, each with its own cap
+  (6.53 re-check minutes a day against part 1's 4.81 re-checks); the review skips an item already served as a
+  re-check in its session; and a concept flagged again while its review waits is queued once. How much each contributes to the difference was **not measured**; the first is the
   likely main one (an estimate, not a measurement). The lesson-first baseline gives 60.
 - Minutes about 5–6 a day at baseline: measured 6.53, slightly above. Probe share 0.93–0.97: measured 0.955.
 - Recommendation `cap5/slots1` or `cap5/slots2`: measured `cap5/slots1`. `revisit_when` (3) not firing: as
   expected. Lesson-first probe share at or above review-first: 0.971 ≥ 0.955, as expected.
-- Reserved slots and decisions: one reserved slot adds 25 decisions at cap 5; going from cap 5 to cap 8 adds 87, but
-  costs 4.5 more minutes a day and fails the 10-minute bar.
+- "Reserved slots raise decisions more per slot than a larger cap without reservation": **wrong**. At cap 5 the
+  first reserved slot adds 25 decisions and the second 15; 3 more cap slots (cap 8) add 87, 29 a slot, but cost 4.5
+  more minutes a day and fail the 10-minute bar. At cap 8, reserved slots add 1 and 3.
 
 ## What it means (for the owner's choice; no ADR or live value changes here)
 
 1. ADR-0043 Decision 4's rule recommends **cap 5 with 1 reserved `mastered` slot** as the next `rules_version`
-   (ADR-0039 A5). It applies only after the owner agrees (Decision 4, "Who decides"); the owner's confirm round 3
-   said the cap and order are decided by this rule's output.
-2. H-cap holds in the simulation: censoring falls with reserved slots (0.754 → 0.549 → 0.209) and with a larger cap
+   (ADR-0039 A5). The baseline already meets both bars, so no change also meets them. It applies only after the
+   owner agrees (Decision 4, "Who decides"); the owner's confirm round 3 said the cap and order are decided by
+   this rule's output.
+2. Consistent with H-cap in the simulation: censoring falls with reserved slots (0.754 → 0.549 → 0.209) and with a larger cap
    (0.401). But under Decision 3's serving model the baseline already reaches the n of 30 by course end (median 46),
    which part 1's schedule did not (12).
 3. Reserved slots trade probe coverage for decisions: with 2 slots, 12.6% of gap flags get their review before a
@@ -223,4 +225,7 @@ meet their review first.
 ## Run log
 
 README.md "Run log (part 1b)": two pre-registration review rounds (changes-required, then approve), the
-non-blocking fixes committed as 19eadb71, then this single run. No void, no re-run.
+non-blocking fixes committed as 19eadb71, then this single run. No void, no re-run. Result review: deep-reviewer
+**approve** on 15b512c6, no blocking; its non-blocking text fixes applied (two ranges corrected, the expectation on
+reserved slots marked wrong, "consistent with H-cap", the third serving-model difference, the baseline sentence in
+item 1); no number changed. The run's times trace to the README run log; `summary-1b.json` records no timestamp.

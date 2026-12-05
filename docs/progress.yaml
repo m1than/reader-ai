@@ -2578,8 +2578,19 @@ tasks:
       ask: "ADR-0043: accept, change or reject; open questions: (2) re-check cap/order after part 1b's H-cap numbers,
         (3) the time zone of the 1-day rule (initial UTC), (4) A1 principle-pair via its own spec, A7 and objectives
         left to their measurements and own ADRs" }
-  - { id: V.spike.learner-rules-1b, stage: 6, kind: spike, status: in_progress, needs: [V.adr-learner-rules],
+  - { id: V.spike.learner-rules-1b, stage: 6, kind: spike, status: done, needs: [V.adr-learner-rules],
       branch: V/lrules-1b,
+      review: "deep-reviewer (Fable): pre-registration round 1 changes-required on 04d6bc92 (1 blocking: review-first
+        session order justified by a false claim; fixed: stated as the less favourable order, lesson-first baseline
+        added as reported-only); round 2 approve on 52c579bb; non-blocking fixes 19eadb71 before the run; result
+        review approve on 15b512c6 (non-blocking text fixes, no number changed)",
+      result: "spikes/learner-rules/RESULT.md part 1b; one run 2026-12-05 from 19eadb71, 7 configs x 1,000 seeds, $0,
+        simulated learners (not the owner). ADR-0043 Decision 4's rule recommends cap 5 with 1 reserved mastered slot
+        (median 71 uncensored decisions at course end, 6.60 re-check minutes a study day); cap 5/2 slots also
+        qualifies (86, 6.39); cap 8 fails the 10-minute bar (11.06-11.09). The baseline cap 5/0 slots already meets
+        both bars under Decision 3's serving model (46, 6.53), so no change also meets them. Probe before review
+        0.955 at baseline: revisit_when (3) does not fire; 0.913 at 1 slot, 0.844 at 2 slots. Flag-to-probe 1 day
+        everywhere. Day boundary Asia/Dubai in rules.day_of (part 2). The owner chooses the rules_version",
       what: "ADR-0043 Decision 4: $0 simulation, run once, pre-registered in spikes/learner-rules/README.md and
         reviewed before the run: Decision 3's serving model with served_as/session_kind read from events; the five
         H-cap configurations (cap 5/8 x reserved mastered slots 0/1/2 minus the baseline); reports uncensored
