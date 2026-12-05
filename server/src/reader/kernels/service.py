@@ -199,6 +199,7 @@ class KernelService:
             raise ServiceError(404, "not_found")
         if reply.status not in (200, 204):
             raise ServiceError(502, "kernel_upstream")
+        log.info("kernel_interrupt handle=%s session=%s", handle, session.id)  # FR-KERNEL-15
 
     def _upstream_error(self, e: UpstreamError) -> ServiceError:
         if _unavailable(e):

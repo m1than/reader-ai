@@ -48,6 +48,7 @@ log = logging.getLogger("reader.kernels")
 MAX_CONNECTIONS: Final = 2       # FR-KERNEL-7
 TICK_S: Final = 0.25
 RECHECK_S: Final = 60.0          # FR-KERNEL-7
+EXECUTE_STATUSES: Final = frozenset({"ok", "error", "aborted"})  # FR-KERNEL-15; anything else logs `other`
 
 
 def nbytes(frame: str | bytes) -> int:
@@ -318,6 +319,14 @@ class Hub:
         self._broadcast_text(text)
         if msg["channel"] == "shell":
             if mt == "execute_reply" and self.inflight is not None and pid == self.inflight.msg_id:
+                status = msg["content"].get("status")
+                ms = int((self.service.clock() - self.inflight.started) * 1000)
+                log.info(  # FR-KERNEL-15: a closed-set status, never the reply's text (INV-KERNEL-6)
+                    "kernel_execute session=%s status=%s ms=%d",
+                    self.session.id,
+                    status if isinstance(status, str) and status in EXECUTE_STATUSES else "other",
+                    ms,
+                )
                 await self._finished(pid)
             elif pid is not None:
                 self.pending_other.discard(pid)
