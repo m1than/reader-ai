@@ -1,0 +1,608 @@
+"""Dry run: the whole flow with a fake model on a synthetic source (no network, no Keychain, no book text, $0).
+
+    bash spikes/prerequisites-cost/run.sh --dry-run      (python3 -E dryrun.py)
+
+It drives compile_lesson end to end through scenarios that reach every stop, checks every rule on mutated notebooks,
+fuzzes the validators with wrongly typed values, checks the report validators, the arms, the evaluator's decision
+rules and the driver's budget, spend, close and next-run decisions. Exits non-zero on the first failed expectation;
+prints counts.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import copy
+import json
+import math
+import random
+import sys
+import tempfile
+import traceback
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import driver
+import evaluate
+import pipeline
+import prompts
+import rules as R
+
+CHECKS = {"ok": 0}
+PRICES = {"claude-opus-5-5": {"input": 4.0, "output": 20.0, "cache_write_1h": 8.0, "cache_read": 0.2},
+          "claude-sonnet-5-5": {"input": 2.0, "output": 10.0, "cache_write_1h": 4.0, "cache_read": 0.1}}
+SALT = {"salt": "ps-2026-12-a", "arm_skills": ["A1"]}
+
+
+def expect(cond: bool, what: str) -> None:
+    if not cond:
+        print(f"DRY RUN FAIL: {what}")
+        sys.exit(1)
+    CHECKS["ok"] += 1
+
+
+# ---------------------------------------------------------------- synthetic material and notebook
+
+def synthetic_source(directory: Path) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    for page in (1, 2, 3):
+        paras = [f"# Synthetic heading {page}"] + [f"Synthetic paragraph {page}.{k}: placeholder text, no book."
+                                                   for k in range(1, 4)]
+        (directory / f"p{page:04d}.md").write_text("\n\n".join(paras), encoding="utf-8")
+
+
+CONCEPTS = ["con:alpha", "con:bravo", "con:charlie", "con:delta", "con:echo"]
+
+
+def choice(correct: int = 0) -> dict[str, Any]:
+    return {"type": "choice", "options": ["option one", "option two", "option six"], "correct": correct}
+
+
+def notebook() -> dict[str, Any]:
+    cells: list[dict[str, Any]] = [
+        {"id": "pre", "kind": "diagnostic", "source": "", "routes": {"a": ["e-alpha"]},
+         "questions": [{"id": "q1", "text": "Q?", "concepts": ["con:alpha"], "answer": choice()},
+                       {"id": "q2", "text": "Q?", "concepts": ["con:echo"], "answer": {"type": "exact",
+                                                                                     "values": ["x"]}}]},
+        {"id": "route", "kind": "route", "source": "", "source_refs": [{"span": "s1"}]}]
+    items: list[dict[str, Any]] = []
+    for n, con in enumerate(CONCEPTS):
+        slug = con[4:]
+        cells.append({"id": f"e-{slug}", "kind": "explain", "source": "text",
+                      "claims": [{"id": "c1", "text": "claim", "citations": [{"span": f"s{n + 2}"}]}]})
+        if n < 4:
+            cells.append({"id": f"pp-{slug}", "kind": "principle_pair", "source": "", "concepts": [con],
+                          "skill": "A1", "cases": [{"id": "a", "text": "short case one", "surface": "kitchen"},
+                                                   {"id": "b", "text": "short case two", "surface": "harbour"}],
+                          "prompt": "What do both share?",
+                          "compare": {"id": "cmp", "text": "Shared?", "answer": {"type": "self", "key": "k"}},
+                          "principle_item": f"p-{slug}"})
+            items += [{"id": f"p-{slug}", "text": "?", "concepts": [con], "answer": choice(1), "skill": "A1",
+                       "facet": "principle", "principle": {"text": "principle", "citations": [{"span": "s2"}]}},
+                      {"id": f"f-{slug}", "text": "?", "concepts": [con], "answer": choice(2), "skill": "A1",
+                       "facet": "far_case", "far_label": "domain"}]
+        else:
+            items += [{"id": f"i1-{slug}", "text": "?", "concepts": [con], "answer": choice()},
+                      {"id": f"i2-{slug}", "text": "?", "concepts": [con],
+                       "answer": {"type": "number", "value": 2, "tolerance": 0}}]
+    cells += [{"id": "check", "kind": "check", "source": "", "items": items},
+              {"id": "card", "kind": "recall", "source": "", "front": "f", "back": "b", "concepts": ["con:alpha"]},
+              {"id": "notes", "kind": "notes", "source": ""}]
+    return {"teaches": list(CONCEPTS), "cells": cells}
+
+
+# ---------------------------------------------------------------- the fake model
+
+class Fake:
+    """Answers by stage (recognised from the system prompt's instructions); `script[stage]` is a list of behaviours
+    consumed per call (the last repeats): ok | bad_nb | arms | unsupported | blocking | truncated | transient |
+    invalid | budget_flag | budget_flag_bad | budget_recovery | dear | hang."""
+
+    def __init__(self, script: dict[str, list[str]], extra: float = 0.0, thinking: int | None = 0) -> None:
+        self.script, self.extra, self.thinking = script, extra, thinking
+        self.n: dict[str, int] = {}
+        self.calls: list[tuple[str, float, str]] = []
+
+    @staticmethod
+    def stage_of(system: str) -> str:
+        for name, text in (("prerequisites", prompts.PREREQUISITES), ("fact_check", prompts.FACT_CHECK),
+                           ("adversarial_review", prompts.REVIEW)):
+            if system.endswith(text):
+                return name
+        return "revise" if "You are revising" in system else "draft"
+
+    async def __call__(self, model: str, system: str, user: str, cap: int, budget: float) -> dict[str, Any]:
+        stage = self.stage_of(system)
+        i = self.n.get(stage, 0)
+        self.n[stage] = i + 1
+        plan = self.script.get(stage, ["ok"])
+        how = plan[min(i, len(plan) - 1)]
+        self.calls.append((stage, budget, system.split("\n", 1)[0]))
+        if how == "hang":
+            await asyncio.sleep(5)
+        payload = json.loads(user)
+        out: Any
+        is_error, subtype, stop, messages = False, "success", "end_turn", 1
+        if stage in ("draft", "revise"):
+            out = notebook()
+            if how == "bad_nb":
+                out["cells"][-3]["items"] = [it for it in out["cells"][-3]["items"] if it["id"] != "i2-echo"]
+            if how == "arms":
+                out["arms"] = {"con:alpha": "pair"}
+        elif stage == "fact_check":
+            keys = payload["claims"]
+            out = {"verdicts": [{"cell": k["cell"], "claim": k["claim"], "verdict": "supported", "spans": ["s2"],
+                                 "credibility": 2, "note": "n"} for k in keys]}
+            if how == "unsupported":
+                out["verdicts"][0].update(verdict="unsupported", spans=[], credibility=4)
+        elif stage == "adversarial_review":
+            out = {"findings": [{"cell": "e-alpha", "claim": None, "blocking": how == "blocking", "text": "t"}]}
+        else:
+            t = payload["teaches"]
+            out = {"edges": [{"from": t[0], "to": "con:basics", "source": {"span": "s1"}, "reason": "r"},
+                             {"from": t[1], "to": t[0], "source": None, "reason": "r"},
+                             {"from": t[0], "to": t[1], "source": None, "reason": "cycle"},
+                             {"from": t[2], "to": t[2], "source": None, "reason": "self"},
+                             {"from": "con:not-taught", "to": t[0], "source": None, "reason": "invalid"}]}
+        text = json.dumps(out, ensure_ascii=False)
+        out_tokens = math.ceil(len(text) / 2.5)
+        if how == "truncated":
+            text, out_tokens, stop = text[: len(text) // 2], cap, "max_tokens"
+        if how == "transient":
+            text, is_error, subtype = "", True, "error_during_execution"
+        if how == "invalid":
+            text = "not json"
+        if how in ("budget_flag", "budget_flag_bad", "budget_recovery"):
+            is_error, subtype = True, "error_max_budget_usd"
+        if how in ("budget_flag_bad", "budget_recovery"):
+            text = text[: len(text) // 2]
+        if how == "budget_flag_bad":
+            messages = 2   # a thinking block and a text block: one response, two assistant messages
+        if how == "budget_recovery":
+            messages, out_tokens = 3, cap + 500   # the result's usage sums the recovery requests
+        if how == "noresult":
+            return {"text": "", "usage": {}, "cost": None, "stop_reason": None, "subtype": None, "is_error": True,
+                    "num_turns": None, "assistant_messages": 0, "thinking_tokens": None, "wall_s": 0.0}
+        p = PRICES[model]
+        in_tokens = math.ceil((len(system) + len(user)) / 2.5)
+        cost = (in_tokens * p["cache_write_1h"] + out_tokens * p["output"]) / 1e6
+        if how == "dear":
+            cost += self.extra
+        return {"text": text, "usage": {"input_tokens": 3, "cache_creation_input_tokens": in_tokens,
+                                        "output_tokens": out_tokens}, "cost": round(cost, 6), "stop_reason": stop,
+                "subtype": subtype, "is_error": is_error, "num_turns": 1, "assistant_messages": messages,
+                "thinking_tokens": self.thinking, "wall_s": 0.0}
+
+
+def config(src: Path, run_id: str, cap: float = 8.0, sha: str | None = None) -> dict[str, Any]:
+    import yaml
+    catalogue = yaml.safe_load((driver.REPO / "spec/fixtures/SRV-SKILLS/skills.yaml").read_text(encoding="utf-8"))
+    return {"run_id": run_id, "commit": "dry-run", "cap_usd": cap, "source_dir": str(src), "source_sha256": sha,
+            "lesson": {"id": "SYN", "title": "Synthetic", "sections": ["one"]}, "catalogue": catalogue,
+            "pricing": PRICES}
+
+
+def run(tmp: Path, src: Path, run_id: str, script: dict[str, list[str]], cap: float = 8.0,
+        sha: str | None = None, extra: float = 0.0, thinking: int | None = 0) -> tuple[dict[str, Any], Fake]:
+    fake = Fake(script, extra, thinking)
+    s = asyncio.run(pipeline.compile_lesson(config(src, run_id, cap, sha), fake, tmp / "results" / run_id,
+                                            tmp / "text" / run_id))
+    return s, fake
+
+
+def stages(s: dict[str, Any]) -> list[str]:
+    return [c["stage"] for c in s["calls"]]
+
+
+# ---------------------------------------------------------------- the checks
+
+def scenarios(tmp: Path, src: Path) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    # three loops (rules, then fact_check, then review fail once each), then passes
+    s, f = run(tmp, src, "r01-loops", {"draft": ["bad_nb"], "fact_check": ["unsupported", "ok"],
+                                       "adversarial_review": ["blocking", "ok"]})
+    expect(s["status"] == "measured" and s["stop"] == "passed" and s["loops"] == 3, "r01 three loops then passed")
+    expect(stages(s) == ["draft", "revise", "fact_check", "revise", "fact_check", "adversarial_review", "revise",
+                         "fact_check", "adversarial_review", "prerequisites"], "r01 stage order (FR-PIPELINE-5)")
+    pr = s["prerequisites"]
+    expect(pr["edges"] == 2 and pr["dropped"] == {"invalid": 1, "self": 1, "duplicate": 0, "cycle": 1,
+                                                  "over_cap": 0} and pr["sourced"] == 1, "prerequisites edge check")
+    fin = s["final"]
+    expect(fin["a1_rule_failures"] == 0 and fin["a1_concepts_planned"] == 4 and fin["arm_invariant"], "r01 final")
+    expect(fin["removed_pair_cells"] == sum(1 for c in CONCEPTS[:4] if R.arm(c, SALT["salt"]) == "control"),
+           "control pair cells removed")
+    rows = [json.loads(x) for x in (tmp / "results/r01-loops/calls.jsonl").read_text().splitlines()]
+    expect(sum(1 for r in rows if r.get("intent")) == len(s["calls"]) == sum(1 for r in rows if not r.get("intent")),
+           "an intent row precedes every call")
+    expect(abs(driver.spent_in(tmp / "results/r01-loops") - s["total_cost_usd"]) < 1e-6, "spent_in = summary")
+    expect(all(0.01 <= b for _, b, _ in f.calls), "max_budget_usd passed to every call")
+    expect({h for _, _, h in f.calls} == {"Compile run r01-loops."}, "per-run first line (cold cache across runs)")
+    out["loops"] = s
+    # clean first pass, model-written arms dropped, thinking not reported
+    s, _ = run(tmp, src, "r02-clean", {"draft": ["arms"]}, thinking=None)
+    expect(s["stop"] == "passed" and s["loops"] == 0, "r02 clean pass")
+    out["clean"] = s
+    # truncated revise: measured; fact_check, review and prerequisites still measured on the last valid notebook
+    s, _ = run(tmp, src, "r03-trunc", {"draft": ["bad_nb"], "revise": ["truncated"]})
+    expect(s["status"] == "measured" and s["stop"] == "truncated" and s["stop_stage"] == "revise"
+           and stages(s) == ["draft", "revise", "fact_check", "adversarial_review", "prerequisites"],
+           "r03 truncation: measurement-only checks and prerequisites")
+    out["trunc"] = s
+    # a provider error, even one followed by a good answer: void at once, never retried into the formula
+    s, _ = run(tmp, src, "r04-void", {"fact_check": ["transient", "ok"]})
+    expect(s["status"] == "void" and s["stop"] == "void_provider"
+           and sum(1 for c in s["calls"] if c["stage"] == "fact_check") == 1 and s["prerequisites"] is None,
+           "r04 a provider error voids the run at once")
+    # a call with no result: booked at its bound for the caps, and the run is void
+    s, _ = run(tmp, src, "r04b-noresult", {"adversarial_review": ["noresult"]})
+    nr = [c for c in s["calls"] if c["stage"] == "adversarial_review"]
+    expect(s["status"] == "void" and len(nr) == 1 and nr[0]["cost_assumed"]
+           and nr[0]["total_cost_usd"] == nr[0]["bound_usd"]
+           and abs(driver.spent_in(tmp / "results/r04b-noresult") - s["total_cost_usd"]) < 1e-6,
+           "r04b a result-less call: booked at its bound, run void")
+    expect(evaluate.evaluate([s])["measured_runs"] == 0, "an assumed cost never reaches the formula")
+    # invalid output three times: stage_failed (measured fail)
+    s, _ = run(tmp, src, "r05-invalid", {"adversarial_review": ["invalid"]})
+    expect(s["status"] == "measured" and s["stop"] == "stage_failed", "r05 stage_failed")
+    out["failed"] = s
+    # invalid once then valid: retried, the run passes
+    s, _ = run(tmp, src, "r06-retry", {"fact_check": ["invalid", "ok"]})
+    expect(s["stop"] == "passed" and [c["attempt"] for c in s["calls"] if c["stage"] == "fact_check"] == [1, 2],
+           "r06 retry after output_invalid")
+    # review always blocking: loop_limit after 3 loops, prerequisites still measured
+    s, _ = run(tmp, src, "r07-limit", {"adversarial_review": ["blocking"]})
+    expect(s["stop"] == "loop_limit" and s["loops"] == 3 and s["prerequisites"] is not None, "r07 loop_limit")
+    out["limit"] = s
+    # tight cap: the loop rule refuses a loop (loop_cap), prerequisites reserved and run
+    probe = pipeline.Run(config(src, "probe"), Fake({}), tmp / "probe", tmp / "probe-text")
+    n = len(json.dumps(notebook(), ensure_ascii=False))
+    first = sum(c["total_cost_usd"] for c in out["limit"]["calls"][:3])
+    loop_need = probe.planned(["revise", "fact_check", "adversarial_review", "prerequisites"], n)
+    draft_prompt = len(probe.head) + len(probe.source) + len(R.PREAMBLE) + len(probe.instructions["draft"]) + 200
+    draft_need = probe.reserve("draft", draft_prompt)[0] + probe.planned(
+        ["fact_check", "adversarial_review", "prerequisites"], pipeline.STAGES["draft"][1] * 2)
+    cap = draft_need + 0.01
+    extra = cap - loop_need - first + 0.05
+    expect(extra > 0, "r08 set-up")
+    s, _ = run(tmp, src, "r08-loopcap", {"draft": ["dear"], "adversarial_review": ["blocking"]}, cap=cap,
+               extra=extra)
+    expect(s["stop"] == "loop_cap" and s["loops"] == 0 and s["prerequisites"] is not None
+           and s["total_cost_usd"] <= cap, "r08 loop rule refuses, prerequisites run, spend under cap")
+    out["loopcap"] = s
+    # the review refused inside a pass (budget_refused): the measurement-only review is refused too -> unmeasured
+    r_rev = probe.planned(["adversarial_review"], n)
+    r_pre = probe.planned(["prerequisites"], n)
+    spent_draft = out["clean"]["calls"][0]["total_cost_usd"]
+    fc_cost = out["clean"]["calls"][1]["total_cost_usd"]
+    extra = cap - spent_draft - fc_cost - r_pre - r_rev / 2
+    s, _ = run(tmp, src, "r09-refused", {"fact_check": ["dear"]}, cap=cap, extra=extra)
+    expect(s["stop"] == "budget_refused" and s["stop_stage"] == "adversarial_review" and s["prerequisites"]
+           and s["unmeasured"] == ["adversarial_review:refused"] and s["total_cost_usd"] <= cap,
+           "r09 budget_refused: review unmeasured, prerequisites run")
+    out["refused"] = s
+    # a call that overran its estimate leaves too little for prerequisites: `cap` (measured fail)
+    extra = cap - spent_draft - fc_cost - r_pre / 2
+    s, _ = run(tmp, src, "r10-cap", {"adversarial_review": ["dear"]}, cap=cap, extra=extra)
+    expect(s["stop"] == "cap" and s["stop_stage"] == "prerequisites", "r10 prerequisites refused: cap")
+    out["cap"] = s
+    # a cap below the draft's reserve: refused before any spend (void)
+    s, _ = run(tmp, src, "r11-refused-draft", {}, cap=0.05)
+    expect(s["status"] == "void" and s["total_cost_usd"] == 0 and not s["calls"], "r11 refused before spend")
+    # a complete output under error_max_budget_usd is accepted
+    s, _ = run(tmp, src, "r12-flag", {"fact_check": ["budget_flag"]})
+    expect(s["stop"] == "passed", "r12 complete output under error_max_budget_usd accepted")
+    # a budget-flagged invalid single response is output_invalid (retried), not a stop
+    s, _ = run(tmp, src, "r13-flagbad", {"adversarial_review": ["budget_flag_bad", "ok"]})
+    expect(s["stop"] == "passed" and [c["outcome"].split(":")[0] for c in s["calls"]
+                                      if c["stage"] == "adversarial_review"] == ["output_invalid", "ok"],
+           "r13 budget-flagged invalid output retried")
+    # the budget stopping a recovery (summed output past the cap, incomplete output): truncated
+    s, _ = run(tmp, src, "r14-recovery", {"draft": ["ok"], "fact_check": ["budget_recovery"]})
+    expect(s["stop"] == "truncated" and s["stop_stage"] == "fact_check"
+           and s["unmeasured"] == ["fact_check:truncated"]
+           and stages(s) == ["draft", "fact_check", "adversarial_review", "prerequisites"],
+           "r14 budget-stopped recovery = truncated; the cut check is not re-run")
+    # the same on a revise: the row is flagged truncated, so principle-pair-cost fails
+    s, _ = run(tmp, src, "r17-revrecovery", {"draft": ["bad_nb"], "revise": ["budget_recovery"]})
+    rv = [c for c in s["calls"] if c["stage"] == "revise"]
+    expect(s["stop"] == "truncated" and rv and rv[0]["truncated"], "r17 budget-stopped revise flagged truncated")
+    out["revrecovery"] = s
+    # three invalid prerequisites outputs: stage_failed, fails both
+    s, _ = run(tmp, src, "r18-preinvalid", {"prerequisites": ["invalid"]})
+    expect(s["status"] == "measured" and s["stop"] == "stage_failed" and s["stop_stage"] == "prerequisites",
+           "r18 stage_failed in prerequisites")
+    out["prefailed"] = s
+    # an output_invalid retry in pass 0: the first pass pays both attempts; loops use their own checks
+    out["retry"] = json.loads((tmp / "results/r06-retry/summary.json").read_text())
+    # a hung call: timeout, booked at its bound, void at once
+    saved = pipeline.CALL_TIMEOUT_S
+    pipeline.CALL_TIMEOUT_S = 0.05
+    try:
+        s, _ = run(tmp, src, "r15-hang", {"prerequisites": ["hang"]})
+    finally:
+        pipeline.CALL_TIMEOUT_S = saved
+    hung = [c for c in s["calls"] if c["stage"] == "prerequisites"]
+    expect(s["stop"] == "void_provider" and len(hung) == 1 and all(c["cost_assumed"] and c["total_cost_usd"] ==
+                                                                   c["bound_usd"] for c in hung),
+           "r15 a timeout is booked at its bound, run void")
+    # wrong source hash: void before any call
+    s, _ = run(tmp, src, "r16-sha", {}, sha="0" * 64)
+    expect(s["status"] == "void" and s["stop"] == "source_mismatch" and not s["calls"], "r16 source hash")
+    return out
+
+
+def rule_cases(policy: dict[str, Any]) -> int:
+    base = notebook()
+    expect(R.run_rules(base, [], policy) == [], "the synthetic notebook passes every rule")
+
+    def mut(fn: Callable[[dict[str, Any]], None], rule: str) -> None:
+        nb = copy.deepcopy(base)
+        fn(nb)
+        got = {x["rule"] for x in R.run_rules(nb, [], policy)}
+        expect(rule in got, f"rule {rule} fires (got {sorted(got)})")
+
+    cell = lambda nb, cid: next(c for c in nb["cells"] if c["id"] == cid)  # noqa: E731
+    item = lambda nb, iid: next(i for i in cell(nb, "check")["items"] if i["id"] == iid)  # noqa: E731
+    cases: list[tuple[Callable[[dict[str, Any]], None], str]] = [
+        (lambda nb: cell(nb, "e-alpha").update(claims=[]), "explain_without_claims"),
+        (lambda nb: cell(nb, "e-alpha")["claims"][0].update(citations=[]), "claim_uncited"),
+        (lambda nb: cell(nb, "e-alpha")["claims"][0].update(id=["c1"]), "claim_invalid"),
+        (lambda nb: nb["cells"].insert(0, {"id": "err", "kind": "erratum", "source": "", "citations": []}),
+         "cell_uncited"),
+        (lambda nb: nb["cells"].insert(0, {"id": "lab", "kind": "lab", "source": "1"}), "lab_present"),
+        (lambda nb: nb.update(teaches=[]), "teaches_invalid"),
+        (lambda nb: nb.update(teaches=[f"con:c{k}" for k in range(11)]), "teaches_invalid"),
+        (lambda nb: nb.update(teaches=["Con:Bad"]), "teaches_invalid"),
+        (lambda nb: nb.update(teaches=[{"id": "con:alpha"}]), "teaches_invalid"),
+        (lambda nb: cell(nb, "pre")["questions"][0].pop("answer"), "pretest_ungraded"),
+        (lambda nb: cell(nb, "pre")["questions"][0].update(concepts=["con:zulu"]), "pretest_concept_untaught"),
+        (lambda nb: nb["cells"].append(copy.deepcopy(cell(nb, "check")) | {"id": "check2"}), "check_cell_count"),
+        (lambda nb: cell(nb, "check").update(items=cell(nb, "check")["items"] * 3), "check_items_count"),
+        (lambda nb: item(nb, "i1-echo").update(concepts=["con:echo", "con:alpha"]), "item_invalid"),
+        (lambda nb: item(nb, "i1-echo")["answer"].update(correct=5), "answer_invalid"),
+        (lambda nb: item(nb, "i1-echo").update(answer={"type": "self", "key": "k"}), "concept_items_missing"),
+        (lambda nb: item(nb, "i1-echo").update(concepts=["con:zulu"]), "check_concept_untaught"),
+        (lambda nb: cell(nb, "card").update(concepts=[]), "recall_concepts_invalid"),
+        (lambda nb: cell(nb, "card").update(concepts=[{"x": 1}]), "recall_concepts_invalid"),
+        (lambda nb: nb["cells"].remove(cell(nb, "pp-alpha")), "skill_incomplete"),
+        (lambda nb: cell(nb, "pp-alpha")["cases"].pop(), "skill_incomplete"),
+        (lambda nb: cell(nb, "pp-alpha").update(principle_item="f-alpha"), "skill_incomplete"),
+        (lambda nb: cell(nb, "pp-alpha")["cases"][0].update(text="w " * 121), "case_too_long"),
+        (lambda nb: item(nb, "p-alpha")["principle"].update(citations=[]), "principle_uncited"),
+        (lambda nb: item(nb, "f-alpha").pop("facet"), "facet_items_missing"),
+        (lambda nb: item(nb, "f-alpha").update(far_label="other"), "facet_items_missing"),
+        (lambda nb: item(nb, "p-alpha")["answer"].update(options=["a", "much longer option"]), "options_unbalanced"),
+        (lambda nb: nb["cells"].append(copy.deepcopy(cell(nb, "pp-alpha")) | {"id": "pp-x", "concepts":
+                                                                            ["con:echo"]}), "skill_unplanned"),
+        (lambda nb: item(nb, "i1-echo").update(facet="principle"), "facet_unplanned"),
+        (lambda nb: cell(nb, "check")["items"].append(copy.deepcopy(item(nb, "p-alpha")) | {"id": "p2"}),
+         "facet_unplanned"),
+    ]
+    for fn, rule in cases:
+        mut(fn, rule)
+    expect(R.a1_concepts(CONCEPTS + ["con:foxtrot"]) == CONCEPTS[:4], "A1 plan is the first 4 taught concepts")
+    odd_items = copy.deepcopy(base)
+    next(c for c in odd_items["cells"] if c["id"] == "check")["items"] = 5
+    expect(R.part_chars(odd_items)["n_items"] == 0
+           and "concept_items_missing" in {x["rule"] for x in R.run_rules(odd_items, [], policy)},
+           "a non-list items value is a rule failure, never a crash")
+    raw = copy.deepcopy(base) | {"arms": {"con:alpha": "control"}}
+    raw["cells"][2]["claims"][0]["citations"] = [{"span": "s999"}, {"span": ["s1", "s2"]}]
+    nb, strips, dropped = R.build_notebook(raw, {f"s{k}": 1 for k in range(1, 13)})
+    expect(dropped and "arms" not in nb and len(strips) == 2 and not nb["cells"][2]["claims"][0]["citations"],
+           "citations of unknown or malformed aliases stripped; model-written arms dropped")
+    expect({"citation_stripped", "claim_uncited"} <= {x["rule"] for x in R.run_rules(nb, strips, policy)},
+           "citation_stripped fires")
+    return len(cases)
+
+
+def fuzz(policy: dict[str, Any], rounds: int = 400) -> int:
+    """Wrongly typed values anywhere in a notebook or a report: the validators raise Invalid or report a rule
+    failure, never another exception (a crash after a paid call would void the run)."""
+    rng = random.Random(20261205)
+    odd: list[Any] = [None, 7, 1.5, True, "x", [], ["s1", "s2"], {}, {"id": "con:alpha"}, [{"a": 1}]]
+    aliases = {f"s{k}": 1 for k in range(1, 13)}
+
+    def paths(x: Any, at: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:
+        found = [at] if at else []
+        if isinstance(x, dict):
+            for k, v in x.items():
+                found += paths(v, at + (k,))
+        elif isinstance(x, list):
+            for k, v in enumerate(x):
+                found += paths(v, at + (k,))
+        return found
+
+    def poke(x: Any) -> Any:
+        y = copy.deepcopy(x)
+        target = rng.choice(paths(y))
+        holder = y
+        for k in target[:-1]:
+            holder = holder[k]
+        holder[target[-1]] = rng.choice(odd)
+        return y
+
+    nb = notebook()
+    keys = R.claim_keys(nb)
+    report = {"verdicts": [{"cell": k["cell"], "claim": k["claim"], "verdict": "supported", "spans": ["s2"],
+                            "credibility": 2, "note": ""} for k in keys]}
+    edges = {"edges": [{"from": "con:alpha", "to": "con:basics", "source": {"span": "s1"}, "reason": "r"}]}
+    for _ in range(rounds):
+        for fn in (lambda: R.run_rules(*R.build_notebook(poke(nb), aliases)[:2], policy),
+                   lambda: R.check_fact_report(poke(report), keys, aliases),
+                   lambda: R.check_review(poke({"findings": [{"cell": "c", "blocking": True, "text": "t"}]})),
+                   lambda: R.check_prerequisites(poke(edges), CONCEPTS, aliases),
+                   lambda: R.arm_invariant(R.strip_arms(R.build_notebook(poke(nb), aliases)[0], SALT)[0]),
+                   lambda: R.part_chars(R.build_notebook(poke(nb), aliases)[0]),
+                   lambda: R.claim_keys(R.build_notebook(poke(nb), aliases)[0])):
+            try:
+                fn()
+            except R.Invalid:
+                pass
+            except Exception as e:  # noqa: BLE001
+                where = traceback.extract_tb(e.__traceback__)[-1]
+                expect(False, f"fuzz: {type(e).__name__}: {e} at {Path(where.filename).name}:{where.lineno}")
+        CHECKS["ok"] += 1
+    return rounds
+
+
+def report_cases() -> None:
+    nb = notebook()
+    keys = R.claim_keys(nb)
+    expect(len(keys) == 5 + 4, "claim keys: 5 explain claims + 4 principle claims")
+    aliases = {f"s{k}": 1 for k in range(1, 13)}
+    good = {"verdicts": [{"cell": k["cell"], "claim": k["claim"], "verdict": "supported", "spans": ["s2"],
+                          "credibility": 2, "note": ""} for k in keys]}
+    expect(not R.check_fact_report(good, keys, aliases)["fails"], "a full fact report passes")
+    for bad in ({"verdicts": good["verdicts"][1:]}, {"verdicts": good["verdicts"] + good["verdicts"][:1]},
+                {"summary": "all fine"}):
+        try:
+            R.check_fact_report(bad, keys, aliases)
+            expect(False, "an incomplete fact report is output_invalid")
+        except R.Invalid:
+            expect(True, "")
+    forced = copy.deepcopy(good)
+    forced["verdicts"][0]["spans"] = ["s999"]
+    fr = R.check_fact_report(forced, keys, aliases)
+    expect(fr["fails"] and fr["forced"] == 1, "supported with an unknown span is forced unsupported")
+    try:
+        R.check_review({"findings": [{"blocking": "yes", "text": ""}]})
+        expect(False, "review item with a non-bool blocking is invalid")
+    except R.Invalid:
+        expect(True, "")
+    f, _ = R.strip_arms(nb, SALT)
+    expect(R.arm_invariant(f) and R.strip_arms(f, SALT)[1] == [], "strip_arms invariant and idempotence")
+    broken = copy.deepcopy(f)
+    ctrl = [c for c in CONCEPTS[:4] if f["arms"][c] == "control"]
+    if ctrl:
+        broken["cells"].append({"id": "x", "kind": "principle_pair", "concepts": [ctrl[0]]})
+        expect(not R.arm_invariant(broken), "a control pair cell on F breaks the invariant")
+
+
+def evaluator_cases(s: dict[str, dict[str, Any]]) -> None:
+    v = evaluate.evaluate([s["loops"], s["limit"]])
+    expect(v["prerequisites_cost"] == "pass" and v["principle_pair_cost"] == "pass", "two good runs pass both")
+    r1 = next(r for r in v["runs"] if r["run_id"] == "r01-loops")
+    c = r1["components"]
+    p_max = max(r["components"]["prerequisites"] for r in v["runs"])
+    expect(v["prerequisites_floor_usd"] == p_max, "prerequisites at the larger measured cost")
+    expect(abs(r1["formula_usd"] - (c["first_pass"] + 3 * c["loop"] + p_max)) < 1e-3, "formula arithmetic")
+    vc = evaluate.evaluate([s["loops"], s["clean"]])
+    rc = next(r for r in vc["runs"] if r["run_id"] == "r02-clean")
+    expect(not rc["components"]["loop_measured"] and rc["components"]["loop"] == evaluate.LOOP_FLOOR,
+           "no loop: ADR-0039's $1.66 floor")
+    expect(vc["prerequisites_cost"] == "pass" and vc["principle_pair_cost"] == "undecided"
+           and rc["checks"]["extrapolation_fits"] is None, "no revise: the extrapolation is undecided")
+    expect(rc["extrapolation"] and not rc["extrapolation"][0]["thinking_known"], "thinking unknown: all output")
+    expect(evaluate.evaluate([s["loops"]])["prerequisites_cost"] == "undecided", "one run decides no pass")
+    vt = evaluate.evaluate([s["loops"], s["trunc"]])
+    rt = next(r for r in vt["runs"] if r["run_id"] == "r03-trunc")
+    expect(vt["principle_pair_cost"] == "fail" and rt["prerequisites_cost"] == "pass" and rt["formula_usd"],
+           "truncation fails A1 only; the formula is still measured")
+    expect(rt["components"]["revise_max"] > 0, "the truncated revise's cost is the loop's revise")
+    for key in ("failed", "cap", "prefailed"):
+        vf = evaluate.evaluate([s["loops"], s[key]])
+        expect(vf["prerequisites_cost"] == "fail" and vf["principle_pair_cost"] == "fail", f"{key} fails both")
+    vrr = evaluate.evaluate([s["loops"], s["revrecovery"]])
+    expect(vrr["principle_pair_cost"] == "fail" and vrr["runs"][1]["checks"]["no_notebook_truncation"] is False,
+           "a budget-stopped revise fails principle-pair-cost")
+    # first pass from its own calls; an output_invalid retry is paid once, in its own pass only
+    cr = evaluate.components(s["retry"])
+    fc_attempts = sum(c["total_cost_usd"] for c in s["retry"]["calls"] if c["stage"] == "fact_check")
+    expect(abs(cr["first_fact_check"] - fc_attempts) < 1e-9, "pass 0's fact_check = both attempts")
+    cl = evaluate.components(s["loops"])
+    calls = s["loops"]["calls"]
+
+    def cost(stage: str, loop: int) -> float | None:
+        got = [c["total_cost_usd"] for c in calls if c["stage"] == stage and c["loop"] == loop]
+        return sum(got) if got else None
+    manual = []
+    for k in (1, 2, 3):
+        fc = cost("fact_check", k) or cl["fact_check_max"]
+        rv = cost("adversarial_review", k) or cl["review_max"]
+        manual.append(cost("revise", k) + fc + rv)
+    expect(abs(cl["loop"] - max(manual)) < 1e-9 and cl["loop_composed_max_reported"] >= cl["loop"] - 1e-9,
+           "loop = the largest observed loop; the composed maximum is reported beside it")
+    vr = evaluate.evaluate([s["loops"], s["refused"]])
+    expect(vr["prerequisites_cost"] == "undecided", "an unmeasured review leaves the formula undecided")
+    expect(evaluate.evaluate([s["limit"], s["loopcap"]])["prerequisites_cost"] == "pass", "loop_cap is measured")
+    dear = copy.deepcopy(s["limit"])
+    dear["calls"][0]["total_cost_usd"] = 7.9
+    vd = evaluate.evaluate([s["loops"], dear])
+    expect(vd["prerequisites_cost"] == "fail" and vd["runs"][1]["checks"]["formula_le_8"] is False,
+           "formula > $8 fails")
+    big = copy.deepcopy(s["limit"])
+    for call in big["calls"]:
+        if call["stage"] == "revise":
+            call["output_tokens"] = 31000
+    vb = evaluate.evaluate([s["loops"], big])
+    expect(vb["principle_pair_cost"] == "fail" and vb["prerequisites_cost"] == "pass"
+           and vb["runs"][1]["checks"]["extrapolation_fits"] is False, "extrapolation over 32,000 fails A1 only")
+    x = evaluate.extrapolation(next(c for c in s["loops"]["calls"] if c["stage"] == "revise"))
+    p = next(c for c in s["loops"]["calls"] if c["stage"] == "revise")["parts"]
+    want = p["teaches"] and x and abs(x["a1_tokens_per_concept"] - x["output_tokens"] * p["a1_cells"] / p["total"]
+                                      / p["a1_concepts"]) <= 1
+    expect(bool(want), "A1 tokens per concept on the compact-JSON share basis")
+    for key, field, value in (("loops", "arm_invariant", False), ("loops", "a1_rule_failures", 1)):
+        bad = copy.deepcopy(s[key])
+        bad["run_id"] = "bad"
+        bad["final"][field] = value
+        expect(evaluate.evaluate([s["limit"], bad])["principle_pair_cost"] == "fail", f"{field} fails A1")
+
+
+def driver_cases(tmp: Path, s: dict[str, dict[str, Any]]) -> None:
+    prog = {"budget": {"live_runs_usd": 66, "spent_usd": 42.68}}
+    expect(driver.decide([], prog, 0.0, "c1") == "run", "budget covers two runs: run")
+    low = {"budget": {"live_runs_usd": 66, "spent_usd": 55.0}}
+    expect(driver.decide([], low, 0.0, "c1").startswith("blocked:live_runs_usd"), "below $16 left: refused")
+    expect(driver.decide([s["loops"]], prog, 9.0, "c1").startswith("blocked:"), "lifetime cap blocks a run")
+    expect(driver.decide([s["failed"]], prog, 3.0, "c1").startswith("done:run 1 fails both"), "run 1 fails both")
+    expect(driver.decide([s["trunc"]], prog, 3.0, "c1") == "run", "a truncated run 1 still needs run 2")
+    expect(driver.decide([s["loops"], s["limit"]], prog, 6.0, "c1").startswith("done:two"), "two measured: done")
+    void = {"run_id": "v", "commit": "c1", "status": "void", "stop": "void_provider", "total_cost_usd": 1.0,
+            "calls": []}
+    expect(driver.decide([void, void], prog, 2.0, "c1").startswith("blocked:2 void"), "a second void blocks")
+    expect(driver.decide([void, s["loops"]], prog, 5.0, "c1") == "run", "a provider void is re-run")
+    # a killed container: the in-flight call's bound is booked, the stub is a harness void at its commit
+    killed = tmp / "results" / "r99-killed"
+    killed.mkdir(parents=True)
+    rows = [{"seq": 1, "intent": True, "stage": "draft", "bound_usd": 1.5},
+            {"seq": 1, "stage": "draft", "total_cost_usd": 0.7},
+            {"seq": 2, "intent": True, "stage": "fact_check", "bound_usd": 0.9}]
+    (killed / "calls.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    expect(abs(driver.spent_in(killed) - 1.6) < 1e-9, "a killed call is booked at its bound")
+    driver.close(killed, "c1")
+    stub = json.loads((killed / "summary.json").read_text())
+    expect(stub["status"] == "void" and stub["stop"] == "no_summary" and stub["total_cost_usd"] == 1.6, "close")
+    expect(driver.decide([stub], prog, 1.6, "c1").startswith("blocked:harness void"), "harness void blocks")
+    expect(driver.decide([stub], prog, 1.6, "c2") == "run", "after a fixing commit the void is re-run")
+    zero = stub | {"total_cost_usd": 0.0}
+    expect(driver.decide([zero, zero], prog, 0.0, "c1") == "run", "a container that never spent is not a void")
+    cfg = tmp / "config.json"
+    driver.prep(cfg, "r-prep", "c1")
+    got = json.loads(cfg.read_text())
+    expect(set(got["inputs"]) == set(driver.INPUTS) and got["source_sha256"] == driver.SOURCE_SHA256
+           and set(got["pricing"]) == {"claude-opus-5-5", "claude-sonnet-5-5"}, "prep writes the config")
+
+
+def main() -> None:
+    with tempfile.TemporaryDirectory(prefix="prereq-cost-dry-") as t:
+        tmp = Path(t)
+        src = tmp / "source"
+        synthetic_source(src)
+        runs = scenarios(tmp, src)
+        policy = R.a1_policy(config(src, "x")["catalogue"])
+        n_rules = rule_cases(policy)
+        n_fuzz = fuzz(policy)
+        report_cases()
+        evaluator_cases(runs)
+        driver_cases(tmp, runs)
+        summaries = list((tmp / "results").glob("*/summary.json"))
+        n_calls = sum(len(json.loads(p.read_text())["calls"]) for p in summaries)
+    print(json.dumps({"dry_run": "PASS", "checks": CHECKS["ok"], "fake_runs": len(summaries),
+                      "fake_model_calls": n_calls, "rule_mutations": n_rules, "fuzz_rounds": n_fuzz,
+                      "network": False, "keychain": False, "spend_usd": 0}))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,401 @@
+"""One L02 compile of the joint spike prerequisites-cost + principle-pair-cost (README.md), with the per-run cap.
+
+    python pipeline.py <config.json>          (in the container; the real model through the Agent SDK)
+    dryrun.py calls `compile_lesson` with a fake model (no network, no Keychain)
+
+Stage order mirrors SRV-PIPELINE FR-PIPELINE-5 as revised by ADR-0039 plus the two changes measured here:
+skills_plan (code) -> draft -> [rules (code) -> fact_check -> adversarial_review], the first failing check loops to
+revise (at most 3 loops, each admitted by the loop rule) -> measurement-only fact_check / adversarial_review when the
+run never measured one -> prerequisites (once, on the last valid notebook) -> findings (code: arms). No
+lab_verification (no labs). Writes numbers to <numbers>/ (calls.jsonl, steps.jsonl, summary.json; no book text) and
+stage outputs to <text>/ (gitignored).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import math
+import os
+import sys
+import time
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any
+
+import prompts
+import rules as R
+
+OPUS, SONNET = "claude-opus-5-5", "claude-sonnet-5-5"
+# (model, max_output_tokens): stages.yaml at 83bb8095 for the shipped stages; prerequisites is chosen here: the draft
+# task class (Opus, the dearer model, so its measured cost bounds a Sonnet choice from above) and the report cap.
+STAGES: dict[str, tuple[str, int]] = {
+    "draft": (OPUS, 32000), "fact_check": (SONNET, 16000), "adversarial_review": (OPUS, 16000),
+    "revise": (OPUS, 32000), "prerequisites": (OPUS, 16000),
+}
+MAX_LOOPS = 3            # stages.yaml max_loops
+MAX_ATTEMPTS = 3         # bounds.stage_max_attempts; here for output_invalid only (a provider error voids the run)
+CHARS_PER_TOKEN = 2.0    # reserve estimate; measured 2.51 on L02's source (compile-cost RESULT.md), 25% margin
+CLI_OVERHEAD_TOKENS = 7000  # the CLI's own prompt: 6,803 measured with the preset (compile-cost); margin over 1,000
+RECOVERY = 3             # bounds.cli_output_recovery_max: the CLI re-requests at most 3 times past the output cap
+REPORT_CHARS = 32000     # a planned revise's report: at most 16,000 tokens at 2 characters a token
+CALL_TIMEOUT_S = 1200    # chosen: 6x the slowest measured stage (190 s, compile-cost revise); a timeout voids the run
+CHECK_ERRORS = (R.Invalid, TypeError, ValueError, KeyError, AttributeError, IndexError)
+
+
+class Stop(Exception):
+    """Ends the compile loop early with a stop code (README "Stops")."""
+
+    def __init__(self, code: str, stage: str) -> None:
+        super().__init__(code)
+        self.code, self.stage = code, stage
+
+
+Provider = Callable[[str, str, str, int, float], Awaitable[dict[str, Any]]]
+
+
+class Run:
+    def __init__(self, cfg: dict[str, Any], provider: Provider, numbers: Path, text: Path) -> None:
+        self.cfg, self.provider, self.numbers, self.text = cfg, provider, numbers, text
+        self.cap = float(cfg["cap_usd"])
+        self.prices = cfg["pricing"]
+        self.spent = 0.0
+        self.seq = 0
+        self.inv = 0
+        self.loop = 0
+        pages = R.read_pages(Path(cfg["source_dir"]))
+        self.source, self.aliases = R.render_source(pages)
+        self.source_sha256 = R.sha256_text(self.source)
+        # A per-run first line keeps each run cold against the other run's 1-hour cache (README "Deviations"); within
+        # a run every stage still shares the prefix, as in the shipped pipeline.
+        self.head = f"Compile run {cfg['run_id']}.\n\n"
+        self.policy = R.a1_policy(cfg["catalogue"])
+        self.plan = R.skills_plan(self.policy)
+        self.instructions = {"draft": prompts.draft(self.plan), "revise": prompts.revise(self.plan),
+                             "fact_check": prompts.FACT_CHECK, "adversarial_review": prompts.REVIEW,
+                             "prerequisites": prompts.PREREQUISITES}
+        self.calls: list[dict[str, Any]] = []
+
+    # -- money ------------------------------------------------------------------------------------------------
+    def reserve(self, stage: str, prompt_chars: int) -> tuple[float, float]:
+        """(R, R_rec): R bounds one response at the output cap with every input token at the 1-hour cache-write rate
+        (the dearest input rate); R_rec bounds one recovery request, which also re-sends up to 3 capped outputs."""
+        model, cap = STAGES[stage]
+        p = self.prices[model]
+        tokens = math.ceil(prompt_chars / CHARS_PER_TOKEN) + CLI_OVERHEAD_TOKENS
+        r = (tokens * p["cache_write_1h"] + cap * p["output"]) / 1e6
+        return r, r + RECOVERY * cap * p["cache_write_1h"] / 1e6
+
+    def planned(self, stages: list[str], nb_chars: int) -> float:
+        fixed = len(self.head) + len(self.source) + len(R.PREAMBLE)
+        total = 0.0
+        for s in stages:
+            extra = REPORT_CHARS if s == "revise" else nb_chars // 10 if s == "fact_check" else 0
+            total += self.reserve(s, fixed + len(self.instructions[s]) + nb_chars + extra)[0]
+        return total
+
+    def log(self, row: dict[str, Any]) -> None:
+        with (self.numbers / "calls.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row) + "\n")
+
+    # -- one model stage ----------------------------------------------------------------------------------------
+    async def stage(self, stage: str, user: dict[str, Any], after: list[str], nb_chars: int,
+                    check: Callable[[Any], Any], measure_only: bool = False) -> tuple[Any, Any, dict[str, Any]]:
+        """A model stage under the per-run cap. limit = cap - spent - the R of the stages still planned (`after`); the
+        call is refused when limit < R; it runs with max_budget_usd = max(0.01, min(limit - R_rec, R)), so the CLI,
+        which checks that value on every message, stops after the request that crosses it (that request costs at
+        most R_rec): the call's cost stays within `bound` = min(limit, max_budget_usd + R_rec) <= limit. An intent
+        row with that bound precedes the call, and a call that returns no cost (an exception, a timeout) is booked
+        at its bound for the caps only: it is a provider failure, so the run is void at once and no assumed cost
+        reaches a formula term. Only output_invalid is retried (MAX_ATTEMPTS)."""
+        model, cap = STAGES[stage]
+        system = f"{self.head}{self.source}\n\n{R.PREAMBLE}\n\n{self.instructions[stage]}"
+        body = json.dumps(user, ensure_ascii=False)
+        self.inv += 1
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            limit = self.cap - self.spent - self.planned(after, nb_chars)
+            r, r_rec = self.reserve(stage, len(system) + len(body))
+            if limit < r:
+                raise Stop("refused", stage)
+            budget = max(0.01, round(min(limit - r_rec, r), 4))
+            bound = round(min(limit, budget + r_rec), 6)
+            self.seq += 1
+            self.log({"seq": self.seq, "intent": True, "stage": stage, "bound_usd": bound})
+            try:
+                res = await asyncio.wait_for(self.provider(model, system, body, cap, budget), CALL_TIMEOUT_S)
+            except TimeoutError:
+                res = {"text": "", "cost": None, "is_error": True, "subtype": "timeout"}
+            usage = res.get("usage") or {}
+            # No reported cost, or no output-token count to judge the cap by: a provider failure (void).
+            assumed = res.get("cost") is None or not isinstance(usage.get("output_tokens"), int)
+            cost = bound if res.get("cost") is None else float(res["cost"])
+            self.spent += cost
+            out = int(usage.get("output_tokens") or 0)
+            # A recovery shows as summed output >= the cap (the result's usage sums every request, FR-AGENT-9), so a
+            # budget-stopped recovery is caught here. The assistant-message count is not evidence: the CLI emits one
+            # message per content block (thinking, text).
+            truncated = out >= cap or res.get("stop_reason") == "max_tokens"
+            text = res.get("text") or ""
+            (self.text / f"{self.seq:02d}-{stage}.json").write_text(text, encoding="utf-8")
+            row = {"seq": self.seq, "stage": stage, "inv": self.inv, "loop": self.loop, "attempt": attempt,
+                   "model": model, "max_output_tokens": cap, "reserve_usd": round(r, 4), "max_budget_usd": budget,
+                   "bound_usd": bound, "total_cost_usd": round(cost, 6), "cost_assumed": assumed, "usage": usage,
+                   "output_tokens": out, "thinking_tokens": res.get("thinking_tokens"),
+                   "stop_reason": res.get("stop_reason"), "subtype": res.get("subtype"),
+                   "is_error": res.get("is_error"), "num_turns": res.get("num_turns"),
+                   "assistant_messages": res.get("assistant_messages"), "wall_s": res.get("wall_s"),
+                   "output_chars": len(text), "truncated": truncated, "spent_run": round(self.spent, 6)}
+            self.calls.append(row)
+            parsed: Any = None
+            checked: Any = None
+            if assumed or (res.get("is_error") and res.get("subtype") != "error_max_budget_usd" and not truncated):
+                outcome = "transient"  # a provider failure: the run is void at once (ADR-0044 Decision 8)
+            elif truncated:
+                outcome = "truncated"
+            else:
+                try:
+                    parsed = R.parse_json(text)
+                    checked = check(parsed)
+                    outcome = "ok"
+                except CHECK_ERRORS as e:
+                    outcome = f"output_invalid: {type(e).__name__}"
+            row["outcome"] = outcome
+            row["measure_only"] = measure_only
+            self.log(row)
+            print(json.dumps({k: row[k] for k in ("seq", "stage", "loop", "attempt", "total_cost_usd",
+                                                  "output_tokens", "outcome", "spent_run")}), flush=True)
+            if outcome == "ok":
+                return parsed, checked, row
+            if outcome == "truncated":
+                raise Stop("truncated", stage)
+            if outcome == "transient":
+                raise Stop("void_provider", stage)
+        raise Stop("stage_failed", stage)  # MAX_ATTEMPTS invalid outputs
+
+    # -- code steps ---------------------------------------------------------------------------------------------
+    def step(self, name: str, row: dict[str, Any]) -> None:
+        with (self.numbers / "steps.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"step": name, "loop": self.loop, **row}) + "\n")
+
+    def build(self, raw: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        nb, strips, _arms_dropped = R.build_notebook(raw, self.aliases)  # M': model-written arms dropped
+        return nb, strips
+
+    def rules(self, nb: dict[str, Any], strips: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        try:
+            return R.run_rules(nb, strips, self.policy)
+        except CHECK_ERRORS as e:  # a value the rules did not foresee is a rule failure, never a crash
+            return [{"rule": "rule_check_error", "cell": None, "item": type(e).__name__, "concept": None}]
+
+    @staticmethod
+    def compact(nb: dict[str, Any]) -> dict[str, Any]:
+        return {"teaches": nb.get("teaches"), "cells": nb["cells"]}
+
+    def nb_chars(self, nb: dict[str, Any]) -> int:
+        return len(json.dumps(self.compact(nb), ensure_ascii=False))
+
+    # -- the compile --------------------------------------------------------------------------------------------
+    async def compile(self) -> dict[str, Any]:
+        t0 = time.monotonic()
+        self.step("skills_plan", {"plan": self.plan})
+        nb: dict[str, Any] | None = None
+        strips: list[dict[str, Any]] = []
+        stop, stop_stage, last_checks = None, None, []
+        prereq: dict[str, Any] | None = None
+        unmeasured: list[str] = []
+        try:
+            _, (nb, strips), row = await self.stage("draft", {"lesson": self.cfg["lesson"]},
+                                                     ["fact_check", "adversarial_review", "prerequisites"],
+                                                     STAGES["draft"][1] * 2, self.build)
+            row["parts"] = R.part_chars(nb)
+            while True:
+                n = self.nb_chars(nb)
+                failed: tuple[str, Any] | None = None
+                fails = self.rules(nb, strips)
+                self.step("rules", {"failures": len(fails), "rows": fails})
+                last_checks = ["rules"]
+                if fails:
+                    failed = ("rule_report", {"failures": fails})
+                else:
+                    keys = R.claim_keys(nb)
+                    raw, fr, _ = await self.stage(
+                        "fact_check", {"notebook": self.compact(nb), "claims": keys},
+                        ["adversarial_review", "prerequisites"], n,
+                        lambda x: R.check_fact_report(x, keys, self.aliases))
+                    self.step("fact_check", fr)
+                    last_checks.append("fact_check")
+                    if fr["fails"]:
+                        failed = ("fact_report", raw)
+                    else:
+                        raw, rv, _ = await self.stage("adversarial_review", {"notebook": self.compact(nb)},
+                                                      ["prerequisites"], n, R.check_review)
+                        self.step("adversarial_review", rv)
+                        last_checks.append("adversarial_review")
+                        if rv["fails"]:
+                            failed = ("review", raw)
+                if failed is None:
+                    stop = "passed"
+                    break
+                if self.loop == MAX_LOOPS:
+                    stop = "loop_limit"
+                    break
+                # Loop rule (FR-PIPELINE-23's shape): a loop starts only if the reserves of its calls plus the
+                # prerequisites run fit in what is left of the cap; else the run stops `loop_cap` (measured).
+                need = self.planned(["revise", "fact_check", "adversarial_review", "prerequisites"], n)
+                self.step("loop_rule", {"left": round(self.cap - self.spent, 4), "planned_usd": round(need, 4),
+                                        "admitted": self.cap - self.spent >= need})
+                if self.cap - self.spent < need:
+                    stop = "loop_cap"
+                    break
+                self.loop += 1
+                try:
+                    _, (nb, strips), row = await self.stage(
+                        "revise", {"notebook": self.compact(nb), "failed_check": failed[0], failed[0]: failed[1]},
+                        ["fact_check", "adversarial_review", "prerequisites"], n, self.build)
+                except Stop as s:
+                    if s.code == "refused":
+                        self.loop -= 1
+                    raise
+                row["parts"] = R.part_chars(nb)
+        except Stop as s:
+            stop, stop_stage = ("budget_refused" if s.code == "refused" and s.stage != "draft" else s.code), s.stage
+        # Measurement: the formula needs a measured fact_check and review and one prerequisites run, however the run
+        # stopped (ADR-0044 Decision 8), on the last valid notebook. Not after a void or a failed stage.
+        if nb is not None and stop in MEASURE_AFTER:
+            n = self.nb_chars(nb)
+            ran = {c["stage"] for c in self.calls if c.get("outcome") == "ok"}
+            cut = {c["stage"] for c in self.calls if c.get("truncated")}
+            todo = [s for s in ("fact_check", "adversarial_review") if s not in ran]
+            for name in todo:
+                if name in cut:  # it reached its output cap and never gave a valid output: re-running repeats that
+                    unmeasured.append(f"{name}:truncated")
+                    continue
+                user: dict[str, Any] = {"notebook": self.compact(nb)}
+                keys = R.claim_keys(nb)
+                if name == "fact_check":
+                    user["claims"] = keys
+                rest = [x for x in todo if x != name and x not in ran and x not in cut] + ["prerequisites"]
+                chk = (lambda x: R.check_fact_report(x, keys, self.aliases)) if name == "fact_check" \
+                    else R.check_review
+                try:
+                    _, rep, _ = await self.stage(name, user, rest, n, chk, measure_only=True)
+                    ran.add(name)
+                    self.step(f"{name}_measurement_only", rep)
+                except Stop as s:
+                    unmeasured.append(f"{name}:{s.code}")
+                    if s.code in ("void_provider", "stage_failed"):
+                        stop, stop_stage = s.code, s.stage
+                        break
+            if stop in MEASURE_AFTER:
+                teaches = [c for c in nb["teaches"] if isinstance(c, str)] if isinstance(nb.get("teaches"), list) \
+                    else []
+                try:
+                    _, prereq, _ = await self.stage(
+                        "prerequisites", {"notebook": self.compact(nb), "teaches": teaches}, [], n,
+                        lambda x: R.check_prerequisites(x, teaches, self.aliases))
+                    self.step("prerequisites", prereq)
+                except Stop as s:
+                    if s.code in ("void_provider", "stage_failed"):
+                        stop, stop_stage = s.code, s.stage
+                    elif s.code == "refused":
+                        stop, stop_stage = "cap", s.stage
+                    else:
+                        unmeasured.append(f"prerequisites:{s.code}")
+        final: dict[str, Any] = {}
+        if nb is not None:
+            fails = self.rules(nb, strips)
+            f, removed = R.strip_arms(nb, self.policy)
+            final = {"rules_failures": len(fails),
+                     "a1_rule_failures": sum(1 for x in fails if x["rule"] in A1_RULES or
+                                             x["rule"] == "rule_check_error"),
+                     "rule_names": sorted({x["rule"] for x in fails}),
+                     "a1_concepts_planned": len(R.a1_concepts(nb.get("teaches"))),
+                     "removed_pair_cells": len(removed), "arms": f["arms"], "arm_invariant": R.arm_invariant(f),
+                     "parts": R.part_chars(nb)}
+            self.step("findings", {k: final[k] for k in ("removed_pair_cells", "arm_invariant")})
+            (self.text / "final-M.json").write_text(json.dumps(self.compact(nb), ensure_ascii=False, indent=1),
+                                                    encoding="utf-8")
+            (self.text / "F.json").write_text(json.dumps(f, ensure_ascii=False, indent=1), encoding="utf-8")
+        summary = {"lesson": self.cfg["lesson"]["id"], "run_id": self.cfg["run_id"], "commit": self.cfg["commit"],
+                   "inputs": self.cfg.get("inputs"), "source_sha256": self.source_sha256,
+                   "source_chars": len(self.source), "spans": len(self.aliases), "cap_usd": self.cap,
+                   "sdk": self.cfg.get("sdk"), "status": "measured" if stop in MEASURED_STOPS else "void",
+                   "stop": stop, "stop_stage": stop_stage, "loops": self.loop, "last_checks": last_checks,
+                   "unmeasured": unmeasured, "total_cost_usd": round(self.spent, 6),
+                   "wall_s": round(time.monotonic() - t0, 1), "prerequisites": prereq, "final": final,
+                   "calls": self.calls}
+        (self.numbers / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+        return summary
+
+
+A1_RULES = {"skill_incomplete", "skill_unplanned", "facet_unplanned", "case_too_long", "principle_uncited",
+            "facet_items_missing", "options_unbalanced"}
+# After these stops the run still measures what the formula needs (README "Stops").
+MEASURE_AFTER = {"passed", "loop_limit", "loop_cap", "budget_refused", "truncated"}
+# Measured stops: the rules are applied. Every other stop (void_provider, refused draft, a crash) is void.
+MEASURED_STOPS = MEASURE_AFTER | {"cap", "stage_failed"}
+
+
+async def compile_lesson(cfg: dict[str, Any], provider: Provider, numbers: Path, text: Path) -> dict[str, Any]:
+    numbers.mkdir(parents=True, exist_ok=True)
+    text.mkdir(parents=True, exist_ok=True)
+    run = Run(cfg, provider, numbers, text)
+    if cfg.get("source_sha256") and run.source_sha256 != cfg["source_sha256"]:
+        summary = {"run_id": cfg["run_id"], "commit": cfg["commit"], "status": "void", "stop": "source_mismatch",
+                   "total_cost_usd": 0.0, "calls": []}
+        (numbers / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+        return summary
+    return await run.compile()
+
+
+# ---------------------------------------------------------------------------------------------- the real model
+
+async def sdk_provider(model: str, system: str, user: str, max_output: int, max_budget: float) -> dict[str, Any]:
+    """One tool-less CLI call as the shipped provider makes it (FR-AGENT-6, -13): tools=[], max_turns=1,
+    setting_sources=[], the system prompt from a file, CLAUDE_CODE_MAX_OUTPUT_TOKENS; thinking at the default (the
+    pipeline's stages do not set thinking_off)."""
+    from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, ResultMessage, TextBlock, query
+
+    path = Path("/tmp") / f"system-{time.monotonic_ns()}.md"
+    path.write_text(system, encoding="utf-8")
+    env = {"CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(max_output), "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+           "DISABLE_TELEMETRY": "1"}
+    options = ClaudeAgentOptions(tools=[], allowed_tools=[], setting_sources=[], max_turns=1, model=model,
+                                 max_budget_usd=max_budget, system_prompt={"type": "file", "path": str(path)},
+                                 env=env, cwd="/home/worker")
+    t0 = time.monotonic()
+    texts: list[str] = []
+    result: Any = None
+    assistant = 0
+    try:
+        async for msg in query(prompt=user, options=options):
+            if isinstance(msg, AssistantMessage):
+                assistant += 1
+                texts.append("".join(b.text for b in msg.content if isinstance(b, TextBlock)))
+            elif isinstance(msg, ResultMessage):
+                result = msg
+    except Exception as e:  # noqa: BLE001 - a CLI or transport failure: no result, so the run is void
+        print(json.dumps({"provider_exception": type(e).__name__}), flush=True)
+    finally:
+        path.unlink(missing_ok=True)
+    usage = getattr(result, "usage", None) or {}
+    details = usage.get("output_tokens_details") if isinstance(usage, dict) else None
+    text = result.result if result is not None and isinstance(getattr(result, "result", None), str) \
+        and result.result else "".join(texts)
+    return {"text": text, "usage": usage, "cost": getattr(result, "total_cost_usd", None),
+            "stop_reason": getattr(result, "stop_reason", None), "subtype": getattr(result, "subtype", None),
+            "is_error": True if result is None else getattr(result, "is_error", None),
+            "num_turns": getattr(result, "num_turns", None), "assistant_messages": assistant,
+            "thinking_tokens": details.get("thinking_tokens") if isinstance(details, dict) else None,
+            "wall_s": round(time.monotonic() - t0, 1)}
+
+
+if __name__ == "__main__":
+    import claude_agent_sdk
+    config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    bundled = Path(claude_agent_sdk.__file__).parent / "_bundled" / "claude.version"
+    config["sdk"] = {"claude_agent_sdk": getattr(claude_agent_sdk, "__version__", None),
+                     "cli": bundled.read_text().strip() if bundled.exists() else None,
+                     "image": os.environ.get("SPIKE_IMAGE")}
+    s = asyncio.run(compile_lesson(config, sdk_provider, Path("/out/numbers"), Path("/out/text")))
+    print(json.dumps({k: s.get(k) for k in ("status", "stop", "loops", "total_cost_usd")}), flush=True)

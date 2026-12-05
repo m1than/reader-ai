@@ -23,7 +23,8 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 42.778057   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 46.038036   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+                         # (+ V.spike.prerequisites-cost joint runs 1.366091 + 1.893888 = 3.259979, 2026-12-05)
                          # (+ V.spike.intake-cost 0.096092, 2026-12-05)
                          # (+ V.lesson-dataset-label 0.021452, 2026-12-05)
                          # (+ V.owner-judge-first confirmation run 1 0.15779, 2026-12-04)
@@ -162,6 +163,13 @@ budget:
     - { task: V.DOD-gaps, usd: 4.192700, date: 2026-12-04, funding: live_runs_usd,
         what: "paid DoD slice on V/wave3 94f5cd1d: compile L02 (7 compile settles, 3.1446) and the 40-question
           tutor bench (41 settles, 1.0482); dod_ledger.py over the run window; ~/reader-live/dod-slice" }
+    - { task: V.spike.prerequisites-cost, usd: 1.366091, date: 2026-12-05, funding: live_runs_usd,
+        what: "joint prerequisites-cost + principle-pair-cost run 1 (20261205T201700Z, coordinator, under
+          prereq_cost_by_agent): L02 draft stopped at 32,000 output tokens, stop truncated; spikes/prerequisites-cost/
+          results/20261205T201700Z/" }
+    - { task: V.spike.prerequisites-cost, usd: 1.893888, date: 2026-12-05, funding: live_runs_usd,
+        what: "joint run 2 (20261205T202254Z): draft, fact_check, review, prerequisites, stop passed, 0 loops;
+          spikes/prerequisites-cost/results/20261205T202254Z/" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
@@ -2376,10 +2384,36 @@ tasks:
       reason: "ADR status is the owner's (H3)",
       ask: "ADR-0041: accept, change or reject; and open questions 1-3 in the ADR (a minimal SRV-KB concept
         registry before stage 6; the deferred items; the 4-hour idle end)" }
-  - { id: V.spike.prerequisites-cost, stage: V, kind: spike, status: todo, needs: [V.adr-learner-model],
+  - { id: V.spike.prerequisites-cost, stage: V, kind: spike, status: blocked, needs: [V.adr-learner-model],
       what: "ADR-0041: two L02 runs of the new drafter prompt plus the prerequisites stage; pass iff first pass +
         3 loops (measured, else ADR-0039's $1.66 floor) + 1 prerequisites run <= $8; reports L02's teaches count;
-        before the SRV-PIPELINE revision is approved. Paid, owner-run" }
+        before the SRV-PIPELINE revision is approved. Paid, owner-run",
+      branch: V/prereq-cost,
+      built: "joint with V.spike.principle-pair-cost (owner, confirm round 3 item 7): spikes/prerequisites-cost/
+        (README.md pre-registration; pipeline.py, rules.py, prompts.py, evaluate.py, driver.py, run.sh, Dockerfile;
+        dryrun.py). Mirrors FR-PIPELINE-5 revised: skills_plan, draft, rules, fact_check, review, up to 3 loops under
+        the loop rule, measurement-only checks, prerequisites (Opus, 16,000), findings (arms); A1 on the first 4 taught
+        concepts. Dry run (fake model, synthetic source, no network, no Keychain, $0): PASS, 509 checks, 20 fake runs,
+        85 fake calls, 30 rule mutations, 400 fuzz rounds",
+      review: "deep-reviewer (Fable) on the pre-registration: round 1 (e1bf59e7) changes, 8 blocking; round 2 (98e356ea)
+        changes, 4 blocking; round 3 (e5876660) changes, 1 blocking; round 4 (45fd7930) VERDICT approve. Findings and
+        fixes in spikes/prerequisites-cost/README.md 'Revisions'. RESULT.md: one round (02369186) changes, 3 blocking,
+        all wording (A1 conclusion restated as estimate and hypothesis; the $7.48 named a lower bound; check 4's
+        evaluator value stated); fixed in 641e7bb0 with its non-blocking notes, not re-reviewed (one round requested)",
+      run: "2026-12-05, coordinator under budget.prereq_cost_by_agent, `bash spikes/prerequisites-cost/run.sh` at
+        fd1c8fd6: two measured runs, 0 void, $3.259979 (ledger rows 1.366091 + 1.893888)",
+      result: "UNDECIDED (spikes/prerequisites-cost/RESULT.md). Run 1: the draft reached 32,000 output tokens (12,935
+        thinking), stop truncated, no valid notebook, so F not measured. Run 2: draft $0.759 (26,733 out), fact_check
+        $0.260 (85/85 supported), review $0.446 (0 blocking), prerequisites $0.429 (2,372 out, 29 edges, 0 dropped),
+        passed with 0 loops; F = 1.465 + 3 x 1.66 (ADR-0039 floor, no loop) + 0.429 = $6.87 <= $8. L02 teaches 10.
+        prerequisites stage floor $0.43",
+      reason: "the rule needs both runs and run 1 has no measured F (truncated draft); no re-roll of the same
+        configuration (spike skill)",
+      ask: "choose: (a) accept run 2's measured F $6.87 (run 1's hypothetical with run 2's checks: $7.48, a lower
+        bound, likely $7.7-7.8 for run 1's larger notebook) as the
+        prerequisites-cost pass on one run; (b) a new pre-registration: two L02 runs of the ADR-0041 drafter without
+        A1, <= $16 ($12.74 left on prereq_cost_by_agent; $19.96 left of live_runs_usd); (c) first fix the draft's
+        output headroom (see V.spike.principle-pair-cost), then re-measure" }
   - { id: V.learner-goals, stage: V, kind: design, status: done, needs: [V.adr-learner-model],
       owner_decision: "2026-12-05 confirm round 5: ADR-0046 accepted with the recommended answers (see V.owner.adr-0046)",
       branch: V/goals-adr, adr: docs/adr/0046-learner-goal-profile.md,
@@ -2502,7 +2536,7 @@ tasks:
         streak and gap changes per ADR-0043 Decision 7; A9 excluding gap concepts; principle-pair-cost shared with
         prerequisites-cost or its own runs; the 32,000-token notebook-stage output cap, which gates A1: raise it,
         patch-based revise first, or cap A1 concepts per lesson)" }
-  - { id: V.spike.principle-pair-cost, stage: V, kind: spike, status: todo, needs: [V.learning-skills],
+  - { id: V.spike.principle-pair-cost, stage: V, kind: spike, status: done, needs: [V.learning-skills],
       what: "ADR-0044 Decision 8: two L02 compiles with skills_plan, ADR-0041's keyed items, the prerequisites stage
         and A1 slots, under the output cap the owner chooses (ADR-0044 open question 8). Pass iff on both runs
         ADR-0041's formula (measured first pass + 3 loops at the measured per-loop cost + 1 measured prerequisites
@@ -2516,7 +2550,30 @@ tasks:
         measured $2.42-2.97 per run plus A1's one-loop +$0.16-0.46 gives $5.2-6.9 for two runs as a lower bound
         (keyed items, prerequisites and further loops unmeasured). Binding risk: revise reached
         25,825 of 32,000 tokens before ADR-0041's items, so items plus A1 are expected to truncate revise from about
-        4 taught concepts" }
+        4 taught concepts",
+      branch: V/prereq-cost,
+      built: "run jointly with V.spike.prerequisites-cost in spikes/prerequisites-cost/ (one harness, two L02 runs); the
+        output-cap answer is the owner's A1 cap of 4 concepts per lesson (confirm round 3 item 8), so the judged
+        10-concept extrapolation is out - A - I + 4a + 10i on revise outputs (the ADR's literal 10(a + i) reported).
+        Dry run PASS (509 checks, $0)",
+      review: "shared with V.spike.prerequisites-cost: deep-reviewer rounds 1-3 changes, round 4 (45fd7930) VERDICT
+        approve",
+      run: "2026-12-05, the joint invocation of V.spike.prerequisites-cost (two measured runs, $3.259979 in all)",
+      result: "FAIL (measured, final for this configuration; spikes/prerequisites-cost/RESULT.md): run 1's draft stopped
+        at 32,000 output tokens (rule 2). Run 2 passed rules 1 and 4 (F $6.87; A1 rules 0 failures on 4 concepts; arm
+        invariant holds) with rule 3 unmeasured (0 loops, no revise). From the recorded parts: A1's own output did not
+        account for the overshoot (estimate: 4,562 chars, about 2,000 tokens); run 1 grew in explain prose (53,822 vs
+        30,787 chars, 109 vs 81 claims) and thinking (12,935 vs 6,371 tokens); estimated run-1 output about 44,000-
+        44,600 tokens. Whether keys and A1 lengthen prose and thinking indirectly is not measured (compile-cost's
+        drafts without them: 17,591 and 14,374 tokens, about 1,400 thinking); 'the cap is not safe for an L02 draft
+        even without A1' is a hypothesis (n = 2). A1 per concept about 403 tokens and items about 304 per taught
+        concept on run 2 (share basis, leans low), against ADR-0044's 750-900 and 680-780. ADR-0044 revisit_when met:
+        A1 stays not enabled",
+      next: "owner: the draft's output headroom before any re-spike (patch-based revise does not cover the draft):
+        thinking off for draft/revise (needs the open Opus probe of V.thinking-off), a higher draft cap, constrained
+        draft prose, or smaller lessons; then a new dated pre-registration if A1 is to be re-tested. Also for SRV-AGENT:
+        the recovered call reported output_tokens 32,000 while its cost covered a second request (FR-AGENT-9 assumes
+        summed usage), observed once" }
   - { id: V.spike.learner-rules, stage: 6, kind: spike, status: in_progress, needs: [V.adr-learner-model],
       branch: V/spike-learner-rules,
       what: "ADR-0041: $0 replay of the owner's learner_events after 4 weeks of use; the pre-registered mastery and
