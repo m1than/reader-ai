@@ -9,7 +9,7 @@
 # place: run `reader down` (volumes are kept) and then `reader up` once, so agentnet is recreated with 10.230.7.0/24.
 #
 #   bash e2e/live/stage-1.sh --config ~/path/to/reader.yaml           # non-destructive checks (≈ 5 min)
-#   bash e2e/live/stage-1.sh --config ~/path/to/reader.yaml --drill   # plus the backup-restore drill (DESTRUCTIVE)
+#   bash e2e/live/stage-1.sh --config ~/path/to/reader.yaml --drill   # plus the backup-restore drill (throwaway project)
 #
 # Output: one PASS/FAIL line per check, then `STAGE 1: PASS|FAIL`. Nothing here prints a secret, a token or the
 # environment. e2e/live/** is outside the spec gate (tools/lib/repo.mjs classifies it as neither code nor test).
@@ -24,11 +24,7 @@ DRILL=0
 while (($#)); do
   case "$1" in
     --config) CONFIG="$2"; shift 2 ;;
-    --drill)
-      # Disabled until S1.OPS-CLI-restore-seed: restore refuses the rows the api seeds from reader.yaml, so the drill
-      # would delete the volumes and then fail to restore.
-      echo "--drill is disabled until task S1.OPS-CLI-restore-seed lands (restore would fail after deleting volumes)" >&2
-      exit 2 ;;
+    --drill) DRILL=1; shift ;;
     *) echo "usage: $0 --config PATH [--drill]" >&2; exit 2 ;;
   esac
 done
@@ -174,23 +170,29 @@ record_consumer_peaks() { local s p; for s in $CONSUMERS; do
 section "Consumer memory (FR-DEPLOY-9, informational)"
 record_consumer_peaks 2>&1 | sed 's/^/  /' || true
 
-# --- Backup-restore drill (opt-in, DESTRUCTIVE) ---------------------------------------------------------------------
+# --- Backup-restore drill (opt-in; a throwaway project, never the owner's) --------------------------------------------
+# OPS-CLI FR-CLI-18 (S1.OPS-CLI-restore-seed): server/tests/cli/test_restore_drill.py runs `reader up`, backup, down,
+# restore in process on its own Compose project `restore-seed-<8 hex>` (no host port, an in-memory keyring with a
+# generated database password, every object labelled `restore-seed`, removed at the end). It asserts the project name
+# before every destructive step, so the owner's project (`$PROJECT`) and its volumes are never touched. Its JSON report
+# holds step names, booleans and table row counts only; the pytest output is not echoed, only its summary line.
 if ((DRILL)); then
-  section "Backup-restore drill (--drill: deletes and recreates the pgdata and blobs volumes)"
-  BACKUP="$WORK/backup"
-  check "reader backup" reader backup --config "$CONFIG" "$BACKUP"
-  backup_private() { [[ -n "$(find "$BACKUP" -type f)" && -z "$(find "$BACKUP" -type f ! -perm 600)" ]]; }
-  check "backup files are 0600" backup_private
-  fresh_stack() {
-    reader down --config "$CONFIG" </dev/null >/dev/null 2>&1 || return 1
-    docker volume rm "${PROJECT}_pgdata" "${PROJECT}_blobs" >/dev/null || return 1
-    reader_up; }
-  check "fresh stack (volumes recreated)" fresh_stack
-  check "reader restore onto the fresh stack" reader restore --config "$CONFIG" "$BACKUP"
-  check "stack healthy after restore" four_healthy_and_watcher
-  restored_passkey() { [[ "$(dc exec -T postgres psql -U postgres -d postgres -At -c \
-    "SELECT count(*) FROM webauthn_credentials c JOIN users u ON u.id = c.owner_id WHERE u.handle = 'live-check'")" -ge 1 ]]; }
-  check "restored database holds this run's live-check passkey" restored_passkey
+  section "Backup-restore drill (--drill: throwaway Compose project restore-seed-*, the owner's stack untouched)"
+  DRILL_REPORT="$WORK/drill.json"
+  DRILL_LOG="$WORK/drill.log"
+  (cd "$ROOT/server" && READER_TEST_DRILL=1 READER_DRILL_REPORT="$DRILL_REPORT" \
+    uv run --quiet pytest -q -p no:cacheprovider tests/cli/test_restore_drill.py) >"$DRILL_LOG" 2>&1 || true
+  grep -E '[0-9]+ (passed|failed|skipped|error)' "$DRILL_LOG" | tail -n 1 | sed 's/^/  drill: /' || true
+  drill_step() { [[ -f "$DRILL_REPORT" && "$(jq -r --arg s "$1" '.steps[$s] // false' "$DRILL_REPORT")" == "true" ]]; }
+  check "reader backup" drill_step "reader backup"
+  check "backup files are 0600" drill_step "backup files are 0600"
+  check "fresh stack (volumes recreated)" drill_step "fresh stack (volumes recreated)"
+  check "reader restore onto the fresh stack" drill_step "reader restore onto the fresh stack"
+  check "stack healthy after restore" drill_step "stack healthy after restore"
+  check "restored database holds this run's live-check passkey" drill_step "restored database holds this run's live-check passkey"
+  check "restored blob" drill_step "restored blob"
+  drill_removed() { [[ -f "$DRILL_REPORT" && "$(jq -r '.cleanup // false' "$DRILL_REPORT")" == "true" ]]; }
+  check "drill project removed (containers and volumes)" drill_removed
 fi
 
 echo
