@@ -313,7 +313,7 @@ vectors:
     source: Hand-built diagram/v1 specs, English and Russian placeholder labels (from the spike's fixtures/specs.json), plus one invalid case per reason of FR-DIAGRAM-5
     file: spec/fixtures/WEB-DIAGRAM/specs.json
   - id: VEC-DIAGRAM-2
-    source: The spike's fixtures/hostile-scene.json (link, image with a data: file, embeddable, iframe) split into one case per FR-DIAGRAM-7 code, plus a valid scene
+    source: "The spike's fixtures/hostile-scene.json (link, image with a data: file, embeddable, iframe) split into one case per FR-DIAGRAM-7 code, plus a valid scene"
     file: spec/fixtures/WEB-DIAGRAM/scenes.json
   - id: VEC-DIAGRAM-3
     source: Hand-built graph grading cases (exact, missing, reversed, extra, mixed, empty = skipped, unknown node, self-loop, 33 pairs), expected values from ADR-0047 Decision 3; shared with SRV-LEARNER's grader
