@@ -435,7 +435,11 @@ def rig_factory(vm_session: Path) -> Iterator[Callable[..., Rig]]:
 
     yield make
     for rig in rigs:
+        start = time.monotonic()
         rig.driver.stop()
+        # Recorded (with -s) against the watcher's 15 s SIGKILL grace; not asserted.
+        took = time.monotonic() - start
+        print(f"[vm] driver.stop() {rig.project}: {took:.2f} s ({len(rig.kernels)} kernels)")
 
 
 # ---- host-side targets (VEC-SANDBOX-2), resolved at test time ---------------------------------------------
