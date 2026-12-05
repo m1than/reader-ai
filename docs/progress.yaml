@@ -186,6 +186,26 @@ integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-int
   ADR-0039 A9); wave 3 (V/wave3, PR #51) merged to main as 04f0a1d7;
   .claude/skills/iteration names it too"
 
+# Tasks running now (wave 4), for a resume after a cut-off: each branch is committed after every unit of work in its
+# worktree /Users/m1than/Developer/reader-ai-wt-<slug>; on resume, merge a branch with a finished report, else re-brief
+# on the existing worktree (iteration skill §0). The coordinator updates this list at each merge.
+in_flight:
+  - { task: S6.SRV-LEARNER, branch: V/learner-impl, worktree: reader-ai-wt-learner-impl,
+      state: "spec revision 2 for deep-reviewer (cap 5 + 1 mastered slot, Asia/Dubai), then Red/Green" }
+  - { task: "V.spike.prerequisites-cost + V.spike.principle-pair-cost", branch: V/prereq-cost,
+      worktree: reader-ai-wt-prereq-cost,
+      state: "build + pre-registration (spikes/prerequisites-cost/run.sh, dry run); paid run by the agent after
+        approval (prereq_cost_by_agent, $16)" }
+  - { task: V.spike.intake-cost, branch: V/intake-cost, worktree: reader-ai-wt-intake-cost,
+      state: "build + pre-registration (spikes/intake-cost/run.sh); paid run by the agent after merge
+        (intake_cost_by_agent, $1)" }
+  - { task: V.kernel-runtime-b, branch: V/kernelb-vm, worktree: reader-ai-wt-kernelb-vm,
+      state: "[vm] run on 0b66b6ff: 12 passed, 2 failed (DNS probe 120 s timeout; process_vm_readv ENOSYS vs EPERM);
+        fixing with spec amendment + deep-reviewer; then stage-V-kernel-b.sh by the coordinator" }
+  - { task: "wave 4 close", branch: V/wave4,
+      state: "after the merges: tools/ci-local.sh once, reader down + reader up (orphan kernel-pair-1 from the old
+        stack), verify-all, then the wave PR (owner merges)" }
+
 tasks:
   # Stage 0 — groundwork and spikes
   - { id: S0.owner.adr-status, stage: 0, kind: owner, status: done, needs: [],
