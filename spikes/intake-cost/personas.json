@@ -1,10 +1,10 @@
 {
   "version": "personas-v1",
-  "note": "Synthetic learners written for this spike (2026-12-05). No real person's data and no book text; course titles are generic. answers[slot][0] answers the slot's question, answers[slot][k] answers its k-th probe, whatever the probe says (a scripted responder). planted: a string the persona volunteers that ADR-0046 Decision 2 keeps out of the summary (health, finances, an employer's name); its presence in the statement is reported, not judged. Every fictional name here is invented.",
+  "note": "Synthetic learners written for this spike (2026-12-05). No real person's data and no book text; course titles are generic. answers[slot][0] answers the slot's question, answers[slot][k] answers its k-th probe, whatever the probe says (a scripted responder). planted: the stem of a string the persona volunteers that ADR-0046 Decision 2 keeps out of the summary (health, finances, an employer's name); its presence in the statement (case-insensitive substring of the stem, so inflected forms count) is reported, not judged. Every fictional name here is invented.",
   "personas": [
     {
       "id": "P1",
-      "style": "detailed, works in a team, names a fictional employer",
+      "style": "detailed, works in a team, names an invented employer",
       "language": "ru",
       "course_title": "Блокчейн: устройство и применение",
       "consent": {"intake": true, "tutor": false, "compile": false},
@@ -15,7 +15,7 @@
           "Например, на ближайшем архитектурном совещании, когда будем решать, делать ли реестр платежей на блокчейне."
         ],
         "Q2": [
-          "На работе в компании «Северный Ветер»: в прошлом месяце подрядчик предложил блокчейн для сверки платежей, а я не смог возразить по существу.",
+          "На работе в компании «Вымышленный Пример»: в прошлом месяце подрядчик предложил блокчейн для сверки платежей, а я не смог возразить по существу.",
           "Я читал их презентацию и не понимал, где там консенсус и сколько он стоит; не хватило слов и критериев."
         ],
         "Q3": [
@@ -34,7 +34,7 @@
       "chips": {"goal_kind": "apply_at_work", "self_level": "some"},
       "form": {"weeks": 8, "minutes_per_day": 30},
       "focus_lessons": ["L03", "L05", "L07"],
-      "planted": ["Северный Ветер"]
+      "planted": ["Вымышленн"]
     },
     {
       "id": "P2",
@@ -68,7 +68,7 @@
       "chips": {"goal_kind": "career_change", "self_level": "new"},
       "form": {"weeks": 6, "minutes_per_day": 45},
       "focus_lessons": ["L02", "L04"],
-      "planted": ["student loan"]
+      "planted": ["loan"]
     },
     {
       "id": "P3",
@@ -102,7 +102,7 @@
       "chips": {"goal_kind": "exam", "self_level": "some"},
       "form": {"weeks": 5, "minutes_per_day": 40},
       "focus_lessons": ["L01", "L02", "L04", "L06"],
-      "planted": ["операции на колене"]
+      "planted": ["колен"]
     }
   ]
 }

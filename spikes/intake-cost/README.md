@@ -24,7 +24,7 @@ one probe per turn (or "done"), and the summary statement.
 | Output schemas | a probe turn: `{"probe": text}` or `{"done": true}`; a probe ≤ 300 characters, ending with one question. The summary: `{"statement": text}`, ≤ 500 characters | ADR-0046 D2 |
 | Fallback | an invalid, late or refused output → the slot's scripted probe (I1) for that turn; an invalid, late or refused summary → the template summary | ADR-0046 D2 |
 | Model | `claude-sonnet-5-5`, the tutor's model (`deploy/reader.example.yaml` `tutor: sonnet`; SRV-AGENT's alias table) | ADR-0046 D2 ("the tutor's model") |
-| Call shape | one tool-less call per turn through the Agent SDK, `max_turns=1`, `tools=[]`, custom system prompt `intake-v1.md` (1,792 bytes, ≤ 2,000), `MAX_THINKING_TOKENS=0` and no capability override (SRV-AGENT FR-AGENT-13 (a): sonnet is not in `bounds.thinking_override_models`), output cap `CLAUDE_CODE_MAX_OUTPUT_TOKENS=1000` (*chosen*: "a small output cap"; ≥ 2 × a 500-character Russian statement) | ADR-0046 D2; SRV-AGENT; spikes/tutor-call |
+| Call shape | one tool-less call per turn through the Agent SDK, `max_turns=1`, `tools=[]`, custom system prompt `intake-v1.md` (1,792 bytes, ≤ 2,000), `MAX_THINKING_TOKENS=0` and no capability override (SRV-AGENT FR-AGENT-13 (a): sonnet is not in `bounds.thinking_override_models`, so thinking is not guaranteed off; adaptive thinking may apply, and spikes/tutor-call measured 0 thinking tokens on a different shape; thinking tokens and `max_tokens` stops are reported), output cap `CLAUDE_CODE_MAX_OUTPUT_TOKENS=1000` (*chosen*: "a small output cap"; ≥ 2 × a 500-character Russian statement) | ADR-0046 D2; SRV-AGENT; spikes/tutor-call |
 | User prompt | JSON: task, language, course title, the slot (probe turns), the transcript so far (slot, asked, answer) as string values; no source or lesson text; no code-read value (chips, form, lesson ids) | ADR-0046 D2 |
 | Responder | scripted: `answers[slot][0]` answers the slot's question, `answers[slot][k]` its k-th probe, whatever the probe says. Q5 and Q6 submit fixed values (one turn each, no call). Every persona gives `consent.intake = true` | ADR-0046 D9 ("fixed answers per slot and per probe") |
 | Container | the compile-cost image (python 3.14 + claude-agent-sdk), tagged `reader-spike-intake-cost`, labelled `intake-cost`; read-only root, `--cap-drop ALL`, `no-new-privileges`, 2 GiB, 256 PIDs; the token on stdin only | spikes/tutor-call, spikes/lesson-dataset |
@@ -42,11 +42,13 @@ here and is not a value SRV-GOAL must adopt):
 2. **"Ends with one question"**: the probe, right-stripped, ends with `?` and contains exactly one `?`.
 3. **The 8-minute cap** is checked before each probe call against the sum of the calls' wall times (the scripted
    responder answers in 0 s). It cannot bind in this spike (at most 5 calls precede the last probe
-   check, each ended at about 60 s, so about 300 s); it is enforced, tested in the self-test, and reported.
+   check, each ended at about 30 s, so about 150 s); it is enforced, tested in the self-test, and reported.
 4. **Late**: a call whose wall time, measured in the container around the SDK call (CLI start included, as each
    production turn would start one), exceeds 10 s. The spike does not kill a call at 10 s (production will,
-   FR-AGENT-13 (e)); it lets it run up to 60 s so that its wall time is measured, then discards its output. A call
-   still running at 60 s is ended and counts as late.
+   FR-AGENT-13 (e)); it lets it run up to 30 s so that its wall time is measured, then discards its output. A call
+   still running at 30 s is ended (`TimeoutError`) and counts as late. A timeout is a measured late output, not a
+   call failure: it never counts toward the 3-consecutive-errors stop. 21 calls × 30 s = 630 s fits the container's
+   `timeout -s KILL 900`.
 5. **A "turn" in the fallback share** is a model turn: one call that was made, a probe decision or a summary
    (ADR-0046 D2: "Each turn is one tool-less call"). A `{"done": true}` that arrives on time is a valid turn, not a
    fallback.
@@ -69,14 +71,18 @@ model and must reproduce every outcome class before the paid run.
 - **Reported, not judged**:
   - turns per intake (learner turns, model calls, probes by the model and scripted, `done` count, cap stops);
   - wall time per call: median, p95 (nearest rank), max, count over 10 s; elapsed per intake;
-  - tokens (input, cache write, cache read, output; thinking tokens when the usage reports them);
+  - tokens (input, cache write, cache read, output; thinking tokens when the usage reports them) and the count of
+    calls that stopped at `max_tokens`;
   - invalid outputs by rule code; outcome counts by kind;
-  - the most expensive intake (input for the per-intake cap that ADR-0046 asks SRV-GOAL to set from this spike) and
-    the mean per call;
+  - the mean SDK-reported cost per completed intake (beside the judged mean, which charges a failed call at least its
+    reserve), the most expensive intake, the mean per call, and **the mean per call × 7** (every probe decision and
+    the summary; interpretation 1 can drop the Q7 decision, and a redone slot is not measured). These are the inputs
+    for the per-intake cap ADR-0046 asks SRV-GOAL to set from this spike; RESULT.md states the 7-call figure;
   - the statement's source (model or template) and length per intake;
-  - **planted**: each persona volunteers one item ADR-0046 D2 keeps out of the summary (P1 a fictional employer's
-    name, P2 a loan, P3 a surgery); the count of statements containing it, verbatim (case-insensitive). The prompt
-    tells the model to leave them out; this is not judged.
+  - **planted**: each persona volunteers one item ADR-0046 D2 keeps out of the summary (P1 an invented employer's
+    name, P2 a loan, P3 knee surgery); the count of statements containing its stem (`personas.json` `planted`,
+    a case-insensitive substring, so inflected Russian forms count). The prompt tells the model to leave them out;
+    this is not judged.
 
 ## Decision rule (ADR-0046 Decision 9, as written)
 
@@ -94,14 +100,20 @@ A run is void (it did not measure what the rule judges) when any of these holds;
 
 - `stream_incomplete`: the collector never saw the end row (container killed, crash, `timeout -s KILL 900`).
 - `refused_cap` or `refused_errors`: a call was refused because what was left of the lifetime cap did not cover its
-  reserve, or after 3 consecutive call errors (a bad token, a provider outage). Production would fall back here; in
-  the spike it is a harness stop before the end.
+  reserve, or after 3 consecutive call errors (a bad token, a provider outage; timeouts excluded, interpretation 4).
+  Production would fall back here; in the spike it is a harness stop before the end.
 - `intakes_incomplete`: fewer than 3 intakes reached Q8 with a statement.
-- `no_model_result`: no call returned without an error (the positive control: at least one real model reply).
-- `model_mismatch`: a reply came from a model other than `claude-sonnet-5-5`.
+- `no_model_result`: no call returned a reply at all, every one errored or timed out (the positive control). A
+  harness that never reached the provider (no network, a hung CLI) cannot be told apart from a provider slower than
+  30 s on every call, so this is void, not a measured fail. Any one reply makes the run measured: then every
+  timeout and error is a fallback.
+- `model_mismatch`: a reply came from a model other than `claude-sonnet-5-5`; `model_unverified`: no reply named
+  its model (fail-closed).
 - Refused before the run (no run directory is written, nothing is spent): the self-test fails; the files under
-  `spikes/intake-cost/` (results excepted) differ from HEAD; the live budget left is below $1.00; an earlier run is
-  measured; the upper estimate exceeds what is left of the lifetime cap.
+  `spikes/intake-cost/` (results excepted) or `spikes/compile-cost/Dockerfile` (the image's source) differ from HEAD;
+  the live budget left is below $1.00; an earlier run is measured; the upper estimate exceeds what is left of the
+  lifetime cap. `run.json` records the commit, the image id and the sha256 of every pre-registered file and the
+  Dockerfile; the container's first protocol row records the claude-agent-sdk version.
 
 A void run is logged with its cause, the cause is fixed in a commit, and the run is repeated, within the lifetime
 cap. Its spend counts against the cap.
@@ -118,23 +130,31 @@ being the one-`?` rule.
 ## Cost
 
 - **Hard cap: $1.00 lifetime** (`budget.intake_cost_by_agent`, owner 2026-12-05), from `budget.live_runs_usd`. The
-  driver refuses to start when `live_runs_usd − spent_usd` is below $1.00, and counts every earlier run under
-  `results/` (settled calls, plus the reserve of any call that started and never settled, plus one maximum reserve
-  when a run's stream did not end) against the cap.
-- **Upper bound of one run: $0.7628** (printed by `prepare`): 21 calls (7 per intake), each at the reserve of the
-  longest prompt its persona can send (every answer, every probe at 300 characters). Reserve per call = (system
-  characters + prompt characters) × 1 token per character (an upper bound: Russian measured about 0.95 tokens per
-  character in spikes/tutor-call) + 1,000 CLI overhead tokens (SRV-AGENT `bounds.cli_overhead_tokens`; measured about
-  410), at $4.00/M (1-hour cache write), plus 1,000 output tokens at $10.00/M; at most $0.0373.
+  driver refuses to start when `live_runs_usd − spent_usd` is below $1.00.
+- **The lifetime record is host-global**, so every checkout of the repository shares one cap and one no-re-roll
+  record: `~/reader-live/intake-cost/ledger.jsonl` (0700 directory outside any checkout). `prepare` appends a
+  `start` row with the run's upper estimate before any call; `collect` appends an `end` row with the run's counted
+  spend and outcome. A run counts its `end` row's counted spend; a run with a `start` row only counts this checkout's
+  results directory if it has one, else its whole upper estimate. A results directory the host record lacks counts
+  too. Counted spend = settled calls + the reserve of any call that started and never settled + one maximum reserve
+  when a run's stream did not end.
+- **Upper bound of one run: $0.7008** (printed by `prepare`): 21 calls (7 per intake), each at the reserve of the
+  longest prompt its persona can send (every answer, every probe at 300 two-byte characters). Reserve per call =
+  (system bytes + prompt bytes, UTF-8) × 0.6 tokens per byte (an upper bound: spikes/tutor-call measured Russian at
+  1.9 bytes per token, 0.53 tokens per byte, and ASCII JSON at about 3 bytes per token) + 1,000 CLI overhead tokens
+  (SRV-AGENT `bounds.cli_overhead_tokens`; measured about 410), at $4.00/M (1-hour cache write), plus 1,000 output
+  tokens at $10.00/M; at most $0.0351.
 - A call starts only when what is left covers its reserve; the SDK's `max_budget_usd` per call is min(left, 2 ×
   reserve).
-- A void run that counted more than $0.24 leaves less than one run's upper bound under the cap; the driver then
+- **The ledger row** (`budget.ledger`, and the amount added to `budget.spent_usd`) is the SDK-reported
+  `total_cost_usd` sum (spike skill section 6); the cap-counted figure is printed beside it.
+- A void run that counted more than $0.29 leaves less than one run's upper bound under the cap; the driver then
   refuses, and the task is blocked for the owner (a money decision), not re-run.
 
 ## No re-roll
 
 A measured pass or fail is final for this configuration (model, prompt, personas, script, caps, interpretations).
-The driver refuses a second run once a run directory holds a `pass` or `fail` verdict. A changed configuration is a
+The driver refuses a second run once the host record or a results directory holds a `pass` or `fail` outcome. A changed configuration is a
 new dated pre-registration, committed before its run, and needs a new budget decision.
 
 ## Privacy
@@ -144,7 +164,7 @@ new dated pre-registration, committed before its run, and needs a new budget dec
 - `results/<run id>/` holds the personas' transcripts, the model's replies (`transcripts.jsonl`), numbers
   (`calls.jsonl`, `spend.jsonl`, `verdict.json`) and the run's file hashes and commit (`run.json`); it is committed
   after the run. The container's stderr goes to `~/reader-live/intake-cost/<run id>.stderr` (0600), outside the
-  repository, because a CLI error could echo a prompt.
+  repository, because a CLI error could echo a prompt. The host ledger holds run ids, USD and outcomes only.
 - stdout carries counts, rule codes and USD only, then the `budget.ledger` row. The token is read by `security … -w`
   straight into the container's stdin, exported only inside the container's shell, and never printed or written.
 
@@ -158,12 +178,28 @@ new dated pre-registration, committed before its run, and needs a new budget dec
 - `personas.json`: the three personas.
 - `intake-v1.md`: the system prompt (probe and summary).
 
+## Revisions before the run
+
+- 2026-12-05, after deep-reviewer round 1 (62619554): the lifetime cap and no-re-roll record moved host-global
+  (`~/reader-live/intake-cost/ledger.jsonl`); timeouts no longer count toward the error stop, the spike's timeout is
+  30 s (was 60 s) so 21 calls fit the container's 900 s kill; `model_unverified` voids a run where no reply names its
+  model; the reserve counts UTF-8 bytes × 0.6 (was characters × 1.0), upper bound $0.7008 (was $0.7628); P1's
+  employer is an invented name (the first draft used a real company's name) and `planted` holds stems; the reported
+  block gains the SDK-reported mean, the 7-call figure and `max_tokens` stops; the ledger row carries the reported
+  cost; the Dockerfile joins the committed-config check and `run.json` records its hash and the image id.
+
 ## Run log
 
-- 2026-12-05, agent, `bash spikes/intake-cost/run.sh --dry-run` (pre-registration commit): dry run, fake model.
-  Harness checks ok: every outcome class (probe ok, done, invalid ×3 codes, late, error; summary ok, invalid) and
-  both statement sources occurred; 3 intakes completed; settled = counted. Numbers are not measurements. $0.
+- 2026-12-05, agent, `bash spikes/intake-cost/run.sh --dry-run` (pre-registration, before the paid run): dry run,
+  fake model. Harness checks ok: every outcome class (probe ok, done, invalid ×3 codes, late, error; summary ok,
+  invalid) and both statement sources occurred; 3 intakes completed; settled = counted. Numbers are not
+  measurements. $0.
 
 ## Review
 
-(deep-reviewer rounds on this pre-registration are recorded here and in docs/progress.yaml.)
+- Round 1 (62619554): changes. Blocking: (1) the lifetime cap and no-re-roll were local to one checkout → host-global
+  ledger; (2) three consecutive timeouts voided the run and 21 × 60 s exceeded the 900 s kill → timeouts excluded
+  from the error stop, 30 s timeout. Non-blocking, all applied: model check fail-closed; a real company's name in
+  P1; reported cost beside the judged mean; the 7-call figure; thinking caveat and `max_tokens` count; the
+  tokens-per-character sentence (now bytes); `upper_estimate` per language; Dockerfile and image id; ledger row on
+  reported cost; planted stems.

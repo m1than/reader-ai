@@ -4,14 +4,15 @@ Run by spikes/intake-cost/run.sh (README.md is the pre-registration). Subcommand
 
   self-test        validators, the slot machine, the cost math, the cap loop, the spend accounting and the data
                    files, on synthetic cases; no network
-  prepare  --out O --results R --progress P
-                   host: checks the budget, the lifetime cap and no re-roll; writes O/budget.json and O/run.json
+  prepare  --out O --results R --host H --progress P
+                   host: checks the budget, the lifetime cap and no re-roll against R (this checkout's results) and
+                   H/ledger.jsonl (host-global, every checkout); writes O/budget.json, O/run.json and H's start row
   call  --dir D [--fake]
                    container (real) or host (--fake, the dry run): runs the three intakes; protocol lines on stdout
                    (env, start, call, skip, intake, end); real calls go through the Agent SDK as spikes/tutor-call
-  collect  --out O [--dry-run]
+  collect  --out O --host H [--dry-run]
                    host: protocol lines on stdin -> O/spend.jsonl, O/calls.jsonl, O/transcripts.jsonl,
-                   O/verdict.json; applies the decision rule; prints counts, codes and USD only
+                   O/verdict.json and H's end row; applies the decision rule; prints counts, codes and USD only
   spent  --out O   host: one run's settled and counted USD; numbers only
 
 The slot machine is code (ADR-0046 Decision 2): slot order, probe caps, the 12-turn and 8-minute caps, the output
@@ -19,8 +20,8 @@ schemas and the fallback to the scripted probe (I1) on an invalid, late or refus
 probe or says done, and drafts the statement. The persona is a scripted responder: answers[slot][k] is its answer to
 the slot's question (k = 0) or to its k-th probe, whatever the probe says.
 
-Cost: each call carries a reserve, its upper bound (every input character as one token at the 1-hour cache-write
-rate, plus bounds.cli_overhead_tokens, plus the whole output cap at the output rate). A call starts only when what is
+Cost: each call carries a reserve, its upper bound (0.6 tokens per UTF-8 byte of system and user prompt plus
+bounds.cli_overhead_tokens, at the 1-hour cache-write rate, plus the whole output cap at the output rate). A call starts only when what is
 left of the lifetime cap covers its reserve; it is charged max(SDK-reported cost, cost recomputed from its usage), and
 at least its reserve when it failed or neither is known. A call that started but never settled counts at its reserve.
 
@@ -50,11 +51,18 @@ MODEL: Final = "claude-sonnet-5-5"  # the tutor's model (deploy/reader.example.y
 HARD_CAP_USD: Final = 1.00  # lifetime, budget.intake_cost_by_agent (owner, 2026-12-05)
 # server/src/reader/agent/pricing.yaml, claude-sonnet-5-5, USD per million tokens (self-test compares the file)
 RATES: Final = {"input": 2.00, "output": 10.00, "cache_write_1h": 4.00, "cache_read": 0.10}
-TOKENS_PER_CHAR: Final = 1.0  # upper bound: Russian measured 1.9 bytes/token = about 0.95 tokens/char (tutor-call)
+# Upper bound on tokens per UTF-8 byte: spikes/tutor-call measured Russian at 1.9 bytes/token (0.53 tokens/byte) and
+# ASCII JSON at about 3 bytes/token (0.33); 0.6 bounds both.
+TOKENS_PER_BYTE: Final = 0.6
 CLI_OVERHEAD_TOKENS: Final = 1000  # SRV-AGENT bounds.cli_overhead_tokens (measured about 410, spikes/tutor-call)
 MAX_OUTPUT_TOKENS: Final = 1000  # CLAUDE_CODE_MAX_OUTPUT_TOKENS (chosen: "a small output cap"; thinking counts in it)
-CALL_TIMEOUT_S: Final = 60  # the spike lets a call run past the 10 s deadline to measure its wall time
-STOP_AFTER_ERRORS: Final = 3  # consecutive failed calls end the run (a bad token must not burn reserves)
+# The spike lets a call run past the 10 s deadline to measure its wall time, up to 30 s; 21 calls x 30 s = 630 s fits
+# the container's `timeout -s KILL 900` in run.sh.
+CALL_TIMEOUT_S: Final = 30
+CONTAINER_KILL_S: Final = 900
+# Consecutive failed calls end the run (a bad token must not burn reserves). A timeout is a measured late output, not
+# a failure: it never counts toward this stop (README, interpretation 4).
+STOP_AFTER_ERRORS: Final = 3
 SYSTEM_BYTES_MAX: Final = 2000
 N_PERSONAS: Final = 3
 CALLS_PER_INTAKE_MAX: Final = 7  # 6 probe decisions (caps 2+1+1+1+1) + 1 summary (ADR-0046 Option I2)
@@ -118,8 +126,12 @@ def usd(usage: Mapping[str, Any]) -> float:
     return (i * r["input"] + cw * r["cache_write_1h"] + cr * r["cache_read"] + o * r["output"]) / 1e6
 
 
-def reserve_usd(system_chars: int, prompt_chars: int) -> float:
-    tokens_in = (system_chars + prompt_chars) * TOKENS_PER_CHAR + CLI_OVERHEAD_TOKENS
+def nbytes(s: str) -> int:
+    return len(s.encode("utf-8"))
+
+
+def reserve_usd(system_bytes: int, prompt_bytes: int) -> float:
+    tokens_in = (system_bytes + prompt_bytes) * TOKENS_PER_BYTE + CLI_OVERHEAD_TOKENS
     return (tokens_in * RATES["cache_write_1h"] + MAX_OUTPUT_TOKENS * RATES["output"]) / 1e6
 
 
@@ -164,8 +176,69 @@ def run_spend(out: Path) -> tuple[float, float]:
     return sum(settled.values()), counted
 
 
-def spent_before(results: Path) -> float:
-    return sum(run_spend(d)[1] for d in sorted(results.glob("2*")) if d.is_dir())
+def reported_spend(out: Path) -> float:
+    """The SDK-reported total_cost_usd of one run's calls (the ledger's figure, spike skill section 6)."""
+    if not (out / "spend.jsonl").exists():
+        return 0.0
+    return sum(float(r.get("reported") or 0.0) for r in read_jsonl(out / "spend.jsonl") if r.get("t") == "call")
+
+
+HOST_LEDGER: Final = "ledger.jsonl"
+
+
+def host_runs(host: Path) -> dict[str, Record]:
+    """The host-global record (~/reader-live/intake-cost/ledger.jsonl), shared by every checkout: per run id, its
+    `start` row (written by prepare, with the run's upper estimate) and its `end` row (written by collect)."""
+    runs: dict[str, Record] = {}
+    if (host / HOST_LEDGER).exists():
+        for row in read_jsonl(host / HOST_LEDGER):
+            runs.setdefault(str(row["run"]), {})[str(row["t"])] = row
+    return runs
+
+
+def host_append(host: Path, row: Mapping[str, Any]) -> None:
+    fd = os.open(host / HOST_LEDGER, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(fd, "a", encoding="utf-8") as f:
+        f.write(dump_line(row))
+
+
+def spent_before(results: Path, host: Path) -> tuple[float, list[str]]:
+    """(what every earlier run counts against the lifetime cap, the ids of measured runs). A run in the host record
+    counts its `end` row's counted USD; a run with a `start` row only (killed collector) counts its results directory
+    when this checkout has it, else its whole upper estimate. A results directory the host record lacks (a run
+    from before the host record existed) counts by run_spend. Measured = a pass or fail outcome in either place."""
+    runs = host_runs(host)
+    local = {d.name: d for d in sorted(results.glob("2*")) if d.is_dir()}
+    total, measured = 0.0, []
+    for rid, rec in runs.items():
+        if "end" in rec:
+            total += float(rec["end"]["counted_usd"])
+            if rec["end"].get("outcome") in ("pass", "fail"):
+                measured.append(rid)
+        elif rid in local:
+            total += run_spend(local[rid])[1]
+        else:
+            total += float(rec["start"]["estimate_upper_usd"])
+    for rid, d in local.items():
+        if rid not in runs:
+            total += run_spend(d)[1]
+        v = d / "verdict.json"
+        if v.exists() and json.loads(v.read_text("utf-8")).get("outcome") in ("pass", "fail") and rid not in measured:
+            measured.append(rid)
+    return total, measured
+
+
+def check_host_dir(d: Path) -> Path:
+    """D exists, is a directory owned by this user with mode 0700, and is inside no git checkout."""
+    import stat
+
+    real = d.resolve(strict=True)
+    if any((p / ".git").exists() for p in (real, *real.parents)):
+        raise SystemExit("refused: the host record directory is inside a git checkout")
+    st = real.stat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) != 0o700:
+        raise SystemExit("refused: the host record directory must be owned by this user with mode 0700")
+    return real
 
 
 # --------------------------------------------------------------------------------------------------- validators
@@ -265,7 +338,7 @@ class Meter:
     def call(self, req: Record) -> Record:
         n = self.n
         self.n += 1
-        reserve = reserve_usd(len(self.system), len(req["prompt"]))
+        reserve = reserve_usd(nbytes(self.system), nbytes(req["prompt"]))
         if self.stopped is None and self.left < reserve:
             self.stopped = "cap"
         if self.stopped is not None:
@@ -279,7 +352,8 @@ class Meter:
             row["usd"] = max(row["usd"], reserve)
         self.left -= row["usd"]
         row |= {"n": n, "reserve_usd": reserve}
-        self.errors = self.errors + 1 if row.get("error") else 0
+        if row.get("error") != "TimeoutError":  # a timeout is a measured late output: the counter is left as it is
+            self.errors = self.errors + 1 if row.get("error") else 0
         if self.errors >= STOP_AFTER_ERRORS:
             self.stopped = "errors"
         return row
@@ -495,10 +569,16 @@ def verdict_of(rows: list[Record], dry_run: bool) -> Record:
         void.append("intakes_incomplete")
     if not any(c.get("error") is None for c in calls):
         void.append("no_model_result")
-    if any(c.get("model") and not str(c["model"]).startswith(MODEL) for c in calls if c.get("error") is None):
+    answered = [c for c in calls if c.get("error") is None]
+    if any(c.get("model") and not str(c["model"]).startswith(MODEL) for c in answered):
         void.append("model_mismatch")
+    elif answered and not any(c.get("model") for c in answered):
+        void.append("model_unverified")  # fail-closed: no reply named its model
     usd_by = {r["persona"]: sum(float(c["usd"]) for c in calls if c["persona"] == r["persona"]) for r in intakes}
+    rep_by = {r["persona"]: sum(float(c.get("reported_usd") or 0.0) for c in calls if c["persona"] == r["persona"])
+              for r in intakes}
     mean_usd = sum(usd_by[r["persona"]] for r in completed) / len(completed) if completed else 0.0
+    mean_rep = sum(rep_by[r["persona"]] for r in completed) / len(completed) if completed else 0.0
     fallbacks = sum(1 for c in calls if c["fallback"])
     share = fallbacks / len(calls) if calls else 0.0
     rule = {"mean_usd_per_completed_intake": {"value": round(mean_usd, 6), "max": PASS_MEAN_USD,
@@ -535,9 +615,16 @@ def verdict_of(rows: list[Record], dry_run: bool) -> Record:
                        "max": round(max(walls), 3) if walls else None,
                        "over_deadline": sum(1 for w in walls if w > 10)},
             "tokens": dict(sorted(tokens.items())), "thinking_tokens": thinking,
+            "stop_max_tokens": sum(1 for c in calls if c.get("stop_reason") == "max_tokens"),
             "usd_total": round(sum(float(c["usd"]) for c in calls), 6),
+            "usd_reported_total": round(sum(float(c.get("reported_usd") or 0.0) for c in calls), 6),
+            # the judged mean charges failed calls at their reserve; this one is the SDK-reported cost only
+            "mean_reported_usd_per_completed_intake": round(mean_rep, 6),
             "usd_max_intake": round(max(usd_by.values()), 6) if usd_by else 0.0,
             "usd_per_call_mean": round(sum(float(c["usd"]) for c in calls) / len(calls), 6) if calls else 0.0,
+            # the per-intake cap's input: every probe decision and the summary made (7 calls) at the mean per call
+            "usd_per_intake_at_7_calls": round(CALLS_PER_INTAKE_MAX * sum(float(c["usd"]) for c in calls)
+                                               / len(calls), 6) if calls else 0.0,
             "by_intake": by_intake,
         },
     }
@@ -547,7 +634,9 @@ def verdict_of(rows: list[Record], dry_run: bool) -> Record:
 
 
 def files_sha256(d: Path) -> Record:
-    return {f: hashlib.sha256((d / f).read_bytes()).hexdigest() for f in (*DATA_FILES, "intake.py", "run.sh")}
+    files = {f: d / f for f in (*DATA_FILES, "intake.py", "run.sh", "README.md")}
+    files["../compile-cost/Dockerfile"] = d.parent / "compile-cost" / "Dockerfile"  # the image's source
+    return {name: hashlib.sha256(p.read_bytes()).hexdigest() for name, p in files.items()}
 
 
 def upper_estimate(script: Mapping[str, Any], personas: list[Record], system: str) -> tuple[float, float]:
@@ -559,28 +648,28 @@ def upper_estimate(script: Mapping[str, Any], personas: list[Record], system: st
         for slot in script["slots"]:
             if slot["kind"] == "text":
                 for k, a in enumerate(p["answers"][slot["id"]]):
-                    asked = slot["question"][p["language"]] if k == 0 else "x" * script["caps"]["probe_chars"]
+                    # a probe at the cap, in 2-byte (Cyrillic) characters
+                    asked = slot["question"][p["language"]] if k == 0 else "ж" * script["caps"]["probe_chars"]
                     transcript.append({"slot": slot["id"], "asked": asked, "answer": a, "asked_by": "model"})
-        longest = max((s for s in script["slots"] if s["kind"] == "text"), key=lambda s: len(s["question"]["ru"]))
-        chars = len(build_prompt("probe", p, transcript, longest, 2))
-        r = reserve_usd(len(system), chars)
+        longest = max((s for s in script["slots"] if s["kind"] == "text"),
+                      key=lambda s: nbytes(s["question"][p["language"]]))
+        r = reserve_usd(nbytes(system), nbytes(build_prompt("probe", p, transcript, longest, 2)))
         total += CALLS_PER_INTAKE_MAX * r
         biggest = max(biggest, r)
     return total, biggest
 
 
-def prepare(out: Path, results: Path, progress: Path, here: Path, dry_run: bool) -> Record:
+def prepare(out: Path, results: Path, host: Path, progress: Path, here: Path, dry_run: bool) -> Record:
     script, personas, system = load(here)
     check_data(script, personas, system)
+    host = check_host_dir(host)
     live_left = live_budget_left(progress)
     if live_left < HARD_CAP_USD:
         raise SystemExit(f"refused: the live budget left ${live_left:.2f} is below the cap ${HARD_CAP_USD:.2f}")
-    for d in sorted(results.glob("2*")):
-        v = d / "verdict.json"
-        if v.exists() and json.loads(v.read_text("utf-8")).get("outcome") in ("pass", "fail"):
-            raise SystemExit(f"refused: run {d.name} is measured (no re-roll; a new configuration is a new "
-                             "pre-registration)")
-    before = spent_before(results)
+    before, measured = spent_before(results, host)
+    if measured:
+        raise SystemExit(f"refused: run {measured[0]} is measured (no re-roll; a new configuration is a new "
+                         "pre-registration)")
     left = HARD_CAP_USD - before
     upper, biggest = upper_estimate(script, personas, system)
     print(f"cap ${HARD_CAP_USD:.2f} lifetime; spent by earlier runs ${before:.6f}; left ${left:.6f}; "
@@ -595,12 +684,17 @@ def prepare(out: Path, results: Path, progress: Path, here: Path, dry_run: bool)
               "live_left_usd": round(live_left, 6)}
     write_new(out / "budget.json", json.dumps(budget, sort_keys=True) + "\n")
     run = {"model": MODEL, "prompt": PROMPT_FILE, "files_sha256": files_sha256(here), "dry_run": dry_run,
-           "commit": os.environ.get("INTAKE_COST_COMMIT", "unknown")}
+           "commit": os.environ.get("INTAKE_COST_COMMIT", "unknown"),
+           "image_id": os.environ.get("INTAKE_COST_IMAGE_ID", "none")}
     write_new(out / "run.json", json.dumps(run, sort_keys=True, indent=1) + "\n")
+    # Before any call: from here on this run counts its whole upper estimate on every checkout until its end row
+    host_append(host, {"t": "start", "run": out.name, "estimate_upper_usd": round(upper, 6),
+                       "commit": run["commit"]})
     return budget
 
 
-def collect(out: Path, stream: Iterable[str], dry_run: bool) -> Record:
+def collect(out: Path, host: Path, stream: Iterable[str], dry_run: bool) -> Record:
+    host = check_host_dir(host)
     rows: list[Record] = []
     noise = 0
     with open_append(out / "spend.jsonl") as spend, open_append(out / "calls.jsonl") as calls_f, \
@@ -615,7 +709,9 @@ def collect(out: Path, stream: Iterable[str], dry_run: bool) -> Record:
             if t == "start":
                 spend.write(dump_line({"t": "start", "n": int(msg["n"]), "reserve_usd": float(msg["reserve_usd"])}))
             elif t == "call":
-                spend.write(dump_line({"t": "call", "n": int(msg["n"]), "usd": float(msg["usd"])}))
+                rep = msg.get("reported_usd")
+                spend.write(dump_line({"t": "call", "n": int(msg["n"]), "usd": float(msg["usd"]),
+                                       "reported": float(rep) if isinstance(rep, (int, float)) else None}))
                 calls_f.write(dump_line({k: v for k, v in msg.items() if k != "text"}))
                 tr.write(dump_line({"t": "reply", "n": msg["n"], "persona": msg["persona"], "slot": msg["slot"],
                                     "kind": msg["kind"], "outcome": msg["outcome"], "text": msg.get("text")}))
@@ -636,8 +732,10 @@ def collect(out: Path, stream: Iterable[str], dry_run: bool) -> Record:
     v["stdout_noise_lines"] = noise
     v["env"] = next((r for r in rows if r.get("t") == "env"), None)
     settled, counted = run_spend(out)
-    v["spend"] = {"settled_usd": round(settled, 6), "counted_usd": round(counted, 6)}
+    v["spend"] = {"settled_usd": round(settled, 6), "counted_usd": round(counted, 6),
+                  "reported_usd": round(reported_spend(out), 6)}
     write_new(out / "verdict.json", json.dumps(v, sort_keys=True, indent=1, ensure_ascii=False) + "\n")
+    host_append(host, {"t": "end", "run": out.name, "outcome": v["outcome"], **v["spend"]})
     return v
 
 
@@ -655,8 +753,12 @@ def print_verdict(v: Mapping[str, Any]) -> None:
         print(f"intake {pid} usd {b['usd']} turns {b['learner_turns']} calls {b['model_calls']} "
               f"fallbacks {b['fallbacks']} elapsed_s {b['elapsed_s']} statement {b['statement_source']} "
               f"{b['statement_chars']} planted {b['planted_in_statement']}")
-    print(f"usd total {rep['usd_total']} max_intake {rep['usd_max_intake']} per_call_mean {rep['usd_per_call_mean']}")
-    print(f"spend settled_usd {v['spend']['settled_usd']} counted_usd {v['spend']['counted_usd']}")
+    print(f"usd total {rep['usd_total']} reported_total {rep['usd_reported_total']} mean_reported_per_intake "
+          f"{rep['mean_reported_usd_per_completed_intake']} max_intake {rep['usd_max_intake']} per_call_mean "
+          f"{rep['usd_per_call_mean']} per_intake_at_7_calls {rep['usd_per_intake_at_7_calls']} stop_max_tokens "
+          f"{rep['stop_max_tokens']}")
+    print(f"spend settled_usd {v['spend']['settled_usd']} counted_usd {v['spend']['counted_usd']} reported_usd "
+          f"{v['spend']['reported_usd']}")
 
 
 def check_dry(v: Mapping[str, Any]) -> list[str]:
@@ -818,11 +920,52 @@ def self_test(here: Path) -> None:
     run_all(script, personas, system, 1.0,
             lambda r, b: summary_ok(fixed('{"done": true}'))(r, b) | {"model": "claude-haiku-5-5"}, rows.append)
     assert "model_mismatch" in verdict_of(rows, False)["void"]
+    # no reply names its model: void (fail-closed)
+    rows = []
+    run_all(script, personas, system, 1.0,
+            lambda r, b: summary_ok(fixed('{"done": true}'))(r, b) | {"model": None}, rows.append)
+    assert "model_unverified" in verdict_of(rows, False)["void"]
+    # timeouts are measured late outputs: four in a row do not stop the run, and the run is measured, not void
+    seq = {"k": 0}
+
+    def slow_then_ok(r: Record, b: float) -> Record:
+        seq["k"] += 1
+        if seq["k"] <= 4:
+            return {"text": "", "usage": None, "reported_usd": None, "wall_s": 30.0, "model": None,
+                    "error": "TimeoutError"}
+        return summary_ok(fixed('{"done": true}'))(r, b)
+
+    rows = []
+    run_all(script, personas, system, 1.0, slow_then_ok, rows.append)
+    v = verdict_of(rows, False)
+    assert v["void"] == [] and v["reported"]["outcomes"]["probe_late"] == 4, "timeouts do not void"
+    assert v["outcome"] == "fail" and v["rule"]["fallback_share"]["fallbacks"] == 4, "4 of 18 fell back: fail"
+    # every call times out: no reply ever reached us, so the positive control voids the run (README)
+    rows = []
+    run_all(script, personas, system, 1.0,
+            lambda r, b: {"text": "", "usage": None, "reported_usd": None, "wall_s": 30.0, "error": "TimeoutError"},
+            rows.append)
+    v = verdict_of(rows, False)
+    assert v["void"] == ["no_model_result"] and sum(1 for r in rows if r["t"] == "call") == 18, "all late"
+    assert CALLS_PER_INTAKE_MAX * N_PERSONAS * CALL_TIMEOUT_S < CONTAINER_KILL_S, "calls fit the container's kill"
 
     # spend accounting
     import tempfile
 
     with tempfile.TemporaryDirectory() as tmp:
+        host = Path(tmp) / "host"
+        host.mkdir(mode=0o700)
+        empty = Path(tmp) / "empty"
+        empty.mkdir()
+        assert spent_before(empty, host) == (0.0, []), "nothing recorded"
+        host_append(host, {"t": "start", "run": "20980101T000000Z", "estimate_upper_usd": 0.7})
+        assert spent_before(empty, host) == (0.7, []), "host start only, no local results: the whole estimate"
+        host_append(host, {"t": "end", "run": "20980101T000000Z", "outcome": "void", "counted_usd": 0.3})
+        assert spent_before(empty, host) == (0.3, []), "host end row: its counted spend"
+        host_append(host, {"t": "start", "run": "20980102T000000Z", "estimate_upper_usd": 0.7})
+        host_append(host, {"t": "end", "run": "20980102T000000Z", "outcome": "fail", "counted_usd": 0.1})
+        s_host, measured = spent_before(empty, host)
+        assert abs(s_host - 0.4) < 1e-12 and measured == ["20980102T000000Z"], "measured elsewhere: no re-roll"
         d = Path(tmp) / "20990101T000000Z"
         d.mkdir()
         write_new(d / "budget.json", json.dumps({"estimate_upper_usd": 0.5, "max_reserve_usd": 0.02}))
@@ -835,7 +978,10 @@ def self_test(here: Path) -> None:
         done = [*killed, {"t": "call", "n": 1, "usd": 0.003}, {"t": "end"}, {"t": "eof"}]
         (d / "spend.jsonl").write_text("".join(dump_line(r) for r in done), "utf-8")
         assert abs(run_spend(d)[1] - 0.007) < 1e-12, "complete run: settled only"
-        assert abs(spent_before(Path(tmp)) - 0.007) < 1e-12, "spent_before sums the runs"
+        assert abs(spent_before(Path(tmp), host)[0] - (0.4 + 0.007)) < 1e-12, "host runs plus a local-only run"
+        (d / "verdict.json").write_text(json.dumps({"outcome": "pass"}), "utf-8")
+        assert "20990101T000000Z" in spent_before(Path(tmp), host)[1], "a local measured run: no re-roll"
+        assert reported_spend(d) == 0.0, "no reported cost in these rows"
     print("self-test ok")
 
 
@@ -846,6 +992,7 @@ def main() -> int:
     pp = sub.add_parser("prepare")
     pp.add_argument("--out", required=True)
     pp.add_argument("--results", required=True)
+    pp.add_argument("--host", required=True, help="the host-global record directory (0700, outside any checkout)")
     pp.add_argument("--progress", required=True)
     pp.add_argument("--dry-run", action="store_true")
     pc = sub.add_parser("call")
@@ -853,6 +1000,7 @@ def main() -> int:
     pc.add_argument("--fake", action="store_true", help="the dry run's deterministic model; no SDK, no network")
     pl = sub.add_parser("collect")
     pl.add_argument("--out", required=True)
+    pl.add_argument("--host", required=True)
     pl.add_argument("--dry-run", action="store_true")
     ps = sub.add_parser("spent")
     ps.add_argument("--out", required=True)
@@ -862,7 +1010,7 @@ def main() -> int:
         if args.cmd == "self-test":
             self_test(here)
         elif args.cmd == "prepare":
-            prepare(Path(args.out), Path(args.results), Path(args.progress), here, args.dry_run)
+            prepare(Path(args.out), Path(args.results), Path(args.host), Path(args.progress), here, args.dry_run)
         elif args.cmd == "call":
             d = Path(args.dir)
             script, personas, system = load(d)
@@ -889,7 +1037,7 @@ def main() -> int:
             # Ctrl-C reaches the whole pipeline: the collector keeps reading until the stream ends, so every
             # started call is recorded and the eof row is written.
             signal.signal(signal.SIGINT, signal.SIG_IGN)
-            v = collect(Path(args.out), sys.stdin, args.dry_run)
+            v = collect(Path(args.out), Path(args.host), sys.stdin, args.dry_run)
             print_verdict(v)
             if args.dry_run:
                 missing = check_dry(v)
