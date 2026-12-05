@@ -2458,11 +2458,32 @@ tasks:
       run: "bash spikes/intake-cost/run.sh   (paid, no flags; lifetime cap $1). Then add the printed budget.ledger row
         (usd = SDK-reported cost) to budget.ledger and budget.spent_usd, commit results/<run id>/, append the run log,
         write RESULT.md (rule line by line, the 7-call per-intake figure for SRV-GOAL's cap)" }
-  - { id: V.goal-spec, stage: 6, kind: design, status: todo, needs: [V.owner.adr-0046, V.spike.intake-cost],
+  - { id: V.goal-spec, stage: 6, kind: design, status: blocked, needs: [V.owner.adr-0046, V.spike.intake-cost],
+      branch: V/goal-spec,
       what: "ADR-0046 Rework row 1: spec/modules/SRV-GOAL.yaml draft (learner_goals with pre-course keys and expiry,
         intake.yaml, slot machine, prompt and output schemas, I1 templates, consent, read-time id validation, goal
         routes, drift triggers, export and deletion, goal_relevant; web/src/goal/**); deep-reviewer approve; then rows
-        3-7 (WEB-IMPORT/PLAN/MANAGE, SRV-AGENT/CONFIG, SRV-TUTOR, SRV-OBS, SRV-AUTH) with their tests (H2)" }
+        3-7 (WEB-IMPORT/PLAN/MANAGE, SRV-AGENT/CONFIG, SRV-TUTOR, SRV-OBS, SRV-AUTH) with their tests (H2)",
+      built: "SRV-GOAL (draft, server-only; web/src/goal/** deferred to the row-3 revision) with 8 vectors in
+        spec/fixtures/SRV-GOAL (intake.yaml from spikes/intake-cost/script.json, intake-v1.md byte-identical to the
+        measured prompt, probe/summary JSON Schemas + 37 output cases, 14 slot-machine sequences, templates, drift,
+        relevance, cost.yaml); 230 Red tests in server/tests/goal, all failing in their bodies (need()); OPS-DOD
+        operations goal.intake and goal.manage (tracked); server/pyproject.toml per-file ignores for tests/goal.
+        Cost: per-intake cap $0.15 = 4.46 x the measured 7-call intake ($0.033632), daily $0.45; worst reserve per
+        call $0.062; charged at most $0.4241 per intake (one call in flight, tokens <= bytes, continued turn priced).
+        Thinking (931 tokens measured on Sonnet with MAX_THINKING_TOKENS=0) budgeted: max_output_tokens 1500 =
+        600 statement + 900 allowance. $0 spent",
+      review: "deep-reviewer (Fable) rounds 1-4 (1b4ea9df, 8a0c0341, db8b344e, 9e208392): changes each round
+        (6, 5, 3, 1 blocking, all fixed); round 4's single finding (three prefill test oracles with a stray trailing
+        period) fixed in e94ef896, unreviewed. Details in the spec's review field. Process note: two text
+        replacements in SRV-GOAL.yaml were made with a python one-liner in round 2 (AGENTS.md hard rule); no content
+        defect found",
+      reason: "AGENTS.md: deep-reviewer did not return VERDICT approve within four rounds on the same spec; the spec
+        stays draft (not approved), so T5 does not yet apply",
+      ask: "Allow a fifth deep-reviewer round on V/goal-spec (the remaining finding was a test-oracle typo, fixed), or
+        review e94ef896 yourself; and decide the open points: (1) a tombstoned course keeps its goal hidden and a
+        restore brings it back, instead of ADR-0046 D6's literal deletion; (2) thinking on the intake's Sonnet calls
+        is budgeted, not off; (3) I2 falls back to I1 while ingestion jobs hold the worker's single main lane" }
   - { id: V.spike.goal-route-order, stage: 6, kind: spike, status: todo,
       needs: [V.owner.adr-0046, V.spike.learner-rules-1b, S6.SRV-LEARNER],
       what: "ADR-0046 Decision 9, slice 2: $0 simulation on the learner-rules harness after part 1b, at the owner's
