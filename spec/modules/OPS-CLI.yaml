@@ -59,7 +59,7 @@ review: "deep-reviewer (Fable), 2026-11-20. Spec round 1 changes (B1–B10: name
   (`reader.cli.kernelvm.KERNEL_NAME` and `POOL`, `reader.cli.stack.NAME_PATTERN`). Tests follow: test_kernelvm.py
   (the 3-kernel world; a second user where a test needs a fourth VM; 6 users reach the limit), test_runtime_b.py
   (three forms, the pair name refused) and the fixtures delivery-plan.yaml and kernel-plan-b.yaml. A runtime-B
-  leftover VM or network labelled `kernel-pair-1` from before this change no longer matches `KERNEL_NAME`, so the
+  leftover VM or network labelled with the removed pair kernel's name from before this change no longer matches `KERNEL_NAME`, so the
   driver does not delete it; the stack has run only under `kernels.runtime: docker`, and the [vm] tests' objects
   carry their own project prefix and sweep (OPS-SANDBOX test_level_vm). Two of those test lines were
   then shortened for ruff E501, no oracle changed."
@@ -865,7 +865,7 @@ kernel_runtime_b_revision:
         equals VEC-DEPLOY-4; for both users, VEC-CLI-2's B case. More than `max_kernel_services` (2 pool services
         plus one per user) stops `up` with code `too_many_kernels` naming the count.
       tests_planned:
-        - "change server/tests/cli/test_stack.py [unit]: under B the override for VEC-CLI-1 (ivan only) equals VEC-DEPLOY-4 and for both users the B case of VEC-CLI-2; 5 users (8 services) pass and 6 users (9 services) → too_many_kernels"
+        - "change server/tests/cli/test_stack.py [unit]: under B the override for VEC-CLI-1 (ivan only) equals VEC-DEPLOY-4 and for both users the B case of VEC-CLI-2; 6 users (8 services) pass and 7 users (9 services) → too_many_kernels (ADR-0045: 2 pool services)"
     - id: FR-CLI-5
       text: >-
         As approved, with the runtime rule: the `kernels` profile is active exactly when the runtime is `docker`; under
@@ -891,7 +891,7 @@ kernel_runtime_b_revision:
         `kernel-token-(kernel-verify|kernel-agent|kernel-user-[a-z0-9][a-z0-9-]{0,49})` (FR-CLI-28's caller files;
         three forms since ADR-0045 removed the pair kernel). Nothing else changes for caller deliveries.
       tests_planned:
-        - "change server/tests/cli/test_watcher.py [unit]: the delivery name check accepts the three token forms and refuses kernel-token-kernel-user-, kernel-token-x and the removed pair kernel's name"
+        - "change server/tests/cli/test_runtime_b.py [unit] (planned as test_watcher.py; it landed in test_runtime_b.py): the delivery name check accepts the three token forms and refuses kernel-token-kernel-user-, kernel-token-x and the removed pair kernel's name"
     - id: FR-CLI-7
       text: >-
         As approved, plus under B: `reader down`, after `watcher stop` and before `docker compose down`, deletes every

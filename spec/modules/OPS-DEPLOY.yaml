@@ -54,10 +54,10 @@ review: "deep-reviewer (Fable): spec rounds 1–3 changes, round 4 approve; code
   8443 site and its upstreams. Revision for ADR-0039 B7b (V.kl-deploy-judge-lane, 2026-11-26): FR-DEPLOY-16,
   INV-DEPLOY-11, VEC-DEPLOY-2/-3 revised; deep-reviewer (Fable) rounds 1–2 changes, round 3 approve; approved_by agent.
   ADR-0045 cleanup (V.drop-sharing-cleanup, 2026-12-05; ADR-0045 accepted by the owner 2026-12-04, Rework row 1):
-  compose.yaml loses the `kernel-pair-1` service, the `sb-pair-1` network and api's membership in it; FR-DEPLOY-1,
+  compose.yaml loses the pair kernel service, its network and api's membership in it; FR-DEPLOY-1,
   FR-DEPLOY-3, FR-DEPLOY-18, INV-DEPLOY-4, VEC-DEPLOY-2 and VEC-DEPLOY-4 no longer name them (the B override has
   three forwarders, kernel-user-ivan on 18804/18805 after OPS-CLI FR-CLI-26's renumbering); the fixtures
-  reachability.yaml (every pair-kernel and fwd-pair-1 row out; the kernel-to-kernel negative now kernel-user-ivan
+  reachability.yaml (every row of the pair kernel and its forwarder out; the kernel-to-kernel negative now kernel-user-ivan
   with kernel-verify) and cli-override-b.example.yaml follow, with the tests test_compose_kernels.py,
   test_compose_networks.py, test_compose_render.py and test_kernel_fwd.py. No oracle is weakened: each exact set
   loses only the removed names."
@@ -640,7 +640,7 @@ vectors:
       neither listens, FR-DEPLOY-4), [worker-judge, agent-proxy] (agentnet), [worker-judge, postgres] (judge-db),
       [worker-judge, rotel] (otel) and [api, worker-judge] (otel; api listens on `front` only); `never` gains
       worker-judge with mcp, caddy, embed, mlflow, jaeger, kernel-verify, kernel-agent and
-      kernel-user-ivan. ADR-0045: no pair kernel, no `sb-pair-1`; every pair that named them is gone.
+      kernel-user-ivan. ADR-0045: no pair kernel and no pair network; every pair that named them is gone.
       Under B (ADR-0042, kernel_runtime_b_revision): a B form, the `allowed` pairs with kernel-X replaced by fwd-X,
       and `allowed_icc_off`: every pair of forwarders (they share `kfwd-egress`, whose inter-container traffic is off).
     file: spec/fixtures/OPS-DEPLOY/reachability.yaml

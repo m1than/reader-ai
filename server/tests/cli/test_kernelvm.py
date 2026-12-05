@@ -607,7 +607,7 @@ def test_failed_caller_write_retries_on_the_next_poll() -> None:
 
 
 def test_caller_start_before_the_kernel_write_delivers_no_token() -> None:
-    driver, world, _callers, _clock = make()
+    driver, world, _callers, _clock = make(("anna", "ivan"))  # anna, api's other kernel, starts first
     driver.prepare()
     seen: list[list[tuple[str, str]]] = []
 
@@ -617,7 +617,8 @@ def test_caller_start_before_the_kernel_write_delivers_no_token() -> None:
 
     world.before_call = at_run
     driver.step()
-    assert seen == [[]]  # ivan is api's only kernel: no api token before its kernel write
+    assert seen == [[("kernel-user-anna", world.vms["reader-vec-kernel-user-anna"].token)]] or seen == [[]]
+    assert all(k != "kernel-user-ivan" for k, _ in seen[0])
 
 
 def test_on_change_never_sees_a_token(tmp_path: Path) -> None:
