@@ -24,7 +24,8 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 46.038036   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 46.049736   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+                         # (+ V.spike.thinking-probe 0.0117, 2026-12-05)
                          # (+ V.spike.prerequisites-cost joint runs 1.366091 + 1.893888 = 3.259979, 2026-12-05)
                          # (+ V.spike.intake-cost 0.096092, 2026-12-05)
                          # (+ V.lesson-dataset-label 0.021452, 2026-12-05)
@@ -156,6 +157,9 @@ budget:
     - { task: V.owner-judge-first, usd: 0.157790, date: 2026-12-04, funding: live_runs_usd,
         what: "ADR-0040 stage 2 confirmation run 1 (pre-registration fe3f53a22884, morning window, owner-confirm
           round 2); spikes/judge-first-confirm/results/fe3f53a22884/run-1-20261204T050527Z" }
+    - { task: V.spike.thinking-probe, usd: 0.0117, date: 2026-12-05, funding: live_runs_usd,
+        what: "thinking-probe run 20261205T212903Z, <= 3 calls per model, both override_rejected;
+          spikes/thinking-probe/results/20261205T212903Z/" }
     - { task: V.spike.intake-cost, usd: 0.096092, date: 2026-12-05, funding: live_runs_usd,
         what: "intake-cost run 20261205T194715Z, 3 synthetic personas through I2 on claude-sonnet-5-5, outcome pass;
           spikes/intake-cost/results/20261205T194715Z/" }
@@ -3093,8 +3097,13 @@ tasks:
         the reserve; cost-vector cases continued-2xx, continued-4, multiple-2xx-unexplained and five-2xx, plus
         a property test that settled >= SDK and >= recomputed. Likely also cuts judge.find latency (p95 8.3 s
         measured with thinking on)" }
-  - { id: V.spike.thinking-probe, stage: V, kind: spike, status: todo, needs: [V.thinking-off],
+  - { id: V.spike.thinking-probe, stage: V, kind: spike, status: done, needs: [V.thinking-off],
       branch: V/thinking-probe,
+      result: "2026-12-05 run 20261205T212903Z, $0.0117: claude-sonnet-5-5 and claude-opus-5-5 both FAIL
+        override_rejected: `thinking: disabled` gets 400, and the API says to send {\"type\": \"between_tools\"}
+        instead (the model then does not think). Do not add them to bounds.thinking_override_models. Next: find how to
+        send between_tools (a CLI setting, or the agent-proxy rewriting the field), then a second probe within the
+        $0.988 left (spikes/thinking-probe/RESULT.md)",
       what: "V.thinking-off follow_up (owner confirm round 6, item 3): does FR-AGENT-13 (a)'s capability override turn
         thinking off on claude-sonnet-5-5 and claude-opus-5-5? Per model O1, O2 with the override and one control
         without it; a model passes iff both override calls succeed, every request carries thinking disabled and the

@@ -234,7 +234,9 @@ repository. Before `results/` is committed, each recorded `error_message` (≤ 3
 
 ## Run log
 
-(no run yet)
+- 2026-12-05 21:29Z, agent, `bash spikes/thinking-probe/run.sh` (paid, run `20261205T212903Z`, V/wave4 after the
+  merge): measured. Both models fail `override_rejected` (4 override calls, each 400 twice on `disabled`; both
+  controls 200 with thinking). $0.0117. The API names `{"type": "between_tools"}` as the off value. RESULT.md.
 
 ## Review
 

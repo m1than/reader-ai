@@ -1,0 +1,320 @@
+{
+ "calls": [
+  {
+   "answer": "API Error: 400 To turn thinking off on this model, send \"thinking\": {\"type\": \"between_tools\"} instead of {\"type\": \"disabled\"}. The model does not think before responding. The short updates it writes b",
+   "arm": "override",
+   "blocks": [
+    null,
+    null
+   ],
+   "body_bytes": [
+    2297,
+    2297
+   ],
+   "error": "ResultError",
+   "error_messages": [
+    "To turn thinking off on this model, send \"thinking\": {\"type\": \"between_tools\"} instead of {\"type\": \"disabled\"}. The model does not think before responding. The short updates it writes between tool calls come back as thinking blocks.",
+    "To turn thinking off on this model, send \"thinking\": {\"type\": \"between_tools\"} instead of {\"type\": \"disabled\"}. The model does not think before responding. The short updates it writes between tool calls come back as thinking blocks."
+   ],
+   "label": "O1",
+   "max_tokens": [
+    1024,
+    1024
+   ],
+   "model": "claude-sonnet-5-5",
+   "output_tokens": 0,
+   "reported_usd": 0,
+   "request_thinking": [
+    {
+     "type": "disabled"
+    },
+    {
+     "type": "disabled"
+    }
+   ],
+   "requests": 2,
+   "statuses": [
+    400,
+    400
+   ],
+   "stop_reason": "stop_sequence",
+   "thinking_model_usage": null,
+   "thinking_settle": 0,
+   "usd": 0.0,
+   "wall_s": 1.056
+  },
+  {
+   "answer": "API Error: 400 To turn thinking off on this model, send \"thinking\": {\"type\": \"between_tools\"} instead of {\"type\": \"disabled\"}. The model does not think before responding. The short updates it writes b",
+   "arm": "override",
+   "blocks": [
+    null,
+    null
+   ],
+   "body_bytes": [
+    2297,
+    2297
+   ],
+   "error": "ResultError",
+   "error_messages": [
+    "To turn thinking off on this model, send \"thinking\": {\"type\": \"between_tools\"} instead of {\"type\": \"disabled\"}. The model does not think before responding. The short updates it writes between tool calls come back as thinking blocks.",
+    "To turn thinking off on this model, send \"thinking\": {\"type\": \"between_tools\"} instead of {\"type\": \"disabled\"}. The model does not think before responding. The short updates it writes between tool calls come back as thinking blocks."
+   ],
+   "label": "O2",
+   "max_tokens": [
+    1024,
+    1024
+   ],
+   "model": "claude-sonnet-5-5",
+   "output_tokens": 0,
+   "reported_usd": 0,
+   "request_thinking": [
+    {
+     "type": "disabled"
+    },
+    {
+     "type": "disabled"
+    }
+   ],
+   "requests": 2,
+   "statuses": [
+    400,
+    400
+   ],
+   "stop_reason": "stop_sequence",
+   "thinking_model_usage": null,
+   "thinking_settle": 0,
+   "usd": 0.0,
+   "wall_s": 1.191
+  },
+  {
+   "answer": "1/4, 24, 400",
+   "arm": "control",
+   "blocks": [
+    {
+     "text": 1,
+     "thinking": 1
+    }
+   ],
+   "body_bytes": [
+    2398
+   ],
+   "error": null,
+   "error_messages": [],
+   "label": "C",
+   "max_tokens": [
+    1024
+   ],
+   "model": "claude-sonnet-5-5",
+   "output_tokens": 236,
+   "reported_usd": 0.0046440000000000006,
+   "request_thinking": [
+    {
+     "display": "updates",
+     "type": "adaptive"
+    }
+   ],
+   "requests": 1,
+   "statuses": [
+    200
+   ],
+   "stop_reason": "end_turn",
+   "thinking_model_usage": 225,
+   "thinking_settle": 225,
+   "usd": 0.004644,
+   "wall_s": 2.643
+  },
+  {
+   "answer": "API Error: 400 \"thinking.type.disabled\" is not supported for this model. Use \"thinking.type.adaptive\" and \"output_config.effort\" to control thinking behavior.",
+   "arm": "override",
+   "blocks": [
+    null,
+    null
+   ],
+   "body_bytes": [
+    2291,
+    2255
+   ],
+   "error": "ResultError",
+   "error_messages": [
+    "\"thinking.type.disabled\" is not supported for this model. Use \"thinking.type.adaptive\" and \"output_config.effort\" to control thinking behavior.",
+    "\"thinking.type.disabled\" is not supported for this model. Use \"thinking.type.adaptive\" and \"output_config.effort\" to control thinking behavior."
+   ],
+   "label": "O1",
+   "max_tokens": [
+    1024,
+    1024
+   ],
+   "model": "claude-opus-5-5",
+   "output_tokens": 0,
+   "reported_usd": 0,
+   "request_thinking": [
+    {
+     "type": "disabled"
+    },
+    {
+     "type": "disabled"
+    }
+   ],
+   "requests": 2,
+   "statuses": [
+    400,
+    400
+   ],
+   "stop_reason": "stop_sequence",
+   "thinking_model_usage": null,
+   "thinking_settle": 0,
+   "usd": 0.0,
+   "wall_s": 0.921
+  },
+  {
+   "answer": "API Error: 400 \"thinking.type.disabled\" is not supported for this model. Use \"thinking.type.adaptive\" and \"output_config.effort\" to control thinking behavior.",
+   "arm": "override",
+   "blocks": [
+    null,
+    null
+   ],
+   "body_bytes": [
+    2291,
+    2255
+   ],
+   "error": "ResultError",
+   "error_messages": [
+    "\"thinking.type.disabled\" is not supported for this model. Use \"thinking.type.adaptive\" and \"output_config.effort\" to control thinking behavior.",
+    "\"thinking.type.disabled\" is not supported for this model. Use \"thinking.type.adaptive\" and \"output_config.effort\" to control thinking behavior."
+   ],
+   "label": "O2",
+   "max_tokens": [
+    1024,
+    1024
+   ],
+   "model": "claude-opus-5-5",
+   "output_tokens": 0,
+   "reported_usd": 0,
+   "request_thinking": [
+    {
+     "type": "disabled"
+    },
+    {
+     "type": "disabled"
+    }
+   ],
+   "requests": 2,
+   "statuses": [
+    400,
+    400
+   ],
+   "stop_reason": "stop_sequence",
+   "thinking_model_usage": null,
+   "thinking_settle": 0,
+   "usd": 0.0,
+   "wall_s": 0.885
+  },
+  {
+   "answer": "1/4, 24, 400",
+   "arm": "control",
+   "blocks": [
+    {
+     "text": 1,
+     "thinking": 1
+    }
+   ],
+   "body_bytes": [
+    2392
+   ],
+   "error": null,
+   "error_messages": [],
+   "label": "C",
+   "max_tokens": [
+    1024
+   ],
+   "model": "claude-opus-5-5",
+   "output_tokens": 126,
+   "reported_usd": 0.007056,
+   "request_thinking": [
+    {
+     "display": "updates",
+     "type": "adaptive"
+    }
+   ],
+   "requests": 1,
+   "statuses": [
+    200
+   ],
+   "stop_reason": "end_turn",
+   "thinking_model_usage": 115,
+   "thinking_settle": 115,
+   "usd": 0.007056,
+   "wall_s": 1.797
+  }
+ ],
+ "decision": {
+  "fail": "the model stays out; SRV-OBS / SRV-TUTOR texts say 'thinking not guaranteed off'",
+  "pass": "the model joins bounds.thinking_override_models (SRV-AGENT amendment)",
+  "void": "fix the cause in a commit, log the void; a re-run is a new paid run (coordinator)"
+ },
+ "dry_run": false,
+ "env": {
+  "cli": "2.1.330",
+  "dry": false,
+  "sdk": "0.2.187",
+  "t": "env"
+ },
+ "models": {
+  "claude-opus-5-5": {
+   "calls": {
+    "O1": {
+     "fail": [
+      "override_rejected"
+     ],
+     "void": []
+    },
+    "O2": {
+     "fail": [
+      "override_rejected"
+     ],
+     "void": []
+    }
+   },
+   "control_thought": true,
+   "control_void": [],
+   "fail": [
+    "override_rejected"
+   ],
+   "outcome": "fail",
+   "override_rejected": true,
+   "void": []
+  },
+  "claude-sonnet-5-5": {
+   "calls": {
+    "O1": {
+     "fail": [
+      "override_rejected"
+     ],
+     "void": []
+    },
+    "O2": {
+     "fail": [
+      "override_rejected"
+     ],
+     "void": []
+    }
+   },
+   "control_thought": true,
+   "control_void": [],
+   "fail": [
+    "override_rejected"
+   ],
+   "outcome": "fail",
+   "override_rejected": true,
+   "void": []
+  }
+ },
+ "run_void": [],
+ "schema": 1,
+ "spend": {
+  "counted_usd": 0.0117,
+  "reported_usd": 0.0117,
+  "settled_usd": 0.0117
+ },
+ "stdout_noise_lines": 0
+}
