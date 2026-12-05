@@ -187,8 +187,20 @@ def _one_concept(x: Any) -> str | None:
     return None
 
 
+ID_SAFE_RE = re.compile(r"^[A-Za-z0-9_:-]{1,80}$")
+
+
+def _safe(x: Any) -> str | None:
+    """An id fit for the committed results (no free text): ids, concept ids and `claim:<id>` only, else null."""
+    return x if isinstance(x, str) and ID_SAFE_RE.match(x) else None
+
+
 def run_rules(nb: dict[str, Any], strips: list[dict[str, Any]], policy: dict[str, Any]) -> list[dict[str, Any]]:
-    """The spike's `rules` stage over M'. A non-empty list fails the check."""
+    """The spike's `rules` stage over M'. A non-empty list fails the check. Ids in the rows are id-shaped or null."""
+    return [{k: (v if k == "rule" else _safe(v)) for k, v in row.items()} for row in _rules(nb, strips, policy)]
+
+
+def _rules(nb: dict[str, Any], strips: list[dict[str, Any]], policy: dict[str, Any]) -> list[dict[str, Any]]:
     f: list[dict[str, Any]] = []
 
     def fail(rule: str, cell: str | None = None, item: str | None = None, concept: str | None = None) -> None:

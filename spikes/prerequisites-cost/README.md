@@ -143,6 +143,12 @@ None of these changes a model call's inputs in kind:
 - **No step reuse** across runs.
 - **No G2 and no `append_findings`.**
 - **Measurement-only checks** (stage 5 above).
+- **The fact report revise sees.** Revise gets the model's own fact report. The shipped pipeline gives it the report
+  with code's forced `unsupported` verdicts. When the only failure is a forced verdict, the reviser sees no failing
+  verdict and that loop may not converge. This changes the loop count, not the cost of a loop.
+- **A refused revise retry.** When a revise retry is refused after an `output_invalid` first attempt, `loops` reads
+  one low, and that partial loop enters loop_r as its paid revise plus fallback checks. If this happens, RESULT.md
+  reports it.
 - **Admission estimates.** The loop rule and the per-call guards use the spike's own reserve estimate (below), not
   SRV-AGENT's reservation table:
   - it counts 7,000 CLI-overhead tokens per call, where the shipped `cli_overhead_tokens` is 1,000 (about $0.05 more
@@ -159,7 +165,8 @@ per run.
   `cost_assumed`. The cost of a stage invocation is the sum of its attempts.
 - **Usage per call**: `output_tokens`, the cache usage (`cache_read` included); `thinking_tokens` where the SDK
   reports them.
-- **Per call**: `stop_reason`, `subtype`, and the assistant-message count, which is the evidence of a recovery.
+- **Per call**: `stop_reason`, `subtype`, and the assistant-message count. The count is recorded only: it is not
+  evidence of a recovery (see "Stops").
 - **The notebook**: `teaches` count (**reported**, as both tasks ask), A1 concepts, cells by kind, items.
 - **A1 tokens per concept**, per notebook-stage call: A = text tokens × (characters of the A1 cells / characters of the
   whole notebook), both measured on the notebook's compact JSON, divided by the A1 concept count.
@@ -325,7 +332,9 @@ most R_rec. The call therefore costs at most its bound, which is at most the lim
   then comes back `error_max_budget_usd`. It is still complete, because the CLI credits the cost at `message_delta`,
   after the content blocks, and checks the budget after that (deep-reviewer round 3, bundled binary). So it is
   accepted as above.
-- With `max_budget_usd` ≤ R, a call cut at the cap stops after at most one recovery request.
+- With `max_budget_usd` ≤ R, a call cut at the cap stops once its cost crosses `max_budget_usd`. For an Opus notebook
+  stage that is after at most one recovery request. For the 16,000-token stages, two or three requests may fit under
+  R. The money bound holds either way: cost < `max_budget_usd` + R_rec ≤ limit.
 - The CLI's budget check is read, not tested: no measured run has hit it (compile-cost's per-stage budgets were never
   reached). If the check did not hold, the bound would degrade to $8 plus one recovered call.
 
@@ -493,14 +502,24 @@ Non-blocking changes in the same revision:
 - the stale comments are fixed;
 - the void-blocks-a-run case is stated.
 
+**2026-12-06, after deep-reviewer round 4 (approve, no blocking).** Its non-blocking notes were applied without a
+further round. None changes a decision rule or a cap:
+- text: the assistant-message count is recorded only; the recovery-request sentence is corrected for the
+  16,000-token stages; two deviations are listed (revise sees the model's own fact report; the loop count after a
+  refused revise retry);
+- a guard: a result with a cost but no output-token count is a provider failure (void);
+- ids in rule-failure rows are id-shaped or null, so no free model text reaches the committed `steps.jsonl`;
+- a stale dry-run comment fixed.
+
 ## Review
 
 deep-reviewer (Fable):
 - round 1 on e1bf59e7: changes, 8 blocking;
 - round 2 on 98e356ea: changes, 4 blocking;
-- round 3 on e5876660: changes, 1 blocking.
+- round 3 on e5876660: changes, 1 blocking;
+- round 4 on 45fd7930: **VERDICT: approve**.
 
-All three rounds' findings are fixed as listed under Revisions. Round 4 is pending.
+Each round's findings, with its fix, are listed under Revisions.
 
 ## Run log
 

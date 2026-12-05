@@ -296,7 +296,7 @@ def scenarios(tmp: Path, src: Path) -> dict[str, dict[str, Any]]:
     expect(s["stop"] == "passed" and [c["outcome"].split(":")[0] for c in s["calls"]
                                       if c["stage"] == "adversarial_review"] == ["output_invalid", "ok"],
            "r13 budget-flagged invalid output retried")
-    # the budget stopping a recovery (two assistant messages, incomplete output): truncated
+    # the budget stopping a recovery (summed output past the cap, incomplete output): truncated
     s, _ = run(tmp, src, "r14-recovery", {"draft": ["ok"], "fact_check": ["budget_recovery"]})
     expect(s["stop"] == "truncated" and s["stop_stage"] == "fact_check"
            and s["unmeasured"] == ["fact_check:truncated"]

@@ -125,10 +125,11 @@ class Run:
                 res = await asyncio.wait_for(self.provider(model, system, body, cap, budget), CALL_TIMEOUT_S)
             except TimeoutError:
                 res = {"text": "", "cost": None, "is_error": True, "subtype": "timeout"}
-            assumed = res.get("cost") is None
-            cost = bound if assumed else float(res["cost"])
-            self.spent += cost
             usage = res.get("usage") or {}
+            # No reported cost, or no output-token count to judge the cap by: a provider failure (void).
+            assumed = res.get("cost") is None or not isinstance(usage.get("output_tokens"), int)
+            cost = bound if res.get("cost") is None else float(res["cost"])
+            self.spent += cost
             out = int(usage.get("output_tokens") or 0)
             # A recovery shows as summed output >= the cap (the result's usage sums every request, FR-AGENT-9), so a
             # budget-stopped recovery is caught here. The assistant-message count is not evidence: the CLI emits one
