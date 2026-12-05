@@ -207,7 +207,7 @@ priority: "owner 2026-11-20: vertical slice first (docs/roadmap.md 'Vertical sli
   complex areas, one deep-reviewer round elsewhere."
 
 integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-integration. Current wave: branch V/wave4,
-  checkout /Users/m1than/Developer/reader-ai-wave4, PR opened at the wave's end (the merge to main is the owner's,
+  checkout /Users/m1than/Developer/reader-ai-wave4, PR #53 (the merge to main is the owner's,
   ADR-0039 A9); wave 3 (V/wave3, PR #51) merged to main as 04f0a1d7;
   .claude/skills/iteration names it too"
 
