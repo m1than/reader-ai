@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// OPS-DOD report (FR-DOD-4..11): one live run's results → docs/dod/INDEX.md and report.json.
+// OPS-DOD report (FR-DOD-4..11): one live run's results → docs/dod/INDEX.md and report.json. Besides INPUT_FILES the
+// results directory may hold further pytest runs, pytest-<name>.xml (an opt-in suite such as the stage-1 drill).
 //   node tools/dod/report.mjs --index <yaml> --results <dir> --commit <sha> --out <dir> [--root <repo>] [--traces <json>]
 // Exit 0: no FAIL and no enforced operation MISSING; 1: a FAIL (a cell, or a FAIL line no operation maps);
 // 2: invalid input; 3: an enforced operation MISSING. Prints one line per operation for verify-all.sh.
 // Only ids, titles, criterion keys, item ids, index labels, statuses, counts, durations, tokens and usd reach the
 // outputs (FR-DOD-9): test names, messages, captured output and log text are read for their status only.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { CRITERIA, validateIndex } from './index.mjs';
@@ -55,14 +56,35 @@ const jsonl = (name, text, keys) => (text ?? '').split('\n').filter((l) => l.tri
 
 const decode = (s) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
-// Cases as [repo-relative file, status], status ∈ passed | failed | error | skipped.
-const pytestCases = (xml, root) => [...(xml ?? '').matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)].map((m) => {
+// Further pytest runs in pytest.xml's format (FR-DOD-4), e.g. pytest-drill.xml from stage-1.sh --drill.
+export const PYTEST_RUN = /^pytest-[a-z0-9]+(?:-[a-z0-9]+)*\.xml$/;
+
+// One run's cases as [repo-relative file, case key (classname, name), status], status ∈ passed | failed | error | skipped.
+const pytestCases = (xml, root, name) => [...(xml ?? '').matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)].map((m) => {
+  const attr = (key) => decode(m[1].match(new RegExp(`(?:^|\\s)${key}="([^"]*)"`))?.[1] ?? '');
   const file = m[1].match(/\bfile="([^"]*)"/)?.[1];
-  if (file === undefined) throw new InputError('report: pytest.xml: a testcase has no file attribute (use -o junit_family=xunit1)');
+  if (file === undefined) throw new InputError(`report: ${name}: a testcase has no file attribute (use -o junit_family=xunit1)`);
   const body = m[3] ?? '';
   const status = /<failure\b/.test(body) ? 'failed' : /<error\b/.test(body) ? 'error' : /<skipped\b/.test(body) ? 'skipped' : 'passed';
-  return [toRepoPath(decode(file), 'pytest.xml', root, posix.join(root, 'server')), status];
+  return [toRepoPath(decode(file), name, root, posix.join(root, 'server')), `${attr('classname')}\u0000${attr('name')}`, status];
 });
+
+// FR-DOD-5: within one run a case is its worst entry; across runs a failure or error anywhere wins, else a pass in
+// any run (a skip is a run that did not execute the case), else skipped. Order-independent (INV-DOD-1).
+const WITHIN = { passed: 0, skipped: 1, error: 2, failed: 3 };
+const ACROSS = { skipped: 0, passed: 1, error: 2, failed: 3 };
+const pytestRuns = (inputs, root) => {
+  const merged = new Map();
+  for (const name of Object.keys(inputs).filter((n) => n === 'pytest.xml' || PYTEST_RUN.test(n)).sort(byCode)) {
+    const run = new Map();
+    for (const [file, key, s] of pytestCases(inputs[name], root, name)) {
+      const k = `${file}\u0000${key}`;
+      if (!run.has(k) || WITHIN[s] > WITHIN[run.get(k)]) run.set(k, s);
+    }
+    for (const [k, s] of run) if (!merged.has(k) || ACROSS[s] > ACROSS[merged.get(k)]) merged.set(k, s);
+  }
+  return [...merged].map(([k, s]) => [k.slice(0, k.indexOf('\u0000')), s]);
+};
 
 const VITEST = { passed: 'passed', failed: 'failed', skipped: 'skipped', pending: 'skipped', todo: 'skipped', disabled: 'skipped' };
 const vitestCases = (text, root) => {
@@ -169,7 +191,7 @@ export const buildReport = ({ index, traces, inputs, commit, root }) => {
   const input = (name) => inputs[name] ?? null;
 
   const cases = new Map();
-  for (const [file, status] of [...pytestCases(input('pytest.xml'), root), ...vitestCases(input('vitest.json'), root),
+  for (const [file, status] of [...pytestRuns(inputs, root), ...vitestCases(input('vitest.json'), root),
     ...playwrightCases(input('playwright.json'), root)]) {
     cases.set(file, [...(cases.get(file) ?? []), status]);
   }
@@ -320,7 +342,8 @@ if (isMain) {
     }
     const read = (name) => (existsSync(join(results, name)) ? readFileSync(join(results, name), 'utf8') : null);
     const index = parseYaml(readFileSync(indexPath, 'utf8'));
-    const report = buildReport({ index, traces, inputs: Object.fromEntries(INPUT_FILES.map((n) => [n, read(n)])), commit, root });
+    const names = [...INPUT_FILES, ...(existsSync(results) ? readdirSync(results).filter((n) => PYTEST_RUN.test(n)) : [])];
+    const report = buildReport({ index, traces, inputs: Object.fromEntries(names.map((n) => [n, read(n)])), commit, root });
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, 'INDEX.md'), report.indexMd);
     writeFileSync(join(out, 'report.json'), report.reportJson);

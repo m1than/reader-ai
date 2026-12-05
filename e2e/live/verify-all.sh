@@ -109,7 +109,10 @@ since="$(cd "$ROOT/server" && "${LEDGER_PY[@]}" --print-now 2>/dev/null || true)
 # --- Stage 1 ----------------------------------------------------------------------------------------------------------
 t0=$SECONDS
 # --drill: the backup-restore drill on a throwaway project restore-seed-<8 hex>, never "$PROJECT" (OPS-DOD P10).
-bash "$ROOT/e2e/live/stage-1.sh" --config "$CONFIG" --drill 2>&1 | strip >"$OUT/stage-1.log" || true
+# --junit: the drill's own pytest run, item evidence for FR-CLI-17/-18 (OPS-DOD FR-DOD-4, pytest-<name>.xml).
+DOD="$OUT/results"
+mkdir -p "$DOD"
+bash "$ROOT/e2e/live/stage-1.sh" --config "$CONFIG" --drill --junit "$DOD/pytest-drill.xml" 2>&1 | strip >"$OUT/stage-1.log" || true
 stage1_s=$((SECONDS - t0))
 # POSIX classes, not \s: macOS grep and sed do not know \s.
 grep -E '^[[:space:]]+(PASS|FAIL) ' "$OUT/stage-1.log" | sed -E 's/^[[:space:]]+//; s/^(PASS|FAIL) /\1 stage-1: /' >>"$RESULTS" || true
@@ -126,9 +129,8 @@ grep -E '^(PASS|FAIL|SKIP) ' "$OUT/browser.txt" >>"$RESULTS" || true
 
 # --- Definition of Done (OPS-DOD FR-DOD-4, FR-DOD-10): inputs in out/results/, report.mjs last into docs/dod/ ---------
 # live.log is this run's result lines; axe.json and timings.jsonl are the browser suite's (slice.live.ts). The server,
-# web and [browser] suites run with their reporters inside dod-report.sh ($0; pytest's [db] cases use Docker).
-DOD="$OUT/results"
-mkdir -p "$DOD"
+# web and [browser] suites run with their reporters inside dod-report.sh ($0; pytest's [db] cases use Docker);
+# pytest-drill.xml is stage-1's drill run, written above.
 for f in axe.json timings.jsonl; do
   if [[ -f "$OUT/$f" ]]; then cp "$OUT/$f" "$DOD/$f"; fi
 done
@@ -172,7 +174,7 @@ verdict=PASS; ((fail == 0 && dod_rc == 0)) || verdict=FAIL
   echo "## Artifacts (in e2e/live/out/, not committed)"
   echo
   echo "- stage-1.log, browser.txt, playwright.log, playwright.json, axe.json, timings.jsonl, dod.txt"
-  echo "- results/: the report.mjs inputs (live.log, pytest.xml, vitest.json, playwright.json, axe.json, timings.jsonl)"
+  echo "- results/: the report.mjs inputs (live.log, pytest.xml, pytest-drill.xml, vitest.json, playwright.json, axe.json, timings.jsonl)"
   shots=("$OUT"/screenshots/*.png)
   [[ -e "${shots[0]}" ]] && echo "- screenshots/: ${shots[*]##*/}"
   echo "- trace.zip (cookie values redacted; open with: npx playwright show-trace e2e/live/out/trace.zip)"

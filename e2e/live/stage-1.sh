@@ -10,6 +10,7 @@
 #
 #   bash e2e/live/stage-1.sh --config ~/path/to/reader.yaml           # non-destructive checks (≈ 5 min)
 #   bash e2e/live/stage-1.sh --config ~/path/to/reader.yaml --drill   # plus the backup-restore drill (throwaway project)
+#   ... --drill --junit /abs/results/pytest-drill.xml   # also the drill's pytest JUnit XML (verify-all.sh, OPS-DOD)
 #
 # Output: one PASS/FAIL line per check, then `STAGE 1: PASS|FAIL`. Nothing here prints a secret, a token or the
 # environment. e2e/live/** is outside the spec gate (tools/lib/repo.mjs classifies it as neither code nor test).
@@ -19,16 +20,23 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=e2e/live/lib.sh
 source "$ROOT/e2e/live/lib.sh"
 
+USAGE="usage: $0 --config PATH [--drill [--junit FILE]]"
 CONFIG=""
 DRILL=0
+JUNIT=""
 while (($#)); do
   case "$1" in
     --config) CONFIG="$2"; shift 2 ;;
     --drill) DRILL=1; shift ;;
-    *) echo "usage: $0 --config PATH [--drill]" >&2; exit 2 ;;
+    --junit) (($# >= 2)) || { echo "$USAGE" >&2; exit 2; }; JUNIT="$2"; shift 2 ;;
+    *) echo "$USAGE" >&2; exit 2 ;;
   esac
 done
-[[ -n "$CONFIG" && -f "$CONFIG" ]] || { echo "usage: $0 --config PATH [--drill]  (reader.yaml not found)" >&2; exit 2; }
+[[ -n "$CONFIG" && -f "$CONFIG" ]] || { echo "$USAGE  (reader.yaml not found)" >&2; exit 2; }
+# --junit FILE: an absolute path in an existing directory; only with --drill.
+if [[ -n "$JUNIT" ]] && { ((DRILL == 0)) || [[ "$JUNIT" != /* || ! -d "$(dirname "$JUNIT")" ]]; }; then
+  echo "$USAGE  (--junit needs --drill and an absolute path in an existing directory)" >&2; exit 2
+fi
 for tool in reader docker jq curl uv; do
   command -v "$tool" >/dev/null || { echo "missing tool: $tool" >&2; exit 2; }
 done
@@ -181,9 +189,16 @@ if ((DRILL)); then
   section "Backup-restore drill (--drill: throwaway Compose project restore-seed-*, the owner's stack untouched)"
   DRILL_REPORT="$WORK/drill.json"
   DRILL_LOG="$WORK/drill.log"
+  # --junit: the drill's own pytest run for the Definition of Done (OPS-DOD FR-DOD-4, pytest-<name>.xml). Statuses,
+  # test names and, on a failure, its assertion text; no captured output or log records (junit_logging=no).
+  junit_args=()
+  if [[ -n "$JUNIT" ]]; then
+    rm -f "$JUNIT"
+    junit_args=(-o junit_family=xunit1 -o junit_logging=no --junitxml="$JUNIT")
+  fi
   (cd "$ROOT/server" && READER_TEST_DRILL=1 READER_DRILL_REPORT="$DRILL_REPORT" \
-    uv run --quiet pytest -q -p no:cacheprovider --basetemp "$WORK/drill-tmp" tests/cli/test_restore_drill.py) \
-    >"$DRILL_LOG" 2>&1 || true
+    uv run --quiet pytest -q -p no:cacheprovider --basetemp "$WORK/drill-tmp" ${junit_args[@]+"${junit_args[@]}"} \
+    tests/cli/test_restore_drill.py) >"$DRILL_LOG" 2>&1 || true
   grep -E '^[0-9]+ (passed|failed|skipped|error)' "$DRILL_LOG" | tail -n 1 | sed 's/^/  drill: /' || true
   drill_step() { [[ -f "$DRILL_REPORT" && "$(jq -r --arg s "$1" '.steps[$s] // false' "$DRILL_REPORT")" == "true" ]]; }
   check "reader backup" drill_step "reader backup"
