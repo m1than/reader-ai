@@ -2426,7 +2426,30 @@ tasks:
   - { id: V.spike.intake-cost, stage: V, kind: spike, status: todo, needs: [V.owner.adr-0046],
       what: "ADR-0046 Decision 9: intake-cost, paid, before SRV-GOAL is approved; personas and pre-registration
         committed before the run (spike skill); $1 lifetime cap, agent-run only if the owner grants a *_by_agent line
-        (open question 11)" }
+        (open question 11)",
+      branch: V/intake-cost,
+      owner_decision: "2026-12-05, confirm round 5: the agent may run `bash spikes/intake-cost/run.sh` itself (budget
+        line intake_cost_by_agent, lifetime cap $1 from live_runs_usd, allow rule in .claude/settings.json)",
+      built: "spikes/intake-cost/ (README.md = pre-registration): ADR-0046 D2's I2 slot machine in intake.py (slots
+        Q0-Q8 and caps as data in script.json; probe caps 2/1/1/1/1; 12 learner turns, 8 minutes; 10 s deadline;
+        validators for {probe}|{done} and {statement}; fallback to the scripted probe and template summary), 3
+        synthetic personas with fixed answers per slot and probe (personas.json, scripted responder, no second model),
+        system prompt intake-v1.md (1,792 bytes), claude-sonnet-5-5 with MAX_THINKING_TOKENS=0, output cap 1,000.
+        Rule as ADR-0046 D9: pass iff mean cost per completed intake <= $0.15 and <= 20% of model turns fell back.
+        Hard cap $1 lifetime, host-global ledger ~/reader-live/intake-cost/ledger.jsonl (every checkout); refuses if
+        live_runs_usd - spent_usd < $1, a measured earlier run, an upper estimate above what is left, or files
+        differing from HEAD; a call starts only when its reserve is covered. Upper bound $0.7008 per run. self-test
+        and run.sh --dry-run (fake model, no network, no Keychain, no Docker) pass. Not run; $0 spent",
+      review: "deep-reviewer round 1 (62619554): changes, 2 blocking fixed: (1) lifetime cap and no-re-roll local to
+        one checkout -> host-global ledger; (2) 3 consecutive timeouts voided the run and 21 x 60 s exceeded the 900 s
+        kill -> timeouts excluded from the error stop, 30 s timeout; 10 non-blocking applied (fail-closed model check,
+        a real company's name in P1 replaced, reported-cost mean, 7-call figure, max_tokens count, byte-based reserve,
+        Dockerfile and image id in the config check, ledger row on reported cost, planted stems). Round 2 (17b5ef0e):
+        VERDICT approve, no blocking; 5 non-blocking applied without a further round (lock host-global, ledger-row
+        fallback, error counter wording, all-timeout void wording, $0.2992 threshold)",
+      run: "bash spikes/intake-cost/run.sh   (paid, no flags; lifetime cap $1). Then add the printed budget.ledger row
+        (usd = SDK-reported cost) to budget.ledger and budget.spent_usd, commit results/<run id>/, append the run log,
+        write RESULT.md (rule line by line, the 7-call per-intake figure for SRV-GOAL's cap)" }
   - { id: V.goal-spec, stage: 6, kind: design, status: todo, needs: [V.owner.adr-0046, V.spike.intake-cost],
       what: "ADR-0046 Rework row 1: spec/modules/SRV-GOAL.yaml draft (learner_goals with pre-course keys and expiry,
         intake.yaml, slot machine, prompt and output schemas, I1 templates, consent, read-time id validation, goal
