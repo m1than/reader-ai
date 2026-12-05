@@ -94,7 +94,7 @@ title: Compile pipeline — stages as data, checks cheapest first with up to 3 l
 status: approved
 approved_by: owner          # ADR-0039 revision: owner-approved, conditional on the round-5 fix (relayed by the coordinator, 2026-11-26); first approval 2026-11-22 by agent
 approved_at: 2026-11-22
-review: "ADR-0039 revision (V.kl-pipeline-checks): deep-reviewer (Fable) rounds 1–5 changes; owner-approved with the round-5 fix (2026-11-26), no further round."
+review: "ADR-0039 revision (V.kl-pipeline-checks): deep-reviewer (Fable) rounds 1–5 changes; owner-approved with the round-5 fix (2026-11-26), no further round. V.DOD-gaps (2026-12-06, P8/P9/P11): FR-PIPELINE-28 (import and status log lines), FR-PIPELINE-29 (status routes while the G2 report is absent) and INV-PIPELINE-6 (no course text in logs or spans), with one [db] test file; additions reviewed with the V.DOD-gaps P8/P9/P11 batch by deep-reviewer and agent-approved (the owner's approval above covers the ADR-0039 revision, not these additions)."
 layer: server
 track: ai
 adr: [ADR-0009, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0022, ADR-0025, ADR-0017, ADR-0039]
@@ -668,6 +668,23 @@ requirements:
     tests_planned:
       - "add to test_source_and_reports.py: stamp_credibility over VEC-PIPELINE-6"
       - "add to test_pipeline_db.py [db]: the fact_check step's revision differs from its input only in credibility fields, present on every claim and every changed and erratum cell"
+  - id: FR-PIPELINE-28   # V.DOD-gaps (2026-12-06): OPS-DOD course.import and lesson.findings × observability
+    text: >-
+      **Import and status log lines.** INFO records on logger `reader.pipeline`: an accepted `POST
+      /api/pipeline/courses` → `course_import course=<course id> lessons=<lessons in the plan>`; a refused one (a
+      PipelineError, whose codes are fixed strings) → `course_import_refused code=<code>`; each 200 answer of `GET
+      /api/compiles/{run_id}` and `GET /api/lessons/{lesson_id}/compile` → `compile_status run=<run id>
+      state=<state> g2=<present|absent>`. A 404 for a learner or a malformed id has no record of its own (SRV-OBS
+      FR-OBS-4's request line). No record holds a course or lesson title, a plan lesson id, a body value or a G2
+      finding text. [db] test_pipeline_logs_db.py: each line once per call, with its values.
+  - id: FR-PIPELINE-29   # V.DOD-gaps (2026-12-06): OPS-DOD lesson.findings × recovery
+    text: >-
+      **Status while the G2 report is absent.** While a run has no G2 report (state `running`, `stalled` or
+      `stage_failed`), both status routes of FR-PIPELINE-11 answer 200 with the full body, `g2: null`, the state
+      and, for `stage_failed`, the step's recorded error code (FR-PIPELINE-16) or null; never a 404 or a 5xx. The
+      client shows the lesson as not published yet (WEB-NOTEBOOK FR-NOTEBOOK-1). [db] test_pipeline_logs_db.py: a
+      running run, a stalled run (its next step cannot be prepared) and a stage_failed run, each through both
+      routes, then the converged run's g2 present.
 
 invariants:
   - id: INV-PIPELINE-1
@@ -695,6 +712,14 @@ invariants:
     text: >-
       The final revision of a finished run always equals the deterministic deltas applied to its last model-written
       revision (G2 (d)). **Revised by ADR-0039 (in force 2026-11-26): `revisions` → INV-PIPELINE-5.**
+  - id: INV-PIPELINE-6   # V.DOD-gaps (2026-12-06): OPS-DOD course.import × privacy
+    text: >-
+      **No course text in logs or spans.** With a canary in the course title and in every lesson title of a plan, an
+      accepted `POST /api/pipeline/courses`, a re-import, a refused one (`plan_invalid`: a lesson with the canary
+      title and a reversed page range; `no_material`) and the status reads of a run of that course leave the canary in no
+      log record (message, arguments or exception text, captured at DEBUG on every logger) and in no attribute,
+      event or status of any span the api exports (in-memory exporter behind SRV-OBS's allow-list exporter). [db]
+      test_pipeline_logs_db.py.
 
 nfr:
   - id: NFR-PIPELINE-1
