@@ -2584,11 +2584,27 @@ tasks:
         H-cap configurations (cap 5/8 x reserved mastered slots 0/1/2 minus the baseline); reports uncensored
         decisions, re-check minutes a day, flag-to-probe days, share of flags probed before the review; the
         recommendation rule written in the ADR" }
-  - { id: V.lesson-graded-cells, stage: 6, kind: module, status: todo, needs: [V.adr-learner-model],
+  - { id: V.lesson-graded-cells, stage: 6, kind: module, status: done, needs: [V.adr-learner-model],
+      branch: V/graded-cells,
       what: "ADR-0041 Rework row 3: SRV-LESSON cell.schema.json gains the graded pretest (`diagnostic` with
         concepts and answer), the `check` kind (1-20 items, one concept each, answer types choice/number/exact/self),
         recall concepts 1-5 and notebook `teaches` (<= 10); VEC-LESSON-1 changes with its tests (H2). SRV-LEARNER
-        reads these cells" }
+        reads these cells",
+      result: "SRV-LESSON amendment graded_cells_revision (stays approved, approved_by agent): FR-LESSON-1 steps 6b
+        (notebook `teaches` 1-10, `language` ru|en) and 7c (distinct ids in a list holding a graded item; choice
+        `correct` an integer below len(options)); FR-LESSON-33 (concept ids, answers with number keys bounded to
+        1e15, blank exact values refused, `x-graded-items` map); FR-LESSON-34 reads schema.graded_items/lesson_meta
+        and store.graded_items(conn, blobs_root, owner_id, course_id) / graded_items_of(..., lesson_id, sha256)
+        (tombstoned lessons still read, with ordinal); VEC-LESSON-3 +56 graded cases, new VEC-LESSON-4
+        (graded.yaml). All new fields optional: F01 unchanged, every stored revision still valid. ADR-0045 row 8
+        wording in SRV-LESSON (header, FR-LESSON-11, FR-LESSON-20, defers). 362 lessons tests pass (db included)",
+      review: "deep-reviewer (Fable): round 1 on de096a53 changes (4 blocking: key-secrecy claim, unbounded number
+        keys, RevisionItems ordinal and tombstones, Red not committed), all fixed in 56a1e2f3; round 2 on 56a1e2f3
+        (spec and Green code) VERDICT approve",
+      next: "S6.SRV-LEARNER: update its draft to FR-LESSON-34's signatures (blobs_root, owner_id), a card's item_id =
+        its cell_id, refuse new answers on deleted lessons itself, bound the number response to 1e15. SRV-PIPELINE
+        (Rework row 4) owns the cross-cell rules (pretest concepts in teaches, >= 2 machine-graded items per taught
+        concept, one check cell)" }
   - { id: V.learner-spec, stage: 6, kind: design, status: in_progress, needs: [V.adr-learner-model],
       branch: V/learner-model-spec,
       what: "spec/modules/SRV-LEARNER.yaml (draft): ADR-0041 plus ADR-0043's Decision 4 as conditional" }

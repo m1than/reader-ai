@@ -415,6 +415,7 @@ async def graded_items(
 ) -> list[GradedItem]:
     """The graded items of the current revisions of the course's lessons that are neither deleted nor skipped,
     in (ordinal, cell index, item index) order; [] for a missing, deleted or foreign course."""
+    # The subquery is current_sha256's rule (FR-LESSON-4); change both together.
     rows = await conn.execute(
         text(
             "SELECT l.id, l.ordinal, (SELECT s.sha256 FROM lesson_revision_stages s WHERE s.lesson_id = l.id"

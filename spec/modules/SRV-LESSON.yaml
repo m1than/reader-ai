@@ -67,7 +67,9 @@
 # pinning": SRV-LESSON's share is `graded_items_of` by sha256 (any stored revision) and FR-LESSON-9; the session and
 # its pin are SRV-LEARNER's (FR-LEARNER-3). Paired change (SRV-LEARNER, draft, its own task): its header and
 # FR-LEARNER-23 name the reads with FR-LESSON-34's signatures (`blobs_root`, `owner_id`), and a card's `item_id`
-# equals its `cell_id`.
+# equals its `cell_id`; since `graded_items_of` also reads tombstoned lessons, SRV-LEARNER refuses a new answer on a
+# deleted lesson with its own check; and its `event_contract` bounds a `number` response like the key (1e15), since
+# a huge finite JSON integer would overflow `response - value`.
 # Not here: ADR-0044's `principle_pair` kind and item `facet`/`principle`/`skill` (SRV-SKILLS, draft): each is an
 # additive schema change later (a new kind; new optional item properties; a `principle_item` reference names a
 # (cell, item) pair or needs notebook-unique ids, its choice). Also ADR-0045 Rework row 8's wording (header,
@@ -881,4 +883,7 @@ graded_cells_revision:  # the review record of V.lesson-graded-cells (ADR-0041 R
   scope: "FR-LESSON-1 (steps 6b, 7c), FR-LESSON-33, FR-LESSON-34, VEC-LESSON-1, -2 (note), -3, -4; ADR-0045 Rework row 8 wording (header, FR-LESSON-11, FR-LESSON-20, defers)"
   tests: "Red with the amendment: test_graded_items.py [unit] (VEC-LESSON-4, the item, option and exact-value bounds), test_graded_items_db.py [db]; test_lessons_schema.py and test_lessons_store.py run the new VEC-LESSON-3 cases through their existing parametrisation (oracles unchanged); test_lessons_schema.py's equality test reads the new schema bytes"
   round_1: "deep-reviewer (Fable) on de096a53: changes, 4 blocking, applied: (1) the false claim that keys leave the server only after an attempt: FR-LESSON-9 returns the bytes with keys, hiding is the UI's (FR-LESSON-34); (2) unbounded number keys (a huge integer crashed float grading): value in [-1e15, 1e15], tolerance in [0, 1e15], cases graded-number-huge-int, -huge-tolerance, -bound-value; (3) RevisionItems gains `ordinal`, and tombstoned lessons are read by graded_items_of (a replayed log may cite them), [db] case; (4) the Red tests were not committed with the ids: committed in c2ad51a8. Non-blocking taken: blank exact values and repeated options refused; reasons for 1–20 exact values; graded.yaml grades q2 (index 1, list position); a list holding a graded item has distinct ids (simpler rule); several check cells validate, one per lesson is a compile rule; header evidence for 6b, the session-pinning share, the paired SRV-LEARNER change; test_levels.db names FR-LESSON-34. Recorded for Green: graded_items reads every current blob of the course per call (cost unmeasured; one missing blob fails the whole pool, fail-closed)"
-  round_2: pending
+  round_2: "deep-reviewer (Fable) on 56a1e2f3 (spec and Green code): VERDICT approve, no blocking. Non-blocking, applied: the paired SRV-LEARNER items (refuse answers on a deleted lesson; bound the number response) added to the header; store.graded_items' current-revision subquery points at current_sha256. The [db] tests it did not run pass (362 lessons tests)"
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-05
