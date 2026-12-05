@@ -210,7 +210,10 @@ in_flight:
       state: "two paid runs done ($3.259979): prerequisites-cost undecided (blocked, owner chooses a/b/c),
         principle-pair-cost fail (draft hit the 32,000-token cap on run 1); spikes/prerequisites-cost/RESULT.md" }
   - { task: V.goal-spec, branch: V/goal-spec, worktree: reader-ai-wt-goal-spec,
-      state: "SRV-GOAL draft from ADR-0046 + intake-cost result, deep-reviewer until approve" }
+      state: "2026-12-06: SRV-GOAL draft + fixtures + 230 Red tests at 77135038 (pushed); deep-reviewer 4 rounds changes
+        (6, 5, 3, 1 blocking, all fixed; round-4 fix e94ef896 unreviewed) -> blocked for the owner: a fifth round,
+        plus open points (deleted-course goal hidden vs deleted; thinking budgeted not off; goal.turn behind the main
+        lane during ingest). NOT merged into V/wave4: its Red tests would turn ci-local red until Green" }
   - { task: V.kernel-runtime-b, branch: V/wave4 (V/kernelb-vm merged),
       state: "[vm] 17/17 on 124d8f0c (deep-reviewer approve r4; VEC-CLI-6 recording approve, MAC-derived IPv6 ids
         redacted by the coordinator); left: e2e/live/stage-V-kernel-b.sh by the coordinator at wave close" }
