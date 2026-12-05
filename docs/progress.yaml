@@ -194,8 +194,9 @@ integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-int
 # worktree /Users/m1than/Developer/reader-ai-wt-<slug>; on resume, merge a branch with a finished report, else re-brief
 # on the existing worktree (iteration skill §0). The coordinator updates this list at each merge.
 in_flight:
-  - { task: S6.SRV-LEARNER, branch: V/learner-impl, worktree: reader-ai-wt-learner-impl,
-      state: "spec revision 2 for deep-reviewer (cap 5 + 1 mastered slot, Asia/Dubai), then Red/Green" }
+  - { task: S6.SRV-LEARNER, branch: V/wave4 (V/learner-impl merged),
+      state: "done (spec approve r3, code approve r3 7a2b60a4, 214 tests); left: learner routes in the live check at
+        wave close (needs reader up with the learner migration)" }
   - { task: "V.spike.prerequisites-cost + V.spike.principle-pair-cost", branch: V/prereq-cost,
       worktree: reader-ai-wt-prereq-cost,
       state: "build + pre-registration (spikes/prerequisites-cost/run.sh, dry run); paid run by the agent after
