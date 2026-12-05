@@ -133,6 +133,7 @@ test('no label is disabled: verify-all.sh runs the stage-1 drill and stage-1.sh 
   for (const label of [
     'reader backup', 'backup files are 0600', 'fresh stack (volumes recreated)', 'reader restore onto the fresh stack',
     'stack healthy after restore', "restored database holds the drill's passkey row", 'restored blob',
+    'restore refuses a stack holding data', 'drill project removed (containers and volumes)',
   ]) assert.ok(emitted.includes(label), label);
   assert.ok(!emitted.includes("restored database holds this run's live-check passkey"));
 });

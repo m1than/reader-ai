@@ -182,7 +182,8 @@ if ((DRILL)); then
   DRILL_REPORT="$WORK/drill.json"
   DRILL_LOG="$WORK/drill.log"
   (cd "$ROOT/server" && READER_TEST_DRILL=1 READER_DRILL_REPORT="$DRILL_REPORT" \
-    uv run --quiet pytest -q -p no:cacheprovider tests/cli/test_restore_drill.py) >"$DRILL_LOG" 2>&1 || true
+    uv run --quiet pytest -q -p no:cacheprovider --basetemp "$WORK/drill-tmp" tests/cli/test_restore_drill.py) \
+    >"$DRILL_LOG" 2>&1 || true
   grep -E '^[0-9]+ (passed|failed|skipped|error)' "$DRILL_LOG" | tail -n 1 | sed 's/^/  drill: /' || true
   drill_step() { [[ -f "$DRILL_REPORT" && "$(jq -r --arg s "$1" '.steps[$s] // false' "$DRILL_REPORT")" == "true" ]]; }
   check "reader backup" drill_step "reader backup"

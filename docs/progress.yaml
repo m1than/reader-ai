@@ -17,11 +17,13 @@ budget:
     itself (allow rules in .claude/settings.json). Those scripts docker-exec internally only to fetch the test user's
     one-time bootstrap link and reset the test user; they never print or store a secret, and the agent still never runs
     docker exec directly. Changes to e2e/live/** therefore get a deep-reviewer pass for secret handling.
-    Clarified 2026-12-06 (V.DOD-gaps P10): stage-1.sh --drill, which verify-all.sh now passes, also runs psql and
-    one-off containers, and `reader up`, backup, down and restore, inside a throwaway Compose project
-    restore-seed-<8 hex> (server/tests/cli/test_restore_drill.py, OPS-CLI FR-CLI-18: local images, an in-memory
-    keyring with a generated database password, removed at the end); never in the owner's project, and nothing it
-    prints is a secret."
+    Agent note 2026-12-06 (V.DOD-gaps P10; a description of the allowed scripts, not an owner grant): stage-1.sh
+    --drill, which verify-all.sh now passes, also runs psql and one-off containers, and `reader up`, backup, down
+    and restore, inside a throwaway Compose project restore-seed-<8 hex> (server/tests/cli/test_restore_drill.py,
+    OPS-CLI FR-CLI-18: local images, an in-memory keyring with a generated database password; its containers,
+    volumes and networks are removed at the end, and its pytest temp directory, holding a backup of synthetic data
+    and no secret, lies under stage-1.sh's work directory, removed on exit); never in the owner's project, and
+    nothing it prints is a secret. A run killed mid-drill leaves restore-seed-* resources for the owner to remove."
   dataset_label_by_agent: "owner 2026-12-04 (confirm round 3): the agent may run `bash spikes/lesson-dataset/label.sh`, which reads the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed). Lifetime cap $0.10 from live_runs_usd, recorded in the ledger."
   intake_cost_by_agent: "owner 2026-12-05 (confirm round 5): the agent may run `bash spikes/intake-cost/run.sh`, which reads the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed). Lifetime cap $1 from live_runs_usd, recorded in the ledger."
   prereq_cost_by_agent: "owner 2026-12-05 (confirm round 5): the agent may run `bash spikes/prerequisites-cost/run.sh` (joint prerequisites-cost + principle-pair-cost, two L02 runs) after its pre-registration has deep-reviewer approval; Keychain read inside the spike container only (never printed). Lifetime cap $16 from live_runs_usd, recorded in the ledger."
@@ -606,12 +608,10 @@ tasks:
         kernels profile, doctor detail. Remaining owner step: own passkey in Safari (reader bootstrap). Follow-up: F01
         references show raw span ids and one empty item (WEB-NOTEBOOK skip empty refs; fixture titles).
         --drill: since S1.OPS-CLI-restore-seed (2026-12-06) it runs the throwaway drill (project restore-seed-<8 hex>,
-        never the owner's), and verify-all.sh passes --drill (V.DOD-gaps P10); the notes below on volume deletion and
-        the restore precondition describe the old drill. script ready; awaits the owner run. e2e/live/stage-1.sh --config <reader.yaml> [--drill] with helpers
-        e2e/live/lib/{passkey_check,secret_scan}.py (outside the spec gate). Non-destructive by default (≈ 5 min; restarts
-        api and postgres, stops and restarts the watcher). --drill deletes and recreates the pgdata and blobs volumes
-        after a backup. Known risk for --drill: the api seeds users rows from reader.yaml at startup, so OPS-CLI's restore
-        precondition (no rows in application tables) may refuse a fresh stack; the drill reports it as FAIL. Cookies stay in
+        never the owner's; about 2 min, 114-127 s measured), and verify-all.sh passes --drill (V.DOD-gaps P10).
+        script ready; awaits the owner run. e2e/live/stage-1.sh --config <reader.yaml> [--drill] with helpers
+        e2e/live/lib/{passkey_check,secret_scan}.py (outside the spec gate). Non-destructive to the owner's stack
+        (≈ 5 min without the drill; restarts api and postgres, stops and restarts the watcher). Cookies stay in
         the helper's memory (no cookie file), stricter than SRV-AUTH's mktemp jar. Shell checked with shellcheck; helpers
         dry-run only (no stack)." }
 

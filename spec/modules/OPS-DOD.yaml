@@ -150,7 +150,7 @@ requirements:
       reason. A declared disabled label that its key's scripts do not emit is an error (stale). Today the list is
       empty: the stage-1 drill labels under `if ((DRILL))` were disabled until S1.OPS-CLI-restore-seed; since then
       `stage-1.sh --drill` runs the throwaway drill (OPS-CLI FR-CLI-18, project `restore-seed-<8 hex>`, never the
-      owner's) and verify-all.sh runs stage-1.sh with `--drill`, so those labels reach `live.log` (amended
+      owner's) and verify-all.sh runs stage-1.sh with `--drill`, so all nine drill labels reach `live.log` (amended
       2026-12-06, V.DOD-gaps P10; the label `restored database holds this run's live-check passkey` became
       `restored database holds the drill's passkey row`).
       For an `enforced` operation also: a `missing` cell; an `items` id of a draft spec; an `items` id that no test
