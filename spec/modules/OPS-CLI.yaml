@@ -343,8 +343,8 @@ requirements:
     text: >-
       `reader restore DIR` refuses unless the watcher runs, then verifies every sha256 in the manifest. Precondition: no
       application table holds a row (one `psql -U postgres -d postgres -At` query summing exact `count(*)` over every
-      table outside `pg_catalog` and `information_schema`, except the declared system tables, which migrations fill at
-      first start: `alembic_version`) and the blobs volume is empty (a read-only one-off as in FR-CLI-17 running
+      table outside `pg_catalog` and `information_schema`, except the declared system tables, plus the seeded tables'
+      rows that count) and the blobs volume is empty (a read-only one-off as in FR-CLI-17 running
       `sh -c 'find /v -mindepth 1 -print -quit'` prints nothing); otherwise it refuses and changes nothing; a failed
       check reports `restore_failed`. It stops api, worker, mcp and caddy (inside the `try` whose `finally` starts
       them again, as in FR-CLI-17), runs
@@ -361,8 +361,51 @@ requirements:
       passwords; the restored database is served by the target's postgres with the target machine's own FR-CLI-14 item.
       Amended (ADR-0039 B7b): the stopped and restarted services are `api`, `worker`, `worker-judge`, `mcp` and
       `caddy`, so no lane session holds a lock or writes during `pg_restore --clean`.
+      Amended (S1.OPS-CLI-restore-seed, 2026-12-06): a fresh stack is never empty, because the api seeds one `users`
+      row per reader.yaml user at every start (SRV-AUTH FR-AUTH-1) and the worker and the host write queue, health
+      and heartbeat rows, so the earlier precondition refused every fresh stack. Every table the migrations create
+      in schema `public` is declared, as data in `reader.cli.maintenance`, in exactly one class: (a) system tables,
+      whose rows the stack writes without any user or which are short-lived anonymous or single-use auth rows, all
+      ignored: `alembic_version`, the job queue (`procrastinate_events`, `procrastinate_jobs`,
+      `procrastinate_periodic_defers`, `procrastinate_workers`, `job_keys`), `obs_tracing`, `obs_stack_status`,
+      `ingest_hosts`, `auth_challenges`, `auth_failures` and `bootstrap_tokens`; (b) seeded tables, whose rows are
+      ignored while a declared predicate holds: `users` rows with `source = 'config'` that no
+      `webauthn_credentials` row and no surviving `sessions` row names (no passkey; the api's start cleanup deletes
+      expired and revoked sessions, and a session needs a passkey); every other `users` row counts; (c)
+      application tables, every row of which counts. A table in no class (added by a later migration before it is
+      classified) counts as an application table, so the default refuses. The query is built from the declared
+      names only, which must match `[a-z_][a-z0-9_]*`; it reads `public.users`, so on a database the api never
+      migrated it fails and the restore reports `restore_failed`. `--clean --if-exists` then drops
+      and recreates every table in the archive, so the ignored rows are replaced by the backup's; the api's next
+      start re-seeds a configured user the backup lacks. A [db] test migrates an empty database to heads and runs
+      the api's start work (SRV-AUTH `prepare`), then checks that every table is in exactly one class, that every
+      declared name exists, that the query returns 0, and that each counted kind of row (a passkey, a session, a
+      sign-up user, an application row) makes it non-zero while system rows do not.
+      Drill (the stage-1 exit, run without the owner's stack): a [docker] test, opt-in with `READER_TEST_DRILL=1`,
+      runs `reader up`, `backup`, `down` and `restore` in process on a throwaway Compose project named
+      `restore-seed-<random hex>`, generated in a temporary directory from the local images
+      (`reader-server:local`, `reader-postgres:local`, `reader-caddy:local`), with no host port, its own run, log
+      and backup directories and an in-memory keyring whose database password is generated in the test. Its
+      services are postgres, api, worker and caddy only (the default topology without worker-judge, mcp,
+      agent-proxy, kernels, embed or observability), so the stop list's other roles and the obs_mlflow path stay
+      covered by the [unit] tests. Every container and volume carries the label `restore-seed`; every network
+      carries the project's name as prefix (the override's `sb-user-<handle>` networks have no other label).
+      Before every destructive step (down, volume removal, restore) it asserts that the project name matches
+      `restore-seed-<8 hex>`, is not `reader`, and that every volume it removes is the project's own and carries
+      the label; it removes what it created in a `finally` and checks that no container, volume or network of the
+      project is left (after a killed run: remove what carries the label, and the networks named with the
+      prefix, by hand). Steps: up; a passkey row for the reader.yaml user `live-check` and a blob; backup (files
+      0600); restore refused on that stack with data (`database_not_empty`; the passkey row is still there and
+      the stack still healthy); down and removal of the pgdata and
+      blobs volumes; up again (a fresh stack the api has seeded); restore; healthy again; the passkey row and the
+      blob are back. On the fresh stack it also records which tables hold rows (the
+      measurement behind the system class) and fails if one is outside the system and seeded classes. With
+      `READER_DRILL_REPORT=<file>` it writes each step's result there as JSON (no value, no secret).
+      `e2e/live/stage-1.sh --drill` runs this test and reads that file; it never touches the owner's project.
     tests_planned:
       - "change server/tests/cli/test_maintenance.py [unit]: the restore's stop and start argv name api, worker, worker-judge, mcp and caddy; a failing pg_restore still starts all five"
+      - "add server/tests/cli/test_restore_tables.py [unit, db]: the three classes are disjoint and every name is well formed; the query skips exactly the system and seeded tables and adds each seeded predicate; on a migrated database after SRV-AUTH prepare, every table is classified, the query returns 0, and counted rows make it non-zero"
+      - "add server/tests/cli/test_restore_drill.py [docker, READER_TEST_DRILL=1]: the throwaway backup-restore drill"
   - id: FR-CLI-19
     text: >-
       Logging: the CLI and the watcher log structured fields (event, service, container, name, exit code, duration). A

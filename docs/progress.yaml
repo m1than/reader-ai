@@ -555,10 +555,44 @@ tasks:
         `live-check`; OPS-CLI `reader bootstrap [--handle]` opens the link without printing it. S1.live: learner
         `live-check` reset through psql each run, software authenticator with a per-run key, plus a manual owner
         check in Safari." }
-  - { id: S1.OPS-CLI-restore-seed, stage: 1, kind: module, track: engineering, status: todo, needs: [S1.OPS-CLI, S1.SRV-AUTH],
+  - { id: S1.OPS-CLI-restore-seed, stage: 1, kind: module, track: engineering, status: done, needs: [S1.OPS-CLI, S1.SRV-AUTH],
       what: "Paired OPS-CLI change: restore's precondition ignores rows the api seeds from reader.yaml at start (users
         without credentials or sessions) and other declared system tables; --clean --if-exists then replaces them. Until
-        done, stage-1.sh refuses --drill. Found by the S1.live script author, 2026-11-22." }
+        done, stage-1.sh refuses --drill. Found by the S1.live script author, 2026-11-22.",
+      branch: "V/restore-seed (from V/wave4; the coordinator merges, no PR of its own)",
+      result: "2026-12-06. FR-CLI-18 amended: every migrated table (72, schema public) is declared as data in
+        reader.cli.maintenance in one class: SYSTEM_TABLES (12: alembic_version, procrastinate_events/_jobs/
+        _periodic_defers/_workers, job_keys, obs_tracing, obs_stack_status, ingest_hosts, auth_challenges,
+        auth_failures, bootstrap_tokens; ignored), SEEDED_TABLES (users rows with source 'config', no passkey and no
+        surviving session; ignored), DATA_TABLES (59; counted; an unlisted table is counted too). rows_sql() builds the
+        query from the declared names. Tests: server/tests/cli/test_restore_tables.py (11: [unit] 3, [db] 8),
+        server/tests/cli 408 passed + 1 skipped (the opt-in drill). Drill: server/tests/cli/test_restore_drill.py
+        (READER_TEST_DRILL=1) on a throwaway project restore-seed-<8 hex> (postgres, api, worker, caddy from the local
+        images; no host port; in-memory keyring; guarded before every destructive step; removed in finally); ran three
+        times, PASS (114 s; 119 s with the refusal step; 127 s on the final code, 8 of 8 steps), nothing left (no
+        container, volume or network), the owner's project `reader` untouched. e2e/live/stage-1.sh --drill now runs
+        it and folds its JSON report into the check labels. DoD: stack.backup functional/security and stack.restore
+        functional/recovery point at the drill labels (live) plus FR-CLI-17/18.",
+      measured: "rows on a fresh throwaway stack after the api's and the worker's start (runs 1/2/3):
+        alembic_version 14/14/14, job_keys 7/5/6, obs_stack_status 2/0/0, obs_tracing 1/1/1, procrastinate_events
+        57/39/45, procrastinate_jobs 20/14/16, procrastinate_periodic_defers 5/3/4, procrastinate_workers 1/1/1, users
+        2/2/2 (seeded); no other table held a row. The old precondition (only alembic_version ignored) would have
+        refused all three.",
+      verdict: "deep-reviewer (Fable) round 1 on 29259279: VERDICT approve, no blocking. Non-blocking applied: spec
+        wording (no surviving session; drill topology postgres/api/worker/caddy only; networks named, not labelled;
+        query fails on an unmigrated database), cleanup also checks networks, manual-cleanup note, the drill shows the
+        refusal on a stack with data, the summary grep anchored, Pg.password repr=False. Round 2 (delta
+        29259279..ba192313): VERDICT approve, no blocking; applied: the branch value quoted, the refusal step also
+        asserts the passkey row and health unchanged, each step's failure shows only its own stderr, the stage-1.sh
+        comment on labels fixed, the drill re-run on the final code.",
+      follow_up: "Outside this task's scope: (1) tools/dod/index.mjs DISABLED_LABELS (and OPS-DOD FR-DOD-3) still lists
+        the six stage-1 drill labels as disabled; empty it (index.test.mjs asserts >= 6) before either operation goes
+        `enforced`. (2) e2e/live/verify-all.sh runs stage-1.sh without --drill, so the four cells report NONE until it
+        passes --drill (P10). (3) The label \"restored database holds this run's live-check passkey\" now checks a
+        synthetic passkey row in the throwaway project; rename it together with (1). (4) budget.live_runs_by_agent's
+        note should say stage-1.sh --drill also runs psql and one-off containers in the throwaway project. (5) The
+        drill's networks use Docker's default address pool; give `core` an explicit subnet if it ever fails with no
+        available pool." }
   - { id: S1.live, stage: 1, kind: live, status: in_progress, needs: [S1.OPS-CLI, S1.SRV-AUTH],
       what: "e2e/live/stage-1.sh; re-plan checkpoint 1 in docs/roadmap.md",
       note: "2026-11-22 automated live run (agent, branch V/live-e2e, a6e622b): bash e2e/live/verify-all.sh — 53 of 53

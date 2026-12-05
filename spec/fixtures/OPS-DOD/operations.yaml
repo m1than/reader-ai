@@ -659,10 +659,10 @@ operations:
     criteria:
       functional:
         items: [FR-CLI-17]
-        missing: "live label 'stage-1: reader backup' runs only under --drill, disabled until S1.OPS-CLI-restore-seed"
+        live: ["stage-1: reader backup"]
       security:
         items: [FR-CLI-17]
-        missing: "live label 'stage-1: backup files are 0600' runs only under --drill (disabled)"
+        live: ["stage-1: backup files are 0600"]
       privacy: { items: [INV-CLI-1] }
       a11y: { na: no web surface }
       latency: { missing: "no sourced budget (FR-CLI-17 bounds pg_dump at 600 s, a hard deadline)" }
@@ -679,7 +679,8 @@ operations:
     criteria:
       functional:
         items: [FR-CLI-18]
-        missing: "drill labels (restore onto a fresh stack, restored passkey) disabled until S1.OPS-CLI-restore-seed"
+        live: ["stage-1: fresh stack (volumes recreated)", "stage-1: reader restore onto the fresh stack",
+               "stage-1: restored database holds this run's live-check passkey", "stage-1: restored blob"]
       security: { items: [FR-CLI-18] }
       privacy: { items: [INV-CLI-1] }
       a11y: { na: no web surface }
@@ -688,7 +689,7 @@ operations:
       observability: { items: [FR-CLI-19] }
       recovery:
         items: [FR-CLI-18]
-        missing: "the backup-restore drill is disabled until S1.OPS-CLI-restore-seed"
+        live: ["stage-1: stack healthy after restore", "stage-1: restored database holds this run's live-check passkey"]
 
   - id: stack.up
     title: Start the stack (reader up)
