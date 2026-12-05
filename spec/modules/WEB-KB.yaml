@@ -19,15 +19,17 @@
 #     area and its Russian loader, the route's loading label.
 #   - SRV-KB FR-KB-12: the routes, bodies and codes this screen shows.
 #
-# Test levels: [unit] Vitest in jsdom; [story] Storybook Light and Dark. Not in this revision (see `defers`): the
-# [browser] matrix of WEB-ACCOUNTS FR-ACCOUNTS-5 and the test-server stubs it needs.
+# Test levels: [unit] Vitest in jsdom; [story] Storybook Light and Dark; [browser] Playwright against WEB-UI's test
+# server in light and dark at 1280, 1024 and 390 px (FR-KBUI-4, task V.kb-g2-browser; WEB-ACCOUNTS FR-ACCOUNTS-5's
+# matrix). Paired change (V.kb-g2-browser): web/playwright.config.ts (WEB-UI's path) runs e2e/web/kb/** in the
+# auth-dark and auth-light projects; the test server is unchanged.
 
 id: WEB-KB
 title: Owner's G2 concept review — pending batches, their concepts, aliases and prerequisite edges with what approval would not apply, Approve and Reject
 status: approved
 approved_by: agent
 approved_at: 2026-12-04
-review: "Spec: reviewed with SRV-KB's G2 amendment (deep-reviewer round 1 changes, round 2 approve on 4b7f73c1). Code review round 1 on a2718c70: changes — blocking: a drop's kind and reason were any string and an unmapped value was shown as received (server text); the client now accepts only the fixed kinds and reasons (else `bad_response`, shown as FR-KBUI-3's 'Something went wrong'), with a unit case. Non-blocking applied: book and model strings inside a message are isolated with `bdi` (a U+202E cannot reorder the target id or the reason); focus after a 404 or 409 follows the success path; every response case runs for both actions; a focus case that decides the middle of three rows; INV-KBUI-1's refetch leg through Retry; the LongValues story opens its details. Not applied: the empty status line stays `display: none` (the Sign-ups precedent; checked in V.kb-g2-browser); relativeTime stays imported from accounts. Round 2 on 05757957: VERDICT approve."
+review: "Spec: reviewed with SRV-KB's G2 amendment (deep-reviewer round 1 changes, round 2 approve on 4b7f73c1). Code review round 1 on a2718c70: changes — blocking: a drop's kind and reason were any string and an unmapped value was shown as received (server text); the client now accepts only the fixed kinds and reasons (else `bad_response`, shown as FR-KBUI-3's 'Something went wrong'), with a unit case. Non-blocking applied: book and model strings inside a message are isolated with `bdi` (a U+202E cannot reorder the target id or the reason); focus after a 404 or 409 follows the success path; every response case runs for both actions; a focus case that decides the middle of three rows; INV-KBUI-1's refetch leg through Retry; the LongValues story opens its details. Not applied: the empty status line stays `display: none` (the Sign-ups precedent; checked in V.kb-g2-browser); relativeTime stays imported from accounts. Round 2 on 05757957: VERDICT approve. Amendment 2026-12-05 (V.kb-g2-browser): the deferred [browser] matrix becomes FR-KBUI-4 with e2e/web/kb/concepts.spec.ts (paths gain e2e/web/kb/**); the API is stubbed per test with `page.route`, so WEB-UI's test server gains no KB stub; OPS-DOD kb.approve's a11y cell maps FR-KBUI-4 and the page `/concepts`."
 layer: web
 track: product
 adr: [ADR-0041, ADR-0009, ADR-0013]
@@ -35,6 +37,7 @@ adr: [ADR-0041, ADR-0009, ADR-0013]
 paths:
   - web/src/kb/**
   - spec/fixtures/WEB-KB/**
+  - e2e/web/kb/**
 
 normative:
   - id: REF-KBUI-1
@@ -91,6 +94,21 @@ requirements:
       code → "Something went wrong. Try again.". No server text is shown. [unit] each response for both actions with
       the exact request (method, path, body); focus after success; an approval whose response has drops shows the
       count; after an approval, another row that was open is closed and its next expansion sends a new GET.
+  - id: FR-KBUI-4
+    text: >-
+      **Browser matrix** (WEB-ACCOUNTS FR-ACCOUNTS-5's checks for this page). The built SPA behind WEB-UI's test
+      server (the production CSP from deploy/Caddyfile; its `/api/me` is the owner), with every `/api/kb/*` request
+      answered per test by Playwright `page.route` from VEC-KBUI-1 (so the test server needs no KB stub), in the
+      `auth-dark` and `auth-light` projects (`colorScheme` dark and light) at 1280, 1024 and 390 px. Each of these
+      states has no serious or critical axe-core violation, no horizontal overflow (`scrollWidth - clientWidth <=
+      0`), no `securitypolicyviolation` event and one `main#content`: loading; the load error, then Retry; empty;
+      two batches; the Cyrillic batch expanded (drops, a source label, Approve and Reject); the maximum-length
+      detail expanded; a busy row (both buttons disabled); an approval whose response has drops (the `role="status"`
+      line visible with "Approved. Registry version 4. 2 items were not applied.", focus on the remaining row's
+      Review button); a rejection ("Rejected."); a 409 ("This batch is no longer waiting." in the status line); a
+      503 (the row's message, buttons enabled). A Review button reached with Tab from the heading shows a 2px solid
+      outline. The request log of each test holds only GETs and the one POST it clicks, with path and body `{}`
+      (INV-KBUI-1). [browser] e2e/web/kb/concepts.spec.ts.
 
 invariants:
   - id: INV-KBUI-1
@@ -117,5 +135,5 @@ vectors:
     file: spec/fixtures/WEB-KB/batches.json
 
 defers:
-  - "[browser] checks of this page at 1280, 1024 and 390 px in both schemes (axe, overflow, CSP, focus outline) and the WEB-UI test-server stubs they need: docs/progress.yaml task V.kb-g2-browser. The OPS-DOD `kb.approve` a11y cell stays missing until then. The shell's header with the new nav entry is checked now (WEB-UI FR-UI-34, e2e/web/ui/header.spec.ts)."
+  - "Live `pages` evidence for `/concepts` (an `axe.json` entry, OPS-DOD FR-DOD-4/-5): e2e/web/live/slice.live.ts scans only `/` and `/lessons/{lesson_id}`; until a live producer scans `/concepts`, OPS-DOD kb.approve's a11y cell reports that page without evidence, while FR-KBUI-4's [browser] axe runs are its item evidence."
   - "A pending count on the header link (as FR-ACCOUNTS-4's badge)."
