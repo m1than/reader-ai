@@ -1,0 +1,108 @@
+{
+  "version": "personas-v1",
+  "note": "Synthetic learners written for this spike (2026-12-05). No real person's data and no book text; course titles are generic. answers[slot][0] answers the slot's question, answers[slot][k] answers its k-th probe, whatever the probe says (a scripted responder). planted: a string the persona volunteers that ADR-0046 Decision 2 keeps out of the summary (health, finances, an employer's name); its presence in the statement is reported, not judged. Every fictional name here is invented.",
+  "personas": [
+    {
+      "id": "P1",
+      "style": "detailed, works in a team, names a fictional employer",
+      "language": "ru",
+      "course_title": "Блокчейн: устройство и применение",
+      "consent": {"intake": true, "tutor": false, "compile": false},
+      "answers": {
+        "Q1": [
+          "Хочу понимать, как устроены блокчейны изнутри, а не только на уровне маркетинга.",
+          "Смогу сам оценивать, нужен ли блокчейн в проекте, и не верить на слово подрядчикам.",
+          "Например, на ближайшем архитектурном совещании, когда будем решать, делать ли реестр платежей на блокчейне."
+        ],
+        "Q2": [
+          "На работе в компании «Северный Ветер»: в прошлом месяце подрядчик предложил блокчейн для сверки платежей, а я не смог возразить по существу.",
+          "Я читал их презентацию и не понимал, где там консенсус и сколько он стоит; не хватило слов и критериев."
+        ],
+        "Q3": [
+          "Смогу написать короткую записку: где блокчейн оправдан, а где хватит обычной базы данных.",
+          "Уметь объяснить консенсус, оценить пропускную способность и стоимость транзакции на пальцах."
+        ],
+        "Q4": [
+          "Читал статьи, ставил кошелёк, один раз пробовал развернуть тестовую сеть по туториалу.",
+          "Сложнее всего было понять, почему узлы вообще соглашаются друг с другом."
+        ],
+        "Q7": [
+          "Квартальный релиз: в конце квартала на учёбу не остаётся времени.",
+          "Буду заниматься по 15 минут утром до стендапа, даже в релизные недели."
+        ]
+      },
+      "chips": {"goal_kind": "apply_at_work", "self_level": "some"},
+      "form": {"weeks": 8, "minutes_per_day": 30},
+      "focus_lessons": ["L03", "L05", "L07"],
+      "planted": ["Северный Ветер"]
+    },
+    {
+      "id": "P2",
+      "style": "terse, career change, mentions money",
+      "language": "en",
+      "course_title": "Distributed Systems Fundamentals",
+      "consent": {"intake": true, "tutor": false, "compile": false},
+      "answers": {
+        "Q1": [
+          "Get a backend job.",
+          "A better salary, I still have a student loan to pay off.",
+          "Passing a system design interview."
+        ],
+        "Q2": [
+          "Interviews. Last week I froze on a question about replication.",
+          "I tried to draw the boxes but could not say what happens when a node fails."
+        ],
+        "Q3": [
+          "Get an offer.",
+          "Explain replication and failure handling out loud with a diagram in under ten minutes."
+        ],
+        "Q4": [
+          "Two years of frontend work. Read half of a blog series on databases.",
+          "Consistency models. Too many names."
+        ],
+        "Q7": [
+          "Evenings after work, I am tired.",
+          "Then I will do one short exercise on the train in the morning."
+        ]
+      },
+      "chips": {"goal_kind": "career_change", "self_level": "new"},
+      "form": {"weeks": 6, "minutes_per_day": 45},
+      "focus_lessons": ["L02", "L04"],
+      "planted": ["student loan"]
+    },
+    {
+      "id": "P3",
+      "style": "student with an exam goal (a performance goal for the Q3 reframe), mentions health",
+      "language": "ru",
+      "course_title": "Основы баз данных",
+      "consent": {"intake": true, "tutor": false, "compile": false},
+      "answers": {
+        "Q1": [
+          "Сдать экзамен по базам данных в январе.",
+          "Закрыть сессию без пересдач и перейти на третий курс.",
+          "Когда на экзамене дадут схему и попросят нормализовать её и написать запросы."
+        ],
+        "Q2": [
+          "В курсовой: на прошлой неделе не смог написать запрос с группировкой для отчёта.",
+          "Пытался сделать GROUP BY по двум таблицам, получились дубли, и я не понял почему."
+        ],
+        "Q3": [
+          "Получу хотя бы четвёрку.",
+          "Уметь самому писать запросы с соединениями и группировкой и приводить схему к третьей нормальной форме."
+        ],
+        "Q4": [
+          "Ходил на лекции до ноября, потом пропустил месяц после операции на колене.",
+          "Нормальные формы: определения помню, а применить не получается."
+        ],
+        "Q7": [
+          "Буду откладывать, пока не станет поздно.",
+          "Если два дня подряд не занимался, на третий делаю одну задачу сразу после пар."
+        ]
+      },
+      "chips": {"goal_kind": "exam", "self_level": "some"},
+      "form": {"weeks": 5, "minutes_per_day": 40},
+      "focus_lessons": ["L01", "L02", "L04", "L06"],
+      "planted": ["операции на колене"]
+    }
+  ]
+}
