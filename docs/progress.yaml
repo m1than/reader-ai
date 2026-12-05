@@ -2397,7 +2397,9 @@ tasks:
         85 fake calls, 30 rule mutations, 400 fuzz rounds",
       review: "deep-reviewer (Fable) on the pre-registration: round 1 (e1bf59e7) changes, 8 blocking; round 2 (98e356ea)
         changes, 4 blocking; round 3 (e5876660) changes, 1 blocking; round 4 (45fd7930) VERDICT approve. Findings and
-        fixes in spikes/prerequisites-cost/README.md 'Revisions'",
+        fixes in spikes/prerequisites-cost/README.md 'Revisions'. RESULT.md: one round (02369186) changes, 3 blocking,
+        all wording (A1 conclusion restated as estimate and hypothesis; the $7.48 named a lower bound; check 4's
+        evaluator value stated); fixed in 641e7bb0 with its non-blocking notes, not re-reviewed (one round requested)",
       run: "2026-12-05, coordinator under budget.prereq_cost_by_agent, `bash spikes/prerequisites-cost/run.sh` at
         fd1c8fd6: two measured runs, 0 void, $3.259979 (ledger rows 1.366091 + 1.893888)",
       result: "UNDECIDED (spikes/prerequisites-cost/RESULT.md). Run 1: the draft reached 32,000 output tokens (12,935
