@@ -205,10 +205,9 @@ in_flight:
   - { task: S6.SRV-LEARNER, branch: V/wave4 (V/learner-impl merged),
       state: "done (spec approve r3, code approve r3 7a2b60a4, 214 tests); left: learner routes in the live check at
         wave close (needs reader up with the learner migration)" }
-  - { task: "V.spike.prerequisites-cost + V.spike.principle-pair-cost", branch: V/prereq-cost,
-      worktree: reader-ai-wt-prereq-cost,
-      state: "build + pre-registration (spikes/prerequisites-cost/run.sh, dry run); paid run by the agent after
-        approval (prereq_cost_by_agent, $16)" }
+  - { task: "V.spike.prerequisites-cost + V.spike.principle-pair-cost", branch: V/wave4 (V/prereq-cost merged),
+      state: "two paid runs done ($3.259979): prerequisites-cost undecided (blocked, owner chooses a/b/c),
+        principle-pair-cost fail (draft hit the 32,000-token cap on run 1); spikes/prerequisites-cost/RESULT.md" }
   - { task: V.goal-spec, branch: V/goal-spec, worktree: reader-ai-wt-goal-spec,
       state: "SRV-GOAL draft from ADR-0046 + intake-cost result, deep-reviewer until approve" }
   - { task: V.kernel-runtime-b, branch: V/wave4 (V/kernelb-vm merged),
