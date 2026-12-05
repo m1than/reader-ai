@@ -50,7 +50,8 @@
 #   - Paired changes, reviewed with this spec's code review, each a declared-list line plus a note in that spec:
 #     SRV-AUTH (VERSION_LOCATIONS adds `reader/learner/migrations` after `kb`; ROUTERS adds `reader.learner.routes`
 #     after `reader.kb.routes`; the two declared-list tests follow); SRV-EVENTS (KIND_MODULES adds
-#     `reader.learner.jobs`); SRV-OBS (VEC-OBS-1 `job_args` and `reader.obs.attributes.JOB_ARGS` gain
+#     `reader.learner.jobs`; FR-EVENTS-35's last sentence names this spec's args `{owner_id, session_id}` and key
+#     `[owner_id, session_id]` instead of `{learner, session}`); SRV-OBS (VEC-OBS-1 `job_args` and `reader.obs.attributes.JOB_ARGS` gain
 #     `learner.diagnose: {}` and `learner.idle: {}`); OPS-DOD (tracked operations `learner.session`,
 #     `learner.answer`, `learner.dispute`, `learner.delete`, naming every route of FR-LEARNER-24).
 #
@@ -107,9 +108,12 @@ bounds:
   events_per_post: 100        # structural: one lesson check is at most 20 items (ADR-0041); margin for recall and labs
   body_bytes: 65536           # structural: SRV-AUTH's MAX_BODY_BYTES; a larger body is a request-level 400
   events_per_session: 2000    # structural: 20 check items and 10 pretest questions, each a few attempts, plus recall and labs, with margin
-  detail_bytes: 4096          # structural: the canonical JSON of `detail`; an answer, client times, a reason
+  detail_bytes: 4096          # structural: the canonical JSON of `detail`; the contract's own bounds keep every valid detail below it (FR-LEARNER-5)
   dispute_reason_chars: 500   # structural: one sentence or two
   exact_answer_chars: 200     # structural: the label bound of SRV-KB and of SRV-LESSON's exact values
+  choice_max: 9               # structural: FR-LESSON-33 allows 2-10 options, so a choice index is 0..9
+  id_chars: 64                # structural: nbformat 4.5 cell ids and SRV-LESSON's item ids are at most 64 characters (CELL_ID_RE)
+  client_time_chars: 64       # structural: an RFC 3339 timestamp is at most 35 characters; margin
   number_abs_max: 1.0e15      # structural: SRV-LESSON's bound on a number key and its tolerance (FR-LESSON-33)
   client_revisions_max: 10000 # structural: a count of answer changes (ADR-0044 E5)
   statement_chars: 1000       # structural: a template line with a label of 200 characters
@@ -120,9 +124,9 @@ bounds:
   idle_key_retention_s: 86400 # chosen: a finished idle tick key is collected after a day (FR-EVENTS-11)
 
 tables:
-  learner_events: { owner_id: true, columns: "seq bigint GENERATED ALWAYS AS IDENTITY UNIQUE; id uuid; owner_id → users.id ON DELETE RESTRICT (the learner); recorded_at timestamptz NOT NULL DEFAULT now(); kind text CHECK IN ('answer','recall_rating','lab_run','dispute','decline','session_start','session_end','serve'); session_id uuid NOT NULL; course_id uuid NOT NULL → courses(id) ON DELETE RESTRICT; lesson_id uuid NOT NULL → lessons(id) ON DELETE RESTRICT; revision_sha256 text NOT NULL, FK (lesson_id, revision_sha256) → lesson_revisions ON DELETE RESTRICT; session_kind text null CHECK IN ('lesson','review') (NOT NULL iff kind = 'session_start'); serve_id uuid null; cell_id text null; item_id text null; cell_kind text null; answer_type text null CHECK IN ('choice','number','exact','self'); concepts text[] NOT NULL DEFAULT '{}'; outcome text null CHECK IN ('correct','wrong','skipped'); attempt int null CHECK (>= 1); served_as text null CHECK IN ('in_lesson','recheck','review','dispute') (null unless kind IN ('serve','answer','recall_rating')); statement_id text null; route_id text null; detail jsonb NOT NULL DEFAULT '{}'; PRIMARY KEY (owner_id, id); UNIQUE INDEX (owner_id, session_id) WHERE kind = 'session_start'; UNIQUE INDEX (owner_id, session_id) WHERE kind = 'session_end'; index (owner_id, session_id, seq); append-only (FR-LEARNER-2)" }
+  learner_events: { owner_id: true, columns: "seq bigint GENERATED ALWAYS AS IDENTITY UNIQUE; id uuid; owner_id → users.id ON DELETE RESTRICT (the learner); recorded_at timestamptz NOT NULL DEFAULT clock_timestamp() (every insert of this module takes the default, after the learner lock, so recorded_at never decreases with seq for one learner; import alone writes it explicitly); kind text CHECK IN ('answer','recall_rating','lab_run','dispute','decline','session_start','session_end','serve'); session_id uuid NOT NULL; course_id uuid NOT NULL → courses(id) ON DELETE RESTRICT; lesson_id uuid NOT NULL → lessons(id) ON DELETE RESTRICT; revision_sha256 text NOT NULL, FK (lesson_id, revision_sha256) → lesson_revisions ON DELETE RESTRICT; session_kind text null CHECK IN ('lesson','review') (NOT NULL iff kind = 'session_start'); serve_id uuid null; cell_id text null; item_id text null; cell_kind text null; answer_type text null CHECK IN ('choice','number','exact','self'); concepts text[] NOT NULL DEFAULT '{}'; outcome text null CHECK IN ('correct','wrong','skipped'); attempt int null CHECK (>= 1); served_as text null CHECK IN ('in_lesson','recheck','review','dispute') (null unless kind IN ('serve','answer','recall_rating')); statement_id text null; route_id text null; detail jsonb NOT NULL DEFAULT '{}'; PRIMARY KEY (owner_id, id); UNIQUE INDEX (owner_id, session_id) WHERE kind = 'session_start'; UNIQUE INDEX (owner_id, session_id) WHERE kind = 'session_end'; index (owner_id, session_id, seq); append-only (FR-LEARNER-2)" }
   diagnoses: { owner_id: true, columns: "owner_id → users.id ON DELETE RESTRICT; id text CHECK (64 lowercase hex); session_id uuid NOT NULL; course_id uuid NOT NULL → courses(id) ON DELETE RESTRICT; rule text CHECK IN ('gap.error_run','gap.attempts','mastered.streak','mastered.revoked'); concept text NOT NULL; events uuid[] NOT NULL CHECK (cardinality(events) >= 1); rules_version int NOT NULL; registry_version int NOT NULL; route_action text null CHECK IN ('review'); language text CHECK IN ('ru','en'); text text CHECK (char_length 1..bounds.statement_chars); created_at timestamptz NOT NULL DEFAULT now(); PRIMARY KEY (owner_id, id); append-only" }
-  learner_routes: { owner_id: true, columns: "owner_id → users.id ON DELETE RESTRICT; id text CHECK (64 lowercase hex); statement_id text NOT NULL; action text CHECK IN ('review','recall'); course_id uuid NOT NULL → courses(id) ON DELETE RESTRICT; concepts text[] NOT NULL; items jsonb NOT NULL (ordered [{lesson_id, revision_sha256, cell_id, item_id}]); minutes int null; optional bool NOT NULL DEFAULT false; rules_version int NOT NULL; created_at timestamptz NOT NULL DEFAULT now(); PRIMARY KEY (owner_id, id); FK (owner_id, statement_id) → diagnoses ON DELETE CASCADE; append-only" }
+  learner_routes: { owner_id: true, columns: "owner_id → users.id ON DELETE RESTRICT; id text CHECK (64 lowercase hex); statement_id text NOT NULL; offered_from date NOT NULL (FR-LEARNER-13); action text CHECK IN ('review','recall'); course_id uuid NOT NULL → courses(id) ON DELETE RESTRICT; concepts text[] NOT NULL; items jsonb NOT NULL (ordered [{lesson_id, revision_sha256, cell_id, item_id}]); minutes int null; optional bool NOT NULL DEFAULT false; rules_version int NOT NULL; created_at timestamptz NOT NULL DEFAULT now(); PRIMARY KEY (owner_id, id); FK (owner_id, statement_id) → diagnoses ON DELETE CASCADE; append-only" }
 
 errors: [event_invalid, session_unknown, session_ended, item_unknown, lesson_unknown, statement_unknown, route_unknown, too_many_events, detail_too_large, session_full, confirm_mismatch, body_invalid, course_invalid]
 
@@ -131,13 +135,14 @@ errors: [event_invalid, session_unknown, session_ended, item_unknown, lesson_unk
 event_contract:
   request: [body unreadable (not JSON, not UTF-8, over bounds.body_bytes) or not an object with exactly the key `events` (body_invalid), events not a list (body_invalid), 0 or more than bounds.events_per_post items (too_many_events), an item not an object (body_invalid)]
   kinds: [answer, recall_rating, lab_run, dispute, decline]   # any other kind, including the server's own, is event_invalid
-  common: { required: [id, kind, session_id], optional: [client], forbidden: [seq, recorded_at, attempt, outcome, served_as, session_kind, concepts, lesson_id, revision_sha256, course_id, cell_kind, answer_type, skill, skills_version, facet, far_label], unknown_keys: event_invalid, id: "a lowercase canonical uuid string, not version 5 (event_invalid)", session_id: "a lowercase canonical uuid string (event_invalid)", client: "an object {started_at?, ended_at?, revisions?}: RFC 3339 strings of at most 64 characters; revisions a JSON integer, not a boolean, 0..bounds.client_revisions_max (ADR-0044 E5); stored in detail only, read by no rule" }
-  answer: { required: [cell_id, item_id], optional: [serve_id, response, self_verdict], cell_id: "string 1..64 characters [A-Za-z0-9_-]", item_id: "string 1..64 characters", serve_id: "a lowercase canonical uuid string", response: "absent or null = skipped; choice: JSON integer, not a boolean, >= 0; number: JSON number, not a boolean, finite, |x| <= bounds.number_abs_max; exact: string of at most bounds.exact_answer_chars; self: any of these three", self_verdict: "correct | wrong; required iff answer_type = self and response present; forbidden otherwise" }
+  common: { required: [id, kind, session_id], optional: [client], forbidden: [seq, recorded_at, attempt, outcome, served_as, session_kind, concepts, lesson_id, revision_sha256, course_id, cell_kind, answer_type, skill, skills_version, facet, far_label], unknown_keys: event_invalid, id: "a lowercase canonical uuid string, not version 5 (event_invalid)", session_id: "a lowercase canonical uuid string (event_invalid)", client: "an object {started_at?, ended_at?, revisions?}: RFC 3339 strings of at most bounds.client_time_chars characters; revisions a JSON integer, not a boolean, 0..bounds.client_revisions_max (ADR-0044 E5); stored in detail only, read by no rule" }
+  answer: { required: [cell_id, item_id], optional: [serve_id, response, self_verdict], cell_id: "string of 1..bounds.id_chars characters [A-Za-z0-9_-] (SRV-LESSON CELL_ID_RE)", item_id: "string of 1..bounds.id_chars characters", serve_id: "a lowercase canonical uuid string", response: "absent or null = skipped; choice: JSON integer, not a boolean, 0..bounds.choice_max; number: JSON number, not a boolean, finite, |x| <= bounds.number_abs_max; exact: string of at most bounds.exact_answer_chars; self: any of these three", self_verdict: "correct | wrong; required iff answer_type = self and response present; forbidden otherwise" }
   recall_rating: { required: [cell_id, rating], optional: [serve_id, item_id], rating: "again | hard | good | easy", item_id: "if present, equal to cell_id (a card's item id is its cell id)" }
-  lab_run: { required: [cell_id], optional: [passed], passed: "boolean, stored in detail; never counted" }
+  lab_run: { required: [cell_id], optional: [passed], cell_id: "as for answer; only its shape is checked, since a lab_run counts nothing", passed: "boolean, stored in detail; never counted" }
   dispute: { required: [statement_id], optional: [reason], reason: "string of at most bounds.dispute_reason_chars" }
   decline: { required: [route_id] }
   refusal_codes: [event_invalid, session_unknown, session_ended, item_unknown, lesson_unknown, statement_unknown, route_unknown, detail_too_large, session_full]
+  # detail_too_large is a guard: by the bounds above the largest valid detail is under bounds.detail_bytes (FR-LEARNER-5's unit test computes it).
 
 requirements:
   - id: FR-LEARNER-1
@@ -154,10 +159,12 @@ requirements:
       `reserved_mastered_slots` outside 0..cap, a `recheck.order` that is not a permutation of gap, learning and mastered, a
       transition row whose state or op is not in the closed lists, two rows for one (state, outcome), a missing row,
       a template whose placeholders are not the rule's declared set, and a template that FR-LEARNER-12's word check
-      refuses. The code that applies rules reads values only from `Rules`: a test runs `replay` with a `Rules` copy
-      whose every number differs from the fixture and checks the outcome follows the copy.
+      refuses. The code that applies rules reads values only from `Rules`: a test runs `replay` and `schedule` with a
+      `Rules` copy whose every number they read (mastery streak, gap error run, gap attempts, minimum days, cap,
+      reserved slots, interval start, factor and maximum) differs from the fixture and checks the outcome follows the
+      copy.
     tests_planned:
-      - "test_rules.py [unit]: the runtime file equals the fixture byte for byte; load() of the fixture; each refusal case on a mutated copy; the altered-copy replay (mastery_streak 4, gap_error_run 3, min_days 2)"
+      - "test_rules.py [unit]: the runtime file equals the fixture byte for byte; load() of the fixture; each refusal case on a mutated copy; the altered-copy replay and schedule"
   - id: FR-LEARNER-2
     text: >-
       **Migration.** `learner_0001` (branch `learner`; depends on `lessons_0001`) creates the tables of `tables` with
@@ -178,21 +185,23 @@ requirements:
       signed-in learner, in one transaction under the learner lock (FR-LEARNER-21):
       (1) if a `session_start` for (learner, `session_id`) exists: if that session has a `session_end`, 409
       `session_ended`; else, for the same lesson (lesson sessions) or the same route (review sessions), answer 200
-      with the body read back from the log and write nothing; otherwise 409 `event_invalid`;
+      with the body read back from the log and write nothing; otherwise 409 `event_invalid`. A `session_id` equal to
+      the id of another event of the learner (not a `session_start`) is 409 `event_invalid`, nothing written;
       (2) a `lesson_id` must be one the learner can open (`can_open`: not deleted, its course not deleted) and must
       have a current revision, else 404 `lesson_unknown`; a `route_id` must be one of the learner's routes that
-      FR-LEARNER-16 offers now (a `review` route, not declined, not done, its concept not disputed), else 404
+      FR-LEARNER-16 offers now (a `review` route, offered from a day on or before today, not declined, not done, its
+      concept in `gap` and not disputed), with at least one item whose lesson and course are not deleted, else 404
       `route_unknown`;
       (3) a lesson session pins the lesson's current revision, `current_sha256` (FR-LESSON-4: after a revert, the
-      reverted-to revision); a review session records the route's first item's lesson and revision on its
-      `session_start`, and each served item keeps its own revision (ADR-0041 R4); `course_id` is the lesson's or the
-      route's course;
+      reverted-to revision); a review session records the route's first item whose lesson and course are not
+      deleted, with its lesson and revision, on its `session_start`, and each served item keeps its own revision
+      (ADR-0041 R4); `course_id` is the lesson's or the route's course;
       (4) insert the `session_start` row (id = `session_id`), `session_kind` `review` iff a `route_id` was given, else
       `lesson` (ADR-0043 D3), `route_id` set for a review session, and in the same transaction the `serve` rows of
       FR-LEARNER-4 (ADR-0043 D3). The body is `{session_id, session_kind, lesson_id, revision_sha256, served:
       [{serve_id, lesson_id, revision_sha256, cell_id, item_id, served_as}]}` in `serve` order; 201 when inserted.
     tests_planned:
-      - "test_sessions_db.py [api]: open (201); retry gives the same body (200) and no new rows; the same id for another lesson 409 event_invalid; ended 409 session_ended; an unreadable, deleted or revision-less lesson 404; a declined, done, disputed or foreign route 404; a version-5 session id or both lesson_id and route_id 400; the pinned revision is current_sha256's, also after a revert (FR-LESSON-30); an answer to an item that only a revision written after the start has is refused"
+      - "test_sessions_db.py [api]: open (201); retry gives the same body (200) and no new rows; the same id for another lesson 409 event_invalid; a session_id equal to another event's id 409; ended 409 session_ended; an unreadable, deleted or revision-less lesson 404; a declined, done, disputed, not-yet-offered, all-items-deleted or foreign route 404; a version-5 session id or both lesson_id and route_id 400; the pinned revision is current_sha256's, also after a revert (FR-LESSON-30); an answer to an item that only a revision written after the start has is refused"
   - id: FR-LEARNER-4
     text: >-
       **What a session serves (ADR-0043 D3; ADR-0041 Decisions 3 and 6).** In the transaction of FR-LEARNER-3 step 4
@@ -224,11 +233,14 @@ requirements:
   - id: FR-LEARNER-5
     text: >-
       **Posting events.** `POST /api/learner/events` (signed-in session) takes `{events: [...]}` per
-      `event_contract`. Request-level violations answer 400 with nothing written. Each item is then processed in the
+      `event_contract`. Request-level violations answer 400 with nothing written. A `dispute` or `decline` needs an
+      open session, as every event does (ADR-0041 Decision 2: every event has a session); a client that shows
+      statements outside a lesson opens a lesson session first (WEB-SESSION). Each item is then processed in the
       posted order, each in its own transaction under the learner lock (FR-LEARNER-21): validated against its
       kind's row of `event_contract`, then inserted with insert-or-ignore on (owner_id, id). The answer is 200
       `{results: [{id, status: inserted | duplicate | refused, code?, outcome?, attempt?, served_as?}]}`, in posted
-      order (`id` echoes the posted id when it is a string of at most 64 characters, else null). Order of checks for
+      order (`id` echoes the posted id when it is a string of at most `bounds.id_chars` characters, else null).
+      Order of checks for
       one item: the shape (`common`, the kind's row: required, optional, forbidden and unknown keys, value types) →
       `event_invalid`; then, under the lock, an existing row with the same (learner, id) → `duplicate`, which changes
       nothing even when its body differs and returns the stored row's outcome, attempt and served_as; then the
@@ -240,24 +252,28 @@ requirements:
       row for the cell and item in the session's pinned lesson and, if one exists, uses it as if named; otherwise
       the session must be a lesson session and the cell and item must be an item of its pinned revision
       (`graded_items_of`), else `item_unknown`, and the server copies from that revision. An `answer` must address a
-      `diagnostic` or `check` item and a `recall_rating` a `recall` card (item id = cell id), else `item_unknown`.
+      `diagnostic` or `check` item and a `recall_rating` a `recall` card (item id = cell id), else `item_unknown`; a
+      recall card without `concepts` is not a graded item (FR-LESSON-33), so its rating is refused `item_unknown`
+      (lessons compiled before graded cells give SRV-RECALL no ratings).
       The event's `lesson_id` and `revision_sha256` are the item's, which in a review session may differ from the
       session's. **Deleted lessons.** `graded_items_of` reads tombstoned lessons, so this module checks itself: an
       `answer`, `recall_rating` or `lab_run` whose lesson, or that lesson's course, has `deleted_at` set is refused
-      `lesson_unknown`. A `lab_run`'s cell must be a cell of the session's pinned revision (else `item_unknown`); it
-      takes the session's lesson and revision. A `dispute` and a `decline` take the session's lesson, revision and
-      course (FR-LEARNER-14, -15). **Detail.** `detail` holds the response, the self verdict, the rating, `passed`,
-      the client object and the reason as canonical JSON (sorted keys, no spaces, UTF-8) of at most
-      `bounds.detail_bytes` (else `detail_too_large`). No rule reads `detail` (FR-LEARNER-20, ADR-0043 Forbidden).
+      `lesson_unknown`. A `lab_run` takes the session's lesson and revision and the posted `cell_id`, whose shape
+      alone is checked (it counts nothing); its `cell_kind` is null. A `dispute` and a `decline` take the session's
+      lesson, revision and course (FR-LEARNER-14, -15). **Detail.** `detail` holds the response, the self verdict,
+      the rating, `passed`, the client object and the reason as canonical JSON (sorted keys, no spaces, UTF-8) of at
+      most `bounds.detail_bytes` (else `detail_too_large`, a guard the contract's bounds keep unreachable). No rule
+      reads `detail` (FR-LEARNER-20, ADR-0043 Forbidden).
     tests_planned:
-      - "test_contract.py [unit]: each event_contract row (required, optional, forbidden, unknown keys, value checks) gives its code; ADR-0044's four forbidden client fields refused; client.revisions bounds; a number response above 1e15 refused; booleans refused as numbers"
-      - "test_events_db.py [api]: request-level 400 cases write nothing; per-item refusals leave the other items inserted; a duplicate id with a different body returns the stored row; foreign or ended session; serve_id of another session or another item refused; an in-lesson item outside the pinned revision refused; a recall card answered with `answer` refused; in a review session an answer copies the serve row's lesson and revision; an answer on a lesson deleted after the session opened is refused lesson_unknown; session_full at the bound; detail_too_large"
+      - "test_contract.py [unit]: each event_contract row (required, optional, forbidden, unknown keys, value checks) gives its code; ADR-0044's four forbidden client fields refused; client.revisions bounds; a number response above 1e15 and a choice above 9 refused; booleans refused as numbers; the largest valid detail of each kind (every string at its bound in 4-byte characters) is under bounds.detail_bytes"
+      - "test_events_db.py [api]: request-level 400 cases write nothing; per-item refusals leave the other items inserted; a duplicate id with a different body returns the stored row; foreign or ended session; serve_id of another session or another item refused; an in-lesson item outside the pinned revision refused; a recall card answered with `answer` refused; in a review session an answer copies the serve row's lesson and revision; an answer on a lesson deleted after the session opened is refused lesson_unknown; session_full at the bound"
   - id: FR-LEARNER-6
     text: >-
       **Grading, attempt and served_as.** For an `answer` the server sets, under the learner lock:
       `outcome` = `skipped` when `response` is absent or null; otherwise, for a machine-graded item, `correct` iff
-      the response matches the key in the item's revision (`choice`: equal to `correct`; `number`: |response − value|
-      ≤ tolerance; `exact`: `unicodedata.normalize("NFC", response).strip()` equal to one of `values` under the same
+      the response matches the key in the item's revision (`choice`: equal to `correct`; `number`: `abs(float(response)
+      − float(value)) <= float(tolerance)` in IEEE 754 binary64, as written, so for value 1.0 and tolerance 0.1 the
+      response 0.9 is correct and 1.1 is wrong; `exact`: `unicodedata.normalize("NFC", response).strip()` equal to one of `values` under the same
       normalization, case kept), else `wrong`; for `self`, the learner's `self_verdict` (client-supplied and never
       counted, ADR-0041 Decision 3). A response whose JSON type does not fit the item's `answer_type` (`choice` needs
       an integer, `number` a number, `exact` a string) is refused `event_invalid`.
@@ -287,7 +303,7 @@ requirements:
   - id: FR-LEARNER-8
     text: >-
       **Idle end (owner, 2026-12-04, Q3).** `reader.learner.store.end_idle(engine, jobs, now=None)`, run by the
-      `learner.idle` job (FR-LEARNER-22), lists open sessions (a `session_start`, no `session_end`) whose newest
+      `learner.idle` job (FR-LEARNER-22) with `jobs.engine`, lists open sessions (a `session_start`, no `session_end`) whose newest
       event's `recorded_at` is more than `idle_end_hours` before `now` (database `now()` when None), and for each, in
       its own transaction, takes the learner lock, re-reads the newest event and the `session_end` under it, and ends
       the session through FR-LEARNER-7 only if it is still open and idle. It returns the number ended.
@@ -296,22 +312,25 @@ requirements:
   - id: FR-LEARNER-9
     text: >-
       **Concept state.** `reader.learner.state.replay(events, rules, registry, card_due=None) -> State` is pure:
-      `events` is the learner's rows of one content owner's courses (`Row` records holding only the columns
-      INV-LEARNER-6 names plus `id`, `lesson_id`, `cell_id`, `item_id`), taken in `seq` order (rows with the same
+      `events` is the learner's rows of one content owner's courses (`Row` records holding exactly the fields
+      INV-LEARNER-6 names), taken in `seq` order (rows with the same
       `id` after the first are ignored); the result maps each canonical concept id (`resolve(registry, id)`; an
       unresolved id keys as itself) to `ConceptState(state, streak, error_run, attempts, last_counted_day,
       mastered_interval_days, disputed: Dispute | None)`, plus the list of transitions FR-LEARNER-11 cites. A concept
-      the log never names is `new` with zero counters. The day of an event is the date of `recorded_at` in
+      the log never names is `new` with zero counters; the first counted event stores `learning` before the table
+      applies (`new` behaves as `learning`, so the stored state is never `new` after a counted event). The day of an
+      event is the date of `recorded_at` in
       `rules.day_zone` (REF-LEARNER-4). Per event:
       (a) **counted** (rules.yaml `counted`): `answer` rows with `cell_kind = check`, `answer_type` in {choice,
       number, exact}, outcome `correct` or `wrong`, `attempt = 1`; and, when `served_as` is `recheck` or `dispute`
       and the concept has a `last_counted_day`, only if the event's day ≥ `last_counted_day` + `recheck.min_days`.
       A concept with no counted event has no day condition. In-lesson and review answers have no day condition
       (ADR-0041 names the 1-day rule for re-checks and the dispute item only; spike operationalisation 8). Each
-      counted event goes through FR-LEARNER-10 and sets `last_counted_day`;
+      counted event goes through FR-LEARNER-10 and sets `last_counted_day` to the later of its value and the event's
+      day;
       (b) a pretest answer (`cell_kind = diagnostic`, machine-graded, not skipped) moves `new` to `learning` and
       changes nothing else;
-      (c) `dispute` events, `session_start` rows and `session_end` rows drive FR-LEARNER-14;
+      (c) `dispute` events, `serve` rows with `served_as = dispute` and `session_end` rows drive FR-LEARNER-14;
       (d) every other row changes no state.
       **Due date** of a concept (FR-LEARNER-4): with no `last_counted_day`, it is not due. Else the earliest
       `card_due(concept)` when that returns one; else `last_counted_day` + `recheck.min_days` for `learning` and
@@ -344,9 +363,10 @@ requirements:
       `session_end`, and for every transition caused by a counted event of this session into `gap` (rule
       `gap.error_run` or `gap.attempts`), into `mastered` (rule `mastered.streak`), and every revocation (rule
       `mastered.revoked`), writes one `diagnoses` row: `events` = the ids that satisfy the rule (the last
-      `gap_error_run` counted answers on the concept, all wrong; the counted answers since the last reset of
-      `attempts`, for `gap.attempts`; the last `mastery_streak` counted answers, all correct; the revoking answer),
-      `course_id` the causing event's course, `rules_version`, `registry_version`, `route_action` (`review` for both
+      `gap_error_run` counted answers on the concept, all wrong; the last `attempts` counted answers on the concept
+      (`attempts` as it stood before entering `gap`, a revoking answer included when it set `attempts` to 1), for
+      `gap.attempts`; the last `mastery_streak` counted answers, all correct; the revoking answer), `course_id` the
+      causing event's course (read by its id), `rules_version`, `registry_version`, `route_action` (`review` for both
       gap rules, else null), `language` and `text` (FR-LEARNER-12), and `id` = sha256 hex of the canonical JSON of
       [rule, concept, sorted event ids, rules_version], insert-or-ignore. Then FR-LEARNER-13. It never reads
       `detail`, lesson prose, notes or tutor data, and makes no model call. A rerun writes nothing new. It logs one
@@ -372,7 +392,11 @@ requirements:
       **Route actions** (ADR-0041 Decision 6; route only). For each statement with `route_action = review` that the
       job writes or finds, it writes one `learner_routes` row, id = sha256 hex of the canonical JSON of [statement
       id, "review"], insert-or-ignore: the concept's review pool items (FR-LEARNER-23) of the statement's course, in
-      pool order, at most `review.max_items`. **Minutes.** Each item counts `review.minutes_per_item`. The session
+      pool order, at most `review.max_items`. When that pool is empty (the items were removed by a later revision,
+      or their lessons skipped or deleted, before the job ran) no review row is written; the statement keeps its
+      `route_action` (the rule's action) and its text. `offered_from` = the statement's day (the causing event's
+      day in `rules.day_zone`) + `recheck.min_days`, so the concept's re-check, due that day, is served first and the
+      probe precedes the review (ADR-0043 D3 "Order"). **Minutes.** Each item counts `review.minutes_per_item`. The session
       never exceeds the course's `study_plans.minutes_per_day`: the items are cut to `max(1, minutes_per_day //
       minutes_per_item − recheck.cap)` (room for the most re-checks a session schedules before review); with no
       `study_plans` row the cap is `review.max_items`. **Optional.** Free minutes per study day come from an injected
@@ -381,27 +405,31 @@ requirements:
       them, the items are cut to the first such day's minutes (at least 1 item) and `optional` is false. Otherwise,
       including while it returns None (today), `optional` is true: an over-budget session the learner may decline
       (ADR-0041 Decision 6 a). `minutes` = items × `review.minutes_per_item`. It also writes one `recall` row, id
-      from [statement id, "recall"], naming the concept, with no items and no minutes, which SRV-RECALL consumes.
+      from [statement id, "recall"], naming the concept, with no items and no minutes, `offered_from` as above,
+      which SRV-RECALL consumes; the reads of FR-LEARNER-16 do not list `recall` rows.
       Nothing here writes `lesson_revisions`, `lessons`, `courses`, `course_plans` or `study_plans`
       (INV-LEARNER-4).
     tests_planned:
-      - "test_diagnose_db.py [db]: a gap statement gives one review and one recall route; the item cap; minutes_per_day 10 with cap 5 gives 5 items, 15 gives 10; no study_plans row gives 10; day_budget None gives optional; day_budget 3 gives 3 items and optional false; rerun writes nothing"
+      - "test_diagnose_db.py [db]: a gap statement gives one review and one recall route with offered_from the next day; an empty review pool gives the recall row only; the item cap; minutes_per_day 10 with cap 5 gives 5 items, 15 gives 10; no study_plans row gives 10; day_budget None gives optional; day_budget 3 gives 3 items and optional false; rerun writes nothing"
   - id: FR-LEARNER-14
     text: >-
       **Disputes** (ADR-0041 Decision 3). A `dispute` event names a statement of the learner (`statement_id`, else
       `statement_unknown`); the server copies the statement's concept into `concepts`. The concept becomes
       `disputed`, recording the dispute's `seq` and day; a dispute on a concept already disputed changes nothing.
-      Its rule state is kept and still changes through counted events. A session **qualifies** when its
-      `session_start` comes after the `dispute` event by `seq` and its day ≥ the concept's `last_counted_day` +
-      `recheck.min_days` at that `session_start` (or the concept has no counted event); a session already open when
-      the dispute was posted does not qualify.
-      The dispute item is served in qualifying sessions (FR-LEARNER-4 b). `disputed` clears on the first counted
-      answer on the concept with `served_as = dispute`, which also applies through the table. Otherwise it clears
+      Its rule state is kept and still changes through counted events. A session **qualifies** when it re-served the
+      concept's dispute item: it has a `serve` row with `served_as = dispute` naming the concept (ADR-0041: "such
+      sessions" are the sessions that re-serve the item). FR-LEARNER-4 (b) writes that row only in a session opened
+      after the dispute, on a day ≥ `last_counted_day` + `recheck.min_days`, in a course whose pool holds an item for
+      the concept; so a session already open when the dispute was posted, a same-day session and a session of a
+      course without such an item do not qualify (operationalisation of ADR-0041's "such sessions").
+      `disputed` clears on the first counted answer on the concept with `served_as = dispute`, which also applies
+      through the table (operationalisation of ADR-0041's "its counted outcome … clears `disputed`": a counted
+      in-lesson or review answer on the concept changes the rule state but does not clear it). Otherwise it clears
       at the `session_end` of the `dispute.revert_after_sessions`-th qualifying session that ended without such an
       answer, and the rule state stands. While `disputed`, the concept's routes are not offered (FR-LEARNER-16) and
       cannot open a session (FR-LEARNER-3).
     tests_planned:
-      - "test_state.py [unit]: VEC-LEARNER-2's dispute cases (cleared by the dispute answer; reverted at the second qualifying session_end; a same-day session does not qualify; a session open before the dispute does not qualify; a counted in-lesson answer while disputed changes the rule state but does not clear)"
+      - "test_state.py [unit]: VEC-LEARNER-2's dispute cases (cleared by the dispute answer; reverted at the second qualifying session_end; a session without a dispute serve row does not qualify; a counted in-lesson answer while disputed changes the rule state but does not clear)"
       - "test_events_db.py [api]: a foreign or unknown statement id refused statement_unknown; the stored dispute carries the statement's concept"
   - id: FR-LEARNER-15
     text: >-
@@ -419,13 +447,15 @@ requirements:
       disputed}]}`, that course's statements of the learner, newest first (`created_at`, then id); `disputed` true
       when a `dispute` event of the learner names the statement.
       `GET /api/learner/routes?course_id=` → `{routes: [{id, action, concepts, items, minutes, optional,
-      statement_id}]}` for the learner's routes of that course that are offered: not declined, not done, concept not
-      disputed; oldest first. A review route is done when a review session opened from it has a non-skipped `answer`
-      or a `recall_rating` for every one of its `review` serve rows. Every query filters on the signed-in learner's
+      statement_id, offered_from}]}` for the learner's `review` routes of that course that are offered:
+      `offered_from` on or before today (in `rules.day_zone`), not declined, not done, the concept in `gap` and not
+      disputed; oldest first. A review route is done when some review session opened from it has at least one `serve`
+      row for an item of the route (whatever its `served_as`) and a non-skipped `answer` or a `recall_rating` in that
+      session for every such row. Every query filters on the signed-in learner's
       `owner_id`; no route lets one user read another's learner data, the instance owner included (ADR-0017,
       ADR-0041 Decision 2): a foreign or unknown course gives empty lists.
     tests_planned:
-      - "test_reads_db.py [api]: each read and its fields; done and declined routes absent; a second user, and the instance owner, get empty results for the first user's course; a bad course_id 400"
+      - "test_reads_db.py [api]: each read and its fields; done, declined, not-yet-offered, left-gap and recall routes absent; a route whose session served no route item is not done; a second user, and the instance owner, get empty results for the first user's course; a bad course_id 400"
   - id: FR-LEARNER-17
     text: >-
       **Export.** `reader.learner.export.events_jsonl(conn, owner_id) -> bytes`: every `learner_events` row of the
@@ -436,7 +466,10 @@ requirements:
       concept and the text is backslash-escaped (REF-LEARNER-8), so no line starts a Markdown block and nothing is
       markup. `import_events(conn, owner_id, data)` restores a log into a learner with no events, under the learner
       lock: it inserts the lines in order, keeping every exported column, so new `seq` values keep the order
-      (restore only, not a merge); a learner with events → `LearnerError("not_empty")`. Archive wiring is
+      (restore only, not a merge); a learner with events → `LearnerError("not_empty")`. Statements and routes are
+      not restored: an import writes no `diagnoses`, `learner_routes` or `learner.diagnose` keys, so imported
+      `dispute` and `decline` rows may name ids that no longer exist (they change no state; FR-LEARNER-9 resolves a
+      dispute by the concept it carries). Archive wiring is
       SRV-EXPORT's (`learner/events.jsonl`, `learner/diagnoses.md`).
     tests_planned:
       - "test_export_db.py [db]: export then import into a fresh learner gives an equal State and equal served_as on every answer and every serve row; byte-stable export of a fixed log; import into a learner with events refused; a statement whose label starts with '#' renders escaped"
@@ -454,7 +487,10 @@ requirements:
       /api/learner/data` with `{confirm}` (`recent_session`, as SRV-AUTH's self routes; `confirm` equals the
       learner's handle, else 400 `confirm_mismatch`) calls it; 204. **On account deletion:** SRV-AUTH FR-AUTH-43 is
       unchanged: while learner rows exist, `owns_data` is true and the account deletion answers 409 `user_has_data`,
-      so an account is never deleted with its learner data left behind; deleting it with the account is deferred.
+      so an account is never deleted with its learner data left behind (ADR-0041 Decision 2's rule holds: no learner
+      row outlives the account). Deleting learner data together with the account is deferred, because FR-AUTH-43 is
+      an auth-area amendment that refuses on every kind of owned data alike, and changing it for one kind is its own
+      reviewed change.
     tests_planned:
       - "test_reads_db.py [db]: every row of the learner and their diagnose keys gone; another learner's rows untouched; outside this function a DELETE raises; a diagnose job racing the delete writes nothing; [api] DELETE /api/learner/data with a wrong confirm refused and nothing deleted; with the right confirm 204"
   - id: FR-LEARNER-19
@@ -477,32 +513,42 @@ requirements:
   - id: FR-LEARNER-21
     text: >-
       **The learner lock.** Every write path of this module takes `pg_advisory_xact_lock(NS_LEARNER,
-      hashtext(owner_id::text))` (REF-LEARNER-6; the two-int form, `NS_LEARNER` a constant distinct from the
-      migration lock's and SRV-LESSON's position lock's namespaces; SRV-EVENTS' key locks use the one-bigint form, a
-      separate key space) as its first statement in its transaction: opening a session, each posted event, ending a
+      hashtext(owner_id::text))` (REF-LEARNER-6; the two-int form, `NS_LEARNER` a constant distinct from every other
+      two-int namespace in server/src (the migration lock, SRV-LESSON's position lock, SRV-PIPELINE's course and run
+      locks, SRV-AUTH's policy lock: any `pg_advisory_xact_lock(` or `pg_advisory_lock(` with two arguments);
+      SRV-EVENTS' key locks use the one-bigint form, a separate key space) as its first statement in its transaction: opening a session, each posted event, ending a
       session, the idle sweep per session, the diagnose job's work (after the job wrapper's own statements), import
       and deletion. Reads that decide (the open session check, attempt numbering, `session_end` existence,
       idleness) happen after the lock in the same transaction.
     tests_planned:
-      - "test_lock_db.py [db]: the namespace differs from the migration and position namespaces; with one connection holding the lock, each write path of another connection waits (checked through pg_locks) and proceeds after release"
+      - "test_lock_db.py [db]: a source scan finds every two-int advisory namespace constant in server/src and NS_LEARNER equals none of the others; with one connection holding the lock, each write path of another connection waits (checked through pg_locks) and proceeds after release"
   - id: FR-LEARNER-22
     text: >-
       **Job kinds** (SRV-EVENTS FR-EVENTS-1), exported by `reader.learner.jobs.JOB_KINDS` (built by
       `make_kinds(blobs_root)` with SRV-LESSON's blob root): `learner.diagnose`: queue `learner`, args `{owner_id:
       uuid, session_id: uuid}` (`extra="forbid"`), key `[owner_id, session_id]`, `max_attempts`
-      `bounds.diagnose_max_attempts`, `transient` (asyncpg's connection errors, `PostgresConnectionError`, and
-      serialization failures, `SerializationError`), `timeout_s` `bounds.diagnose_timeout_s`, priority 0, no key
-      retention. `learner.idle`: queue `learner`, args `{slot: int}` (`extra="forbid"`; the tick's minutes since the
+      `bounds.diagnose_max_attempts`, `transient` (`reader.learner.jobs.Retryable`: through SQLAlchemy's asyncpg
+      dialect a deadlock or a serialization failure arrives as a plain `sqlalchemy.exc.DBAPIError` (measured
+      2026-12-05 against Postgres 17: a deadlock gives `DBAPIError` with the connection still valid), so the handler
+      re-raises a `DBAPIError` whose driver error has SQLSTATE 40P01 or 40001 as `Retryable`; a lost connection is
+      the wrapper's lost-run case, counted by the sweep (FR-EVENTS-7, -15), not a `transient` judgement),
+      `timeout_s` `bounds.diagnose_timeout_s`, priority 0, no key retention; it works on the wrapper's connection
+      and transaction. `learner.idle`: queue `learner`, args `{slot: int}` (`extra="forbid"`; the tick's minutes since the
       epoch divided by `rules.idle_sweep_minutes`), key `[slot]`, so each tick is its own key and a finished key never
       blocks the next tick, `max_attempts` 1, `transient` (), `timeout_s` `bounds.idle_timeout_s`, priority 0,
       `key_retention_s` `bounds.idle_key_retention_s`, and a `periodic` entry with cron `*/<idle_sweep_minutes> * *
-      * *`; its handler calls FR-LEARNER-8 with the running worker's `Jobs`.
+      * *`; its handler calls FR-LEARNER-8 with the running worker's `Jobs` and opens its own transactions on
+      `jobs.engine`, one per session, outside the wrapper's (as SRV-OBS's retention and SRV-INGEST's reconcile do,
+      each declared in its own spec): the wrapper's transaction holds only the tick's key. Procrastinate's finished
+      job rows of the `learner` queue (96 a day from the ticks) are not collected by this spec, as for `obs.health`.
     tests_planned:
       - "test_static.py [unit]: both JobKind records equal the text; the catalog loads them through KIND_MODULES; two consecutive ticks give two distinct learner.idle keys"
+      - "test_diagnose_db.py [db]: the DBAPIError of a real deadlock (two connections updating rows in opposite order) is turned into `Retryable` by `reader.learner.jobs.retryable(error)`, an instance of the kind's `transient` tuple; the DBAPIError of a CHECK violation is returned unchanged"
   - id: FR-LEARNER-23
     text: >-
-      **The item pool of a concept in a course.** `reader.learner.serve.pool(course_items, events, registry,
-      concept, purpose)` is pure: from `graded_items` of the course (the course's lessons that are not deleted or
+      **The item pool of a concept in a course.** `reader.learner.serve.pool(course_items, answered, registry,
+      concept, purpose)` is pure (`answered` maps (lesson_id, cell_id, item_id) to the `seq` of the learner's most
+      recent non-skipped `answer` or `recall_rating` on it): from `graded_items` of the course (the course's lessons that are not deleted or
       skipped, current revisions), the items one of whose concepts resolves (FR-LEARNER-9's `resolve`) to the concept
       and whose `cell_kind` is `check` with a machine-graded `answer_type` (purpose `recheck`, for re-check and dispute
       items) or `check` with a machine-graded `answer_type` or `recall` (purpose `review`, FR-LEARNER-13). An item is
@@ -511,7 +557,8 @@ requirements:
       never-answered items (ADR-0041: "the concept's least recently answered machine-graded check item", which
       presumes an answered item); order for `review`: never-answered first, then least recently answered; ties by
       lesson ordinal, cell index, item index. Re-checks and dispute items for a concept are scheduled only in a
-      session of a course whose pool has an item for it.
+      session of a course whose pool has an item for it. Pools take every lesson of the course with a current
+      revision, opened by the learner or not (ADR-0041 names the concept's items, not the learner's lessons).
     tests_planned:
       - "test_serve.py [unit]: re-check order answered-least-recent first then never-answered; review order never-answered first; ties by ordinal, cell index, item index; an alias-merged concept pools both ids' items; self-graded items never in either pool; recall cards only in the review pool"
   - id: FR-LEARNER-24
@@ -550,15 +597,20 @@ invariants:
       snapshots before and after over generated logs.
   - id: INV-LEARNER-5
     text: >-
-      Every statement cites at least one event id, every cited id is an event of the same learner, and the cited
-      events, replayed through the transition table, satisfy the statement's rule (ADR-0041 `revisit_when`'s check).
+      Every statement cites at least one event id, every cited id is a counted `answer` of the same learner on the
+      statement's concept, and the cited events satisfy the statement's rule (ADR-0041 `revisit_when`'s check):
+      `gap.error_run` — exactly `gap_error_run` events, all wrong, and the replay's state was `learning` before the
+      last one and `gap` after it; `gap.attempts` — exactly `gap_attempts` events, the last one wrong, `learning`
+      before it and `gap` after it; `mastered.streak` — exactly `mastery_streak` events, all correct, and `mastered`
+      after the last one but not before it; `mastered.revoked` — one wrong event, `mastered` before it and `learning`
+      after it. Each cited list is the most recent counted answers on the concept up to the causing event.
       test_state_props.py [unit, Hypothesis] over replay's transitions and test_diagnose_db.py [db] over stored rows.
   - id: INV-LEARNER-6
     text: >-
       No rule reads a client-supplied order, time, attempt or served_as: `replay` and `step` read only the columns
       the server sets (`seq`, `recorded_at`, `kind`, `session_id`, `session_kind`, `cell_kind`, `answer_type`,
-      `concepts`, `outcome`, `attempt`, `served_as`, `statement_id`, plus `id` for citation); `Row` has no `detail`
-      field. test_state_props.py [unit]: the `Row` fields equal that list.
+      `concepts`, `outcome`, `attempt`, `served_as`, `statement_id`, plus `id` for citation); `Row` has exactly these
+      fields and no `detail`. test_state_props.py [unit]: the `Row` fields equal that list.
   - id: INV-LEARNER-7
     text: >-
       (ADR-0043 D3) In every schedule, every `recheck` and `dispute` item precedes every `review` item, at most
