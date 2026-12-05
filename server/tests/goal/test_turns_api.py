@@ -1,0 +1,177 @@
+"""SRV-GOAL FR-GOAL-6: model turns over HTTP with a fake Provider — the prompt, resolution exactly once, late and
+late_queued, discards and the I1 fallback. [api]
+
+@trace FR-GOAL-6
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from .conftest import (
+    FakeJobs,
+    FakeProvider,
+    Pg,
+    Reply,
+    client,
+    execute,
+    fixture,
+    need,
+    rows,
+    run_turn,
+    scalar,
+    start_intake,
+    step,
+    world,
+)
+
+pytestmark = pytest.mark.anyio
+SCRIPT = fixture("intake.yaml")
+Q1_PROBES = SCRIPT["slots"][1]["scripted_probes"]["ru"]
+
+
+async def last_call(jobs: FakeJobs) -> str:
+    kind, args = jobs.enqueued[-1]
+    assert kind == "goal.turn" and set(args) == {"call_id"}
+    return str(args["call_id"])
+
+
+async def view(c: Any, v: dict[str, Any]) -> dict[str, Any]:
+    r = await c.get(f"/api/goal/intakes/{v['intake_id']}")
+    assert r.status_code == 200
+    out: dict[str, Any] = r.json()
+    return out
+
+
+async def test_probe_prompt_and_a_model_probe(pg: Pg, tmp_path: Path) -> None:
+    need("reader.goal.routes")
+    jobs, provider = FakeJobs(), FakeProvider([Reply('{"probe": "Вы хотите проверять подписи. Где именно?"}')])
+    async with world(pg, tmp_path) as w, client(w, jobs=jobs) as c:
+        v = await start_intake(c, w, consent=True)
+        v = await step(c, v, answer="Проверять подписи сам")
+        assert v["phase"] == "pending"
+        await run_turn(w, await last_call(jobs), provider)
+        call = provider.calls[0]
+        prompt = json.loads(call.prompt)
+        assert set(prompt) == {"task", "language", "course_title", "transcript", "slot"}
+        assert prompt["task"] == "probe" and prompt["language"] == "ru" and prompt["course_title"] == "Course ivan"
+        assert prompt["slot"] == {"id": "Q1", "name": "outcome", "question": SCRIPT["slots"][1]["question"]["ru"],
+                                  "probes_left": 2}
+        assert prompt["transcript"] == [
+            {"slot": "Q1", "asked": SCRIPT["slots"][1]["question"]["ru"], "answer": "Проверять подписи сам"}
+        ]
+        assert call.prompt == json.dumps(prompt, ensure_ascii=False, sort_keys=True)
+        v = await view(c, v)
+        assert (v["phase"], v["probe"], v["by"], v["text"]) == ("ask", 1, "model", "Вы хотите проверять подписи. Где именно?")
+        assert await scalar(w.engine, "SELECT asked_by FROM goal_turns WHERE probe = 1") == "model"
+
+
+async def test_summary_prompt_has_no_code_read_value(pg: Pg, tmp_path: Path) -> None:
+    need("reader.goal.routes")
+    jobs = FakeJobs()
+    provider = FakeProvider([Reply('{"done": true}'), Reply('{"done": true}'), Reply('{"statement": "Я хочу X."}')])
+    async with world(pg, tmp_path) as w, client(w, jobs=jobs) as c:
+        v = await start_intake(c, w, consent=True)
+        v = await step(c, v, answer="a")
+        await run_turn(w, await last_call(jobs), provider)
+        v = await step(c, await view(c, v), answer="b", goal_kind="exam")
+        await run_turn(w, await last_call(jobs), provider)
+        v = await view(c, v)
+        r = await c.post(f"/api/goal/intakes/{v['intake_id']}/done", json={})
+        assert r.json()["phase"] == "summary_pending"
+        await run_turn(w, await last_call(jobs), provider)
+        summary = json.loads(provider.calls[-1].prompt)
+        assert set(summary) == {"task", "language", "course_title", "transcript"}
+        assert all(set(t) == {"slot", "asked", "answer"} for t in summary["transcript"])
+        assert "exam" not in [t["answer"] for t in summary["transcript"]]
+        v = await view(c, v)
+        assert (v["phase"], v["by"], v["statement_draft"]) == ("summary", "model", "Я хочу X.")
+
+
+@pytest.mark.parametrize(
+    ("reply", "state"),
+    [
+        (Reply('{"probe": "Без вопроса."}'), "invalid"),
+        (Reply(code="sdk_error"), "error"),
+        (Reply(code="daily_budget_exhausted"), "refused"),
+        (Reply(code="unknown_model"), "refused"),
+    ],
+)
+async def test_failed_calls_fall_back_to_the_scripted_probe(
+    pg: Pg, tmp_path: Path, reply: Reply, state: str
+) -> None:
+    need("reader.goal.routes")
+    jobs = FakeJobs()
+    async with world(pg, tmp_path) as w, client(w, jobs=jobs) as c:
+        v = await start_intake(c, w, consent=True)
+        v = await step(c, v, answer="a")
+        await run_turn(w, await last_call(jobs), FakeProvider([reply]))
+        v = await view(c, v)
+        assert (v["phase"], v["probe"], v["by"], v["text"]) == ("ask", 1, "script", Q1_PROBES[0])
+        assert await scalar(w.engine, "SELECT state FROM goal_calls") == state
+
+
+async def test_late_and_late_queued(pg: Pg, tmp_path: Path) -> None:
+    need("reader.goal.routes")
+    jobs = FakeJobs()
+    async with world(pg, tmp_path) as w, client(w, jobs=jobs) as c:
+        v = await start_intake(c, w, consent=True)
+        v = await step(c, v, answer="a")
+        w.clock.advance(10)
+        v = await view(c, v)  # no job ran: resolved on read, no Provider call started
+        assert (v["phase"], v["by"]) == ("ask", "script")
+        assert await scalar(w.engine, "SELECT state FROM goal_calls") == "late_queued"
+        provider = FakeProvider([Reply('{"probe": "Поздно. Где?"}')])
+        await run_turn(w, await last_call(jobs), provider)
+        assert provider.calls == []  # no longer pending: no call
+        v = await step(c, v, answer="b")
+        call_id = await last_call(jobs)
+        from reader.goal import calls
+
+        # the job started the call, then the deadline passed
+        await execute(w.engine, "UPDATE goal_calls SET started_at = :t WHERE id = :i", t=w.clock(), i=call_id)
+        w.clock.advance(11)
+        v = await view(c, v)
+        assert await scalar(w.engine, "SELECT state FROM goal_calls WHERE id = :i", i=call_id) == "late"
+        assert (v["probe"], v["by"]) == (2, "script")
+        async with w.engine.connect() as conn, conn.begin():
+            await calls.resolve(conn, call_id, "ok", [], "Опоздавший вопрос?")
+        assert await scalar(w.engine, "SELECT state FROM goal_calls WHERE id = :i", i=call_id) == "late"
+        assert (await view(c, v))["text"] != "Опоздавший вопрос?"
+
+
+async def test_done_for_now_and_consent_off_discard(pg: Pg, tmp_path: Path) -> None:
+    need("reader.goal.routes")
+    jobs = FakeJobs()
+    async with world(pg, tmp_path) as w, client(w, jobs=jobs) as c:
+        v = await start_intake(c, w, consent=True)
+        v = await step(c, v, answer="a")
+        first = await last_call(jobs)
+        r = await c.post(f"/api/goal/intakes/{v['intake_id']}/consent", json={"intake": False})
+        assert (r.json()["phase"], r.json()["by"]) == ("ask", "script")
+        assert await scalar(w.engine, "SELECT state FROM goal_calls WHERE id = :i", i=first) == "discarded"
+        await c.post(f"/api/goal/intakes/{v['intake_id']}/consent", json={"intake": True})
+        v = await step(c, await view(c, v), answer="b")
+        second = await last_call(jobs)
+        r = await c.post(f"/api/goal/intakes/{v['intake_id']}/done", json={})
+        assert r.json()["phase"] == "summary_pending"
+        assert await scalar(w.engine, "SELECT state FROM goal_calls WHERE id = :i", i=second) == "discarded"
+        summary = await last_call(jobs)
+        r = await c.post(f"/api/goal/intakes/{v['intake_id']}/consent", json={"intake": False})
+        assert (r.json()["phase"], r.json()["by"]) == ("summary", "template")
+        assert await scalar(w.engine, "SELECT state FROM goal_calls WHERE id = :i", i=summary) == "discarded"
+        states = [r[0] for r in await rows(w.engine, "SELECT state FROM goal_calls ORDER BY submitted_at")]
+        assert states == ["discarded", "discarded", "discarded"]
+
+
+async def test_enqueue_error_resolves_error(pg: Pg, tmp_path: Path) -> None:
+    need("reader.goal.routes")
+    async with world(pg, tmp_path) as w, client(w, jobs=FakeJobs(fail=True)) as c:
+        v = await start_intake(c, w, consent=True)
+        v = await step(c, v, answer="a")
+        assert (v["phase"], v["by"]) == ("ask", "script")
+        assert await scalar(w.engine, "SELECT state FROM goal_calls") == "error"

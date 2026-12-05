@@ -236,8 +236,9 @@ requirements:
     text: >-
       **The intake routes.** All take a session, act only on the learner's own intake (another's → 404
       `intake_unknown`), run under the learner lock, and answer the view `{intake_id, step, phase, slot, kind, probe,
-      text, by, probes_left, skippable, chips, lessons, turns, consent_intake, cap, statement_draft, fields}` where
-      `text` is the question or probe shown (or Q0's frame at start), `chips` the enum values of the slot's chip,
+      text, by, probes_left, skippable, chips, lessons, turns, consent_intake, cap, statement_draft, fields}` (the
+      start response adds `frame`, Q0's text, and `consent_texts`, the three consent texts, in the intake's language)
+      where `step` is 1 for a new intake, `text` is the question or probe shown, `chips` the enum values of the slot's chip,
       `lessons` (Q6 only) the course's lessons not deleted `{id, ordinal, title}` by ordinal, and `statement_draft`
       and `fields` (summary phase only) FR-GOAL-10's draft. A closed intake answers 409 `intake_closed` to every write.
       Every route first resolves a pending call whose deadline has passed (FR-GOAL-6). `GET /api/goal/intakes/{id}`
@@ -266,7 +267,8 @@ requirements:
       **Model turns.** When `advance` requests a call, the route inserts a `goal_calls` row (`pending`, `submitted_at`
       = now, `deadline_at` = now + `caps.deadline_s`) and, after its transaction commits, enqueues `goal.turn` with
       `{call_id}` through `app.state.jobs` (an enqueue error resolves the call `error` at once, through the function
-      below). The user prompt is one JSON object, `json.dumps(..., ensure_ascii=False, sort_keys=True)`, with exactly
+      below). The user prompt, `reader.goal.prompt.build(task, language, course_title, transcript, slot=None,
+      probes_left=0) -> str`, is one JSON object, `json.dumps(..., ensure_ascii=False, sort_keys=True)`, with exactly
       `task` ("probe" or "summary"), `language`, `course_title`, `transcript` (the intake's non-superseded turns of
       text slots that have an answer, in order, each `{slot, asked, answer}`) and, for a probe, `slot` `{id, name,
       question, probes_left}`. Every learner and course value is a JSON string value (the "data, never an
@@ -315,7 +317,8 @@ requirements:
       - "test_job_db.py [db, fake Provider]: the StageCall fields exactly (run_id the intake id, task intake, no lesson, thinking_off, abort_on_retry, the caps, deadline_s from deadline_at); the prompt file equals the fixture and is ≤ 2,000 bytes"
   - id: FR-GOAL-8
     text: >-
-      **Output validation.** `reader.goal.outputs.check(kind, text) -> (codes, value)`: the reply is parsed as JSON
+      **Output validation.** `reader.goal.outputs.check(kind, text) -> (codes, value)`, where `value` is the probe's
+      text, the sentinel `outputs.DONE` or the statement for a valid output and None otherwise: the reply is parsed as JSON
       after removing one surrounding code fence (```` ```json ```` or ```` ``` ````), else `json_parse`. A probe turn
       must be `{"done": true}` (`done_not_true` for any other value of `done`, the integer 1 included) or `{"probe":
       text}` (`keys` for any other key set; `probe_type` for a non-string); a probe is checked for `probe_empty`
@@ -345,7 +348,13 @@ requirements:
       `cap_missing` (SRV-AGENT refuses these before any request); `error` with the code for every other SRV-AGENT
       error. It never raises for a model or budget outcome. Its writes: `goal_calls`, and through `resolve` the
       intake's row and turns and the draft's `statement_draft` and `statement_draft_source`; no other column of
-      `learner_goals`.
+      `learner_goals`. The pre-call checks and the resolution run in transactions of their own on the wrapper
+      connection's engine, so no transaction is open during the model call. **Seams** (as SRV-TUTOR's `Deps`):
+      `reader.goal.jobs.Deps(provider, clock)` — `provider(engine)` an async context manager yielding the Provider
+      port, `clock()` an aware UTC datetime — and `make_kinds(deps) -> (goal.turn, goal.sweep)`; `JOB_KINDS =
+      make_kinds(default_deps())`. Every time this module decides with (`shown_at`, `deadline_at`, active seconds,
+      expiry, drift) is written and compared from its clock (`Deps.clock` in jobs, `app.state.goal_clock` in the
+      routes when set, else the system clock), never from the database's `now()`.
     tests_planned:
       - "test_job_db.py [db, fake Provider]: the JobKind record equals the text; a call no longer pending makes no Provider call; one with under min_call_window_s left resolves late_queued without a call; consent off at call time makes no call and resolves refused; each SRV-AGENT code maps as stated; a racing deadline read and job resolution apply the outcome exactly once (bounds.concurrent_runs); the job's writes are limited to goal_calls, goal_intakes, goal_turns and the draft's statement_draft columns (recording connection)"
   - id: FR-GOAL-10
@@ -391,14 +400,16 @@ requirements:
       - "test_attach_api.py [api]: attach moves the draft and unblocks Q6; a repeat is a no-op; a foreign or deleted course 404; a course with its own draft 409; no draft 200 attached false"
   - id: FR-GOAL-13
     text: >-
-      **Versions, the current goal and read-time validation.** `reader.goal.versions.current(rows)` is pure: among a
-      course's non-draft rows, the one with the highest `version` is current iff its state is `approved`; a
-      `withdrawn` newest row means no current goal. `reader.goal.store.current_goal(conn, owner_id, course_id) -> Goal
+      **Versions, the current goal and read-time validation.** `reader.goal.versions.current(rows)` is pure (rows are
+      mappings with `version` and `state`; it returns the current row or None): among a course's non-draft rows, the
+      one with the highest `version` is current iff its state is `approved`; a `withdrawn` newest row means no current
+      goal. `reader.goal.store.current_goal(conn, owner_id, course_id) -> Goal
       | None` reads it and validates lesson ids at read time: `focus_lessons` and `skip_lessons` keep only ids of
       lessons of that course whose `deleted_at` is null, in stored order; a dropped id is never returned
       (`dropped` counts them). A course whose `deleted_at` is set has no current goal (interpretation vii). Every
       function in this module that returns lesson ids goes through this read. `GET /api/goal?course_id=&language=`
-      (session; `language` `ru` or `en`, default `ru`) → `{course_id, current: Version | null, draft: {intake_id,
+      (session; `language` `ru` or `en`, default `ru`) → `{course_id, current: Version | null (every version field of
+      FR-GOAL-14's body with validated lesson ids, plus `version`, `source`, `approved_at` and `dropped`), draft: {intake_id,
       phase} | null, reask: {id, trigger} | null (the open re-ask, FR-GOAL-17), versions: [{version, state, source,
       created_at, approved_at}] newest first, flags: {no_focus, most_not_needed, refocus}, texts: {consent,
       notices}}`, where `no_focus` = a current goal with no valid focus lesson, `most_not_needed` = valid skip lessons
@@ -430,20 +441,23 @@ requirements:
       owner_id, course_id) -> TutorGoal | None` returns `{statement, use_where, use_how, version}` (the first use
       context, empty strings when none) only when the current goal's `consent_tutor` is true; `compile_input(conn,
       owner_id, course_id) -> CompileGoal | None` returns `{outcome, use_contexts, version, content_sha256}` (sha256 of
-      the canonical JSON of `[outcome, use_contexts]`, ADR-0046 D5's input-hash part) only when `consent_compile` is
-      true. Both return None with no current goal, a deleted course or the flag off. The intake's own call reads goal
-      text only under `consent_intake` (FR-GOAL-9). No other function of `reader.goal` that other modules import
-      returns a goal text field; the routes return them to the learner only. The tutor's M3 arm, the mission's A11
+      the UTF-8 of `json.dumps([outcome, use_contexts], ensure_ascii=False, sort_keys=True, separators=(",", ":"))`,
+      ADR-0046 D5's input-hash part) only when `consent_compile` is true. Both return None with no current goal, a
+      deleted course or the flag off. The intake's own call reads goal text only under `consent_intake` (FR-GOAL-9).
+      Other modules import from `reader.goal` only these names: `reads.tutor_input`, `reads.compile_input`,
+      `reads.goal_relevant_set`, `export.goals_jsonl`, `export.import_goals`, `store.lock`, `store.delete_goal_data`,
+      `jobs.JOB_KINDS` and `routes.ROUTES`; the routes return goal text to the learner only. The tutor's M3 arm, the mission's A11
       and single-learner conditions, and how the text is placed in their prompts are SRV-TUTOR's and SRV-PIPELINE's
       (ADR-0046 Rework rows 5 and 10).
     tests_planned:
-      - "test_reads_db.py [db]: each read with the flag on, off, no current goal, a withdrawn goal and a deleted course; content_sha256 stable for a recheck version with the same content and different for changed content; a source scan lists reader.goal's public functions and finds goal text only in tutor_input, compile_input, export and the routes"
+      - "test_reads_db.py [db]: each read with the flag on, off, no current goal, a withdrawn goal and a deleted course; content_sha256 stable for a version with the same content and different for changed content; an import scan of server/src/reader outside reader/goal finds only the published names"
   - id: FR-GOAL-16
     text: >-
       **Goal relevance** (ADR-0046 D1, derived and never stored). `reader.goal.relevance.relevance(focus, teaches,
-      requires) -> Relevance(focus_concepts, needed_concepts, relevant)` is pure (VEC-GOAL-7): focus concepts are the
+      requires) -> Relevance(focus_concepts, needed_concepts, relevant)` is pure (VEC-GOAL-7; `focus` the lesson ids,
+      `teaches(lesson_id) -> set[str]`, `requires` a mapping from a concept to the concepts it requires): focus concepts are the
       union of the focus lessons' `teaches`; needed concepts are every concept reachable from a focus concept by one
-      or more `requires` edges (cycle-safe), with no subtraction; `relevant` is their union. `goal_relevant_set(conn,
+      or more `requires` edges (cycle-safe), with no subtraction; `relevant` is their union. `reads.goal_relevant_set(conn,
       owner_id, course_id, teaches, requires) -> frozenset[str]` applies it to the current goal's validated focus
       lessons (FR-GOAL-13), with `teaches(lesson_id) -> set[str]` and `requires() -> Mapping[str, set[str]]`
       (canonical concept ids) injected by the caller (SRV-LEARNER wires SRV-LESSON's `teaches` and SRV-KB's registry,
@@ -455,7 +469,9 @@ requirements:
   - id: FR-GOAL-17
     text: >-
       **Drift re-ask** (ADR-0046 D3, slice 1). `reader.goal.drift.due(now, goal, plan, lessons, reasks, policy) ->
-      Trigger | None` is pure (VEC-GOAL-6): with no current goal, None; with a re-ask offered less than
+      str | None` is pure (VEC-GOAL-6; `goal: GoalInfo(approved_at) | None`, `plan: PlanInfo(start_date, total_weeks,
+      confirmed_at) | None`, `lessons: Lessons(total, done)`, `reasks: [Reask(trigger, offered_at)]`, `policy:
+      Policy(min_days_between, half_share, order)`, all frozen dataclasses of that module): with no current goal, None; with a re-ask offered less than
       `reask_min_days` ago, None; else the first that holds of `end_passed` (UTC today > start_date + 7 × total_weeks −
       1, and no `end_passed` re-ask offered at or after the plan's `confirmed_at`), `replan` (`confirmed_at` > the
       latest of the current version's `approved_at` and every re-ask's `offered_at`; interpretation ix), `half` (the
@@ -511,7 +527,8 @@ requirements:
       (REF-GOAL-5), one object per row with every column except `owner_id` and `id`, keys sorted, UTF-8, no ASCII
       escaping, LF after each line. Drafts, intakes, turns, calls and re-asks are not exported (ADR-0046 D2: only
       versions are). `import_goals(conn, owner_id, data, course_map, lesson_map)` restores the lines into a learner
-      with no goal rows for the mapped courses: course ids and lesson ids are replaced through the maps (an unmapped
+      with no goal rows for the mapped courses (else it raises `ImportRefused` and writes nothing): course ids and
+      lesson ids are replaced through the maps (an unmapped
       lesson id is dropped, an unmapped course skips the line), keeping version, supersedes, state, source and times.
       Archive wiring (`learner/goals.jsonl`) is SRV-EXPORT's.
     tests_planned:
@@ -529,8 +546,9 @@ requirements:
   - id: FR-GOAL-22
     text: >-
       **The learner lock.** Every write path of this module takes `pg_advisory_xact_lock(NS_GOAL,
-      hashtext(owner_id::text))` (REF-GOAL-6; `NS_GOAL` a namespace constant distinct from SRV-EVENTS', SRV-AUTH's,
-      SRV-LEARNER's and the migration lock's) as the first statement of its transaction: every intake route, a call's
+      hashtext(owner_id::text))` (REF-GOAL-6; `reader.goal.store.NS_GOAL` a namespace constant distinct from every
+      `<NAME>: Final = 0x…` advisory namespace the server declares, SRV-LEARNER's included) as the first statement of
+      its transaction: every intake route, a call's
       resolution, the job's pre-call checks, attach, approve, edit, withdraw, the re-ask routes, the sweep per learner
       and deletion (in the caller's transaction, FR-GOAL-19). Reads that decide (the current step, the pending state,
       the highest version, the re-ask rate) happen after the lock in the same transaction. The job does not hold the
@@ -590,7 +608,7 @@ invariants:
     text: >-
       Deletion is complete: after `delete_goal_data(owner, course)`, no row of `learner_goals`, `goal_intakes`,
       `goal_turns`, `goal_calls` or `goal_reasks` for that (owner, course) exists, and every other (owner, course)'s
-      rows are unchanged. test_delete_db.py [db, Hypothesis over generated data].
+      rows are unchanged. test_delete_db.py [db, generated shapes; bounded, as each migrates a database].
   - id: INV-GOAL-6
     text: >-
       Append-only: across any sequence of the module's routes and the sweep (deletion aside), an `approved` or
