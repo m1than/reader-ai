@@ -156,7 +156,8 @@ they can run **while the material ingests**, which spends the wait instead of ad
 The **need** the learner cannot state is computed, not asked:
 
 - `needed_concepts` = the `requires` closure (ADR-0041 Decision 4) of the concepts taught in `focus_lessons`;
-- minus whatever pretests mark known.
+- minus the concepts in `mastered`. (Corrected 2026-12-05, ADR-0046: this said "minus whatever pretests mark
+  known", but pretests move `new` to `learning` only and never produce `mastered`, ADR-0041 Decision 3.)
 
 That is the owner's «какая ему нужна»: the system tells the learner what the goal rests on, by data.
 
@@ -274,8 +275,9 @@ Forbidden, added to ADR-0041's list:
 The goal profile is personal data. It says what the learner wants from their life and work, and it may mention an
 employer or a career change. It follows ADR-0041 Decision 2's learner-data rules:
 
-- **Storage.** In Postgres, per `owner_id`. Every query filters on the learner. It is never shown to another user,
-  including in ADR-0016 paired programs, unless the learner shares it later (out of scope).
+- **Storage.** In Postgres, per `owner_id`. Every query filters on the learner. It is never shown to another user.
+  (Corrected 2026-12-05: this named ADR-0016 paired programs and a later sharing option; ADR-0045, accepted
+  2026-12-04, removed sharing and paired programs, and ADR-0016 is rejected.)
 - **Model use.** Only under `consent`:
   - the intake (I2) sends the learner's answers to the provider, stated at Q0;
   - the tutor sends `statement` and one `use`;
@@ -353,8 +355,10 @@ says what it does when n is not reached.
   - **Assignment.** Code assigns each question to an arm by the parity of `sha256(question_id)`: goal sent or not.
     The learner is not told the arm per answer, but is told that an experiment runs.
   - **Outcome A.** A one-click "useful / not useful" on answers: a new report-only signal, never read by a rule.
-  - **Outcome B.** The 40-question bench's grounded share, goal on vs off, run once with the owner's go (about $1.5–1.9
-    per run, the SRV-TUTOR figure).
+  - **Outcome B.** The 40-question bench's grounded share, goal on vs off, run once with the owner's go. (Corrected
+    2026-12-05: this said "about $1.5–1.9 per run, the SRV-TUTOR figure"; SRV-TUTOR states no such figure. The last
+    measured bench cost $1.02, ledger row V.tutor-grounding P5, 2026-12-02; docs/progress.yaml projects about $1.9
+    for larger prompts.)
   - **Rule.** After ≥ 40 rated answers per arm, keep the goal framing iff (useful share, goal) ≥ (useful share, no
     goal) − 0.10 *and* the bench's grounded count with the goal is not lower than without it by more than 2 of 40.
   - **Below n.** If fewer than 40 per arm are rated in 6 weeks, keep the framing only if outcome B passes, and say so.

@@ -11,6 +11,8 @@ amends: [ADR-0004, ADR-0005, ADR-0009, ADR-0039, ADR-0041]
 
 ## Context
 
+> Amendment proposed by [ADR-0046](0046-learner-goal-profile.md) (2026-12-05): A11 mission far cases move from `deferred` to `proposed`, with the course mission as their field; `skills_plan` carries A11's per-lesson far-case surface (A1's arm stays out of the plan); `select` gains no goal dimension. In force once ADR-0046 is accepted; then, where the two disagree, ADR-0046 wins.
+
 The owner (2026-12-04, paraphrased from Russian): the hub is largely a composition of skills; take the existing tutoring skills and point them at one goal, a learner who is made to think more abstractly; and track the learner's behaviour so that the next iteration of learning is formed by data, not by ad-hoc prompts. The same day the owner placed the skills in the lesson pipeline (coordinator message, 2026-12-04): a code-only `skills_plan` stage before `draft`, the draft filling planned slots, code rules checking them, runtime moves chosen by code from concept state, and a skill id on every serve event feeding a pre-registered keep-or-drop rule.
 
 Inputs:
