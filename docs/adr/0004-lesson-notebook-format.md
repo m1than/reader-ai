@@ -9,7 +9,7 @@ revisit_when: "A lesson needs a construct that cannot be expressed as a cell plu
 
 ## Context
 
-> Amendment proposed by [ADR-0047](0047-visual-diagrams-excalidraw.md) (2026-12-05): cells may carry a `diagram/v1` spec in `reader.diagram` with a code-generated Mermaid fallback block in their source, and check items may have a machine-graded `graph` answer. In force once ADR-0047 is accepted; then, where the two disagree, ADR-0047 wins.
+> Amendment proposed by [ADR-0047](0047-visual-diagrams-excalidraw.md) (2026-12-05): the notebook holds `diagram/v1` specs in `reader.diagrams`; a cell names one in `reader.diagram`, with a code-written Mermaid fallback block in its source unless it is a `check` cell; check items may have a machine-graded `graph` answer. In force once ADR-0047 is accepted; then, where the two disagree, ADR-0047 wins.
 
 > Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): pair sessions leave the product; the MyST rejection rests on its 0 stored outputs alone. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
 
