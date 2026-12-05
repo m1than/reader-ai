@@ -84,7 +84,7 @@ layer: server
 track: product
 adr: [ADR-0004, ADR-0007, ADR-0009, ADR-0017, ADR-0006, ADR-0020, ADR-0039, ADR-0041, ADR-0045]
 slice: V.SRV-LESSON-min
-review: "deep-reviewer (Fable) round 1 on abe2d25: changes (B1–B7 plus non-blocking); one round outside complex areas (AGENTS.md), findings applied in f2ce56b with coordinator decisions; coordinator diff check passed; approved with Red (2026-11-22). FR-LESSON-15 (2026-11-23, V/plan) reviewed with SRV-PLAN (deep-reviewer round 4 approve on d9f655a); Green: the foreign-key pin reads `confdeltype::text` (the catalog's `char` type arrives as bytes), no oracle changed. Amendment V/manage (2026-11-24): FR-LESSON-20..31 and INV-LESSON-20..23, deep-reviewer rounds 1–3 (round 3 VERDICT approve on 2a7d86f), promoted with Red; two existing tests change with it — the lesson routes' declared set gains the amendment's routes, and the migration test downgrades `lessons@-1` twice (the new head first), each oracle extended, none weakened. Green (V/manage): see the amendment note's Green paragraph. Merge with the SRV-INGEST slice (2026-11-24): `material_is_live` adds `AND deleted_at IS NULL`, so FR-LESSON-25's restore refusal `material_deleted` is live and its test loses the strict xfail marker it carried before the merge; that test also deletes the course before restoring it (the pre-merge version restored a course that was never deleted, a no-op the marker hid), so its oracle now reaches the refusal. Code-review fixes (V/manage-fix-srv, 2026-11-24): FR-LESSON-25's confirm target defined once (NFC, first 40 code points, then trimmed), identical in SRV-INGEST FR-INGEST-31 and WEB-MANAGE FR-MANAGE-2, with the 39-plus-space vector; INV-LESSON-23 gains deterministic lock-order oracles read from `pg_locks` (held and awaited advisory locks per waiting backend); INV-LESSON-20's deleted-lesson writes (progress, note, bookmark) get a 404-and-nothing-written test."
+review: "deep-reviewer (Fable) round 1 on abe2d25: changes (B1–B7 plus non-blocking); one round outside complex areas (AGENTS.md), findings applied in f2ce56b with coordinator decisions; coordinator diff check passed; approved with Red (2026-11-22). FR-LESSON-15 (2026-11-23, V/plan) reviewed with SRV-PLAN (deep-reviewer round 4 approve on d9f655a); Green: the foreign-key pin reads `confdeltype::text` (the catalog's `char` type arrives as bytes), no oracle changed. Amendment V/manage (2026-11-24): FR-LESSON-20..31 and INV-LESSON-20..23, deep-reviewer rounds 1–3 (round 3 VERDICT approve on 2a7d86f), promoted with Red; two existing tests change with it — the lesson routes' declared set gains the amendment's routes, and the migration test downgrades `lessons@-1` twice (the new head first), each oracle extended, none weakened. Green (V/manage): see the amendment note's Green paragraph. Merge with the SRV-INGEST slice (2026-11-24): `material_is_live` adds `AND deleted_at IS NULL`, so FR-LESSON-25's restore refusal `material_deleted` is live and its test loses the strict xfail marker it carried before the merge; that test also deletes the course before restoring it (the pre-merge version restored a course that was never deleted, a no-op the marker hid), so its oracle now reaches the refusal. Code-review fixes (V/manage-fix-srv, 2026-11-24): FR-LESSON-25's confirm target defined once (NFC, first 40 code points, then trimmed), identical in SRV-INGEST FR-INGEST-31 and WEB-MANAGE FR-MANAGE-2, with the 39-plus-space vector; INV-LESSON-23 gains deterministic lock-order oracles read from `pg_locks` (held and awaited advisory locks per waiting backend); INV-LESSON-20's deleted-lesson writes (progress, note, bookmark) get a 404-and-nothing-written test. V.DOD-gaps (2026-12-06, P8/P9): FR-LESSON-35 (read log lines) and INV-LESSON-24 (no lesson text in logs or spans), with one [db] test file. Reviewed with the V.DOD-gaps P8/P9/P11 batch by deep-reviewer: round 1 (fe629520) changes, none blocking here; the DEBUG capture wording made exact and the test split for ruff (no oracle change). Round 2 on 9aaf69a8: VERDICT approve; agent-approved."
 
 paths:
   - server/src/reader/lessons/**
@@ -573,6 +573,15 @@ requirements:
       owner's or deleted course `[]`, an old revision read by sha256 after a newer one with its ordinal, a skipped,
       deleted or deleted-course lesson still read, an unknown or malformed sha256 None, a foreign lesson None, a
       missing blob raising.
+  - id: FR-LESSON-35   # V.DOD-gaps (2026-12-06): OPS-DOD lesson.list and lesson.open × observability
+    text: >-
+      **Lesson read log lines.** Each successful read route writes one INFO record on logger `reader.lessons`:
+      `GET /api/lessons` → `lesson_list user=<user id> count=<lessons listed> archived=<0|1>`; `GET
+      /api/lessons/{lesson_id}` → `lesson_open lesson=<lesson id> revisions=<revisions listed>`; `GET
+      /api/lessons/{lesson_id}/revisions/{sha256}` → `lesson_revision lesson=<lesson id> sha256=<sha256>
+      status=<200|304>`. A 404 answer has no record of its own (SRV-OBS FR-OBS-4's request line holds the route and
+      the status); `blob_unavailable` keeps its WARNING. No record holds a course or lesson title, cell text,
+      notebook bytes or a header value. [db] test_lessons_obs_db.py: each line once per read, with its values.
 
 invariants:
   - id: INV-LESSON-1
@@ -652,6 +661,13 @@ invariants:
       backend waiting for exactly that run lock while it already holds the plan-course lock "RCPC" (and, when the
       held lock is the higher of a course's two lessons, the lower lesson's run lock) and does not hold "RCPO"; once
       the test commits, each request completes.
+  - id: INV-LESSON-24   # V.DOD-gaps (2026-12-06): OPS-DOD lesson.list and lesson.open × privacy
+    text: >-
+      **No lesson text in logs or spans.** With a canary in a course title, a lesson title and a cell's source of
+      the stored revision, the list, the open and the revision reads (200, 304 and a 404 for an unknown revision)
+      leave the canary in no log record (message, arguments or exception text of every record reaching the root logger's handlers at DEBUG)
+      and in no attribute, event or status of any span the api exports (in-memory exporter behind SRV-OBS's
+      allow-list exporter). [db] test_lessons_obs_db.py.
 
 nfr: []
 
