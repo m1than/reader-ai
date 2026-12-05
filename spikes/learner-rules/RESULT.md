@@ -130,3 +130,97 @@ Result review: deep-reviewer round 3 changes-required (2 blocking: remedies labe
 the precision-gap claim not shown by the numbers), both fixed in the text with its non-blocking notes; no number
 changed, nothing re-run. Round 4: **approve**. README's "no sensitivity parameter touches the review" is left as
 pre-registered; `items=3` contradicts it (see the verdict table), so cite this file, not that line.
+
+---
+
+# Part 1b — RESULT: the serving model and the re-check cap (H-cap)
+
+**Question** (README.md "Part 1b", pre-registered; deep-reviewer round 1 changes-required on 04d6bc92, round 2
+**approve** on 52c579bb; non-blocking fixes committed as 19eadb71 before the run): under ADR-0043 Decision 3's
+serving model, with `served_as` and `session_kind` read from the events, how many mastery decisions get a later
+item, at what cost in re-check minutes, how fast a gap flag gets its probe, and how often the probe precedes the
+review, for the baseline (cap 5, no reserved slot) and ADR-0043 Decision 4's five configurations; then Decision 4's
+recommendation rule. **Simulated learners (part 1's baseline learner), not the owner.**
+
+**Run.** 2026-12-05T18:55:29Z–18:56:49Z, agent, `bash spikes/learner-rules/run1b.sh` once, commit 19eadb71
+(`meta.commit` in the results file, `meta.dirty` empty), Python 3.14.6: `check.py` 91 of 91 checks, then
+`run1b.py` 7 configurations × 1,000 seeds (0–999), 80 s, every per-run integrity assertion held (none raised).
+Output: `results/summary-1b.json`. $0, no model call, no network. Course: 80 study days (last day 79) in every
+configuration.
+
+## H1b
+
+**Pass**: 91 of 91 checks (part 1's 32 and part 1b's 59). Part 1's simulation is unchanged (3 sha256 match).
+
+## Measured (1,000 runs per configuration; medians over runs, shares pooled)
+
+| Config | Uncensored decisions at course end, median (p10–p90) | Censored share | Re-check minutes a study day, median of run means (share of 60 min) | Daily p50 / p90 / max; days > 10 min | Probe before review (of all flags) | Review first | No re-check | Probe before review (probed + review-first) | Meets both bars |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `cap5/slots0` (baseline) | 46 (31–60) | 0.754 | 6.53 (0.109) | 5 / 10 / 10; 0.000 | **0.955** | 0.016 | 0.029 | 0.983 | yes |
+| `cap5/slots1` | 71 (66–75) | 0.549 | 6.60 (0.110) | 5 / 10 / 10; 0.000 | 0.913 | 0.059 | 0.029 | 0.940 | **yes** |
+| `cap5/slots2` | 86 (79–93) | 0.209 | 6.39 (0.106) | 5 / 10 / 10; 0.000 | 0.844 | 0.126 | 0.031 | 0.870 | yes |
+| `cap8/slots0` | 133 (120–147) | 0.401 | 11.06 (0.184) | 8 / 16 / 16; 0.435 | 0.970 | 0.002 | 0.027 | 0.998 | no (minutes) |
+| `cap8/slots1` | 134 (121–147) | 0.395 | 11.09 (0.185) | 8 / 16 / 16; 0.438 | 0.965 | 0.008 | 0.026 | 0.991 | no (minutes) |
+| `cap8/slots2` | 136 (126–148) | 0.372 | 11.06 (0.184) | 8 / 16 / 16; 0.437 | 0.953 | 0.021 | 0.026 | 0.979 | no (minutes) |
+| `cap5/slots0 lesson-first` (reported only) | 60 (45–75) | 0.688 | 6.63 (0.110) | 5 / 10 / 10; 0.000 | 0.971 | 0.000 | 0.029 | 1.000 | (not a candidate) |
+
+**Days from a gap flag to its probe:** median 1, p90 1, mean 1.0, share within 1 day 1.000 in every configuration
+(every probe comes on the next study day; the simulated learner studies every day).
+
+**Also reported:** the next counted event after every uncensored decision is a `recheck` (share 1.000 everywhere),
+so part 1's unit and Decision 1's "later counted re-check" agree. Probes answered correctly: 0.475–0.496.
+Flags per run (median): 41 at baseline, 37–42.5 at cap 5, 56 at cap 8. Study days with two sessions: 0.32–0.37 at
+cap 5, 0.45–0.46 at cap 8. Review items a study day: 0.51–0.55 at cap 5 review-first, 1.05 lesson-first, 0.68–0.70
+at cap 8.
+
+## The recommendation rule (ADR-0043 Decision 4, applied mechanically by `run1b.py`)
+
+| Candidate (rule order) | Median decisions ≥ 30 | Median re-check minutes ≤ 10 | Qualifies |
+| --- | --- | --- | --- |
+| cap 5, slots 1 | 71: yes | 6.60: yes | **yes, first** |
+| cap 5, slots 2 | 86: yes | 6.39: yes | yes |
+| cap 8, slots 0 | 133: yes | 11.06: no | no |
+| cap 8, slots 1 | 134: yes | 11.09: no | no |
+| cap 8, slots 2 | 136: yes | 11.06: no | no |
+
+**The rule's output: recommend cap 5 with 1 slot reserved for `mastered` (`cap5/slots1`).** The baseline already
+meets both bars (46 decisions, 6.53 minutes): cap 5 with no reserved slot is the literal smallest cap and fewest
+slots, so "no change" also meets them (pre-registered wording; the rule's output is not altered). Under the other
+reading of the minutes bar (pooled daily median: 5 at cap 5, 8 at cap 8) the pick is the same, `cap5/slots1`.
+
+**ADR-0043 `revisit_when` (3)** (probe before the review for fewer than 90% of flags, at baseline, course end): the
+baseline figure is 0.955, so **it does not fire**. The resolved reading (0.983) and the lesson-first baseline
+(0.971) are on the same side of 0.90. Reported, not judged: reserved slots lower the probe share at cap 5 (0.913
+with 1 slot, **0.844 with 2 slots, below 0.90**), because they take re-check slots from `gap` concepts, which then
+meet their review first.
+
+## Compared with the expectations (written before the run)
+
+- Baseline decisions: expected near part 1's 12; **measured 46** (censored 0.754 against part 1's 0.92). Wrong.
+  Part 1b's serving model differs from part 1's in two ways: review days run two sessions, each with its own cap
+  (6.53 re-check minutes a day against part 1's 4.81 re-checks), and the review skips an item already served as a
+  re-check in its session. How much each contributes to the difference was **not measured**; the first is the
+  likely main one (an estimate, not a measurement). The lesson-first baseline gives 60.
+- Minutes about 5–6 a day at baseline: measured 6.53, slightly above. Probe share 0.93–0.97: measured 0.955.
+- Recommendation `cap5/slots1` or `cap5/slots2`: measured `cap5/slots1`. `revisit_when` (3) not firing: as
+  expected. Lesson-first probe share at or above review-first: 0.971 ≥ 0.955, as expected.
+- Reserved slots and decisions: one reserved slot adds 25 decisions at cap 5; going from cap 5 to cap 8 adds 87, but
+  costs 4.5 more minutes a day and fails the 10-minute bar.
+
+## What it means (for the owner's choice; no ADR or live value changes here)
+
+1. ADR-0043 Decision 4's rule recommends **cap 5 with 1 reserved `mastered` slot** as the next `rules_version`
+   (ADR-0039 A5). It applies only after the owner agrees (Decision 4, "Who decides"); the owner's confirm round 3
+   said the cap and order are decided by this rule's output.
+2. H-cap holds in the simulation: censoring falls with reserved slots (0.754 → 0.549 → 0.209) and with a larger cap
+   (0.401). But under Decision 3's serving model the baseline already reaches the n of 30 by course end (median 46),
+   which part 1's schedule did not (12).
+3. Reserved slots trade probe coverage for decisions: with 2 slots, 12.6% of gap flags get their review before a
+   probe, enough to fire `revisit_when` (3) had it been the baseline. With 1 slot, 5.9%.
+4. Re-check minutes stay at 6.4–6.6 a study day at cap 5 (about 11% of the 60-minute day; at most 10 on a review
+   day), and 11.1 at cap 8 (16 on a review day, 44% of days above 10).
+
+## Run log
+
+README.md "Run log (part 1b)": two pre-registration review rounds (changes-required, then approve), the
+non-blocking fixes committed as 19eadb71, then this single run. No void, no re-run.

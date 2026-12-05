@@ -426,4 +426,8 @@ a new dated pre-registration, committed before its run.
   ones applied before the run: `run1b.py` now refuses (Void) before the first run if `git rev-parse` fails or the
   spike directory has uncommitted changes (a re-run after a void must first commit or move
   `results/summary-1b.json`, logged here); the re-queue sentence added to serving-model item 6; the lesson-first
-  ordering stated as an expectation, not by construction; `run1b.sh` no longer forwards a run count.
+  ordering stated as an expectation, not by construction; `run1b.sh` no longer forwards a run count. Committed as
+  19eadb71.
+- 2026-12-05T18:55:29Z, agent, `bash spikes/learner-rules/run1b.sh` (19eadb71): measured, not void. 91 checks
+  pass; 7 × 1,000 runs, no integrity assertion raised; 80 s. Rule: recommend `cap5/slots1` (baseline also meets
+  both bars); `revisit_when` (3) does not fire (0.955). Numbers in RESULT.md, `results/summary-1b.json`. Cost $0.
