@@ -100,17 +100,17 @@ class Run:
 
     # -- one model stage ----------------------------------------------------------------------------------------
     async def stage(self, stage: str, user: dict[str, Any], after: list[str], nb_chars: int,
-                    check: Callable[[Any], Any]) -> tuple[Any, Any, dict[str, Any]]:
+                    check: Callable[[Any], Any], measure_only: bool = False) -> tuple[Any, Any, dict[str, Any]]:
         """A model stage under the per-run cap. limit = cap - spent - the R of the stages still planned (`after`); the
         call is refused when limit < R; it runs with max_budget_usd = max(0.01, min(limit - R_rec, R)), so the CLI,
         which checks that value on every message, stops after the request that crosses it (that request costs at
         most R_rec): the call's cost stays within `bound` = min(limit, max_budget_usd + R_rec) <= limit. An intent
         row with that bound precedes the call, and a call that returns no cost (an exception, a timeout) is booked
-        at its bound, so the caps never undercount."""
+        at its bound for the caps only: it is a provider failure, so the run is void at once and no assumed cost
+        reaches a formula term. Only output_invalid is retried (MAX_ATTEMPTS)."""
         model, cap = STAGES[stage]
         system = f"{self.head}{self.source}\n\n{R.PREAMBLE}\n\n{self.instructions[stage]}"
         body = json.dumps(user, ensure_ascii=False)
-        kinds: list[str] = []
         self.inv += 1
         for attempt in range(1, MAX_ATTEMPTS + 1):
             limit = self.cap - self.spent - self.planned(after, nb_chars)
@@ -145,10 +145,10 @@ class Run:
             self.calls.append(row)
             parsed: Any = None
             checked: Any = None
-            if truncated:
+            if assumed or (res.get("is_error") and res.get("subtype") != "error_max_budget_usd" and not truncated):
+                outcome = "transient"  # a provider failure: the run is void at once (ADR-0044 Decision 8)
+            elif truncated:
                 outcome = "truncated"
-            elif res.get("is_error") and res.get("subtype") != "error_max_budget_usd":
-                outcome = "transient"
             else:
                 try:
                     parsed = R.parse_json(text)
@@ -158,7 +158,9 @@ class Run:
                     outcome = f"output_invalid: {type(e).__name__}"
                 if outcome != "ok" and res.get("is_error") and multi:
                     outcome = "truncated"  # the budget stopped a recovery: the first response reached the cap
+                    row["truncated"] = True
             row["outcome"] = outcome
+            row["measure_only"] = measure_only
             self.log(row)
             print(json.dumps({k: row[k] for k in ("seq", "stage", "loop", "attempt", "total_cost_usd",
                                                   "output_tokens", "outcome", "spent_run")}), flush=True)
@@ -166,8 +168,9 @@ class Run:
                 return parsed, checked, row
             if outcome == "truncated":
                 raise Stop("truncated", stage)
-            kinds.append(outcome)
-        raise Stop("void_provider" if "transient" in kinds else "stage_failed", stage)
+            if outcome == "transient":
+                raise Stop("void_provider", stage)
+        raise Stop("stage_failed", stage)  # MAX_ATTEMPTS invalid outputs
 
     # -- code steps ---------------------------------------------------------------------------------------------
     def step(self, name: str, row: dict[str, Any]) -> None:
@@ -261,8 +264,12 @@ class Run:
         if nb is not None and stop in MEASURE_AFTER:
             n = self.nb_chars(nb)
             ran = {c["stage"] for c in self.calls if c.get("outcome") == "ok"}
+            cut = {c["stage"] for c in self.calls if c.get("truncated")}
             todo = [s for s in ("fact_check", "adversarial_review") if s not in ran]
             for name in todo:
+                if name in cut:  # it reached its output cap and never gave a valid output: re-running repeats that
+                    unmeasured.append(f"{name}:truncated")
+                    continue
                 user: dict[str, Any] = {"notebook": self.compact(nb)}
                 keys = R.claim_keys(nb)
                 if name == "fact_check":
@@ -271,23 +278,24 @@ class Run:
                 chk = (lambda x: R.check_fact_report(x, keys, self.aliases)) if name == "fact_check" \
                     else R.check_review
                 try:
-                    _, rep, _ = await self.stage(name, user, rest, n, chk)
+                    _, rep, _ = await self.stage(name, user, rest, n, chk, measure_only=True)
                     ran.add(name)
                     self.step(f"{name}_measurement_only", rep)
                 except Stop as s:
                     unmeasured.append(f"{name}:{s.code}")
-                    if s.code == "void_provider":
+                    if s.code in ("void_provider", "stage_failed"):
                         stop, stop_stage = s.code, s.stage
                         break
             if stop in MEASURE_AFTER:
-                teaches = nb["teaches"] if isinstance(nb.get("teaches"), list) else []
+                teaches = [c for c in nb["teaches"] if isinstance(c, str)] if isinstance(nb.get("teaches"), list) \
+                    else []
                 try:
                     _, prereq, _ = await self.stage(
                         "prerequisites", {"notebook": self.compact(nb), "teaches": teaches}, [], n,
                         lambda x: R.check_prerequisites(x, teaches, self.aliases))
                     self.step("prerequisites", prereq)
                 except Stop as s:
-                    if s.code == "void_provider":
+                    if s.code in ("void_provider", "stage_failed"):
                         stop, stop_stage = s.code, s.stage
                     elif s.code == "refused":
                         stop, stop_stage = "cap", s.stage

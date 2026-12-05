@@ -20,35 +20,52 @@ FAILED_STOPS = {"stage_failed", "cap"}   # the compile cannot finish within the 
 NOTEBOOK = ("draft", "revise")
 
 
-def invocations(s: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
-    """Per stage, its invocations: cost = the sum of their attempts; ok = an attempt returned a valid output."""
+def invocations(s: dict[str, Any]) -> list[dict[str, Any]]:
+    """A stage invocation: cost = the sum of its attempts (output_invalid retries are paid, as shipped); ok = an
+    attempt returned a valid output; loop = the pass it belongs to (0 = the first pass); measure_only (step 5)."""
     acc: dict[int, dict[str, Any]] = {}
     for c in s["calls"]:
-        inv = acc.setdefault(c["inv"], {"stage": c["stage"], "usd": 0.0, "ok": False})
+        inv = acc.setdefault(c["inv"], {"stage": c["stage"], "loop": c["loop"], "usd": 0.0, "ok": False,
+                                        "measure_only": bool(c.get("measure_only"))})
         inv["usd"] += float(c["total_cost_usd"] or 0.0)
         inv["ok"] = inv["ok"] or c.get("outcome") == "ok"
-    out: dict[str, list[dict[str, Any]]] = {}
-    for inv in acc.values():
-        out.setdefault(inv["stage"], []).append(inv)
-    return out
+    return list(acc.values())
 
 
 def components(s: dict[str, Any]) -> dict[str, Any]:
-    """The formula's terms. A term is None when the run did not measure it (no valid output of that stage)."""
-    st = invocations(s)
+    """The formula's terms (README "Decision rules"). first = the first pass's own draft, fact_check and review;
+    loop = the largest observed loop (revise + that loop's fact_check + review). A check a pass did not run is taken
+    at the run's largest measured invocation of that stage (the fallback). A term is None when the run has no valid
+    output of a stage it needs; no floor stands in, except ADR-0039's $1.66 when no loop ran."""
+    invs = invocations(s)
 
-    def measured_max(stage: str) -> float | None:
-        invs = st.get(stage, [])
-        return max(i["usd"] for i in invs) if any(i["ok"] for i in invs) else None
+    def of(stage: str, loop: int | None = None) -> list[dict[str, Any]]:
+        return [i for i in invs if i["stage"] == stage and (loop is None or (i["loop"] == loop
+                                                                             and not i["measure_only"]))]
 
-    draft = st["draft"][0]["usd"] if any(i["ok"] for i in st.get("draft", [])) else None
-    fc, rv = measured_max("fact_check"), measured_max("adversarial_review")
-    first = None if None in (draft, fc, rv) else draft + fc + rv  # type: ignore[operator]
-    revise = max(i["usd"] for i in st["revise"]) if "revise" in st else None   # a truncated revise counts
-    loop = LOOP_FLOOR if revise is None else None if None in (fc, rv) else revise + fc + rv  # type: ignore[operator]
-    pre = st.get("prerequisites", [])
-    return {"draft": draft, "fact_check_max": fc, "review_max": rv, "revise_max": revise, "first_pass": first,
-            "loop": loop, "loop_measured": revise is not None,
+    def fallback(stage: str) -> float | None:
+        return max(i["usd"] for i in of(stage)) if any(i["ok"] for i in of(stage)) else None
+
+    def in_pass(stage: str, loop: int) -> float | None:
+        own = of(stage, loop)
+        return own[0]["usd"] if own and fallback(stage) is not None else fallback(stage)
+
+    drafts = of("draft")
+    draft = drafts[0]["usd"] if drafts and drafts[0]["ok"] else None
+    fc0, rv0 = in_pass("fact_check", 0), in_pass("adversarial_review", 0)
+    first = None if None in (draft, fc0, rv0) else draft + fc0 + rv0  # type: ignore[operator]
+    loops: list[float | None] = []
+    for rev in of("revise"):   # a truncated revise counts: its cost was paid
+        fc, rv = in_pass("fact_check", rev["loop"]), in_pass("adversarial_review", rev["loop"])
+        loops.append(None if None in (fc, rv) else rev["usd"] + fc + rv)  # type: ignore[operator]
+    loop = LOOP_FLOOR if not loops else None if None in loops else max(loops)  # type: ignore[type-var]
+    fcm, rvm = fallback("fact_check"), fallback("adversarial_review")
+    revm = max((i["usd"] for i in of("revise")), default=None)
+    composed = None if None in (fcm, rvm, revm) else revm + fcm + rvm  # type: ignore[operator]
+    pre = of("prerequisites")
+    return {"draft": draft, "first_fact_check": fc0, "first_review": rv0, "first_pass": first, "loops": loops,
+            "loop": loop, "loop_measured": bool(loops), "loop_composed_max_reported": composed,
+            "fact_check_max": fcm, "review_max": rvm, "revise_max": revm,
             "prerequisites": pre[0]["usd"] if pre and pre[0]["ok"] else None}
 
 
@@ -81,7 +98,7 @@ def run_verdict(s: dict[str, Any], p_max: float | None) -> dict[str, Any]:
             and comp["prerequisites"] is not None:
         formula = round(comp["first_pass"] + LOOPS * comp["loop"] + p_max, 4)
     nb_calls = [c for c in s["calls"] if c["stage"] in NOTEBOOK]
-    truncated = [c["seq"] for c in nb_calls if c["truncated"]]
+    truncated = [c["seq"] for c in nb_calls if c["truncated"] or c.get("outcome") == "truncated"]
     extra = [x for c in nb_calls if c.get("outcome") == "ok" and (x := extrapolation(c)) is not None]
     judged = [x for x in extra if x["stage"] == "revise"]   # ADR-0044: "the measured revise output"
     fin = s.get("final") or {}

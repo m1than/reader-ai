@@ -158,6 +158,9 @@ class Fake:
             text = text[: len(text) // 2]
         if how == "budget_recovery":
             messages = 2
+        if how == "noresult":
+            return {"text": "", "usage": {}, "cost": None, "stop_reason": None, "subtype": None, "is_error": True,
+                    "num_turns": None, "assistant_messages": 0, "thinking_tokens": None, "wall_s": 0.0}
         p = PRICES[model]
         in_tokens = math.ceil((len(system) + len(user)) / 2.5)
         cost = (in_tokens * p["cache_write_1h"] + out_tokens * p["output"]) / 1e6
@@ -223,11 +226,19 @@ def scenarios(tmp: Path, src: Path) -> dict[str, dict[str, Any]]:
            and stages(s) == ["draft", "revise", "fact_check", "adversarial_review", "prerequisites"],
            "r03 truncation: measurement-only checks and prerequisites")
     out["trunc"] = s
-    # persistent provider error: void after 3 attempts, no prerequisites
-    s, _ = run(tmp, src, "r04-void", {"fact_check": ["transient"]})
+    # a provider error, even one followed by a good answer: void at once, never retried into the formula
+    s, _ = run(tmp, src, "r04-void", {"fact_check": ["transient", "ok"]})
     expect(s["status"] == "void" and s["stop"] == "void_provider"
-           and sum(1 for c in s["calls"] if c["stage"] == "fact_check") == 3 and s["prerequisites"] is None,
-           "r04 void after 3 attempts")
+           and sum(1 for c in s["calls"] if c["stage"] == "fact_check") == 1 and s["prerequisites"] is None,
+           "r04 a provider error voids the run at once")
+    # a call with no result: booked at its bound for the caps, and the run is void
+    s, _ = run(tmp, src, "r04b-noresult", {"adversarial_review": ["noresult"]})
+    nr = [c for c in s["calls"] if c["stage"] == "adversarial_review"]
+    expect(s["status"] == "void" and len(nr) == 1 and nr[0]["cost_assumed"]
+           and nr[0]["total_cost_usd"] == nr[0]["bound_usd"]
+           and abs(driver.spent_in(tmp / "results/r04b-noresult") - s["total_cost_usd"]) < 1e-6,
+           "r04b a result-less call: booked at its bound, run void")
+    expect(evaluate.evaluate([s])["measured_runs"] == 0, "an assumed cost never reaches the formula")
     # invalid output three times: stage_failed (measured fail)
     s, _ = run(tmp, src, "r05-invalid", {"adversarial_review": ["invalid"]})
     expect(s["status"] == "measured" and s["stop"] == "stage_failed", "r05 stage_failed")
@@ -285,8 +296,23 @@ def scenarios(tmp: Path, src: Path) -> dict[str, dict[str, Any]]:
            "r13 budget-flagged invalid output retried")
     # the budget stopping a recovery (two assistant messages, incomplete output): truncated
     s, _ = run(tmp, src, "r14-recovery", {"draft": ["ok"], "fact_check": ["budget_recovery"]})
-    expect(s["stop"] == "truncated" and s["stop_stage"] == "fact_check", "r14 budget-stopped recovery = truncated")
-    # a hung call: timeout, booked at its bound, transient -> void after 3
+    expect(s["stop"] == "truncated" and s["stop_stage"] == "fact_check"
+           and s["unmeasured"] == ["fact_check:truncated"]
+           and stages(s) == ["draft", "fact_check", "adversarial_review", "prerequisites"],
+           "r14 budget-stopped recovery = truncated; the cut check is not re-run")
+    # the same on a revise: the row is flagged truncated, so principle-pair-cost fails
+    s, _ = run(tmp, src, "r17-revrecovery", {"draft": ["bad_nb"], "revise": ["budget_recovery"]})
+    rv = [c for c in s["calls"] if c["stage"] == "revise"]
+    expect(s["stop"] == "truncated" and rv and rv[0]["truncated"], "r17 budget-stopped revise flagged truncated")
+    out["revrecovery"] = s
+    # three invalid prerequisites outputs: stage_failed, fails both
+    s, _ = run(tmp, src, "r18-preinvalid", {"prerequisites": ["invalid"]})
+    expect(s["status"] == "measured" and s["stop"] == "stage_failed" and s["stop_stage"] == "prerequisites",
+           "r18 stage_failed in prerequisites")
+    out["prefailed"] = s
+    # an output_invalid retry in pass 0: the first pass pays both attempts; loops use their own checks
+    out["retry"] = json.loads((tmp / "results/r06-retry/summary.json").read_text())
+    # a hung call: timeout, booked at its bound, void at once
     saved = pipeline.CALL_TIMEOUT_S
     pipeline.CALL_TIMEOUT_S = 0.05
     try:
@@ -294,9 +320,9 @@ def scenarios(tmp: Path, src: Path) -> dict[str, dict[str, Any]]:
     finally:
         pipeline.CALL_TIMEOUT_S = saved
     hung = [c for c in s["calls"] if c["stage"] == "prerequisites"]
-    expect(s["stop"] == "void_provider" and len(hung) == 3 and all(c["cost_assumed"] and c["total_cost_usd"] ==
+    expect(s["stop"] == "void_provider" and len(hung) == 1 and all(c["cost_assumed"] and c["total_cost_usd"] ==
                                                                    c["bound_usd"] for c in hung),
-           "r15 timeouts booked at their bound, void")
+           "r15 a timeout is booked at its bound, run void")
     # wrong source hash: void before any call
     s, _ = run(tmp, src, "r16-sha", {}, sha="0" * 64)
     expect(s["status"] == "void" and s["stop"] == "source_mismatch" and not s["calls"], "r16 source hash")
@@ -467,9 +493,29 @@ def evaluator_cases(s: dict[str, dict[str, Any]]) -> None:
     expect(vt["principle_pair_cost"] == "fail" and rt["prerequisites_cost"] == "pass" and rt["formula_usd"],
            "truncation fails A1 only; the formula is still measured")
     expect(rt["components"]["revise_max"] > 0, "the truncated revise's cost is the loop's revise")
-    for key in ("failed", "cap"):
+    for key in ("failed", "cap", "prefailed"):
         vf = evaluate.evaluate([s["loops"], s[key]])
         expect(vf["prerequisites_cost"] == "fail" and vf["principle_pair_cost"] == "fail", f"{key} fails both")
+    vrr = evaluate.evaluate([s["loops"], s["revrecovery"]])
+    expect(vrr["principle_pair_cost"] == "fail" and vrr["runs"][1]["checks"]["no_notebook_truncation"] is False,
+           "a budget-stopped revise fails principle-pair-cost")
+    # first pass from its own calls; an output_invalid retry is paid once, in its own pass only
+    cr = evaluate.components(s["retry"])
+    fc_attempts = sum(c["total_cost_usd"] for c in s["retry"]["calls"] if c["stage"] == "fact_check")
+    expect(abs(cr["first_fact_check"] - fc_attempts) < 1e-9, "pass 0's fact_check = both attempts")
+    cl = evaluate.components(s["loops"])
+    calls = s["loops"]["calls"]
+
+    def cost(stage: str, loop: int) -> float | None:
+        got = [c["total_cost_usd"] for c in calls if c["stage"] == stage and c["loop"] == loop]
+        return sum(got) if got else None
+    manual = []
+    for k in (1, 2, 3):
+        fc = cost("fact_check", k) or cl["fact_check_max"]
+        rv = cost("adversarial_review", k) or cl["review_max"]
+        manual.append(cost("revise", k) + fc + rv)
+    expect(abs(cl["loop"] - max(manual)) < 1e-9 and cl["loop_composed_max_reported"] >= cl["loop"] - 1e-9,
+           "loop = the largest observed loop; the composed maximum is reported beside it")
     vr = evaluate.evaluate([s["loops"], s["refused"]])
     expect(vr["prerequisites_cost"] == "undecided", "an unmeasured review leaves the formula undecided")
     expect(evaluate.evaluate([s["limit"], s["loopcap"]])["prerequisites_cost"] == "pass", "loop_cap is measured")
@@ -523,6 +569,8 @@ def driver_cases(tmp: Path, s: dict[str, dict[str, Any]]) -> None:
     expect(stub["status"] == "void" and stub["stop"] == "no_summary" and stub["total_cost_usd"] == 1.6, "close")
     expect(driver.decide([stub], prog, 1.6, "c1").startswith("blocked:harness void"), "harness void blocks")
     expect(driver.decide([stub], prog, 1.6, "c2") == "run", "after a fixing commit the void is re-run")
+    zero = stub | {"total_cost_usd": 0.0}
+    expect(driver.decide([zero, zero], prog, 0.0, "c1") == "run", "a container that never spent is not a void")
     cfg = tmp / "config.json"
     driver.prep(cfg, "r-prep", "c1")
     got = json.loads(cfg.read_text())

@@ -68,7 +68,9 @@ def budget_check(progress: dict[str, Any], lifetime: float, runs_needed: int) ->
 
 def decide(summaries: list[dict[str, Any]], progress: dict[str, Any], lifetime: float, commit: str) -> str:
     measured = [s for s in summaries if s.get("status") == "measured"]
-    voids = [s for s in summaries if s.get("status") != "measured"]
+    # A container that never spent (e.g. no token reached it) is not a run: it is neither counted nor re-run blindly.
+    voids = [s for s in summaries if s.get("status") != "measured"
+             and not (s.get("stop") == "no_summary" and not s.get("total_cost_usd"))]
     if len(measured) >= RUNS:
         return "done:two measured runs"
     if len(measured) == 1:
@@ -114,6 +116,9 @@ if __name__ == "__main__":
     if cmd == "next":
         res, prog = Path(sys.argv[2]), Path(sys.argv[3])
         progress = yaml.safe_load(prog.read_text(encoding="utf-8"))
+        for d in sorted(res.iterdir()) if res.exists() else []:
+            if d.is_dir():
+                close(d, sys.argv[4])  # a run left without a summary (run.sh itself killed) counts before the next
         print(decide(evaluate.load(res) if res.exists() else [], progress, lifetime_spent(res), sys.argv[4]))
     elif cmd == "prep":
         prep(Path(sys.argv[2]), sys.argv[3], sys.argv[4])

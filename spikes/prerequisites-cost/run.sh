@@ -32,6 +32,14 @@ fi
 COMMIT="$(git -C "$REPO" rev-parse HEAD)"
 python3 -E driver.py source-sha "$SRC" >/dev/null || { echo "source does not match the pre-registered sha256"; exit 1; }
 
+# No run of this spike may still be spending (a killed run.sh leaves its container running).
+if [[ -n "$(docker ps -q --filter label=prereq-cost)" ]]; then
+  echo "a prereq-cost container is still running: wait for it or stop it first"; exit 1
+fi
+# The Keychain item exists (checked without its value: no -w, output discarded).
+security find-generic-password -s reader-ai -a claude-oauth-token >/dev/null 2>&1 \
+  || { echo "Keychain item reader-ai/claude-oauth-token not found (or locked)"; exit 1; }
+
 IMAGE="reader-spike-prereq-cost:${COMMIT:0:12}"
 docker build -q --platform linux/arm64 --label prereq-cost=1 -t "$IMAGE" "$HERE" >/dev/null
 mkdir -p "$RESULTS"
@@ -55,5 +63,8 @@ while :; do
   python3 -E driver.py close "$NUM" "$COMMIT"
   echo "run $RUN_ID spent \$$(python3 -E driver.py spent "$NUM")"
   rm -rf "$WORK"
+  if grep -q '"stop": "no_summary"' "$NUM/summary.json"; then
+    echo "the container left no summary: investigate before running again"; break
+  fi
 done
 python3 -E evaluate.py "$RESULTS"
