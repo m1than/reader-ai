@@ -48,10 +48,24 @@ review: "deep-reviewer (Fable), 2026-11-20. Spec round 1 changes (B1–B10: name
   server/tests/cli/test_runner.py call `os.posix_spawn(..., setsid=True)`, which the runner's Linux CPython build
   refuses (`NotImplementedError: posix_spawn: setsid unavailable on this platform`); the host CLI runs only on
   macOS (ADR-0012), so they carry `skipif(sys.platform != \"darwin\")` with that reason. Test-harness change paired
-  with this note, no oracle changed: on the owner's Mac they run as before."
+  with this note, no oracle changed: on the owner's Mac they run as before. ADR-0045 cleanup
+  (V.drop-sharing-cleanup, 2026-12-05; ADR-0045 accepted by the owner 2026-12-04, Rework row 2): the pair kernel
+  leaves the declared set. FR-CLI-5 starts `kernel-verify` and `kernel-agent`; FR-CLI-26 (b)'s order is
+  `kernel-verify`, `kernel-agent`, then the users, so the ports are renumbered (the first user takes base + 4 and
+  base + 5; VEC-CLI-5 and VEC-DEPLOY-4 follow) rather than leaving the pair's ports unused, because FR-CLI-26 (c)
+  derives every port from the service index; FR-CLI-6's token name pattern has three forms and
+  `kernel-token-kernel-pair-1` is a refused name; FR-CLI-4 under B counts 2 pool services, so `max_kernel_services`
+  (8) now admits six users; VEC-CLI-3's B case and the docker-profile case list no pair kernel
+  (`reader.cli.kernelvm.KERNEL_NAME` and `POOL`, `reader.cli.stack.NAME_PATTERN`). Tests follow: test_kernelvm.py
+  (the 3-kernel world; a second user where a test needs a fourth VM; 6 users reach the limit), test_runtime_b.py
+  (three forms, the pair name refused) and the fixtures delivery-plan.yaml and kernel-plan-b.yaml. A runtime-B
+  leftover VM or network labelled with the removed pair kernel's name from before this change no longer matches `KERNEL_NAME`, so the
+  driver does not delete it; the stack has run only under `kernels.runtime: docker`, and the [vm] tests' objects
+  carry their own project prefix and sweep (OPS-SANDBOX test_level_vm). Two of those test lines were
+  then shortened for ruff E501, no oracle changed."
 layer: ops
 track: engineering
-adr: [ADR-0011, ADR-0012, ADR-0020, ADR-0022, ADR-0023, ADR-0024, ADR-0025, ADR-0026, ADR-0042]
+adr: [ADR-0011, ADR-0012, ADR-0020, ADR-0022, ADR-0023, ADR-0024, ADR-0025, ADR-0026, ADR-0042, ADR-0045]
 
 paths:
   - server/src/reader/cli/**
@@ -151,7 +165,7 @@ requirements:
       the notebook needs `kernel-user-<handle>`, OPS-DEPLOY FR-DEPLOY-8) and takes no `--profile` flag; every
       `docker compose -f … -f -` call of `reader up` (config, build, up) carries `--profile kernels` before `-f`.
       With `kernels`, the override's `kernel-user-<handle>` for every configured user (FR-CLI-4) and the pool services
-      `kernel-verify`, `kernel-agent` and `kernel-pair-1` start. `reader up` also activates `agents` (task
+      `kernel-verify` and `kernel-agent` start (ADR-0045: no pair kernel). `reader up` also activates `agents` (task
       V.OPS-CLI-agents) when at least one `users[].providers[]` entry is configured and
       `docker image inspect reader-agent-proxy:local` exits 0 (nothing in this repository builds that image yet;
       SRV-AGENT owns it); otherwise `agents` stays off with one line on stderr naming the reason, and `up` continues.
@@ -513,7 +527,7 @@ requirements:
       Preconditions: `container --version` reports exactly `container_version` and `container system status`
       reports running; otherwise code `container_unsupported` or `container_stopped` (the owner runs `container
       system start`; `reader` never installs or starts it). (b) The declared set, in this order: `kernel-verify`,
-      `kernel-agent`, `kernel-pair-1`, then `kernel-user-<h>` for each `users[].handle` in reader.yaml order; at most
+      `kernel-agent`, then `kernel-user-<h>` for each `users[].handle` in reader.yaml order (ADR-0045: no pair kernel); at most
       `max_kernel_services`. Each service K gets its own `--internal` network `<project>-net-<K>` (one network per
       kernel service: ADR-0022's per-principal boundary, RESULT.md finding 3) and its VM `<project>-<K>`, both
       labelled `org.reader-ai.project=<project>` and `org.reader-ai.kernel=<K>` (VEC-CLI-5). A network is created
@@ -771,7 +785,8 @@ vectors:
 #   SRV-CONFIG FR-CONFIG-8's list at its next change.
 # - `reader bootstrap` puts the short-lived bootstrap token in `open`'s argv (FR-CLI-21); the token's lifetime and
 #   single use are SRV-AUTH's.
-# - The pair-pool size is not a reader.yaml field; v1 keeps OPS-DEPLOY's static `kernel-pair-1`.
+# - There is no pair pool (ADR-0045): the kernel services are `kernel-verify`, `kernel-agent` and one
+#   `kernel-user-<handle>` per configured user.
 # - The power assertion (`caffeinate`) from the roadmap's risk table belongs to the job runner (stage 2+), not here.
 
 # ---- Revision for ADR-0039 B7b (V.kl-deploy-judge-lane, 2026-11-26): FR-CLI-4, -5, -17, -18 amended, FR-CLI-25,
@@ -847,10 +862,10 @@ kernel_runtime_b_revision:
         adds no `kernel-user-<handle>` service; it adds the forwarders of OPS-DEPLOY FR-DEPLOY-18 (one per kernel
         service of FR-CLI-26's declared set, each with its two ports), the `sb-user-<handle>` networks with api
         attached as for docker, and `kfwd-egress`. The reader.yaml bind is unchanged. For VEC-CLI-1 with one user it
-        equals VEC-DEPLOY-4; for both users, VEC-CLI-2's B case. More than `max_kernel_services` (3 pool services
+        equals VEC-DEPLOY-4; for both users, VEC-CLI-2's B case. More than `max_kernel_services` (2 pool services
         plus one per user) stops `up` with code `too_many_kernels` naming the count.
       tests_planned:
-        - "change server/tests/cli/test_stack.py [unit]: under B the override for VEC-CLI-1 (ivan only) equals VEC-DEPLOY-4 and for both users the B case of VEC-CLI-2; 5 users (8 services) pass and 6 users (9 services) → too_many_kernels"
+        - "change server/tests/cli/test_stack.py [unit]: under B the override for VEC-CLI-1 (ivan only) equals VEC-DEPLOY-4 and for both users the B case of VEC-CLI-2; 6 users (8 services) pass and 7 users (9 services) → too_many_kernels (ADR-0045: 2 pool services)"
     - id: FR-CLI-5
       text: >-
         As approved, with the runtime rule: the `kernels` profile is active exactly when the runtime is `docker`; under
@@ -861,7 +876,7 @@ kernel_runtime_b_revision:
         `kernel-user-<handle>`); B → docker deletes every VM and network labelled `org.reader-ai.project=<name>`
         (FR-CLI-26 g), runs the helper's `down stack` (FR-CLI-27), and withdraws the forwarders the same way. Under B
         the delivery plan gains, for each kernel service K, one token delivery `kernel-token-<K>` to K's caller
-        (VEC-CLI-5: `worker` for kernel-verify and kernel-agent, `api` for kernel-pair-1 and kernel-user-<h>) at the
+        (VEC-CLI-5: `worker` for kernel-verify and kernel-agent, `api` for kernel-user-<h>) at the
         caller's rendered uid; the value is generated, not resolved (FR-CLI-28). Kernel services still receive no
         resolved secret. The commands that render the model without running `up` (status, down, bootstrap, trust,
         backup, restore) use `kernels` only when `run/kernel-runtime` is `docker` or absent, and under B the B
@@ -873,10 +888,10 @@ kernel_runtime_b_revision:
     - id: FR-CLI-6
       text: >-
         As approved, with the name pattern extended by
-        `kernel-token-(kernel-verify|kernel-agent|kernel-pair-1|kernel-user-[a-z0-9][a-z0-9-]{0,49})` (FR-CLI-28's
-        caller files). Nothing else changes for caller deliveries.
+        `kernel-token-(kernel-verify|kernel-agent|kernel-user-[a-z0-9][a-z0-9-]{0,49})` (FR-CLI-28's caller files;
+        three forms since ADR-0045 removed the pair kernel). Nothing else changes for caller deliveries.
       tests_planned:
-        - "change server/tests/cli/test_watcher.py [unit]: the delivery name check accepts the four token forms and refuses kernel-token-kernel-user-, kernel-token-x and kernel-token-kernel-pair-2"
+        - "change server/tests/cli/test_runtime_b.py [unit] (planned as test_watcher.py; it landed in test_runtime_b.py): the delivery name check accepts the three token forms and refuses kernel-token-kernel-user-, kernel-token-x and the removed pair kernel's name"
     - id: FR-CLI-7
       text: >-
         As approved, plus under B: `reader down`, after `watcher stop` and before `docker compose down`, deletes every
@@ -937,7 +952,7 @@ kernel_runtime_b_revision:
         Preconditions: `container --version` reports exactly `container_version` and `container system status`
         reports running; otherwise code `container_unsupported` or `container_stopped` (the owner runs `container
         system start`; `reader` never installs or starts it). (b) The declared set, in this order: `kernel-verify`,
-        `kernel-agent`, `kernel-pair-1`, then `kernel-user-<h>` for each `users[].handle` in reader.yaml order; at most
+        `kernel-agent`, then `kernel-user-<h>` for each `users[].handle` in reader.yaml order (ADR-0045: no pair kernel); at most
         `max_kernel_services`. Each service K gets its own `--internal` network `<project>-net-<K>` (one network per
         kernel service: ADR-0022's per-principal boundary, RESULT.md finding 3) and its VM `<project>-<K>`, both
         labelled `org.reader-ai.project=<project>` and `org.reader-ai.kernel=<K>` (VEC-CLI-5). A network is created
@@ -1094,11 +1109,11 @@ kernel_runtime_b_revision:
         - "add to server/tests/cli/test_kernelvm.py [unit, Hypothesis]: random failures injected at each call (inspect, bridge lookup, apply, show, exec) and random interleavings of up to 8 concurrent starts, resets, VM stops between a listing and an apply or pf check, and pf-check failures; properties (1)-(4) over every recorded sequence, and (5) a VM stopping between the listing and an apply or pf check never deletes another kernel"
   vectors:
     - id: VEC-CLI-2
-      text: "As approved, plus a B case: for VEC-CLI-1's two users under B, VEC-DEPLOY-4's body with fwd-user-anna (18808/18809) and sb-user-anna added."
+      text: "As approved, plus a B case: for VEC-CLI-1's two users under B, VEC-DEPLOY-4's body with fwd-user-anna (18806/18807; ports renumbered when ADR-0045 removed the pair kernel) and sb-user-anna added."
       tests_planned:
         - "FR-CLI-4's B test"
     - id: VEC-CLI-3
-      text: "As approved, plus a B case: the plan adds kernel-token-<K> for worker (kernel-verify, kernel-agent) and api (kernel-pair-1, kernel-user-ivan, kernel-user-anna), uid 10001."
+      text: "As approved, plus a B case: the plan adds kernel-token-<K> for worker (kernel-verify, kernel-agent) and api (kernel-user-ivan, kernel-user-anna), uid 10001."
       tests_planned:
         - "FR-CLI-5's B test"
     - id: VEC-CLI-5

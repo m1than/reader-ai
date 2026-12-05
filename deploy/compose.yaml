@@ -108,7 +108,6 @@ services:
       front:
         ipv4_address: 10.230.1.10
       core: {}
-      sb-pair-1: {}
       embed: {}
       otel: {}   # FR-DEPLOY-13: spans to rotel
     healthcheck:
@@ -251,10 +250,6 @@ services:
     <<: *kernel
     networks: [sb-agent]
 
-  kernel-pair-1:
-    <<: *kernel
-    networks: [sb-pair-1]
-
   # SRV-OBS (ADR-0032; OPS-DEPLOY FR-DEPLOY-13): the collector and the trace backend, profile `observability`.
   # Neither holds a secret, publishes a port or reaches egress. Rotel's image entrypoint already sets its receivers
   # (4317, 4318); repeating them fails. Its image has bash and no HTTP client, so its healthcheck is a TCP probe.
@@ -396,7 +391,6 @@ networks:
   judge-db: { internal: true, ipam: { config: [{ subnet: 10.230.8.0/24 }] } }  # postgres, worker-judge
   sb-verify: { internal: true }
   sb-agent: { internal: true }
-  sb-pair-1: { internal: true }
   embed: { internal: true }   # ADR-0028: api, worker and embed only
   # ADR-0032: explicit subnets (no free predefined pool on the owner's Docker Desktop, measured 2026-11-24).
   otel: { internal: true, ipam: { config: [{ subnet: 10.230.2.0/24 }] } }     # api, worker, rotel

@@ -327,24 +327,6 @@ async def test_delete_cancels_open_signup_ceremonies_for_the_handle(pg: Pg, tmp_
     await engine.dispose()
 
 
-async def test_delete_takes_the_invitations_the_learner_issued(pg: Pg, tmp_path: Path) -> None:
-    """`invitations.owner_id` is the issuing account: an account row (not in owns_data), deleted with it."""
-    s, engine = await setup(pg, tmp_path)
-    me, session, _ = await owner(engine)
-    anna, _, _ = await learner(engine, "lc-anna")
-    await execute(engine, "INSERT INTO invitations (owner_id) VALUES (:u)", u=anna)
-    await execute(engine, "INSERT INTO invitations (owner_id) VALUES (:u)", u=me)
-    async with as_user(s, engine, session) as c:
-        people = (await c.get("/api/auth/users")).json()["users"]
-        assert next(p for p in people if p["id"] == str(anna))["owns_data"] is False
-        r = await c.request("DELETE", f"/api/auth/users/{anna}", json={"confirm": "lc-anna"})
-        assert r.status_code == 204, r.text
-    assert await scalar(engine, "SELECT count(*) FROM users WHERE id = :u", u=anna) == 0
-    assert await scalar(engine, "SELECT count(*) FROM invitations WHERE owner_id = :u", u=anna) == 0
-    assert await scalar(engine, "SELECT count(*) FROM invitations WHERE owner_id = :u", u=me) == 1
-    await engine.dispose()
-
-
 async def test_late_foreign_key_violation_answers_user_has_data(
     pg: Pg, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

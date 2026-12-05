@@ -2,10 +2,13 @@
 
 Input: events as dicts (one line each of an events.jsonl). Fields read:
   id, seq, day (calendar day index in the learner's time zone), session, session_kind (lesson | review),
-  served_as (lesson | recheck | review), kind, cell_kind (check | diagnostic | ...), item, concepts, outcome.
-ADR-0041's event table carries no `day`, `session_kind` or `served_as` column: a replay of the real log derives
-`day` from `recorded_at`, and the other two from the session's learner_routes rows and the re-check scheduler
-(README, "What the real replay needs").
+  served_as (part 1: lesson | recheck | review; part 1b: in_lesson | recheck | review), kind, cell_kind (check |
+  diagnostic | ...), item, concepts, outcome.
+Part 1 logs carry `session_kind` and `served_as` on each answer. Part 1b logs follow ADR-0043 Decision 3: `derive`
+sets both from the log's own `session_start` and `serve` rows, as part 2 will on the real log; `probes` is
+Decision 1's gap-flag probe; `day_of` derives `day` from `recorded_at` in Asia/Dubai (the owner's zone).
+The false-alarm measure (`flags`, `gap_window`) is part 1's: on a 1b log it treats a re-check answered inside a
+review session as that session serving the concept.
 
 Every measure is causal (a unit's fields depend only on events up to it), so a log is replayed once over its whole
 length and a window [0, end_day) is evaluated from the stored days; check.py compares that against replaying the
@@ -19,7 +22,9 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 Event = dict[str, Any]
 
@@ -43,6 +48,49 @@ def normalise(events: Iterable[Event]) -> list[Event]:
     for e in events:
         seen.setdefault(str(e["id"]), e)
     return sorted(seen.values(), key=lambda e: int(e["seq"]))
+
+
+DAY_ZONE = "Asia/Dubai"  # the owner's zone for the 1-day rule (docs/decisions/2026-12-04-owner-confirm-3.md, Q3)
+
+
+def day_of(recorded_at: str, zone: str = DAY_ZONE) -> date:
+    """The calendar day of an ISO-8601 timestamp with an offset, in `zone`: the day of the 1-day rule (part 2)."""
+    return datetime.fromisoformat(recorded_at).astimezone(ZoneInfo(zone)).date()
+
+
+class Refused(ValueError):
+    """An answer ADR-0043 Decision 3 makes the server refuse: no `serve` row and not an in-lesson answer."""
+
+
+def derive(events: Iterable[Event]) -> list[Event]:
+    """ADR-0043 Decision 3, read from the log alone: every event of a session gets the `session_kind` of its first
+    `session_start` row (a retried start inserts nothing); an answer gets the `served_as` of its session's `serve`
+    row for that item, else `in_lesson` if the session is a lesson session, else it is refused. Values an answer
+    row carries itself are ignored: the server, not the client, is their source. Returns new dicts in `seq` order."""
+    evs = normalise(events)
+    kind: dict[str, str] = {}
+    serve: dict[tuple[str, str], str] = {}
+    for e in evs:
+        if e["kind"] == "session_start":
+            kind.setdefault(str(e["session"]), str(e["session_kind"]))
+        elif e["kind"] == "serve":
+            serve.setdefault((str(e["session"]), str(e["item"])), str(e["served_as"]))
+    out: list[Event] = []
+    for e in evs:
+        d = dict(e)
+        s = str(e["session"])
+        if s not in kind:
+            raise Refused(f"{e['id']}: session {s} has no session_start")
+        d["session_kind"] = kind[s]
+        if e["kind"] == "answer":
+            sa = serve.get((s, str(e["item"])))
+            if sa is None and kind[s] != "lesson":
+                raise Refused(f"{e['id']}: no serve row in a {kind[s]} session")
+            d["served_as"] = sa if sa is not None else "in_lesson"
+        elif e["kind"] != "serve":
+            d["served_as"] = ""
+        out.append(d)
+    return out
 
 
 def counted(events: Sequence[Event]) -> list[Event]:
@@ -85,7 +133,7 @@ class Transition:
     to: str  # mastered | gap | learning (revocation)
     why: str  # streak | error_run | attempts | revocation
     src: str = ""  # the state before (learning | gap | mastered)
-    served_as: str = ""  # of the deciding answer: lesson | recheck | review
+    served_as: str = ""  # of the deciding answer: (in_)lesson | recheck | review
 
 
 @dataclass
@@ -221,8 +269,10 @@ def flags(events: Iterable[Event], streak_len: int = 3, error_run: int = 2) -> l
     seen_review: set[tuple[str, str]] = set()
     for e in evs:
         if e.get("session_kind") == "review":
+            if e["kind"] != "answer":  # 1b: a review session's session_start and serve rows (part 1 had none)
+                continue
             key = (str(e["concepts"][0]), str(e["session"]))
-            if e["kind"] == "answer" and key not in seen_review:
+            if key not in seen_review:
                 seen_review.add(key)
                 review_starts.setdefault(key[0], []).append(int(e["seq"]))
         else:
@@ -289,4 +339,57 @@ def gap_window(fs: Sequence[Flag], end_day: int) -> list[FlagVerdict]:
             continue
         between = f.first_review_seq is not None and f.first_review_seq <= nxt[1].seq
         out.append(FlagVerdict(f, False, False, between, all(a.correct for a in nxt) and not between))
+    return out
+
+
+@dataclass(frozen=True)
+class Probe:
+    """ADR-0043 Decision 1: a gap flag's probe is the concept's first counted answer with `served_as = recheck`
+    after the flag, answered before any `review` answer on that concept. Without a probe, `review_day` is the day of
+    the first review answer after the flag (review first), or None (no re-check yet). `disputed first` is not
+    simulated."""
+
+    concept: str
+    seq: int
+    day: int
+    probe: Answer | None
+    review_day: int | None = None
+
+
+def probes(events: Iterable[Event], streak_len: int = 3, error_run: int = 2) -> list[Probe]:
+    """Every gap flag of a derived log (`derive`) with its probe, in flag order. Causal: a probe or a review is read
+    in a window [0, end) only if its day is < end (`probe_window`)."""
+    evs = normalise(events)
+    _, by_concept, reserved = _index(evs)
+    review: dict[str, list[Event]] = {}
+    for e in evs:
+        if e["kind"] == "answer" and e.get("served_as") == "review":
+            review.setdefault(str(e["concepts"][0]), []).append(e)
+    out: list[Probe] = []
+    for t in replay(evs, streak_len, error_run).transitions:
+        if t.to != "gap":
+            continue
+        rc = next((e for e in by_concept[t.concept] if int(e["seq"]) > t.seq and e.get("served_as") == "recheck"),
+                  None)
+        rv = next((e for e in review.get(t.concept, []) if int(e["seq"]) > t.seq), None)
+        if rc is not None and (rv is None or int(rc["seq"]) < int(rv["seq"])):
+            a = Answer(int(rc["seq"]), int(rc["day"]), rc["outcome"] == "correct", reserved[int(rc["seq"])])
+            out.append(Probe(t.concept, t.seq, t.day, a))
+        else:
+            out.append(Probe(t.concept, t.seq, t.day, None, None if rv is None else int(rv["day"])))
+    return out
+
+
+def probe_window(ps: Sequence[Probe], end_day: int) -> list[tuple[Probe, str]]:
+    """Flags raised before `end_day`, each with its status in [0, end): `probed`, `review_first` or `no_recheck`."""
+    out: list[tuple[Probe, str]] = []
+    for p in ps:
+        if p.day >= end_day:
+            continue
+        if p.probe is not None and p.probe.day < end_day:
+            out.append((p, "probed"))
+        elif p.review_day is not None and p.review_day < end_day:
+            out.append((p, "review_first"))
+        else:
+            out.append((p, "no_recheck"))
     return out

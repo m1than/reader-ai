@@ -1,6 +1,7 @@
 """Material routes (SRV-INGEST FR-INGEST-15, -18, -19, -23, -30..32), declared as data for SRV-AUTH's ROUTERS.
 
-Every handler requires the owner role: sharing is deferred and materials may be `personal-use` (ADR-0008).
+Every handler requires the owner role: only the owner creates courses in v1 (ADR-0045 Decision 3), and
+materials may be `personal-use` (ADR-0008).
 The listed materials are reader.yaml's (`app.state.ingest_materials` in tests, else READER_CONFIG), then the
 owner's uploads, newest first; a deleted material is listed only under `?state=deleted`. Every read of an
 upload applies lease expiry first (FR-INGEST-19). Rename, delete and restore write their audit row in the

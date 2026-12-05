@@ -400,7 +400,7 @@ def rig_factory(vm_session: Path) -> Iterator[Callable[..., Rig]]:
 
     def make(handles: Sequence[str] = (), only: Sequence[str] | None = None) -> Rig:
         project = f"{PROJECT}-{next(counter)}"
-        count = 3 + len(handles)
+        count = len(kernelvm.POOL) + len(handles)
         planned = kernelvm.plan(project, list(handles), free_port_base(count))
         kernels = tuple(k for k in planned if only is None or k.kernel in only)
         token_dir = vm_session / project
