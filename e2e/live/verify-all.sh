@@ -14,8 +14,8 @@
 # Starts nothing on the owner's stack; changes only the test learner `live-check` (reset, fixture lesson) and restarts
 # api and postgres once (stage-1 watcher checks). The drill (OPS-CLI FR-CLI-18, server/tests/cli/test_restore_drill.py)
 # runs `reader up`, backup, down and restore on its own project `restore-seed-<8 hex>` from the local images, with an
-# in-memory keyring, and removes it at the end (about 2 min, 114-127 s measured; a run killed mid-drill leaves
-# restore-seed-* resources to remove by hand); it asserts that name before every destructive step, so the owner's
+# in-memory keyring, and removes it at the end (about 2 min, 114-127 s measured; a run killed mid-drill can leave
+# restore-seed-* containers, volumes and networks and the drill's watcher process, to remove by hand); it asserts that name before every destructive step, so the owner's
 # project and its volumes are never touched. Never prints a secret, a token or the environment.
 set -euo pipefail
 

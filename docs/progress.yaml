@@ -23,7 +23,8 @@ budget:
     OPS-CLI FR-CLI-18: local images, an in-memory keyring with a generated database password; its containers,
     volumes and networks are removed at the end, and its pytest temp directory, holding a backup of synthetic data
     and no secret, lies under stage-1.sh's work directory, removed on exit); never in the owner's project, and
-    nothing it prints is a secret. A run killed mid-drill leaves restore-seed-* resources for the owner to remove."
+    nothing it prints is a secret. A run killed mid-drill can leave restore-seed-* containers, volumes and networks
+    (remove by the Compose project label) and the drill's host watcher process (kill by pid) for the owner."
   dataset_label_by_agent: "owner 2026-12-04 (confirm round 3): the agent may run `bash spikes/lesson-dataset/label.sh`, which reads the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed). Lifetime cap $0.10 from live_runs_usd, recorded in the ledger."
   intake_cost_by_agent: "owner 2026-12-05 (confirm round 5): the agent may run `bash spikes/intake-cost/run.sh`, which reads the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed). Lifetime cap $1 from live_runs_usd, recorded in the ledger."
   prereq_cost_by_agent: "owner 2026-12-05 (confirm round 5): the agent may run `bash spikes/prerequisites-cost/run.sh` (joint prerequisites-cost + principle-pair-cost, two L02 runs) after its pre-registration has deep-reviewer approval; Keychain read inside the spike container only (never printed). Lifetime cap $16 from live_runs_usd, recorded in the ledger."
@@ -1576,7 +1577,11 @@ tasks:
         amended, index.test.mjs asserts the empty list, the --drill call and the emitted drill labels). Label renamed
         in stage-1.sh, test_restore_drill.py, operations.yaml and OPS-CLI FR-CLI-18 (H2 pairs the test with its
         spec): \"restored database holds this run's live-check passkey\" -> \"restored database holds the drill's
-        passkey row\". Not run against the stack here; the coordinator's next verify-all is the evidence.",
+        passkey row\". stage-1.sh runs the drill's pytest with --basetemp under its work directory (removed on exit).
+        Not run against the stack here; the coordinator's next verify-all is the evidence (record its drill duration,
+        9 of 9 drill labels, the work directory gone). Review: deep-reviewer round 1 on 4d001e9b VERDICT approve (no
+        blocking; non-blocking applied in ce8ba832); round 2 on ce8ba832 VERDICT approve (no blocking; killed-run
+        note completed).",
       producers: "2026-12-04 (V/dod-gaps), unexecuted against the stack (no Docker, no reader up, no spend in this
         session): e2e/live/dod-report.sh (pytest xunit1, Vitest JSON, [browser] Playwright JSON, then report.mjs;
         READER_LIVE and READER_LIVE_COMPILE unset for pytest, so $0); verify-all.sh runs it last and folds its exit
