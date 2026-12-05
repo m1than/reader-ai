@@ -1,5 +1,5 @@
 // [browser] tests (WEB-UI, WEB-RENDER, SRV-TUTOR's Ask panel, SRV-AUTH's pages, WEB-PLAN's /import, WEB-ACCOUNTS,
-// WEB-FRESH's card): run on request, not in tools/ci-local.sh.
+// WEB-FRESH's card, WEB-KB's /concepts): run on request, not in tools/ci-local.sh.
 //   npm run build && npm run build-storybook && npm run e2e
 // (`npm run e2e` sets NODE_PATH so specs under e2e/web resolve web/node_modules, e.g. @axe-core/playwright.)
 import { defineConfig, devices } from '@playwright/test';
@@ -16,6 +16,7 @@ export default defineConfig({
     'notebook/**/*.spec.ts',
     'fresh/**/*.spec.ts',
     'manage/**/*.spec.ts',
+    'kb/**/*.spec.ts',
   ],
   fullyParallel: false,
   // WEB-UI FR-UI-15: the test server's compile stub keeps global state, so one worker.
@@ -38,9 +39,9 @@ export default defineConfig({
       ],
       use: { ...devices['Desktop Chrome'] },
     },
-    // SRV-AUTH FR-AUTH-21 and FR-AUTH-32, WEB-ACCOUNTS FR-ACCOUNTS-5: every state in dark and in light.
-    { name: 'auth-dark', testMatch: ['auth/**/*.spec.ts', 'accounts/**/*.spec.ts'], use: { ...devices['Desktop Chrome'], colorScheme: 'dark' } },
-    { name: 'auth-light', testMatch: ['auth/**/*.spec.ts', 'accounts/**/*.spec.ts'], use: { ...devices['Desktop Chrome'], colorScheme: 'light' } },
+    // SRV-AUTH FR-AUTH-21 and FR-AUTH-32, WEB-ACCOUNTS FR-ACCOUNTS-5, WEB-KB FR-KBUI-4: every state in dark and in light.
+    { name: 'auth-dark', testMatch: ['auth/**/*.spec.ts', 'accounts/**/*.spec.ts', 'kb/**/*.spec.ts'], use: { ...devices['Desktop Chrome'], colorScheme: 'dark' } },
+    { name: 'auth-light', testMatch: ['auth/**/*.spec.ts', 'accounts/**/*.spec.ts', 'kb/**/*.spec.ts'], use: { ...devices['Desktop Chrome'], colorScheme: 'light' } },
   ],
   webServer: { command: 'node test-server/server.mjs', url: 'http://127.0.0.1:4173/', reuseExistingServer: false },
 });

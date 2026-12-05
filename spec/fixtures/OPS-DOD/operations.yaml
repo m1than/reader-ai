@@ -1034,7 +1034,9 @@ operations:
         missing: "no live run yet (the prerequisites stage that proposes batches is SRV-PIPELINE Rework row 4)"
       security: { items: [FR-KB-6, FR-KB-7, FR-KB-12, INV-KBUI-1] }
       privacy: { items: [FR-KB-12, INV-KBUI-2] }
-      a11y: { missing: "no axe.json pages evidence for /concepts (task V.kb-g2-browser)" }
+      # FR-KBUI-4: e2e/web/kb/concepts.spec.ts, axe with no serious or critical issue at 1280, 1024 and 390 px, light
+      # and dark (V.kb-g2-browser); the page still needs a live axe.json entry (WEB-KB defers).
+      a11y: { items: [FR-KBUI-4], pages: ["/concepts"] }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
       observability: { items: [FR-KB-12] }
