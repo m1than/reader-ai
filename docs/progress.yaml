@@ -2355,7 +2355,21 @@ tasks:
   - { id: V.spike.prerequisites-cost, stage: V, kind: spike, status: todo, needs: [V.adr-learner-model],
       what: "ADR-0041: two L02 runs of the new drafter prompt plus the prerequisites stage; pass iff first pass +
         3 loops (measured, else ADR-0039's $1.66 floor) + 1 prerequisites run <= $8; reports L02's teaches count;
-        before the SRV-PIPELINE revision is approved. Paid, owner-run" }
+        before the SRV-PIPELINE revision is approved. Paid, owner-run",
+      branch: V/prereq-cost,
+      built: "joint with V.spike.principle-pair-cost (owner, confirm round 3 item 7): spikes/prerequisites-cost/
+        (README.md pre-registration; pipeline.py, rules.py, prompts.py, evaluate.py, driver.py, run.sh, Dockerfile;
+        dryrun.py). Mirrors FR-PIPELINE-5 revised: skills_plan, draft, rules, fact_check, review, up to 3 loops under
+        the loop rule, measurement-only checks, prerequisites (Opus, 16,000), findings (arms); A1 on the first 4 taught
+        concepts. Dry run (fake model, synthetic source, no network, no Keychain, $0): PASS, 509 checks, 20 fake runs,
+        85 fake calls, 30 rule mutations, 400 fuzz rounds",
+      review: "deep-reviewer (Fable) on the pre-registration: round 1 (e1bf59e7) changes, 8 blocking; round 2 (98e356ea)
+        changes, 4 blocking; round 3 (e5876660) changes, 1 blocking; round 4 (45fd7930) VERDICT approve. Findings and
+        fixes in spikes/prerequisites-cost/README.md 'Revisions'",
+      run: "ready, not run. `bash spikes/prerequisites-cost/run.sh` (from the checkout holding data/spikes/compile-cost/
+        source, else SOURCE_DIR=...); agent may run it under budget.prereq_cost_by_agent. Cap: $8 per run (per-call
+        guard plus max_budget_usd), $16 lifetime incl. void re-runs; refuses unless live_runs_usd - spent_usd - the
+        spike's recorded spend covers it. Commit results/ after each run; then RESULT.md, ledger rows, both tasks" }
   - { id: V.learner-goals, stage: V, kind: design, status: done, needs: [V.adr-learner-model],
       owner_decision: "2026-12-05 confirm round 5: ADR-0046 accepted with the recommended answers (see V.owner.adr-0046)",
       branch: V/goals-adr, adr: docs/adr/0046-learner-goal-profile.md,
@@ -2464,7 +2478,15 @@ tasks:
         measured $2.42-2.97 per run plus A1's one-loop +$0.16-0.46 gives $5.2-6.9 for two runs as a lower bound
         (keyed items, prerequisites and further loops unmeasured). Binding risk: revise reached
         25,825 of 32,000 tokens before ADR-0041's items, so items plus A1 are expected to truncate revise from about
-        4 taught concepts" }
+        4 taught concepts",
+      branch: V/prereq-cost,
+      built: "run jointly with V.spike.prerequisites-cost in spikes/prerequisites-cost/ (one harness, two L02 runs); the
+        output-cap answer is the owner's A1 cap of 4 concepts per lesson (confirm round 3 item 8), so the judged
+        10-concept extrapolation is out - A - I + 4a + 10i on revise outputs (the ADR's literal 10(a + i) reported).
+        Dry run PASS (509 checks, $0)",
+      review: "shared with V.spike.prerequisites-cost: deep-reviewer rounds 1-3 changes, round 4 (45fd7930) VERDICT
+        approve",
+      run: "ready, not run: the same command and caps as V.spike.prerequisites-cost (one invocation decides both)" }
   - { id: V.spike.learner-rules, stage: 6, kind: spike, status: in_progress, needs: [V.adr-learner-model],
       branch: V/spike-learner-rules,
       what: "ADR-0041: $0 replay of the owner's learner_events after 4 weeks of use; the pre-registered mastery and
