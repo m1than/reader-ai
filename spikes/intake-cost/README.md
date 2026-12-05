@@ -47,7 +47,8 @@ here and is not a value SRV-GOAL must adopt):
    production turn would start one), exceeds 10 s. The spike does not kill a call at 10 s (production will,
    FR-AGENT-13 (e)); it lets it run up to 30 s so that its wall time is measured, then discards its output. A call
    still running at 30 s is ended (`TimeoutError`) and counts as late. A timeout is a measured late output, not a
-   call failure: it never counts toward the 3-consecutive-errors stop. 21 calls × 30 s = 630 s fits the container's
+   call failure: it never counts toward the 3-consecutive-errors stop, and it neither raises nor resets the error
+   counter, which persists across timeouts (error, timeout, error, error stops the run). 21 calls × 30 s = 630 s fits the container's
    `timeout -s KILL 900`.
 5. **A "turn" in the fallback share** is a model turn: one call that was made, a probe decision or a summary
    (ADR-0046 D2: "Each turn is one tool-less call"). A `{"done": true}` that arrives on time is a valid turn, not a
@@ -105,8 +106,8 @@ A run is void (it did not measure what the rule judges) when any of these holds;
 - `intakes_incomplete`: fewer than 3 intakes reached Q8 with a statement.
 - `no_model_result`: no call returned a reply at all, every one errored or timed out (the positive control). A
   harness that never reached the provider (no network, a hung CLI) cannot be told apart from a provider slower than
-  30 s on every call, so this is void, not a measured fail. Any one reply makes the run measured: then every
-  timeout and error is a fallback.
+  30 s on every call, so this is void, not a measured fail; an all-timeout run is reported as "void, every call
+  past 30 s". Any one reply makes the run measured: then every timeout and error is a fallback.
 - `model_mismatch`: a reply came from a model other than `claude-sonnet-5-5`; `model_unverified`: no reply named
   its model (fail-closed).
 - Refused before the run (no run directory is written, nothing is spent): the self-test fails; the files under
@@ -148,7 +149,7 @@ being the one-`?` rule.
   reserve).
 - **The ledger row** (`budget.ledger`, and the amount added to `budget.spent_usd`) is the SDK-reported
   `total_cost_usd` sum (spike skill section 6); the cap-counted figure is printed beside it.
-- A void run that counted more than $0.29 leaves less than one run's upper bound under the cap; the driver then
+- A void run that counted more than $0.2992 ($1.00 − $0.7008) leaves less than one run's upper bound under the cap; the driver then
   refuses, and the task is blocked for the owner (a money decision), not re-run.
 
 ## No re-roll
@@ -203,3 +204,7 @@ new dated pre-registration, committed before its run, and needs a new budget dec
   P1; reported cost beside the judged mean; the 7-call figure; thinking caveat and `max_tokens` count; the
   tokens-per-character sentence (now bytes); `upper_estimate` per language; Dockerfile and image id; ledger row on
   reported cost; planted stems.
+- Round 2 (17b5ef0e): **approve**, no blocking. Non-blocking, applied without a further round: the run lock moved to
+  the host record directory; the ledger row's USD falls back to spend.jsonl (or "unknown, see counted") when
+  verdict.json is missing; the error counter persisting across timeouts is stated; an all-timeout run is reported as
+  "void, every call past 30 s"; the void threshold is $0.2992 exactly.

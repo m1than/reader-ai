@@ -66,7 +66,7 @@ else
     || { echo "refused: the image $IMAGE did not build" >&2; exit 3; }
 fi
 # One run at a time: the cap check reads the other runs' spend
-LOCK="$RESULTS/.lock"
+LOCK="$HOSTREC/.lock"   # host-global, as the cap: one run at a time across every checkout
 mkdir "$LOCK" 2>/dev/null || { echo "refused: another run holds $LOCK (remove it if none runs)" >&2; exit 3; }
 if ((DRY)); then trap 'rm -rf "$BASE"' EXIT; else trap 'rmdir "$LOCK"' EXIT; fi
 
@@ -101,7 +101,14 @@ set -e
 echo "exit codes: ${status[*]} (token line, intakes, collector)"
 echo "call stderr: $(wc -c < "$STDERR" | tr -d ' ') bytes$( ((DRY)) || echo " in ~/reader-live/intake-cost/$RUN_ID.stderr (owner only)")"
 read -r settled counted < <(py spent --out "$OUT")
-reported="$(jq -r '.spend.reported_usd // 0' "$OUT/verdict.json" 2>/dev/null || echo 0)"
+if [[ -f "$OUT/verdict.json" ]]; then
+  reported="$(jq -r '.spend.reported_usd // 0' "$OUT/verdict.json")"
+elif [[ -f "$OUT/spend.jsonl" ]]; then   # the collector died before its verdict: sum the reported costs it wrote
+  reported="$(jq -s '[.[] | select(.t == "call") | (.reported // 0)] | add // 0' "$OUT/spend.jsonl" 2>/dev/null \
+    || echo "unknown, see counted")"
+else
+  reported="unknown, see counted"
+fi
 echo "spend reported_usd $reported settled_usd $settled counted_usd $counted (counted >= settled >= reported: failed and unsettled calls count at their reserve against the cap)"
 if ((!DRY)); then
   outcome="$(jq -r .outcome "$OUT/verdict.json" 2>/dev/null || echo none)"
