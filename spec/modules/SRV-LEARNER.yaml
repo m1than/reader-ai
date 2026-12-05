@@ -265,7 +265,7 @@ requirements:
       most `bounds.detail_bytes` (else `detail_too_large`, a guard the contract's bounds keep unreachable). No rule
       reads `detail` (FR-LEARNER-20, ADR-0043 Forbidden).
     tests_planned:
-      - "test_contract.py [unit]: each event_contract row (required, optional, forbidden, unknown keys, value checks) gives its code; ADR-0044's four forbidden client fields refused; client.revisions bounds; a number response above 1e15 and a choice above 9 refused; booleans refused as numbers; the largest valid detail of each kind (every string at its bound in 4-byte characters) is under bounds.detail_bytes"
+      - "test_contract.py [unit]: each event_contract row (required, optional, forbidden, unknown keys, value checks) gives its code; ADR-0044's four forbidden client fields refused; client.revisions bounds; a number response above 1e15 and a choice above 9 refused; booleans refused as numbers; the largest valid detail of each kind (every string at its bound in control characters, 6 bytes each once JSON-escaped) is under bounds.detail_bytes"
       - "test_events_db.py [api]: request-level 400 cases write nothing; per-item refusals leave the other items inserted; a duplicate id with a different body returns the stored row; foreign or ended session; serve_id of another session or another item refused; an in-lesson item outside the pinned revision refused; a recall card answered with `answer` refused; in a review session an answer copies the serve row's lesson and revision; an answer on a lesson deleted after the session opened is refused lesson_unknown; session_full at the bound"
   - id: FR-LEARNER-6
     text: >-
@@ -395,8 +395,9 @@ requirements:
       pool order, at most `review.max_items`. When that pool is empty (the items were removed by a later revision,
       or their lessons skipped or deleted, before the job ran) no review row is written; the statement keeps its
       `route_action` (the rule's action) and its text. `offered_from` = the statement's day (the causing event's
-      day in `rules.day_zone`) + `recheck.min_days`, so the concept's re-check, due that day, is served first and the
-      probe precedes the review (ADR-0043 D3 "Order"). **Minutes.** Each item counts `review.minutes_per_item`. The session
+      day in `rules.day_zone`) + `recheck.min_days`, the day the concept's re-check falls due, so in the usual case
+      the probe precedes the review (ADR-0043 D3 "Order"); the cap can crowd the re-check out (part 1b: 5.9% of
+      flags reviewed first at cap5/slots1). **Minutes.** Each item counts `review.minutes_per_item`. The session
       never exceeds the course's `study_plans.minutes_per_day`: the items are cut to `max(1, minutes_per_day //
       minutes_per_item − recheck.cap)` (room for the most re-checks a session schedules before review); with no
       `study_plans` row the cap is `review.max_items`. **Optional.** Free minutes per study day come from an injected
@@ -417,7 +418,8 @@ requirements:
       `statement_unknown`); the server copies the statement's concept into `concepts`. The concept becomes
       `disputed`, recording the dispute's `seq` and day; a dispute on a concept already disputed changes nothing.
       Its rule state is kept and still changes through counted events. A session **qualifies** when it re-served the
-      concept's dispute item: it has a `serve` row with `served_as = dispute` naming the concept (ADR-0041: "such
+      concept's dispute item: it has a `serve` row with `served_as = dispute` naming the concept whose `seq` is
+      greater than the open dispute's `seq` (ADR-0041: "such
       sessions" are the sessions that re-serve the item). FR-LEARNER-4 (b) writes that row only in a session opened
       after the dispute, on a day ≥ `last_counted_day` + `recheck.min_days`, in a course whose pool holds an item for
       the concept; so a session already open when the dispute was posted, a same-day session and a session of a
@@ -449,7 +451,8 @@ requirements:
       `GET /api/learner/routes?course_id=` → `{routes: [{id, action, concepts, items, minutes, optional,
       statement_id, offered_from}]}` for the learner's `review` routes of that course that are offered:
       `offered_from` on or before today (in `rules.day_zone`), not declined, not done, the concept in `gap` and not
-      disputed; oldest first. A review route is done when some review session opened from it has at least one `serve`
+      disputed; oldest first (a concept that re-enters `gap` gets a second route, and both are listed until done or
+      declined). A review route is done when some review session opened from it has at least one `serve`
       row for an item of the route (whatever its `served_as`) and a non-skipped `answer` or a `recall_rating` in that
       session for every such row. Every query filters on the signed-in learner's
       `owner_id`; no route lets one user read another's learner data, the instance owner included (ADR-0017,
@@ -578,8 +581,10 @@ invariants:
     text: >-
       State is a function of (log, rules, registry): replay gives an equal State for any delivery order and
       duplication as long as `seq` is kept; changing client times, `recorded_at` within the same calendar day, or
-      adding a row of a kind that counts nothing (`lab_run`, `decline`, `serve`, `recall_rating`), changes no
-      ConceptState. test_state_props.py [unit, Hypothesis].
+      adding a row that counts nothing (`lab_run`, `decline`, `recall_rating`, a `serve` row whose `served_as` is not
+      `dispute`), changes no ConceptState. The stated exception: a `serve` row with `served_as = dispute` decides
+      dispute qualification (FR-LEARNER-14), so it may change `disputed` and nothing else. test_state_props.py
+      [unit, Hypothesis].
   - id: INV-LEARNER-2
     text: >-
       Idempotency: posting any sequence of events with duplicates and retries, then ending the session any number of
@@ -600,8 +605,8 @@ invariants:
       Every statement cites at least one event id, every cited id is a counted `answer` of the same learner on the
       statement's concept, and the cited events satisfy the statement's rule (ADR-0041 `revisit_when`'s check):
       `gap.error_run` — exactly `gap_error_run` events, all wrong, and the replay's state was `learning` before the
-      last one and `gap` after it; `gap.attempts` — exactly `gap_attempts` events, the last one wrong, `learning`
-      before it and `gap` after it; `mastered.streak` — exactly `mastery_streak` events, all correct, and `mastered`
+      last one and `gap` after it; `gap.attempts` — at least `gap_attempts` events, exactly the concept's
+      `attempts` count just before entering `gap`, the last one wrong, `learning` before it and `gap` after it; `mastered.streak` — exactly `mastery_streak` events, all correct, and `mastered`
       after the last one but not before it; `mastered.revoked` — one wrong event, `mastered` before it and `learning`
       after it. Each cited list is the most recent counted answers on the concept up to the causing event.
       test_state_props.py [unit, Hypothesis] over replay's transitions and test_diagnose_db.py [db] over stored rows.
@@ -610,7 +615,8 @@ invariants:
       No rule reads a client-supplied order, time, attempt or served_as: `replay` and `step` read only the columns
       the server sets (`seq`, `recorded_at`, `kind`, `session_id`, `session_kind`, `cell_kind`, `answer_type`,
       `concepts`, `outcome`, `attempt`, `served_as`, `statement_id`, plus `id` for citation); `Row` has exactly these
-      fields and no `detail`. test_state_props.py [unit]: the `Row` fields equal that list.
+      fields and no `detail` (`session_kind` and `statement_id` are carried for learner-rules' reports, ADR-0043
+      Decision 1, and read by no rule here). test_state_props.py [unit]: the `Row` fields equal that list.
   - id: INV-LEARNER-7
     text: >-
       (ADR-0043 D3) In every schedule, every `recheck` and `dispute` item precedes every `review` item, at most
