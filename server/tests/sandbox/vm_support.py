@@ -20,6 +20,7 @@ whose pid is dead (conftest's liveness rule); at the end its own.
 import contextlib
 import fcntl
 import http.client
+import itertools
 import json
 import os
 import re
@@ -47,6 +48,9 @@ LOCK_PATH = "/tmp/reader-ai-test-vm.lock"  # noqa: S108 - the host-wide [vm] loc
 PF_HELPER = "/usr/local/sbin/reader-kernel-pf"
 PROJECT_PREFIX = "rkt-"
 PROJECT = PROJECT_PREFIX + RUN_ID.replace(".", "-")
+# One counter per test session: vm_session (and its token directories) is session-scoped, so a
+# per-test counter would hand the second test the first test's project name and directory.
+_RIG_NUMBERS = itertools.count()
 PROJECT_LABEL = "org.reader-ai.project"
 KERNEL_LABEL = "org.reader-ai.kernel"
 RESET_DEADLINE_S = 30.0  # SRV-KERNEL FR-KERNEL-5
@@ -396,10 +400,9 @@ def rig_factory(vm_session: Path) -> Iterator[Callable[..., Rig]]:
     from reader.cli.runner import SubprocessRunner, safe_env
 
     rigs: list[Rig] = []
-    counter = iter(range(1000))
 
     def make(handles: Sequence[str] = (), only: Sequence[str] | None = None) -> Rig:
-        project = f"{PROJECT}-{next(counter)}"
+        project = f"{PROJECT}-{next(_RIG_NUMBERS)}"
         count = len(kernelvm.POOL) + len(handles)
         planned = kernelvm.plan(project, list(handles), free_port_base(count))
         kernels = tuple(k for k in planned if only is None or k.kernel in only)
