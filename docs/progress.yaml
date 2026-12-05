@@ -4363,7 +4363,20 @@ tasks:
         config (no ADR), (b2) make \"off\" the absent-key default (owner amendment note on ADR-0031 plus SRV-AUTH
         FR-AUTH-23 and its tests), or (c) a follow-up ADR (remove sign-up and learner accounts, or let an account build its own courses on its
         own provider)?" }
-  - { id: V.drop-sharing-cleanup, stage: V, kind: module, track: engineering, status: todo, needs: [V.owner.adr-0045],
+  - { id: V.drop-sharing-cleanup, stage: V, kind: module, track: engineering, status: done, needs: [V.owner.adr-0045],
+      branch: V/sharing-cleanup,
+      result: "2026-12-05. Rows 1–7 and row 8 except SRV-LESSON (V.lesson-graded-cells does its wording line). Pair
+        kernel, its network and forwarder gone from compose.yaml, OPS-DEPLOY/-CLI/-SANDBOX, SRV-KERNEL, kernelvm POOL
+        and KERNEL_NAME, the kernel-token pattern (three forms; `kernel-token-kernel-pair-1` refused); runtime-B ports
+        renumbered (users start at host_port_base + 4: kernel-user-ivan 18804/18805), so max_kernel_services 8 admits
+        six users. Migration 0004_drop_invitations drops the stub table ([db] round-trip test). Text-only wording in
+        SRV-CONFIG, -SEARCH, -INGEST, -AGENT, -LEARNER, WEB-MANAGE, WEB-UI. [vm] tests adapted (pool plus two users
+        for the four-kernel reset, plus six for the cold eight; bench and token on a user kernel) but not run here.
+        A running stack keeps an orphaned pair kernel container and network until `reader down` (`reader up` has no
+        --remove-orphans): run `reader down` once before the next `reader up`. e2e/live/stage-V-kernel-b.sh expects
+        >= 3 kernels. The owner's reader.yaml may still carry `sharing.invitations`; it loads (opaque) and is ignored",
+      review: "deep-reviewer (Fable) round 1: changes (3 blocking: stage-V-kernel-b.sh kernel count, FR-CLI-4's planned
+        user counts, pair names in spec prose against ADR-0045 verified_by), all fixed",
       what: "ADR-0045 Rework rows 1–8, after the owner accepts it: drop the kernel-pair-1 service, sb-pair-1 network
         and fwd-pair-1 forwarder (OPS-DEPLOY, OPS-CLI, OPS-SANDBOX, SRV-KERNEL, deploy/compose.yaml,
         reader.cli.kernelvm POOL, reader.cli.stack token pattern, their fixtures and tests); drop the `invitations`

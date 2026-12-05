@@ -171,7 +171,7 @@ title: Agent runtime — credential-injecting agent-proxy, no-tool Agent SDK pro
 status: approved
 approved_by: agent
 approved_at: 2026-11-22
-review: "deep-reviewer (Fable): rounds 1-2 changes, round 3 approve (2026-11-22); ADR-0030 amendment rounds 1-2 changes, round 3 approve (2026-11-23); ADR-0039 revision round 1 changes, round 2 approve (2026-11-26), approved_by agent; client-identity items promoted with V.kl-deploy-judge-lane after its deep-reviewer (Fable) rounds 1-2 changes, round 3 approve (2026-11-26)"
+review: "deep-reviewer (Fable): rounds 1-2 changes, round 3 approve (2026-11-22); ADR-0030 amendment rounds 1-2 changes, round 3 approve (2026-11-23); ADR-0039 revision round 1 changes, round 2 approve (2026-11-26), approved_by agent; client-identity items promoted with V.kl-deploy-judge-lane after its deep-reviewer (Fable) rounds 1-2 changes, round 3 approve (2026-11-26). ADR-0045 cleanup (V.drop-sharing-cleanup, 2026-12-05; Rework row 8): the SRV-SHARE open point on shared packs is dropped (no pack is shared across owners); no requirement or test changed."
 layer: server
 track: ai
 adr: [ADR-0005, ADR-0011, ADR-0023, ADR-0025, ADR-0026, ADR-0006, ADR-0017, ADR-0030, ADR-0039]
@@ -900,7 +900,6 @@ vectors:
       - "test_proxy_clients.py reads it (FR-AGENT-3, INV-AGENT-7)"
 
 defers:
-  - "Shared packs (SRV-SHARE): `judges.forget_pack` deletes one owner's rows; when a pack can be shared across owners, SRV-SHARE states whether a purge forgets every owner's rows citing it."
   - "The per-token daily judge cap on MCP (SRV-MCP, stage 7): FR-AGENT-12's scope is per user; an atomic per-token scope is specified with SRV-MCP."
   - "The `index` cap values: set from `retrieval-ablation` and `judge-gate` (ADR-0039 B10); until then `cap_missing` refuses that line. The `eval` cap is read from reader.yaml since FR-AGENT-24 (its value is the owner's; the first run's measured cost revises the example's initial value, ADR-0039 B7)."
   - "`anthropic-api` keys, Bedrock and Vertex providers (ADR-0005); the slice serves `anthropic-subscription` only."

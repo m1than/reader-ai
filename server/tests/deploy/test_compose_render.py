@@ -39,7 +39,7 @@ BASE = {"caddy", "api", "worker", "worker-judge", "postgres", "embed"}
     ("profiles", "expected"),
     [
         ((), BASE),
-        (("kernels",), BASE | {"kernel-verify", "kernel-agent", "kernel-pair-1"}),
+        (("kernels",), BASE | {"kernel-verify", "kernel-agent"}),
         (("agents",), BASE | {"agent-proxy"}),
         (("mcp",), BASE | {"mcp"}),
     ],
@@ -339,7 +339,7 @@ def test_b_override_renders_without_sandbox_or_secrets(profiles: tuple[str, ...]
     without `kernels`, with no sandbox/ dependency and no secret variable; no kernel service appears."""
     model = render(profiles, override=OVERRIDE_B)
     assert {n for n in model["services"] if n.startswith("fwd-")} == {
-        "fwd-verify", "fwd-agent", "fwd-pair-1", "fwd-user-ivan",
+        "fwd-verify", "fwd-agent", "fwd-user-ivan",
     }
     assert not any(n.startswith("kernel-") for n in model["services"])
     assert "reader-kernel-fwd:local" in {svc.get("image") for svc in model["services"].values()}

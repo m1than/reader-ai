@@ -34,7 +34,7 @@ from .test_stack import _comparable, _swap
 
 B_CONFIG = "kernels: {runtime: apple-container, host_port_base: 18800}\n"
 CANARY_TOKEN = "CANARYtok" + "x" * 34
-KERNEL_SERVICES = ("kernel-verify", "kernel-agent", "kernel-pair-1", "kernel-user-ivan", "kernel-user-anna")
+KERNEL_SERVICES = ("kernel-verify", "kernel-agent", "kernel-user-ivan", "kernel-user-anna")
 
 
 def _config(tmp_path: Path, runtime: str | None = "apple-container", users: list[str] | None = None) -> Path:
@@ -71,7 +71,7 @@ def test_b_override_for_two_users_is_vec_cli_2_b_case(tmp_path: Path) -> None:
     override, real_dir = _override(tmp_path, ["ivan", "anna"])
     expected = _swap(load_yaml(DEPLOY_FIXTURES / "cli-override-b.example.yaml"), real_dir)
     anna = json.loads(json.dumps(expected["services"]["fwd-user-ivan"]))
-    anna["command"] = ["--alias", "kernel-user-anna", "--map", "8888:18808", "--map", "8889:18809"]
+    anna["command"] = ["--alias", "kernel-user-anna", "--map", "8888:18806", "--map", "8889:18807"]
     anna["networks"] = {"sb-user-anna": {"aliases": ["kernel-user-anna"]}, "kfwd-egress": {}}
     expected["services"]["fwd-user-anna"] = anna
     expected["services"]["api"]["networks"]["sb-user-anna"] = {}
@@ -84,7 +84,9 @@ def test_b_override_forwarders_come_from_x_kernel_fwd(tmp_path: Path) -> None:
 
     override, _ = _override(tmp_path, ["ivan"])
     template = load_compose_source(COMPOSE)["x-kernel-fwd"]
-    for name in ("fwd-verify", "fwd-agent", "fwd-pair-1", "fwd-user-ivan"):
+    names = ("fwd-verify", "fwd-agent", "fwd-user-ivan")
+    assert {n for n in override["services"] if n.startswith("fwd-")} == set(names)
+    for name in names:
         body = dict(override["services"][name])
         body.pop("command")
         body.pop("networks")
@@ -94,9 +96,9 @@ def test_b_override_forwarders_come_from_x_kernel_fwd(tmp_path: Path) -> None:
 def test_too_many_kernel_services(tmp_path: Path) -> None:
     from reader.cli.errors import CliError
 
-    _override(tmp_path / "five", [f"u{i}" for i in range(5)])        # 8 services pass
+    _override(tmp_path / "six", [f"u{i}" for i in range(6)])        # 8 services pass
     with pytest.raises(CliError) as caught:
-        _override(tmp_path / "six", [f"u{i}" for i in range(6)])    # 9 services
+        _override(tmp_path / "seven", [f"u{i}" for i in range(7)])  # 9 services
     assert caught.value.code == "too_many_kernels"
     assert "9" in str(caught.value)
 
@@ -114,15 +116,16 @@ def test_docker_override_is_unchanged_by_the_runtime_parameter(tmp_path: Path) -
 
 
 @pytest.mark.parametrize("name", ["kernel-token-kernel-verify", "kernel-token-kernel-agent",
-                                  "kernel-token-kernel-pair-1", "kernel-token-kernel-user-ivan",
-                                  "kernel-token-kernel-user-" + "a" * 50])
+                                  "kernel-token-kernel-user-ivan", "kernel-token-kernel-user-" + "a" * 50])
 def test_kernel_token_names_match(name: str) -> None:
     from reader.cli.stack import NAME_PATTERN
 
     assert NAME_PATTERN.fullmatch(name)
 
 
-@pytest.mark.parametrize("name", ["kernel-token-kernel-user-", "kernel-token-x", "kernel-token-kernel-pair-2",
+@pytest.mark.parametrize("name", ["kernel-token-kernel-user-", "kernel-token-x",
+                                  "kernel-token-kernel-pair-1",  # ADR-0045: the removed pair kernel
+                                  "kernel-token-kernel-pair-2",
                                   "kernel-token-kernel-user-" + "a" * 51, "kernel-token-kernel-user-Ivan",
                                   "kernel-token-kernel-user--x"])
 def test_other_kernel_token_names_are_refused(name: str) -> None:
@@ -144,8 +147,7 @@ def test_b_delivery_plan_adds_one_token_file_per_kernel_to_its_caller(tmp_path: 
     plan = make_plan(Rendered.parse(case["rendered"]), config)
     tokens = [(d.service, d.uid, d.name) for d in plan.deliveries if d.name.startswith("kernel-token-")]
     assert tokens == [
-        ("api", 10001, "kernel-token-kernel-pair-1"), ("api", 10001, "kernel-token-kernel-user-anna"),
-        ("api", 10001, "kernel-token-kernel-user-ivan"),
+        ("api", 10001, "kernel-token-kernel-user-anna"), ("api", 10001, "kernel-token-kernel-user-ivan"),
         ("worker", 10001, "kernel-token-kernel-agent"), ("worker", 10001, "kernel-token-kernel-verify"),
     ]
     assert not any(name.startswith("kernel-token-") for name in plan.sources)   # generated, not resolved
@@ -294,7 +296,7 @@ def test_switch_b_to_docker_deletes_vms_and_helper_anchor_before_up(
     assert _at(world.journal, "run", "container", "network", "delete", "reader-vec-net-kernel-verify") < up
     assert _at(world.journal, "run", "sudo", "-n", "/usr/local/sbin/reader-kernel-pf", "down", "stack") < up
     rm = world.runner.argvs("docker", "compose", "-p", "reader-vec", "rm", "-sf")[0]
-    assert {"fwd-verify", "fwd-agent", "fwd-pair-1", "fwd-user-ivan", "fwd-user-anna"} <= set(rm)
+    assert {"fwd-verify", "fwd-agent", "fwd-user-ivan", "fwd-user-anna"} <= set(rm)
 
 
 def test_no_switch_no_withdrawal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
