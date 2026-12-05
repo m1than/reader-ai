@@ -191,7 +191,7 @@ if ((DRILL)); then
   check "fresh stack (volumes recreated)" drill_step "fresh stack (volumes recreated)"
   check "reader restore onto the fresh stack" drill_step "reader restore onto the fresh stack"
   check "stack healthy after restore" drill_step "stack healthy after restore"
-  check "restored database holds this run's live-check passkey" drill_step "restored database holds this run's live-check passkey"
+  check "restored database holds the drill's passkey row" drill_step "restored database holds the drill's passkey row"
   check "restored blob" drill_step "restored blob"
   drill_removed() { [[ -f "$DRILL_REPORT" && "$(jq -r '.cleanup // false' "$DRILL_REPORT")" == "true" ]]; }
   check "drill project removed (containers and volumes)" drill_removed

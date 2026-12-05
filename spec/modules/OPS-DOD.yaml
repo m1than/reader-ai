@@ -147,10 +147,12 @@ requirements:
       Subcommands a script parses by hand (positional words outside `add_parser`) are not seen by T10; reviews
       catch them.
       **Disabled labels.** index.mjs declares, as data, the live labels whose section does not run, each with its
-      reason: today the stage-1 drill labels under `if ((DRILL))` (`reader backup`, `backup files are 0600`, `fresh
-      stack (volumes recreated)`, `reader restore onto the fresh stack`, `stack healthy after restore`, `restored
-      database holds this run's live-check passkey`; reason S1.OPS-CLI-restore-seed). A declared disabled label that
-      its key's scripts do not emit is an error (stale).
+      reason. A declared disabled label that its key's scripts do not emit is an error (stale). Today the list is
+      empty: the stage-1 drill labels under `if ((DRILL))` were disabled until S1.OPS-CLI-restore-seed; since then
+      `stage-1.sh --drill` runs the throwaway drill (OPS-CLI FR-CLI-18, project `restore-seed-<8 hex>`, never the
+      owner's) and verify-all.sh runs stage-1.sh with `--drill`, so those labels reach `live.log` (amended
+      2026-12-06, V.DOD-gaps P10; the label `restored database holds this run's live-check passkey` became
+      `restored database holds the drill's passkey row`).
       For an `enforced` operation also: a `missing` cell; an `items` id of a draft spec; an `items` id that no test
       file traces; a `live` label in the disabled list. For tracked operations T10 prints, as information, the
       missing count and the untraced items per operation.

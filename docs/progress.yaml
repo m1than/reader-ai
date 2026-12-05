@@ -16,7 +16,12 @@ budget:
   live_runs_by_agent: "owner 2026-11-22: the agent may run `bash e2e/live/stage-1.sh` and `bash e2e/live/verify-all.sh`
     itself (allow rules in .claude/settings.json). Those scripts docker-exec internally only to fetch the test user's
     one-time bootstrap link and reset the test user; they never print or store a secret, and the agent still never runs
-    docker exec directly. Changes to e2e/live/** therefore get a deep-reviewer pass for secret handling."
+    docker exec directly. Changes to e2e/live/** therefore get a deep-reviewer pass for secret handling.
+    Clarified 2026-12-06 (V.DOD-gaps P10): stage-1.sh --drill, which verify-all.sh now passes, also runs psql and
+    one-off containers, and `reader up`, backup, down and restore, inside a throwaway Compose project
+    restore-seed-<8 hex> (server/tests/cli/test_restore_drill.py, OPS-CLI FR-CLI-18: local images, an in-memory
+    keyring with a generated database password, removed at the end); never in the owner's project, and nothing it
+    prints is a secret."
   dataset_label_by_agent: "owner 2026-12-04 (confirm round 3): the agent may run `bash spikes/lesson-dataset/label.sh`, which reads the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed). Lifetime cap $0.10 from live_runs_usd, recorded in the ledger."
   intake_cost_by_agent: "owner 2026-12-05 (confirm round 5): the agent may run `bash spikes/intake-cost/run.sh`, which reads the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed). Lifetime cap $1 from live_runs_usd, recorded in the ledger."
   prereq_cost_by_agent: "owner 2026-12-05 (confirm round 5): the agent may run `bash spikes/prerequisites-cost/run.sh` (joint prerequisites-cost + principle-pair-cost, two L02 runs) after its pre-registration has deep-reviewer approval; Keychain read inside the spike container only (never printed). Lifetime cap $16 from live_runs_usd, recorded in the ledger."
@@ -600,7 +605,9 @@ tasks:
         axe: no serious/critical). Found and fixed: WEB-UI /api/me id string, WEB-UI nested lesson metadata, OPS-CLI
         kernels profile, doctor detail. Remaining owner step: own passkey in Safari (reader bootstrap). Follow-up: F01
         references show raw span ids and one empty item (WEB-NOTEBOOK skip empty refs; fixture titles).
-        --drill disabled until S1.OPS-CLI-restore-seed. script ready; awaits the owner run. e2e/live/stage-1.sh --config <reader.yaml> [--drill] with helpers
+        --drill: since S1.OPS-CLI-restore-seed (2026-12-06) it runs the throwaway drill (project restore-seed-<8 hex>,
+        never the owner's), and verify-all.sh passes --drill (V.DOD-gaps P10); the notes below on volume deletion and
+        the restore precondition describe the old drill. script ready; awaits the owner run. e2e/live/stage-1.sh --config <reader.yaml> [--drill] with helpers
         e2e/live/lib/{passkey_check,secret_scan}.py (outside the spec gate). Non-destructive by default (≈ 5 min; restarts
         api and postgres, stops and restarts the watcher). --drill deletes and recreates the pgdata and blobs volumes
         after a backup. Known risk for --drill: the api seeds users rows from reader.yaml at startup, so OPS-CLI's restore
@@ -1563,6 +1570,13 @@ tasks:
         would mark every [db] item MISSING, so it is not regenerated here. Also without a producer (index additions
         since 1635505): pages /import (course.plan) and /observability (obs.view), course.plan latency (p95 500 ms,
         n 20).",
+      p10: "2026-12-06 (V/drill-wire, from V/wave4): verify-all.sh runs stage-1.sh --drill (the throwaway drill of
+        S1.OPS-CLI-restore-seed; never the owner's project), so stack.backup x functional, security and stack.restore
+        x functional, recovery get live evidence. tools/dod/index.mjs DISABLED_LABELS is empty (OPS-DOD FR-DOD-3
+        amended, index.test.mjs asserts the empty list, the --drill call and the emitted drill labels). Label renamed
+        in stage-1.sh, test_restore_drill.py, operations.yaml and OPS-CLI FR-CLI-18 (H2 pairs the test with its
+        spec): \"restored database holds this run's live-check passkey\" -> \"restored database holds the drill's
+        passkey row\". Not run against the stack here; the coordinator's next verify-all is the evidence.",
       producers: "2026-12-04 (V/dod-gaps), unexecuted against the stack (no Docker, no reader up, no spend in this
         session): e2e/live/dod-report.sh (pytest xunit1, Vitest JSON, [browser] Playwright JSON, then report.mjs;
         READER_LIVE and READER_LIVE_COMPILE unset for pytest, so $0); verify-all.sh runs it last and folds its exit

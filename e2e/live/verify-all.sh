@@ -4,14 +4,18 @@
 #   reader up --config ~/path/to/reader.yaml          # first; the reader.yaml declares the learner `live-check`
 #   bash e2e/live/verify-all.sh --config ~/path/to/reader.yaml
 #
-# Runs e2e/live/stage-1.sh (stack, edge, ADR-0026 secrets, software passkey, watcher) and the Playwright browser suite
+# Runs e2e/live/stage-1.sh --drill (stack, edge, ADR-0026 secrets, software passkey, watcher, and the backup-restore
+# drill on a throwaway Compose project) and the Playwright browser suite
 # in e2e/web/live/ (CDP virtual passkey, lesson rendering, notebook cells, sandbox probes, CSP, axe), then
 # e2e/live/dod-report.sh: the server, web and [browser] suites with their reporters and tools/dod/report.mjs over
 # e2e/live/out/results/, which rewrites docs/dod/INDEX.md and report.json (OPS-DOD FR-DOD-10). Writes
 # e2e/live/out/REPORT.md (one PASS/FAIL line per check, timings, artifact paths, one line per operation) and exits 1
 # on any FAIL, including a report.mjs exit other than 0.
-# Starts nothing; changes only the test learner `live-check` (reset, fixture lesson) and restarts api and postgres
-# once (stage-1 watcher checks). Never prints a secret, a token or the environment.
+# Starts nothing on the owner's stack; changes only the test learner `live-check` (reset, fixture lesson) and restarts
+# api and postgres once (stage-1 watcher checks). The drill (OPS-CLI FR-CLI-18, server/tests/cli/test_restore_drill.py)
+# runs `reader up`, backup, down and restore on its own project `restore-seed-<8 hex>` from the local images, with an
+# in-memory keyring, and removes it at the end; it asserts that name before every destructive step, so the owner's
+# project and its volumes are never touched. Never prints a secret, a token or the environment.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -103,7 +107,8 @@ since="$(cd "$ROOT/server" && "${LEDGER_PY[@]}" --print-now 2>/dev/null || true)
 
 # --- Stage 1 ----------------------------------------------------------------------------------------------------------
 t0=$SECONDS
-bash "$ROOT/e2e/live/stage-1.sh" --config "$CONFIG" 2>&1 | strip >"$OUT/stage-1.log" || true
+# --drill: the backup-restore drill on a throwaway project restore-seed-<8 hex>, never "$PROJECT" (OPS-DOD P10).
+bash "$ROOT/e2e/live/stage-1.sh" --config "$CONFIG" --drill 2>&1 | strip >"$OUT/stage-1.log" || true
 stage1_s=$((SECONDS - t0))
 # POSIX classes, not \s: macOS grep and sed do not know \s.
 grep -E '^[[:space:]]+(PASS|FAIL) ' "$OUT/stage-1.log" | sed -E 's/^[[:space:]]+//; s/^(PASS|FAIL) /\1 stage-1: /' >>"$RESULTS" || true

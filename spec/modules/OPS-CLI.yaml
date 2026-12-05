@@ -401,7 +401,10 @@ requirements:
       blob are back. On the fresh stack it also records which tables hold rows (the
       measurement behind the system class) and fails if one is outside the system and seeded classes. With
       `READER_DRILL_REPORT=<file>` it writes each step's result there as JSON (no value, no secret).
-      `e2e/live/stage-1.sh --drill` runs this test and reads that file; it never touches the owner's project.
+      `e2e/live/stage-1.sh --drill` runs this test and reads that file; it never touches the owner's project. The
+      report's step names are stage-1.sh's check labels; the passkey step is `restored database holds the drill's
+      passkey row` (the row the drill inserts, not a passkey of the owner's `live-check` run; renamed 2026-12-06,
+      V.DOD-gaps P10).
     tests_planned:
       - "change server/tests/cli/test_maintenance.py [unit]: the restore's stop and start argv name api, worker, worker-judge, mcp and caddy; a failing pg_restore still starts all five"
       - "add server/tests/cli/test_restore_tables.py [unit, db]: the three classes are disjoint and every name is well formed; the query skips exactly the system and seeded tables and adds each seeded predicate; on a migrated database after SRV-AUTH prepare, every table is classified, the query returns 0, and counted rows make it non-zero"
