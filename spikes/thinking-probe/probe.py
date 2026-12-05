@@ -453,6 +453,15 @@ def start_proxy(dry: bool) -> Record:  # pragma: no cover - container only (the 
                     conn = http.client.HTTPSConnection("api.anthropic.com", 443, timeout=CALL_TIMEOUT_S,
                                                        context=ssl.create_default_context())
                     try:
+                        conn.connect()  # DNS, TCP, TLS: a failure here sent nothing, so it settles at $0
+                    except Exception as exc:
+                        conn.close()
+                        rec.update({"error_type": f"connect:{type(exc).__name__}", "usd": 0.0, "settled": True,
+                                    "status": None})
+                        return self.reply(502, "application/json", json.dumps(
+                            {"type": "error", "error": {"type": "api_error",
+                                                        "message": "probe proxy: upstream unreachable"}}).encode())
+                    try:
                         conn.request("POST", self.path, body=body, headers=headers)
                         resp = conn.getresponse()
                         raw = resp.read()
@@ -685,7 +694,7 @@ def call_codes(c: Mapping[str, Any], control_answered: bool) -> tuple[list[str],
             void.append("no_request_seen")  # a result without a request through the proxy: not observed
         elif any(q.get("status") != 200 or not q.get("settled") or not q.get("usage") for q in fwd):
             void.append("response_unverified")  # every response is the evidence: each a settled, parsed 200
-        if c.get("thinking_settle") is None and not fail:
+        if c.get("thinking_settle") is None and not fail and not void:
             fail.append("thinking_unreported")
         if not model and not void:
             void.append("model_unverified")
@@ -707,7 +716,9 @@ def control_codes(c: Mapping[str, Any] | None) -> tuple[bool, bool, list[str]]:
         void.append(f"control_failed:{c.get('error')}")
     elif not thought:
         void.append("control_no_thinking")
-    return bool(ok), thought, void
+    # the differential needs a control the API accepted outright: a 400 on it too makes a 400 on `disabled` void
+    answered = bool(ok) and not any(q.get("status") == 400 for q in fwd)
+    return answered, thought, void
 
 
 def verdict_of(rows: list[Record], models: list[str], dry_run: bool) -> Record:
@@ -737,7 +748,10 @@ def verdict_of(rows: list[Record], models: list[str], dry_run: bool) -> Record:
         n_override = sum(1 for _, a in ARMS if a == "override")
         if len(overrides) < n_override:
             voids.append("override_calls_missing" + (":cap" if any(s["model"] == m for s in skips) else ""))
-        if fails:
+        if run_void:  # not the pre-registered configuration, or not seen to the end: nothing is final
+            outcome = "void"
+            voids += cvoid
+        elif fails:
             outcome = "fail"
         elif voids or cvoid:
             outcome = "void"
@@ -1016,6 +1030,19 @@ def self_test(here: Path) -> None:
     assert v["models"][S]["outcome"] == "void" and v["run_void"] == ["sdk_or_cli_version"], "wrong SDK: void"
     v = verdict_of([env, ok1, ok2, good_c], [S], False)
     assert v["models"][S]["outcome"] == "void", "stream incomplete: void"
+    bad = call(S, "O1", "override", [req(dis, ts=5)], ts=5)
+    v = verdict_of([{"t": "env", "sdk": "0.2.186", "cli": CLI_VERSION}, bad, ok2, good_c, {"t": "end"}], [S], False)
+    assert v["models"][S]["outcome"] == "void", "a run-level void outranks a measured fail"
+    r = outcome(call(S, "O1", "override", [req(dis, status=400)], ts=0, error="ResultError"), ok2,
+                call(S, "C", "control", [req(None, status=400), req(None, blocks={"thinking": 1}, ts=9)], ts=9))
+    assert r["outcome"] == "void" and "override_400_control_unanswered" in r["void"], "control also got a 400"
+    r = outcome(ok1, call(S, "O2", "override", [req(dis, status=529), req(dis)], ts=None))
+    assert r["outcome"] == "void" and r["fail"] == [], "unobserved and unreported: void, not thinking_unreported"
+    connect_fail = {"forwarded": True, "settled": True, "thinking": dis, "status": None, "usd": 0.0,
+                    "error_type": "connect:OSError"}
+    assert charge({"error": "ResultError", "requests": [connect_fail]}, 0.5) == 0.0, "connect failure: $0"
+    r = outcome(ok1, call(S, "O2", "override", [connect_fail], ts=0, error="ResultError"))
+    assert r["outcome"] == "void" and r["void"] == ["harness_error:ResultError"], "connect failure: void"
 
     # the cap loop
     rows: list[Record] = []

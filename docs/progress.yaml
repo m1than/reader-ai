@@ -3080,7 +3080,11 @@ tasks:
         $0.182080 a call: 4 requests at the 1,024 cap, input at the 1-hour write rate). Dry run (stub upstream,
         --network none, $0) ok: the CLI sends {type: disabled} with the override for both models and {type:
         adaptive, display: updates} without it; after a 400 it re-sends once",
-      review: "pending",
+      review: "deep-reviewer (Fable), pre-registration: round 1 on 35445cf3 changes (1 blocking: a 401/403/404 on
+        every call or a CLI that never reached the API was a measured fail; fixed in 48dc0a65: override_rejected
+        needs a 400 invalid_request_error on disabled with the control answered, other 4xx void upstream_4xx, no
+        answered disabled request void harness_error); round 2 on 48dc0a65 VERDICT approve; its non-blocking items
+        applied as README revision 2 (connect failure settles $0, run-level voids outrank fails, reserve base 1,294)",
       run: "not run; the coordinator runs `bash spikes/thinking-probe/run.sh` after the merge, then records the run
         log, RESULT.md and the budget.ledger row" }
   - { id: V.spike.rerank-local, stage: V, kind: spike, status: blocked, needs: [V.spike.prefix-find],

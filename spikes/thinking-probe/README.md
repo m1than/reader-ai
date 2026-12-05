@@ -91,7 +91,13 @@ override and is void (revision 1 below). A **measured fail code** on an override
 4. `thinking_unreported`: the call succeeded but the settle path has no count (the server could not show thinking 0
    either; as spikes/mcp-judge V-1, "an unreported count fails").
 5. `other_error:<class>`: the API answered a `disabled` request 200 and the call still failed (the CLI or SDK
-   rejected what came back).
+   rejected what came back). This includes a call that exhausts the 1,024 output cap through all four requests and
+   ends in an error result: under the owner's "no error" rule that is a fail, though caused by the cap, and the
+   report says so.
+
+Precedence: a run-level void (wrong SDK/CLI pair, stream incomplete) outranks everything, then a measured fail code,
+then a call-level void. Code 4 applies only to a call with no void code. For code 1 the control counts as answered
+only when it got a 200 and no 400.
 
 **Outcome per model:**
 
@@ -161,9 +167,11 @@ left covers its reserve; each call is charged max(SDK-reported cost, the proxy's
 when anything forwarded went unsettled or it failed with nothing seen by the proxy; the proxy refuses a fifth request
 (count and record in one critical section) or a larger `max_tokens`. The input side of the reserve is assumed, not
 enforced: the dry run's request bodies were 2,291–2,398 bytes, which at SRV-AGENT's `chars_per_token_floor` 2.0 is
-at most 1,199 tokens against the reserve's 1,315-token base. If a call still overshoots its reserve, `left` shrinks by
-its real charge and later calls are skipped, so at most one call can pass its reserve, and the run's margin under
-the cap is $0.180640. The ledger row's `usd` is the SDK-reported total (spike skill § 6).
+at most 1,199 tokens against the reserve's 1,294-token base (490 bytes × 0.6 + 1,000). If calls overshoot their
+reserves, `left` shrinks by their real charges and a call starts only while `left` covers its reserve, so the total
+passes $1.00 only by what the last started call charges beyond `left`; reaching that needs more than the run's
+$0.180640 margin in cumulative input overshoot (about 22,500 Opus input tokens against 2.4 kB bodies). A connection
+failure before anything is sent (DNS, TCP, TLS) settles at $0, so a down network does not use up the cap. The ledger row's `usd` is the SDK-reported total (spike skill § 6).
 
 ## No re-roll
 
@@ -214,6 +222,11 @@ repository. Before `results/` is committed, each recorded `error_message` (≤ 3
    settled, parsed 200); `control_failed`; the proxy's request cap counts and records in one critical section; the
    call's records are copied under the lock; request body bytes and `max_tokens` recorded; the Metrics line on the
    control's field, the evidence note, the amendment wording, the scope list, the error-message read before commit.
+2. 2026-12-06, after deep-reviewer round 2 (approve, on 48dc0a65), its non-blocking items: the reserve base corrected
+   to 1,294 tokens and the overshoot sentence reworded (Cost); a connect failure (DNS, TCP, TLS) settles at $0 and is
+   void `harness_error`; run-level voids outrank measured fails; `thinking_unreported` only on a call with no void
+   code; the control counts as answered for code 1 only with a 200 and no 400; code 5 names the output-cap case.
+   Self-test cases added for each; dry run re-run ok.
 
 ## Run log
 
