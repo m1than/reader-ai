@@ -161,13 +161,14 @@ async def test_chips_and_picks(pg: Pg, tmp_path: Path) -> None:
         assert v["slot"] == "Q6" and [x["ordinal"] for x in v["lessons"]] == [1, 2, 3, 4]
         ivan, anna = w.lessons["ivan"], w.lessons["anna"]
         url = f"/api/goal/intakes/{v['intake_id']}/steps"
-        for picks in (
-            {"focus_lessons": [str(anna[0])], "skip_lessons": []},
-            {"focus_lessons": [str(ivan[0])], "skip_lessons": [str(ivan[0])]},
-            {"focus_lessons": [str(x) for x in ivan] + [str(ivan[0])], "skip_lessons": []},
+        for picks, code in (
+            ({"focus_lessons": [str(anna[0])], "skip_lessons": []}, "lesson_unknown"),
+            ({"focus_lessons": [str(ivan[0])], "skip_lessons": [str(ivan[0])]}, "lesson_unknown"),
+            ({"focus_lessons": [str(ivan[0]), str(ivan[0])], "skip_lessons": []}, "goal_invalid"),
+            ({"focus_lessons": [str(x) for x in ivan] + [str(anna[1]), str(anna[2])], "skip_lessons": []}, "goal_invalid"),
         ):
             r = await c.post(url, json={"step": v["step"], **picks})
-            assert r.status_code == 400 and r.json()["error"] in ("lesson_unknown", "goal_invalid"), picks
+            assert (r.status_code, r.json()["error"]) == (400, code), picks
         await execute(w.engine, "UPDATE lessons SET deleted_at = now() WHERE id = :l", l=ivan[2])
         r = await c.post(url, json={"step": v["step"], "focus_lessons": [str(ivan[2])], "skip_lessons": []})
         assert (r.status_code, r.json()["error"]) == (400, "lesson_unknown")

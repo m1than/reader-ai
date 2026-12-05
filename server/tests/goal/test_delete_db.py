@@ -17,6 +17,7 @@ from .conftest import (
     approve,
     client,
     execute,
+    fresh_pg,
     i1_to_summary,
     need,
     rows,
@@ -82,9 +83,9 @@ async def test_outside_deletion_an_approved_row_cannot_be_deleted(pg: Pg, tmp_pa
             await execute(w.engine, "DELETE FROM learner_goals")
 
 
-async def test_the_goal_page_delete(pg: Pg, tmp_path: Path) -> None:
+async def test_the_goal_page_delete(pg_container: tuple[Pg, Any], tmp_path: Path) -> None:
     need("reader.goal.routes")
-    async with world(pg, tmp_path) as w, client(w) as c:
+    async with world(fresh_pg(pg_container), tmp_path) as w, client(w) as c:
         await seed(w, c)
         url = f"/api/goal?course_id={w.courses['ivan']}"
         r = await c.request("DELETE", url, json={"confirm": "anna"})
@@ -93,7 +94,7 @@ async def test_the_goal_page_delete(pg: Pg, tmp_path: Path) -> None:
         r = await c.request("DELETE", url, json={"confirm": "ivan"})
         assert (r.status_code, r.json()["error"]) == (401, "reauth_required")
         assert await scalar(w.engine, "SELECT count(*) FROM learner_goals") == 2
-    async with world(pg, tmp_path / "fresh") as w, client(w) as c:
+    async with world(fresh_pg(pg_container), tmp_path / "fresh") as w, client(w) as c:
         await seed(w, c)
         await execute(w.engine, "UPDATE courses SET deleted_at = now(), position = NULL WHERE id = :c",
                       c=w.courses["ivan"])  # a tombstoned course's goal can still be deleted
@@ -102,12 +103,12 @@ async def test_the_goal_page_delete(pg: Pg, tmp_path: Path) -> None:
         assert await rows(w.engine, "SELECT id FROM learner_goals") == []
 
 
-async def test_deletion_is_complete_over_generated_data(pg: Pg, tmp_path: Path) -> None:
+async def test_deletion_is_complete_over_generated_data(pg_container: tuple[Pg, Any], tmp_path: Path) -> None:
     """INV-GOAL-5 over a few generated shapes (bounded: each example migrates a database)."""
     store = need("reader.goal.store")
     for n, shape in enumerate(((1, 0), (2, 1), (0, 2))):
         approvals, drafts = shape
-        async with world(pg, tmp_path / f"s{n}") as w:
+        async with world(fresh_pg(pg_container), tmp_path / f"s{n}") as w:
             for handle in ("ivan", "anna"):
                 async with client(w, handle) as c:
                     for _ in range(approvals):

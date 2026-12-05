@@ -1,6 +1,7 @@
 # VEC-GOAL-6 — drift re-ask triggers (SRV-GOAL FR-GOAL-17), hand-written from ADR-0046 Decision 3 (slice 1: 50% of
 # the plan's lessons done, a re-plan, the plan's end date passed; at most one re-ask per 7 days; the owner's answer
-# 6, confirm round 5). `due(now, goal, plan, lessons, reasks, policy)` returns the trigger or null.
+# 6, confirm round 5). `due(now, goal, plan, lessons, reasks, policy)` returns the trigger or null. The 7-day rate
+# counts the current version's approval as well as every re-ask (SRV-GOAL FR-GOAL-17).
 #   goal: null (no current version) or {approved_at} of the current version
 #   plan: null or {start_date, total_weeks, confirmed_at} (SRV-PLAN study_plans); end = start_date + 7 × total_weeks − 1
 #   lessons: {total, done} — the course's lessons not deleted and not skipped, and those with a lesson_progress row
@@ -27,6 +28,13 @@ cases:
     lessons: { total: 4, done: 2 }
     reasks: []
     expect: half
+  - id: approved-six-days-ago-is-not-re-asked
+    now: "2026-11-20T10:00:00Z"
+    goal: { approved_at: "2026-11-14T10:00:01Z" }
+    plan: { start_date: "2026-10-01", total_weeks: 4, confirmed_at: "2026-10-01T09:00:00Z" }
+    lessons: { total: 4, done: 4 }
+    reasks: []
+    expect: null
   - id: one-below-half
     now: "2026-11-20T10:00:00Z"
     goal: { approved_at: "2026-11-01T10:00:00Z" }

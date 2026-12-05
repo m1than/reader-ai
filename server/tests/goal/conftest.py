@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime as dt
 import importlib
 import json
+import os
 import secrets
 import shutil
 import subprocess
@@ -172,6 +173,7 @@ async def make_world(pg: Pg, tmp: Path) -> World:
     from reader.config import Secret, load_config
     from reader.db import DbTarget, make_engine, migrate
 
+    os.makedirs(tmp, exist_ok=True)
     path = tmp / "reader.yaml"
     path.write_text(textwrap.dedent(CONFIG), encoding="utf-8")
     settings = settings_from_config(load_config(path))

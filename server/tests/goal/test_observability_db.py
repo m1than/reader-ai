@@ -1,5 +1,8 @@
 """SRV-GOAL FR-GOAL-21: no goal text in spans, logs or job arguments. [api, fake Provider]
 
+Tracing is installed as SRV-OBS's own tests install it (reader.obs.setup with an in-memory exporter behind the
+allow-list exporter), so the server's tracer records real spans; the test asserts that it captured some.
+
 @trace FR-GOAL-21
 """
 
@@ -11,6 +14,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+from obs.conftest import finished, obs_setup
 
 from .conftest import (
     FakeJobs,
@@ -30,18 +35,8 @@ pytestmark = pytest.mark.anyio
 CANARY = "CANARY-GOAL-7c1f"
 
 
-async def test_canaries_reach_no_span_log_or_job_args(pg: Pg, tmp_path: Path, caplog: Any) -> None:
-    need("reader.goal.routes")
-    from opentelemetry import trace
-    from opentelemetry.sdk.trace import TracerProvider
-    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-
-    exporter = InMemorySpanExporter()
-    tracer_provider = TracerProvider()
-    tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
-    trace.set_tracer_provider(tracer_provider)
-    caplog.set_level(logging.DEBUG)
+async def exercise(pg: Pg, tmp_path: Path) -> list[str]:
+    """Every route (a refused request included) and both jobs, with canaries in every goal text; returns job args."""
     jobs = FakeJobs()
     provider = FakeProvider([
         Reply(json.dumps({"probe": f"{CANARY} отражение. Где?"}, ensure_ascii=False)),
@@ -72,9 +67,18 @@ async def test_canaries_reach_no_span_log_or_job_args(pg: Pg, tmp_path: Path, ca
         await run_sweep(w)
         job_args = [json.dumps(a) for _k, a in jobs.enqueued]
         job_args += [r[0] for r in await rows(w.engine, "SELECT args::text FROM job_keys WHERE kind LIKE 'goal.%'")]
-    texts = [json.dumps(dict(s.attributes or {}), ensure_ascii=False) for s in exporter.get_finished_spans()]
-    texts += [json.dumps(dict(e.attributes or {}), ensure_ascii=False) for s in exporter.get_finished_spans()
-              for e in s.events]
+    return job_args
+
+
+async def test_canaries_reach_no_span_log_or_job_args(pg: Pg, tmp_path: Path, caplog: Any) -> None:
+    need("reader.goal.routes")
+    caplog.set_level(logging.DEBUG)
+    with obs_setup("api") as (handle, memory):
+        job_args = await exercise(pg, tmp_path)
+        spans = finished(handle, memory)
+    assert spans, "the tracer recorded spans (the oracle is not vacuous)"
+    texts = [json.dumps(dict(s.attributes or {}), ensure_ascii=False) for s in spans]
+    texts += [json.dumps(dict(e.attributes or {}), ensure_ascii=False) for s in spans for e in s.events]
     texts += [rec.getMessage() for rec in caplog.records]
     texts += job_args
     assert not [t for t in texts if CANARY in t]

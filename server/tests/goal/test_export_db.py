@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from .conftest import Pg, approve, client, i1_to_summary, need, start_intake, world
+from .conftest import Pg, approve, client, i1_to_summary, need, scalar, start_intake, world
 
 pytestmark = pytest.mark.anyio
 
@@ -56,6 +56,30 @@ async def test_export_shape_and_round_trip(pg: Pg, tmp_path: Path) -> None:
         with pytest.raises(export.ImportRefused):  # rows exist for that course
             async with w.engine.begin() as conn:
                 await export.import_goals(conn, w.users["anna"], data, course_map, lesson_map)
+
+
+async def test_invalid_lines_are_refused_and_nothing_is_written(pg: Pg, tmp_path: Path) -> None:
+    export = need("reader.goal.export")
+    async with world(pg, tmp_path) as w:
+        async with client(w) as c:
+            await approve(c, await i1_to_summary(c, w))
+        async with w.engine.connect() as conn:
+            line = json.loads((await export.goals_jsonl(conn, w.users["ivan"])).decode("utf-8"))
+        course_map = {w.courses["ivan"]: w.courses["anna"]}
+        for bad in (
+            {**line, "use_contexts": [{"where": 5, "how": ""}]},
+            {**line, "use_contexts": [{"where": "", "how": "x" * 201}]},
+            {**line, "outcome": "a\x07b"},
+            {**line, "state": "draft"},
+            {**line, "version": 0},
+            {**line, "extra": 1},
+        ):
+            data = (json.dumps(line, ensure_ascii=False) + "\n" + json.dumps(bad, ensure_ascii=False) + "\n").encode()
+            with pytest.raises(export.ImportRefused):
+                async with w.engine.begin() as conn:
+                    await export.import_goals(conn, w.users["anna"], data, course_map, {})
+            assert await scalar(w.engine, "SELECT count(*) FROM learner_goals WHERE owner_id = :o",
+                                o=w.users["anna"]) == 0
 
 
 async def test_unmapped_lessons_are_dropped(pg: Pg, tmp_path: Path) -> None:

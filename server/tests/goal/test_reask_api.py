@@ -36,6 +36,8 @@ async def test_half_is_offered_once_and_kept_until_answered(pg: Pg, tmp_path: Pa
         await approve(c, await i1_to_summary(c, w), focus_lessons=[str(lessons[0]), str(lessons[1])])
         assert await ask(c, w) is None
         await done(w, 0, 1)
+        assert await ask(c, w) is None  # approved less than 7 days ago
+        w.clock.advance(7 * 86400)
         offered = await ask(c, w)
         assert offered["trigger"] == "half" and offered["statement"] == "Я хочу проверять подписи сам."
         assert offered["refocus"] is False
@@ -59,7 +61,7 @@ async def test_replan_adjust_and_drop_part_write_no_version(pg: Pg, tmp_path: Pa
     need("reader.goal.routes")
     async with world(pg, tmp_path) as w, client(w) as c:
         await approve(c, await i1_to_summary(c, w))
-        w.clock.advance(3600)
+        w.clock.advance(7 * 86400)
         await execute(w.engine, "UPDATE study_plans SET confirmed_at = :t WHERE course_id = :c",
                       t=w.clock(), c=w.courses["ivan"])
         w.clock.advance(60)
@@ -83,6 +85,7 @@ async def test_yes_after_a_withdraw_and_foreign_reasks(pg: Pg, tmp_path: Path) -
         async with client(w) as c:
             await approve(c, await i1_to_summary(c, w))
             await done(w, 0, 1)
+            w.clock.advance(7 * 86400)
             offered = await ask(c, w)
             r = await c.post("/api/goal/versions", json={"course_id": str(w.courses["ivan"]), "base_version": 1,
                                                          "action": "withdraw"})

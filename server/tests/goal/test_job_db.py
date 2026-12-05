@@ -83,7 +83,7 @@ async def test_no_call_when_not_pending_or_too_late_or_without_consent(pg: Pg, t
     jobs = FakeJobs()
     async with world(pg, tmp_path) as w, client(w, jobs=jobs) as c:
         v, call_id = await pending_call(w, jobs, c)
-        w.clock.advance(10 - bounds()["min_call_window_s"] + 0.5)
+        w.clock.advance(bounds()["queue_wait_max_s"] + 0.5)
         provider = FakeProvider()
         await run_turn(w, call_id, provider)
         assert provider.calls == []

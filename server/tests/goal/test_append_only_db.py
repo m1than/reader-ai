@@ -27,7 +27,8 @@ async def test_non_draft_rows_survive_every_route_and_the_sweep(pg: Pg, tmp_path
         await execute(w.engine, "INSERT INTO lesson_progress (user_id, owner_id, lesson_id, done_at)"
                                 " SELECT :u, :u, id, now() FROM lessons WHERE course_id = :c", u=w.users["ivan"],
                       c=w.courses["ivan"])
-        offered = (await c.post("/api/goal/reasks", json={"course_id": course})).json()["reask"]
+        w.clock.advance(7 * 86400)
+        offered =(await c.post("/api/goal/reasks", json={"course_id": course})).json()["reask"]
         await c.post(f"/api/goal/reasks/{offered['id']}", json={"answer": "yes"})
         await c.post("/api/goal/attach", json={"material_id": "none", "course_id": course})
         await c.delete(f"/api/goal/intakes/{(await i1_to_summary(c, w))['intake_id']}")

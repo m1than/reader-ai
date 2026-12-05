@@ -23,7 +23,7 @@ def derived() -> dict[str, Any]:
     formula = i["transcript_entries_max"] * (
         2 * i["answer_chars"] + 2 * i["probe_chars"] + i["entry_overhead_chars"]
     ) + (2 * i["title_chars"] + 2 * i["probe_chars"] + i["header_overhead_chars"])
-    statement_tokens = i["statement_chars"] * i["bytes_per_char_max"] * i["tokens_per_byte_max"]
+    statement_tokens = i["statement_chars"] * i["statement_bytes_per_char"] * i["tokens_per_byte_max"]
     max_output = statement_tokens + i["thinking_allowance_tokens"]
     prompt_max = i["prompt_chars_max"]
     reserve = (
@@ -31,7 +31,7 @@ def derived() -> dict[str, Any]:
     ) * p["cache_write_1h"] / 1e6 + max_output * p["output"] / 1e6
     worst = (
         i["cli_overhead_tokens"]
-        + i["tokens_per_byte_max"] * (i["system_chars_max"] + i["bytes_per_char_max"] * prompt_max)
+        + i["tokens_per_byte_max"] * (i["system_chars_max"] + i["input_bytes_per_char_max"] * prompt_max)
     ) * p["cache_write_1h"] / 1e6 + (1 + i["cli_output_recovery_max"]) * max_output * p["output"] / 1e6
     return {
         "formula": formula, "statement_tokens": statement_tokens, "max_output": max_output, "reserve": reserve,

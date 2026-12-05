@@ -145,5 +145,5 @@ notices:
     ru: "Удалить: все версии цели, ответы интервью и вопросы тьютора о цели удаляются без возможности восстановления."
     en: "Delete: every version of the goal, the interview answers and the tutor's goal questions are deleted for good."
   course_delete:
-    ru: "У удалённого курса цель скрыта и ни на что не влияет; при восстановлении курса она вернётся. Чтобы удалить цель совсем, удалите её здесь."
-    en: "A deleted course's goal is hidden and steers nothing; restoring the course brings it back. To delete the goal for good, delete it here."
+    ru: "У удалённого курса цель скрыта и ни на что не влияет; при восстановлении курса она вернётся. Удалить её совсем можно на странице цели (до удаления курса или после восстановления) или вместе со всеми данными обучения."
+    en: "A deleted course's goal is hidden and steers nothing; restoring the course brings it back. To delete it for good, delete it on the goal page (before deleting the course or after restoring it) or with all your learning data."
