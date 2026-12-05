@@ -3,4 +3,4 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 python3 -I "$here/check.py"
-python3 -I "$here/run1b.py" "${1:-1000}"
+python3 -I "$here/run1b.py"

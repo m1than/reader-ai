@@ -270,7 +270,10 @@ output is the recommendation of ADR-0043's rule; the cap and the order are then 
    item (else `in_lesson` in a lesson session; else refused, which voids the run). Values on an answer row would be
    ignored (Decision 3: the server is the source). Decision 3's "and the item is in its pinned revision" is not
    simulated (there are no revisions), nor are dispute items. A concept flagged again while its review still waits
-   is queued once (part 1 could queue it twice; in part 1b that would serve an item twice in a session).
+   is queued once (part 1 could queue it twice; in part 1b that would serve an item twice in a session). So a
+   concept mastered, revoked and flagged again while its first review still waits is not queued again, and the
+   waiting review may serve it in the same session or day as the new flag (deep-reviewer round 2: 0 occurrences in
+   7 configurations × 300 seeds disjoint from 0–999).
 7. **What counts** is part 1's (`rules.counted`, operationalisations 1–9 above unchanged): a re-check answer counts
    under the 1-day rule; review answers count without it (operationalisation 8). In-lesson answers are now
    `in_lesson` (ADR-0043's name; part 1 wrote `lesson`).
@@ -378,7 +381,8 @@ exception stops it before `results/summary-1b.json` is written.
   last lesson's flags have no re-check).
 - Reserved slots raise uncensored decisions more per slot than a larger cap without reservation (`mastered` is last in
   the order). Expected recommendation: `cap5/slots1` or `cap5/slots2`; `revisit_when` (3) not firing.
-- Lesson-first baseline: a probe share at or above the review-first one.
+- Lesson-first baseline: a probe share at or above the review-first one (an expectation from the mechanism, pooled;
+  not guaranteed run by run, since the order also changes the random draws).
 
 ## Known by construction, not findings
 
@@ -389,7 +393,8 @@ exception stops it before `results/summary-1b.json` is written.
 - The learner stops after the last lesson: its flags are `no_recheck` and its decisions censored, as in part 1.
 - `p_decline` is 0, so every flag gets a review session. With the review opened first, a flag's re-check is served
   in the review session ahead of its review items only if it fits that session's cap; a flag that does not fit is
-  `review_first` (above, session order). So the review-first probe share is the lower of the two orders'.
+  `review_first` (above, session order). By that mechanism the review-first order is expected to give the lower
+  probe share of the two orders (an expectation, not a by-construction bound: the random draws differ).
 - The re-check schedule of the counterfactual streak lengths is not re-simulated (operationalisation 3); part 1b
   reports streak 3 only.
 
@@ -417,3 +422,8 @@ a new dated pre-registration, committed before its run.
   non-answer rows (part 1 unchanged: its review sessions have only answers; the 3 sha256 still match); stale
   `rules.py` docstrings. Timing call repeated over the 7 configurations (seed 999, output not printed): 0.012 s per
   run.
+- 2026-12-05, deep-reviewer round 2 on 52c579bb: **approve**, no blocking (relayed by the coordinator). Non-blocking
+  ones applied before the run: `run1b.py` now refuses (Void) before the first run if `git rev-parse` fails or the
+  spike directory has uncommitted changes (a re-run after a void must first commit or move
+  `results/summary-1b.json`, logged here); the re-queue sentence added to serving-model item 6; the lesson-first
+  ordering stated as an expectation, not by construction; `run1b.sh` no longer forwards a run count.

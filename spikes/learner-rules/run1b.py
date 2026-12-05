@@ -138,6 +138,13 @@ def main() -> None:
     n_runs = int(sys.argv[1]) if len(sys.argv) > 1 else 1000
     if n_runs != 1000:
         raise Void(f"runs per configuration != 1000 ({n_runs})")
+    git = ["git", "-C", str(HERE)]
+    commit = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    dirty = subprocess.run([*git, "status", "--porcelain", "--", "."], capture_output=True, text=True,
+                           check=True).stdout.strip()
+    if not commit or dirty:
+        raise Void(f"no commit or uncommitted changes in the spike directory: {commit!r} {dirty!r}")
+    meta = {"commit": commit, "dirty": dirty, "python": platform.python_version(), "seeds": f"0-{n_runs - 1}"}
     out = []
     for name, p in CONFIGS:
         s = summarise(name, p, [one_run(p, seed) for seed in range(n_runs)])
@@ -169,13 +176,6 @@ def main() -> None:
         "revisit_3_lesson_first_below": lf["probe_before_review_share"] < PROBE_SHARE,
     }
     print(json.dumps(rule, indent=1))
-    git = ["git", "-C", str(HERE)]
-    meta = {
-        "commit": subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip(),
-        "dirty": subprocess.run([*git, "status", "--porcelain", "--", "."], capture_output=True, text=True)
-        .stdout.strip(),
-        "python": platform.python_version(), "seeds": f"0-{n_runs - 1}",
-    }
     print(json.dumps(meta))
     (HERE / "results").mkdir(exist_ok=True)
     (HERE / "results" / "summary-1b.json").write_text(
