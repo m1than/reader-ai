@@ -3084,7 +3084,8 @@ tasks:
         every call or a CLI that never reached the API was a measured fail; fixed in 48dc0a65: override_rejected
         needs a 400 invalid_request_error on disabled with the control answered, other 4xx void upstream_4xx, no
         answered disabled request void harness_error); round 2 on 48dc0a65 VERDICT approve; its non-blocking items
-        applied as README revision 2 (connect failure settles $0, run-level voids outrank fails, reserve base 1,294)",
+        applied as README revision 2 (connect failure settles $0, run-level voids outrank fails, reserve base 1,294);
+        round 3 on 24c61a2b (revision 2 diff) VERDICT approve, its non-blocking items applied as revision 3 (89364765)",
       run: "not run; the coordinator runs `bash spikes/thinking-probe/run.sh` after the merge, then records the run
         log, RESULT.md and the budget.ledger row" }
   - { id: V.spike.rerank-local, stage: V, kind: spike, status: blocked, needs: [V.spike.prefix-find],
