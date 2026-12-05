@@ -523,4 +523,11 @@ Each round's findings, with its fix, are listed under Revisions.
 
 ## Run log
 
-(none yet)
+- 2026-12-05T20:17:00Z, coordinator (agent, under `budget.prereq_cost_by_agent`), `bash spikes/prerequisites-cost/run.sh`
+  (fd1c8fd6; the source symlinked to the main checkout's pages): run 20261205T201700Z, **measured, stop `truncated`**
+  at the draft: 32,000 output tokens (12,935 thinking), `error_max_budget_usd` after a CLI recovery request, and one
+  logged SDK ResultError. No valid notebook, so no checks or prerequisites ran. Cost $1.366091.
+- 2026-12-05T20:22:54Z, same invocation: run 20261205T202254Z, **measured, stop `passed`**, 0 loops. Draft $0.759436
+  (26,733 output tokens), fact_check $0.259528, review $0.446020, prerequisites $0.428904. `teaches` 10. Cost $1.893888.
+- `driver.py next`: "done: two measured runs". `evaluate.py`: prerequisites-cost **undecided**, principle-pair-cost
+  **fail**, spend $3.259979. Applied in RESULT.md.
