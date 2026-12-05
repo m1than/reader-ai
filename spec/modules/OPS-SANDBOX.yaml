@@ -405,8 +405,12 @@ invariants:
       8889 on 0.0.0.0 and on [::] fails (EADDRINUSE, or EADDRNOTAVAIL/EAFNOSUPPORT when the container has no IPv6).
       [image] (A cell may still call `POST /control/exit` itself; that resets its own principal's container only, which
       ADR-0022 permits.)
-      Under B / token mode (ADR-0042, kernel_runtime_b_revision): the above holds also under B [vm] (cases a to d
-      unchanged).
+      Under B / token mode (ADR-0042, kernel_runtime_b_revision): the above holds also under B [vm], cases b to d
+      unchanged; in (a) `ptrace(PTRACE_ATTACH, 1)` fails with EPERM, and `process_vm_readv` on PID 1 fails with EPERM,
+      or with ENOSYS when the same call on the calling process's own memory also fails with ENOSYS (the VM kernel is
+      built without the syscall, so it reads no process's memory). Measured 2026-12-05 in an apple/container 1.7.1 VM
+      (kernel 6.18.56): `CONFIG_CROSS_MEMORY_ATTACH` is not set in /proc/config.gz, Seccomp 0, and process_vm_readv
+      returns ENOSYS for PID 1 and for the caller itself.
     tests_planned:
       - "add to server/tests/sandbox/test_vm.py [vm]: cases (a), (b), (d) and SIGTERM, SIGINT, SIGCHLD of (c)"
   - id: INV-SANDBOX-7

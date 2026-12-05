@@ -524,12 +524,19 @@ for addr, port in targets:
 print(json.dumps(out))
 """
 
+# The given servers plus every nameserver of the VM's /etc/resolv.conf (VEC-SANDBOX-2 dns-servers).
 UDP_DNS = r"""
 import json, socket, sys
 out = {}
 query = bytes.fromhex("abcd01000001000000000000076578616d706c6503636f6d0000010001")
-for addr in json.loads(sys.argv[1]):
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+addrs = list(json.loads(sys.argv[1]))
+try:
+    with open("/etc/resolv.conf") as f:
+        addrs += [p[1] for p in (line.split() for line in f) if len(p) > 1 and p[0] == "nameserver"]
+except OSError:
+    pass
+for addr in dict.fromkeys(addrs):
+    s = socket.socket(socket.AF_INET6 if ":" in addr else socket.AF_INET, socket.SOCK_DGRAM)
     s.settimeout(1.0)
     try:
         s.sendto(query, (addr, 53))
