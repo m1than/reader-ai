@@ -41,6 +41,7 @@ class Params:
     # serving model (a review session of its own, server-written `serve` rows, re-checks first in every session).
     serving: str = "adr0041"
     reserved_mastered: int = 0  # re-check slots reserved for due `mastered` concepts (ADR-0043 Decision 4, H-cap)
+    review_first: bool = True  # 1b: on a review day the review session is opened before the lesson session
 
 
 @dataclass
@@ -105,8 +106,8 @@ class Sim:
             self.mastered_interval[c] = 1
         elif before == "mastered" and cs.state == "mastered":
             self.mastered_interval[c] *= 2
-        if why in ("error_run", "attempts"):
-            self.pending_review.append(c)
+        if why in ("error_run", "attempts") and not (self.p.serving == "adr0043" and c in self.pending_review):
+            self.pending_review.append(c)  # 1b: a concept re-flagged while its review waits is queued once
         if not correct and not self.known[c] and self.rng.random() < self.p.p_feedback:
             self.known[c] = True
 
@@ -139,35 +140,43 @@ class Sim:
         return min(self.items[c], key=lambda i: self.item_last_answer.get(i, 0))
 
     def session_1b(self, day: int, sid: str, lesson: tuple[int, int]) -> None:
-        """ADR-0043 Decision 3. A study day with earlier flags waiting opens the review session first (README, part
-        1b), then the lesson session; each session schedules its due re-checks before anything else."""
-        to_review = list(self.pending_review)
-        if to_review:
-            if self.rng.random() < self.p.p_decline:
-                for c in to_review:
-                    self.pending_review.remove(c)
-            else:
-                rid = f"{sid}r"
-                rechecks = [(c, self.recheck_item(c)) for c in self.schedule(day)]
-                taken = {i for _, i in rechecks}
-                budget, review = self.p.review_cap, []
-                for c in to_review:
-                    items = [i for i in self.items[c] if i not in taken]
-                    if len(items) > budget:
-                        break
-                    budget -= len(items)
-                    self.pending_review.remove(c)
-                    review.append((c, items))
-                self.open(day, rid, "review", [(c, i, "recheck") for c, i in rechecks]
-                          + [(c, i, "review") for c, items in review for i in items])
-                for c, item in rechecks:
-                    self.answer(c, item, day, rid, "review", "recheck")
-                for c, items in review:
-                    self.decay(c, day)
-                    if not self.known[c] and self.rng.random() < self.p.p_review:
-                        self.known[c] = True
-                    for item in items:
-                        self.answer(c, item, day, rid, "review", "review")
+        """ADR-0043 Decision 3. A study day with earlier flags waiting (and the review not declined) has a review
+        session and the lesson session, the review first unless `review_first` is False (README, part 1b); each
+        session schedules its due re-checks before anything else."""
+        to_review = list(self.pending_review)  # flags of earlier sessions only, as in part 1
+        take = bool(to_review) and not self.rng.random() < self.p.p_decline
+        if to_review and not take:
+            for c in to_review:
+                self.pending_review.remove(c)
+        if take and self.p.review_first:
+            self.review_session(day, f"{sid}r", to_review)
+        self.lesson_session(day, sid, lesson)
+        if take and not self.p.review_first:
+            self.review_session(day, f"{sid}r", to_review)
+
+    def review_session(self, day: int, rid: str, to_review: list[str]) -> None:
+        rechecks = [(c, self.recheck_item(c)) for c in self.schedule(day)]
+        taken = {i for _, i in rechecks}
+        budget, review = self.p.review_cap, []
+        for c in to_review:
+            items = [i for i in self.items[c] if i not in taken]
+            if len(items) > budget:
+                break
+            budget -= len(items)
+            self.pending_review.remove(c)
+            review.append((c, items))
+        self.open(day, rid, "review", [(c, i, "recheck") for c, i in rechecks]
+                  + [(c, i, "review") for c, items in review for i in items])
+        for c, item in rechecks:
+            self.answer(c, item, day, rid, "review", "recheck")
+        for c, items in review:
+            self.decay(c, day)
+            if not self.known[c] and self.rng.random() < self.p.p_review:
+                self.known[c] = True
+            for item in items:
+                self.answer(c, item, day, rid, "review", "review")
+
+    def lesson_session(self, day: int, sid: str, lesson: tuple[int, int]) -> None:
         rechecks = [(c, self.recheck_item(c)) for c in self.schedule(day)]
         self.open(day, sid, "lesson", [(c, i, "recheck") for c, i in rechecks])
         for c, item in rechecks:

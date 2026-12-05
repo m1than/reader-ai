@@ -213,11 +213,12 @@ def part_1b() -> None:
     # The 1b simulator: answers carry no served_as; derive() equals the sim's own; live state == replay; no item twice
     # in a session; every session's re-checks precede its review items (serve rows and answers); the cap per session;
     # reserved slots taken when mastered concepts are due.
-    for cap, res in ((5, 0), (5, 2), (8, 1)):
+    for cap, res, rfirst in ((5, 0, True), (5, 2, True), (8, 1, True), (5, 0, False)):
         for seed in (7, 8):
-            s = Sim(Params(serving="adr0043", recheck_cap=cap, reserved_mastered=res), random.Random(seed))
+            s = Sim(Params(serving="adr0043", recheck_cap=cap, reserved_mastered=res, review_first=rfirst),
+                    random.Random(seed))
             s.run()
-            tag = f"1b cap {cap} slots {res} seed {seed}"
+            tag = f"1b cap {cap} slots {res}{'' if rfirst else ' lesson-first'} seed {seed}"
             ok(not any("served_as" in e or "session_kind" in e for e in s.events if e["kind"] == "answer"),
                f"{tag}: answer rows carry no served_as or session_kind")
             dv = derive(s.events)

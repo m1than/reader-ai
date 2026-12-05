@@ -2,13 +2,13 @@
 
 Input: events as dicts (one line each of an events.jsonl). Fields read:
   id, seq, day (calendar day index in the learner's time zone), session, session_kind (lesson | review),
-  served_as (lesson | recheck | review), kind, cell_kind (check | diagnostic | ...), item, concepts, outcome.
-Part 1b (ADR-0043 Decision 3): `derive` sets `session_kind` and `served_as` (in_lesson | recheck | review) from the
-log's own `session_start` and `serve` rows; `probes` is Decision 1's gap-flag probe; `day_of` is the day in
-Asia/Dubai.
-ADR-0041's event table carries no `day`, `session_kind` or `served_as` column: a replay of the real log derives
-`day` from `recorded_at`, and the other two from the session's learner_routes rows and the re-check scheduler
-(README, "What the real replay needs").
+  served_as (part 1: lesson | recheck | review; part 1b: in_lesson | recheck | review), kind, cell_kind (check |
+  diagnostic | ...), item, concepts, outcome.
+Part 1 logs carry `session_kind` and `served_as` on each answer. Part 1b logs follow ADR-0043 Decision 3: `derive`
+sets both from the log's own `session_start` and `serve` rows, as part 2 will on the real log; `probes` is
+Decision 1's gap-flag probe; `day_of` derives `day` from `recorded_at` in Asia/Dubai (the owner's zone).
+The false-alarm measure (`flags`, `gap_window`) is part 1's: on a 1b log it treats a re-check answered inside a
+review session as that session serving the concept.
 
 Every measure is causal (a unit's fields depend only on events up to it), so a log is replayed once over its whole
 length and a window [0, end_day) is evaluated from the stored days; check.py compares that against replaying the
@@ -133,7 +133,7 @@ class Transition:
     to: str  # mastered | gap | learning (revocation)
     why: str  # streak | error_run | attempts | revocation
     src: str = ""  # the state before (learning | gap | mastered)
-    served_as: str = ""  # of the deciding answer: lesson | recheck | review
+    served_as: str = ""  # of the deciding answer: (in_)lesson | recheck | review
 
 
 @dataclass
@@ -269,8 +269,10 @@ def flags(events: Iterable[Event], streak_len: int = 3, error_run: int = 2) -> l
     seen_review: set[tuple[str, str]] = set()
     for e in evs:
         if e.get("session_kind") == "review":
+            if e["kind"] != "answer":  # 1b: a review session's session_start and serve rows (part 1 had none)
+                continue
             key = (str(e["concepts"][0]), str(e["session"]))
-            if e["kind"] == "answer" and key not in seen_review:
+            if key not in seen_review:
                 seen_review.add(key)
                 review_starts.setdefault(key[0], []).append(int(e["seq"]))
         else:
