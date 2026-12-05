@@ -144,10 +144,11 @@ NAME_TARGETS = (
     "host.docker.internal",
     "gateway.docker.internal",
 )
-# Above glibc's default resolver budget with no `options` line: 3 nameservers x timeout 5 s x
-# attempts 2 = 30 s (resolv.conf(5)). Measured 2026-12-05 in a B VM: /etc/resolv.conf lists 1.1.1.1
-# and 1.0.0.1, and one unanswered lookup took 20.0 s, so 11 names looked up one after another
-# exceeded the 120 s exec timeout.
+# Above glibc's resolver budget per name with no `search` and no `options` line, as measured: at most
+# 3 nameservers x timeout 5 s x attempts 2 = 30 s (resolv.conf(5)). Measured 2026-12-05 in a B VM:
+# /etc/resolv.conf lists 1.1.1.1 and 1.0.0.1 only, and one unanswered lookup took 20.0 s, so 11 names
+# looked up one after another exceeded the 120 s exec timeout. A lookup past the deadline is still
+# unresolved (a reachable resolver answers within its first 5 s step).
 NAMES_DEADLINE_S = 60.0
 
 # All names looked up at once, one thread each, with the resolver's own timeouts untouched; a lookup
@@ -189,6 +190,7 @@ def test_no_host_or_public_reach_under_the_anchor(rig_factory: Callable[..., Rig
         udp = rig.exec_json(VERIFY, UDP_DNS, json.dumps(dns))
         assert set(udp.values()) == {"no_reply"}, udp
         names = rig.exec_json(VERIFY, NAMES, json.dumps(NAME_TARGETS), str(NAMES_DEADLINE_S))
+        print(f"names: {names}; udp: {udp}")
         # VEC-SANDBOX-2 resolve_fails: "fails" (getaddrinfo raised) and "timeout" (no answer by the deadline,
         # above the resolver's own budget) both mean unresolved; only "resolved" breaks the invariant.
         assert set(names) == set(NAME_TARGETS), names

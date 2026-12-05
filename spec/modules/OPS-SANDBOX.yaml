@@ -491,7 +491,7 @@ kernel_runtime_b_revision:
   status: approved
   approved_by: agent
   approved_at: 2026-12-04
-  review: "deep-reviewer (Fable), with the four other kernel_runtime_b_revision blocks (record in OPS-CLI's): round 1 changes, round 2 approve, round 3 approve"
+  review: "deep-reviewer (Fable), with the four other kernel_runtime_b_revision blocks (record in OPS-CLI's): round 1 changes, round 2 approve, round 3 approve. Amendment 2026-12-05 ([vm] run: INV-SANDBOX-6 a ENOSYS rule; VEC-SANDBOX-2 names deadline, udp_dns send_error): round 1 changes (a scoped fe80:: nameserver was sent unscoped and read as no_reply; fixed)"
   evidence: >-
     Measured (RESULT.md pf variant, host under load): B cold start 2.88 s to the first `/api` 200 from a Docker Desktop
     container, round trip p50/p95 4.4/5.7 ms on `host.docker.internal:<port>` (no forwarder), `import pandas` 0.29 s,
