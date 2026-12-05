@@ -21,7 +21,8 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 42.660513   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 42.681965   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+                         # (+ V.lesson-dataset-label 0.021452, 2026-12-05)
                          # (+ V.owner-judge-first confirmation run 1 0.15779, 2026-12-04)
                          # (+ V.DOD-gaps paid slice 4.1927, 2026-12-04)
                          # (+ V.tutor-grounding P5 bench 1.023805, 2026-12-02)
@@ -150,6 +151,8 @@ budget:
     - { task: V.owner-judge-first, usd: 0.157790, date: 2026-12-04, funding: live_runs_usd,
         what: "ADR-0040 stage 2 confirmation run 1 (pre-registration fe3f53a22884, morning window, owner-confirm
           round 2); spikes/judge-first-confirm/results/fe3f53a22884/run-1-20261204T050527Z" }
+    - { task: V.lesson-dataset-label, usd: 0.021452, date: 2026-12-05, funding: live_runs_usd,
+        what: "label.sh, Haiku 5.5, lessons-20261204T031937Z (61 calls, 57 ok); spikes/lesson-dataset/README.md run log" }
     - { task: V.DOD-gaps, usd: 4.192700, date: 2026-12-04, funding: live_runs_usd,
         what: "paid DoD slice on V/wave3 94f5cd1d: compile L02 (7 compile settles, 3.1446) and the 40-question
           tutor bench (41 settles, 1.0482); dod_ledger.py over the run window; ~/reader-live/dod-slice" }
@@ -4126,7 +4129,12 @@ tasks:
         lesson id, longest-prefix route keys, documented 100-revision and 50-question limits, assumptions marked)",
       note: "owner, optional: deny rules for ~/reader-live/datasets/** in .claude/settings.json so agents cannot open the
         private dataset (README privacy rule 4)" }
-  - { id: V.lesson-dataset-label, stage: V, kind: spike, status: todo,
+  - { id: V.lesson-dataset-label, stage: V, kind: spike, status: done,
+      result: "2026-12-05, run by the agent: 61 calls, 57 ok, 4 invalid (3 json_parse, 1 spec_too_long), $0.021452 of
+        the $0.10 cap. 22 of 57 moments want a diagram (comparison_table 9, tree 7, flow 3, timeline 2, chart 1); the
+        candidate flag agrees on 49 of 57. Keys: 1 of 18 judged items derivable, so graded items need compile-time
+        keys (ADR-0041 check kind). Counts in spikes/lesson-dataset/README.md run log; labels private in the dataset
+        directory",
       needs: [V.lesson-dataset], branch: V/lesson-dataset-label,
       owner_decision: "2026-12-04, confirm round 3: the agent may run `bash spikes/lesson-dataset/label.sh` itself
         (budget line dataset_label_by_agent, lifetime cap $0.10, allow rule in .claude/settings.json)",
