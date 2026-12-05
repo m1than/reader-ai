@@ -2555,10 +2555,23 @@ tasks:
         8 passed (390, 641, 768, 1024, 1199, 1200, 1280 px; three display names incl. 64 code points; five owner
         entries, no overflow); ruff, mypy --strict clean; trace-check 0 errors; guard-tests P7/P8 pass. No live
         run: no running stack proposes a batch until SRV-PIPELINE's prerequisites stage (Rework row 4). $0 spent" }
-  - { id: V.kb-g2-browser, stage: 6, kind: module, status: todo, needs: [V.kb-g2-route],
+  - { id: V.kb-g2-browser, stage: 6, kind: module, status: done, needs: [V.kb-g2-route],
+      branch: V/kb-browser,
       what: "WEB-KB defers: the [browser] matrix of /concepts (1280, 1024 and 390 px, light and dark: axe, overflow,
         CSP, focus outline) and the WEB-UI test-server stubs of /api/kb/* it needs; closes OPS-DOD kb.approve's
-        a11y cell" }
+        a11y cell. Built: WEB-KB FR-KBUI-4 (paths + e2e/web/kb/**) with e2e/web/kb/concepts.spec.ts; web/playwright.
+        config.ts runs kb/** in auth-dark and auth-light. No test-server stub: every /api/kb/* request is answered
+        per test by page.route and the shell sends none (FR-UI-34). OPS-DOD kb.approve a11y: `missing` → `{items:
+        [FR-KBUI-4], pages: [/concepts]}`; the cell still reports MISSING until a live producer writes an axe.json
+        entry for /concepts (slice.live.ts scans only / and /lessons/{lesson_id}; WEB-KB defers). The empty status
+        line's display:none: visibility after each decision checked; announcement not testable here",
+      review: "deep-reviewer (Fable) round 1 on 5e98f3b6: changes; blocking: the empty and maximum-length tests did
+        not assert the request log FR-KBUI-4 claims (fixed); non-blocking applied: 409 status visible, run command
+        kb/concepts, the announcement note in WEB-KB's review; noted for later: WEB-UI's header comment on the auth
+        projects is stale, `.kb-announce:empty { margin: 0 }` instead of display:none",
+      result: "e2e/web/kb/concepts.spec.ts 60 passed (10 states x 3 widths x 2 schemes); the full [browser] suite 563
+        passed on 5e98f3b6; web vitest 764 passed, typecheck clean; trace-check 0 errors; guard-tests P7/P8 pass;
+        tools/dod 105 pass. $0 spent" }
   - { id: V.adr-learner-rules, stage: V, kind: design, status: done, needs: [V.spike.learner-rules],
       branch: V/learner-model-spec,
       owner_decision: "2026-12-04, confirm round 3: ADR-0043 accepted; the 1-day rule uses Asia/Dubai; re-check

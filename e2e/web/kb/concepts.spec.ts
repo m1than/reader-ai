@@ -2,7 +2,7 @@
 // [browser] WEB-KB's /concepts in the built SPA behind WEB-UI's test server (production CSP; the owner's /api/me), in
 // the auth-dark and auth-light projects at 1280, 1024 and 390 px: every state with axe, overflow, CSP and main#content
 // checks, the focus outline, and the request log. `/api/kb/*` is answered per test with page.route from VEC-KBUI-1.
-// Run on request: `cd web && npm run build && npm run build-storybook && npm run e2e -- kb`.
+// Run on request: `cd web && npm run build && npm run build-storybook && npm run e2e -- kb/concepts`.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { readFileSync } from 'node:fs';
@@ -111,10 +111,11 @@ for (const width of WIDTHS) {
     });
 
     test('empty (FR-KBUI-1)', async ({ page }) => {
-      await open(page, { list: { status: 200, body: FX.empty } });
+      const { posts } = await open(page, { list: { status: 200, body: FX.empty } });
       await expect(page.getByText('No concepts are waiting for review.')).toBeVisible();
       await expect(page.getByText('Registry version 0')).toBeVisible();
       await checks(page);
+      expect(posts()).toEqual([]);
     });
 
     test('two batches; Tab from the heading shows the focus outline (FR-KBUI-1, FR-KBUI-4)', async ({ page }) => {
@@ -147,11 +148,12 @@ for (const width of WIDTHS) {
     });
 
     test('the maximum-length detail expanded (FR-KBUI-2)', async ({ page }) => {
-      await open(page, { list: { status: 200, body: withoutLesson }, details: { [OWN.id]: LONG } });
+      const { posts } = await open(page, { list: { status: 200, body: withoutLesson }, details: { [OWN.id]: LONG } });
       await review(page, 'Your own change').click();
       await expect(page.getByText(LONG.edges[0]!.source)).toBeVisible();
       await expect(page.locator('code').filter({ hasText: longId })).toBeVisible();
       await checks(page);
+      expect(posts()).toEqual([]);
     });
 
     test('a busy row, then the approval with drops announced (FR-KBUI-3)', async ({ page }) => {
@@ -200,6 +202,7 @@ for (const width of WIDTHS) {
       await review(page, LESSON_TITLE).click();
       await page.getByRole('button', { name: `Approve ${LESSON_TITLE}` }).click();
       await expect(status(page)).toHaveText('This batch is no longer waiting.');
+      await expect(status(page)).toBeVisible();
       await expect(review(page, LESSON_TITLE)).toHaveCount(0);
       await checks(page);
       expect(posts()).toEqual([{ path: path(LESSON.id, 'approve'), body: {} }]);
