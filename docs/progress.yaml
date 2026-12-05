@@ -176,8 +176,9 @@ priority: "owner 2026-11-20: vertical slice first (docs/roadmap.md 'Vertical sli
   before any task of stages 2–9; stages resume in order after V.live. Review depth (AGENTS.md): full review until approve in the
   complex areas, one deep-reviewer round elsewhere."
 
-integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-integration. Current wave: branch V/wave3,
-  checkout /Users/m1than/Developer/reader-ai-kl-run, PR #51 (the merge to main is the owner's, ADR-0039 A9);
+integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-integration. Current wave: branch V/wave4,
+  checkout /Users/m1than/Developer/reader-ai-wave4, PR opened at the wave's end (the merge to main is the owner's,
+  ADR-0039 A9); wave 3 (V/wave3, PR #51) merged to main as 04f0a1d7;
   .claude/skills/iteration names it too"
 
 tasks:
@@ -2360,8 +2361,11 @@ tasks:
         goal-setting theory, implementation intentions, utility-value interventions, self-determination; elicitation
         interview patterns), then a proposed ADR (where the goal lives, how it is elicited — a short structured
         interview, not a form — how code, not the model, uses it to select moves; privacy), deep-reviewer approve" }
-  - { id: V.learning-skills, stage: V, kind: design, status: blocked, needs: [V.adr-learner-model],
+  - { id: V.learning-skills, stage: V, kind: design, status: done, needs: [V.adr-learner-model],
       branch: V/learning-skills,
+      owner_decision: "2026-12-04, confirm round 3 (docs/decisions/2026-12-04-owner-confirm-3.md): ADR-0044 accepted
+        with the recommended answers; E4 derived from tutor_questions; A1 capped at 4 concepts per lesson until
+        patch-based revise lands; principle-pair-cost runs jointly with prerequisites-cost",
       what: "Owner 2026-12-04: the hub as a composition of learning skills that push toward abstraction, with the
         learner-behaviour tracking they need, so iterations are formed by data. ADR-0044 (proposed): skills as rows of
         skills.yaml selected by a pure select(moment, concept_state, objective_level, rules) (never the model);
@@ -2555,8 +2559,10 @@ tasks:
       what: "WEB-KB defers: the [browser] matrix of /concepts (1280, 1024 and 390 px, light and dark: axe, overflow,
         CSP, focus outline) and the WEB-UI test-server stubs of /api/kb/* it needs; closes OPS-DOD kb.approve's
         a11y cell" }
-  - { id: V.adr-learner-rules, stage: V, kind: design, status: blocked, needs: [V.spike.learner-rules],
+  - { id: V.adr-learner-rules, stage: V, kind: design, status: done, needs: [V.spike.learner-rules],
       branch: V/learner-model-spec,
+      owner_decision: "2026-12-04, confirm round 3: ADR-0043 accepted; the 1-day rule uses Asia/Dubai; re-check
+        cap and order follow part 1b by the ADR's recommendation rule",
       what: "ADR-0043 (proposed) amends ADR-0041 from learner-rules part 1: learner-rules reports only (pooled
         cumulative weekly replay, two checkpoints with fresh n between them; precision by streak length and
         served_as, revocation share, a re-check probe served before any review, the old measures) and changes no
@@ -4120,12 +4126,10 @@ tasks:
         lesson id, longest-prefix route keys, documented 100-revision and 50-question limits, assumptions marked)",
       note: "owner, optional: deny rules for ~/reader-live/datasets/** in .claude/settings.json so agents cannot open the
         private dataset (README privacy rule 4)" }
-  - { id: V.lesson-dataset-label, stage: V, kind: spike, status: blocked, readiness: ready-to-run,
+  - { id: V.lesson-dataset-label, stage: V, kind: spike, status: todo,
       needs: [V.lesson-dataset], branch: V/lesson-dataset-label,
-      reason: "ready to run; the paid run reads the Keychain token, which only the owner may start (T9 allows no
-        ready-to-run status, so the task is blocked on that step alone)",
-      ask: "run `bash spikes/lesson-dataset/label.sh` (hard cap $0.10), or grant the agent a budget.*_by_agent line and
-        an allow rule for it",
+      owner_decision: "2026-12-04, confirm round 3: the agent may run `bash spikes/lesson-dataset/label.sh` itself
+        (budget line dataset_label_by_agent, lifetime cap $0.10, allow rule in .claude/settings.json)",
       what: "owner 2026-12-04 (docs/decisions/2026-12-04-owner-confirm.md item 3): label the dataset's thinking moments
         with Haiku 5.5, about $0.03, output private under ~/reader-live/datasets",
       built: "spikes/lesson-dataset/label.py + label.sh (README 'Labelling pass', prompt label-v1): one Haiku 5.5 call per
@@ -4220,18 +4224,17 @@ tasks:
   - { id: S7.WEB-KB, stage: 7, kind: module, track: product, status: todo, needs: [S7.SRV-KB, S4.WEB-UI] }
   - { id: S7.live, stage: 7, kind: live, status: todo, needs: [S7.SRV-EXPORT, S7.SRV-MCP, S7.WEB-KB] }
 
-  # Stage 8 — sharing and paired programs: removed by the owner on 2026-12-04 (ADR-0045 proposed). The three
-  # tasks stay as a trace, blocked; nothing depends on them.
-  - { id: S8.SRV-SHARE, stage: 8, kind: module, track: product, status: blocked, needs: [S7.live],
-      reason: "removed by the owner 2026-12-04; ADR-0045 proposed",
-      ask: "accept ADR-0045 and reject ADR-0016 (V.owner.adr-0045); this task is then closed as removed, never built" }
-  - { id: S8.WEB-COHORT, stage: 8, kind: module, track: product, status: blocked, needs: [S8.SRV-SHARE],
-      reason: "removed by the owner 2026-12-04; ADR-0045 proposed",
-      ask: "accept ADR-0045 and reject ADR-0016 (V.owner.adr-0045); this task is then closed as removed, never built" }
-  - { id: S8.live, stage: 8, kind: live, status: blocked, needs: [S8.WEB-COHORT],
-      reason: "removed by the owner 2026-12-04; ADR-0045 proposed",
-      ask: "accept ADR-0045 and reject ADR-0016 (V.owner.adr-0045); e2e/live/stage-8.sh is never written" }
-  - { id: V.owner.adr-0045, stage: V, kind: owner, status: blocked, needs: [],
+  # Stage 8 — sharing and paired programs: removed by the owner on 2026-12-04 (ADR-0045 accepted, confirm round 4).
+  # The three tasks stay as a trace, closed as removed: never built; nothing depends on them.
+  - { id: S8.SRV-SHARE, stage: 8, kind: module, track: product, status: done, needs: [S7.live],
+      result: "removed, never built (ADR-0045 accepted 2026-12-04)" }
+  - { id: S8.WEB-COHORT, stage: 8, kind: module, track: product, status: done, needs: [S8.SRV-SHARE],
+      result: "removed, never built (ADR-0045 accepted 2026-12-04)" }
+  - { id: S8.live, stage: 8, kind: live, status: done, needs: [S8.WEB-COHORT],
+      result: "removed, never written (ADR-0045 accepted 2026-12-04)" }
+  - { id: V.owner.adr-0045, stage: V, kind: owner, status: done, needs: [],
+      result: "2026-12-04 confirm round 4 (docs/decisions/2026-12-04-owner-confirm-4.md, 3b80011b): ADR-0045 accepted,
+        ADR-0016 rejected, sign-up kept as is (open question 2 option (a))",
       branch: V/drop-sharing, adr: docs/adr/0045-drop-sharing-and-paired-programs.md,
       owner_decision: "2026-12-04, in the session: «Давай отсюда уберем совместную учебу, лишнее точно» (removes
         roadmap stage 8: sharing, roles for other people, paired study and teaching programs, cohorts, pair
