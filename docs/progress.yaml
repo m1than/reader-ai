@@ -2578,7 +2578,8 @@ tasks:
       ask: "ADR-0043: accept, change or reject; open questions: (2) re-check cap/order after part 1b's H-cap numbers,
         (3) the time zone of the 1-day rule (initial UTC), (4) A1 principle-pair via its own spec, A7 and objectives
         left to their measurements and own ADRs" }
-  - { id: V.spike.learner-rules-1b, stage: 6, kind: spike, status: todo, needs: [V.adr-learner-rules],
+  - { id: V.spike.learner-rules-1b, stage: 6, kind: spike, status: in_progress, needs: [V.adr-learner-rules],
+      branch: V/lrules-1b,
       what: "ADR-0043 Decision 4: $0 simulation, run once, pre-registered in spikes/learner-rules/README.md and
         reviewed before the run: Decision 3's serving model with served_as/session_kind read from events; the five
         H-cap configurations (cap 5/8 x reserved mastered slots 0/1/2 minus the baseline); reports uncensored

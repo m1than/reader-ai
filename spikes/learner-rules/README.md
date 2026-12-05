@@ -211,3 +211,169 @@ results are kept.
 - 2026-12-04, deep-reviewer round 2: **approve**, no blocking. Its notes added above under "Known by construction"
   before the run. The real replay should assert that at least one event is counted (a log without `answer_type`
   counts nothing).
+
+---
+
+# Part 1b: the serving model and the re-check cap (pre-registration, 2026-12-05)
+
+**Task** (docs/progress.yaml `V.spike.learner-rules-1b`; ADR-0043 Decision 4, accepted 2026-12-04;
+docs/decisions/2026-12-04-owner-confirm-3.md, Q2 and Q3). ADR-0043 states hypothesis **H-cap**: part 1's censoring
+(92% of streak-3 mastery decisions without a later item) comes from the re-check cap of 5 and the order that serves
+`mastered` last; a larger cap, or slots reserved for `mastered`, would give the precision report its later items.
+Part 1b measures that, once, at $0, on simulated learners. **No number in it is a measurement of the owner.** Its
+output is the recommendation of ADR-0043's rule; the cap and the order are then the owner's choice of a new
+`rules_version` (ADR-0043 Decision 4, "Who decides"). This part changes no ADR and no live value.
+
+## Files (added or changed for part 1b)
+
+| File | What |
+| --- | --- |
+| `sim.py` | `Params.serving = "adr0043"`: ADR-0043 Decision 3's serving model (below); `Params.reserved_mastered`. The default `"adr0041"` is part 1's schedule, byte-identical (`check.py` compares part 1's output for seeds 7, 8, 11 with its sha256 taken before this change) |
+| `rules.py` | `derive`: `session_kind` and `served_as` read from the log's `session_start` and `serve` rows (Decision 3), refusals included; `probes`, `probe_window`: Decision 1's gap-flag probe; `day_of`: the calendar day in Asia/Dubai |
+| `check.py` | Criterion H1b, added to part 1's checks (below) |
+| `run1b.py`, `run1b.sh` | The pre-registered run: 6 configurations × 1,000 seeds (0–999); writes `results/summary-1b.json` |
+
+## The serving model (ADR-0043 Decision 3, as simulated)
+
+1. **Sessions.** Every session writes a `session_start` row with its `session_kind`, `lesson` or `review`. A review
+   session is a session of its own (id `s<day>r`), opened on a study day when gap flags of earlier sessions wait and
+   the review is not declined. **On such a day the review session is opened first, then the lesson session**
+   (chosen: part 1 also served the review before the lesson; with the other order the lesson session's re-checks
+   would come first and the probe would still precede the review, by the 1-day rule).
+2. **`serve` rows.** At `session_start` the server writes one `serve` row per scheduled item: first the due re-checks
+   (`served_as = recheck`), then, in a review session, the review items (`served_as = review`), skipping any item
+   already scheduled in that session. No item is served twice in a session. Dispute items are not simulated.
+3. **Re-checks in every session.** Each session, lesson or review, schedules its own due re-checks under the cap. A
+   concept re-checked in the review session is not due again that day (the 1-day rule: due = last counted day + 1),
+   but due concepts left over by the review session's cap are served by the lesson session. **So a study day with a
+   review session can serve up to twice the cap in re-checks**; this follows from Decision 3 ("every session ...
+   schedules its due re-checks") and ADR-0041's per-session cap, and is reported (two-session day share).
+4. **The cap and reserved slots** (H-cap). The due concepts are ordered as in ADR-0041 and part 1 (`gap`, `learning`,
+   `mastered`; oldest due first). With `r` reserved slots, the `r` oldest due `mastered` concepts are taken first;
+   the remaining `cap − taken` slots go to the rest in that order (mastered included). Fewer than `r` due `mastered`
+   concepts leave the unused slots to the others. The chosen set is served in the ADR-0041 order. The item is the
+   concept's least recently answered check item (ADR-0041).
+5. **The review.** Whole flagged concepts, at most 10 review items counted by `served_as = review` rows (an item
+   already scheduled as a re-check is skipped and does not use the budget); the rest wait for the next session. The
+   learner learns with `p_review` before answering the concept's review items (part 1).
+6. **`served_as` and `session_kind` are read from the events.** In this model an `answer` row carries neither: the
+   replay derives them with `rules.derive` from the session's first `session_start` row and its `serve` row for the
+   item (else `in_lesson` in a lesson session; else refused, which voids the run). Values on an answer row would be
+   ignored (Decision 3: the server is the source).
+7. **What counts** is part 1's (`rules.counted`, operationalisations 1–9 above unchanged): a re-check answer counts
+   under the 1-day rule; review answers count without it (operationalisation 8). In-lesson answers are now
+   `in_lesson` (ADR-0043's name; part 1 wrote `lesson`).
+8. **The day.** The 1-day rule's calendar day is the owner's local day in **Asia/Dubai** (UTC+4, no daylight saving;
+   the owner, confirm round 3, Q3). The simulation has integer days and sessions within a day, so the zone changes
+   nothing in it; `rules.day_of` derives the day from `recorded_at` for part 2, with a `check.py` vector
+   (19:59:59 UTC is still 4 December in Dubai; 20:00 UTC is 5 December).
+
+Everything else, the learner and the schedule, is part 1's baseline (README tables above: 23 lessons, 8 concepts, 2
+items, 1 session a day, 7 days a week, `p_decline` 0, slip 0.10, guess 0.2, forget 0.01, `p_prior` 0.3, `p_read`
+0.7, `p_feedback` 0.3, `p_review` 0.6). No sensitivity configurations: ADR-0043 names only the cap grid.
+
+## Arms
+
+| Config | Cap | Slots reserved for `mastered` | Role |
+| --- | --- | --- | --- |
+| `cap5/slots0` | 5 | 0 | **baseline**: ADR-0041's values under the new serving model, run in the same session |
+| `cap5/slots1` | 5 | 1 | candidate 1 |
+| `cap5/slots2` | 5 | 2 | candidate 2 |
+| `cap8/slots0` | 8 | 0 | candidate 3 |
+| `cap8/slots1` | 8 | 1 | candidate 4 |
+| `cap8/slots2` | 8 | 2 | candidate 5 |
+
+1,000 runs each, seeds 0–999 (part 1's), the same seeds in every configuration.
+
+## Measures (ADR-0043 Decision 4), per configuration, at course end
+
+The window is `[0, last study day + 1)` (operationalisation 6, course end); every flag and decision is evaluated
+with what happened inside it.
+
+1. **Uncensored decisions at course end** (judged): per run, the number of `mastered` decisions at streak 3 whose
+   next counted event on the concept is at least 1 day later and inside the window (`rules.mastery_window`,
+   part 1's unit, operationalisation 4). Statistic: the median over the 1,000 runs; p10 and p90 reported. Also
+   reported: the censored share (pooled).
+2. **Re-check minutes per study day** (judged): 1 minute per `serve` row with `served_as = recheck` (ADR-0041's 1
+   minute an item). Per run, the mean over its study days (days with a `session_start`); statistic: **the median of
+   those per-run means over the 1,000 runs**, which is judged. Reported, not judged: p90 of the per-run means, and
+   over all study days of all runs pooled, the daily p50, p90 and maximum and the share of days above 10 minutes.
+   Review items and lesson time are not in these minutes (Decision 4 names re-check minutes); review items per study
+   day are reported.
+3. **Days from a gap flag to its probe** (reported): over probed flags pooled over runs, probe day − flag day:
+   median, p90 (nearest rank), mean, and the share within 1 day.
+4. **Share of gap flags with a probe before the review** (reported): every gap flag raised in the window, each
+   classified at course end as `probed` (its first counted `recheck` answer after the flag comes before any `review`
+   answer on the concept, both inside the window), `review_first` (a review answer first) or `no_recheck` (neither
+   inside the window, e.g. the last lesson's flags: the learner stops after it). Pooled: probed / all flags (the
+   primary figure), review-first and no-re-check shares, and probed / (probed + review-first). "Before" is the
+   order of answers, which in this simulation equals the order of `serve` rows.
+
+Also reported: the share of probes answered correctly (Decision 1 reports it; Decision 2's confounds apply), the
+median number of flags per run, and the share of study days with two sessions.
+
+## Recommendation rule (ADR-0043 Decision 4, verbatim, applied in code by `run1b.py`)
+
+> Recommend the smallest cap, then the fewest reserved slots, whose median uncensored decisions at course end are
+> ≥ 30 and whose median re-check minutes are ≤ 10 a study day (*chosen*). If none qualifies, recommend no change.
+
+- **Candidates:** the five configurations Decision 4 names, in the order cap 5 slots 1, cap 5 slots 2, cap 8 slots 0,
+  cap 8 slots 1, cap 8 slots 2. The first that meets both bars is the recommendation; none → "no change".
+- **The baseline** (cap 5, slots 0) is not a candidate (Decision 4 runs "the five configurations ... other than the
+  baseline"); it is checked against the same two bars and reported (`baseline_meets_bars`). If it meets them, the
+  result says so next to the rule's output, since "no change" would then also meet the bars; the rule's output is
+  not altered.
+- The thresholds 30 and 10 are ADR-0043's (30 is ADR-0041's n; 10 is *chosen* in ADR-0043). This spike adds none.
+
+**ADR-0043 `revisit_when` (3)** reads: "part 1b, at baseline and at course end, shows a probe before the review for
+fewer than 90% of simulated gap flags". Reported mechanically as `revisit_when_3_fires`: measure 4's primary figure
+(probed / all flags) in `cap5/slots0`, < 0.90 or not. The result only reports it; acting on it is the owner's.
+
+## Criteria
+
+| Id | Question | Pass iff |
+| --- | --- | --- |
+| H1b | Does the harness implement Decision 3 and the probe? | every check in `check.py` passes (part 1's 32 and part 1b's): part 1's simulation unchanged (3 sha256); Asia/Dubai day boundary; `derive` (serve row, in-lesson default, review session, retried start, client values ignored, 2 refusals); probe vectors (probe, review first, no re-check, causal window); and for caps/slots (5, 0), (5, 2), (8, 1) × seeds 7, 8: answer rows carry no `served_as`/`session_kind`, `derive` equals the simulator's own `served_as`, live state equals the replay of the derived log, no item twice in a session, re-checks before review items (rows and answers), the cap per session, reserved slots taken when `mastered` concepts are due, review sessions with re-checks exist |
+
+There is no pass/fail on H-cap itself: Decision 4's rule turns the measures into a recommendation, and the
+recommendation is the result.
+
+## Void conditions
+
+The run is void (fix the cause in a commit, log it, re-run) if: `check.py` fails; `derive` refuses an answer; a
+configuration has fewer than 1,000 runs; the run is made from a commit other than the one recorded with this
+pre-registration's approval plus nothing but this README's run log; an exception stops it before
+`results/summary-1b.json` is written.
+
+## Expected outcome (written before the run)
+
+- Baseline: median uncensored decisions near part 1's 12 (the serving model adds re-checks only on review days);
+  re-check minutes about 5–6 a study day; probe before review for about 93–97% of flags (gap is served first; the
+  last lesson's flags have no re-check).
+- Reserved slots raise uncensored decisions more per slot than a larger cap without reservation (`mastered` is last in
+  the order). Expected recommendation: `cap5/slots1` or `cap5/slots2`; `revisit_when` (3) not firing.
+
+## Known by construction, not findings
+
+- Minutes at cap 5 cannot exceed 10 a study day (at most two sessions, 5 each); at cap 8 up to 16. So every cap-5
+  candidate meets the minutes bar by construction, and the rule's choice among them rests on decisions alone.
+- Reserved slots take re-check slots from `gap` and `learning`; the probe share and delay can only stay or worsen
+  at a fixed cap, which is why they are reported next to the rule.
+- The learner stops after the last lesson: its flags are `no_recheck` and its decisions censored, as in part 1.
+- `p_decline` is 0, so every flag gets a review session; with the review opened first, a flag's re-check is served
+  in the review session ahead of the review items whenever it fits the cap.
+- The re-check schedule of the counterfactual streak lengths is not re-simulated (operationalisation 3); part 1b
+  reports streak 3 only.
+
+**Cost:** $0. No model call, no network, no secret, no `reader up`, no Docker. Standard-library Python 3.14
+(`python3 -I`). A timing call measured about 0.01 s per run (6,000 runs: about 1 minute).
+
+**No re-roll.** Seeds 0–999 are fixed and `bash spikes/learner-rules/run1b.sh` is run once. A bug found after the run
+is fixed, logged below with its effect, and the whole run repeated; both results are kept. A changed configuration is
+a new dated pre-registration, committed before its run.
+
+## Run log (part 1b)
+
+- 2026-12-05, agent, before the review: `check.py` run while writing the harness (79 checks, all pass; it prints
+  no measure of part 1b). One timing call of `run1b.one_run` + `summarise` for seed 999 in each of the 6
+  configurations, output not printed: 0.010 s per run.
