@@ -202,9 +202,9 @@ in_flight:
         approval (prereq_cost_by_agent, $16)" }
   - { task: V.goal-spec, branch: V/goal-spec, worktree: reader-ai-wt-goal-spec,
       state: "SRV-GOAL draft from ADR-0046 + intake-cost result, deep-reviewer until approve" }
-  - { task: V.kernel-runtime-b, branch: V/kernelb-vm, worktree: reader-ai-wt-kernelb-vm,
-      state: "[vm] run on 0b66b6ff: 12 passed, 2 failed (DNS probe 120 s timeout; process_vm_readv ENOSYS vs EPERM);
-        fixing with spec amendment + deep-reviewer; then stage-V-kernel-b.sh by the coordinator" }
+  - { task: V.kernel-runtime-b, branch: V/wave4 (V/kernelb-vm merged),
+      state: "[vm] 17/17 on 124d8f0c (deep-reviewer approve r4; VEC-CLI-6 recording approve, MAC-derived IPv6 ids
+        redacted by the coordinator); left: e2e/live/stage-V-kernel-b.sh by the coordinator at wave close" }
   - { task: "wave 4 close", branch: V/wave4,
       state: "after the merges: tools/ci-local.sh once, reader down + reader up (orphan kernel-pair-1 from the old
         stack), verify-all, then the wave PR (owner merges)" }

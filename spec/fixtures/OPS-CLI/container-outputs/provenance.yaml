@@ -5,8 +5,8 @@
 # `ls` and `network inspect`: VMs and networks were created under the host-wide [vm] lock with the names
 # rkt-kernelb-vec-*, recorded, and deleted. Substitutions only: names (rkt-kernelb-vec- → reader-vec-, the two
 # default-network VMs → scratch and old-scratch), addresses into the documentation ranges above, MAC addresses
-# into 00:00:5e:00:53:xx, the home directory into <home>. The `running` and `stopped` state strings and every key are
-# as recorded.
+# into 00:00:5e:00:53:xx (and the IPv6 EUI-64 interface ids derived from them), the home directory into <home>. The
+# `running` and `stopped` state strings and every key of rows 1-4 are as recorded (keys appear sorted).
 version.txt: "recorded on the owner's Mac 2026-12-04 and again 2026-12-05 (same text): `container --version`, exit 0"
 system-status-stopped.json: "recorded on the owner's Mac 2026-12-04: `container system status --format json`, exit 1"
 system-status-running.json: "recorded on the owner's Mac 2026-12-05: `container system status --format json`, exit 0"
