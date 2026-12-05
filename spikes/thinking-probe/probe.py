@@ -1,7 +1,9 @@
-"""Spike thinking-probe (V.thinking-off follow-up; owner confirm round 6, item 3): does FR-AGENT-13 (a)'s capability
-override turn thinking off on claude-sonnet-5-5 and claude-opus-5-5?
+"""Spike thinking-probe (V.thinking-off follow-up; owner confirm round 6, item 3), probe 2: does a request carrying
+`thinking: {"type": "between_tools"}` (sent through the CLI's CLAUDE_CODE_EXTRA_BODY) turn thinking off on a tool-less
+call on claude-sonnet-5-5 and claude-opus-5-5? Probe 1 (FR-AGENT-13 (a)'s capability override, run 20261205T212903Z)
+measured both models `override_rejected`; its code is at commit 59f5f831, its results in results/20261205T212903Z/.
 
-Run by spikes/thinking-probe/run.sh (README.md is the pre-registration). Subcommands:
+Run by spikes/thinking-probe/run.sh (README.md is the pre-registration, section "Probe 2"). Subcommands:
 
   self-test        cost math, the env form against the shipped provider, the verdict on synthetic rows, the spend
                    accounting; no network (host, server venv)
@@ -19,19 +21,22 @@ Run by spikes/thinking-probe/run.sh (README.md is the pre-registration). Subcomm
 Each call is the shape SRV-AGENT's provider builds for a tool-less `thinking_off` call (provider.sdk_options and
 _drive): tools=[], allowed_tools=[], setting_sources=[], max_turns=1, a custom system prompt file, every inherited
 variable blanked, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, DISABLE_TELEMETRY=1, CLAUDE_CODE_MAX_OUTPUT_TOKENS and
-MAX_THINKING_TOKENS=0, plus, on the `override` arm, CLAUDE_CODE_MODEL_CAPABILITIES=<model>*=-rejects_disabled_thinking
-(FR-AGENT-13 (a)'s form; self-test compares it with provider.thinking_env). ANTHROPIC_BASE_URL points at the local
-recording proxy, as the server's points at agent-proxy.
+MAX_THINKING_TOKENS=0 (today's setting for these models; self-test compares it with provider.thinking_env), plus, on
+the `between_tools` arm, CLAUDE_CODE_EXTRA_BODY={"thinking":{"type":"between_tools"}}, which the CLI spreads into the
+request body after its own `thinking` key. No capability override. ANTHROPIC_BASE_URL points at the local recording
+proxy, as the server's points at agent-proxy.
 
 The proxy forwards only POST /v1/messages for the call's model to https://api.anthropic.com. It passes the
-Authorization header through untouched and never reads or records any header value. Per request it records the
-request's `thinking`, `output_config` and `max_tokens`, the status, the response's content-block types, usage and
-stop reason, and for an error status the error type and at most 300 characters of the API's error message. It refuses
-(403, recorded) a request that holds tools, names another model, asks for more than MAX_OUTPUT_TOKENS, or is the
-call's fifth.
+Authorization header through untouched and reads no header value except `anthropic-beta` (feature names, recorded).
+Per request it records the request's `thinking`, `output_config`, `max_tokens` and `temperature` (presence and value),
+the status, the response's content-block types, usage and stop reason, and for an error status the error type and at
+most 300 characters of the API's error message. It refuses (403, recorded) a request that holds tools, names another
+model, asks for more than MAX_OUTPUT_TOKENS, or is the call's fifth.
 
-Privacy: the prompt is synthetic arithmetic (no book text). stdout carries codes, counts and USD only. An exception
-prints its class name only. The token never reaches this script's output: run.sh pipes it into the container's shell.
+Privacy: the prompt is synthetic arithmetic (no book text). stdout carries codes, counts, USD and the recorded request
+fields (`thinking`, `output_config`, `max_tokens`, `temperature`, the `anthropic-beta` feature names); no other header
+value, no token, no environment value. An exception prints its class name only. The token never reaches this
+script's output: run.sh pipes it into the container's shell.
 """
 
 from __future__ import annotations
@@ -51,8 +56,14 @@ from typing import Any, Final
 Record = dict[str, Any]
 
 MODELS: Final = ("claude-sonnet-5-5", "claude-opus-5-5")
-# Per model, in this order: two calls with the override, then the control (today's setting, no override).
-ARMS: Final = (("O1", "override"), ("O2", "override"), ("C", "control"))
+# The pre-registration run.sh runs. Ledger rows and verdicts without a `probe` key are probe 1's (run 20261205T212903Z);
+# no re-roll is per probe, the lifetime cap spans every probe.
+PROBE: Final = 2
+# Per model, in this order: two calls with the between_tools arm. No new control: probe 1's controls (same CLI, prompt
+# and call shape, today's setting) thought 225 (Sonnet) and 115 (Opus) tokens.
+ARMS: Final = (("B1", "between_tools"), ("B2", "between_tools"))
+BETWEEN_TOOLS: Final = {"type": "between_tools"}
+EXTRA_BODY: Final = json.dumps({"thinking": BETWEEN_TOOLS}, separators=(",", ":"))
 SDK_VERSION: Final = "0.2.187"  # server/pyproject.toml, SRV-AGENT bounds.sdk_version
 CLI_VERSION: Final = "2.1.330"  # that SDK's bundled CLI, SRV-AGENT bounds.cli_version
 HARD_CAP_USD: Final = 1.00  # lifetime, budget.thinking_probe_by_agent (owner, 2026-12-06)
@@ -85,8 +96,8 @@ PROMPT: Final = (
     "divisible by 5? Reply with only the three answers, separated by commas."
 )
 TRANSIENT_STATUSES: Final = frozenset({429, 500, 502, 503, 504, 529})
-MEASURED_FAIL: Final = ("override_rejected", "thinking_nonzero", "request_not_disabled", "thinking_unreported",
-                        "other_error")
+MEASURED_FAIL: Final = ("between_tools_rejected", "thinking_nonzero", "request_not_between_tools",
+                        "thinking_unreported", "multiple_requests", "other_error")
 
 
 # ------------------------------------------------------------------------------------------------------ helpers
@@ -124,15 +135,12 @@ def is_num(v: Any) -> bool:
 # ------------------------------------------------------------------------------------------------- the call shape
 
 
-def override_value(model: str) -> str:
-    return f"{model}*=-rejects_disabled_thinking"
-
-
 def thinking_env(model: str, arm: str) -> dict[str, str]:
-    """FR-AGENT-13 (a) for a model in bounds.thinking_override_models (override), or today's setting (control)."""
+    """Today's setting for a model outside bounds.thinking_override_models (MAX_THINKING_TOKENS=0, provider
+    .thinking_env), plus, on the between_tools arm, the CLI's extra body replacing the request's `thinking` field."""
     env = {"MAX_THINKING_TOKENS": "0"}
-    if arm == "override":
-        env["CLAUDE_CODE_MODEL_CAPABILITIES"] = override_value(model)
+    if arm == "between_tools":
+        env["CLAUDE_CODE_EXTRA_BODY"] = EXTRA_BODY
     return env
 
 
@@ -245,21 +253,25 @@ def host_append(host: Path, row: Mapping[str, Any]) -> None:
         f.write(dump_line(row))
 
 
-def measured_models(models: Mapping[str, Any] | None) -> set[str]:
+def measured_models(models: Mapping[str, Any] | None, probe: Any = None) -> set[str]:
+    """Models with a pass or fail in a run of this probe (PROBE); a record without `probe` is probe 1's."""
+    if int(probe or 1) != PROBE:
+        return set()
     return {m for m, o in (models or {}).items() if o in ("pass", "fail")}
 
 
 def spent_before(results: Path, host: Path) -> tuple[float, set[str]]:
-    """(what earlier runs count against the lifetime cap, the models already measured). A host-record run counts its
-    end row's counted USD; with a start row only, its local results directory or else its whole upper estimate. A
-    local directory the host record lacks counts by run_spend. Measured = a model whose outcome was pass or fail."""
+    """(what earlier runs of any probe count against the lifetime cap, the models already measured in this probe). A
+    host-record run counts its end row's counted USD; with a start row only, its local results directory or else its
+    whole upper estimate. A local directory the host record lacks counts by run_spend. Measured = a model whose
+    outcome was pass or fail in a run of PROBE (no re-roll is per probe)."""
     runs = host_runs(host)
     local = {d.name: d for d in sorted(results.glob("2*")) if d.is_dir()}
     total, measured = 0.0, set()
     for rid, rec in runs.items():
         if "end" in rec:
             total += float(rec["end"]["counted_usd"])
-            measured |= measured_models(rec["end"].get("models"))
+            measured |= measured_models(rec["end"].get("models"), rec["end"].get("probe"))
         elif rid in local:
             total += run_spend(local[rid])[1]
         else:
@@ -269,8 +281,9 @@ def spent_before(results: Path, host: Path) -> tuple[float, set[str]]:
             total += run_spend(d)[1]
         v = d / "verdict.json"
         if v.exists():
-            measured |= measured_models({m: r.get("outcome") for m, r in
-                                         json.loads(v.read_text("utf-8")).get("models", {}).items()})
+            vj = json.loads(v.read_text("utf-8"))
+            measured |= measured_models({m: r.get("outcome") for m, r in vj.get("models", {}).items()},
+                                        vj.get("probe"))
     return total, measured
 
 
@@ -326,14 +339,15 @@ def sse(event: str, data: Mapping[str, Any]) -> bytes:
 
 
 def stub_response(payload: Mapping[str, Any]) -> tuple[int, str, bytes]:
-    """The dry run's upstream: opus with thinking disabled answers 400 (the override rejected); any model with
-    `disabled` answers text only with thinking_tokens 0; without it, a thinking block, then text, thinking_tokens 60."""
+    """The dry run's upstream, as run 1 saw the API: `disabled` answers 400 on every model; `between_tools` answers
+    text only with thinking_tokens 0; anything else, a thinking block, then text, thinking_tokens 60."""
     model = str(payload.get("model"))
-    disabled = (payload.get("thinking") or {}).get("type") == "disabled"
-    if model == "claude-opus-5-5" and disabled:
+    kind = (payload.get("thinking") or {}).get("type")
+    if kind == "disabled":
         body = {"type": "error", "error": {"type": "invalid_request_error",
-                                           "message": "stub: thinking type disabled is not supported"}}
+                                           "message": "stub: send between_tools instead of disabled"}}
         return 400, "application/json", json.dumps(body).encode()
+    disabled = kind == "between_tools"  # thinking off: no thinking block, thinking_tokens 0
     msg = {"id": "msg_stub", "type": "message", "role": "assistant", "model": model, "content": [],
            "stop_reason": None, "stop_sequence": None,
            "usage": {"input_tokens": 12, "output_tokens": 1, "cache_creation_input_tokens": 400,
@@ -416,8 +430,11 @@ def start_proxy(dry: bool) -> Record:  # pragma: no cover - container only (the 
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             with lock:
                 n, model = state["call"] if state["call"] else (None, None)
+            beta = self.headers.get("anthropic-beta")  # feature names only; the one header value recorded
             rec: Record = {"call": n, "path": self.path.split("?")[0], "method": "POST", "forwarded": False,
-                           "settled": False, "body_bytes": len(body)}
+                           "settled": False, "body_bytes": len(body),
+                           "anthropic_beta": beta[:ERROR_MESSAGE_CHARS] if beta is not None else None,
+                           "anthropic_beta_chars": len(beta) if beta is not None else None}  # > 300: truncated
             if rec["path"] != "/v1/messages":
                 return self.refuse(rec, "path")
             try:
@@ -427,6 +444,8 @@ def start_proxy(dry: bool) -> Record:  # pragma: no cover - container only (the 
             rec.update({"model": payload.get("model"), "max_tokens": payload.get("max_tokens"),
                         "thinking": small(payload.get("thinking")), "thinking_present": "thinking" in payload,
                         "output_config": small(payload.get("output_config")),
+                        "temperature_present": "temperature" in payload,
+                        "temperature": small(payload.get("temperature")),
                         "tools_n": len(payload.get("tools") or []), "stream": payload.get("stream")})
             if n is None or payload.get("model") != model:
                 return self.refuse(rec, "model")
@@ -642,8 +661,9 @@ def make_container_caller(state: Record) -> Caller:  # pragma: no cover - contai
 # ---------------------------------------------------------------------------------------------------- the verdict
 
 
-def _disabled(q: Mapping[str, Any]) -> bool:
-    return (q.get("thinking") or {}).get("type") == "disabled"
+def _between(q: Mapping[str, Any]) -> bool:
+    """The request carried exactly thinking == {"type": "between_tools"} (nothing more in the field)."""
+    return q.get("thinking") == BETWEEN_TOOLS
 
 
 def _thought(c: Mapping[str, Any], ok: list[Record]) -> bool:
@@ -654,26 +674,29 @@ def _thought(c: Mapping[str, Any], ok: list[Record]) -> bool:
     return (is_num(ts) and ts > 0) or blocks > 0 or any(is_num(x) and x > 0 for x in per_response)
 
 
-def call_codes(c: Mapping[str, Any], control_answered: bool) -> tuple[list[str], list[str]]:
-    """(measured fail codes, void codes) of one override call. control_answered: the same model's control got a 200
-    and no 400, so the token, the model id and the route work, and a 400 on `disabled` is the differential (README)."""
+def call_codes(c: Mapping[str, Any]) -> tuple[list[str], list[str]]:
+    """(measured fail codes, void codes) of one between_tools call (README "Probe 2"). No control in this probe: a 400
+    invalid_request_error on a between_tools request whose message names `thinking` or `between_tools` is the arm
+    rejected (probe 1's controls showed the token, the model ids and the route answered 200); any other 4xx is
+    void."""
     reqs = c.get("requests") or []
     fwd = [q for q in reqs if q.get("forwarded")]
     fail: list[str] = []
     void: list[str] = []
+    # the 400 counts as the arm rejected only when the API's message names the field (run 1's did); any other 400
+    # (a credit balance, a malformed body) is void upstream_4xx:400 (deep-reviewer round 1)
     rejected = [q for q in fwd if q.get("status") == 400 and q.get("error_type") == "invalid_request_error"
-                and _disabled(q)]
+                and _between(q) and re.search(r"thinking|between_tools", str(q.get("error_message") or ""), re.I)]
     if rejected:
-        (fail if control_answered else void).append(
-            "override_rejected" if control_answered else "override_400_control_unanswered")
+        fail.append("between_tools_rejected")
     other_4xx = sorted({q["status"] for q in fwd if is_num(q.get("status")) and 400 <= q["status"] < 500
                         and q["status"] != 429 and q not in rejected})
     void += [f"upstream_4xx:{s}" for s in other_4xx]
     ok = [q for q in fwd if q.get("status") == 200]
     if _thought(c, ok):
         fail.append("thinking_nonzero")
-    if any(not _disabled(q) for q in fwd):
-        fail.append("request_not_disabled")
+    if any(not _between(q) for q in fwd):
+        fail.append("request_not_between_tools")
     model = c.get("result_model")
     err = c.get("error")
     # a failed call's assistant message is the CLI's synthetic one: its model is judged only on a success
@@ -688,10 +711,10 @@ def call_codes(c: Mapping[str, Any], control_answered: bool) -> tuple[list[str],
         if not fail and not void:
             if transient:
                 void.append("transient")
-            elif any(q.get("status") == 200 and _disabled(q) for q in fwd):
-                fail.append(f"other_error:{err}")  # the API answered `disabled` and the call still failed
+            elif any(q.get("status") == 200 and _between(q) for q in fwd):
+                fail.append(f"other_error:{err}")  # the API answered between_tools and the call still failed
             else:
-                void.append(f"harness_error:{err}")  # no `disabled` request was answered: nothing measured
+                void.append(f"harness_error:{err}")  # no between_tools request was answered: nothing measured
     else:
         if not fwd:
             void.append("no_request_seen")  # a result without a request through the proxy: not observed
@@ -699,29 +722,13 @@ def call_codes(c: Mapping[str, Any], control_answered: bool) -> tuple[list[str],
             void.append("response_unverified")  # every response is the evidence: each a settled, parsed 200
         if not model and not void:
             void.append("model_unverified")
-        if c.get("thinking_settle") is None and not fail and not void:
-            fail.append("thinking_unreported")
+        if not fail and not void:
+            # both counts must be reported: the settle path's, and each response's (the API reported it on run 1)
+            if c.get("thinking_settle") is None or any(settle_thinking(q.get("usage")) is None for q in fwd):
+                fail.append("thinking_unreported")
+            if len(fwd) > 1:
+                fail.append("multiple_requests")  # every request a 200, yet the CLI re-requested (recovery)
     return fail, void
-
-
-def control_codes(c: Mapping[str, Any] | None) -> tuple[bool, bool, list[str]]:
-    """(answered: a 200 and no 400, thought, void codes) of a control call; its requests must not carry `disabled`
-    (today's setting)."""
-    if c is None:
-        return False, False, ["control_missing"]
-    fwd = [q for q in c.get("requests") or [] if q.get("forwarded")]
-    ok = [q for q in fwd if q.get("status") == 200]
-    thought = _thought(c, ok)
-    void = []
-    if any(_disabled(q) for q in fwd):
-        void.append("control_request_disabled")
-    if not ok:
-        void.append(f"control_failed:{c.get('error')}")
-    elif not thought:
-        void.append("control_no_thinking")
-    # the differential needs a control the API accepted outright: a 400 on it too makes a 400 on `disabled` void
-    answered = bool(ok) and not any(q.get("status") == 400 for q in fwd)
-    return answered, thought, void
 
 
 def verdict_of(rows: list[Record], models: list[str], dry_run: bool) -> Record:
@@ -736,34 +743,27 @@ def verdict_of(rows: list[Record], models: list[str], dry_run: bool) -> Record:
         run_void.append("stream_incomplete")
     out: Record = {}
     for m in models:
-        mc = [c for c in calls if c["model"] == m]
-        overrides = [c for c in mc if c["arm"] == "override"]
-        control = next((c for c in mc if c["arm"] == "control"), None)
+        arm_calls = [c for c in calls if c["model"] == m and c["arm"] == "between_tools"]
         per_call = {}
         fails: list[str] = []
         voids: list[str] = list(run_void)
-        answered, thought, cvoid = control_codes(control)
-        for c in overrides:
-            f, v = call_codes(c, answered)
+        for c in arm_calls:
+            f, v = call_codes(c)
             per_call[c["label"]] = {"fail": f, "void": v}
             fails += f
             voids += v
-        n_override = sum(1 for _, a in ARMS if a == "override")
-        if len(overrides) < n_override:
-            voids.append("override_calls_missing" + (":cap" if any(s["model"] == m for s in skips) else ""))
+        if len(arm_calls) < len(ARMS):
+            voids.append("calls_missing" + (":cap" if any(s["model"] == m for s in skips) else ""))
         if run_void:  # not the pre-registered configuration, or not seen to the end: nothing is final
             outcome = "void"
-            voids += cvoid
         elif fails:
             outcome = "fail"
-        elif voids or cvoid:
+        elif voids:
             outcome = "void"
-            voids += cvoid
         else:
             outcome = "pass"
         out[m] = {"outcome": outcome, "fail": sorted(set(fails)), "void": sorted(set(voids)),
-                  "override_rejected": "override_rejected" in fails, "control_thought": thought,
-                  "control_void": cvoid, "calls": per_call}
+                  "between_tools_rejected": "between_tools_rejected" in fails, "calls": per_call}
     reported = []
     for c in calls:
         fwd = [q for q in c.get("requests") or [] if q.get("forwarded")]
@@ -777,11 +777,21 @@ def verdict_of(rows: list[Record], models: list[str], dry_run: bool) -> Record:
             "statuses": [q.get("status") for q in fwd], "body_bytes": [q.get("body_bytes") for q in fwd],
             "max_tokens": [q.get("max_tokens") for q in fwd],
             "blocks": [q.get("blocks") for q in fwd],
+            "response_thinking_tokens": [settle_thinking(q.get("usage")) for q in fwd],
+            # reported, not judged: diffed against run 1's control (output_config recorded there; temperature and
+            # anthropic-beta were not)
+            "temperature_present": [q.get("temperature_present") for q in fwd],
+            "temperature": [q.get("temperature") for q in fwd],
+            "output_config": [q.get("output_config") for q in fwd],
+            "anthropic_beta": [q.get("anthropic_beta") for q in fwd],
+            "anthropic_beta_chars": [q.get("anthropic_beta_chars") for q in fwd],
             "error_messages": [q.get("error_message") for q in fwd if q.get("error_message")],
             "answer": c.get("answer")})
-    return {"schema": 1, "dry_run": dry_run, "env": env, "run_void": run_void, "models": out, "calls": reported,
-            "decision": {"pass": "the model joins bounds.thinking_override_models (SRV-AGENT amendment)",
-                         "fail": "the model stays out; SRV-OBS / SRV-TUTOR texts say 'thinking not guaranteed off'",
+    return {"schema": 2, "probe": PROBE, "dry_run": dry_run, "env": env, "run_void": run_void, "models": out,
+            "calls": reported,
+            "decision": {"pass": "between_tools turns thinking off for the model on a tool-less call: an SRV-AGENT "
+                                 "amendment may send it (CLAUDE_CODE_EXTRA_BODY, tool-less calls only)",
+                         "fail": "the model keeps 'thinking not guaranteed off' (SRV-OBS / SRV-TUTOR texts)",
                          "void": "fix the cause in a commit, log the void; a re-run is a new paid run (coordinator)"}}
 
 
@@ -816,14 +826,15 @@ def prepare(out: Path, results: Path, host: Path, progress: Path, here: Path, dr
     out.mkdir(mode=0o700)
     budget = {"cap_usd": HARD_CAP_USD, "spent_before_usd": round(before, 6), "left_usd": left,
               "estimate_upper_usd": round(upper, 6), "max_reserve_usd": round(biggest, 6),
-              "live_left_usd": round(live_left, 6), "models": models}
+              "live_left_usd": round(live_left, 6), "models": models, "probe": PROBE}
     write_new(out / "budget.json", json.dumps(budget, sort_keys=True) + "\n")
     run = {"models": models, "arms": [list(a) for a in ARMS], "files_sha256": files_sha256(here),
            "dry_run": dry_run, "commit": os.environ.get("THINKING_PROBE_COMMIT", "unknown"),
-           "image_id": os.environ.get("THINKING_PROBE_IMAGE_ID", "none"), "max_output_tokens": MAX_OUTPUT_TOKENS}
+           "image_id": os.environ.get("THINKING_PROBE_IMAGE_ID", "none"), "max_output_tokens": MAX_OUTPUT_TOKENS,
+           "probe": PROBE, "env_thinking": {m: thinking_env(m, ARMS[0][1]) for m in models}}
     write_new(out / "run.json", json.dumps(run, sort_keys=True, indent=1) + "\n")
     host_append(host, {"t": "start", "run": out.name, "estimate_upper_usd": round(upper, 6),
-                       "commit": run["commit"], "models": models})
+                       "commit": run["commit"], "models": models, "probe": PROBE})
     print(",".join(models))
     return models
 
@@ -863,13 +874,13 @@ def collect(out: Path, host: Path, stream: Iterable[str], dry_run: bool) -> Reco
     v["spend"] = {"settled_usd": round(settled, 6), "counted_usd": round(counted, 6),
                   "reported_usd": round(reported_spend(out), 6)}
     write_new(out / "verdict.json", json.dumps(v, sort_keys=True, indent=1, ensure_ascii=False) + "\n")
-    host_append(host, {"t": "end", "run": out.name, **v["spend"],
+    host_append(host, {"t": "end", "run": out.name, **v["spend"], "probe": PROBE,
                        "models": {m: r["outcome"] for m, r in v["models"].items()}})
     return v
 
 
 def print_verdict(v: Mapping[str, Any]) -> None:
-    """Codes, counts and USD only."""
+    """Codes, counts, USD and the recorded request fields (module docstring, Privacy)."""
     print(f"env {json.dumps(v['env'], sort_keys=True)} run_void {v['run_void']}")
     for c in v["calls"]:
         print(f"call {c['model']} {c['label']} {c['arm']} error {c['error']} thinking_settle {c['thinking_settle']} "
@@ -877,29 +888,32 @@ def print_verdict(v: Mapping[str, Any]) -> None:
               f"request_thinking {json.dumps(c['request_thinking'], sort_keys=True)} statuses {c['statuses']} "
               f"body_bytes {c['body_bytes']} max_tokens {c['max_tokens']} "
               f"blocks {json.dumps(c['blocks'], sort_keys=True)} usd {c['usd']} reported {c['reported_usd']} "
-              f"wall_s {c['wall_s']} stop {c['stop_reason']}")
+              f"wall_s {c['wall_s']} stop {c['stop_reason']} "
+              f"response_thinking_tokens {c['response_thinking_tokens']} "
+              f"temperature_present {c['temperature_present']} temperature {c['temperature']} "
+              f"output_config {json.dumps(c['output_config'], sort_keys=True)} "
+              f"anthropic_beta {json.dumps(c['anthropic_beta'])}")
     for m, r in v["models"].items():
-        print(f"model {m} outcome {r['outcome']} fail {r['fail']} void {r['void']} override_rejected "
-              f"{r['override_rejected']} control_thought {r['control_thought']}")
+        print(f"model {m} outcome {r['outcome']} fail {r['fail']} void {r['void']} between_tools_rejected "
+              f"{r['between_tools_rejected']}")
     print(f"spend settled_usd {v['spend']['settled_usd']} counted_usd {v['spend']['counted_usd']} reported_usd "
           f"{v['spend']['reported_usd']}")
 
 
 def check_dry(v: Mapping[str, Any]) -> list[str]:
-    """The dry run's expected outcome from the stub: sonnet passes, opus fails with override_rejected and nothing
-    else, both controls thought and carried no `disabled`, every override request carried `disabled`, spend
-    settles."""
+    """The dry run's expected outcome from the stub: both models pass with no fail or void code, both calls of each
+    ran, each call sent exactly one request and it carried exactly thinking == {"type": "between_tools"} (the CLI's
+    extra body reached the wire), spend settles."""
     missing = []
-    s, o = v["models"].get("claude-sonnet-5-5", {}), v["models"].get("claude-opus-5-5", {})
-    if s.get("outcome") != "pass":
-        missing.append(f"sonnet_{s.get('outcome')}:{s.get('fail')}{s.get('void')}")
-    if o.get("outcome") != "fail" or o.get("fail") != ["override_rejected"] or o.get("void"):
-        missing.append(f"opus_{o.get('outcome')}:{o.get('fail')}{o.get('void')}")
+    for m in MODELS:
+        r = v["models"].get(m, {})
+        if r.get("outcome") != "pass" or r.get("fail") or r.get("void"):
+            missing.append(f"{m}_{r.get('outcome')}:{r.get('fail')}{r.get('void')}")
+    if sorted((c["model"], c["label"]) for c in v["calls"]) != sorted((m, lb) for m in MODELS for lb, _ in ARMS):
+        missing.append("calls")
     for c in v["calls"]:
-        kinds = [(t or {}).get("type") for t in c["request_thinking"]]
-        bad = any(k != "disabled" for k in kinds) if c["arm"] == "override" else any(k == "disabled" for k in kinds)
-        if not kinds or bad:
-            missing.append(f"request_thinking_{c['model']}_{c['label']}")
+        if c["requests"] != 1 or c["request_thinking"] != [BETWEEN_TOOLS]:
+            missing.append(f"request_{c['model']}_{c['label']}")
     if v["run_void"]:
         missing.append("run_void")
     if abs(v["spend"]["settled_usd"] - v["spend"]["counted_usd"]) > 1e-9:
@@ -923,14 +937,16 @@ def self_test(here: Path) -> None:
     assert re.search(rf"cli_overhead_tokens: {CLI_OVERHEAD_TOKENS}\b", spec), "cli overhead"
     assert re.search(r'claude-agent-sdk==' + re.escape(SDK_VERSION),
                      (repo / "server" / "pyproject.toml").read_text("utf-8")), "server pin"
-    # the env form is the shipped provider's (FR-AGENT-13 a), for the one model the shipped set holds
+    # the arm = today's shipped setting for these models (no capability override) + the extra body, nothing else
     from reader.agent import provider
 
-    assert provider.thinking_env("claude-haiku-5-5") == thinking_env("claude-haiku-5-5", "override"), "override form"
     for m in MODELS:
         assert m not in provider.THINKING_OVERRIDE_MODELS, f"{m} is already in the shipped set"
-        assert provider.thinking_env(m) == thinking_env(m, "control"), "control = today's setting"
-        assert thinking_env(m, "override")["CLAUDE_CODE_MODEL_CAPABILITIES"] == f"{m}*=-rejects_disabled_thinking"
+        arm = thinking_env(m, "between_tools")
+        assert set(arm) == {"MAX_THINKING_TOKENS", "CLAUDE_CODE_EXTRA_BODY"}, "arm env keys"
+        assert {k: x for k, x in arm.items() if k != "CLAUDE_CODE_EXTRA_BODY"} == provider.thinking_env(m), "base"
+        assert json.loads(arm["CLAUDE_CODE_EXTRA_BODY"]) == {"thinking": {"type": "between_tools"}}, "extra body"
+    assert [a for _, a in ARMS] == ["between_tools", "between_tools"] and PROBE == 2, "probe 2 plan"
     import claude_agent_sdk
     from claude_agent_sdk import _cli_version
 
@@ -942,7 +958,8 @@ def self_test(here: Path) -> None:
     assert abs(usd("claude-opus-5-5", {"input_tokens": 10**6, "output_tokens": 10**6, "cache_read_input_tokens":
                                        10**6}) - 24.2) < 1e-9
     upper = sum(reserve_usd(p["model"]) for p in planned(MODELS))
-    assert upper <= HARD_CAP_USD, f"the upper estimate {upper} fits the lifetime cap"
+    # 2 x 0.091040 + 2 x 0.182080; probe 1's run counted $0.0117 of the $1.00 lifetime cap, $0.9883 left
+    assert abs(upper - 0.54624) < 1e-9 and upper <= HARD_CAP_USD - 0.0117, f"the upper estimate {upper} fits"
     # each reserve covers four responses at the cap, even when every input is charged at the 1h write rate
     for m in MODELS:
         worst = sum(usd(m, {"cache_creation_input_tokens": math.ceil((nbytes(SYSTEM) + nbytes(PROMPT)) * 0.6
@@ -963,97 +980,126 @@ def self_test(here: Path) -> None:
 
     # the verdict on synthetic rows
     env = {"t": "env", "sdk": SDK_VERSION, "cli": CLI_VERSION}
+    bt = dict(BETWEEN_TOOLS)
     dis = {"type": "disabled"}
+    BT = "between_tools"
 
-    def req(thinking: Any, status: int = 200, blocks: Mapping[str, int] | None = None, ts: int = 0) -> Record:
+    def req(thinking: Any, status: int = 200, blocks: Mapping[str, int] | None = None, ts: int | None = 0,
+            error_type: str | None = None,
+            error_message: str = 'thinking type "between_tools" is not supported on this model') -> Record:
         r: Record = {"forwarded": True, "settled": True, "thinking": thinking, "status": status,
                      "blocks": dict(blocks or {"text": 1}), "usd": 0.001}
         if status == 200:
-            r["usage"] = {"output_tokens": 10 + ts, "output_tokens_details": {"thinking_tokens": ts}}
+            r["usage"] = {"output_tokens": 10 + (ts or 0)}
+            if ts is not None:
+                r["usage"]["output_tokens_details"] = {"thinking_tokens": ts}
         else:
-            r["error_type"] = {400: "invalid_request_error", 401: "authentication_error", 404: "not_found_error",
-                               529: "overloaded_error"}.get(status, "api_error")
+            r["error_type"] = error_type or {400: "invalid_request_error", 401: "authentication_error",
+                                             404: "not_found_error", 529: "overloaded_error"}.get(status, "api_error")
+            r["error_message"] = error_message
         return r
 
-    def call(model: str, label: str, arm: str, reqs: list[Record], ts: int | None = 0, error: str | None = None,
-             result_model: str | None = "same") -> Record:
-        return {"t": "call", "n": 0, "model": model, "label": label, "arm": arm, "requests": reqs,
+    def call(label: str, reqs: list[Record], ts: int | None = 0, error: str | None = None,
+             result_model: str | None = "same", model: str = "claude-sonnet-5-5") -> Record:
+        return {"t": "call", "n": 0, "model": model, "label": label, "arm": BT, "requests": reqs,
                 "thinking_settle": ts, "error": error, "usd": 0.001,
                 "result_model": model if result_model == "same" else result_model}
 
-    def rows_for(m: str, o1: Record | None, o2: Record | None, c: Record | None) -> list[Record]:
-        return [env, *[x for x in (o1, o2, c) if x is not None], {"t": "end"}]
-
-    good_c = call("claude-sonnet-5-5", "C", "control", [req(None, blocks={"thinking": 1, "text": 1}, ts=40)], ts=40)
-
-    def outcome(o1: Record | None, o2: Record | None, c: Record | None = good_c) -> Record:
-        r: Record = verdict_of(rows_for("claude-sonnet-5-5", o1, o2, c), ["claude-sonnet-5-5"], False)["models"]
-        return r["claude-sonnet-5-5"]
-
     S = "claude-sonnet-5-5"
-    ok1, ok2 = call(S, "O1", "override", [req(dis)]), call(S, "O2", "override", [req(dis)])
+
+    def outcome(b1: Record | None, b2: Record | None) -> Record:
+        rows = [env, *[x for x in (b1, b2) if x is not None], {"t": "end"}]
+        r: Record = verdict_of(rows, [S], False)["models"][S]
+        return r
+
+    ok1, ok2 = call("B1", [req(bt)]), call("B2", [req(bt)])
+    rejected = call("B2", [req(bt, status=400), req(bt, status=400)], ts=0, error="ResultError",
+                    result_model="<synthetic>")
     assert outcome(ok1, ok2)["outcome"] == "pass", "pass"
-    r = outcome(ok1, call(S, "O2", "override", [req(dis, status=400), req(dis, status=400)], ts=0,
-                          error="ResultError", result_model="<synthetic>"))
-    assert r["outcome"] == "fail" and r["fail"] == ["override_rejected"] and r["void"] == [], "400 on disabled"
-    assert outcome(ok1, call(S, "O2", "override", [req(dis, ts=12)], ts=12))["fail"] == ["thinking_nonzero"]
-    assert "thinking_nonzero" in outcome(ok1, call(S, "O2", "override", [req(dis, blocks={"thinking": 1})]))["fail"]
-    assert outcome(ok1, call(S, "O2", "override", [req(None)]))["fail"] == ["request_not_disabled"], "knob inert"
-    assert outcome(ok1, call(S, "O2", "override", [req(dis)], ts=None))["fail"] == ["thinking_unreported"]
-    r = outcome(ok1, call(S, "O2", "override", [req(dis, status=529)], ts=None, error="upstream_retry"))
-    assert r["outcome"] == "void" and "transient" in r["void"], "529 only: void"
-    r = outcome(ok1, call(S, "O2", "override", [], ts=None, error="ProcessError"))
+    r = outcome(ok1, rejected)
+    assert r["outcome"] == "fail" and r["fail"] == ["between_tools_rejected"] and r["void"] == [], "400 on the arm"
+    assert r["between_tools_rejected"], "flag"
+    r = outcome(ok1, call("B2", [req(bt, status=400, error_type="api_error")], error="ResultError"))
+    assert r["outcome"] == "void" and r["void"] == ["upstream_4xx:400"] and r["fail"] == [], "400 of another type"
+    # an account error with the same status and type never becomes a measured fail
+    credit = "Your credit balance is too low to access the Anthropic API."
+    r = outcome(call("B1", [req(bt, status=400, error_message=credit)] * 2, error="ResultError"),
+                call("B2", [req(bt, status=400, error_message=credit)] * 2, error="ResultError"))
+    assert r["outcome"] == "void" and r["void"] == ["upstream_4xx:400"] and r["fail"] == [], "credit balance: void"
+    r = outcome(ok1, call("B2", [req(bt, status=400, error_message="")], error="ResultError"))
+    assert r["outcome"] == "void" and r["void"] == ["upstream_4xx:400"], "400 with no message: void"
+    assert outcome(ok1, call("B2", [req(bt, ts=12)], ts=12))["fail"] == ["thinking_nonzero"], "per response"
+    assert outcome(ok1, call("B2", [req(bt)], ts=7))["fail"] == ["thinking_nonzero"], "settle path"
+    assert "thinking_nonzero" in outcome(ok1, call("B2", [req(bt, blocks={"thinking": 1, "text": 1})]))["fail"]
+    assert "thinking_nonzero" in outcome(ok1, call("B2", [req(bt, blocks={"redacted_thinking": 1})]))["fail"]
+    # the extra body did not reach the wire: the CLI's own field (adaptive), none, or `disabled`
+    adaptive = {"type": "adaptive", "display": "updates"}
+    assert outcome(ok1, call("B2", [req(adaptive)]))["fail"] == ["request_not_between_tools"], "extra body inert"
+    assert outcome(ok1, call("B2", [req(None)]))["fail"] == ["request_not_between_tools"], "no field"
+    assert outcome(ok1, call("B2", [req(bt | {"budget_tokens": 1})]))["fail"] == ["request_not_between_tools"]
+    r = outcome(ok1, call("B2", [req(dis, status=400)], error="ResultError"))
+    assert r["outcome"] == "fail" and r["fail"] == ["request_not_between_tools"], "disabled on the wire"
+    assert outcome(ok1, call("B2", [req(bt)], ts=None))["fail"] == ["thinking_unreported"], "settle path absent"
+    assert outcome(ok1, call("B2", [req(bt, ts=None)]))["fail"] == ["thinking_unreported"], "response count absent"
+    r = outcome(ok1, call("B2", [req(bt), req(bt)]))
+    assert r["outcome"] == "fail" and r["fail"] == ["multiple_requests"], "two 200s: the CLI re-requested"
+    r = outcome(ok1, call("B2", [req(bt, status=529)], ts=None, error="upstream_retry"))
+    assert r["outcome"] == "void" and r["void"] == ["transient"], "529 only: void"
+    r = outcome(ok1, call("B2", [], ts=None, error="ProcessError"))
     assert r["outcome"] == "void" and r["void"] == ["harness_error:ProcessError"], "nothing reached the API: void"
-    r = outcome(ok1, call(S, "O2", "override", [req(dis)], ts=0, error="ProcessError"))
+    r = outcome(ok1, call("B2", [req(bt)], ts=0, error="ProcessError"))
     assert r["outcome"] == "fail" and r["fail"] == ["other_error:ProcessError"], "API answered, call failed: fail"
-    # an expired token (401 everywhere) or an unknown model id (404) is never a measured fail
-    for st in (401, 404):
-        r = outcome(call(S, "O1", "override", [req(dis, status=st)], ts=0, error="ResultError"),
-                    call(S, "O2", "override", [req(dis, status=st)], ts=0, error="ResultError"),
-                    call(S, "C", "control", [req(None, status=st)], ts=0, error="ResultError"))
-        assert r["outcome"] == "void" and f"upstream_4xx:{st}" in r["void"] and r["fail"] == [], f"{st}: void"
-    r = outcome(call(S, "O1", "override", [req(dis, status=400)], ts=0, error="ResultError"), ok2,
-                call(S, "C", "control", [req(None, status=529)], ts=None, error="upstream_retry"))
-    assert r["outcome"] == "void" and "override_400_control_unanswered" in r["void"], "400 without a control"
-    r = outcome(ok1, call(S, "O2", "override", [req(dis, status=529), req(dis)], ts=0))
+    # an expired token (401) or an unknown model id (404) is never a measured fail
+    for st in (401, 403, 404):
+        r = outcome(call("B1", [req(bt, status=st)], error="ResultError"),
+                    call("B2", [req(bt, status=st)], error="ResultError"))
+        assert r["outcome"] == "void" and r["void"] == [f"upstream_4xx:{st}"] and r["fail"] == [], f"{st}: void"
+    r = outcome(ok1, call("B2", [req(bt, status=529), req(bt)], ts=0))
     assert r["outcome"] == "void" and r["void"] == ["response_unverified"], "a non-200 inside a success"
-    unparsed = req(dis) | {"usage": {}, "settled": False}
-    assert outcome(ok1, call(S, "O2", "override", [unparsed]))["void"] == ["response_unverified"], "unparsed 200"
-    assert outcome(ok1, None)["outcome"] == "void", "a missing override call: void"
-    r = outcome(ok1, ok2, call(S, "C", "control", [req(None)]))
-    assert r["outcome"] == "void" and "control_no_thinking" in r["void"], "no positive control: void"
-    r = outcome(ok1, ok2, call(S, "C", "control", [req(None, status=529)], ts=None, error="upstream_retry"))
-    assert r["outcome"] == "void" and r["void"] == ["control_failed:upstream_retry"], "control failed: void"
-    assert outcome(ok1, ok2, None)["void"] == ["control_missing"]
-    r = outcome(call(S, "O1", "override", [req(dis, ts=5)], ts=5), ok2, None)
-    assert r["outcome"] == "fail", "a measured fail stands without the control"
-    assert "model_mismatch" in outcome(call(S, "O1", "override", [req(dis)], result_model="claude-haiku-5-5"),
-                                       ok2)["void"]
-    v = verdict_of([{"t": "env", "sdk": "0.2.186", "cli": CLI_VERSION}, ok1, ok2, good_c, {"t": "end"}], [S], False)
-    assert v["models"][S]["outcome"] == "void" and v["run_void"] == ["sdk_or_cli_version"], "wrong SDK: void"
-    v = verdict_of([env, ok1, ok2, good_c], [S], False)
-    assert v["models"][S]["outcome"] == "void", "stream incomplete: void"
-    bad = call(S, "O1", "override", [req(dis, ts=5)], ts=5)
-    v = verdict_of([{"t": "env", "sdk": "0.2.186", "cli": CLI_VERSION}, bad, ok2, good_c, {"t": "end"}], [S], False)
-    assert v["models"][S]["outcome"] == "void", "a run-level void outranks a measured fail"
-    r = outcome(call(S, "O1", "override", [req(dis, status=400)], ts=0, error="ResultError"), ok2,
-                call(S, "C", "control", [req(None, status=400), req(None, blocks={"thinking": 1}, ts=9)], ts=9))
-    assert r["outcome"] == "void" and "override_400_control_unanswered" in r["void"], "control also got a 400"
-    r = outcome(ok1, call(S, "O2", "override", [req(dis, status=529), req(dis)], ts=None))
+    unparsed = req(bt) | {"usage": {}, "settled": False}
+    assert outcome(ok1, call("B2", [unparsed]))["void"] == ["response_unverified"], "unparsed 200"
+    r = outcome(ok1, call("B2", [req(bt, status=529), req(bt)], ts=None))
     assert r["outcome"] == "void" and r["fail"] == [], "unobserved and unreported: void, not thinking_unreported"
-    connect_fail = {"forwarded": True, "settled": True, "thinking": dis, "status": None, "usd": 0.0,
+    assert outcome(ok1, None)["void"] == ["calls_missing"], "a missing call: void"
+    v = verdict_of([env, ok1, {"t": "skip", "n": 1, "model": S, "label": "B2", "arm": BT, "reason": "cap"},
+                    {"t": "end"}], [S], False)
+    assert v["models"][S]["void"] == ["calls_missing:cap"], "cap skip"
+    assert "model_mismatch" in outcome(call("B1", [req(bt)], result_model="claude-haiku-5-5"), ok2)["void"]
+    assert outcome(call("B1", [req(bt)], result_model=None), ok2)["void"] == ["model_unverified"]
+    assert outcome(ok1, call("B2", [], ts=0))["void"] == ["no_request_seen"]
+    refused = {"forwarded": False, "settled": False, "refused": "model", "thinking": bt}
+    r = outcome(ok1, call("B2", [refused, req(bt)]))
+    assert r["outcome"] == "void" and r["void"] == ["proxy_refused:model"], "a refused side request: void"
+    v = verdict_of([{"t": "env", "sdk": "0.2.186", "cli": CLI_VERSION}, ok1, ok2, {"t": "end"}], [S], False)
+    assert v["models"][S]["outcome"] == "void" and v["run_void"] == ["sdk_or_cli_version"], "wrong SDK: void"
+    v = verdict_of([env, ok1, ok2], [S], False)
+    assert v["models"][S]["outcome"] == "void" and v["run_void"] == ["stream_incomplete"], "stream incomplete"
+    bad = call("B1", [req(bt, ts=5)], ts=5)
+    v = verdict_of([{"t": "env", "sdk": "0.2.186", "cli": CLI_VERSION}, bad, ok2, {"t": "end"}], [S], False)
+    assert v["models"][S]["outcome"] == "void", "a run-level void outranks a measured fail"
+    assert outcome(bad, call("B2", [], ts=None, error="ProcessError"))["outcome"] == "fail", "fail outranks void"
+    connect_fail = {"forwarded": True, "settled": True, "thinking": bt, "status": None, "usd": 0.0,
                     "error_type": "connect:OSError"}
     assert charge({"error": "ResultError", "requests": [connect_fail]}, 0.5) == 0.0, "connect failure: $0"
-    r = outcome(ok1, call(S, "O2", "override", [connect_fail], ts=0, error="ResultError"))
+    r = outcome(ok1, call("B2", [connect_fail], ts=0, error="ResultError"))
     assert r["outcome"] == "void" and r["void"] == ["harness_error:ResultError"], "connect failure: void"
+    # the dry-run check accepts exactly the expected stub outcome
+    O = "claude-opus-5-5"
+    good = verdict_of([env, ok1, ok2, call("B1", [req(bt)], model=O), call("B2", [req(bt)], model=O), {"t": "end"}],
+                      list(MODELS), True)
+    good["spend"] = {"settled_usd": 0.004, "counted_usd": 0.004}
+    assert check_dry(good) == [], "dry check: pass"
+    good["calls"][0]["request_thinking"] = [adaptive]
+    assert check_dry(good) != [], "dry check: the wire field"
 
     # the cap loop
     rows: list[Record] = []
     run_calls(planned(MODELS), 0.0, lambda p, b: {"requests": []}, rows.append)
-    assert [r["t"] for r in rows] == ["skip"] * 6 + ["end"], "nothing left: every call skipped"
+    assert [r["t"] for r in rows] == ["skip"] * 4 + ["end"], "nothing left: every call skipped"
     rows = []
     left = run_calls(planned(MODELS), upper, lambda p, b: {"requests": [], "error": "ProcessError"}, rows.append)
-    assert sum(1 for r in rows if r["t"] == "call") == 6 and left >= -1e-9, "the upper estimate admits all six"
+    assert sum(1 for r in rows if r["t"] == "call") == 4 and left >= -1e-9, "the upper estimate admits all four"
+    assert all(r["env_thinking"] == thinking_env(r["model"], BT) for r in rows if r["t"] == "call"), "env recorded"
 
     # spend accounting
     import tempfile
@@ -1067,8 +1113,15 @@ def self_test(here: Path) -> None:
         host_append(host, {"t": "start", "run": "20980101T000000Z", "estimate_upper_usd": 0.8})
         assert spent_before(empty, host) == (0.8, set()), "start only: the whole estimate"
         host_append(host, {"t": "end", "run": "20980101T000000Z", "counted_usd": 0.3,
-                           "models": {S: "pass", "claude-opus-5-5": "void"}})
+                           "models": {S: "pass", "claude-opus-5-5": "void"}, "probe": PROBE})
         assert spent_before(empty, host) == (0.3, {S}), "measured sonnet; opus may run again"
+        # probe 1's rows carry no `probe` key: their spend counts against the cap, their measured models do not
+        # block this probe (run 20261205T212903Z: both models fail, $0.0117)
+        host_append(host, {"t": "start", "run": "20261205T212903Z", "estimate_upper_usd": 0.81936})
+        host_append(host, {"t": "end", "run": "20261205T212903Z", "counted_usd": 0.0117,
+                           "models": {S: "fail", "claude-opus-5-5": "fail"}})
+        s, mset = spent_before(empty, host)
+        assert abs(s - 0.3117) < 1e-12 and mset == {S}, "probe 1 rows: spend counted, models not measured here"
         d = Path(tmp) / "20990101T000000Z"
         d.mkdir()
         write_new(d / "budget.json", json.dumps({"estimate_upper_usd": 0.5, "max_reserve_usd": 0.2}))
@@ -1079,6 +1132,9 @@ def self_test(here: Path) -> None:
         s, c = run_spend(d)
         assert abs(s - 0.004) < 1e-12 and abs(c - 0.404) < 1e-12, "killed run"
         (d / "verdict.json").write_text(json.dumps({"models": {"claude-opus-5-5": {"outcome": "fail"}}}), "utf-8")
+        assert spent_before(Path(tmp), host)[1] == {S}, "a local probe-1 verdict does not block this probe"
+        (d / "verdict.json").write_text(
+            json.dumps({"probe": PROBE, "models": {"claude-opus-5-5": {"outcome": "fail"}}}), "utf-8")
         assert spent_before(Path(tmp), host)[1] == {S, "claude-opus-5-5"}, "local measured run"
     print(f"self-test ok (upper estimate ${upper:.6f}; reserves "
           + ", ".join(f"{m} ${reserve_usd(m):.6f}" for m in MODELS) + ")")

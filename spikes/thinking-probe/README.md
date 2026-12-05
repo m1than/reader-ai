@@ -18,6 +18,11 @@ on Sonnet 5.5 (spikes/intake-cost/RESULT.md).
 
 Pre-registered 2026-12-06, before any paid run. Nothing here is imported by shipped code.
 
+**Two probes.** The sections from "What runs" to "Revisions before the run" are probe 1's pre-registration (the
+capability override; measured, run 20261205T212903Z, RESULT.md); its code is at commit 59f5f831. Probe 2 (section
+"Probe 2" below, 2026-12-06) is a new configuration and is what `run.sh` runs now; where it differs, it overrides the
+probe 1 sections.
+
 ## What runs
 
 `bash spikes/thinking-probe/run.sh` (paid) runs, in one container, `probe.py call`: a recording proxy on
@@ -232,6 +237,178 @@ repository. Before `results/` is committed, each recorded `error_message` (≤ 3
 3. 2026-12-06, after deep-reviewer round 3 (approve, on 24c61a2b), its non-blocking items: `model_unverified` is
    checked before `thinking_unreported`; the connect timeout is 10 s; docstrings and the Cost sentence match.
 
+## Probe 2: `between_tools` through the CLI's extra body
+
+Pre-registered 2026-12-06, after run 1 and before probe 2's run.
+
+**Question.** Run 1 measured that claude-sonnet-5-5 and claude-opus-5-5 answer `thinking: {"type": "disabled"}` with
+400 `invalid_request_error`, and the API's message names the off value: "send \"thinking\": {\"type\":
+\"between_tools\"} instead … The model does not think before responding" (RESULT.md). Does a tool-less call whose
+request carries exactly `thinking: {"type": "between_tools"}` succeed on each model with 0 thinking tokens?
+
+**How the field reaches the request.** The bundled CLI 2.1.330 has no setting that sends `between_tools`. An
+investigator read its bundle (statically): the CLI parses the environment variable `CLAUDE_CODE_EXTRA_BODY` (a JSON
+object) and spreads it into the `/v1/messages` body after its own `thinking` key, so the variable's `thinking`
+replaces the CLI's; it is ignored only in HIPAA mode and applies to every request the CLI process makes. With tools,
+`between_tools` returns the short updates between tool calls as thinking blocks, so this probe and any use of its
+result are tool-less only. The dry run at this revision confirms the wire shape against the stub (below).
+
+**Arm** (per model, B1 and B2): probe 1's call exactly as in "What runs" (SDK 0.2.187 / CLI 2.1.330, the tool-less
+call shape, the synthetic prompt and system prompt, the 1,024 output cap, the recording proxy, the container), with
+the environment `MAX_THINKING_TOKENS=0` (today's setting for these models, `provider.thinking_env`; self-test checks
+it) plus `CLAUDE_CODE_EXTRA_BODY={"thinking":{"type":"between_tools"}}`. No capability override: the request then
+keeps the shape the API accepted on run 1's controls (no `temperature`, `output_config` `{"effort": "medium"}`), and
+only `thinking` differs. A fallback arm (the same environment plus the capability override) is **not** run in this
+probe; it would be a third run, and the coordinator decides it.
+
+**Order** (fixed): `claude-sonnet-5-5` B1, B2; then `claude-opus-5-5` B1, B2. A call ends at its first `api_retry`
+or after 120 s.
+
+**No new control.** Run 1's controls stand as the positive control: same CLI, call shape, prompt and cap, today's
+setting, answered 200 with 225 (Sonnet) and 115 (Opus) thinking tokens. So this prompt makes both models think when
+thinking is not off, and the token, the model ids and the route worked. Its limit: one control call per model; a pass
+reads "0 thinking tokens on 2 of 2 `between_tools` calls, where today's setting thought on 1 of 1 (run 1)", no more.
+
+**Recorded in addition** (proxy, per request; reported, not judged): `temperature` (presence and value) and the
+`anthropic-beta` header's value (a list of feature names; the only header value read). For the diff against run 1's
+control: run 1 recorded `output_config` (`{"effort": "medium"}` on both controls); it did not record `temperature` or
+`anthropic-beta`, so those two are reported only.
+
+**Metrics** (per call; N = 2 per model): the request's `thinking` field; each request's status; each 200 response's
+content-block types and `usage.output_tokens_details.thinking_tokens`; the settle-path count
+(`ResultMessage.usage.output_tokens_details.thinking_tokens`, as `reader.agent.pricing.map_usage`);
+`model_usage[*].thinkingTokens` (reported); output tokens; requests per call; stop reason; wall time; the answer
+(≤ 200 characters, reported); cost (SDK-reported and the proxy's recomputed sum); errors as in probe 1.
+
+### Decision rule (probe 2, pre-registered)
+
+A call **passes** iff it ended without error, the proxy forwarded **exactly one** request for it, that request
+carried `thinking` equal to `{"type": "between_tools"}` (nothing more in the field) and was answered by a settled,
+parsed 200 with no `thinking` / `redacted_thinking` block, the response reported
+`output_tokens_details.thinking_tokens` = 0, and the settle path reported 0.
+
+A **measured fail code** on a call is any of:
+
+1. `between_tools_rejected`: the API answered 400 with `error.type` `invalid_request_error` to a request that carried
+   `between_tools`, and the recorded `error.message` names the field (case-insensitive `thinking` or `between_tools`,
+   as run 1's message did). Its `error.message` is reported. There is no control differential in this probe: run 1's
+   controls showed the token, model ids and route answered 200; the message criterion keeps an account error with the
+   same status and type (for example "Your credit balance is too low …") from becoming a measured fail, and such a 400,
+   like any other 4xx, is void (below). After this code the fallback arm is **not** run here.
+2. `thinking_nonzero`: the settle-path count > 0, or any 200 response with a `thinking` / `redacted_thinking` block or
+   `output_tokens_details.thinking_tokens` > 0.
+3. `request_not_between_tools`: a forwarded request whose `thinking` is not exactly `{"type": "between_tools"}` (the
+   extra body did not reach the request builder, or was merged with other keys; the CLI's own `adaptive`, no field,
+   or `disabled`).
+4. `thinking_unreported`: the call succeeded and has no void code, but the settle path or a response reported no
+   thinking count (the server could not show thinking 0; run 1's 200 responses all reported it). Unlike probe 1, a
+   response without the count fails here. RESULT.md reports this code as "thinking count unreported", never as
+   "thought".
+5. `multiple_requests`: the call succeeded, but more than one request was forwarded, each a settled 200 (the CLI's
+   output recovery re-requested); a pass needs exactly one.
+6. `other_error:<class>`: the API answered a `between_tools` request 200 and the call still failed (the CLI or SDK
+   rejected what came back, or the output cap was exhausted through all four requests).
+
+Precedence: a run-level void outranks everything, then a measured fail code, then a call-level void. Codes 4 and 5
+apply only to a call with no void code and none of codes 1, 2, 3 and 6; they may occur together.
+
+**Outcome per model:** **fail** if either call has a measured fail code; else **void** if a void condition holds;
+else **pass** (both calls passed).
+
+**Void conditions** (probe 1's, without the control's): `sdk_or_cli_version` and `stream_incomplete` (whole run);
+`calls_missing` (`:cap` when the cap refused a call); `transient` (`api_retry`, the 120 s timeout, an upstream 429 /
+5xx / 529, or a forwarded request the proxy could not settle); `harness_error:<class>` (the call failed and no
+`between_tools` request was answered: the CLI did not start, a connect failure, nothing reached the proxy);
+`upstream_4xx:<status>` (any 4xx other than 429 and other than code 1's 400: an expired token 401, a refused
+credential 403, an unknown model id 404, a 400 of another error type, a 400 `invalid_request_error` whose message
+names neither `thinking` nor `between_tools`, such as a credit-balance error); `response_unverified` (a
+successful call with a request that was not a settled, parsed 200); `proxy_refused:<code>` (tools, another model —
+the extra body applies to every request of the CLI process, so a side request would show here — `max_tokens` >
+1,024, a fifth request); `model_mismatch`, `model_unverified`, `no_request_seen`.
+
+**What a result means.** A pass is the evidence for an SRV-AGENT amendment (its own task, deep-reviewer) that sends
+`between_tools` on tool-less calls for that model (through `CLAUDE_CODE_EXTRA_BODY`, or agent-proxy rewriting the
+field), cited as "2 of 2 calls, thinking-probe probe 2, with run 1's control"; it does not add the model to
+`bounds.thinking_override_models`, which means the capability override that run 1 failed. A fail keeps the model at
+"thinking not guaranteed off" (SRV-OBS / SRV-TUTOR texts); with `between_tools_rejected` the report quotes the API's
+message and the coordinator decides whether the fallback arm runs as a third run. A void is fixed in a commit,
+logged, and re-run only for the void model (both its calls), inside what is left of the cap; the coordinator decides.
+A call that fails with nothing seen by the proxy is charged its full reserve (probe 1's rule), so a run where all four
+calls do so counts $0.546240 and leaves $0.442060, less than a full re-run's estimate: such a run ends this line
+under the $1 cap for a two-model re-run (prepare would refuse it; a one-model re-run, Sonnet $0.182080 or Opus
+$0.364160, would still fit).
+
+**Expected outcome** (stated before the run): both models pass, with medium-high confidence: the API's own message
+names `between_tools` as the off value and says the model does not think before responding, and the dry run shows
+the CLI sends exactly that field with nothing else changed. The alternatives: `between_tools_rejected` (for example
+the value needs a header or a request shape the CLI does not send), or `thinking_nonzero` (thinking blocks despite no
+tools).
+
+**Cost.** Each call's reserve as in probe 1 (Cost): Sonnet $0.091040, Opus $0.182080 (4 requests at the 1,024 cap,
+input at the 1-hour cache-write rate, base 1,294 tokens; the dry run's bodies, 2,377–2,383 bytes, are inside probe
+1's 2,291–2,398). Probe 2's upper estimate is 2 × 0.091040 + 2 × 0.182080 = **$0.546240**, below the **$0.988300**
+left of the $1.00 lifetime cap after run 1 counted $0.011700 (host ledger end row; self-test asserts the estimate
+and that it fits under 1.00 − 0.0117 as a literal; prepare reads the real ledger, which at this revision gives
+$0.0117 spent and no model measured in probe 2).
+Enforcement is probe 1's, unchanged: prepare sums every earlier run of every probe (host ledger and local results)
+and refuses an estimate above what is left; the live budget left must be ≥ $1.00 ($43.95 at this revision); a call
+starts only while what is left covers its reserve; each call is charged as in probe 1.
+
+**Permission.** `budget.thinking_probe_by_agent` lets the agent run `bash spikes/thinking-probe/run.sh` "(<= 3 calls
+each on claude-sonnet-5-5 and claude-opus-5-5)", lifetime cap $1. Run 1 made 3 calls a model; probe 2 adds 2 (5 in
+all). On its face the recorded permission (progress.yaml `budget.thinking_probe_by_agent`,
+docs/decisions/2026-12-06-owner-confirm-6.md: "at most 3 calls each") does not cover probe 2, and the runner reads
+the Keychain token (spike skill §3, §4.3: a recorded owner permission for the kind of run, separate from the money).
+So **the paid run waits for a recorded owner decision** that extends the line to probe 2 (2 calls per model, inside
+the same $1 lifetime cap), or the owner runs it. No agent reading of the line, and no review verdict, stands in for
+that decision. The money fits the lifetime cap either way.
+
+**No re-roll (per probe).** A measured pass or fail in probe 2 is final for this configuration. Host-ledger rows,
+`budget.json`, `run.json` and `verdict.json` now carry `probe`; a record without it is probe 1's. run.sh refuses a
+model measured in an earlier probe 2 run; probe 1's measured models do not block probe 2 (a new configuration), and
+its spend counts against the lifetime cap. Run 1's results stay as committed.
+
+**Dry run (probe 2).** `bash spikes/thinking-probe/run.sh --dry-run`, as probe 1's dry run, with the stub changed to
+what run 1 saw: `disabled` answers 400 `invalid_request_error` on every model; `between_tools` answers text only with
+`thinking_tokens` 0; anything else answers a thinking block, then text, with `thinking_tokens` 60. Harness checks:
+both models pass with no fail or void code, all four calls ran, each sent exactly one request carrying exactly
+`{"type": "between_tools"}`, nothing voids the run, the spend settles. The 400, 401/403/404, wrong-field,
+unreported-count, re-request, transient, harness-error, cap and proxy-refusal paths are covered by `self-test` on
+synthetic rows.
+
+Dry run at this revision (agent, 2026-12-05 21:38Z, $0): harness checks ok. Observed, CLI 2.1.330 against the stub
+(no model involved): with the extra body every request (one per call, four calls) carried `thinking:
+{"type": "between_tools"}` exactly, so the CLI's own `{"type": "adaptive", "display": "updates"}` was replaced, not
+merged; no `temperature`; `output_config` `{"effort": "medium"}` (as run 1's controls); `max_tokens` 1,024; bodies
+2,383 bytes (Sonnet) and 2,377 (Opus); `anthropic-beta`: `claude-code-20250219, oauth-2025-04-20,
+interleaved-thinking-2025-05-14, context-management-2025-06-27, per-turn-control-2026-07-01,
+mid-conversation-tool-changes-2026-07-01, thinking-token-count-2026-05-13, effort-2025-11-24,
+extended-cache-ttl-2025-04-11`. Re-run after probe 2 revision 1: harness checks ok, the same observations.
+
+**Privacy.** As probe 1, plus the `anthropic-beta` value (feature names, no credential; at most 300 characters,
+with its full length recorded as `anthropic_beta_chars`, so a truncation shows). stdout now also prints the recorded
+request fields (`thinking`, `output_config`, `max_tokens`, `temperature`, `anthropic-beta`); no other header value,
+token or environment value.
+
+**Probe 2 revisions before its run.**
+
+1. 2026-12-06, after deep-reviewer round 1 (changes, on ef56da60). Blocking: (a) a 400 `invalid_request_error` on a
+   `between_tools` request was a measured fail whatever its cause, so an account error with the same status and type
+   (an exhausted credit balance) would have been final; now code 1 needs the message to name `thinking` or
+   `between_tools`, any other such 400 is void `upstream_4xx:400` (self-test rows for a credit-balance and an empty
+   message). (b) The permission sentence left a question only the owner can answer to the coordinator; now the paid run
+   waits for a recorded owner decision (Permission). Non-blocking, applied: codes 4 and 5 may co-occur (text aligned
+   with the code); `thinking_unreported` is reported as "count unreported", not "thought"; the all-harness-error cost
+   note; the self-test wording in Cost; `anthropic_beta_chars`; the stdout privacy text in probe.py and here.
+2. 2026-12-06, after deep-reviewer round 2 (approve, on 6fdb946d), its non-blocking items: code 1 matches against the
+   recorded `error_message`, which keeps at most 300 characters of the API's text; a field name beyond character 300
+   would be missed, so the cut can only turn a rejection into void `upstream_4xx:400`, never a void into a fail (it
+   errs safe; run 1's message named the field within its first 60 characters). A run.sh comment rewrapped; the Review
+   section records both rounds. No rule or code change.
+
+**Files.** `probe.py` (the arm, the stub, the proxy's two extra fields, the probe 2 verdict and dry-run check, the
+per-probe no-re-roll), `run.sh` (comments and the ledger row's text); `Dockerfile` unchanged.
+
 ## Run log
 
 - 2026-12-05 21:29Z, agent, `bash spikes/thinking-probe/run.sh` (paid, run `20261205T212903Z`, V/wave4 after the
@@ -240,4 +417,11 @@ repository. Before `results/` is committed, each recorded `error_message` (≤ 3
 
 ## Review
 
-(pending)
+- Probe 1: deep-reviewer rounds 1 (changes), 2 and 3 (approve); recorded in docs/progress.yaml
+  (`V.spike.thinking-probe` `review`) and in "Revisions before the run".
+- Probe 2, round 1 on ef56da60: VERDICT changes. Blocking: an account-error 400 could become a final
+  `between_tools_rejected` (fixed: the message must name `thinking` or `between_tools`); the permission question was
+  left to the coordinator (fixed: the paid run waits for a recorded owner decision). Applied as probe 2 revision 1.
+- Probe 2, round 2 on 6fdb946d: VERDICT approve, no blocking. Non-blocking: keep the owner ask (kept); the
+  300-character `error_message` cut errs safe (noted in probe 2 revision 2); a run.sh comment width and this section
+  (fixed in revision 2).

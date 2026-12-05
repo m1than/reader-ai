@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Spike thinking-probe (V.thinking-off follow-up; README.md is the pre-registration). Per model, claude-sonnet-5-5 then
-# claude-opus-5-5: two calls with FR-AGENT-13 (a)'s capability override, then one control without it (3 calls a model).
+# Spike thinking-probe (V.thinking-off follow-up; README.md is the pre-registration), probe 2 (README "Probe 2"). Per
+# model, claude-sonnet-5-5 then claude-opus-5-5: two tool-less calls with MAX_THINKING_TOKENS=0 and
+# CLAUDE_CODE_EXTRA_BODY={"thinking":{"type":"between_tools"}} (2 calls a model, no control). Probe 1 (the capability
+# override, run 20261205T212903Z) is measured; its results stay in results/ and count against the lifetime cap.
 #
-#   bash spikes/thinking-probe/run.sh             # paid: lifetime cap $1.00 (budget.thinking_probe_by_agent)
+#   bash spikes/thinking-probe/run.sh             # paid: lifetime cap $1.00 over every probe (thinking_probe_by_agent)
 #   bash spikes/thinking-probe/run.sh --dry-run   # free: the same image and CLI against a local stub upstream, run
 #                                                 # with --network none, a placeholder token line, no Keychain
 #
@@ -12,9 +14,9 @@
 # no-re-roll record every checkout shares) and <run id>.stderr. stdout: codes, counts and USD, then the ledger row.
 #
 # Refuses before any call: a live budget left (docs/progress.yaml) below the $1.00 cap; every model already measured
-# (no re-roll; a model measured earlier is skipped); an upper estimate above what is left of the lifetime cap; files
-# under spikes/thinking-probe that differ from HEAD. During the run a call starts only when what is left covers its
-# reserve.
+# in this probe (no re-roll, per probe; a model measured earlier in it is skipped); an upper estimate above what is
+# left of the lifetime cap; files under spikes/thinking-probe that differ from HEAD. During the run a call starts only
+# when what is left covers its reserve.
 #
 # Token: as spikes/intake-cost/run.sh, this runner reads the Keychain item reader-ai/claude-oauth-token and pipes it to
 # the container on stdin, never printed, never in `docker inspect`. The agent may run it (budget
@@ -105,6 +107,6 @@ fi
 echo "spend reported_usd $reported settled_usd $settled counted_usd $counted (counted >= settled >= reported)"
 if ((!DRY)); then
   # usd: the SDK-reported total_cost_usd (spike skill section 6), the figure added to budget.spent_usd
-  echo "budget.ledger row: - { task: V.spike.thinking-probe, usd: $reported, date: $(date -u +%F), funding: live_runs_usd, what: \"thinking-probe run $RUN_ID, <= 3 calls per model ($MODELS), outcomes $outcomes; counted against the \$1 lifetime cap $counted; spikes/thinking-probe/results/$RUN_ID/\" }"
+  echo "budget.ledger row: - { task: V.spike.thinking-probe, usd: $reported, date: $(date -u +%F), funding: live_runs_usd, what: \"thinking-probe probe 2 (between_tools) run $RUN_ID, 2 calls per model ($MODELS), outcomes $outcomes; counted against the \$1 lifetime cap $counted; spikes/thinking-probe/results/$RUN_ID/\" }"
 fi
 for s in "${status[@]}"; do ((s == 0)) || exit 1; done
