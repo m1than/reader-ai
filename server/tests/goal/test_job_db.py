@@ -118,7 +118,7 @@ async def test_a_tombstoned_course_refuses_the_call(pg: Pg, tmp_path: Path) -> N
 
 CODES = [
     ("budget_exhausted", "refused"), ("daily_budget_exhausted", "refused"), ("monthly_budget_exhausted", "refused"),
-    ("task_budget_exhausted", "refused"), ("index_budget_exhausted", "refused"),
+    ("task_budget_exhausted", "refused"), ("index_budget_exhausted", "refused"), ("eval_budget_exhausted", "refused"),
     ("provider_missing", "refused"), ("unknown_model", "refused"), ("line_invalid", "refused"),
     ("cap_missing", "refused"), ("deadline_exceeded", "late"), ("sdk_error", "error"), ("rate_limited", "error"),
     ("provider_unavailable", "error"), ("upstream_retry", "error"), ("tools_mismatch", "error"),

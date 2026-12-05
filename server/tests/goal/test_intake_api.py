@@ -95,8 +95,8 @@ async def test_a_whole_i1_intake_ends_in_the_template(pg: Pg, tmp_path: Path) ->
         v = await i1_to_summary(c, w)
         assert v["by"] == "template"
         assert v["statement_draft"].startswith("Цель: Ответ Q1.0.")
-        assert v["fields"]["outcome"] == "Ответ Q1.0."
-        assert v["fields"]["why"] == "Ответ Q1.1.\nОтвет Q1.2."
+        assert v["fields"]["outcome"] == "Ответ Q1.0"
+        assert v["fields"]["why"] == "Ответ Q1.1\nОтвет Q1.2"
         assert jobs.enqueued == []  # no model call without consent
         assert await scalar(w.engine, "SELECT count(*) FROM goal_calls") == 0
 

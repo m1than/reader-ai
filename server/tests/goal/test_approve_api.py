@@ -67,7 +67,7 @@ async def test_absent_keys_keep_the_draft_values(pg: Pg, tmp_path: Path) -> None
         v = await i1_to_summary(c, w)
         await approve(c, v, why="Своими словами")
         row = (await rows(w.engine, "SELECT outcome, why, evidence FROM learner_goals"))[0]
-        assert row == ("Ответ Q1.0.", "Своими словами", "Ответ Q3.0.\nОтвет Q3.1.")
+        assert row == ("Ответ Q1.0", "Своими словами", "Ответ Q3.0\nОтвет Q3.1")
         v2 = await start_intake(c, w)
         assert v2["intake_id"] != v["intake_id"]
         await step(c, v2, answer="x")

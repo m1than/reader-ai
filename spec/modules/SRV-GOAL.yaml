@@ -324,7 +324,9 @@ requirements:
       charged at most the cap plus one worst call: $0.4241, where the worst call ($0.2741, VEC-GOAL-8) bounds tokens by
       UTF-8 bytes (41,000 input tokens for a prompt of 4-byte characters) and prices the CLI's continued turn in full
       (3 re-requests re-reading the cached input and output and re-writing the outputs, 4 outputs of 1,500 tokens).
-      This is an upper bound under those three facts (tokens ≤ bytes, ≤ 3 re-requests, one call in flight; FR-AGENT-9's
+      This is an upper bound under four premises (tokens ≤ bytes; ≤ 3 re-requests; the re-requests read the input
+      from the cache, as FR-AGENT-9's measured 4-request row did, a cache miss re-billing up to 41,000 × $4/M each;
+      one call in flight; FR-AGENT-9's
       ledger also counts a call killed at its deadline at its reserve); if the lane's concurrency changes, it changes
       with it.
     tests_planned:
@@ -355,13 +357,15 @@ requirements:
       still delays it; such a turn resolves `late_queued`. The handler loads the call under the learner lock; if it is
       not `pending` it ends without a call; if now ≥ `submitted_at` + `queue_wait_max_s` it resolves `late_queued`
       (FR-GOAL-6) and makes no call; if the draft is attached to a course whose `deleted_at` is set it resolves
-      `refused` with code `course_deleted` without a call; it re-reads the draft's `consent_intake` and resolves
+      `refused` with code `course_deleted` without a call; it re-reads the draft's `consent_intake` (this pre-call
+      check is "call time" for INV-GOAL-3; consent turned off after it and before the Provider returns discards the
+      call, whose output is dropped, but the prompt has been sent) and resolves
       `refused` with code `consent_off` without a call when it is false; otherwise it builds the prompt from the
       stored turns, sets `started_at`, commits (releasing the lock), calls (FR-GOAL-7) and resolves (FR-GOAL-6) in a
       new transaction: `late` when now ≥ `deadline_at` or the call raised `deadline_exceeded`; else FR-GOAL-8's
       result (`ok`, `done` or `invalid` with its codes); `refused` with the code for every code in
       `reader.agent.errors.BUDGET` (`budget_exhausted`, `task_budget_exhausted`, `monthly_budget_exhausted`,
-      `daily_budget_exhausted`, `index_budget_exhausted`) and for `provider_missing`, `unknown_model`, `line_invalid`
+      `daily_budget_exhausted`, `index_budget_exhausted`, `eval_budget_exhausted`) and for `provider_missing`, `unknown_model`, `line_invalid`
       and `cap_missing` (SRV-AGENT refuses these before any request); `error` with the code for every other SRV-AGENT
       error. It never raises for a model or budget outcome. Its writes: `goal_calls`, and through `resolve` the
       intake's row and turns and the draft's `statement_draft` and `statement_draft_source`; no other column of
