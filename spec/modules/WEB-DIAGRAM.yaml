@@ -46,7 +46,8 @@
 #     `registry_version` copied from the session's stored roles; the role function and its `rules.yaml` table; the
 #     session payload carries each cell diagram's role; graph items outside the re-check and dispute pools; review
 #     minutes.
-#   - SRV-PIPELINE: rules on `diagram/v1` and graph items; edge claims; the fallback in the deterministic F.
+#   - SRV-PIPELINE: rules on `diagram/v1` and graph items; edge claims; G2's F unchanged (the store writes the
+#     fallback).
 #
 # Test levels: [unit] Vitest in jsdom (Node for the plugin); [property] fast-check; [build] a real `vite build` of a
 # fixture root with the plugin, in a temporary directory; [story] the story builds in `npm run build-storybook`;
@@ -178,7 +179,8 @@ requirements:
       another origin, for English, Russian and symbol labels. Every such request's path starts with `/assets/` in the
       app and with `/storybook/assets/` in Storybook. A character outside `FONTS`' coverage (CJK, emoji) in learner
       text falls back to a system font, at most after a same-origin 404 and never with a request to another origin.
-      (Storybook is served without the app's CSP, so no CSP claim is made for it; ADR-0047 Decision 1.)
+      (WEB-UI's test server serves Storybook without the app's CSP, so no CSP claim is made for it; serving it under
+      Caddy is ADR-0013's stage-4b item; ADR-0047 Decision 1.)
     tests_planned:
       - "e2e/web/diagram/fonts.spec.ts [browser]: font and patch-asset requests on an English, a Russian and a symbols diagram, in dist/ and storybook-static/ (same-origin, 200, type, the path prefix of each build, no FontFace error, 0 other-origin requests); an emoji typed into a label makes no other-origin request; a request for a missing file under /assets/excalidraw/fonts/ answers 404 and not text/html"
       - "build.test.ts [build]: the files under dist/assets/excalidraw/fonts/ equal FONTS, no others (Vite's own UI fonts elsewhere under assets/ are not counted)"
@@ -186,14 +188,15 @@ requirements:
     text: >-
       **`diagram/v1` by code.** `web/src/diagram/spec.ts` has pure functions: `validate(input) -> Result<Spec>`
       (`spec_invalid` with every reason: the `bounds` for nodes, edges, labels and ids; a label of one line with no
-      control, zero-width or bidi characters and no backtick; node and edge ids matching `[a-z][a-z0-9_-]{0,31}`,
+      control, zero-width or bidi characters, no backtick and no `%%`; node and edge ids matching `[a-z][a-z0-9_-]{0,31}`,
       unique; edges between existing nodes, never from a node to itself, no two with the same (from, to, rel), each
       with a `cite`; `blank` naming existing ids; `rel` from {causes, part_of, produces, flows_to, contrasts};
       `dia:`, `con:` and `spn:` id patterns; no field outside the schema); `layout(spec)` (one layered layout, left to
       right, deterministic); `toExcalidraw(spec, role, convert)` (skeletons converted by the injected
       `convert` with the spec's own ids, `customData: {diagram, node | edge, concept?, cite?}` on every element, node
       boxes filled white so drawn arrows bind, arrows from border to border with one end arrowhead, `roughness` from
-      the config value, every element `locked` in the worked view, given nodes locked in completion and draw);
+      the config value, every element `locked` in the worked view, given nodes locked in completion and draw, a
+      `blank` node's bound label written as the text "?");
       `toText(spec, role, lang)` (the text equivalent: "A → <rel> → B" lines in the course language, hiding what the
       role hides: blanked labels as "(blank)" and blanked edges absent in completion, no edge in draw, the nodes only
       for a graph item before its outcome). Box sizes follow the measured label after the fonts are ready (the spike saw a label overflow a
@@ -290,14 +293,16 @@ requirements:
       (frame `f`, image `9`, laser `k`, the library, embeddable, text-to-diagram).
     tests_planned:
       - "keys.test.ts [unit]: the filter passes exactly ALLOWED_KEYS per view and the editing keys in the label editor"
-      - "e2e/web/diagram/keys.spec.ts [browser]: Ctrl+O, Ctrl+S, Ctrl+Shift+E, Cmd+K, Ctrl+K, ?, f, 9, k, each pressed with a node selected, change neither the active tool, the element count nor the open dialogs, and open no file chooser; every ALLOWED_KEYS entry still works"
+      - "e2e/web/diagram/keys.spec.ts [browser]: Ctrl+O, Ctrl+S, Ctrl+Shift+E, Cmd+K, Ctrl+K, Ctrl+/, Ctrl+Shift+P, ?, f, 9, k, each pressed with a node selected, change neither the active tool, the element count nor the open dialogs, and open no file chooser; every ALLOWED_KEYS entry still works"
   - id: FR-DIAGRAM-12
     text: >-
       **Views and the graph control.** `DiagramView({spec, role, lang})` renders ADR-0047 Decision 5's role: `worked`
-      (view mode, every element locked); `completion` (the `blank` labels empty and `blank` edges absent; given
-      elements locked; the learner types labels or draws edges, then "Check" shows the reference and the difference,
-      a typed label compared with its reference after trimming and Unicode NFC normalisation; with an empty `blank`,
-      the worked view); `draw` (given nodes locked, no edges; the learner draws, then "Check" shows the reference and
+      (view mode, every element locked); `completion` (given elements locked, each `blank` node's label shown as "?"
+      and each `blank` edge absent; the learner types each missing label into a text field beside the canvas, named
+      by its neighbours, and draws the missing edges on the canvas or with the keyboard form; the canvas labels are
+      never edited, so FR-DIAGRAM-9's guard restores any change to them; "Check" shows the reference and the
+      difference, a typed label compared with its reference after trimming and Unicode NFC normalisation; with an
+      empty `blank`, the worked view); `draw` (given nodes locked, no edges; the learner draws, then "Check" shows the reference and
       the difference over all the diagram's edges); `none` (a collapsed "Show diagram" button that opens the worked
       view). Before SRV-LEARNER serves roles, every role is `worked`. `GraphAnswer({item, spec})` renders a `graph`
       item: the diagram's nodes on the canvas with no edges, and a keyboard form ("A → B" chosen from the given nodes,
@@ -310,7 +315,7 @@ requirements:
       (`pair_self_loop`) or more than `bounds.response_pairs` pairs (`pairs_too_many`), as the server does.
       `diff(pairs, key)` computes ADR-0047 Decision 3's counts for display; the server's grade is the one recorded.
     tests_planned:
-      - "views.test.tsx [unit]: each role's elements and locks; completion with an empty blank is worked; none opens worked; completion and draw show the reference after Check; the label comparison"
+      - "views.test.tsx [unit]: each role's elements and locks; completion shows '?' on blank nodes, a text field per blank label and the keyboard form for blank edges, and an edit of a canvas label is restored; completion with an empty blank is worked; none opens worked; completion and draw show the reference after Check; the label comparison"
       - "graph-answer.test.tsx [unit]: canvas and keyboard form give the same pairs; the refusals; 'Submit anyway' while unbound arrows remain; the key and the edges of the text equivalent hidden before the outcome"
       - "diff.test.ts [unit]: VEC-DIAGRAM-3"
   - id: FR-DIAGRAM-13
@@ -318,7 +323,8 @@ requirements:
       **Diagram events (client side).** When a cell diagram's view is first displayed in a learner session, the
       component posts `diagram_shown` with the session, cell and diagram ids only; it never sends a role, a rules
       version or a registry version. A view in the `none` role posts it only when opened. A graph item's canvas posts
-      none. Submitting a completion or draw view posts `diagram_drawn` with the pairs (at most
+      none. Submitting a completion or draw view posts `diagram_drawn` with the pairs the learner drew (the view's
+      shown edges left out; at most
       `bounds.response_pairs`, checked as for a graph answer) and `detail.client` `{unbound_arrows, undirected_arrows,
       free_texts}`, each at most `bounds.scene_elements`. A failed
       post is retried with the same body at most `bounds.event_retries` times, after `bounds.event_retry_delays_s`,
@@ -346,7 +352,7 @@ requirements:
       **Accessibility.** Every diagram has its text equivalent in a collapsed disclosure ("Diagram as text") after it.
       The canvas container's accessible name is "Diagram: " followed by the first `bounds.accessible_name_labels` node
       labels joined by ", ", and "…" when there are more. The keyboard form reaches every action the canvas offers for
-      a graph item or a draw view. State is never carried by colour alone (a blanked label shows "?"). With
+      a graph item, a draw view and the edges of a completion view, and a completion view's labels are text fields. State is never carried by colour alone (a blanked label shows "?"). With
       `prefers-reduced-motion: reduce` nothing animates. Contrast follows Calm (text 4.5:1, graphics 3:1) in light and
       dark.
     tests_planned:
@@ -418,7 +424,7 @@ defers:
 
 open_points:
   - "ADR-0047 is proposed; this spec stays draft until the owner accepts it (H3). Its open questions 2 (grading rule), 3 (role table), 4 (limits) and 6 (roughness) set values this spec names."
-  - "Read from the package at Red: the font files of FONTS, the exact key names behind ALLOWED_KEYS, the paste paths of FR-DIAGRAM-8 (b) (read in the bundle for ADR-0047, not run; the browser test proves them), that the label editor sits inside the container (FR-DIAGRAM-11's exception), and the count of data: literals in the patched JS for FR-UI-9."
+  - "Read from the package at Red: the font files of FONTS, the exact key names behind ALLOWED_KEYS, the paste paths of FR-DIAGRAM-8 (b) (read in the bundle for ADR-0047, not run; the browser test proves them), that the label editor sits inside the container (FR-DIAGRAM-11's exception), which window-level capture keydown listeners the bundle registers (the round-4 review saw two, one the command palette's), whether the symbols → and ≤ fall in the canvas family's unicode-range or a fallback family's (FR-DIAGRAM-4's symbol case), and the count of data: literals in the patched JS for FR-UI-9."
   - "Paths reached only by build-time evidence in the spike (laser cursor, image-preview cursor, the eraser function's theme-change caller) get a browser scenario at Red if the canvas can reach them; laser and image are hidden tools, so likely only the eraser on a theme change."
 
 review: null
