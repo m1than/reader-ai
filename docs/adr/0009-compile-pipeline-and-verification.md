@@ -9,7 +9,7 @@ revisit_when: "An error is found in a published lesson that a stage should have 
 
 ## Context
 
-> Amendment proposed by [ADR-0046](0046-learner-goal-profile.md) (2026-12-05): G1 (or the course page later) may also approve a course mission copied from the owner's goal; it enters the drafter's input and input hash only once skill A11 is enabled. In force once ADR-0046 is accepted; then, where the two disagree, ADR-0046 wins.
+> Amendment proposed by [ADR-0046](0046-learner-goal-profile.md) (2026-12-05): once skill A11 is enabled, the drafter's input also carries the course's current approved goal (outcome, use contexts) under the owner's compile consent, its version in the input hash. In force once ADR-0046 is accepted; then, where the two disagree, ADR-0046 wins.
 
 > Amendment proposed by [ADR-0039](0039-knowledge-layers-and-amendment-rules.md) (2026-11-26): stage 1 outputs a base pack and overlays; fact-check uses the fact-check retrieval route; the checks after drafting run cheapest first (rules, lab, claim support, adversarial review last), the first failure loops back, at most 3 loops with every return counted. In force once ADR-0039 is accepted; then, where the two disagree, ADR-0039 wins.
 

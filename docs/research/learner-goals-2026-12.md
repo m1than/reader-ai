@@ -10,7 +10,11 @@ This note is research and a design proposal. It decides nothing. The ADR that fo
 it is the owner's decision (H3). Inputs read on V/wave3 at ba291911:
 
 - ADR-0041 (accepted 2026-12-04), ADR-0043 and ADR-0044 (proposed), ADR-0010 and ADR-0017 (proposed);
-- SRV-PLAN (approved), SRV-TUTOR (approved; prompt `answer-v3.md`, 1,975 bytes against `system_bytes_max` 2,000);
+- SRV-PLAN (approved), SRV-TUTOR (approved; prompt `answer-v3.md`, 1,975 bytes against `system_bytes_max` 2,000).
+  (Corrected 2026-12-05, ADR-0046: the prompt in force is `answer-v2.md`, 1,868 bytes, 132 bytes of headroom;
+  v3 was rejected by its P5 rule on 2026-12-02 (`server/src/reader/tutor/answer.py`; docs/progress.yaml
+  `p5_result`). The same holds for the v3 figures in sections 5 and 8. The tutor answer schema (FR-TUTOR-8) also
+  has no place for a closing question: ADR-0046 adds an answer key for it);
 - SRV-LEARNER and SRV-SKILLS (draft), the SRV-SKILLS catalogue row A11;
 - the roadmap rows for SRV-HABIT and WEB-SESSION;
 - the skills note and the course-graph note.
@@ -156,8 +160,10 @@ they can run **while the material ingests**, which spends the wait instead of ad
 The **need** the learner cannot state is computed, not asked:
 
 - `needed_concepts` = the `requires` closure (ADR-0041 Decision 4) of the concepts taught in `focus_lessons`;
-- minus the concepts in `mastered`. (Corrected 2026-12-05, ADR-0046: this said "minus whatever pretests mark
-  known", but pretests move `new` to `learning` only and never produce `mastered`, ADR-0041 Decision 3.)
+- with no subtraction: concept state orders and displays the needed concepts. (Corrected 2026-12-05, ADR-0046:
+  this said "minus whatever pretests mark known", but pretests move `new` to `learning` only and never produce
+  `mastered` (ADR-0041 Decision 3), and subtracting mastered concepts would drop them from goal relevance and from
+  "toward your goal" progress the moment they are mastered.)
 
 That is the owner's «какая ему нужна»: the system tells the learner what the goal rests on, by data.
 
