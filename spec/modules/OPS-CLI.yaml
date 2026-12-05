@@ -395,7 +395,8 @@ requirements:
       the label; it removes what it created in a `finally` and checks that no container, volume or network of the
       project is left (after a killed run: remove what carries the label, and the networks named with the
       prefix, by hand). Steps: up; a passkey row for the reader.yaml user `live-check` and a blob; backup (files
-      0600); restore refused on that stack with data (`database_not_empty`); down and removal of the pgdata and
+      0600); restore refused on that stack with data (`database_not_empty`; the passkey row is still there and
+      the stack still healthy); down and removal of the pgdata and
       blobs volumes; up again (a fresh stack the api has seeded); restore; healthy again; the passkey row and the
       blob are back. On the fresh stack it also records which tables hold rows (the
       measurement behind the system class) and fails if one is outside the system and seeded classes. With

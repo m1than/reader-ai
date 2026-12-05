@@ -277,9 +277,12 @@ def test_backup_restore_drill_on_a_throwaway_project(drill: tuple[Any, str, Path
     steps: dict[str, bool] = report["steps"]
     backup = config.parent / "backup"
 
+    seen = [0]  # ctx.err's length after the previous step: each failure shows only its own step's errors
+
     def step(label: str, ok: bool) -> None:
         steps[label] = bool(ok)
-        assert ok, f"{label}: {ctx.err.getvalue()[-400:]}"
+        errors, seen[0] = ctx.err.getvalue()[seen[0] :], len(ctx.err.getvalue())
+        assert ok, f"{label}: {errors[-400:]}"
 
     assert cmd_up(ctx, config) == 0, ctx.err.getvalue()
     assert _psql(ctx, name, PASSKEY_SQL) is not None
@@ -291,8 +294,10 @@ def test_backup_restore_drill_on_a_throwaway_project(drill: tuple[Any, str, Path
     files = [p for p in backup.iterdir() if p.is_file()]
     step("backup files are 0600", bool(files) and all(stat.S_IMODE(p.stat().st_mode) == 0o600 for p in files))
     throwaway(name)
-    refused = cmd_restore(ctx, config, backup) == 1 and "database_not_empty" in ctx.err.getvalue()
-    step("restore refuses a stack holding data", refused)
+    before = len(ctx.err.getvalue())
+    refused = cmd_restore(ctx, config, backup) == 1 and "database_not_empty" in ctx.err.getvalue()[before:]
+    unchanged = _psql(ctx, name, PASSKEY_COUNT_SQL) == "1" and wait_healthy(ctx, load(ctx, config).model)
+    step("restore refuses a stack holding data", refused and unchanged)
 
     throwaway(name)
     fresh = cmd_down(ctx, config) == 0 and _remove_volumes(ctx, name, ("pgdata", "blobs"))

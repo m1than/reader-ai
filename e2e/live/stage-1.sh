@@ -173,7 +173,8 @@ record_consumer_peaks 2>&1 | sed 's/^/  /' || true
 # --- Backup-restore drill (opt-in; a throwaway project, never the owner's) --------------------------------------------
 # OPS-CLI FR-CLI-18 (S1.OPS-CLI-restore-seed): server/tests/cli/test_restore_drill.py runs `reader up`, backup, down,
 # restore in process on its own Compose project `restore-seed-<8 hex>` (no host port, an in-memory keyring with a
-# generated database password, every object labelled `restore-seed`, removed at the end). It asserts the project name
+# generated database password, containers and volumes labelled `restore-seed`, networks named with the project as
+# prefix, all removed at the end; "drill project removed" covers all three). It asserts the project name
 # before every destructive step, so the owner's project (`$PROJECT`) and its volumes are never touched. Its JSON report
 # holds step names, booleans and table row counts only; the pytest output is not echoed, only its summary line.
 if ((DRILL)); then
