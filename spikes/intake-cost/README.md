@@ -195,6 +195,9 @@ new dated pre-registration, committed before its run, and needs a new budget dec
   fake model. Harness checks ok: every outcome class (probe ok, done, invalid ×3 codes, late, error; summary ok,
   invalid) and both statement sources occurred; 3 intakes completed; settled = counted. Numbers are not
   measurements. $0.
+- 2026-12-05, agent, `bash spikes/intake-cost/run.sh` (paid, run `20261205T194715Z`, from V/wave4 after the merge):
+  measured, **pass**. 20 calls (17 probes, 3 summaries, all valid), 0 fallbacks, mean $0.032031 per intake, total
+  $0.096092 of the $1 lifetime cap; exit codes 0 0 0; call stderr 0 bytes. RESULT.md has the numbers.
 
 ## Review
 

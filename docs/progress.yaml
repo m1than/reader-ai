@@ -23,7 +23,8 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 42.681965   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 42.778057   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+                         # (+ V.spike.intake-cost 0.096092, 2026-12-05)
                          # (+ V.lesson-dataset-label 0.021452, 2026-12-05)
                          # (+ V.owner-judge-first confirmation run 1 0.15779, 2026-12-04)
                          # (+ V.DOD-gaps paid slice 4.1927, 2026-12-04)
@@ -153,6 +154,9 @@ budget:
     - { task: V.owner-judge-first, usd: 0.157790, date: 2026-12-04, funding: live_runs_usd,
         what: "ADR-0040 stage 2 confirmation run 1 (pre-registration fe3f53a22884, morning window, owner-confirm
           round 2); spikes/judge-first-confirm/results/fe3f53a22884/run-1-20261204T050527Z" }
+    - { task: V.spike.intake-cost, usd: 0.096092, date: 2026-12-05, funding: live_runs_usd,
+        what: "intake-cost run 20261205T194715Z, 3 synthetic personas through I2 on claude-sonnet-5-5, outcome pass;
+          spikes/intake-cost/results/20261205T194715Z/" }
     - { task: V.lesson-dataset-label, usd: 0.021452, date: 2026-12-05, funding: live_runs_usd,
         what: "label.sh, Haiku 5.5, lessons-20261204T031937Z (61 calls, 57 ok); spikes/lesson-dataset/README.md run log" }
     - { task: V.DOD-gaps, usd: 4.192700, date: 2026-12-04, funding: live_runs_usd,
@@ -196,9 +200,8 @@ in_flight:
       worktree: reader-ai-wt-prereq-cost,
       state: "build + pre-registration (spikes/prerequisites-cost/run.sh, dry run); paid run by the agent after
         approval (prereq_cost_by_agent, $16)" }
-  - { task: V.spike.intake-cost, branch: V/intake-cost, worktree: reader-ai-wt-intake-cost,
-      state: "build + pre-registration (spikes/intake-cost/run.sh); paid run by the agent after merge
-        (intake_cost_by_agent, $1)" }
+  - { task: V.goal-spec, branch: V/goal-spec, worktree: reader-ai-wt-goal-spec,
+      state: "SRV-GOAL draft from ADR-0046 + intake-cost result, deep-reviewer until approve" }
   - { task: V.kernel-runtime-b, branch: V/kernelb-vm, worktree: reader-ai-wt-kernelb-vm,
       state: "[vm] run on 0b66b6ff: 12 passed, 2 failed (DNS probe 120 s timeout; process_vm_readv ENOSYS vs EPERM);
         fixing with spec amendment + deep-reviewer; then stage-V-kernel-b.sh by the coordinator" }
@@ -2423,7 +2426,12 @@ tasks:
       adr: docs/adr/0046-learner-goal-profile.md,
       result: "2026-12-05 confirm round 5 (docs/decisions/2026-12-05-owner-confirm-5.md, b72ea1de): ADR-0046 accepted
         with the recommended answers 1-11; budget lines intake_cost_by_agent ($1) and prereq_cost_by_agent ($16)" }
-  - { id: V.spike.intake-cost, stage: V, kind: spike, status: todo, needs: [V.owner.adr-0046],
+  - { id: V.spike.intake-cost, stage: V, kind: spike, status: done, needs: [V.owner.adr-0046],
+      result: "2026-12-05, agent, run 20261205T194715Z: PASS (ADR-0046 D9). Mean $0.032031 per intake (<= $0.15),
+        fallback share 0 of 20 calls (<= 0.20); per intake at 7 calls $0.033632; latency median 2.0 s, p95 3.2 s, max
+        4.5 s; total $0.096092. I2 ships with I1 as fallback (open question 2). Finding: 931 thinking tokens on
+        claude-sonnet-5-5 despite MAX_THINKING_TOKENS=0 (V.thinking-off follow-up confirmed). spikes/intake-cost/
+        RESULT.md",
       what: "ADR-0046 Decision 9: intake-cost, paid, before SRV-GOAL is approved; personas and pre-registration
         committed before the run (spike skill); $1 lifetime cap, agent-run only if the owner grants a *_by_agent line
         (open question 11)",
