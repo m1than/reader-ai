@@ -4,7 +4,8 @@
 #   enum_from: <name>    members computed at setup from code-declared catalogs (never from request data):
 #                        route_templates = every Route/WsRoute path of reader.api.app.ROUTERS plus "other";
 #                        job_kinds = the worker catalog's kind names (SRV-EVENTS FR-EVENTS-1);
-#                        pipeline_stages = SRV-PIPELINE's declared stage names; tasks = reader.yaml `tasks` keys;
+#                        pipeline_stages = SRV-PIPELINE's declared stage names; tasks = reader.yaml `tasks` keys
+#                        plus SRV-CONFIG FR-CONFIG-31's defaulted task names (FR-OBS-2);
 #                        models = the pricing table's full model ids (SRV-AGENT);
 #                        error_codes = the union of the declared error catalogues (the `errors` lists of SRV-AGENT,
 #                        SRV-TUTOR and SRV-PIPELINE, SRV-EVENTS' job codes exhausted, stalled, orphaned, timeout,
