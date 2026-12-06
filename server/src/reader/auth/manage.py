@@ -69,7 +69,7 @@ _DELETE_ACCOUNT: Final = tuple(
 
 
 class _HasData(Exception):
-    """FR-AUTH-43: owned data found inside the savepoint; raising rolls the savepoint (and the goal delete) back."""
+    """FR-AUTH-43: owned data found inside the savepoint; raising rolls the savepoint and the goal delete back."""
 
 
 class _Answer(Exception):
@@ -235,8 +235,8 @@ async def delete_person(ctx: Ctx) -> Response:
     target = _target(ctx)
     confirm = (await _body(ctx)).get("confirm")
     async with ctx.engine.begin() as conn:
-        # goal_delete_revision: SRV-GOAL's learner lock before the users row (every goal write takes that lock,
-        # then a key-share lock on the row through its foreign key).
+        # goal_delete_revision: SRV-GOAL's learner lock before the users row (every goal write takes that
+        # lock, then a key-share lock on the row through its foreign key).
         await goal_store.lock(conn, target)
         user = (await conn.execute(_LOCK, {"u": target})).first()
         if user is None:
@@ -249,7 +249,7 @@ async def delete_person(ctx: Ctx) -> Response:
             return error(400, "confirm_mismatch")
         try:
             async with conn.begin_nested():
-                # The goal data goes first, so it never stops the deletion; a refusal raised in here rolls it back.
+                # Goal data goes first, so it never stops the deletion; a refusal raised here rolls it back.
                 await goal_store.delete_goal_data(conn, target)
                 if await owns_data(conn, target):
                     raise _HasData
