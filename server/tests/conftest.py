@@ -39,6 +39,7 @@ WEIGHT_S = {
 }
 
 
+@pytest.hookimpl(optionalhook=True)  # `-p no:xdist` or an environment without xdist: no such hook
 def pytest_xdist_make_scheduler(config: pytest.Config, log: Any) -> Any:
     if config.getvalue("dist") != "loadscope":
         return None
