@@ -18,10 +18,11 @@ on Sonnet 5.5 (spikes/intake-cost/RESULT.md).
 
 Pre-registered 2026-12-06, before any paid run. Nothing here is imported by shipped code.
 
-**Two probes.** The sections from "What runs" to "Revisions before the run" are probe 1's pre-registration (the
+**Three probes.** The sections from "What runs" to "Revisions before the run" are probe 1's pre-registration (the
 capability override; measured, run 20261205T212903Z, RESULT.md); its code is at commit 59f5f831. Probe 2 (section
-"Probe 2" below, 2026-12-06) is a new configuration and is what `run.sh` runs now; where it differs, it overrides the
-probe 1 sections.
+"Probe 2" below, 2026-12-06; measured, run 20261206T145451Z) ran from commit cc60cd14. Probe 3 (section "Probe 3",
+2026-12-06) is a new configuration and is what `run.sh` runs now; where it differs, it overrides the earlier
+sections.
 
 ## What runs
 
@@ -409,6 +410,180 @@ token or environment value.
 **Files.** `probe.py` (the arm, the stub, the proxy's two extra fields, the probe 2 verdict and dry-run check, the
 per-probe no-re-roll), `run.sh` (comments and the ledger row's text); `Dockerfile` unchanged.
 
+## Probe 3: `between_tools` without the CLI's `clear_thinking` edit
+
+Pre-registered 2026-12-06, after probe 2's run (20261206T145451Z) and before probe 3's run.
+
+**Question.** Probe 2 put exactly `thinking: {"type": "between_tools"}` on the wire, and the API refused every request
+with 400 `invalid_request_error`, with a different message per model (results/20261206T145451Z/calls.jsonl):
+claude-sonnet-5-5 "`clear_thinking_20251015` strategy requires `thinking` to be enabled or adaptive" (the CLI also
+sends a `context_management` edit, so Sonnet never judged `between_tools` itself); claude-opus-5-5 "\"thinking.type
+.between_tools\" is not supported for this model." (the value itself refused; run 1's Opus message also pointed to
+`adaptive` plus `output_config.effort`, not to `between_tools`, which only Sonnet's message named). Does a tool-less
+call on **claude-sonnet-5-5** whose request carries exactly `thinking: {"type": "between_tools"}` and **no**
+`clear_thinking_*` edit succeed with 0 thinking tokens? Opus is not run: nothing in this arm touches its refusal, so
+its probe 2 fail stands (no re-roll; revision 1 below).
+
+**How the CLI builds `context_management`** (read statically, $0). File: the SDK 0.2.187 wheel's
+`claude_agent_sdk/_bundled/claude` (CLI 2.1.330, 363,855,808 bytes, sha256 `f7c5093b9dd6560d08af28bc27b123fb55091dea
+e3180ac39df199522da86815`). The binary holds the CLI's JavaScript source as text; offsets are absolute byte offsets
+(`grep -a -b -o -F '<text>'`, each string found once in the source copy):
+
+| Offset | Text | Meaning |
+| --- | --- | --- |
+| 301,296,741 | `function Hjn(e){let{hasThinking:o=!1,toolClearing:r}=e??{},g=[];if(o)g.push({type:"clear_thinking_20251015",keep:"all"});if(r)g.push(r);return g.length>0?{edits:g}:void 0}` | the only builder of the edit list: `clear_thinking_20251015` (string at 301,296,824) is added iff `hasThinking`; a tool-result-clearing edit iff one is passed; no edits, no field |
+| 302,420,515 | `G3=s.CLAUDE_CODE_DISABLE_THINKING,Oz=Eo.type!=="disabled"&&!G3` | `hasThinking` is false when the env variable is true |
+| 302,421,210 (the assignment) | `…else if(Eo.type==="disabled"&&ve()==="firstParty"&&!G3&&En.thinking.supported&&!Qse())y_={type:"disabled"}` | the CLI's own `thinking` (`y_`): `adaptive` / `enabled` only under `Oz`, `disabled` only under `!G3`; with the variable true, `y_` stays undefined (no field) |
+| 302,423,236 | `Uz=Hjn({hasThinking:Oz,toolClearing:Vb?.edit})` | the call site; `Vb` (302,409,355, `Vb=Dar(e,…)`) is the tool-result-clearing plan, which a one-turn tool-less call has no tool results for |
+| 302,429,309 / 302,429,354 / 302,429,529 | `thinking:y_,` … `...Uz&&Ng&&Ua.includes(The)&&{context_management:Uz}` … `...x7(),...Op,` | body order: the CLI's `thinking`, then its `context_management`, then `Op` spread after both |
+| 302,418,791 / 302,347,735 | `Op=_Nt(Qg)`; `function _Nt(e){let o=process.env.CLAUDE_CODE_EXTRA_BODY,…` | `Op` is the parsed `CLAUDE_CODE_EXTRA_BODY` object, so any key in it (`thinking`, `context_management`) replaces the CLI's |
+| 288,629,258 / 288,684,899 / 288,480,187 / 288,480,006 / 288,252,026 | `CLAUDE_CODE_DISABLE_THINKING:()=>Je`; `Je=L.bool()`; `bool:()=>a`; `a=r((n)=>Ne(n))`; `function Ne(e){if(!e)return!1;…return["1","true","yes","on"].includes(n)}` | the env registry declares the variable a bool, and `1` is true (it is also truthy if `s` hands over the raw string; how `s` resolves was not traced) |
+
+So: (1) the CLI sends `clear_thinking_20251015` exactly when it considers thinking on; there is no separate setting or
+`DISABLE_*` variable for the edit, and the `context-management-2025-06-27` beta name stays in `anthropic-beta`
+either way. (2) `CLAUDE_CODE_DISABLE_THINKING=1` turns that gate off, and with it the CLI's own `thinking` field; the
+extra body then supplies `thinking`. (3) The extra body can also replace `context_management` (spread order above),
+e.g. `{"edits": []}`. Other effects of the variable: `Oz` also gates `temperature` (302,425,261:
+`Pv=!Oz&&En.acceptsTemperature?ae.temperatureOverride??1:void 0`), so with the variable set the CLI sends
+`temperature: 1` to a model that accepts it; for Sonnet 5.5 the dry run recorded `temperature_present [False]` on
+every request (so the CLI treats it as not accepting one), and an amendment must carry this. `function uxr` (292,093,813) feeds `thinkingIsOn` to the
+tool-result-clearing plan (`Dar`) and to the message normalisers; a one-turn tool-less call has no tool results and
+no earlier thinking blocks (the dry run shows no `context_management` at all). `function B5` (about 324,048,785)
+also returns true when the variable is set; its use was not traced (round 3 review), and the dry run's request shows
+no effect of it on the wire. Probe 2's recorded rows lack the field (its
+proxy did not record it), but its request bodies (2,383 / 2,377 bytes) are 81 bytes longer than this probe's dry run
+(2,302 / 2,296), exactly the length of `,"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":"all"}]}`.
+
+**Arm** (Sonnet, D1 and D2; the smallest change): probe 2's arm exactly (probe 1's call shape, prompt, system
+prompt, 1,024 cap, proxy, container, `MAX_THINKING_TOKENS=0`, `CLAUDE_CODE_EXTRA_BODY={"thinking":{"type":
+"between_tools"}}`, no capability override) plus `CLAUDE_CODE_DISABLE_THINKING=1`. Not run: the alternative arm that
+keeps the CLI's thinking on and adds `"context_management": {"edits": []}` to the extra body (whether the API accepts
+an empty list is unknown, and it would drop a tool-clearing edit too); it would be a fourth probe.
+
+**Order** (fixed): `claude-sonnet-5-5` D1, D2. A call ends at its first `api_retry` or after 120 s. **No new
+control**: run 1's Sonnet control stands (probe 2, "No new control"); a pass reads "0 thinking tokens on 2 of 2 calls,
+where today's setting thought on 1 of 1 (run 1)".
+
+**Recorded in addition** (proxy, per request): `context_management` (presence, the value when ≤ 300 characters of
+JSON, else its keys, and the list of edit `type`s from the full value). Reported, and judged only by code 3b.
+
+### Decision rule (probe 3, pre-registered)
+
+Probe 2's rule, applied to the D calls, with one pass condition and two codes added. A call **passes** iff it ended
+without error, the proxy forwarded **exactly one** request for it, that request carried `thinking` equal to
+`{"type": "between_tools"}` and **no** `context_management` edit whose type starts with `clear_thinking` (another edit
+is reported, not judged), and it was answered by a settled, parsed 200 with no `thinking` / `redacted_thinking`
+block, the response reported `output_tokens_details.thinking_tokens` = 0, and the settle path reported 0.
+
+A **measured fail code** on a call is any of:
+
+1a. `context_management_rejected`: a 400 `invalid_request_error` to a `between_tools` request whose recorded
+   `error.message` names `context_management`, `context-management` (the beta name) or `clear_thinking`
+   (case-insensitive; checked first, so probe 2's Sonnet message, which names both `clear_thinking` and `thinking`, is
+   this code). Reported with its message.
+1b. `between_tools_rejected`: such a 400 whose message names `thinking` or `between_tools` and not 1a's words
+   (typically the value itself refused; the regex also matches, say, a refused `interleaved-thinking-…` beta, so
+   RESULT.md takes the cause from the quoted message, not from the code name). Reported with its message.
+2. `thinking_nonzero`, 3. `request_not_between_tools`, 4. `thinking_unreported`, 5. `multiple_requests`,
+6. `other_error:<class>`: as in probe 2. (Code 4 assumes the API reports the count with thinking off; the tutor-call
+   spike reported 0 thinking tokens on Sonnet 5.5 in 10 of 10 calls, docs/progress.yaml `S0.spike.tutor-call`.)
+3b. `clear_thinking_sent`: a forwarded request carried a `clear_thinking_*` edit (the variable did not keep the CLI
+   from adding it; may co-occur with 1a). Like code 3 it judges the request, not the answer, so it is a measured fail
+   even when the answer was a void status (a 401, say): the configuration did not produce the request under test.
+
+Precedence as probe 2: a run-level void, then a measured fail code, then a call-level void; codes 4 and 5 only on a
+call with no void code and none of 1a, 1b, 2, 3, 3b, 6. Any other 4xx (401, 403, 404, a 400 of another type, a 400
+`invalid_request_error` whose message names none of the words above, such as a credit-balance error) is void
+`upstream_4xx:<status>`. **Outcome per model** and **void conditions**: probe 2's, unchanged.
+
+**What a result means.** A pass is the evidence for an SRV-AGENT amendment (its own task, deep-reviewer) that, on
+tool-less calls for claude-sonnet-5-5, sets `CLAUDE_CODE_DISABLE_THINKING=1` and sends `between_tools` through
+`CLAUDE_CODE_EXTRA_BODY` (or agent-proxy rewrites `thinking` and drops the edit), cited as "0 thinking tokens on 2 of
+2 calls, thinking-probe probe 3, where today's setting thought on 1 of 1 (run 1)"; it states the variable's other
+effects (the `temperature` gate above). A fail keeps Sonnet at "thinking not guaranteed off" (SRV-OBS /
+SRV-TUTOR texts); 1a or 1b quotes the API's message, and the coordinator decides whether another arm is worth a probe.
+A void is fixed in a commit, logged, and re-run inside what is left of the cap; the coordinator decides. Opus stays at
+"thinking not guaranteed off" on probe 2's measured `between_tools` refusal; the values its messages name
+(`adaptive` with `output_config.effort`) are thinking left on, not off.
+
+**Expected outcome** (stated before the run): Sonnet passes, medium confidence: its run-1 message names
+`between_tools` as the off value ("The model does not think before responding"), its probe 2 refusal names only the
+edit, and the dry run shows the request without it. The alternatives: `between_tools_rejected` (the value needs
+something else the CLI does not send), `context_management_rejected` (for example the `context-management-2025-06-27`
+beta without an edit list refused), or `thinking_nonzero`.
+
+**Cost.** Probe 2's Sonnet reserve unchanged: $0.091040 a call; probe 3's upper estimate 2 × 0.091040 =
+**$0.182080**, below the **$0.988300** left of the $1.00 lifetime cap (run 1 counted $0.011700, probe 2's run $0;
+host ledger and committed results; self-test asserts that the committed results count $0.0117 and block no model of
+probe 3). Enforcement as probes 1 and 2: prepare sums every earlier run of every probe and refuses an estimate above
+what is left, the live budget left must be ≥ $1.00 ($43.95 at this revision), a call starts only while what is left
+covers its reserve, each call is charged as in probe 1. If both calls failed with nothing seen by the proxy, the run
+would count $0.182080 and leave $0.806220.
+
+**Permission.** The owner's line (`budget.thinking_probe_by_agent`) allows "up to 5 calls per model in total …: probe
+1's 3 and probe 2's 2" (owner confirm round 7): all 5 Sonnet calls are used. Probe 3's paid run therefore **waits for
+a recorded owner decision** for 2 more Sonnet calls inside the same $1 lifetime cap (docs/progress.yaml
+`V.spike.thinking-probe` `probe3.ask`). `prepare` enforces it: a paid run is refused unless that budget line grants
+probe 3 calls in the grant form `probe 3's <n>`, on that same physical line with an ASCII apostrophe (the coordinator
+records the owner's decision there, as round 7 added "probe 2's 2"; a grant wrapped onto a continuation line is not
+read, which errs safe); today's line does not, and this holds whoever runs `run.sh`, the owner included. Self-test checks the
+match on synthetic lines only (the live file changes with the owner's decision, and run.sh runs self-test first). No
+agent reading of the line and no review verdict stands in for that decision.
+
+**No re-roll (per probe).** A measured pass or fail in probe 3 is final for this configuration. Records carry
+`probe: 3`; run.sh refuses a model measured in an earlier probe 3 run; the measured models of probes 1 and 2 do not
+block probe 3, and their spend counts against the lifetime cap. Their results stay as committed. Opus is left out
+because its probe 2 fail would be re-rolled otherwise.
+
+**Dry run (probe 3).** `bash spikes/thinking-probe/run.sh --dry-run`, the stub extended to what run 2 saw: `disabled`
+answers 400; `between_tools` on Opus answers run 2's Opus 400 (not exercised: Opus is not called); a request whose
+`thinking` is neither `enabled` nor `adaptive` and that carries a `clear_thinking_*` edit answers run 2's Sonnet 400;
+`between_tools` without it answers text only with `thinking_tokens` 0; anything else answers a thinking block, then
+text, with `thinking_tokens` 60. Harness checks: Sonnet passes with no fail or void code, both calls ran, each sent
+exactly one request carrying exactly `{"type": "between_tools"}` and no `clear_thinking_*` edit (read from the
+recorded edit types, and the stub would have refused it), nothing voids the run, the spend settles. It shows what the
+CLI puts on the wire, not what the API answers. The new codes, the stub's run-2 refusals, the permission guard and the
+committed results' accounting are covered by `self-test`.
+
+Dry run at the first revision (agent, 2026-12-06 15:04Z, run 20261206T150434Z in a temporary directory, $0; both
+models then): harness checks ok. Observed, CLI 2.1.330 against the stub (no model involved): every request (one per
+call, four calls) carried `thinking: {"type": "between_tools"}` exactly and **no `context_management` key**; no
+`temperature`; `output_config` `{"effort": "medium"}`; `max_tokens` 1,024; bodies 2,302 bytes (Sonnet) and 2,296
+(Opus); `anthropic-beta` the same nine names as probe 2 (`context-management-2025-06-27` still among them). The
+reviewer reproduced it (run 20261206T150757Z). Re-run after revision 1 (agent, 2026-12-06 ~15:11Z, Sonnet only,
+$0): harness checks ok, 2 calls, one request each, the same observations (2,302-byte bodies, no `context_management`).
+
+**Privacy.** As probe 2, plus the request's `context_management` value (edit types and settings, no content).
+
+**Files.** `probe.py` (Sonnet only, the arm, `CLAUDE_CODE_DISABLE_THINKING`, the proxy's `context_management`
+fields, the stub's run-2 refusals, codes 1a and 3b, the dry-run check, per-probe no-re-roll at probe 3, the
+permission guard in `prepare`), `run.sh` (comments and the ledger row's text); `Dockerfile` unchanged.
+
+**Probe 3 revisions before its run.**
+
+1. 2026-12-06, after deep-reviewer round 1 (changes, on 4a2f8634). Blocking: the premise that probe 2's refusal was
+   the clear_thinking edit on both models was false for Opus, whose 400 was "\"thinking.type.between_tools\" is not
+   supported for this model." (the value refused; probe 2's committed calls.jsonl). Running Opus again would re-roll
+   that measured fail and spend 2 calls on a predictable answer. Now: Sonnet only (Question, Arm, Order, Expected
+   outcome, Cost $0.182080, Permission and ask: 2 Sonnet calls); the stub answers Opus `between_tools` with run 2's
+   400; RESULT.md, the run log and progress.yaml `probe2.result` corrected to the per-model messages. Non-blocking,
+   applied: code 1a also matches `context-management` (the beta name); `prepare` refuses a paid run unless
+   `budget.thinking_probe_by_agent` names `probe 3`; code 3b's interaction with a void status stated. Dry run re-run:
+   ok.
+2. 2026-12-06, after deep-reviewer round 2 (changes, on cf470179). Blocking: self-test asserted that the live
+   progress.yaml grants no probe 3, so after the owner's decision the pre-registered runner would fail its own
+   self-test; now self-test checks synthetic lines only and `prepare` alone reads the live file. Non-blocking, applied:
+   the guard matches only the grant form `probe 3's <n>` (negative self-test rows added); Permission and the ask say
+   the line must grant probe 3 whoever runs it. Self-test and dry run re-run: ok.
+3. 2026-12-06, after deep-reviewer round 3 (changes, on edc05324). Blocking: self-test still asserted on the live
+   `results/` (probes 1-2 count $0.0117 and block nothing), so after any probe 3 run that counted money or measured
+   Sonnet, self-test, the runner and a void's re-run would fail; now it copies only runs 20261205T212903Z and
+   20261206T145451Z into a temporary directory and asserts on that copy (the live directory is `prepare`'s).
+   Non-blocking, applied: the guard's same-line, ASCII-apostrophe form stated (wrapped-line negative in self-test) and
+   the refusal message, run.sh and progress.yaml wording aligned; the bundle notes the `temperature` gate (302,425,261)
+   and the untraced `B5`; code 1b's label vs its message; code 4 backed by the tutor-call spike; the pass citation
+   keeps "1 of 1 (run 1)". Self-test and dry run re-run: ok.
+
 ## Run log
 
 - 2026-12-05 21:29Z, agent, `bash spikes/thinking-probe/run.sh` (paid, run `20261205T212903Z`, V/wave4 after the
@@ -416,8 +591,13 @@ per-probe no-re-roll), `run.sh` (comments and the ledger row's text); `Dockerfil
   controls 200 with thinking). $0.0117. The API names `{"type": "between_tools"}` as the off value. RESULT.md.
 - 2026-12-06 14:54Z, agent, `bash spikes/thinking-probe/run.sh` (paid, probe 2, run `20261206T145451Z`, owner confirm
   round 7): measured. Both models fail `between_tools_rejected`: every request carried `thinking: between_tools`
-  (CLAUDE_CODE_EXTRA_BODY works on the wire) and got 400 "`clear_thinking_20251015` strategy requires `thinking` to
-  be enabled or adaptive". $0. RESULT.md, "Probe 2".
+  (CLAUDE_CODE_EXTRA_BODY works on the wire) and got 400: Sonnet "`clear_thinking_20251015` strategy requires
+  `thinking` to be enabled or adaptive", Opus "\"thinking.type.between_tools\" is not supported for this model."
+  (corrected 2026-12-06, probe 3 revision 1: this line first gave Sonnet's message for both). $0. RESULT.md, "Probe 2".
+- 2026-12-06 15:22Z, agent, `bash spikes/thinking-probe/run.sh` (paid, probe 3, run `20261206T152221Z`, owner confirm
+  round 8): measured. claude-sonnet-5-5 **pass**: D1 and D2 each one request with `thinking: between_tools` and no
+  `context_management`, 200, text block only, 0 thinking tokens per response and on the settle path. $0.009116.
+  RESULT.md, "Probe 3".
 
 ## Review
 
@@ -429,3 +609,13 @@ per-probe no-re-roll), `run.sh` (comments and the ledger row's text); `Dockerfil
 - Probe 2, round 2 on 6fdb946d: VERDICT approve, no blocking. Non-blocking: keep the owner ask (kept); the
   300-character `error_message` cut errs safe (noted in probe 2 revision 2); a run.sh comment width and this section
   (fixed in revision 2).
+- Probe 3, round 1 on 4a2f8634: VERDICT changes. Blocking: Opus's probe 2 refusal was the value itself, so probe 3 on
+  Opus would re-roll a measured fail (fixed: Sonnet only; records corrected). Bundle offsets and the dry run verified
+  by the reviewer. Applied as probe 3 revision 1.
+- Probe 3, round 2 on cf470179: VERDICT changes. Blocking: self-test asserted on the live progress.yaml, so the runner
+  would fail once the owner grants probe 3 (fixed: synthetic rows only). Applied as probe 3 revision 2.
+- Probe 3, round 3 on edc05324: VERDICT changes. Blocking: self-test asserted on the live `results/`, which probe 3's
+  own run changes (fixed: a copy of runs 1 and 2 only). Applied as probe 3 revision 3.
+- Probe 3, round 4 on 837f8972: VERDICT approve, no blocking. Non-blocking, applied without a further round: the
+  `temperature` sentence cites the dry run's `temperature_present [False]`; the refusal message and run.sh say "that
+  same physical line" as the README does. The negated-grant limit of the guard stays as documented.
