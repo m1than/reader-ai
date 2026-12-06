@@ -21,6 +21,7 @@ from ruamel.yaml import YAML
 STAGES_FILE: Final = Path(__file__).resolve().parent / "stages.yaml"
 NOTEBOOK_MODEL_STAGES: Final = frozenset({"draft", "revise"})
 FACT_SOURCES: Final = frozenset({"section", "route"})  # FR-PIPELINE-26; the committed file says `section`
+PASSED_STAGES: Final = ("prerequisites",)  # graded_revision (FR-PIPELINE-32)
 
 
 class StagesInvalid(ValueError):
@@ -97,6 +98,8 @@ def load(path: Path = STAGES_FILE, *, rule_names: frozenset[str] | None = None) 
         raise StagesInvalid("a step of `order` is not a declared stage")
     if any(stages[name].task is None for name in pipeline.passed):
         raise StagesInvalid("a `passed` stage calls no model")
+    if pipeline.passed not in ((), PASSED_STAGES):  # the step handler knows only the prerequisites stage
+        raise StagesInvalid("`passed` is empty or [prerequisites]")
     if rule_names is None:
         from reader.pipeline.rules import RULES
 

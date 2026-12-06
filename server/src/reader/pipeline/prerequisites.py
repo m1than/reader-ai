@@ -140,6 +140,7 @@ def proposal(
     new = sorted({c for c in (*core, *items) if is_concept_id(c) and resolve(registry, c) is None})
     edges = tuple((e.from_, e.to, e.source) for e in settled.kept if (e.from_, e.to) not in registry.requires)
     unproposed: list[str] = []
+    # A non-core new concept is recall-only: the pretest and check rules passed, so their concepts are taught.
     while len(new) + len(edges) > BATCH_ITEMS:
         cut = next((c for c in reversed(new) if c not in core), None)
         if cut is None:  # unreachable: teaches and edges give at most 110 items

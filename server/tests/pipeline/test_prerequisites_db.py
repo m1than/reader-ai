@@ -199,6 +199,28 @@ async def test_a_run_ending_without_a_batch_withdraws_the_stale_one(pg: Pg, tmp_
         assert [b[1] for b in await _batches(env)] == ["withdrawn"]
 
 
+async def test_a_refused_prerequisites_call_proposes_nothing_and_withdraws(pg: Pg, tmp_path: Path) -> None:
+    """Owner item 5: a recompile refused at prerequisites ends budget_exhausted, proposes no batch and withdraws
+    the lesson's earlier proposed batch (VEC-PIPELINE-2 prerequisites-refused, after a passed run)."""
+    from .conftest import synthetic_spans
+
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        await env.import_plan()
+        await _compile(env, CLEAN)
+        env.spans.spans[:] = synthetic_spans(extra=" (edited)")  # every step's input changes
+        refused = [*CLEAN[:3], {"stage": "prerequisites", "refused": "budget_exhausted"}]
+        env.cli.scripts[:] = scripts_for(refused, "pass")
+        env.verify.modes[:] = ["pass"]
+        run = await env.compile("1.70")
+        for _ in range(6):
+            await env.work()
+        status = await env.state(run)
+        assert (status["state"], status["refusals"]) == ("budget_exhausted", ["budget_exhausted"])
+        assert await _step(env, run, "prerequisites") is None
+        assert status["g2"]["prerequisites"] is None and status["g2"]["withdrawn"] == 1
+        assert [b[1] for b in await _batches(env)] == ["withdrawn"]
+
+
 async def test_a_prerequisites_output_invalid_three_times_stops_the_run(pg: Pg, tmp_path: Path) -> None:
     from agent.conftest import Script
 

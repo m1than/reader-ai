@@ -49,6 +49,7 @@ def test_runtime_stages_file_equals_the_fixture() -> None:
     [
         ("  passed: [prerequisites]", "  passed: [nowhere]"),
         ("  passed: [prerequisites]", "  passed: [rules]"),  # a passed stage must call a model
+        ("  passed: [prerequisites]", "  passed: [revise]"),  # the handler knows only prerequisites
     ],
 )
 def test_load_refuses_an_invalid_passed_stage(tmp_path: Path, change: str, replacement: str) -> None:

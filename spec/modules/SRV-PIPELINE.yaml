@@ -1406,6 +1406,14 @@ graded_revision:
     test_rules.py (graded base), test_stages.py, test_loop_rule_db.py (the plan's fourth call, sums 2.98 and 3.82),
     test_pipeline_db.py (VEC-PIPELINE-2 through the fixture), conftest.py (the fake drafter's graded lesson and the
     prerequisites answer; test data, no oracle weakened).
+  code_review: >-
+    deep-reviewer (Fable) on 54f36307: VERDICT approve, no blocking. Non-blocking applied: a [db] test that a
+    recompile refused at prerequisites proposes no batch and withdraws the earlier one (owner item 5); the review
+    prompt's report format names `<claim or item id or null>` as the spike's measured prompt does (P1 deviation
+    closed); stages.py refuses an `order.passed` other than empty or `[prerequisites]` (the handler is specific to
+    that stage); a comment that the batch cut removes only recall-only concepts because the pretest and check
+    rules passed; FR-PIPELINE-33's "unreachable" stated under READ COMMITTED. Not changed (stated in the spec): a
+    later lesson's missing blob fails the step after its paid call.
   green: >-
     2026-12-07: stages.py (`order.passed`), rules.py (seven graded rules, RULES_VERSION 2), notebook.py (`teaches`),
     prompts (draft, revise, review edited in place; prerequisites.v1.md), prerequisites.py (parse, settle,
@@ -1558,7 +1566,9 @@ graded_revision:
         most 10 + 50 + 50 = 110 items come from `teaches` and the edges; when the batch would pass SRV-KB's
         `batch_items` (200), recall-only new concepts (in no taught concept and no kept edge) are left out from
         the end of the sorted list and listed as `unproposed`. A `KbError` from `propose` fails the step as a
-        permanent error (unreachable: every item was validated against R in the same transaction). The step's
+        permanent error (unreachable: every item was validated against R; an approval committed between that read
+        and `propose`'s own, under READ COMMITTED, only makes some proposed items already known, which `propose`
+        accepts and SRV-KB's view drops at approval, while the record keeps the R it was settled against). The step's
         report gains `kb: {registry_version: R.version, batch: uuid | null, concepts: n, edges: n, kept: n,
         dropped: [{from, to, reason}], order_conflicts: [{from, to, lesson_id, ordinal}], unproposed: [id]}`.
         **G2:** the findings step's report on the run (FR-PIPELINE-8) gains `prerequisites` = that `kb` record
