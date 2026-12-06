@@ -410,7 +410,9 @@ requirements:
       - "e2e/web/diagram/keys.spec.ts [browser]: Ctrl+O, Ctrl+S, Ctrl+Shift+E, Cmd+K, Ctrl+K, Ctrl+/, Ctrl+Shift+P, ?, f, 9, k, each pressed with a node selected, change neither the active tool, the element count nor the open dialogs, and open no file chooser; every ALLOWED_KEYS entry still works"
   - id: FR-DIAGRAM-12
     text: >-
-      **Views and the graph control.** `DiagramView({spec, role, lang, cellId, sessionId, post})` (`post` FR-DIAGRAM-13's poster; `sessionId` the open
+      **Views and the graph control.** `DiagramView({spec, role, lang, cellId, sessionId, post, onCanvas?})` (`post` FR-DIAGRAM-13's poster;
+      `onCanvas`, also on GraphAnswer, receives the canvas's handle once it is ready: add or remove a pair, read the
+      elements, a node's viewport centre; the harness exposes it to the [browser] tests; `sessionId` the open
       learner session's id, or null with no learner session; FR-DIAGRAM-13's posts use it and `cellId`) renders ADR-0047 Decision 5's role: `worked`
       (view mode, every element locked); `completion` (given elements held by the guard, each `blank` node's label shown as "?"
       and each `blank` edge absent; the learner types each missing label into a text field beside the canvas, named

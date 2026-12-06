@@ -15,6 +15,10 @@
   overflow: hidden;
 }
 
+.diagram-mount {
+  height: 100%;
+}
+
 .diagram-controls {
   display: flex;
   flex-direction: column;

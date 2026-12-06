@@ -167,7 +167,7 @@ export const elementId = (spec: DiagramSpec, localId: string): string => `${spec
 // ---------------------------------------------------------------------------------------------------------------
 // Layout: deterministic, a function of the spec only.
 
-export const BOX = { w: 200, h: 72, gapX: 96, gapY: 56 } as const;
+export const BOX = { w: 200, h: 72, gapX: 168, gapY: 64 } as const;
 export interface Point { x: number; y: number }
 
 /** Longest-path layers over the directed edges (contrasts ignored; cycles broken by input order), left to right. */
@@ -290,17 +290,26 @@ export const toSkeleton = (spec: DiagramSpec, role: CanvasRole, lang: Lang): Exc
   const arrows: ExcalidrawElementSkeleton[] = shownEdges(spec, role).map((e) => {
     const a = pos.get(e.from) as Point;
     const b = pos.get(e.to) as Point;
-    const [start, end] = borderSegment({ ...a, width: BOX.w, height: BOX.h }, { ...b, width: BOX.w, height: BOX.h });
+    const boxA = { ...a, width: BOX.w, height: BOX.h };
+    const boxB = { ...b, width: BOX.w, height: BOX.h };
+    // An edge to the next layer is straight. Any other (backwards, within a layer, or across layers) bends over a
+    // point above both boxes, so it never runs through a box between them.
+    const adjacent = b.x - a.x === BOX.w + BOX.gapX;
+    const bend = adjacent ? null : { x: (a.x + b.x) / 2 + BOX.w / 2, y: Math.min(a.y, b.y) - BOX.gapY / 2 - 12, width: 0, height: 0 };
+    const [start, end] = bend === null ? borderSegment(boxA, boxB) : [borderSegment(boxA, bend)[0], borderSegment(bend, boxB)[1]];
     const dx = end.x - start.x;
     const dy = end.y - start.y;
+    const points: [number, number][] = bend === null ? [[0, 0], [dx, dy]] : [[0, 0], [bend.x - start.x, bend.y - start.y], [dx, dy]];
+    const xs = points.map((p) => p[0]);
+    const ys = points.map((p) => p[1]);
     return {
       type: 'arrow',
       id: elementId(spec, e.id),
       x: start.x,
       y: start.y,
-      width: Math.abs(dx),
-      height: Math.abs(dy),
-      points: [[0, 0], [dx, dy]],
+      width: Math.max(...xs) - Math.min(...xs),
+      height: Math.max(...ys) - Math.min(...ys),
+      points,
       ...common,
       locked: true,
       startArrowhead: null,

@@ -19,6 +19,8 @@ export interface DiagramViewProps {
   /** The open learner session's id, or null (the owner's preview, G2, Storybook). */
   sessionId: string | null;
   post: Post;
+  /** Optional: the canvas's handle once it is ready (the harness exposes it to the [browser] tests). */
+  onCanvas?: (h: CanvasHandle) => void;
 }
 
 /** (session, cell, diagram) already posted as shown in this page: one diagram_shown per first display. */
@@ -27,7 +29,7 @@ const shownOnce = new Set<string>();
 const emptyReading: Reading = { pairs: [], unbound_arrows: 0, undirected_arrows: 0, free_texts: 0, new_shapes: 0 };
 const norm = (s: string) => s.trim().normalize('NFC');
 
-export function DiagramView({ spec, role, lang, cellId, sessionId, post }: DiagramViewProps) {
+export function DiagramView({ spec, role, lang, cellId, sessionId, post, onCanvas }: DiagramViewProps) {
   const t = useDiagramT();
   const checked = useMemo(() => validate(spec), [spec]);
   const [open, setOpen] = useState(role !== 'none');
@@ -40,10 +42,14 @@ export function DiagramView({ spec, role, lang, cellId, sessionId, post }: Diagr
         </button>
       </div>
     );
-  return <OpenView spec={checked.value} role={canvasRole(checked.value, role)} lang={lang} cellId={cellId} sessionId={sessionId} post={post} />;
+  return (
+    <OpenView spec={checked.value} role={canvasRole(checked.value, role)} lang={lang} cellId={cellId} sessionId={sessionId} post={post} {...(onCanvas ? { onCanvas } : {})} />
+  );
 }
 
-function OpenView({ spec, role, lang, cellId, sessionId, post }: { spec: DiagramSpec; role: CanvasRole; lang: Lang; cellId: string; sessionId: string | null; post: Post }) {
+function OpenView({
+  spec, role, lang, cellId, sessionId, post, onCanvas,
+}: { spec: DiagramSpec; role: CanvasRole; lang: Lang; cellId: string; sessionId: string | null; post: Post; onCanvas?: (h: CanvasHandle) => void }) {
   const t = useDiagramT();
   const handle = useRef<CanvasHandle | null>(null);
   const [elements, setElements] = useState<readonly SceneElement[]>([]);
@@ -62,7 +68,8 @@ function OpenView({ spec, role, lang, cellId, sessionId, post }: { spec: Diagram
 
   const onReady = useCallback((h: CanvasHandle) => {
     handle.current = h;
-  }, []);
+    onCanvas?.(h);
+  }, [onCanvas]);
   const onScene = useCallback((els: readonly SceneElement[]) => setElements(els), []);
 
   const editable = role !== 'worked';
@@ -118,7 +125,7 @@ function OpenView({ spec, role, lang, cellId, sessionId, post }: { spec: Diagram
           />
           <LooseCounts reading={reading} t={t} />
           {refusal !== null && <p role="alert">{t.maybe(`refused.${refusal}`, { max: 32 })}</p>}
-          {confirming ? (
+          {confirming && looseCount(reading) > 0 ? (
             <p className="diagram-confirm" role="alert">
               {t('confirm')}{' '}
               <button type="button" className="acme-button" onClick={() => check(true)}>{t('submit_anyway')}</button>{' '}

@@ -195,10 +195,10 @@ export const guard = <E extends SceneElement>(
     if (changed(now, base, fields) || (edge && bindingsChanged(now, base))) {
       // Keep the live binding list (a learner's arrow bound to a given node), restore everything compared.
       const bound = now?.boundElements ?? base.boundElements ?? null;
-      restore.set(id, bump({ ...base, boundElements: bound } as E, now?.version ?? base.version ?? 0));
+      restore.set(id, bump({ ...structuredClone(base), boundElements: bound } as E, now?.version ?? base.version ?? 0));
     }
     if (baseLabel !== undefined && labelText(nowLabel) !== labelText(baseLabel))
-      restore.set(baseLabel.id, bump(baseLabel as E, nowLabel?.version ?? baseLabel.version ?? 0));
+      restore.set(baseLabel.id, bump(structuredClone(baseLabel) as E, nowLabel?.version ?? baseLabel.version ?? 0));
   };
   for (const id of keep.nodes) check(id, NODE_FIELDS, false);
   for (const id of keep.edges) check(id, EDGE_FIELDS, true);

@@ -21,9 +21,11 @@ export interface GraphAnswerProps {
   lang: Lang;
   /** The host posts the pairs as the answer's `response` and resolves to the server's outcome. */
   submit: (pairs: Pair[]) => Promise<Outcome>;
+  /** Optional: the canvas's handle once it is ready (the harness exposes it to the [browser] tests). */
+  onCanvas?: (h: CanvasHandle) => void;
 }
 
-export function GraphAnswer({ item, spec, lang, submit }: GraphAnswerProps) {
+export function GraphAnswer({ item, spec, lang, submit, onCanvas }: GraphAnswerProps) {
   const t = useDiagramT();
   const checked = useMemo(() => validate(spec), [spec]);
   const handle = useRef<CanvasHandle | null>(null);
@@ -35,7 +37,8 @@ export function GraphAnswer({ item, spec, lang, submit }: GraphAnswerProps) {
   const [outcome, setOutcome] = useState<{ outcome: Outcome; pairs: Pair[] } | null>(null);
   const onReady = useCallback((h: CanvasHandle) => {
     handle.current = h;
-  }, []);
+    onCanvas?.(h);
+  }, [onCanvas]);
   const onScene = useCallback((els: readonly SceneElement[]) => setElements(els), []);
 
   if (!checked.ok || checked.value.id !== item.answer.diagram)
@@ -78,7 +81,7 @@ export function GraphAnswer({ item, spec, lang, submit }: GraphAnswerProps) {
           <LooseCounts reading={reading} t={t} />
           {refusal !== null && <p role="alert">{t.maybe(`refused.${refusal}`, { max: 32 })}</p>}
           {failed && <p role="alert">{t('send_failed')}</p>}
-          {confirming ? (
+          {confirming && looseCount(reading) > 0 ? (
             <p className="diagram-confirm" role="alert">
               {t('confirm')}{' '}
               <button type="button" className="acme-button" disabled={pending} onClick={() => void send(true)}>{t('submit_anyway')}</button>{' '}

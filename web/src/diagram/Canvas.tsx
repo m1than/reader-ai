@@ -21,6 +21,8 @@ export interface CanvasHandle {
   addPair(pair: Pair): void;
   /** Removes every arrow that gives the pair, except the elements in `exclude`. */
   removePair(pair: Pair, exclude: ReadonlySet<string>): void;
+  /** The client (viewport) coordinates of an element's centre now, or null (hosts and the [browser] tests point at nodes). */
+  centre(elementId: string): { x: number; y: number } | null;
 }
 
 export interface CanvasProps {
@@ -42,9 +44,26 @@ type El = OrderedExcalidrawElement;
 /** Consecutive guard updates after which the scene is given up as unholdable (fail closed). */
 const MAX_GUARD_RUN = 5;
 
+/** A deep copy: the package mutates element objects in place (a drag), which must never move the guard's baseline. */
+const snapshot = <T,>(elements: readonly T[]): T[] => structuredClone([...elements]);
+
+/** A scene's identity for change detection: every element's id, version and nonce. */
+const sceneVersion = (elements: readonly SceneElement[]): string =>
+  elements.map((e) => `${e.id}:${e.version ?? 0}:${e.versionNonce ?? 0}:${e.isDeleted === true ? 1 : 0}`).join('|');
+
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-export default function Canvas({ spec, role, lang, uiLang, theme, onReady, onScene, onRefused, onGuard }: CanvasProps) {
+export default function Canvas(props: CanvasProps) {
+  const { spec, role, lang, uiLang, theme } = props;
+  // The host's callbacks through a ref: a new callback identity never re-runs the mount effect (no second re-measure).
+  const host = useRef(props);
+  host.current = props;
+  const onReady = (h: CanvasHandle) => host.current.onReady?.(h);
+  // A copy of the array and of each element: the package mutates both in place (a binding written after pointer up),
+  // so a host's state would otherwise see the same reference and never update.
+  const onScene = (els: readonly SceneElement[]) => host.current.onScene?.(els.map((e) => ({ ...e })));
+  const onRefused = () => host.current.onRefused?.();
+  const onGuard = () => host.current.onGuard?.();
   // FR-DIAGRAM-8 (a): a refused scene never reaches the package; only its elements do.
   const built = useMemo(() => {
     const elements = toExcalidraw(spec, role, lang, convertToExcalidrawElements);
@@ -57,10 +76,12 @@ export default function Canvas({ spec, role, lang, uiLang, theme, onReady, onSce
   const guardRun = useRef(0);
   const arrows = useRef(0);
   const refused = useRef(false);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const lastVersion = useRef('');
 
   useEffect(() => {
-    if (built === null) onRefused?.();
-  }, [built, onRefused]);
+    if (built === null) host.current.onRefused?.();
+  }, [built]);
 
   // Once mounted: wait for the fonts, convert again so labels are measured with Excalifont, take the baseline.
   useEffect(() => {
@@ -72,16 +93,26 @@ export default function Canvas({ spec, role, lang, uiLang, theme, onReady, onSce
       if (!live) return;
       const measured = toExcalidraw(spec, role, lang, convertToExcalidrawElements);
       if (!validateScene({ elements: measured }).ok) return;
-      const ids = new Set(measured.map((e) => e.id));
+      // The built elements are replaced, their bound labels too (a converted label gets a fresh id each time).
+      const ids = new Set([...measured, ...(built ?? [])].map((e) => e.id));
       const current = api.getSceneElements();
-      const learner = current.filter((e) => !ids.has(e.id));
+      const learner = current.filter((e) => !ids.has(e.id) && !(e.type === 'text' && e.containerId != null && ids.has(e.containerId)));
       updating.current = true;
       api.updateScene({ elements: [...measured, ...learner] });
       updating.current = false;
-      baseline.current = api.getSceneElements();
+      baseline.current = snapshot(api.getSceneElements());
       api.scrollToContent(undefined, { fitToContent: true, animate: false });
       onReady?.({
         elements: () => api.getSceneElements(),
+        centre: (id) => {
+          // The package keeps the container's page offsets for pointer input; bring them up to date first.
+          api.refresh();
+          const e = api.getSceneElements().find((x) => x.id === id && !x.isDeleted);
+          const rect = wrapper.current?.getBoundingClientRect();
+          if (e === undefined || rect === undefined) return null;
+          const { scrollX, scrollY, zoom } = api.getAppState();
+          return { x: rect.left + (e.x + e.width / 2 + scrollX) * zoom.value, y: rect.top + (e.y + e.height / 2 + scrollY) * zoom.value };
+        },
         addPair: ([from, to]) => {
           const els = api.getSceneElements();
           const a = els.find((e) => e.id === elementId(spec, from) && !e.isDeleted);
@@ -95,14 +126,14 @@ export default function Canvas({ spec, role, lang, uiLang, theme, onReady, onSce
           updating.current = true;
           api.updateScene({ elements: bindPair(els, arrow, a.id, b.id) });
           updating.current = false;
-          baseline.current = api.getSceneElements();
+          baseline.current = snapshot(api.getSceneElements());
           onScene?.(api.getSceneElements());
         },
         removePair: (pair, exclude) => {
           updating.current = true;
           api.updateScene({ elements: removePair(api.getSceneElements(), spec, pair, exclude) });
           updating.current = false;
-          baseline.current = api.getSceneElements();
+          baseline.current = snapshot(api.getSceneElements());
           onScene?.(api.getSceneElements());
         },
       });
@@ -111,10 +142,15 @@ export default function Canvas({ spec, role, lang, uiLang, theme, onReady, onSce
     return () => {
       live = false;
     };
-  }, [api, spec, role, lang, onReady, onScene]);
+  }, [api, spec, role, lang]); // the callbacks are read through `host`
 
   const onChange = (elements: readonly El[]) => {
     if (api === null || baseline.current === null || updating.current || refused.current) return;
+    // The package calls onChange on every update of its component (a re-render of the host included): only a new
+    // scene is guarded and reported, so reporting it (a host state update) cannot loop.
+    const version = sceneVersion(elements);
+    if (version === lastVersion.current) return;
+    lastVersion.current = version;
     const g = guard(elements, baseline.current, keep);
     if (!g.changed) {
       guardRun.current = 0;
@@ -136,6 +172,7 @@ export default function Canvas({ spec, role, lang, uiLang, theme, onReady, onSce
 
   if (built === null) return null;
   return (
+    <div ref={wrapper} className="diagram-mount">
     <Excalidraw
       excalidrawAPI={setApi}
       initialData={{ elements: built, scrollToContent: true }}
@@ -147,7 +184,6 @@ export default function Canvas({ spec, role, lang, uiLang, theme, onReady, onSce
       aiEnabled={false}
       validateEmbeddable={false}
       handleKeyboardGlobally={false}
-      detectScroll={false}
       onChange={onChange}
       onPaste={() => false}
       onLinkOpen={(_element, event) => event.preventDefault()}
@@ -166,5 +202,6 @@ export default function Canvas({ spec, role, lang, uiLang, theme, onReady, onSce
     >
       <MainMenu />
     </Excalidraw>
+    </div>
   );
 }

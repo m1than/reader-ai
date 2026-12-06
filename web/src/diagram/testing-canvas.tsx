@@ -46,6 +46,7 @@ export default function FakeCanvas(props: CanvasProps) {
     };
     const handle: CanvasHandle = {
       elements: () => fake.elements,
+      centre: () => null,
       addPair: ([from, to]) => {
         const a = fake.elements.find((e) => e.id === elementId(spec, from));
         const b = fake.elements.find((e) => e.id === elementId(spec, to));

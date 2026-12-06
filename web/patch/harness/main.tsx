@@ -9,6 +9,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import lesson from '../../../spec/fixtures/WEB-DIAGRAM/lesson.json';
 import specs from '../../../spec/fixtures/WEB-DIAGRAM/specs.json';
+import type { CanvasHandle } from '../../src/diagram/Canvas';
 import { DiagramView } from '../../src/diagram/DiagramView';
 import { type GraphItem, GraphAnswer } from '../../src/diagram/GraphAnswer';
 import { diff } from '../../src/diagram/diff';
@@ -30,6 +31,16 @@ const graphItemJson = (checkCell?.metadata.reader as { items: { id: string; answ
 const graphItem: GraphItem = { cell_id: 'd01-check', item_id: graphItemJson?.id ?? 'g1', answer: graphItemJson!.answer };
 const graphSpec = byId(graphItem.answer.diagram) as DiagramSpec;
 
+// The canvases' handles, by mount, for the [browser] tests (they point at nodes and read the scene).
+declare global {
+  interface Window {
+    __diagram?: Record<string, CanvasHandle>;
+  }
+}
+const expose = (key: string) => (h: CanvasHandle) => {
+  window.__diagram = { ...(window.__diagram ?? {}), [key]: h };
+};
+
 /** The harness grades as the server would (ADR-0047 Decision 3), after a short wait. */
 const submit = async (pairs: Pair[]) => {
   await new Promise((r) => setTimeout(r, 50));
@@ -41,7 +52,7 @@ function render(m: Mount, i: number) {
     return (
       <section key={i} data-case-mount="graph">
         <h2>Graph item</h2>
-        <GraphAnswer item={graphItem} spec={graphSpec} lang={theCase.lang} submit={submit} />
+        <GraphAnswer item={graphItem} spec={graphSpec} lang={theCase.lang} submit={submit} onCanvas={expose('graph')} />
       </section>
     );
   if (m.kind === 'refused')
@@ -55,7 +66,7 @@ function render(m: Mount, i: number) {
   return (
     <section key={i} data-case-mount={m.cell}>
       <h2>{m.cell}</h2>
-      <DiagramView spec={s} role={m.role} lang={theCase.lang} cellId={m.cell} sessionId={SESSION} post={fetchPost} />
+      <DiagramView spec={s} role={m.role} lang={theCase.lang} cellId={m.cell} sessionId={SESSION} post={fetchPost} onCanvas={expose(m.cell)} />
     </section>
   );
 }

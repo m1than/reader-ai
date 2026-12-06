@@ -98,6 +98,18 @@ describe('Canvas guard (FR-DIAGRAM-9)', () => {
     expect(api.updates).toHaveLength(1);
   });
 
+  it('restores a given node the package moved by mutating the element object in place (the baseline is a copy)', async () => {
+    const s = spec('draw-en');
+    const { api } = await mount(s, 'draw');
+    const x0 = api.getSceneElements().find((e) => e.id === `${s.id}/sets`)!.x;
+    const live = api.scene.find((e) => e.id === `${s.id}/sets`) as { x: number; version: number };
+    live.x = 999;
+    live.version += 1;
+    act(() => change(api.scene));
+    expect(api.updates).toHaveLength(1);
+    expect(api.updates[0]!.find((e) => e.id === `${s.id}/sets`)?.x).toBe(x0);
+  });
+
   it('restores a deleted and a moved shown edge in completion', async () => {
     const s = spec('completion-ru');
     const { api } = await mount(s, 'completion');
