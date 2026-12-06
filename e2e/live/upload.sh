@@ -45,7 +45,7 @@ section "upload (SRV-INGEST revision 2, WEB-IMPORT)"
 check "api answers /api/healthz" curl -fsSk "$READER_URL/api/healthz"
 check "reader status reports the ingest watcher running" \
   bash -c "cd '$ROOT/server' && uv run reader status --json --config '$CONFIG' | grep -q '\"ingest_watcher\": \"running\"'"
-node_modules "$ROOT/web"   # upload_page.mjs resolves Playwright and axe from web/node_modules
+check "web's npm dependencies installed" node_modules "$ROOT/web"   # upload_page.mjs resolves Playwright, axe there
 rc=0
 (cd "$ROOT" && uv run --project server python e2e/live/lib/upload_live.py --project "$PROJECT" --url "$READER_URL" \
   --out "$OUT" ${EXTRA[@]+"${EXTRA[@]}"}) >"$OUT/upload.txt" 2>&1 || rc=$?

@@ -47,7 +47,9 @@ COOKIE = "__Host-reader_session"
 LEARNER = "live-check"
 SESSION_TTL_MIN = 30
 NFR_OBS_1_S = 30  # SRV-OBS NFR-OBS-1: a finished job's trace is visible within 30 s
-SEARCH_SLACK_S = 60  # the find's full-text searches look at traces started from 60 s before the request on
+# The find's full-text searches look at traces started from 300 s before the request (by the host's clock) on: the
+# trace's timestamp is the api container's clock, and Docker Desktop's VM clock can lag the host after a sleep.
+SEARCH_SLACK_S = 300
 SAMPLE = 20  # summary trace ids opened against MLflow
 VEC_OBS_2 = HERE.parents[2] / "spec" / "fixtures" / "SRV-OBS" / "cli-span-keys.yaml"
 CHAIN = ("job tutor.answer", "agent.call", "claude_code.interaction", "claude_code.llm_request")
@@ -426,7 +428,8 @@ def find_checks(c: httpx.Client, owner: str, with_credit: bool) -> None:
                 trace = got
         if trace is None:
             time.sleep(2)
-    if not rep(trace is not None, f"find: its trace is in MLflow within {NFR_OBS_1_S} s (NFR-OBS-1)"):
+    if not rep(trace is not None, f"find: its trace is in MLflow within {NFR_OBS_1_S} s (NFR-OBS-1)",
+               f"searched traces from {SEARCH_SLACK_S} s before the request by the host clock"):
         return
     spans = trace["trace"]["spans"]
     names = {s["name"] for s in spans}

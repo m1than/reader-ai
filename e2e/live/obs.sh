@@ -45,7 +45,8 @@ section "observability (SRV-OBS)"
 check "api answers /api/healthz" curl -fsSk "$READER_URL/api/healthz"
 args=(--project "$PROJECT" --out "$OUT")
 if ((BROWSER)); then
-  node_modules "$ROOT/e2e/web/live"   # obs_browser.mjs resolves Playwright from the live suite
+  # obs_browser.mjs resolves Playwright from the live suite
+  check "the live suite's npm dependencies installed" node_modules "$ROOT/e2e/web/live"
   args+=(--browser "$ROOT/e2e/live/lib/obs_browser.mjs")
 fi
 if ((CREDIT)); then args+=(--with-credit); fi
