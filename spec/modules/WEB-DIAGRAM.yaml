@@ -197,7 +197,10 @@ requirements:
       that is outside the pinned root's `dist/prod/`, carries a query or starts with `\0`; `patch_double_load` when a
       target is loaded more than once in one build; `patch_output` when any `.js` or `.css` file anywhere in the output
       (a recursive walk of the bundle, every depth) contains `esm.sh`, or a `.css` file contains a `url(…data:` in any
-      quote form or case, or (unused builds) a `.js` contains `EXCALIDRAW_ASSET_PATH`; `patch_asset` when an emitted asset is not what it claims (below). Hardening from the
+      quote form or case inside a rule whose selector names `excalidraw`, or any of the package's own CSS data: URLs
+      (the first 64 characters of each, read from its index.css) anywhere (read at Red: the app's initial stylesheet
+      carries the vendored library's mask literal, which WEB-UI FR-UI-9 governs, so a scan of every data: URL in every
+      stylesheet failed the app build), or (unused builds) a `.js` contains `EXCALIDRAW_ASSET_PATH`; `patch_asset` when an emitted asset is not what it claims (below). Hardening from the
       spike's result review: (a) the load counters, the applied-row set and the manifest's rows, assets and fonts all
       reset in `buildStart`, so `vite build --watch` rebuilds without a false `patch_double_load` or duplicated
       manifest entries; (b) the emitted manifest (`.vite/excalidraw-patch.json`: version, the three sha256, each row
