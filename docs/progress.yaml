@@ -2052,9 +2052,26 @@ tasks:
         owner note on English sign-in pages; e3e7fe1 merged before promotion (done in ec38b96)." }
 
   # Stage 2 — event backbone and notifications
-  - { id: S2.SRV-EVENTS, stage: 2, kind: module, track: engineering, status: todo, needs: [S1.live] }
+  - { id: S2.SRV-EVENTS, stage: 2, kind: module, track: engineering, status: todo, needs: [S1.live],
+      closure: "V.stage-closure 2026-12-06. Built (jobs half): V.SRV-JOBS-min (main #39 fdb26234), amendments
+        FR-EVENTS-17..19 (V.compile-ui, SRV-OBS), -30/-31 audit (V.manage), the judge lane and judge_requests
+        (V.kl-deploy-judge-lane, ADR-0039), FR-EVENTS-35 insert_key (V.events-learner-diagnose, ADR-0041). Spec
+        SRV-EVENTS approved, slice subset (header: the stage-2 revision adds the event half). Tests: server/tests/jobs,
+        13 files, 131 test functions; a killed worker's job runs once is INV-EVENTS-2/-4, [db] with kill_worker.py,
+        offline only. Live: stage-2.sh checks api healthz and both worker lanes healthy.",
+      what: "The event half, every item still in the spec's `defers`: typed event registry and an `events` table
+        written in the state change's transaction (outbox, ADR-0006); SSE /api/events resumable by Last-Event-ID, event
+        to client p95 <= 200 ms; TypeScript event types generated for web/; stage.completed consumers (ADR-0018); atomic
+        enqueue with the caller's state change. No code: server/src/reader/events/ does not exist, no SSE route. Live
+        step missing too: a dev sleep job kind for stage-2.sh's kill-during-sleep step. stage-2.sh prints 3 GAP fails
+        for them (SSE ping, Last-Event-ID resume, worker kill)." }
   - { id: S2.SRV-OBS, stage: 2, kind: module, track: engineering, status: in_progress,
       needs: [S2.SRV-EVENTS, S0.spike.trace-backend], branch: V/obs-impl,
+      closure: "V.stage-closure 2026-12-06. Built: this task (V/obs-impl), V.obs-analytics-impl,
+        V.obs-mlflow-phase2-impl, V.kl-obs-spans (FR-OBS-36); on main through #50/#51. Spec SRV-OBS approved. Tests:
+        server/tests/obs, 37 files, 372 test functions. Live: e2e/live/obs.sh (20 of 20 ad hoc on 2026-11-24), folded
+        into stage-2.sh. Gap for the stage-2 exit: none found in obs.sh's scope; the job → agent.call → CLI span chain
+        is checked only with --with-credit (opt-in, <= $0.30). Status stays in_progress until the stage-2 run.",
       what: "Owner 2026-11-24: 'the tracing system via dashboard for this system'.",
       note: "Draft spec spec/modules/SRV-OBS.yaml and ADR-0032 (proposed): MLflow on its own SQLite volume, the UI on
         https://localhost:8443 behind Caddy forward_auth to GET /api/obs/gate (owner only), one trace per job linked to
@@ -2317,8 +2334,22 @@ tasks:
         p50 0.81 s, p95 11.30 s, max 12.52 s (limit 30 s), send 12.5 s, store journal_mode wal, peaks mlflow 395 MiB,
         jaeger 53 MiB, rotel 20 MiB, bench 6 x 200, 6 docker stats samples. The largest sampling gap is not printed
         by the test, so the 15 s tolerance is still unmeasured (a reported-only field to add)." }
-  - { id: S2.SRV-NOTIFY, stage: 2, kind: module, track: product, status: todo, needs: [S2.SRV-EVENTS] }
-  - { id: S2.live, stage: 2, kind: live, status: todo, needs: [S2.SRV-OBS, S2.SRV-NOTIFY] }
+  - { id: S2.SRV-NOTIFY, stage: 2, kind: module, track: product, status: todo, needs: [S2.SRV-EVENTS],
+      closure: "V.stage-closure 2026-12-06. Not built: no spec/modules/SRV-NOTIFY.yaml, no server/src/reader/notify,
+        no /api/notifications route, no tests. tools/agent/notify.mjs is the agent's own owner channel, not the
+        product's.",
+      what: "Whole module (roadmap stage 2): a Notifier port with adapters declared in config; the Telegram adapter
+        (Bot API long polling, token as secret://hostfile/..., ADR-0011); chat linking by a one-time /start <token> deep
+        link; per-user event filter and quiet hours; delivery as SRV-EVENTS jobs, retried and idempotent per (user,
+        event, channel); POST /api/notifications/test; a fake webhook adapter proving a channel is one class plus its
+        config schema. Consumes events, so it needs S2.SRV-EVENTS' event half. stage-2.sh prints it as a GAP fail;
+        the phone message is the owner's step." }
+  - { id: S2.live, stage: 2, kind: live, status: todo, needs: [S2.SRV-OBS, S2.SRV-NOTIFY],
+      closure: "V.stage-closure 2026-12-06: e2e/live/stage-2.sh --config PATH --out DIR [--no-browser]
+        [--with-credit]: api healthz, worker lanes healthy, e2e/live/obs.sh folded in, then 4 GAP fails (SSE ping,
+        Last-Event-ID resume, worker kill during a sleep job, Telegram test). Zero credit; --with-credit (opt-in) is
+        obs.sh's one tutor question, <= $0.30. Expected FAIL until S2.SRV-EVENTS' event half and S2.SRV-NOTIFY land.
+        Not yet run (the coordinator runs live checks)." }
 
   # ADR-0039 knowledge layers (PR #42 rebased as ADR-0039; owner answers 2026-11-26: migrate span ids to locators,
   # online judge in find (amends ADR-0025), decision 18 applied to the pipeline in full, build packs/manifest/facets/
@@ -4882,27 +4913,141 @@ tasks:
         merge commit, `integration` updated to V/wave3" }
 
   # Stage 3 — ingestion and search
-  - { id: S3.SRV-INGEST, stage: 3, kind: module, track: engineering, status: todo, needs: [S2.live, S0.spike.ingest-docling] }
-  - { id: S3.SRV-SEARCH, stage: 3, kind: module, track: ai, status: todo, needs: [S3.SRV-INGEST, S0.spike.embeddings-local] }
-  - { id: S3.live, stage: 3, kind: live, status: todo, needs: [S3.SRV-SEARCH] }
+  - { id: S3.SRV-INGEST, stage: 3, kind: module, track: engineering, status: todo, needs: [S2.live, S0.spike.ingest-docling],
+      closure: "V.stage-closure 2026-12-06. Built: V.SRV-INGEST-min (#39), V.ingest-code-hyphen, V.ingest-normalise,
+        V.ingest-profile-v2, V.onboarding-upload (browser uploads, sha256 dedupe), the ADR-0039 revisions
+        (V.kl-ingest-packs, V.kl-active-view-readers, V.kl-prefixes, V.kl-r3-gates: locators, packs, manifest). Spec
+        SRV-INGEST approved (slice subset plus revisions). Tests: server/tests/ingest, 36 files, 425 test functions.
+        Live: slice.sh import (2026-11-23: 935 pages in 698 s host wall, 494 outline entries, 9,463 spans), upload.sh,
+        kl.sh; stage-3.sh runs import and upload.sh and checks outline_count == 494.",
+      what: "Still in the spec's `defers`: formats other than PDF (EPUB, DOCX, HTML/Markdown, URL fetch with limits,
+        git snapshot); OCR for pages without a text layer (6 in the pilot); per-material limits and license from
+        config; character offsets into the page text; outbox events and SSE progress up to material.ingested (needs
+        S2.SRV-EVENTS; stage-3.sh prints it as a GAP fail); re-ingest under a new converter_version." }
+  - { id: S3.SRV-SEARCH, stage: 3, kind: module, track: ai, status: todo, needs: [S3.SRV-INGEST, S0.spike.embeddings-local],
+      closure: "V.stage-closure 2026-12-06. Built: V.SRV-SEARCH-min (#39; bge-m3, Postgres full text, fusion),
+        V.kl-search-find (find cascade, facets, policy_version), V.kl-r3-embed, V.mcp-budget-4000,
+        V.owner-judge-first. Spec SRV-SEARCH approved. Tests: server/tests/search, 26 files, 232 test functions. Live:
+        slice.sh embed and bench (2026-11-23: hits at 10 27 of 40 on questions-v2, recall@10 0.675, p95 173 ms),
+        kl.sh; stage-3.sh gates NFR-SEARCH-1 (hits >= 27 of 40) and prints recall@10 against 0.8.",
+      what: "Still in the spec's `defers`: an HNSW index (the exact scan measured 6.6 ms), a re-embed cleanup job on a
+        model change. Open question for the owner (SRV-SEARCH header): the roadmap's exit recall@10 >= 0.8 is on the
+        30-question v1 set, which NFR-SEARCH-1 keeps as the dev set; the gate is 27 of 40 on v2. The online judge in
+        find waits on V.spike.judge-gate (blocked)." }
+  - { id: S3.live, stage: 3, kind: live, status: todo, needs: [S3.SRV-SEARCH],
+      closure: "V.stage-closure 2026-12-06: e2e/live/stage-3.sh --config PATH --out DIR [--no-ingest]: slice.sh
+        --steps import,embed,bench (reader-ingest of the Bashir PDF, embed, the 40-question bench), outline 494,
+        NFR-SEARCH-1, the full-PDF ingestion time printed for stage 9, e2e/live/upload.sh folded in, 1 GAP fail (SSE
+        progress). Zero credit. Not yet run (the coordinator runs live checks)." }
 
   # Stage 4 — lessons and practice
-  - { id: S4.SRV-LESSON, stage: 4, kind: module, track: product, status: todo, needs: [S2.live] }
-  - { id: S4.OPS-SANDBOX, stage: 4, kind: module, track: engineering, status: todo, needs: [S1.live, S0.spike.kernel-roundtrip] }
-  - { id: S4.SRV-KERNEL, stage: 4, kind: module, track: engineering, status: todo, needs: [S4.OPS-SANDBOX] }
-  - { id: S4.WEB-UI, stage: 4, kind: module, track: engineering, status: todo, needs: [S1.live, S0.spike.library-publish] }
-  - { id: S4.WEB-RENDER, stage: 4, kind: module, track: engineering, status: todo, needs: [S4.WEB-UI] }
+  - { id: S4.SRV-LESSON, stage: 4, kind: module, track: product, status: todo, needs: [S2.live],
+      closure: "V.stage-closure 2026-12-06. Built: V.SRV-LESSON-min (#39; ADR-0004 store, list, open), V.manage
+        (lesson actions), V.lesson-graded-cells (ADR-0041 diagnostic and check kinds); notes, bookmarks and progress
+        routes exist (/api/lessons/{id}/notes, /bookmarks, /progress). Spec SRV-LESSON approved. Tests:
+        server/tests/lessons, 16 files, 103 test functions. Live: the learner suite (verify-all.sh, now stage-4.sh)
+        loads the fixture lesson F01 and renders it.",
+      what: "Still in the spec's `defers` (not re-audited against later amendments): the course index notebook
+        index.ipynb and course routes from it, hidden expected lab values (hashed), rust and deno lab settings and
+        network allowlists, per-lab timeout from cell metadata, garbage collection of unreferenced blobs." }
+  - { id: S4.OPS-SANDBOX, stage: 4, kind: module, track: engineering, status: todo, needs: [S1.live, S0.spike.kernel-roundtrip],
+      closure: "V.stage-closure 2026-12-06. Built: V.KERNEL-min (#34, #39; python3 image, fail-stop supervisor),
+        V.OPS-SANDBOX-flaky-load, V.kernel-runtime-b (ADR-0042 option B), V.kernel-fwd-close. Spec OPS-SANDBOX
+        approved. Tests: server/tests/sandbox, 12 files, 73 test functions. Live: the learner suite's sandbox probe
+        (1.1.1.1:443 and api:8000 refused, no /run/secrets, no secret-like env names), stage-V-kernel-b.sh.",
+      what: "Still in the spec's `defers`: rust (evcxr) and deno kernels with the evcxr launcher, pilot crates in the
+        image, the lab egress proxy with per-lab allowlist, the CPU-limit test, idle culling, per-lab RPC values and
+        lab files. Live steps missing: a lab cell probing postgres:5432 and every port of its declared caller (worker
+        as well as api, OPS-DEPLOY FR-DEPLOY-4); they belong in e2e/web/live/slice.live.ts's sandbox test; stage-4.sh
+        prints both as GAP fails." }
+  - { id: S4.SRV-KERNEL, stage: 4, kind: module, track: engineering, status: todo, needs: [S4.OPS-SANDBOX],
+      closure: "V.stage-closure 2026-12-06. Built: V.KERNEL-min (the api WebSocket relay, one python3 kernel per
+        user), V.OPS-CLI-kernels, V.kernel-runtime-b. Spec SRV-KERNEL approved. Tests: server/tests/kernels, 8 files,
+        79 test functions. Live: the learner suite runs cells, 30 warm cell.run timings, interrupt, reset with 3
+        cell.reset timings (timings.jsonl in stage-4.sh's out directory).",
+      what: "Still in the spec's `defers`: one kernel per (user, lesson, language) for rust and deno, per-lab timeout
+        from lesson metadata, stdin, comm messages and ipywidgets, binary buffers, per-kernel restart without a
+        container reset, idle culling. The roadmap's /api/health .kernel == ok does not exist (only /api/healthz;
+        kernel health is in reader status): stage-4.sh prints it as a GAP fail and checks reader status instead." }
+  - { id: S4.WEB-UI, stage: 4, kind: module, track: engineering, status: todo, needs: [S1.live, S0.spike.library-publish],
+      closure: "V.stage-closure 2026-12-06. Built: V.WEB-min (#39), V.WEB-polish, V.design-pass, V.auth-page-style,
+        V.live-ui-fixes. Spec WEB-UI approved. Tests: web/src/ui 3 and web/src/app 18 test files; the Storybook build in
+        tools/ci-local.sh. Live: verify-all.sh's browser suites (axe, CSP).",
+      what: "Still in the spec's `defers`: Storybook served at /storybook with the library gallery under Calm and the
+        live token editor exporting a JSON patch, then the owner's design gate (4b; nothing in 4b is implemented before
+        it); the client generated from OpenAPI; the SPA's own passkey ceremony pages. stage-4.sh checks /storybook and
+        fails until it is served." }
+  - { id: S4.WEB-RENDER, stage: 4, kind: module, track: engineering, status: todo, needs: [S4.WEB-UI],
+      closure: "V.stage-closure 2026-12-06. Built: V.WEB-min (markdown, KaTeX, Shiki; HTML and SVG outputs shown as
+        text). Spec WEB-RENDER approved. Tests: web/src/render 5 test files. Live: the learner suite's math, code and
+        HTML-as-text tests.",
+      what: "Still in the spec's `defers`: the sandboxed iframe for text/html and image/svg+xml (ADR-0013; the
+        review's seven findings listed there) with the Playwright document.cookie test, Mermaid, ipywidgets
+        (html-manager), markdown images through an attachment route, ANSI colours, binary buffers. ADR-0047's
+        WEB-DIAGRAM is V.web-diagram." }
   - { id: S4.WEB-NOTEBOOK, stage: 4, kind: module, track: product, status: todo,
-      needs: [S4.WEB-UI, S4.WEB-RENDER, S4.SRV-KERNEL, S4.SRV-LESSON] }
+      needs: [S4.WEB-UI, S4.WEB-RENDER, S4.SRV-KERNEL, S4.SRV-LESSON],
+      closure: "V.stage-closure 2026-12-06. Built: V.WEB-min (#39), V.design-pass, V.compile-ui, V.manage (notes),
+        V.lesson-graded-cells. Spec WEB-NOTEBOOK approved. Tests: web/src/notebook 8 test files, e2e/web/notebook.
+        Live: the learner suite opens F01, runs its Nakamoto lab (Run all prints 0.0009137 0.1773523).",
+      what: "Still in the spec's `defers`: ipywidgets and @jupyterlab/services, the lab self-verification UI, older
+        revisions and a revision picker, rust and deno kernels." }
   - { id: S4.live, stage: 4, kind: live, status: todo, needs: [S4.WEB-NOTEBOOK],
-      what: "e2e/live/stage-4.sh; the owner reviews the Calm theme in Storybook at this exit; re-plan checkpoint 2" }
+      what: "e2e/live/stage-4.sh; the owner reviews the Calm theme in Storybook at this exit; re-plan checkpoint 2",
+      closure: "V.stage-closure 2026-12-06: e2e/live/stage-4.sh --config PATH --out DIR: kernels served or healthy
+        (reader status), verify-all.sh's learner browser suite (web_live.py: F01, the Nakamoto lab, sandbox probes,
+        CSP) without stage-1 and the drill, /storybook, and 3 GAP fails (/api/health .kernel, postgres:5432 probe,
+        caller-port probe). Zero credit. Owner steps printed: F01 lab and a note, the design gate. Not yet run." }
 
   # Stage 5 — agents and the compile pipeline
-  - { id: S5.SRV-AGENT, stage: 5, kind: module, track: ai, status: todo, needs: [S2.live, S0.spike.compile-cost] }
-  - { id: S5.SRV-PIPELINE, stage: 5, kind: module, track: ai, status: todo, needs: [S5.SRV-AGENT, S3.live, S4.live] }
-  - { id: S5.WEB-AUTHORING, stage: 5, kind: module, track: product, status: todo, needs: [S5.SRV-PIPELINE] }
+  - { id: S5.SRV-AGENT, stage: 5, kind: module, track: ai, status: todo, needs: [S2.live, S0.spike.compile-cost],
+      closure: "V.stage-closure 2026-12-06. Built: V.COMPILE-min (#39; Agent SDK adapter for anthropic-subscription
+        through agent-proxy, ledger, agent_runs), V.OPS-CLI-agents, V.agent-thinking, V.thinking-off,
+        V.agent-between-tools, V.kl-agent-judges, V.judge-gate-budget, V.kl-eval-run. Spec SRV-AGENT approved. Tests:
+        server/tests/agent, 25 files, 172 test functions (recorded transcripts, no live model). Live: slice.sh compile
+        (2026-11-23: L02 $1.2587).",
+      what: "Still in the spec's `defers`: anthropic-api, Bedrock and Vertex providers (ADR-0005); GET /api/spend;
+        budget warn at 80% and stop at 100% with an event and a notification (needs S2.SRV-EVENTS' outbox and
+        S2.SRV-NOTIFY); the web-fetch proxy for fact-checking changed cells." }
+  - { id: S5.SRV-PIPELINE, stage: 5, kind: module, track: ai, status: todo, needs: [S5.SRV-AGENT, S3.live, S4.live],
+      closure: "V.stage-closure 2026-12-06. Built: V.COMPILE-min (#39; draft, fact-check, lab verification,
+        review, revise, the G2 report), V.compile-ui, V.kl-pipeline-checks (cheapest-first checks),
+        V.kl-factcheck-route, V.kl-r3-gates. Spec SRV-PIPELINE approved. Tests: server/tests/pipeline, 22 files, 157 test
+        functions; an uncited claim failing G2 is covered offline (test_g2_and_findings.py, test_rules.py). Live:
+        slice.sh compile (2026-11-23: converged in 210 s, $1.2587; G2 not publishable, deltas.mismatch only).",
+      what: "Still in the spec's `defers`: publish at G2 as an owner action with an immutable published revision;
+        plan generation by an agent with the sector taxonomy for G1 (the slice imports a plan; SRV-PLAN builds one
+        deterministically); stages started only from stage.completed events (ADR-0018; needs S2.SRV-EVENTS); web
+        fact-checking; GET /api/costs (the run's spend is GET /api/compiles/{run_id}). stage-5.sh prints G1, SSE
+        stages, G2 publish, /api/costs and the live seeded uncited claim as GAP fails." }
+  - { id: S5.WEB-AUTHORING, stage: 5, kind: module, track: product, status: todo, needs: [S5.SRV-PIPELINE],
+      closure: "V.stage-closure 2026-12-06. Partial, without its own spec: no spec/modules/WEB-AUTHORING.yaml, no
+        web/src/authoring. Built elsewhere: the compile control and run progress (web/src/app/compile, V.compile-ui,
+        polled), the course plan screen (WEB-PLAN, V.onboarding-plan). Live: plan.sh (stage-5.sh folds it in).",
+      what: "The spec and the screens: G1 (plan, order, sessions, sector taxonomy, approve) and G2 (lesson diff,
+        findings, costs, approve or return with a reason from the fixed list) over SRV-PIPELINE's publish route (not
+        built), progress over SSE (needs S2.SRV-EVENTS), a Telegram notice when a gate waits (needs S2.SRV-NOTIFY)." }
   - { id: S5.live, stage: 5, kind: live, status: todo, needs: [S5.WEB-AUTHORING],
-      what: "L02 compiled through G1/G2; spends credit (≤ $4.35)" }
+      what: "L02 compiled through G1/G2; spends credit (≤ $4.35)",
+      closure: "V.stage-closure 2026-12-06: e2e/live/stage-5.sh --config PATH --out DIR [--with-credit]: plan.sh
+        folded in; slice.sh routes (free) or, with --with-credit (opt-in, paid), compile and lesson (L02 under the
+        pipeline's $8 run cap) with checks on cap_usd <= 8, a G2 state, spend <= $4.35 and the G2 report; 6 GAP fails
+        (G1 with Telegram, SSE stages, G2 publish, /api/costs, the live seeded uncited claim, WEB-AUTHORING screens).
+        Not yet run." }
+
+  - { id: V.stage-closure, stage: V, kind: setup, track: engineering, status: in_progress, needs: [],
+      branch: "V/stage-closure (from V/wave5); not pushed, no PR (coordinator merges)",
+      what: "Close the gap between stages 2-5 in this file (mostly todo) and the code the vertical slice built: map each
+        S2-S5 task to the V tasks that built it, its spec status, tests and live check, and its missing part (each
+        task's `closure` and `what`); write e2e/live/stage-2.sh .. stage-5.sh as thin scripts over the existing checks
+        (obs.sh, slice.sh steps, upload.sh, plan.sh, the learner browser suite), with each exit item that has no code
+        or no live step printed as a `GAP` fail (lib.sh gap), plus lib.sh's child and out_dir helpers. Zero credit
+        unless --with-credit (stage-2: <= $0.30; stage-5: one L02 compile under the $8 run cap). Statuses stay as
+        they are until the coordinator runs the live checks.",
+      result: "2026-12-06: scripts bash -n and shellcheck -x clean; lib.sh helpers exercised with fake children in a
+        scratch directory; none run against the stack. Genuinely missing code: SRV-EVENTS' event half (outbox, SSE),
+        SRV-NOTIFY (no spec, no code), WEB-AUTHORING (no spec; G1/G2 screens), SRV-PIPELINE's publish and agent plan,
+        /storybook, /api/health; plus the spec defers listed per task." }
 
   # Stage 6 — daily study loop
   - { id: S6.SRV-TUTOR, stage: 6, kind: module, track: ai, status: todo, needs: [S5.live] }
