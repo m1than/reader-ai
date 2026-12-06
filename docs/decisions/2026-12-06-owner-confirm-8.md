@@ -9,4 +9,6 @@ The owner ran `owner-confirm-8.sh --yes --clean-docker`.
    each round's blocking count is lower than the previous round's, up to 8 rounds in total. At 8 rounds, or when the
    count does not fall, the task is blocked for the owner as AGENTS.md says. ADR status and spec `implemented`
    remain the owner's.
-3. Leftover testcontainers Postgres containers older than 2 hours removed with their volumes (0).
+3. Leftover testcontainers Postgres containers older than 2 hours removed with their volumes. The script's filter
+   named the image by tag, which matched nothing (the image is untagged, pulled by digest), so it removed 0; the agent
+   then ran the same rule with the digest filter under this approval and removed 20 (2026-12-06).
