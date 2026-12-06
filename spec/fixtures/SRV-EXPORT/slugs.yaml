@@ -15,3 +15,4 @@ cases:
   - { title: "Глава 3. Подписи.", slug: "Глава 3. Подписи" }
   - { title: "Bitcoin \U0001F680", slug: "Bitcoin _" }
   - { title: "tab\there", slug: "tab here" }
+  - { title: "नमस्ते दुनिया", slug: "नमस्ते दुनिया" }
