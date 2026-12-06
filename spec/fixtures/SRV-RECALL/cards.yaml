@@ -1,0 +1,95 @@
+# VEC-RECALL-2 — card due days, hand-built. Days are offsets from 2026-01-01 in the zone (Asia/Dubai, UTC+4, no DST),
+# times are local wall times in that zone. Every case is one card of concept `con:a` (cards `con:b` where named) in a
+# course whose retention is 90 unless `retention_percent` says otherwise.
+#
+# Expected due days follow from VEC-RECALL-1's first-rating intervals plus FR-RECALL-3's day rules, except the cases
+# marked `pinned`, whose second and later intervals were computed with py-fsrs 6.3.4 (REF-RECALL-1; Scheduler with
+# learning_steps (), relearning_steps (), enable_fuzzing False, retention 0.90) on 2026-12-07 and pin that version.
+#
+# Fields: ratings [{day, at "HH:MM", rating}] in seq order; routes [{concept, offered_from, declined?}];
+# expect.due_day: the due day the card reports on every day of `due_on` (null: the card has no rating and reports no
+# due day); expect.due_on [days on which the card is listed as due] and expect.not_due_on [days on which it is not].
+# A route applies only from its offered_from day on, so before that day a card may report a later due day.
+
+zone: Asia/Dubai
+cases:
+  - id: good-first
+    ratings: [{ day: 0, at: "12:00", rating: good }]
+    expect: { due_day: 2, not_due_on: [0, 1], due_on: [2, 3] }
+
+  - id: again-first
+    ratings: [{ day: 0, at: "12:00", rating: again }]
+    expect: { due_day: 1, not_due_on: [0], due_on: [1] }
+
+  - id: easy-first
+    ratings: [{ day: 0, at: "12:00", rating: easy }]
+    expect: { due_day: 8, not_due_on: [7], due_on: [8] }
+
+  - id: late-evening-local
+    # 23:59 local on day 0 is 19:59 UTC on day 0; due instant day 2 23:59 local.
+    ratings: [{ day: 0, at: "23:59", rating: good }]
+    expect: { due_day: 2, not_due_on: [1], due_on: [2] }
+
+  - id: just-after-local-midnight
+    # 00:01 local on day 1 is 20:01 UTC on day 0 (the UTC date is still day 0): the local day decides, so due day 3.
+    ratings: [{ day: 1, at: "00:01", rating: good }]
+    expect: { due_day: 3, not_due_on: [2], due_on: [3] }
+
+  - id: same-day-again-after-good
+    # A second rating 5 minutes later takes FSRS's same-day path; py-fsrs schedules one day after it.
+    ratings: [{ day: 0, at: "10:00", rating: good }, { day: 0, at: "10:05", rating: again }]
+    expect: { due_day: 1, not_due_on: [0], due_on: [1] }
+
+  - id: retention-80
+    retention_percent: 80
+    ratings: [{ day: 0, at: "12:00", rating: good }]
+    expect: { due_day: 8, not_due_on: [7], due_on: [8] }
+
+  - id: route-pulls-forward
+    # A recall route of the card's concept offered from day 1 pulls due day 2 to day 1.
+    ratings: [{ day: 0, at: "12:00", rating: good }]
+    routes: [{ concept: "con:a", offered_from: 1 }]
+    expect: { due_day: 1, not_due_on: [0], due_on: [1, 2] }
+
+  - id: route-consumed-by-a-later-rating
+    # Rated on the route's day, the route no longer applies and FSRS decides (stability 7.3153 after the second good).
+    pinned: true
+    ratings: [{ day: 0, at: "12:00", rating: good }, { day: 1, at: "12:00", rating: good }]
+    routes: [{ concept: "con:a", offered_from: 1 }]
+    expect: { due_day: 8, not_due_on: [1, 2, 7], due_on: [8] }
+
+  - id: route-declined
+    ratings: [{ day: 0, at: "12:00", rating: good }]
+    routes: [{ concept: "con:a", offered_from: 1, declined: true }]
+    expect: { due_day: 2, not_due_on: [1], due_on: [2] }
+
+  - id: route-later-than-fsrs
+    ratings: [{ day: 0, at: "12:00", rating: good }]
+    routes: [{ concept: "con:a", offered_from: 3 }]
+    expect: { due_day: 2, not_due_on: [1], due_on: [2] }
+
+  - id: route-not-yet-offered
+    # offered_from day 5 is after today (day 1): the route does not apply yet.
+    ratings: [{ day: 0, at: "12:00", rating: easy }]
+    routes: [{ concept: "con:a", offered_from: 5 }]
+    expect: { due_day: 5, not_due_on: [1, 4], due_on: [5] }
+
+  - id: route-other-concept
+    ratings: [{ day: 0, at: "12:00", rating: good }]
+    routes: [{ concept: "con:b", offered_from: 1 }]
+    expect: { due_day: 2, not_due_on: [1], due_on: [2] }
+
+  - id: unrated-card-never-due
+    ratings: []
+    routes: [{ concept: "con:a", offered_from: 1 }]
+    expect: { due_day: null, not_due_on: [0, 1, 30] }
+
+  - id: pinned-good-at-each-due
+    pinned: true
+    ratings:
+      - { day: 0, at: "12:00", rating: good }
+      - { day: 2, at: "12:00", rating: good }
+      - { day: 13, at: "12:00", rating: good }
+      - { day: 59, at: "12:00", rating: good }
+      - { day: 222, at: "12:00", rating: good }
+    expect: { due_day: 719, not_due_on: [718], due_on: [719] }

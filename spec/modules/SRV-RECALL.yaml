@@ -1,0 +1,243 @@
+# SRV-RECALL — recall cards from `recall` cells, scheduled per learner by FSRS (py-fsrs), with a review API.
+# Roadmap stage 6 (SRV-RECALL row); ADR-0010 (proposed: FSRS, target retention 0.90 by default, configurable per
+# course); ADR-0041 (accepted: a recall card's answer is the FSRS rating of a `recall_rating` learner event, which
+# SRV-RECALL schedules from; Decision 6 (b): a gap's recall route is scheduled through SRV-RECALL). Track A5 of
+# docs/plans/finish-v1-2026-12.md.
+#
+# Card state is derived, never stored. A card's schedule is a pure function of the learner's `recall_rating` events
+# (SRV-LEARNER's log), the course's retention setting, the course's current lesson revisions, the learner's `recall`
+# routes and declines, and the day. This module stores only the per-course retention setting. So the learner model's
+# deletion (FR-LEARNER-18) removes every card with the events, an export of the log carries the whole recall history
+# (FR-LEARNER-17), and nothing is written into a notebook (roadmap INV: card state is per learner and never stored in
+# the notebook).
+#
+# Depends on (read only; none of their files is claimed here):
+#   - SRV-LEARNER (approved, built). Rows read through SQL, never written: `learner_events` of the signed-in learner
+#     with kind `recall_rating` (seq, recorded_at, course_id, lesson_id, cell_id, and `detail->>'rating'`) and kind
+#     `decline` (route_id); `learner_routes` with action `recall` (id, course_id, concepts, offered_from). FR-LEARNER-5
+#     validates a rating against the closed list again | hard | good | easy before it is stored, refuses a rating of
+#     a card without `concepts` and addresses it by the session's pinned revision; FR-LEARNER-13 writes the `recall`
+#     route "which SRV-RECALL consumes". The day boundary is SRV-LEARNER's `day_zone` (rules.yaml, Asia/Dubai, the
+#     owner's answer to ADR-0043 open question 3), read through `reader.learner.rules.load()`.
+#     Ratings are posted through SRV-LEARNER, never here: to rate a card the client opens a lesson session on the
+#     card's lesson (FR-LEARNER-3 pins the current revision, the one the card comes from) and posts a `recall_rating`
+#     with the card's cell id (FR-LEARNER-5).
+#   - SRV-LESSON (approved): `reader.lessons.store.graded_items(conn, blobs_root, owner_id, course_id)` (FR-LESSON-34),
+#     whose `recall` items (FR-LESSON-33: a `recall` cell with `concepts`; item id = cell id) are the cards. The
+#     client reads a card's front and back from `GET /api/lessons/{lesson_id}/revisions/{sha256}` (FR-LESSON-9).
+#   - SRV-KB (approved): `reader.kb.store.load(conn, owner_id)` and `reader.kb.registry.resolve` (a route names
+#     canonical concepts; a card's concepts are resolved in the course owner's registry at its current version).
+#   - Paired changes, reviewed with this spec's code: SRV-AUTH (VERSION_LOCATIONS adds `reader/recall/migrations`
+#     after `goal`; ROUTERS adds `reader.recall.routes` after `reader.goal.routes`; the two declared-list tests and
+#     the FR-AUTH-1 and FR-AUTH-10 notes follow); OPS-DOD (tracked operation `recall.review` naming every route of
+#     FR-RECALL-7).
+#
+# Interpretation stated for the reviewer and the owner: ADR-0043 forbids "a decision rule that decides on
+# `detail`". The rating lives in `detail` (FR-LEARNER-5), and ADR-0041 Decision 1 names it as the input SRV-RECALL
+# schedules from ("Self-graded answers and recall ratings feed FSRS only"). This spec reads `detail->>'rating'` of
+# `recall_rating` rows only, after SRV-LEARNER validated it against a closed list, and no concept-state rule reads it:
+# ADR-0043's item is read as covering the learner model's rules (rules.yaml), where L2 was rejected. Open point 1.
+#
+# Learner and owner. In v1 a learner studies only their own courses (ADR-0045, no sharing): every route here takes a
+# course whose `owner_id` is the signed-in learner and which is not deleted; every query filters on the learner.
+#
+# Test levels: [unit] pure Python, Hypothesis for the properties; [db] testcontainers Postgres (the pgvector pin, as
+# the other server tests), the full migration chain; [api] the FastAPI app over [db]. Test files are under
+# server/tests/recall/.
+
+id: SRV-RECALL
+title: Recall — FSRS-scheduled cards from recall cells, derived per learner from recall_rating events; review API and per-course retention
+status: draft
+approved_by: null
+approved_at: null
+layer: server
+track: product
+adr: [ADR-0010, ADR-0041, ADR-0043, ADR-0017, ADR-0045, ADR-0032]
+
+paths:
+  - server/src/reader/recall/**
+  - server/tests/recall/**
+  - spec/fixtures/SRV-RECALL/**
+
+normative:
+  - id: REF-RECALL-1
+    title: py-fsrs 6.3.4 (open-spaced-repetition) — `Scheduler(parameters, desired_retention, learning_steps, relearning_steps, maximum_interval, enable_fuzzing)`, `Scheduler.review_card(card, rating, review_datetime)` (UTC datetimes only), `Card`, `Rating`, `DEFAULT_PARAMETERS`
+    url: https://github.com/open-spaced-repetition/py-fsrs
+  - id: REF-RECALL-2
+    title: FSRS-6 algorithm (open-spaced-repetition wiki, "The Algorithm") — initial stability and difficulty, the forgetting curve with trainable decay, the interval for a desired retention
+    url: https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm
+  - id: REF-RECALL-3
+    title: Python `zoneinfo` — the calendar day of an instant in a named zone
+    url: https://docs.python.org/3/library/zoneinfo.html
+
+bounds:
+  retention_default_percent: 90   # ADR-0010: target retention 0.90 by default
+  retention_min_percent: 70       # chosen: below it FSRS intervals stretch past what one daily session revisits
+  retention_max_percent: 97       # chosen: above it intervals collapse to 1 day for most cards (VEC-RECALL-1 at 0.97: good gives 1 day)
+  maximum_interval_days: 36500    # chosen: py-fsrs's default
+  due_list_max: 200               # structural: one response lists at most 200 due cards; due_count stays exact
+  ratings_per_course_max: 100000  # structural: the replay reads at most this many ratings per request (FR-RECALL-4); measured 36,500 FSRS steps in 0.15 s on the owner's Mac (2026-12-07)
+
+tables:
+  recall_settings: { owner_id: true, columns: "owner_id → users.id ON DELETE RESTRICT (the learner); course_id uuid NOT NULL → courses(id) ON DELETE RESTRICT; retention_percent int NOT NULL CHECK (BETWEEN bounds.retention_min_percent AND bounds.retention_max_percent); updated_at timestamptz NOT NULL DEFAULT clock_timestamp(); PRIMARY KEY (owner_id, course_id)" }
+
+errors: [course_invalid, course_unknown, body_invalid]
+
+requirements:
+  - id: FR-RECALL-1
+    text: >-
+      **Cards.** A card is a `recall` item (FR-LESSON-33: `cell_kind` `recall`, item id = cell id, 1-5 `concepts`)
+      of the current revision of a lesson of the course that is neither deleted nor skipped, as `graded_items`
+      returns it (FR-LESSON-34), for one learner: its key is (learner, `lesson_id`, `cell_id`). Its **ratings** are
+      the learner's `learner_events` rows with kind `recall_rating` and the same course, lesson and cell, in `seq`
+      order, any `served_as`, any session and any revision of the lesson (a card keeps its history across revisions
+      that keep its cell id). A card with no rating is **new**: it has no due day and is never due (it enters spacing
+      with its first rating, in the lesson that teaches it). Ratings of a cell that no current revision carries, or
+      of a deleted or skipped lesson, stay in the log and give no card; restoring the lesson or a revision with the
+      cell brings the card back with its history.
+    tests_planned:
+      - "test_cards.py [unit]: build() over items and ratings: an unrated card is new and never due; ratings of a cell missing from the items give no card; ratings of another lesson or cell do not touch the card; the card's concepts are the item's"
+      - "test_cards_db.py [db]: ratings posted through SRV-LEARNER's routes (open a lesson session, post recall_rating) give a card; a revision without the cell drops it and a revision with it brings it back with its ratings; a skipped or deleted lesson drops it"
+  - id: FR-RECALL-2
+    text: >-
+      **FSRS scheduling** (REF-RECALL-1, REF-RECALL-2). `reader.recall.fsrs.scheduler(retention_percent) -> Scheduler`
+      builds `fsrs.Scheduler(parameters=DEFAULT_PARAMETERS, desired_retention=retention_percent / 100,
+      learning_steps=(), relearning_steps=(), maximum_interval=bounds.maximum_interval_days, enable_fuzzing=False)`.
+      `reader.recall.fsrs.replay(ratings, scheduler) -> Card | None` folds the ratings in order through
+      `review_card(card, Rating[rating], review_datetime=recorded_at in UTC)` starting from `Card(card_id=0)`; None
+      for no rating. Choices: `learning_steps` and `relearning_steps` are empty (chosen: the app plans in study days
+      (ADR-0010's daily session, SRV-LEARNER's day rule); minute steps would re-serve a card inside a session, which
+      no session does; with them empty every rating schedules whole days, at least 1); fuzzing is off (structural:
+      py-fsrs fuzz draws random numbers, so a replay would not be a function of the log, INV-RECALL-1); `card_id` 0
+      (structural: py-fsrs's default id reads the clock and sleeps 1 ms per card); the parameters are py-fsrs
+      6.3.4's defaults (no per-learner optimisation in v1, `defers`). An unknown rating string (FR-LEARNER-5 refuses
+      one, so only a hand-written row could hold it) is skipped, not an error.
+    tests_planned:
+      - "test_fsrs.py [unit]: VEC-RECALL-1 (first rating at retention 90 and 80: stability, difficulty within 5e-5, interval days); the scheduler's settings equal the text; replay is deterministic (two runs equal) and empty ratings give None; an unknown rating is skipped; a non-UTC aware datetime is converted, not refused"
+  - id: FR-RECALL-3
+    text: >-
+      **Due day** (REF-RECALL-3). Days are calendar dates in SRV-LEARNER's `day_zone`. For a rated card, with `last`
+      the day of its last rating and `fsrs_due` the day of the replayed card's `due` instant: `due_day =
+      max(fsrs_due, last + 1)`, so a card rated today is never due again today (py-fsrs adds whole days of 24 h,
+      which in a zone with a daylight-saving shift could land on the same local date). **Recall routes**
+      (FR-LEARNER-13; ADR-0041 Decision 6 b): a `learner_routes` row of the learner with action `recall`, the
+      card's course, `offered_from` on or before today, and no `decline` event of the learner naming its id,
+      **applies** to a rated card when one of the card's concepts resolves (`resolve` in the course owner's
+      registry; an unresolved id stands for itself) to one of the route's concepts and the card's `last` is before
+      `offered_from`; then `due_day = min(due_day, offered_from)` for the earliest such `offered_from`. A route never
+      makes a new card due, and a rating on or after `offered_from` ends its effect. A card is **due** on day `t`
+      when `due_day <= t`; `today` is the date of the database's `now()` in the zone.
+    tests_planned:
+      - "test_cards.py [unit]: VEC-RECALL-2 every case on its due_on and not_due_on days; a rating at 23:59 and at 00:01 local on either side of the zone's midnight (one UTC date); the last+1 floor with a zone that has a daylight-saving fall-back (America/New_York, 2026-11-01 00:30 local with an interval of 1 day stays on the next date); an alias-merged concept matches its route"
+  - id: FR-RECALL-4
+    text: >-
+      **Card read.** `reader.recall.store.course_cards(conn, blobs_root, owner_id, course_id, now=None) ->
+      CourseCards(day, retention_percent, cards)`: for a course whose `owner_id` is the learner and which is not
+      deleted (else `cards` empty and the default retention), `graded_items` of the course, the learner's ratings of
+      the course (at most `bounds.ratings_per_course_max`, the earliest by `seq`), the learner's `recall` routes of
+      the course and declines, the registry, and the retention setting, combined by the pure
+      `reader.recall.cards.build(items, ratings, routes, declined, registry, retention_percent, today, zone) ->
+      list[CardState]`. A `CardState` holds `lesson_id`, `revision_sha256` (the current revision), `cell_id`,
+      `concepts` (as the revision states them), `ordinal` and `cell_index` (for the order), `ratings` (count),
+      `lapses` (count of `again` ratings after the first rating), `last_rated_at`, `stability`, `difficulty` and
+      `due_day` (None for a new card). `now` is the database `now()` when None; tests pass it. It reads no
+      `detail` field other than `rating`, and only of `recall_rating` rows.
+    tests_planned:
+      - "test_cards_db.py [db]: a foreign learner's ratings never reach the course's cards; a foreign or deleted course gives no cards; the ratings cap reads the earliest rows; a recall route written by SRV-LEARNER's diagnose job (a gap) pulls the concept's rated card forward; a declined route does not"
+  - id: FR-RECALL-5
+    text: >-
+      **Retention per course** (ADR-0010: 0.90 by default, configurable per course). `recall_settings` holds the
+      learner's `retention_percent` for a course; without a row it is `bounds.retention_default_percent`. A change
+      re-derives every due day of the course's cards on the next read (the replay uses the current setting for
+      every step; FSRS's stability and difficulty do not depend on it, only the intervals do). `POST
+      /api/recall/settings` with `{course_id, retention_percent}` (exactly these keys; `course_id` a uuid string,
+      `retention_percent` a JSON integer, not a boolean, in the bounds; else 400 `body_invalid`) upserts the row
+      (`updated_at` = `clock_timestamp()`) and answers 200 `{course_id, retention_percent, is_default: false}`. `GET
+      /api/recall/settings?course_id=` answers `{course_id, retention_percent, is_default}`. `DELETE
+      /api/recall/settings?course_id=` removes the row (the default applies again) and answers 204, also when there
+      was none. Each needs the learner's own non-deleted course, else 404 `course_unknown`; a `course_id` query
+      that is not a uuid is 400 `course_invalid`.
+    tests_planned:
+      - "test_settings_api.py [api]: default 90 with is_default true; set 80, read back, due days follow (VEC-RECALL-2 retention-80 through the routes); bounds 69 and 98 refused, 70 and 97 accepted; a float, a boolean, a string, an extra key refused 400; a foreign or deleted course 404; delete restores the default and answers 204 twice"
+  - id: FR-RECALL-6
+    text: >-
+      **Review reads.** `GET /api/recall/due?course_id=` → `{day, retention_percent, due_count, reviewed_today,
+      cards: [card]}`: the course's due cards ordered by `due_day`, then lesson ordinal, then cell index, at most
+      `bounds.due_list_max` listed; `due_count` counts all due cards. `GET /api/recall/next?course_id=` → `{day,
+      due_count, reviewed_today, card}`: the first card of that order, or null. `card` = `{lesson_id,
+      revision_sha256, cell_id, concepts, due, last_rated_at, ratings, lapses, stability, difficulty}` with `due`
+      an ISO date and `last_rated_at` an ISO 8601 instant with its offset. `reviewed_today` counts the learner's
+      `recall_rating` rows of the course recorded on today's date (today's count of the review is `due_count +
+      reviewed_today`). A course that is not the learner's own, or is deleted, gives `due_count` 0, `reviewed_today`
+      0, no cards and the default retention (as SRV-LEARNER's reads: no route tells another learner's data apart
+      from none). A `course_id` that is not a uuid is 400 `course_invalid`. After a rating is posted through
+      SRV-LEARNER, the next read reflects it (nothing is cached).
+    tests_planned:
+      - "test_review_api.py [api]: a rated card appears on its due day (the clock moved by writing recorded_at in the past, as SRV-LEARNER's tests do) in due and as next; posting a rating through POST /api/learner/events reschedules it (no longer due, reviewed_today 1, due_count down by one); order by due day then ordinal then cell index; the list cap with due_count exact; another learner, the instance owner included, gets empty results for the first learner's course; a bad course_id 400; no response holds a rating of another learner"
+  - id: FR-RECALL-7
+    text: >-
+      **Routes as data.** `reader.recall.routes.ROUTES` declares exactly `GET /api/recall/due`, `GET
+      /api/recall/next`, `GET /api/recall/settings`, `POST /api/recall/settings` and `DELETE /api/recall/settings`,
+      all `session`. The routes add no span attribute beyond SRV-OBS's HTTP allow-list and write no log line with a
+      concept id, cell id, rating or retention value (ADR-0032).
+    tests_planned:
+      - "test_static.py [unit]: the route table equals the text; reader.recall imports nothing from reader.agent, reader.tutor or reader.pipeline"
+      - "test_observability.py [api]: with log capture, canary concept and cell ids through every route leave no canary in any log record"
+  - id: FR-RECALL-8
+    text: >-
+      **Hooks for other modules** (functions, no route). `reader.recall.cards.concept_due(cards, registry) ->
+      dict[str, date]`: for each canonical concept, the earliest `due_day` among the rated cards that name it; this
+      is the `card_due(concept)` that SRV-LEARNER FR-LEARNER-9 injects (the wiring is SRV-LEARNER's, `defers`).
+      `reader.recall.store.rating_counts(conn, owner_id, course_id, first_day, last_day) -> RatingCounts(total,
+      again)`: the learner's `recall_rating` rows of the course recorded on those days (inclusive), for SRV-HABIT's
+      recall accuracy. `reader.recall.export.cards_csv(conn, blobs_root, owner_id) -> bytes`: RFC 4180 CSV, UTF-8,
+      LF line ends, header `course_id,lesson_id,cell_id,concepts,ratings,lapses,last_rated_at,due,stability,
+      difficulty,retention_percent`, one row per rated card of each of the learner's non-deleted courses, ordered by
+      course id, lesson ordinal, cell index; concepts joined by a space; for SRV-EXPORT's `recall` file (the archive
+      wiring is SRV-EXPORT's). `reader.recall.store.delete_recall_data(conn, owner_id)`: deletes the learner's
+      `recall_settings` rows in the caller's transaction (for a learner-data or account deletion; wiring deferred).
+    tests_planned:
+      - "test_cards.py [unit]: concept_due takes the earliest due day per canonical concept and skips new cards"
+      - "test_cards_db.py [db]: rating_counts counts again and the total over a day range in the zone; cards_csv is byte-stable for a fixed log and lists only rated cards of the learner's own courses; delete_recall_data removes only that learner's settings"
+
+invariants:
+  - id: INV-RECALL-1
+    text: >-
+      A card's state is a function of (its ratings in `seq` order with their `recorded_at` and rating, the course's
+      retention, the current items, the applying routes, today): building twice gives equal cards; adding a rating
+      to another card, a rating of another learner or any other event kind changes no card; `due_day` is always
+      after the day of the card's last rating. test_cards_props.py [unit, Hypothesis].
+  - id: INV-RECALL-2
+    text: >-
+      Card state is never stored: the only table reader.recall writes is `recall_settings` (a source scan finds no
+      INSERT, UPDATE or DELETE on another table, nor a write through reader.blobs or reader.lessons), and posting
+      ratings and reading cards leaves the course's `lesson_revisions` rows and revision blobs byte-identical.
+      test_static.py [unit] and test_cards_db.py [db].
+  - id: INV-RECALL-3
+    text: >-
+      Per-learner isolation: every query of reader.recall filters on the signed-in learner's `owner_id`; two
+      learners with the same lesson ids in their logs (rows inserted directly) see only their own cards and counts.
+      test_review_api.py [api].
+
+vectors:
+  - id: VEC-RECALL-1
+    source: Hand-derived from the FSRS-6 formulas (REF-RECALL-2) with py-fsrs 6.3.4's DEFAULT_PARAMETERS; each step written in the file
+    file: spec/fixtures/SRV-RECALL/first_rating.yaml
+  - id: VEC-RECALL-2
+    source: Hand-built rating sequences and routes; due days from VEC-RECALL-1 and FR-RECALL-3's day rules, two cases pinned from py-fsrs 6.3.4 output (marked)
+    file: spec/fixtures/SRV-RECALL/cards.yaml
+
+nfr: []
+
+defers:
+  - "Wiring `concept_due` into SRV-LEARNER's `card_due` (FR-LEARNER-9): a change of SRV-LEARNER (another track owns it in phase A); until then a concept's re-check due date ignores its cards, as today."
+  - "A recall review session kind in SRV-LEARNER (one session for cards of several lessons): today a client opens one lesson session per card lesson (FR-LEARNER-3, -5). WEB-SESSION and SRV-LEARNER decide."
+  - "The review UI (WEB-SESSION, phase B1) and the front and back text, which the client reads from the lesson revision (FR-LESSON-9)."
+  - "Per-learner FSRS parameter optimisation (py-fsrs `Optimizer`): v1 uses the default parameters; it needs a review history (ADR-0010 Spacing algorithm row)."
+  - "Deleting `recall_settings` with the learner's data or the account (SRV-LEARNER FR-LEARNER-18, SRV-AUTH FR-AUTH-43): `delete_recall_data` exists; the wiring is those specs'. Until then the account deletion answers 409 user_has_data while a settings row exists, and DELETE /api/recall/settings removes it per course."
+  - "The archive wiring of `cards_csv` (SRV-EXPORT)."
+  - "The [live] check of stage 6 (e2e/live/stage-6.sh: a recall review reschedules a card): phase B5."
+
+open_points:
+  - "ADR-0043's Forbidden item 'a decision rule that decides on detail' is read as covering the learner model's rules; the FSRS rating is read from `detail` because ADR-0041 names it as SRV-RECALL's input and SRV-LEARNER stores it there after validating it. If the owner reads the item as covering FSRS too, SRV-LEARNER gains a `rating` column (a paired change of that spec) and this module reads the column instead; nothing else changes."
+  - "A card rated before its lesson's concepts were set (a legacy recall cell without `concepts`) has no ratings: FR-LEARNER-5 refuses them (item_unknown)."

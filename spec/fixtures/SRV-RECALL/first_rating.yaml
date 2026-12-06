@@ -1,0 +1,21 @@
+# VEC-RECALL-1 — the first rating of a new card: stability, difficulty and interval, derived by hand from the FSRS-6
+# formulas (REF-RECALL-2) with py-fsrs 6.3.4's DEFAULT_PARAMETERS (REF-RECALL-1), not by running the scheduler.
+#
+#   initial stability   S0(G) = w[G-1]            (G = 1 again, 2 hard, 3 good, 4 easy)
+#   initial difficulty  D0(G) = w4 - exp(w5 * (G - 1)) + 1, clamped to [1, 10]
+#   interval (days)     I = round(S / F * (r ** (1 / C) - 1)), at least 1, at most maximum_interval,
+#                       where C = -w20 = -0.1542 and F = 0.9 ** (1 / C) - 1
+# With w = (0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, ...): at r = 0.90, r ** (1 / C) - 1 = F, so I = round(S)
+# (at least 1). At r = 0.80: 0.8 ** (1 / -0.1542) = 4.2508 and 0.9 ** (1 / -0.1542) = 1.9803, so
+# I = round(S * 3.2508 / 0.9803) = round(3.3160 * S).
+# Difficulty: D0(1) = 6.4133; D0(2) = 6.4133 - exp(0.8334) + 1 = 5.1122; D0(3) = 6.4133 - exp(1.6668) + 1 = 2.1181;
+# D0(4) = 6.4133 - exp(2.5002) + 1 = -4.7716, clamped to 1.0.
+# A version of py-fsrs whose defaults or formulas differ fails these cases (the pin in server/pyproject.toml).
+
+retention_percent: [90, 80]
+cases:
+  - { rating: again, stability: 0.2120, difficulty: 6.4133, interval_days: { "90": 1, "80": 1 } }
+  - { rating: hard,  stability: 1.2931, difficulty: 5.1122, interval_days: { "90": 1, "80": 4 } }
+  - { rating: good,  stability: 2.3065, difficulty: 2.1181, interval_days: { "90": 2, "80": 8 } }
+  - { rating: easy,  stability: 8.2956, difficulty: 1.0000, interval_days: { "90": 8, "80": 28 } }
+# Tolerance for stability and difficulty: 5e-5 (four decimals as written).

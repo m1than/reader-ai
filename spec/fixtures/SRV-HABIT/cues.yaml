@@ -1,0 +1,26 @@
+# VEC-HABIT-2 — which cue goes out at a given moment, hand-built (FR-HABIT-6). Days are offsets from 2026-01-01 in the
+# zone (Asia/Dubai); `now` is a local wall time on day `now_day`. The intention was set on day 0 (`started_on`) with
+# `cue_time`; `studied` lists study days; `sent` lists days that already have a cue row. The window is
+# bounds.cue_window_minutes = 120: a cue of day d goes out while cue_instant(d) <= now < cue_instant(d) + 120 min.
+# expect: null (nothing sent) or {day, kind, plan}.
+
+cases:
+  - { id: before-the-cue,    cue_time: "08:00", now_day: 3, now: "07:59", studied: [0, 1, 2], sent: [], expect: null }
+  - { id: at-the-cue,        cue_time: "08:00", now_day: 3, now: "08:00", studied: [0, 1, 2], sent: [],
+      expect: { day: 3, kind: daily_cue, plan: normal } }
+  - { id: end-of-window,     cue_time: "08:00", now_day: 3, now: "09:59", studied: [0, 1, 2], sent: [],
+      expect: { day: 3, kind: daily_cue, plan: normal } }
+  - { id: after-the-window,  cue_time: "08:00", now_day: 3, now: "10:00", studied: [0, 1, 2], sent: [], expect: null }
+  - { id: already-sent,      cue_time: "08:00", now_day: 3, now: "08:30", studied: [0, 1, 2], sent: [3], expect: null }
+  - { id: studied-already,   cue_time: "08:00", now_day: 3, now: "08:30", studied: [0, 1, 2, 3], sent: [], expect: null }
+  - { id: after-one-miss,    cue_time: "08:00", now_day: 3, now: "08:30", studied: [0, 1], sent: [],
+      expect: { day: 3, kind: missed_day, plan: two_minute } }
+  - { id: after-two-misses,  cue_time: "08:00", now_day: 4, now: "08:30", studied: [0, 1], sent: [],
+      expect: { day: 4, kind: missed_day, plan: two_minute } }
+  - { id: setting-day,       cue_time: "08:00", now_day: 0, now: "08:30", studied: [], sent: [],
+      expect: { day: 0, kind: daily_cue, plan: normal } }
+  # A late cue whose window crosses the zone's midnight belongs to the day of its cue time.
+  - { id: window-past-midnight, cue_time: "23:30", now_day: 3, now: "00:30", studied: [0, 1], sent: [],
+      expect: { day: 2, kind: daily_cue, plan: normal } }
+  - { id: window-past-midnight-studied, cue_time: "23:30", now_day: 3, now: "00:30", studied: [0, 1, 2], sent: [],
+      expect: null }

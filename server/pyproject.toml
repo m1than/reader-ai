@@ -23,6 +23,7 @@ dependencies = [
                                # SRV-SEARCH: the api's and worker's client of the embed service (FR-SEARCH-5, -7)
   "opentelemetry-sdk==1.45.2",                    # SRV-OBS FR-OBS-1: tracer provider, batch processor, links
   "opentelemetry-exporter-otlp-proto-http==1.45.2",  # SRV-OBS FR-OBS-1: OTLP/HTTP protobuf to Rotel
+  "fsrs==6.3.4",               # SRV-RECALL: FSRS scheduling of recall cards (py-fsrs, REF-RECALL-1)
 ]
 
 [project.optional-dependencies]
