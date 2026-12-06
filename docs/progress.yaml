@@ -3168,6 +3168,23 @@ tasks:
         its cell_id, refuse new answers on deleted lessons itself, bound the number response to 1e15. SRV-PIPELINE
         (Rework row 4) owns the cross-cell rules (pretest concepts in teaches, >= 2 machine-graded items per taught
         concept, one check cell)" }
+  - { id: V.pipeline-graded, stage: 6, kind: module, track: ai, status: in_progress,
+      needs: [V.spike.prerequisites-cost, V.lesson-graded-cells, V.kb-g2-route],
+      branch: "V/pipeline-graded (from V/wave5); not pushed, no PR (coordinator merges)",
+      what: "ADR-0041 Rework row 4 plus the prerequisites-cost re-measure (PASS 2026-12-06): SRV-PIPELINE
+        graded_revision. The drafter and reviser ask for teaches, keyed pretest and check items and recall concepts
+        in SRV-LESSON FR-LESSON-33's shapes (the spike's prompts without A1, ported); six graded rules
+        (FR-PIPELINE-31); a new `prerequisites` stage after a passed stop (Opus, draft task, 16,000, floor 0.45) that
+        drops cycle-closing edges through SRV-KB acyclic, reports G1-order conflicts and proposes the lesson's new
+        concepts and edges as one SRV-KB batch (withdrawn by findings when a run ends without one); stages.yaml draft
+        cap 64,000 (revise stays 32,000: the owner's call); FR-PIPELINE-13's task budget checked against the 64,000
+        reserve. A1 / skills_plan stay off",
+      budget_check: "FR-PIPELINE-13 revised (arithmetic in the spec): the progress claim 'reserve at 64,000 ~$1.62
+        per draft call, within reader.example.yaml draft budget_usd_per_lesson 4.0 for two calls' is corrected: the
+        shipped reserve is $1.569 at L02 (the spike's $1.615 used a 7,000-token CLI allowance, shipped 1,000); two
+        calls $3.14 <= $4.00 at L02 but $5.01 > $4.00 at the 300,000-character bound; the draft task carries five
+        calls (draft, 3 revises, prerequisites): $5.93 <= $8.00 (D6) at L02; at $4.00 and the re-measure's settled
+        costs the loop rule refuses loop 3 (loop_cap_task)" }
   - { id: V.learner-spec, stage: 6, kind: design, status: done, needs: [V.adr-learner-model],
       branch: "V/learner-model-spec, then V/learner-impl",
       what: "spec/modules/SRV-LEARNER.yaml: ADR-0041 plus ADR-0043 Decision 3 (accepted 2026-12-04, no longer
