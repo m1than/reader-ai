@@ -697,7 +697,9 @@ requirements:
       courseId)`, `page(courseId, language)`, `version(body)`, `reask(courseId)`, `answerReask(id, answer)` and
       `remove(courseId, confirm)` (`DELETE /api/goal?course_id=` with the JSON body `{confirm}`), plus
       `courseMaterial(courseId)`, which reads SRV-LESSON's course list (`GET /api/courses`, FR-LESSON-21) and returns
-      the course's `material_id` or null (FR-GOAL-26's orphan recovery). A `{course_id}` start sends `course_title:
+      the course's `material_id` or null (FR-GOAL-26's orphan recovery; it reads the default active list, so an
+      archived course answers null and gets no recovery, which is intended: an archived course's draft is still
+      reached from its goal page by the course key). A `{course_id}` start sends `course_title:
       ""` (FR-GOAL-3 ignores it but requires a string). Requests are same
       origin with `credentials: 'same-origin'`, JSON bodies with `Content-Type: application/json`, query values
       through `URLSearchParams`, path ids through `encodeURIComponent`. Every 2xx body is validated at run time
@@ -725,9 +727,11 @@ requirements:
       half-typed answer and unsaved Q8 edits stay, and it already holds the start view's `frame` and
       `consent_texts`. **Start (Q0).** Nothing is requested until the learner presses "Set your goal" (or "Continue
       your goal" when `resumable`), shown with the line "About 3–5 minutes. Your answers steer the plan, the tutor's
-      questions and the examples." The press posts, in order: when the key has a `course_id` and no `material_id`,
-      the course's material is read (`courseMaterial`) and, if it has one, `attach(material_id, course_id)` (this
-      recovers a material draft left unattached; `{attached: false}` and 409 `draft_exists` are ignored); then
+      questions and the examples." The press posts, in order: whenever the key has a `course_id`,
+      `attach(material_id, course_id)` with the key's `material_id`, or, without one, with the course's material
+      read by `courseMaterial` when it has one (this recovers a material draft left unattached; `{attached: false}`
+      and 409 `draft_exists` are ignored; any other attach failure is shown as in "Answers" and nothing more is
+      sent); then
       `start` for `{course_id}` when the key has one (`course_title: ""`), else for `{material_id, course_title}`,
       with `consent_intake: false` (every flag starts off, ADR-0046 open question 3). A second start for the same key
       answers the open intake and writes nothing (FR-GOAL-3), so the same press resumes after a reload. The start
@@ -760,8 +764,10 @@ requirements:
       disabled and the hint "Up to 5 focus lessons." is shown; "Save the choice" posts the two id lists in lesson
       order; "Skip" posts the skip.
       (f) `summary` (Q8): FR-GOAL-28's editor in its Q8 form, prefilled from `statement_draft` and `fields`, with the
-      tutor and compile consent checkboxes unchecked and each described by its server `consent_texts` entry (from the
-      start view; on a panel resumed without them, by the catalogue's short label only); when the view's `cap` is
+      tutor and compile consent checkboxes unchecked and each described by its server `consent_texts` entry (every
+      panel holds them: each starts or resumes through `start`, whose view carries them); an empty `statement_draft`
+      (e.g. "Done for now" before any answer) leaves the statement box empty and Approve is refused in the client
+      with the editor's message; when the view's `cap` is
       set, a note "The interview reached its time limit; here is what you said so far." (`time`) or "…its question
       limit…" (`turns`); "Approve" posts FR-GOAL-11's body; a "Redo a question" select lists Q1-Q4 and Q7 (names from
       the catalogue) and, only when the key has a `course_id`, Q6, and posts `redo` for the chosen slot.
@@ -785,7 +791,9 @@ requirements:
       summary phases and closed; chips only at probe 0 with the view's values and "Not set"); the empty and
       501-code-point answers refused with no request; the pending poll (fake timers: one read per
       `pending_poll_ms`, none after the phase changes or on unmount); Q6's exclusive boxes, the five-focus limit and
-      the posted lists; the cap note; the redo select with and without Q6, and its body; each 409 and 404 line; a
+      the posted lists; the cap note for `time` and `turns`; Q8 from the empty summary (an empty statement box, null
+      fields shown empty, Approve refused with no request); the redo select with and without Q6, and its body; a
+      course-and-material key attaches with its own material and reads no course list; each 409 and 404 line; a
       failed answer keeps its text; focus after each step change, a poll-resolved one included. [story] the panel
       in ask, pending, Q6 and summary, Light and Dark.
   - id: FR-GOAL-27
@@ -886,8 +894,11 @@ requirements:
     text: >-
       **Flags in the plan view and the "not needed" lever** (ADR-0046 D4 "Plan and pace", D7). `web/src/goal/flags.ts`
       exports `useCourseGoal(courseId)`: one `GET /api/goal?course_id=` per course id per page load (a react-query key
-      per course, no refetch on focus or mount while cached), giving the current goal's validated `focus_lessons` and
-      `skip_lessons` or none (a 404, another error, no current goal). Two components use it. (1) `LessonFlag({courseId,
+      `['goal', 'course', courseId]`, no refetch on focus or mount while cached), giving the current goal's
+      validated `focus_lessons` and `skip_lessons` or none (a 404, another error, no current goal). Every goal write
+      of FR-GOAL-26..30 (approve, edit, consent switch, withdraw, delete, re-ask answer, a pick at Q6, attach)
+      invalidates that course's key, so the chips and the lever are current after an in-app navigation. Two
+      components use it. (1) `LessonFlag({courseId,
       lessonId})` renders, on the course's lesson list (WEB-MANAGE FR-MANAGE-4's row slot, owner only), a neutral
       chip "Focus" or "Not needed" when the lesson is in that list, and nothing otherwise or while loading. (2)
       `NotNeededLever({courseId, fits})` renders, when `fits` is false and `skip_lessons` is not empty, "<n> lessons
@@ -895,7 +906,8 @@ requirements:
       and a link "Open your goal" to `/courses/<course_id>/goal`, else nothing; WEB-PLAN FR-IMPORT-5 (an unfit
       re-plan on /import) and WEB-MANAGE FR-MANAGE-3 ("Change dates and pace") place it. Code changes nothing by itself
       (ADR-0046 D7). Their copy is the `goal` catalogue's; both are loaded lazily with their hosts' chunks. [unit]
-      web/src/goal/flags.test.tsx: one read for two rows of one course and one per course; the chip for a focus and
+      web/src/goal/flags.test.tsx: one read for two rows of one course and one per course; a second read after an
+      edit on the goal page invalidates the key; the chip for a focus and
       a "not needed" lesson, none for another lesson, on a 404 and without a current goal; the lever's text and link
       with two lessons, nothing when it fits, with none marked, on a 404.
 
@@ -1005,9 +1017,11 @@ vectors:
       (`view`, `start_extras`, `page`, `goal_body`, `post_reask`, `answer_reask`) with every key they emit and the
       texts of VEC-GOAL-1 in English: the start view (Q1 ask, with frame and consent texts), Q1 probe by script and by
       model, Q2 ask with the goal_kind chip, Q4 with self_level, pending, form, wait_course, Q6 ask with three
-      lessons, summary_pending, summary with a drafted statement and fields, a summary with `cap`, closed; attach
-      both ways; the page with a current goal (flags off and each flag on), with a minimal goal (null chips, no use
-      context, a dropped id), without one, with an open draft, with a goal and a draft, with an open re-ask
+      lessons, summary_pending, summary with a drafted statement and fields, a summary with `cap` `time` and one with
+      `turns`, an empty summary ("Done for now" before any answer: empty statement draft, every phrasing field and
+      chip null, no use context, no picks), closed; attach both ways; the page with a current goal (flags off and each
+      flag on), with a minimal goal (null outcome and other phrasing fields, null chips, no use context, a dropped
+      id), without one, with an open draft, with a goal and a draft, with an open re-ask
       `{id, trigger}`; a re-ask, one with `statement: null`, one with `refocus`, and none; the re-ask answers (`yes`
       with a version, `adjust` and `drop_part` with `version: null`); every error body the panel and the page map.
       Variants are written as a base body plus replaced keys (the file's `_about` says how). No real person, no book text (titles "Synthetic lesson

@@ -291,12 +291,24 @@
   },
   "variants": {
     "summary_capped": { "base": "summary", "set": { "cap": "time", "step": 9 } },
+    "summary_capped_turns": { "base": "summary", "set": { "cap": "turns", "step": 9 } },
+    "summary_empty": {
+      "base": "summary",
+      "set": {
+        "statement_draft": "",
+        "turns": 0,
+        "fields": {
+          "outcome": null, "why": null, "evidence": null, "experience": null, "obstacle": null, "if_then": null,
+          "use_contexts": [], "goal_kind": null, "self_level": null, "focus_lessons": [], "skip_lessons": []
+        }
+      }
+    },
     "page_with_open_reask": { "base": "page.with_goal", "set": { "reask": { "id": "5a1c0d2e-0000-4000-8000-0000000000e1", "trigger": "half" } } },
     "page_goal_and_draft": { "base": "page.with_goal", "set": { "draft": { "intake_id": "5a1c0d2e-0000-4000-8000-0000000000f2", "phase": "ask" } } },
     "page_minimal_goal": {
       "base": "page.with_goal",
       "set_current": {
-        "why": null, "evidence": null, "obstacle": null, "if_then": null, "use_contexts": [], "goal_kind": null,
+        "outcome": null, "why": null, "evidence": null, "obstacle": null, "if_then": null, "use_contexts": [], "goal_kind": null,
         "self_level": null, "focus_lessons": [], "skip_lessons": [], "dropped": 1
       }
     }

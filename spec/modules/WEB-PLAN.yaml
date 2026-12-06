@@ -140,13 +140,15 @@ requirements:
       confirm answer. Only when that callback is given, the "Course created" block adds "Next: your goal for this
       course." linking to `#goal` when the callback answers `true` (the page hosts that course's goal panel), else to
       `/courses/<course_id>/goal`. The /import page (WEB-IMPORT's ImportPage.tsx) then posts SRV-GOAL's attach
-      (FR-GOAL-12) with that material and course. When the page has no panel, or its panel is keyed by that same
-      material, it adds the course id to that one panel (FR-GOAL-26: no remount; a started panel re-reads its intake,
-      so the learner meets Q5's Continue or Q6's lesson choice; an unstarted one shows "Continue your goal" after
-      `attached: true`, else "Set your goal") and answers `true`; a panel keyed by another material is left as it is
-      and the answer is `false`. Attach failures: a network error or a 5xx keeps the panel as it was and shows in it
+      (FR-GOAL-12) with that material and course. When the page has no panel, it creates one keyed by both the
+      material and the course; when its panel is keyed by that same material, it adds the course id to that one
+      panel (FR-GOAL-26: no remount); in both cases it answers `true`, and only after the attach has answered does a
+      started panel re-read its intake (so it never reads the pre-attach `wait_course`), letting the learner meet
+      Q5's Continue or Q6's lesson choice; an unstarted panel shows "Continue your goal" after `attached: true`,
+      else "Set your goal". A panel keyed by another material is left as it is and the answer is `false`. Attach
+      failures: a network error or a 5xx shows in the panel (the existing one, or the one created with both keys)
       "Could not link your goal to the new course." with Retry, which posts the same attach again (attach is
-      idempotent: a repeat answers `{attached: false}`); 409 `draft_exists` (the course already has its own open
+      idempotent: a repeat answers `{attached: false}`), and a started panel keeps its view; 409 `draft_exists` (the course already has its own open
       interview) shows "This course already has an open goal interview; continue it on its goal page." with a link
       to `/courses/<course_id>/goal`, and the panel stays keyed by its material. [unit]
       web/src/import/plan/plan.test.tsx: the callback's arguments on a confirm and on a replay, the "Next" line and
