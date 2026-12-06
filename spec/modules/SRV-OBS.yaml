@@ -66,6 +66,10 @@
 # tests/pipeline/test_pipeline_obs_db.py follows the new step order and counts; no FR-OBS text and no oracle's rule
 # changes. `reader.obs.attributes.SPEC_CODES` gains SRV-PIPELINE's `loop_cap_run`, `loop_cap_task` and
 # `loop_cap_month` (test_allowlist.py reads SRV-PIPELINE's `errors`, unchanged).
+# Paired note (2026-12-07, V/pipeline-graded, SRV-PIPELINE graded_revision): a run that stops `passed` runs one more
+# model step, `prerequisites`, before `findings`, so test_pipeline_obs_db.py counts 11 job roots for
+# one-loop-converges (was 10); no FR-OBS text and no oracle's rule changes. `reader.prerequisites` is not registered
+# in analytics.yaml's `prompts` yet (FR-OBS-18's `version_of` gives None for it; registering it is this spec's task).
 #
 # ADR-0039 revision (V.kl-obs-spans), drafted 2026-11-26, promoted at Red on V/kl-obs-spans (deep-reviewer round 8
 # VERDICT approve): FR-OBS-36..43, INV-OBS-6..8, VEC-OBS-7/-8 and the new tables are in `requirements`,

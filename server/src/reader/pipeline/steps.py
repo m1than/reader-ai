@@ -29,12 +29,15 @@ from reader.agent.errors import AgentError, BudgetRefused, TransientAgentError
 from reader.agent.pricing import resolve_model
 from reader.agent.provider import PlannedCall, StageCall
 from reader.jobs import JobContext
-from reader.lessons.store import write_revision
+from reader.kb import store as kb_store
+from reader.lessons.schema import graded_items, lesson_meta
+from reader.lessons.store import current_sha256, graded_items_of, write_revision
 from reader.obs import feedback, prompts
 from reader.obs.spans import annotate_job, child_span
 from reader.pipeline import fact_source, runs
 from reader.pipeline import g2 as g2_mod
 from reader.pipeline import notebook as nb_mod
+from reader.pipeline import prerequisites as prereq_mod
 from reader.pipeline import rules as rules_mod
 from reader.pipeline import runtime as runtime_mod
 from reader.pipeline.errors import InputNotReady
@@ -136,6 +139,8 @@ def _user_prompt(
         payload = {"notebook": nb_mod.to_compact(current, aliases)}
         if stage == "fact_check":
             payload["claims"] = [{"cell": c, "claim": k} for c, k in claim_keys(current)]
+        if stage == "prerequisites":  # FR-PIPELINE-32
+            payload["teaches"] = list(lesson_meta(dict(current))[0])
         if stage == "revise":
             payload |= _failing_payload(steps, lesson)
     return json.dumps(payload, ensure_ascii=False)
@@ -195,6 +200,10 @@ async def _model_step(
             result.sdk_usd,
         )
     assert current is not None  # noqa: S101
+    if stage == "prerequisites":  # FR-PIPELINE-32: the model part; the registry pass runs on every run (P8)
+        parsed = prereq_mod.parse(parse_json(result.text), lesson_meta(current)[0], aliases)
+        edges = [e.as_json() for e in parsed.edges]
+        return None, {"edges": edges, "invalid": parsed.invalid}, result.model, result.sdk_usd
     if stage == "fact_check":
         stripped = {(c, k) for c, k in strip_list(steps)}
         with child_span("verify.claims") as claims:  # SRV-OBS FR-OBS-13: counts only
@@ -412,7 +421,8 @@ async def loop_plan(
         planned.append(_planned(rt, "revise", _prompt_chars(rt, "revise", current, lesson, steps)))
     else:
         revised = reuse.output_sha256
-    for stage in ("fact_check", "adversarial_review"):
+    # graded_revision (FR-PIPELINE-23 revised): the prerequisites call after a passing loop is planned too
+    for stage in ("fact_check", "adversarial_review", *rt.pipeline.passed):
         # a check is droppable only while every earlier call of the loop is reused: once one runs anew, the
         # notebooks after it are new, so every later check is planned too
         if not planned and revised is not None and await _reusable_check(
@@ -522,6 +532,70 @@ def _findings_problems(steps: Sequence[StepRow], notebook: Mapping[str, Any]) ->
         lab_problems=lab_problems,
         not_run=[c for c in CHECKS if c not in ran],
     )
+
+
+def _batch_of(steps: Sequence[StepRow]) -> str | None:
+    """The batch the run's prerequisites step proposed, if any (FR-PIPELINE-33)."""
+    for s in reversed(steps):
+        kb = s.report.get("kb")
+        if s.stage == "prerequisites" and isinstance(kb, dict) and kb.get("batch"):
+            return str(kb["batch"])
+    return None
+
+
+async def _later_lessons(conn: AsyncConnection, rt: Runtime, run: RunRow) -> list[prereq_mod.Later]:
+    """The course's later lessons (neither deleted nor skipped) with the `teaches` of their current revisions,
+    read through SRV-LESSON (FR-LESSON-4, -34); BlobMissing and BlobCorrupt propagate."""
+    rows = await conn.execute(
+        text(
+            "SELECT l.id, l.ordinal FROM lessons l JOIN lessons me ON me.course_id = l.course_id"
+            " WHERE me.id = :l AND l.owner_id = :o AND l.ordinal > me.ordinal"
+            " AND l.deleted_at IS NULL AND l.skipped_at IS NULL ORDER BY l.ordinal"
+        ),
+        {"l": run.lesson_id, "o": run.owner_id},
+    )
+    out: list[prereq_mod.Later] = []
+    for lesson_id, ordinal in rows.all():
+        sha = await current_sha256(conn, lesson_id)
+        items = await graded_items_of(conn, rt.blobs_root, run.owner_id, lesson_id, sha) if sha else None
+        if items is not None and items.teaches:
+            out.append(prereq_mod.Later(str(lesson_id), int(ordinal), items.teaches))
+    return out
+
+
+async def _propose(
+    conn: AsyncConnection,
+    rt: Runtime,
+    run: RunRow,
+    lesson: Lesson,
+    notebook: Mapping[str, Any],
+    report: Mapping[str, Any],
+) -> dict[str, Any]:
+    """FR-PIPELINE-32's registry pass and FR-PIPELINE-33's batch, in the step's transaction after read (2)."""
+    registry = await kb_store.load(conn, run.owner_id)
+    teaches = lesson_meta(dict(notebook))[0]
+    edges = [prereq_mod.Candidate.from_json(e) for e in report.get("edges", [])]
+    settled = prereq_mod.settle(edges, registry, teaches, await _later_lessons(conn, rt, run))
+    items = [c for item in graded_items(dict(notebook)) for c in item.concepts]
+    proposal = prereq_mod.proposal(settled, registry, teaches, items)
+    batch = None
+    if proposal is not None:
+        batch = await kb_store.propose(
+            conn, run.owner_id, lesson_id=run.lesson_id, concepts=list(proposal.concepts), aliases=[],
+            edges=list(proposal.edges),
+        )
+    return {
+        "registry_version": registry.version,
+        "batch": None if batch is None else str(batch),
+        "concepts": 0 if proposal is None else len(proposal.concepts),
+        "edges": 0 if proposal is None else len(proposal.edges),
+        "kept": len(settled.kept),
+        "dropped": [{"from": a, "to": b, "reason": r} for a, b, r in settled.dropped],
+        "order_conflicts": [
+            {"from": a, "to": b, "lesson_id": lid, "ordinal": n} for a, b, lid, n in settled.order_conflicts
+        ],
+        "unproposed": [] if proposal is None else list(proposal.unproposed),
+    }
 
 
 async def handle(args: Any, conn: AsyncConnection, ctx: JobContext) -> None:
@@ -650,7 +724,8 @@ async def handle(args: Any, conn: AsyncConnection, ctx: JobContext) -> None:
         notebook = stamp_labs(current, lab_report)
         report = {"lab_report": lab_report.as_json()}
     assert notebook is not None  # noqa: S101
-    if stage in CHECKS:
+    passed_stage = stage in rt.pipeline.passed
+    if stage in CHECKS or passed_stage:
         report["notebook_sha256"] = latest
         report["model_sha256"] = m
     if await _cancelled(conn, run.id):  # FR-PIPELINE-20 (2): holds the run row until this step commits
@@ -659,6 +734,13 @@ async def handle(args: Any, conn: AsyncConnection, ctx: JobContext) -> None:
     if stage in CHECKS:
         assert current is not None  # noqa: S101
         run = await _decide(conn, rt, run, lesson, steps, stage, report, current)
+    # FR-PIPELINE-33: the KB write after read (2) and before write_revision (one lock order in both steps)
+    withdrawn = 0
+    if passed_stage:
+        report.pop("kb", None)  # a reused report's record is recomputed (P8)
+        report["kb"] = await _propose(conn, rt, run, lesson, notebook, report)
+    elif stage == "findings" and not _batch_of(steps):
+        withdrawn = await kb_store.withdraw(conn, run.owner_id, run.lesson_id)
     duration = round(time.monotonic() - started, 3)
     provenance: dict[str, Any] = {
         "input_sha256": args.input_sha256,
@@ -667,9 +749,11 @@ async def handle(args: Any, conn: AsyncConnection, ctx: JobContext) -> None:
     }
     if model is not None:
         provenance |= {"model": model, "prompt_version": rt.prompts.version}
-    sha, _ = await write_revision(
-        conn, rt.blobs_root, run.owner_id, run.lesson_id, nb_mod.to_bytes(notebook), stage, provenance
-    )
+    sha: str | None = None
+    if not passed_stage:  # FR-PIPELINE-12 revised: prerequisites writes no revision (P7)
+        sha, _ = await write_revision(
+            conn, rt.blobs_root, run.owner_id, run.lesson_id, nb_mod.to_bytes(notebook), stage, provenance
+        )
     step_id = (
         await conn.execute(
             text(
@@ -708,7 +792,8 @@ async def handle(args: Any, conn: AsyncConnection, ctx: JobContext) -> None:
         ),
     ]
     if stage == "findings":
-        await _finish(conn, rt, run, steps, notebook, sha)
+        assert sha is not None  # noqa: S101
+        await _finish(conn, rt, run, steps, notebook, sha, withdrawn)
     log.info(
         "compile_step run=%s step=%s stage=%s reused=%s cost=%s",
         run.id,
@@ -778,8 +863,11 @@ async def _finish(
     steps: Sequence[StepRow],
     final: dict[str, Any],
     final_sha: str,
+    withdrawn: int = 0,
 ) -> None:
-    """G2, computed by the findings step (FR-PIPELINE-8); the run's terminal state follows (FR-PIPELINE-6)."""
+    """G2, computed by the findings step (FR-PIPELINE-8); the run's terminal state follows (FR-PIPELINE-6).
+    graded_revision: the run's prerequisites record and the count of stale batches withdrawn
+    (FR-PIPELINE-33)."""
     m = model_sha(steps)
     assert m is not None  # noqa: S101
     model_written = await _blob(rt, m)
@@ -800,6 +888,9 @@ async def _finish(
     deltas = g2_mod.deltas_ok(final, model_written, problems, lab_report, verdicts)
     report = g2_mod.report(final, missing, lab_report, by_key, deltas)
     report["blocking_open"] = _blocking_open(final)
+    prerequisites = next((s for s in reversed(steps) if s.stage in rt.pipeline.passed), None)
+    report["prerequisites"] = None if prerequisites is None else prerequisites.report.get("kb")
+    report["withdrawn"] = withdrawn
     await conn.execute(
         text(
             "UPDATE compile_runs SET finished_at = now(), g2 = CAST(:g AS jsonb), final_sha256 = :f,"

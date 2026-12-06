@@ -286,8 +286,8 @@ defers:
   - "Labels in more than one language and a label edit (a new label is a new concept plus a merge in this slice)."
   - "Export of the registry (SRV-EXPORT, ADR-0017)."
   - "Unmerge: a merge is undone only by a later version in ADR-0039's full registry."
-  - "ADR-0041 Decision 4's G2 report of a cycle-closing edge (SRV-PIPELINE's `prerequisites` stage, Rework row 4): the zero-code channel is that the stage proposes every edge it found and `review`'s `cycle` drops (FR-KB-7, shown by WEB-KB) are the report; if the stage instead drops edges before `propose` (FR-KB-3), it must carry them to G2 itself. That task decides."
-  - "ADR-0041 Decision 4's G2 report of an edge that contradicts the G1 order (a lesson requiring a concept taught later): no batch field or screen carries it yet; it lands with the `prerequisites` stage (Rework row 4)."
+  - "ADR-0041 Decision 4's G2 report of a cycle-closing edge (SRV-PIPELINE's `prerequisites` stage, Rework row 4): the zero-code channel is that the stage proposes every edge it found and `review`'s `cycle` drops (FR-KB-7, shown by WEB-KB) are the report; if the stage instead drops edges before `propose` (FR-KB-3), it must carry them to G2 itself. That task decides. Decided (2026-12-07, SRV-PIPELINE graded_revision P5, FR-PIPELINE-33): the stage drops them before `propose` and carries them on the run's G2 record (`g2.prerequisites.dropped`)."
+  - "ADR-0041 Decision 4's G2 report of an edge that contradicts the G1 order (a lesson requiring a concept taught later): no batch field or screen carries it yet; it lands with the `prerequisites` stage (Rework row 4). Decided (2026-12-07, SRV-PIPELINE FR-PIPELINE-32, -33): a field of the run's G2 record (`g2.prerequisites.order_conflicts`), not of the batch."
 
 review: "deep-reviewer (Fable), 2026-12-04. Round 1 on a887e3e1: changes — 6 blocking: Drop without batch
   identity lost repeated drops (Drop gains `version`, Decision is a multiset difference); load above the current

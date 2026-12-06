@@ -81,6 +81,7 @@ async def test_compile_routes(pg: Pg, tmp_path: Path) -> None:
             {"stage": "draft", "cost": 0.6},
             {"stage": "fact_check", "cost": 0.24, "unsupported": 0, "contradicted": 0},
             {"stage": "adversarial_review", "cost": 0.5, "blocking": 0, "nonblocking": 1},
+            {"stage": "prerequisites", "cost": 0.43},  # SRV-PIPELINE graded_revision
         ]
         env.cli.scripts[:] = scripts_for(clean, "pass")
         async with client(env) as c:
@@ -99,11 +100,11 @@ async def test_compile_routes(pg: Pg, tmp_path: Path) -> None:
             body = (await c.get(f"/api/compiles/{run}")).json()
             assert body["state"] == "converged"
             assert [s["stage"] for s in body["steps"]] == [
-                "draft", "rules", "lab_verification", "fact_check", "adversarial_review", "findings"
-            ]  # ADR-0039 order (FR-PIPELINE-5 revised)
+                "draft", "rules", "lab_verification", "fact_check", "adversarial_review", "prerequisites", "findings"
+            ]  # ADR-0039 order (FR-PIPELINE-5 revised), graded_revision's prerequisites after the pass
             assert body["stop"] == "passed" and body["loops"] == 0 and body["target_usd"] == "4.35"
             assert body["steps"][0]["model"] == "claude-opus-5-5"
-            assert body["spent_usd"] == "1.340000"
+            assert body["spent_usd"] == "1.770000"  # the four calls' costs, prerequisites 0.43 included
             assert body["latest_sha256"]
             latest = (await c.get(f"/api/lessons/{lesson}/compile")).json()
             assert latest["run_id"] == run
@@ -128,6 +129,7 @@ async def test_resume_requeues_a_failed_step(pg: Pg, tmp_path: Path) -> None:
                 [
                     {"stage": "fact_check", "cost": 0.24, "unsupported": 0, "contradicted": 0},
                     {"stage": "adversarial_review", "cost": 0.5, "blocking": 0, "nonblocking": 0},
+                    {"stage": "prerequisites", "cost": 0.43},  # SRV-PIPELINE graded_revision
                 ],
                 "pass",
             )

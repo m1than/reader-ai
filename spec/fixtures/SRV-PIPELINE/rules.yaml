@@ -3,7 +3,17 @@
 # span ids `A:<n>` (A = a 64-hex material sha256, abbreviated) whose texts are in `spans`; `stripped` is the model
 # step's citation strip list; `expect` lists the failures as (rule, cell, claim), in cell order then rule order.
 # `libraries` defaults to the stages.yaml list. The round-trip case is read by test_source_and_reports.py.
+# graded_revision (FR-PIPELINE-31): every case's notebook carries `teaches` (the top-level `teaches` unless the case
+# sets its own; `teaches: null` means no `teaches` at all) and, after the case's cells, the `graded_cells` (one graded
+# pretest question and a check cell with two choice items, all on con:a), unless the case sets `graded: own`.
 spans: { "A:0": "Block zero.", "A:1": "Test vector: SHA-256(abc) = ba7816bf8f01cfea.", "A:2": "Block two." }
+teaches: [con:a]
+graded_cells:
+  - { id: pre1, reader: { kind: diagnostic, routes: {}, questions: [
+      { id: q1, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 0 } }] } }
+  - { id: chk1, reader: { kind: check, items: [
+      { id: i1, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 1 } },
+      { id: i2, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 0 } }] } }
 clean_cells:
   - { id: e1, reader: { kind: explain, claims: [{ id: c1, text: t, citations: [{ span: "A:0" }] }] } }
   - { id: ch1, reader: { kind: changed, as_of: "2026-11-01", citations: [{ span: "A:2" }] } }
@@ -65,3 +75,89 @@ cases:
       - { id: e1, reader: { kind: explain, claims: [{ id: c1, text: t, citations: [] }] } }
     stripped: [[e1, c1]]
     expect: [[lab_reference_missing, lab1, null], [claim_uncited, e1, c1], [citation_stripped, e1, c1]]
+  # FR-PIPELINE-31: the graded rules (ADR-0041 Decision 1)
+  - name: teaches-missing           # the rules relative to teaches report nothing without it
+    teaches: null
+    cells: clean
+    expect: [[teaches_missing, null, null]]
+  - name: pretest-missing
+    graded: own
+    cells:
+      - { id: chk1, reader: { kind: check, items: [
+          { id: i1, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 1 } },
+          { id: i2, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 0 } }] } }
+    expect: [[pretest_missing, null, null]]
+  - name: only-question-ungraded    # fires both: the question is ungraded and no graded pretest exists
+    graded: own
+    cells:
+      - { id: d1, reader: { kind: diagnostic, routes: {}, questions: [{ id: q1, text: t }] } }
+      - { id: chk1, reader: { kind: check, items: [
+          { id: i1, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 1 } },
+          { id: i2, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 0 } }] } }
+    expect: [[pretest_ungraded, d1, q1], [pretest_missing, null, null]]
+  - name: pretest-ungraded
+    graded: own
+    cells:
+      - { id: d1, reader: { kind: diagnostic, routes: {}, questions: [
+          { id: q1, text: t, concepts: [con:a], answer: { type: self, key: k } },
+          { id: q2, text: t }] } }
+      - { id: chk1, reader: { kind: check, items: [
+          { id: i1, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 1 } },
+          { id: i2, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 0 } }] } }
+    expect: [[pretest_ungraded, d1, q2]]
+  - name: pretest-concept-untaught
+    graded: own
+    cells:
+      - { id: d1, reader: { kind: diagnostic, routes: {}, questions: [
+          { id: q1, text: t, concepts: [con:b], answer: { type: exact, values: [x] } }] } }
+      - { id: chk1, reader: { kind: check, items: [
+          { id: i1, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 1 } },
+          { id: i2, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 0 } }] } }
+    expect: [[pretest_concept_untaught, d1, q1]]
+  - name: two-check-cells
+    cells:
+      - { id: chk0, reader: { kind: check, items: [
+          { id: i1, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 1 } }] } }
+    expect: [[check_cell_count, null, null]]
+  - name: no-check-cell             # and so no machine-graded item for con:a
+    graded: own
+    cells:
+      - { id: pre1, reader: { kind: diagnostic, routes: {}, questions: [
+          { id: q1, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 0 } }] } }
+    expect: [[check_cell_count, null, null], [concept_items_missing, null, null]]
+  - name: check-concept-untaught
+    graded: own
+    cells:
+      - { id: pre1, reader: { kind: diagnostic, routes: {}, questions: [
+          { id: q1, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 0 } }] } }
+      - { id: chk1, reader: { kind: check, items: [
+          { id: i1, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 1 } },
+          { id: i2, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 0 } },
+          { id: i3, text: t, concepts: [con:b], answer: { type: choice, options: [x, y], correct: 0 } }] } }
+    expect: [[check_concept_untaught, chk1, i3]]
+  - name: self-item-counts-for-nothing
+    graded: own
+    cells:
+      - { id: pre1, reader: { kind: diagnostic, routes: {}, questions: [
+          { id: q1, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 0 } }] } }
+      - { id: chk1, reader: { kind: check, items: [
+          { id: i1, text: t, concepts: [con:a], answer: { type: choice, options: [x, y], correct: 1 } },
+          { id: i2, text: t, concepts: [con:a], answer: { type: self, key: k } }] } }
+    expect: [[concept_items_missing, null, null]]
+  - name: one-failure-per-taught-concept   # in teaches order: con:c, then con:b
+    teaches: [con:c, con:a, con:b]
+    cells: clean
+    expect: [[concept_items_missing, null, null], [concept_items_missing, null, null]]
+  - name: number-and-exact-items-count
+    graded: own
+    cells:
+      - { id: pre1, reader: { kind: diagnostic, routes: {}, questions: [
+          { id: q1, text: t, concepts: [con:a], answer: { type: number, value: 1, tolerance: 0 } }] } }
+      - { id: chk1, reader: { kind: check, items: [
+          { id: i1, text: t, concepts: [con:a], answer: { type: number, value: 21, tolerance: 0.5 } },
+          { id: i2, text: t, concepts: [con:a], answer: { type: exact, values: [x, X] } }] } }
+    expect: []
+  - name: recall-concept-outside-teaches   # a card may name a concept taught elsewhere
+    cells:
+      - { id: r1, reader: { kind: recall, front: f, back: b, concepts: [con:z, con:a] } }
+    expect: []
