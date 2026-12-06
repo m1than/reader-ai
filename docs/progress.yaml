@@ -2663,6 +2663,14 @@ tasks:
         without another round (lone surrogates in model output -> probe_control/statement_control with FR-GOAL-8,
         two VEC-GOAL-3 cases and the schemas; a quiet flag from the consent and attach routes for shown_at; the
         route log's fallbacks via report.call_counts; the retry comment; the pg fixture drop)" }
+  - { id: V.goal-agent-line, stage: V, kind: module, track: product, status: in_progress, needs: [S6.SRV-GOAL],
+      branch: V/goal-agent-line,
+      what: "ADR-0046 Rework row 4: task `intake` on line `tutor` in SRV-AGENT's TASK_LINES; a StageCall with no
+        lesson accepted (SRV-GOAL as a caller of the Provider port); the intake's model from reader.yaml
+        `tasks.intake.model`, default `sonnet` (claude-sonnet-5-5, as spikes/intake-cost measured) through SRV-CONFIG;
+        the intake call keeps api_thinking_off False (thinking budgeted, FR-GOAL-7). SRV-AGENT FR-AGENT-6/-19,
+        SRV-CONFIG task defaults, SRV-GOAL's row-4 sentences, deploy/reader.example.yaml. After it the intake makes
+        model calls (I2) with I1 as the fallback. No live model call here (the coordinator's live check)" }
   - { id: V.spike.goal-route-order, stage: 6, kind: spike, status: todo,
       needs: [V.owner.adr-0046, V.spike.learner-rules-1b, S6.SRV-LEARNER],
       what: "ADR-0046 Decision 9, slice 2: $0 simulation on the learner-rules harness after part 1b, at the owner's
