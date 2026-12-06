@@ -10,7 +10,10 @@
       "Bash(bash spikes/lesson-dataset/label.sh)",
       "Bash(bash spikes/intake-cost/run.sh)",
       "Bash(bash spikes/prerequisites-cost/run.sh)",
-      "Bash(bash spikes/thinking-probe/run.sh)"
+      "Bash(bash spikes/thinking-probe/run.sh)",
+      "Bash(bash spikes/*/run.sh)",
+      "Bash(bash ~/reader-live/kernel-runtime.sh *)",
+      "Bash(bash /Users/m1than/reader-live/kernel-runtime.sh *)"
     ],
     "deny": [
       "Read(~/Developer/.token_tg_bot)",
