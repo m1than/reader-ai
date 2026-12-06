@@ -675,9 +675,14 @@ principle-pair-cost is **not measured** (`"not_measured"`), because A1 is off.
 - the largest notebook-stage output and thinking tokens;
 - the notebook-stage calls that reached 64,000.
 
-Also reported, not judged: F_r with the loop priced from the run's own notebook when no loop ran. That is a revise of
-1.47 × the draft's output tokens at the run's measured rates, plus the run's checks, shown beside the judged F. A
-no-loop pass rests on ADR-0039's $1.66 floor, and this document's own loop estimate exceeds it.
+Also reported, not judged: F_r with the loop priced from the run's own notebook, when no loop ran. It is shown beside
+the judged F, because a no-loop pass rests on ADR-0039's $1.66 floor, and this document's own loop estimate exceeds
+it. The recipe is fixed before the run, computed by hand in RESULT.md from `calls.jsonl`:
+- revise input = the run's first-pass review call's `cache_creation_input_tokens` + 16,000 (a report), at
+  `cache_write_1h` $8/M;
+- revise output = min(64,000, 1.47 × the draft's `output_tokens`), at $20/M;
+- the loop = that revise + the first pass's own fact_check and review costs;
+- F_priced = first_r + 3 × that loop + P.
 
 A draft cut at 64,000 leaves that run undecided, as on 2026-12-05. It also shows the lever failed for the draft, and
 RESULT.md says so. A revise cut at 64,000 enters loop_r as before, and RESULT.md reports it as revise headroom.
@@ -725,8 +730,9 @@ What the reserves mean:
   its $1.615 `max_budget_usd`, so the draft finishes in one request without the budget flag.
 - Loop 1 is admitted after a typical first pass (about $6 left).
 - Loop 2 is usually refused (`loop_cap`, measured). The formula still applies.
-- **Every loop-1 revise runs with `max_budget_usd` below its own cost** (deep-reviewer round 1, computed with the
-  harness at $1.5–2.3 spent): $0.22–1.06 for a 47,131-character notebook, $0.01–0.68 for 73,579, $0.01 from about
+- **Every loop-1 revise that follows a paid check runs with `max_budget_usd` below its own cost** (deep-reviewer
+  round 1, computed with the harness at $1.5–2.3 spent). A revise right after the draft, when the rules fail, has less
+  spent; it may run unflagged and get one recovery request, and the money bound still holds. The figures: $0.22–1.06 for a 47,131-character notebook, $0.01–0.68 for 73,579, $0.01 from about
   130,000. At 32,000 the same call got its full R ($1.18–1.32).
   - So the loop's revise always comes back through the `error_max_budget_usd` path. Its single response is still
     complete and accepted (README "Why each call stays within its limit"; observed once, on 2026-12-05's run 1).
@@ -759,7 +765,7 @@ date (merge or rebase) before the run if another branch has spent since.
   - the draft is expected under 64,000 (run 1's estimated ≈ 44,600 is the largest seen);
   - a revise of a run-1-size notebook is expected at or over 64,000, and enters loop_r as a truncated revise;
   - a revise of a run-2-size notebook (≈ 37,700–39,300) is expected to fit.
-- **Spend:** about $2.2–2.7 per run without a loop and $4.1–5.4 with one. So **$4.4–10** for two runs, or one run
+- **Spend:** about $2.2–2.7 per run without a loop and about $3.8–5.4 with one. So **$4.4–10** for two runs, or one run
   only when run 1 fails; hard cap $12.74.
 - **The likely fail mode is the loop term, not the draft cap.**
   - A revise of a 40,000-token notebook costs more than ADR-0039's $0.88 floor revise.
@@ -833,3 +839,11 @@ Non-blocking findings, all applied:
 - the stale docstrings in `evaluate.py` and `run.sh` are fixed;
 - a no-A1 verdict carries only ADR-0041's checks;
 - the note on the shared live budget.
+
+**Round 2, on cc161db1: VERDICT approve, no blocking findings.** The lever is approved: the draft at 64,000 for this
+re-measure, and revise at 64,000 as a measurement setting only. Its non-blocking notes were applied without a further
+round. All are pre-run text:
+- the starved-budget note is scoped to a revise that follows a paid check;
+- the recipe for the notebook-priced loop F is fixed before the run;
+- the one-loop spend's low end is now ≈ $3.8;
+- the reserve-versus-task-budget number in docs/progress.yaml is marked unreviewed.

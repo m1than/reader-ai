@@ -2522,11 +2522,13 @@ tasks:
         checkout>/data/spikes/compile-cost/source bash spikes/prerequisites-cost/run.sh` from a checkout holding the
         2026-12-05 results/",
       remeasure_review: "deep-reviewer (Fable) round 1 (50099b4c) changes, 2 blocking (revise estimates at 1.0x
-        instead of 1.41-1.47x; revise cap beyond the grant) + 9 non-blocking, all fixed (README 'Review
-        (re-measure)')",
+        instead of 1.41-1.47x; revise cap beyond the grant) + 9 non-blocking, all fixed; round 2 (cc161db1) VERDICT
+        approve, no blocking (lever approved: draft 64,000; revise 64,000 as a measurement setting only), its 4
+        non-blocking notes applied as pre-run text (README 'Review (re-measure)')",
       next_after_remeasure: "if it passes: SRV-PIPELINE stages.yaml draft max_output_tokens 64,000 (spec amendment,
-        deep-reviewer; SRV-AGENT reserve at 64,000 is ~$1.62 per draft call, within reader.example.yaml draft
-        budget_usd_per_lesson 4.0 for two calls); owner: shipped revise cap (64,000 or patch-based revise)",
+        deep-reviewer; UNREVIEWED estimate, to be sourced in that amendment: SRV-AGENT reserve at 64,000 ~$1.62 per
+        draft call, within reader.example.yaml draft budget_usd_per_lesson 4.0 for two calls); owner: shipped revise
+        cap (64,000 or patch-based revise)",
       ask: "choose: (a) accept run 2's measured F $6.87 (run 1's hypothetical with run 2's checks: $7.48, a lower
         bound, likely $7.7-7.8 for run 1's larger notebook) as the
         prerequisites-cost pass on one run; (b) a new pre-registration: two L02 runs of the ADR-0041 drafter without
