@@ -45,7 +45,7 @@ def test_x_kernel_template_present() -> None:
 
 def test_all_kernel_services_equal_except_networks() -> None:
     kernels = kernel_services(full_render())
-    assert set(kernels) == {"kernel-verify", "kernel-agent", "kernel-pair-1", "kernel-user-ivan"}
+    assert set(kernels) == {"kernel-verify", "kernel-agent", "kernel-user-ivan"}
     shapes = [_without_networks(svc) for svc in kernels.values()]
     assert all(shape == shapes[0] for shape in shapes)
 
@@ -94,7 +94,7 @@ def test_b_has_no_kernel_service_and_equal_forwarders() -> None:
     model = b_render()
     assert not kernel_services(model)
     fwds = forwarders(model)
-    assert set(fwds) == {"fwd-verify", "fwd-agent", "fwd-pair-1", "fwd-user-ivan"}
+    assert set(fwds) == {"fwd-verify", "fwd-agent", "fwd-user-ivan"}
     shapes = [_without(svc, "networks", "command") for svc in fwds.values()]
     assert all(shape == shapes[0] for shape in shapes)
 

@@ -1,0 +1,95 @@
+# VEC-GOAL-5 — I1's template summary and the prefill of a draft's fields from the answers (SRV-GOAL FR-GOAL-10),
+# hand-written from intake.yaml's `summary_template` and `fills` (VEC-GOAL-1). No book text, no real person.
+#
+# `answers` maps a slot to {question: text, probes: [text, ...]} (a slot absent or with no question answer was
+# skipped). A text may be written as {fill: c, length: n} = c repeated n times. An expected text may be written as
+# {concat: [part, ...]} where each part is a string or a {fill, length}.
+# `statement`: template_statement(script, language, answers). `fields`: prefill(script, answers) =
+# {outcome, why, evidence, experience, obstacle, if_then, use_contexts}: per field, the answers `fills` maps to it, in
+# slot order and within a slot the question's then its probes' in order, joined by "\n", cut to the field's cap in
+# code points, then right-stripped; a text field with no answer is null; `use_how` is use_contexts[0].how with
+# `where` "" (the learner writes it at Q8), and no `use_how` answer gives use_contexts [].
+
+cases:
+  - id: ru-three-parts
+    language: ru
+    answers:
+      Q1: { question: "Проверять подписи транзакций сам.", probes: ["Перестану зависеть от чужих отчётов", "При аудите"] }
+      Q2: { question: "На работе, при аудите кошельков!", probes: ["Сверял подписи вручную, не хватило понимания."] }
+      Q3: { question: "Смогу объяснить коллеге схему подписи  ", probes: [] }
+    statement: "Цель: Проверять подписи транзакций сам. Где применю: На работе, при аудите кошельков. Как пойму, что получилось: Смогу объяснить коллеге схему подписи."
+    fields:
+      outcome: "Проверять подписи транзакций сам."
+      why: "Перестану зависеть от чужих отчётов\nПри аудите"
+      evidence: "Смогу объяснить коллеге схему подписи"
+      experience: null
+      obstacle: null
+      if_then: null
+      use_contexts: [{ where: "", how: "На работе, при аудите кошельков!\nСверял подписи вручную, не хватило понимания." }]
+
+  - id: en-without-q2-and-every-trailing-mark
+    language: en
+    answers:
+      Q1: { question: "Read block headers myself...!", probes: [] }
+      Q3: { question: "I can verify a header by hand", probes: ["Compute the hash."] }
+      Q4: { question: "Read two articles", probes: ["The math"] }
+      Q7: { question: "Release weeks at work", probes: ["I will do 10 minutes before work."] }
+    statement: "Goal: Read block headers myself. How I will know it worked: I can verify a header by hand."
+    fields:
+      outcome: "Read block headers myself...!"
+      why: null
+      evidence: "I can verify a header by hand\nCompute the hash."
+      experience: "Read two articles\nThe math"
+      obstacle: "Release weeks at work"
+      if_then: "I will do 10 minutes before work."
+      use_contexts: []
+
+  - id: nothing-answered
+    language: ru
+    answers: {}
+    statement: ""
+    fields: { outcome: null, why: null, evidence: null, experience: null, obstacle: null, if_then: null, use_contexts: [] }
+
+  - id: probes-only-do-not-make-a-part
+    language: en
+    answers:
+      Q2: { probes: ["Only a probe answer"] }
+    statement: ""
+    fields:
+      outcome: null
+      why: null
+      evidence: null
+      experience: null
+      obstacle: null
+      if_then: null
+      use_contexts: [{ where: "", how: "Only a probe answer" }]
+
+  - id: statement-cut-at-500
+    language: ru
+    answers:
+      Q1: { question: { fill: "а", length: 500 }, probes: [] }
+      Q3: { question: "Смогу", probes: [] }
+    statement: { concat: ["Цель: ", { fill: "а", length: 494 }] }
+    fields:
+      outcome: { fill: "а", length: 500 }
+      why: null
+      evidence: "Смогу"
+      experience: null
+      obstacle: null
+      if_then: null
+      use_contexts: []
+
+  - id: how-cut-at-200-and-why-cut-at-500
+    language: ru
+    answers:
+      Q1: { question: "Да", probes: [{ fill: "б", length: 300 }, { fill: "в", length: 300 }] }
+      Q2: { question: { fill: "ж", length: 199 }, probes: ["Хвост"] }
+    statement: { concat: ["Цель: Да. Где применю: ", { fill: "ж", length: 199 }, "."] }
+    fields:
+      outcome: "Да"
+      why: { concat: [{ fill: "б", length: 300 }, "\n", { fill: "в", length: 199 }] }
+      evidence: null
+      experience: null
+      obstacle: null
+      if_then: null
+      use_contexts: [{ where: "", how: { fill: "ж", length: 199 } }]

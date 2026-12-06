@@ -116,6 +116,71 @@ test('FR-DOD-4: test paths are normalised; an absolute path outside the reposito
     && e.message === 'report: vitest.json: a test path is outside the repository');
 });
 
+test('FR-DOD-4, -5: a case skipped in pytest.xml and passed in a pytest-<name>.xml run counts as passed; a failure in any run wins', () => {
+  const index = {
+    version: 1,
+    criteria: parseYaml(read('index.yaml')).criteria,
+    operations: [{
+      id: 'a.b', title: 'A', surface: ['cli'], gate: 'tracked',
+      criteria: Object.fromEntries(['functional', 'security', 'privacy', 'a11y', 'latency', 'cost', 'observability', 'recovery']
+        .map((c) => [c, c === 'a11y' || c === 'cost' ? { na: 'n/a' } : c === 'functional' ? { items: ['FR-D-1'] } : { missing: 'x' }])),
+    }],
+  };
+  const xml = (...cases) => `<testsuites><testsuite name="pytest">${cases.map(([name, body]) =>
+    `<testcase classname="tests.cli.test_drill" name="${name}" file="tests/cli/test_drill.py" time="0"${body ? `>${body}</testcase>` : ' />'}`).join('')}</testsuite></testsuites>`;
+  const skip = '<skipped message="opt-in"/>';
+  const status = (inputs) => cellOf(buildReport({ index, traces: { 'FR-D-1': ['server/tests/cli/test_drill.py'] }, inputs, commit: 'c', root: '/repo' }),
+    'a.b', 'functional').status;
+  const main = xml(['test_drill', skip]);
+  assert.equal(status({ 'pytest.xml': main }), 'MISSING');
+  assert.equal(status({ 'pytest.xml': main, 'pytest-drill.xml': xml(['test_drill']) }), 'PASS');
+  assert.equal(status({ 'pytest-drill.xml': xml(['test_drill']), 'pytest.xml': main }), 'PASS');
+  // the same pass under a name that is not a pytest run is ignored
+  assert.equal(status({ 'pytest.xml': main, 'drill.xml': xml(['test_drill']) }), 'MISSING');
+  // another case of the file skipped in every run keeps the item from PASS
+  assert.equal(status({ 'pytest.xml': xml(['test_drill', skip], ['test_other', skip]), 'pytest-drill.xml': xml(['test_drill']) }), 'MISSING');
+  // within one run a skip and a pass of the same case is a skip
+  assert.equal(status({ 'pytest.xml': main, 'pytest-drill.xml': xml(['test_drill'], ['test_drill', skip]) }), 'MISSING');
+  // a failure or error in any run wins over a pass in another, in either order
+  for (const bad of ['<failure message="m">t</failure>', '<error message="m">t</error>']) {
+    assert.equal(status({ 'pytest.xml': xml(['test_drill', bad]), 'pytest-drill.xml': xml(['test_drill']) }), 'FAIL');
+    assert.equal(status({ 'pytest.xml': xml(['test_drill']), 'pytest-drill.xml': xml(['test_drill', bad]) }), 'FAIL');
+  }
+  // an extra run's input errors name that file
+  assert.throws(() => status({ 'pytest-drill.xml': '<testcase classname="c" name="n" />' }),
+    (e) => e instanceof InputError && e.message.startsWith('report: pytest-drill.xml: a testcase has no file attribute'));
+  // a nameless case cannot be merged across runs: input error, never a pass
+  assert.throws(() => status({ 'pytest-drill.xml': '<testcase file="tests/cli/test_drill.py" />' }),
+    (e) => e instanceof InputError && e.message.startsWith('report: pytest-drill.xml: a testcase has no classname or name'));
+});
+
+test('FR-DOD-10: the CLI reads pytest-<name>.xml runs from the results directory', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'dod-'));
+  try {
+    const results = join(tmp, 'results');
+    mkdirSync(results);
+    for (const name of INPUT_FILES) writeFileSync(join(results, name), read(name));
+    // FR-X-7 is traced by test_a.py (passed) and test_c.py, whose only case pytest.xml skips: the drill run passes it
+    writeFileSync(join(results, 'pytest-drill.xml'), '<testsuites><testsuite name="pytest"><testcase classname="tests.test_c" '
+      + 'name="test_skip" file="tests/test_c.py" time="0" /></testsuite></testsuites>');
+    writeFileSync(join(tmp, 'traces.json'), JSON.stringify(parseYaml(read('traces.yaml'))));
+    const out = join(tmp, 'out');
+    spawnSync('node', [join(root, 'tools/dod/report.mjs'), '--index', join(dir, 'index.yaml'), '--results', results,
+      '--commit', 'abc1234', '--out', out, '--root', '/repo', '--traces', join(tmp, 'traces.json')], { encoding: 'utf8' });
+    const viaCli = readFileSync(join(out, 'report.json'), 'utf8');
+    const f = fixture();
+    f.inputs['pytest-drill.xml'] = readFileSync(join(results, 'pytest-drill.xml'), 'utf8');
+    assert.equal(viaCli, buildReport(f).reportJson);
+    assert.notEqual(viaCli, expectedJson);
+    const item = (json) => JSON.parse(json).operations.flatMap((o) => o.criteria.flatMap((c) => c.evidence))
+      .filter((e) => e.kind === 'item' && e.id === 'FR-X-7').map((e) => e.status);
+    assert.ok(item(expectedJson).length > 0 && item(expectedJson).every((s) => s === 'NONE'));
+    assert.ok(item(viaCli).every((s) => s === 'PASS'));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('FR-DOD-9: an unknown key in an input object stops the report with exit 2, naming the file and the key', () => {
   const f = fixture();
   f.inputs['axe.json'] = JSON.stringify([{ page: '/', violations: { minor: 0, moderate: 0, serious: 0, critical: 0 }, nodes: [{ html: `<b>${CANARY}</b>` }] }]);
@@ -223,6 +288,10 @@ test('INV-DOD-3: no false PASS — any bad evidence keeps a cell from PASS', () 
         '<testcase classname="x" name="s" file="tests/test_a.py" time="0"><skipped message="m"/></testcase></testsuite>');
       f.inputs['vitest.json'] = f.inputs['vitest.json'].replaceAll('"status":"passed","failureMessages"', '"status":"todo","failureMessages"');
     },
+    'a failure in a further pytest run of a case pytest.xml passes': (f) => {
+      f.inputs['pytest-extra.xml'] = '<testsuites><testsuite name="pytest"><testcase classname="tests.test_a" name="test_one" '
+        + 'file="tests/test_a.py" time="0"><failure message="m">t</failure></testcase></testsuite></testsuites>';
+    },
     'a FAIL line for every mapped label': (f) => {
       f.inputs['live.log'] += f.index.operations.flatMap((o) => Object.values(o.criteria).flatMap((c) => c.live ?? []))
         .map((l) => `FAIL ${l}\n`).join('');
@@ -246,6 +315,7 @@ test('INV-DOD-3: no false PASS — any bad evidence keeps a cell from PASS', () 
   const hits = {
     'a failed case in every traced file': ['lesson.read functional', 'tutor.ask functional'],
     'a skipped case': ['lesson.read functional', 'tutor.ask functional'],
+    'a failure in a further pytest run of a case pytest.xml passes': ['lesson.read functional', 'tutor.ask functional'],
     'a FAIL line for every mapped label': ['lesson.read functional', 'lesson.read observability', 'tutor.ask functional'],
     'a measurement above every budget': ['lesson.read latency', 'tutor.ask cost', 'stack.up latency'],
     'a serious violation on every listed page': ['lesson.read a11y'],

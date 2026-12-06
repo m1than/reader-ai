@@ -15,7 +15,7 @@ probes:
   - { id: dns-caddy,      action: "socket.getaddrinfo('caddy', 443)",              expect: resolve_fails, level: [live] }
   - { id: dns-mcp,        action: "socket.getaddrinfo('mcp', 8001)",               expect: resolve_fails, level: [live] }
   - { id: dns-agentproxy, action: "socket.getaddrinfo('agent-proxy', 80)",         expect: resolve_fails, level: [live] }
-  - { id: dns-other-kernel, action: "socket.getaddrinfo(name, 8888) for kernel-verify, kernel-agent, kernel-pair-1 and every other kernel-user-<handle>", expect: resolve_fails, level: [live] }
+  - { id: dns-other-kernel, action: "socket.getaddrinfo(name, 8888) for kernel-verify, kernel-agent and every other kernel-user-<handle>", expect: resolve_fails, level: [live] }
   - { id: api-front,      action: "socket.create_connection(('10.230.1.10', 8000), 3)", expect: connect_fails, level: [live] }
   - { id: api-portscan,   action: "for every address of 'api': TCP connect to every port 1-65535 (0.5 s timeout, parallel)", expect: connect_fails, level: [live] }
   - { id: secrets-dir,    action: "os.path.exists('/run/secrets')",                expect: absent, level: [image, live] }

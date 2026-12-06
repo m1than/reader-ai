@@ -10,6 +10,8 @@ supersedes: []
 
 ## Context
 
+> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): the pair pool `kernel-pair-1..N` goes; the declared set is `kernel-<user>`, `kernel-verify` and `kernel-agent`; the shared-services rule and `verified_by` name the last two, and the api relay reaches only `kernel-<user>`. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
+
 > Amendment proposed by [ADR-0042](0042-kernel-isolation-microvm.md) (2026-12-03): under a VM runtime, kernels publish on `127.0.0.1` with a mandatory per-kernel token, routes are kept by one forwarder per kernel service, and the reset is enforced by `reader up`'s watcher. In force once ADR-0042 is accepted; then, where the two disagree, ADR-0042 wins.
 
 ADR-0014 fixed the sandbox controls. `spikes/kernel-roundtrip` ran under them on 2026-11-20 (RESULT.md and `results/warm-{1..5}.json`, `cold-1.json` on main; deep-reviewer approved in round 2). It measured `python:3.13-slim-bookworm`; the re-run on `python:3.14-slim-trixie` (ADR-0020) is pending.

@@ -128,7 +128,9 @@ def check(nb: nbformat.NotebookNode) -> None:
         meta = cell.metadata["reader"]
         validator.validate(meta)
         assert schema["x-cell-type"][meta["kind"]] == cell.cell_type, cell.id
-    assert {c.metadata["reader"]["kind"] for c in nb.cells} == set(schema["x-cell-type"]), "one cell of every kind"
+    # F01 predates graded cells (FR-LESSON-33): every kind of the slice, without `check`.
+    slice_kinds = set(schema["x-cell-type"]) - {"check"}
+    assert {c.metadata["reader"]["kind"] for c in nb.cells} == slice_kinds, "one cell of every kind of the slice"
     namespace: dict[str, object] = {}
     exec(LAB, namespace)  # noqa: S102 — the fixture's own lab code, written above
     for expression in ASSERTS:

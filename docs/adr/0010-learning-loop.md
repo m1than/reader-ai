@@ -9,6 +9,10 @@ revisit_when: "Over 8 weeks the owner misses two days in a row more than twice, 
 
 ## Context
 
+> Amendment proposed by [ADR-0046](0046-learner-goal-profile.md) (2026-12-05): the learner's approved goal statement takes the identity line's place on the course page, and the implementation intention form is prefilled from the goal's obstacle and if-then plan. In force once ADR-0046 is accepted; then, where the two disagree, ADR-0046 wins.
+
+> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): paired programs (the Attractive law) and the `partner_checkin` notifier event leave the product. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
+
 > Amendment proposed by [ADR-0041](0041-learner-model-telemetry-diagnosis-adaptive-route.md) (2026-12-02): the 80–90% accuracy band is a heuristic to calibrate on stage-6 data, not a derived optimum; Wilson et al. 2019 is a model-only result. In force once ADR-0041 is accepted; then, where the two disagree, ADR-0041 wins.
 
 Owner decisions, 2026-11-20:

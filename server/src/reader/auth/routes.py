@@ -144,6 +144,7 @@ async def signin_verify(ctx: Ctx) -> Response:
 
 async def signout(ctx: Ctx) -> Response:
     await store.revoke_session(ctx.engine, ctx.session)
+    log.info("auth signout %s", ctx.user.id if ctx.user is not None else "-")  # FR-AUTH-49: the user id only
     response = Response(status_code=204)
     set_cookie(response, SESSION_COOKIE, "", 0)
     return response

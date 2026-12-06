@@ -6,7 +6,7 @@
 #   blocked tasks carry `reason` and `ask` (what the owner must do); done tasks carry `pr` and, for spikes, `result`.
 
 budget:
-  live_runs_usd: 66      # Agent SDK credit the agent may spend on spikes and live checks before stage 9; owner can raise
+  live_runs_usd: 90      # Agent SDK credit the agent may spend on spikes and live checks before stage 9; owner can raise
   daily_cap_usd: { date: 2026-11-20, usd: 40, by: owner }   # "only 40 dollars for the full flow run today"
   compile_cap_usd: { usd: 8, per: "one lesson compile (all stages)", date: 2026-11-22, by: owner,
     why: "owner 'accept everything' on the compile budget; spike L02 cost $2.42–$2.97 per run, $8 matches the spike's own cap" }
@@ -16,12 +16,30 @@ budget:
   live_runs_by_agent: "owner 2026-11-22: the agent may run `bash e2e/live/stage-1.sh` and `bash e2e/live/verify-all.sh`
     itself (allow rules in .claude/settings.json). Those scripts docker-exec internally only to fetch the test user's
     one-time bootstrap link and reset the test user; they never print or store a secret, and the agent still never runs
-    docker exec directly. Changes to e2e/live/** therefore get a deep-reviewer pass for secret handling."
+    docker exec directly. Changes to e2e/live/** therefore get a deep-reviewer pass for secret handling.
+    Agent note 2026-12-06 (V.DOD-gaps P10; a description of the allowed scripts, not an owner grant): stage-1.sh
+    --drill, which verify-all.sh now passes, also runs psql and one-off containers, and `reader up`, backup, down
+    and restore, inside a throwaway Compose project restore-seed-<8 hex> (server/tests/cli/test_restore_drill.py,
+    OPS-CLI FR-CLI-18: local images, an in-memory keyring with a generated database password; its containers,
+    volumes and networks are removed at the end, and its pytest temp directory, holding a backup of synthetic data
+    and no secret, lies under stage-1.sh's work directory, removed on exit); never in the owner's project, and
+    nothing it prints is a secret. A run killed mid-drill can leave restore-seed-* containers, volumes and networks
+    (remove by the Compose project label) and the drill's host watcher process (kill by pid) for the owner."
   dataset_label_by_agent: "owner 2026-12-04 (confirm round 3): the agent may run `bash spikes/lesson-dataset/label.sh`, which reads the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed). Lifetime cap $0.10 from live_runs_usd, recorded in the ledger."
+  intake_cost_by_agent: "owner 2026-12-05 (confirm round 5): the agent may run `bash spikes/intake-cost/run.sh`, which reads the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed). Lifetime cap $1 from live_runs_usd, recorded in the ledger."
+  prereq_cost_by_agent: "owner 2026-12-05 (confirm round 5): the agent may run `bash spikes/prerequisites-cost/run.sh` (joint prerequisites-cost + principle-pair-cost, two L02 runs) after its pre-registration has deep-reviewer approval; Keychain read inside the spike container only (never printed). Lifetime cap $16 from live_runs_usd, recorded in the ledger."
+  thinking_probe_by_agent: "owner 2026-12-06 (confirm round 6): the agent may run `bash spikes/thinking-probe/run.sh` (up to 5 calls per model in total on claude-sonnet-5-5 and claude-opus-5-5: probe 1's 3 and probe 2's 2, owner confirm round 7; probe 3's 2 (Sonnet), owner confirm round 8), Keychain read inside the spike container only (never printed). Lifetime cap $1 from live_runs_usd, recorded in the ledger."
+  diagram_cost_by_agent: "owner 2026-12-06 (confirm round 9, ADR-0047 open question 8): the agent may run the diagram-cost spike after the prerequisites-cost re-run, with a deep-reviewer-approved pre-registration; Keychain read inside the spike container only (never printed). Lifetime cap $16 from live_runs_usd, recorded in the ledger."
+  spikes_by_agent: "owner 2026-12-06 (confirm round 10): standing spike budget: the agent may run paid spikes `bash spikes/<name>/run.sh` without a per-spike confirmation, each at most $5 and all together at most $25 from live_runs_usd; each needs a deep-reviewer-approved pre-registration committed before the run, reads the Keychain only inside its spike container (never printed) and gets a ledger row naming this line. Above $5 per spike: the owner."
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 42.660513   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 46.058852   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+                         # (+ V.spike.thinking-probe probe 3 0.009116, 2026-12-06)
+                         # (+ V.spike.thinking-probe 0.0117, 2026-12-05)
+                         # (+ V.spike.prerequisites-cost joint runs 1.366091 + 1.893888 = 3.259979, 2026-12-05)
+                         # (+ V.spike.intake-cost 0.096092, 2026-12-05)
+                         # (+ V.lesson-dataset-label 0.021452, 2026-12-05)
                          # (+ V.owner-judge-first confirmation run 1 0.15779, 2026-12-04)
                          # (+ V.DOD-gaps paid slice 4.1927, 2026-12-04)
                          # (+ V.tutor-grounding P5 bench 1.023805, 2026-12-02)
@@ -150,9 +168,30 @@ budget:
     - { task: V.owner-judge-first, usd: 0.157790, date: 2026-12-04, funding: live_runs_usd,
         what: "ADR-0040 stage 2 confirmation run 1 (pre-registration fe3f53a22884, morning window, owner-confirm
           round 2); spikes/judge-first-confirm/results/fe3f53a22884/run-1-20261204T050527Z" }
+    - { task: V.spike.thinking-probe, usd: 0.009116, date: 2026-12-06, funding: live_runs_usd,
+        what: "thinking-probe probe 3 run 20261206T152221Z, 2 Sonnet calls, pass (0 thinking tokens);
+          spikes/thinking-probe/results/20261206T152221Z/" }
+    - { task: V.spike.thinking-probe, usd: 0.0, date: 2026-12-06, funding: live_runs_usd,
+        what: "thinking-probe probe 2 run 20261206T145451Z, 2 calls per model, both between_tools_rejected (all refused,
+          $0); spikes/thinking-probe/results/20261206T145451Z/" }
+    - { task: V.spike.thinking-probe, usd: 0.0117, date: 2026-12-05, funding: live_runs_usd,
+        what: "thinking-probe run 20261205T212903Z, <= 3 calls per model, both override_rejected;
+          spikes/thinking-probe/results/20261205T212903Z/" }
+    - { task: V.spike.intake-cost, usd: 0.096092, date: 2026-12-05, funding: live_runs_usd,
+        what: "intake-cost run 20261205T194715Z, 3 synthetic personas through I2 on claude-sonnet-5-5, outcome pass;
+          spikes/intake-cost/results/20261205T194715Z/" }
+    - { task: V.lesson-dataset-label, usd: 0.021452, date: 2026-12-05, funding: live_runs_usd,
+        what: "label.sh, Haiku 5.5, lessons-20261204T031937Z (61 calls, 57 ok); spikes/lesson-dataset/README.md run log" }
     - { task: V.DOD-gaps, usd: 4.192700, date: 2026-12-04, funding: live_runs_usd,
         what: "paid DoD slice on V/wave3 94f5cd1d: compile L02 (7 compile settles, 3.1446) and the 40-question
           tutor bench (41 settles, 1.0482); dod_ledger.py over the run window; ~/reader-live/dod-slice" }
+    - { task: V.spike.prerequisites-cost, usd: 1.366091, date: 2026-12-05, funding: live_runs_usd,
+        what: "joint prerequisites-cost + principle-pair-cost run 1 (20261205T201700Z, coordinator, under
+          prereq_cost_by_agent): L02 draft stopped at 32,000 output tokens, stop truncated; spikes/prerequisites-cost/
+          results/20261205T201700Z/" }
+    - { task: V.spike.prerequisites-cost, usd: 1.893888, date: 2026-12-05, funding: live_runs_usd,
+        what: "joint run 2 (20261205T202254Z): draft, fact_check, review, prerequisites, stop passed, 0 loops;
+          spikes/prerequisites-cost/results/20261205T202254Z/" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
@@ -163,6 +202,10 @@ owner_review:            # stage exits waiting for the owner's live check and `i
           (> 2): sufficient 27 vs 30 of 30, discordant 0/3, exact McNemar p = 0.25; claim verdict correct 29 vs 30;
           cost per check ≈ $0.0067 (route) vs $0.063 (whole chapter). The owner confirmed in the session on
           2026-11-29; no spec or ADR status changed" }
+    - { task: V.owner.adr-0045, kind: decision, date: 2026-12-04, outcome: "stage 8 removed",
+        what: "owner, in the session: «Давай отсюда уберем совместную учебу, лишнее точно». Sharing, roles for other
+          people, paired study and teaching programs leave the product; S8.SRV-SHARE, S8.WEB-COHORT and S8.live are
+          blocked as removed; S9.capacity now needs S7.live. ADR-0045 (proposed) records it; no ADR status changed" }
   merge_gate: "2026-11-20: a Claude Code PreToolUse hook on the owner's machine forbids `gh pr merge` for the agent,
     contrary to AGENTS.md step 6. Until the owner removes it or changes AGENTS.md, every PR waits for the owner's merge."
   ci_gate: "owner 2026-11-20: GitHub Actions may fail for now; a red CI run is not a blocker. The agent still runs the local checks
@@ -172,9 +215,28 @@ priority: "owner 2026-11-20: vertical slice first (docs/roadmap.md 'Vertical sli
   before any task of stages 2–9; stages resume in order after V.live. Review depth (AGENTS.md): full review until approve in the
   complex areas, one deep-reviewer round elsewhere."
 
-integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-integration. Current wave: branch V/wave3,
-  checkout /Users/m1than/Developer/reader-ai-kl-run, PR #51 (the merge to main is the owner's, ADR-0039 A9);
+integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-integration. Current wave: branch V/wave4,
+  checkout /Users/m1than/Developer/reader-ai-wave4, PR #53 (the merge to main is the owner's,
+  ADR-0039 A9); wave 3 (V/wave3, PR #51) merged to main as 04f0a1d7;
   .claude/skills/iteration names it too"
+
+# Tasks running now (wave 4), for a resume after a cut-off: each branch is committed after every unit of work in its
+# worktree /Users/m1than/Developer/reader-ai-wt-<slug>; on resume, merge a branch with a finished report, else re-brief
+# on the existing worktree (iteration skill §0). The coordinator updates this list at each merge.
+in_flight:
+  - { task: S6.SRV-LEARNER, branch: V/wave4 (V/learner-impl merged),
+      state: "done (spec approve r3, code approve r3 7a2b60a4, 214 tests); left: learner routes in the live check at
+        wave close (needs reader up with the learner migration)" }
+  - { task: "V.spike.prerequisites-cost + V.spike.principle-pair-cost", branch: V/wave4 (V/prereq-cost merged),
+      state: "two paid runs done ($3.259979): prerequisites-cost undecided (blocked, owner chooses a/b/c),
+        principle-pair-cost fail (draft hit the 32,000-token cap on run 1); spikes/prerequisites-cost/RESULT.md" }
+  - { task: "V.goal-spec + S6.SRV-GOAL", branch: V/wave4 (V/goal-spec merged 76f72c3d),
+      state: "done: spec approved after round 8, Green with 243 tests, code review r2 approve; left: ADR-0046 Rework
+        rows 3-7 (web intake, SRV-AGENT task line `intake`, SRV-TUTOR goal key, SRV-OBS canary, SRV-AUTH delete)" }
+  - { task: "wave 4 close", branch: V/wave4, pr: 53,
+      state: "closed 2026-12-06: ci-local PASS on 5f189078, on 76f72c3d 5490 passed + 1 fixed (a2dbc862); verify-all
+        69/69 and dod pytest 5491 passed after reader up from V/wave4; stage-V-kernel-b PASS 5/5. Waiting for the
+        owner to merge PR #53" }
 
 tasks:
   # Stage 0 — groundwork and spikes
@@ -506,10 +568,46 @@ tasks:
         `live-check`; OPS-CLI `reader bootstrap [--handle]` opens the link without printing it. S1.live: learner
         `live-check` reset through psql each run, software authenticator with a per-run key, plus a manual owner
         check in Safari." }
-  - { id: S1.OPS-CLI-restore-seed, stage: 1, kind: module, track: engineering, status: todo, needs: [S1.OPS-CLI, S1.SRV-AUTH],
+  - { id: S1.OPS-CLI-restore-seed, stage: 1, kind: module, track: engineering, status: done, needs: [S1.OPS-CLI, S1.SRV-AUTH],
       what: "Paired OPS-CLI change: restore's precondition ignores rows the api seeds from reader.yaml at start (users
         without credentials or sessions) and other declared system tables; --clean --if-exists then replaces them. Until
-        done, stage-1.sh refuses --drill. Found by the S1.live script author, 2026-11-22." }
+        done, stage-1.sh refuses --drill. Found by the S1.live script author, 2026-11-22.",
+      branch: "V/restore-seed (from V/wave4; the coordinator merges, no PR of its own)",
+      result: "2026-12-06. FR-CLI-18 amended: every migrated table (72, schema public) is declared as data in
+        reader.cli.maintenance in one class: SYSTEM_TABLES (12: alembic_version, procrastinate_events/_jobs/
+        _periodic_defers/_workers, job_keys, obs_tracing, obs_stack_status, ingest_hosts, auth_challenges,
+        auth_failures, bootstrap_tokens; ignored), SEEDED_TABLES (users rows with source 'config', no passkey and no
+        surviving session; ignored), DATA_TABLES (59; counted; an unlisted table is counted too; moved into
+        tests/cli/test_restore_tables.py on 2026-12-06 because the SRV-INGEST and SRV-FRESH scans forbid shipped
+        modules naming their tables, deep-reviewer approve). rows_sql() builds the
+        query from the declared names. Tests: server/tests/cli/test_restore_tables.py (11: [unit] 3, [db] 8),
+        server/tests/cli 408 passed + 1 skipped (the opt-in drill). Drill: server/tests/cli/test_restore_drill.py
+        (READER_TEST_DRILL=1) on a throwaway project restore-seed-<8 hex> (postgres, api, worker, caddy from the local
+        images; no host port; in-memory keyring; guarded before every destructive step; removed in finally); ran three
+        times, PASS (114 s; 119 s with the refusal step; 127 s on the final code, 8 of 8 steps), nothing left (no
+        container, volume or network), the owner's project `reader` untouched. e2e/live/stage-1.sh --drill now runs
+        it and folds its JSON report into the check labels. DoD: stack.backup functional/security and stack.restore
+        functional/recovery point at the drill labels (live) plus FR-CLI-17/18.",
+      measured: "rows on a fresh throwaway stack after the api's and the worker's start (runs 1/2/3):
+        alembic_version 14/14/14, job_keys 7/5/6, obs_stack_status 2/0/0, obs_tracing 1/1/1, procrastinate_events
+        57/39/45, procrastinate_jobs 20/14/16, procrastinate_periodic_defers 5/3/4, procrastinate_workers 1/1/1, users
+        2/2/2 (seeded); no other table held a row. The old precondition (only alembic_version ignored) would have
+        refused all three.",
+      verdict: "deep-reviewer (Fable) round 1 on 29259279: VERDICT approve, no blocking. Non-blocking applied: spec
+        wording (no surviving session; drill topology postgres/api/worker/caddy only; networks named, not labelled;
+        query fails on an unmigrated database), cleanup also checks networks, manual-cleanup note, the drill shows the
+        refusal on a stack with data, the summary grep anchored, Pg.password repr=False. Round 2 (delta
+        29259279..ba192313): VERDICT approve, no blocking; applied: the branch value quoted, the refusal step also
+        asserts the passkey row and health unchanged, each step's failure shows only its own stderr, the stage-1.sh
+        comment on labels fixed, the drill re-run on the final code.",
+      follow_up: "Outside this task's scope: (1) tools/dod/index.mjs DISABLED_LABELS (and OPS-DOD FR-DOD-3) still lists
+        the six stage-1 drill labels as disabled; empty it (index.test.mjs asserts >= 6) before either operation goes
+        `enforced`. (2) e2e/live/verify-all.sh runs stage-1.sh without --drill, so the four cells report NONE until it
+        passes --drill (P10). (3) The label \"restored database holds this run's live-check passkey\" now checks a
+        synthetic passkey row in the throwaway project; rename it together with (1). (4) budget.live_runs_by_agent's
+        note should say stage-1.sh --drill also runs psql and one-off containers in the throwaway project. (5) The
+        drill's networks use Docker's default address pool; give `core` an explicit subnet if it ever fails with no
+        available pool." }
   - { id: S1.live, stage: 1, kind: live, status: in_progress, needs: [S1.OPS-CLI, S1.SRV-AUTH],
       what: "e2e/live/stage-1.sh; re-plan checkpoint 1 in docs/roadmap.md",
       note: "2026-11-22 automated live run (agent, branch V/live-e2e, a6e622b): bash e2e/live/verify-all.sh — 53 of 53
@@ -517,11 +615,11 @@ tasks:
         axe: no serious/critical). Found and fixed: WEB-UI /api/me id string, WEB-UI nested lesson metadata, OPS-CLI
         kernels profile, doctor detail. Remaining owner step: own passkey in Safari (reader bootstrap). Follow-up: F01
         references show raw span ids and one empty item (WEB-NOTEBOOK skip empty refs; fixture titles).
-        --drill disabled until S1.OPS-CLI-restore-seed. script ready; awaits the owner run. e2e/live/stage-1.sh --config <reader.yaml> [--drill] with helpers
-        e2e/live/lib/{passkey_check,secret_scan}.py (outside the spec gate). Non-destructive by default (≈ 5 min; restarts
-        api and postgres, stops and restarts the watcher). --drill deletes and recreates the pgdata and blobs volumes
-        after a backup. Known risk for --drill: the api seeds users rows from reader.yaml at startup, so OPS-CLI's restore
-        precondition (no rows in application tables) may refuse a fresh stack; the drill reports it as FAIL. Cookies stay in
+        --drill: since S1.OPS-CLI-restore-seed (2026-12-06) it runs the throwaway drill (project restore-seed-<8 hex>,
+        never the owner's; about 2 min, 114-127 s measured), and verify-all.sh passes --drill (V.DOD-gaps P10).
+        script ready; awaits the owner run. e2e/live/stage-1.sh --config <reader.yaml> [--drill] with helpers
+        e2e/live/lib/{passkey_check,secret_scan}.py (outside the spec gate). Non-destructive to the owner's stack
+        (≈ 5 min without the drill; restarts api and postgres, stops and restarts the watcher). Cookies stay in
         the helper's memory (no cookie file), stricter than SRV-AUTH's mktemp jar. Shell checked with shellcheck; helpers
         dry-run only (no stack)." }
 
@@ -1379,7 +1477,10 @@ tasks:
         ungrounded at P2: investigator on those records); or the owner's call on sources_bytes_max (reserve math,
         REF-TUTOR-9). The relevance-only objective (+1, 0 regressions) is a ride-along candidate for the next
         SRV-SEARCH change (global objective, moves policy_version, needs the other channels' recall checked)." }
-  - { id: V.agent-thinking, stage: V, kind: fix, track: ai, status: todo, needs: [V.live],
+  - { id: V.agent-thinking, stage: V, kind: fix, track: ai, status: done, needs: [V.live],
+      result: "2026-12-05, coordinator: covered by V.thinking-off (root cause by investigator; FR-AGENT-13 (a) override
+        for claude-haiku-5-5, approved and merged). Left as V.thinking-off's follow_up: a <= 3-call probe per model for
+        Sonnet and Opus 5.5 (owner credit) before they join bounds.thinking_override_models",
       what: "4 tutor answers in the live bench carried thinking tokens (88–533) although MAX_THINKING_TOKENS=0 is set,
         contradicting SRV-AGENT FR-AGENT-13 (thinking off). Investigate with the investigator (SDK/CLI version, the
         option's path to the request), then fix spec-first; the settle rows' `thinking` column (agent_0002) is the
@@ -1419,8 +1520,17 @@ tasks:
         P8 ratchet." }
   - { id: V.DOD-gaps, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.DOD-index],
       branch: V/dod-gaps,
-      measured: "2026-12-04, agent, on V/wave3 94f5cd1d, run order P1-P5 + timed up: verify-all PASS 60/60 (stage-1
-        182 s, browser 27 s, DoD suites 1,904 s); paid slice compile L02 + 40-question tutor bench PASS, $4.1927 by
+      review_model: "gpt-6-luna; Claude Fable unavailable due to provider weekly limit",
+      fable_review: "2026-12-06, once Fable was available again: deep-reviewer on a903cadd..35454398 (OPS-DOD per-case
+        merge, stage-1/verify-all drill junit, recorded evidence, CI sharding, sandbox fixture): VERDICT approve, no
+        blocking; non-blocking applied by the coordinator (nameless testcase is an input error, OPS-DOD 'one run (one
+        XML file)' wording, ci.yml shard comment). ci-local on 35454398: 5239 passed, 1 failed + 2 errors in
+        tests/tutor/test_tutor_review_db.py under load (7/7 alone)",
+      measured: "2026-12-06, gpt-6-luna, on V/dod-skip b217868d: verify-all PASS 69/69 (stage-1 323 s, browser 27 s,
+        DoD suites and report 2,109 s); no model calls or SDK spend; FR-CLI-17/-18 item evidence PASS in
+        pytest-drill.xml; report exit 0. Earlier, 2026-12-04, on V/wave3 94f5cd1d, run order P1-P5 + timed up:
+        verify-all PASS 60/60 (stage-1 182 s, browser 27 s, DoD suites 1,904 s); paid slice compile L02 +
+        40-question tutor bench PASS, $4.1927 by
         the ledger; timings from the slice; stack.up 39.6 s; dod-report rc 0. docs/dod/INDEX.md: 49 lines with
         MISSING cells left (107 at the start), no FAIL. Left: P6-P12 per cell_plan (latency budgets without a
         source, observability log lines, privacy canaries, the backup-restore drill on a throwaway project, two
@@ -1428,7 +1538,8 @@ tasks:
       review: "deep-reviewer round 1 on the producers: changes (4 blocking, all fixed in 2210866f: ledger attributed by
         run, not task name; whole runs in the --since window; dod_timings idempotent per operation and run; plus
         non-blocking items applied); round 2 on 69ebb8f0: VERDICT approve. LOCAL CI PASS (Docker hidden, so [db]
-        cases skipped; no Docker was used while a spike ran).",
+        cases skipped; no Docker was used while a spike ran). V/dod-skip: Claude Fable unavailable (weekly limit);
+        Codex gpt-6-luna review found no blocking findings.",
       what: "Close the Definition-of-Done gaps in docs/dod/INDEX.md: the 49 declared `missing` cells (latency budgets,
         log lines and tests asserting them, privacy canaries for lesson, material and course text, the backup-restore
         drill after S1.OPS-CLI-restore-seed, an add-passkey page, axe on the auth pages) and the evidence producers
@@ -1477,6 +1588,34 @@ tasks:
         would mark every [db] item MISSING, so it is not regenerated here. Also without a producer (index additions
         since 1635505): pages /import (course.plan) and /observability (obs.view), course.plan latency (p95 500 ms,
         n 20).",
+      p8_p9_p11: "2026-12-06 (V/dod-p8), done: 18 cells moved from `missing` to traced items (P8 observability 12:
+        auth.signout FR-AUTH-49, ingest.setup FR-INGEST-50, material.browse FR-INGEST-51, search.query FR-SEARCH-8,
+        lesson.list and lesson.open FR-LESSON-35, cell.run/interrupt/reset/run_all FR-KERNEL-15, course.import and
+        lesson.findings FR-PIPELINE-28; P9 privacy 5: INV-INGEST-17, INV-INGEST-18, INV-LESSON-24 (x2),
+        INV-PIPELINE-6; P11 lesson.findings recovery: FR-PIPELINE-29). New log lines in code: sign-out, material
+        reads, lesson reads, kernel_execute and kernel_interrupt (source=user|timeout), course import and compile
+        status; INV-KERNEL-6 amended for durations, the closed-set execute status and the interrupt source. 7 new
+        test files: 17 tests (11 [unit], 6 [db]), all pass. trace-check: 94 declared missing over 54 operations (112
+        before). INDEX.md not regenerated (live run only). Review: deep-reviewer round 1 on fe629520 changes (4 blocking:
+        INV-INGEST-17 overclaimed probe envs, FR-INGEST-50 vs code, FR-PIPELINE-29 404/5xx scope, FR-KERNEL-15 fields
+        outside INV-KERNEL-6), all fixed in 9aaf69a8; round 2 on 9aaf69a8 VERDICT approve; its non-blocking items
+        (Literal `source`, exc_text scan in the search test) applied. Owner item: compile_status writes one INFO
+        line per status poll (beside FR-OBS-4's request line); volume left as specified.",
+      p10: "2026-12-06 (V/drill-wire, from V/wave4): verify-all.sh runs stage-1.sh --drill (the throwaway drill of
+        S1.OPS-CLI-restore-seed; never the owner's project), so stack.backup x functional, security and stack.restore
+        x functional, recovery get live evidence. tools/dod/index.mjs DISABLED_LABELS is empty (OPS-DOD FR-DOD-3
+        amended, index.test.mjs asserts the empty list, the --drill call and the emitted drill labels). Label renamed
+        in stage-1.sh, test_restore_drill.py, operations.yaml and OPS-CLI FR-CLI-18 (H2 pairs the test with its
+        spec): \"restored database holds this run's live-check passkey\" -> \"restored database holds the drill's
+        passkey row\". stage-1.sh runs the drill's pytest with --basetemp under its work directory (removed on exit).
+        Follow-up V/dod-skip: stage-1.sh writes pytest-drill.xml with junit_logging=no; report.mjs merges test cases
+        across pytest.xml and pytest-drill.xml, so FR-CLI-17/-18 now pass item evidence (all six functional/security/
+        recovery cells). verify-all on b217868d PASS 69/69, stage-1 323 s, browser 27 s, DoD suites/report 2,109 s;
+        report exit 0, no unmatched live failures. Confirmed drill labels in the live report and the throwaway
+        restore-seed project was removed. Codex gpt-6-luna review found no blocking findings after Claude Fable hit
+        its weekly limit. Review: deep-reviewer round 1 on 4d001e9b VERDICT approve (no
+        blocking; non-blocking applied in ce8ba832); round 2 on ce8ba832 VERDICT approve (no blocking; killed-run
+        note completed).",
       producers: "2026-12-04 (V/dod-gaps), unexecuted against the stack (no Docker, no reader up, no spend in this
         session): e2e/live/dod-report.sh (pytest xunit1, Vitest JSON, [browser] Playwright JSON, then report.mjs;
         READER_LIVE and READER_LIVE_COMPILE unset for pytest, so $0); verify-all.sh runs it last and folds its exit
@@ -2340,10 +2479,69 @@ tasks:
       ask: "ADR-0041: accept, change or reject; and open questions 1-3 in the ADR (a minimal SRV-KB concept
         registry before stage 6; the deferred items; the 4-hour idle end)" }
   - { id: V.spike.prerequisites-cost, stage: V, kind: spike, status: todo, needs: [V.adr-learner-model],
+      owner_decision: "2026-12-06 confirm round 6: option (c) then (b): fix the draft's output headroom first (thinking
+        off if the thinking probe passes, else a raised draft cap or constrained prose, deep-reviewer approve), then a
+        new dated pre-registration of two L02 runs without A1 inside the $12.74 left of prereq_cost_by_agent, run by
+        the agent; run 2's F alone is not accepted",
       what: "ADR-0041: two L02 runs of the new drafter prompt plus the prerequisites stage; pass iff first pass +
         3 loops (measured, else ADR-0039's $1.66 floor) + 1 prerequisites run <= $8; reports L02's teaches count;
-        before the SRV-PIPELINE revision is approved. Paid, owner-run" }
-  - { id: V.learner-goals, stage: V, kind: design, status: todo, needs: [V.adr-learner-model],
+        before the SRV-PIPELINE revision is approved. Paid, owner-run",
+      branch: V/prereq-cost,
+      built: "joint with V.spike.principle-pair-cost (owner, confirm round 3 item 7): spikes/prerequisites-cost/
+        (README.md pre-registration; pipeline.py, rules.py, prompts.py, evaluate.py, driver.py, run.sh, Dockerfile;
+        dryrun.py). Mirrors FR-PIPELINE-5 revised: skills_plan, draft, rules, fact_check, review, up to 3 loops under
+        the loop rule, measurement-only checks, prerequisites (Opus, 16,000), findings (arms); A1 on the first 4 taught
+        concepts. Dry run (fake model, synthetic source, no network, no Keychain, $0): PASS, 509 checks, 20 fake runs,
+        85 fake calls, 30 rule mutations, 400 fuzz rounds",
+      review: "deep-reviewer (Fable) on the pre-registration: round 1 (e1bf59e7) changes, 8 blocking; round 2 (98e356ea)
+        changes, 4 blocking; round 3 (e5876660) changes, 1 blocking; round 4 (45fd7930) VERDICT approve. Findings and
+        fixes in spikes/prerequisites-cost/README.md 'Revisions'. RESULT.md: one round (02369186) changes, 3 blocking,
+        all wording (A1 conclusion restated as estimate and hypothesis; the $7.48 named a lower bound; check 4's
+        evaluator value stated); fixed in 641e7bb0 with its non-blocking notes, not re-reviewed (one round requested)",
+      run: "2026-12-05, coordinator under budget.prereq_cost_by_agent, `bash spikes/prerequisites-cost/run.sh` at
+        fd1c8fd6: two measured runs, 0 void, $3.259979 (ledger rows 1.366091 + 1.893888)",
+      result: "UNDECIDED (spikes/prerequisites-cost/RESULT.md). Run 1: the draft reached 32,000 output tokens (12,935
+        thinking), stop truncated, no valid notebook, so F not measured. Run 2: draft $0.759 (26,733 out), fact_check
+        $0.260 (85/85 supported), review $0.446 (0 blocking), prerequisites $0.429 (2,372 out, 29 edges, 0 dropped),
+        passed with 0 loops; F = 1.465 + 3 x 1.66 (ADR-0039 floor, no loop) + 0.429 = $6.87 <= $8. L02 teaches 10.
+        prerequisites stage floor $0.43",
+      reason: "the rule needs both runs and run 1 has no measured F (truncated draft); no re-roll of the same
+        configuration (spike skill)",
+      ask: "choose: (a) accept run 2's measured F $6.87 (run 1's hypothetical with run 2's checks: $7.48, a lower
+        bound, likely $7.7-7.8 for run 1's larger notebook) as the
+        prerequisites-cost pass on one run; (b) a new pre-registration: two L02 runs of the ADR-0041 drafter without
+        A1, <= $16 ($12.74 left on prereq_cost_by_agent; $19.96 left of live_runs_usd); (c) first fix the draft's
+        output headroom (see V.spike.principle-pair-cost), then re-measure" }
+  - { id: V.learner-goals, stage: V, kind: design, status: done, needs: [V.adr-learner-model],
+      owner_decision: "2026-12-05 confirm round 5: ADR-0046 accepted with the recommended answers (see V.owner.adr-0046)",
+      branch: V/goals-adr, adr: docs/adr/0046-learner-goal-profile.md,
+      result: "ADR-0046 (proposed, 2026-12-05) from docs/research/learner-goals-2026-12.md: a versioned goal profile
+        per (learner, course) in a new spec SRV-GOAL (`learner_goals`, append-only, only the learner approves);
+        elicited by a short structured interview (I2: code owns slots, caps and stop rule, the model phrases one
+        probe per turn and the draft statement, I1 scripted fallback); code reads only enums and ids the learner
+        picked; pace stays in study_plans; steering by code: pace prefill and focus flags (slice 1), the tutor's
+        goal key and a `closing_question` answer key under consent behind the M3 test (slice 1), goal-relevant
+        first within re-check tiers and review items (slice 2, O1 until goal-route-order), a read-time diagnosis
+        suffix, A11 deferred → proposed as a consented compile-time read of the goal (per-lesson surface), progress
+        toward the goal; privacy (three consent flags off by default, no goal text in spans, logs, MLflow, job args
+        or stored diagnoses, export goals.jsonl, deletion); conflicts with the material (the material and the
+        learning rules win). Amends ADR-0005, 0009, 0010, 0017, 0041, 0043, 0044 (pointer lines); one roadmap
+        sentence under the stage-6 table; research-note corrections (needed_concepts, ADR-0016, live prompt v2,
+        bench cost). No spec written, no model call, $0. Next tasks once accepted (for the coordinator, A4):
+        V.goal-spec (SRV-GOAL draft), spikes intake-cost (paid, $1 cap), goal-route-order ($0) and mission-cost
+        (paid, $8 cap, after principle-pair-cost), per-row roadmap sentences",
+      review: "deep-reviewer (Fable) on ADR-0046: round 1 (f2ce1565) changes, 11 blocking: (1) live prompt is answer-v2 not v3 → fixed, v4 derives from v2, P4 $1.05; (2) closing question had no answer-schema key and escaped deletion → `closing_question` key outside grounded, FR-TUTOR-8/-9/-11, VEC-TUTOR-1 in rework, deleted with the goal; (3) M3 rules unresolvable → bench paired per question on two UTC days with a committed synthetic goal, outcome A report-only; (4) A11 rule ill-defined and unreachable → keep/drop/extend bands, lesson cluster bootstrap, expected n first, report-only below 100 per arm; (5) mission-cost riding on principle-pair-cost → separate one-run spike after it, count-based flag rule, budget sum and owner ask; (6) goal never changes a counted item contradicted A11 → reworded, ADR-0043 split by surface, ADR-0044 D7 row; (7) needed_concepts minus mastered → no subtraction; (8) keys before the course exists and unstable lesson ids → (owner_id, material_id) drafts with expiry, read-time id validation; (9) mission as unconsented copy → compile-time read under consent.compile, canary; (10) goal_kind A11 trigger → reports only; (11) A4/A8 gaps → rework ids added, one roadmap sentence naming every spec, records paragraph. Round 2 (13bae36b) approve, no blocking; its 11 non-blocking notes applied without a further round (records in the same merge; goal content in the input hash, version in provenance; draft and revise get the mission; goal words only in closing_question, residual at Q0, none on graded cells; serve-row goal_relevant boolean; M3 exposure per A1 arm; extend looks capped; mission-cost forces the surface and keeps goal text out of the repo; A11 catalogue fields in the Amends Was; which delete request removes what; not-needed lever after Q6)",
+      reason: "ADR status is the owner's (H3)",
+      ask: "ADR-0046: accept, change or reject. Open questions (recommended answer in brackets): (1) accept [yes];
+        (2) intake mode I2 model-phrased probes or I1 fixed script [I2 with I1 fallback if intake-cost passes];
+        (3) consent defaults [all three flags off until turned on]; (4) profile home [new spec SRV-GOAL]; (5) A11
+        mission read from your goal at compile time, single-learner courses, compile consent, a goal change only
+        offers a paid recompile, per-lesson assignment [yes]; (6) re-ask cadence [50% of lessons, re-plan, passed
+        end date, at most weekly; more only after M1]; (7) A12 utility reflection [neither now, decide after M3];
+        (8) run the intake on Bashir once slice 1 is built [yes]; (9) cross-course 'about me' [not in v1]; (10) M3:
+        half of tutor answers without the goal during the test [yes, at most 6 weeks or 40 rated per arm]; (11)
+        money: let the agent run intake-cost ($1 lifetime cap, Keychain read like label.sh) [yes], and raise
+        budget.live_runs_usd for mission-cost ($8) when principle-pair-cost has passed [decide then]",
       what: "R19 (owner, 2026-12-04, docs/research/learning-requirements-2026-12.md): the learner's first step is a
         goal intake that draws out, as fully as possible, what benefit they want and need from the material — the
         outcome they are after, why, where and how they will use it, their current level, constraints (time,
@@ -2356,8 +2554,131 @@ tasks:
         goal-setting theory, implementation intentions, utility-value interventions, self-determination; elicitation
         interview patterns), then a proposed ADR (where the goal lives, how it is elicited — a short structured
         interview, not a form — how code, not the model, uses it to select moves; privacy), deep-reviewer approve" }
-  - { id: V.learning-skills, stage: V, kind: design, status: blocked, needs: [V.adr-learner-model],
+  # ADR-0046 records (A4), added by the coordinator in the merge of V/goals-adr into V/wave4.
+  - { id: V.owner.adr-0046, stage: V, kind: owner, status: done, needs: [V.learner-goals],
+      adr: docs/adr/0046-learner-goal-profile.md,
+      result: "2026-12-05 confirm round 5 (docs/decisions/2026-12-05-owner-confirm-5.md, b72ea1de): ADR-0046 accepted
+        with the recommended answers 1-11; budget lines intake_cost_by_agent ($1) and prereq_cost_by_agent ($16)" }
+  - { id: V.spike.intake-cost, stage: V, kind: spike, status: done, needs: [V.owner.adr-0046],
+      result: "2026-12-05, agent, run 20261205T194715Z: PASS (ADR-0046 D9). Mean $0.032031 per intake (<= $0.15),
+        fallback share 0 of 20 calls (<= 0.20); per intake at 7 calls $0.033632; latency median 2.0 s, p95 3.2 s, max
+        4.5 s; total $0.096092. I2 ships with I1 as fallback (open question 2). Finding: 931 thinking tokens on
+        claude-sonnet-5-5 despite MAX_THINKING_TOKENS=0 (V.thinking-off follow-up confirmed). spikes/intake-cost/
+        RESULT.md",
+      what: "ADR-0046 Decision 9: intake-cost, paid, before SRV-GOAL is approved; personas and pre-registration
+        committed before the run (spike skill); $1 lifetime cap, agent-run only if the owner grants a *_by_agent line
+        (open question 11)",
+      branch: V/intake-cost,
+      owner_decision: "2026-12-05, confirm round 5: the agent may run `bash spikes/intake-cost/run.sh` itself (budget
+        line intake_cost_by_agent, lifetime cap $1 from live_runs_usd, allow rule in .claude/settings.json)",
+      built: "spikes/intake-cost/ (README.md = pre-registration): ADR-0046 D2's I2 slot machine in intake.py (slots
+        Q0-Q8 and caps as data in script.json; probe caps 2/1/1/1/1; 12 learner turns, 8 minutes; 10 s deadline;
+        validators for {probe}|{done} and {statement}; fallback to the scripted probe and template summary), 3
+        synthetic personas with fixed answers per slot and probe (personas.json, scripted responder, no second model),
+        system prompt intake-v1.md (1,792 bytes), claude-sonnet-5-5 with MAX_THINKING_TOKENS=0, output cap 1,000.
+        Rule as ADR-0046 D9: pass iff mean cost per completed intake <= $0.15 and <= 20% of model turns fell back.
+        Hard cap $1 lifetime, host-global ledger ~/reader-live/intake-cost/ledger.jsonl (every checkout); refuses if
+        live_runs_usd - spent_usd < $1, a measured earlier run, an upper estimate above what is left, or files
+        differing from HEAD; a call starts only when its reserve is covered. Upper bound $0.7008 per run. self-test
+        and run.sh --dry-run (fake model, no network, no Keychain, no Docker) pass. Not run; $0 spent",
+      review: "deep-reviewer round 1 (62619554): changes, 2 blocking fixed: (1) lifetime cap and no-re-roll local to
+        one checkout -> host-global ledger; (2) 3 consecutive timeouts voided the run and 21 x 60 s exceeded the 900 s
+        kill -> timeouts excluded from the error stop, 30 s timeout; 10 non-blocking applied (fail-closed model check,
+        a real company's name in P1 replaced, reported-cost mean, 7-call figure, max_tokens count, byte-based reserve,
+        Dockerfile and image id in the config check, ledger row on reported cost, planted stems). Round 2 (17b5ef0e):
+        VERDICT approve, no blocking; 5 non-blocking applied without a further round (lock host-global, ledger-row
+        fallback, error counter wording, all-timeout void wording, $0.2992 threshold)",
+      run: "bash spikes/intake-cost/run.sh   (paid, no flags; lifetime cap $1). Then add the printed budget.ledger row
+        (usd = SDK-reported cost) to budget.ledger and budget.spent_usd, commit results/<run id>/, append the run log,
+        write RESULT.md (rule line by line, the 7-call per-intake figure for SRV-GOAL's cap)" }
+  - { id: V.goal-spec, stage: 6, kind: design, status: done, needs: [V.owner.adr-0046, V.spike.intake-cost],
+      branch: V/goal-spec,
+      what: "ADR-0046 Rework row 1: spec/modules/SRV-GOAL.yaml draft (learner_goals with pre-course keys and expiry,
+        intake.yaml, slot machine, prompt and output schemas, I1 templates, consent, read-time id validation, goal
+        routes, drift triggers, export and deletion, goal_relevant; web/src/goal/**); deep-reviewer approve; then rows
+        3-7 (WEB-IMPORT/PLAN/MANAGE, SRV-AGENT/CONFIG, SRV-TUTOR, SRV-OBS, SRV-AUTH) with their tests (H2)",
+      built: "SRV-GOAL (draft, server-only; web/src/goal/** deferred to the row-3 revision) with 8 vectors in
+        spec/fixtures/SRV-GOAL (intake.yaml from spikes/intake-cost/script.json, intake-v1.md byte-identical to the
+        measured prompt, probe/summary JSON Schemas + 37 output cases, 17 slot-machine sequences, templates, drift,
+        relevance, cost.yaml); 235 Red tests in server/tests/goal, all failing in their bodies (need()); OPS-DOD
+        operations goal.intake and goal.manage (tracked); server/pyproject.toml per-file ignores for tests/goal.
+        Cost: per-intake cap $0.15 = 4.46 x the measured 7-call intake ($0.033632), daily $0.45; worst reserve per
+        call $0.062; charged at most $0.4241 per intake (one call in flight, tokens <= bytes, continued turn priced).
+        Thinking (931 tokens measured on Sonnet with MAX_THINKING_TOKENS=0) budgeted: max_output_tokens 1500 =
+        600 statement + 900 allowance (owner confirm round 7: thinking-probe 2 did not pass, so budgeted; probe 3
+        passed on tool-less Sonnet 5.5, run 20261206T152221Z, and until SRV-AGENT's FR-AGENT-13 (a) amendment sends
+        it for thinking_off the call stays budgeted). $0 spent",
+      review: "deep-reviewer (Fable) rounds 1-4 (1b4ea9df, 8a0c0341, db8b344e, 9e208392): changes each round
+        (6, 5, 3, 1 blocking, all fixed); round 4's single finding (three prefill test oracles with a stray trailing
+        period) fixed in e94ef896. Round 5 (owner-allowed, confirm round 7) on 77135038: changes, 3 blocking —
+        (1) FR-GOAL-21's no-drop span oracle could not pass with SRV-OBS's default route catalog: the test now
+        installs the goal routes' templates, kinds and task `intake` and asserts a span named with a goal template;
+        (2) the owner's round-7 decisions still written as open: V/wave4 merged (9e054be2), decision file cited as
+        REF-GOAL-7, interpretation vii and the ingestion lane stated as decided; (3) thinking rested on an override
+        path thinking-probe measured to fail: thinking budgeted now (1500 = 600 + 900), thinking-probe cited as
+        REF-GOAL-8, the thinking_override_models and Haiku sentences removed. All fixed in c7a2e5ba with every
+        non-blocking note (bad import lines sent alone; enqueue-time consent in test_consent_db; VEC-GOAL-4
+        the-form-takes-no-skip; load(path); resolve(..., now=); cost.yaml four premises; PostgreSQL 18 docs).
+        Rounds 6 and 7 ran under the owner's standing permission (docs/decisions/2026-12-06-owner-confirm-8.md
+        item 2, given after round 5, read as applying from round 6 on). Round 6 on a79d510b: changes, 1 blocking —
+        the enqueue-time consent oracle unsound under a direct database flip (the machine's own consent decided):
+        FR-GOAL-6 'consent at request time' (the stored flag read under the lock is the witness; routes and resolve
+        reconcile) + a deterministic flip test; fixed in 967fae4f with every non-blocking note (V/wave4 merged;
+        probe 3 in REF-GOAL-8, FR-GOAL-7, open point 2, cost.yaml; resolve now required; race_once job clock; shape
+        checks before the lesson lookup; delete route on a tombstoned course; unused obs catalogs dropped).
+        Round 7 on 967fae4f: changes, 1 blocking — a call requested by a resolution in the worker (`model done` at
+        Q7 or a redone slot -> summary_pending) had no owner: resolve now inserts it and returns its id, the job
+        enqueues through Deps.jobs (default reader.jobs.running); VEC-GOAL-4 case
+        model-done-at-the-last-slot-requests-the-summary and Red tests for it and for resolve under a flipped flag;
+        non-blocking notes applied (INV-GOAL-3 wording, attach reconciles, enqueue_failed counts as refused and a
+        consent_off-hidden output as a fallback, view turns/consent_intake defined, tombstoned material start 404).
+        Fixed in ebf32539, not re-reviewed. Blocking counts 6, 5, 3, 1, 3, 1, 1. Details in the spec's review field.
+        Process note: two text replacements in SRV-GOAL.yaml were made with a python one-liner in round 2 (AGENTS.md
+        hard rule); no content defect found. Round 8 (owner-allowed, docs/decisions/2026-12-06-owner-confirm-9.md)
+        on 31a3dd67: VERDICT approve, 0 blocking; its non-blocking notes applied at approval (thinking text: FR-AGENT-13
+        (a2) is opt-in and this call gets (a3); 'consent_off added if absent'; Red tests for the job-side
+        enqueue_failed and the tombstoned material start; interpretation (vi) up to 20 s per submission; Jobs.enqueue;
+        the course_delete notice deferred behind rows 7 and 8; the 26.8 min cited; a course start exempt from
+        open_material_drafts_max; between_tools False in the StageCall test). SRV-GOAL approved by agent 2026-12-06" }
+  - { id: S6.SRV-GOAL, stage: 6, kind: module, track: product, status: done, needs: [V.goal-spec],
+      branch: V/goal-spec,
+      what: "SRV-GOAL Green (ADR-0046 Rework row 1, server only): reader.goal (script, machine, outputs, prompt,
+        fill, calls.resolve, routes, jobs goal.turn and goal.sweep with Deps(provider, clock, jobs), consent,
+        versions, drift, relevance, reads, export/import, delete, report) and migration goal_0001; paired changes
+        SRV-AUTH VERSION_LOCATIONS and ROUTERS, SRV-EVENTS KIND_MODULES, SRV-OBS VEC-OBS-1 job_args, OPS-DOD
+        operations. Rows 3-7 are separate tasks; until row 4 every intake call is refused and the intake runs as I1",
+      built: "2026-12-06: reader.goal (19 modules, migration goal_0001 on its own branch `goal`, depends_on lessons_0003
+        and plan_0001); all 237 tests in server/tests/goal pass (db/api via testcontainers); paired SRV-AUTH
+        (VERSION_LOCATIONS, ROUTERS), SRV-EVENTS (KIND_MODULES), SRV-OBS (VEC-OBS-1 job_args) and OPS-DOD
+        (operations routes) changes with their declared-list tests. One Red oracle fixed with its spec line:
+        test_sweep_db ordered string_agg by the constant 1 (physical order), now by key. $0 spent (fake Provider).
+        After review: 243 goal tests pass; V/wave4 merged (StageCall.api_thinking_off rename followed). The goal
+        conftest's `pg` fixture now drops its database after each test (V.test-db-hygiene's pattern); `fresh_pg`
+        databases made inside Hypothesis examples and repetition loops are left to the session container's end,
+        as V.test-db-hygiene covers for the other packages",
+      review: "deep-reviewer (Fable) code review. Round 1 on e888a325: changes, 2 blocking — (B1) apply discarded a
+        pending call on attach and on a repeated consent on, which keep the machine pending (stuck intake); (B2) an
+        idempotent retry dropped the call its due resolution requested. Fixed in 716e59a7 with a test each and
+        the non-blocking notes (lone surrogates refused, duplicate import pairs refused, edit needs the whole body,
+        course start ignores the title, a refusal stays refused after the deadline, shown_at, route log counts,
+        drift/cron from params). Round 2 on 17033470: VERDICT approve, 0 blocking; its non-blocking notes applied
+        without another round (lone surrogates in model output -> probe_control/statement_control with FR-GOAL-8,
+        two VEC-GOAL-3 cases and the schemas; a quiet flag from the consent and attach routes for shown_at; the
+        route log's fallbacks via report.call_counts; the retry comment; the pg fixture drop)" }
+  - { id: V.spike.goal-route-order, stage: 6, kind: spike, status: todo,
+      needs: [V.owner.adr-0046, V.spike.learner-rules-1b, S6.SRV-LEARNER],
+      what: "ADR-0046 Decision 9, slice 2: $0 simulation on the learner-rules harness after part 1b, at the owner's
+        cap and order; focus shares 10/30/60%; decides O1 (tie-break) vs O2 (second key)" }
+  - { id: V.spike.mission-cost, stage: V, kind: spike, status: todo,
+      needs: [V.owner.adr-0046, V.spike.principle-pair-cost],
+      what: "ADR-0046 Decision 9: one L02 run with A11 mission far cases forced to the mission surface, after
+        principle-pair-cost; $8 cap; needs budget.live_runs_usd raised (caps $16 + $1 + $8 = $25 against $23.32 left);
+        the owner's mission text and far cases stay out of the repository" }
+  - { id: V.learning-skills, stage: V, kind: design, status: done, needs: [V.adr-learner-model],
       branch: V/learning-skills,
+      owner_decision: "2026-12-04, confirm round 3 (docs/decisions/2026-12-04-owner-confirm-3.md): ADR-0044 accepted
+        with the recommended answers; E4 derived from tutor_questions; A1 capped at 4 concepts per lesson until
+        patch-based revise lands; principle-pair-cost runs jointly with prerequisites-cost",
       what: "Owner 2026-12-04: the hub as a composition of learning skills that push toward abstraction, with the
         learner-behaviour tracking they need, so iterations are formed by data. ADR-0044 (proposed): skills as rows of
         skills.yaml selected by a pure select(moment, concept_state, objective_level, rules) (never the model);
@@ -2382,7 +2703,7 @@ tasks:
         streak and gap changes per ADR-0043 Decision 7; A9 excluding gap concepts; principle-pair-cost shared with
         prerequisites-cost or its own runs; the 32,000-token notebook-stage output cap, which gates A1: raise it,
         patch-based revise first, or cap A1 concepts per lesson)" }
-  - { id: V.spike.principle-pair-cost, stage: V, kind: spike, status: todo, needs: [V.learning-skills],
+  - { id: V.spike.principle-pair-cost, stage: V, kind: spike, status: done, needs: [V.learning-skills],
       what: "ADR-0044 Decision 8: two L02 compiles with skills_plan, ADR-0041's keyed items, the prerequisites stage
         and A1 slots, under the output cap the owner chooses (ADR-0044 open question 8). Pass iff on both runs
         ADR-0041's formula (measured first pass + 3 loops at the measured per-loop cost + 1 measured prerequisites
@@ -2396,7 +2717,30 @@ tasks:
         measured $2.42-2.97 per run plus A1's one-loop +$0.16-0.46 gives $5.2-6.9 for two runs as a lower bound
         (keyed items, prerequisites and further loops unmeasured). Binding risk: revise reached
         25,825 of 32,000 tokens before ADR-0041's items, so items plus A1 are expected to truncate revise from about
-        4 taught concepts" }
+        4 taught concepts",
+      branch: V/prereq-cost,
+      built: "run jointly with V.spike.prerequisites-cost in spikes/prerequisites-cost/ (one harness, two L02 runs); the
+        output-cap answer is the owner's A1 cap of 4 concepts per lesson (confirm round 3 item 8), so the judged
+        10-concept extrapolation is out - A - I + 4a + 10i on revise outputs (the ADR's literal 10(a + i) reported).
+        Dry run PASS (509 checks, $0)",
+      review: "shared with V.spike.prerequisites-cost: deep-reviewer rounds 1-3 changes, round 4 (45fd7930) VERDICT
+        approve",
+      run: "2026-12-05, the joint invocation of V.spike.prerequisites-cost (two measured runs, $3.259979 in all)",
+      result: "FAIL (measured, final for this configuration; spikes/prerequisites-cost/RESULT.md): run 1's draft stopped
+        at 32,000 output tokens (rule 2). Run 2 passed rules 1 and 4 (F $6.87; A1 rules 0 failures on 4 concepts; arm
+        invariant holds) with rule 3 unmeasured (0 loops, no revise). From the recorded parts: A1's own output did not
+        account for the overshoot (estimate: 4,562 chars, about 2,000 tokens); run 1 grew in explain prose (53,822 vs
+        30,787 chars, 109 vs 81 claims) and thinking (12,935 vs 6,371 tokens); estimated run-1 output about 44,000-
+        44,600 tokens. Whether keys and A1 lengthen prose and thinking indirectly is not measured (compile-cost's
+        drafts without them: 17,591 and 14,374 tokens, about 1,400 thinking); 'the cap is not safe for an L02 draft
+        even without A1' is a hypothesis (n = 2). A1 per concept about 403 tokens and items about 304 per taught
+        concept on run 2 (share basis, leans low), against ADR-0044's 750-900 and 680-780. ADR-0044 revisit_when met:
+        A1 stays not enabled",
+      next: "owner: the draft's output headroom before any re-spike (patch-based revise does not cover the draft):
+        thinking off for draft/revise (needs the open Opus probe of V.thinking-off), a higher draft cap, constrained
+        draft prose, or smaller lessons; then a new dated pre-registration if A1 is to be re-tested. Also for SRV-AGENT:
+        the recovered call reported output_tokens 32,000 while its cost covered a second request (FR-AGENT-9 assumes
+        summed usage), observed once" }
   - { id: V.spike.learner-rules, stage: 6, kind: spike, status: in_progress, needs: [V.adr-learner-model],
       branch: V/spike-learner-rules,
       what: "ADR-0041: $0 replay of the owner's learner_events after 4 weeks of use; the pre-registered mastery and
@@ -2503,7 +2847,110 @@ tasks:
         spec carries validateScene on store/serve/paste/import, the in-session link guard, hidden tools'
         shortcuts and the library trigger's focus, Storybook build with the plugin, a non-SPA font path, and the
         plugin hardening items from the result review" }
-  - { id: V.adr-visual-diagrams, stage: V, kind: design, status: todo, needs: [V.spike.excalidraw-patch],
+  - { id: V.adr-visual-diagrams, stage: V, kind: design, status: done, needs: [V.spike.excalidraw-patch],
+      branch: V/diagrams-adr,
+      accepted: "2026-12-06 confirm round 9: ADR-0047 accepted (see V.owner.adr-0047)",
+      reason: "ADR status is the owner's (H3): docs/adr/0047-visual-diagrams-excalidraw.md is `proposed`, with
+        spec/modules/WEB-DIAGRAM.yaml as `draft`. Also: deep-reviewer did not return approve within the four allowed
+        rounds (round 4: changes, 1 blocking, fixed in f22b9f16); the owner-allowed fifth round returned changes (3
+        blocking, fixed on V/diagrams-r5); the owner-allowed sixth round returned changes (4 blocking, fixed on
+        V/diagrams-r6); under the owner's standing rule (confirm round 8, item 2) the seventh round returned changes
+        (1 blocking, fixed on V/diagrams-r7) and the eighth round returned VERDICT approve (non-blocking items
+        applied without another round); acceptance is the owner's",
+      ask: "ADR-0047 open questions, each with the agent's recommendation: (1) accept Excalidraw 0.18.1 patched at
+        build time by the fail-closed plugin, CSP unchanged, Mermaid the notebook fallback — yes; (2) `graph` grading
+        by exact edge-set equality, no partial credit — yes (alternative: extras allowed); (3) the role table new →
+        worked, learning → completion, gap → draw, mastered → none, disputed → worked — yes, as an initial policy
+        value; (4) at most 3 diagrams and 2 graph items (1 per concept) per lesson, 3 minutes per graph item in a
+        review session — yes; (5) maps of the `requires` graph (hub, course, prerequisite strip) as native SVG, decided
+        with the hub — yes; (6) roughness 0 (clean, Calm) — yes; (7) stay on 0.18.1 until an advisory or a needed fix,
+        upgrade only with a new table and a passing harness — yes; (8) the paid `diagram-cost` spike (<= $16) after the
+        prerequisites-cost re-run (bounded by $12.74), under its own budget line ($43.94 of live_runs_usd $90 left on
+        2026-12-06) — yes. Then accept or reject ADR-0047 (reviewed to approve in round 8)",
+      review: "deep-reviewer (Fable), 8 rounds: rounds 1-7 `changes` (blocking 9, 7, 4, 1, 3, 4, 1), round 8 `approve`. Round 1 on f2a40131, 9 blocking → 0c08809b: plugin path
+        web/build/ git-ignored → web/patch/; graph item underspecified → key derived by code from one diagram's edges
+        of one rel, diagrams in notebook metadata; code-derived diagrams contradicted cells, ADR-0005/0009/0039
+        amendments missing → added with pointer lines and FR-PIPELINE ids; direction from bindings → from arrowheads,
+        duplicates are new shapes; paste/drop/import relied on the package → capture-phase stops, shortcut allow-list;
+        Mermaid injection → escaping, a marker, one implementation; review minutes ill-defined → weights and cut
+        stated; harder item in the counted stream → reports by answer_type, confound stated, revisit_when; import
+        contradiction FR-1/FR-5 → injected converter, type-only imports. Round 2 on 0c08809b, 7 blocking → 95a7e911
+        and 9dd1d5d7: context-menu Paste bypasses DOM listeners → three lines (capture stop, hidden menu item,
+        onPaste false), after reading the 0.18.1 bundle showed mixed-content paste runs before onPaste; Storybook
+        CSP claim unholdable → dropped, asset checks kept; requires edges uncheckable before `prerequisites` →
+        `requires` removed from diagram relations; dependencies view ill-defined → out of scope (native SVG maps
+        later); negative `extra` and self-loops → reversed defined on K∖S and S∖K, no self-loop or duplicate edges;
+        graph concept untaught and cut ambiguous → concept in teaches, example; unbounded diagrams and incomplete
+        diagram-cost rule → at most 3, rule completed. Round 3 on 9dd1d5d7, 4 blocking → be9ceb0c: Mermaid block in
+        a lab's code source → diagrams on explain and tradeoff only; fallback lifecycle self-contradictory → the
+        store writes it on every revision, F unchanged; guaranteed review item lost at the session-open cut → list
+        starts with it, kept at both cuts; Storybook asset path not base-relative → absolute font URL, CSS URLs
+        relative to the stylesheet. Round 4 on be9ceb0c, 1 blocking → f22b9f16 (not re-reviewed): the guard reset
+        typed completion labels → labels typed into fields, canvas labels never edited; non-blocking items applied
+        in the same commit (learner-drawn pairs only, cut after ADR-0043's skip, owner path named, dangling
+        references refused by the store, markdown-only fence removal, Mermaid ids, Storybook CSP sentence scoped,
+        mid-session dispute). Round 5 (owner-allowed, confirm round 6) on V/wave4 at 0ff01631: changes, 3 blocking,
+        fixed on V/diagrams-r5 (fa639c18 ADR, 1e16ba9f spec, b9d3c1a0 roadmap): (1) Rework row 4 called SRV-LEARNER
+        draft → marked approved and built, with the ids that change with their tests (H2: FR-LEARNER-2 table CHECKs,
+        new columns and a migration, -3 roles on session_start, -4 (c) weighted cut, -5 and event_contract
+        server-derived-id kinds and graph responses, -6 grading, -9 (a) counted, -13 list order and minutes, -23
+        recheck pool, -17 and INV-LEARNER-3 export, VEC-LEARNER-1/-2), re-estimated 400-700 lines; Decision 5 and 6
+        wording as an H2 revision; (2) FR-DIAGRAM-6 free text counted an edge label → free text is a text whose
+        container is no live element, as the spike reads it; labelled-edge cases in scene.test.ts and INV-DIAGRAM-1's
+        generator; (3) stale budget → restated with 2026-12-06 figures ($90, $46.04 spent, $43.96 left; joint run
+        $3.26 undecided and fail; re-run bounded by $12.74; A1 off), open question 8 reworded (diagram-cost after
+        the prerequisites-cost re-run). Non-blocking applied in the same commits: ADR-0046 in constraints and in the
+        Was cells of the Decision 2, Decision 6 and Forbidden rows, its order across concepts vs this ADR's within a
+        route; FR-DIAGRAM-9's compared fields and the arrow-binding test; canvas container defined, label-field
+        paste test; validateScene refuses unknown top-level keys and passes only elements; composite ids
+        everywhere; the session-open cut replaces max(1, …), and a remaining graph item that fits is served; one
+        matching vector for a contrasts edge beside an antiparallel edge; roles in their own session_start columns,
+        not detail; build count wording; roadmap A4 sentences; diagram-cost needs prerequisites-cost; id bounds
+        marked chosen. Round 6 (owner-allowed, confirm round 7) on V/wave4 at cc60cd14: changes, 4 blocking, fixed
+        on V/diagrams-r6 (d6337454 ADR, c6f464cf spec): (1) session-open cut undefined when a graph item precedes the
+        guaranteed item after ADR-0043's skip → one total rule: the list's guaranteed item (first non-graph, else
+        first) is kept and its minutes reserved, the others kept in list order while they fit, served in list
+        order; vectors [g, c2] at 3 → [c2], at 4 → [g, c2]; (2) zero review items possible when no non-graph item
+        remains (deleted lesson) → the first remaining item is kept, so ADR-0041's 'at least 1 item' holds and the
+        Amends row says so; (3) FR-LEARNER-13's day_budget cut missing → the same rule with that day's free minutes,
+        threshold the guaranteed item's minutes, named in Rework row 4 with its test_diagnose_db.py case; (4) Rework
+        row 3 tied to the done V.lesson-graded-cells → SRV-LESSON marked approved and built, FR-LESSON-33, -34,
+        VEC-LESSON-3, -4 added as H2 ids, and Decision 3 says the graded-item reads hand the grader the derived key
+        (Item.graph = given node ids and key pairs); row 4 adds FR-LEARNER-1 (new rules.yaml keys, test_rules.py).
+        Non-blocking applied in the same commits: budget $46.05 spent, $43.95 left; contrasts reverse duplicates
+        refused, a directed edge wins a merge with contrasts; drawn pairs leave shown edges out by element id; the
+        slot minute is review.minutes_per_item; review.max_items truncates after the guaranteed-first reorder;
+        review sessions have empty diagram_roles and refuse diagram events; a diagram is shown by at most one cell
+        (store refusal and pipeline rule); no graph answer on a diagnostic question; Rework row 6 names
+        FR-NOTEBOOK-1; row 4 names FR-LEARNER-20 (grading.py writes detail) and the graph detail bound (~2.3 KB vs
+        4096); FR-DIAGRAM-11 as an outcome with a window capture listener registered first; FR-DIAGRAM-14's Red
+        reachability (stubbed lesson and session payload) in the spec header; self-loop arrows counted unbound;
+        FR-DIAGRAM-9 restores shown edges too. Round 7 (owner standing rule, confirm round 8 item 2) on V/wave4 at
+        f6785057: changes, 1 blocking, fixed on V/diagrams-r7 in f23e91af: (1) no read handed SRV-LEARNER a
+        revision's cell diagrams, yet roles, diagram_shown's check and copy and diagram_drawn's grading need them →
+        RevisionItems (graded_items_of) gains `diagrams` (diagram id, cell id, concept, node ids, edges as (edge id,
+        from, to, rel), blank; cell-shown diagrams only, a graph item's key only via Item.graph), named in Decisions
+        3, 5 and 6, Rework row 3 (FR-LESSON-34, VEC-LESSON-4, test_graded_items.py, test_graded_items_db.py), row 4
+        (Published reads header, FR-LEARNER-3, -5) and WEB-DIAGRAM's SRV-LESSON note. Non-blocking applied in the
+        same commit: row 4 gains INV-LEARNER-1 and FR-LEARNER-24, three cut points; budget $46.06 spent, $43.94
+        left; the day_budget cut runs over the route cut's result; contrasts merge on the unordered pair, vectors
+        rewritten; the posted `client` object's three keys named; fallback blocks kept out of model inputs;
+        V.web-diagram names rows 2, 3, 4, 6, 7 and the WEB-NOTEBOOK answer-control revision; FR-DIAGRAM-9's baseline
+        after the package's restore and a 0-updateScene-at-rest test; spec_invalid rendering and the label code
+        points; the keyboard form edits the scene. Round 8 (the last allowed) on f23e91af: VERDICT approve, 0
+        blocking; its 11 non-blocking items applied without another round on V/diagrams-r7: diagram_drawn refused
+        event_invalid unless the stored role is completion or draw, item_unknown for a (cell, diagram) not in
+        RevisionItems.diagrams, lesson_unknown on a deleted lesson; pairs stored in detail.pairs (fits 4,096 B); the
+        store refuses a cell showing a graph item's diagram and the graph rel enum has no contrasts; diffDrawn for
+        drawn views beside diff, tests split; completion and draw keyboard forms skip shown edges; spec_invalid line
+        wording; V.web-diagram Green with rows 2 and 6 (row 4 stubbed) and owns the WEB-NOTEBOOK answer-control
+        revision; to_compact drops the blocks for every model step and the compact output gains diagrams; an empty
+        blank makes the role worked; arrow labels (label, else the rel word) and contrasts drawn with one arrowhead;
+        DiagramView takes cellId and sessionId, and a failed post is a network error or 5xx",
+      result: "docs/adr/0047-visual-diagrams-excalidraw.md (proposed; amends ADR-0004, 0005, 0009, 0013, 0039, 0041,
+        one pointer line each); spec/modules/WEB-DIAGRAM.yaml (draft); one sentence in the WEB-RENDER roadmap row and
+        A4 sentences in the SRV-PIPELINE, SRV-LESSON, SRV-LEARNER, WEB-NOTEBOOK and WEB-UI rows; the owner task
+        V.owner.adr-0047, V.web-diagram and V.spike.diagram-cost gated on it. $0",
       owner_decision: "2026-12-04, in the session: of the four options after the excalidraw-csp FAIL, the owner chose
         \"пропатчить пакет при сборке\" (patch the package at build time); the CSP stays as is",
       what: "Proposed ADR called for by docs/research/visual-learning-excalidraw-2026-12.md section 5.4 (owner open
@@ -2515,6 +2962,38 @@ tasks:
         the review session's 10-item budget, not re-check slots. Drafting an ADR is complex work (deep-reviewer).
         Not drafted by the spike. Integration path after V.spike.excalidraw-patch PASS: the build-time patch of
         0.18.1 (spikes/excalidraw-csp/patch/), CSP unchanged; validateScene remains mandatory" }
+  # ADR-0047 records (A4), added by the coordinator in the merge of V/diagrams-adr into V/wave4.
+  - { id: V.owner.adr-0047, stage: V, kind: owner, status: done, needs: [],
+      adr: docs/adr/0047-visual-diagrams-excalidraw.md,
+      result: "2026-12-06 confirm round 9 (docs/decisions/2026-12-06-owner-confirm-9.md, 169cf36c): ADR-0047 accepted
+        with the recommended answers 1-8; diagram_cost_by_agent $16",
+      owner_decision: "2026-12-06 confirm round 6: a fifth deep-reviewer round on f22b9f16 is allowed; acceptance is
+        decided after it",
+      reason: "ADR status is the owner's (H3); deep-reviewer returned changes in 4 rounds (AGENTS.md: blocked after
+        four rounds); the owner-allowed fifth round (on 0ff01631) returned changes, 3 blocking, fixed on V/diagrams-r5;
+        the owner-allowed sixth round (on cc60cd14) returned changes, 4 blocking, fixed on V/diagrams-r6; round 7
+        (on f6785057) returned changes, 1 blocking, fixed on V/diagrams-r7; round 8 (on f23e91af) returned VERDICT
+        approve, its non-blocking items applied (V.adr-visual-diagrams review)",
+      ask: "accept or reject ADR-0047 (reviewed to approve in round 8); open questions
+        1-8 with recommended answers in the ADR (Excalidraw 0.18.1 patched at build, CSP unchanged, Mermaid fallback;
+        graph answers by exact edge-set equality; role table; at most 3 diagrams and 2 graph items per lesson;
+        hub/course maps as native SVG; roughness 0; stay on 0.18.1; diagram-cost (<= $16) after the
+        prerequisites-cost re-run, under its own budget line)" }
+  - { id: V.web-diagram, stage: 6, kind: module, status: todo, needs: [V.owner.adr-0047],
+      what: "WEB-DIAGRAM (draft) approved after deep-reviewer, Red, Green: the patched Excalidraw view with
+        validateScene on store/serve/paste/import, the paste block, the in-session link guard, shortcuts allow-list,
+        Storybook with the plugin, absolute font path; plus ADR-0047's Rework rows 2 (WEB-UI: pin, plugin in both
+        builds, stale-build inputs, INV-UI-4 and FR-UI-9), 3 (SRV-LESSON, incl. Item.graph and
+        RevisionItems.diagrams), 4 (SRV-LEARNER), 6 (WEB-NOTEBOOK diagram slot, FR-NOTEBOOK-1) and 7 (SRV-SKILLS),
+        and the WEB-NOTEBOOK answer-control revision of ADR-0041 that hosts the graph control, which this task owns
+        (no separate task; WEB-DIAGRAM FR-DIAGRAM-14's graph-item scenario stays Red until it lands). WEB-DIAGRAM
+        reaches Green with rows 2 and 6 and that revision; until row 4 serves roles and the event routes, WEB-UI's test
+        server stubs them (spec header) and every learner gets the worked role (ADR-0047 first slice)" }
+  - { id: V.spike.diagram-cost, stage: V, kind: spike, status: todo,
+      needs: [V.owner.adr-0047, V.spike.prerequisites-cost],
+      what: "ADR-0047: paid compile with diagrams (at most 3 per lesson) and graph items; pass rule in the ADR; at most
+        $16, run after the prerequisites-cost re-run so its formula includes the measured prerequisites stage and the
+        fixed draft headroom; needs its own budget line from the owner (open question 8)" }
   - { id: V.events-learner-diagnose, stage: 6, kind: module, status: done, needs: [V.adr-learner-model],
       branch: V/learner-diagnose-g2 (merged into V/wave3),
       what: "ADR-0041 Rework row 1: SRV-EVENTS requirement for a published insert of a job_keys row (ON CONFLICT DO
@@ -2547,12 +3026,27 @@ tasks:
         8 passed (390, 641, 768, 1024, 1199, 1200, 1280 px; three display names incl. 64 code points; five owner
         entries, no overflow); ruff, mypy --strict clean; trace-check 0 errors; guard-tests P7/P8 pass. No live
         run: no running stack proposes a batch until SRV-PIPELINE's prerequisites stage (Rework row 4). $0 spent" }
-  - { id: V.kb-g2-browser, stage: 6, kind: module, status: todo, needs: [V.kb-g2-route],
+  - { id: V.kb-g2-browser, stage: 6, kind: module, status: done, needs: [V.kb-g2-route],
+      branch: V/kb-browser,
       what: "WEB-KB defers: the [browser] matrix of /concepts (1280, 1024 and 390 px, light and dark: axe, overflow,
         CSP, focus outline) and the WEB-UI test-server stubs of /api/kb/* it needs; closes OPS-DOD kb.approve's
-        a11y cell" }
-  - { id: V.adr-learner-rules, stage: V, kind: design, status: blocked, needs: [V.spike.learner-rules],
+        a11y cell. Built: WEB-KB FR-KBUI-4 (paths + e2e/web/kb/**) with e2e/web/kb/concepts.spec.ts; web/playwright.
+        config.ts runs kb/** in auth-dark and auth-light. No test-server stub: every /api/kb/* request is answered
+        per test by page.route and the shell sends none (FR-UI-34). OPS-DOD kb.approve a11y: `missing` → `{items:
+        [FR-KBUI-4], pages: [/concepts]}`; the cell still reports MISSING until a live producer writes an axe.json
+        entry for /concepts (slice.live.ts scans only / and /lessons/{lesson_id}; WEB-KB defers). The empty status
+        line's display:none: visibility after each decision checked; announcement not testable here",
+      review: "deep-reviewer (Fable) round 1 on 5e98f3b6: changes; blocking: the empty and maximum-length tests did
+        not assert the request log FR-KBUI-4 claims (fixed); non-blocking applied: 409 status visible, run command
+        kb/concepts, the announcement note in WEB-KB's review; noted for later: WEB-UI's header comment on the auth
+        projects is stale, `.kb-announce:empty { margin: 0 }` instead of display:none",
+      result: "e2e/web/kb/concepts.spec.ts 60 passed (10 states x 3 widths x 2 schemes); the full [browser] suite 563
+        passed on 5e98f3b6; web vitest 764 passed, typecheck clean; trace-check 0 errors; guard-tests P7/P8 pass;
+        tools/dod 105 pass. $0 spent" }
+  - { id: V.adr-learner-rules, stage: V, kind: design, status: done, needs: [V.spike.learner-rules],
       branch: V/learner-model-spec,
+      owner_decision: "2026-12-04, confirm round 3: ADR-0043 accepted; the 1-day rule uses Asia/Dubai; re-check
+        cap and order follow part 1b by the ADR's recommendation rule",
       what: "ADR-0043 (proposed) amends ADR-0041 from learner-rules part 1: learner-rules reports only (pooled
         cumulative weekly replay, two checkpoints with fresh n between them; precision by streak length and
         served_as, revocation share, a re-check probe served before any review, the old measures) and changes no
@@ -2568,24 +3062,83 @@ tasks:
       ask: "ADR-0043: accept, change or reject; open questions: (2) re-check cap/order after part 1b's H-cap numbers,
         (3) the time zone of the 1-day rule (initial UTC), (4) A1 principle-pair via its own spec, A7 and objectives
         left to their measurements and own ADRs" }
-  - { id: V.spike.learner-rules-1b, stage: 6, kind: spike, status: todo, needs: [V.adr-learner-rules],
+  - { id: V.spike.learner-rules-1b, stage: 6, kind: spike, status: done, needs: [V.adr-learner-rules],
+      applied: "2026-12-05, coordinator: the owner decided in confirm round 3 (ADR-0043 open question 2) that the
+        re-check cap and order follow this result by the ADR's recommendation rule; its output, cap 5 with 1 reserved
+        mastered slot, goes into SRV-LEARNER's rules.yaml (S6.SRV-LEARNER)",
+      branch: V/lrules-1b,
+      review: "deep-reviewer (Fable): pre-registration round 1 changes-required on 04d6bc92 (1 blocking: review-first
+        session order justified by a false claim; fixed: stated as the less favourable order, lesson-first baseline
+        added as reported-only); round 2 approve on 52c579bb; non-blocking fixes 19eadb71 before the run; result
+        review approve on 15b512c6 (non-blocking text fixes, no number changed)",
+      result: "spikes/learner-rules/RESULT.md part 1b; one run 2026-12-05 from 19eadb71, 7 configs x 1,000 seeds, $0,
+        simulated learners (not the owner). ADR-0043 Decision 4's rule recommends cap 5 with 1 reserved mastered slot
+        (median 71 uncensored decisions at course end, 6.60 re-check minutes a study day); cap 5/2 slots also
+        qualifies (86, 6.39); cap 8 fails the 10-minute bar (11.06-11.09). The baseline cap 5/0 slots already meets
+        both bars under Decision 3's serving model (46, 6.53), so no change also meets them. Probe before review
+        0.955 at baseline: revisit_when (3) does not fire; 0.913 at 1 slot, 0.844 at 2 slots. Flag-to-probe 1 day
+        everywhere. Day boundary Asia/Dubai in rules.day_of (part 2). The owner chooses the rules_version",
       what: "ADR-0043 Decision 4: $0 simulation, run once, pre-registered in spikes/learner-rules/README.md and
         reviewed before the run: Decision 3's serving model with served_as/session_kind read from events; the five
         H-cap configurations (cap 5/8 x reserved mastered slots 0/1/2 minus the baseline); reports uncensored
         decisions, re-check minutes a day, flag-to-probe days, share of flags probed before the review; the
         recommendation rule written in the ADR" }
-  - { id: V.lesson-graded-cells, stage: 6, kind: module, status: todo, needs: [V.adr-learner-model],
+  - { id: V.lesson-graded-cells, stage: 6, kind: module, status: done, needs: [V.adr-learner-model],
+      branch: V/graded-cells,
       what: "ADR-0041 Rework row 3: SRV-LESSON cell.schema.json gains the graded pretest (`diagnostic` with
         concepts and answer), the `check` kind (1-20 items, one concept each, answer types choice/number/exact/self),
         recall concepts 1-5 and notebook `teaches` (<= 10); VEC-LESSON-1 changes with its tests (H2). SRV-LEARNER
-        reads these cells" }
-  - { id: V.learner-spec, stage: 6, kind: design, status: in_progress, needs: [V.adr-learner-model],
-      branch: V/learner-model-spec,
-      what: "spec/modules/SRV-LEARNER.yaml (draft): ADR-0041 plus ADR-0043's Decision 4 as conditional" }
-  - { id: S6.SRV-LEARNER, stage: 6, kind: module, track: product, status: todo,
+        reads these cells",
+      result: "SRV-LESSON amendment graded_cells_revision (stays approved, approved_by agent): FR-LESSON-1 steps 6b
+        (notebook `teaches` 1-10, `language` ru|en) and 7c (distinct ids in a list holding a graded item; choice
+        `correct` an integer below len(options)); FR-LESSON-33 (concept ids, answers with number keys bounded to
+        1e15, blank exact values refused, `x-graded-items` map); FR-LESSON-34 reads schema.graded_items/lesson_meta
+        and store.graded_items(conn, blobs_root, owner_id, course_id) / graded_items_of(..., lesson_id, sha256)
+        (tombstoned lessons still read, with ordinal); VEC-LESSON-3 +56 graded cases, new VEC-LESSON-4
+        (graded.yaml). All new fields optional: F01 unchanged, every stored revision still valid. ADR-0045 row 8
+        wording in SRV-LESSON (header, FR-LESSON-11, FR-LESSON-20, defers). 362 lessons tests pass (db included)",
+      review: "deep-reviewer (Fable): round 1 on de096a53 changes (4 blocking: key-secrecy claim, unbounded number
+        keys, RevisionItems ordinal and tombstones, Red not committed), all fixed in 56a1e2f3; round 2 on 56a1e2f3
+        (spec and Green code) VERDICT approve",
+      next: "S6.SRV-LEARNER: update its draft to FR-LESSON-34's signatures (blobs_root, owner_id), a card's item_id =
+        its cell_id, refuse new answers on deleted lessons itself, bound the number response to 1e15. SRV-PIPELINE
+        (Rework row 4) owns the cross-cell rules (pretest concepts in teaches, >= 2 machine-graded items per taught
+        concept, one check cell)" }
+  - { id: V.learner-spec, stage: 6, kind: design, status: done, needs: [V.adr-learner-model],
+      branch: "V/learner-model-spec, then V/learner-impl",
+      what: "spec/modules/SRV-LEARNER.yaml: ADR-0041 plus ADR-0043 Decision 3 (accepted 2026-12-04, no longer
+        conditional); approved by agent 2026-12-05 in S6.SRV-LEARNER (deep-reviewer round 3 approve)" }
+  - { id: S6.SRV-LEARNER, stage: 6, kind: module, track: product, status: done,
       needs: [V.learner-spec, V.lesson-graded-cells, V.events-learner-diagnose, V.kb-registry-slice],
-      what: "SRV-LEARNER Red then Green: approve the spec by agent with its Red tests (T5 needs every FR/INV/VEC
-        traced), then the code. ADR-0043's requirements are built only once the owner accepts it" }
+      branch: V/learner-impl,
+      what: "SRV-LEARNER Red then Green. Spec revision 2: ADR-0043 D3 unconditional; day_zone Asia/Dubai (owner);
+        re-check cap 5, order gap/learning/mastered, recheck.reserved_mastered_slots 1 (learner-rules part 1b's
+        rule output cap5/slots1, owner confirm round 3), ties by oldest due date then concept id (part 1b broke
+        ties by earlier lesson: part 2's replay must use this order); SRV-LESSON graded_items/graded_items_of
+        signatures; deleted lessons refused here (lesson_unknown); number responses bounded 1e15, choice 0..9;
+        ADR-0044 E5 (client.revisions) and the four forbidden client fields in, E1-E3, E6, E7 deferred (need
+        SRV-SKILLS, facets, principle_pair); dispute qualification = a session with the concept's dispute serve
+        row; review routes offered from statement day + min_days; FR-AUTH-43 amendment deferred (account
+        deletion keeps answering 409 while learner rows exist). Built: reader.learner (rules, state, serve,
+        contract, grading, ids, store, jobs, export, routes, workflow, migration learner_0001 on branch learner);
+        paired declared lists: SRV-AUTH VERSION_LOCATIONS and ROUTERS, SRV-EVENTS KIND_MODULES (and FR-EVENTS-35's
+        arg names), SRV-OBS VEC-OBS-1 job_args, OPS-DOD learner.session/answer/dispute/delete (tracked)",
+      review: "deep-reviewer (Fable): spec revision 2 round 1 changes (3 blocking: route without servable items,
+        two Row oracles, lab_run cell read), round 2 changes (gap.attempts predicate, dispute serve rows in
+        INV-LEARNER-1), round 3 approve (d21de26b). Code round 1 on de66bb92 changes (1 blocking: client strings
+        with U+0000 or lone surrogates and mistyped ratings/verdicts/huge ints escaped the per-item refusal and
+        poisoned a batch; fixed in 83a97382 with spec event_contract `strings` and tests); round 2 on 83a97382
+        changes (1 blocking: `storable` recursed over client nesting before the shape checks, RecursionError gave
+        a 500; fixed in 7a2b60a4); round 3 on 7a2b60a4 VERDICT approve (fuzz of all seven routes, no 5xx). Open
+        notes: a >4300-digit integer makes the whole request 400 body_invalid (Python's int-digit limit in the
+        shared JSON reader), not a per-item refusal",
+      result: "server/tests/learner 214 passed (unit + db + api); tests/jobs/test_jobs_unit, tests/auth declared
+        lists, tests/obs allowlist/canary pass; ruff, mypy --strict clean; trace-check 0 errors; guard-tests P7/P8
+        pass. A pre-existing isolation failure: tests/jobs/test_obs_phase2_kinds.py + test_insert_key_db.py run
+        together fail 3 insert_key refusal cases, also without this branch's changes (each passes alone). $0",
+      next: "Live check (coordinator): stage-6 learner routes need a running stack; the UI is WEB-NOTEBOOK and
+        WEB-SESSION's. Deferred to their tasks: deleting learner data with the account (FR-AUTH-43), ADR-0044
+        E1/E2/E3/E6/E7 with SRV-SKILLS and principle_pair, SRV-RECALL card dates, SRV-EXPORT wiring" }
   - { id: V.kernel-microvm, stage: V, kind: spike, status: done, needs: [V.learning-requirements],
       branch: V/kernel-microvm,
       what: "Merged into V/wave3 (021fcae8). spikes/kernel-microvm, zero credit, owner-run, never run yet: arm A
@@ -2629,11 +3182,52 @@ tasks:
         kernel-to-kernel reach not probed. pf stays enabled by another holder after the run (anchor empty)",
       next: "V.kernel-runtime-b: implement ADR-0042 for B (Rework table: supervisor token, relay, reader up driver and
         watcher, forwarder, tests; ~700-1,290 lines), with the findings above as requirements" }
-  - { id: V.kernel-runtime-b, stage: V, kind: module, track: engineering, status: blocked, needs: [V.kernel-microvm-pf],
-      branch: V/kernel-runtime-b (spec), V/kernel-runtime-b-code (code, from V/wave3),
-      reason: "code phase done and reviewed; the [vm] tests (OPS-SANDBOX test_vm*.py, OPS-CLI test_kernelvm_vm.py,
-        READER_TEST_VM=1) and the live check e2e/live/stage-V-kernel-b.sh need the root pf helper installed once by
-        the owner; the agent never runs sudo with a password",
+  - { id: V.kernel-runtime-b, stage: V, kind: module, track: engineering, status: done, needs: [V.kernel-microvm-pf],
+      live: "2026-12-06 22:25, coordinator, on V/wave4 2d7bf57a: ~/reader-live/kernel-runtime.sh b (owner confirm round
+        10), reader up, bash e2e/live/stage-V-kernel-b.sh: PASS 5/5 (every kernel served; ports on 127.0.0.1 only; pf
+        anchor Enabled with four rules per kernel; no forwarder-to-forwarder connection; cell 1 + 1 and reset through
+        the api); then runtime back to docker and reader up (container ls empty)",
+      branch: "V/kernel-runtime-b (spec), V/kernel-runtime-b-code (code, from V/wave3), V/kernelb-vm ([vm] run, from
+        V/wave4)",
+      review_model: "gpt-6-luna; Claude Fable unavailable due to provider weekly limit",
+      fable_review: "2026-12-06, once Fable was available again: deep-reviewer on a903cadd..35454398 (OPS-DOD per-case
+        merge, stage-1/verify-all drill junit, recorded evidence, CI sharding, sandbox fixture): VERDICT approve, no
+        blocking; non-blocking applied by the coordinator (nameless testcase is an input error, OPS-DOD 'one run (one
+        XML file)' wording, ci.yml shard comment). ci-local on 35454398: 5239 passed, 1 failed + 2 errors in
+        tests/tutor/test_tutor_review_db.py under load (7/7 alone)",
+      reason: "resolved 2026-12-05: the owner installed the pf helper and the container system runs; left: the live
+        check e2e/live/stage-V-kernel-b.sh (coordinator)",
+      ci_failure: "2026-12-06, server pytest sandbox failed twice in GitHub Actions at
+        test_token_read_waits_then_reads_once: the unit test created the final token path before writing its content,
+        while FR-SANDBOX-4 / ADR-0042 delivery uses write-then-rename. CI could observe an empty partial file and
+        correctly fail-stop. The test now writes a same-directory temporary file and atomically renames it, preserving
+        the wait-for-file assertion without racing a partial publication. Verification: full local sandbox suite
+        passed, 78 passed and 22 VM/live skips in 255.52 s.",
+      vm_run: "2026-12-05 on V/kernelb-vm, agent: READER_TEST_VM=1 `pytest -m vm tests/sandbox/test_kernelvm_vm.py
+        tests/sandbox/test_vm.py tests/sandbox/test_vm_reset.py tests/sandbox/test_vm_token.py
+        tests/sandbox/test_vm_bench.py -p no:randomly -s` at 124d8f0c (19:52:52Z): 17 passed in 243.8 s, one session.
+        Fixed on the way, tests and spec only (no shipped code changed): (1) INV-SANDBOX-1 names probe timed out: the
+        guest's /etc/resolv.conf lists 1.1.1.1 and 1.0.0.1 despite --no-dns, an unanswered lookup takes 20.0 s, 11
+        sequential lookups exceeded the 120 s exec; now concurrent with a 60 s deadline (fails/timeout both
+        unresolved, VEC-SANDBOX-2 amended), and the UDP DNS probe adds the guest's resolv.conf nameservers and reports
+        send_error instead of no_reply when a query cannot be sent; measured all 11 names `fails`, 4 servers
+        no_reply. (2) INV-SANDBOX-6 (a): process_vm_readv gives ENOSYS in the VM (kernel 6.18.56,
+        CONFIG_CROSS_MEMORY_ATTACH not set, Seccomp 0, ENOSYS also on the caller's own memory); the spec accepts
+        ENOSYS only when the self-read is ENOSYS too. (3) the SIGTERM/SIGINT wait loop now waits for gateway `up`.
+        (4) OPS-CLI's FR-CLI-27 [vm] tests (were tests/cli/test_kernelvm_vm.py, unmarked, so `-m vm` deselected them)
+        started VMs from an image never loaded; moved to tests/sandbox/ under the shared vm_session, marked vm.
+        Measured (stdout of that run): driver.stop() 0.13-0.56 s for 1-4 kernels, 4.04 s for 8 kernels (well under
+        the watcher's 15 s SIGKILL grace); reset single p50 2.53 s max 2.78 s (n 10), 4 at once p50 5.21 s max
+        5.90 s (n 12), cold 8 kernels 11.66 s; bench p95 docker 48.9 ms vs B through the forwarder 52.1 ms (bound
+        +25 ms). VEC-CLI-6 re-recorded (6fa9bb77): running system status, ls with running/stopped kernel and
+        default-network VMs (state strings `running`/`stopped` confirmed), network inspect (labels under
+        `configuration`); the builder row stays reconstructed. deep-reviewer (Fable): round 1 changes (scoped fe80::
+        nameserver read as no_reply), round 2 approve, round 3 changes (second session fixture deadlocked the host
+        lock), round 4 approve on 124d8f0c; the VEC-CLI-6 recording commit was not reviewed",
+      follow_up_vm: "the three FR-CLI-27 [vm] tests' oracles are weaker than their tests_planned line: `show stack`
+        is not compared before/after, the counters check passes when the output has no `Evaluations`, and one kernel
+        is probed from the host, not both entries from a kernel (deep-reviewer round 3, non-blocking); tighten with
+        OPS-CLI's line (H2)",
       ask: "after V/kernel-runtime-b-code is merged: `sudo bash deploy/host/kernel-pf-install.sh` once from that
         checkout (the helper changed in code review, so an install from an earlier commit is stale and FR-CLI-27 d
         reports pf_helper_stale); `container system start`; then the agent runs READER_TEST_VM=1 [vm] tests,
@@ -2729,6 +3323,121 @@ tasks:
         the reserve; cost-vector cases continued-2xx, continued-4, multiple-2xx-unexplained and five-2xx, plus
         a property test that settled >= SDK and >= recomputed. Likely also cuts judge.find latency (p95 8.3 s
         measured with thinking on)" }
+  - { id: V.spike.thinking-probe, stage: V, kind: spike, status: done, needs: [V.thinking-off],
+      branch: V/thinking-probe,
+      result: "2026-12-05 run 20261205T212903Z, $0.0117: claude-sonnet-5-5 and claude-opus-5-5 both FAIL
+        override_rejected: `thinking: disabled` gets 400, and the API says to send {\"type\": \"between_tools\"}
+        instead (the model then does not think). Do not add them to bounds.thinking_override_models. Next: find how to
+        send between_tools (a CLI setting, or the agent-proxy rewriting the field), then a second probe within the
+        $0.988 left (spikes/thinking-probe/RESULT.md)",
+      what: "V.thinking-off follow_up (owner confirm round 6, item 3): does FR-AGENT-13 (a)'s capability override turn
+        thinking off on claude-sonnet-5-5 and claude-opus-5-5? Per model O1, O2 with the override and one control
+        without it; a model passes iff both override calls succeed, every request carries thinking disabled and the
+        settle path reports 0 thinking tokens, and the control thought. A pass joins bounds.thinking_override_models
+        (SRV-AGENT amendment); a fail keeps SRV-OBS / SRV-TUTOR texts at 'thinking not guaranteed off'",
+      owner_decision: "2026-12-06, confirm round 6 item 3: the agent may run `bash spikes/thinking-probe/run.sh` (<= 3
+        calls per model), budget line thinking_probe_by_agent, lifetime cap $1 from live_runs_usd",
+      built: "spikes/thinking-probe/ (README.md = pre-registration): run.sh, probe.py (self-test, prepare, container
+        call with a recording proxy that records each request's thinking field, collect, spent), Dockerfile
+        (claude-agent-sdk 0.2.187, CLI 2.1.330 = SRV-AGENT's pins). Upper estimate $0.819360 (Sonnet $0.091040, Opus
+        $0.182080 a call: 4 requests at the 1,024 cap, input at the 1-hour write rate). Dry run (stub upstream,
+        --network none, $0) ok: the CLI sends {type: disabled} with the override for both models and {type:
+        adaptive, display: updates} without it; after a 400 it re-sends once",
+      review: "deep-reviewer (Fable), pre-registration: round 1 on 35445cf3 changes (1 blocking: a 401/403/404 on
+        every call or a CLI that never reached the API was a measured fail; fixed in 48dc0a65: override_rejected
+        needs a 400 invalid_request_error on disabled with the control answered, other 4xx void upstream_4xx, no
+        answered disabled request void harness_error); round 2 on 48dc0a65 VERDICT approve; its non-blocking items
+        applied as README revision 2 (connect failure settles $0, run-level voids outrank fails, reserve base 1,294);
+        round 3 on 24c61a2b (revision 2 diff) VERDICT approve, its non-blocking items applied as revision 3 (89364765)",
+      run: "not run; the coordinator runs `bash spikes/thinking-probe/run.sh` after the merge, then records the run
+        log, RESULT.md and the budget.ledger row",
+      probe2: { branch: V/thinking-probe-2,
+        result: "2026-12-06 run 20261206T145451Z (owner confirm round 7), $0: both models FAIL between_tools_rejected.
+          CLAUDE_CODE_EXTRA_BODY puts between_tools on the wire. Sonnet: the CLI's context_management edit
+          clear_thinking_20251015 requires thinking enabled/adaptive, so the API refuses (400). Opus: 400
+          '\"thinking.type.between_tools\" is not supported for this model' (the value itself; corrected 2026-12-06,
+          probe 3 revision 1). A third arm (Sonnet, without the edit) needs a new owner decision: the 5 calls per
+          model are used",
+        built: "README section 'Probe 2' (pre-registered 2026-12-06): per model B1, B2 with MAX_THINKING_TOKENS=0 +
+          CLAUDE_CODE_EXTRA_BODY={\"thinking\":{\"type\":\"between_tools\"}}, no capability override, no new control
+          (run 1's controls stand: 225 / 115 thinking tokens); pass iff exactly one 200 per call carrying exactly
+          between_tools, no thinking block, response and settle-path thinking 0; fail codes between_tools_rejected,
+          thinking_nonzero, request_not_between_tools, thinking_unreported, multiple_requests, other_error; fallback
+          arm (+ override) not run here. No re-roll per probe (ledger rows carry `probe`). Upper estimate $0.546240
+          <= $0.988300 left. Dry run ($0) ok: between_tools on the wire for both models, one request per call, no
+          temperature, output_config {effort: medium}",
+        review: "deep-reviewer (Fable), pre-registration: round 1 on ef56da60 changes (2 blocking: a 400
+          invalid_request_error from an account error, e.g. credit balance, would be a final fail -> code 1 now needs
+          the message to name thinking/between_tools, else void upstream_4xx:400; the permission question was left to
+          the coordinator -> the paid run waits for a recorded owner decision); non-blocking applied as README probe 2
+          revision 1 (6fdb946d); round 2 on 6fdb946d VERDICT approve, no blocking; its non-blocking items applied as
+          revision 2 (the 300-character error_message cut errs safe, noted; run.sh comment; README Review)",
+        run: "run 2026-12-06 14:54Z by the agent after owner confirm round 7 (result above); the ask below is answered",
+        ask: "answered (owner confirm round 7): extend budget.thinking_probe_by_agent ('at most 3 calls each', used up
+          by run 1) to probe 2's 2 calls per model (between_tools), inside the same $1 lifetime cap ($0.9883 left, upper estimate $0.546240)?
+          Or the owner runs `bash spikes/thinking-probe/run.sh`" },
+      probe3: { branch: V/thinking-probe-3,
+        result: "2026-12-06 run 20261206T152221Z (owner confirm round 8), $0.009116: claude-sonnet-5-5 PASS — with
+          CLAUDE_CODE_DISABLE_THINKING=1 + CLAUDE_CODE_EXTRA_BODY thinking between_tools both calls were one 200 with
+          0 thinking tokens and no context_management. Opus 5.5 accepts no off value (probes 1-2). Next: SRV-AGENT
+          FR-AGENT-13 amendment (between_tools branch for Sonnet, tool-less only); an Opus DISABLE_THINKING-only
+          one-call probe is unmeasured (spikes/thinking-probe/RESULT.md 'Probe 3')",
+        built: "README section 'Probe 3' (pre-registered 2026-12-06, revisions 1-3): claude-sonnet-5-5 only (Opus refused
+          between_tools itself in probe 2; re-running it would re-roll), D1, D2 with probe 2's arm plus
+          CLAUDE_CODE_DISABLE_THINKING=1. CLI 2.1.330 bundle (static, $0): the only edit builder adds
+          clear_thinking_20251015 iff hasThinking = thinking.type != disabled && !CLAUDE_CODE_DISABLE_THINKING (offsets
+          301296741, 302420515, 302423236); no separate switch for the edit; the extra body is spread after the CLI's
+          thinking and context_management keys (302429309-302429529), so it could also replace context_management
+          (that arm not run). Pass rule as probe 2 plus no clear_thinking edit on the wire; new fail codes
+          context_management_rejected (a 400 naming context_management/context-management/clear_thinking) and
+          clear_thinking_sent; the proxy records context_management; prepare refuses a paid run until
+          budget.thinking_probe_by_agent grants \"probe 3's <n>\" on that same physical line. The variable also gates
+          temperature (sent as 1 to a model that accepts it; none for Sonnet 5.5 in the dry run). Upper estimate $0.182080 <= $0.988300 left. Dry run ($0)
+          ok: one request per call, thinking exactly between_tools, no context_management key, body 2,302 bytes
+          (probe 2's Sonnet body: 81 bytes more, the clear_thinking edit's length). Probe 1-2 records corrected:
+          Opus's messages differ from Sonnet's (RESULT.md)",
+        review: "deep-reviewer (Fable): round 1 on 4a2f8634 changes (1 blocking: Opus's probe 2 400 was the value
+          itself, so probe 3 on Opus would re-roll a measured fail -> Sonnet only, records corrected); non-blocking
+          applied as README probe 3 revision 1 (beta-name match, prepare permission guard, code 3b note); round 2 on
+          cf470179 changes (1 blocking: self-test asserted on the live progress.yaml, so the runner would fail after
+          the owner's grant -> synthetic rows only; guard matches only the grant form \"probe 3's <n>\"), revision 2;
+          round 3 on edc05324 changes (1 blocking: self-test asserted on the live results/, which probe 3's own run
+          changes -> asserts on a copy of runs 1 and 2 only), revision 3; round 4 on 837f8972 VERDICT approve, no
+          blocking; its two wording items (temperature cited from the dry run, 'same physical line') applied",
+        run: "not run; waits for the owner's permission (ask)",
+        ask: "owner: allow 2 more calls on claude-sonnet-5-5 for thinking-probe probe 3 (between_tools +
+          CLAUDE_CODE_DISABLE_THINKING=1), within the same $1 lifetime cap ($0.9883 left, upper estimate $0.182080)?
+          On yes, the coordinator adds \"probe 3's 2 (Sonnet)\" to budget.thinking_probe_by_agent, on that same single
+          line with an ASCII apostrophe (prepare refuses a paid run without it, whoever runs it) and runs `bash spikes/thinking-probe/run.sh`" } }
+  - { id: V.agent-between-tools, stage: V, kind: module, track: engineering, status: done,
+      needs: [V.spike.thinking-probe], branch: V/agent-between-tools,
+      what: "V.thinking-off follow-up after thinking-probe probe 3 (run 20261206T152221Z): SRV-AGENT between_tools_amendment.
+        FR-AGENT-13 (a) gains (a2) bounds.between_tools_models = [claude-sonnet-5-5]: a tool-less thinking_off call that
+        sets the new StageCall field between_tools adds CLAUDE_CODE_DISABLE_THINKING=1 and
+        CLAUDE_CODE_EXTRA_BODY={\"thinking\":{\"type\":\"between_tools\"}} besides MAX_THINKING_TOKENS=0; Haiku keeps the
+        capability override, Opus keeps MAX_THINKING_TOKENS=0 alone (no off value accepted, thinking budgeted inside
+        output); tool calls unchanged. 'Sends no thinking field' corrected to the measured adaptive. Opt-in because
+        probe 3 broke the output-format instruction in 2 of 2 calls and showed no output reduction (214, 242 vs the
+        control's 236): no shipped caller changes. Spec, Red, Green; no paid call",
+      built: "spec 1db478c2 (approved), Red 06940f93, Green 8684b680: provider.BETWEEN_TOOLS_MODELS, BETWEEN_TOOLS_ENV,
+        thinking_env(model, *, between_tools, tool_call), StageCall.between_tools (default False). tests/agent 407
+        passed, 6 skipped (live, image); ruff, mypy --strict clean; trace-check 0; guard-tests P7/P8 pass; probe
+        self-test ok and probe 3's env == provider.thinking_env(sonnet, between_tools=True)",
+      review: "deep-reviewer (Fable): spec round 1 on d011b3e2 changes (B1 unsupported output-shrink/headroom claims;
+        B2 the pair broke the probe's output-format instruction 2 of 2 and no shipped shape measured -> opt-in per
+        call); round 2 on 7aa2994f VERDICT approve, non-blocking applied. Code round 1 on 8684b680 VERDICT approve, no
+        blocking; applied: the field comment says no effect without thinking_off. Left: a Sonnet tool-call case through
+        _drive (add when a caller opts in), MappingProxyType for BETWEEN_TOOLS_ENV, the older loop duplicated by the
+        exact-dict test",
+      follow_up: "a caller that wants Sonnet thinking off (SRV-TUTOR tutor, SRV-FRESH freshness_scan/report, the SRV-GOAL
+        draft) first measures its own output contract with the pair through the shipped provider (paid: needs an owner
+        budget line), then amends its spec to set between_tools, with a [live] check through `reader up`.
+        spikes/thinking-probe/probe.py self-test's 'arm minus the added keys == provider.thinking_env(m)' still holds
+        (provider.thinking_env defaults to between_tools=False)",
+      renamed: "2026-12-06, coordinator: StageCall.between_tools and thinking_env's keyword renamed to api_thinking_off
+        (callers set api_thinking_off): ci-local failed SRV-TUTOR's injection vector cell-asks-for-tool (no StageCall
+        field name may contain `tool`). SRV-AGENT between_tools_amendment decision 6; deep-reviewer round 1 changes
+        (stale spec mentions), fixed" }
   - { id: V.spike.rerank-local, stage: V, kind: spike, status: blocked, needs: [V.spike.prefix-find],
       branch: V/rerank-local,
       prepared: "spikes/rerank-local/ (owner-run, zero credit, about 25 min; BAAI/bge-reranker-v2-m3 rev 953dc6f6 on
@@ -4116,12 +4825,15 @@ tasks:
         lesson id, longest-prefix route keys, documented 100-revision and 50-question limits, assumptions marked)",
       note: "owner, optional: deny rules for ~/reader-live/datasets/** in .claude/settings.json so agents cannot open the
         private dataset (README privacy rule 4)" }
-  - { id: V.lesson-dataset-label, stage: V, kind: spike, status: blocked, readiness: ready-to-run,
+  - { id: V.lesson-dataset-label, stage: V, kind: spike, status: done,
+      result: "2026-12-05, run by the agent: 61 calls, 57 ok, 4 invalid (3 json_parse, 1 spec_too_long), $0.021452 of
+        the $0.10 cap. 22 of 57 moments want a diagram (comparison_table 9, tree 7, flow 3, timeline 2, chart 1); the
+        candidate flag agrees on 49 of 57. Keys: 1 of 18 judged items derivable, so graded items need compile-time
+        keys (ADR-0041 check kind). Counts in spikes/lesson-dataset/README.md run log; labels private in the dataset
+        directory",
       needs: [V.lesson-dataset], branch: V/lesson-dataset-label,
-      reason: "ready to run; the paid run reads the Keychain token, which only the owner may start (T9 allows no
-        ready-to-run status, so the task is blocked on that step alone)",
-      ask: "run `bash spikes/lesson-dataset/label.sh` (hard cap $0.10), or grant the agent a budget.*_by_agent line and
-        an allow rule for it",
+      owner_decision: "2026-12-04, confirm round 3: the agent may run `bash spikes/lesson-dataset/label.sh` itself
+        (budget line dataset_label_by_agent, lifetime cap $0.10, allow rule in .claude/settings.json)",
       what: "owner 2026-12-04 (docs/decisions/2026-12-04-owner-confirm.md item 3): label the dataset's thinking moments
         with Haiku 5.5, about $0.03, output private under ~/reader-live/datasets",
       built: "spikes/lesson-dataset/label.py + label.sh (README 'Labelling pass', prompt label-v1): one Haiku 5.5 call per
@@ -4216,13 +4928,116 @@ tasks:
   - { id: S7.WEB-KB, stage: 7, kind: module, track: product, status: todo, needs: [S7.SRV-KB, S4.WEB-UI] }
   - { id: S7.live, stage: 7, kind: live, status: todo, needs: [S7.SRV-EXPORT, S7.SRV-MCP, S7.WEB-KB] }
 
-  # Stage 8 — sharing and paired programs
-  - { id: S8.SRV-SHARE, stage: 8, kind: module, track: product, status: todo, needs: [S7.live] }
-  - { id: S8.WEB-COHORT, stage: 8, kind: module, track: product, status: todo, needs: [S8.SRV-SHARE] }
-  - { id: S8.live, stage: 8, kind: live, status: todo, needs: [S8.WEB-COHORT] }
+  # Stage 8 — sharing and paired programs: removed by the owner on 2026-12-04 (ADR-0045 accepted, confirm round 4).
+  # The three tasks stay as a trace, closed as removed: never built; nothing depends on them.
+  - { id: S8.SRV-SHARE, stage: 8, kind: module, track: product, status: done, needs: [S7.live],
+      result: "removed, never built (ADR-0045 accepted 2026-12-04)" }
+  - { id: S8.WEB-COHORT, stage: 8, kind: module, track: product, status: done, needs: [S8.SRV-SHARE],
+      result: "removed, never built (ADR-0045 accepted 2026-12-04)" }
+  - { id: S8.live, stage: 8, kind: live, status: done, needs: [S8.WEB-COHORT],
+      result: "removed, never written (ADR-0045 accepted 2026-12-04)" }
+  - { id: V.owner.adr-0045, stage: V, kind: owner, status: done, needs: [],
+      result: "2026-12-04 confirm round 4 (docs/decisions/2026-12-04-owner-confirm-4.md, 3b80011b): ADR-0045 accepted,
+        ADR-0016 rejected, sign-up kept as is (open question 2 option (a))",
+      branch: V/drop-sharing, adr: docs/adr/0045-drop-sharing-and-paired-programs.md,
+      owner_decision: "2026-12-04, in the session: «Давай отсюда уберем совместную учебу, лишнее точно» (removes
+        roadmap stage 8: sharing, roles for other people, paired study and teaching programs, cohorts, pair
+        sessions; SRV-SHARE, WEB-COHORT, S8.live)",
+      what: "ADR-0045 (proposed) records the removal: Decision 1 out of scope; ADR-0016 to be rejected; sign-up
+        (ADR-0031) stays; amends ADR-0001, 0002, 0003, 0004, 0005, 0006, 0008, 0010, 0011, 0012, 0013, 0015, 0017,
+        0022, 0025, 0031, 0032, 0039, 0042 with one pointer line each (A3); roadmap stage 8 marked removed,
+        docs/architecture.md section 4 and README.md updated (A4). No code, config or approved spec changed",
+      review: "deep-reviewer round 1 (aa70ecea): changes-required, 6 blocking (ADR-0022 routes/memory/verified_by
+        rows; B8 judge/eval path and entitled-caller rule kept; non-owner accounts hold no course, false users[]
+        grant claim dropped; Caller.roles is the account role, kept; VEC-DEPLOY-4 and VEC-CLI-5; roadmap A4
+        sentences and handoff table), all fixed in 5a44d541. Round 2 (5a44d541): VERDICT approve, no blocking; its
+        4 non-blocking notes applied (open question 2(b) split, P10 wording, SRV-EXPORT roadmap sentence,
+        FR-INGEST-15 wording)",
+      reason: "ADR status is the owner's (H3); a change that adds or amends an ADR is merged by the owner (ADR-0039 A9)",
+      ask: "ADR-0045: accept, change or reject; on accept, set ADR-0016 to rejected (not superseded). Open question
+        2: without stage 8 a non-owner account (sign-up or configured learner) can never hold a course in v1;
+        (a) keep open sign-up as it is (accounts sign in to an empty app), (b1) set `sharing.signup: \"off\"` in
+        config (no ADR), (b2) make \"off\" the absent-key default (owner amendment note on ADR-0031 plus SRV-AUTH
+        FR-AUTH-23 and its tests), or (c) a follow-up ADR (remove sign-up and learner accounts, or let an account build its own courses on its
+        own provider)?" }
+  - { id: V.drop-sharing-cleanup, stage: V, kind: module, track: engineering, status: done, needs: [V.owner.adr-0045],
+      branch: V/sharing-cleanup,
+      result: "2026-12-05. Rows 1–7 and row 8 except SRV-LESSON (V.lesson-graded-cells does its wording line). Pair
+        kernel, its network and forwarder gone from compose.yaml, OPS-DEPLOY/-CLI/-SANDBOX, SRV-KERNEL, kernelvm POOL
+        and KERNEL_NAME, the kernel-token pattern (three forms; `kernel-token-kernel-pair-1` refused); runtime-B ports
+        renumbered (users start at host_port_base + 4: kernel-user-ivan 18804/18805), so max_kernel_services 8 admits
+        six users. Migration 0004_drop_invitations drops the stub table ([db] round-trip test). Text-only wording in
+        SRV-CONFIG, -SEARCH, -INGEST, -AGENT, -LEARNER, WEB-MANAGE, WEB-UI. [vm] tests adapted (pool plus two users
+        for the four-kernel reset, plus six for the cold eight; bench and token on a user kernel) but not run here.
+        A running stack keeps an orphaned pair kernel container and network until `reader down` (`reader up` has no
+        --remove-orphans): run `reader down` once before the next `reader up`. e2e/live/stage-V-kernel-b.sh expects
+        >= 3 kernels. The owner's reader.yaml may still carry `sharing.invitations`; it loads (opaque) and is ignored",
+      review: "deep-reviewer (Fable) round 1: changes (3 blocking: stage-V-kernel-b.sh kernel count, FR-CLI-4's planned
+        user counts, pair names in spec prose against ADR-0045 verified_by), all fixed",
+      what: "ADR-0045 Rework rows 1–8, after the owner accepts it: drop the kernel-pair-1 service, sb-pair-1 network
+        and fwd-pair-1 forwarder (OPS-DEPLOY, OPS-CLI, OPS-SANDBOX, SRV-KERNEL, deploy/compose.yaml,
+        reader.cli.kernelvm POOL, reader.cli.stack token pattern, their fixtures and tests); drop the `invitations`
+        stub table by a new migration (SRV-AUTH, reader.auth.manage); `sharing.invitations` out of
+        deploy/reader.example.yaml (keep `signup` under `sharing`); text-only edits: FR-SEARCH-22 'course roles'
+        becomes 'account role' (Caller.roles and the request hash stay), 'until SRV-SHARE' and 'sharing is deferred'
+        in SRV-SEARCH, SRV-INGEST, SRV-LESSON, WEB-MANAGE, WEB-UI, SRV-AGENT, SRV-CONFIG, SRV-LEARNER.
+        Specs change with their tests (H2); deployment and kernel routes are a complex area (sandbox), so
+        deep-reviewer must approve. Coordinate with V.kernel-runtime-b (blocked), whose runtime-B plans list
+        kernel-pair-1",
+      note: "about 220–470 lines over about 45 files (ADR-0045 Rework estimates)" }
+  - { id: V.test-db-hygiene, stage: V, kind: setup, track: engineering, status: done, needs: [], branch: V/pg-drop,
+      what: "test infrastructure only (conftests, no test assertion and no spec changed): every per-test `pg` fixture
+        (13 package conftests; obs and plan re-export jobs' and pipeline's) and pipeline `fresh_pg` drop their
+        database after the test with DROP DATABASE IF EXISTS … WITH (FORCE), which also ends connections a test left
+        open (fresh_pg through the autouse drop_fresh_databases, which tests/plan/conftest.py now re-exports too);
+        tutor, freshness and agent `pg` dispose the engines their world() helper made (registry ENGINES, as kb's
+        world disposes), then drop in a finally; tests/learner/conftest.py
+        no longer sets TESTCONTAINERS_RYUK_DISABLED=true at import (it applied to the whole session, so a killed
+        run left every container behind)",
+      why: "investigator: databases were never dropped, ~16 GB of test databases plus WAL (~26.6 GB peak) filled the
+        Docker VM disk and the last package (tutor) failed with 'No space left on device'; world() engines never
+        disposed reached 67/69 of max_connections 100, and with GC disabled tests/tutor gave 34 'too many clients'",
+      measured: "after the change, probe after each pg test (client backends / databases / summed pg_database_size):
+        tests/tutor with GC disabled 213 passed, 0 errors, 85 pg tests at 1 / 3 / 22 MB flat; tests/tutor
+        tests/freshness tests/agent -p no:randomly 839 passed, 8 skipped (live, image build), tutor 85, freshness
+        43, agent 114 pg tests all at 1 / 3 / 22 MB flat; one DB file per other changed package (auth, config,
+        ingest, jobs, kb, kernels, learner, lessons, search, pipeline incl. fresh_pg) 194 passed, flat at
+        1 / 3 / 22 MB; tests/plan (30 pg tests) + tests/freshness 304 passed, flat at 1 / 3 / 22 MB (before the
+        review fix plan grew ~11.6 MB per test); no container of these runs left behind (Ryuk on)",
+      review: "deep-reviewer (Fable) round 1: changes, 1 blocking fixed without a second round: tests/plan re-exported
+        pipeline's pg but not its autouse drop, so plan leaked one database per test -> drop_fresh_databases
+        re-exported, plan re-measured flat. Non-blocking applied: the dispose loop runs in try/finally so the DROP
+        always runs. Not applied: the restore-tables Ryuk line (H2, see note); test_auth_cli's r_<db> role stays in
+        the cluster (tiny, predates this change)",
+      note: "tests/cli/test_restore_tables.py still sets TESTCONTAINERS_RYUK_DISABLED with setdefault at import (it
+        is traced to OPS-CLI, H2): in a full run that still disables Ryuk for the session; removing that line needs
+        a paired OPS-CLI spec change (done by the coordinator in 56b5061e)" }
+  - { id: V.kernel-fwd-close, stage: V, kind: module, track: engineering, status: done, needs: [],
+      branch: "V/fwd-close (from V/wave4); not pushed, no PR (coordinator merges)",
+      result: "2026-12-06. Red fc9ce6f3, Green 938aa83f, review fixes ba188af1 plus the post-approval text and margin
+        commit. relay() closes the accepted socket directly only when no transport took it over, waits for both
+        transports' close bounded by CLOSE_TIMEOUT_S = 10 s (chosen), then aborts only those still open (CPython 3.13
+        raises on an abort of a self-closed transport) and frees the slot after. Measured: the three [unit] tests
+        are Red on the old script and Green on the fix, 10 runs each in python:3.13-slim and python:3.14-slim-trixie
+        containers (Linux socket pair capacity 233,152 bytes, macOS 8,192); the whole test_kernel_fwd.py 29 passed
+        on macOS with the image built; test_relays_both_ports_byte_exact and test_65th_connection_closed_and_limits_held
+        passed 5 of 5 repeated runs. Open, non-blocking: a log line for an aborted tail; FR-DEPLOY-17 (b) still says
+        'until either side closes'",
+      review: "deep-reviewer (Fable) round 1 changes (5 blocking: abort of a closed transport raises on 3.13, abort
+        not pinned, slot while closing not observed, tail margin and no Linux run, spec scope), all fixed; round 2
+        approve on ba188af1, no blocking",
+      what: "the kernel forwarder's relay() closes the accepted socket under the transport that owns it
+        (deploy/images/kernel_fwd.py finally: writer.close() then conn.close()): a buffered tail (up to the 64 KiB
+        high-water mark plus one 64 KiB read) is never sent, and the reused descriptor number breaks a later connection's selector key, which never relays
+        and leaks one of the 64 slots. Investigator root cause (reproduced on macOS and Linux) of the CI flakes
+        test_relays_both_ports_byte_exact ['relay','True','False'] and test_65th_connection_closed_and_limits_held
+        (recv timeout). OPS-DEPLOY FR-DEPLOY-19 with [unit] tests in server/tests/deploy/test_kernel_fwd.py (H2);
+        kernel relays are a complex area: deep-reviewer approve before merge" }
 
   # Stage 9 — pilot rollout and load measurement
   - { id: S9.rolling-compile, stage: 9, kind: setup, status: todo, needs: [S6.live],
       what: "keep two plan stages of the Bashir course compiled ahead of the owner; spends credit per lesson (ledger)" }
-  - { id: S9.capacity, stage: 9, kind: live, status: todo, needs: [S8.live],
+  - { id: S9.capacity, stage: 9, kind: live, status: todo, needs: [S7.live],
+      note: "needs was [S8.live]; stage 8 was removed by the owner on 2026-12-04 (ADR-0045 proposed), so stage 9
+        follows stage 7",
       what: "two weeks of measurements → docs/capacity.md → proposed VPS ADR" }

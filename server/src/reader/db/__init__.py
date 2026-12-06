@@ -38,7 +38,7 @@ def _procrastinate_versions() -> Path:
 
 # Declared list of version directories (no scan): SRV-AUTH's, SRV-LESSON's, SRV-EVENTS's, SRV-INGEST's,
 # SRV-SEARCH's, SRV-AGENT's, SRV-PIPELINE's, SRV-TUTOR's, SRV-FRESH's, SRV-CONFIG's, SRV-KB's,
-# procrastinate's.
+# SRV-LEARNER's, procrastinate's.
 VERSION_LOCATIONS: Final[list[Path]] = [
     SCRIPT_LOCATION / "versions",
     _HERE.parent / "lessons" / "migrations",
@@ -53,6 +53,8 @@ VERSION_LOCATIONS: Final[list[Path]] = [
     _HERE.parent / "freshness" / "migrations",  # SRV-FRESH paired change (FR-AUTH-1 note)
     _HERE.parent / "config" / "migrations",  # SRV-CONFIG FR-CONFIG-26 paired change (FR-AUTH-1 note)
     _HERE.parent / "kb" / "migrations",  # SRV-KB FR-KB-8 paired change (FR-AUTH-1 note)
+    _HERE.parent / "learner" / "migrations",  # SRV-LEARNER FR-LEARNER-2 paired change (FR-AUTH-1 note)
+    _HERE.parent / "goal" / "migrations",  # SRV-GOAL FR-GOAL-2 paired change (FR-AUTH-1 note)
     _procrastinate_versions(),
 ]
 # pg_advisory_lock(namespace, key): this namespace is for migrations only ("RDMG"); SRV-EVENTS uses another.

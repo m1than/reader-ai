@@ -1,0 +1,37 @@
+# VEC-GOAL-7 — goal relevance (SRV-GOAL FR-GOAL-16), hand-written from ADR-0046 Decision 1 ("derived, never
+# stored"): focus_concepts = the union of the focus lessons' `teaches`; needed_concepts = every concept reachable from
+# a focus concept by one or more `requires` edges (ADR-0041 Decision 4), with no subtraction (a mastered concept stays
+# needed); goal_relevant(c) iff c in focus_concepts ∪ needed_concepts. Concept ids are canonical (the caller resolves
+# aliases). Outputs are sorted lists. `focus` is the version's focus lessons after read-time validation.
+
+cases:
+  - id: no-focus
+    focus: []
+    teaches: { L1: [con:a] }
+    requires: { con:a: [con:b] }
+    expect: { focus_concepts: [], needed_concepts: [], relevant: [] }
+  - id: one-lesson-chain
+    focus: [L2]
+    teaches: { L1: [con:a], L2: [con:c, con:d] }
+    requires: { con:c: [con:b], con:b: [con:a], con:d: [] }
+    expect: { focus_concepts: [con:c, con:d], needed_concepts: [con:a, con:b], relevant: [con:a, con:b, con:c, con:d] }
+  - id: cycle-is-finite
+    focus: [L1]
+    teaches: { L1: [con:a] }
+    requires: { con:a: [con:b], con:b: [con:a] }
+    expect: { focus_concepts: [con:a], needed_concepts: [con:a, con:b], relevant: [con:a, con:b] }
+  - id: focus-concept-needed-by-another-focus
+    focus: [L1, L2]
+    teaches: { L1: [con:a], L2: [con:b] }
+    requires: { con:b: [con:a] }
+    expect: { focus_concepts: [con:a, con:b], needed_concepts: [con:a], relevant: [con:a, con:b] }
+  - id: lesson-without-teaches
+    focus: [L3]
+    teaches: { L1: [con:a] }
+    requires: {}
+    expect: { focus_concepts: [], needed_concepts: [], relevant: [] }
+  - id: unknown-required-concept-is-kept
+    focus: [L1]
+    teaches: { L1: [con:a] }
+    requires: { con:a: [con:z] }
+    expect: { focus_concepts: [con:a], needed_concepts: [con:z], relevant: [con:a, con:z] }

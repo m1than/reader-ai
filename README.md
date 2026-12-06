@@ -6,7 +6,6 @@ Turn any study material into an interactive, verified notebook course, and study
 - **Compile** it into one `.ipynb` lesson per unit: diagnostics, reading route, explanations with citations, what changed since publication, errata, trade-off tables, labs with independent expected values, recall cards.
 - **Verify** every lesson before it is published: fact-check, lab execution in a sandbox, adversarial review by a fresh agent, two owner gates.
 - **Study** in the same place: one click to resume, a sandboxed kernel for practice, a tutor bound to the current cell, spaced repetition, a habit tracker built on the four laws of *Atomic Habits*.
-- **Share** courses, run paired study and teaching programs; every person's tutor runs on their own credentials.
 - **Connect** other agents over MCP to the knowledge base the study produces, organised by sectors.
 
 Self-hosted: Docker Compose behind Caddy, Postgres with pgvector, passkey sign-in, one declarative `reader.yaml` with secrets kept in the OS keychain.
@@ -20,7 +19,6 @@ Users own what they build: the whole knowledge base can be downloaded at any tim
 Plans (ADR-0017, v2):
 - **Free:** the user's own Claude Code or Codex agent runs the pipeline over MCP.
 - **Pro and Max:** reader-ai runs the transformation on its own models, with credits sized in pages of material and a 70% gross margin over model cost.
-- Pages shared by link with people who were not invited and have no plan or provider are read-only.
 
 | ADR | Decision |
 | --- | --- |
@@ -39,7 +37,7 @@ Plans (ADR-0017, v2):
 | [0013](docs/adr/0013-frontend-and-rendering.md) | React, Storybook workbench, safe rendering |
 | [0014](docs/adr/0014-sandbox-security.md) | Sandbox for lab execution |
 | [0015](docs/adr/0015-mcp-knowledge-connector.md) | MCP connector over the sectorized knowledge base |
-| [0016](docs/adr/0016-sharing-and-paired-programs.md) | Sharing, roles, paired programs |
+| [0016](docs/adr/0016-sharing-and-paired-programs.md) | Sharing, roles, paired programs: removed by the owner on 2026-12-04, to be rejected ([ADR-0045](docs/adr/0045-drop-sharing-and-paired-programs.md), proposed) |
 | [0017](docs/adr/0017-accounts-data-ownership-and-monetization.md) | Accounts, always-available export, monetization of transformation |
 | [0018](docs/adr/0018-agent-bus-traces-and-local-models.md) | Agent bus, run traces and quality signals (v1); evaluation, local models, tuning (v2) |
 | [0019](docs/adr/0019-autonomous-agent-mode.md) | Autonomous agent mode: the agent approves specs and merges; the owner reviews after |

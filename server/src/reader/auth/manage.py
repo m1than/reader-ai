@@ -31,7 +31,7 @@ log = logging.getLogger("reader.auth")
 HEX16: Final = re.compile(r"[0-9a-f]{16}")
 LABEL_MAX: Final = 64
 # SRV-AUTH's own tables: rows that describe the account, not data the user owns (FR-AUTH-40).
-OWN_TABLES: Final = ("sessions", "webauthn_credentials", "auth_challenges", "bootstrap_tokens", "invitations")
+OWN_TABLES: Final = ("sessions", "webauthn_credentials", "auth_challenges", "bootstrap_tokens")
 _REFERENCES: Final = text(
     "SELECT c.conrelid::regclass::text, a.attname FROM pg_constraint c"
     " CROSS JOIN LATERAL unnest(c.conkey, c.confkey) AS k(src, dst)"
@@ -62,7 +62,6 @@ _DELETE_ACCOUNT: Final = tuple(
         "DELETE FROM bootstrap_tokens WHERE user_id = :u",
         "DELETE FROM sessions WHERE owner_id = :u",
         "DELETE FROM webauthn_credentials WHERE owner_id = :u",
-        "DELETE FROM invitations WHERE owner_id = :u",  # the invitations it issued: account rows (OWN_TABLES)
         "DELETE FROM users WHERE id = :u",
     )
 )

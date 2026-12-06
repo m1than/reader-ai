@@ -1,0 +1,128 @@
+# VEC-GOAL-6 — drift re-ask triggers (SRV-GOAL FR-GOAL-17), hand-written from ADR-0046 Decision 3 (slice 1: 50% of
+# the plan's lessons done, a re-plan, the plan's end date passed; at most one re-ask per 7 days; the owner's answer
+# 6, confirm round 5). `due(now, goal, plan, lessons, reasks, policy)` returns the trigger or null. The 7-day rate
+# counts the current version's approval as well as every re-ask (SRV-GOAL FR-GOAL-17).
+#   goal: null (no current version) or {approved_at} of the current version
+#   plan: null or {start_date, total_weeks, confirmed_at} (SRV-PLAN study_plans); end = start_date + 7 × total_weeks − 1
+#   lessons: {total, done} — the course's lessons not deleted and not skipped, and those with a lesson_progress row
+#   reasks: [{trigger, offered_at}] of this course, any answer
+# Times are UTC; "today" is now's UTC date. Priority when several hold: end_passed, replan, half.
+
+policy:
+  min_days_between: 7
+  half_share: 0.5
+  order: [end_passed, replan, half]
+
+cases:
+  - id: no-current-goal
+    now: "2026-11-20T10:00:00Z"
+    goal: null
+    plan: { start_date: "2026-10-01", total_weeks: 4, confirmed_at: "2026-11-15T10:00:00Z" }
+    lessons: { total: 4, done: 4 }
+    reasks: []
+    expect: null
+  - id: half-reached
+    now: "2026-11-20T10:00:00Z"
+    goal: { approved_at: "2026-11-01T10:00:00Z" }
+    plan: { start_date: "2026-11-01", total_weeks: 8, confirmed_at: "2026-11-01T09:00:00Z" }
+    lessons: { total: 4, done: 2 }
+    reasks: []
+    expect: half
+  - id: approved-six-days-ago-is-not-re-asked
+    now: "2026-11-20T10:00:00Z"
+    goal: { approved_at: "2026-11-14T10:00:01Z" }
+    plan: { start_date: "2026-10-01", total_weeks: 4, confirmed_at: "2026-10-01T09:00:00Z" }
+    lessons: { total: 4, done: 4 }
+    reasks: []
+    expect: null
+  - id: one-below-half
+    now: "2026-11-20T10:00:00Z"
+    goal: { approved_at: "2026-11-01T10:00:00Z" }
+    plan: { start_date: "2026-11-01", total_weeks: 8, confirmed_at: "2026-11-01T09:00:00Z" }
+    lessons: { total: 3, done: 1 }
+    reasks: []
+    expect: null
+  - id: no-lessons-no-half
+    now: "2026-11-20T10:00:00Z"
+    goal: { approved_at: "2026-11-01T10:00:00Z" }
+    plan: null
+    lessons: { total: 0, done: 0 }
+    reasks: []
+    expect: null
+  - id: half-only-once
+    now: "2026-12-20T10:00:00Z"
+    goal: { approved_at: "2026-11-01T10:00:00Z" }
+    plan: { start_date: "2026-11-01", total_weeks: 12, confirmed_at: "2026-11-01T09:00:00Z" }
+    lessons: { total: 4, done: 3 }
+    reasks: [{ trigger: half, offered_at: "2026-11-20T10:00:00Z" }]
+    expect: null
+  - id: rate-limit-six-days
+    now: "2026-11-20T10:00:00Z"
+    goal: { approved_at: "2026-11-01T10:00:00Z" }
+    plan: { start_date: "2026-11-01", total_weeks: 8, confirmed_at: "2026-11-01T09:00:00Z" }
+    lessons: { total: 4, done: 2 }
+    reasks: [{ trigger: replan, offered_at: "2026-11-14T10:00:01Z" }]
+    expect: null
+  - id: rate-limit-exactly-seven-days-allows
+    now: "2026-11-21T10:00:00Z"
+    goal: { approved_at: "2026-11-01T10:00:00Z" }
+    plan: { start_date: "2026-11-01", total_weeks: 8, confirmed_at: "2026-11-01T09:00:00Z" }
+    lessons: { total: 4, done: 2 }
+    reasks: [{ trigger: replan, offered_at: "2026-11-14T10:00:00Z" }]
+    expect: half
+  - id: replan-after-approval
+    now: "2026-11-20T10:00:00Z"
+    goal: { approved_at: "2026-11-01T10:00:00Z" }
+    plan: { start_date: "2026-11-01", total_weeks: 8, confirmed_at: "2026-11-10T10:00:00Z" }
+    lessons: { total: 4, done: 0 }
+    reasks: []
+    expect: replan
+  - id: plan-confirmed-before-approval
+    now: "2026-11-20T10:00:00Z"
+    goal: { approved_at: "2026-11-01T10:00:00Z" }
+    plan: { start_date: "2026-11-01", total_weeks: 8, confirmed_at: "2026-11-01T09:59:59Z" }
+    lessons: { total: 4, done: 0 }
+    reasks: []
+    expect: null
+  - id: replan-already-asked-about
+    now: "2026-11-30T10:00:00Z"
+    goal: { approved_at: "2026-11-01T10:00:00Z" }
+    plan: { start_date: "2026-11-01", total_weeks: 8, confirmed_at: "2026-11-10T10:00:00Z" }
+    lessons: { total: 4, done: 0 }
+    reasks: [{ trigger: replan, offered_at: "2026-11-11T10:00:00Z" }]
+    expect: null
+  - id: replan-beats-half
+    now: "2026-11-20T10:00:00Z"
+    goal: { approved_at: "2026-11-01T10:00:00Z" }
+    plan: { start_date: "2026-11-01", total_weeks: 8, confirmed_at: "2026-11-10T10:00:00Z" }
+    lessons: { total: 4, done: 2 }
+    reasks: []
+    expect: replan
+  - id: end-not-passed-on-its-last-day
+    now: "2026-10-28T23:59:59Z"
+    goal: { approved_at: "2026-10-01T10:00:00Z" }
+    plan: { start_date: "2026-10-01", total_weeks: 4, confirmed_at: "2026-10-01T09:00:00Z" }
+    lessons: { total: 4, done: 1 }
+    reasks: []
+    expect: null
+  - id: end-passed
+    now: "2026-10-29T00:00:00Z"
+    goal: { approved_at: "2026-10-01T10:00:00Z" }
+    plan: { start_date: "2026-10-01", total_weeks: 4, confirmed_at: "2026-10-01T09:00:00Z" }
+    lessons: { total: 4, done: 3 }
+    reasks: []
+    expect: end_passed
+  - id: end-passed-already-asked
+    now: "2026-11-20T10:00:00Z"
+    goal: { approved_at: "2026-10-01T10:00:00Z" }
+    plan: { start_date: "2026-10-01", total_weeks: 4, confirmed_at: "2026-10-01T09:00:00Z" }
+    lessons: { total: 4, done: 1 }
+    reasks: [{ trigger: end_passed, offered_at: "2026-10-30T10:00:00Z" }]
+    expect: null
+  - id: end-passed-again-after-a-replan-beats-replan
+    now: "2026-11-10T10:00:00Z"
+    goal: { approved_at: "2026-10-01T10:00:00Z" }
+    plan: { start_date: "2026-10-01", total_weeks: 5, confirmed_at: "2026-11-02T10:00:00Z" }
+    lessons: { total: 4, done: 1 }
+    reasks: [{ trigger: end_passed, offered_at: "2026-10-30T10:00:00Z" }]
+    expect: end_passed

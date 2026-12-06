@@ -1,5 +1,5 @@
 # VEC-DEPLOY-2: allowed pairs of services that share at least one network.
-# Sources: ADR-0012 (edge/core), ADR-0022 (kernel routes: api ↔ kernel-<user>, kernel-pair-*; worker ↔ kernel-verify,
+# Sources: ADR-0012 (edge/core), ADR-0022 (kernel routes as amended by ADR-0045: api ↔ kernel-<user>; worker ↔ kernel-verify,
 # kernel-agent; no other service reaches a kernel), ADR-0025 (only worker ↔ agent-proxy; agent-proxy alone has
 # provider egress), ADR-0032 (otel: api, worker, rotel; obs: rotel, mlflow, worker for retention only; obs-ui: caddy,
 # mlflow). The [config] test renders the model with every profile (default, kernels, agents, mcp, observability) plus
@@ -13,7 +13,6 @@ allowed:
   - [api, worker]              # core
   - [api, postgres]            # core
   - [api, kernel-user-ivan]    # sb-user-ivan
-  - [api, kernel-pair-1]       # sb-pair-1
   - [worker, mcp]              # core
   - [worker, postgres]         # core
   - [worker, agent-proxy]      # agentnet
@@ -43,11 +42,8 @@ internet_egress: [caddy, agent-proxy]   # members of the only non-internal netwo
 # (com.docker.network.bridge.enable_icc "false"), so these pairs share a network but cannot connect.
 allowed_icc_off:
   - [fwd-verify, fwd-agent]
-  - [fwd-verify, fwd-pair-1]
   - [fwd-verify, fwd-user-ivan]
-  - [fwd-agent, fwd-pair-1]
   - [fwd-agent, fwd-user-ivan]
-  - [fwd-pair-1, fwd-user-ivan]
 never:
   # explicit negatives, also implied by `allowed` being exact
   - [worker-judge, mcp]
@@ -57,10 +53,9 @@ never:
   - [worker-judge, jaeger]
   - [worker-judge, kernel-verify]
   - [worker-judge, kernel-agent]
-  - [worker-judge, kernel-pair-1]
   - [worker-judge, kernel-user-ivan]
   - [kernel-verify, kernel-agent]
-  - [kernel-user-ivan, kernel-pair-1]
+  - [kernel-user-ivan, kernel-verify]
   - [kernel-agent, agent-proxy]
   - [kernel-verify, postgres]
   - [api, agent-proxy]
@@ -71,7 +66,6 @@ never:
   - [embed, agent-proxy]
   - [embed, caddy]
   - [embed, kernel-user-ivan]
-  - [embed, kernel-pair-1]
   - [embed, kernel-verify]
   - [embed, kernel-agent]
   - [caddy, rotel]             # ADR-0032: the edge never reaches the collector
@@ -82,7 +76,6 @@ never:
   - [mlflow, mcp]
   - [mlflow, kernel-verify]
   - [mlflow, kernel-agent]
-  - [mlflow, kernel-pair-1]
   - [mlflow, kernel-user-ivan]
   - [rotel, postgres]
   - [rotel, embed]
@@ -90,7 +83,6 @@ never:
   - [rotel, mcp]
   - [rotel, kernel-verify]
   - [rotel, kernel-agent]
-  - [rotel, kernel-pair-1]
   - [rotel, kernel-user-ivan]
   # ADR-0033: Jaeger reaches nothing and is reached by rotel and caddy only.
   - [jaeger, api]
@@ -102,5 +94,4 @@ never:
   - [jaeger, mcp]
   - [jaeger, kernel-verify]
   - [jaeger, kernel-agent]
-  - [jaeger, kernel-pair-1]
   - [jaeger, kernel-user-ivan]

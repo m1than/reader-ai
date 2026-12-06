@@ -36,6 +36,8 @@ def test_version_locations_are_a_declared_list() -> None:
         "freshness/migrations",
         "config/migrations",  # SRV-CONFIG FR-CONFIG-26 paired change (FR-AUTH-1 note, V/manage)
         "kb/migrations",  # SRV-KB FR-KB-8 paired change (FR-AUTH-1 note)
+        "learner/migrations",  # SRV-LEARNER FR-LEARNER-2 paired change (FR-AUTH-1 note)
+        "goal/migrations",  # SRV-GOAL FR-GOAL-2 paired change (FR-AUTH-1 note)
     ]
     assert [p.as_posix().rsplit("/procrastinate/", 1)[1] for p in theirs] == ["contrib/alembic/versions"]
     assert all(p.is_dir() for p in db.VERSION_LOCATIONS)
@@ -88,6 +90,44 @@ async def test_not_at_heads_when_one_branch_is_missing(pg: Pg) -> None:
     # The jobs branch's head (jobs_0004 since SRV-EVENTS FR-EVENTS-33's judge_requests, ADR-0039 B7b).
     await execute(engine, "DELETE FROM alembic_version WHERE version_num = 'jobs_0004'")
     assert await at_heads(engine) is False
+    await engine.dispose()
+
+
+async def test_0004_drops_the_invitations_stub_and_its_downgrade_restores_it(pg: Pg) -> None:
+    """FR-AUTH-13 (ADR-0045): at the heads no `invitations` table exists; 0004's downgrade re-creates the
+    empty stub with its owner_id foreign key, and its upgrade drops it again."""
+    import importlib.util
+
+    from sqlalchemy import text
+
+    from reader.db import VERSION_LOCATIONS, make_engine, migrate
+
+    path = VERSION_LOCATIONS[0] / "0004_drop_invitations.py"
+    spec = importlib.util.spec_from_file_location("auth_0004", path)
+    assert spec is not None and spec.loader is not None
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    assert (migration.revision, migration.down_revision) == ("0004_drop_invitations", "0003_manage")
+    exists = "SELECT to_regclass('public.invitations') IS NOT NULL"
+    fk = (
+        "SELECT count(*) FROM pg_constraint WHERE contype = 'f' AND conrelid = 'invitations'::regclass"
+        " AND confrelid = 'users'::regclass"
+    )
+    engine = make_engine(target(pg))
+    await migrate(engine)
+    head = "SELECT count(*) FROM alembic_version WHERE version_num = '0004_drop_invitations'"
+    assert await scalar(engine, head) == 1
+    assert await scalar(engine, exists) is False
+    async with engine.begin() as conn:
+        for statement in migration.DOWNGRADE:
+            await conn.execute(text(statement))
+    assert await scalar(engine, exists) is True
+    assert await scalar(engine, fk) == 1
+    assert await scalar(engine, "SELECT count(*) FROM invitations") == 0
+    async with engine.begin() as conn:
+        for statement in migration.UPGRADE:
+            await conn.execute(text(statement))
+    assert await scalar(engine, exists) is False
     await engine.dispose()
 
 
@@ -172,7 +212,8 @@ async def test_every_non_system_table_has_owner_id(pg: Pg, tmp_path: Path) -> No
                 )
             )
         }
-    assert {"webauthn_credentials", "sessions", "invitations"} <= set(tables)
+    assert {"webauthn_credentials", "sessions"} <= set(tables)
+    assert "invitations" not in tables  # FR-AUTH-13: 0004_drop_invitations (ADR-0045)
     for table in tables:
         if any(fnmatch.fnmatchcase(table, p) for p in patterns):
             continue

@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://reader-ai.local/schemas/lesson-cell-reader-metadata/1",
   "title": "metadata.reader of a lesson cell (ADR-0004), slice V.SRV-LESSON-min",
-  "description": "Validates the `reader` key of one cell's metadata, with jsonschema's FormatChecker (dates). The cell_type each kind requires is checked by FR-LESSON-1 from `x-cell-type`. Properties not declared for the cell's kind are refused (unevaluatedProperties).",
+  "description": "Validates the `reader` key of one cell's metadata, with jsonschema's FormatChecker (dates). The cell_type each kind requires is checked by FR-LESSON-1 from `x-cell-type`. Properties not declared for the cell's kind are refused (unevaluatedProperties). `x-graded-items` says where a kind's graded items sit (FR-LESSON-33): the list that holds them, or `$cell` when the cell itself is one item; an entry is a graded item when it carries `concepts`. `$defs/notebook_reader` validates the notebook-level `metadata.reader` (FR-LESSON-1 step 6b).",
   "type": "object",
   "unevaluatedProperties": false,
   "required": ["kind", "sectors", "provenance"],
   "properties": {
     "kind": {
-      "enum": ["diagnostic", "route", "explain", "changed", "erratum", "tradeoff", "lab", "recall", "notes", "open"]
+      "enum": ["diagnostic", "route", "explain", "changed", "erratum", "tradeoff", "lab", "recall", "notes", "open", "check"]
     },
     "sectors": {
       "type": "array",
@@ -28,7 +28,13 @@
     "lab": "code",
     "recall": "markdown",
     "notes": "markdown",
-    "open": "markdown"
+    "open": "markdown",
+    "check": "markdown"
+  },
+  "x-graded-items": {
+    "diagnostic": "questions",
+    "check": "items",
+    "recall": "$cell"
   },
   "allOf": [
     {
@@ -41,10 +47,17 @@
             "minItems": 1,
             "maxItems": 20,
             "items": {
+              "description": "A pretest question (ADR-0041 Decision 1): graded when it carries `concepts` and `answer`, which come together.",
               "type": "object",
               "required": ["id", "text"],
               "additionalProperties": false,
-              "properties": { "id": { "$ref": "#/$defs/slug" }, "text": { "$ref": "#/$defs/text" } }
+              "dependentRequired": { "concepts": ["answer"], "answer": ["concepts"] },
+              "properties": {
+                "id": { "$ref": "#/$defs/slug" },
+                "text": { "$ref": "#/$defs/text" },
+                "concepts": { "$ref": "#/$defs/item_concepts" },
+                "answer": { "$ref": "#/$defs/answer" }
+              }
             }
           },
           "routes": {
@@ -164,7 +177,20 @@
       "if": { "properties": { "kind": { "const": "recall" } } },
       "then": {
         "required": ["front", "back"],
-        "properties": { "front": { "$ref": "#/$defs/text" }, "back": { "$ref": "#/$defs/text" } }
+        "properties": {
+          "front": { "$ref": "#/$defs/text" },
+          "back": { "$ref": "#/$defs/text" },
+          "concepts": { "type": "array", "minItems": 1, "maxItems": 5, "uniqueItems": true, "items": { "$ref": "#/$defs/concept" } }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "check" } } },
+      "then": {
+        "required": ["items"],
+        "properties": {
+          "items": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "$ref": "#/$defs/graded_item" } }
+        }
       }
     },
     {
@@ -287,6 +313,69 @@
       ]
     },
     "citations": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/citation" } },
+    "concept": {
+      "description": "A concept id of SRV-KB's registry (`concept_id`), at most 64 characters.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^con:[a-z0-9]+(-[a-z0-9]+)*$",
+      "$ref": "#/$defs/single_line"
+    },
+    "item_concepts": {
+      "description": "A graded pretest or check item names exactly one concept (ADR-0041 Decision 1).",
+      "type": "array", "minItems": 1, "maxItems": 1, "items": { "$ref": "#/$defs/concept" }
+    },
+    "answer": {
+      "description": "The key of a graded item (ADR-0041 Decision 1). choice, number and exact are machine-graded; self is compared by the learner with `key`. FR-LESSON-1 step 7c checks that `correct` is a JSON integer below the number of options. A number key and its tolerance stay within 1e15, so a grader's float arithmetic on them stays finite and exact for integers.",
+      "oneOf": [
+        {
+          "type": "object", "required": ["type", "options", "correct"], "additionalProperties": false,
+          "properties": {
+            "type": { "const": "choice" },
+            "options": { "type": "array", "minItems": 2, "maxItems": 10, "uniqueItems": true, "items": { "$ref": "#/$defs/text" } },
+            "correct": { "type": "integer", "minimum": 0 }
+          }
+        },
+        {
+          "type": "object", "required": ["type", "value", "tolerance"], "additionalProperties": false,
+          "properties": {
+            "type": { "const": "number" },
+            "value": { "type": "number", "minimum": -1e15, "maximum": 1e15 },
+            "tolerance": { "type": "number", "minimum": 0, "maximum": 1e15 }
+          }
+        },
+        {
+          "type": "object", "required": ["type", "values"], "additionalProperties": false,
+          "properties": {
+            "type": { "const": "exact" },
+            "values": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" } }
+          }
+        },
+        {
+          "type": "object", "required": ["type", "key"], "additionalProperties": false,
+          "properties": { "type": { "const": "self" }, "key": { "$ref": "#/$defs/text" } }
+        }
+      ]
+    },
+    "graded_item": {
+      "description": "A `check` item: one concept and a key (ADR-0041 Decision 1).",
+      "type": "object",
+      "required": ["id", "text", "concepts", "answer"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "text": { "$ref": "#/$defs/text" },
+        "concepts": { "$ref": "#/$defs/item_concepts" },
+        "answer": { "$ref": "#/$defs/answer" }
+      }
+    },
+    "notebook_reader": {
+      "description": "The notebook-level `metadata.reader` (FR-LESSON-1 step 6b): `teaches`, the concepts the lesson introduces (at most 10, ADR-0041), and `language`, the language of the lesson text. Other keys (`lesson_format`, `title`) are not constrained here.",
+      "type": "object",
+      "properties": {
+        "teaches": { "type": "array", "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": { "$ref": "#/$defs/concept" } },
+        "language": { "enum": ["ru", "en"] }
+      }
+    },
     "provenance": {
       "type": "object",
       "required": ["stage"],

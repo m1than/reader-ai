@@ -9,6 +9,8 @@ revisit_when: "A new MCP specification revision changes the transport or authori
 
 ## Context
 
+> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): results are scoped to the caller's own data (owner isolation); there are no course roles. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
+
 > Amendment proposed by [ADR-0039](0039-knowledge-layers-and-amendment-rules.md) (2026-11-26): sectors become the `topic` facet; a concept layer is added; findings gain validity and an `orphaned` state; the tool table is replaced by the `brain/v1` contract, which keeps role filtering and the citation limit. In force once ADR-0039 is accepted; then, where the two disagree, ADR-0039 wins.
 
 > Amendment proposed by [ADR-0041](0041-learner-model-telemetry-diagnosis-adaptive-route.md) (2026-12-02): concepts gain a `requires` relation, separate from the `depends_on` link between findings or sectors, which is unchanged. In force once ADR-0041 is accepted; then, where the two disagree, ADR-0041 wins.

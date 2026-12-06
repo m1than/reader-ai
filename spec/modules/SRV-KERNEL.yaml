@@ -43,10 +43,10 @@ title: Kernel sessions and the authenticated WebSocket relay to Kernel Gateway, 
 status: approved
 approved_by: agent
 approved_at: 2026-11-22
-review: "deep-reviewer (Fable) rounds 1–2 changes, round 3 approve (2026-11-21); FR-KERNEL-2 nonce check on every create (round-3 nit). Approved 2026-11-22 after SRV-AUTH merged, with FR-KERNEL-10's kernel_restarted rule (from WEB) added at approval. Code review round 1 changes (5 blockers): FR-KERNEL-3, -5, -6, -7, -8, -10, -11, -12 and INV-KERNEL-6 amended with their tests. Code review round 2 approve (nit applied: idempotent relay start, FR-KERNEL-7)"
+review: "deep-reviewer (Fable) rounds 1–2 changes, round 3 approve (2026-11-21); FR-KERNEL-2 nonce check on every create (round-3 nit). Approved 2026-11-22 after SRV-AUTH merged, with FR-KERNEL-10's kernel_restarted rule (from WEB) added at approval. Code review round 1 changes (5 blockers): FR-KERNEL-3, -5, -6, -7, -8, -10, -11, -12 and INV-KERNEL-6 amended with their tests. Code review round 2 approve (nit applied: idempotent relay start, FR-KERNEL-7). ADR-0045 cleanup (V.drop-sharing-cleanup, 2026-12-05; ADR-0045 accepted by the owner 2026-12-04, Rework row 4): the stage-8 defers item (pair routing, leases, per-participant attribution) is dropped; FR-KERNEL-1 and VEC-KERNEL-3 name the pool as `kernel-verify`, `kernel-agent`; naming.yaml loses its `pair-1` row, whose point (a handle never reaches a pool service) the `verify` and `agent` rows keep; no code or test changed (test_protocol.py reads the fixture). V.DOD-gaps (2026-12-06, P8): FR-KERNEL-15 requires the kernel action log lines (session created and reset existed; the execute and interrupt lines are new), with a [unit] test. Reviewed with the V.DOD-gaps P8/P9/P11 batch by deep-reviewer: round 1 (fe629520) changes, blocking here: FR-KERNEL-15's `status` and `ms` were outside INV-KERNEL-6's field list, fixed by amending INV-KERNEL-6 (durations, the closed-set execute status and the interrupt source); non-blocking applied: the execute line is written after the slot is released, and `kernel_interrupt` carries `source=user|timeout`. Round 2 on 9aaf69a8: VERDICT approve (non-blocking applied: `source` typed as Literal); agent-approved."
 layer: server
 track: engineering
-adr: [ADR-0022, ADR-0014, ADR-0006, ADR-0012, ADR-0013, ADR-0024, ADR-0026, ADR-0042]
+adr: [ADR-0022, ADR-0014, ADR-0006, ADR-0012, ADR-0013, ADR-0024, ADR-0026, ADR-0042, ADR-0045]
 
 paths:
   - server/src/reader/kernels/**
@@ -58,7 +58,6 @@ defers:
   - "per-lab timeout from lesson cell metadata (ADR-0014 'configurable per lab'): stage 4a with SRV-LESSON"
   - "stdin (`input()`), comm messages and ipywidgets, binary frames and `buffers` (binary outputs): stage 4a with WEB-NOTEBOOK"
   - "per-kernel restart without a container reset; idle culling: stage 4a"
-  - "kernel-pair-* routing, leases and per-participant attribution beyond `header.username`: stage 8"
   - "kernel-verify and kernel-agent (worker routes): stage 5"
   - "persisting sessions across api restarts: not planned; FR-KERNEL-9 resets instead"
 
@@ -90,8 +89,8 @@ requirements:
   - id: FR-KERNEL-1
     text: >-
       The upstream service of an authenticated handle h is `kernel-user-<h>`, always with the `kernel-user-` prefix
-      (VEC-KERNEL-3: handles such as `pair-1`, `verify` and `agent` map to `kernel-user-pair-1`, `kernel-user-verify`,
-      `kernel-user-agent`, never to the pool services `kernel-pair-1`, `kernel-verify`, `kernel-agent`). No request
+      (VEC-KERNEL-3: handles such as `verify` and `agent` map to `kernel-user-verify` and `kernel-user-agent`, never
+      to the pool services `kernel-verify`, `kernel-agent`; ADR-0045 removed the pair pool). No request
       field, header or path segment selects the host, port or upstream path. Every route in this module requires an
       authenticated handle (SRV-AUTH); without one it answers 401 and makes no upstream request. A session id that is
       unknown or belongs to another user gives the same 404 with the same body. [unit]
@@ -278,6 +277,18 @@ requirements:
       dropped with `kernel_unavailable` and close 1013. Whenever a session is dropped with `kernel_dead` (here or in
       FR-KERNEL-12), the api sends a best-effort `DELETE /api/kernels/<kid>` upstream and ignores its result, so the
       kernel does not keep counting against `max_kernels`. [unit]
+  - id: FR-KERNEL-15   # V.DOD-gaps (2026-12-06): OPS-DOD cell.run, cell.interrupt, cell.reset, cell.run_all × observability
+    text: >-
+      **Kernel action log lines.** Each kernel action writes one INFO record on logger `reader.kernels`, with only
+      the fields INV-KERNEL-6 allows: a new session `kernel_session_created handle=<handle> session=<session id>`;
+      each `execute_reply` to the in-flight request `kernel_execute session=<session id> status=<s> ms=<int>`, where
+      `s` is the reply's `content.status` when it is one of `ok`, `error`, `aborted` and `other` otherwise, and `ms`
+      runs from forwarding the request upstream to the reply on the service clock (one record per cell, so Run all
+      leaves one per cell it ran); an accepted interrupt `kernel_interrupt handle=<handle> session=<session id>
+      source=<user|timeout>` (`user`: the interrupt route; `timeout`: the relay's own FR-KERNEL-10 interrupt of a
+      request past its timeout); a completed reset `kernel_reset handle=<handle>` (a failed one stays the WARNING `kernel_reset_failed
+      handle=<handle>`). [unit] against FakeUpstream with caplog: each line once per action, the status mapping
+      with a canary status string, both interrupt sources, and no cell code or output canary in any record.
 
 invariants:
   - id: INV-KERNEL-1
@@ -313,8 +324,9 @@ invariants:
       opened between a reset's step 2 and a confirmed new nonce, nor while the service is marked unusable. [unit]
   - id: INV-KERNEL-6
     text: >-
-      Logs from this module carry route, handle, session id, message types, counts, sizes and notice codes only; never
-      cell code, outputs or any header value from the browser. Labels of dropped frames come from closed sets: the
+      Logs from this module carry route, handle, session id, message types, counts, sizes, durations, notice codes
+      and FR-KERNEL-15's closed-set execute status and interrupt source only (amended 2026-12-06, V.DOD-gaps);
+      never cell code, outputs or any header value from the browser. Labels of dropped frames come from closed sets: the
       channel in {shell, iopub, stdin, control} else `?`, the type in the known Jupyter message types else `other`, so
       upstream text never reaches a log line and the drop counter stays bounded. [unit] by scanning captured log
       records for canary code and output strings, including canaries in `channel` and `msg_type`. Under B (ADR-0042,
@@ -344,7 +356,7 @@ vectors:
       `reset-forged-nonce` (FR-KERNEL-5's host anchoring)
     file: spec/fixtures/SRV-KERNEL/reset.yaml
   - id: VEC-KERNEL-3
-    source: Handle-to-service mapping per FR-KERNEL-1 against OPS-DEPLOY's pool service names (kernel-pair-<n>, kernel-verify, kernel-agent)
+    source: Handle-to-service mapping per FR-KERNEL-1 against OPS-DEPLOY's pool service names (kernel-verify, kernel-agent)
     file: spec/fixtures/SRV-KERNEL/naming.yaml
 
 # Owner notes:
@@ -364,8 +376,8 @@ kernel_runtime_b_revision:
   review: "deep-reviewer (Fable), with the four other kernel_runtime_b_revision blocks (record in OPS-CLI's): approve in rounds 1, 2 and 3 (round-1 non-blocking N1 and N7 applied: host-anchored reset, span scan)"
   design: >-
     Addresses do not change. Under B the kernel runs in an apple/container VM and its forwarder (OPS-DEPLOY
-    FR-DEPLOY-17) joins the kernel's existing internal network (`sb-user-<handle>`, `sb-verify`, `sb-agent`,
-    `sb-pair-1`) under the network alias equal to the kernel service name, so `kernel-user-<h>:8888` and `:8889`
+    FR-DEPLOY-17) joins the kernel's existing internal network (`sb-user-<handle>`, `sb-verify`, `sb-agent`;
+    no pair network since ADR-0045) under the network alias equal to the kernel service name, so `kernel-user-<h>:8888` and `:8889`
     still name the upstream and FR-KERNEL-1's mapping, the routes and every caller stay as approved. The Rework
     table's "addresses from configuration" is therefore not needed. What changes is the per-kernel token (ADR-0042
     "Per-kernel token"): the caller sends it, reads it on every connection attempt, and re-reads it on 401/403.

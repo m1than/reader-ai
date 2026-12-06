@@ -123,7 +123,11 @@ requirements:
       `KIND_MODULES` (each module exports `JOB_KINDS`; SRV-INGEST, SRV-SEARCH, SRV-PIPELINE and SRV-TUTOR add
       theirs; integrated order on V/slice-integration: ingest, search, pipeline, tutor, giving kinds `ingest.import`,
       `search.embed`, `pipeline.stage`, `pipeline.verify`, `tutor.answer`; SRV-FRESH, paired change 2026-11-23,
-      appends `reader.freshness.jobs` with `freshness.scan` and `freshness.web`). Paired SRV-AGENT/SRV-PIPELINE amendment:
+      appends `reader.freshness.jobs` with `freshness.scan` and `freshness.web`; SRV-LEARNER, paired change
+      2026-12-05, appends `reader.learner.jobs` last, with `learner.diagnose` and `learner.idle` on queue `learner`,
+      served by the main lane; SRV-GOAL, paired change 2026-12-06 (S6.SRV-GOAL, FR-GOAL-9, -18), appends
+      `reader.goal.jobs` last, with `goal.turn` and `goal.sweep` on queue `goal`, served by the main lane).
+      Paired SRV-AGENT/SRV-PIPELINE amendment:
       a handler may
       (a) append spend rows through SRV-AGENT's ledger, which opens its own connection and commits at once (append-only,
       never an outcome effect, so a rolled-back run still records its spend), and (b) enqueue through
@@ -607,7 +611,8 @@ requirements:
       caller forever, a wait Postgres cannot detect as a deadlock.
       **Callers.** The api role holds the `Jobs` of FR-AUTH-10's seam (`app.state.jobs`) and a worker handler holds
       `reader.jobs.running()`; both carry the declared catalog and the process's secret values. SRV-LEARNER (Rework
-      row 5) declares `learner.diagnose` (args `{learner, session}`, ids only; key `[learner, session]`), adds its
+      row 5) declares `learner.diagnose` (args `{owner_id, session_id}`, ids only; key `[owner_id, session_id]`;
+      paired SRV-LEARNER change, 2026-12-05), adds its
       module to KIND_MODULES, and calls `insert_key` in the transaction that inserts `session_end`.
     tests_planned:
       - "add server/tests/jobs/test_insert_key_db.py [db]: inside a caller's transaction `insert_key` returns the FR-EVENTS-2 key; a second connection sees no row before the commit; after commit the row holds the args, attempts 0, no outcome and no procrastinate job exists; a rollback (with the caller's own write in the same transaction) leaves neither the row nor the write; a commit keeps both"

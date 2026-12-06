@@ -36,9 +36,17 @@ SCHEMA: Final[dict[str, Any]] = json.loads(
     (Path(__file__).parent / "cell.schema.json").read_text(encoding="utf-8")
 )
 CELL_TYPES: Final[dict[str, str]] = SCHEMA["x-cell-type"]
+# FR-LESSON-33: kind -> the list holding its graded items, or CELL_ITEM when the cell itself is one item.
+GRADED_ITEMS: Final[dict[str, str]] = SCHEMA["x-graded-items"]
+CELL_ITEM: Final = "$cell"
 STAGES: Final[frozenset[str]] = frozenset(SCHEMA["$defs"]["provenance"]["properties"]["stage"]["enum"])
 _VALIDATOR: Final = jsonschema.Draft202012Validator(
     SCHEMA, format_checker=jsonschema.Draft202012Validator.FORMAT_CHECKER
+)
+# Step 6b: the notebook-level `metadata.reader` against `$defs/notebook_reader` of the same document.
+_NOTEBOOK_VALIDATOR: Final = jsonschema.Draft202012Validator(
+    {"$schema": SCHEMA["$schema"], "$defs": SCHEMA["$defs"], "$ref": "#/$defs/notebook_reader"},
+    format_checker=jsonschema.Draft202012Validator.FORMAT_CHECKER,
 )
 
 
@@ -56,6 +64,20 @@ class Validated:
     canonical: bytes
     sha256: str
     cell_count: int
+
+
+@dataclass(frozen=True)
+class Item:
+    """A graded item (FR-LESSON-33, FR-LESSON-34). `answer_type` and `answer` are None for a recall card."""
+
+    cell_id: str
+    cell_index: int
+    item_id: str
+    item_index: int
+    cell_kind: str
+    answer_type: str | None
+    concepts: tuple[str, ...]
+    answer: dict[str, Any] | None
 
 
 def _refuse_constant(name: str) -> Any:
@@ -139,21 +161,55 @@ def _reader(meta: object) -> dict[str, Any] | None:
     return value if isinstance(value, dict) else None
 
 
+def _schema_pass(validator: Any, instance: object) -> None:
+    try:
+        valid = validator.is_valid(instance)
+    except RecursionError:
+        raise LessonWriteError("not_nbformat") from None
+    if not valid:
+        raise LessonWriteError("cell_schema")
+
+
+def _graded_entries(meta: dict[str, Any]) -> list[tuple[int, dict[str, Any]]]:
+    """(index in its list, entry) of a schema-valid `metadata.reader`'s graded items; the cell itself for
+    a kind mapped to CELL_ITEM. An entry is graded when it carries `concepts` (FR-LESSON-33)."""
+    where = GRADED_ITEMS.get(meta["kind"])
+    if where is None:
+        return []
+    if where == CELL_ITEM:
+        return [(0, meta)] if "concepts" in meta else []
+    return [(i, e) for i, e in enumerate(_list(meta.get(where))) if isinstance(e, dict) and "concepts" in e]
+
+
+def _check_graded(meta: dict[str, Any]) -> None:
+    """Step 7c: a list that holds a graded item has distinct ids; a choice key is a JSON integer naming an
+    option."""
+    entries = [entry for _, entry in _graded_entries(meta) if entry is not meta]
+    if entries:
+        ids = [entry.get("id") for entry in _list(meta.get(GRADED_ITEMS[meta["kind"]]))]
+        if len(set(ids)) != len(ids):
+            raise LessonWriteError("cell_schema")
+    for entry in entries:
+        answer = entry["answer"]
+        if answer["type"] == "choice" and not (
+            _is_int(answer["correct"]) and answer["correct"] < len(answer["options"])
+        ):
+            raise LessonWriteError("cell_schema")
+
+
 def _check_cells(doc: dict[str, Any]) -> None:
     notebook_reader = _reader(doc.get("metadata"))
     lesson_format = None if notebook_reader is None else notebook_reader.get("lesson_format")
     if not (_is_int(lesson_format) and lesson_format == LESSON_FORMAT):
         raise LessonWriteError("missing_reader_metadata")
-    metas = [_reader(cell.get("metadata")) for cell in doc["cells"]]
-    if any(meta is None for meta in metas):
+    found = [_reader(cell.get("metadata")) for cell in doc["cells"]]
+    metas = [meta for meta in found if meta is not None]
+    if len(metas) != len(found):
         raise LessonWriteError("missing_reader_metadata")
+    _schema_pass(_NOTEBOOK_VALIDATOR, notebook_reader)  # step 6b
     for meta in metas:
-        try:
-            valid = _VALIDATOR.is_valid(meta)
-        except RecursionError:
-            raise LessonWriteError("not_nbformat") from None
-        if not valid:
-            raise LessonWriteError("cell_schema")
+        _schema_pass(_VALIDATOR, meta)
+        _check_graded(meta)  # step 7c
         # Step 7b: what the pattern cannot check (start <= end; `#n` present iff the span is empty).
         for span, _ in _span_refs(meta):
             if span.startswith("spn:"):
@@ -162,7 +218,7 @@ def _check_cells(doc: dict[str, Any]) -> None:
                 except locator.LocatorError:
                     raise LessonWriteError("cell_schema") from None
     for cell, meta in zip(doc["cells"], metas, strict=True):
-        if meta is None or CELL_TYPES[meta["kind"]] != cell.get("cell_type"):
+        if CELL_TYPES[meta["kind"]] != cell.get("cell_type"):
             raise LessonWriteError("cell_type_mismatch")
 
 
@@ -213,6 +269,34 @@ def span_refs(notebook: dict[str, Any]) -> list[tuple[str, str | None]]:
     """The notebook's distinct span references in order: citations, source refs, lab refs (FR-LESSON-32)."""
     found = (ref for cell in notebook["cells"] for ref in _span_refs(_reader(cell.get("metadata"))))
     return list(dict.fromkeys(found))
+
+
+def graded_items(notebook: dict[str, Any]) -> list[Item]:
+    """FR-LESSON-34: the graded items of a validated notebook in (cell index, item index) order."""
+    items: list[Item] = []
+    for cell_index, cell in enumerate(notebook["cells"]):
+        meta = _reader(cell.get("metadata"))
+        if meta is None:
+            continue
+        for item_index, entry in _graded_entries(meta):
+            answer = entry.get("answer") if entry is not meta else None
+            items.append(Item(
+                cell_id=cell["id"],
+                cell_index=cell_index,
+                item_id=cell["id"] if entry is meta else entry["id"],
+                item_index=item_index,
+                cell_kind=meta["kind"],
+                answer_type=None if answer is None else answer["type"],
+                concepts=tuple(entry["concepts"]),
+                answer=answer,
+            ))
+    return items
+
+
+def lesson_meta(notebook: dict[str, Any]) -> tuple[tuple[str, ...], str | None]:
+    """FR-LESSON-34: the notebook's `teaches` (empty when absent) and `language` (None when absent)."""
+    reader = _reader(notebook.get("metadata")) or {}
+    return tuple(reader.get("teaches", ())), reader.get("language")
 
 
 def notes_ids(notebook: dict[str, Any]) -> set[str]:

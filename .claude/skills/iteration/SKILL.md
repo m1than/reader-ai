@@ -10,10 +10,12 @@ report. The rules live in AGENTS.md ("The loop", "Complex work goes to Fable", "
 of operations. Related skills: `spike` (any measured or paid run), `owner-report` (the final report and pushes),
 `owner-decisions` (anything the owner decided).
 
-The wave: `integration` in `docs/progress.yaml` names the branch, its checkout and its PR. Today: branch `V/wave3`,
-checkout `/Users/m1than/Developer/reader-ai-kl-run`, PR #51 (m1than/reader-ai). Task worktrees:
-`/Users/m1than/Developer/reader-ai-wt-<slug>` on `V/<slug>` from `V/wave3`. No PR per task (single final PR). Never
-merge PR #51: it carries ADR changes, so the merge to `main` is the owner's (AGENTS.md step 6, ADR-0039 A9).
+The wave: `integration` in `docs/progress.yaml` names the branch, its checkout and its PR. Below, `V/wave3`,
+`/Users/m1than/Developer/reader-ai-kl-run` and PR #51 are wave 3's values: substitute the current wave's branch,
+checkout and PR from `integration` (wave 4: `V/wave4`, `/Users/m1than/Developer/reader-ai-wave4`, PR opened at the
+wave's end). Task worktrees: `/Users/m1than/Developer/reader-ai-wt-<slug>` on `V/<slug>` from the wave branch. No PR
+per task (single final PR). Never merge the wave PR: it carries ADR changes, so the merge to `main` is the owner's
+(AGENTS.md step 6, ADR-0039 A9).
 
 ## 0. Resume (a wave already in flight)
 

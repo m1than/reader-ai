@@ -78,8 +78,18 @@ async def import_course(ctx: Ctx) -> Response:
         async with ctx.engine.begin() as conn:
             result = await courses.import_plan(conn, ctx.signed_in.id, body)
     except PipelineError as e:
+        log.info("course_import_refused code=%s", e.code)  # FR-PIPELINE-28: a fixed code, never the plan
         return _failure(e)
+    log.info("course_import course=%s lessons=%d", result["course_id"], len(result["lessons"]))
     return JSONResponse(result)
+
+
+def _status(body: dict[str, Any]) -> JSONResponse:
+    """FR-PIPELINE-28: one line per 200 status answer, ids and the state only (FR-PIPELINE-29: g2 may be
+    null)."""
+    g2 = "absent" if body.get("g2") is None else "present"
+    log.info("compile_status run=%s state=%s g2=%s", body["run_id"], body["state"], g2)
+    return JSONResponse(body)
 
 
 async def compile_lesson(ctx: Ctx) -> Response:
@@ -102,7 +112,7 @@ async def get_run(ctx: Ctx) -> Response:
     if not _owner(ctx) or run is None:
         return error(404, "not_found")
     try:
-        return JSONResponse(await runs.status(ctx.engine, _jobs(ctx), ctx.signed_in.id, run))
+        return _status(await runs.status(ctx.engine, _jobs(ctx), ctx.signed_in.id, run))
     except PipelineError as e:
         return _failure(e)
 
@@ -124,7 +134,7 @@ async def latest_run(ctx: Ctx) -> Response:
     if run is None:
         return error(404, "not_found")
     try:
-        return JSONResponse(await runs.status(ctx.engine, _jobs(ctx), ctx.signed_in.id, run))
+        return _status(await runs.status(ctx.engine, _jobs(ctx), ctx.signed_in.id, run))
     except PipelineError as e:  # a deleted lesson's runs are not found (SRV-LESSON INV-LESSON-22)
         return _failure(e)
 

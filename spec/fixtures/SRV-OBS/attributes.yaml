@@ -246,6 +246,12 @@ job_args:
   ingest.reconcile: {}
   ingest.prefix: {}
   obs.align: {}
+  # SRV-LEARNER (S6.SRV-LEARNER, FR-LEARNER-20): no argument reaches the span; learner ids are learner data.
+  learner.diagnose: {}
+  learner.idle: {}
+  # SRV-GOAL (S6.SRV-GOAL, FR-GOAL-21): a call id and a slot number only; no argument reaches the span.
+  goal.turn: {}
+  goal.sweep: {}
 
 resource: { keys: [service.name, service.version], service.name: { enum: [reader-api, reader-worker] } }
 instrumentation_scope: { name: reader, version: null }
