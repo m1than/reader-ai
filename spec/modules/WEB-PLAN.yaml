@@ -22,7 +22,7 @@ approved_by: agent
 approved_at: 2026-11-23
 layer: web
 track: product
-adr: [ADR-0010, ADR-0013]
+adr: [ADR-0010, ADR-0013, ADR-0046]
 
 paths:
   - web/src/import/plan/**
@@ -105,15 +105,14 @@ requirements:
       2026-11-24); [story] the same
       five states, Light and Dark.
       **Deadline against pace (ADR-0046 D7; 2026-12-06, task V.goal-web).** On a re-plan (the stored plan has a
-      `course_id`), the section reads the course's goal once (SRV-GOAL `GET /api/goal`, FR-GOAL-13, through
-      SRV-GOAL's client built from the shell's `http`); when the preview does not fit and the current goal's
-      `skip_lessons` (validated at read time) is not empty, the warning callout adds, after the suggestion buttons,
-      "<n> lessons are marked “not needed” in your goal. Deleting the ones you have not started shortens the plan."
-      (a plural) and a link "Open your goal" to `/courses/<course_id>/goal`, where SRV-GOAL FR-GOAL-29 offers each
-      deletion. Code changes nothing by itself. A fresh plan (no course yet), no current goal, an empty list, a fitting
-      plan, or a failed or 404 goal read add nothing. [unit] web/src/import/plan/goal-lever.test.tsx: the line and
-      link on an unfit re-plan with two "not needed" lessons; none when it fits, with none marked, with no goal, on a
-      fresh plan, and on a 404; one goal read per section.
+      `course_id`), the warning callout of an unfit preview places SRV-GOAL's `NotNeededLever` (FR-GOAL-31) for that
+      course after the suggestion buttons: "<n> lessons are marked “not needed” in your goal. Deleting the ones you
+      have not started shortens the plan." (a plural) and a link "Open your goal" to `/courses/<course_id>/goal`,
+      where SRV-GOAL FR-GOAL-29 offers each deletion. Code changes nothing by itself. A fresh plan (no course yet)
+      renders no lever and reads no goal; no current goal, an empty list, a fitting plan, or a failed or 404 goal read
+      add nothing. [unit] web/src/import/plan/goal-lever.test.tsx: the line and link on an unfit re-plan with two
+      "not needed" lessons; none when it fits, with none marked, on a fresh plan (and no `/api/goal` request), and
+      on a 404.
   - id: FR-IMPORT-6
     text: >-
       **Confirm.** "Create the course" with a checkbox "Start compiling lesson 1 now ($low–$high, stops at $8.00)",
@@ -138,15 +137,23 @@ requirements:
       when enabled.
       **Goal after "Create the course" (ADR-0046 D1, D2 Q6; 2026-12-06, task V.goal-web).** On success (also
       `replayed: true`) the section calls the page's optional `onCourseCreated(material_id, course_id)` once per
-      confirm answer; the "Course created" block adds "Next: your goal for this course." linking to `#goal`. The
-      /import page (WEB-IMPORT's ImportPage.tsx) then posts SRV-GOAL's attach (FR-GOAL-12) with that material and
-      course, and keys its one goal panel by `{course_id}` from then on: with `attached: true` it resumes the attached
-      intake at once (a start for a course with an open draft answers that draft and writes nothing, FR-GOAL-3), so
-      the learner meets Q5's Continue or Q6's lesson choice; with `attached: false` the panel offers "Set your goal"
-      for the new course. An attach error (`draft_exists`, network) shows the panel for `{course_id}` too, unstarted.
-      [unit] web/src/import/plan/plan.test.tsx: the callback's arguments on a confirm and on a replay, the "Next" line
-      and link; web/src/import/goal.test.tsx: the attach request after the callback, the resumed panel (a start for
-      the course id) on `attached: true`, the unstarted panel on `attached: false` and on `draft_exists`.
+      confirm answer. Only when that callback is given, the "Course created" block adds "Next: your goal for this
+      course." linking to `#goal` when the callback answers `true` (the page hosts that course's goal panel), else to
+      `/courses/<course_id>/goal`. The /import page (WEB-IMPORT's ImportPage.tsx) then posts SRV-GOAL's attach
+      (FR-GOAL-12) with that material and course. When the page has no panel, or its panel is keyed by that same
+      material, it adds the course id to that one panel (FR-GOAL-26: no remount; a started panel re-reads its intake,
+      so the learner meets Q5's Continue or Q6's lesson choice; an unstarted one shows "Continue your goal" after
+      `attached: true`, else "Set your goal") and answers `true`; a panel keyed by another material is left as it is
+      and the answer is `false`. Attach failures: a network error or a 5xx keeps the panel as it was and shows in it
+      "Could not link your goal to the new course." with Retry, which posts the same attach again (attach is
+      idempotent: a repeat answers `{attached: false}`); 409 `draft_exists` (the course already has its own open
+      interview) shows "This course already has an open goal interview; continue it on its goal page." with a link
+      to `/courses/<course_id>/goal`, and the panel stays keyed by its material. [unit]
+      web/src/import/plan/plan.test.tsx: the callback's arguments on a confirm and on a replay, the "Next" line and
+      both links, no line without the callback; web/src/import/goal.test.tsx: the attach request after the callback;
+      a started panel re-reads (one GET, no start) and keeps a typed answer on `attached: true`; the unstarted
+      panel's button text on `attached: true` and `false`; the Retry line on a network error and the repeated attach;
+      the `draft_exists` line; a panel of another material untouched.
   - id: FR-IMPORT-8
     text: >-
       **Existing sources.** Below the drop zone, "Your sources" lists `GET /api/materials` (id, status, page count):

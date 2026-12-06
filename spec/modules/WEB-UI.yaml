@@ -63,7 +63,7 @@ review: "deep-reviewer (Fable) single round (outside the complex areas, AGENTS.m
 
 layer: web
 track: product
-adr: [ADR-0013, ADR-0020, ADR-0024, ADR-0004, ADR-0012]
+adr: [ADR-0013, ADR-0020, ADR-0024, ADR-0004, ADR-0012, ADR-0046]
 
 paths:
   - web/src/ui/**

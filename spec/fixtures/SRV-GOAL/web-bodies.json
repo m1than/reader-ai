@@ -1,5 +1,5 @@
 {
-  "_about": "VEC-GOAL-9 (SRV-GOAL web revision, task V.goal-web): synthetic bodies of the goal routes, written from server/src/reader/goal/routes.py and intake.py (view, start_extras, page, goal_body, post_reask, answer_reask) with every key they emit; texts are VEC-GOAL-1's English texts; no real person, no book text. `sequence` is the order the WEB-UI test server walks an intake through on each accepted step.",
+  "_about": "VEC-GOAL-9 (SRV-GOAL web revision, task V.goal-web): synthetic bodies of the goal routes, written from server/src/reader/goal/routes.py and intake.py (view, start_extras, page, goal_body, post_reask, answer_reask) with every key they emit; texts are VEC-GOAL-1's English texts; no real person, no book text. `sequence` is the order the WEB-UI test server walks an intake through on each accepted step. `variants` are bodies the routes also emit, written as a base body (a `views` name or `page.<name>`) with top-level keys replaced (`set`) or keys of `current` replaced (`set_current`); the web tests expand them before use. `page.flags_on` is the `flags` object with every flag on. Error bodies are `{error: code}` (reader.api.http.error).",
   "ids": {
     "course": "5a1c0d2e-0000-4000-8000-000000000c01",
     "course_no_goal": "5a1c0d2e-0000-4000-8000-000000000c02",
@@ -289,6 +289,18 @@
       }
     }
   },
+  "variants": {
+    "summary_capped": { "base": "summary", "set": { "cap": "time", "step": 9 } },
+    "page_with_open_reask": { "base": "page.with_goal", "set": { "reask": { "id": "5a1c0d2e-0000-4000-8000-0000000000e1", "trigger": "half" } } },
+    "page_goal_and_draft": { "base": "page.with_goal", "set": { "draft": { "intake_id": "5a1c0d2e-0000-4000-8000-0000000000f2", "phase": "ask" } } },
+    "page_minimal_goal": {
+      "base": "page.with_goal",
+      "set_current": {
+        "why": null, "evidence": null, "obstacle": null, "if_then": null, "use_contexts": [], "goal_kind": null,
+        "self_level": null, "focus_lessons": [], "skip_lessons": [], "dropped": 1
+      }
+    }
+  },
   "sequence": ["start", "q1_probe_script", "q2_ask", "q4_ask", "form", "q6_ask", "summary", "closed"],
   "attach": {
     "attached": { "attached": true, "intake_id": "5a1c0d2e-0000-4000-8000-0000000000f1" },
@@ -389,9 +401,22 @@
         "refocus": false
       }
     },
+    "open_withdrawn": {
+      "reask": { "id": "5a1c0d2e-0000-4000-8000-0000000000e1", "trigger": "replan", "statement": null, "refocus": false }
+    },
+    "open_refocus": {
+      "reask": {
+        "id": "5a1c0d2e-0000-4000-8000-0000000000e1",
+        "trigger": "end_passed",
+        "statement": "Run the synthetic service without paging the team at night, and show it with two quiet weeks.",
+        "refocus": true
+      }
+    },
     "none": { "reask": null }
   },
   "reask_answer": { "id": "5a1c0d2e-0000-4000-8000-0000000000e1", "answer": "yes", "version": 3 },
+  "reask_answer_adjust": { "id": "5a1c0d2e-0000-4000-8000-0000000000e1", "answer": "adjust", "version": null },
+  "reask_answer_drop_part": { "id": "5a1c0d2e-0000-4000-8000-0000000000e1", "answer": "drop_part", "version": null },
   "errors": {
     "step_stale": { "status": 409, "body": { "error": "step_stale" } },
     "pending": { "status": 409, "body": { "error": "pending" } },

@@ -40,7 +40,7 @@ approved_by: agent
 approved_at: 2026-11-23
 layer: web
 track: product
-adr: [ADR-0029, ADR-0010, ADR-0013]
+adr: [ADR-0029, ADR-0010, ADR-0013, ADR-0046]
 
 paths:
   - web/src/import/*            # files directly in import/; the plan/ subtree is WEB-PLAN's
@@ -120,14 +120,19 @@ requirements:
       discarded or gone), it reports `{material_id, filename, language}` to the page, and the page
       (web/src/import/ImportPage.tsx) renders SRV-GOAL's intake panel as one section with the id `goal` after the
       upload sections, so Q0-Q4 use the wait. Its start key is `{material_id: view.material_id, course_title}`, where
-      `course_title` is the file name with a trailing `.pdf` removed (case-insensitively), trimmed and cut to 200 code
-      points, or the material id when that leaves nothing; its language is the upload's `language` when `ru` or
-      `en`, else the interface language. Nothing is requested until the learner presses "Set your goal" (FR-GOAL-26).
-      The panel stays when the upload becomes ready and serves the later steps (WEB-PLAN FR-IMPORT-6); it goes when
-      the learner cancels or discards that upload, or the upload fails. The page renders at most one panel. [unit]
-      web/src/import/goal.test.tsx over fake upload, plan and goal clients: no panel before a view; the panel after
-      a `converting` view with the start key and language (a `.PDF` name, an `other` language, a name of only
-      `.pdf`); no goal request before the click; the panel gone after Cancel and on a `failed` view.
+      `course_title` is the file name with a trailing `.pdf` removed (case-insensitively), every C0 control (tab and
+      newline included) and DEL replaced by a space, trimmed and cut to 200 code points, or the material id when that
+      leaves nothing (SRV-GOAL FR-GOAL-3 refuses a title with a C0 control); its language is the upload's `language`
+      when `ru` or `en`, else the interface language. Nothing is requested until the learner presses "Set your goal"
+      (FR-GOAL-26). The page renders at most one panel and never re-keys or remounts it: the panel stays when the
+      upload becomes ready and serves the later steps (WEB-PLAN FR-IMPORT-6 adds the course id to it); a report for
+      another material (a second upload on the same page) replaces the panel's key only while the panel has not been
+      started (its `onStarted`), else the started panel stays; the panel goes when the learner cancels or discards
+      the upload it was keyed by, or that upload fails, while it is not started. [unit] web/src/import/goal.test.tsx
+      over fake upload, plan and goal clients: no panel before a view; the panel after a `converting` view with the
+      start key and language (a `.PDF` name, a name with a tab, an `other` language, a name of only `.pdf`); no goal
+      request before the press; the panel gone after Cancel and on a `failed` view while unstarted; a started panel
+      kept when a second upload reports another material.
   # FR-IMPORT-4, -5, -6 and -8 (study-time form, estimate, confirm, "Your sources") moved verbatim to WEB-PLAN
   # (2026-11-23, coordinator decision (B)).
   - id: FR-IMPORT-7
