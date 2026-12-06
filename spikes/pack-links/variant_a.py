@@ -4,7 +4,7 @@ are active (P5)."""
 
 from __future__ import annotations
 
-from links import Link, Pack, fresh, h, pack, run, shares
+from links import Link, Pack, h, pack, run, shares
 
 Run = tuple[str, str, int]  # (lower pack id, higher pack id, approved version)
 
@@ -60,7 +60,7 @@ class Store:
         self.active.pop(material, None)
 
     def rebuild(self, material: str) -> None:
-        self.version[material] = self.version.get(material, 0) + 1
+        self.version[material] = self.version.get(material, 1) + 1
         if self.active.pop(material, None) is not None:
             self.add(material)
 
@@ -76,6 +76,3 @@ class Store:
                 if lo in ids and hi in ids and approved == self.approved:
                     out |= links
         return frozenset(out)
-
-    def fresh(self) -> frozenset[Link]:
-        return fresh(self.active, self.approved)

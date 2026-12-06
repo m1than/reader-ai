@@ -29,8 +29,17 @@ APPROVED: dict[int, dict[str, str]] = {
     1: {},
     2: {"t-key": "con:bip-32"},
 }
-CONCEPTS = ("con:bip-32", "con:bip-39", "con:bip-341", "con:ecdsa", "con:schnorr", "t-key", "t-utxo", "t-fee",
-            "t-mempool", "t-script")
+# Concept families per material, so pack-level blocking matters: m0-m3 share the Bitcoin family; m4 and m5 share
+# only the Ethereum family; m6 mentions only `t-key`, so it shares with m0-m3 only once approved set 2 merges
+# `t-key` into `con:bip-32` (m0-m3 never mention `t-key`); m7 shares with nobody.
+FAMILY: dict[str, tuple[str, ...]] = {
+    **{m: ("con:bip-32", "con:bip-39", "con:bip-341", "con:ecdsa", "con:schnorr", "t-utxo", "t-fee", "t-mempool",
+           "t-script") for m in ("m0", "m1", "m2", "m3")},
+    "m4": ("con:eip-1559", "con:erc-20", "t-gas"),
+    "m5": ("con:eip-1559", "con:erc-20", "t-gas"),
+    "m6": ("t-key",),
+    "m7": ("t-isolated",),
+}
 
 
 def h(*parts: object) -> str:
@@ -58,7 +67,8 @@ def pack(material: str, version: int) -> Pack:
     spans = []
     for i in range(12):
         start = i * 100 + (version - 1) * 3 * (i % 2)
-        chosen = frozenset(c for c in CONCEPTS if rng.random() < 0.18)
+        family = FAMILY[material]
+        chosen = frozenset(c for c in family if rng.random() < max(0.18, 1.5 / len(family)))
         spans.append(Span(f"spn:{material}:p{1 + i // 4}:{start}-{start + 90}", chosen))
     return Pack(h("base", material, version)[:16], material, version, tuple(spans))
 
@@ -119,7 +129,8 @@ def run(p: Pack, q: Pack, approved: int) -> frozenset[Link]:
 
 
 def run_version(p: Pack, q: Pack, approved: int) -> str:
-    """B2: the run version hashes both pack ids, the approved-set version and the builder version."""
+    """B2: the run version hashes both pack ids, the approved-set version and the builder version. The packs'
+    profile, vector and concept-evidence overlay versions are not modelled (README, deviation 3)."""
     lo, hi = sorted((p.id, q.id))
     return h("run", lo, hi, approved, JUDGE, "builder@1")[:16]
 

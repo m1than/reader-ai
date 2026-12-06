@@ -3,7 +3,7 @@ both ends are active again; a link is visible when its run is current and both e
 
 from __future__ import annotations
 
-from links import Link, Pack, fresh, pack, run, run_version, shares
+from links import Link, Pack, pack, run, run_version, shares
 
 
 class Store:
@@ -34,7 +34,7 @@ class Store:
         self.active.pop(material, None)
 
     def rebuild(self, material: str) -> None:
-        self.version[material] = self.version.get(material, 0) + 1
+        self.version[material] = self.version.get(material, 1) + 1
         if self.active.pop(material, None) is not None:
             self.add(material)
 
@@ -49,6 +49,3 @@ class Store:
             for q in packs[i + 1:]:
                 out |= self.overlays.get(run_version(p, q, self.approved), frozenset())
         return frozenset(out)
-
-    def fresh(self) -> frozenset[Link]:
-        return fresh(self.active, self.approved)
