@@ -232,18 +232,20 @@ integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-int
 # worktree /Users/m1than/Developer/reader-ai-wt-<slug>; on resume, merge a branch with a finished report, else re-brief
 # on the existing worktree (iteration skill §0). The coordinator updates this list at each merge.
 in_flight:
-  - { task: V.ci-parallel, branch: V/ci-parallel, worktree: reader-ai-wt-ci-parallel,
-      state: "done on the branch (3 green -n 8 runs, review fixed); waits for the coordinator's merge" }
-  - { task: V.goal-agent-line, branch: V/goal-agent-line, worktree: reader-ai-wt-goal-agent,
-      state: "ADR-0046 Rework row 4: SRV-AGENT/SRV-CONFIG task `intake` on line tutor" }
-  - { task: V.goal-web, branch: V/goal-web, worktree: reader-ai-wt-goal-web,
-      state: "ADR-0046 Rework row 3: WEB-IMPORT/WEB-PLAN/WEB-MANAGE intake UI + web/src/goal" }
-  - { task: V.web-diagram, branch: V/web-diagram, worktree: reader-ai-wt-web-diagram,
-      state: "WEB-DIAGRAM approve, Red, Green (ADR-0047 rows 1-2)" }
-  - { task: V.draft-headroom, branch: V/draft-headroom, worktree: reader-ai-wt-draft-headroom,
-      state: "prerequisites-cost option (c): draft output headroom decision + re-measure pre-registration" }
-  - { task: V.stage-closure, branch: V/stage-closure, worktree: reader-ai-wt-stage-closure,
-      state: "stages 2-5: map tasks to evidence, write e2e/live/stage-2..5.sh" }
+  # Plan: docs/plans/finish-v1-2026-12.md. Owner 2026-12-07: «на сегодня остановимся только на фазе A» — phase B
+  # starts in the next session. Merged into V/wave5 already: ci-parallel, goal-agent-line, goal-web, draft-headroom,
+  # stage-closure, live-fix (A0), web-diagram (A3), pipeline-graded (A2 part 1), ops-gaps (A4).
+  - { task: "A2 part 2: V.pipeline-gates", branch: V/pipeline-graded, worktree: reader-ai-wt-pipeline-graded,
+      state: "G1 agent plan, G2 publish, /api/costs, reader.example.yaml budgets per D6" }
+  - { task: "A1: S2.SRV-EVENTS event half + S2.SRV-NOTIFY", branch: V/events-notify, worktree: reader-ai-wt-events-notify,
+      state: "specs in review (round 3+); ADR-0048 proposed (notify lane and Telegram egress) — owner decides" }
+  - { task: "A5: S6.SRV-RECALL + S6.SRV-HABIT", branch: V/recall-habit, worktree: reader-ai-wt-recall-habit,
+      state: "SRV-RECALL Green; SRV-HABIT next" }
+  - { task: "A6: tutor goal key, OBS canary, AUTH delete, SRV-LESSON/SRV-LEARNER diagrams", branch: V/learning-rev,
+      worktree: reader-ai-wt-learning-rev, state: "SRV-TUTOR revision approved, Red; the rest in progress" }
+  - { task: "A7: S7.spike.pack-links + S7.SRV-KB + SRV-MCP", branch: V/kb-mcp, worktree: reader-ai-wt-kb-mcp,
+      state: "spike pre-registered; specs in review" }
+  - { task: "A8: S7.SRV-EXPORT", branch: V/export, worktree: reader-ai-wt-export, state: "spec approved r5; Green" }
 
 tasks:
   # Stage 0 — groundwork and spikes
