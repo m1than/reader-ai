@@ -95,8 +95,8 @@ def main() -> None:
     out: dict[str, Any] = {
         "commit": subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True,
                                  check=True).stdout.strip(),
-        "dirty": bool(subprocess.run(["git", "status", "--porcelain", "."], capture_output=True, text=True,
-                                     check=True).stdout.strip()),
+        "dirty": bool(subprocess.run(["git", "status", "--porcelain", "--", ".", ":!results"], capture_output=True,
+                                     text=True, check=True).stdout.strip()),
     }
     for name, cls in (("A", variant_a.Store), ("B", variant_b.Store)):
         out[name] = {

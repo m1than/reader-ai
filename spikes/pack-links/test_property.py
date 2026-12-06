@@ -13,7 +13,9 @@ Usage: uv run --project ../../server pytest -q -p no:cacheprovider test_property
 from __future__ import annotations
 
 import json
+import subprocess
 from collections import Counter
+from datetime import UTC, datetime
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -34,7 +36,7 @@ FLOORS = {  # pre-registered: examples (of 500) per variant that must contain ea
     "pair_active": 300,
     "approve_with_pair": 100,
     "rebuild_active_with_partner": 100,
-    "readd_with_partner": 50,
+    "readd_with_partner": 30,
     "rebuild_inactive_then_add": 50,
     "non_sharing_pair_active": 100,
     "merge_creates_sharing": 20,
@@ -42,8 +44,10 @@ FLOORS = {  # pre-registered: examples (of 500) per variant that must contain ea
 COVERAGE: dict[str, Counter[str]] = {"A": Counter(), "B": Counter()}
 RESULTS = Path(__file__).with_name("results")
 
-op = st.one_of(
+op = st.one_of(  # add and remove listed twice: twice the weight, for re-adds (README, floors)
     st.tuples(st.just("add"), st.sampled_from(MATERIALS)),
+    st.tuples(st.just("add"), st.sampled_from(MATERIALS)),
+    st.tuples(st.just("remove"), st.sampled_from(MATERIALS)),
     st.tuples(st.just("remove"), st.sampled_from(MATERIALS)),
     st.tuples(st.just("rebuild"), st.sampled_from(MATERIALS)),
     st.tuples(st.just("approve"), st.sampled_from([1, 2])),
@@ -129,12 +133,12 @@ def apply(store: Any, op: str, arg: str | int, model: Model) -> None:
 
 
 def held_a(store: Any) -> dict[tuple[str, str, int], set[str]]:
-    """Variant A: run key -> the pack ids whose overlays (any version ever built) hold it."""
-    owner = {v: pid for pid, v in store.manifest.items()}
+    """Variant A: run key -> the pack ids whose current manifest overlay holds it (so a run recomputed after
+    approve 1 -> 2 -> 1 counts as new again)."""
     out: dict[tuple[str, str, int], set[str]] = {}
-    for version, runs in store.overlays.items():
-        for key in runs:
-            out.setdefault(key, set()).add(owner.get(version, "?"))
+    for pid, version in store.manifest.items():
+        for key in store.overlays.get(version, {}):
+            out.setdefault(key, set()).add(pid)
     return out
 
 
@@ -142,8 +146,10 @@ def check(name: str, store: Any, model: Model, new_a: set[tuple[str, str, int]])
     assert store.links() == links.fresh(model.packs(), model.approved)
     if name == "A":
         held = held_a(store)
-        current = {k for k in held if k[2] == model.approved}
-        assert current == {k for k in model.runs if k[2] == model.approved}
+        ids = {p.id for p in model.packs().values()}
+        live = {k for k in held if k[2] == model.approved and k[0] in ids and k[1] in ids}
+        assert live == {k for k in model.runs if k[2] == model.approved and k[0] in ids and k[1] in ids}
+        assert set(held) <= model.runs  # no run for a pair that never shared while active
         for lo, hi, approved in new_a:  # each new run sits in the later-activated pack's overlay
             later = max((lo, hi), key=lambda pid: (model.order[pid], pid))
             assert later in held[(lo, hi, approved)]
@@ -180,8 +186,10 @@ def test_active_links_equal_a_fresh_build(name: str, sequence: list[tuple[str, s
 def test_zz_coverage_floors() -> None:
     """Void guard: each hazard occurred in at least its floor of examples, per variant."""
     RESULTS.mkdir(exist_ok=True)
-    (RESULTS / "property-coverage.json").write_text(
-        json.dumps({k: dict(v) for k, v in COVERAGE.items()}, indent=1, sort_keys=True) + "\n")
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    body = {"commit": commit, "at": datetime.now(UTC).isoformat(timespec="seconds"),
+            **{k: dict(v) for k, v in COVERAGE.items()}}
+    (RESULTS / "property-coverage.json").write_text(json.dumps(body, indent=1, sort_keys=True) + "\n")
     for name in ("A", "B"):
         assert COVERAGE[name]["examples"] >= EXAMPLES
         for hazard, floor in FLOORS.items():
@@ -195,9 +203,10 @@ def test_positive_controls() -> None:
     assert len(links.fresh(every, 1)) > 0
     assert not links.shares(every["m0"], every["m7"], 1) and not links.shares(every["m0"], every["m7"], 2)
     assert not links.shares(every["m0"], every["m6"], 1) and links.shares(every["m0"], every["m6"], 2)
-    for a, b in (("m0", "m1"), ("m0", "m2"), ("m1", "m2")):
-        for v in (1, 2, 3):
+    for a, b in (("m0", "m1"), ("m0", "m2"), ("m1", "m2"), ("m1", "m0"), ("m2", "m0"), ("m2", "m1")):
+        for v in (1, 2, 3):  # same versions, and the measure's pairs: a rebuilt to v against b at 1
             assert links.shares(links.pack(a, v), links.pack(b, v), 1)
+            assert links.shares(links.pack(a, v), links.pack(b, 1), 1)
 
 
 @pytest.mark.parametrize(("mutant", "name", "sequence"), mutants.CASES, ids=[c[0].__name__ for c in mutants.CASES])

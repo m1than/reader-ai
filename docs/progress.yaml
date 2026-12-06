@@ -5149,7 +5149,14 @@ tasks:
   - { id: S7.spike.pack-links, stage: 7, kind: spike, status: todo, needs: [V.owner.adr-0039, V.kl-live],
       note: "ADR-0039 B10: pair link runs stored per later pack (A) or per pair (B); both must pass the add/remove/rebuild
         property test over recorded model outputs; fewer lines of code wins unless the other rebuilds >= 30% fewer
-        overlays on a pack rebuild; also runs the facet-filter and current-state ablation on three sources" }
+        overlays on a pack rebuild. The facet-filter and current-state ablation of the same B10 row moved to
+        S7.spike.facet-filters (it needs three ingested sources and a paid graded evaluation; spikes/pack-links
+        README deviation 2)" }
+  - { id: S7.spike.facet-filters, stage: 7, kind: spike, status: todo, needs: [S7.spike.pack-links, S7.live],
+      note: "ADR-0039 B10 pack-links row, second half: the facet-filter rules (role, reliability, as_of) and the
+        current-state rule on Bashir plus two openly licensed sources (BIP texts, Bitcoin Optech topics), with the
+        retrieval-ablation method and rule; needs the two sources ingested with profiles on a running stack and a
+        paid graded evaluation (budget check first). Split out of S7.spike.pack-links (2026-12-07)" }
   - { id: S7.SRV-KB, stage: 7, kind: module, track: ai, status: todo, needs: [S5.live, S7.spike.pack-links] }
   - { id: S7.SRV-EXPORT, stage: 7, kind: module, track: product, status: todo, needs: [S7.SRV-KB] }
   - { id: S7.SRV-MCP, stage: 7, kind: module, track: ai, status: todo, needs: [S7.SRV-KB],
