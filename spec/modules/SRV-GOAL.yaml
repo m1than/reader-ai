@@ -373,11 +373,16 @@ requirements:
       charged at most the cap plus one worst call: $0.4241, where the worst call ($0.2741, VEC-GOAL-8) bounds tokens by
       UTF-8 bytes (41,000 input tokens for a prompt of 4-byte characters) and prices the CLI's continued turn in full
       (3 re-requests re-reading the cached input and output and re-writing the outputs, 4 outputs of 1,500 tokens).
-      This is an upper bound under four premises (tokens ≤ bytes; ≤ 3 re-requests; the re-requests read the input
+      This is an upper bound under five premises (tokens ≤ bytes; ≤ 3 re-requests; the re-requests read the input
       from the cache, as FR-AGENT-9's measured 4-request row did, a cache miss re-billing up to 41,000 × $4/M each;
       one call in flight; FR-AGENT-9's
-      ledger also counts a call killed at its deadline at its reserve); if the lane's concurrency changes, it changes
-      with it.
+      ledger also counts a call killed at its deadline at its reserve; the call's model is claude-sonnet-5-5, the
+      default of SRV-CONFIG FR-CONFIG-31 and the model spikes/intake-cost measured); if the lane's concurrency
+      changes, it changes with it. With another `tasks.intake.model` in reader.yaml (honoured by SRV-AGENT
+      FR-AGENT-6) the run, daily and FR-AGENT-9 reserve caps still refuse, but the worst reserve, the calls of
+      maximal prompts the cap admits, the worst call and the spend bound above scale with that model's prices (on
+      claude-opus-5-5 the worst reserve is $0.124, so the cap admits one call of maximal prompts); VEC-GOAL-8
+      states the figures for the default only.
     tests_planned:
       - "test_cost.py [unit]: VEC-GOAL-8 — every derived value recomputed from the inputs; the bounds equal the derived max_output_tokens and prompt_chars_max; cap ≥ 4 × the 7-call figure, ≥ measured max intake + worst reserve, ≥ 2 × worst reserve, ≤ ADR-0046's bar; daily = 3 × cap; the longest probe and summary prompts FR-GOAL-6 builds from maximal escaped answers, probes and titles are at most prompt_chars_max"
       - "test_job_db.py [db, fake Provider]: the StageCall fields exactly (run_id the intake id, task intake, no lesson, thinking_off, abort_on_retry, api_thinking_off False, the caps, deadline_s from deadline_at); the prompt file equals the fixture and is ≤ 2,000 bytes"

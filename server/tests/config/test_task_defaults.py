@@ -56,7 +56,8 @@ def test_defaults_are_plain_names_and_priced() -> None:
 
     models = load_pricing().models
     for name, model in TASK_MODEL_DEFAULTS.items():
-        assert PLAIN.fullmatch(name) and PLAIN.fullmatch(model)
+        assert PLAIN.fullmatch(name)
+        assert PLAIN.fullmatch(model)
         assert resolve_model(model) in models
     assert resolve_model(TASK_MODEL_DEFAULTS["intake"]) == "claude-sonnet-5-5"  # spikes/intake-cost's model
 

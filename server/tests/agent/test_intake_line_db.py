@@ -88,17 +88,18 @@ async def test_the_intake_has_its_own_daily_scope(pg: Pg, tmp_path: Path) -> Non
     ledger = need("reader.agent.ledger")
     w = await world(pg, tmp_path, CONFIG.replace("budgets:", "  tutor: { model: sonnet }\nbudgets:", 1))
     owner = w.users["ivan"]
-    p, cli = _provider(w, [Script(cost=0.05), Script(cost=0.05), Script()], tmp_path)
+    p, cli = _provider(w, [Script(cost=0.05), Script(cost=0.05), Script(cost=0.05), Script()], tmp_path)
     r = _reserve("claude-sonnet-5-5")
-    tutor = _intake(w, task="tutor", stage="tutor", daily_budget_usd=D("3.00"))
-    await p.run(tutor)  # the tutor day: 0.05
+    await p.run(_intake(w, task="tutor", stage="tutor", daily_budget_usd=D("3.00")))  # the tutor day: 0.05
     await p.run(_intake(w, daily_budget_usd=r + D("0.01")))  # the intake day is empty: r fits
     assert await ledger.spent(w.engine, owner_id=owner, task="tutor", day=True) == D("0.05")
     assert await ledger.spent(w.engine, owner_id=owner, task="intake", day=True) == D("0.05")
+    # The tutor's own pre-check: 0.05 + r ≤ 0.05 + r passes only if the intake's 0.05 is not in the tutor day.
+    await p.run(_intake(w, task="tutor", stage="tutor", daily_budget_usd=D("0.05") + r))
     with pytest.raises(errors.BudgetRefused) as refused:  # 0.05 + r > r + 0.01
         await p.run(_intake(w, daily_budget_usd=r + D("0.01")))
     assert refused.value.code == "daily_budget_exhausted"
-    assert len(cli.requests) == 2
+    assert len(cli.requests) == 3
 
 
 async def test_the_intake_run_cap_refuses_before_the_cli(pg: Pg, tmp_path: Path) -> None:

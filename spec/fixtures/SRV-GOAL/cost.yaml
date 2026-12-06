@@ -4,7 +4,9 @@
 #
 # Sources:
 #   - prices: server/src/reader/agent/pricing.yaml (claude-sonnet-5-5), the tutor's model (ADR-0046 D2; SRV-AGENT's
-#     alias `sonnet`); the intake writes its prompt to the 1-hour cache like the tutor (spikes/intake-cost: cache
+#     alias `sonnet`) and the intake's default model (SRV-CONFIG FR-CONFIG-31). Every figure below holds for that
+#     model only: with another `tasks.intake.model` the caps still refuse, but the figures scale with its prices
+#     (FR-GOAL-7, the fifth premise); the intake writes its prompt to the 1-hour cache like the tutor (spikes/intake-cost: cache
 #     writes 18,180 tokens, reads 11,324, plain input 40);
 #   - the reserve: SRV-AGENT FR-AGENT-6 `reserve_for` / FR-AGENT-9 with a custom system prompt (FR-AGENT-13 b):
 #     (cli_overhead_tokens + ceil((system chars + prompt chars) / chars_per_token_floor)) × cache_write_1h

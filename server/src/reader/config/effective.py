@@ -96,7 +96,7 @@ def owner_judge_daily_usd(config: ReaderConfig) -> Decimal | None:
 
 
 # FR-CONFIG-31: a task's model when reader.yaml has no entry for it (ADR-0046 Rework row 4: the goal intake
-# runs on the tutor's model, the one spikes/intake-cost measured). Never written into `ReaderConfig.tasks`.
+# defaults to the model spikes/intake-cost measured). Never written into `ReaderConfig.tasks`.
 TASK_MODEL_DEFAULTS: Final[Mapping[str, str]] = MappingProxyType({"intake": "sonnet"})
 
 

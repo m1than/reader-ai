@@ -456,8 +456,13 @@ requirements:
     text: >-
       **Task model defaults.** `tasks` stays an open map (the field table) and loading is unchanged: a default is
       never written into `ReaderConfig.tasks`. `reader.config.effective.TASK_MODEL_DEFAULTS` is data, one entry:
-      `intake` → `sonnet` (SRV-GOAL's goal intake, ADR-0046 Decision 2: the tutor's model; `sonnet` resolves to
-      `claude-sonnet-5-5`, the model spikes/intake-cost measured). `reader.config.effective.task_model(config, name)
+      `intake` → `sonnet` (SRV-GOAL's goal intake; `sonnet` resolves to `claude-sonnet-5-5`, the model
+      spikes/intake-cost measured and SRV-GOAL VEC-GOAL-8 prices, and the tutor's model in the example file, as
+      ADR-0046 Decision 2 asks; the default does not follow `tasks.tutor.model`, so an instance whose tutor runs on
+      another model binds `tasks.intake.model` itself if the intake should follow it). The default makes intake
+      calls on an instance whose file has no `tasks.intake`; what gates them is each learner's `consent.intake`
+      (SRV-GOAL, off until the learner turns it on), a provider for the learner, and SRV-GOAL's caps; the file has no
+      switch that turns the intake's model calls off instance-wide. `reader.config.effective.task_model(config, name)
       -> str | None` is reader.yaml's `tasks.<name>.model` when the task is in the file, else the default for that
       name, else None; it is SRV-AGENT's one reader of a task's model (FR-AGENT-6), so a file binding wins and any
       task without a file entry or a default stays refused `unknown_model` there. A default is not overridable
