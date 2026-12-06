@@ -24,7 +24,13 @@ import rules as R
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 RUN_CAP_USD = 8.00        # per run (budget.compile_cap_usd; ADR-0044 Decision 8 "Spend")
-LIFETIME_CAP_USD = 16.00  # both runs, void re-runs included (ADR-0044 Decision 8; budget.prereq_cost_by_agent)
+# Every run of this directory, the 2026-12-05 runs ($3.259979) included, counts against the $16 of
+# budget.prereq_cost_by_agent, so the re-measure has at most $12.74 (owner confirm round 6).
+LIFETIME_CAP_USD = 16.00
+# Re-measure 2026-12-06 (README): the configuration every new run gets.
+PREREG = evaluate.PREREG
+A1 = False                # ADR-0041's configuration without A1 (owner confirm round 6: option (b))
+NOTEBOOK_CAP = 64000      # draft and revise max_output_tokens: the headroom lever (README, "Re-measure")
 RUNS = 2
 VOIDS_ALLOWED = 1         # a void run is re-run once (ADR-0044 Decision 8); a second void blocks
 OUTSIDE_VOIDS = {"void_provider"}  # voids from outside the compile: re-run at the same commit; others need a fix
@@ -75,8 +81,8 @@ def decide(summaries: list[dict[str, Any]], progress: dict[str, Any], lifetime: 
         return "done:two measured runs"
     if len(measured) == 1:
         v = evaluate.run_verdict(measured[0], evaluate.components(measured[0])["prerequisites"])
-        if v["prerequisites_cost"] == "fail" and v["principle_pair_cost"] == "fail":
-            return "done:run 1 fails both rules; run 2 adds no decision"
+        if v["prerequisites_cost"] == "fail" and v["principle_pair_cost"] in ("fail", "not_measured"):
+            return "done:run 1 fails every measured rule; run 2 adds no decision"
     if len(voids) > VOIDS_ALLOWED:
         return f"blocked:{len(voids)} void runs (one re-run allowed)"
     harness = [s for s in voids if s.get("stop") not in OUTSIDE_VOIDS and s.get("commit") == commit]
@@ -93,13 +99,14 @@ def prep(out: Path, run_id: str, commit: str) -> None:
     inputs = {p: hashlib.sha256((REPO / p).read_bytes()).hexdigest() for p in INPUTS}
     cfg = {"run_id": run_id, "commit": commit, "cap_usd": RUN_CAP_USD, "source_dir": "/in/source",
            "source_sha256": SOURCE_SHA256, "lesson": lesson, "catalogue": catalogue, "inputs": inputs,
+           "prereg": PREREG, "a1": A1, "notebook_cap": NOTEBOOK_CAP,
            "pricing": {m: pricing[m] for m in ("claude-opus-5-5", "claude-sonnet-5-5")}}
     out.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
 
 
 def close(run_dir: Path, commit: str) -> None:
     if not (run_dir / "summary.json").exists():
-        stub = {"run_id": run_dir.name, "commit": commit, "status": "void", "stop": "no_summary",
+        stub = {"run_id": run_dir.name, "commit": commit, "prereg": PREREG, "status": "void", "stop": "no_summary",
                 "total_cost_usd": round(spent_in(run_dir), 6), "calls": []}
         (run_dir / "summary.json").write_text(json.dumps(stub, indent=1), encoding="utf-8")
 

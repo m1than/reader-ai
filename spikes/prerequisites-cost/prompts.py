@@ -62,8 +62,7 @@ the learner) and optionally `sectors` (lowercase slugs). Kinds and their extra f
 - `erratum`: `source_ref` {{`span`: "s<k>"}}, `correction`, `citations`: an error in the source.
 - `tradeoff`: `options` [{{`id`, `name`}}] and `rejected_because` {{option id: reason}}.
 - `check`: `items` (below).
-- `principle_pair`: (below).
-- `recall`: `front` and `back`: a flash card.
+{pp_kind}- `recall`: `front` and `back`: a flash card.
 - `notes`: an empty cell for the learner's notes. Include exactly one, last.
 - `open`: `status` "open": a question you could not settle from the source.
 This lesson has no labs: do not write `lab` cells.
@@ -127,7 +126,7 @@ Write in the language of the source. Answer with one JSON object and nothing els
 Every CELL has `id`, `kind`, `source` and optionally `sectors`, plus the fields of its kind:
 `diagnostic` (`questions`, `routes`), `route` (`source_refs` [{{`span`}}]), `explain` (`claims` [{{`id`, `text`,
 `citations`}}]), `changed` (`as_of`, `citations`), `erratum` (`source_ref` {{`span`}}, `correction`, `citations`),
-`tradeoff` (`options`, `rejected_because`), `check` (`items`), `principle_pair` (below), `recall` (`front`, `back`,
+`tradeoff` (`options`, `rejected_because`), `check` (`items`), {pp_kind}`recall` (`front`, `back`,
 optional `concepts`), `notes`, `open` (`status`). This lesson has no labs.
 {graded}{a1}
 Citations are {{"span": "s<k>"}} for a source block above, or {{"url": "https://...", "retrieved": "YYYY-MM-DD"}} for
@@ -146,12 +145,33 @@ nothing else:
 "reason": "<one sentence, in the language of the source>"}]}"""
 
 
-def draft(plan: dict[str, object]) -> str:
-    return DRAFT.format(graded=GRADED, a1=a1(plan))
+A1_REVIEW = """Keyed items and constructed text. The `diagnostic` questions and the `check` items carry answer keys; `principle_pair`
+cells and the items with a `facet` carry constructed text (examples written for the lesson, not from the book). Also
+answer, for the lesson: Is each far-case item answerable from its principle alone? Can a principle item be answered by
+surface matching? Does each keyed option of every pretest and check item follow from the cited principle or the
+source? Does any pretest key state a principle before its comparison? Does constructed text state a fact about the
+material beyond its cited principle?"""
+# Re-measure 2026-12-06 (README): the ADR-0041 configuration without A1. The review keeps ADR-0041's keyed-item
+# question and drops ADR-0044 Decision 5's A1 questions; every other prompt keeps its text minus the A1 parts.
+KEYS_REVIEW = """Keyed items. The `diagnostic` questions and the `check` items carry answer keys. Also answer, for the lesson: Does
+each keyed option of every pretest and check item follow from the source?"""
+assert A1_REVIEW in REVIEW
+REVIEW_NO_A1 = REVIEW.replace(A1_REVIEW, KEYS_REVIEW)
 
 
-def revise(plan: dict[str, object]) -> str:
-    return REVISE.format(graded=GRADED, a1=a1(plan))
+def draft(plan: dict[str, object] | None) -> str:
+    """The drafter prompt; `plan` None is the configuration without A1 (no A1 text, no `principle_pair` kind)."""
+    return DRAFT.format(graded=GRADED, a1=a1(plan) if plan else "",
+                        pp_kind="- `principle_pair`: (below).\n" if plan else "")
+
+
+def revise(plan: dict[str, object] | None) -> str:
+    return REVISE.format(graded=GRADED, a1=a1(plan) if plan else "",
+                         pp_kind="`principle_pair` (below), " if plan else "")
+
+
+def review(plan: dict[str, object] | None) -> str:
+    return REVIEW if plan else REVIEW_NO_A1
 
 
 def a1(plan: dict[str, object]) -> str:

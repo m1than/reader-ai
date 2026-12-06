@@ -18,6 +18,9 @@ LOOPS = 3                      # ADR-0041's formula: three loops
 LOOP_FLOOR = 1.66              # ADR-0039's floor sum (revise 0.88 + fact_check 0.25 + review 0.53), when no loop ran
 FAILED_STOPS = {"stage_failed", "cap"}   # the compile cannot finish within the cap: fails both rules
 NOTEBOOK = ("draft", "revise")
+# The pre-registration the runs belong to (README). The 2026-12-05 runs carry no tag (None). The re-measure of
+# 2026-12-06 is judged on its own runs only: ADR-0041's rule without A1, notebook stages at 64,000 output tokens.
+PREREG = "remeasure-2026-12-06"
 
 
 def invocations(s: dict[str, Any]) -> list[dict[str, Any]]:
@@ -117,10 +120,18 @@ def run_verdict(s: dict[str, Any], p_max: float | None) -> dict[str, Any]:
         vals = [checks[k] for k in keys]
         return "fail" if False in vals else "undecided" if None in vals else "pass"
 
+    a1 = s.get("a1", True) is not False
     return {"run_id": s["run_id"], "stop": s["stop"], "stop_stage": s.get("stop_stage"), "loops": s.get("loops"),
             "unmeasured": s.get("unmeasured"), "components": comp, "formula_usd": formula, "checks": checks,
             "prerequisites_cost": outcome(["stop_completes", "formula_le_8"]),
-            "principle_pair_cost": outcome(list(checks)),
+            # Without A1 the run measures ADR-0041 only: principle-pair-cost is not measured (README, re-measure).
+            "principle_pair_cost": outcome(list(checks)) if a1 else "not_measured",
+            # Reported, not judged: did the notebook stages fit their output cap (the headroom lever)?
+            "headroom": {"notebook_cap": s.get("notebook_cap", OUT_CAP),
+                         "notebook_output_max": max((int(c["output_tokens"]) for c in nb_calls), default=None),
+                         "notebook_thinking_max": max((c["thinking_tokens"] for c in nb_calls
+                                                       if isinstance(c.get("thinking_tokens"), int)), default=None),
+                         "truncated_calls": truncated},
             "teaches": (fin.get("parts") or {}).get("teaches"), "a1_concepts": fin.get("a1_concepts_planned"),
             "extrapolation": extra, "total_cost_usd": s["total_cost_usd"], "truncated_calls": truncated}
 
@@ -134,18 +145,21 @@ def evaluate(summaries: list[dict[str, Any]]) -> dict[str, Any]:
                            "prerequisites_floor_usd": p_max, "runs": runs}
     for task in ("prerequisites_cost", "principle_pair_cost"):
         got = [r[task] for r in runs]
-        out[task] = "fail" if "fail" in got else "pass" if len(got) == 2 and set(got) == {"pass"} else "undecided"
+        out[task] = "not_measured" if got and set(got) == {"not_measured"} else \
+            "fail" if "fail" in got else "pass" if len(got) == 2 and set(got) == {"pass"} else "undecided"
     out["spend_usd"] = round(sum(float(s.get("total_cost_usd") or 0) for s in summaries), 6)
     return out
 
 
-def load(results: Path) -> list[dict[str, Any]]:
-    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(results.glob("*/summary.json"))]
+def load(results: Path, prereg: str | None = PREREG) -> list[dict[str, Any]]:
+    """The summaries of one pre-registration's runs (`prereg` tag; the 2026-12-05 runs have none)."""
+    every = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(results.glob("*/summary.json"))]
+    return [s for s in every if s.get("prereg") == prereg]
 
 
 if __name__ == "__main__":
     root = Path(sys.argv[1])
-    verdict = evaluate(load(root))
-    (root / "verdict.json").write_text(json.dumps(verdict, indent=1), encoding="utf-8")
+    verdict = evaluate(load(root)) | {"prereg": PREREG}
+    (root / f"verdict-{PREREG}.json").write_text(json.dumps(verdict, indent=1), encoding="utf-8")
     print(json.dumps({k: verdict[k] for k in ("measured_runs", "void_runs", "prerequisites_cost",
                                               "principle_pair_cost", "spend_usd")}))
