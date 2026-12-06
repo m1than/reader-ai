@@ -134,7 +134,8 @@ class StageCall:
     step: int | None = None  # FR-AGENT-14: the compile step, on the `agent.call` span only
     web_search: WebSearchCall | None = None  # FR-AGENT-15: only for a (task, stage) in TOOL_STAGES
     line: str | None = None  # FR-AGENT-19: required for judge.find, else None or the task's fixed line
-    between_tools: bool = False  # FR-AGENT-13 a2: opt-in, only after the caller's output contract is measured
+    # FR-AGENT-13 a2: opt-in, only after the caller's output contract is measured; no effect without thinking_off
+    between_tools: bool = False
 
     @property
     def declared_tools(self) -> tuple[str, ...]:

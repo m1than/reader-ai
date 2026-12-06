@@ -3305,7 +3305,7 @@ tasks:
           CLAUDE_CODE_DISABLE_THINKING=1), within the same $1 lifetime cap ($0.9883 left, upper estimate $0.182080)?
           On yes, the coordinator adds \"probe 3's 2 (Sonnet)\" to budget.thinking_probe_by_agent, on that same single
           line with an ASCII apostrophe (prepare refuses a paid run without it, whoever runs it) and runs `bash spikes/thinking-probe/run.sh`" } }
-  - { id: V.agent-between-tools, stage: V, kind: module, track: engineering, status: in_progress,
+  - { id: V.agent-between-tools, stage: V, kind: module, track: engineering, status: done,
       needs: [V.spike.thinking-probe], branch: V/agent-between-tools,
       what: "V.thinking-off follow-up after thinking-probe probe 3 (run 20261206T152221Z): SRV-AGENT between_tools_amendment.
         FR-AGENT-13 (a) gains (a2) bounds.between_tools_models = [claude-sonnet-5-5]: a tool-less thinking_off call that
@@ -3315,6 +3315,16 @@ tasks:
         output); tool calls unchanged. 'Sends no thinking field' corrected to the measured adaptive. Opt-in because
         probe 3 broke the output-format instruction in 2 of 2 calls and showed no output reduction (214, 242 vs the
         control's 236): no shipped caller changes. Spec, Red, Green; no paid call",
+      built: "spec 1db478c2 (approved), Red 06940f93, Green 8684b680: provider.BETWEEN_TOOLS_MODELS, BETWEEN_TOOLS_ENV,
+        thinking_env(model, *, between_tools, tool_call), StageCall.between_tools (default False). tests/agent 407
+        passed, 6 skipped (live, image); ruff, mypy --strict clean; trace-check 0; guard-tests P7/P8 pass; probe
+        self-test ok and probe 3's env == provider.thinking_env(sonnet, between_tools=True)",
+      review: "deep-reviewer (Fable): spec round 1 on d011b3e2 changes (B1 unsupported output-shrink/headroom claims;
+        B2 the pair broke the probe's output-format instruction 2 of 2 and no shipped shape measured -> opt-in per
+        call); round 2 on 7aa2994f VERDICT approve, non-blocking applied. Code round 1 on 8684b680 VERDICT approve, no
+        blocking; applied: the field comment says no effect without thinking_off. Left: a Sonnet tool-call case through
+        _drive (add when a caller opts in), MappingProxyType for BETWEEN_TOOLS_ENV, the older loop duplicated by the
+        exact-dict test",
       follow_up: "a caller that wants Sonnet thinking off (SRV-TUTOR tutor, SRV-FRESH freshness_scan/report, the SRV-GOAL
         draft) first measures its own output contract with the pair through the shipped provider (paid: needs an owner
         budget line), then amends its spec to set between_tools, with a [live] check through `reader up`.
