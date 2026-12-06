@@ -215,28 +215,26 @@ priority: "owner 2026-11-20: vertical slice first (docs/roadmap.md 'Vertical sli
   before any task of stages 2–9; stages resume in order after V.live. Review depth (AGENTS.md): full review until approve in the
   complex areas, one deep-reviewer round elsewhere."
 
-integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-integration. Current wave: branch V/wave4,
-  checkout /Users/m1than/Developer/reader-ai-wave4, PR #53 (the merge to main is the owner's,
-  ADR-0039 A9); wave 3 (V/wave3, PR #51) merged to main as 04f0a1d7;
-  .claude/skills/iteration names it too"
+integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-integration. Current wave: branch V/wave5
+  (from V/wave4 904665ea while PR #53 waits for the owner), checkout /Users/m1than/Developer/reader-ai-wave5, PR opened
+  at the wave's end (the merge to main is the owner's, ADR-0039 A9); wave 4 (V/wave4, PR #53) closed 2026-12-06;
+  wave 3 (V/wave3, PR #51) merged to main as 04f0a1d7; .claude/skills/iteration names it too"
 
-# Tasks running now (wave 4), for a resume after a cut-off: each branch is committed after every unit of work in its
+# Tasks running now (wave 5), for a resume after a cut-off: each branch is committed after every unit of work in its
 # worktree /Users/m1than/Developer/reader-ai-wt-<slug>; on resume, merge a branch with a finished report, else re-brief
 # on the existing worktree (iteration skill §0). The coordinator updates this list at each merge.
 in_flight:
-  - { task: S6.SRV-LEARNER, branch: V/wave4 (V/learner-impl merged),
-      state: "done (spec approve r3, code approve r3 7a2b60a4, 214 tests); left: learner routes in the live check at
-        wave close (needs reader up with the learner migration)" }
-  - { task: "V.spike.prerequisites-cost + V.spike.principle-pair-cost", branch: V/wave4 (V/prereq-cost merged),
-      state: "two paid runs done ($3.259979): prerequisites-cost undecided (blocked, owner chooses a/b/c),
-        principle-pair-cost fail (draft hit the 32,000-token cap on run 1); spikes/prerequisites-cost/RESULT.md" }
-  - { task: "V.goal-spec + S6.SRV-GOAL", branch: V/wave4 (V/goal-spec merged 76f72c3d),
-      state: "done: spec approved after round 8, Green with 243 tests, code review r2 approve; left: ADR-0046 Rework
-        rows 3-7 (web intake, SRV-AGENT task line `intake`, SRV-TUTOR goal key, SRV-OBS canary, SRV-AUTH delete)" }
-  - { task: "wave 4 close", branch: V/wave4, pr: 53,
-      state: "closed 2026-12-06: ci-local PASS on 5f189078, on 76f72c3d 5490 passed + 1 fixed (a2dbc862); verify-all
-        69/69 and dod pytest 5491 passed after reader up from V/wave4; stage-V-kernel-b PASS 5/5. Waiting for the
-        owner to merge PR #53" }
+  - { task: V.ci-parallel, branch: V/ci-parallel, worktree: reader-ai-wt-ci-parallel, state: "pytest -n in ci-local" }
+  - { task: V.goal-agent-line, branch: V/goal-agent-line, worktree: reader-ai-wt-goal-agent,
+      state: "ADR-0046 Rework row 4: SRV-AGENT/SRV-CONFIG task `intake` on line tutor" }
+  - { task: V.goal-web, branch: V/goal-web, worktree: reader-ai-wt-goal-web,
+      state: "ADR-0046 Rework row 3: WEB-IMPORT/WEB-PLAN/WEB-MANAGE intake UI + web/src/goal" }
+  - { task: V.web-diagram, branch: V/web-diagram, worktree: reader-ai-wt-web-diagram,
+      state: "WEB-DIAGRAM approve, Red, Green (ADR-0047 rows 1-2)" }
+  - { task: V.draft-headroom, branch: V/draft-headroom, worktree: reader-ai-wt-draft-headroom,
+      state: "prerequisites-cost option (c): draft output headroom decision + re-measure pre-registration" }
+  - { task: V.stage-closure, branch: V/stage-closure, worktree: reader-ai-wt-stage-closure,
+      state: "stages 2-5: map tasks to evidence, write e2e/live/stage-2..5.sh" }
 
 tasks:
   # Stage 0 — groundwork and spikes
