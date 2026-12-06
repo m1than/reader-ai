@@ -238,7 +238,11 @@ def parse(data: Any) -> Script:
                 or len(set(values)) != len(values):
             raise _fail(f"fields.{chip}")
         enums[chip] = tuple(values)
-    fields = Fields(**{k: _int(raw_fields[k], f"fields.{k}") for k in FIELD_INT_KEYS}, **enums)
+    size = {k: _int(raw_fields[k], f"fields.{k}") for k in FIELD_INT_KEYS}
+    fields = Fields(
+        size["text_chars"], size["use_contexts_max"], size["where_chars"], size["how_chars"],
+        size["focus_lessons_max"], size["skip_lessons_max"], enums["goal_kind"], enums["self_level"],
+    )
     raw_slots = top["slots"]
     if not isinstance(raw_slots, list) or len(raw_slots) != len(SLOT_IDS):
         raise _fail("slots must be Q0-Q8")

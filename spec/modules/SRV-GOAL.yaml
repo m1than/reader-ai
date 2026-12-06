@@ -582,7 +582,7 @@ requirements:
       interpretation viii). Approved and withdrawn versions are never swept; a tombstoned course's goal is kept
       (interpretation vii). It logs counts only.
     tests_planned:
-      - "test_sweep_db.py [db, controlled clock]: a material draft idle 7 days + 1 s goes and one idle 7 days − 1 s stays; an attached unapproved draft idle 8 days goes; a draft created 8 days ago but active yesterday stays; approved versions of a tombstoned course stay; the JobKind record"
+      - "test_sweep_db.py [db, controlled clock]: a material draft idle 7 days + 1 s goes and one idle 7 days − 1 s stays (the drafts left compared by key in name order); an attached unapproved draft idle 8 days goes; a draft created 8 days ago but active yesterday stays; approved versions of a tombstoned course stay; the JobKind record"
   - id: FR-GOAL-19
     text: >-
       **Deletion** (ADR-0046 D6). `reader.goal.store.lock(conn, owner_id)` takes the learner lock (FR-GOAL-22).

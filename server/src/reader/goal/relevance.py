@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -15,7 +16,7 @@ class Relevance:
 
 
 def relevance(
-    focus: Iterable[str], teaches: Callable[[str], Iterable[str]], requires: Mapping[str, Iterable[str]]
+    focus: Iterable[Any], teaches: Callable[[Any], Iterable[str]], requires: Mapping[str, Iterable[str]]
 ) -> Relevance:
     """focus_concepts = the union of the focus lessons' teaches; needed = every concept reachable by one or
     more `requires` edges (cycle safe, no subtraction); relevant = their union."""

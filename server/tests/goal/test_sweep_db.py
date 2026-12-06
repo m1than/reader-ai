@@ -39,7 +39,7 @@ async def test_drafts_expire_after_seven_idle_days(pg: Pg, tmp_path: Path) -> No
         w.clock.advance(7 * DAY - 1)  # 'up-old' idle 7 d + 1 s; 'up-young' 7 d − 1 s; the course draft just under
         await run_sweep(w)
         left = await scalar(
-            w.engine, "SELECT string_agg(coalesce(material_id, 'course'), ',' ORDER BY 1) FROM learner_goals"
+            w.engine, "SELECT string_agg(k, ',' ORDER BY k) FROM (SELECT coalesce(material_id, 'course') AS k FROM learner_goals) d"
         )
         assert left == "course,up-young"
         assert old["intake_id"] != young["intake_id"]
