@@ -60,7 +60,7 @@ def test_between_tools_models_are_the_measured_set() -> None:
 
 
 def test_thinking_env_is_the_exact_dict_per_model_field_and_tool_call() -> None:
-    """FR-AGENT-13 (a1)-(a3): the exact additions per model and per `between_tools`, and nothing beyond
+    """FR-AGENT-13 (a1)-(a3): the exact additions per model and per `api_thinking_off`, and nothing beyond
     MAX_THINKING_TOKENS=0 on a tool call."""
     provider = need("reader.agent.provider")
     want = {
@@ -71,11 +71,11 @@ def test_thinking_env_is_the_exact_dict_per_model_field_and_tool_call() -> None:
         ("claude-opus-5-5", False): OFF,
         ("claude-opus-5-5", True): OFF,
     }
-    for (model, between_tools), env in want.items():
-        assert provider.thinking_env(model, between_tools=between_tools) == env, (model, between_tools)
-        tool = provider.thinking_env(model, between_tools=between_tools, tool_call=True)
-        assert tool == OFF, (model, between_tools)
-    pair = provider.thinking_env("claude-sonnet-5-5", between_tools=True)
+    for (model, api_off), env in want.items():
+        assert provider.thinking_env(model, api_thinking_off=api_off) == env, (model, api_off)
+        tool = provider.thinking_env(model, api_thinking_off=api_off, tool_call=True)
+        assert tool == OFF, (model, api_off)
+    pair = provider.thinking_env("claude-sonnet-5-5", api_thinking_off=True)
     assert json.loads(pair["CLAUDE_CODE_EXTRA_BODY"]) == {"thinking": {"type": "between_tools"}}
 
 
@@ -85,8 +85,8 @@ def test_worker_held_pair_values_are_passed_blank(monkeypatch: pytest.MonkeyPatc
     provider = need("reader.agent.provider")
     monkeypatch.setenv("CLAUDE_CODE_EXTRA_BODY", '{"thinking":{"type":"enabled"}}')
     monkeypatch.setenv("CLAUDE_CODE_DISABLE_THINKING", "0")
-    haiku = provider.cli_env(provider.thinking_env("claude-haiku-5-5", between_tools=True))
+    haiku = provider.cli_env(provider.thinking_env("claude-haiku-5-5", api_thinking_off=True))
     assert haiku["CLAUDE_CODE_EXTRA_BODY"] == haiku["CLAUDE_CODE_DISABLE_THINKING"] == ""
-    sonnet = provider.cli_env(provider.thinking_env("claude-sonnet-5-5", between_tools=True))
+    sonnet = provider.cli_env(provider.thinking_env("claude-sonnet-5-5", api_thinking_off=True))
     assert sonnet["CLAUDE_CODE_EXTRA_BODY"] == EXTRA_BODY
     assert sonnet["CLAUDE_CODE_DISABLE_THINKING"] == "1"

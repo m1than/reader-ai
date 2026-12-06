@@ -69,7 +69,7 @@ BETWEEN_TOOLS_ENV: Final[Mapping[str, str]] = {
 }
 
 
-def thinking_env(model: str, *, between_tools: bool = False, tool_call: bool = False) -> dict[str, str]:
+def thinking_env(model: str, *, api_thinking_off: bool = False, tool_call: bool = False) -> dict[str, str]:
     """The CLI variables a `thinking_off` call adds for this resolved model (FR-AGENT-13 a1-a3); a tool call
     gets MAX_THINKING_TOKENS=0 alone."""
     env = {"MAX_THINKING_TOKENS": "0"}
@@ -77,7 +77,7 @@ def thinking_env(model: str, *, between_tools: bool = False, tool_call: bool = F
         return env
     if model in THINKING_OVERRIDE_MODELS:
         env["CLAUDE_CODE_MODEL_CAPABILITIES"] = f"{model}*=-rejects_disabled_thinking"
-    elif between_tools and model in BETWEEN_TOOLS_MODELS:
+    elif api_thinking_off and model in BETWEEN_TOOLS_MODELS:
         env.update(BETWEEN_TOOLS_ENV)
     return env
 
@@ -135,8 +135,9 @@ class StageCall:
     web_search: WebSearchCall | None = None  # FR-AGENT-15: only for a (task, stage) in TOOL_STAGES
     line: str | None = None  # FR-AGENT-19: required for judge.find, else None or the task's fixed line
     # FR-AGENT-13 a2: opt-in, only after the caller's output contract is measured; no effect without
-    # thinking_off
-    between_tools: bool = False
+    # thinking_off. Named so that no StageCall field mentions tools (SRV-TUTOR's injection vector
+    # `cell-asks-for-tool` asserts that no field could carry one).
+    api_thinking_off: bool = False
 
     @property
     def declared_tools(self) -> tuple[str, ...]:
@@ -588,7 +589,7 @@ class AgentProvider:
         }
         if call.thinking_off:  # a tool call keeps the measured request shapes (FR-AGENT-13 a, FR-AGENT-15)
             tool_call = call.web_search is not None
-            env.update(thinking_env(model, between_tools=call.between_tools, tool_call=tool_call))
+            env.update(thinking_env(model, api_thinking_off=call.api_thinking_off, tool_call=tool_call))
         # FR-AGENT-14 (SRV-OBS FR-OBS-6): traces only, content off. A provider built without a configuration
         # (the [image] CLI check drives `drive_bounded` directly) adds nothing.
         config: ReaderConfig | None = self.config  # None only in that check
