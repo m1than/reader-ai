@@ -4,7 +4,7 @@
 // sits in an initial chunk). With no provider mounted the runtime is English.
 import { createContext, createElement, Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 
-export const I18N_AREAS = ['app', 'app/observability', 'ui', 'notebook', 'render', 'tutor', 'import', 'import/plan', 'accounts', 'fresh', 'manage', 'kb', 'goal'] as const;
+export const I18N_AREAS = ['app', 'app/observability', 'ui', 'notebook', 'render', 'tutor', 'import', 'import/plan', 'accounts', 'fresh', 'manage', 'kb', 'goal', 'diagram'] as const;
 export type Area = (typeof I18N_AREAS)[number];
 export type Lang = 'en' | 'ru';
 export type Choice = 'auto' | 'en' | 'ru';

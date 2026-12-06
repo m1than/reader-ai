@@ -23,7 +23,7 @@ export const cspFromCaddyfile = (text) => {
 // WEB-UI INV-UI-4 "Fresh builds": refuse a dist or storybook-static older than its inputs (stale.mjs).
 const stale = staleBuilds(web);
 if (stale.length > 0) {
-  console.error(`test server: ${stale.join(' and ')} missing or older than the web sources; run \`npm run build && npm run build-storybook\` first`);
+  console.error(`test server: ${stale.join(' and ')} missing or older than the web sources; run \`npm run build && npm run build-storybook && npm run build-diagram\` first`);
   process.exit(1);
 }
 
@@ -412,7 +412,25 @@ createServer((req, res) => {
     res.end(readFileSync(f));
     return;
   }
+  // WEB-DIAGRAM's harness build (paired change): its own files under the app's CSP; a miss is a 404, never HTML.
+  if (path === '/__diagram__' || path.startsWith('/__diagram__/')) {
+    const root = join(web, 'patch/harness/dist');
+    const rest = path.slice('/__diagram__'.length);
+    const f = file(root, rest === '' || rest === '/' ? '/index.html' : rest);
+    if (!f) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('not found');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': TYPES[extname(f)] ?? 'application/octet-stream', 'Content-Security-Policy': CSP });
+    res.end(readFileSync(f));
+    return;
+  }
   const root = join(web, 'dist');
+  // INV-UI-4 (paired with WEB-DIAGRAM FR-DIAGRAM-4): `/assets/*` is files only, as the Caddyfile serves it.
+  if (path.startsWith('/assets/') && !file(root, path)) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('not found');
+    return;
+  }
   const f = file(root, path) ?? join(root, 'index.html');
   res.writeHead(200, { 'Content-Type': TYPES[extname(f)] ?? 'application/octet-stream', 'Content-Security-Policy': CSP });
   res.end(readFileSync(f));

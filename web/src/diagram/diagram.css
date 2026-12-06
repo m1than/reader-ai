@@ -1,0 +1,142 @@
+/* WEB-DIAGRAM: the diagram views under Calm (WEB-UI FR-UI-10: tokens and the library's spacing steps only). Loaded
+   with the lazy canvas chunk. */
+
+.diagram {
+  margin: var(--acme-space-4) 0;
+  font-family: var(--acme-font);
+}
+
+/* The canvas container wraps one Excalidraw mount and nothing else (FR-DIAGRAM-8). */
+.diagram-canvas {
+  position: relative;
+  height: 26rem;
+  border: 1px solid var(--acme-border);
+  border-radius: var(--radius-block);
+  overflow: hidden;
+}
+
+.diagram-mount {
+  height: 100%;
+}
+
+.diagram-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--acme-space-3);
+  margin: var(--acme-space-3) 0 0;
+}
+
+.diagram-form {
+  margin: 0;
+  padding: var(--acme-space-3);
+  border: 1px solid var(--acme-border);
+  border-radius: var(--radius-block);
+}
+
+.diagram-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--acme-space-2);
+}
+
+.diagram-form ul,
+.diagram-loose {
+  margin: 0;
+  padding: 0 0 0 var(--acme-space-5);
+}
+
+.diagram-form-caption,
+.diagram-form p,
+.diagram-blank,
+.diagram-confirm,
+.diagram-loading,
+.diagram-invalid {
+  margin: 0;
+}
+
+.diagram-blank label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--acme-space-2);
+  align-items: center;
+}
+
+.diagram-text {
+  margin: var(--acme-space-2) 0 0;
+}
+
+.diagram-text pre {
+  margin: var(--acme-space-2) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.diagram-reference {
+  display: flex;
+  flex-direction: column;
+  gap: var(--acme-space-2);
+}
+
+.diagram-reference p {
+  margin: 0;
+}
+
+/* FR-DIAGRAM-8 (b): the context menu's Paste item is hidden (a click on it is cancelled by keys.ts). */
+.excalidraw .context-menu li[data-testid='paste'] {
+  display: none !important;
+}
+
+/* FR-DIAGRAM-10: no egress or hidden-tool trigger is rendered as a control (display: none also leaves the tab order):
+   the more-tools trigger (web embed, frame, laser, Mermaid, AI), the library trigger, the main menu, help, the font
+   picker. */
+.excalidraw .App-toolbar__extra-tools-trigger,
+.excalidraw .default-sidebar-trigger,
+.excalidraw .sidebar-trigger,
+.excalidraw .sidebar-trigger__label-element,
+.excalidraw .main-menu-trigger,
+.excalidraw .help-icon,
+.excalidraw .FontPicker__container,
+.excalidraw [data-testid='toolbar-embeddable'],
+.excalidraw [data-testid='toolbar-frame'],
+.excalidraw [data-testid='toolbar-magicframe'],
+.excalidraw [data-testid='toolbar-laser'],
+.excalidraw .ToolIcon:has([data-testid='toolbar-freedraw']),
+.excalidraw [data-testid='collab-button'],
+.excalidraw [data-testid='command-palette-button'],
+.excalidraw [data-testid='help-menu-item'] {
+  display: none !important;
+}
+
+/* FR-DIAGRAM-16: the package's reset-zoom button reads "100%" under the name "Reset zoom" (axe
+   label-content-name-mismatch, serious); zoom in and out stay, and the reset stays on Ctrl/Cmd+0. */
+.excalidraw .reset-zoom-button {
+  display: none !important;
+}
+
+/* FR-DIAGRAM-10, Calm chrome (WEB-UI INV-UI-3): no shadow blurred over 12 px, no non-blob background image. The
+   package's shadows come from custom properties; the transparent swatches' backgrounds (data: URLs the patch turned
+   into same-origin files) are set to none. Unscoped, so the package's portal nodes are covered too. */
+.excalidraw,
+.excalidraw.theme--dark {
+  --shadow-island: none;
+  --modal-shadow: none;
+}
+
+.excalidraw .color-picker__button.is-transparent,
+.excalidraw .color-picker-transparent,
+.excalidraw .color-picker-label-swatch {
+  background-image: none;
+}
+
+/* The opacity slider paints its progress as an inline gradient: a flat track instead. */
+.excalidraw .range-input {
+  background-image: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diagram *,
+  .excalidraw * {
+    animation: none;
+  }
+}

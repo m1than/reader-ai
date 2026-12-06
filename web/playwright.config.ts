@@ -1,6 +1,7 @@
 // [browser] tests (WEB-UI, WEB-RENDER, SRV-TUTOR's Ask panel, SRV-AUTH's pages, WEB-PLAN's /import, WEB-ACCOUNTS,
 // WEB-FRESH's card, WEB-KB's /concepts): run on request, not in tools/ci-local.sh.
-//   npm run build && npm run build-storybook && npm run e2e
+//   npm run build && npm run build-storybook && npm run build-diagram && npm run e2e
+// (the test server refuses to start while any of the three builds is older than the web sources, WEB-UI INV-UI-4)
 // (`npm run e2e` sets NODE_PATH so specs under e2e/web resolve web/node_modules, e.g. @axe-core/playwright.)
 import { defineConfig, devices } from '@playwright/test';
 
@@ -18,6 +19,7 @@ export default defineConfig({
     'manage/**/*.spec.ts',
     'kb/**/*.spec.ts',
     'goal/**/*.spec.ts',
+    'diagram/**/*.spec.ts',
   ],
   fullyParallel: false,
   // WEB-UI FR-UI-15: the test server's compile stub keeps global state, so one worker.
@@ -39,6 +41,8 @@ export default defineConfig({
         'manage/**/*.spec.ts',
         // WEB-UI FR-UI-35 (SRV-GOAL's web revision).
         'goal/**/*.spec.ts',
+        // WEB-DIAGRAM (paired change): the harness at /__diagram__/ and the built Storybook.
+        'diagram/**/*.spec.ts',
       ],
       use: { ...devices['Desktop Chrome'] },
     },

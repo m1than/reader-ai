@@ -3096,7 +3096,51 @@ tasks:
         graph answers by exact edge-set equality; role table; at most 3 diagrams and 2 graph items per lesson;
         hub/course maps as native SVG; roughness 0; stay on 0.18.1; diagram-cost (<= $16) after the
         prerequisites-cost re-run, under its own budget line)" }
-  - { id: V.web-diagram, stage: 6, kind: module, status: todo, needs: [V.owner.adr-0047],
+  - { id: V.web-diagram, stage: 6, kind: module, status: in_progress, needs: [V.owner.adr-0047],
+      branch: V/web-diagram,
+      slice1: "2026-12-06, V/web-diagram (from V/wave5; coordinator scope: ADR-0047 Rework row 1 and row 2 except its
+        INV-UI-4 lesson clause and FR-UI-9 scan). WEB-DIAGRAM approved by agent after deep-reviewer round 2 (round 1:
+        changes, 2 blocking — the used:false mode fail-open for a second package root; the canvas chrome against
+        WEB-UI INV-UI-3 — both fixed). Built: web/patch/excalidraw-patch.ts (9 rows, 3 sha256 pins, fail-closed codes,
+        used decided at buildEnd, CSS data: check scoped to the package's rules plus its own data: URLs, because the app's
+        initial stylesheet carries the library's FR-UI-9 mask literal), the plugin in web/vite.config.ts (app build:
+        manifest used:false; Storybook's builder runs it: measured, manifest with the 9 rows), web/src/diagram/**
+        (spec, scene, diff, keys, events, Canvas, DiagramView, GraphAnswer, stories, i18n area `diagram`), the harness
+        web/patch/harness (npm run build-diagram, served by the test server at /__diagram__/). Read or found at Red and
+        Green: 0.18.1 binds a drawn arrow only to an unlocked shape (given nodes are unlocked outside the worked view,
+        held by the guard); the package mutates element objects in place (the guard's baseline is a deep copy; hosts
+        get copies); FONTS = 7 Excalifont files (→ and ≤ in no Excalifont or Xiaolai subset). Checks (final, 9fc61d73):
+        web typecheck clean; npm test 992 passed (980 + the 12 [build] tests, now a second pass: run beside the jsdom
+        tests their vite builds made four 1 s waits in notebook/manage tests time out); 40 diagram browser specs (38
+        pass, 2 test.fixme for row 6); the whole e2e/web suite 599 passed, 2 skipped, 2 failed — the 2 are
+        e2e/web/manage/passkey.spec.ts, which hardcodes localhost:4173 and so hit a parallel worktree's server while
+        this run used port 4183; a port-adjusted copy passes 2/2; build-storybook; trace-check 0 errors; guard-tests
+        P7/P8 pass. Under the production CSP the harness raised 0 violations and 0
+        other-origin requests across every role, the graph item (canvas and keyboard), paste, drop, blocked shortcuts,
+        Add link, frame and Unlock all. NFR-DIAGRAM-1: 339,388 B gzip -9 (threshold reset to 373,327 B). $0",
+      review: "Spec: deep-reviewer (Fable) round 1 changes (2 blocking), round 2 VERDICT approve; approved by agent.
+        Code: deep-reviewer (Fable), security-relevant so run to approve — round 1 changes, 4 blocking: the label editor
+        dropped a given node's label entry and bound a second label (fix: the guard holds exactly the baseline label,
+        deletes others; after a correction it checks the package's own scene and gives up if it did not hold); the
+        completion view leaked the blanked label and edge through the keyboard form and the field name (fix: blank
+        nodes '?', fields named by shown edges); validateScene missing before updateScene and before reports (fix:
+        commit/report, give-up withdraws the host's controls); the plugin's output hooks ran before Vite's CSS with
+        cssCodeSplit false, build exit 0 with placeholders (fix: generateBundle order post + build test). Round 2
+        changes, 2 blocking: `code` alternatives let Latin letters of other layouts through (fix: code only when the
+        key is not a Latin letter); manifest row order varied by build, flaky test (fix: sorted). Non-blocking applied:
+        Russian-layout codes, undoable keyboard arrows (capture IMMEDIATELY, guard NEVER), manifest asset count, stale
+        ignore scoped to patch/harness/dist, pencil hidden, explicit 10 s waits. Round 3: VERDICT approve, 0 blocking.
+        Open, accepted as follow-ups: no in-page negative control for synthetic paste (the package ignores pastes while
+        inactive); learner arrows unbound when a given node is deleted and restored; the 10 non-target dist/prod chunks
+        covered by the version pin and lockfile integrity only; the guard is off until the first re-measure.",
+      followups: "For ADR-0047 Rework row 6 (WEB-NOTEBOOK's diagram slot and graph answer control), each written now and
+        left for it: the two test.fixme blocks (e2e/web/diagram/csp.spec.ts app lesson page; boundaries.spec.ts lab
+        editor and tutor box); the app build's manifest flips from used:false to the 9 rows, asserted from then on in
+        web/src/app/build.test.ts (ci-local) and by fonts.spec.ts; WEB-UI FR-UI-9's data: scan takes over the patched
+        chunks (the harness JS holds 6 data: prefixes, pinned in web/patch/patch-build.test.ts); NFR-DIAGRAM-1
+        re-measured against dist; INV-UI-4's lesson clause. Rows 3 (SRV-LESSON), 4 (SRV-LEARNER: roles, event routes;
+        until then every host passes role worked and the server refuses diagram events in a 200 result) and 7
+        (SRV-SKILLS) have no tasks yet: the coordinator adds them.",
       what: "WEB-DIAGRAM (draft) approved after deep-reviewer, Red, Green: the patched Excalidraw view with
         validateScene on store/serve/paste/import, the paste block, the in-session link guard, shortcuts allow-list,
         Storybook with the plugin, absolute font path; plus ADR-0047's Rework rows 2 (WEB-UI: pin, plugin in both

@@ -1,0 +1,51 @@
+{
+  "_note": "VEC-DIAGRAM-2 (WEB-DIAGRAM FR-DIAGRAM-7). Synthetic scenes; no book text. From spikes/excalidraw-csp/fixtures/hostile-scene.json (an element link, an image with a data: file, a web embed, an iframe), split into one case per code, plus a frame, a magicframe, a foreign font, the size caps and valid scenes. `generate` cases are expanded by the test: `elements:N` repeats the first element N times with fresh ids; `bytes:N` pads one text element to N bytes of scene JSON. Expected `codes` are the exact set of codes the validator reports.",
+  "cases": [
+    { "name": "valid: shapes, arrow, line, freedraw and Excalifont text", "codes": [], "scene": { "elements": [
+      { "id": "r1", "type": "rectangle", "link": null },
+      { "id": "o1", "type": "ellipse" },
+      { "id": "d1", "type": "diamond" },
+      { "id": "a1", "type": "arrow", "link": null },
+      { "id": "l1", "type": "line" },
+      { "id": "f1", "type": "freedraw" },
+      { "id": "t1", "type": "text", "fontFamily": 5, "text": "Label" }
+    ] } },
+    { "name": "valid: empty files map", "codes": [], "scene": { "elements": [{ "id": "r1", "type": "rectangle" }], "files": {} } },
+    { "name": "valid: no elements", "codes": [], "scene": { "elements": [] } },
+    { "name": "not an object", "codes": ["scene_invalid"], "scene": [] },
+    { "name": "null", "codes": ["scene_invalid"], "scene": null },
+    { "name": "missing elements", "codes": ["scene_invalid"], "scene": { "files": {} } },
+    { "name": "elements not an array", "codes": ["scene_invalid"], "scene": { "elements": { "0": { "id": "r1", "type": "rectangle" } } } },
+    { "name": "appState is refused", "codes": ["scene_invalid"], "scene": { "elements": [], "appState": { "viewBackgroundColor": "#000000" } } },
+    { "name": "type, version and source are refused", "codes": ["scene_invalid"], "scene": { "type": "excalidraw", "version": 2, "source": "https://example.invalid", "elements": [] } },
+    { "name": "malformed element", "codes": ["scene_invalid"], "scene": { "elements": [{ "type": "rectangle" }] } },
+    { "name": "element link", "codes": ["link_refused"], "scene": { "elements": [{ "id": "hostile-link", "type": "rectangle", "link": "https://example.invalid/phish" }] } },
+    { "name": "relative link", "codes": ["link_refused"], "scene": { "elements": [{ "id": "t1", "type": "text", "fontFamily": 5, "text": "x", "link": "/api/me" }] } },
+    { "name": "image with a data: file", "codes": ["element_type_refused", "files_refused"], "scene": {
+      "elements": [{ "id": "hostile-image", "type": "image", "fileId": "hostile-file", "status": "saved" }],
+      "files": { "hostile-file": { "id": "hostile-file", "mimeType": "image/png", "dataURL": "data:image/png;base64,iVBORw0KGgo=", "created": 1 } } } },
+    { "name": "image without a file", "codes": ["element_type_refused"], "scene": { "elements": [{ "id": "i1", "type": "image", "fileId": null }] } },
+    { "name": "embeddable", "codes": ["element_type_refused", "link_refused"], "scene": { "elements": [{ "id": "hostile-embed", "type": "embeddable", "link": "https://www.youtube.com/watch?v=placeholder" }] } },
+    { "name": "iframe", "codes": ["element_type_refused"], "scene": { "elements": [{ "id": "hostile-iframe", "type": "iframe", "customData": { "generationData": { "status": "done", "html": "<p>hostile</p>" } } }] } },
+    { "name": "magicframe", "codes": ["element_type_refused"], "scene": { "elements": [{ "id": "m1", "type": "magicframe", "name": null }] } },
+    { "name": "frame", "codes": ["element_type_refused"], "scene": { "elements": [{ "id": "fr1", "type": "frame", "name": "Frame" }] } },
+    { "name": "unknown type", "codes": ["element_type_refused"], "scene": { "elements": [{ "id": "u1", "type": "selection" }] } },
+    { "name": "foreign font (Virgil)", "codes": ["font_refused"], "scene": { "elements": [{ "id": "t1", "type": "text", "fontFamily": 1, "text": "x" }] } },
+    { "name": "foreign font (Xiaolai id as string)", "codes": ["font_refused"], "scene": { "elements": [{ "id": "t1", "type": "text", "fontFamily": "Xiaolai", "text": "x" }] } },
+    { "name": "text without a font", "codes": ["font_refused"], "scene": { "elements": [{ "id": "t1", "type": "text", "text": "x" }] } },
+    { "name": "non-empty files", "codes": ["files_refused"], "scene": { "elements": [], "files": { "f": { "id": "f", "mimeType": "image/svg+xml", "dataURL": "data:image/svg+xml,<svg/>" } } } },
+    { "name": "malformed files", "codes": ["files_refused"], "scene": { "elements": [], "files": [] } },
+    { "name": "too many elements", "codes": ["scene_too_large"], "generate": "elements:501", "scene": { "elements": [{ "id": "r", "type": "rectangle" }] } },
+    { "name": "at the element cap", "codes": [], "generate": "elements:500", "scene": { "elements": [{ "id": "r", "type": "rectangle" }] } },
+    { "name": "too many bytes", "codes": ["scene_too_large"], "generate": "bytes:524289", "scene": { "elements": [{ "id": "t", "type": "text", "fontFamily": 5, "text": "" }] } },
+    { "name": "at the byte cap", "codes": [], "generate": "bytes:524288", "scene": { "elements": [{ "id": "t", "type": "text", "fontFamily": 5, "text": "" }] } },
+    { "name": "the spike's hostile scene, whole", "codes": ["element_type_refused", "link_refused", "files_refused"], "scene": {
+      "elements": [
+        { "id": "hostile-link", "type": "rectangle", "link": "https://example.invalid/phish" },
+        { "id": "hostile-image", "type": "image", "fileId": "hostile-file" },
+        { "id": "hostile-embed", "type": "embeddable", "link": "https://www.youtube.com/watch?v=placeholder" },
+        { "id": "hostile-iframe", "type": "iframe" }
+      ],
+      "files": { "hostile-file": { "id": "hostile-file", "mimeType": "image/png", "dataURL": "data:image/png;base64,iVBORw0KGgo=" } } } }
+  ]
+}
