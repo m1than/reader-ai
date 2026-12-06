@@ -213,7 +213,8 @@ def test_b_render_forwarders_networks_and_no_kernel_service() -> None:
 def fwd(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     """kernel_fwd.py loaded from its path, its destination host pointed at this host's loopback."""
     spec = importlib.util.spec_from_file_location("kernel_fwd_under_test", KERNEL_FWD_PY)
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.setattr(module, "DESTINATION", "127.0.0.1")
@@ -221,8 +222,8 @@ def fwd(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
 
 
 def _socketpair_capacity(chunk: int) -> int:
-    """Bytes a socket pair holds before a non-blocking send would block: what the client's socket can take while
-    the client reads nothing."""
+    """Bytes a socket pair holds before a non-blocking send would block: what the client's socket can take
+    while the client reads nothing."""
     a, b = socket.socketpair()
     a.setblocking(False)
     sent = 0
@@ -245,9 +246,10 @@ def _read_to_end(sock: socket.socket, timeout: float) -> tuple[bytes, bool]:
 
 
 async def _relay_tail(fwd: ModuleType, wait_s: float) -> tuple[bytes, bytes, bool, bool, int]:
-    """One relayed connection whose upstream answers more than the client's socket holds, so a tail sits in the
-    forwarder's buffer when both directions have ended. The client half-closes and reads nothing until relay()
-    returns or `wait_s` pass. Returns (sent, received, stream ended, relay returned in time, open count)."""
+    """One relayed connection whose upstream answers more than the client's socket holds, so a tail sits in
+    the forwarder's buffer when both directions have ended. The client half-closes and reads nothing until
+    relay() returns or `wait_s` pass. Returns (sent, received, stream ended, relay returned in time, open
+    count)."""
     payload = os.urandom(_socketpair_capacity(fwd.CHUNK) + 48 * 1024)
 
     async def upstream(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:

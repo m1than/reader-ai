@@ -30,6 +30,7 @@ DESTINATION = "host.docker.internal"  # the one destination host; never an argum
 LISTEN_PORTS = (8888, 8889)
 MAX_CONNECTIONS = 64  # per listener (structural bound, FR-DEPLOY-17 b)
 CONNECT_TIMEOUT_S = 10.0
+CLOSE_TIMEOUT_S = 10.0  # a closing connection's tail is sent within this or aborted (FR-DEPLOY-19 c)
 HEALTH_TIMEOUT_S = 2.0
 CHUNK = 65536
 PORT_MIN, PORT_MAX = 1024, 65535
@@ -151,11 +152,28 @@ class Listener:
         except Exception as error:  # one connection never ends the forwarder
             log.warning("relay_error port=%d error=%s", self.port, type(error).__name__)
         finally:
-            self.open -= 1
+            # A transport owns its socket: closing conn under it would drop the buffered tail and free a
+            # descriptor number the selector still holds (FR-DEPLOY-19 b).
             for writer in writers:
                 writer.close()
-            with contextlib.suppress(OSError):
-                conn.close()
+            if not writers:
+                with contextlib.suppress(OSError):
+                    conn.close()
+            try:
+                await _closed(writers)
+            finally:
+                self.open -= 1  # the slot is held until both sockets are closed (FR-DEPLOY-19 c)
+
+
+async def _closed(writers: list[asyncio.StreamWriter]) -> None:
+    """Wait until each closing transport has sent its buffered tail and closed its socket; abort those still
+    open after CLOSE_TIMEOUT_S (a peer that stopped reading), dropping their tail."""
+    waits = asyncio.gather(*(writer.wait_closed() for writer in writers), return_exceptions=True)
+    try:
+        await asyncio.wait_for(waits, CLOSE_TIMEOUT_S)
+    except TimeoutError:
+        for writer in writers:
+            writer.transport.abort()
 
 
 async def _copy(src: asyncio.StreamReader, dst: asyncio.StreamWriter) -> None:
