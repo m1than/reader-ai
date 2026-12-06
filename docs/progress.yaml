@@ -1515,6 +1515,7 @@ tasks:
         P8 ratchet." }
   - { id: V.DOD-gaps, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.DOD-index],
       branch: V/dod-gaps,
+      review_model: "gpt-6-luna; Claude Fable unavailable due to provider weekly limit",
       measured: "2026-12-04, agent, on V/wave3 94f5cd1d, run order P1-P5 + timed up: verify-all PASS 60/60 (stage-1
         182 s, browser 27 s, DoD suites 1,904 s); paid slice compile L02 + 40-question tutor bench PASS, $4.1927 by
         the ledger; timings from the slice; stack.up 39.6 s; dod-report rc 0. docs/dod/INDEX.md: 49 lines with
@@ -1524,7 +1525,8 @@ tasks:
       review: "deep-reviewer round 1 on the producers: changes (4 blocking, all fixed in 2210866f: ledger attributed by
         run, not task name; whole runs in the --since window; dod_timings idempotent per operation and run; plus
         non-blocking items applied); round 2 on 69ebb8f0: VERDICT approve. LOCAL CI PASS (Docker hidden, so [db]
-        cases skipped; no Docker was used while a spike ran).",
+        cases skipped; no Docker was used while a spike ran). V/dod-skip: Claude Fable unavailable (weekly limit);
+        Codex gpt-6-luna review found no blocking findings.",
       what: "Close the Definition-of-Done gaps in docs/dod/INDEX.md: the 49 declared `missing` cells (latency budgets,
         log lines and tests asserting them, privacy canaries for lesson, material and course text, the backup-restore
         drill after S1.OPS-CLI-restore-seed, an add-passkey page, axe on the auth pages) and the evidence producers
