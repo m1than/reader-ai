@@ -233,12 +233,10 @@ in_flight:
   - { task: "V.goal-spec + S6.SRV-GOAL", branch: V/wave4 (V/goal-spec merged 76f72c3d),
       state: "done: spec approved after round 8, Green with 243 tests, code review r2 approve; left: ADR-0046 Rework
         rows 3-7 (web intake, SRV-AGENT task line `intake`, SRV-TUTOR goal key, SRV-OBS canary, SRV-AUTH delete)" }
-  - { task: V.kernel-runtime-b, branch: V/wave4 (V/kernelb-vm merged),
-      state: "[vm] 17/17 on 124d8f0c; left: e2e/live/stage-V-kernel-b.sh needs reader.yaml kernels.runtime
-        apple-container (owner: confirm round 7 --kernel-b was not chosen)" }
   - { task: "wave 4 close", branch: V/wave4, pr: 53,
-      state: "ci-local PASS on 5f189078 (before the SRV-GOAL merge); next: ci-local once more, reader down + up from
-        V/wave4, verify-all, PR #53 body; the merge to main is the owner's" }
+      state: "closed 2026-12-06: ci-local PASS on 5f189078, on 76f72c3d 5490 passed + 1 fixed (a2dbc862); verify-all
+        69/69 and dod pytest 5491 passed after reader up from V/wave4; stage-V-kernel-b PASS 5/5. Waiting for the
+        owner to merge PR #53" }
 
 tasks:
   # Stage 0 — groundwork and spikes
@@ -3184,7 +3182,11 @@ tasks:
         kernel-to-kernel reach not probed. pf stays enabled by another holder after the run (anchor empty)",
       next: "V.kernel-runtime-b: implement ADR-0042 for B (Rework table: supervisor token, relay, reader up driver and
         watcher, forwarder, tests; ~700-1,290 lines), with the findings above as requirements" }
-  - { id: V.kernel-runtime-b, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kernel-microvm-pf],
+  - { id: V.kernel-runtime-b, stage: V, kind: module, track: engineering, status: done, needs: [V.kernel-microvm-pf],
+      live: "2026-12-06 22:25, coordinator, on V/wave4 2d7bf57a: ~/reader-live/kernel-runtime.sh b (owner confirm round
+        10), reader up, bash e2e/live/stage-V-kernel-b.sh: PASS 5/5 (every kernel served; ports on 127.0.0.1 only; pf
+        anchor Enabled with four rules per kernel; no forwarder-to-forwarder connection; cell 1 + 1 and reset through
+        the api); then runtime back to docker and reader up (container ls empty)",
       branch: "V/kernel-runtime-b (spec), V/kernel-runtime-b-code (code, from V/wave3), V/kernelb-vm ([vm] run, from
         V/wave4)",
       review_model: "gpt-6-luna; Claude Fable unavailable due to provider weekly limit",
