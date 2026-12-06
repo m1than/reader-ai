@@ -226,13 +226,35 @@ export const checkLoads = (root: string, loads: ReadonlyMap<string, number>): vo
   }
 };
 
-/** The output: no esm.sh, no CSS data: URL; in a build that does not use the package, no copy of its chunk either. */
-export const checkOutput = (files: readonly { fileName: string; text: string }[], used: boolean): void => {
+/** The package's own CSS data: URLs as written in its index.css (their first 64 characters), to find any copy. */
+export const packageCssDataUrls = (css: string): string[] =>
+  [...css.matchAll(/url\(\s*["']?\s*(data:[^)"']{0,64})/gi)].map((m) => m[1] as string);
+
+/** CSS rules (`selector { declarations }`) whose selector names the package (`excalidraw`) and hold a data: URL. */
+const excalidrawRulesWithData = (css: string): string[] =>
+  [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter((m) => /excalidraw/i.test(m[1] ?? '') && [...(m[2] ?? '').matchAll(CSS_DATA_URL)].length > 0)
+    .map((m) => (m[1] ?? '').trim().slice(0, 80));
+
+/**
+ * The output: no esm.sh; no CSS data: URL in a rule of the package (a selector naming `excalidraw`) nor any of the
+ * package's own CSS data: URLs anywhere (other stylesheets' data: literals are WEB-UI FR-UI-9's: the library's mask);
+ * in a build that does not use the package, no copy of its chunk either.
+ */
+export const checkOutput = (
+  files: readonly { fileName: string; text: string }[],
+  used: boolean,
+  packageDataUrls: readonly string[] = [],
+): void => {
   for (const f of files) {
     if (!/\.(js|mjs|css)$/.test(f.fileName)) continue;
     if (f.text.includes('esm.sh')) fail('patch_output', `esm.sh in ${f.fileName}`);
-    if (f.fileName.endsWith('.css') && [...f.text.matchAll(CSS_DATA_URL)].length > 0)
-      fail('patch_output', `a CSS data: URL in ${f.fileName}`);
+    if (f.fileName.endsWith('.css')) {
+      const rules = excalidrawRulesWithData(f.text);
+      if (rules.length > 0) fail('patch_output', `a CSS data: URL in ${f.fileName} (${rules[0]})`);
+      const copy = packageDataUrls.find((u) => f.text.includes(u));
+      if (copy !== undefined) fail('patch_output', `the package's CSS data: URL ${copy.slice(0, 30)}… in ${f.fileName}`);
+    }
     if (!used && !f.fileName.endsWith('.css') && f.text.includes('EXCALIDRAW_ASSET_PATH'))
       fail('patch_output', `${f.fileName} holds the package's chunk in a build that does not use the package`);
   }
@@ -283,6 +305,7 @@ export const excalidrawPatch = (options: PatchOptions = {}): Plugin => {
   let root = '';
   let base = '/';
   let version = '';
+  let packageData: string[] = [];
   const loads = new Map<string, number>();
   const appliedIds = new Set<string>();
   let used = false;
@@ -296,6 +319,7 @@ export const excalidrawPatch = (options: PatchOptions = {}): Plugin => {
       root = packageRoot(config.root);
       version = (JSON.parse(read(join(root, 'package.json')).toString('utf8')) as { version: string }).version;
       verifyVersion(version);
+      packageData = packageCssDataUrls(read(join(root, 'dist/prod/index.css')).toString('utf8'));
     },
     buildStart() {
       // Hardening (a): a watch rebuild starts from nothing.
@@ -352,7 +376,7 @@ export const excalidrawPatch = (options: PatchOptions = {}): Plugin => {
         text: f.type === 'chunk' ? f.code : typeof f.source === 'string' ? f.source : Buffer.from(f.source).toString('utf8'),
       }));
       if (texts.some((t) => t.text.includes(CSS_PLACEHOLDER))) fail('patch_output', 'a CSS placeholder left in the output');
-      checkOutput(texts, used);
+      checkOutput(texts, used, packageData);
       if (used) {
         for (const font of FONTS) {
           const fileName = `${FONT_OUT}/${font}`;

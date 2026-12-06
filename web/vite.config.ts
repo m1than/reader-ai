@@ -2,9 +2,12 @@
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { excalidrawPatch } from './patch/excalidraw-patch';
 
 export default defineConfig({
-  plugins: [react()],
+  // WEB-DIAGRAM FR-DIAGRAM-2, FR-DIAGRAM-3 (paired WEB-UI change): the build-only, fail-closed patch of
+  // @excalidraw/excalidraw 0.18.1, in the app build and in Storybook's build, which reads this config.
+  plugins: [react(), excalidrawPatch()],
   resolve: {
     alias: [
       // rehype-katex parses KaTeX's HTML through hast-util-from-html-isomorphic, whose browser build parses with the
@@ -30,7 +33,10 @@ export default defineConfig({
   build: { assetsInlineLimit: 0 },
   test: {
     environment: 'jsdom',
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx}', 'patch/**/*.test.ts'],
+    // The package imports open-color's JSON without an import attribute: Vite transforms it instead of Node
+    // (WEB-DIAGRAM's tests import the package's converter in jsdom).
+    server: { deps: { inline: ['@excalidraw/excalidraw'] } },
     // WEB-UI FR-UI-30: tests pin English (the setup clears the stored interface language).
     setupFiles: ['src/ui/test-setup.ts'],
     testTimeout: 20_000,

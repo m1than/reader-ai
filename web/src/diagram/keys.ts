@@ -85,7 +85,7 @@ export const onKeyDown = (e: KeyboardEvent): void => {
 };
 
 export const onPaste = (e: Event): void => {
-  const doc = ((e as ClipboardEvent).view as Window | null | undefined)?.document ?? document;
+  const doc = e.target instanceof Node ? (e.target.ownerDocument ?? document) : document;
   if (containerOf(focusOf(e, doc)) !== null || containerOf(doc.activeElement) !== null) stop(e);
 };
 

@@ -170,7 +170,8 @@ const bindingsChanged = (now: SceneElement | undefined, base: SceneElement) =>
   now.startBinding?.elementId !== base.startBinding?.elementId ||
   now.endBinding?.elementId !== base.endBinding?.elementId;
 
-const bump = <E extends SceneElement>(e: E, version: number): E => ({ ...e, version: version + 1, versionNonce: (e.versionNonce ?? 0) + 1 });
+const bump = <E extends SceneElement>(e: E, version: number): E =>
+  ({ ...e, version: version + 1, versionNonce: (e.versionNonce ?? 0) + 1 }) as E;
 
 /**
  * Pure: the scene the guard leaves. Links are set to null, refused elements removed, foreign fonts reset, and every
@@ -193,10 +194,11 @@ export const guard = <E extends SceneElement>(
     const nowLabel = labelOf(elements, id);
     if (changed(now, base, fields) || (edge && bindingsChanged(now, base))) {
       // Keep the live binding list (a learner's arrow bound to a given node), restore everything compared.
-      restore.set(id, bump({ ...base, boundElements: now?.boundElements ?? base.boundElements }, now?.version ?? base.version ?? 0));
+      const bound = now?.boundElements ?? base.boundElements ?? null;
+      restore.set(id, bump({ ...base, boundElements: bound } as E, now?.version ?? base.version ?? 0));
     }
     if (baseLabel !== undefined && labelText(nowLabel) !== labelText(baseLabel))
-      restore.set(baseLabel.id, bump(baseLabel, nowLabel?.version ?? baseLabel.version ?? 0));
+      restore.set(baseLabel.id, bump(baseLabel as E, nowLabel?.version ?? baseLabel.version ?? 0));
   };
   for (const id of keep.nodes) check(id, NODE_FIELDS, false);
   for (const id of keep.edges) check(id, EDGE_FIELDS, true);

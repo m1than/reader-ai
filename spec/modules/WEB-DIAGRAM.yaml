@@ -265,7 +265,10 @@ requirements:
       boxes filled white so drawn arrows bind, arrows from border to border with one end arrowhead (from → to, a
       `contrasts` edge included, so INV-DIAGRAM-1 sees no undirected arrow), each arrow's bound label the edge's
       `label`, else its `rel` as a word in the course language ("contrasts with" for `contrasts`), `roughness` from
-      the config value, every element `locked` in the worked view, given nodes locked in completion and draw, a
+      the config value, every element `locked` in the worked view, the shown edges locked in completion, the given
+      nodes left unlocked in completion, draw and a graph item (read at Red: 0.18.1 binds a drawn arrow only to an
+      unlocked shape, `isBindableElement(element, false)` in its binding search, so a locked node could never be an
+      arrow's end; FR-DIAGRAM-9's guard holds them in place instead: a move, resize, edit or delete is restored), a
       `blank` node's bound label written as the text "?");
       `toText(spec, role, lang)` (the text equivalent: "A → <rel> → B" lines in the course language, hiding what the
       role hides: blanked labels as "(blank)" and blanked edges absent in completion, no edge in draw, the nodes only
@@ -358,7 +361,7 @@ requirements:
     tests_planned:
       - "guard.test.tsx [unit]: an onChange with a linked element, a frame, an iframe element, a foreign font, an unlocked and moved given node and a deleted given node leads to one updateScene that removes or restores each; the re-entrant onChange makes none; onLinkOpen prevents default; a change of each compared field of a given node is restored; in completion, a deleted and a moved shown edge are restored; draw an arrow to a given node (its boundElements and version fields change): no updateScene; the baseline is taken after the package's first restore and after the component's own updates"
       - "e2e/web/diagram/guard.spec.ts [browser]: a mounted view in each role, left at rest after document.fonts.ready and the re-measure, makes the guard call updateScene 0 times (a counter on the guard's calls)"
-      - "e2e/web/diagram/guard.spec.ts [browser]: 'Add link' from the context menu with a URL to another origin submitted, 'Wrap selection in frame', and 'Unlock all' followed by deleting a given node and, in completion, a shown edge, leave no element with a link, no frame, every given node and shown edge in place and locked, and no anchor with an href in the canvas container, with 0 requests and 0 violations"
+      - "e2e/web/diagram/guard.spec.ts [browser]: 'Add link' from the context menu with a URL to another origin submitted, 'Wrap selection in frame', and 'Unlock all' followed by deleting a given node and, in completion, a shown edge, leave no element with a link, no frame, every given node and shown edge in place (and as locked as it was built), and no anchor with an href in the canvas container, with 0 requests and 0 violations"
   - id: FR-DIAGRAM-10
     text: >-
       **Hidden UI.** The canvas is mounted with: `UIOptions.canvasActions` export, loadScene, saveToActiveFile,
@@ -406,12 +409,12 @@ requirements:
     text: >-
       **Views and the graph control.** `DiagramView({spec, role, lang, cellId, sessionId, post})` (`post` FR-DIAGRAM-13's poster; `sessionId` the open
       learner session's id, or null with no learner session; FR-DIAGRAM-13's posts use it and `cellId`) renders ADR-0047 Decision 5's role: `worked`
-      (view mode, every element locked); `completion` (given elements locked, each `blank` node's label shown as "?"
+      (view mode, every element locked); `completion` (given elements held by the guard, each `blank` node's label shown as "?"
       and each `blank` edge absent; the learner types each missing label into a text field beside the canvas, named
       by its neighbours, and draws the missing edges on the canvas or with the keyboard form; the canvas labels are
       never edited, so FR-DIAGRAM-9's guard restores any change to them; "Check" shows the reference and the
       difference, a typed label compared with its reference after trimming and Unicode NFC normalisation; with an
-      empty `blank`, the worked view); `draw` (given nodes locked, no edges; the learner draws, then "Check" shows the reference and
+      empty `blank`, the worked view); `draw` (given nodes held by the guard, no edges; the learner draws, then "Check" shows the reference and
       the difference over all the diagram's edges); `none` (a collapsed "Show diagram" button that opens the worked
       view). Until SRV-LEARNER's revision (ADR-0047 Rework row 4) serves roles, every role is `worked`. `GraphAnswer({item,
       spec, lang, submit})` (`item` the check item `{cell_id, item_id, answer: {type: graph, diagram, rel}}`; `submit`

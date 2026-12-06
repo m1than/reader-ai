@@ -260,7 +260,10 @@ export interface Provenance {
 export const toSkeleton = (spec: DiagramSpec, role: CanvasRole, lang: Lang): ExcalidrawElementSkeleton[] => {
   const pos = layout(spec);
   const blank = new Set(role === 'completion' ? spec.blank ?? [] : []);
-  const common = { roughness: ROUGHNESS, strokeWidth: 1, locked: true } as const;
+  const common = { roughness: ROUGHNESS, strokeWidth: 1 } as const;
+  // Given nodes are locked only in the worked view: 0.18.1 binds a drawn arrow only to an unlocked shape, so in the
+  // other views the guard (FR-DIAGRAM-9) holds them in place instead. Shown edges are always locked.
+  const nodeLocked = role === 'worked';
   const labelOf = (text: string) => ({ text, fontFamily: CANVAS_FONT_FAMILY });
   const shapes: ExcalidrawElementSkeleton[] = spec.nodes.map((n) => {
     const p = pos.get(n.id) as Point;
@@ -275,6 +278,7 @@ export const toSkeleton = (spec: DiagramSpec, role: CanvasRole, lang: Lang): Exc
       width: BOX.w,
       height: BOX.h,
       ...common,
+      locked: nodeLocked,
       // A filled box: Excalidraw binds a drawn arrow anywhere inside a filled shape, only near the outline of a
       // transparent one (spike run 2).
       backgroundColor: '#ffffff',
@@ -298,6 +302,7 @@ export const toSkeleton = (spec: DiagramSpec, role: CanvasRole, lang: Lang): Exc
       height: Math.abs(dy),
       points: [[0, 0], [dx, dy]],
       ...common,
+      locked: true,
       startArrowhead: null,
       endArrowhead: 'arrow',
       start: { id: elementId(spec, e.from) },
