@@ -2663,6 +2663,14 @@ tasks:
         without another round (lone surrogates in model output -> probe_control/statement_control with FR-GOAL-8,
         two VEC-GOAL-3 cases and the schemas; a quiet flag from the consent and attach routes for shown_at; the
         route log's fallbacks via report.call_counts; the retry comment; the pg fixture drop)" }
+  - { id: V.goal-web, stage: 6, kind: module, track: product, status: in_progress, needs: [S6.SRV-GOAL],
+      branch: V/goal-web,
+      what: "ADR-0046 Rework row 3: the intake UI against SRV-GOAL's routes. SRV-GOAL web revision (web/src/goal/**:
+        the intake panel, the goal page with view, edit, consent toggles, withdraw, delete, export and the re-ask
+        card); WEB-IMPORT FR-IMPORT-3 (Q0-Q4 on the processing page); WEB-PLAN FR-IMPORT-4/-5/-6 (Q5 pace form,
+        the deadline-against-pace lever, Q6 after Create the course via attach); WEB-MANAGE FR-MANAGE-3 (the
+        course menu's goal link and intake offer); deep-reviewer approve, Red (vitest + Playwright with stubbed
+        /api/goal/*), Green, one code-review round. No server code (V.goal-agent-line runs in parallel)" }
   - { id: V.spike.goal-route-order, stage: 6, kind: spike, status: todo,
       needs: [V.owner.adr-0046, V.spike.learner-rules-1b, S6.SRV-LEARNER],
       what: "ADR-0046 Decision 9, slice 2: $0 simulation on the learner-rules harness after part 1b, at the owner's
