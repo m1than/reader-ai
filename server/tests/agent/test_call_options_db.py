@@ -122,11 +122,11 @@ async def test_thinking_off_capability_override_per_model(pg: Pg, tmp_path: Path
     w = await world(pg, tmp_path, CONFIG_JUDGES)
     p, cli, _ = _provider(w, [Script() for _ in range(5)], tmp_path)
     judge = {"task": "judge.find", "stage": "judge.find", "line": "compile", "floor_usd": D("0.002")}
-    await p.run(_call(w, thinking_off=True, between_tools=True, **judge))  # haiku
+    await p.run(_call(w, thinking_off=True, api_thinking_off=True, **judge))  # haiku
     await p.run(_call(w, thinking_off=True))  # fact_check: sonnet, today's shipped call
-    await p.run(_call(w, thinking_off=True, between_tools=True))  # fact_check: sonnet, opted in
-    await p.run(_call(w, task="draft", thinking_off=True, between_tools=True))  # opus
-    await p.run(_call(w, between_tools=True, **judge))  # haiku without thinking_off
+    await p.run(_call(w, thinking_off=True, api_thinking_off=True))  # fact_check: sonnet, opted in
+    await p.run(_call(w, task="draft", thinking_off=True, api_thinking_off=True))  # opus
+    await p.run(_call(w, api_thinking_off=True, **judge))  # haiku without thinking_off
     haiku, sonnet, pair, opus, plain = (r.env for r in cli.requests)
     override = "CLAUDE_CODE_MODEL_CAPABILITIES"
     bt = {"CLAUDE_CODE_DISABLE_THINKING", "CLAUDE_CODE_EXTRA_BODY"}

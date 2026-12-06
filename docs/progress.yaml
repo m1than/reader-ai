@@ -3363,7 +3363,11 @@ tasks:
         draft) first measures its own output contract with the pair through the shipped provider (paid: needs an owner
         budget line), then amends its spec to set between_tools, with a [live] check through `reader up`.
         spikes/thinking-probe/probe.py self-test's 'arm minus the added keys == provider.thinking_env(m)' still holds
-        (provider.thinking_env defaults to between_tools=False)" }
+        (provider.thinking_env defaults to between_tools=False)",
+      renamed: "2026-12-06, coordinator: StageCall.between_tools and thinking_env's keyword renamed to api_thinking_off
+        (callers set api_thinking_off): ci-local failed SRV-TUTOR's injection vector cell-asks-for-tool (no StageCall
+        field name may contain `tool`). SRV-AGENT between_tools_amendment decision 6; deep-reviewer round 1 changes
+        (stale spec mentions), fixed" }
   - { id: V.spike.rerank-local, stage: V, kind: spike, status: blocked, needs: [V.spike.prefix-find],
       branch: V/rerank-local,
       prepared: "spikes/rerank-local/ (owner-run, zero credit, about 25 min; BAAI/bge-reranker-v2-m3 rev 953dc6f6 on
