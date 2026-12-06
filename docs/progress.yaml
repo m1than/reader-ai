@@ -2663,8 +2663,20 @@ tasks:
         without another round (lone surrogates in model output -> probe_control/statement_control with FR-GOAL-8,
         two VEC-GOAL-3 cases and the schemas; a quiet flag from the consent and attach routes for shown_at; the
         route log's fallbacks via report.call_counts; the retry comment; the pg fixture drop)" }
-  - { id: V.goal-agent-line, stage: V, kind: module, track: product, status: in_progress, needs: [S6.SRV-GOAL],
+  - { id: V.goal-agent-line, stage: V, kind: module, track: product, status: done, needs: [S6.SRV-GOAL],
       branch: V/goal-agent-line,
+      built: "2026-12-06: judges.TASK_LINES intake → tutor; AgentProvider resolves a task's model through
+        reader.config.effective.task_model (file, else TASK_MODEL_DEFAULTS {intake: sonnet}) in run and loop_fits;
+        obs default_catalogs adds the defaulted task names (FR-OBS-2, paired); deploy/reader.example.yaml binds
+        intake: sonnet. Specs: SRV-AGENT goal_line_amendment (FR-AGENT-6, -12, -19), SRV-CONFIG FR-CONFIG-31,
+        SRV-OBS FR-OBS-2 note, SRV-GOAL row-4 header and defers, FR-GOAL-7 fifth premise (model), OPS-DEPLOY
+        FR-DEPLOY-12 note. Tests: agent/test_intake_line.py, agent/test_intake_line_db.py, config/test_task_defaults.py,
+        obs/test_task_catalog.py. $0 spent (fake CLI). Deviation for the owner: the default is a fixed sonnet, not
+        tasks.tutor.model (ADR-0046 D2 'the tutor's model' holds on the example file); no file switch turns the
+        intake's model calls off instance-wide (each learner's consent.intake does)",
+      review: "deep-reviewer (Fable): round 1 on fa4b2118 changes, 2 blocking (obs task catalog lost reader.task for
+        a defaulted intake; FR-GOAL-7's bounds without a model premise); fixed in 654b91e8. Round 2 on 654b91e8:
+        VERDICT approve, 0 blocking; non-blocking notes applied at approval",
       what: "ADR-0046 Rework row 4: task `intake` on line `tutor` in SRV-AGENT's TASK_LINES; a StageCall with no
         lesson accepted (SRV-GOAL as a caller of the Provider port); the intake's model from reader.yaml
         `tasks.intake.model`, default `sonnet` (claude-sonnet-5-5, as spikes/intake-cost measured) through SRV-CONFIG;
