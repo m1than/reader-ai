@@ -1,0 +1,18 @@
+# VEC-NOTIFY-2 — classification of a Telegram Bot API answer (SRV-NOTIFY FR-NOTIFY-3; REF-NOTIFY-2's shape:
+# {ok: true, result} or {ok: false, error_code, description, parameters?}). `answer` is what the fake transport
+# returns: an HTTP status and a JSON body, a raw body (`raw`), or a transport error (`raise`: connect | timeout).
+# `expect`: ok (the call returns `result`) or {code, transient}.
+cases:
+  - { name: success, answer: { status: 200, json: { ok: true, result: { message_id: 7 } } }, expect: ok }
+  - { name: rate limited, answer: { status: 429, json: { ok: false, error_code: 429, description: "Too Many Requests: retry after 3", parameters: { retry_after: 3 } } }, expect: { code: telegram_429, transient: true } }
+  - { name: server error, answer: { status: 502, json: { ok: false, error_code: 502, description: "Bad Gateway" } }, expect: { code: telegram_502, transient: true } }
+  - { name: server error without json, answer: { status: 503, raw: "<html>unavailable</html>" }, expect: { code: bad_response, transient: true } }
+  - { name: not json, answer: { status: 200, raw: "not json" }, expect: { code: bad_response, transient: true } }
+  - { name: connect error, answer: { raise: connect }, expect: { code: network, transient: true } }
+  - { name: timeout, answer: { raise: timeout }, expect: { code: network, transient: true } }
+  - { name: unauthorized, answer: { status: 401, json: { ok: false, error_code: 401, description: "Unauthorized" } }, expect: { code: telegram_unauthorized, transient: false } }
+  - { name: bad request, answer: { status: 400, json: { ok: false, error_code: 400, description: "Bad Request: chat not found" } }, expect: { code: telegram_400, transient: false } }
+  - { name: blocked by the user, answer: { status: 403, json: { ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" } }, expect: { code: telegram_403, transient: false } }
+  - { name: not found, answer: { status: 404, json: { ok: false, error_code: 404, description: "Not Found" } }, expect: { code: telegram_404, transient: false } }
+  - { name: ok false with status 200, answer: { status: 200, json: { ok: false, error_code: 400, description: "Bad Request" } }, expect: { code: telegram_400, transient: false } }
+  - { name: other client error, answer: { status: 409, json: { ok: false, error_code: 409, description: "Conflict: terminated by other getUpdates request" } }, expect: { code: telegram_409, transient: true } }

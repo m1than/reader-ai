@@ -843,3 +843,189 @@ audit_actions:
 # round 1 (non-blocking, applied): `put` also refuses run_cap_usd <= 0 (`run_cap_usd`) and a NUL byte in the query
 # or a card (`query`, `cards`) before the insert; a test shows judge_reap leaves a stalled main-queue job alone.
 
+# ---- Stage-2 revision: the event half (V/events-notify, plan finish-v1-2026-12 track A1; task S2.SRV-EVENTS).
+# Draft under review: these items move into `requirements`, `invariants` and `nfr` with their Red tests once
+# deep-reviewer approves. Paths this revision adds: server/src/reader/events/**, server/tests/events/**,
+# web/src/events/** (generated only). Table: `events` (owner data, `owner_id: true`). Paired lines: SRV-AUTH
+# VERSION_LOCATIONS (+ events/migrations), ROUTERS (+ reader.events.routes); KIND_MODULES (+ reader.jobs.dev).
+# Not in this revision (stay in `defers`): event-driven pipeline consumers (ADR-0018), any module's emits (plan phase
+# B4), event retention, an immediate atomic enqueue.
+#
+# Ordering design (why not the id). An identity id is drawn when the row is inserted, not when its transaction
+# commits, so a reader resuming after id 11 can miss id 10 that commits later. Here the position `pos` is drawn at
+# commit: a deferred constraint trigger takes one transaction-level advisory lock and draws `pos` from a sequence.
+# PostgreSQL makes a committing transaction visible (ProcArrayEndTransaction) before it releases its locks
+# (REF-EVENTS-8), so the next transaction that draws a `pos` does so only after every lower `pos` is visible: a reader
+# that sees `pos` p sees every committed event below p. The lock is held from the trigger to the end of the commit,
+# not across the caller's work. Alternatives weighed: a snapshot-xmin cursor (xid8) delays every reader behind any
+# long-running transaction (a compile stage holds one for minutes, FR-EVENTS-4); serializing appenders until commit
+# blocks writers for as long.
+proposed_event_half:
+  normative:
+    - id: REF-EVENTS-8
+      title: "PostgreSQL 18 source, src/backend/access/transam/xact.c CommitTransaction: AfterTriggerFireDeferred, then ProcArrayEndTransaction, then ResourceOwnerRelease(RESOURCE_RELEASE_LOCKS)"
+      url: https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/access/transam/xact.c
+    - id: REF-EVENTS-9
+      title: "WHATWG HTML Living Standard — Server-sent events (event stream format, `id`, `retry`, Last-Event-ID)"
+      url: https://html.spec.whatwg.org/multipage/server-sent-events.html
+    - id: REF-EVENTS-10
+      title: "PostgreSQL 18 — NOTIFY (delivered at commit; payload < 8000 bytes) and CREATE TRIGGER (CONSTRAINT, DEFERRABLE INITIALLY DEFERRED)"
+      url: https://www.postgresql.org/docs/18/sql-notify.html
+  bounds:
+    - { name: event payload size, value: "4,096 bytes of canonical JSON", kind: "structural: payloads carry ids, counts and codes (FR-EVENTS-42), far below; also below NOTIFY's 8,000-byte payload limit, though the payload is not notified" }
+    - { name: SSE heartbeat and re-read, value: "15 s", kind: "structural: below common proxy idle timeouts (Caddy has none by default); bounds the latency when a NOTIFY is lost" }
+    - { name: SSE session re-check, value: "60 s", kind: "structural: a revoked session stops receiving within a minute" }
+    - { name: SSE batch, value: "200 events per read", kind: "structural: one read stays small; the stream loops until drained" }
+    - { name: SSE streams per user per api process, value: 8, kind: "structural: a few tabs; each stream holds no database connection between reads" }
+    - { name: SSE retry hint, value: "3,000 ms", kind: "structural: EventSource reconnect delay" }
+    - { name: dev.sleep seconds, value: "1..120", kind: "structural: the live kill test needs tens of seconds" }
+    - { name: dev.sleep timeout_s, value: "180 s", kind: "structural: above the 120 s maximum sleep" }
+  requirements:
+    - id: FR-EVENTS-40
+      text: >-
+        **Event registry, as data.** An `EventKind` record has `name` (`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$`, at most
+        64 characters), `payload` (a Pydantic model with `extra="forbid"`) and `notify` (bool, default false: whether
+        SRV-NOTIFY may deliver it). `reader.events.registry.EVENT_MODULES` is the declared list of modules that export
+        `EVENT_KINDS: tuple[EventKind, ...]`; this revision lists `reader.events.dev` (`dev.ping` {nonce},
+        `dev.slept` {nonce, attempts}) and `reader.notify.events` (SRV-NOTIFY: `notify.test` {}, `notify.linked`
+        {channel}). `load_registry(modules=EVENT_MODULES)` builds a `Registry` (a mapping by name, in declaration
+        order) and refuses, with `EventError(code)`: a duplicate name (`event_kind_duplicate`), a bad name
+        (`event_kind_name`), a payload model without `extra="forbid"` (`event_payload_not_forbid`), a payload field
+        typed `Secret` at any depth (`secret_in_payload`, FR-EVENTS-10's predicate), and a field whose type is outside
+        the generator's set (`event_payload_type`): `str`, `int`, `float`, `bool`, `uuid.UUID`, a `Literal` of
+        strings, `list[T]` and `T | None` of those. Nested models are outside the set. [unit]
+    - id: FR-EVENTS-41
+      text: >-
+        **The `events` table.** Revision `events_0001` under `server/src/reader/events/migrations/`, branch label
+        `events`, `down_revision` None, `depends_on = "0001_auth"` (SRV-AUTH's `users`), creates
+        `events(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, pos bigint NULL UNIQUE, owner_id uuid NOT NULL
+        REFERENCES users(id) ON DELETE CASCADE, kind text NOT NULL CHECK (char_length(kind) BETWEEN 3 AND 64), payload
+        jsonb NOT NULL CHECK (jsonb_typeof(payload) = 'object'), trace text NULL, created_at timestamptz NOT NULL
+        DEFAULT statement_timestamp())`, the sequence `events_pos_seq`, the index `events_owner_pos (owner_id, pos)`,
+        a BEFORE UPDATE trigger that refuses every update except FR-EVENTS-43's (`pos` from NULL to a value, every
+        other column unchanged), and FR-EVENTS-43's deferred trigger. Deletes are allowed (a user's deletion cascades;
+        SRV-AUTH FR-AUTH-43 is not blocked by events). Its downgrade drops the table, both triggers, their functions
+        and the sequence. The `events` branch head is `events_0001` (the migration-heads test checks it). [db]
+    - id: FR-EVENTS-42
+      text: >-
+        **Append on the caller's transaction.** `reader.events.append(conn, kind, payload, *, owner_id) -> int` checks,
+        before any statement: the kind is in the registry (`event_kind_unknown`); `payload` (a mapping or the kind's
+        model) contains no `Secret` instance and validates against the kind's model (`event_payload_invalid`); its
+        canonical JSON (FR-EVENTS-2's form) is at most 4,096 bytes (`event_payload_too_large`). A refusal executes no
+        statement, so the caller's transaction stays usable. It then executes exactly one statement on `conn`, the
+        caller's open transaction: `INSERT INTO events (owner_id, kind, payload, trace) … RETURNING id`, with `trace`
+        SRV-OBS's `current_traceparent()` (None outside a span), and returns the id. It never commits, rolls back,
+        opens a connection or takes a lock itself. The event commits or rolls back with the caller's state change
+        (INV-EVENTS-10). A job handler appends on the run's connection, so a run's events commit with its outcome
+        and a rolled-back run leaves none (FR-EVENTS-4).
+    - id: FR-EVENTS-43
+      text: >-
+        **Position at commit.** A constraint trigger `events_commit AFTER INSERT ON events DEFERRABLE INITIALLY
+        DEFERRED FOR EACH ROW` runs at the inserting transaction's commit: it takes `pg_advisory_xact_lock(1380205910,
+        1)` (the two-int4 form, namespace "RDEV"; no other module uses it, and it cannot meet SRV-EVENTS' one-bigint key
+        locks or SRV-AUTH's "RDMG" namespace, REF-EVENTS-6), sets the row's `pos` to `nextval('events_pos_seq')`, and
+        calls `pg_notify('reader_events', owner_id::text)`, which PostgreSQL delivers after the commit
+        (REF-EVENTS-10). Several events of one transaction take positions in insertion order. Because the lock is
+        released only after the transaction is visible (REF-EVENTS-8), positions are visible in increasing order: when
+        an event with `pos` p is visible to a snapshot, every committed event with a lower `pos` is too
+        (INV-EVENTS-11). A rolled-back transaction leaves holes in `pos`, never a reordering. No caller may `SET
+        CONSTRAINTS … IMMEDIATE` on a transaction that appends (it would hold the lock from that point to commit;
+        still correct, only slower). Readers select only on `pos`; a row whose `pos` is NULL is never visible to
+        another transaction.
+    - id: FR-EVENTS-44
+      text: >-
+        **SSE stream.** `GET /api/events` (`session`), in `reader.events.routes` (SRV-AUTH ROUTERS, paired), answers
+        `200 text/event-stream; charset=utf-8` with `Cache-Control: no-store` and `X-Accel-Buffering: no`, first
+        writes `retry: 3000`, then streams the signed-in user's events, and nobody else's, in increasing `pos`. The
+        start: a `Last-Event-ID` header that is a decimal integer 0 ≤ n < 2^63 starts after `pos` n; any other
+        non-empty value → 400 `last_event_id_invalid` before the stream opens; absent or empty starts after the
+        current head (`max(pos)` over all events, 0 when none), read once when the stream opens. Each event is one SSE
+        message: `id: <pos>`, `event: <kind>`, `data: <compact JSON {"pos", "kind", "payload", "created_at"
+        (ISO 8601 UTC)}>` and a blank line (REF-EVENTS-9). The stream reads `SELECT … WHERE owner_id = :me AND pos >
+        :after ORDER BY pos LIMIT 200` and repeats until fewer than 200 rows return, then waits: a process-wide
+        listener (one connection holding `LISTEN reader_events`, opened when the process's first stream starts and
+        closed when its last stream ends) wakes the streams of the notified owner; independently every stream
+        re-reads every 15 s and then writes a comment line `: keepalive`, so a lost notification or a dead listener
+        delays an event by at most 15 s, and a dead listener is restarted at the next stream's start. Every 60 s the
+        stream re-checks its session (SRV-AUTH's `session_user`) and ends when it no longer authenticates. A user
+        holds at most 8 streams per api process (the 9th → 429 `too_many_streams`). No database connection is held
+        between reads. A database failure during a read ends the stream (the client resumes with `Last-Event-ID`).
+        The route logs one line at open and one at close: user id, start pos, events sent, reason; never a payload.
+    - id: FR-EVENTS-45
+      text: >-
+        **Dev routes, for the stage-2 live check** (in `reader.events.routes`). They exist only on a loopback instance
+        for its owner: when SRV-AUTH's `rp_id` is not `localhost` or the caller's role is not `owner`, each answers 404
+        `not_found`, exactly as an unknown route (the same precedent as FR-AUTH-23's localhost default, ADR-0031).
+        `POST /api/dev/ping` (`session`) with an optional `{nonce}` (`^[A-Za-z0-9_-]{1,64}$`, else 400 `body_invalid`;
+        absent → a random 16-hex nonce) appends `dev.ping` {nonce} for the caller in its own transaction, commits,
+        and answers 201 `{id, pos, nonce}` (pos read after the commit). `POST /api/dev/sleep` (`session`) with
+        `{seconds: int 1..120, nonce}` (else 400 `body_invalid`) enqueues `dev.sleep` {owner_id, nonce, seconds}
+        through the api's `Jobs` (FR-EVENTS-3) and answers 202 `{result, key}` (`result` = the enqueue result's kind).
+        `GET /api/dev/sleep/{nonce}` (`session`) answers 200 `{status, slept}`: `status` is FR-EVENTS-12's
+        `job_status_of` for the key, `slept` the number of the caller's `dev.slept` events with that nonce. [db]
+    - id: FR-EVENTS-46
+      text: >-
+        **The `dev.sleep` job kind.** `reader.jobs.dev` (appended to KIND_MODULES last) declares `dev.sleep` with args
+        `{owner_id: UUID, nonce: str, seconds: int 1..120}`, key `[owner_id, nonce]`, queue `dev` (the main lane),
+        max_attempts 3, timeout_s 180, no transient exceptions. Its handler sleeps `seconds` in steps of at most 0.5
+        s (cancellable), then appends `dev.slept` {nonce, attempts: the context's attempt count} on the run's
+        connection. So a run killed mid-sleep leaves no event (its transaction never commits), the sweep counts the
+        stall and re-enqueues (FR-EVENTS-7), and the key ends `succeeded` with exactly one `dev.slept` event for the
+        nonce (INV-EVENTS-2), within the recovery bound. The kind is in every process's catalog; only
+        FR-EVENTS-45's gated route enqueues it. [db]
+    - id: FR-EVENTS-47
+      text: >-
+        **TypeScript event types, generated.** `python -m reader.events.typegen --write` (run from `server/`) writes
+        `web/src/events/types.ts` from the registry; `--check` exits 1 when the file differs, and `generate()` returns
+        the text. The file starts with a header naming the generator and "do not edit"; then, in registry order, one
+        `export interface <Pascal(name)>Payload` per kind (`dev.ping` → `DevPingPayload`; fields in model order;
+        `str`/`UUID` → `string`, `int`/`float` → `number`, `bool` → `boolean`, `Literal["a","b"]` → `'a' | 'b'`,
+        `list[T]` → `T[]`, `T | None` → `T | null`, a field with a default is optional `?:`), `export type EventKind`
+        (the union of names), `export const EVENT_KINDS` (the names, `as const`), and `export type ReaderEvent`, the
+        union over kinds of `{ pos: number; kind: '<name>'; payload: <Payload>; created_at: string }`. The output
+        is deterministic (same registry, same bytes; LF line ends, final newline). [unit] the committed file equals
+        `generate()`; the type mapping per case; web `npm run typecheck` compiles it.
+    - id: FR-EVENTS-48
+      text: >-
+        **Retention of short-lived queues** (amends FR-EVENTS-34 step 2). `jobs.judge_gc` deletes terminal
+        procrastinate jobs older than 24 h (`delete_old_jobs(nb_hours=24, queue=q, include_failed=True,
+        include_cancelled=True, include_aborted=True)`) on every queue `q` whose kinds all set `key_retention_s` (the
+        catalog decides: today `judge` and SRV-NOTIFY's `notify`), instead of on `judge` only. [db]
+  invariants:
+    - id: INV-EVENTS-10
+      text: >-
+        A state change and the events appended in its transaction commit together or not at all: for any sequence
+        of transactions that each write a state row and append 0..3 events, with a failure injected before the
+        append, after it, or at commit (a deferred constraint that fails after `events_commit` drew its `pos`), the
+        committed events are exactly those of the transactions whose state row committed. [db, Hypothesis]
+    - id: INV-EVENTS-11
+      text: >-
+        No gap, no duplicate, no leak: under concurrent appenders that commit in any order and with any delays, a
+        reader that disconnects at arbitrary points and resumes with the last `id` it received gets every committed
+        event of its owner exactly once, in increasing `pos`, and no event of another owner. [db]
+  nfr:
+    - id: NFR-EVENTS-1
+      metric: "p95 ms from an append's commit to the SSE client receiving that event, on the owner's Mac (stage-2 live check; the [db] test also prints it for the test container)"
+      threshold: 200
+      verified_by: bench
+  test_levels:
+    FR-EVENTS-40: unit
+    FR-EVENTS-41: db
+    FR-EVENTS-42: "unit + db"
+    FR-EVENTS-43: db
+    FR-EVENTS-44: db
+    FR-EVENTS-45: db
+    FR-EVENTS-46: db
+    FR-EVENTS-47: unit
+    FR-EVENTS-48: db
+    INV-EVENTS-10: db
+    INV-EVENTS-11: db
+  tests_planned:
+    - "server/tests/events/test_registry.py [unit]: each refusal of FR-EVENTS-40; the integrated registry lists dev.ping, dev.slept, notify.test, notify.linked in that order"
+    - "server/tests/events/test_typegen.py [unit]: web/src/events/types.ts equals generate(); one case per type mapping over a test registry; --check exits 1 on a changed file"
+    - "server/tests/events/test_append_db.py [db]: append returns the id and the row commits with the caller; each refusal executes no statement and the caller's transaction still commits; trace recorded inside a span; payload too large; the update guard refuses changing kind, payload, owner_id or a set pos; deleting a user removes its events; migration heads include events_0001 and the downgrade drops only the event objects"
+    - "server/tests/events/test_order_db.py [db]: positions follow commit order, not insert order (T1 inserts first, T2 commits first: T2's pos < T1's); NOTIFY reader_events carries the owner id after commit only; INV-EVENTS-10 (Hypothesis, injected failures incl. a deferred failure after the pos is drawn)"
+    - "server/tests/events/test_sse_db.py [db, in-process uvicorn]: 401 without a session; Last-Event-ID validation; start at the head; resume after n; only the caller's events; keepalive; a revoked session ends the stream within the re-check; the 9th stream 429; INV-EVENTS-11 with concurrent appenders and random disconnects; NFR-EVENTS-1 printed (p50, p95 over 50 events)"
+    - "server/tests/events/test_dev_db.py [db]: dev routes 404 for a learner and for a non-localhost rp_id; ping 201 and arrives on the stream; sleep enqueues dev.sleep; a worker run ends succeeded with one dev.slept; a simulated kill mid-sleep (stale doing job) → the sweep re-enqueues and the second run writes the only dev.slept (attempts 1); GET /api/dev/sleep/{nonce}"
+    - "add to server/tests/jobs/test_judge_requests_db.py [db]: judge_gc deletes terminal jobs older than 24 h on a second all-retention queue and keeps them on a queue with a kind without retention"
+
