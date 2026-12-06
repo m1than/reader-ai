@@ -383,7 +383,7 @@ proposed_bounds:
 
 proposed_tables:
   kb_sectors: { owner_id: true, columns: "owner_id → users.id ON DELETE RESTRICT, id text (bounds.sector_id; CHECK), title text (1..200), origin text (taxonomy|finding|user), parent text GENERATED ALWAYS AS (the id without its last segment, null at the top) STORED, created_at; pk (owner_id, id); FK (owner_id, parent) → kb_sectors (owner_id, id); no UPDATE, DELETE or TRUNCATE (trigger)" }
-  kb_findings: { owner_id: true, columns: "id uuid pk, owner_id → users.id ON DELETE RESTRICT, kind text, body text (1..240), origin text, status text (proposed|reviewed|rejected), verified bool (CHECK NOT verified OR origin = 'pipeline'), credibility smallint null (1..6), lesson_id uuid null with FK (lesson_id, owner_id) → lessons (id, owner_id) ON DELETE RESTRICT, cell_id text null (1..128; CHECK cell_id IS NULL OR lesson_id IS NOT NULL), cite_spn text[] and cite_sha text[] (1..8 elements, equal cardinality, no NULL element; each spn starts `spn:`, each sha is 64 lowercase hex: CHECKs), sectors text[] (1..4, distinct), concepts text[] (0..10, distinct), created_at (valid_from), decided_at null (CHECK set iff status <> 'proposed'); UNIQUE (id, owner_id); BEFORE INSERT trigger: origin pipeline or mcp must insert `proposed`, tutor or learner `reviewed`, with decided_at = created_at for a reviewed insert; BEFORE UPDATE trigger: only proposed → reviewed|rejected with decided_at set and every other column unchanged; DELETE and TRUNCATE refused (trigger); GIN index on sectors" }
+  kb_findings: { owner_id: true, columns: "id uuid pk, owner_id → users.id ON DELETE RESTRICT, kind text, body text (1..240), origin text, status text (proposed|reviewed|rejected), verified bool (CHECK NOT verified OR origin = 'pipeline'), credibility smallint null (1..6), lesson_id uuid null with FK (lesson_id, owner_id) → lessons (id, owner_id) ON DELETE RESTRICT, cell_id text null (1..128; CHECK cell_id IS NULL OR lesson_id IS NOT NULL), cite_spn text[] and cite_sha text[] (1..8 elements, equal cardinality, no NULL element; each spn starts `spn:`, each sha is 64 lowercase hex: CHECKs), sectors text[] (1..4), concepts text[] (0..10), created_at (valid_from), decided_at null (CHECK set iff status <> 'proposed'); UNIQUE (id, owner_id); BEFORE INSERT trigger: origin pipeline or mcp must insert `proposed`, tutor or learner `reviewed`, with decided_at = created_at for a reviewed insert, and the sectors, concepts and cite_spn elements are each distinct (no CHECK can state it); BEFORE UPDATE trigger: only proposed → reviewed|rejected with decided_at set and every other column unchanged; DELETE and TRUNCATE refused (trigger); GIN index on sectors" }
   kb_links: { owner_id: true, columns: "id uuid pk, owner_id → users.id ON DELETE RESTRICT, type text, from_finding uuid null, to_finding uuid null (each with owner_id → kb_findings (id, owner_id)), from_sector text null, to_sector text null (each with owner_id → kb_sectors (owner_id, id)), created_at; CHECK exactly one pair is set, its ends differ, a sector pair only with type depends_on; UNIQUE NULLS NOT DISTINCT (owner_id, type, from_finding, to_finding, from_sector, to_sector); no UPDATE, DELETE or TRUNCATE (trigger)" }
 
 proposed_errors: [sector_invalid, sector_not_found, finding_invalid, finding_not_found, finding_decided, link_invalid, not_found]
@@ -423,8 +423,8 @@ proposed_requirements:
       **Review.** `decide_finding(conn, owner_id, finding_id, *, accept) -> str` locks the row with `SELECT … WHERE
       id AND owner_id AND status = 'proposed' FOR UPDATE`; zero rows is `finding_not_found` when the owner has no such
       finding, else `finding_decided`; then one UPDATE sets `status` to `reviewed` (accept) or `rejected` and
-      `decided_at`; on acceptance it then creates the finding's missing sectors as FR-KB-14 does (if a top level was
-      removed in the meantime it cannot have been: sectors are never deleted); it returns the new status.
+      `decided_at`; on acceptance it then creates the finding's missing sectors as FR-KB-14 does (its top level still
+      exists: sectors are never deleted); it returns the new status.
       `queue(conn, owner_id) -> Queue(proposed, orphaned, proposed_total, orphaned_total)`: `proposed` is the owner's
       proposed findings oldest first (`created_at`, then `id`), at most `bounds.list_max`, each a `FindingRow`
       (FR-KB-18); `orphaned` is the owner's reviewed, not superseded findings in state `orphaned` (FR-KB-17), oldest
@@ -447,12 +447,16 @@ proposed_requirements:
     text: >-
       **Derived state.** For a finding the state is, first match wins: `proposed`, `rejected` (its status);
       `superseded` when a reviewed finding has a `supersedes` link to it (`superseded_by` lists those ids, oldest link
-      first); `orphaned` when none of its citations is live; else `active`. A citation is live iff its locator is a
-      span of the owner's active packs, or `reader.ingest.spanref.resolve(conn, owner_id, [(spn, quote_sha256)])`
-      gives state `active` or `reanchored` (ADR-0039 P2 re-anchoring by quote hash; P8 "inactive or unmapped").
-      `liveness(conn, owner_id, findings)` computes it for a set of findings in two steps: one query matching the
-      locators directly against the active packs' spans (by the ingest ids of `views.active_packs`), then the
-      resolver only for the citations that step did not match. Only `active` findings are served by FR-KB-18's
+      first); `orphaned` when none of its citations is live; else `active`. A citation is live iff
+      `reader.ingest.spanref.resolve(conn, owner_id, [(spn, quote_sha256)])` gives state `active` or `reanchored`
+      (ADR-0039 P2 identity by locator and quote hash, re-anchoring by hash; P8 "inactive or unmapped"); its page is
+      the resolved one. `liveness(conn, owner_id, findings)` computes exactly that for a set of findings, in steps
+      that never disagree with the resolver: (1) one query matching (locator, quote_sha256) pairs against the spans
+      of the owner's active packs (by the ingest ids of `views.active_packs`; the stored hash, or sha256 of the text
+      where it is null, as `active_span_rows` computes it) — a match is `active`; (2) a citation whose material has
+      no active pack is not live, without calling the resolver (it can only answer inactive, removed or orphaned);
+      (3) the resolver for the rest. A same-locator, different-hash case and a removed-material case are tested
+      against the resolver's answer. Only `active` findings are served by FR-KB-18's
       listings and counts, FR-KB-19 and FR-KB-20; any state is readable by id through `finding` (its owner only).
   - id: FR-KB-18
     text: >-
@@ -505,10 +509,10 @@ proposed_requirements:
       stage-7 MCP evaluation); `covers` = `l:<lexeme>` for each query lexeme present in the finding's vector of that
       configuration. The port ignores `find`'s filters (facets live on sources and spans; no finding facet is
       declared). The card (`reader.search.cards.Card`): `id` `fnd:<uuid>`; layer `L4`; `title` = `<kind> · <first
-      sector id>`; `text` = the body; `cite` = the first `bounds.card_cites` citations (locator and `quote_sha256`,
-      no quote); `source` = the L0 source of the first citation's material (`src:<sha>`, its profile's role, as_of,
-      reliability and license; license `personal-use` when the profile has none); `pack_id` = that material's
-      active pack id; `entitled` = true; `next` = the `fnd:` ids of the active findings it links to, either
+      sector id>`; `text` = the body; `cite` = the first `bounds.card_cites` citations with the live ones first
+      (stored order within each group; locator and `quote_sha256`, no quote); `source` = the L0 source of the first
+      live citation's material (`src:<sha>`, its active pack profile's role, as_of, reliability and license; license
+      `personal-use` when the profile has none); `pack_id` = that material's active pack id; `entitled` = true; `next` = the `fnd:` ids of the active findings it links to, either
       direction, by link `created_at` then id, at most `bounds.card_next`. `card(conn, owner_id, "fnd:<uuid>")`
       returns the same card for `open` (SRV-MCP), or raises `KbError("not_found")` for a malformed id or one that is
       not the owner's active finding. Paired SRV-SEARCH change (find.py step 2): after the port's cards are added,
@@ -554,9 +558,9 @@ proposed_invariants:
   - id: INV-KB-7
     text: >-
       Nothing unreviewed leaves the store: a `proposed` or `rejected` finding is returned only by `finding` (by id,
-      to its owner) and `queue`; no listing, count, `next`, the port or the book view includes it; and no sector
-      exists that only proposed or rejected findings name (property test over random creations and decisions,
-      [db]).
+      to its owner) and `queue`; no listing, count, `next`, the port or the book view includes it; and no sector of
+      origin `finding` exists unless a reviewed finding names it or one of its descendants (property test over random
+      creations and decisions, [db]).
   - id: INV-KB-8
     text: >-
       Append-only: after any sequence of FR-KB-13..16 calls, every stored finding's columns other than `status` and
@@ -566,12 +570,13 @@ proposed_invariants:
   - id: INV-KB-9
     text: >-
       The sector tree stays a tree of depth ≤ 3 with every parent present (property test of `add_sectors`,
-      `create_finding` and `decide_finding` with random paths, [db]); FR-KB-18's `findings` count of a sector equals
-      the number of distinct active findings tagged in its subtree; the `supersedes` links stay acyclic.
+      `create_finding` and `decide_finding` with random paths, [db]); every sector of every reviewed finding is stored
+      (no foreign key holds this: the code does); FR-KB-18's `findings` count of a sector equals the number of
+      distinct active findings tagged in its subtree; the `supersedes` links stay acyclic.
 
 proposed_vectors:
   - id: VEC-KB-2
-    source: Hand-built outlines, findings, learner states and requires edges (no book text) for `turn`'s page ranges and marks — sections starting on one page, an entry without a page, a bounding entry with a smaller page, a nested section, the last section to last_page, each mark, a prerequisite taught in the same section, a mastered prerequisite, a concept merged after the finding was written
+    source: Hand-built outlines, findings, learner states and requires edges (no book text) for `turn`'s page ranges and marks — sections starting on one page, an entry without a page, a bounding entry with a smaller page, a nested section, the last section to last_page, each mark, a prerequisite taught in the same section, a mastered prerequisite, a prerequisite with no sector (the loader's canonical mapping of a concept merged after the finding was written is a [db] case of test_findings_db.py)
     file: spec/fixtures/SRV-KB/turned.yaml
 
 proposed_tests_planned:
@@ -597,6 +602,7 @@ proposed_defers:
   - "Bulk review (accept a lesson's pipeline findings at G2) and the pipeline's and tutor's create_finding callers (plan tracks B4 and A6)."
   - "reader.yaml `sectors` as a seed of the top level (ADR-0039 F1): G1 (plan track A2) and the user route create top levels; the config key stays opaque and unread."
   - "B7's verbatim guard (no 8-word sequence shared with the book) on bodies from agent origins: the body is assumed to be the author's own words; ADR-0015's 300-character citation bound is unaffected because a card carries no quote."
-  - "Matching across languages (an English query against a Russian finding) and filters on L4 cards: full text per configuration only."
+  - "Matching across languages (an English query against a Russian finding) and filters on L4 cards: full text per configuration only. The stage-7 MCP evaluation reports the L4 share of the pool after FR-KB-20's re-cap (two unmeasured score scales) and the read cost of `liveness`."
+  - "WEB-KB presents the queue's orphaned list as information, not pending work (no owner action exists in this revision)."
   - "Paging beyond `bounds.list_max` (totals are returned)."
   - "Export of sectors, findings and links (SRV-EXPORT, plan track A8 reads them through declared hooks)."

@@ -1,0 +1,69 @@
+# VEC-KB-2: hand-built inputs for SRV-KB FR-KB-19 `turn` (no book text). Each case: sections (seq, level, title,
+# page or null), last_page, findings (cited pages in the material, sectors, canonical concepts), learner states,
+# requires pairs [a, b] ("a requires b", canonical), concept_sectors, and the expected rows
+# (seq, pages [first, last] or null, findings, sectors, concepts, mark, missing [{concept, sectors}]).
+cases:
+  - name: ranges, same-page siblings, nested, no page, bounding entry with a smaller page, last to last_page
+    sections:
+      - [0, 1, "Part A", 1]
+      - [1, 2, "A.1", 1]
+      - [2, 2, "A.2", 1]
+      - [3, 2, "A.3", 4]
+      - [4, 2, "A.4 without a page", null]
+      - [5, 1, "Part B", 6]
+      - [6, 1, "Part C, printed before B", 3]
+      - [7, 2, "B.2", 7]
+    last_page: 9
+    findings:
+      - { pages: [1], sectors: [s/one], concepts: [] }
+      - { pages: [5, 9], sectors: [s/two, s/one], concepts: [] }
+    states: {}
+    requires: []
+    concept_sectors: {}
+    expect:
+      - { seq: 0, pages: [1, 5], findings: 2, sectors: [s/one, s/two], concepts: [], mark: no_concepts, missing: [] }
+      - { seq: 1, pages: [1, 1], findings: 1, sectors: [s/one], concepts: [], mark: no_concepts, missing: [] }
+      - { seq: 2, pages: [1, 3], findings: 1, sectors: [s/one], concepts: [], mark: no_concepts, missing: [] }
+      - { seq: 3, pages: [4, 5], findings: 1, sectors: [s/one, s/two], concepts: [], mark: no_concepts, missing: [] }
+      - { seq: 4, pages: null, findings: 0, sectors: [], concepts: [], mark: no_findings, missing: [] }
+      - { seq: 5, pages: [6, 9], findings: 1, sectors: [s/one, s/two], concepts: [], mark: no_concepts, missing: [] }
+      - { seq: 6, pages: [3, 9], findings: 1, sectors: [s/one, s/two], concepts: [], mark: no_concepts, missing: [] }
+      - { seq: 7, pages: [7, 9], findings: 1, sectors: [s/one, s/two], concepts: [], mark: no_concepts, missing: [] }
+  - name: the four concept marks
+    sections:
+      - [0, 1, "Known", 1]
+      - [1, 1, "New", 2]
+      - [2, 1, "Needs another sector", 3]
+      - [3, 1, "Prerequisite taught here", 4]
+      - [4, 1, "Prerequisite mastered", 5]
+      - [5, 1, "Empty", 6]
+    last_page: 6
+    findings:
+      - { pages: [1], sectors: [a], concepts: ["con:x"] }
+      - { pages: [2], sectors: [b], concepts: ["con:y"] }
+      - { pages: [3], sectors: [c], concepts: ["con:z"] }
+      - { pages: [4], sectors: [d], concepts: ["con:p", "con:q"] }
+      - { pages: [5], sectors: [e], concepts: ["con:r"] }
+    states: { "con:x": mastered, "con:y": learning, "con:w": gap, "con:q": new, "con:r": learning }
+    requires: [["con:z", "con:w"], ["con:z", "con:x"], ["con:p", "con:q"], ["con:r", "con:x"]]
+    concept_sectors: { "con:w": [f, g], "con:x": [a] }
+    expect:
+      - { seq: 0, pages: [1, 1], findings: 1, sectors: [a], concepts: ["con:x"], mark: skim, missing: [] }
+      - { seq: 1, pages: [2, 2], findings: 1, sectors: [b], concepts: ["con:y"], mark: read, missing: [] }
+      - { seq: 2, pages: [3, 3], findings: 1, sectors: [c], concepts: ["con:z"], mark: prerequisite,
+          missing: [{ concept: "con:w", sectors: [f, g] }] }
+      - { seq: 3, pages: [4, 4], findings: 1, sectors: [d], concepts: ["con:p", "con:q"], mark: read, missing: [] }
+      - { seq: 4, pages: [5, 5], findings: 1, sectors: [e], concepts: ["con:r"], mark: read, missing: [] }
+      - { seq: 5, pages: [6, 6], findings: 0, sectors: [], concepts: [], mark: no_findings, missing: [] }
+  - name: a prerequisite without any sector, and an absent state counts as new
+    sections:
+      - [0, 1, "Only", 1]
+    last_page: 1
+    findings:
+      - { pages: [1], sectors: [a], concepts: ["con:m"] }
+    states: {}
+    requires: [["con:m", "con:n"]]
+    concept_sectors: {}
+    expect:
+      - { seq: 0, pages: [1, 1], findings: 1, sectors: [a], concepts: ["con:m"], mark: prerequisite,
+          missing: [{ concept: "con:n", sectors: [] }] }
