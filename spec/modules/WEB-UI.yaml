@@ -821,7 +821,9 @@ vectors:
 # build; INV-UI-4's fresh-build inputs gain web/patch/** (its harness/dist/ excluded) and the test server answers a
 # missing file under /assets/, /storybook/assets/ and /__diagram__/assets/ with 404; FR-UI-30's areas gain `diagram`
 # (web/src/ui/i18n.ts, ru-loaders.ts), and its text now also lists `kb`, which the code already had;
-# web/playwright.config.ts matches e2e/web/diagram/** in the `chromium` project. FR-UI-9's data: scan is
+# web/playwright.config.ts matches e2e/web/diagram/** in the `chromium` project. Tests that change with it (H2):
+# web/src/ui/i18n.test.ts (the area list gains `diagram`) and web/src/app/stale.test.ts (the harness build, the
+# web/patch input, the ignored harness/dist). FR-UI-9's data: scan is
 # unchanged: the app build holds none of the package until WEB-NOTEBOOK's diagram slot (Rework row 6), and its
 # manifest says `used: false` (WEB-DIAGRAM FR-DIAGRAM-3). INV-UI-4's diagram clause is WEB-DIAGRAM FR-DIAGRAM-14.
 

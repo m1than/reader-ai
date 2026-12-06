@@ -31,9 +31,23 @@ const fresh = () => {
 
 describe('staleBuilds (INV-UI-4, fresh builds)', () => {
   it('names the inputs and builds the server checks', () => {
-    expect(INPUT_DIRS).toEqual(['src', '.storybook', 'vendor']);
+    expect(INPUT_DIRS).toEqual(['src', '.storybook', 'vendor', 'patch']);
     expect(INPUT_FILES).toEqual(['index.html', 'package.json', 'package-lock.json', 'vite.config.ts']);
-    expect(BUILDS).toEqual(['dist/index.html', 'storybook-static/index.json']);
+    expect(BUILDS).toEqual(['dist/index.html', 'storybook-static/index.json', 'patch/harness/dist/index.html']);
+  });
+
+  it('names a stale or missing harness build (WEB-DIAGRAM)', () => {
+    const root = fresh();
+    put(root, 'patch/harness/dist/index.html', T0 - 1);
+    expect(staleBuilds(root)).toEqual(['patch/harness/dist/index.html']);
+    rmSync(join(root, 'patch/harness/dist'), { recursive: true });
+    expect(staleBuilds(root)).toEqual(['patch/harness/dist/index.html']);
+  });
+
+  it('ignores a newer file under patch/harness/dist (the harness build is not an input)', () => {
+    const root = fresh();
+    put(root, 'patch/harness/dist/assets/x.js', T0 + 20);
+    expect(staleBuilds(root)).toEqual([]);
   });
 
   it('accepts builds newer than every input', () => {

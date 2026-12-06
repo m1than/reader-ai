@@ -1,14 +1,18 @@
 // WEB-UI INV-UI-4 "Fresh builds": the [browser] tests run against the builds they test. A build is stale when it is
-// older than the newest input: the app and story sources, the vendored library, the entry HTML, the package manifest,
-// the lockfile and the Vite config. `.DS_Store` files are ignored (Finder writes them without changing a build).
+// older than the newest input: the app and story sources, WEB-DIAGRAM's build plugin and harness (web/patch), the
+// vendored library, the entry HTML, the package manifest, the lockfile and the Vite config. `.DS_Store` files are
+// ignored (Finder writes them without changing a build), and so are build outputs inside an input directory
+// (web/patch/harness/dist is the harness build itself).
 // Live run 2026-11-24: a Storybook build from before the design pass failed two render.spec checks with no product
 // fault.
 import { readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
-export const INPUT_DIRS = ['src', '.storybook', 'vendor'];
+export const INPUT_DIRS = ['src', '.storybook', 'vendor', 'patch'];
 export const INPUT_FILES = ['index.html', 'package.json', 'package-lock.json', 'vite.config.ts'];
-export const BUILDS = ['dist/index.html', 'storybook-static/index.json'];
+export const BUILDS = ['dist/index.html', 'storybook-static/index.json', 'patch/harness/dist/index.html'];
+/** Directories below an input directory that hold build output, not input. */
+export const IGNORED_DIRS = ['dist', 'node_modules'];
 
 const mtime = (path) => {
   try {
@@ -27,6 +31,7 @@ const newestIn = (dir) => {
   }
   return entries
     .filter((d) => d.isFile() && d.name !== '.DS_Store')
+    .filter((d) => !relative(dir, d.parentPath).split(sep).some((part) => IGNORED_DIRS.includes(part)))
     .reduce((m, d) => Math.max(m, mtime(join(d.parentPath, d.name)) ?? 0), 0);
 };
 

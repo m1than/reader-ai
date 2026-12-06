@@ -1,0 +1,116 @@
+{
+  "_note": "VEC-DIAGRAM-4 (WEB-DIAGRAM FR-DIAGRAM-14 and the harness). A hand-built nbformat lesson with placeholder text; no book text. reader.diagrams holds one cell diagram per role of ADR-0047 Decision 5 and the graph item's diagram, five in all: more than the per-lesson cap of 3 (ADR-0047 Decision 2), on purpose, because this is a page fixture for the views, never a stored revision (SRV-LESSON's store would refuse it). `_roles` is the role each cell diagram is shown in (the session payload's roles, stubbed until ADR-0047 Rework row 4). Specs repeat VEC-DIAGRAM-1's valid ones.",
+  "_roles": {
+    "dia:synthetic-cache": "worked",
+    "dia:synthetic-water": "completion",
+    "dia:synthetic-sets": "draw",
+    "dia:synthetic-max": "none"
+  },
+  "nbformat": 4,
+  "nbformat_minor": 5,
+  "metadata": {
+    "language_info": { "name": "python" },
+    "reader": {
+      "lesson_format": 1,
+      "title": "D01 — diagram fixture lesson (synthetic)",
+      "diagrams": [
+        {
+          "id": "dia:synthetic-cache",
+          "concept": "con:cache-lookup",
+          "nodes": [
+            { "id": "req", "label": "Request", "concept": "con:request" },
+            { "id": "lookup", "label": "Cache lookup", "concept": "con:cache-lookup" },
+            { "id": "hit", "label": "Hit" },
+            { "id": "miss", "label": "Miss" },
+            { "id": "db", "label": "Database read", "concept": "con:database" },
+            { "id": "fill", "label": "Cache fill" },
+            { "id": "resp", "label": "Response", "concept": "con:response" }
+          ],
+          "edges": [
+            { "id": "e1", "from": "req", "to": "lookup", "rel": "flows_to", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" },
+            { "id": "e2", "from": "lookup", "to": "hit", "rel": "produces", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" },
+            { "id": "e3", "from": "lookup", "to": "miss", "rel": "produces", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" },
+            { "id": "e4", "from": "miss", "to": "db", "rel": "causes", "label": "slow path", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:11-20" },
+            { "id": "e5", "from": "db", "to": "fill", "rel": "flows_to", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:11-20" },
+            { "id": "e6", "from": "hit", "to": "resp", "rel": "flows_to", "label": "fast path", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" },
+            { "id": "e7", "from": "fill", "to": "resp", "rel": "flows_to", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:11-20" },
+            { "id": "e8", "from": "hit", "to": "miss", "rel": "contrasts", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }
+          ]
+        },
+        {
+          "id": "dia:synthetic-water",
+          "concept": "con:water-cycle",
+          "nodes": [
+            { "id": "sea", "label": "Море", "concept": "con:sea" },
+            { "id": "cloud", "label": "Облако", "concept": "con:cloud" },
+            { "id": "rain", "label": "Осадки", "concept": "con:rain" },
+            { "id": "river", "label": "Река", "concept": "con:river" }
+          ],
+          "edges": [
+            { "id": "e1", "from": "sea", "to": "cloud", "rel": "produces", "label": "испарение", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p2:0-10" },
+            { "id": "e2", "from": "cloud", "to": "rain", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p2:0-10" },
+            { "id": "e3", "from": "rain", "to": "river", "rel": "flows_to", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p2:11-20" },
+            { "id": "e4", "from": "river", "to": "sea", "rel": "flows_to", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p2:11-20" }
+          ],
+          "blank": ["rain", "e3"]
+        },
+        {
+          "id": "dia:synthetic-sets",
+          "concept": "con:function",
+          "nodes": [
+            { "id": "sets", "label": "Sets", "concept": "con:sets" },
+            { "id": "pairs", "label": "Ordered pairs", "concept": "con:pairs" },
+            { "id": "rel", "label": "Relations", "concept": "con:relations" },
+            { "id": "func", "label": "Functions", "concept": "con:function" },
+            { "id": "graphs", "label": "Graphs of functions", "concept": "con:graphs" }
+          ],
+          "edges": [
+            { "id": "e1", "from": "sets", "to": "pairs", "rel": "produces", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p3:0-10" },
+            { "id": "e2", "from": "pairs", "to": "rel", "rel": "part_of", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p3:0-10" },
+            { "id": "e3", "from": "func", "to": "rel", "rel": "part_of", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p3:11-20" },
+            { "id": "e4", "from": "func", "to": "graphs", "rel": "produces", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p3:11-20" }
+          ]
+        },
+        {
+          "id": "dia:synthetic-max",
+          "nodes": [
+            { "id": "a", "label": "Узел А: синтетическая подпись средней длины", "concept": "con:a" },
+            { "id": "b", "label": "Узел Б", "concept": "con:b" },
+            { "id": "c", "label": "Узел В", "concept": "con:c" },
+            { "id": "d", "label": "Узел Г", "concept": "con:d" }
+          ],
+          "edges": [
+            { "id": "x1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:0-10" },
+            { "id": "x2", "from": "a", "to": "c", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:0-10" },
+            { "id": "x3", "from": "c", "to": "d", "rel": "part_of", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:11-20" }
+          ]
+        },
+        {
+          "id": "dia:synthetic-graph",
+          "concept": "con:heat",
+          "nodes": [
+            { "id": "sun", "label": "Sunlight", "concept": "con:sun" },
+            { "id": "heat", "label": "Heat", "concept": "con:heat" },
+            { "id": "vapour", "label": "Vapour" },
+            { "id": "wind", "label": "Wind" }
+          ],
+          "edges": [
+            { "id": "e1", "from": "sun", "to": "heat", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p6:0-10" },
+            { "id": "e2", "from": "heat", "to": "vapour", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p6:0-10" },
+            { "id": "e3", "from": "heat", "to": "wind", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p6:11-20" },
+            { "id": "e4", "from": "vapour", "to": "wind", "rel": "contrasts", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p6:11-20" }
+          ]
+        }
+      ]
+    }
+  },
+  "cells": [
+    { "cell_type": "markdown", "id": "d01-cache", "metadata": { "reader": { "kind": "explain", "diagram": "dia:synthetic-cache", "provenance": { "stage": "fixture" } } }, "source": ["## A cache\n", "\n", "Placeholder text about a cache lookup."] },
+    { "cell_type": "markdown", "id": "d01-water", "metadata": { "reader": { "kind": "explain", "diagram": "dia:synthetic-water", "provenance": { "stage": "fixture" } } }, "source": ["## Круговорот\n", "\n", "Синтетический текст-заглушка."] },
+    { "cell_type": "markdown", "id": "d01-sets", "metadata": { "reader": { "kind": "tradeoff", "diagram": "dia:synthetic-sets", "provenance": { "stage": "fixture" } } }, "source": ["## Sets and functions\n", "\n", "Placeholder text about relations."] },
+    { "cell_type": "markdown", "id": "d01-max", "metadata": { "reader": { "kind": "explain", "diagram": "dia:synthetic-max", "provenance": { "stage": "fixture" } } }, "source": ["## Узлы\n", "\n", "Синтетический текст-заглушка."] },
+    { "cell_type": "markdown", "id": "d01-check", "metadata": { "reader": { "kind": "check", "provenance": { "stage": "fixture" }, "items": [
+      { "id": "g1", "text": "Draw every causes arrow between these.", "concepts": ["con:heat"], "answer": { "type": "graph", "diagram": "dia:synthetic-graph", "rel": "causes" } }
+    ] } }, "source": ["## Check\n", "\n", "Draw every causes arrow between these."] }
+  ]
+}
