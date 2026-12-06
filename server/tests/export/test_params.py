@@ -1,5 +1,5 @@
-"""SRV-EXPORT bounds: `reader.export.params` equals the spec's `bounds`, and the spec loads with the project's YAML
-parser (no raw line-separator character in it). [unit]
+"""SRV-EXPORT bounds: `reader.export.params` equals the spec's `bounds`, and the spec loads with the
+project's YAML parser (no raw line-separator character in it). [unit]
 
 @trace FR-EXPORT-3 FR-EXPORT-7
 """

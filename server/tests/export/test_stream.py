@@ -1,7 +1,7 @@
 """SRV-EXPORT streaming: an unseekable zip written member by member in bounded chunks, with a sha256 manifest.
 [unit]
 
-@trace FR-EXPORT-3 FR-EXPORT-5
+@trace FR-EXPORT-3 FR-EXPORT-5 FR-EXPORT-14
 """
 
 from __future__ import annotations
@@ -9,14 +9,16 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import logging
 import os
 import shutil
-import subprocess
+import uuid
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import anyio
 import pytest
 
 from .conftest import need
@@ -55,7 +57,9 @@ async def test_chunks_are_bounded_and_the_zip_verifies(tmp_path: Path) -> None:
     material = tmp_path / "m.pdf"
     material.write_bytes(MATERIAL)
     sha = hashlib.sha256(MATERIAL).hexdigest()
-    chunks = await _collect(archive.stream(_snapshot(archive, tmp_path / "blobs", material, sha), tmp_path / "blobs"))
+    chunks = await _collect(
+        archive.stream(_snapshot(archive, tmp_path / "blobs", material, sha), tmp_path / "blobs")
+    )
     assert len(chunks) >= 4
     limit = bounds.CHUNK_BYTES + bounds.CHUNK_SLACK_BYTES
     assert all(len(c) <= limit for c in chunks[:-1]), [len(c) for c in chunks]
@@ -78,7 +82,7 @@ async def test_chunks_are_bounded_and_the_zip_verifies(tmp_path: Path) -> None:
     if shutil.which("unzip"):
         path = tmp_path / "a.zip"
         path.write_bytes(data)
-        run = subprocess.run(["unzip", "-t", str(path)], capture_output=True, check=False)  # noqa: S603, S607
+        run = await anyio.run_process(["unzip", "-t", str(path)], check=False)
         assert run.returncode == 0, run.stdout
 
 
@@ -95,6 +99,21 @@ async def test_the_material_is_opened_only_when_its_turn_comes(tmp_path: Path) -
         assert z.read(f"materials/{sha}.pdf") == MATERIAL
 
 
+async def test_a_closed_body_logs_aborted(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    archive = need("reader.export.archive")
+    routes = need("reader.export.routes")
+    material = tmp_path / "m.pdf"
+    material.write_bytes(MATERIAL)
+    sha = hashlib.sha256(MATERIAL).hexdigest()
+    owner = uuid.uuid4()
+    caplog.set_level(logging.DEBUG)
+    body = routes.body(_snapshot(archive, tmp_path / "blobs", material, sha), tmp_path / "blobs", owner)
+    assert await body.__anext__()
+    await body.aclose()
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("export ")]
+    assert lines == [f"export failed owner={owner} code=aborted"]
+
+
 @pytest.mark.parametrize("case", ["removed", "changed", "symlink"])
 async def test_a_damaged_material_stops_the_stream(tmp_path: Path, case: str) -> None:
     archive = need("reader.export.archive")
@@ -107,5 +126,7 @@ async def test_a_damaged_material_stops_the_stream(tmp_path: Path, case: str) ->
         target.write_bytes(MATERIAL)
         material.symlink_to(target)
     with pytest.raises(archive.ExportFailed) as caught:
-        await _collect(archive.stream(_snapshot(archive, tmp_path / "blobs", material, sha), tmp_path / "blobs"))
+        await _collect(
+            archive.stream(_snapshot(archive, tmp_path / "blobs", material, sha), tmp_path / "blobs")
+        )
     assert caught.value.code == ("material_corrupt" if case == "changed" else "material_missing")

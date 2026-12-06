@@ -1,7 +1,8 @@
-"""SRV-EXPORT route: headers, the member list and contents, owner isolation, no secret, always available, logs.
-[db]
+"""SRV-EXPORT route: headers, the member list and contents, owner isolation, no secret, always available,
+logs. [db]
 
-@trace FR-EXPORT-1 FR-EXPORT-2 FR-EXPORT-4 FR-EXPORT-5 FR-EXPORT-6 FR-EXPORT-14 INV-EXPORT-1 INV-EXPORT-2 INV-EXPORT-3
+@trace FR-EXPORT-1 FR-EXPORT-2 FR-EXPORT-4 FR-EXPORT-5 FR-EXPORT-6 FR-EXPORT-14
+@trace INV-EXPORT-1 INV-EXPORT-2 INV-EXPORT-3
 """
 
 from __future__ import annotations
@@ -90,24 +91,35 @@ async def test_member_list_and_contents(dbs: Databases, tmp_path: Path) -> None:
     main, archived = dirs[s.courses["main"]], dirs[s.courses["archived"]]
     today = datetime.now(UTC).date().isoformat()
     expected = {
-        "data/library.json", "learner/events.jsonl", "learner/diagnoses.md", "learner/goals.jsonl", "manifest.json",
-        f"lessons/{main}/01 Хеш-функции.ipynb", f"lessons/{main}/02 Published lesson.ipynb",
-        f"lessons/{main}/03 Skipped lesson.ipynb", f"lessons/{archived}/01 In archived course.ipynb",
-        f"notes/{main}/01 Хеш-функции.md", f"notes/{main}/02 Published lesson.md",
+        "data/library.json",
+        "learner/events.jsonl",
+        "learner/diagnoses.md",
+        "learner/goals.jsonl",
+        "manifest.json",
+        f"lessons/{main}/01 Хеш-функции.ipynb",
+        f"lessons/{main}/02 Published lesson.ipynb",
+        f"lessons/{main}/03 Skipped lesson.ipynb",
+        f"lessons/{archived}/01 In archived course.ipynb",
+        f"notes/{main}/01 Хеш-функции.md",
+        f"notes/{main}/02 Published lesson.md",
         f"transcripts/{today}-{s.lessons['l1']}.md",
         f"materials/{s.upload_with_file}.pdf",
-        *(f"revisions/{s.shas[k]}.ipynb" for k in ("v1", "v2", "l2", "l2b", "skipped", "tomb", "arch", "gone1")),
+        *(
+            f"revisions/{s.shas[k]}.ipynb"
+            for k in ("v1", "v2", "l2", "l2b", "skipped", "tomb", "arch", "gone1")
+        ),
     }
     assert set(files) == expected
-    assert files[f"lessons/{main}/01 Хеш-функции.ipynb"] == files[f"revisions/{s.shas['v1']}.ipynb"]  # the revert
+    # The revert: v1's stage is the newest, so v1 is the current revision.
+    assert files[f"lessons/{main}/01 Хеш-функции.ipynb"] == files[f"revisions/{s.shas['v1']}.ipynb"]
     assert files[f"lessons/{main}/02 Published lesson.ipynb"] == files[f"revisions/{s.shas['l2']}.ipynb"]
     notes = files[f"notes/{main}/01 Хеш-функции.md"].decode()
     assert notes.startswith("# Хеш-функции\n")
     assert "## Cell f01-explain\n\nNote on a cell\n\n_" in notes
     assert "## Lesson\n\nLesson note\n\n_" in notes
-    assert "Note on a tombstoned lesson" not in "".join(v.decode("utf-8", "replace") for v in files.values()
-                                                        if not v.startswith(b"%PDF"))  .replace(
-        '"Note on a tombstoned lesson"', "")
+    for name, body in files.items():
+        if name.startswith("notes/"):
+            assert b"Note on a tombstoned lesson" not in body, name
     transcript = files[f"transcripts/{today}-{s.lessons['l1']}.md"].decode()
     assert transcript.startswith(f"# Tutor — Хеш-функции — {today}\n")
     assert "**Question.** Why is SHA-256 one-way?" in transcript
@@ -123,7 +135,9 @@ async def test_member_list_and_contents(dbs: Databases, tmp_path: Path) -> None:
     assert '"ivan"' not in raw
     assert m["parts"] == {"kb": "pending", "recall": "pending"}
     assert {(x["sha256"], x["filename"], x["included"]) for x in m["materials"]} == {
-        (s.upload_with_file, "own.pdf", True), (s.upload_without_file, "gone.pdf", False)}
+        (s.upload_with_file, "own.pdf", True),
+        (s.upload_without_file, "gone.pdf", False),
+    }
     assert m["counts"]["materials"] == 1
     assert m["counts"]["uploads"] == 2
     assert m["counts"]["transcripts"] == 1
@@ -140,33 +154,82 @@ async def test_library_json_equals_the_rows(dbs: Databases, tmp_path: Path) -> N
         for le in await rows(w, "SELECT * FROM lessons WHERE course_id = :c ORDER BY ordinal", c=c["id"]):
             lid = le["id"]
             revisions = await rows(
-                w, "SELECT sha256, created_at FROM lesson_revisions WHERE lesson_id = :l ORDER BY seq", l=lid)
+                w, "SELECT sha256, created_at FROM lesson_revisions WHERE lesson_id = :l ORDER BY seq", l=lid
+            )
             stages = await rows(
-                w, "SELECT sha256, stage, provenance, created_at FROM lesson_revision_stages WHERE lesson_id = :l"
-                " ORDER BY id", l=lid)
+                w,
+                "SELECT sha256, stage, provenance, created_at FROM lesson_revision_stages"
+                " WHERE lesson_id = :l ORDER BY id",
+                l=lid,
+            )
             notes = await rows(
-                w, "SELECT id, cell_id, body, created_at, updated_at FROM lesson_notes WHERE lesson_id = :l"
-                " ORDER BY created_at, id", l=lid)
+                w,
+                "SELECT id, cell_id, body, created_at, updated_at FROM lesson_notes WHERE lesson_id = :l"
+                " ORDER BY created_at, id",
+                l=lid,
+            )
             marks = await rows(
-                w, "SELECT cell_id, created_at FROM lesson_bookmarks WHERE lesson_id = :l ORDER BY cell_id", l=lid)
+                w,
+                "SELECT cell_id, created_at FROM lesson_bookmarks WHERE lesson_id = :l ORDER BY cell_id",
+                l=lid,
+            )
             done = await rows(w, "SELECT done_at FROM lesson_progress WHERE lesson_id = :l", l=lid)
-            lessons.append({
-                **{k: _iso(le[k]) for k in ("id", "ordinal", "title", "published_sha256", "created_at", "updated_at",
-                                             "skipped_at", "deleted_at", "version")},
-                "revisions": [{k: _iso(r[k]) for k in ("sha256", "created_at")} for r in revisions],
-                "stages": [{k: _iso(r[k]) if k != "provenance" else (json.loads(r[k]) if isinstance(r[k], str)
-                                                                    else r[k])
-                            for k in ("sha256", "stage", "provenance", "created_at")} for r in stages],
-                "notes": [{k: _iso(r[k]) for k in ("id", "cell_id", "body", "created_at", "updated_at")} for r in notes],
-                "bookmarks": [{k: _iso(r[k]) for k in ("cell_id", "created_at")} for r in marks],
-                "done_at": _iso(done[0]["done_at"]) if done else None,
-            })
-        expected_courses.append({
-            **{k: _iso(c[k]) for k in ("id", "title", "description", "material_sha256", "created_at", "position",
-                                        "archived_at", "deleted_at", "deleted_by_material", "version",
-                                        "order_source", "last_position")},
-            "lessons": lessons,
-        })
+            lessons.append(
+                {
+                    **{
+                        k: _iso(le[k])
+                        for k in (
+                            "id",
+                            "ordinal",
+                            "title",
+                            "published_sha256",
+                            "created_at",
+                            "updated_at",
+                            "skipped_at",
+                            "deleted_at",
+                            "version",
+                        )
+                    },
+                    "revisions": [{k: _iso(r[k]) for k in ("sha256", "created_at")} for r in revisions],
+                    "stages": [
+                        {
+                            k: _iso(r[k])
+                            if k != "provenance"
+                            else (json.loads(r[k]) if isinstance(r[k], str) else r[k])
+                            for k in ("sha256", "stage", "provenance", "created_at")
+                        }
+                        for r in stages
+                    ],
+                    "notes": [
+                        {k: _iso(r[k]) for k in ("id", "cell_id", "body", "created_at", "updated_at")}
+                        for r in notes
+                    ],
+                    "bookmarks": [{k: _iso(r[k]) for k in ("cell_id", "created_at")} for r in marks],
+                    "done_at": _iso(done[0]["done_at"]) if done else None,
+                }
+            )
+        expected_courses.append(
+            {
+                **{
+                    k: _iso(c[k])
+                    for k in (
+                        "id",
+                        "title",
+                        "description",
+                        "material_sha256",
+                        "created_at",
+                        "position",
+                        "archived_at",
+                        "deleted_at",
+                        "deleted_by_material",
+                        "version",
+                        "order_source",
+                        "last_position",
+                    )
+                },
+                "lessons": lessons,
+            }
+        )
     assert library == {"courses": expected_courses}
     assert len(library["courses"]) == 4
 
@@ -178,9 +241,12 @@ async def test_owner_isolation_and_no_secret(dbs: Databases, tmp_path: Path) -> 
     credential = secrets.token_bytes(32)
     await execute(
         w,
-        "INSERT INTO webauthn_credentials (credential_id, owner_id, public_key, sign_count, aaguid, backed_up)"
-        " VALUES (:c, :o, :p, 0, :a, false)",
-        c=credential, o=w.users["ivan"], p=b"PUBLIC-KEY-" + secrets.token_bytes(16), a=uuid.uuid4(),
+        "INSERT INTO webauthn_credentials (credential_id, owner_id, public_key, sign_count, aaguid,"
+        " backed_up) VALUES (:c, :o, :p, 0, :a, false)",
+        c=credential,
+        o=w.users["ivan"],
+        p=b"PUBLIC-KEY-" + secrets.token_bytes(16),
+        a=uuid.uuid4(),
     )
     need("reader.export.routes")
     from reader.auth.policy import SESSION_COOKIE
@@ -193,20 +259,36 @@ async def test_owner_isolation_and_no_secret(dbs: Databases, tmp_path: Path) -> 
     files = members(raw)
     for name, body in files.items():
         assert CANARY.encode() not in body, name
-        for secret in (token.encode(), credential, base64.urlsafe_b64encode(credential).rstrip(b"="),
-                       w.pg.password.encode(), b"PUBLIC-KEY-"):
+        for secret in (
+            token.encode(),
+            credential,
+            base64.urlsafe_b64encode(credential).rstrip(b"="),
+            w.pg.password.encode(),
+            b"PUBLIC-KEY-",
+        ):
             assert secret not in body, name
     for secret in (token.encode(), w.pg.password.encode()):
         assert secret not in raw
     # Every id the archive carries is one of ivan's rows.
-    own = {str(r["id"]) for r in await rows(
-        w, "SELECT id FROM courses WHERE owner_id = :o UNION SELECT id FROM lessons WHERE owner_id = :o"
-        " UNION SELECT id FROM lesson_notes WHERE owner_id = :o UNION SELECT id FROM learner_events WHERE owner_id = :o"
-        " UNION SELECT session_id FROM learner_events WHERE owner_id = :o AND session_id IS NOT NULL",
-        o=w.users["ivan"])}
-    carried = set(re.findall(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
-                             (files["data/library.json"] + files["learner/events.jsonl"]).decode()))
-    assert carried and carried <= own
+    own = {
+        str(r["id"])
+        for r in await rows(
+            w,
+            "SELECT id FROM courses WHERE owner_id = :o UNION SELECT id FROM lessons WHERE owner_id = :o"
+            " UNION SELECT id FROM lesson_notes WHERE owner_id = :o"
+            " UNION SELECT id FROM learner_events WHERE owner_id = :o"
+            " UNION SELECT session_id FROM learner_events WHERE owner_id = :o AND session_id IS NOT NULL",
+            o=w.users["ivan"],
+        )
+    }
+    carried = set(
+        re.findall(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+            (files["data/library.json"] + files["learner/events.jsonl"]).decode(),
+        )
+    )
+    assert carried
+    assert carried <= own
     # Positive control: anna's archive does carry her canary, in each kind of member.
     theirs = members(await export(w, "anna"))
     found = {name.split("/")[0] for name, body in theirs.items() if CANARY.encode() in body}

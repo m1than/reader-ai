@@ -1,5 +1,5 @@
-"""SRV-EXPORT part formats: findings as Markdown with front matter and wikilinks, recall as CSV (VEC-EXPORT-1).
-[unit]
+"""SRV-EXPORT part formats: findings as Markdown with front matter and wikilinks, recall as CSV
+(VEC-EXPORT-1). [unit]
 
 @trace FR-EXPORT-10 FR-EXPORT-11 VEC-EXPORT-1
 """

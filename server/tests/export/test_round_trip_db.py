@@ -1,6 +1,6 @@
 """SRV-EXPORT round trip: export through the route, verify the zip and every sha256, import into a scratch
-instance (a freshly migrated database), compare counts, the library, the current revisions, the learner State and
-the goals; the import command. [db]
+instance (a freshly migrated database), compare counts, the library, the current revisions, the learner
+State and the goals; the import command. [db]
 
 @trace FR-EXPORT-8 FR-EXPORT-12 FR-EXPORT-13 INV-EXPORT-4
 """
@@ -18,6 +18,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+import anyio
 import pytest
 
 from .conftest import (
@@ -41,7 +42,14 @@ from .conftest import (
 
 pytestmark = pytest.mark.anyio
 
-SAME_BYTES = ("data/library.json", "revisions/", "lessons/", "notes/", "learner/events.jsonl", "learner/goals.jsonl")
+SAME_BYTES = (
+    "data/library.json",
+    "revisions/",
+    "lessons/",
+    "notes/",
+    "learner/events.jsonl",
+    "learner/goals.jsonl",
+)
 
 
 async def _state(w: World, handle: str) -> Any:
@@ -68,8 +76,8 @@ async def _goals(w: World, handle: str) -> list[Any]:
         tuple(r.values())
         for r in await rows(
             w,
-            "SELECT course_id, version, state, statement, focus_lessons FROM learner_goals WHERE owner_id = :o"
-            " AND state <> 'draft' ORDER BY course_id, version",
+            "SELECT course_id, version, state, statement, focus_lessons FROM learner_goals"
+            " WHERE owner_id = :o AND state <> 'draft' ORDER BY course_id, version",
             o=w.users[handle],
         )
     ]
@@ -85,7 +93,7 @@ async def test_export_unzip_manifest_import_counts(dbs: Databases, tmp_path: Pat
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         assert z.testzip() is None
     if shutil.which("unzip"):
-        run = subprocess.run(["unzip", "-t", str(archive)], capture_output=True, check=False)  # noqa: S603, S607
+        run = await anyio.run_process(["unzip", "-t", str(archive)], check=False)
         assert run.returncode == 0, run.stdout
     files = members(data)
     m = manifest(data)
@@ -122,11 +130,15 @@ async def test_export_unzip_manifest_import_counts(dbs: Databases, tmp_path: Pat
 
     # A learner session opens on B for the restored current revision.
     async with client(b, "ivan") as c:
-        r = await c.post("/api/learner/sessions", json={"session_id": str(uuid.uuid4()), "lesson_id": str(s.lessons["l1"])})
+        r = await c.post(
+            "/api/learner/sessions", json={"session_id": str(uuid.uuid4()), "lesson_id": str(s.lessons["l1"])}
+        )
     assert r.status_code in (200, 201), r.text
 
 
-def _cli(pg: Pg, secrets_root: Path, blobs: Path, archive: Path, handle: str) -> subprocess.CompletedProcess[str]:
+def _cli(
+    pg: Pg, secrets_root: Path, blobs: Path, archive: Path, handle: str
+) -> subprocess.CompletedProcess[str]:
     env = {
         "PATH": os.environ.get("PATH", ""),
         "HOME": str(secrets_root.parent),
@@ -137,8 +149,22 @@ def _cli(pg: Pg, secrets_root: Path, blobs: Path, archive: Path, handle: str) ->
         "READER_DB_NAME": pg.database,
     }
     return subprocess.run(  # noqa: S603
-        [sys.executable, "-m", "reader.export", "import", "--handle", handle, "--blobs", str(blobs), str(archive)],
-        capture_output=True, text=True, env=env, check=False, timeout=300,
+        [
+            sys.executable,
+            "-m",
+            "reader.export",
+            "import",
+            "--handle",
+            handle,
+            "--blobs",
+            str(blobs),
+            str(archive),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+        timeout=300,
     )
 
 

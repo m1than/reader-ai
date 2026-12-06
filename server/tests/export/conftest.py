@@ -1,5 +1,5 @@
-"""Shared fixtures for the SRV-EXPORT tests: a migrated database per test (and a second one, the scratch instance),
-the users, the seed of FR-EXPORT-12's round trip, the ASGI app, and archive helpers.
+"""Shared fixtures for the SRV-EXPORT tests: a migrated database per test (and a second one, the scratch
+instance), the users, the seed of FR-EXPORT-12's round trip, the ASGI app, and archive helpers.
 
 The module under test (`reader.export`) is imported only through `need()` inside tests, so in the Red phase
 every test fails on its own with an assertion, not a collection error. Containers carry the `export-impl` name
@@ -67,19 +67,18 @@ def anyio_backend() -> str:
     return "asyncio"
 
 
-# ---- notebooks ----------------------------------------------------------------------------------------------
+# ---- notebooks ---------------------------------------------------------------------------------------------
 
 
 def notebook(variant: str = "") -> bytes:
-    """SRV-LESSON's F01 fixture; `variant` is appended to the first cell, so each variant is another revision."""
-    doc = json.loads((LESSON_FIXTURES / "F01.ipynb").read_bytes())
-    doc = copy.deepcopy(doc)
+    """SRV-LESSON's F01 fixture with `variant` appended to the first cell: each variant is a new revision."""
+    doc = copy.deepcopy(json.loads((LESSON_FIXTURES / "F01.ipynb").read_bytes()))
     if variant:
         doc["cells"][0]["source"] = [*doc["cells"][0]["source"], "\n\n" + variant]
     return json.dumps(doc, ensure_ascii=False).encode("utf-8")
 
 
-# ---- database -----------------------------------------------------------------------------------------------
+# ---- database ----------------------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -131,7 +130,9 @@ class Databases:
 
     def drop(self) -> None:
         for name in self.names:
-            self.container.exec(["psql", "-U", "postgres", "-c", f"DROP DATABASE IF EXISTS {name} WITH (FORCE)"])
+            self.container.exec(
+                ["psql", "-U", "postgres", "-c", f"DROP DATABASE IF EXISTS {name} WITH (FORCE)"]
+            )
 
 
 @pytest.fixture
@@ -175,26 +176,33 @@ def make_jobs(engine: Any) -> Any:
     return Jobs(engine, app, Catalog(kinds))
 
 
-async def make_world(pg: Pg, tmp: Path) -> World:
-    """Migrated database with ivan (owner) and anna (learner) from reader.yaml; an empty blob store."""
-    from sqlalchemy import text
-
+def _instance_files(tmp: Path) -> tuple[Any, Path]:
+    """The instance's reader.yaml (its settings) and an empty blob store under `tmp`."""
     from reader.auth.policy import settings_from_config
-    from reader.auth.store import prepare
-    from reader.config import Secret, load_config
-    from reader.db import DbTarget, make_engine, migrate
+    from reader.config import load_config
 
     tmp.mkdir(parents=True, exist_ok=True)
     path = tmp / "reader.yaml"
     path.write_text(textwrap.dedent(CONFIG), encoding="utf-8")
-    settings = settings_from_config(load_config(path))
+    blobs = tmp / "blobs"
+    blobs.mkdir()
+    return settings_from_config(load_config(path)), blobs
+
+
+async def make_world(pg: Pg, tmp: Path) -> World:
+    """Migrated database with ivan (owner) and anna (learner) from reader.yaml; an empty blob store."""
+    from sqlalchemy import text
+
+    from reader.auth.store import prepare
+    from reader.config import Secret
+    from reader.db import DbTarget, make_engine, migrate
+
+    settings, blobs = _instance_files(tmp)
     engine = make_engine(DbTarget(pg.host, pg.port, pg.user, pg.database, Secret(pg.password)))
     await migrate(engine)
     await prepare(engine, settings)
     async with engine.begin() as conn:
         users = {r[0]: r[1] for r in await conn.execute(text("SELECT handle, id FROM users"))}
-    blobs = tmp / "blobs"
-    blobs.mkdir()
     return World(pg, engine, settings, blobs, users, make_jobs(engine))
 
 
@@ -253,12 +261,29 @@ async def events(w: World, handle: str, course_id: uuid.UUID, lesson_id: uuid.UU
     """A lesson session written straight into the log: session_start and two counted answers."""
     session = uuid.uuid4()
     base = {"o": w.users[handle], "s": session, "c": course_id, "l": lesson_id, "r": sha}
-    empty = {"sk": None, "cell": None, "item": None, "ck": None, "at": None, "cs": [], "out": None, "att": None,
-             "sa": None}
+    empty: dict[str, Any] = {
+        "sk": None,
+        "cell": None,
+        "item": None,
+        "ck": None,
+        "at": None,
+        "cs": [],
+        "out": None,
+        "att": None,
+        "sa": None,
+    }
     await execute(w, _EVENT, **base, **(empty | {"sk": "lesson"}), id=session, kind="session_start", n=0)
     for n, (item, outcome) in enumerate((("k1", "correct"), ("k2", "wrong")), start=1):
-        answer = {"cell": "f01-check", "item": item, "ck": "check", "at": "choice", "cs": ["con:longest-chain"],
-                  "out": outcome, "att": 1, "sa": "in_lesson"}
+        answer = {
+            "cell": "f01-check",
+            "item": item,
+            "ck": "check",
+            "at": "choice",
+            "cs": ["con:longest-chain"],
+            "out": outcome,
+            "att": 1,
+            "sa": "in_lesson",
+        }
         await execute(w, _EVENT, **base, **(empty | answer), id=uuid.uuid4(), kind="answer", n=n)
 
 
@@ -267,23 +292,40 @@ async def goal(w: World, handle: str, course_id: uuid.UUID, statement: str, focu
         w,
         "INSERT INTO learner_goals (owner_id, course_id, version, state, source, statement, focus_lessons,"
         " approved_at) VALUES (:o, :c, 1, 'approved', 'intake', :s, CAST(:f AS uuid[]), now())",
-        o=w.users[handle], c=course_id, s=statement, f=[str(f) for f in focus],
+        o=w.users[handle],
+        c=course_id,
+        s=statement,
+        f=[str(f) for f in focus],
     )
 
 
-async def tutor(w: World, handle: str, lesson_id: uuid.UUID, sha: str, question: str, answer_text: str) -> None:
+async def tutor(
+    w: World, handle: str, lesson_id: uuid.UUID, sha: str, question: str, answer_text: str
+) -> None:
     answer = {
-        "blocks": [{"text": answer_text, "supported": True, "quote": "QUOTE-" + question,
-                    "citations": [{"span": "loc:SPANID", "page": 12, "material_title": "Book",
-                                   "quote_sha256": "ab" * 32}]}],
+        "blocks": [
+            {
+                "text": answer_text,
+                "supported": True,
+                "quote": "QUOTE-" + question,
+                "citations": [
+                    {"span": "loc:SPANID", "page": 12, "material_title": "Book", "quote_sha256": "ab" * 32}
+                ],
+            }
+        ],
         "gaps": [],
     }
     await execute(
         w,
-        "INSERT INTO tutor_questions (owner_id, lesson_id, revision_sha256, question, state, answer, grounded,"
+        "INSERT INTO tutor_questions (owner_id, lesson_id, revision_sha256, question, state, answer,"
+        " grounded,"
         " model, created_at, finished_at) VALUES (:o, :l, :r, :q, 'answered', CAST(:a AS jsonb), true,"
         " 'MODEL-NAME', now(), now())",
-        o=w.users[handle], l=lesson_id, r=sha, q=question, a=json.dumps(answer),
+        o=w.users[handle],
+        l=lesson_id,
+        r=sha,
+        q=question,
+        a=json.dumps(answer),
     )
 
 
@@ -294,7 +336,10 @@ async def upload(w: World, handle: str, data: bytes | None, filename: str) -> st
         w,
         "INSERT INTO uploads (owner_id, sha256, size, filename, language, state) VALUES"
         " (:o, :s, :n, :f, 'en', 'received')",
-        o=w.users[handle], s=sha, n=len(data) if data is not None else 1, f=filename,
+        o=w.users[handle],
+        s=sha,
+        n=len(data) if data is not None else 1,
+        f=filename,
     )
     if data is not None:
         inbox = w.blobs / "inbox"
@@ -321,7 +366,9 @@ async def seed_full(w: World, handle: str) -> Seed:
     await write(w, handle, s.lessons["l1"], notebook("v1"))  # the revert: v1 is current again
     s.shas["l2"] = await write(w, handle, s.lessons["l2"], notebook("l2"))
     s.shas["l2b"] = await write(w, handle, s.lessons["l2"], notebook("l2b"))
-    await execute(w, "UPDATE lessons SET published_sha256 = :s WHERE id = :l", s=s.shas["l2"], l=s.lessons["l2"])
+    await execute(
+        w, "UPDATE lessons SET published_sha256 = :s WHERE id = :l", s=s.shas["l2"], l=s.lessons["l2"]
+    )
     s.shas["skipped"] = await write(w, handle, s.lessons["skipped"], notebook("skipped"))
     s.shas["tomb"] = await write(w, handle, s.lessons["tomb"], notebook("tomb"))
     s.shas["arch"] = await write(w, handle, s.lessons["arch"], notebook("arch"))
@@ -330,43 +377,65 @@ async def seed_full(w: World, handle: str) -> Seed:
     await execute(w, "UPDATE lessons SET deleted_at = now() WHERE id = :l", l=s.lessons["tomb"])
     # Archive and tombstone through the position rule: a course without a position is archived or deleted.
     for key, column in (("archived", "archived_at"), ("gone", "deleted_at")):
-        await execute(w, f"UPDATE courses SET {column} = now(), position = NULL WHERE id = :c", c=s.courses[key])  # noqa: S608
+        sql = f"UPDATE courses SET {column} = now(), position = NULL WHERE id = :c"  # noqa: S608
+        await execute(w, sql, c=s.courses[key])
     await execute(
         w,
-        "UPDATE courses SET position = r.n FROM (SELECT id, row_number() OVER (ORDER BY position) AS n FROM courses"
-        " WHERE owner_id = :o AND position IS NOT NULL) r WHERE courses.id = r.id",
+        "UPDATE courses SET position = r.n FROM (SELECT id, row_number() OVER (ORDER BY position) AS n"
+        " FROM courses WHERE owner_id = :o AND position IS NOT NULL) r WHERE courses.id = r.id",
         o=u,
     )
     s.courses["same"] = await course(w, handle, "Same title")  # unsourced, same title as the tombstoned one
-    for key, cell, body in (("l1", "f01-explain", "Note on a cell"), ("l1", None, "Lesson note"),
-                            ("l2", None, "Published note"), ("tomb", None, "Note on a tombstoned lesson")):
+    for key, cell, body in (
+        ("l1", "f01-explain", "Note on a cell"),
+        ("l1", None, "Lesson note"),
+        ("l2", None, "Published note"),
+        ("tomb", None, "Note on a tombstoned lesson"),
+    ):
         await execute(
             w,
-            "INSERT INTO lesson_notes (owner_id, user_id, lesson_id, cell_id, body) VALUES (:o, :o, :l, :c, :b)",
-            o=u, l=s.lessons[key], c=cell, b=body,
+            "INSERT INTO lesson_notes (owner_id, user_id, lesson_id, cell_id, body)"
+            " VALUES (:o, :o, :l, :c, :b)",
+            o=u,
+            l=s.lessons[key],
+            c=cell,
+            b=body,
         )
-    await execute(w, "INSERT INTO lesson_bookmarks (owner_id, user_id, lesson_id, cell_id) VALUES (:o, :o, :l, 'f01-lab')",
-                  o=u, l=s.lessons["l1"])
-    await execute(w, "INSERT INTO lesson_progress (owner_id, user_id, lesson_id) VALUES (:o, :o, :l)",
-                  o=u, l=s.lessons["l2"])
+    await execute(
+        w,
+        "INSERT INTO lesson_bookmarks (owner_id, user_id, lesson_id, cell_id) VALUES (:o, :o, :l, 'f01-lab')",
+        o=u,
+        l=s.lessons["l1"],
+    )
+    await execute(
+        w,
+        "INSERT INTO lesson_progress (owner_id, user_id, lesson_id) VALUES (:o, :o, :l)",
+        o=u,
+        l=s.lessons["l2"],
+    )
     await events(w, handle, s.courses["main"], s.lessons["l1"], s.shas["v1"])
     await events(w, handle, s.courses["main"], s.lessons["tomb"], s.shas["tomb"])
     await execute(  # free learner text with the three line breaks JSON leaves raw (FR-EXPORT-4)
         w,
-        "INSERT INTO learner_events (id, owner_id, kind, session_id, course_id, lesson_id, revision_sha256, cell_id,"
-        " item_id, cell_kind, answer_type, concepts, outcome, attempt, served_as, detail)"
-        " SELECT gen_random_uuid(), owner_id, 'answer', session_id, course_id, lesson_id, revision_sha256, 'f01-check', 'k3', 'check',"
-        " 'exact', ARRAY['con:catch-up-probability'], 'wrong', 1, 'in_lesson', CAST(:d AS jsonb)"
+        "INSERT INTO learner_events (id, owner_id, kind, session_id, course_id, lesson_id, revision_sha256,"
+        " cell_id, item_id, cell_kind, answer_type, concepts, outcome, attempt, served_as, detail)"
+        " SELECT gen_random_uuid(), owner_id, 'answer', session_id, course_id, lesson_id, revision_sha256,"
+        " 'f01-check', 'k3', 'check', 'exact', ARRAY['con:catch-up-probability'], 'wrong', 1, 'in_lesson',"
+        " CAST(:d AS jsonb)"
         " FROM learner_events WHERE owner_id = :o AND kind = 'session_start' AND lesson_id = :l",
-        o=u, l=s.lessons["l1"], d=json.dumps({"response": f"a{LS}b{PS}c{NEL}d"}),
+        o=u,
+        l=s.lessons["l1"],
+        d=json.dumps({"response": f"a{LS}b{PS}c{NEL}d"}),
     )
     await goal(w, handle, s.courses["main"], f"Understand hash{LS}functions{NEL}well", [s.lessons["l1"]])
-    await tutor(w, handle, s.lessons["l1"], s.shas["v1"], "Why is SHA-256 one-way?", "Because inversion is hard.")
+    await tutor(
+        w, handle, s.lessons["l1"], s.shas["v1"], "Why is SHA-256 one-way?", "Because inversion is hard."
+    )
     await tutor(w, handle, s.lessons["l1"], s.shas["v1"], "cleared question", "cleared answer")
     await execute(
         w,
-        "UPDATE tutor_questions SET cleared_at = now(), question = '', answer = NULL WHERE question = 'cleared question'"
-        " AND owner_id = :o",
+        "UPDATE tutor_questions SET cleared_at = now(), question = '', answer = NULL"
+        " WHERE question = 'cleared question' AND owner_id = :o",
         o=u,
     )
     s.upload_with_file = await upload(w, handle, b"%PDF-1.7 own upload " + secrets.token_bytes(16), "own.pdf")
@@ -382,10 +451,21 @@ async def seed_canary(w: World, handle: str) -> Seed:
     s.courses["c"] = await course(w, handle, f"{CANARY} course")
     s.lessons["l"] = await lesson(w, handle, s.courses["c"], 1, f"{CANARY} lesson")
     s.shas["v"] = await write(w, handle, s.lessons["l"], notebook(f"{CANARY} notebook"))
-    await execute(w, "INSERT INTO lesson_notes (owner_id, user_id, lesson_id, cell_id, body) VALUES (:o, :o, :l, NULL, :b)",
-                  o=u, l=s.lessons["l"], b=f"{CANARY} note")
-    await execute(w, "INSERT INTO lesson_bookmarks (owner_id, user_id, lesson_id, cell_id) VALUES (:o, :o, :l, :c)",
-                  o=u, l=s.lessons["l"], c=f"{CANARY}-cell")
+    await execute(
+        w,
+        "INSERT INTO lesson_notes (owner_id, user_id, lesson_id, cell_id, body)"
+        " VALUES (:o, :o, :l, NULL, :b)",
+        o=u,
+        l=s.lessons["l"],
+        b=f"{CANARY} note",
+    )
+    await execute(
+        w,
+        "INSERT INTO lesson_bookmarks (owner_id, user_id, lesson_id, cell_id) VALUES (:o, :o, :l, :c)",
+        o=u,
+        l=s.lessons["l"],
+        c=f"{CANARY}-cell",
+    )
     await events(w, handle, s.courses["c"], s.lessons["l"], s.shas["v"])
     await goal(w, handle, s.courses["c"], f"{CANARY} goal", [])
     await tutor(w, handle, s.lessons["l"], s.shas["v"], f"{CANARY} question", f"{CANARY} answer")
@@ -394,7 +474,7 @@ async def seed_canary(w: World, handle: str) -> Seed:
     return s
 
 
-# ---- app and archives ---------------------------------------------------------------------------------------
+# ---- app and archives --------------------------------------------------------------------------------------
 
 
 @asynccontextmanager
