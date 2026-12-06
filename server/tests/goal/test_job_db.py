@@ -147,7 +147,7 @@ async def race_once(w: World, calls: Any) -> None:
 
         async def job() -> None:
             async with w.engine.connect() as conn, conn.begin():
-                await calls.resolve(conn, call_id, "ok", [], "Где?")
+                await calls.resolve(conn, call_id, "ok", [], "Где?", now=w.clock())  # as the job, on its clock
 
         async def reader() -> None:
             w.clock.advance(0.02)

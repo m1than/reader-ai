@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from obs.conftest import finished, obs_setup
+from obs.conftest import catalogs, finished, obs_setup
 
 from .conftest import (
     FakeJobs,
@@ -71,12 +71,20 @@ async def exercise(pg: Pg, tmp_path: Path) -> list[str]:
 
 
 async def test_canaries_reach_no_span_log_or_job_args(pg: Pg, tmp_path: Path, caplog: Any) -> None:
-    need("reader.goal.routes")
+    routes = need("reader.goal.routes")
     caplog.set_level(logging.DEBUG)
-    with obs_setup("api") as (handle, memory):
+    # The allow-list catalogs as the server's would be once the goal routes and kinds are wired (SRV-OBS's test
+    # default lists four other routes): with the defaults every goal request would export as `reader.unlisted` and
+    # log drops, and the no-drop assertion below could pass for no implementation.
+    base = catalogs()
+    goal_names = {f"{r.method} {r.path}" for r in routes.ROUTES}
+    with obs_setup("api", route_templates=frozenset(r.path for r in routes.ROUTES),
+                   job_kinds=base.job_kinds | {"goal.turn", "goal.sweep"},
+                   tasks=base.tasks | {"intake"}) as (handle, memory):
         job_args = await exercise(pg, tmp_path)
         spans = finished(handle, memory)
     assert spans, "the tracer recorded spans (the oracle is not vacuous)"
+    assert any(s.name in goal_names for s in spans), "a goal request exported under its route template"
     # The allow-list exporter drops unlisted keys and every span event before the memory exporter sees them, and
     # logs each drop; a goal attribute or event would show up there.
     assert not [r for r in caplog.records if "obs dropped" in r.getMessage()]

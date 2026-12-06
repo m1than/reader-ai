@@ -46,9 +46,12 @@ def test_calls_only_under_consent(
             jobs = FakeJobs()
             provider = FakeProvider([Reply('{"probe": "Где?"}') for _ in range(20)])
             consent_at_call: list[bool] = []
+            consent_at_enqueue: dict[str, bool] = {}  # call id → the stored flag right after its enqueue
+            called_ids: list[str] = []
             async with client(w, jobs=jobs) as c:
                 v = await start_intake(c, w, consent=start_consent)
                 for action in actions:
+                    enqueued_before = len(jobs.enqueued)
                     v = (await c.get(f"/api/goal/intakes/{v['intake_id']}")).json()
                     if action == "answer" and v["phase"] == "ask" and v["kind"] == "text":
                         v = (await c.post(f"/api/goal/intakes/{v['intake_id']}/steps",
@@ -61,10 +64,17 @@ def test_calls_only_under_consent(
                     elif action == "run_job" and jobs.enqueued:
                         before = len(provider.calls)
                         consent = (await rows(w.engine, "SELECT consent_intake FROM learner_goals"))[0][0]
-                        await run_turn(w, jobs.enqueued[-1][1]["call_id"], provider)
+                        call_id = str(jobs.enqueued[-1][1]["call_id"])
+                        await run_turn(w, call_id, provider)
                         if len(provider.calls) > before:
                             consent_at_call.append(consent)
-            assert all(consent_at_call)
+                            called_ids.append(call_id)
+                    if len(jobs.enqueued) > enqueued_before:
+                        flag = (await rows(w.engine, "SELECT consent_intake FROM learner_goals"))[0][0]
+                        for _kind, args in jobs.enqueued[enqueued_before:]:
+                            consent_at_enqueue[str(args["call_id"])] = flag
+            assert all(consent_at_call)  # call time
+            assert all(consent_at_enqueue[i] for i in called_ids)  # enqueue time, for every call that was made
             for call in provider.calls:
                 prompt = json.loads(call.prompt)
                 assert set(prompt) <= PROMPT_KEYS

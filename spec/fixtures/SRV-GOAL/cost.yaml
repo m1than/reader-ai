@@ -12,12 +12,15 @@
 #   - the measurement: spikes/intake-cost/RESULT.md, run 20261205T194715Z (3 synthetic personas, 20 calls, all valid).
 #
 # Thinking (RESULT.md "Finding outside the rule"): Sonnet 5.5 spent 931 thinking tokens over the 20 calls although
-# MAX_THINKING_TOKENS=0 was set, because the bundled CLI sends no `thinking: disabled` for that model and SRV-AGENT's
-# capability override covers only claude-haiku-5-5 (FR-AGENT-13 a). Thinking tokens are output tokens: they count
-# against max_output_tokens and are billed at the output rate. This spec BUDGETS for them (no override is required):
-# max_output_tokens = the largest valid output + a thinking allowance, so the reserve and the caps already price it.
-# When SRV-AGENT adds claude-sonnet-5-5 to bounds.thinking_override_models after its probe, the intake's
-# `thinking_off` call gets the override with no change here, and the allowance becomes headroom.
+# MAX_THINKING_TOKENS=0 was set, because the bundled CLI sends `thinking: {"type": "adaptive"}` for that model
+# (spikes/thinking-probe/RESULT.md, run 20261205T212903Z). That probe also measured that the model refuses
+# `disabled` (400), and its probe 2 (run 20261206T145451Z) that `between_tools` through CLAUDE_CODE_EXTRA_BODY is
+# refused because the CLI's clear_thinking_20251015 context edit requires thinking on. So, as the owner decided
+# (docs/decisions/2026-12-06-owner-confirm-7.md, answer 3 (2): off with between_tools if probe 2 passes, else
+# budgeted), thinking is BUDGETED now: thinking tokens are output tokens, they count against max_output_tokens and
+# are billed at the output rate, and max_output_tokens = the largest valid output (600) + a thinking allowance (900)
+# = 1500, so the reserve and the caps already price it. If a thinking-off path passes (thinking-probe) and SRV-AGENT
+# sends it for `thinking_off`, the intake's call gets it with no change here, and the allowance becomes headroom.
 
 inputs:
   model: claude-sonnet-5-5
@@ -82,7 +85,8 @@ derived_by_test:                     # USD and tokens, for readers
   worst_call_actual: 0.2741
   # One call of an intake is in flight at a time: `goal.turn` runs on the worker's main lane, concurrency 1
   # (SRV-EVENTS), so a discarded call settles before the next call's run-cap check. Hence the bound below, an upper
-  # bound under those three facts (tokens ≤ bytes, ≤ 3 re-requests, one call in flight).
+  # bound under FR-GOAL-7's four premises (tokens ≤ bytes; ≤ 3 re-requests; the re-requests read the input from the
+  # cache; one call in flight).
   intake_spend_bound: 0.4241         # intake_cap_usd + worst_call_actual (SRV-AGENT FR-AGENT-9: overshoot bounded by the call in flight)
   # max_output_tokens 1500 is above the spike's 1000; the measured cost stands because no measured call came near
   # either (largest output 355 tokens): the cap prices the reserve, which grows by $0.005 per call.

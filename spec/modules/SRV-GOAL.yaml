@@ -35,13 +35,14 @@
 #          on the worker's single main lane).
 #   (vi)   The deadline of a model turn is 10 s from the learner's submission (queue wait included), on the server
 #          clock; a later output is discarded even when valid.
-#   (vii)  "Deleted when the course is deleted" (ADR-0046 D6). SRV-LESSON deletes a course as a reversible tombstone
-#          (FR-LESSON-20, INV-LESSON-22: nothing else is deleted; Undo and restore exist, also through SRV-INGEST's
-#          material cascade). A tombstoned course has no current goal here: no read returns it and no model receives
-#          it (FR-GOAL-13, -15); its rows are kept while the course exists as a tombstone ("versions are kept while
-#          the course exists", D6) and come back with a restore. They are deleted by the learner's goal-page delete
-#          (allowed on a deleted course), by `DELETE /api/learner/data` and by account deletion; a hard purge of a
-#          course, if one is ever added, must call `delete_goal_data`. Recorded as an open point for the owner.
+#   (vii)  "Deleted when the course is deleted" (ADR-0046 D6), decided by the owner (REF-GOAL-7, confirm round 7,
+#          answer 3 (1)): D6 is read as "deleted with the course's final purge". SRV-LESSON deletes a course as a
+#          reversible tombstone (FR-LESSON-20, INV-LESSON-22: nothing else is deleted; Undo and restore exist, also
+#          through SRV-INGEST's material cascade). A tombstoned course has no current goal here: no read returns it
+#          and no model receives it (FR-GOAL-13, -15); its rows are kept while the course exists as a tombstone
+#          ("versions are kept while the course exists", D6) and a restore brings the goal back. They are deleted by
+#          the learner's goal-page delete (allowed on a deleted course), by `DELETE /api/learner/data` and by account
+#          deletion; a purge of a course (none exists in v1) must call `delete_goal_data`.
 #   (viii) The 7-day expiry of a draft and of its intake turns counts from the intake's last activity (its last state
 #          change), so an intake in progress is never wiped; turns of an approved intake go at approval.
 #   (ix)   "The learner changes the plan's weeks or minutes" (D3) is detected as a later `study_plans.confirmed_at`:
@@ -56,7 +57,8 @@
 #     refuses the call (`unknown_model` or `line_invalid`), FR-GOAL-9 resolves it `refused`, and every turn falls
 #     back to I1, which is this spec's defined behaviour for a refused call.
 #   - SRV-EVENTS (approved): `JobKind`, the catalog, `Jobs.defer`, periodic entries. The worker's main lane has
-#     concurrency 1 (SRV-EVENTS bounds), so a turn waits behind a running job (see open_points).
+#     concurrency 1 (SRV-EVENTS bounds), so a turn waits behind a running job and then falls back to I1 (decided by
+#     the owner, REF-GOAL-7 answer 3 (3); FR-GOAL-9).
 #   - SRV-LESSON (approved): `courses` (title, deleted_at), `lessons` (course_id, ordinal, title, skipped_at,
 #     deleted_at), `lesson_progress` (done_at), read through SQL with the owner filter, as SRV-PLAN reads them.
 #   - SRV-PLAN (approved): `study_plans` (start_date, total_weeks, confirmed_at), read-only. SRV-PLAN is not amended
@@ -108,8 +110,14 @@ normative:
     title: JSON Lines — one UTF-8 JSON value per line, LF separated
     url: https://jsonlines.org/
   - id: REF-GOAL-6
-    title: PostgreSQL 17 — advisory locks (`pg_advisory_xact_lock`) and partial unique indexes
-    url: https://www.postgresql.org/docs/17/explicit-locking.html#ADVISORY-LOCKS
+    title: PostgreSQL 18 (the test image, pgvector 0.8.7-pg18) — advisory locks (`pg_advisory_xact_lock`) and partial unique indexes
+    url: https://www.postgresql.org/docs/18/explicit-locking.html#ADVISORY-LOCKS
+  - id: REF-GOAL-7
+    title: Owner decisions 2026-12-06 (confirm round 7), answer 3 — SRV-GOAL's three open points decided with the recommended answers
+    url: docs/decisions/2026-12-06-owner-confirm-7.md
+  - id: REF-GOAL-8
+    title: spikes/thinking-probe RESULT.md — runs 20261205T212903Z and 20261206T145451Z (`disabled` refused on Sonnet and Opus 5.5; `between_tools` through CLAUDE_CODE_EXTRA_BODY refused because of the CLI's clear_thinking edit; the CLI sends `adaptive`)
+    url: spikes/thinking-probe/RESULT.md
 
 bounds:
   # The intake's caps live in intake.yaml (VEC-GOAL-1): 12 learner turns, 480 active seconds, 10 s deadline, 300-char
@@ -146,8 +154,8 @@ requirements:
       **The script as data.** `server/src/reader/goal/intake.yaml` is byte-identical to the fixture
       spec/fixtures/SRV-GOAL/intake.yaml (VEC-GOAL-1) and is the only source of the slots, their order, kinds,
       `skippable`, probe caps, questions and scripted probes per language, `fills`, `chips`, the caps, the field caps
-      and enums, the I1 summary template, the consent texts and the notices. `reader.goal.script.load() -> Script`
-      parses it into frozen dataclasses and refuses, with `ScriptError`, an unknown or missing key; slot ids other
+      and enums, the I1 summary template, the consent texts and the notices. `reader.goal.script.load(path: Path | None =
+      None) -> Script` parses it (or, given `path`, that file; the tests load mutated copies) into frozen dataclasses and refuses, with `ScriptError`, an unknown or missing key; slot ids other
       than Q0-Q8 in that order; kinds other than frame (Q0), text (Q1-Q4, Q7), form (Q5), pick (Q6), confirm (Q8); a
       text slot whose `scripted_probes` in some language has a length other than its `probe_cap`; a missing language
       text; a scripted probe that FR-GOAL-8's probe rule refuses (each must end with its only "?"); a question or a
@@ -208,7 +216,9 @@ requirements:
       `ask` the slot's scripted probe with the same index. Turning `consent` off while `pending` resolves it as
       `fallback` at once.
       (d) A `skip`: at a probe of any text slot, or at the question of a `skippable` slot (else `not_skippable`) →
-      the next slot; no turn.
+      the next slot; no turn. Q5's `skippable` is the form's own skip, posted as `form`: a `skip` in phase `form`
+      is an event for another step, `step_stale` (VEC-GOAL-4 `the-form-takes-no-skip`; the route refuses that body
+      earlier with 400 `goal_invalid`, FR-GOAL-5).
       (e) The next slot after S: in redo mode, Q8; else Q5 → phase `form` (the client shows SRV-PLAN's form and
       posts `form` when the learner leaves it, done or skipped; no turn); Q6 → `ask` the pick when `has_course`, else
       `wait_course` until `attach`; Q7 → `ask`; Q8 → the summary.
@@ -270,7 +280,7 @@ requirements:
       (FR-GOAL-9), not from a column default. `DELETE /api/goal/intakes/{id}` discards
       an open intake: its draft row (and so its intake, turns and calls by cascade) is deleted; 204.
     tests_planned:
-      - "test_intake_api.py [api]: a whole I1 intake over HTTP (consent off) ends in the template summary; answer validation (empty, 501 code points, NUL, C0) 400; two actions in one body 400; a chip on a slot without that chip 400; a retried step returns 200 and writes one turn; a stale step 409; chips outside the enum 400; Q6 picks of a foreign, deleted or overlapping lesson 400 lesson_unknown, a repeated id or more than five 400 goal_invalid; redo supersedes the slot's turns, the summary and prefill use only the new answers, a skipped Q6 redo keeps the picks and a picked one replaces them, a fourth redo 409; an intake of a tombstoned course answers 404 course_unknown except the discard; another learner's intake 404; discard removes the draft, intake, turns and calls"
+      - "test_intake_api.py [api]: a whole I1 intake over HTTP (consent off) ends in the template summary; answer validation (empty, 501 code points, NUL, C0) 400; a skip in the form phase 400 goal_invalid; two actions in one body 400; a chip on a slot without that chip 400; a retried step returns 200 and writes one turn; a stale step 409; chips outside the enum 400; Q6 picks of a foreign, deleted or overlapping lesson 400 lesson_unknown, a repeated id or more than five 400 goal_invalid; redo supersedes the slot's turns, the summary and prefill use only the new answers, a skipped Q6 redo keeps the picks and a picked one replaces them, a fourth redo 409; an intake of a tombstoned course answers 404 course_unknown except the discard; another learner's intake 404; discard removes the draft, intake, turns and calls"
   - id: FR-GOAL-6
     text: >-
       **Model turns.** When `advance` requests a call, the route inserts a `goal_calls` row (`pending`, `submitted_at`
@@ -282,8 +292,9 @@ requirements:
       text slots that have an answer, in order, each `{slot, asked, answer}`) and, for a probe, `slot` `{id, name,
       question, probes_left}`. Every learner and course value is a JSON string value (the "data, never an
       instruction" rule of the prompt); no chip, form value, lesson id, lesson text or source text is sent (ADR-0046
-      D1, D2). **Resolution, exactly once.** `reader.goal.calls.resolve(conn, call_id, state, codes, output)` runs
-      under the learner lock and does `UPDATE goal_calls … WHERE id = … AND state = 'pending'`; only when that update
+      D1, D2). **Resolution, exactly once.** `reader.goal.calls.resolve(conn, call_id, state, codes, output, *, now:
+      datetime | None = None)` takes its time from `now`, the caller's clock reading (the job passes `Deps.clock()`,
+      a route its clock, FR-GOAL-9), and from the system clock when `now` is omitted; it runs under the learner lock and does `UPDATE goal_calls … WHERE id = … AND state = 'pending'`; only when that update
       wins and the state is not `discarded` does it apply the outcome to the intake in the same transaction: the
       machine gets `model ok` (a valid probe or statement), `model done`, or `model fallback` (every other state);
       then, as in FR-GOAL-5, the step increments, `shown_at` is set to now, the resulting `ask` inserts its
@@ -309,14 +320,18 @@ requirements:
       scope is task `intake` per learner and UTC day (FR-AGENT-12). The prompt file
       `server/src/reader/goal/prompts/intake-v1.md` is byte-identical to spec/fixtures/SRV-GOAL/intake-v1.md
       (VEC-GOAL-2, the prompt measured by spikes/intake-cost) and at most `bounds.system_bytes_max` bytes. **Thinking
-      (spikes/intake-cost finding).** `thinking_off` sets `MAX_THINKING_TOKENS=0`, which does not stop adaptive
-      thinking on claude-sonnet-5-5 (931 thinking tokens measured over 20 calls, at most 347 in one; FR-AGENT-13 a).
-      This spec budgets for it: `max_output_tokens` holds the largest valid output plus a thinking allowance
-      (VEC-GOAL-8), so the reserve, the run cap and the daily cap price thinking, and no capability override is
-      required. An output that reaches `max_output_tokens` may be continued by the CLI's recovery (FR-AGENT-9: at most
-      3 re-requests, up to 4 × the cap, settling above the reserve); VEC-GOAL-8's worst case prices those 4 ×; an
-      output that stays truncated is invalid JSON and falls back. If SRV-AGENT later adds the model to
-      `thinking_override_models` after its probe, this call gets the override unchanged. Cost bounds (VEC-GOAL-8): the
+      (decided by the owner, REF-GOAL-7 answer 3 (2): off with `between_tools` if thinking-probe 2 passes, else
+      budgeted; it did not pass, REF-GOAL-8).** Thinking on this call is budgeted now. `thinking_off` sets
+      `MAX_THINKING_TOKENS=0`, and on claude-sonnet-5-5 the bundled CLI still sends `thinking: {"type": "adaptive"}`
+      (REF-GOAL-8; spikes/intake-cost measured 931 thinking tokens over 20 calls, at most 347 in one). The model
+      refuses `disabled` (400), and `between_tools` through `CLAUDE_CODE_EXTRA_BODY` was refused because the CLI's
+      `clear_thinking_20251015` context edit requires thinking on (a third probe arm needs a new owner decision).
+      So `max_output_tokens` = 1500 = 600 (the largest valid output) + 900 (the thinking allowance) (VEC-GOAL-8), and
+      the reserve, the run cap and the daily cap price thinking. If a thinking-off path passes (thinking-probe) and
+      SRV-AGENT sends it for `thinking_off`, this call gets it unchanged and the allowance becomes headroom. An output
+      that reaches `max_output_tokens` may be continued by the CLI's recovery (FR-AGENT-9: at most 3 re-requests, up
+      to 4 × the cap, settling above the reserve); VEC-GOAL-8's worst case prices those 4 ×; an output that stays
+      truncated is invalid JSON and falls back. Cost bounds (VEC-GOAL-8): the
       worst reserve per call is $0.062; the cap $0.15 is 4.46 × the measured 7-call intake ($0.033632) and admits the
       measured largest intake plus one worst reserve ($0.100093) and at least 2 calls of maximal prompts. At most one
       call of an intake is in flight at a time, because `goal.turn` runs on the worker's main lane at concurrency 1
@@ -354,7 +369,8 @@ requirements:
       uuid}` (`extra="forbid"`), key `[call_id]`, `max_attempts` 1 (a retry would be past the deadline), `transient`
       (), `timeout_s` `bounds.call_timeout_s`, priority 100 (as `tutor.answer`, so a turn runs before queued compile
       stages). A job already running on the main lane (a compile stage, `ingest.import`, the search indexing job)
-      still delays it; such a turn resolves `late_queued`. The handler loads the call under the learner lock; if it is
+      still delays it; such a turn resolves `late_queued` and shows the scripted probe, so during ingestion the intake
+      runs as I1 in v1 (owner, REF-GOAL-7 answer 3 (3); a fast lane is a later SRV-EVENTS change). The handler loads the call under the learner lock; if it is
       not `pending` it ends without a call; if now ≥ `submitted_at` + `queue_wait_max_s` it resolves `late_queued`
       (FR-GOAL-6) and makes no call; if the draft is attached to a course whose `deleted_at` is set it resolves
       `refused` with code `course_deleted` without a call; it re-reads the draft's `consent_intake` (this pre-call
@@ -567,7 +583,7 @@ requirements:
       transaction writes nothing. The import runs under the learner lock (FR-GOAL-22).
       Archive wiring (`learner/goals.jsonl`) is SRV-EXPORT's.
     tests_planned:
-      - "test_export_db.py [db]: byte-stable export of fixed rows; drafts absent; export then import into a fresh learner with identity maps gives the same current goal (INV-GOAL-7); a changed lesson map drops unmapped ids; import into a learner with rows for that course refused; a line with a non-string `where`, a 201-character `how` or a C0 control refused with nothing written"
+      - "test_export_db.py [db]: byte-stable export of fixed rows; drafts absent; export then import into a fresh learner with identity maps gives the same current goal (INV-GOAL-7); a changed lesson map drops unmapped ids; import into a learner with rows for that course refused; a line with a non-string `where`, a 201-character `how`, a C0 control, state draft, version 0 or an extra key, each sent alone into a learner with no rows, refused with nothing written"
   - id: FR-GOAL-21
     text: >-
       **Observability** (ADR-0032 allow-list; ADR-0046 D6 and Forbidden). No goal text — an answer, a probe, a
@@ -577,7 +593,7 @@ requirements:
       code and counts (turns, calls, fallbacks); the job logs call id, outcome, codes and wall time; `agent_spend` rows
       carry ids and costs only (SRV-AGENT). The routes add no attribute beyond SRV-OBS's HTTP allow-list.
     tests_planned:
-      - "test_observability_db.py [api, fake Provider]: with an in-memory span exporter and log capture, canary strings in answers, the course title, a fake model's probe and statement and every edit field, through every route (refused requests included) and both jobs, leave no canary in any span attribute, span event, log record or job args row; the job_args of goal.turn and goal.sweep are ids and numbers"
+      - "test_observability_db.py [api, fake Provider]: tracing installed with the goal routes' templates (`reader.goal.routes.ROUTES` paths), the goal job kinds and task `intake` in the allow-list catalogs, so a goal request exports under its template and the no-drop assertion can pass; at least one exported span is named with a goal route template; no `obs dropped` log record; with an in-memory span exporter and log capture, canary strings in answers, the course title, a fake model's probe and statement and every edit field, through every route (refused requests included) and both jobs, leave no canary in any span attribute, span event, log record or job args row; the job_args of goal.turn and goal.sweep are ids and numbers"
   - id: FR-GOAL-22
     text: >-
       **The learner lock.** Every write path of this module takes `pg_advisory_xact_lock(NS_GOAL,
@@ -632,7 +648,8 @@ invariants:
       sequences of answers and consent toggles, every `StageCall` made for an intake was made while that intake's
       `consent_intake` was true at enqueue and at call time, and its prompt's key set is exactly FR-GOAL-6's (no chip,
       form, lesson or consent key at any level); `tutor_input` and `compile_input` return None whenever their flag
-      is false. test_consent_db.py [api, Hypothesis, bounded examples].
+      is false. test_consent_db.py [api, Hypothesis, bounded examples]: the stored flag is recorded when each call is
+      enqueued and when its job runs, and every call that reached the Provider had both true.
   - id: INV-GOAL-4
     text: >-
       The caps hold, with every bound read from the `Script`: for any event sequence `advance` accepts, learner turns
@@ -705,9 +722,9 @@ defers:
   - "Q4 and Q7 moved to just in time if M1's median intake time exceeds 6 minutes (ADR-0046 D9): an intake.yaml change."
 
 open_points:
-  - "For the owner — the goal of a deleted course (interpretation vii). ADR-0046 D6 says the goal is deleted with the course; SRV-LESSON's course delete is a reversible tombstone (WEB-MANAGE D1: restore, no purge). This spec hides the goal of a tombstoned course from every read and model use and keeps its rows until the learner deletes the goal, all learner data or the account, so a restore brings the goal back. If the owner wants the destructive reading, the course-delete path (SRV-LESSON, WEB-MANAGE) must say so and call delete_goal_data; that is a change to those specs."
-  - "For the owner — thinking on the intake's model. ADR-0046 D2 says 'thinking off'; on claude-sonnet-5-5 the CLI sends no `thinking: disabled` (FR-AGENT-13 a), so this spec can only budget for thinking (a 900-token allowance resting on the 4 of 20 measured calls that thought, at most 347 tokens). SRV-AGENT's probe of the override for Sonnet, or switching `tasks.intake` to claude-haiku-5-5 (overridable) after a new intake-cost run, would restore 'off'."
-  - "For the owner — I2 during ingestion. ADR-0046 D2 places Q1-Q4 while the material ingests, but `goal.turn` runs on the worker's main lane (concurrency 1) behind `ingest.import` and the search indexing job (26.8 min measured for the pilot), so those turns resolve `late_queued` and the intake runs as I1 then; each such answer waits `queue_wait_max_s` (3 s) before its scripted probe appears. An interactive lane for short user-facing calls is an SRV-EVENTS change, out of this spec."
+  - "Decided (owner, REF-GOAL-7 answer 3 (1)) — the goal of a deleted course (interpretation vii). ADR-0046 D6's 'deleted with the course' is read as 'with the course's final purge'. SRV-LESSON's course delete is a reversible tombstone (WEB-MANAGE D1: restore, no purge), so the goal of a tombstoned course is hidden from every read and model use, its rows are kept, and a restore brings it back; they go with the learner's goal delete, all learner data or the account. A purge of a course, when one is added (SRV-LESSON, WEB-MANAGE), must call delete_goal_data."
+  - "Decided (owner, REF-GOAL-7 answer 3 (2); measured, REF-GOAL-8) — thinking on the intake's model. ADR-0046 D2 says 'thinking off'; thinking-probe 2 did not pass (Sonnet 5.5 refuses `disabled`; `between_tools` through CLAUDE_CODE_EXTRA_BODY was refused because of the CLI's clear_thinking edit; the CLI sends `adaptive`), so thinking is budgeted now: max_output_tokens 1500 = 600 + a 900-token allowance resting on the 4 of 20 measured calls that thought, at most 347 tokens (FR-GOAL-7). If a thinking-off path passes (thinking-probe) and SRV-AGENT sends it for thinking_off, this call gets it unchanged and the allowance becomes headroom."
+  - "Decided (owner, REF-GOAL-7 answer 3 (3)) — I2 during ingestion. ADR-0046 D2 places Q1-Q4 while the material ingests, but `goal.turn` runs on the worker's main lane (concurrency 1) behind `ingest.import` and the search indexing job (26.8 min measured for the pilot), so those turns may wait, resolve `late_queued` and fall back to I1 in v1; each such answer waits `queue_wait_max_s` (3 s) before its scripted probe appears. A fast lane for short user-facing calls is a later SRV-EVENTS change, out of this spec."
   - "Q5's prefill (ADR-0046 D2, a slice-1 item in D4 and D8: 'prefilled where the answers gave a date') is not delivered: no code parses free text (ADR-0046 R1), so this revision sends no date; WEB-PLAN's revision (row 3) may add a date chip, which would be a new code-read field and an amendment here."
   - "Q5 is not a learner turn here (the spike counted it): SRV-GOAL records nothing from SRV-PLAN's form. With every probe asked an intake has exactly 12 turns, so the turn cap binds only after a redo; if M1 shows longer intakes, the cap is a policy change in intake.yaml."
   - "`replan` fires on any later plan confirm, unchanged inputs included (interpretation ix); a stricter trigger needs SRV-PLAN to record whether weeks or minutes changed."

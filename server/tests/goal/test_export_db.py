@@ -74,7 +74,8 @@ async def test_invalid_lines_are_refused_and_nothing_is_written(pg: Pg, tmp_path
             {**line, "version": 0},
             {**line, "extra": 1},
         ):
-            data = (json.dumps(line, ensure_ascii=False) + "\n" + json.dumps(bad, ensure_ascii=False) + "\n").encode()
+            # each bad line alone, into a learner with no rows: only field validation can refuse it
+            data = (json.dumps(bad, ensure_ascii=False) + "\n").encode()
             with pytest.raises(export.ImportRefused):
                 async with w.engine.begin() as conn:
                     await export.import_goals(conn, w.users["anna"], data, course_map, {})

@@ -208,6 +208,22 @@ cases:
       - { event: { attach: true }, then: "ask Q1.1 model t=1 c=1" }
       - { event: { attach: true }, then: "ask Q1.1 model t=1 c=1" }
 
+  # Q5 is `skippable`, but its skip is the form's own (posted as `form`): a `skip` in phase `form` is an event for
+  # another step (FR-GOAL-4 d; the route refuses that body earlier with 400 goal_invalid, FR-GOAL-5).
+  - id: the-form-takes-no-skip
+    start: { has_course: false, consent: false }
+    then: "ask Q1.0 script t=0 c=0"
+    events:
+      - { event: { answer: Q1, seconds: 5 }, then: "ask Q1.1 script t=1 c=0" }
+      - { event: { skip: Q1 }, then: "ask Q2.0 script t=1 c=0" }
+      - { event: { answer: Q2, seconds: 5 }, then: "ask Q2.1 script t=2 c=0" }
+      - { event: { skip: Q2 }, then: "ask Q3.0 script t=2 c=0" }
+      - { event: { answer: Q3, seconds: 5 }, then: "ask Q3.1 script t=3 c=0" }
+      - { event: { skip: Q3 }, then: "ask Q4.0 script t=3 c=0" }
+      - { event: { skip: Q4 }, then: "form Q5.0 - t=3 c=0" }
+      - { event: { skip: Q5 }, error: step_stale }
+      - { event: { form: Q5 }, then: "wait_course Q6.0 - t=3 c=0" }
+
   - id: a-summary-takes-no-done
     start: { has_course: false, consent: true }
     then: "ask Q1.0 script t=0 c=0"
