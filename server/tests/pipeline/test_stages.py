@@ -1,4 +1,4 @@
-# @trace VEC-PIPELINE-1, VEC-PIPELINE-2, FR-PIPELINE-5, FR-PIPELINE-13, FR-PIPELINE-23, FR-PIPELINE-26, INV-PIPELINE-1
+# @trace VEC-PIPELINE-1, VEC-PIPELINE-2, FR-PIPELINE-5, FR-PIPELINE-13, FR-PIPELINE-23, FR-PIPELINE-26, FR-PIPELINE-32, INV-PIPELINE-1
 """The steps as data and the step decision (pure): VEC-PIPELINE-1's file, VEC-PIPELINE-2's sequences in the
 four-check order, and a property over generated outcome sequences (INV-PIPELINE-1: the loop bound, every return
 counted, no check before a cheaper one has passed, termination)."""
@@ -33,6 +33,49 @@ def test_runtime_stages_file_equals_the_fixture() -> None:
     assert p.stages["draft"].floor_reserve_usd == Decimal("0.61")
     assert p.stages["fact_check"].max_output_tokens == 16000
     assert "secrets" not in p.reference_libraries and "hashlib" in p.reference_libraries
+    # graded_revision (VEC-PIPELINE-1): the draft's cap 64,000, revise 32,000; prerequisites after a passed stop
+    assert p.stages["draft"].max_output_tokens == 64000 and p.stages["revise"].max_output_tokens == 32000
+    pre = p.stages["prerequisites"]
+    assert (pre.task, pre.max_output_tokens, pre.floor_reserve_usd, pre.output) == (
+        "draft", 16000, Decimal("0.45"), "prerequisites_report"
+    )
+    assert p.passed == ("prerequisites",)
+
+
+@pytest.mark.parametrize(
+    ("change", "replacement"),
+    [
+        ("  passed: [prerequisites]", "  passed: [nowhere]"),
+        ("  passed: [prerequisites]", "  passed: [rules]"),  # a passed stage must call a model
+    ],
+)
+def test_load_refuses_an_invalid_passed_stage(tmp_path: Path, change: str, replacement: str) -> None:
+    """graded_revision (VEC-PIPELINE-1): a `passed` stage is declared and has a task."""
+    stages = need("reader.pipeline.stages")
+    text = stages.STAGES_FILE.read_text(encoding="utf-8")
+    assert change in text
+    path = tmp_path / "stages.yaml"
+    path.write_text(text.replace(change, replacement), encoding="utf-8")
+    with pytest.raises(stages.StagesInvalid):
+        stages.load(path)
+
+
+def test_a_passing_review_leads_to_prerequisites_then_findings() -> None:
+    """FR-PIPELINE-5 revised (graded_revision): the last check's pass records next prerequisites with stop passed;
+    after prerequisites comes findings, and a refusal still wins."""
+    stages = need("reader.pipeline.stages")
+    p = stages.load()
+    assert stages.decide(p, "adversarial_review", False, 0, lambda: None) == ("prerequisites", "passed", None)
+    assert stages.decide(p, "adversarial_review", True, 3, lambda: None) == ("findings", "loop_limit", None)
+    done = [
+        stages.Done("draft"),
+        *(stages.Done(c, False, n, None) for c, n in zip(CHECKS[:3], CHECKS[1:], strict=True)),
+        stages.Done("adversarial_review", False, "prerequisites", "passed"),
+    ]
+    assert stages.next_stage(p, done, refused=False) == "prerequisites"
+    assert stages.next_stage(p, done, refused=True) == "findings"
+    assert stages.next_stage(p, [*done, stages.Done("prerequisites")], refused=False) == "findings"
+    assert stages.next_stage(p, [*done, stages.Done("prerequisites")], refused=True) == "findings"
 
 
 @pytest.mark.parametrize(
@@ -95,6 +138,10 @@ def simulate(case: dict[str, Any]) -> tuple[list[str], str | None, int]:
             continue
         if nxt in ("draft", "revise"):
             notebook = results.pop(0)
+            done.append(stages.Done(nxt))
+            continue
+        if nxt in p.passed:  # graded_revision: a model step after a passed stop, never a check
+            assert results.pop(0)["stage"] == nxt
             done.append(stages.Done(nxt))
             continue
         if nxt in CHECKS:
@@ -171,6 +218,13 @@ def test_loop_bound_order_and_termination(failures: list[bool], answers: list[st
     names = [d.stage for d in done]
     assert names.count("revise") == loops <= p.max_loops
     assert names[0] == "draft" and names[-1] == "findings"
+    # graded_revision (INV-PIPELINE-1): prerequisites runs exactly once iff the run stopped passed with no refusal,
+    # right before findings, and never counts as a loop
+    stop = next((d.stop for d in reversed(done) if d.stop), None)
+    expected = stop == "passed" and not refused
+    assert names.count("prerequisites") == int(expected)
+    if expected:
+        assert names[-2] == "prerequisites"
     passes: list[list[Any]] = []
     for d in done:
         if d.stage in ("draft", "revise"):

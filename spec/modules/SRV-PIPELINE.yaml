@@ -97,7 +97,7 @@ approved_at: 2026-11-22
 review: "ADR-0039 revision (V.kl-pipeline-checks): deep-reviewer (Fable) rounds 1–5 changes; owner-approved with the round-5 fix (2026-11-26), no further round. V.DOD-gaps (2026-12-06, P8/P9/P11): FR-PIPELINE-28 (import and status log lines), FR-PIPELINE-29 (status routes while the G2 report is absent) and INV-PIPELINE-6 (no course text in logs or spans), with one [db] test file; the owner's approval above covers the ADR-0039 revision, not these additions, which are agent-approved. Reviewed with the V.DOD-gaps P8/P9/P11 batch by deep-reviewer: round 1 (fe629520) changes, blocking here: FR-PIPELINE-29 said never a 404 (a deleted lesson's runs answer 404, INV-LESSON-22) and never a 5xx; now scoped to the owner and a live lesson, with when a stalled run reads `stalled` stated, and the stage_failed `error` value asserted. Round 2 on 9aaf69a8: VERDICT approve; agent-approved."
 layer: server
 track: ai
-adr: [ADR-0009, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0022, ADR-0025, ADR-0017, ADR-0039]
+adr: [ADR-0009, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0022, ADR-0025, ADR-0017, ADR-0039, ADR-0041]
 slice: V.COMPILE-min
 
 paths:
@@ -198,6 +198,7 @@ requirements:
       `metadata.reader` with `lesson_format` 1 and the lesson title) and stamps each cell's provenance `{stage,
       prompt_version, model}`; a `provenance` or `verified` the model writes is dropped (code review S3: only code
       writes them). **Revised by ADR-0039 (in force 2026-11-26): `revisions` → FR-PIPELINE-3 wins where they differ.**
+      **Revised by graded_revision (2026-12-06): `graded_revision.revisions` → FR-PIPELINE-3.**
   - id: FR-PIPELINE-4
     text: >-
       Report schemas (VEC-PIPELINE-4). Fact report: exactly one verdict per claim of the notebook, keyed by (cell id,
@@ -232,6 +233,8 @@ requirements:
       `verify.lab_passed` ({cells, cells_ok}) and `verify.passed` (no problem in the lab report). None of these can
       raise. The session marker comes from SRV-EVENTS' wrapper. **Replaced by ADR-0039 (in force 2026-11-26):
       `revisions` → FR-PIPELINE-5 (the check order, loops and steps); the SRV-OBS tracing above stays, per check run.**
+      **Revised by graded_revision (2026-12-06): `graded_revision.revisions` → FR-PIPELINE-5 (`prerequisites` after
+      a passed stop).**
   - id: FR-PIPELINE-6
     text: >-
       Run state, derived from the run's job keys (SRV-EVENTS `job_status`) and steps, never stored: `running` while any key
@@ -270,7 +273,8 @@ requirements:
       appended cell's `source` as a list of lines; an in-memory string must not count as a delta). A notebook that
       cannot be put in canonical form (a LessonWriteError or UnicodeEncodeError from the validator) counts as a delta:
       `deltas.mismatch`, never a failed step. `publishable` is true only when (a)–(d) are all clean. **Revised by
-      ADR-0039 (in force 2026-11-26): `revisions` → FR-PIPELINE-8 wins where they differ.**
+      ADR-0039 (in force 2026-11-26): `revisions` → FR-PIPELINE-8 wins where they differ.** **Revised by
+      graded_revision (2026-12-06): `graded_revision.revisions` → FR-PIPELINE-8.**
   - id: FR-PIPELINE-9
     text: >-
       Lab verification (`reader.pipeline.verify`). The worker-side client talks to `kernel-verify` through the SRV-KERNEL
@@ -313,6 +317,8 @@ requirements:
     text: >-
       Provenance. Every step writes through SRV-LESSON `write_revision` with provenance `{input_sha256, prompt_version,
       model, cost_usd, duration_s}` (the keys SRV-LESSON allows), also when the notebook is unchanged or reused.
+      **Revised by graded_revision (2026-12-06): `graded_revision.revisions` → FR-PIPELINE-12 (`prerequisites`
+      writes no revision).**
   - id: FR-PIPELINE-13
     text: >-
       Live compile of L02 on the Bashir pilot: one run ends in `converged`, `open_findings` or `budget_exhausted` within
@@ -320,6 +326,8 @@ requirements:
       the sizing is wrong); its settled ledger sum equals the SDK-reported total; the owner opens the revision in the browser. Spends
       credit within the owner's test budget; the spike's $2.4–3.0 for one loop is a lower guide, not a bound. [live]
       **Revised by ADR-0039 (in force 2026-11-26): `revisions` → FR-PIPELINE-13 wins where they differ.**
+      **Revised by graded_revision (2026-12-06): `graded_revision.revisions` → FR-PIPELINE-13 (the 64,000-token draft
+      checked against the task budgets and the run cap).**
   # Amendment for SRV-PLAN (2026-11-23, V/plan; reviewed with SRV-PLAN, deep-reviewer round 4 approve on d9f655a):
   # promoted with its Red tests. FR-PIPELINE-1..13 are unchanged in behaviour; the pilot's `POST /api/pipeline/courses`
   # keeps importing pilot/bashir/course.yaml.
@@ -531,7 +539,8 @@ requirements:
       commits with the check's step row (FR-PIPELINE-5), whose report also records `planned_usd` (the sum of the
       planned reserves) and `planned_judge_usd` (its `judge.find` part). The plan is an admission estimate: every
       call still reserves under FR-AGENT-9, so no cap can be crossed when the revised notebook is larger than
-      planned. The first pass is not a loop and is not planned.
+      planned. The first pass is not a loop and is not planned. **Revised by graded_revision (2026-12-06):
+      `graded_revision.revisions` → FR-PIPELINE-23 (the plan holds one `prerequisites` call after the review).**
     tests_planned:
       - "add server/tests/pipeline/test_loop_rule_db.py [db]: a loop whose summed reserve would cross the run cap does not start (no revise step, no new reserve row, budget_refused loop_cap_run, state budget_exhausted, findings ran); a task-budget crossing records loop_cap_task; a sum that fits exactly starts the loop; the planned calls recorded by a fake loop_fits_limit: section mode → revise (task draft), fact_check, review; route mode → plus one judge.find per claim, changed and erratum cell, fact_check planned at source_max_chars; a loop whose revise and checks are all reusable starts with loop_fits_limit not called, even with the month spent to the cap; the first pass never calls it"
   - id: FR-PIPELINE-24
@@ -546,7 +555,8 @@ requirements:
       `labs_unverifiable` (FR-PIPELINE-9's time bound exceeded). Report per FR-PIPELINE-4, items in cell order then
       rule order. `input_sha256` = sha256 of the canonical JSON of (stage, notebook sha256, source sha256, strip
       list sha256, sha256 of stages.yaml's `rules` and `reference_libraries`, the lab bounds `lab_runs`,
-      `lab_exec_timeout_s` and `verify_job_timeout_s`, `RULES_VERSION`).
+      `lab_exec_timeout_s` and `verify_job_timeout_s`, `RULES_VERSION`). **Revised by graded_revision (2026-12-06):
+      `graded_revision.revisions` → FR-PIPELINE-24 (FR-PIPELINE-31's seven graded rules follow).**
     tests_planned:
       - "add server/tests/pipeline/test_rules.py [unit] over VEC-PIPELINE-7: each rule fires on its case and on no other; a clean notebook passes; the provider object is never touched (a fake that raises)"
       - "add to test_pipeline_db.py [db]: a rules step writes no agent_spend row and is reused by input_sha256; a changed source or lab bound gives a new input_sha256"
@@ -688,6 +698,31 @@ requirements:
       client shows the lesson as not published yet (WEB-NOTEBOOK FR-NOTEBOOK-1). [db] test_pipeline_logs_db.py: a
       running run, a stalled run whose next step cannot be prepared and a stage_failed run with its exact `error`,
       each through both routes, then the converged run's g2 present.
+  # graded_revision (V.pipeline-graded, 2026-12-06, approved by agent after deep-reviewer round 2): ADR-0041 Rework
+  # row 4. The text of each id below is its entry in `graded_revision.requirements` (end of file), with its
+  # tests_planned; promoted here with the Red tests.
+  - id: FR-PIPELINE-30
+    text: >-
+      **Graded drafting** (ADR-0041 Decision 1): the drafter and reviser ask for `teaches`, keyed pretest and check
+      items and recall concepts; `teaches` is built into `metadata.reader.teaches` and given back by `to_compact`.
+      The text is `graded_revision.requirements` → FR-PIPELINE-30. test_graded_build.py.
+  - id: FR-PIPELINE-31
+    text: >-
+      **Graded rules** (ADR-0041 Decision 1 and Consequences): seven rules after FR-PIPELINE-24's seven
+      (`teaches_missing`, `pretest_missing`, `pretest_ungraded`, `pretest_concept_untaught`, `check_cell_count`,
+      `check_concept_untaught`, `concept_items_missing`); `RULES_VERSION` "2". The text is
+      `graded_revision.requirements` → FR-PIPELINE-31. test_rules.py over VEC-PIPELINE-7.
+  - id: FR-PIPELINE-32
+    text: >-
+      **The `prerequisites` stage** (ADR-0041 Decision 4): once, after a `passed` stop and before `findings`; the
+      model lists edges from `teaches`; code validates them, resolves them through SRV-KB's registry, drops self,
+      duplicate, over-cap and cycle-closing edges and reports G1-order conflicts; no lesson revision. The text is
+      `graded_revision.requirements` → FR-PIPELINE-32. test_prerequisites.py, test_prerequisites_db.py.
+  - id: FR-PIPELINE-33
+    text: >-
+      **The lesson's concept batch and the G2 record**: the new concepts and edges proposed to SRV-KB as one batch;
+      the run's G2 report gains `prerequisites` and `withdrawn`; the lock order inside both steps. The text is
+      `graded_revision.requirements` → FR-PIPELINE-33. test_prerequisites.py, test_prerequisites_db.py.
 
 invariants:
   - id: INV-PIPELINE-1
@@ -695,12 +730,14 @@ invariants:
       For any sequence of stage results (VEC-PIPELINE-2 and generated ones), a run never starts a model step whose reserve
       would exceed a cap, never runs more than `max_revise_loops` loops, and ends in exactly one derived terminal state
       with every unresolved problem present as an `open` cell (property test with a fake provider). **Replaced by
-      ADR-0039 (in force 2026-11-26): `revisions` → INV-PIPELINE-1.**
+      ADR-0039 (in force 2026-11-26): `revisions` → INV-PIPELINE-1.** **Revised by graded_revision (2026-12-06):
+      `graded_revision.revisions` → INV-PIPELINE-1.**
   - id: INV-PIPELINE-2
     text: >-
       A model step never calls the provider when a completed step of the same lesson has the same `input_sha256`, in this
       run or an earlier one; a step job never calls it again after it succeeded (SRV-EVENTS INV-EVENTS-3). **Revised
-      by ADR-0039 (in force 2026-11-26): `revisions` → INV-PIPELINE-2.**
+      by ADR-0039 (in force 2026-11-26): `revisions` → INV-PIPELINE-2.** **Revised by graded_revision (2026-12-06):
+      `graded_revision.revisions` → INV-PIPELINE-2.**
   - id: INV-PIPELINE-3
     text: >-
       Every span citation in a stored revision names a span of the lesson's source, with page and title taken from
@@ -723,6 +760,10 @@ invariants:
       log record (message, arguments or exception text of every record reaching the root logger's handlers at DEBUG) and in no attribute,
       event or status of any span the api exports (in-memory exporter behind SRV-OBS's allow-list exporter). [db]
       test_pipeline_logs_db.py.
+  - id: INV-PIPELINE-7   # graded_revision (2026-12-06)
+    text: >-
+      **Prerequisite edges stay a DAG and the lesson stays as checked.** The text is `graded_revision.invariants`
+      → INV-PIPELINE-7. test_prerequisites.py (property), test_prerequisites_db.py.
 
 nfr:
   - id: NFR-PIPELINE-1
@@ -733,10 +774,10 @@ nfr:
 
 vectors:
   - id: VEC-PIPELINE-1
-    source: The compile steps as data (ADR-0039 revision → `revisions` VEC-PIPELINE-1)
+    source: The compile steps as data (ADR-0039 revision → `revisions` VEC-PIPELINE-1; graded_revision → `graded_revision.revisions` VEC-PIPELINE-1)
     file: spec/fixtures/SRV-PIPELINE/stages.yaml
   - id: VEC-PIPELINE-2
-    source: Loop decision table for the four-check order (ADR-0039 revision → `revisions` VEC-PIPELINE-2)
+    source: Loop decision table for the four-check order (ADR-0039 revision → `revisions` VEC-PIPELINE-2; graded_revision → `graded_revision.revisions` VEC-PIPELINE-2)
     file: spec/fixtures/SRV-PIPELINE/loop-cases.yaml
   - id: VEC-PIPELINE-3
     source: G2 report on SRV-LESSON's deferred g2 cases (F01-based) plus binding, claims, stage-record and delta cases
@@ -751,8 +792,11 @@ vectors:
     source: Credibility by verdict — each verdict with in-set and out-of-set values, forced verdicts, source_too_large, 1 with one and with two materials
     file: spec/fixtures/SRV-PIPELINE/credibility.yaml
   - id: VEC-PIPELINE-7
-    source: Rule cases — one notebook per rule of FR-PIPELINE-24 that fires it alone, the lab reference cases of FR-PIPELINE-25 (including an unknown reference alias and an alias-to-span-id round trip), and a clean notebook
+    source: Rule cases — one notebook per rule of FR-PIPELINE-24 that fires it alone, the lab reference cases of FR-PIPELINE-25 (including an unknown reference alias and an alias-to-span-id round trip), and a clean notebook; graded_revision adds the graded base and FR-PIPELINE-31's cases (`graded_revision.revisions` → VEC-PIPELINE-7)
     file: spec/fixtures/SRV-PIPELINE/rules.yaml
+  - id: VEC-PIPELINE-8
+    source: The prerequisites stage's pure steps on hand-built registries and model outputs (`graded_revision.vectors` → VEC-PIPELINE-8)
+    file: spec/fixtures/SRV-PIPELINE/prerequisites.yaml
 
 # Tests: FR-PIPELINE-9 is exercised at [image] level with F01's lab (spec/fixtures/SRV-LESSON/F01.ipynb) against
 # the kernel image built from sandbox/ under a per-run tag `reader-kernel:test-<pid>.<random>`, removed at the end of
@@ -1351,6 +1395,11 @@ graded_revision:
   status: approved
   approved_by: agent
   approved_at: 2026-12-06
+  promotion: >-
+    2026-12-06 with the Red tests: FR-PIPELINE-30..33 in `requirements`, INV-PIPELINE-7 in `invariants`,
+    VEC-PIPELINE-8 in `vectors`, each pointing here; every revised id's base entry carries a pointer to its entry in
+    `graded_revision.revisions`; ADR-0041 joined `adr:`; SRV-KB's two defers and SRV-OBS's header carry their
+    paired notes.
   review: >-
     deep-reviewer (Fable). Round 1 on b9a5d87c: changes, 4 blocking, fixed in 04db6861: (1) no rule required a
     pretest (ADR-0041 Consequences) → `pretest_missing`; (2) the findings step's `withdraw` had no position and the

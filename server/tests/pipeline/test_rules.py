@@ -1,4 +1,4 @@
-# @trace FR-PIPELINE-24, FR-PIPELINE-25, VEC-PIPELINE-7
+# @trace FR-PIPELINE-24, FR-PIPELINE-25, FR-PIPELINE-31, VEC-PIPELINE-7
 """The rule check over VEC-PIPELINE-7: each rule fires on its case and on no other, a clean notebook passes, the
 failures come in cell order then rule order, and no model is ever touched (0 calls). [unit]"""
 
@@ -19,6 +19,7 @@ def _id(span: str) -> str:
 
 
 def _cells(case: dict[str, Any]) -> list[dict[str, Any]]:
+    graded = [] if case.get("graded") == "own" else copy.deepcopy(RULES["graded_cells"])  # FR-PIPELINE-31
     if case.get("labs_over_time"):
         return [
             {
@@ -26,8 +27,8 @@ def _cells(case: dict[str, Any]) -> list[dict[str, Any]]:
                 "reader": {"kind": "lab", "asserts": ["x == 1"], "reference": {"kind": "second_implementation"}},
             }
             for i in range(case["labs_over_time"])
-        ]
-    raw = RULES["clean_cells"] if case["cells"] == "clean" else case["cells"]
+        ] + graded
+    raw = (RULES["clean_cells"] if case["cells"] == "clean" else case["cells"]) + graded
     out = []
     for cell in raw:
         reader = copy.deepcopy(cell["reader"])
@@ -46,7 +47,10 @@ def _input(case: dict[str, Any]) -> Any:
     rules = need("reader.pipeline.rules")
     source = need("reader.pipeline.source")
     stages = need("reader.pipeline.stages")
-    notebook = {"cells": [{"id": c["id"], "metadata": {"reader": c["reader"]}} for c in _cells(case)]}
+    notebook: dict[str, Any] = {"cells": [{"id": c["id"], "metadata": {"reader": c["reader"]}} for c in _cells(case)]}
+    teaches = case.get("teaches", RULES["teaches"])
+    reader = {"lesson_format": 1, "title": "t"} | ({} if teaches is None else {"teaches": teaches})
+    notebook["metadata"] = {"reader": reader}
     spans = {_id(k): source.Span(_id(k), 61, "text", v) for k, v in RULES["spans"].items()}
     stripped = {(c, k) for c, k in case.get("stripped", [])}
     return rules.RuleInput(notebook, spans, stripped, stages.load().reference_libraries)
@@ -87,3 +91,19 @@ def test_the_rule_check_touches_no_model() -> None:
         assert list(inspect.signature(function).parameters) == ["data"]
     report = rules.report(stages.load().rules, _input({"name": "clean", "cells": "clean"}))
     assert report == {"failures": []}
+
+
+def test_graded_rules_are_declared_in_order_with_id_texts_and_version_2() -> None:
+    """FR-PIPELINE-31: the graded rules follow the approved seven, in order; texts are fixed sentences naming ids
+    (concept_items_missing names its concept); RULES_VERSION "2"."""
+    rules = need("reader.pipeline.rules")
+    stages = need("reader.pipeline.stages")
+    names = stages.load().rules
+    assert names[7:] == (
+        "teaches_missing", "pretest_missing", "pretest_ungraded", "pretest_concept_untaught", "check_cell_count",
+        "check_concept_untaught", "concept_items_missing",
+    )
+    assert rules.RULES_VERSION == "2"
+    case = next(c for c in RULES["cases"] if c["name"] == "one-failure-per-taught-concept")
+    texts = [f.text for f in rules.check(names, _input(case))]
+    assert len(texts) == 2 and "con:c" in texts[0] and "con:b" in texts[1]

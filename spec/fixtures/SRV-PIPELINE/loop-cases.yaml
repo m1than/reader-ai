@@ -11,12 +11,15 @@
 # call, no compile_steps row). `loop_fits` lists the loop rule's answers in order for the pure test (null = fits);
 # the [db] test gets the same answers from SRV-AGENT's real `loop_fits_limit` and the costs below.
 # `reserves` fix the reserve per model stage (the stage floors) so the table does not depend on the estimator; a loop's
-# planned sum is then revise 1.14 + fact_check 0.38 + review 0.75 = 2.27. Task budgets are per run (FR-AGENT-9);
-# stages map to tasks as draft→draft, revise→draft, fact_check→fact_check, adversarial_review→review.
+# planned sum is then revise 1.14 + fact_check 0.38 + review 0.75 + prerequisites 0.45 = 2.72 (graded_revision: the
+# loop plan holds the prerequisites call that follows a passing loop, FR-PIPELINE-23 revised). The draft's 1.40 is above
+# the synthetic draft's worst case at its 64,000-token cap (about 1.31). Task budgets are per run (FR-AGENT-9); stages
+# map to tasks as draft→draft, revise→draft, prerequisites→draft, fact_check→fact_check, adversarial_review→review.
+# graded_revision: every run that stops `passed` runs `prerequisites` (a model call, no revision) before `findings`.
 # `open_cells` counts the open cells the findings step appends (check_not_run cells are blocking).
 defaults:
   cap: 8.00
-  reserves: { draft: 0.94, fact_check: 0.38, adversarial_review: 0.75, revise: 1.14 }
+  reserves: { draft: 1.40, fact_check: 0.38, adversarial_review: 0.75, revise: 1.14, prerequisites: 0.45 }
   task_budgets: { draft: 4.00, fact_check: 2.00, review: 4.00 }
 cases:
   - name: clean-first-pass
@@ -24,7 +27,8 @@ cases:
       - { stage: draft, cost: 0.6 }
       - { stage: fact_check, cost: 0.24, unsupported: 0, contradicted: 0 }
       - { stage: adversarial_review, cost: 0.5, blocking: 0, nonblocking: 2 }
-    expect_stages: [draft, rules, lab_verification, fact_check, adversarial_review, findings]
+      - { stage: prerequisites, cost: 0.43 }
+    expect_stages: [draft, rules, lab_verification, fact_check, adversarial_review, prerequisites, findings]
     expect_state: converged
     expect_stop: passed
     expect_loops: 0
@@ -36,9 +40,10 @@ cases:
       - { stage: revise, cost: 0.87 }
       - { stage: fact_check, cost: 0.24, unsupported: 0, contradicted: 0 }
       - { stage: adversarial_review, cost: 0.52, blocking: 0, nonblocking: 1 }
+      - { stage: prerequisites, cost: 0.43 }
     loop_fits: [null]
     expect_stages: [draft, rules, lab_verification, fact_check, revise, rules, lab_verification, fact_check,
-      adversarial_review, findings]
+      adversarial_review, prerequisites, findings]
     expect_state: converged
     expect_stop: passed
     expect_loops: 1
@@ -65,8 +70,10 @@ cases:
       - { stage: revise, cost: 0.87 }
       - { stage: fact_check, cost: 0.24, unsupported: 0, contradicted: 0 }
       - { stage: adversarial_review, cost: 0.5, blocking: 0, nonblocking: 0 }
+      - { stage: prerequisites, cost: 0.43 }
     loop_fits: [null]
-    expect_stages: [draft, rules, revise, rules, lab_verification, fact_check, adversarial_review, findings]
+    expect_stages: [draft, rules, revise, rules, lab_verification, fact_check, adversarial_review, prerequisites,
+      findings]
     expect_state: converged
     expect_stop: passed
     expect_loops: 1
@@ -89,9 +96,10 @@ cases:
       - { stage: revise, cost: 0.87 }
       - { stage: fact_check, cost: 0.24, unsupported: 0, contradicted: 0 }
       - { stage: adversarial_review, cost: 0.5, blocking: 0, nonblocking: 0 }
+      - { stage: prerequisites, cost: 0.43 }
     loop_fits: [null]
     expect_stages: [draft, rules, lab_verification, revise, rules, lab_verification, fact_check, adversarial_review,
-      findings]
+      prerequisites, findings]
     expect_state: converged
     expect_stop: passed
     expect_loops: 1
@@ -101,7 +109,7 @@ cases:
     results:
       - { stage: draft, cost: 0.6 }
       - { stage: fact_check, cost: 0.24, unsupported: 1, contradicted: 0 }
-    # spent 0.84 + the loop's 2.27 = 3.11 > 2.0: the loop does not start
+    # spent 0.84 + the loop's 2.72 = 3.56 > 2.0: the loop does not start
     loop_fits: [run]
     expect_stages: [draft, rules, lab_verification, fact_check, findings]
     expect_state: budget_exhausted
@@ -116,7 +124,7 @@ cases:
       - { stage: revise, cost: 0.87, lab: fail }
       - { stage: revise, cost: 0.87 }
       - { stage: fact_check, cost: 0.24, unsupported: 1, contradicted: 0 }
-    # before loop 3: spent 2.58 + 2.27 = 4.85 > 4.5
+    # before loop 2: spent 1.47 + 2.72 = 4.19 <= 4.5; before loop 3: spent 2.58 + 2.72 = 5.30 > 4.5
     loop_fits: [null, null, run]
     expect_stages: [draft, rules, revise, rules, lab_verification, revise, rules, lab_verification, fact_check,
       findings]
@@ -137,7 +145,8 @@ cases:
     expect_refusals: [loop_cap_task]
     expect_loops: 0
     expect_open_cells: { blocking: 2, nonblocking: 0 }
-  - name: budget-refused-mid-loop    # the loop fit by its estimate; the revise cost more, so the review is refused
+  - name: budget-refused-mid-loop    # the loop fit by its estimate (0.84 + 2.72 = 3.56 <= 4.0); the revise cost more,
+                                     # so the review is refused
     cap: 4.0
     results:
       - { stage: draft, cost: 0.6 }
@@ -170,7 +179,8 @@ cases:
       - { stage: draft, cost: 0.6 }
       - { stage: fact_check, cost: 0.24, unsupported: 0, contradicted: 0 }
       - { stage: adversarial_review, cost: 0.5, blocking: 0, nonblocking: 0 }
-    expect_stages: [draft, rules, lab_verification, fact_check, adversarial_review, findings]
+      - { stage: prerequisites, cost: 0.43 }
+    expect_stages: [draft, rules, lab_verification, fact_check, adversarial_review, prerequisites, findings]
     expect_state: converged
     expect_stop: passed
     expect_refusals: []
@@ -193,10 +203,24 @@ cases:
       - { stage: draft, cost: 0.6 }
       - { stage: fact_check, cost: 0.24, unsupported: 0, contradicted: 0 }
       - { stage: adversarial_review, cost: 0.5, blocking: 0, nonblocking: 0 }
-    expect_stages: [draft, rules, lab_verification, fact_check, adversarial_review, findings]
+      - { stage: prerequisites, cost: 0.43 }
+    expect_stages: [draft, rules, lab_verification, fact_check, adversarial_review, prerequisites, findings]
     expect_state: converged
-    expect_spent: 1.34                   # the failed attempt settles at 0
+    expect_spent: 1.77                   # the failed attempt settles at 0
     expect_open_cells: { blocking: 0, nonblocking: 0 }
+  - name: prerequisites-refused      # graded_revision: 1.34 spent + the prerequisites reserve 0.45 = 1.79 > 1.70
+    cap: 1.70
+    results:
+      - { stage: draft, cost: 0.6 }
+      - { stage: fact_check, cost: 0.24, unsupported: 0, contradicted: 0 }
+      - { stage: adversarial_review, cost: 0.5, blocking: 0, nonblocking: 1 }
+      - { stage: prerequisites, refused: budget_exhausted }
+    expect_stages: [draft, rules, lab_verification, fact_check, adversarial_review, findings]
+    expect_state: budget_exhausted
+    expect_stop: budget_refused
+    expect_refusals: [budget_exhausted]
+    expect_loops: 0
+    expect_open_cells: { blocking: 0, nonblocking: 1 }
 recompiles:
   # A recompile is a new run of the same lesson after `one-loop-converges` finished. A model step (or a rule check)
   # whose input_sha256 matches a completed step of any earlier run of the lesson is reused: no provider call, cost 0.
@@ -205,7 +229,7 @@ recompiles:
     prior: one-loop-converges
     changed: []
     expect_provider_calls: 0
-    expect_reused: [draft, rules, fact_check, revise, rules, fact_check, adversarial_review]
+    expect_reused: [draft, rules, fact_check, revise, rules, fact_check, adversarial_review, prerequisites]
     expect_spent: 0
     expect_state: converged
   - name: recompile-after-review-prompt-change
@@ -213,10 +237,12 @@ recompiles:
     changed: [adversarial_review.prompt_version]
     results:   # what the fake provider returns for the steps that are not reused
       - { stage: adversarial_review, cost: 0.5, blocking: 0, nonblocking: 2 }
-    expect_reused: [draft, rules, fact_check, revise, rules, fact_check]
+    expect_reused: [draft, rules, fact_check, revise, rules, fact_check, prerequisites]
     expect_provider_calls: 1
     expect_spent: 0.5
-    expect_planned: [[review]]           # FR-PIPELINE-23: the review's input changed with its prompt
+    # FR-PIPELINE-23: the review's input changed with its prompt, so the prerequisites call after it is planned too
+    # (it is reused when it runs: the review's notebook is unchanged)
+    expect_planned: [[review, draft]]
     expect_state: converged
   - name: recompile-after-fact-check-prompt-change
     prior: one-loop-converges
@@ -226,8 +252,8 @@ recompiles:
       - { stage: fact_check, cost: 0.24, unsupported: 0, contradicted: 0 }
     # the loop's revise is reusable (same notebook and report), its fact_check is not, so every later check is
     # planned too, even though the review then turns out reusable
-    expect_planned: [[fact_check, review]]
-    expect_reused: [draft, rules, revise, rules, adversarial_review]
+    expect_planned: [[fact_check, review, draft]]
+    expect_reused: [draft, rules, revise, rules, adversarial_review, prerequisites]
     expect_provider_calls: 2
     expect_spent: 0.48
     expect_state: converged

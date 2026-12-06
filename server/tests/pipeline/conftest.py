@@ -43,7 +43,8 @@ SESSION_COOKIE = "__Host-reader_session"
 MATERIAL = "ab" * 32
 CANARY = "CANARY-SPAN-TEXT-5d1c"
 # VEC-PIPELINE-2's fixed reserves, used as stage floors so the fake prompts' small estimates never decide.
-BY_NAME_HINT = {"draft": 0.94, "fact_check": 0.38, "adversarial_review": 0.75, "revise": 1.14}
+# VEC-PIPELINE-2's defaults: the draft's 1.40 is above its worst case at the 64,000-token cap (graded_revision)
+BY_NAME_HINT = {"draft": 1.40, "fact_check": 0.38, "adversarial_review": 0.75, "revise": 1.14, "prerequisites": 0.45}
 
 
 def load_yaml(path: Path) -> Any:
@@ -162,6 +163,33 @@ class FakeVerify:
 
 CLAIMS = 6
 _COUNTER = [0]
+# graded_revision (FR-PIPELINE-30, -31): the fake drafter's graded lesson, valid under every graded rule
+TEACHES = ("con:consensus", "con:finality")
+
+
+def _choice(correct: int) -> dict[str, Any]:
+    return {"type": "choice", "options": ["yes", "no"], "correct": correct}
+
+
+GRADED_PRETEST: dict[str, Any] = {
+    "id": "pretest",
+    "kind": "diagnostic",
+    "source": "## Before you start",
+    "routes": {},
+    "questions": [
+        {"id": "q1", "text": "Question one?", "concepts": ["con:consensus"], "answer": _choice(0)},
+        {"id": "q2", "text": "Question two?", "concepts": ["con:finality"], "answer": {"type": "self", "key": "k"}},
+    ],
+}
+GRADED_CHECK: dict[str, Any] = {
+    "id": "check",
+    "kind": "check",
+    "source": "## Check",
+    "items": [
+        {"id": f"i{n}", "text": f"Item {n}?", "concepts": [concept], "answer": _choice(n % 2)}
+        for n, concept in enumerate([TEACHES[0], TEACHES[0], TEACHES[1], TEACHES[1]], start=1)
+    ],
+}
 
 
 def draft_output(labs: str, *, uncited: bool = False) -> str:
@@ -183,8 +211,10 @@ def draft_output(labs: str, *, uncited: bool = False) -> str:
                 for i in range(1, CLAIMS + 1)
             ],
         },
+        GRADED_CHECK,  # graded_revision (FR-PIPELINE-30, -31): one check cell, 2 machine-graded items per concept
         {"id": "notes", "kind": "notes", "source": "## Your notes\n"},
     ]
+    cells.insert(0, GRADED_PRETEST)
     if labs != "none":
         cells.insert(
             1,
@@ -198,7 +228,17 @@ def draft_output(labs: str, *, uncited: bool = False) -> str:
                 "reference": {"kind": "second_implementation"},  # FR-PIPELINE-25
             },
         )
-    return json.dumps({"cells": cells})
+    return json.dumps({"teaches": list(TEACHES), "cells": cells})
+
+
+def prerequisites_output() -> str:
+    """The prerequisites stage's answer (FR-PIPELINE-32): one edge inside teaches, one to a concept the lesson does
+    not teach (cited by alias s1), one invalid item."""
+    return json.dumps({"edges": [
+        {"from": "con:finality", "to": "con:consensus", "source": None, "reason": "r"},
+        {"from": "con:consensus", "to": "con:hash", "source": {"span": "s1"}, "reason": "r"},
+        {"from": "con:other", "to": "con:hash"},
+    ]})
 
 
 def fact_output(unsupported: int, contradicted: int) -> str:
@@ -264,6 +304,8 @@ def scripts_for(results: list[dict[str, Any]], labs: str) -> list[Any]:
             text = draft_output(labs, uncited=r.get("rules") == "fail")
         elif stage == "fact_check":
             text = fact_output(r.get("unsupported", 0), r.get("contradicted", 0))
+        elif stage == "prerequisites":
+            text = prerequisites_output()
         else:
             text = review_output(r.get("blocking", 0), r.get("nonblocking", 0))
         out.append(Script(text=text, cost=r["cost"]))
