@@ -207,7 +207,9 @@ requirements:
       declared-list test follows. SRV-KB (2026-12-04, FR-KB-8, paired change) adds `reader/kb/migrations` (its own
       branch `kb`) after config, before procrastinate's directory; the declared-list test follows. SRV-LEARNER
       (2026-12-05, FR-LEARNER-2, paired change) adds `reader/learner/migrations` (its own branch `learner`) after kb,
-      before procrastinate's directory; the declared-list test follows. The manage
+      before procrastinate's directory; the declared-list test follows. SRV-GOAL (2026-12-06, FR-GOAL-2, paired
+      change, S6.SRV-GOAL) adds `reader/goal/migrations` (its own branch `goal`) after learner, before
+      procrastinate's directory; the declared-list test follows. The manage
       amendment adds `0003_manage` to this module's own chain
       (`webauthn_credentials.label`, FR-AUTH-45). ADR-0045 adds `0004_drop_invitations` after it: `DROP TABLE
       invitations` (the stage-1 stub, never used by a route); its downgrade re-creates the stub as `0001_auth` made
@@ -341,7 +343,11 @@ requirements:
       their handlers), and the declared-list test takes it. Paired SRV-LEARNER change (2026-12-05,
       S6.SRV-LEARNER, FR-LEARNER-24; reviewed with SRV-LEARNER's code): ROUTERS appends `reader.learner.routes`
       after `reader.kb.routes` (six `session` routes and one `recent_session` route under `/api/learner/`, each
-      filtering on the signed-in learner), and the declared-list test takes it.
+      filtering on the signed-in learner), and the declared-list test takes it. Paired SRV-GOAL change
+      (2026-12-06, S6.SRV-GOAL, FR-GOAL-5, -11..-14, -17, -19; reviewed with SRV-GOAL's code): ROUTERS appends
+      `reader.goal.routes` after `reader.learner.routes` (`session` routes under `/api/goal/` and the
+      `recent_session` goal delete, each acting only on the signed-in learner's rows), and the declared-list test
+      takes it.
   - id: FR-AUTH-11
     text: >-
       Failure limit. Every failed ceremony verification or invalid bootstrap token inserts an `auth_failures` row

@@ -32,6 +32,7 @@ KIND_MODULES: Final[tuple[str, ...]] = (
     "reader.freshness.jobs",  # SRV-FRESH paired change (FR-EVENTS-1)
     "reader.agent.lane",  # SRV-AGENT FR-AGENT-21: judge.find on the judge lane (FR-EVENTS-9 amended)
     "reader.learner.jobs",  # SRV-LEARNER FR-LEARNER-22 paired change (FR-EVENTS-1, FR-EVENTS-35)
+    "reader.goal.jobs",  # SRV-GOAL FR-GOAL-9, -18 paired change (FR-EVENTS-1)
 )
 StartHook = Callable[[Any], Awaitable[None]]
 

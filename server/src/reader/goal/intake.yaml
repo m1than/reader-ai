@@ -1,0 +1,149 @@
+# VEC-GOAL-1 — the intake script as data (SRV-GOAL FR-GOAL-1). server/src/reader/goal/intake.yaml is byte-identical.
+#
+# Sources: ADR-0046 Decision 2 (slots Q0-Q8, probe caps, hard caps, output bounds, the deadline, what is never
+# asked) and Decision 6 (the consent flags and what each sends); docs/research/learner-goals-2026-12.md section 3.2
+# (the questions and the Q1, Q3 probes); spikes/intake-cost/script.json (intake-script-v1, measured 2026-12-05: the
+# questions and scripted probes below are that file's, unchanged). Every number is an initial policy value (ADR-0039
+# A5), *chosen* in ADR-0046 unless marked otherwise. Texts the learner sees are in the course language; the slot
+# machine reads only ids, kinds, caps, `skippable`, `fills` and `chips`.
+
+version: intake-v1
+prompt: intake-v1                 # server/src/reader/goal/prompts/intake-v1.md (VEC-GOAL-2)
+languages: [ru, en]
+
+caps:
+  learner_turns: 12               # ADR-0046 D2
+  active_seconds: 480             # ADR-0046 D2: 8 minutes, counted as FR-GOAL-4 defines
+  deadline_s: 10                  # ADR-0046 D2: per model turn, from the learner's submission
+  probe_chars: 300                # ADR-0046 D2
+  statement_chars: 500            # ADR-0046 D1, D2
+  answer_chars: 500               # SRV-GOAL (chosen): one answer, the size of the field it fills (ADR-0046 D1)
+  redo_max: 3                     # SRV-GOAL (chosen): redone slots per intake; bounds the calls (FR-GOAL-4)
+
+# Field caps of a version (ADR-0046 D1, chosen there).
+fields:
+  text_chars: 500                 # outcome, why, evidence, experience, obstacle, if_then, statement
+  use_contexts_max: 3
+  where_chars: 120
+  how_chars: 200
+  focus_lessons_max: 5
+  skip_lessons_max: 500           # structural: SRV-PLAN's lesson count is far below; bounds the array
+  goal_kind: [apply_at_work, own_project, exam, career_change, teach_others, curiosity, other]
+  self_level: [new, some, practiced]
+
+slots:
+  - id: Q0
+    name: frame
+    kind: frame
+    text:
+      ru: "3–5 минут. Первые три вопроса — главные, остальные можно пропустить; «Пока хватит» можно нажать в любой момент, и всё можно изменить потом. Ответы направят план, вопросы тьютора и примеры. Здоровье, деньги и название работодателя не нужны."
+      en: "3–5 minutes. The first three questions matter most, the rest can be skipped; you can press \"Done for now\" at any time, and everything can be changed later. Your answers steer the plan, the tutor's questions and the examples. Health, money and your employer's name are not needed."
+  - id: Q1
+    name: outcome
+    kind: text
+    skippable: false
+    probe_cap: 2
+    question:
+      ru: "Когда курс сделает своё дело — что вы сможете делать, чего не можете сейчас?"
+      en: "When this course has done its job, what will you be able to do that you can't do now?"
+    scripted_probes:
+      ru: ["А что это вам даст?", "В какой одной ситуации вы бы это сделали?"]
+      en: ["And what would that give you?", "In which one situation would you do that?"]
+    fills: { question: outcome, probes: why }
+  - id: Q2
+    name: use
+    kind: text
+    skippable: false
+    probe_cap: 1
+    question:
+      ru: "Где и как вы будете это применять? Расскажите, когда это понадобилось в последний раз."
+      en: "Where and how will you use it? Tell me about the last time you needed it."
+    scripted_probes:
+      ru: ["Что именно вы тогда делали и чего не хватило?"]
+      en: ["What exactly did you do then, and what was missing?"]
+    fills: { question: use_how, probes: use_how }
+    chips: goal_kind
+  - id: Q3
+    name: evidence
+    kind: text
+    skippable: false
+    probe_cap: 1
+    question:
+      ru: "Как вы поймёте, что получилось? Что сможете показать или сделать?"
+      en: "How will you know it worked? What would you show or do?"
+    scripted_probes:
+      ru: ["Что вам для этого нужно будет уметь делать?"]
+      en: ["What will you need to be able to do for that?"]
+    fills: { question: evidence, probes: evidence }
+  - id: Q4
+    name: start
+    kind: text
+    skippable: true
+    probe_cap: 1
+    question:
+      ru: "Что вы уже делали с этой темой?"
+      en: "What have you already done with this topic?"
+    scripted_probes:
+      ru: ["Что в этом далось труднее всего?"]
+      en: ["What was the hardest part of that?"]
+    fills: { question: experience, probes: experience }
+    chips: self_level
+  - id: Q5
+    name: constraints
+    kind: form                   # SRV-PLAN's own pace form (WEB-PLAN); SRV-GOAL records nothing from it
+    skippable: true
+  - id: Q6
+    name: focus
+    kind: pick                   # focus and "not needed" lessons on the course outline; needs the course
+    skippable: true
+    question:
+      ru: "Какие уроки важнее всего для этого? Отметьте до пяти, и, если хотите, те, что не нужны."
+      en: "Which lessons matter most for that? Mark up to five, and, if you like, the ones you don't need."
+  - id: Q7
+    name: obstacle
+    kind: text
+    skippable: true
+    probe_cap: 1
+    question:
+      ru: "Что скорее всего помешает?"
+      en: "What is most likely to get in the way?"
+    scripted_probes:
+      ru: ["Если это случится, что вы сделаете?"]
+      en: ["If that happens, what will you do?"]
+    fills: { question: obstacle, probes: if_then }
+  - id: Q8
+    name: confirm
+    kind: confirm
+
+# I1's summary (FR-GOAL-10): the parts whose slot has a question answer, in this order, joined by one space; each
+# answer with trailing whitespace, then every trailing "." and "!", removed (as spikes/intake-cost); the result cut
+# to caps.statement_chars code points and right-stripped. No part → the empty statement (the learner writes one
+# before approving).
+summary_template:
+  - { slot: Q1, ru: "Цель: {answer}.", en: "Goal: {answer}." }
+  - { slot: Q2, ru: "Где применю: {answer}.", en: "Where I will use it: {answer}." }
+  - { slot: Q3, ru: "Как пойму, что получилось: {answer}.", en: "How I will know it worked: {answer}." }
+
+# Shown beside each consent flag (ADR-0046 Decision 6 and open question 3: every flag starts off). The `tutor` and
+# `compile` texts state the residuals ADR-0046 Decisions 4 and 5 require.
+consent_texts:
+  intake:
+    ru: "Отправлять мои ответы модели, чтобы она задавала уточняющие вопросы и предложила формулировку цели (если включить посреди интервью, уйдут и уже данные ответы). Без этого вопросы будут из готового списка."
+    en: "Send my answers to the model, so it can ask follow-up questions and draft my goal statement (turned on mid-interview, it also sends the answers already given). Without this, the questions come from a fixed list."
+  tutor:
+    ru: "Отправлять тьютору мою формулировку цели и одно место применения вместе с вопросами. Тьютор отвечает только по материалу; цель может прозвучать в тексте ответа, а ответ хранится как обычно."
+    en: "Send my goal statement and one place of use to the tutor with my questions. The tutor answers from the material only; an answer may still echo my goal, and answers are stored as usual."
+  compile:
+    ru: "Использовать мою цель (результат и места применения) при сборке уроков: часть примеров будет построена под неё. Такие уроки — содержимое курса: они не меняются при смене цели и удаляются вместе с курсом. Смена цели только предлагает платную пересборку."
+    en: "Use my goal (outcome and places of use) when lessons are compiled: some examples will be built around it. Those lessons are course content: they stay when the goal changes and are deleted with the course. A goal change only offers a paid recompile."
+
+notices:
+  withdraw:
+    ru: "Отозвать: цель перестаёт влиять на курс, история версий остаётся."
+    en: "Withdraw: the goal stops steering the course; its version history stays."
+  delete:
+    ru: "Удалить: все версии цели, ответы интервью и вопросы тьютора о цели удаляются без возможности восстановления."
+    en: "Delete: every version of the goal, the interview answers and the tutor's goal questions are deleted for good."
+  course_delete:
+    ru: "У удалённого курса цель скрыта и ни на что не влияет; при восстановлении курса она вернётся. Удалить её совсем можно на странице цели (до удаления курса или после восстановления) или вместе со всеми данными обучения."
+    en: "A deleted course's goal is hidden and steers nothing; restoring the course brings it back. To delete it for good, delete it on the goal page (before deleting the course or after restoring it) or with all your learning data."

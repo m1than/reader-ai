@@ -1046,6 +1046,47 @@ operations:
       observability: { items: [FR-KB-12] }
       recovery: { items: [FR-KB-8, FR-KB-9, FR-KB-10, INV-KB-5] }
 
+  # SRV-GOAL (V.goal-spec, 2026-12-06; ADR-0046 Rework row 1): approved with its Red tests; the routes join these
+  # operations with Green (its paired OPS-DOD change, S6.SRV-GOAL), the screens with the row-3 web revision.
+  - id: goal.intake
+    title: State one's goal for a course in the structured intake (I2 with the I1 fallback) and approve it
+    surface: [web, api]
+    specs: [SRV-GOAL]
+    routes: ["POST /api/goal/intakes", "GET /api/goal/intakes/{intake_id}", "POST /api/goal/intakes/{intake_id}/steps",
+             "POST /api/goal/intakes/{intake_id}/consent", "POST /api/goal/intakes/{intake_id}/done",
+             "POST /api/goal/intakes/{intake_id}/redo", "POST /api/goal/intakes/{intake_id}/approve",
+             "DELETE /api/goal/intakes/{intake_id}", "POST /api/goal/attach"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-GOAL-3, FR-GOAL-4, FR-GOAL-5, FR-GOAL-6, FR-GOAL-10, FR-GOAL-11, FR-GOAL-12]
+        missing: "no live run yet (the stage-6 live check; until ADR-0046 Rework row 4 every intake call is refused and the intake runs as I1)"
+      security: { items: [FR-GOAL-5, FR-GOAL-22, INV-GOAL-1] }
+      privacy: { items: [FR-GOAL-21, INV-GOAL-3] }
+      a11y: { missing: "the intake screens are specified in SRV-GOAL's row-3 web revision" }
+      latency: { missing: "no sourced budget (spikes/intake-cost measured p95 3.2 s per call; the deadline is 10 s)" }
+      cost: { items: [FR-GOAL-7, FR-GOAL-24], missing: "no measurement over the owner's intakes yet (NFR-GOAL-1)" }
+      observability: { items: [FR-GOAL-21, FR-GOAL-23] }
+      recovery: { items: [FR-GOAL-6, FR-GOAL-9, FR-GOAL-18] }
+  - id: goal.manage
+    title: Read, edit, re-confirm, withdraw, export or delete one's goal for a course
+    surface: [web, api]
+    specs: [SRV-GOAL]
+    routes: ["GET /api/goal", "DELETE /api/goal", "POST /api/goal/versions", "POST /api/goal/reasks",
+             "POST /api/goal/reasks/{reask_id}"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-GOAL-13, FR-GOAL-14, FR-GOAL-17, FR-GOAL-19, FR-GOAL-20]
+        missing: "no live run yet (the stage-6 live check; the archive wiring of export is SRV-EXPORT's, Rework row 11)"
+      security: { items: [FR-GOAL-13, FR-GOAL-19, INV-GOAL-6] }
+      privacy: { items: [FR-GOAL-15, FR-GOAL-19, INV-GOAL-5] }
+      a11y: { missing: "the goal page is specified in SRV-GOAL's row-3 web revision" }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-GOAL-21] }
+      recovery: { items: [FR-GOAL-14, INV-GOAL-7] }
+
   # SRV-LEARNER (S6.SRV-LEARNER, 2026-12-05): the learner model's API. Its UI is WEB-NOTEBOOK's and WEB-SESSION's
   # (not specified yet); the stage-6 live check is the coordinator's.
   - id: learner.session
