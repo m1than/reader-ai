@@ -208,7 +208,9 @@ requirements:
       right, deterministic); `toExcalidraw(spec, role, convert)` (skeletons converted by the injected
       `convert` with the composite element ids `<diagram id>/<node id>` and `<diagram id>/<edge id>`, never
       regenerated, `customData: {diagram, node | edge, concept?, cite?}` on every element, node
-      boxes filled white so drawn arrows bind, arrows from border to border with one end arrowhead, `roughness` from
+      boxes filled white so drawn arrows bind, arrows from border to border with one end arrowhead (from → to, a
+      `contrasts` edge included, so INV-DIAGRAM-1 sees no undirected arrow), each arrow's bound label the edge's
+      `label`, else its `rel` as a word in the course language ("contrasts with" for `contrasts`), `roughness` from
       the config value, every element `locked` in the worked view, given nodes locked in completion and draw, a
       `blank` node's bound label written as the text "?");
       `toText(spec, role, lang)` (the text equivalent: "A → <rel> → B" lines in the course language, hiding what the
@@ -216,7 +218,8 @@ requirements:
       for a graph item before its outcome). Box sizes follow the measured label after the fonts are ready (the spike saw a label overflow a
       200 px box when measured before the font loaded). A diagram taller than its container opens scrolled to content
       and zoomed to fit. A spec that `validate` refuses is never converted: the component renders no canvas and no
-      text equivalent, only the line "This diagram cannot be shown." (as for a refused scene, FR-DIAGRAM-8 (a)),
+      text equivalent, only the line "This diagram cannot be shown." (the same line as FR-DIAGRAM-8 (a), but without
+      the text equivalent, which an invalid spec cannot give),
       posts no event, and, for a graph item, offers no answer control.
     tests_planned:
       - "spec.test.ts [unit]: VEC-DIAGRAM-1 valid and invalid cases with their reasons, one invalid case per code-point range above; toText golden outputs in English and Russian for each role and for a graph item before and after its outcome"
@@ -336,7 +339,8 @@ requirements:
       - "e2e/web/diagram/keys.spec.ts [browser]: Ctrl+O, Ctrl+S, Ctrl+Shift+E, Cmd+K, Ctrl+K, Ctrl+/, Ctrl+Shift+P, ?, f, 9, k, each pressed with a node selected, change neither the active tool, the element count nor the open dialogs, and open no file chooser; every ALLOWED_KEYS entry still works"
   - id: FR-DIAGRAM-12
     text: >-
-      **Views and the graph control.** `DiagramView({spec, role, lang})` renders ADR-0047 Decision 5's role: `worked`
+      **Views and the graph control.** `DiagramView({spec, role, lang, cellId, sessionId})` (`sessionId` the open
+      learner session's id, or null with no learner session; FR-DIAGRAM-13's posts use it and `cellId`) renders ADR-0047 Decision 5's role: `worked`
       (view mode, every element locked); `completion` (given elements locked, each `blank` node's label shown as "?"
       and each `blank` edge absent; the learner types each missing label into a text field beside the canvas, named
       by its neighbours, and draws the missing edges on the canvas or with the keyboard form; the canvas labels are
@@ -350,18 +354,23 @@ requirements:
       never a separate set: adding a pair adds through `updateScene` an arrow bound to both given nodes with one end
       arrowhead and a fresh element id (never `<diagram id>/<edge id>`), and removing a pair removes every arrow that
       gives it; its list is FR-DIAGRAM-6's pairs of the current scene. So the scene is the one source, and the pairs
-      posted are `fromScene` of it whichever input drew them (the same holds for a completion or draw view's keyboard
-      form, FR-DIAGRAM-13); unbound and undirected arrows and free text are counted on screen ("2 arrows are not
+      posted are `fromScene` of it whichever input drew them. A completion or draw view's keyboard form works the
+      same way, except that its list and its removal run over the scene minus the shown edges' arrows (element ids
+      `<diagram id>/<edge id>`), as FR-DIAGRAM-13's post does, so it never lists or removes a shown edge; unbound and undirected arrows and free text are counted on screen ("2 arrows are not
       connected"), and while any remain, submitting asks for confirmation ("Submit anyway"); submit posts the learner
       event of ADR-0041 with `response` = the pairs; the key stays hidden, and the text equivalent lists the nodes
       only, until the server returns the outcome, then the reference and the counts of missing, reversed and extra
       edges are shown. The client refuses to submit a pair with an unknown node (`pair_unknown_node`), a self-loop
       (`pair_self_loop`) or more than `bounds.response_pairs` pairs (`pairs_too_many`), as the server does.
-      `diff(pairs, key)` computes ADR-0047 Decision 3's counts for display; the server's grade is the one recorded.
+      `diff(pairs, key)` computes ADR-0047 Decision 3's counts for a graph item's display; `diffDrawn(pairs, hidden)`
+      computes Decision 6's counts for a completion or draw view's "Check" (`hidden` the hidden edges with their
+      `rel`; Decision 6's merge, `contrasts` matched in either direction, and fixed matching order). Both are display
+      only; the server's grade or counts are the ones recorded.
     tests_planned:
       - "views.test.tsx [unit]: each role's elements and locks; completion shows '?' on blank nodes, a text field per blank label and the keyboard form for blank edges, and an edit of a canvas label is restored; completion with an empty blank is worked; none opens worked; completion and draw show the reference after Check; the label comparison"
       - "graph-answer.test.tsx [unit]: a pair added by the keyboard form is an arrow in the scene (bound, one end arrowhead, not a `<diagram id>/<edge id>` id) and its removal removes every arrow giving it, including one drawn on the canvas; the form's list equals fromScene of the scene; canvas and keyboard form give the same pairs; the refusals; 'Submit anyway' while unbound arrows remain; the key and the edges of the text equivalent hidden before the outcome"
-      - "diff.test.ts [unit]: VEC-DIAGRAM-3"
+      - "diff.test.ts [unit]: VEC-DIAGRAM-3, Decision 3's graph cases through diff and Decision 6's drawn-view cases through diffDrawn"
+      - "views.test.tsx [unit]: in completion and draw, the keyboard form's list leaves out shown edges and its removal never removes a shown edge's arrow; Check of B → A against a hidden A contrasts B shows 0 missing, 0 reversed, 0 extra"
   - id: FR-DIAGRAM-13
     text: >-
       **Diagram events (client side).** When a cell diagram's view is first displayed in a learner session, the
@@ -374,8 +383,8 @@ requirements:
       `bounds.response_pairs`, checked as for a graph answer), and the event's `client` object with exactly the
       integer keys `{unbound_arrows, undirected_arrows, free_texts}`, each 0 to `bounds.scene_elements` (SRV-LEARNER's
       `event_contract.common.client` admits these three for `diagram_drawn` only, ADR-0047 Rework row 4; the server
-      stores the object in `detail.client`). A failed
-      post is retried with the same body at most `bounds.event_retries` times, after `bounds.event_retry_delays_s`,
+      stores the object in `detail.client`). A failed post (a network error or a 5xx answer; a 200 whose result
+      marks the event refused, or a 4xx, is final and not retried) is retried with the same body at most `bounds.event_retries` times, after `bounds.event_retry_delays_s`,
       and never blocks the view. With no learner session open (the owner's preview, G2, Storybook), nothing is posted.
     tests_planned:
       - "events.test.tsx [unit]: one diagram_shown per first display, none on re-render, none for a graph item, and for a `none` view only after it is opened; diagram_drawn body; no role or version field; no post without a session; a failed post retried 3 times at 1, 2 and 4 s with the same body, then dropped, the view unaffected"

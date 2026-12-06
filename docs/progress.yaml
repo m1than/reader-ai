@@ -2786,7 +2786,9 @@ tasks:
         spec/modules/WEB-DIAGRAM.yaml as `draft`. Also: deep-reviewer did not return approve within the four allowed
         rounds (round 4: changes, 1 blocking, fixed in f22b9f16); the owner-allowed fifth round returned changes (3
         blocking, fixed on V/diagrams-r5); the owner-allowed sixth round returned changes (4 blocking, fixed on
-        V/diagrams-r6, not re-reviewed); a seventh round needs the owner",
+        V/diagrams-r6); under the owner's standing rule (confirm round 8, item 2) the seventh round returned changes
+        (1 blocking, fixed on V/diagrams-r7) and the eighth round returned VERDICT approve (non-blocking items
+        applied without another round); acceptance is the owner's",
       ask: "ADR-0047 open questions, each with the agent's recommendation: (1) accept Excalidraw 0.18.1 patched at
         build time by the fail-closed plugin, CSP unchanged, Mermaid the notebook fallback — yes; (2) `graph` grading
         by exact edge-set equality, no partial credit — yes (alternative: extras allowed); (3) the role table new →
@@ -2795,9 +2797,9 @@ tasks:
         review session — yes; (5) maps of the `requires` graph (hub, course, prerequisite strip) as native SVG, decided
         with the hub — yes; (6) roughness 0 (clean, Calm) — yes; (7) stay on 0.18.1 until an advisory or a needed fix,
         upgrade only with a new table and a passing harness — yes; (8) the paid `diagram-cost` spike (<= $16) after the
-        prerequisites-cost re-run (bounded by $12.74), under its own budget line ($43.95 of live_runs_usd $90 left on
-        2026-12-06) — yes. Then accept ADR-0047 as fixed after round 6, or allow a seventh deep-reviewer round",
-      review: "deep-reviewer (Fable), 4 rounds, all `changes`. Round 1 on f2a40131, 9 blocking → 0c08809b: plugin path
+        prerequisites-cost re-run (bounded by $12.74), under its own budget line ($43.94 of live_runs_usd $90 left on
+        2026-12-06) — yes. Then accept or reject ADR-0047 (reviewed to approve in round 8)",
+      review: "deep-reviewer (Fable), 8 rounds: rounds 1-7 `changes` (blocking 9, 7, 4, 1, 3, 4, 1), round 8 `approve`. Round 1 on f2a40131, 9 blocking → 0c08809b: plugin path
         web/build/ git-ignored → web/patch/; graph item underspecified → key derived by code from one diagram's edges
         of one rel, diagrams in notebook metadata; code-derived diagrams contradicted cells, ADR-0005/0009/0039
         amendments missing → added with pointer lines and FR-PIPELINE ids; direction from bindings → from arrowheads,
@@ -2855,7 +2857,28 @@ tasks:
         FR-NOTEBOOK-1; row 4 names FR-LEARNER-20 (grading.py writes detail) and the graph detail bound (~2.3 KB vs
         4096); FR-DIAGRAM-11 as an outcome with a window capture listener registered first; FR-DIAGRAM-14's Red
         reachability (stubbed lesson and session payload) in the spec header; self-loop arrows counted unbound;
-        FR-DIAGRAM-9 restores shown edges too. Not re-reviewed (a seventh round needs the owner)",
+        FR-DIAGRAM-9 restores shown edges too. Round 7 (owner standing rule, confirm round 8 item 2) on V/wave4 at
+        f6785057: changes, 1 blocking, fixed on V/diagrams-r7 in f23e91af: (1) no read handed SRV-LEARNER a
+        revision's cell diagrams, yet roles, diagram_shown's check and copy and diagram_drawn's grading need them →
+        RevisionItems (graded_items_of) gains `diagrams` (diagram id, cell id, concept, node ids, edges as (edge id,
+        from, to, rel), blank; cell-shown diagrams only, a graph item's key only via Item.graph), named in Decisions
+        3, 5 and 6, Rework row 3 (FR-LESSON-34, VEC-LESSON-4, test_graded_items.py, test_graded_items_db.py), row 4
+        (Published reads header, FR-LEARNER-3, -5) and WEB-DIAGRAM's SRV-LESSON note. Non-blocking applied in the
+        same commit: row 4 gains INV-LEARNER-1 and FR-LEARNER-24, three cut points; budget $46.06 spent, $43.94
+        left; the day_budget cut runs over the route cut's result; contrasts merge on the unordered pair, vectors
+        rewritten; the posted `client` object's three keys named; fallback blocks kept out of model inputs;
+        V.web-diagram names rows 2, 3, 4, 6, 7 and the WEB-NOTEBOOK answer-control revision; FR-DIAGRAM-9's baseline
+        after the package's restore and a 0-updateScene-at-rest test; spec_invalid rendering and the label code
+        points; the keyboard form edits the scene. Round 8 (the last allowed) on f23e91af: VERDICT approve, 0
+        blocking; its 11 non-blocking items applied without another round on V/diagrams-r7: diagram_drawn refused
+        event_invalid unless the stored role is completion or draw, item_unknown for a (cell, diagram) not in
+        RevisionItems.diagrams, lesson_unknown on a deleted lesson; pairs stored in detail.pairs (fits 4,096 B); the
+        store refuses a cell showing a graph item's diagram and the graph rel enum has no contrasts; diffDrawn for
+        drawn views beside diff, tests split; completion and draw keyboard forms skip shown edges; spec_invalid line
+        wording; V.web-diagram Green with rows 2 and 6 (row 4 stubbed) and owns the WEB-NOTEBOOK answer-control
+        revision; to_compact drops the blocks for every model step and the compact output gains diagrams; an empty
+        blank makes the role worked; arrow labels (label, else the rel word) and contrasts drawn with one arrowhead;
+        DiagramView takes cellId and sessionId, and a failed post is a network error or 5xx",
       result: "docs/adr/0047-visual-diagrams-excalidraw.md (proposed; amends ADR-0004, 0005, 0009, 0013, 0039, 0041,
         one pointer line each); spec/modules/WEB-DIAGRAM.yaml (draft); one sentence in the WEB-RENDER roadmap row and
         A4 sentences in the SRV-PIPELINE, SRV-LESSON, SRV-LEARNER, WEB-NOTEBOOK and WEB-UI rows; the owner task
@@ -2878,9 +2901,10 @@ tasks:
         decided after it",
       reason: "ADR status is the owner's (H3); deep-reviewer returned changes in 4 rounds (AGENTS.md: blocked after
         four rounds); the owner-allowed fifth round (on 0ff01631) returned changes, 3 blocking, fixed on V/diagrams-r5;
-        the owner-allowed sixth round (on cc60cd14) returned changes, 4 blocking, fixed on V/diagrams-r6 but not
-        re-reviewed (V.adr-visual-diagrams review)",
-      ask: "ADR-0047: accept as fixed after round 6, or allow a seventh deep-reviewer round; open questions
+        the owner-allowed sixth round (on cc60cd14) returned changes, 4 blocking, fixed on V/diagrams-r6; round 7
+        (on f6785057) returned changes, 1 blocking, fixed on V/diagrams-r7; round 8 (on f23e91af) returned VERDICT
+        approve, its non-blocking items applied (V.adr-visual-diagrams review)",
+      ask: "accept or reject ADR-0047 (reviewed to approve in round 8); open questions
         1-8 with recommended answers in the ADR (Excalidraw 0.18.1 patched at build, CSP unchanged, Mermaid fallback;
         graph answers by exact edge-set equality; role table; at most 3 diagrams and 2 graph items per lesson;
         hub/course maps as native SVG; roughness 0; stay on 0.18.1; diagram-cost (<= $16) after the
@@ -2891,9 +2915,10 @@ tasks:
         Storybook with the plugin, absolute font path; plus ADR-0047's Rework rows 2 (WEB-UI: pin, plugin in both
         builds, stale-build inputs, INV-UI-4 and FR-UI-9), 3 (SRV-LESSON, incl. Item.graph and
         RevisionItems.diagrams), 4 (SRV-LEARNER), 6 (WEB-NOTEBOOK diagram slot, FR-NOTEBOOK-1) and 7 (SRV-SKILLS),
-        and the WEB-NOTEBOOK answer-control revision of ADR-0041 that hosts the graph control (no task yet; WEB-DIAGRAM
-        FR-DIAGRAM-14's graph-item scenario stays Red until it lands). WEB-DIAGRAM reaches Green only with rows 2, 4
-        and 6 and that revision" }
+        and the WEB-NOTEBOOK answer-control revision of ADR-0041 that hosts the graph control, which this task owns
+        (no separate task; WEB-DIAGRAM FR-DIAGRAM-14's graph-item scenario stays Red until it lands). WEB-DIAGRAM
+        reaches Green with rows 2 and 6 and that revision; until row 4 serves roles and the event routes, WEB-UI's test
+        server stubs them (spec header) and every learner gets the worked role (ADR-0047 first slice)" }
   - { id: V.spike.diagram-cost, stage: V, kind: spike, status: todo,
       needs: [V.owner.adr-0047, V.spike.prerequisites-cost],
       what: "ADR-0047: paid compile with diagrams (at most 3 per lesson) and graph items; pass rule in the ADR; at most
