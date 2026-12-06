@@ -1,0 +1,89 @@
+# VEC-EXPORT-1 — FR-EXPORT-10 (kb part) and FR-EXPORT-11 (recall part) format cases, written by hand for SRV-EXPORT.
+# Synthetic text; no book text. Each case gives the part's files (path -> UTF-8 text) and whether the check passes;
+# a failing case names the problem kind its single defect must produce (`problem`, a code from formats.py).
+kb:
+  - name: valid-pair
+    ok: true
+    files:
+      sectors.json: '{"sectors": [{"path": "crypto/hash", "description": "Hash functions"}]}'
+      knowledge/crypto/hash/preimage-resistance.md: |
+        ---
+        id: f-1
+        kind: definition
+        sectors: [crypto/hash]
+        citations: [{span: "loc:1", page: 12}]
+        verified: true
+        created_at: "2026-12-01T10:00:00+00:00"
+        updated_at: "2026-12-01T10:00:00+00:00"
+        ---
+        Hard to invert. See [[collision-resistance|collisions]].
+      knowledge/crypto/hash/collision-resistance.md: |
+        ---
+        id: f-2
+        kind: conclusion
+        sectors: [crypto/hash]
+        citations: []
+        verified: false
+        created_at: "2026-12-01T10:00:00+00:00"
+        updated_at: "2026-12-02T10:00:00+00:00"
+        ---
+        Implies [[preimage-resistance]] only in part.
+  - name: no-front-matter
+    ok: false
+    problem: front_matter
+    files:
+      sectors.json: '{}'
+      knowledge/a/x.md: "Just text.\n"
+  - name: unknown-kind
+    ok: false
+    problem: kind
+    files:
+      sectors.json: '{}'
+      knowledge/a/x.md: "---\nid: x\nkind: opinion\nsectors: [a]\ncitations: []\nverified: true\ncreated_at: \"2026-12-01T10:00:00+00:00\"\nupdated_at: \"2026-12-01T10:00:00+00:00\"\n---\nBody.\n"
+  - name: verified-not-boolean
+    ok: false
+    problem: verified
+    files:
+      sectors.json: '{}'
+      knowledge/a/x.md: "---\nid: x\nkind: erratum\nsectors: [a]\ncitations: []\nverified: \"yes\"\ncreated_at: \"2026-12-01T10:00:00+00:00\"\nupdated_at: \"2026-12-01T10:00:00+00:00\"\n---\nBody.\n"
+  - name: dangling-wikilink
+    ok: false
+    problem: wikilink
+    files:
+      sectors.json: '{}'
+      knowledge/a/x.md: "---\nid: x\nkind: tradeoff\nsectors: [a]\ncitations: []\nverified: true\ncreated_at: \"2026-12-01T10:00:00+00:00\"\nupdated_at: \"2026-12-01T10:00:00+00:00\"\n---\nSee [[nowhere]].\n"
+  - name: duplicate-stem
+    ok: false
+    problem: stem
+    files:
+      sectors.json: '{}'
+      knowledge/a/x.md: "---\nid: x1\nkind: decision\nsectors: [a]\ncitations: []\nverified: true\ncreated_at: \"2026-12-01T10:00:00+00:00\"\nupdated_at: \"2026-12-01T10:00:00+00:00\"\n---\nOne.\n"
+      knowledge/b/x.md: "---\nid: x2\nkind: decision\nsectors: [b]\ncitations: []\nverified: true\ncreated_at: \"2026-12-01T10:00:00+00:00\"\nupdated_at: \"2026-12-01T10:00:00+00:00\"\n---\nTwo.\n"
+  - name: missing-sectors-json
+    ok: false
+    problem: sectors_json
+    files:
+      knowledge/a/x.md: "---\nid: x\nkind: measurement\nsectors: [a]\ncitations: []\nverified: true\ncreated_at: \"2026-12-01T10:00:00+00:00\"\nupdated_at: \"2026-12-01T10:00:00+00:00\"\n---\nBody.\n"
+recall:
+  - name: valid
+    ok: true
+    files:
+      recall/cards.csv: "card_id,front,back\r\nc1,\"What is a nonce?\",\"A number used once\"\r\n"
+      recall/reviews.csv: "card_id,reviewed_at,rating\r\nc1,2026-12-01T10:00:00+00:00,3\r\n"
+  - name: missing-column
+    ok: false
+    problem: header
+    files:
+      recall/cards.csv: "card_id,front\r\nc1,x\r\n"
+      recall/reviews.csv: "card_id,rating\r\nc1,3\r\n"
+  - name: short-record
+    ok: false
+    problem: record
+    files:
+      recall/cards.csv: "card_id,front,back\r\nc1,x\r\n"
+      recall/reviews.csv: "card_id,reviewed_at,rating\r\n"
+  - name: missing-reviews
+    ok: false
+    problem: missing
+    files:
+      recall/cards.csv: "card_id\r\nc1\r\n"

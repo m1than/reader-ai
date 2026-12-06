@@ -1,0 +1,17 @@
+# VEC-EXPORT-2 — FR-EXPORT-4's slug rule, written by hand for SRV-EXPORT (synthetic titles, no book text).
+# Each case: title -> expected slug.
+cases:
+  - { title: "Lesson 1: Hashes", slug: "Lesson 1_ Hashes" }
+  - { title: "Хеш-функции и SHA-256", slug: "Хеш-функции и SHA-256" }
+  - { title: "a/b\\c", slug: "a_b_c" }
+  - { title: "../etc/passwd", slug: "_etc_passwd" }
+  - { title: "  spaced\t\tout  ", slug: "spaced out" }
+  - { title: "...", slug: "untitled" }
+  - { title: "", slug: "untitled" }
+  - { title: "[[Link]] #tag ^block |pipe", slug: "__Link__ _tag _block _pipe" }
+  - { title: "éte", slug: "éte" }
+  - { title: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", slug: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }
+  - { title: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bcccccccccc", slug: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+  - { title: "Глава 3. Подписи.", slug: "Глава 3. Подписи" }
+  - { title: "Bitcoin \U0001F680", slug: "Bitcoin _" }
+  - { title: "tab\there", slug: "tab here" }

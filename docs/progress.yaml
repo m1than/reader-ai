@@ -5151,7 +5151,11 @@ tasks:
         property test over recorded model outputs; fewer lines of code wins unless the other rebuilds >= 30% fewer
         overlays on a pack rebuild; also runs the facet-filter and current-state ablation on three sources" }
   - { id: S7.SRV-KB, stage: 7, kind: module, track: ai, status: todo, needs: [S5.live, S7.spike.pack-links] }
-  - { id: S7.SRV-EXPORT, stage: 7, kind: module, track: product, status: todo, needs: [S7.SRV-KB] }
+  - { id: S7.SRV-EXPORT, stage: 7, kind: module, track: product, status: in_progress, needs: [S7.SRV-KB],
+      branch: V/export, spec: spec/modules/SRV-EXPORT.yaml,
+      note: "plan track A8 (docs/plans/finish-v1-2026-12.md): started before S7.SRV-KB by the plan; the kb and recall
+        parts are hooks (FR-EXPORT-9) that SRV-KB (A7) and SRV-RECALL (A5) implement, pending until they land.
+        Spec drafted 2026-12-07; deep-reviewer rounds follow (privacy and data ownership: complex area)" }
   - { id: S7.SRV-MCP, stage: 7, kind: module, track: ai, status: todo, needs: [S7.SRV-KB],
       note: "ADR-0040 stage 3, once accepted: before 4,000 or the judge-first order is the real mcp default, the SRV-MCP
         evaluation re-measures them on real MCP over shareable L1 material (4,000 vs 2,000 never judge; judge first at
