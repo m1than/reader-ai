@@ -376,7 +376,9 @@ operations:
   - id: lesson.open
     title: Open a lesson and read it (markdown, math, code, citations, open findings)
     surface: [web]
-    specs: [SRV-LESSON, WEB-NOTEBOOK, WEB-RENDER, WEB-UI]
+    # WEB-DIAGRAM (2026-12-06, V.web-diagram): lesson diagrams render in this operation once WEB-NOTEBOOK's diagram
+    # slot lands (ADR-0047 Rework row 6); its items join the cells then.
+    specs: [SRV-LESSON, WEB-NOTEBOOK, WEB-RENDER, WEB-UI, WEB-DIAGRAM]
     routes: ["GET /api/lessons/{lesson_id}", "GET /api/lessons/{lesson_id}/revisions/{sha256}"]
     gate: tracked
     criteria:
