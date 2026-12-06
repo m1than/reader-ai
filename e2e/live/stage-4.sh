@@ -64,7 +64,18 @@ child browser "$OUT/browser/browser.txt" learner_suite
 
 section "Storybook (WEB-UI)"
 storybook_served() { local body; body="$(curl -fsSk "$READER_URL/storybook/")" && grep -qi 'storybook' <<<"$body"; }
-check "/storybook answers 200 with Storybook (WEB-UI defers serving it to 4b)" storybook_served
+check "/storybook answers 200 with Storybook (WEB-UI FR-UI-36)" storybook_served
+# OPS-DEPLOY FR-DEPLOY-7: Storybook pages carry its own CSP (scripts by hash, same-origin framing), every other path
+# the app CSP (frame-ancestors 'none').
+csp_of() { curl -fsSk -o /dev/null -D - "$READER_URL$1" | tr -d '\r' | grep -i '^content-security-policy:'; }
+storybook_csp() {
+  local sb app
+  sb="$(csp_of /storybook/)" && app="$(csp_of /)" \
+    && grep -q "script-src 'self' 'sha256-" <<<"$sb" && grep -q "frame-ancestors 'self'" <<<"$sb" \
+    && ! grep -q "script-src[^;]*unsafe" <<<"$sb" \
+    && grep -q "frame-ancestors 'none'" <<<"$app" && ! grep -q "sha256-" <<<"$app"
+}
+check "/storybook/ carries the Storybook CSP and / the app CSP (OPS-DEPLOY FR-DEPLOY-7)" storybook_csp
 
 cat <<'EOF'
 

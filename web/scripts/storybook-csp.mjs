@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // WEB-UI FR-UI-36 / OPS-DEPLOY FR-DEPLOY-7: the Storybook CSP in deploy/Caddyfile allows scripts only by hash, so the
 // hash set must equal the inline scripts of the build. `npm run build-storybook` runs this after `storybook build`
-// (so tools/ci-local.sh's Storybook step fails on drift), and e2e/web/ui/storybook.spec.ts imports the functions.
+// (so tools/ci-local.sh's Storybook step fails on drift), and e2e/web/ui/storybook.spec.ts spawns this script. Not run
+// in caddy.Dockerfile: the image copies neither deploy/Caddyfile nor web/scripts (FR-DEPLOY-2's allow-list), and the
+// opt-in [image: build] test compares the image's pages with the Caddyfile instead.
 //   node scripts/storybook-csp.mjs        exit 1 and print the hashes the Caddyfile must list when they differ
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
