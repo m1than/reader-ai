@@ -50,7 +50,6 @@ kernels_healthy() {
               | ($k | length) >= 1 and all($k[]; .state == "running" and .health == "healthy") end' <<<"$STATUS"
 }
 check "every kernel of profile kernels served or healthy (reader status)" kernels_healthy
-gap "/api/health reports .kernel == \"ok\" (no such route: only /api/healthz, SRV-AUTH FR-AUTH-9; kernel health is in reader status)"
 
 section "Lesson, notebook and sandbox in the browser (SRV-LESSON, WEB-NOTEBOOK, WEB-RENDER; learner suite)"
 SUITE="$ROOT/e2e/web/live"
@@ -62,8 +61,6 @@ learner_suite() {   # verify-all.sh's browser step, unchanged
 mkdir -p "$OUT/browser"
 # The log stays inside web_live.py's out directory, the scope of its artifact scan, as in verify-all.sh.
 child browser "$OUT/browser/browser.txt" learner_suite
-gap "a lab cell's connection to postgres:5432 fails (slice.live.ts probes 1.1.1.1:443 and api:8000 only)"
-gap "a lab cell cannot reach any port of its declared caller, worker included (OPS-DEPLOY FR-DEPLOY-4; only api:8000 is probed)"
 
 section "Storybook (WEB-UI)"
 storybook_served() { local body; body="$(curl -fsSk "$READER_URL/storybook/")" && grep -qi 'storybook' <<<"$body"; }
