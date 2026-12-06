@@ -75,6 +75,7 @@ jobs:
           - { shard: auth, dirs: tests/auth tests/tutor }
           - { shard: lessons, dirs: tests/lessons tests/freshness tests/deploy }
           - { shard: jobs, dirs: tests/jobs tests/obs }
+          - { shard: kb-learner, dirs: tests/kb tests/learner }
           - { shard: pipeline, dirs: tests/pipeline tests/kernels }
           - { shard: sandbox, dirs: tests/sandbox }
     steps:
