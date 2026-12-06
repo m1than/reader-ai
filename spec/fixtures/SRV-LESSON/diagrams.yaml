@@ -1,0 +1,92 @@
+# VEC-LESSON-5 — diagrams in a lesson (SRV-LESSON diagram_revision: FR-LESSON-1 step 7d, FR-LESSON-4 step 2b,
+# FR-LESSON-33, FR-LESSON-34, FR-LESSON-36; ADR-0047 D2, D3). `base_ops` mutate F01.ipynb (VEC-LESSON-2) as VEC-LESSON-3
+# does (RFC 6902; json.dumps with ensure_ascii=False); each case applies its `ops` after them. `write` is FR-LESSON-4's
+# code (null: the write succeeds). Labels are placeholders, the span references are made up (a counting hash), the
+# concept ids are synthetic; no book text.
+#
+# The base: two diagrams in the notebook metadata; `dia:fork` shown by the explain cell (cell 2); `dia:graph` named by
+# the graph item k5 of an appended check cell (cell 10) and shown by no cell.
+source: F01.ipynb
+base_ops:
+  - op: add
+    path: /metadata/reader/diagrams
+    value:
+      - id: "dia:fork"
+        concept: "con:longest-chain"
+        nodes:
+          - { id: a, label: "Honest chain" }
+          - { id: b, label: "Attacker \"fork\" #1 <q>", concept: "con:catch-up-probability" }
+          - { id: c, label: "Блок & цепь", cite: "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p2:0-10" }
+        edges:
+          - { id: e1, from: a, to: b, rel: causes, label: "pulls ahead", cite: "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p2:0-10" }
+          - { id: e2, from: b, to: c, rel: flows_to, cite: "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p2:11-20" }
+          - { id: e3, from: a, to: c, rel: contrasts, cite: "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p2:11-20" }
+        blank: [e2]
+      - id: "dia:graph"
+        nodes:
+          - { id: x, label: "Sunlight" }
+          - { id: y, label: "Heat" }
+          - { id: z, label: "Wind" }
+        edges:
+          - { id: g1, from: x, to: y, rel: causes, cite: "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p3:0-10" }
+          - { id: g2, from: y, to: z, rel: causes, cite: "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p3:0-10" }
+          - { id: g3, from: x, to: z, rel: part_of, cite: "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p3:11-20" }
+          - { id: g4, from: y, to: x, rel: causes, cite: "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p3:11-20" }
+  - { op: add, path: /cells/2/metadata/reader/diagram, value: "dia:fork" }
+  - op: add
+    path: /cells/-
+    value:
+      cell_type: markdown
+      id: f01-check
+      source: ["Check yourself."]
+      metadata:
+        reader:
+          kind: check
+          sectors: [consensus]
+          provenance: { stage: fixture }
+          items:
+            - { id: k1, text: "Which chain wins when q < p?", concepts: ["con:longest-chain"], answer: { type: choice, options: ["The honest chain", "The attacker's chain"], correct: 0 } }
+            - { id: k5, text: "Draw every causes arrow between these.", concepts: ["con:longest-chain"], answer: { type: graph, diagram: "dia:graph", rel: causes } }
+
+# What FR-LESSON-34 reads from the base, and the block FR-LESSON-36 writes into cell 2 (its stored source is F01's
+# cell-2 source, joined, then "\n\n", then `block`).
+expected:
+  graph_items:
+    - { cell_id: f01-check, item_id: k1, graph: null }
+    - { cell_id: f01-check, item_id: k5, graph: { nodes: [x, y, z], key: [[x, y], [y, x], [y, z]] } }
+  cell_diagrams:
+    - { diagram_id: "dia:fork", cell_id: f01-explain, concept: "con:longest-chain", nodes: [a, b, c], edges: [[e1, a, b, causes], [e2, b, c, flows_to], [e3, a, c, contrasts]], blank: [e2] }
+  fallback_cell: f01-explain
+  block: "```mermaid reader-diagram\nflowchart LR\n  n1[\"Honest chain\"]\n  n2[\"Attacker #quot;fork#quot; #35;1 #lt;q#gt;\"]\n  n3[\"Блок #amp; цепь\"]\n  n1 -->|\"causes: pulls ahead\"| n2\n  n2 -->|\"flows_to\"| n3\n  n1 ---|\"contrasts\"| n3\n```"
+  parsed:
+    labels: ["Honest chain", "Attacker \"fork\" #1 <q>", "Блок & цепь"]
+    edges: [[0, 1, causes, "pulls ahead"], [1, 2, flows_to, null], [0, 2, contrasts, null]]
+
+cases:
+  - { id: base, ops: [], write: null }
+  - { id: tradeoff-shows-a-second-diagram, ops: [{ op: add, path: /metadata/reader/diagrams/-, value: { id: "dia:second", nodes: [{ id: p, label: "P" }, { id: q, label: "Q" }], edges: [{ id: pq, from: p, to: q, rel: produces, cite: "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:0-1" }] } }, { op: add, path: /cells/5/metadata/reader/diagram, value: "dia:second" }], write: null }
+  - { id: stale-block-rewritten, ops: [{ op: add, path: /cells/2/source/-, value: "\n\n```mermaid reader-diagram\nflowchart LR\n  n1[\"Wrong\"]\n```" }], write: null, stored_like: base }
+  - { id: block-in-a-cell-without-diagram-removed, ops: [{ op: add, path: /cells/1/source/-, value: "\n\n```mermaid reader-diagram\nflowchart LR\n  n1[\"Key leak\"]\n```" }], write: null, stored_like: base }
+  - { id: fence-in-a-code-cell-untouched, ops: [{ op: add, path: /cells/6/source/-, value: "\n# ```mermaid reader-diagram\n# ```" }], write: null, code_cell_unchanged: f01-lab }
+  - { id: four-diagrams, ops: [{ op: add, path: /metadata/reader/diagrams/-, value: { id: "dia:d3", nodes: [{ id: p, label: "P" }, { id: q, label: "Q" }], edges: [{ id: pq, from: p, to: q, rel: produces, cite: "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:0-1" }] } }, { op: add, path: /metadata/reader/diagrams/-, value: { id: "dia:d4", nodes: [{ id: p, label: "P" }, { id: q, label: "Q" }], edges: [{ id: pq, from: p, to: q, rel: produces, cite: "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:0-1" }] } }], write: cell_schema }
+  - { id: duplicate-diagram-ids, ops: [{ op: replace, path: /metadata/reader/diagrams/1/id, value: "dia:fork" }, { op: replace, path: /cells/10/metadata/reader/items/1/answer/diagram, value: "dia:fork" }, { op: remove, path: /cells/2/metadata/reader/diagram }], write: cell_schema }
+  - { id: cell-names-no-diagram, ops: [{ op: replace, path: /cells/2/metadata/reader/diagram, value: "dia:nope" }], write: cell_schema }
+  - { id: two-cells-show-one-diagram, ops: [{ op: add, path: /cells/5/metadata/reader/diagram, value: "dia:fork" }], write: cell_schema }
+  - { id: cell-shows-a-graph-items-diagram, ops: [{ op: add, path: /cells/5/metadata/reader/diagram, value: "dia:graph" }], write: cell_schema }
+  - { id: graph-item-names-no-diagram, ops: [{ op: replace, path: /cells/10/metadata/reader/items/1/answer/diagram, value: "dia:nope" }], write: cell_schema }
+  - { id: graph-rel-without-an-edge, ops: [{ op: replace, path: /cells/10/metadata/reader/items/1/answer/rel, value: produces }], write: cell_schema }
+  - { id: graph-rel-contrasts, ops: [{ op: replace, path: /cells/10/metadata/reader/items/1/answer/rel, value: contrasts }], write: cell_schema }
+  - { id: graph-extra-key, ops: [{ op: add, path: /cells/10/metadata/reader/items/1/answer/key, value: [[x, y]] }], write: cell_schema }
+  - { id: graph-on-a-diagnostic-question, ops: [{ op: add, path: /cells/0/metadata/reader/questions/1/concepts, value: ["con:longest-chain"] }, { op: add, path: /cells/0/metadata/reader/questions/1/answer, value: { type: graph, diagram: "dia:graph", rel: causes } }], write: cell_schema }
+  - { id: diagram-on-a-lab-cell, ops: [{ op: add, path: /cells/6/metadata/reader/diagram, value: "dia:graph" }], write: cell_schema }
+  - { id: diagram-on-a-check-cell, ops: [{ op: add, path: /cells/10/metadata/reader/diagram, value: "dia:graph" }], write: cell_schema }
+  - { id: legacy-span-as-cite, ops: [{ op: replace, path: /metadata/reader/diagrams/0/edges/0/cite, value: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:3" }], write: cell_schema }
+  - { id: unparsable-locator-cite, ops: [{ op: replace, path: /metadata/reader/diagrams/0/edges/0/cite, value: "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p2:9-3" }], write: cell_schema }
+  - { id: blank-names-no-id, ops: [{ op: replace, path: /metadata/reader/diagrams/0/blank, value: [e9] }], write: cell_schema }
+  - { id: edge-id-equal-to-a-node-id, ops: [{ op: replace, path: /metadata/reader/diagrams/0/edges/0/id, value: a }], write: cell_schema }
+  - { id: self-edge, ops: [{ op: replace, path: /metadata/reader/diagrams/0/edges/1/to, value: b }], write: cell_schema }
+  - { id: dangling-edge, ops: [{ op: replace, path: /metadata/reader/diagrams/0/edges/1/to, value: zz }], write: cell_schema }
+  - { id: duplicate-edge, ops: [{ op: add, path: /metadata/reader/diagrams/0/edges/-, value: { id: e4, from: a, to: b, rel: causes, cite: "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p2:0-10" } }], write: cell_schema }
+  - { id: reverse-contrasts-duplicate, ops: [{ op: add, path: /metadata/reader/diagrams/0/edges/-, value: { id: e4, from: c, to: a, rel: contrasts, cite: "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p2:0-10" } }], write: cell_schema }
+  - { id: label-with-percent-percent, ops: [{ op: replace, path: /metadata/reader/diagrams/0/nodes/0/label, value: "50%% done" }], write: cell_schema }
+  - { id: label-with-backtick, ops: [{ op: replace, path: /metadata/reader/diagrams/0/nodes/0/label, value: "a`b" }], write: cell_schema }
