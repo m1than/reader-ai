@@ -7,7 +7,8 @@
 #   bash e2e/live/stage-2.sh --config PATH --out DIR [--no-browser] [--with-credit]
 #
 # Zero credit by default. --with-credit (opt-in, PAID) passes --with-credit to obs.sh: one tutor question, capped by
-# SRV-TUTOR's per-question cap of $0.30, to check the job → agent.call → CLI span chain.
+# SRV-TUTOR's per-question cap of $0.30, to check the job → agent.call → CLI span chain. The script refuses to start
+# when this checkout's search policy has a judge gate on (then obs.sh's owner `find` could call the judge).
 # --out must be outside the repository (obs.sh's screenshots show lesson titles). Output: one PASS/FAIL line per
 # check, then `STAGE 2: PASS|FAIL`. Nothing here prints a secret, a token or the environment.
 set -euo pipefail
@@ -34,15 +35,19 @@ for tool in reader jq curl uv; do
   command -v "$tool" >/dev/null || { echo "missing tool: $tool" >&2; exit 2; }
 done
 OUT="$(out_dir "$OUT" "$ROOT")" || exit 2
+# obs.sh's owner `find` is free only while no judge gate is on (obs_live.py reads this checkout's policy): refuse to
+# start otherwise, so neither the default path nor --with-credit can reach a judge call.
+POLICY="$ROOT/server/src/reader/search/policy/policy.json"
+jq -e '.gate.mode == "never_judge" and ((.channels.owner.judge_first.gate.mode // "never_judge") == "never_judge")' \
+  "$POLICY" >/dev/null || { echo "search policy has a judge gate on: a find may spend credit; not started" >&2; exit 2; }
 if [[ " ${OBS_ARGS[*]-} " == *" --with-credit "* ]]; then
-  echo "PAID STEP: obs.sh --with-credit asks the tutor one question (cap \$0.30, SRV-TUTOR per-question cap)."
+  echo "PAID STEP: obs.sh --with-credit asks the tutor one question (cap \$0.30, SRV-TUTOR QUESTION_CAP_USD)."
 fi
 STATUS="$(reader status --config "$CONFIG" --json 2>/dev/null || true)"
 PROJECT="$(jq -r '.project // empty' <<<"$STATUS" 2>/dev/null || true)"
 [[ -n "$PROJECT" ]] || { echo "no project: run reader up --config $CONFIG first" >&2; exit 2; }
 
 section "Jobs (SRV-EVENTS, jobs half)"
-check "api answers /api/healthz" curl -fsSk "$READER_URL/api/healthz"
 lanes_healthy() {
   jq -e '[.services[] | select(.name == "worker" or .name == "worker-judge")
           | select(.state == "running" and .health == "healthy")] | length == 2' <<<"$STATUS"

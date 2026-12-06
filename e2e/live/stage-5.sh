@@ -8,7 +8,9 @@
 #
 #   bash e2e/live/stage-5.sh --config PATH --out DIR [--with-credit]
 #
-# Zero credit by default: plan.sh confirms with compile_first false, and slice.sh's `routes` step calls no model.
+# Zero credit by default: plan.sh confirms with compile_first false, and slice.sh's `routes` step calls no model. Both
+# write: plan.sh's confirm and the `routes` step's POST /api/pipeline/courses (the pilot plan; idempotent) create the
+# pilot course and its lessons when they do not exist yet.
 # --with-credit (opt-in, PAID): one L02 compile, posted without cap_usd, so the pipeline's default run cap of $8 stops
 # it (SRV-PIPELINE RUN_CAP_USD, equal to budget.compile_cap_usd); the reported cap_usd is checked afterwards. A compile
 # that reuses earlier steps (same input_sha256) spends less.
@@ -49,10 +51,11 @@ child plan "$OUT/plan.log" bash "$ROOT/e2e/live/plan.sh" --out "$OUT/plan" --pro
 gap "G1: an agent-proposed plan with the sector taxonomy waits for the owner and a Telegram message arrives (SRV-PIPELINE defers plan generation; SRV-NOTIFY not built)"
 
 section "Compile (SRV-AGENT, SRV-PIPELINE; e2e/live/slice.sh)"
+RES="$OUT/slice/slice-results.json"
+rm -f "$RES"   # never check an earlier run's numbers
 if ((CREDIT)); then
   child slice "$OUT/slice.log" bash "$ROOT/e2e/live/slice.sh" --config "$CONFIG" --out "$OUT/slice" \
     --steps routes,compile,lesson --no-ingest
-  RES="$OUT/slice/slice-results.json"
   # The run route reports money as decimal strings (SRV-PIPELINE runs.py); tonumber takes either form.
   check "compile: run cap reported and at most \$8" jq -e '.compile.cap_usd != null and (.compile.cap_usd | tonumber) <= 8' "$RES"
   check "compile: reached G2 (state converged or open_findings)" \
@@ -60,9 +63,12 @@ if ((CREDIT)); then
   check "compile: spend <= \$4.35 (roadmap stage-5 target)" \
     jq -e '.compile.spent_usd != null and (.compile.spent_usd | tonumber) <= 4.35' "$RES"
   check "compile: G2 report present" jq -e '.compile.g2 != null' "$RES"
-  printf '  INFO compile: %s s wall, $%s (record for stage 9)\n' \
+  # A run that reuses earlier steps (same input_sha256) spends less: the reused count says how full this compile was.
+  printf '  INFO compile: %s s wall, $%s, %s of %s steps reused (record for stage 9)\n' \
     "$(jq -r '.compile.wall_s // "n/a"' "$RES" 2>/dev/null || echo n/a)" \
-    "$(jq -r '.compile.spent_usd // "n/a"' "$RES" 2>/dev/null || echo n/a)"
+    "$(jq -r '.compile.spent_usd // "n/a"' "$RES" 2>/dev/null || echo n/a)" \
+    "$(jq -r '[.compile.steps[]? | select(.reused == true)] | length' "$RES" 2>/dev/null || echo n/a)" \
+    "$(jq -r '[.compile.steps[]?] | length' "$RES" 2>/dev/null || echo n/a)"
 else
   child slice "$OUT/slice.log" bash "$ROOT/e2e/live/slice.sh" --config "$CONFIG" --out "$OUT/slice" \
     --steps routes --no-ingest

@@ -49,14 +49,15 @@ child() {
   local label="$1" log="$2" rc=0 l failed=0
   shift 2
   "$@" </dev/null >"$log" 2>&1 || rc=$?
-  while IFS= read -r l; do
+  while IFS= read -r l || [[ -n "$l" ]]; do
     case "$l" in
       PASS\ *) printf '  \033[32mPASS\033[0m %s: %s\n' "$label" "${l#PASS }"; LIVE_PASS=$((LIVE_PASS + 1)) ;;
       FAIL\ *) printf '  \033[31mFAIL\033[0m %s: %s\n' "$label" "${l#FAIL }"; LIVE_FAIL=$((LIVE_FAIL + 1))
                LIVE_FAILED+=("$label: ${l#FAIL }"); failed=1 ;;
       SKIP\ *) printf '  \033[33mSKIP\033[0m %s: %s\n' "$label" "${l#SKIP }" ;;
     esac
-  done < <(sed -E $'s/\x1b\\[[0-9;]*m//g; s/^[[:space:]]+//' "$log")
+  # Only lib.sh's two-space check indent is removed: check's deeper-indented output tail is never folded.
+  done < <(sed -E $'s/\x1b\\[[0-9;]*m//g; s/^  //' "$log")
   if ((rc != 0 && failed == 0)); then
     check "$label exited 0 (see $log)" false
   fi
@@ -66,14 +67,19 @@ child() {
 # Resolves DIR (its parent must exist) and refuses a path inside the repository ROOT; prints the absolute path.
 #   OUT="$(out_dir "$OUT" "$ROOT")" || exit 2
 out_dir() {
-  local parent root
+  local parent root dir
   parent="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" || { echo "the parent of $1 must exist" >&2; return 1; }
   root="$(cd "$2" && pwd -P)"
   case "$parent/$(basename "$1")/" in
     "$root/"*) echo "$1 must be outside the repository" >&2; return 1 ;;
   esac
-  mkdir -p "$parent/$(basename "$1")" && chmod 700 "$parent/$(basename "$1")"
-  printf '%s/%s' "$parent" "$(basename "$1")"
+  mkdir -p "$parent/$(basename "$1")"
+  dir="$(cd "$parent/$(basename "$1")" && pwd -P)"   # again on the directory itself: a symlink may point inside
+  case "$dir/" in
+    "$root/"*) echo "$1 must be outside the repository" >&2; return 1 ;;
+  esac
+  chmod 700 "$dir"
+  printf '%s' "$dir"
 }
 
 summary() {

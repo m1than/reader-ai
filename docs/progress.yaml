@@ -2346,9 +2346,9 @@ tasks:
         the phone message is the owner's step." }
   - { id: S2.live, stage: 2, kind: live, status: todo, needs: [S2.SRV-OBS, S2.SRV-NOTIFY],
       closure: "V.stage-closure 2026-12-06: e2e/live/stage-2.sh --config PATH --out DIR [--no-browser]
-        [--with-credit]: api healthz, worker lanes healthy, e2e/live/obs.sh folded in, then 4 GAP fails (SSE ping,
-        Last-Event-ID resume, worker kill during a sleep job, Telegram test). Zero credit; --with-credit (opt-in) is
-        obs.sh's one tutor question, <= $0.30. Expected FAIL until S2.SRV-EVENTS' event half and S2.SRV-NOTIFY land.
+        [--with-credit]: worker lanes healthy, e2e/live/obs.sh folded in, then 4 GAP fails (SSE ping, Last-Event-ID
+        resume, worker kill during a sleep job, Telegram test). Zero credit; refuses to start while the checkout's
+        search policy has a judge gate on; --with-credit (opt-in) is obs.sh's one tutor question, <= $0.30. Expected FAIL until S2.SRV-EVENTS' event half and S2.SRV-NOTIFY land.
         Not yet run (the coordinator runs live checks)." }
 
   # ADR-0039 knowledge layers (PR #42 rebased as ADR-0039; owner answers 2026-11-26: migrate span ids to locators,

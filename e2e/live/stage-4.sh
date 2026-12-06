@@ -59,12 +59,14 @@ learner_suite() {   # verify-all.sh's browser step, unchanged
   (cd "$ROOT/server" && uv run --quiet python -I "$ROOT/e2e/live/lib/web_live.py" \
     --project "$PROJECT" --url "$READER_URL" --out "$OUT/browser" --suite "$SUITE")
 }
-child browser "$OUT/browser.txt" learner_suite
+mkdir -p "$OUT/browser"
+# The log stays inside web_live.py's out directory, the scope of its artifact scan, as in verify-all.sh.
+child browser "$OUT/browser/browser.txt" learner_suite
 gap "a lab cell's connection to postgres:5432 fails (slice.live.ts probes 1.1.1.1:443 and api:8000 only)"
 gap "a lab cell cannot reach any port of its declared caller, worker included (OPS-DEPLOY FR-DEPLOY-4; only api:8000 is probed)"
 
 section "Storybook (WEB-UI)"
-storybook_served() { curl -fsSk "$READER_URL/storybook/" | grep -qi 'storybook'; }
+storybook_served() { local body; body="$(curl -fsSk "$READER_URL/storybook/")" && grep -qi 'storybook' <<<"$body"; }
 check "/storybook answers 200 with Storybook (WEB-UI defers serving it to 4b)" storybook_served
 
 cat <<'EOF'

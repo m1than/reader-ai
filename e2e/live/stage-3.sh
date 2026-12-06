@@ -39,9 +39,10 @@ PROJECT="$(reader status --config "$CONFIG" --json 2>/dev/null | jq -r '.project
 [[ -n "$PROJECT" ]] || { echo "no project: run reader up --config $CONFIG first" >&2; exit 2; }
 
 section "Ingestion and search (SRV-INGEST, SRV-SEARCH; e2e/live/slice.sh steps import,embed,bench)"
+RES="$OUT/slice/slice-results.json"
+rm -f "$RES"   # never check an earlier run's numbers
 child slice "$OUT/slice.log" bash "$ROOT/e2e/live/slice.sh" --config "$CONFIG" --out "$OUT/slice" \
   --steps import,embed,bench ${SLICE_ARGS[@]+"${SLICE_ARGS[@]}"}
-RES="$OUT/slice/slice-results.json"
 # Roadmap stage 3 / SRV-INGEST VEC: the Bashir outline has 494 bookmarks.
 check "outline: 494 bookmarks (GET /api/materials outline_count)" jq -e '.import.outline_count == 494' "$RES"
 # Roadmap: known questions return hits inside their expected pages. The bench asks all 40 v2 questions with their gold
@@ -52,10 +53,13 @@ check "search: NFR-SEARCH-1, hits at 10 >= 27 of 40 on questions-v2" \
   jq -e '.bench.questions == 40 and .bench.hits_at_10 >= 27' "$RES"
 printf '  INFO recall@10 on questions-v2: %s (ADR-0007 revisit trigger below 0.8)\n' \
   "$(jq -r '.bench.recall_at_10 // "n/a"' "$RES" 2>/dev/null || echo n/a)"
-ingest_time() {
-  jq -e '.converted == true and .exit == 0' "$OUT/slice/ingest.json" >/dev/null 2>&1 || return 0
-  printf '  INFO ingestion of the full PDF: %s s host wall (OUT/slice/ingest.json; record it for stage 9)\n' \
-    "$(jq '.wall_s' "$OUT/slice/ingest.json")"
+ingest_time() {   # slice.sh removes ingest.json before each run, so a file here is this run's
+  if jq -e '.converted == true and .exit == 0' "$OUT/slice/ingest.json" >/dev/null 2>&1; then
+    printf '  INFO ingestion of the full PDF: %s s host wall (OUT/slice/ingest.json; record it for stage 9)\n' \
+      "$(jq '.wall_s' "$OUT/slice/ingest.json")"
+  else
+    printf '  SKIP ingestion time of the full PDF (no conversion in this run: already ingested or --no-ingest)\n'
+  fi
 }
 ingest_time
 gap "SSE shows ingestion progress up to material.ingested (SRV-EVENTS SSE and outbox events not built; the Import page polls)"
