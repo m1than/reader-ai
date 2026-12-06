@@ -54,6 +54,7 @@ const ru: Translation<typeof en> = {
   'course.describe': 'Изменить описание…',
   'course.dates': 'Изменить сроки и темп…',
   'course.freshness': 'Проверить актуальность источника',
+  'course.goal': 'Цель',
   'course.archive': 'В архив',
   'course.title_label': 'Название курса',
   'course.rename_hint': 'В уже собранных уроках старое название останется, пока их не соберут заново.',

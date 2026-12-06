@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPlanApi, type Preview } from '../import/plan/api';
 import { useServices } from '../app/context';
 import { freshnessHref } from '../fresh/entry';
+import { NotNeededLever } from '../goal/flags';
 import { textLang, useLocale } from '../ui/i18n';
 import type { Course } from './api';
 import { useCourses, useManageApi, useOwner, useRefresh } from './hooks';
@@ -70,6 +71,8 @@ export function CourseActions({ courseId, title }: { courseId: string; title: st
     { label: t('rename'), onSelect: () => setMode('rename') },
     { label: t('course.describe'), onSelect: () => setMode('describe') },
     { label: t('course.dates'), onSelect: () => setMode('dates'), hidden: !course?.plan },
+    // FR-MANAGE-3 (ADR-0046): the course's goal page, which also offers the intake when the course has no goal.
+    { label: t('course.goal'), href: `/courses/${encodeURIComponent(courseId)}/goal` },
     // WEB-FRESH FR-FRESHUI-8: a link to the freshness card of the course's source, when its id is inside the rule.
     { label: t('course.freshness'), href: fresh ?? '', hidden: fresh === null },
     { label: t('move_up'), onSelect: () => void move(-1), hidden: !course || index === 0 },
@@ -271,6 +274,8 @@ function DatesDialog({ course, onClose }: { course: Course; onClose: () => void 
               {preview.summary.fits ? '' : ` ${t('dates.unfit')}`}
             </p>
           ) : null}
+          {/* FR-MANAGE-3 (ADR-0046 D7): the goal's "not needed" lessons, offered again on the plan view. */}
+          {preview && !preview.summary.fits ? <NotNeededLever courseId={course.course_id} fits={false} /> : null}
           {issue ? (
             <ProblemLine problem={issue.p}>
               {issue.restore ? (

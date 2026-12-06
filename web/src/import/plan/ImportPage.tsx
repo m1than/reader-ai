@@ -53,7 +53,9 @@ function SourceRow({ api, material, chosen, onPlan, t }: { api: PlanApi; materia
   );
 }
 
-function Planner({ api, materialId, t }: { api: PlanApi; materialId: string; t: PlanT }) {
+type OnCreated = ((materialId: string, courseId: string) => boolean) | undefined;
+
+function Planner({ api, materialId, t, onCreated }: { api: PlanApi; materialId: string; t: PlanT; onCreated: OnCreated }) {
   const stored = useQuery({ queryKey: ['plan', 'stored', materialId], queryFn: () => api.stored(materialId) });
   const { formatLocale } = useLocale();
   const heading = useRef<HTMLDivElement>(null);
@@ -69,12 +71,13 @@ function Planner({ api, materialId, t }: { api: PlanApi; materialId: string; t: 
   if (stored.isError) return <p className="plan-error">{message(stored.error instanceof ApiError ? stored.error.code : 'unknown', t)}</p>;
   return (
     <div ref={heading} className="plan-wrap">
-      <PlanSection key={materialId} api={api} materialId={materialId} stored={stored.data} locale={formatLocale} />
+      <PlanSection key={materialId} api={api} materialId={materialId} stored={stored.data} locale={formatLocale} onCreated={onCreated} />
     </div>
   );
 }
 
-export function ImportPage() {
+/** `onCourseCreated` (FR-IMPORT-6, ADR-0046): the composing page's hook after "Create the course" answers. */
+export function ImportPage({ onCourseCreated }: { onCourseCreated?: OnCreated } = {}) {
   const { plan } = useServices();
   const t = useT('import/plan', en);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -109,7 +112,7 @@ export function ImportPage() {
           </ul>
         )}
       </section>
-      {chosen ? <Planner api={plan} materialId={chosen} t={t} /> : null}
+      {chosen ? <Planner api={plan} materialId={chosen} t={t} onCreated={onCourseCreated} /> : null}
     </div>
   );
 }
