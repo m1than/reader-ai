@@ -40,7 +40,11 @@
 #     answer control of FR-DIAGRAM-12 among the answer controls of ADR-0041's revision.
 #   - SRV-LESSON: `reader.diagrams`, `reader.diagram` and `answer: {type: graph, diagram, rel}` in `cell.schema.json`
 #     (ADR-0047 Amends ADR-0004); the Mermaid fallback written by the store on every stored revision (the only
-#     implementation, in Python, idempotent); VEC-DIAGRAM-1's valid specs must validate against the schema.
+#     implementation, in Python, idempotent); VEC-DIAGRAM-1's valid specs must validate against the schema and its
+#     invalid label cases (FR-DIAGRAM-5's code points) must be refused by it; the graded-item reads (FR-LESSON-34)
+#     gain `Item.graph` (a graph item's given node ids and derived key) and `RevisionItems.diagrams` (each cell-shown
+#     diagram's id, cell id, concept, node ids, edges as (edge id, from, to, rel) and blank; a graph item's diagram
+#     is not in it), which SRV-LEARNER reads for roles, `diagram_shown` and `diagram_drawn` (ADR-0047 Decision 5).
 #   - SRV-LEARNER (approved and built, so an H2 revision of approved ids; ADR-0047 Rework row 4): `answer_type` `graph` graded by ADR-0047 Decision 3 (VEC-DIAGRAM-3 is the shared oracle); kinds
 #     `diagram_shown` and `diagram_drawn` with server-derived ids, and `diagram_role`, `rules_version`,
 #     `registry_version` copied from the session's stored roles; the role function and its `rules.yaml` table; the
@@ -135,7 +139,7 @@ requirements:
     tests_planned:
       - "deps.test.ts [unit]: package.json and the lockfile name exactly 0.18.1; a source scan of web/src (test files excluded) finds a runtime import of the package only in Canvas.tsx, other modules with `import type` only, and Canvas.tsx imported only dynamically"
       - "build.test.ts [build]: no initial chunk of the app build contains Excalidraw code (WEB-UI NFR-UI-1's build)"
-      - "DiagramView.test.tsx [unit]: a rejected lazy import renders the text equivalent and the line"
+      - "DiagramView.test.tsx [unit]: a rejected lazy import renders the text equivalent and the line; a spec that validate refuses renders only the line \"This diagram cannot be shown.\", no canvas, no text equivalent, no post"
   - id: FR-DIAGRAM-2
     text: >-
       **The build-time patch.** `web/patch/excalidraw-patch.ts` exports `PINNED` (version `0.18.1` and the sha256 of
@@ -194,7 +198,10 @@ requirements:
     text: >-
       **`diagram/v1` by code.** `web/src/diagram/spec.ts` has pure functions: `validate(input) -> Result<Spec>`
       (`spec_invalid` with every reason: the `bounds` for nodes, edges, labels and ids; a label of one line with no
-      control, zero-width or bidi characters, no backtick and no `%%`; node and edge ids matching `[a-z][a-z0-9_-]{0,31}`,
+      control, line-separator, zero-width or bidi characters, no backtick and no `%%`, where those characters are
+      exactly U+0000–U+001F, U+007F–U+009F (control, line breaks included), U+2028, U+2029 (line and paragraph
+      separators), U+200B, U+200C, U+200D, U+2060, U+FEFF (zero-width) and U+061C, U+200E, U+200F, U+202A–U+202E,
+      U+2066–U+2069 (bidi), the same set SRV-LESSON's schema refuses, both tested over VEC-DIAGRAM-1's invalid cases; node and edge ids matching `[a-z][a-z0-9_-]{0,31}`,
       unique; edges between existing nodes, never from a node to itself, no two with the same (from, to, rel), no two
       `contrasts` edges between the same two nodes in either direction, each with a `cite`; `blank` naming existing ids; `rel` from {causes, part_of, produces, flows_to, contrasts};
       `dia:`, `con:` and `spn:` id patterns; no field outside the schema); `layout(spec)` (one layered layout, left to
@@ -208,9 +215,11 @@ requirements:
       role hides: blanked labels as "(blank)" and blanked edges absent in completion, no edge in draw, the nodes only
       for a graph item before its outcome). Box sizes follow the measured label after the fonts are ready (the spike saw a label overflow a
       200 px box when measured before the font loaded). A diagram taller than its container opens scrolled to content
-      and zoomed to fit.
+      and zoomed to fit. A spec that `validate` refuses is never converted: the component renders no canvas and no
+      text equivalent, only the line "This diagram cannot be shown." (as for a refused scene, FR-DIAGRAM-8 (a)),
+      posts no event, and, for a graph item, offers no answer control.
     tests_planned:
-      - "spec.test.ts [unit]: VEC-DIAGRAM-1 valid and invalid cases with their reasons; toText golden outputs in English and Russian for each role and for a graph item before and after its outcome"
+      - "spec.test.ts [unit]: VEC-DIAGRAM-1 valid and invalid cases with their reasons, one invalid case per code-point range above; toText golden outputs in English and Russian for each role and for a graph item before and after its outcome"
       - "layout.test.ts [unit]: determinism; arrows border to border with one end arrowhead; boxes filled; locks per role"
       - "e2e/web/diagram/labels.spec.ts [browser]: a 60-character Cyrillic and a long English label stay inside their boxes after fonts load; a 12-node diagram fits its container"
   - id: FR-DIAGRAM-6
@@ -277,7 +286,10 @@ requirements:
       these differs from the built scene: `x`, `y`, `width`, `height`, `angle`, `locked`, `isDeleted`, or its bound
       label's text (`originalText`, else `text`, and that label's `isDeleted`). `boundElements`, `version`,
       `versionNonce`, `updated` and `seed` are not compared: drawing an arrow to a given node binds it, which changes
-      `boundElements` and the version fields only, and calls no `updateScene`. The same call restores every shown edge
+      `boundElements` and the version fields only, and calls no `updateScene`. "The built scene" is the guard's baseline: the elements as the package holds them after
+      its first restore of the served scene (the package normalises elements on load, so the converter's raw output
+      is not the baseline), taken again after each update the component itself makes (the font-ready re-measure of
+      FR-DIAGRAM-5, the keyboard form of FR-DIAGRAM-12), so a view at rest is never "changed". The same call restores every shown edge
       (the arrows `toExcalidraw` built for the view, by element id `<diagram id>/<edge id>`: all edges in worked, the
       non-blanked edges in completion) that was unlocked, moved, edited or deleted; a shown edge counts as changed
       when any of `x`, `y`, `points`, `startArrowhead`, `endArrowhead`, the element ids of `startBinding` and
@@ -287,7 +299,8 @@ requirements:
       patched menus. `onLinkOpen` calls `preventDefault` for every link, as a second line. The link shortcut is
       blocked by FR-DIAGRAM-11.
     tests_planned:
-      - "guard.test.tsx [unit]: an onChange with a linked element, a frame, an iframe element, a foreign font, an unlocked and moved given node and a deleted given node leads to one updateScene that removes or restores each; the re-entrant onChange makes none; onLinkOpen prevents default; a change of each compared field of a given node is restored; in completion, a deleted and a moved shown edge are restored; draw an arrow to a given node (its boundElements and version fields change): no updateScene"
+      - "guard.test.tsx [unit]: an onChange with a linked element, a frame, an iframe element, a foreign font, an unlocked and moved given node and a deleted given node leads to one updateScene that removes or restores each; the re-entrant onChange makes none; onLinkOpen prevents default; a change of each compared field of a given node is restored; in completion, a deleted and a moved shown edge are restored; draw an arrow to a given node (its boundElements and version fields change): no updateScene; the baseline is taken after the package's first restore and after the component's own updates"
+      - "e2e/web/diagram/guard.spec.ts [browser]: a mounted view in each role, left at rest after document.fonts.ready and the re-measure, makes the guard call updateScene 0 times (a counter on the guard's calls)"
       - "e2e/web/diagram/guard.spec.ts [browser]: 'Add link' from the context menu with a URL to another origin submitted, 'Wrap selection in frame', and 'Unlock all' followed by deleting a given node and, in completion, a shown edge, leave no element with a link, no frame, every given node and shown edge in place and locked, and no anchor with an href in the canvas container, with 0 requests and 0 violations"
   - id: FR-DIAGRAM-10
     text: >-
@@ -333,8 +346,12 @@ requirements:
       the difference over all the diagram's edges); `none` (a collapsed "Show diagram" button that opens the worked
       view). Until SRV-LEARNER's revision (ADR-0047 Rework row 4) serves roles, every role is `worked`. `GraphAnswer({item, spec})` renders a `graph`
       item: the diagram's nodes on the canvas with no edges, and a keyboard form ("A → B" chosen from the given nodes,
-      with the item's `rel` shown as the verb, added to and removed from a list) that edits the same pair set the
-      canvas produces; unbound and undirected arrows and free text are counted on screen ("2 arrows are not
+      with the item's `rel` shown as the verb, added to and removed from a list). The keyboard form edits the scene,
+      never a separate set: adding a pair adds through `updateScene` an arrow bound to both given nodes with one end
+      arrowhead and a fresh element id (never `<diagram id>/<edge id>`), and removing a pair removes every arrow that
+      gives it; its list is FR-DIAGRAM-6's pairs of the current scene. So the scene is the one source, and the pairs
+      posted are `fromScene` of it whichever input drew them (the same holds for a completion or draw view's keyboard
+      form, FR-DIAGRAM-13); unbound and undirected arrows and free text are counted on screen ("2 arrows are not
       connected"), and while any remain, submitting asks for confirmation ("Submit anyway"); submit posts the learner
       event of ADR-0041 with `response` = the pairs; the key stays hidden, and the text equivalent lists the nodes
       only, until the server returns the outcome, then the reference and the counts of missing, reversed and extra
@@ -343,18 +360,21 @@ requirements:
       `diff(pairs, key)` computes ADR-0047 Decision 3's counts for display; the server's grade is the one recorded.
     tests_planned:
       - "views.test.tsx [unit]: each role's elements and locks; completion shows '?' on blank nodes, a text field per blank label and the keyboard form for blank edges, and an edit of a canvas label is restored; completion with an empty blank is worked; none opens worked; completion and draw show the reference after Check; the label comparison"
-      - "graph-answer.test.tsx [unit]: canvas and keyboard form give the same pairs; the refusals; 'Submit anyway' while unbound arrows remain; the key and the edges of the text equivalent hidden before the outcome"
+      - "graph-answer.test.tsx [unit]: a pair added by the keyboard form is an arrow in the scene (bound, one end arrowhead, not a `<diagram id>/<edge id>` id) and its removal removes every arrow giving it, including one drawn on the canvas; the form's list equals fromScene of the scene; canvas and keyboard form give the same pairs; the refusals; 'Submit anyway' while unbound arrows remain; the key and the edges of the text equivalent hidden before the outcome"
       - "diff.test.ts [unit]: VEC-DIAGRAM-3"
   - id: FR-DIAGRAM-13
     text: >-
       **Diagram events (client side).** When a cell diagram's view is first displayed in a learner session, the
       component posts `diagram_shown` with the session, cell and diagram ids only; it never sends an event id (the
       server derives it), a role, a rules version or a registry version. A view in the `none` role posts it only when opened. A graph item's canvas posts
-      none. Submitting a completion or draw view posts `diagram_drawn` with the pairs the learner drew (FR-DIAGRAM-6 over the
-      scene's elements other than the shown edges' arrows, left out by element id `<diagram id>/<edge id>`, so a
-      learner's own arrow that repeats a shown edge is a drawn pair; at most
-      `bounds.response_pairs`, checked as for a graph answer) and `detail.client` `{unbound_arrows, undirected_arrows,
-      free_texts}`, each at most `bounds.scene_elements`. A failed
+      none. Submitting a completion or draw view posts `diagram_drawn` with the session, cell and diagram ids,
+      `pairs`, the pairs the learner drew (FR-DIAGRAM-6 over the scene's elements other than the shown edges'
+      arrows, left out by element id `<diagram id>/<edge id>`, so a learner's own arrow that repeats a shown edge is a
+      drawn pair; arrows the view's keyboard form added are in the scene like any other, FR-DIAGRAM-12; at most
+      `bounds.response_pairs`, checked as for a graph answer), and the event's `client` object with exactly the
+      integer keys `{unbound_arrows, undirected_arrows, free_texts}`, each 0 to `bounds.scene_elements` (SRV-LEARNER's
+      `event_contract.common.client` admits these three for `diagram_drawn` only, ADR-0047 Rework row 4; the server
+      stores the object in `detail.client`). A failed
       post is retried with the same body at most `bounds.event_retries` times, after `bounds.event_retry_delays_s`,
       and never blocks the view. With no learner session open (the owner's preview, G2, Storybook), nothing is posted.
     tests_planned:
@@ -426,7 +446,7 @@ vectors:
     source: "The spike's fixtures/hostile-scene.json (link, image with a data: file, embeddable, iframe) split into one case per FR-DIAGRAM-7 code, plus a frame, a foreign font and a valid scene"
     file: spec/fixtures/WEB-DIAGRAM/scenes.json
   - id: VEC-DIAGRAM-3
-    source: Hand-built graph grading cases (exact, missing, reversed, extra, mixed, an antiparallel key answered with one direction, duplicates in the response, empty = skipped, unknown node, self-loop, 33 pairs), expected values from ADR-0047 Decision 3, plus Decision 6's drawn-view cases (a `contrasts` edge beside an antiparallel directed edge, matched in its fixed order; a `contrasts` edge merged with a directed edge of the same (from, to), which stays directed); shared with SRV-LEARNER's grader
+    source: Hand-built graph grading cases (exact, missing, reversed, extra, mixed, an antiparallel key answered with one direction, duplicates in the response, empty = skipped, unknown node, self-loop, 33 pairs), expected values from ADR-0047 Decision 3, plus Decision 6's drawn-view cases (a `contrasts` edge merged with a directed edge between the same two nodes in either direction, which stays directed, as in A contrasts B with B causes A, and B contrasts A with A causes B; a lone `contrasts` edge matched in either direction), with Decision 6's expected counts; shared with SRV-LEARNER's grader
     file: spec/fixtures/WEB-DIAGRAM/graph.yaml
   - id: VEC-DIAGRAM-4
     source: A hand-built lesson fixture (nbformat, placeholder text) with `reader.diagrams`, one cell diagram per role and one graph item

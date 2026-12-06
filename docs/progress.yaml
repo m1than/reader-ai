@@ -2888,7 +2888,12 @@ tasks:
   - { id: V.web-diagram, stage: 6, kind: module, status: todo, needs: [V.owner.adr-0047],
       what: "WEB-DIAGRAM (draft) approved after deep-reviewer, Red, Green: the patched Excalidraw view with
         validateScene on store/serve/paste/import, the paste block, the in-session link guard, shortcuts allow-list,
-        Storybook with the plugin, absolute font path; plus ADR-0047's SRV-LESSON/SRV-LEARNER/SRV-SKILLS rework rows" }
+        Storybook with the plugin, absolute font path; plus ADR-0047's Rework rows 2 (WEB-UI: pin, plugin in both
+        builds, stale-build inputs, INV-UI-4 and FR-UI-9), 3 (SRV-LESSON, incl. Item.graph and
+        RevisionItems.diagrams), 4 (SRV-LEARNER), 6 (WEB-NOTEBOOK diagram slot, FR-NOTEBOOK-1) and 7 (SRV-SKILLS),
+        and the WEB-NOTEBOOK answer-control revision of ADR-0041 that hosts the graph control (no task yet; WEB-DIAGRAM
+        FR-DIAGRAM-14's graph-item scenario stays Red until it lands). WEB-DIAGRAM reaches Green only with rows 2, 4
+        and 6 and that revision" }
   - { id: V.spike.diagram-cost, stage: V, kind: spike, status: todo,
       needs: [V.owner.adr-0047, V.spike.prerequisites-cost],
       what: "ADR-0047: paid compile with diagrams (at most 3 per lesson) and graph items; pass rule in the ADR; at most
