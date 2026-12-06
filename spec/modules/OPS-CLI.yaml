@@ -328,9 +328,9 @@ requirements:
   - id: FR-CLI-18
     text: >-
       `reader restore DIR` refuses unless the watcher runs, then verifies every sha256 in the manifest. Precondition: no
-      application table holds a row (one `psql -U postgres -d postgres -At` query summing exact `count(*)` over every
-      table outside `pg_catalog` and `information_schema`, except the declared system tables, which migrations fill at
-      first start: `alembic_version`) and the blobs volume is empty (a read-only one-off as in FR-CLI-17 running
+      non-system application table holds a row (one `psql -U postgres -d postgres -At` query summing exact `count(*)`
+      over every table outside `pg_catalog` and `information_schema`, except `alembic_version` and every exact name or
+      prefix declared `system: true` by a spec in `spec/modules/`) and the blobs volume is empty (a read-only one-off as in FR-CLI-17 running
       `sh -c 'find /v -mindepth 1 -print -quit'` prints nothing); otherwise it refuses and changes nothing; a failed
       check reports `restore_failed`. It stops api, worker, mcp and caddy (inside the `try` whose `finally` starts
       them again, as in FR-CLI-17), runs
@@ -348,7 +348,7 @@ requirements:
       Amended (ADR-0039 B7b): the stopped and restarted services are `api`, `worker`, `worker-judge`, `mcp` and
       `caddy`, so no lane session holds a lock or writes during `pg_restore --clean`.
     tests_planned:
-      - "change server/tests/cli/test_maintenance.py [unit]: the restore's stop and start argv name api, worker, worker-judge, mcp and caddy; a failing pg_restore still starts all five"
+      - "change server/tests/cli/test_maintenance.py [unit]: the restore's stop and start argv name api, worker, worker-judge, mcp and caddy; a failing pg_restore still starts all five; the restore row-count query excludes every system table declared by the specs (including configured users and the procrastinate_* family) and no other application table"
   - id: FR-CLI-19
     text: >-
       Logging: the CLI and the watcher log structured fields (event, service, container, name, exit code, duration). A

@@ -372,6 +372,34 @@ def test_restore_argv_and_stdin(tmp_path: Path) -> None:
     assert "information_schema" in rows.argv[-1]
 
 
+def test_restore_query_excludes_every_declared_system_table(tmp_path: Path) -> None:
+    from ruamel.yaml import YAML
+
+    world, config = _restore_world(tmp_path)
+    archive = _archive(tmp_path / "b", FILES)
+    with held_lock(world.ctx.run_dir):
+        assert _main(world, "restore", str(archive), "--config", str(config)) == 0
+    (rows_call,) = [call for call in world.runner.calls if "psql" in call.argv]
+    query = rows_call.argv[-1]
+
+    root = Path(__file__).resolve().parents[3]
+    yaml = YAML(typ="safe")
+    declared_names: set[str] = set()
+    declared_prefixes: set[str] = set()
+    for path in sorted((root / "spec" / "modules").glob("*.yaml")):
+        spec = yaml.load(path.read_text(encoding="utf-8")) or {}
+        for name, table in (spec.get("tables") or {}).items():
+            if isinstance(table, dict) and table.get("system") is True:
+                (declared_prefixes if name.endswith("*") else declared_names).add(name.rstrip("*"))
+
+    ignored_names = sorted(declared_names | {"alembic_version"})
+    names_sql = ", ".join(f"'{name}'" for name in ignored_names)
+    assert f"tablename NOT IN ({names_sql})" in query
+    assert all(
+        f"left(tablename, length('{prefix}')) <> '{prefix}'" in query for prefix in declared_prefixes
+    )
+
+
 def test_restore_restarts_the_services_after_a_failed_pg_restore(tmp_path: Path) -> None:
     world, config = _restore_world(tmp_path)
     world.runner.on("pg_restore", result=(1, b"", b"error"))

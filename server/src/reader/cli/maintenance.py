@@ -40,12 +40,32 @@ BACKUP_LABEL: Final = "org.reader-ai.backup"
 WRITERS: Final = ("api", "worker", "worker-judge", "mcp")  # FR-CLI-17/-18 (worker-judge: ADR-0039 B7b)
 RESTORE_SCRIPT: Final = "find /v -mindepth 1 -delete && tar -C /v -xf -"
 EMPTY_CHECK: Final = "find /v -mindepth 1 -print -quit"
-# Exact row count over every application table. Declared system tables, filled by migrations at first start,
-# are excluded (FR-CLI-18): alembic_version. A constant: nothing user-supplied enters the query.
+# Exact row count over every non-system application table (FR-CLI-18). Keep this list in sync with
+# `system: true` table declarations; the test checks it against every module spec. The migration bookkeeping
+# table is also ignored. Prefixes use a literal comparison so `_` stays a character, not a LIKE wildcard.
+_SYSTEM_TABLE_NAMES: Final = (
+    "alembic_version",
+    "audit_log",
+    "auth_challenges",
+    "auth_failures",
+    "bootstrap_tokens",
+    "ingest_hosts",
+    "job_keys",
+    "obs_stack_status",
+    "obs_tracing",
+    "settings_overrides",
+    "signup_attempts",
+    "users",
+)
+_SYSTEM_TABLE_PREFIXES: Final = ("procrastinate_",)
 ROWS_SQL: Final = (
     "SELECT coalesce(sum((xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', "
     "schemaname, tablename), false, true, '')))[1]::text::bigint), 0) FROM pg_tables "
-    "WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND tablename NOT IN ('alembic_version')"
+    "WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND tablename NOT IN "
+    "('alembic_version', 'audit_log', 'auth_challenges', 'auth_failures', 'bootstrap_tokens', "
+    "'ingest_hosts', 'job_keys', 'obs_stack_status', 'obs_tracing', "
+    "'settings_overrides', 'signup_attempts', 'users') "
+    "AND left(tablename, length('procrastinate_')) <> 'procrastinate_'"
 )
 DUMP_TIMEOUT: Final = 600  # s, pg_dump / pg_restore: a pilot-sized database; revised from the live drill
 ONE_OFF_TIMEOUT: Final = 120  # s, each tar, untar, find one-off and psql query: local volume and socket work

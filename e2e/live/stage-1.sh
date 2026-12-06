@@ -25,9 +25,10 @@ while (($#)); do
   case "$1" in
     --config) CONFIG="$2"; shift 2 ;;
     --drill)
-      # Disabled until S1.OPS-CLI-restore-seed: restore refuses the rows the api seeds from reader.yaml, so the drill
-      # would delete the volumes and then fail to restore.
-      echo "--drill is disabled until task S1.OPS-CLI-restore-seed lands (restore would fail after deleting volumes)" >&2
+      # The drill must use a throwaway Compose project; this script currently targets the configured project and would
+      # delete its pgdata and blobs volumes.
+      echo "--drill is disabled until an isolated Compose project is available;" \
+        "it would delete the configured project's pgdata and blobs volumes" >&2
       exit 2 ;;
     *) echo "usage: $0 --config PATH [--drill]" >&2; exit 2 ;;
   esac
