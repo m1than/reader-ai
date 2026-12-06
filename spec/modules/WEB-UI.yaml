@@ -762,8 +762,12 @@ invariants:
       (`.DS_Store` files ignored). The test server answers a request under `/assets/` or `/storybook/assets/` for a
       missing file with 404, never with `index.html`, as the Caddyfile's `/assets/*` route does (WEB-DIAGRAM
       FR-DIAGRAM-4). Live run 2026-11-24: a Storybook build from before the design pass failed two
-      render.spec checks with no product fault. [unit] web/src/app/stale.test.ts (over web/test-server/stale.mjs): fresh, a stale dist, a stale
-      Storybook build, a missing build, each listed input newer than the builds, a newer `.DS_Store` ignored.
+      render.spec checks with no product fault. WEB-DIAGRAM's harness build, `web/patch/harness/dist/index.html`,
+      served at `/__diagram__/` under the same CSP, is a third build with the same inputs. [unit]
+      web/src/app/stale.test.ts (over web/test-server/stale.mjs): fresh, a stale dist, a stale Storybook build, a
+      stale or missing harness build, a missing build, each listed input newer than the builds, a newer `.DS_Store`
+      ignored, a newer file under `patch/harness/dist/` ignored. [browser] e2e/web/diagram/fonts.spec.ts: a missing
+      file under `/assets/`, `/storybook/assets/` and `/__diagram__/assets/` answers 404, not `text/html`.
 
 nfr:
   - id: NFR-UI-1
@@ -813,9 +817,11 @@ vectors:
 # pinned at exactly 0.18.1 in web/package.json and the lockfile; web/vite.config.ts registers WEB-DIAGRAM's build-only
 # plugin `excalidrawPatch()` (web/patch/excalidraw-patch.ts), which the app build and Storybook's builder both run,
 # and runs web/patch/**/*.test.ts in Vitest; web/tsconfig.json includes `patch`; `npm run build-diagram` builds
-# WEB-DIAGRAM's harness; INV-UI-4's fresh-build inputs gain web/patch/** (its harness/dist/ excluded) and the test
-# server answers a missing file under /assets/ and /storybook/assets/ with 404; FR-UI-30's areas gain `diagram`
-# (web/src/ui/i18n.ts, ru-loaders.ts); web/playwright.config.ts matches e2e/web/diagram/**. FR-UI-9's data: scan is
+# WEB-DIAGRAM's harness, which the test server serves at /__diagram__/ under the app's CSP and counts as a third
+# build; INV-UI-4's fresh-build inputs gain web/patch/** (its harness/dist/ excluded) and the test server answers a
+# missing file under /assets/, /storybook/assets/ and /__diagram__/assets/ with 404; FR-UI-30's areas gain `diagram`
+# (web/src/ui/i18n.ts, ru-loaders.ts), and its text now also lists `kb`, which the code already had;
+# web/playwright.config.ts matches e2e/web/diagram/** in the `chromium` project. FR-UI-9's data: scan is
 # unchanged: the app build holds none of the package until WEB-NOTEBOOK's diagram slot (Rework row 6), and its
 # manifest says `used: false` (WEB-DIAGRAM FR-DIAGRAM-3). INV-UI-4's diagram clause is WEB-DIAGRAM FR-DIAGRAM-14.
 

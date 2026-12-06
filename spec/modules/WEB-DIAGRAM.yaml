@@ -11,9 +11,13 @@
 # module spec it is approved by the agent after its own deep-reviewer round(s) (CSP and rendering of untrusted content
 # are security-adjacent: AGENTS.md "Complex work"; visual note section 7.1).
 #
-# First slice (task V.web-diagram, ADR-0047 Rework rows 1 and 2): this module, and WEB-UI's paired change (the pin, the
-# plugin in the app and Storybook builds, `web/patch/**` among the stale-build inputs, the `diagram` interface area,
-# the Playwright match). Rows 3 (SRV-LESSON), 4 (SRV-LEARNER) and 6 (WEB-NOTEBOOK's diagram slot and graph answer
+# First slice (task V.web-diagram, ADR-0047 Rework row 1, and row 2 except its INV-UI-4 lesson clause and FR-UI-9
+# scan, which need an app page that imports the package and so move to row 6): this module, and WEB-UI's paired
+# change (the pin, the plugin in the app and Storybook builds, `web/patch/**` among the stale-build inputs, the
+# `diagram` interface area, the harness route of the test server, the Playwright match). What row 6 must then undo is
+# listed in docs/progress.yaml under V.web-diagram `followups`: the two `test.fixme` blocks, the app manifest's flip to
+# the 9 rows (asserted from then on in web/src/app/build.test.ts, which runs in ci-local), FR-UI-9's count and
+# NFR-DIAGRAM-1's re-measure against the app build. Rows 3 (SRV-LESSON), 4 (SRV-LEARNER) and 6 (WEB-NOTEBOOK's diagram slot and graph answer
 # control) are later tasks. So in this slice no app route mounts `DiagramView` or `GraphAnswer`; the app build runs the
 # plugin over a module graph that holds none of the package (FR-DIAGRAM-3); the components are reached by the stories
 # and by the harness build (below); the host of `GraphAnswer` passes its `submit` (FR-DIAGRAM-12), and every host
@@ -39,12 +43,14 @@
 # Paired changes:
 #   - WEB-UI, made in this change (WEB-UI's review note names them): `web/package.json` and the lockfile pin
 #     `@excalidraw/excalidraw` exactly at 0.18.1; `web/vite.config.ts` registers FR-DIAGRAM-2's plugin (build only),
-#     which Storybook's builder reads, so `npm run build-storybook` runs it too, and runs `web/patch/**/*.test.ts` in
+#     which Storybook's builder is expected to read, so `npm run build-storybook` runs it too, and runs `web/patch/**/*.test.ts` in
 #     Vitest; `web/tsconfig.json` includes `patch`; `web/patch/**` (its `harness/dist/` excluded) joins the stale-build inputs of
 #     `web/test-server/stale.mjs` (INV-UI-4's "Fresh builds"); the test server answers a miss under `/assets/` and
 #     `/storybook/assets/` with 404, as the Caddyfile does; `diagram` joins FR-UI-30's interface areas
-#     (web/src/diagram/messages.{en,ru}.ts); `npm run build-diagram` builds the harness; `web/playwright.config.ts`
-#     matches e2e/web/diagram/**. FR-UI-9's data: scan is unchanged in this slice: the app build holds none of the
+#     (web/src/diagram/messages.{en,ru}.ts); `npm run build-diagram` builds the harness, which the test server serves
+#     at `/__diagram__/` and counts as a third build; `web/playwright.config.ts` matches e2e/web/diagram/** in the
+#     `chromium` project (one `webServer`, port 4173). Measured at Green, not assumed: that Storybook's builder runs
+#     the plugin from vite.config.ts (if not, `viteFinal` in web/.storybook/main.ts registers it). FR-UI-9's data: scan is unchanged in this slice: the app build holds none of the
 #     package (FR-DIAGRAM-3); the harness build's count of distinct data: literals in its JS is measured by
 #     FR-DIAGRAM-2's [build] test and pinned there; FR-UI-9 takes it over with row 6. INV-UI-4's diagram clause is
 #     FR-DIAGRAM-14.
@@ -74,13 +80,18 @@
 #
 # Reaching the browser tests before the paired changes land: the harness. `web/patch/harness/` is a fixture root (an
 # index.html, an entry and a Vite config that reuses the app's React plugin, `assetsInlineLimit: 0` and FR-DIAGRAM-2's
-# plugin) whose production build (`npm run build-diagram`, output `web/patch/harness/dist/`, base `/__diagram__/`) mounts,
-# per `?case=`, VEC-DIAGRAM-4's cell diagrams in each role and its graph item, with a learner session id, beside a
-# text field outside every canvas container. `e2e/web/diagram/server.mjs` serves it under the production CSP (read
-# from deploy/Caddyfile as WEB-UI's test server reads it), answers a miss under `/__diagram__/assets/` with 404 and
-# never with HTML, and refuses a harness build older than web/src/diagram, web/patch or the package files; the specs
-# stub `POST /api/learner/events` with `page.route`. The harness is never imported by shipped code and never served
-# by Caddy. Every [browser] clause of this spec runs against it (and Storybook's where it says so), except the ones
+# plugin) whose production build (`npm run build-diagram`, output `web/patch/harness/dist/`, base `/__diagram__/`)
+# mounts the case named by `?case=`, declared as data in `web/patch/harness/cases.ts`: `all` (every cell diagram of
+# VEC-DIAGRAM-4 in its own role and the graph item, on one page: composite ids across diagrams and the once-only
+# window listeners), one case per role (`worked`, `completion`, `draw`, `none`), `graph`, the label cases
+# (`labels-en`, `labels-ru`, `symbols`, `max` with 12 nodes) and `refused` (a spec `validate` refuses), each with a
+# learner session id and beside a text field outside every canvas container. The harness's `submit` resolves to the
+# outcome its own copy of the key gives (`correct` iff the pairs equal the key, `skipped` when empty, else
+# `incorrect`), as the server would; its event poster is `fetch` to `POST /api/learner/events`, which the specs stub
+# with `page.route`. WEB-UI's test server serves it at `/__diagram__/` under the same CSP as the app (one CSP reader),
+# answers a miss under `/__diagram__/assets/` with 404 and never with HTML, and counts `web/patch/harness/dist/index.html`
+# as a third build in its fresh-build check (same inputs as INV-UI-4's). The harness is never imported by shipped
+# code and never served by Caddy. Every [browser] clause of this spec runs against it (and Storybook's where it says so), except the ones
 # that need the app's lesson page: FR-DIAGRAM-14's lesson scenario and FR-DIAGRAM-8's lab editor and tutor box. Those
 # are written now and skipped with `test.fixme` naming Rework row 6; they run when WEB-NOTEBOOK's slot lands, with
 # WEB-UI's test server stubbing the revision route with VEC-DIAGRAM-4 and, until row 4, every role worked.
@@ -90,7 +101,8 @@ title: Diagrams — Excalidraw 0.18.1 patched at build time, diagram/v1 conversi
 status: draft
 approved_by: null
 approved_at: null
-# Paths: web/patch/harness/ is the browser fixture root (header); e2e/web/diagram/server.mjs serves it.
+# Paths: web/patch/harness/ is the browser fixture root (header). web/patch/** lies outside H1's implementation pattern
+# (tools/lib/repo.mjs matches web/src only), so the plugin is guarded by its tests (H2) and by review, not by the hook.
 layer: web
 track: product
 adr: [ADR-0047, ADR-0013, ADR-0041, ADR-0043, ADR-0004, ADR-0039]
@@ -170,18 +182,22 @@ requirements:
       table, each with its id, target file, finding and edits with an exact match count, declared as data), `FONTS`
       (FR-DIAGRAM-4's font list) and the plugin `excalidrawPatch(options?)` with `apply: 'build'` and `enforce:
       'pre'` (`options.read` and `options.rows` replace the file reader and the table; only tests pass them, to
-      tamper without touching node_modules). **Used or not.** A build whose module graph holds no id under the
-      package's `dist/` and that loads no target does not use the package: it needs no row, emits no asset or font,
-      and writes the manifest with `used: false` and empty lists; the output check below still runs. Every other build
-      uses it, and every rule below applies. The plugin fails the build (throws, so `vite build` exits non-zero) with
-      these codes: `patch_version` when the
+      tamper without touching node_modules). **Used or not.** `used` is decided at `buildEnd`: a build uses the
+      package when any module id contains `@excalidraw/excalidraw/` or `@excalidraw\excalidraw\` (any root, `\0`
+      and query ids included) or any target was loaded. `patch_version`, the module-graph walk and the output check
+      run in every build; only `patch_row_missing`, the load-once count and the emission of assets and fonts depend
+      on `used`. A build that does not use the package writes the manifest `{used: false, version, files: {}, rows:
+      [], assets: [], fonts: []}`, and its output walk also refuses any `.js` that contains `EXCALIDRAW_ASSET_PATH`
+      (4 occurrences in the pinned chunk; none in an app build that does not import the diagram components), so a
+      copy of the package reached without the marker (an alias) still fails. The plugin fails the build (throws, so
+      `vite build` exits non-zero) with these codes, the module-graph walk running before the row check: `patch_version` when the
       installed package is not `PINNED.version`; `patch_sha256` when a target's bytes differ from its pin;
       `patch_anchor` when an edit matches other than its count; `patch_row_missing` when a row was not applied by the
       end of a build that uses the package; `patch_module_outside` when the module graph holds an id under `@excalidraw/excalidraw/dist/`
       that is outside the pinned root's `dist/prod/`, carries a query or starts with `\0`; `patch_double_load` when a
       target is loaded more than once in one build; `patch_output` when any `.js` or `.css` file anywhere in the output
       (a recursive walk of the bundle, every depth) contains `esm.sh`, or a `.css` file contains a `url(…data:` in any
-      quote form or case; `patch_asset` when an emitted asset is not what it claims (below). Hardening from the
+      quote form or case, or (unused builds) a `.js` contains `EXCALIDRAW_ASSET_PATH`; `patch_asset` when an emitted asset is not what it claims (below). Hardening from the
       spike's result review: (a) the load counters, the applied-row set and the manifest's rows, assets and fonts all
       reset in `buildStart`, so `vite build --watch` rebuilds without a false `patch_double_load` or duplicated
       manifest entries; (b) the emitted manifest (`.vite/excalidraw-patch.json`: version, the three sha256, each row
@@ -196,7 +212,7 @@ requirements:
       cheap guard: with the sha256 pins the assets are fixed at Red).
     tests_planned:
       - "web/patch/excalidraw-patch.test.ts [unit]: a clean apply over the pinned bytes; each code above from a tampered copy (another version, one byte changed per target, each row's anchor altered so its count changes, a row removed, a `?query` id, a `dist/dev/` id, a second package root, a `\\0` id, a double load, an SVG with a script, an onload attribute or an href, a PNG without its signature); the CSS check over the three quote forms and upper case; every counter and manifest list reset on buildStart; the manifest check against ROWS, PINNED and FONTS"
-      - "web/patch/patch-build.test.ts [build]: a real vite build of the harness root exits 0 with the manifest equal to ROWS, PINNED and FONTS; with each tamper (anchor through `options.rows`, sha256 through `options.read`, `resolve.conditions: ['development']`) a build of a one-import fixture root rejects naming the code; a second build with the same plugin instance (as `--watch` rebuilds) succeeds with an unchanged manifest; a build of a root that never imports the package writes `used: false`; the output walk finds no esm.sh and no CSS data: URL at any depth; the distinct data: literals in the harness build's JS are counted and pinned"
+      - "web/patch/patch-build.test.ts [build]: a real vite build of the harness root exits 0 with the manifest equal to ROWS, PINNED and FONTS; with each tamper (anchor through `options.rows`, sha256 through `options.read`, `resolve.conditions: ['development']`) a build of a one-import fixture root rejects naming the code (the `development` tamper names `patch_module_outside`); a root importing only a second-root copy (`…/node_modules/@excalidraw/excalidraw/dist/prod/*.js` outside the pinned root) rejects with `patch_module_outside`; a root importing a copy with no marker in its path that holds `EXCALIDRAW_ASSET_PATH` rejects with `patch_output`; a second build with the same plugin instance (as `--watch` rebuilds) succeeds with an unchanged manifest; a build of a root that never imports the package writes the `used: false` manifest; the output walk finds no esm.sh and no CSS data: URL at any depth; the distinct data: literals in the harness build's JS are counted and pinned (the value written into this line at Green)"
   - id: FR-DIAGRAM-3
     text: >-
       **Where the patch applies.** The production build of the app, the Storybook build (`npm run
@@ -356,9 +372,17 @@ requirements:
       collaborate, library, AI, embed, image, help links), and both context menus are non-empty, the selection menu
       containing "Copy" and the canvas menu "Select all" (hardening: the spike's menu check passed on an empty list;
       "Paste" is hidden by FR-DIAGRAM-8 (b)). Tabbing through the canvas never focuses a hidden
-      control (the library trigger's checkbox was the 4th Tab stop in the spike's review probe).
+      control (the library trigger's checkbox was the 4th Tab stop in the spike's review probe). Excalidraw's
+      `langCode` follows the interface language (`en` or `ru-RU`), so the menu oracles are read in it. **Calm
+      chrome (WEB-UI INV-UI-3).** The module stylesheet (`web/src/diagram/diagram.css`) brings the canvas chrome
+      within WEB-UI INV-UI-3, which also walks the diagram stories: in every view and state above, no element under
+      the canvas container has a `box-shadow` layer blurred more than 12 px (the package's `--shadow-island`, 14 px,
+      and every other shadow variable are redefined under the container), a `backdrop-filter` other than `none`, or a
+      computed `background-image` other than `none` (the transparent-swatch backgrounds, which the patch turned from
+      `data:` into same-origin URLs, are set to `none`; the swatch keeps its border and its accessible name).
+      INV-UI-3's test waits only for the story root, so `ui.spec.ts` is the check that runs after the canvas mounts.
     tests_planned:
-      - "e2e/web/diagram/ui.spec.ts [browser]: the egress scan in each view and state above, in English and Russian; no more-tools trigger and no font picker; both context menus non-empty, with 'Copy' and 'Select all' and without 'Paste'; 'Add to library' and 'Copy to clipboard as SVG' absent; a Tab walk lists no hidden control"
+      - "e2e/web/diagram/ui.spec.ts [browser]: the egress scan in each view and state above, in English and Russian; no more-tools trigger and no font picker; both context menus non-empty, with 'Copy' and 'Select all' (their Russian strings in Russian) and without 'Paste'; 'Add to library' and 'Copy to clipboard as SVG' absent; a Tab walk lists no hidden control; INV-UI-3's computed-style check over the canvas container in each view and state, in light and dark"
   - id: FR-DIAGRAM-11
     text: >-
       **Shortcuts by allow-list.** `ALLOWED_KEYS` (data, in web/src/diagram) lists, per view, the key combinations the
@@ -377,7 +401,7 @@ requirements:
       - "e2e/web/diagram/keys.spec.ts [browser]: Ctrl+O, Ctrl+S, Ctrl+Shift+E, Cmd+K, Ctrl+K, Ctrl+/, Ctrl+Shift+P, ?, f, 9, k, each pressed with a node selected, change neither the active tool, the element count nor the open dialogs, and open no file chooser; every ALLOWED_KEYS entry still works"
   - id: FR-DIAGRAM-12
     text: >-
-      **Views and the graph control.** `DiagramView({spec, role, lang, cellId, sessionId})` (`sessionId` the open
+      **Views and the graph control.** `DiagramView({spec, role, lang, cellId, sessionId, post})` (`post` FR-DIAGRAM-13's poster; `sessionId` the open
       learner session's id, or null with no learner session; FR-DIAGRAM-13's posts use it and `cellId`) renders ADR-0047 Decision 5's role: `worked`
       (view mode, every element locked); `completion` (given elements locked, each `blank` node's label shown as "?"
       and each `blank` edge absent; the learner types each missing label into a text field beside the canvas, named
@@ -418,7 +442,11 @@ requirements:
     text: >-
       **Diagram events (client side).** Events are posted as `POST /api/learner/events` with body `{events: [one
       event]}` and `Content-Type: application/json` (SRV-LEARNER FR-LEARNER-5; until Rework row 4 the server refuses
-      both kinds in a 200 result, which is final). When a cell diagram's view is first displayed in a learner session, the
+      both kinds in a 200 result, which is final), through DiagramView's `post` prop (`(path, body) =>
+      Promise<Response>`: the host builds it from `Services.http`, so the app's 401 hook applies; the harness passes
+      `fetch`). The two bodies are exactly `{kind: 'diagram_shown', session_id, cell_id, diagram_id}` and `{kind:
+      'diagram_drawn', session_id, cell_id, diagram_id, pairs: [[from, to], …], client: {unbound_arrows,
+      undirected_arrows, free_texts}}`. When a cell diagram's view is first displayed in a learner session, the
       component posts `diagram_shown` with the session, cell and diagram ids only; it never sends an event id (the
       server derives it), a role, a rules version or a registry version. A view in the `none` role posts it only when opened. A graph item's canvas posts
       none. Submitting a completion or draw view posts `diagram_drawn` with the session, cell and diagram ids,
@@ -459,7 +487,9 @@ requirements:
       `prefers-reduced-motion: reduce` nothing animates. Contrast follows Calm (text 4.5:1, graphics 3:1) in light and
       dark. Interface copy (buttons, counts, the fixed lines, the disclosure's summary) comes from the `diagram` area
       of WEB-UI FR-UI-30 in the interface language; the text equivalent, the relation words and the canvas labels are
-      in the course language (`lang`, `en` or `ru`).
+      in the course language (`lang`, `en` or `ru`): the relation words and the text equivalent's fixed words are a
+      table keyed by `lang` in spec.ts (toText is pure and synchronous, and a Russian catalogue is reachable only
+      through `import()`), and the canvas container and the text equivalent carry `lang` (FR-UI-32).
     tests_planned:
       - "e2e/web/diagram/a11y.spec.ts [browser]: axe on each view in light and dark; the accessible name; the disclosure; a graph item answered by keyboard alone; no animation under reduced motion"
   - id: FR-DIAGRAM-17
@@ -516,7 +546,8 @@ nfr:
       in eagerly) in the production build (the harness build in this slice: the same chunk, since Canvas.tsx and its
       imports are the same modules), measured by web/patch/patch-build.test.ts. Initial value: the spike's patched
       lazy chunk, 358,747 B (patched run 1, Vite 8.3.8), + 10 %; re-measured at Green and the threshold reset to the
-      measured value + 10 % in the same change.
+      measured value + 10 % in the same change. Modules shared with the app's initial chunk land differently in the
+      app build, so row 6 re-measures it against `dist` (a V.web-diagram follow-up).
     threshold: 394622
     verified_by: test
 
