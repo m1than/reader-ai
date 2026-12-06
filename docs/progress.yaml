@@ -3296,6 +3296,14 @@ tasks:
         (loop_cap_run); concept labels made from ids; SRV-OBS prompt registration and WEB-UI label for prerequisites",
       next: "coordinator: live L02 compile (FR-PIPELINE-13) records teaches, the prerequisites record and cost,
         output_invalid attempts, and which limit stopped a loop" }
+  - { id: V.pipeline-gates, stage: V, kind: module, track: ai, status: in_progress, needs: [V.pipeline-graded],
+      branch: "V/pipeline-graded (continued; from V/wave5 4bf6d02c); not pushed, no PR (coordinator merges)",
+      what: "docs/plans/finish-v1-2026-12.md track A2, second half: SRV-PIPELINE gates_revision. G1: an
+        agent-proposed sector taxonomy per course (ADR-0015) that waits for the owner's approve or reject; the
+        lesson cut stays the manifest's or SRV-PLAN's. G2: g2_state (waiting, published, stale, not_publishable) and
+        POST /api/compiles/{run}/publish writing lessons.published_sha256 (no override). GET /api/costs?lesson=.
+        No events: reader.pipeline.signals is the B4 seam. Paired: OPS-DEPLOY FR-DEPLOY-12 example budgets per D6
+        (8.00 per compile task)" }
   - { id: V.learner-spec, stage: 6, kind: design, status: done, needs: [V.adr-learner-model],
       branch: "V/learner-model-spec, then V/learner-impl",
       what: "spec/modules/SRV-LEARNER.yaml: ADR-0041 plus ADR-0043 Decision 3 (accepted 2026-12-04, no longer
