@@ -5296,7 +5296,39 @@ tasks:
       branch: "V/live-fix (from V/wave5 615e24b2); not pushed, no PR (coordinator merges)",
       what: "the two unexpected live-check failures of the coordinator's V/wave5 run (2026-12-06 ~23:50): stage-2's
         obs.sh 'obs_live.py exited cleanly' and stage-3's upload.sh 'the browser run finished'; root causes fixed in
-        e2e/live/** only" }
+        e2e/live/** only (no app, server or spec change)",
+      built: "2026-12-07. (1) obs: obs_live.py raised httpx.ReadTimeout (30 s) in find_checks on MLflow traces/search
+        with an unbounded `trace.text ILIKE '%<identifiers hash>%'`; obs.sh saw rc 1 with every printed line PASS. Fix:
+        both find full-text searches carry `trace.timestamp_ms > <request time - 300 s>` (the UI's ?q= also runs under
+        a time range); each check group runs through guarded(), so an exception is a FAIL line naming the group and
+        the exception type, the next group still runs; obs.sh shows the output's last lines on a crash and installs
+        e2e/web/live's npm dependencies (obs_browser.mjs resolves Playwright there; it was absent in a fresh worktree
+        too, masked by the crash). (2) upload: not the goal intake panel. The V/wave5 worktree had no
+        web/node_modules, so upload_page.mjs died on `Cannot find module '@playwright/test'` (the reported detail was
+        the stack's last 200 bytes). With the modules installed, the browser walk passed on the new /import (axe at
+        1280/1024/390, no CSP violation) and exposed a latent defect since ADR-0039's packs (PR #44): cleanup of the
+        Ready synthetic upload is refused by `ingest_ingests_guard` (`ingests` rows of packs are tombstones,
+        FR-INGEST-32/-44), so the material would stay and fail the next run's leftover check. Fix: every run uploads
+        its own copy (fixture bytes + one `%reader-live-upload <tag>` comment line after %%EOF, new sha256) named
+        reader-live-upload-<8 hex>.pdf; an imported synthetic material (converter_version set) is soft-deleted through
+        DELETE /api/materials/{id} with its title as confirmation (retried while material_busy), one never imported is
+        removed by id as before; an active synthetic material from an interrupted run is removed first; cleanup()
+        no longer deletes files after its SQL was refused; each cleanup step is isolated. lib.sh gains
+        node_modules DIR (npm ci unless node_modules/.package-lock.json exists), run as a check by obs.sh,
+        upload.sh and plan.sh (plan_shots.mjs has the same dependency); plan_live.node_error() reports the Node
+        error line instead of the stack's tail (upload and plan)",
+      measured: "owner's stack (reader up from V/wave5, 2026-12-07): unbounded `trace.text ILIKE` search: no answer in
+        300 s; with the timestamp bound 0.0 s; plain newest-50 0.1 s. obs.sh free mode: 61/61, 61/61, 62/62 (1 SKIP:
+        no CLI spans in the newest 50 traces, as in the coordinator's run). upload.sh: 26/27 before the cleanup fix
+        (cleanup refused), then 27/27, 26/26, 27/27; synthetic copy to Ready 31.4 s; cap upload 2.0 s, fetch 2.0 s.
+        $0 spent",
+      note: "For the owner: each upload.sh run now leaves one soft-deleted material on the stack for good (materials, ingests,
+        base_packs and uploads rows, its pack's spans, a 68 KB inbox original and its artifact; FR-INGEST-32/-44 keep
+        them; GC collects no pack while `cited` fails closed). GET /api/materials builds one entry per uploads row
+        before filtering, so its cost grows by one row per run. Four such materials exist now (the first run's
+        fixture-sha upload and three run copies, all soft-deleted). Runs against one stack must be serial. Not a
+        live-check defect but worth a look: the dashboard's full-text search without a time range would hold
+        MLflow's single SQLite worker for minutes" }
 
   # Stage 9 — pilot rollout and load measurement
   - { id: S9.rolling-compile, stage: 9, kind: setup, status: todo, needs: [S6.live],
