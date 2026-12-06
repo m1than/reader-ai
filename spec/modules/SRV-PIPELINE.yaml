@@ -1400,6 +1400,11 @@ graded_revision:
     VEC-PIPELINE-8 in `vectors`, each pointing here; every revised id's base entry carries a pointer to its entry in
     `graded_revision.revisions`; ADR-0041 joined `adr:`; SRV-KB's two defers and SRV-OBS's header carry their
     paired notes.
+  red: >-
+    2026-12-07: Red tests test_graded_build.py, test_prerequisites.py [unit], test_prerequisites_db.py [db]; changed
+    test_rules.py (graded base), test_stages.py, test_loop_rule_db.py (the plan's fourth call, sums 2.98 and 3.82),
+    test_pipeline_db.py (VEC-PIPELINE-2 through the fixture), conftest.py (the fake drafter's graded lesson and the
+    prerequisites answer; test data, no oracle weakened).
   review: >-
     deep-reviewer (Fable). Round 1 on b9a5d87c: changes, 4 blocking, fixed in 04db6861: (1) no rule required a
     pretest (ADR-0041 Consequences) → `pretest_missing`; (2) the findings step's `withdraw` had no position and the

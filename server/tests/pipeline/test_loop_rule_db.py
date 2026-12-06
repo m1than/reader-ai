@@ -79,18 +79,19 @@ async def test_planned_calls_and_first_pass(pg: Pg, tmp_path: Path) -> None:
         env.runtime.provider.loop_fits_limit = fake
         held = _dropping(env, "revise")
         run = await _start(env, FACT_FAILS)
-        assert [[p.task for p in planned] for planned in fake.calls] == [["draft", "fact_check", "review"]]
+        # graded_revision (FR-PIPELINE-23 revised): the prerequisites call (task draft) after the review
+        assert [[p.task for p in planned] for planned in fake.calls] == [["draft", "fact_check", "review", "draft"]]
         assert await _stages(env, run) == ["draft", "rules", "lab_verification", "fact_check"]
         report = await env.scalar("SELECT report FROM compile_steps WHERE run_id = :r AND stage = 'fact_check'", r=run)
-        assert report["next"] == "revise" and Decimal(report["planned_usd"]) == Decimal("2.27")
+        assert report["next"] == "revise" and Decimal(report["planned_usd"]) == Decimal("2.98")
         assert report["planned_judge_usd"] == "0"
         assert await env.scalar("SELECT loops FROM compile_runs WHERE id = :r", r=run) == 1
         assert held and {h["stage"] for h in held} == {"revise"}
 
 
-@pytest.mark.parametrize(("cap", "starts"), [("3.11", True), ("3.10", False)])
+@pytest.mark.parametrize(("cap", "starts"), [("3.82", True), ("3.81", False)])
 async def test_a_loop_starts_only_when_its_sum_fits(pg: Pg, tmp_path: Path, cap: str, starts: bool) -> None:
-    """Spent 0.84 + the loop's 2.27 = 3.11: fits exactly at 3.11; at 3.10 the loop does not start (no revise, no
+    """Spent 0.84 + the loop's 2.98 = 3.82: fits exactly at 3.82; at 3.81 the loop does not start (no revise, no
     new reserve row), budget_refused loop_cap_run, findings ran, state budget_exhausted."""
     async with pipeline_env(pg, tmp_path, floors=DEFAULTS["reserves"]) as env:
         held = _dropping(env, "revise")
@@ -264,11 +265,12 @@ async def test_a_stale_findings_job_does_not_consume_its_key(pg: Pg, tmp_path: P
 
 async def test_planned_sum_equals_the_reserves_written(pg: Pg, tmp_path: Path) -> None:
     """FR-PIPELINE-23 with custom_system (as every stage call): with floors below the estimate, the planned sum
-    of a loop equals the sum of the reserve rows its three calls write."""
+    of a loop equals the sum of the reserve rows its four calls write (graded_revision: prerequisites included)."""
     floors = {stage: 0.0001 for stage in DEFAULTS["reserves"]}
     results = [*FACT_FAILS, {"stage": "revise", "cost": 0.87},
                {"stage": "fact_check", "cost": 0.24, "unsupported": 0, "contradicted": 0},
-               {"stage": "adversarial_review", "cost": 0.5, "blocking": 0, "nonblocking": 0}]
+               {"stage": "adversarial_review", "cost": 0.5, "blocking": 0, "nonblocking": 0},
+               {"stage": "prerequisites", "cost": 0.43}]
     async with pipeline_env(pg, tmp_path, floors=floors) as env:
         run = await _start(env, results)
         assert (await env.state(run))["state"] == "converged"
@@ -278,7 +280,7 @@ async def test_planned_sum_equals_the_reserves_written(pg: Pg, tmp_path: Path) -
         planned = Decimal(report["planned_usd"])
         reserved = Decimal(await env.scalar(
             "SELECT sum(usd) FROM agent_spend WHERE run_id = :r AND kind = 'reserve'"
-            " AND stage IN ('revise', 'adversarial_review')"
+            " AND stage IN ('revise', 'adversarial_review', 'prerequisites')"
             " OR (run_id = :r AND kind = 'reserve' AND stage = 'fact_check' AND id = (SELECT max(id)"
             " FROM agent_spend WHERE run_id = :r AND kind = 'reserve' AND stage = 'fact_check'))", r=run
         ))
@@ -308,6 +310,7 @@ async def test_a_lost_last_check_counts_one_end(pg: Pg, tmp_path: Path, monkeypa
             {"stage": "fact_check", "cost": 0.24, "unsupported": 0, "contradicted": 0},
             {"stage": "adversarial_review", "cost": 0.5, "blocking": 0, "nonblocking": 1},
             {"stage": "adversarial_review", "cost": 0.5, "blocking": 0, "nonblocking": 1},
+            {"stage": "prerequisites", "cost": 0.43},
         ])
         for _ in range(4):
             await env.work()
