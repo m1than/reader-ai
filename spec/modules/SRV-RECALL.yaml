@@ -178,7 +178,7 @@ requirements:
       (the default applies again), and answers 204, also when there was none. A `course_id` query that is not a
       uuid is 400 `course_invalid`.
     tests_planned:
-      - "test_settings_api.py [api]: default 90 with is_default true; set 80, read back, due days follow (VEC-RECALL-2 retention-80 through the routes); bounds 69 and 98 refused, 70 and 97 accepted; a float, a boolean, a string, an extra key refused 400; a foreign or deleted course 404 on GET and POST; delete restores the default and answers 204 twice; after the course is soft-deleted, DELETE still removes the row and owns_data turns false"
+      - "test_settings_api.py [api]: default 90 with is_default true; set 80, read back, due days follow (VEC-RECALL-2 retention-80 through the routes); bounds 69 and 98 refused, 70 and 97 accepted; a float, a boolean, a string, an extra key refused 400; a foreign or deleted course 404 on GET and POST; delete restores the default and answers 204 twice; after the course is soft-deleted, DELETE still removes the row (the learner's recall_settings count is 0)"
   - id: FR-RECALL-6
     text: >-
       **Review reads.** `GET /api/recall/due?course_id=` → `{day, retention_percent, due_count, reviewed_today,
@@ -229,7 +229,7 @@ requirements:
       `tables` states, with its CHECK and keys. `owner_id` references `users (id)` ON DELETE RESTRICT, so SRV-AUTH's
       `owns_data` counts the row (FR-AUTH-40). Downgrade drops this table only.
     tests_planned:
-      - "test_migration_db.py [db]: the table, its keys and CHECK exist; 69 and 98 violate the CHECK, 70 and 97 insert; a row for another user's course violates the composite foreign key; owns_data is true for a learner with one row; downgrade drops exactly this table"
+      - "test_migration_db.py [db]: the table, its keys and CHECK exist; 69 and 98 violate the CHECK, 70 and 97 insert; a row for another user's course violates the composite foreign key; the catalog holds the foreign key recall_settings.owner_id → users (id) ON DELETE RESTRICT (what owns_data reads); downgrade drops exactly this table"
 
 invariants:
   - id: INV-RECALL-1
@@ -267,9 +267,9 @@ defers:
   - "Export and restore of recall state: SRV-LEARNER's import restores the events but not `learner_routes` (FR-LEARNER-17), and `recall_settings` is not in an archive yet, so after a restore a card's ratings are kept but a route pull and a non-default retention are lost (SRV-EXPORT)."
   - "The review UI (WEB-SESSION, phase B1) and the front and back text, which the client reads from the lesson revision (FR-LESSON-9)."
   - "Per-learner FSRS parameter optimisation (py-fsrs `Optimizer`): v1 uses the default parameters; it needs a review history (ADR-0010 Spacing algorithm row)."
-  - "Deleting `recall_settings` with the learner's data or the account (SRV-LEARNER FR-LEARNER-18, SRV-AUTH FR-AUTH-43): `delete_recall_data` exists; the wiring is those specs'. Until then the account deletion answers 409 user_has_data while a settings row exists, and DELETE /api/recall/settings removes it per course."
+  - "Deleting `recall_settings` with the learner's data or the account (SRV-LEARNER FR-LEARNER-18, SRV-AUTH FR-AUTH-43): `delete_recall_data` exists; the wiring is those specs'. A settings row is one more owned row behind FR-AUTH-43's 409 user_has_data (the learner's courses already give it); DELETE /api/recall/settings removes it per course."
   - "The archive wiring of `cards_csv` (SRV-EXPORT)."
-  - "The [live] check of stage 6 (e2e/live/stage-6.sh: a recall review reschedules a card): phase B5. Without backdating, the script can rate a card good, read its due day from GET /api/recall/cards (today + 2 at retention 90), rate it again the same day, and read the new due day (today + 1, VEC-RECALL-2 same-day-again-after-good); learner_events is append-only, so a due-day check on a later day needs a backdated INSERT through the live database helper."
+  - "The [live] check of stage 6 (e2e/live/stage-6.sh: a recall review reschedules a card): phase B5. Without backdating, the script can rate a never-rated card good, read its due day from GET /api/recall/cards (today + 2 at retention 90), rate it again the same day, and read the new due day (today + 1, VEC-RECALL-2 same-day-again-after-good); on a card with history it asserts only that the due day moved and is after today; learner_events is append-only, so a due-day check on a later day needs a backdated INSERT through the live database helper."
 
 open_points:
   - "For the owner, before `concept_due` is wired into SRV-LEARNER: ADR-0043's Forbidden item 'a decision rule that decides on detail'. Card scheduling reads the FSRS rating from `detail` because ADR-0041 names it as SRV-RECALL's input and SRV-LEARNER stores it there after validating it. The wiring would make the rating (with the retention setting and the day) move a concept's re-check due date and so what a session serves (ADR-0041 Decision 3 asks for this). If the owner reads the item as forbidding that path, either the wiring stays off, or SRV-LEARNER gains a server-validated `rating` column (a paired change of that spec) and this module reads the column; card scheduling itself is unchanged either way."

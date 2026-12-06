@@ -38,3 +38,13 @@ cases:
       - { day: 1, at: "00:21" }
       - { day: 2, at: "00:10" }
     expect: { sessions: 3, on_time: 2 }
+
+  - id: started-on-after-midnight
+    # The intention was set on day 1; a start at 00:10 on day 1 is 20 minutes after day 0's cue instant (a day before
+    # the intention existed). The nearest instant still decides: on time (pinned).
+    cue_time: "23:50"
+    started_on: 1
+    today: 1
+    starts:
+      - { day: 1, at: "00:10" }
+    expect: { sessions: 1, on_time: 1 }
