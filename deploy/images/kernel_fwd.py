@@ -152,28 +152,34 @@ class Listener:
         except Exception as error:  # one connection never ends the forwarder
             log.warning("relay_error port=%d error=%s", self.port, type(error).__name__)
         finally:
-            # A transport owns its socket: closing conn under it would drop the buffered tail and free a
-            # descriptor number the selector still holds (FR-DEPLOY-19 b).
-            for writer in writers:
-                writer.close()
-            if not writers:
-                with contextlib.suppress(OSError):
-                    conn.close()
             try:
+                # A transport owns its socket: closing conn under it would drop the buffered tail and free a
+                # descriptor number the selector still holds (FR-DEPLOY-19 b).
+                for writer in writers:
+                    writer.close()
+                if not writers:
+                    with contextlib.suppress(OSError):
+                        conn.close()
                 await _closed(writers)
             finally:
                 self.open -= 1  # the slot is held until both sockets are closed (FR-DEPLOY-19 c)
 
 
 async def _closed(writers: list[asyncio.StreamWriter]) -> None:
-    """Wait until each closing transport has sent its buffered tail and closed its socket; abort those still
-    open after CLOSE_TIMEOUT_S (a peer that stopped reading), dropping their tail."""
+    """Wait until each closing transport has sent its buffered tail and closed its socket; after
+    CLOSE_TIMEOUT_S abort those whose socket is still open (a peer that stopped reading), dropping their tail.
+    A transport that closed itself is never aborted: CPython 3.13's selector transport raises on that."""
     waits = asyncio.gather(*(writer.wait_closed() for writer in writers), return_exceptions=True)
-    try:
+    with contextlib.suppress(TimeoutError):
         await asyncio.wait_for(waits, CLOSE_TIMEOUT_S)
-    except TimeoutError:
-        for writer in writers:
+    aborted = False
+    for writer in writers:
+        sock = writer.get_extra_info("socket")
+        if sock is not None and sock.fileno() != -1:
             writer.transport.abort()
+            aborted = True
+    if aborted:
+        await asyncio.sleep(0)  # abort schedules the socket's close with call_soon; let it run first
 
 
 async def _copy(src: asyncio.StreamReader, dst: asyncio.StreamWriter) -> None:

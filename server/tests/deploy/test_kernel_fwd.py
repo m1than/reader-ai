@@ -22,6 +22,7 @@ import sys
 import time
 import uuid
 from collections.abc import Iterator
+from dataclasses import dataclass
 from types import ModuleType
 from typing import Any
 
@@ -245,16 +246,30 @@ def _read_to_end(sock: socket.socket, timeout: float) -> tuple[bytes, bool]:
     return bytes(got), True
 
 
-async def _relay_tail(fwd: ModuleType, wait_s: float) -> tuple[bytes, bytes, bool, bool, int]:
+# The tail beyond the client socket's measured capacity: the middle of the window above 0 and up to the stream
+# writer's 64 KiB high-water mark, under which the forwarder's copy never waits in drain() (FR-DEPLOY-19).
+TAIL = 32 * 1024
+
+
+@dataclass
+class Relayed:
+    sent: bytes
+    received: bytes = b""
+    ended: bool = False  # the client's stream ended (not a read timeout)
+    returned_s: float | None = None  # seconds from start until relay() returned
+    open_while_waiting: int = -1  # the open count when the client started reading
+    open_after: int = -1
+
+
+async def _relay_tail(fwd: ModuleType, wait_s: float) -> Relayed:
     """One relayed connection whose upstream answers more than the client's socket holds, so a tail sits in
     the forwarder's buffer when both directions have ended. The client half-closes and reads nothing until
-    relay() returns or `wait_s` pass. Returns (sent, received, stream ended, relay returned in time, open
-    count)."""
-    payload = os.urandom(_socketpair_capacity(fwd.CHUNK) + 48 * 1024)
+    relay() returns or `wait_s` pass, then reads to the end."""
+    out = Relayed(os.urandom(_socketpair_capacity(fwd.CHUNK) + TAIL))
 
     async def upstream(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         await reader.read()
-        writer.write(payload)
+        writer.write(out.sent)
         await writer.drain()
         writer.close()
         await writer.wait_closed()
@@ -266,35 +281,84 @@ async def _relay_tail(fwd: ModuleType, wait_s: float) -> tuple[bytes, bytes, boo
         with b, listener.sock:
             b.shutdown(socket.SHUT_WR)
             listener.open = 1  # as accept_loop counts it
+            start = time.monotonic()
             task = asyncio.create_task(listener.relay(a))
-            done, _ = await asyncio.wait({task}, timeout=wait_s)
-            received, ended = await asyncio.to_thread(_read_to_end, b, 10.0)
+            task.add_done_callback(lambda _: setattr(out, "returned_s", time.monotonic() - start))
+            await asyncio.wait({task}, timeout=wait_s)
+            out.open_while_waiting = listener.open
+            out.received, out.ended = await asyncio.to_thread(_read_to_end, b, 10.0)
             await asyncio.wait_for(task, 15)
-    return payload, received, ended, task in done, listener.open
+    out.open_after = listener.open
+    return out
 
 
 def test_relay_delivers_the_buffered_tail_before_closing(fwd: ModuleType) -> None:
-    sent, received, ended, _, open_count = asyncio.run(_relay_tail(fwd, wait_s=2.0))
-    assert ended
-    assert len(received) == len(sent), f"sent {len(sent)}, received {len(received)}"
-    assert received == sent
-    assert open_count == 0
+    got = asyncio.run(_relay_tail(fwd, wait_s=2.0))
+    assert got.returned_s is not None
+    assert got.returned_s > 2.0, "relay() returned while its tail was unread"
+    assert got.open_while_waiting == 1, "the slot was freed while a socket was still open"
+    assert got.ended
+    assert len(got.received) == len(got.sent), f"sent {len(got.sent)}, received {len(got.received)}"
+    assert got.received == got.sent
+    assert got.open_after == 0
 
 
 def test_relay_aborts_a_tail_nobody_reads_after_the_close_timeout(
     fwd: ModuleType, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(fwd, "CLOSE_TIMEOUT_S", 0.5)
-    sent, received, ended, returned, open_count = asyncio.run(_relay_tail(fwd, wait_s=0.5 + 3.0))
-    assert returned, "relay() did not return within CLOSE_TIMEOUT_S + 3 s"
-    assert open_count == 0
-    assert ended
-    assert sent.startswith(received)
+    monkeypatch.setattr(fwd, "CLOSE_TIMEOUT_S", 0.5, raising=False)
+    got = asyncio.run(_relay_tail(fwd, wait_s=0.5 + 3.0))
+    assert got.returned_s is not None
+    assert 0.5 <= got.returned_s < 0.5 + 3.0, got.returned_s
+    assert got.open_while_waiting == 0
+    assert got.open_after == 0
+    assert got.ended
+    assert len(got.received) < len(got.sent), "the tail was not aborted"
+    assert got.sent.startswith(got.received)
+
+
+def test_closed_aborts_only_the_transport_still_open(
+    fwd: ModuleType, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One writer's tail is read and its transport closes itself; the other's peer reads nothing. On CPython
+    3.13 an abort of the first raises, so the oracle is that abort is never called on it."""
+    monkeypatch.setattr(fwd, "CLOSE_TIMEOUT_S", 0.5, raising=False)
+    size = _socketpair_capacity(fwd.CHUNK) + TAIL
+
+    async def scenario() -> tuple[list[str], int, int, int]:
+        aborted: list[str] = []
+        pairs = [socket.socketpair() for _ in range(2)]
+        writers = []
+        for name, (mine, _) in zip(("flushed", "stuck"), pairs, strict=True):
+            mine.setblocking(False)
+            _, writer = await asyncio.open_connection(sock=mine)
+            real_abort = writer.transport.abort
+
+            def spy(name: str = name, real_abort: Any = real_abort) -> None:
+                aborted.append(name)
+                real_abort()
+
+            monkeypatch.setattr(writer.transport, "abort", spy)
+            writer.write(bytes(size))
+            writer.close()  # with a tail buffered
+            writers.append(writer)
+        (flushed, flushed_peer), (stuck, stuck_peer) = pairs
+        with flushed_peer, stuck_peer:
+            reading = asyncio.create_task(asyncio.to_thread(_read_to_end, flushed_peer, 5.0))
+            await fwd._closed(writers)
+            read, _ = await reading
+        return aborted, len(read), flushed.fileno(), stuck.fileno()
+
+    aborted, read, flushed_fd, stuck_fd = asyncio.run(scenario())
+    assert read == size
+    assert aborted == ["stuck"]
+    assert flushed_fd == -1
+    assert stuck_fd == -1
 
 
 # [image] ----------------------------------------------------------------------------------------------------
 
-IMAGE ="reader-kernel-fwd:test"
+IMAGE = "reader-kernel-fwd:test"
 ALIAS = "kernel-test"
 # The listener standing in for host.docker.internal: port 18801 echoes, port 18802 echoes each byte plus one,
 # so the client can tell which mapping it went through while checking every byte.
