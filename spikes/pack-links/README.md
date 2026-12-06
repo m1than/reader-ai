@@ -141,3 +141,17 @@ uv run --project ../../server python measure.py   # writes results/measure-<UTC>
 ```
 
 ## Run log
+
+Pre-registration reviewed by deep-reviewer (Fable): round 1 changes (c7722520), round 2 changes (495afee6), round 3
+changes (5d65f12f), round 4 **VERDICT: approve** (c37f05c5).
+
+- 2026-12-06T20:13Z, agent, `record.py && git diff --exit-code recorded.json`; `pytest -q -p no:cacheprovider
+  test_property.py`; `measure.py` (7ac3484d): **measured pass** for both variants. The run commit is the reviewed
+  c37f05c5 plus one commit outside the spike (the SRV-KB spec draft and the mcp dependency); `git diff c37f05c5
+  7ac3484d -- spikes/pack-links` is empty, so the harness is the reviewed one (read as the void rule's intent; the
+  letter names only README, RESULT.md and results/). recorded.json reproduced exactly; 11 tests passed (property A
+  and B, 500 examples each; coverage floors; positive controls; 7 negative controls); `dirty: false`. Coverage
+  (`results/property-coverage.json`), A / B: pair_active 480 / 481, approve_with_pair 164 / 156,
+  rebuild_active_with_partner 160 / 180, readd_with_partner 129 / 78, rebuild_inactive_then_add 56 / 47,
+  non_sharing_pair_active 440 / 428, merge_creates_sharing 58 / 49. Measures in
+  `results/measure-20261206T201336Z.json`. Cost $0.00.

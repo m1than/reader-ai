@@ -5146,7 +5146,15 @@ tasks:
       what: "friction NFR in Playwright; then 7 days of real study by the owner (owner part)" }
 
   # Stage 7 — knowledge base, export and MCP
-  - { id: S7.spike.pack-links, stage: 7, kind: spike, status: todo, needs: [V.owner.adr-0039, V.kl-live],
+  - { id: S7.spike.pack-links, stage: 7, kind: spike, status: done, needs: [V.owner.adr-0039, V.kl-live],
+      branch: V/kb-mcp,
+      result: "Pick Variant A (runs in an overlay of the later pack): both variants pass the property test (500
+        examples each, independent reference, storage invariants, coverage floors, 7 negative controls); B has fewer
+        lines (39 vs 61) but A rebuilds 50% fewer overlays on a pack rebuild (1.00 vs 2.00 on three sources), over the
+        30% bar. Under the other reading of 'later' (later-added source) A gives 1.67 (17% fewer) and the pick would be
+        B; the pre-registered reading is the later-activated pack. Synthetic stand-in sources and seeded recorded
+        labels ($0, no model call). spikes/pack-links/RESULT.md, results/measure-20261206T201336Z.json",
+      review: "pre-registration: deep-reviewer (Fable) rounds 1-3 changes, round 4 VERDICT approve (c37f05c5)",
       note: "ADR-0039 B10: pair link runs stored per later pack (A) or per pair (B); both must pass the add/remove/rebuild
         property test over recorded model outputs; fewer lines of code wins unless the other rebuilds >= 30% fewer
         overlays on a pack rebuild. The facet-filter and current-state ablation of the same B10 row moved to
