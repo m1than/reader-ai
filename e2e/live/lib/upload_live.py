@@ -6,16 +6,22 @@ failed steps. Spends nothing: no model call; the synthetic PDF is VEC-INGEST-2's
 
 Steps:
 1. the converter is online;
-2. the browser uploads the synthetic PDF on /import and follows it to Ready (upload_page.mjs: axe at 1280, 1024 and
-   390 px, no CSP violation); the time to ready and the worker's memory.peak are recorded;
+2. the browser uploads this run's synthetic PDF on /import and follows it to Ready (upload_page.mjs: axe at 1280,
+   1024 and 390 px, no CSP violation); the time to ready and the worker's memory.peak are recorded;
 3. a small generated PDF is uploaded and cancelled: no row, no inbox file afterwards;
 4. a body of exactly 209,715,200 bytes passes Caddy and the api (201), is fetched by the watcher (the fetch time is
    read from the watcher's log by upload id), fails `convert_failed` (junk pages) and is discarded;
 5. 209,715,201 bytes are 413.
 
-Owner session: one row created for this run and deleted by its id hash afterwards, as plan_live.py does. Cleanup:
-only what this run created, by upload id and sha256 (rows of the synthetic material, its job keys, its inbox file
-and its stored artifact). Output: OUT/upload-results.json with numbers and ids only.
+Owner session: one row created for this run and deleted by its id hash afterwards, as plan_live.py does. The
+synthetic PDF is this run's copy (OUT/reader-live-upload-<tag>.pdf: the generator's bytes plus a comment line, a new
+sha256 per run). Cleanup: only what this check created. The imported synthetic material is soft-deleted through the
+owner's delete route (FR-INGEST-31): its `materials`, `ingests` and `base_packs` rows are a permanent tombstone
+(FR-INGEST-32/-44; the database triggers refuse their DELETE), so each run leaves one deleted material, its pack and
+its inbox original on the stack. The cancelled and the cap uploads (no pack) are removed by upload id and sha256 as
+before (rows, job keys, inbox file, stored artifact). An active synthetic material left by an interrupted earlier run
+is removed the same way first, so runs against one stack must be serial (a parallel run's upload would be swept).
+Output: OUT/upload-results.json with numbers and ids only.
 """
 
 from __future__ import annotations
@@ -37,11 +43,15 @@ import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from passkey_check import compose, psql  # noqa: E402
-from plan_live import report, session_sql  # noqa: E402
+from plan_live import node_error, report, session_sql  # noqa: E402
 from web_live import fetch_root, node_path  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
 SYNTHETIC = REPO / "spec" / "fixtures" / "SRV-INGEST" / "synthetic.pdf"
+SYNTHETIC_SHA = hashlib.sha256(SYNTHETIC.read_bytes()).hexdigest()
+SYNTHETIC_PREFIX = "reader-live-upload-"  # the filename (and so the display title) of every run's copy
+SYNTHETIC_NAME = re.compile(rf"{SYNTHETIC_PREFIX}[0-9a-f]{{8}}\.pdf")
+SYNTHETIC_SIZE = SYNTHETIC.stat().st_size + len("%reader-live-upload 01234567\n")
 SESSION_COOKIE = "__Host-reader_session"
 CAP = 209_715_200
 WATCH_LOG = Path.home() / "Library" / "Application Support" / "reader-ai" / "run" / "ingest-watch.log"
@@ -125,15 +135,69 @@ def cleanup(project: str, upload_id: str, sha: str) -> bool:
         f"DELETE FROM uploads WHERE id = '{upload_id}' AND sha256 = '{sha}';"
         "COMMIT;"
     )
-    ok = psql(project, sql)[0] == 0
-    ok &= compose(project, "exec", "-T", "worker", "rm", "-f", f"{INBOX}/{sha}.pdf").returncode == 0
+    if psql(project, sql)[0] != 0:  # e.g. a pack's `ingests` row (its trigger refuses): its files stay too
+        return False
+    ok = compose(project, "exec", "-T", "worker", "rm", "-f", f"{INBOX}/{sha}.pdf").returncode == 0
     for artifact in artifacts.split():
         if SHA.fullmatch(artifact):
             ok &= compose(project, "exec", "-T", "worker", "rm", "-rf", f"{STORE}/{artifact}").returncode == 0
     return ok
 
 
-def browser_upload(url: str, spki: str, root_pem: Path, token: str, out: Path) -> None:
+def run_synthetic(out: Path) -> Path:
+    """This run's copy of VEC-INGEST-2's synthetic PDF: the generator's bytes plus one PDF comment line after
+    `%%EOF` carrying a random tag, so its sha256 is new on every run. An imported material is permanent (SRV-INGEST
+    FR-INGEST-32/-44: `materials`, `ingests` and `base_packs` rows are never deleted; their triggers refuse it), so
+    the same bytes could be walked to Ready only once per stack; after that the upload would dedupe."""
+    tag = secrets.token_hex(4)
+    path = out / f"{SYNTHETIC_PREFIX}{tag}.pdf"
+    path.write_bytes(SYNTHETIC.read_bytes() + f"%reader-live-upload {tag}\n".encode("ascii"))
+    return path
+
+
+def is_synthetic(material: dict[str, Any]) -> bool:
+    """An upload this check made: a run's copy (its exact filename and size) or, before 2026-12-07, the
+    generator's bytes themselves. A config-declared material (no `upload`) never matches."""
+    upload = material.get("upload")
+    if not isinstance(upload, dict):
+        return False
+    if material.get("sha256") == SYNTHETIC_SHA:
+        return True
+    return bool(SYNTHETIC_NAME.fullmatch(str(upload.get("filename", "")))) and upload.get("size") == SYNTHETIC_SIZE
+
+
+def soft_delete(c: httpx.Client, material: dict[str, Any]) -> bool:
+    """The owner's delete of an imported material (FR-INGEST-31, typed confirmation = its display title): the row
+    stays as a tombstone, it leaves the active list. Retried while the material is busy (its embed job may still
+    run right after Ready)."""
+    deadline = time.monotonic() + 300
+    while True:
+        r = c.request("DELETE", f"/api/materials/{material['id']}", json={"confirm": material.get("title")})
+        if r.status_code != 409 or r.json().get("error") != "material_busy" or time.monotonic() > deadline:
+            return r.status_code == 200 and r.json().get("deleted_at") is not None
+        time.sleep(5)
+
+
+def safely(name: str, fn: Any, *args: Any) -> bool:
+    """One cleanup step reported as `name`: an exception (a non-JSON 5xx, a timeout) is a FAIL line carrying the
+    exception's type only, and the next step still runs."""
+    try:
+        return report(name, bool(fn(*args)))
+    except (httpx.HTTPError, ValueError, KeyError, subprocess.SubprocessError) as e:
+        return report(name, False, type(e).__name__)
+
+
+def remove(c: httpx.Client, project: str, material: dict[str, Any]) -> bool:
+    """An imported synthetic material (an `ingests` row exists: `converter_version` is set, whatever the upload's
+    state, `indexing` and an embed `failed` included) is soft-deleted; one never imported has no pack and is
+    removed by id as before."""
+    upload = material.get("upload") or {}
+    if material.get("converter_version") is not None:
+        return soft_delete(c, material)
+    return cleanup(project, str(upload.get("id", "")), str(material.get("sha256", "")))
+
+
+def browser_upload(url: str, spki: str, root_pem: Path, token: str, out: Path, pdf_path: Path) -> None:
     env = {
         "PATH": node_path(),
         "HOME": os.environ.get("HOME", ""),
@@ -141,7 +205,7 @@ def browser_upload(url: str, spki: str, root_pem: Path, token: str, out: Path) -
         "READER_CA_SPKI": spki,
         "NODE_EXTRA_CA_CERTS": str(root_pem.resolve()),
         "READER_SESSION": token,
-        "UPLOAD_PDF": str(SYNTHETIC),
+        "UPLOAD_PDF": str(pdf_path),
         "NODE_PATH": str(REPO / "web" / "node_modules"),
     }
     done = subprocess.run(["node", str(Path(__file__).with_name("upload_page.mjs"))], env=env, capture_output=True,
@@ -150,7 +214,7 @@ def browser_upload(url: str, spki: str, root_pem: Path, token: str, out: Path) -
         if line.startswith(("PASS ", "FAIL ")):
             report(line[5:], line.startswith("PASS "))
     if done.returncode != 0 and not done.stdout:
-        report("upload: the browser run finished", False, done.stderr.decode("utf-8", "replace")[-200:])
+        report("upload: the browser run finished", False, node_error(done.stderr))
     (out / "upload-page.txt").write_bytes(done.stdout)
 
 
@@ -207,20 +271,20 @@ def offline_case(c: httpx.Client, args: argparse.Namespace, created: list[tuple[
 def run(c: httpx.Client, args: argparse.Namespace, spki: str, root_pem: Path, token: str, out: Path) -> dict[str, Any]:
     results: dict[str, Any] = {}
     created: list[tuple[str, str]] = []
-    synthetic_sha = hashlib.sha256(SYNTHETIC.read_bytes()).hexdigest()
+    imported: dict[str, Any] | None = None
+    pdf_path = run_synthetic(out)
+    synthetic_sha = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
     try:
         converter = c.get("/api/materials/converter").json()
         report("upload: the converter is online", converter.get("state") == "online", json.dumps(converter))
-        listed = c.get("/api/materials").json().get("materials", [])
-        leftover = any(m.get("sha256") == synthetic_sha for m in listed)
-        if not report("upload: no synthetic upload is left from an earlier run", not leftover):
-            return results
+        for old in [m for m in c.get("/api/materials").json().get("materials", []) if is_synthetic(m)]:
+            safely(f"upload: an earlier run's synthetic upload {old['id']} removed", remove, c, args.project, old)
         peak_before = memory_peak(args.project)
         started = time.monotonic()
-        browser_upload(args.url, spki, root_pem, token, out)
+        browser_upload(args.url, spki, root_pem, token, out, pdf_path)
         mine = next((m for m in c.get("/api/materials").json().get("materials", []) if m.get("sha256") == synthetic_sha), None)
         if mine and mine.get("upload"):
-            created.append((mine["upload"]["id"], synthetic_sha))
+            imported = mine
             results["synthetic_upload_id"] = mine["upload"]["id"]
             results["synthetic_state"] = mine["upload"]["state"]
             results["synthetic_seconds_to_ready"] = round(time.monotonic() - started, 1)
@@ -263,8 +327,15 @@ def run(c: httpx.Client, args: argparse.Namespace, spki: str, root_pem: Path, to
         if args.with_offline:
             results |= offline_case(c, args, created)
     finally:
+        if imported is not None:
+            def again(m: dict[str, Any]) -> bool:  # re-read: its ingest now, and the title the delete confirms
+                listed = c.get("/api/materials").json().get("materials", [])
+                return remove(c, args.project, next((x for x in listed if x.get("id") == m["id"]), m))
+
+            safely(f"upload: the synthetic material {imported['id']} soft-deleted (imported) or removed by id",
+                   again, imported)
         for uid, sha in created:
-            report(f"upload: cleanup of {uid[:8]}", cleanup(args.project, uid, sha))
+            safely(f"upload: cleanup of {uid[:8]}", cleanup, args.project, uid, sha)
     return results
 
 

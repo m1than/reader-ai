@@ -84,6 +84,16 @@ out_dir() {
   printf '%s' "$dir"
 }
 
+# Installs the locked npm dependencies of DIR unless a complete install is there (npm writes
+# node_modules/.package-lock.json last): the browser scripts resolve Playwright and axe from there, and a missing
+# module is a Node crash, not a check (live check 2026-12-06, a fresh worktree). Run it through `check`, so a failed
+# `npm ci` (offline) is a FAIL line with npm's last lines. Chromium itself is not installed here: it must already be
+# in Playwright's cache (`npx playwright install chromium`).
+#   check "web's npm dependencies installed" node_modules "$ROOT/web"
+node_modules() {
+  [[ -f "$1/node_modules/.package-lock.json" ]] || (cd "$1" && npm ci --no-audit --no-fund)
+}
+
 summary() {
   echo
   if ((LIVE_FAIL == 0)); then

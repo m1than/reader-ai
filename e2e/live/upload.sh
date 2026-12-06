@@ -3,7 +3,8 @@
 # against `reader up` from this checkout, with the ingest watcher running (`reader up` starts it): the converter is
 # online; the synthetic PDF uploaded in the browser reaches Ready (axe at 1280, 1024 and 390 px, no CSP violation); a
 # cancelled upload leaves no row and no file; exactly 209,715,200 bytes pass and are fetched (time recorded); one
-# byte more is 413. Spends nothing. Cleans up only what it created, by id.
+# byte more is 413. Spends nothing. Cleans up only what it created, by id; the imported synthetic material (a new
+# copy per run) is soft-deleted, because its rows are a permanent tombstone (FR-INGEST-32/-44).
 #
 #   bash e2e/live/upload.sh --config READER_YAML --out DIR [--project NAME] [--with-offline]
 #
@@ -44,6 +45,7 @@ section "upload (SRV-INGEST revision 2, WEB-IMPORT)"
 check "api answers /api/healthz" curl -fsSk "$READER_URL/api/healthz"
 check "reader status reports the ingest watcher running" \
   bash -c "cd '$ROOT/server' && uv run reader status --json --config '$CONFIG' | grep -q '\"ingest_watcher\": \"running\"'"
+check "web's npm dependencies installed" node_modules "$ROOT/web"   # upload_page.mjs resolves Playwright, axe there
 rc=0
 (cd "$ROOT" && uv run --project server python e2e/live/lib/upload_live.py --project "$PROJECT" --url "$READER_URL" \
   --out "$OUT" ${EXTRA[@]+"${EXTRA[@]}"}) >"$OUT/upload.txt" 2>&1 || rc=$?
@@ -53,5 +55,6 @@ while IFS= read -r l; do
     FAIL\ *) printf '  \033[31mFAIL\033[0m %s\n' "${l#FAIL }"; LIVE_FAIL=$((LIVE_FAIL + 1)); LIVE_FAILED+=("${l#FAIL }") ;;
   esac
 done <"$OUT/upload.txt"
-((rc == 0)) || [[ $LIVE_FAIL -gt 0 ]] || check "upload_live.py exited cleanly" false
+crashed() { tail -n 3 "$OUT/upload.txt"; return 1; }   # the last lines name what stopped it
+((rc == 0)) || [[ $LIVE_FAIL -gt 0 ]] || check "upload_live.py exited cleanly" crashed
 summary
