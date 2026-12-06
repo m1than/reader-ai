@@ -1,0 +1,168 @@
+{
+  "_note": "VEC-DIAGRAM-1 (WEB-DIAGRAM FR-DIAGRAM-5). Synthetic diagram/v1 specs with placeholder labels; no book text. Concept ids and span references are made up (the span hash is a counting sequence). From spikes/excalidraw-csp/fixtures/specs.json: requires edges replaced by causes/flows_to/part_of/produces, layout and role removed, a cite on every edge. Each invalid case names the substring its reasons must contain.",
+  "valid": {
+    "worked-en": {
+      "id": "dia:synthetic-cache",
+      "concept": "con:cache-lookup",
+      "nodes": [
+        { "id": "req", "label": "Request", "concept": "con:request" },
+        { "id": "lookup", "label": "Cache lookup", "concept": "con:cache-lookup" },
+        { "id": "hit", "label": "Hit" },
+        { "id": "miss", "label": "Miss" },
+        { "id": "db", "label": "Database read", "concept": "con:database" },
+        { "id": "fill", "label": "Cache fill", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" },
+        { "id": "resp", "label": "Response", "concept": "con:response" }
+      ],
+      "edges": [
+        { "id": "e1", "from": "req", "to": "lookup", "rel": "flows_to", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" },
+        { "id": "e2", "from": "lookup", "to": "hit", "rel": "produces", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" },
+        { "id": "e3", "from": "lookup", "to": "miss", "rel": "produces", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" },
+        { "id": "e4", "from": "miss", "to": "db", "rel": "causes", "label": "slow path", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:11-20" },
+        { "id": "e5", "from": "db", "to": "fill", "rel": "flows_to", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:11-20" },
+        { "id": "e6", "from": "hit", "to": "resp", "rel": "flows_to", "label": "fast path", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" },
+        { "id": "e7", "from": "fill", "to": "resp", "rel": "flows_to", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:11-20" },
+        { "id": "e8", "from": "hit", "to": "miss", "rel": "contrasts", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }
+      ]
+    },
+    "completion-ru": {
+      "id": "dia:synthetic-water",
+      "concept": "con:water-cycle",
+      "nodes": [
+        { "id": "sea", "label": "Море", "concept": "con:sea" },
+        { "id": "cloud", "label": "Облако", "concept": "con:cloud" },
+        { "id": "rain", "label": "Осадки", "concept": "con:rain" },
+        { "id": "river", "label": "Река", "concept": "con:river" }
+      ],
+      "edges": [
+        { "id": "e1", "from": "sea", "to": "cloud", "rel": "produces", "label": "испарение", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p2:0-10" },
+        { "id": "e2", "from": "cloud", "to": "rain", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p2:0-10" },
+        { "id": "e3", "from": "rain", "to": "river", "rel": "flows_to", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p2:11-20" },
+        { "id": "e4", "from": "river", "to": "sea", "rel": "flows_to", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p2:11-20" }
+      ],
+      "blank": ["rain", "e3"]
+    },
+    "draw-en": {
+      "id": "dia:synthetic-sets",
+      "concept": "con:function",
+      "nodes": [
+        { "id": "sets", "label": "Sets", "concept": "con:sets" },
+        { "id": "pairs", "label": "Ordered pairs", "concept": "con:pairs" },
+        { "id": "rel", "label": "Relations", "concept": "con:relations" },
+        { "id": "func", "label": "Functions", "concept": "con:function" },
+        { "id": "graphs", "label": "Graphs of functions", "concept": "con:graphs" }
+      ],
+      "edges": [
+        { "id": "e1", "from": "sets", "to": "pairs", "rel": "produces", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p3:0-10" },
+        { "id": "e2", "from": "pairs", "to": "rel", "rel": "part_of", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p3:0-10" },
+        { "id": "e3", "from": "func", "to": "rel", "rel": "part_of", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p3:11-20" },
+        { "id": "e4", "from": "func", "to": "graphs", "rel": "produces", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p3:11-20" }
+      ]
+    },
+    "max-ru": {
+      "id": "dia:synthetic-max",
+      "nodes": [
+        { "id": "a", "label": "Узел А: синтетическая подпись средней длины", "concept": "con:a" },
+        { "id": "b", "label": "Узел Б", "concept": "con:b" },
+        { "id": "c", "label": "Узел В", "concept": "con:c" },
+        { "id": "d", "label": "Узел Г", "concept": "con:d" },
+        { "id": "e", "label": "Узел Д", "concept": "con:e" },
+        { "id": "f", "label": "Узел Е", "concept": "con:f" },
+        { "id": "g", "label": "Узел Ж", "concept": "con:g" },
+        { "id": "h", "label": "Узел З", "concept": "con:h" },
+        { "id": "i", "label": "Узел И", "concept": "con:i" },
+        { "id": "j", "label": "Узел К", "concept": "con:j" },
+        { "id": "k", "label": "Узел Л", "concept": "con:k" },
+        { "id": "l", "label": "Узел М: самая длинная подпись в шестьдесят символов ровно!", "concept": "con:l" }
+      ],
+      "edges": [
+        { "id": "x1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:0-10" },
+        { "id": "x2", "from": "a", "to": "c", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:0-10" },
+        { "id": "x3", "from": "a", "to": "d", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:0-10" },
+        { "id": "x4", "from": "b", "to": "e", "rel": "flows_to", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:0-10" },
+        { "id": "x5", "from": "c", "to": "e", "rel": "flows_to", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:0-10" },
+        { "id": "x6", "from": "c", "to": "f", "rel": "causes", "label": "подпись связи", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:11-20" },
+        { "id": "x7", "from": "d", "to": "f", "rel": "flows_to", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:11-20" },
+        { "id": "x8", "from": "d", "to": "g", "rel": "produces", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:11-20" },
+        { "id": "x9", "from": "e", "to": "h", "rel": "flows_to", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:11-20" },
+        { "id": "x10", "from": "f", "to": "h", "rel": "flows_to", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:21-30" },
+        { "id": "x11", "from": "f", "to": "i", "rel": "part_of", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:21-30" },
+        { "id": "x12", "from": "g", "to": "i", "rel": "flows_to", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:21-30" },
+        { "id": "x13", "from": "h", "to": "j", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:21-30" },
+        { "id": "x14", "from": "i", "to": "k", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:31-40" },
+        { "id": "x15", "from": "j", "to": "l", "rel": "flows_to", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:31-40" },
+        { "id": "x16", "from": "k", "to": "l", "rel": "produces", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p4:31-40" }
+      ]
+    },
+    "symbols": {
+      "id": "dia:synthetic-symbols",
+      "nodes": [
+        { "id": "lam", "label": "λ-term", "concept": "con:lambda" },
+        { "id": "le", "label": "x ≤ y", "concept": "con:order" },
+        { "id": "arrow", "label": "f: A → B", "concept": "con:map" }
+      ],
+      "edges": [
+        { "id": "e1", "from": "lam", "to": "arrow", "rel": "produces", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p5:0-10" },
+        { "id": "e2", "from": "le", "to": "arrow", "rel": "part_of", "label": "≤ → λ", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p5:0-10" }
+      ]
+    },
+    "graph-en": {
+      "id": "dia:synthetic-graph",
+      "concept": "con:heat",
+      "nodes": [
+        { "id": "sun", "label": "Sunlight", "concept": "con:sun" },
+        { "id": "heat", "label": "Heat", "concept": "con:heat" },
+        { "id": "vapour", "label": "Vapour" },
+        { "id": "wind", "label": "Wind" }
+      ],
+      "edges": [
+        { "id": "e1", "from": "sun", "to": "heat", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p6:0-10" },
+        { "id": "e2", "from": "heat", "to": "vapour", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p6:0-10" },
+        { "id": "e3", "from": "heat", "to": "wind", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p6:11-20" },
+        { "id": "e4", "from": "vapour", "to": "wind", "rel": "contrasts", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p6:11-20" }
+      ]
+    }
+  },
+  "invalid": [
+    { "name": "not an object", "reason": "must be an object", "spec": [] },
+    { "name": "unknown top-level field", "reason": "unknown field \"link\"", "spec": { "id": "dia:x", "link": "https://example.invalid", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "unknown node field", "reason": "unknown field \"x\"", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A", "x": 10 }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "bad diagram id", "reason": "diagram.id", "spec": { "id": "diagram-1", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "diagram id too long", "reason": "diagram.id", "spec": { "id": "dia:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "bad concept", "reason": "concept", "spec": { "id": "dia:x", "concept": "Con:A", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "one node", "reason": "at least 2", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A" }], "edges": [] } },
+    { "name": "thirteen nodes", "reason": "more than 12", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }, { "id": "c", "label": "C" }, { "id": "d", "label": "D" }, { "id": "e", "label": "E" }, { "id": "f", "label": "F" }, { "id": "g", "label": "G" }, { "id": "h", "label": "H" }, { "id": "i", "label": "I" }, { "id": "j", "label": "J" }, { "id": "k", "label": "K" }, { "id": "l", "label": "L" }, { "id": "m", "label": "M" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "no edges", "reason": "at least 1", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }], "edges": [] } },
+    { "name": "bad node id", "reason": "nodes[0].id", "spec": { "id": "dia:x", "nodes": [{ "id": "A", "label": "A" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "A", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "node id of 33 characters", "reason": "nodes[0].id", "spec": { "id": "dia:x", "nodes": [{ "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "label": "A" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "duplicate id", "reason": "duplicate", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A" }, { "id": "a", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "a", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "edge id equal to a node id", "reason": "duplicate", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }], "edges": [{ "id": "a", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "label too long", "reason": "longer than 60", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "edge label too long", "reason": "longer than 40", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "label": "Eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "empty label", "reason": "non-empty", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": " " }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "C0 control U+0000-U+001F (a line break)", "reason": "control", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A\nB" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "C1 control U+007F-U+009F", "reason": "control", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A\u0085B" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "line separator U+2028", "reason": "control", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A B" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "paragraph separator U+2029", "reason": "control", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A B" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "zero-width space U+200B", "reason": "control", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A​B" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "zero-width non-joiner U+200C", "reason": "control", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A‌B" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "zero-width joiner U+200D", "reason": "control", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A‍B" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "word joiner U+2060", "reason": "control", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A⁠B" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "BOM U+FEFF", "reason": "control", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A﻿B" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "Arabic letter mark U+061C", "reason": "control", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A؜B" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "left-to-right mark U+200E", "reason": "control", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A‎B" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "right-to-left mark U+200F", "reason": "control", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A‏B" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "bidi embedding or override U+202A-U+202E", "reason": "control", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A‮B" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "bidi isolate U+2066-U+2069", "reason": "control", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A⁧B" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "backtick", "reason": "backtick", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A`B" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "percent-percent", "reason": "%%", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A %% B" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "dangling edge", "reason": "names no node", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "z", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "self edge", "reason": "self edge", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "a", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "duplicate (from, to, rel)", "reason": "duplicate edge", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "e2", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "reverse contrasts is a duplicate", "reason": "duplicate contrasts", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "contrasts", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "e2", "from": "b", "to": "a", "rel": "contrasts", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "requires is not a diagram relation", "reason": "rel", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "requires", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "edge without cite", "reason": "cite", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes" }] } },
+    { "name": "malformed cite", "reason": "cite", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:synthetic-1" }] } },
+    { "name": "seventeen edges", "reason": "more than 16", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }, { "id": "c", "label": "C" }, { "id": "d", "label": "D" }, { "id": "e", "label": "E" }, { "id": "f", "label": "F" }], "edges": [{ "id": "x1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "x2", "from": "a", "to": "c", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "x3", "from": "a", "to": "d", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "x4", "from": "a", "to": "e", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "x5", "from": "a", "to": "f", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "x6", "from": "b", "to": "c", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "x7", "from": "b", "to": "d", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "x8", "from": "b", "to": "e", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "x9", "from": "b", "to": "f", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "x10", "from": "c", "to": "d", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "x11", "from": "c", "to": "e", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "x12", "from": "c", "to": "f", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "x13", "from": "d", "to": "e", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "x14", "from": "d", "to": "f", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "x15", "from": "e", "to": "f", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "x16", "from": "b", "to": "a", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }, { "id": "x17", "from": "c", "to": "a", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }] } },
+    { "name": "blank names no id", "reason": "blank", "spec": { "id": "dia:x", "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "B" }], "edges": [{ "id": "e1", "from": "a", "to": "b", "rel": "causes", "cite": "spn:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef:p1:0-10" }], "blank": ["zz"] } }
+  ]
+}

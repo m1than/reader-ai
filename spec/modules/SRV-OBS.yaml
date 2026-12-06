@@ -2784,6 +2784,48 @@ tutor_prompt_v3:
   tests_planned:
     - "change spec/fixtures/SRV-OBS/analytics.yaml prompts.reader.tutor; test_analytics.py's PROMPTS == VEC-OBS-4 case (unchanged code)"
 
+# ---- V.goal-obs-auth (2026-12-07, V/learning-rev): ADR-0046 (accepted 2026-12-05) Rework row 6 and the paired
+# registry line of SRV-TUTOR goal_tutor_revision. Privacy (ADR-0046 D6): deep-reviewer rounds until VERDICT approve.
+# The texts replace or extend the in-force texts of the revised ids when approved and promoted with the Red tests.
+goal_canary_revision:
+  task: V.goal-obs-auth
+  branch: V/learning-rev
+  status: draft
+  adr: [ADR-0046, ADR-0032, ADR-0035, ADR-0038]
+  why: >-
+    ADR-0046 D6: "SRV-OBS INV-OBS-2's canary gains goal text in five places: the intake prompt, the tutor prompt and
+    answer, a compile stage's prompt, and the goal routes." Goal text is every goal field, the mission read and the
+    tutor's `closing_question` (D6). The forbidden list (Consequences) adds goal text in a span attribute, a log line,
+    an MLflow body or job arguments.
+  revised_ids: [INV-OBS-2, VEC-OBS-4]
+  proposed_revisions:
+    - id: INV-OBS-2
+      text: >-
+        As in force, plus the goal placements of ADR-0046 D6. With goal canaries (distinct strings) placed in every
+        goal field the learner writes through the goal routes (an intake answer, the approved statement, an edit's
+        fields, `use_contexts`, the course title the intake reads) and in a refused goal request; in the intake
+        prompt and the fake model's probe and statement (the `goal.turn` job); in the tutor's goal key (an approved
+        goal with `consent_tutor` under SRV-TUTOR FR-TUTOR-23 with `goal_framing` `all`) and in the fake model's
+        answer, its blocks and its `closing_question` (the `tutor.answer` job); and in a compile stage's prompt
+        (a `draft` StageCall's system and user prompt carrying goal text, as ADR-0046 D5's mission read will once
+        SRV-PIPELINE's revision lands, through the real AgentProvider and its `agent.call` span with a fake CLI): no
+        goal canary is in any exported span attribute or span event (the in-memory exporter behind the allow-list
+        exporter, which logs a drop line for any unlisted key), any log record at DEBUG and above, any job args
+        (`job_keys.args` and every enqueued args object, `obs.feedback` included); and each walk exported spans
+        (so the oracle is not vacuous). MLflow: the goal is never a prompt file, so no registration body can hold
+        it; the tutor's `obs.feedback` args are checked as job args. The three walks are three test files, each in
+        the directory whose fixtures it needs; the intake and goal-route walk is SRV-GOAL FR-GOAL-21's test, which
+        already asserts exactly this oracle. The compile placement is a stand-in until SRV-PIPELINE reads the goal
+        (ADR-0046 Rework row 10, track A2), whose revision must extend it with the real stage input.
+      tests_planned:
+        - "server/tests/goal/test_observability_db.py [api, fake Provider] (unchanged; FR-GOAL-21): the goal routes, a refused request, the intake prompt's answers and the fake model's probe and statement, both goal jobs"
+        - "server/tests/tutor/test_tutor_goal_obs_db.py [db]: one tutor question with an approved goal whose statement and use context hold canaries, consent_tutor on, goal_framing `all`, a fake model whose blocks and closing_question hold a canary, through the real tutor.answer handler under obs_setup('worker'): the StageCall's prompt holds the goal canary (the walk reached the prompt) and the row stores the closing question (it reached the store); spans exported; no `obs dropped` record; no canary in any span attribute or event, log record or enqueued args"
+        - "server/tests/agent/test_goal_canary_db.py [db]: a `draft` StageCall whose system and prompt hold a goal canary through the real AgentProvider with a fake CLI under obs_setup('worker'): one agent.call span exported; no canary in any span attribute or event or log record"
+    - id: VEC-OBS-4
+      text: "As in force (tutor_prompt_v2), plus `prompts.reader.tutor.goal: server/src/reader/tutor/prompts/answer-v4.md` (SRV-TUTOR goal_tutor_revision.prompt): the file the tutor sends with a goal, so `version_of('reader.tutor.goal')` looks up the sha of the prompt actually sent (FR-OBS-15, FR-OBS-18). `linked_prompts` is unchanged (`tutor.answer: reader.tutor`)."
+      tests_planned:
+        - "change spec/fixtures/SRV-OBS/analytics.yaml prompts; test_analytics.py's PROMPTS == VEC-OBS-4 case (unchanged code)"
+
 owner_notes:
   - "The dashboard is a second origin, https://localhost:8443, not https://localhost/traces/ (ADR-0032): MLflow's UI then runs its JavaScript outside the app's origin, so a flaw in it cannot call /api/* with your session (the app's Origin check refuses it). Your existing passkey session is reused: browsers send the localhost cookie to every port, and the api checks it, and the request's Origin, on every request to 8443."
   - "If 8443 shows 401, you are not signed in: open https://localhost, sign in with your passkey, and reload the dashboard. It does not redirect to the sign-in page itself."

@@ -1186,3 +1186,43 @@ vectors:
 # hex of sha256(credential_id); neither lets anyone authenticate (the cookie value and the private key never leave
 # the browser and the authenticator). A 16-hex prefix collision within one user's rows answers 409 `ambiguous` and is
 # logged (2^-64 per pair; hypothesis, not measured).
+
+# ---- V.goal-obs-auth (2026-12-07, V/learning-rev): ADR-0046 (accepted 2026-12-05) Decision 6 and Rework row 7 —
+# account deletion also deletes the learner's goal data. Complex area (auth, privacy): deep-reviewer rounds until
+# VERDICT approve; the text below replaces FR-AUTH-43's in-force text when approved and promoted with the Red tests.
+goal_delete_revision:
+  task: V.goal-obs-auth
+  branch: V/learning-rev
+  status: draft
+  adr: [ADR-0046, ADR-0017, ADR-0045]
+  why: >-
+    ADR-0046 D6: "On account deletion, SRV-AUTH FR-AUTH-43 deletes them too [every goal version, the intake turns and
+    the stored closing questions], as a paired amendment like SRV-LEARNER's." Today `learner_goals` (and the intake
+    tables) reference `users` ON DELETE RESTRICT, so `owns_data` counts them and a sign-up learner with a goal draft
+    (a material-keyed intake, FR-GOAL-3) cannot be deleted (409 `user_has_data`). In v1 a sign-up account holds no
+    course (ADR-0045 D3), so what such an account can hold is a material draft and its intake.
+  revised_ids: [FR-AUTH-43]
+  kept_unchanged: >-
+    Every refusal and its order (404, `configured_user`, `not_learner`, `confirm_mismatch`), `owns_data` for every
+    other kind of data (a tutor question, a bookmark, a learner event still answer 409 `user_has_data`: SRV-LEARNER
+    FR-LEARNER-18 keeps its deferral, ADR-0046 Rework row 8 is not this task), the savepoint and its late-violation
+    path, the audit row and the log line.
+  proposed_revisions:
+    - id: FR-AUTH-43
+      text: >-
+        As in force, with the goal data deleted inside the transaction. Order: (0) take SRV-GOAL's learner lock first,
+        `reader.goal.store.lock(conn, target)` (an advisory transaction lock keyed by the id, taken whether or not the
+        user exists), because every goal write takes that lock and then a key-share lock on the `users` row through
+        its foreign key, so the reverse order could deadlock (SRV-GOAL FR-GOAL-19's note); (1) lock the user row and
+        apply the refusals in force; (2) inside the savepoint: `reader.goal.store.delete_goal_data(conn, target)`
+        (every goal version, intake, turn, call and re-ask of the user, material drafts included, and every
+        GOAL_TEXT_HOLDERS entry, SRV-TUTOR FR-TUTOR-25's closing questions among them), then `owns_data` under the
+        lock (true → the savepoint is rolled back, so the goal rows stay, and 409 `user_has_data`), then the
+        account's own rows as in force; a foreign-key violation rolls the savepoint back as in force. So goal data
+        never stops an account deletion, goal data is never deleted when the deletion is refused, and no goal row
+        outlives a deleted account. The audit row and the log line hold no goal text (ids only, as in force).
+      tests_planned:
+        - "server/tests/auth/test_manage_goal_db.py [db, api]: a sign-up learner whose only data is a material-keyed goal draft with its intake, a turn and a call (written by SQL; sign-up accounts hold no course, so a course-keyed goal is not reachable here) is deleted: 204, no row of learner_goals, goal_intakes, goal_turns, goal_calls or goal_reasks with that owner, no users row; a learner with a goal draft and one tutor question answers 409 user_has_data and every goal row is still there (row snapshot); a wrong confirm with a goal draft answers 400 and nothing is deleted; GOAL_TEXT_HOLDERS monkeypatched with a recording holder is called once with (target, None) on success and its effect rolled back on a refusal; lock order: with another connection holding SRV-GOAL's lock for the target (store.lock in an open transaction), the delete waits (pg_locks shows it awaiting the advisory lock and holding no lock on the users row) and completes after release"
+  paired_changes:
+    - { spec: SRV-GOAL, change: "FR-GOAL-19's 'Other callers': SRV-AUTH FR-AUTH-43 is wired (goal_delete_revision); no SRV-GOAL code or test changes" }
+

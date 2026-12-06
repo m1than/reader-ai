@@ -2782,6 +2782,31 @@ tasks:
         an SRV-GOAL server amendment), or keep it unprefilled? (2) The existing Bashir course gets no pushed intake
         offer: the course menu has a 'Goal' item and the goal page offers 'Set your goal' (ADR-0046 D2 'offers the
         same intake once, from its course page', read as no banner). Is a one-time banner on the course wanted?" }
+  - { id: V.goal-tutor, stage: V, kind: module, track: ai, status: in_progress, needs: [S6.SRV-GOAL],
+      branch: V/learning-rev,
+      what: "Plan finish-v1 track A6; ADR-0046 Rework row 5 (SRV-TUTOR goal_tutor_revision): the `goal` key in the
+        user prompt under consent.tutor (sized inside question_cell_bytes_max, cut before the question), answer-v4.md
+        derived from answer-v2.md, the optional `closing_question` outside `grounded`, its storage and deletion
+        (GOAL_TEXT_HOLDERS), the M3 arm (assignment only; goal_framing ships `off`), system_bytes_max 2,500 and the
+        reserve $0.150 (cost.yaml). The paired bench (outcome B) is V.goal-tutor-bench, paid, later" }
+  - { id: V.goal-obs-auth, stage: V, kind: module, track: product, status: in_progress, needs: [S6.SRV-GOAL],
+      branch: V/learning-rev,
+      what: "Plan finish-v1 track A6; ADR-0046 Rework rows 6 and 7: SRV-OBS goal_canary_revision (INV-OBS-2's
+        canary with goal text in the intake, the tutor prompt and answer, a compile stage prompt and the goal routes;
+        VEC-OBS-4 registers answer-v4.md) and SRV-AUTH goal_delete_revision (FR-AUTH-43's account delete calls
+        delete_goal_data inside its savepoint, SRV-GOAL's lock before the users row)" }
+  - { id: V.diagram-server, stage: V, kind: module, track: product, status: in_progress, needs: [S6.SRV-LEARNER],
+      branch: V/learning-rev,
+      what: "Plan finish-v1 track A6; ADR-0047 Rework rows 3 and 4: SRV-LESSON diagram_revision (diagram/v1 in
+        notebook metadata, `diagram` on explain/tradeoff, the graph answer on check items, the cross-reference
+        refusals, the Mermaid fallback written by the store, Item.graph, RevisionItems.diagrams) and SRV-LEARNER
+        diagram_revision (graph grading, diagram_shown/diagram_drawn with server-derived ids, roles on session_start,
+        the weighted minutes cut at all three points, the re-check pool without graph items, export, learner_0002)" }
+  - { id: V.goal-tutor-bench, stage: V, kind: spike, status: todo, needs: [V.goal-tutor],
+      what: "ADR-0046 D9 M3 outcome B (SRV-TUTOR NFR-TUTOR-3 as revised by goal_tutor_revision): the 40-question bench
+        twice on two UTC days, goal_framing `all` with a synthetic goal pre-registered before the run, and `off`;
+        lost − gained ≤ 2 lets the owner switch the framing to `m3`. Paid (two runs, each under the $3.00 tutor daily
+        cap); the owner's go" }
   - { id: V.spike.goal-route-order, stage: 6, kind: spike, status: todo,
       needs: [V.owner.adr-0046, V.spike.learner-rules-1b, S6.SRV-LEARNER],
       what: "ADR-0046 Decision 9, slice 2: $0 simulation on the learner-rules harness after part 1b, at the owner's
