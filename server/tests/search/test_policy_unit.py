@@ -48,7 +48,7 @@ def _expected_route(channel: str, kind: str) -> dict[str, Any]:
     """proposed_bounds routes_initial: L1 everywhere, every filter null, newest_as_of false, rrf false;
     the tutor routes carry l5_boost true (inert)."""
     route: dict[str, Any] = {
-        "layers": ["L1"],
+        "layers": ["L1", "L4"] if channel == "mcp" else ["L1"],  # paired SRV-MCP / SRV-KB change (routes_initial)
         "filters": {"role": None, "form": None, "reliability_min": None, "newest_as_of": False},
         "rrf": False,
     }

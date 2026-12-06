@@ -43,9 +43,9 @@
 
 id: SRV-MCP
 title: MCP connector — brain/v1 over Streamable HTTP and stdio, personal access tokens, owner-scoped results
-status: draft
-approved_by: null
-approved_at: null
+status: approved
+approved_by: agent
+approved_at: 2026-12-07
 layer: server
 track: ai
 adr: [ADR-0039, ADR-0015, ADR-0045, ADR-0040, ADR-0028, ADR-0017, ADR-0012, ADR-0008]
@@ -287,3 +287,17 @@ defers:
   - "The stage-7 live check's MCP part (B5, e2e/live/stage-7.sh): `claude mcp add --transport http …`, a raw tools/call with the 2026-07-28 headers, and the stdio form; it also measures MCP `find` latency, because how fast the embed call fails in the mcp container (name `embed` unresolvable on front and core; SRV-SEARCH's query timeout is 30 s) is not measured."
   - "The navigation invariant through brain_map holds for about 15 active packs (FR-MCP-5 a); stage 7 adds sources, and ADR-0039 plans for 200: a paged source list in brain/v1 is the owner's call when the count grows."
   - "A chapter or root title path longer than 300 characters on an L2 card of personal-use material (SRV-SEARCH FR-SEARCH-30 cuts it at the L2 card budget, not at 300): INV-MCP-1's fixture uses headings of at most 300 characters; the general case is SRV-SEARCH's to close."
+
+review: "deep-reviewer (Fable), 2026-12-07. Spec round 1 on 0631263d: changes — 8 blocking: the mcp service cannot
+  reach embed or otel (stated as v1 full-text behaviour, ADR-0028 defer for the owner); stdio verified once
+  (recheck per call); stdio invocation and its database unstated (docker exec into the mcp container, the token in
+  READER_MCP_TOKEN); `state = 'active'` missing (SRV-AUTH's session_user rule); mcp_tokens would block account
+  delete (joins OWN_TABLES, paired FR-AUTH-40/-43); open's budget, depth and truncation for fnd:/top:/les:
+  undefined; brain_map truncation broke the navigation invariant (sources first, `top:` root, positive walk half
+  on a mixed fixture); the SDK's pydantic validation leaked text and accepted unknown keys (low-level Server, our
+  own jsonschema check, `arguments_invalid`). Round 2 on 9f477806: VERDICT approve (SDK claims probed against mcp
+  2.3.0: 401 with the Bearer header, no well-known route, 421 on a foreign Host, 403 on a foreign Origin, 413 on a
+  70,000-byte body, raw arguments reach on_call_tool, MCPError(-32002) passes through); its non-blocking notes
+  applied: revoked-row pruning, the DELETE convention, `internal` and `not_found` in errors, defers for the
+  15-pack bound, the embed failure latency and the long L2 title, the /proc environ wording, the doubled JSON.
+  Approved by agent with the Red tests (2026-12-07)."

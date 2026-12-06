@@ -1046,6 +1046,98 @@ operations:
       observability: { items: [FR-KB-12] }
       recovery: { items: [FR-KB-8, FR-KB-9, FR-KB-10, INV-KB-5] }
 
+  # SRV-KB revision 2 (S7.SRV-KB, 2026-12-07): sectors, findings, links, the review queue, the book turned around.
+  - id: kb.browse
+    title: Browse one's knowledge base — the sector map, a sector, a finding, the book turned around
+    surface: [api]
+    specs: [SRV-KB]
+    routes: ["GET /api/kb/sectors", "GET /api/kb/sector", "GET /api/kb/findings/{finding_id}", "GET /api/kb/turned"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-KB-17, FR-KB-18, FR-KB-19, FR-KB-22, VEC-KB-2]
+        missing: "no live run yet (WEB-KB's screens and stage 7's live check, plan tracks B3 and B5)"
+      security: { items: [FR-KB-22, INV-KB-6] }
+      privacy: { items: [FR-KB-22, INV-KB-7] }
+      a11y: { missing: "no page yet: WEB-KB's sector map, finding pages and book view land with plan track B3" }
+      latency: { missing: "no sourced budget; the read cost of liveness is to be recorded (SRV-KB defers_r2)" }
+      cost: { na: no provider call }
+      observability: { missing: "reads log nothing in this revision; the writes' log lines are kb.write's and kb.review's" }
+      recovery: { items: [FR-KB-17, INV-KB-9] }
+
+  - id: kb.write
+    title: Add a sector, write a finding with citations, link findings or sectors
+    surface: [api]
+    specs: [SRV-KB]
+    routes: ["POST /api/kb/sectors", "POST /api/kb/findings", "POST /api/kb/links"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-KB-13, FR-KB-14, FR-KB-16, FR-KB-21, FR-KB-22]
+        missing: "no live run yet (stage 7's live check, plan track B5)"
+      security: { items: [FR-KB-14, FR-KB-22, INV-KB-6, INV-KB-8] }
+      privacy: { items: [FR-KB-22] }
+      a11y: { missing: "no page yet (plan track B3)" }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-KB-22] }
+      recovery: { items: [FR-KB-13, FR-KB-14, FR-KB-16, INV-KB-8] }
+
+  - id: kb.review
+    title: Review proposed findings — accept or reject; see orphaned findings
+    surface: [api]
+    specs: [SRV-KB]
+    routes: ["GET /api/kb/review", "POST /api/kb/findings/{finding_id}/accept",
+             "POST /api/kb/findings/{finding_id}/reject"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-KB-15, FR-KB-17, FR-KB-22]
+        missing: "no live run yet (stage 7's live check, plan track B5)"
+      security: { items: [FR-KB-15, FR-KB-22, INV-KB-6] }
+      privacy: { items: [FR-KB-22, INV-KB-7] }
+      a11y: { missing: "no page yet (plan track B3)" }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-KB-22] }
+      recovery: { items: [FR-KB-15, INV-KB-8] }
+
+  # SRV-MCP (S7.SRV-MCP, 2026-12-07): personal access tokens and the brain/v1 tools over /mcp and stdio.
+  - id: mcp.tokens
+    title: Issue, list and revoke personal access tokens for MCP
+    surface: [api]
+    specs: [SRV-MCP]
+    routes: ["POST /api/mcp/tokens", "GET /api/mcp/tokens", "POST /api/mcp/tokens/{token_id}/revoke"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-MCP-1, FR-MCP-3]
+        missing: "no live run yet (stage 7's live check, plan track B5); no screen yet (plan phase B)"
+      security: { items: [FR-MCP-1, FR-MCP-2, FR-MCP-3, INV-MCP-3] }
+      privacy: { items: [FR-MCP-3, INV-MCP-4] }
+      a11y: { missing: "no page yet: the token screen lands with plan phase B" }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-MCP-3] }
+      recovery: { items: [FR-MCP-1] }
+
+  - id: mcp.call
+    title: An agent reads and proposes through MCP (brain_map, find, open, propose) over /mcp or stdio
+    surface: [api]
+    specs: [SRV-MCP]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-MCP-4, FR-MCP-5, FR-MCP-6, FR-MCP-7, VEC-MCP-1]
+        missing: "no live run yet: stage 7's MCP live check (claude mcp add, a raw tools/call, stdio; plan track B5)"
+      security: { items: [FR-MCP-2, FR-MCP-4, FR-MCP-6, INV-MCP-2, INV-MCP-3] }
+      privacy: { items: [INV-MCP-1, INV-MCP-4, INV-MCP-5] }
+      a11y: { na: no page }
+      latency: { missing: "no sourced budget; MCP find latency is unmeasured (embed unreachable from the mcp service, SRV-MCP defers)" }
+      cost: { na: "no provider call: the mcp channel is never_judge (ADR-0040 stage 3 not run)" }
+      observability: { items: [FR-MCP-8] }
+      recovery: { items: [FR-MCP-4, FR-MCP-7] }
+
   # SRV-GOAL (V.goal-spec, 2026-12-06; ADR-0046 Rework row 1): approved with its Red tests; the routes join these
   # operations with Green (its paired OPS-DOD change, S6.SRV-GOAL), the screens with the row-3 web revision.
   - id: goal.intake

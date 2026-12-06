@@ -55,6 +55,17 @@ cases:
       - { seq: 3, pages: [4, 4], findings: 1, sectors: [d], concepts: ["con:p", "con:q"], mark: read, missing: [] }
       - { seq: 4, pages: [5, 5], findings: 1, sectors: [e], concepts: ["con:r"], mark: read, missing: [] }
       - { seq: 5, pages: [6, 6], findings: 0, sectors: [], concepts: [], mark: no_findings, missing: [] }
+  - name: skim wins over prerequisite when every concept is mastered
+    sections:
+      - [0, 1, "All mastered", 1]
+    last_page: 1
+    findings:
+      - { pages: [1], sectors: [a], concepts: ["con:x"] }
+    states: { "con:x": mastered }
+    requires: [["con:x", "con:w"]]
+    concept_sectors: { "con:w": [f] }
+    expect:
+      - { seq: 0, pages: [1, 1], findings: 1, sectors: [a], concepts: ["con:x"], mark: skim, missing: [] }
   - name: a prerequisite without any sector, and an absent state counts as new
     sections:
       - [0, 1, "Only", 1]

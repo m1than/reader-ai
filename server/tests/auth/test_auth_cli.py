@@ -62,10 +62,15 @@ def _closed_db_env(tmp_path: Path, password: str = CANARY, **config: Any) -> dic
     return cli_env(Pg("127.0.0.1", _free_port(), "postgres", "", "postgres"), cfg, secrets, run)
 
 
-def test_mcp_role_exits_2(tmp_path: Path) -> None:
-    r = _run(_closed_db_env(tmp_path), "--role", "mcp")
-    assert r.returncode == 2
-    assert "mcp role arrives with SRV-MCP" in r.stdout + r.stderr
+def test_mcp_role_arguments(tmp_path: Path) -> None:
+    """Paired SRV-MCP FR-MCP-6/-7 (FR-AUTH-2 note): `--stdio` with `--bind`, or with another role, is an argument
+    error (exit 2); `--stdio` without a token exits 1 with one line and an empty stdout."""
+    env = _closed_db_env(tmp_path)
+    for args in (("--role", "mcp", "--stdio", "--bind", "127.0.0.1:9"), ("--role", "worker", "--stdio")):
+        assert _run(env, *args).returncode == 2, args
+    r = _run(env, "--role", "mcp", "--stdio")
+    assert r.returncode == 1 and r.stdout == ""
+    assert r.stderr.strip().splitlines()[-1] == "reader-server: token_invalid"
 
 
 @pytest.mark.parametrize(

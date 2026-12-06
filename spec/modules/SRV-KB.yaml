@@ -25,13 +25,13 @@
 # the other server tests), the full migration chain.
 
 id: SRV-KB
-title: Concept registry (minimal slice) — con ids, aliases, requires edges, G2 batch approval, versions, cycle check
+title: Knowledge base — concept registry (con ids, aliases, requires, G2), sectors, findings, links, review queue, the book turned around
 status: approved
 approved_by: agent
 approved_at: 2026-12-04
 layer: server
 track: product
-adr: [ADR-0041, ADR-0039, ADR-0015, ADR-0009, ADR-0017]
+adr: [ADR-0041, ADR-0039, ADR-0015, ADR-0009, ADR-0017, ADR-0045]
 
 paths:
   - server/src/reader/kb/**
@@ -237,158 +237,8 @@ requirements:
       (compile, course and material delete); `recent_session` guards only credentials, people and settings
       (SRV-AUTH FR-AUTH-29, -40..48), and a 600 s window would force re-authentication in the middle of a review.
       G2 approval changes only the owner's own concept registry and grants no access.
-
-# Planned tests of the G2 amendment (FR-KB-10..12, INV-KB-5).
-g2_tests_planned:
-    - "add server/tests/kb/test_g2_db.py [db]: propose twice for one lesson → the first is withdrawn (decided_at set, no version), review and decide on it answer batch_decided, pending lists only the second; a batch without a lesson is never withdrawn; withdraw returns 1 then 0; inserting an item into a withdrawn batch and updating it are refused by the triggers; a raw second proposed row for one lesson is refused by the unique index; kb_0002's downgrade restores the CHECK on a database without withdrawn rows"
-    - "add to test_g2_db.py [db]: 50 repetitions of two concurrent propose calls for one lesson leave exactly one proposed batch and one withdrawn; 50 repetitions of decide racing withdraw on one batch store exactly one of approved, rejected or withdrawn, with a version iff approved; an item INSERT on a second connection racing withdraw (withdraw's transaction held open) waits and then is refused"
-    - "add to test_g2_db.py [db]: pending's version and order (created_at, then id), counts and lesson titles (None without a lesson); another owner's batches absent"
-    - "change server/tests/kb/test_store_db.py (FR-KB-10 makes a lesson's earlier proposed batch withdrawn): the `propose` helper's default `lesson_id` becomes None (batches without a lesson are never withdrawn), and the refusal case 'a merge in a lesson batch' passes the owner's lesson explicitly; no oracle changes. FR-KB-9's 'k different batches' are batches without a lesson or of different lessons"
-    - "add server/tests/kb/test_routes_db.py [db] through the ASGI app: a learner gets 403 owner_only on all four routes and no row changes; no session → 401; a POST without Origin → 403 origin and no row changes; the list and detail bodies equal pending's and review's values for VEC-KB-1-style batches; approve → 200 with the Decision's version and drops, then the batch leaves the list and a second approve or a reject → 409 batch_decided; reject keeps the version; a malformed id, an uppercase form of a real id, an unknown id and another user's batch id → 404 batch_not_found; the log record of an approval and of a rejection matches the format exactly and holds no label or concept id; a refusal logs nothing on reader.kb"
-    - "change server/tests/auth/test_auth_api.py (paired SRV-AUTH FR-AUTH-10 note): ROUTERS ends with reader.kb.routes and the four routes are `session`"
-
-invariants:
-  - id: INV-KB-1
-    text: >-
-      For any approved batches, `view(...).requires` is acyclic and contains no self-pair, and every pair's ends
-      are canonical ids of `concepts` (property test with random batches, including merges).
-  - id: INV-KB-2
-    text: >-
-      The view is a function of the set of (version, batch) pairs: the same batches given in any order give an
-      equal Registry; and for every v ≤ the current version, `load(version=v)` gives the same Registry before and
-      after later approvals (versions are append-only, so a learner state computed at `registry_version` v
-      replays, ADR-0041 Decision 3).
-  - id: INV-KB-3
-    text: >-
-      Every input item of an approved batch is either applied by the view or in `dropped` with its batch's
-      version, never silently lost: each concept id is in `concepts` or dropped as `duplicate`; each alias maps or
-      is dropped; each edge maps to a pair of `requires` (possibly shared with another edge after a merge) or is
-      dropped.
-  - id: INV-KB-4
-    text: >-
-      `canonical` has no chain: for every known id `i`, `canonical[canonical[i]] == canonical[i]`, and every value
-      of `aliases` is a canonical id.
-  - id: INV-KB-5
-    text: >-
-      At most one `proposed` batch exists per (owner, lesson) (FR-KB-10's unique index), under any interleaving of
-      `propose`, `withdraw` and `decide`; a withdrawn batch never gains rows (FR-KB-10's FOR UPDATE against the item
-      trigger's FOR KEY SHARE), a version or another status.
-
-vectors:
-  - id: VEC-KB-1
-    source: Hand-built batches (no book text) for the view rules — a duplicate concept, an alias conflict, a merge, a merge cycle, an unknown alias target, a merge that turns an approved edge into a cycle, the raw-id edge order and the drop order across versions
-    file: spec/fixtures/SRV-KB/view.yaml
-
-nfr: []
-
-defers:
-  - "Pack evidence for concepts, link runs, findings and the manifest restriction of the registry view (ADR-0039 B4, P5)."
-  - "Labels in more than one language and a label edit (a new label is a new concept plus a merge in this slice)."
-  - "Export of the registry (SRV-EXPORT, ADR-0017)."
-  - "Unmerge: a merge is undone only by a later version in ADR-0039's full registry."
-  - "ADR-0041 Decision 4's G2 report of a cycle-closing edge (SRV-PIPELINE's `prerequisites` stage, Rework row 4): the zero-code channel is that the stage proposes every edge it found and `review`'s `cycle` drops (FR-KB-7, shown by WEB-KB) are the report; if the stage instead drops edges before `propose` (FR-KB-3), it must carry them to G2 itself. That task decides."
-  - "ADR-0041 Decision 4's G2 report of an edge that contradicts the G1 order (a lesson requiring a concept taught later): no batch field or screen carries it yet; it lands with the `prerequisites` stage (Rework row 4)."
-
-review: "deep-reviewer (Fable), 2026-12-04. Round 1 on a887e3e1: changes — 6 blocking: Drop without batch
-  identity lost repeated drops (Drop gains `version`, Decision is a multiset difference); load above the current
-  version contradicted INV-KB-2 (now `version_unknown`); edge and alias sort keys unstated (raw ids, code-point
-  order; vector case added); decide concurrency unspecified (order stated, FR-KB-9 race requirement); append-only
-  enforced for UPDATE only (INSERT-into-decided, DELETE, TRUNCATE triggers, kb_batches transition trigger);
-  casefold(NFC) not idempotent (NFC(casefold(NFC)), str.split white space). Non-blocking applied: reason precedence
-  as an ordered rule list, merges refused in lesson batches, lesson FK RESTRICT not deferrable, unknown drops
-  declared unreachable through propose, the G2 route and stale-batch withdrawal deferred to V.kb-g2-route, the
-  SRV-EVENTS row split to V.events-learner-diagnose, a cross-version drop-order case. Round 2 on d22fbb26:
-  changes — decide's claim UPDATE broke the version CHECK and the transition trigger (now SELECT … FOR UPDATE,
-  counter upsert, one UPDATE; lock order batch then counter); non-blocking applied: Decision.restored, READ
-  COMMITTED named. Round 3 on 9b4ffbaa: VERDICT approve; its two notes folded in (review returns `restored`;
-  FR-KB-9 covers both fields). Approved by agent with the Red tests. Green (2026-12-04): one Red oracle
-  corrected, not weakened — asyncpg returns pg_constraint's `\"char\"` column `confdeltype` as bytes, so the test
-  casts it to text. Code review round 1 on 78c3d187 (deep-reviewer): changes — blocking: the INSERT guard read the
-  batch status without a lock, so an INSERT racing `decide` landed in an approved batch (reproduced); the trigger
-  now reads it FOR KEY SHARE, with a two-connection [db] test. Non-blocking applied: UPDATEs filter on owner_id;
-  review orders ids with COLLATE \"C\"; FR-KB-5 refuses an unknown merge key (so the spec's \"unknown drops cannot
-  arise through propose\" holds) and U+0000 or non-UTF-8 text; a kb_batches UPDATE that leaves the row proposed
-  raises; tests: three TRUNCATE statements, rejected-row immutability and a delete of an item-less decided row,
-  accept-at-the-bound cases, a second owner's version, a mixed approve/reject race. Not applied: a test isolating
-  kb_batches' own TRUNCATE trigger (CASCADE reaches the item triggers, a plain TRUNCATE is refused by the FK),
-  review's unlocked read (writes nothing; the G2 route retries), equal versions in the pure view (unreachable
-  through the unique index). OPS-DOD: the new tracked operation `kb.approve` names SRV-KB (an agent may not add a
-  not_user_facing entry, P8). Amendment V.kb-g2-route (2026-12-04; owner-only routes, a complex area): FR-KB-10
-  (withdrawal, kb_0002), FR-KB-11 (pending), FR-KB-12 (the four routes, the log line), INV-KB-5; reviewed with
-  WEB-KB and WEB-UI FR-UI-34. deep-reviewer (Fable) round 1 changes — blocking: FR-KB-10 broke approved tests whose
-  helper put every batch on one lesson (the helper's default becomes no lesson, FR-KB-9 says which batches); the
-  screen could approve on a stale review (WEB-KB closes open details after a decision and shows the drop count);
-  the header's fifth entry needed its overflow test (FR-UI-34 runs header.spec.ts); ADR-0041's cycle and G1-order
-  reports had no channel (two defers). Non-blocking applied: withdraw locks the rows FOR UPDATE, READ COMMITTED
-  and lock order stated, the replaced CHECK named, pending returns the counter's version, the session precedent,
-  canonical UUID, log after commit, restored not shown. Round 2 on 4b7f73c1: VERDICT approve; its notes applied on
-  promotion (task V.kb-g2-browser added, the racing-insert test, open details also closed on a 404 or 409).
-  Promoted with the Red tests. Green: kb_0002, store.withdraw and pending, propose withdraws, reader.kb.routes,
-  ROUTERS; one Red test corrected, not weakened: the pending-order case set equal `created_at` values with an
-  UPDATE, which the kb_batches trigger refuses for a proposed row (FR-KB-8), so it now proposes both batches in one
-  transaction (one `now()`). Code review round 1 on a2718c70 (deep-reviewer): changes, one blocking item in WEB-KB
-  (unmapped drop kinds and reasons could show server text); SRV-KB's non-blocking items applied with tests: the
-  pending order over two raw rows whose id order is the reverse of their time order, the lesson lock's value
-  pinned, a decision that raises after its UPDATE logs nothing and writes nothing, kb_0002's downgrade refused
-  while a withdrawn row exists, the count subqueries also filter on owner_id. Round 2 on 05757957: VERDICT
-  approve; open note: no test fails the commit itself, so 'log after commit' is pinned by the code's order only."
-
-# ---------------------------------------------------------------------------------------------------------------
-# Revision 2 (task S7.SRV-KB, plan docs/plans/finish-v1-2026-12.md track A7; drafted 2026-12-07, revised after
-# deep-reviewer round 1): the knowledge base proper — sectors, findings, links, the review queue, the "book turned
-# around" data and the routes WEB-KB needs (ADR-0015 knowledge model, as amended by ADR-0039 B1 L4, B2 P2/P5/P8,
-# B3 F1/F4, B8 and ADR-0045 owner isolation; roadmap stage 7 SRV-KB row). The items below stay in `proposed_*`
-# until deep-reviewer approves and their Red tests exist (T5); then they join `tables`, `bounds`, `errors`,
-# `requirements`, `invariants`, `vectors` and `defers`, and `adr:` gains ADR-0045.
-#
-# Decisions taken here (each traced):
-#   - One knowledge base per user, every row keyed by `owner_id` = the signed-in user (ADR-0045: owner isolation;
-#     ADR-0017: the user owns their data). No course roles.
-#   - Sectors are the `topic` facet (ADR-0039 B3 F1): a tree of at most 3 levels (B1 L3 row), top-down: a top level
-#     exists by the G1 taxonomy (SRV-PIPELINE's G1, plan track A2) or the user's own route; lower levels grow from
-#     reviewed findings (ADR-0015 resolved question 1; F4 "Only `topic` grows, from findings"). A proposed finding
-#     never creates a sector, so nothing an agent proposes is visible before review (B8 invariant 4).
-#     reader.yaml `sectors` (F1 names it as the tree's old source; SRV-CONFIG keeps it opaque) is not read in this
-#     revision: the G1 path replaces it (defers).
-#   - A finding is an L4 card (ADR-0039 B1): ≤ 3 sentences, ≥ 1 citation. Its text is meant to be the author's own
-#     words; that is an assumption, not enforced here (defers: B7's verbatim guard for agent origins). Citations are
-#     span locators of the user's active packs (P2), validated and hashed at write time, so a client cannot cite a
-#     span it cannot read. URL citations are deferred.
-#   - What a finding starts as is data per origin (`proposed_bounds.initial_status`), enforced in SQL for the agent
-#     origins; the review queue holds the proposed ones (ADR-0015 resolved question 2).
-#   - Validity (ADR-0039 Amends ADR-0015 row): `valid_from` is the creation time; `superseded_by` is derived from
-#     `supersedes` links between reviewed findings, never written; `orphaned` is derived (P8) through SRV-INGEST's
-#     re-anchoring resolver. Only `active` findings are served by listings and to agents (P5: reads are restricted to
-#     the active manifest; a finding whose every source is gone cannot be checked). Rows are append-only except the
-#     one review transition.
-#   - Pair link runs between packs (B4) are not built here: they need a second ingested source and the link judge.
-#     The pack-links spike picked their storage (spikes/pack-links/RESULT.md: Variant A). The `links` of this
-#     revision are the ADR-0015 typed relations.
-
-proposed_bounds:
-  sector_id: "^[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*){0,2}$, at most 96 characters (structural: ADR-0015's examples `crypto/ecc/signatures`; three levels, ADR-0039 B1 L3 row)"
-  sector_title_chars: 200   # structural: same as a concept label
-  finding_chars: 240        # initial value: ADR-0039 B1 L4 card budget 120 tokens × SRV-AGENT's estimator floor 2.0 characters per token; to check against compiled lessons' claims before SRV-PIPELINE proposes findings (plan track B4)
-  citations_per_finding: 8  # structural: an atomic claim of ≤ 3 sentences; 8 leaves room for one span per sentence plus corroboration
-  sectors_per_finding: 4    # structural: `topic` is multi-valued (B3)
-  concepts_per_finding: 10  # structural: ADR-0039 B1 L3 row "at most 10 related concepts shown"
-  card_cites: 3             # chosen (initial value): citations served on an L4 card; a 240-character finding with 3 citations and 5 `next` ids is about 600 tokens by the estimator, 15% of the 4,000-token mcp budget (deep-reviewer round 1 computed 369 tokens for 1 citation and 1,207 for 8 citations and 10 `next`)
-  card_next: 5              # chosen (initial value): linked findings served in an L4 card's `next`
-  list_max: 200             # structural: one review-queue or sector page; the same as bounds.batch_items
-  kinds: [conclusion, tradeoff, decision, measurement, definition, erratum, open_question]  # ADR-0015
-  link_types: [supports, contradicts, supersedes, depends_on]  # ADR-0015
-  origins: [pipeline, tutor, learner, mcp]  # ADR-0015 "created by the pipeline, by the tutor at session close, by the learner directly"; resolved question 2 (agents through MCP)
-  initial_status: { pipeline: proposed, mcp: proposed, tutor: reviewed, learner: reviewed }  # the learner confirms a tutor finding at session close (ADR-0015); a learner's own finding is their own act
-  author: { pipeline: agent, mcp: agent, tutor: learner, learner: learner }  # ADR-0015 "author (learner or agent)", a function of the origin
-
-proposed_tables:
-  kb_sectors: { owner_id: true, columns: "owner_id → users.id ON DELETE RESTRICT, id text (bounds.sector_id; CHECK), title text (1..200), origin text (taxonomy|finding|user), parent text GENERATED ALWAYS AS (the id without its last segment, null at the top) STORED, created_at; pk (owner_id, id); FK (owner_id, parent) → kb_sectors (owner_id, id); no UPDATE, DELETE or TRUNCATE (trigger)" }
-  kb_findings: { owner_id: true, columns: "id uuid pk, owner_id → users.id ON DELETE RESTRICT, kind text, body text (1..240), origin text, status text (proposed|reviewed|rejected), verified bool (CHECK NOT verified OR origin = 'pipeline'), credibility smallint null (1..6), lesson_id uuid null with FK (lesson_id, owner_id) → lessons (id, owner_id) ON DELETE RESTRICT, cell_id text null (1..128; CHECK cell_id IS NULL OR lesson_id IS NOT NULL), cite_spn text[] and cite_sha text[] (1..8 elements, equal cardinality, no NULL element; each spn starts `spn:`, each sha is 64 lowercase hex: CHECKs), sectors text[] (1..4), concepts text[] (0..10), created_at (valid_from), decided_at null (CHECK set iff status <> 'proposed'); UNIQUE (id, owner_id); BEFORE INSERT trigger: origin pipeline or mcp must insert `proposed`, tutor or learner `reviewed`, with decided_at = created_at for a reviewed insert, and the sectors, concepts and cite_spn elements are each distinct (no CHECK can state it); BEFORE UPDATE trigger: only proposed → reviewed|rejected with decided_at set and every other column unchanged; DELETE and TRUNCATE refused (trigger); GIN index on sectors" }
-  kb_links: { owner_id: true, columns: "id uuid pk, owner_id → users.id ON DELETE RESTRICT, type text, from_finding uuid null, to_finding uuid null (each with owner_id → kb_findings (id, owner_id)), from_sector text null, to_sector text null (each with owner_id → kb_sectors (owner_id, id)), created_at; CHECK exactly one pair is set, its ends differ, a sector pair only with type depends_on; UNIQUE NULLS NOT DISTINCT (owner_id, type, from_finding, to_finding, from_sector, to_sector); no UPDATE, DELETE or TRUNCATE (trigger)" }
-
-proposed_errors: [sector_invalid, sector_not_found, finding_invalid, finding_not_found, finding_decided, link_invalid, not_found]
-
-proposed_requirements:
+  # Revision 2 (S7.SRV-KB, 2026-12-07; deep-reviewer rounds 1-2 changes, round 3 approve on 44815a5f; promoted
+  # with the Red tests): FR-KB-13..22. The revision's header, bounds, tables and errors are at the end of the file.
   - id: FR-KB-13
     text: >-
       **Sectors.** `is_sector_id(s)` is true iff `s` matches `bounds.sector_id`; `parent(s)` is the id without its
@@ -456,8 +306,8 @@ proposed_requirements:
       where it is null, as `active_span_rows` computes it) — a match is `active`; (2) a citation whose material has
       no active pack is not live, without calling the resolver (it can only answer inactive, removed or orphaned);
       (3) the resolver for the rest. A same-locator, different-hash case and a removed-material case are tested
-      against the resolver's answer. Only `active` findings are served by FR-KB-18's
-      listings and counts, FR-KB-19 and FR-KB-20; any state is readable by id through `finding` (its owner only).
+      against the resolver's answer. Only `active` findings are served by FR-KB-18's listings and counts, FR-KB-19
+      and FR-KB-20; any state is readable by id through `finding` (its owner only).
   - id: FR-KB-18
     text: >-
       **Reads.** All filter on `owner_id`. `FindingRow` = `{id, kind, body, origin, author, status, state, verified,
@@ -512,20 +362,20 @@ proposed_requirements:
       sector id>`; `text` = the body; `cite` = the first `bounds.card_cites` citations with the live ones first
       (stored order within each group; locator and `quote_sha256`, no quote); `source` = the L0 source of the first
       live citation's material (`src:<sha>`, its active pack profile's role, as_of, reliability and license; license
-      `personal-use` when the profile has none); `pack_id` = that material's active pack id; `entitled` = true; `next` = the `fnd:` ids of the active findings it links to, either
-      direction, by link `created_at` then id, at most `bounds.card_next`. `card(conn, owner_id, "fnd:<uuid>")`
-      returns the same card for `open` (SRV-MCP), or raises `KbError("not_found")` for a malformed id or one that is
-      not the owner's active finding. Paired SRV-SEARCH change (find.py step 2): after the port's cards are added,
-      the pool is cut again to `candidates_max` by (score desc, id), so step 7 still passes over at most 50 cards
-      (FR-SEARCH-26, ADR-0039 B5).
+      `personal-use` when the profile has none); `pack_id` = that material's active pack id; `entitled` = true;
+      `next` = the `fnd:` ids of the active findings it links to, either direction, by link `created_at` then id, at
+      most `bounds.card_next`. `card(conn, owner_id, "fnd:<uuid>")` returns the same card for `open` (SRV-MCP), or
+      raises `KbError("not_found")` for a malformed id or one that is not the owner's active finding. Paired
+      SRV-SEARCH change (find.py step 2): after the port's cards are added, the pool is cut again to
+      `candidates_max` by (score desc, id), so step 7 still passes over at most 50 cards (FR-SEARCH-26, ADR-0039 B5).
   - id: FR-KB-21
     text: >-
-      **Migration `kb_0003`** (branch `kb`, down_revision `kb_0002`) creates `proposed_tables` with their CHECKs,
-      generated column, foreign keys, unique index, GIN index and triggers as listed there, in one statement per
-      `op.execute`. Every trigger function is `plpgsql` raising with SQLSTATE `23514` and a message naming the table,
-      and holds no data. Its downgrade drops the three tables (`kb_links` first) and their trigger functions; it
-      exists for the migration-head tests. Every `owner_id` references `users (id)` ON DELETE RESTRICT, so SRV-AUTH's
-      `owns_data` counts the rows (FR-AUTH-43), as FR-KB-8.
+      **Migration `kb_0003`** (branch `kb`, down_revision `kb_0002`) creates `tables`' revision-2 rows (kb_sectors,
+      kb_findings, kb_links) with their CHECKs, generated column, foreign keys, unique index, GIN index and triggers
+      as listed there, in one statement per `op.execute`. Every trigger function is `plpgsql` raising with SQLSTATE
+      `23514` and a message naming the table, and holds no data. Its downgrade drops the three tables (`kb_links`
+      first) and their trigger functions; it exists for the migration-head tests. Every `owner_id` references `users
+      (id)` ON DELETE RESTRICT, so SRV-AUTH's `owns_data` counts the rows (FR-AUTH-43), as FR-KB-8.
   - id: FR-KB-22
     text: >-
       **Routes** (`reader.kb.routes`, declared as data for SRV-AUTH's ROUTERS; all `session`; every handler acts on
@@ -549,7 +399,42 @@ proposed_requirements:
       `kb.finding.decide id=<uuid> status=<s>`, `kb.link id=<uuid> type=<t>`, `kb.sector.add n=<count>`, INFO on
       logger `reader.kb`; a refusal logs nothing.
 
-proposed_invariants:
+# Planned tests of the G2 amendment (FR-KB-10..12, INV-KB-5).
+g2_tests_planned:
+    - "add server/tests/kb/test_g2_db.py [db]: propose twice for one lesson → the first is withdrawn (decided_at set, no version), review and decide on it answer batch_decided, pending lists only the second; a batch without a lesson is never withdrawn; withdraw returns 1 then 0; inserting an item into a withdrawn batch and updating it are refused by the triggers; a raw second proposed row for one lesson is refused by the unique index; kb_0002's downgrade restores the CHECK on a database without withdrawn rows"
+    - "add to test_g2_db.py [db]: 50 repetitions of two concurrent propose calls for one lesson leave exactly one proposed batch and one withdrawn; 50 repetitions of decide racing withdraw on one batch store exactly one of approved, rejected or withdrawn, with a version iff approved; an item INSERT on a second connection racing withdraw (withdraw's transaction held open) waits and then is refused"
+    - "add to test_g2_db.py [db]: pending's version and order (created_at, then id), counts and lesson titles (None without a lesson); another owner's batches absent"
+    - "change server/tests/kb/test_store_db.py (FR-KB-10 makes a lesson's earlier proposed batch withdrawn): the `propose` helper's default `lesson_id` becomes None (batches without a lesson are never withdrawn), and the refusal case 'a merge in a lesson batch' passes the owner's lesson explicitly; no oracle changes. FR-KB-9's 'k different batches' are batches without a lesson or of different lessons"
+    - "add server/tests/kb/test_routes_db.py [db] through the ASGI app: a learner gets 403 owner_only on all four routes and no row changes; no session → 401; a POST without Origin → 403 origin and no row changes; the list and detail bodies equal pending's and review's values for VEC-KB-1-style batches; approve → 200 with the Decision's version and drops, then the batch leaves the list and a second approve or a reject → 409 batch_decided; reject keeps the version; a malformed id, an uppercase form of a real id, an unknown id and another user's batch id → 404 batch_not_found; the log record of an approval and of a rejection matches the format exactly and holds no label or concept id; a refusal logs nothing on reader.kb"
+    - "change server/tests/auth/test_auth_api.py (paired SRV-AUTH FR-AUTH-10 note): ROUTERS ends with reader.kb.routes and the four routes are `session`"
+
+invariants:
+  - id: INV-KB-1
+    text: >-
+      For any approved batches, `view(...).requires` is acyclic and contains no self-pair, and every pair's ends
+      are canonical ids of `concepts` (property test with random batches, including merges).
+  - id: INV-KB-2
+    text: >-
+      The view is a function of the set of (version, batch) pairs: the same batches given in any order give an
+      equal Registry; and for every v ≤ the current version, `load(version=v)` gives the same Registry before and
+      after later approvals (versions are append-only, so a learner state computed at `registry_version` v
+      replays, ADR-0041 Decision 3).
+  - id: INV-KB-3
+    text: >-
+      Every input item of an approved batch is either applied by the view or in `dropped` with its batch's
+      version, never silently lost: each concept id is in `concepts` or dropped as `duplicate`; each alias maps or
+      is dropped; each edge maps to a pair of `requires` (possibly shared with another edge after a merge) or is
+      dropped.
+  - id: INV-KB-4
+    text: >-
+      `canonical` has no chain: for every known id `i`, `canonical[canonical[i]] == canonical[i]`, and every value
+      of `aliases` is a canonical id.
+  - id: INV-KB-5
+    text: >-
+      At most one `proposed` batch exists per (owner, lesson) (FR-KB-10's unique index), under any interleaving of
+      `propose`, `withdraw` and `decide`; a withdrawn batch never gains rows (FR-KB-10's FOR UPDATE against the item
+      trigger's FOR KEY SHARE), a version or another status.
+  # Revision 2 (promoted with the Red tests, 2026-12-07)
   - id: INV-KB-6
     text: >-
       Owner isolation: no read, port or route of FR-KB-13..22 returns, counts or links a row of another owner, and no
@@ -574,12 +459,126 @@ proposed_invariants:
       (no foreign key holds this: the code does); FR-KB-18's `findings` count of a sector equals the number of
       distinct active findings tagged in its subtree; the `supersedes` links stay acyclic.
 
-proposed_vectors:
+vectors:
+  - id: VEC-KB-1
+    source: Hand-built batches (no book text) for the view rules — a duplicate concept, an alias conflict, a merge, a merge cycle, an unknown alias target, a merge that turns an approved edge into a cycle, the raw-id edge order and the drop order across versions
+    file: spec/fixtures/SRV-KB/view.yaml
   - id: VEC-KB-2
-    source: Hand-built outlines, findings, learner states and requires edges (no book text) for `turn`'s page ranges and marks — sections starting on one page, an entry without a page, a bounding entry with a smaller page, a nested section, the last section to last_page, each mark, a prerequisite taught in the same section, a mastered prerequisite, a prerequisite with no sector (the loader's canonical mapping of a concept merged after the finding was written is a [db] case of test_findings_db.py)
+    source: Hand-built outlines, findings, learner states and requires edges (no book text) for `turn`'s page ranges and marks — sections starting on one page, an entry without a page, a bounding entry with a smaller page, a nested section, the last section to last_page, each mark, skim before prerequisite, a prerequisite taught in the same section, a mastered prerequisite, a prerequisite with no sector (the loader's canonical mapping of a concept merged after the finding was written is a [db] case of test_findings_db.py)
     file: spec/fixtures/SRV-KB/turned.yaml
 
-proposed_tests_planned:
+nfr: []
+
+defers:
+  - "Pack evidence for concepts, link runs, findings and the manifest restriction of the registry view (ADR-0039 B4, P5)."
+  - "Labels in more than one language and a label edit (a new label is a new concept plus a merge in this slice)."
+  - "Export of the registry (SRV-EXPORT, ADR-0017)."
+  - "Unmerge: a merge is undone only by a later version in ADR-0039's full registry."
+  - "ADR-0041 Decision 4's G2 report of a cycle-closing edge (SRV-PIPELINE's `prerequisites` stage, Rework row 4): the zero-code channel is that the stage proposes every edge it found and `review`'s `cycle` drops (FR-KB-7, shown by WEB-KB) are the report; if the stage instead drops edges before `propose` (FR-KB-3), it must carry them to G2 itself. That task decides."
+  - "ADR-0041 Decision 4's G2 report of an edge that contradicts the G1 order (a lesson requiring a concept taught later): no batch field or screen carries it yet; it lands with the `prerequisites` stage (Rework row 4)."
+
+review: "deep-reviewer (Fable), 2026-12-04. Round 1 on a887e3e1: changes — 6 blocking: Drop without batch
+  identity lost repeated drops (Drop gains `version`, Decision is a multiset difference); load above the current
+  version contradicted INV-KB-2 (now `version_unknown`); edge and alias sort keys unstated (raw ids, code-point
+  order; vector case added); decide concurrency unspecified (order stated, FR-KB-9 race requirement); append-only
+  enforced for UPDATE only (INSERT-into-decided, DELETE, TRUNCATE triggers, kb_batches transition trigger);
+  casefold(NFC) not idempotent (NFC(casefold(NFC)), str.split white space). Non-blocking applied: reason precedence
+  as an ordered rule list, merges refused in lesson batches, lesson FK RESTRICT not deferrable, unknown drops
+  declared unreachable through propose, the G2 route and stale-batch withdrawal deferred to V.kb-g2-route, the
+  SRV-EVENTS row split to V.events-learner-diagnose, a cross-version drop-order case. Round 2 on d22fbb26:
+  changes — decide's claim UPDATE broke the version CHECK and the transition trigger (now SELECT … FOR UPDATE,
+  counter upsert, one UPDATE; lock order batch then counter); non-blocking applied: Decision.restored, READ
+  COMMITTED named. Round 3 on 9b4ffbaa: VERDICT approve; its two notes folded in (review returns `restored`;
+  FR-KB-9 covers both fields). Approved by agent with the Red tests. Green (2026-12-04): one Red oracle
+  corrected, not weakened — asyncpg returns pg_constraint's `\"char\"` column `confdeltype` as bytes, so the test
+  casts it to text. Code review round 1 on 78c3d187 (deep-reviewer): changes — blocking: the INSERT guard read the
+  batch status without a lock, so an INSERT racing `decide` landed in an approved batch (reproduced); the trigger
+  now reads it FOR KEY SHARE, with a two-connection [db] test. Non-blocking applied: UPDATEs filter on owner_id;
+  review orders ids with COLLATE \"C\"; FR-KB-5 refuses an unknown merge key (so the spec's \"unknown drops cannot
+  arise through propose\" holds) and U+0000 or non-UTF-8 text; a kb_batches UPDATE that leaves the row proposed
+  raises; tests: three TRUNCATE statements, rejected-row immutability and a delete of an item-less decided row,
+  accept-at-the-bound cases, a second owner's version, a mixed approve/reject race. Not applied: a test isolating
+  kb_batches' own TRUNCATE trigger (CASCADE reaches the item triggers, a plain TRUNCATE is refused by the FK),
+  review's unlocked read (writes nothing; the G2 route retries), equal versions in the pure view (unreachable
+  through the unique index). OPS-DOD: the new tracked operation `kb.approve` names SRV-KB (an agent may not add a
+  not_user_facing entry, P8). Amendment V.kb-g2-route (2026-12-04; owner-only routes, a complex area): FR-KB-10
+  (withdrawal, kb_0002), FR-KB-11 (pending), FR-KB-12 (the four routes, the log line), INV-KB-5; reviewed with
+  WEB-KB and WEB-UI FR-UI-34. deep-reviewer (Fable) round 1 changes — blocking: FR-KB-10 broke approved tests whose
+  helper put every batch on one lesson (the helper's default becomes no lesson, FR-KB-9 says which batches); the
+  screen could approve on a stale review (WEB-KB closes open details after a decision and shows the drop count);
+  the header's fifth entry needed its overflow test (FR-UI-34 runs header.spec.ts); ADR-0041's cycle and G1-order
+  reports had no channel (two defers). Non-blocking applied: withdraw locks the rows FOR UPDATE, READ COMMITTED
+  and lock order stated, the replaced CHECK named, pending returns the counter's version, the session precedent,
+  canonical UUID, log after commit, restored not shown. Round 2 on 4b7f73c1: VERDICT approve; its notes applied on
+  promotion (task V.kb-g2-browser added, the racing-insert test, open details also closed on a 404 or 409).
+  Promoted with the Red tests. Green: kb_0002, store.withdraw and pending, propose withdraws, reader.kb.routes,
+  ROUTERS; one Red test corrected, not weakened: the pending-order case set equal `created_at` values with an
+  UPDATE, which the kb_batches trigger refuses for a proposed row (FR-KB-8), so it now proposes both batches in one
+  transaction (one `now()`). Code review round 1 on a2718c70 (deep-reviewer): changes, one blocking item in WEB-KB
+  (unmapped drop kinds and reasons could show server text); SRV-KB's non-blocking items applied with tests: the
+  pending order over two raw rows whose id order is the reverse of their time order, the lesson lock's value
+  pinned, a decision that raises after its UPDATE logs nothing and writes nothing, kb_0002's downgrade refused
+  while a withdrawn row exists, the count subqueries also filter on owner_id. Round 2 on 05757957: VERDICT
+  approve; open note: no test fails the commit itself, so 'log after commit' is pinned by the code's order only."
+
+# ---------------------------------------------------------------------------------------------------------------
+# Revision 2 (task S7.SRV-KB, plan docs/plans/finish-v1-2026-12.md track A7; drafted 2026-12-07, revised after
+# deep-reviewer round 1): the knowledge base proper — sectors, findings, links, the review queue, the "book turned
+# around" data and the routes WEB-KB needs (ADR-0015 knowledge model, as amended by ADR-0039 B1 L4, B2 P2/P5/P8,
+# B3 F1/F4, B8 and ADR-0045 owner isolation; roadmap stage 7 SRV-KB row). deep-reviewer (Fable): round 1 changes
+# (9 blocking), round 2 changes (3 blocking), round 3 VERDICT approve on 44815a5f. Promoted 2026-12-07 with the Red
+# tests: FR-KB-13..22 in `requirements`, INV-KB-6..9 in `invariants`, VEC-KB-2 in `vectors`; the revision's
+# bounds, tables and errors are `bounds_r2`, `tables_r2` and `errors_r2` below (a requirement's `bounds.<name>`
+# reads either map; the names do not overlap), its defers `defers_r2`.
+#
+# Decisions taken here (each traced):
+#   - One knowledge base per user, every row keyed by `owner_id` = the signed-in user (ADR-0045: owner isolation;
+#     ADR-0017: the user owns their data). No course roles.
+#   - Sectors are the `topic` facet (ADR-0039 B3 F1): a tree of at most 3 levels (B1 L3 row), top-down: a top level
+#     exists by the G1 taxonomy (SRV-PIPELINE's G1, plan track A2) or the user's own route; lower levels grow from
+#     reviewed findings (ADR-0015 resolved question 1; F4 "Only `topic` grows, from findings"). A proposed finding
+#     never creates a sector, so nothing an agent proposes is visible before review (B8 invariant 4).
+#     reader.yaml `sectors` (F1 names it as the tree's old source; SRV-CONFIG keeps it opaque) is not read in this
+#     revision: the G1 path replaces it (defers).
+#   - A finding is an L4 card (ADR-0039 B1): ≤ 3 sentences, ≥ 1 citation. Its text is meant to be the author's own
+#     words; that is an assumption, not enforced here (defers: B7's verbatim guard for agent origins). Citations are
+#     span locators of the user's active packs (P2), validated and hashed at write time, so a client cannot cite a
+#     span it cannot read. URL citations are deferred.
+#   - What a finding starts as is data per origin (`proposed_bounds.initial_status`), enforced in SQL for the agent
+#     origins; the review queue holds the proposed ones (ADR-0015 resolved question 2).
+#   - Validity (ADR-0039 Amends ADR-0015 row): `valid_from` is the creation time; `superseded_by` is derived from
+#     `supersedes` links between reviewed findings, never written; `orphaned` is derived (P8) through SRV-INGEST's
+#     re-anchoring resolver. Only `active` findings are served by listings and to agents (P5: reads are restricted to
+#     the active manifest; a finding whose every source is gone cannot be checked). Rows are append-only except the
+#     one review transition.
+#   - Pair link runs between packs (B4) are not built here: they need a second ingested source and the link judge.
+#     The pack-links spike picked their storage (spikes/pack-links/RESULT.md: Variant A). The `links` of this
+#     revision are the ADR-0015 typed relations.
+
+bounds_r2:
+  sector_id: "^[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*){0,2}$, at most 96 characters (structural: ADR-0015's examples `crypto/ecc/signatures`; three levels, ADR-0039 B1 L3 row)"
+  sector_title_chars: 200   # structural: same as a concept label
+  finding_chars: 240        # initial value: ADR-0039 B1 L4 card budget 120 tokens × SRV-AGENT's estimator floor 2.0 characters per token; to check against compiled lessons' claims before SRV-PIPELINE proposes findings (plan track B4)
+  citations_per_finding: 8  # structural: an atomic claim of ≤ 3 sentences; 8 leaves room for one span per sentence plus corroboration
+  sectors_per_finding: 4    # structural: `topic` is multi-valued (B3)
+  concepts_per_finding: 10  # structural: ADR-0039 B1 L3 row "at most 10 related concepts shown"
+  card_cites: 3             # chosen (initial value): citations served on an L4 card; a 240-character finding with 3 citations and 5 `next` ids is about 600 tokens by the estimator, 15% of the 4,000-token mcp budget (deep-reviewer round 1 computed 369 tokens for 1 citation and 1,207 for 8 citations and 10 `next`)
+  card_next: 5              # chosen (initial value): linked findings served in an L4 card's `next`
+  list_max: 200             # structural: one review-queue or sector page; the same as bounds.batch_items
+  kinds: [conclusion, tradeoff, decision, measurement, definition, erratum, open_question]  # ADR-0015
+  link_types: [supports, contradicts, supersedes, depends_on]  # ADR-0015
+  origins: [pipeline, tutor, learner, mcp]  # ADR-0015 "created by the pipeline, by the tutor at session close, by the learner directly"; resolved question 2 (agents through MCP)
+  initial_status: { pipeline: proposed, mcp: proposed, tutor: reviewed, learner: reviewed }  # the learner confirms a tutor finding at session close (ADR-0015); a learner's own finding is their own act
+  author: { pipeline: agent, mcp: agent, tutor: learner, learner: learner }  # ADR-0015 "author (learner or agent)", a function of the origin
+
+tables_r2:
+  kb_sectors: { owner_id: true, columns: "owner_id → users.id ON DELETE RESTRICT, id text (bounds.sector_id; CHECK), title text (1..200), origin text (taxonomy|finding|user), parent text GENERATED ALWAYS AS (the id without its last segment, null at the top) STORED, created_at; pk (owner_id, id); FK (owner_id, parent) → kb_sectors (owner_id, id); no UPDATE, DELETE or TRUNCATE (trigger)" }
+  kb_findings: { owner_id: true, columns: "id uuid pk, owner_id → users.id ON DELETE RESTRICT, kind text, body text (1..240), origin text, status text (proposed|reviewed|rejected), verified bool (CHECK NOT verified OR origin = 'pipeline'), credibility smallint null (1..6), lesson_id uuid null with FK (lesson_id, owner_id) → lessons (id, owner_id) ON DELETE RESTRICT, cell_id text null (1..128; CHECK cell_id IS NULL OR lesson_id IS NOT NULL), cite_spn text[] and cite_sha text[] (1..8 elements, equal cardinality, no NULL element; each spn starts `spn:`, each sha is 64 lowercase hex: CHECKs), sectors text[] (1..4), concepts text[] (0..10), created_at (valid_from), decided_at null (CHECK set iff status <> 'proposed'); UNIQUE (id, owner_id); BEFORE INSERT trigger: origin pipeline or mcp must insert `proposed`, tutor or learner `reviewed`, with decided_at = created_at for a reviewed insert, and the sectors, concepts and cite_spn elements are each distinct (no CHECK can state it); BEFORE UPDATE trigger: only proposed → reviewed|rejected with decided_at set and every other column unchanged; DELETE and TRUNCATE refused (trigger); GIN index on sectors" }
+  kb_links: { owner_id: true, columns: "id uuid pk, owner_id → users.id ON DELETE RESTRICT, type text, from_finding uuid null, to_finding uuid null (each with owner_id → kb_findings (id, owner_id)), from_sector text null, to_sector text null (each with owner_id → kb_sectors (owner_id, id)), created_at; CHECK exactly one pair is set, its ends differ, a sector pair only with type depends_on; UNIQUE NULLS NOT DISTINCT (owner_id, type, from_finding, to_finding, from_sector, to_sector); no UPDATE, DELETE or TRUNCATE (trigger)" }
+
+errors_r2: [sector_invalid, sector_not_found, finding_invalid, finding_not_found, finding_decided, link_invalid, not_found]
+
+tests_planned_r2:
   - "add server/tests/kb/test_kb_pure.py [unit]: is_sector_id and parent cases; VEC-KB-2 through turn; NewFinding validation that needs no database"
   - "add server/tests/kb/test_findings_db.py [db] (materials sealed as active packs through tests/ingest/packseed.py): add_sectors (parents first, no-op repeat, concurrent adds, sector_not_found, refusals write nothing); create_finding (each refusal writes nothing; quote_sha256 from the pack, not the client; canonical concepts; sectors created only for reviewed findings, 50 concurrent creations under one new sector; initial status per origin); decide_finding (accept creates sectors, reject, finding_decided, another owner's id finding_not_found; 50 concurrent decides give one winner); links (idempotent, every link_invalid case, a supersedes cycle refused, 50 concurrent A→B / B→A pairs leave one); orphaned after the pack is deactivated and live again after re-activation, live after a re-anchored rebuild; reads' fields, orders, counts, totals and related sectors; lesson_findings; INV-KB-6, -8, -9; kb_0003 up and down; owns_data true with a finding"
   - "add server/tests/kb/test_findings_property_db.py [db]: INV-KB-7 and INV-KB-9 with Hypothesis (bounded examples)"
@@ -587,12 +586,12 @@ proposed_tests_planned:
   - "add server/tests/kb/test_kb_routes_db.py [db] through the ASGI app: every route's 200/201 body, 401 without a session, 403 origin on a POST without Origin, 400/404/409 maps with no row change, another user's ids → 404, the log lines exactly and without body or sector text"
   - "change server/tests/search/test_find_unit.py (paired SRV-SEARCH FR-SEARCH-22 note): the pool is re-capped after the Findings port"
 
-proposed_paired_changes:
+paired_changes_r2:
   - { spec: SRV-SEARCH, change: "find.py step 2 re-caps the pool to candidates_max after the Findings port (FR-KB-20); FR-SEARCH-31's `fnd:` 'not_found until SRV-KB' stays true for the owner channel's /api/open (SRV-MCP serves fnd: through FR-KB-20's card)" }
   - { spec: SRV-INGEST, change: "none: the `topic` facet in reader/ingest/facets.yaml stays `enabled: false` until a query path filters on it (B3 F6); sectors are SRV-KB rows, not tags" }
   - { spec: OPS-DOD, change: "operations kb.browse (a, b, d, j), kb.write (c, e, i) and kb.review (f, g, h) with their criteria cells (items or `missing` with a reason, never a waiver)" }
 
-proposed_defers:
+defers_r2:
   - "URL citations (ADR-0015 'source spans or URLs'): the L4 card's `cite` holds span locators only (SRV-SEARCH cards.Cite); a URL form needs a card-shape addition in brain/v1."
   - "Pair link runs between packs (ADR-0039 B4), stored as Variant A (spikes/pack-links/RESULT.md), with the SRV-KB pair-run property test ADR-0039's verified_by names (including a profile-overlay switch, RESULT.md deviation 3): they need a second ingested source and the link judge; task S7.SRV-KB-pairs (docs/progress.yaml)."
   - "The `same_point` Links port of find.py step 3 and the `set_cover` caller SRV-SEARCH FR-SEARCH-27 defers here: both need pair links."
