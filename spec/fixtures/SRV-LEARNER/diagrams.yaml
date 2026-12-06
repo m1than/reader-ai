@@ -36,6 +36,19 @@ route:
   - { name: "minutes_per_day 6 (1 left)", minutes_per_day: 6, day_budget: [null, null], items: [c1], minutes: 1, optional: true }
   - { name: "no study plan", minutes_per_day: null, day_budget: [null, null], items: [c1, g, c2], minutes: 5, optional: true }
 
+# open: FR-LEARNER-4 (c) at the open of a review session. `rechecks` and `disputes` are |a| and |b| (FR-LEARNER-4 a, b;
+# each counts review.minutes_per_item); `skipped` are route items already scheduled in the session (as a re-check)
+# or whose lesson or course is deleted. Minutes left = minutes_per_day − (|a| + |b|) × 1; null minutes_per_day: no
+# study plan, so no cut. `served` are the review items served, in order.
+open:
+  - { name: "3 minutes left", minutes_per_day: 8, rechecks: 5, disputes: 0, route: [[c1, choice], [g, graph], [c2, number]], skipped: [], served: [c1, c2] }
+  - { name: "4 minutes left", minutes_per_day: 9, rechecks: 5, disputes: 0, route: [[c1, choice], [g, graph], [c2, number]], skipped: [], served: [c1, g] }
+  - { name: "0 minutes left", minutes_per_day: 5, rechecks: 4, disputes: 1, route: [[c1, choice], [g, graph], [c2, number]], skipped: [], served: [c1] }
+  - { name: "c1 is the re-check item, 3 minutes left", minutes_per_day: 8, rechecks: 5, disputes: 0, route: [[c1, choice], [g, graph], [c2, number]], skipped: [c1], served: [c2] }
+  - { name: "c1 is the re-check item, 4 minutes left", minutes_per_day: 9, rechecks: 5, disputes: 0, route: [[c1, choice], [g, graph], [c2, number]], skipped: [c1], served: [g, c2] }
+  - { name: "c1's lesson deleted, 0 minutes left", minutes_per_day: 5, rechecks: 5, disputes: 0, route: [[c1, choice], [g, graph]], skipped: [c1], served: [g] }
+  - { name: "no study plan", minutes_per_day: null, rechecks: 5, disputes: 0, route: [[c1, choice], [g, graph], [c2, number]], skipped: [], served: [c1, g, c2] }
+
 # roles: FR-LEARNER-25's role function. `state` is the concept's replayed state (`new` when never counted);
 # `disputed` true when the concept has an open dispute; `concept` false for a diagram with no concept.
 roles:

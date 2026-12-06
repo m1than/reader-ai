@@ -1218,11 +1218,17 @@ goal_delete_revision:
         (every goal version, intake, turn, call and re-ask of the user, material drafts included, and every
         GOAL_TEXT_HOLDERS entry, SRV-TUTOR FR-TUTOR-25's closing questions among them), then `owns_data` under the
         lock (true → the savepoint is rolled back, so the goal rows stay, and 409 `user_has_data`), then the
-        account's own rows as in force; a foreign-key violation rolls the savepoint back as in force. So goal data
-        never stops an account deletion, goal data is never deleted when the deletion is refused, and no goal row
-        outlives a deleted account. The audit row and the log line hold no goal text (ids only, as in force).
+        account's own rows as in force; a foreign-key violation rolls the savepoint back as in force. The refusal
+        inside the savepoint is raised there (rolling the savepoint back) and the 409 is returned outside it, so the
+        current `return error(...)` pattern, which would release the savepoint and commit, is not used inside it. So
+        the goal tables never stop an account deletion (other data still does: an intake that made a model call
+        leaves `agent_spend` rows, which `owns_data` counts; sign-up accounts have no provider in v1, so this is
+        unreachable today), goal data is never deleted when the deletion is refused, and no goal row outlives a
+        deleted account. The audit row and the log line hold no goal text (ids only, as in force).
       tests_planned:
-        - "server/tests/auth/test_manage_goal_db.py [db, api]: a sign-up learner whose only data is a material-keyed goal draft with its intake, a turn and a call (written by SQL; sign-up accounts hold no course, so a course-keyed goal is not reachable here) is deleted: 204, no row of learner_goals, goal_intakes, goal_turns, goal_calls or goal_reasks with that owner, no users row; a learner with a goal draft and one tutor question answers 409 user_has_data and every goal row is still there (row snapshot); a wrong confirm with a goal draft answers 400 and nothing is deleted; GOAL_TEXT_HOLDERS monkeypatched with a recording holder is called once with (target, None) on success and its effect rolled back on a refusal; lock order: with another connection holding SRV-GOAL's lock for the target (store.lock in an open transaction), the delete waits (pg_locks shows it awaiting the advisory lock and holding no lock on the users row) and completes after release"
+        - "server/tests/auth/test_manage_goal_db.py [db, api]: a sign-up learner whose only data is a material-keyed goal draft with its intake, a turn and a call (written by SQL; sign-up accounts hold no course, so a course-keyed goal is not reachable here) is deleted: 204, no row of learner_goals, goal_intakes, goal_turns, goal_calls or goal_reasks with that owner, no users row; a learner with a goal draft and one tutor question answers 409 user_has_data and every goal row is still there (row snapshot); the late-violation path (the fault-injected insert in force) with a goal draft present answers 409 and the goal rows are restored; a wrong confirm with a goal draft answers 400 and nothing is deleted; GOAL_TEXT_HOLDERS monkeypatched with a recording holder is called once with (target, None) on success and its effect rolled back on a refusal; lock order: with another connection holding SRV-GOAL's lock for the target (store.lock in an open transaction), the delete waits (pg_locks shows it awaiting the advisory lock and holding no lock on the users row) and completes after release"
   paired_changes:
     - { spec: SRV-GOAL, change: "FR-GOAL-19's 'Other callers': SRV-AUTH FR-AUTH-43 is wired (goal_delete_revision); no SRV-GOAL code or test changes" }
+    - { spec: SRV-TUTOR, change: "goal_tutor_revision FR-TUTOR-23 (g): the tutor job takes the goal lock while holding no users-row lock, the same order as this route (goal lock, then users row)" }
+  review: "deep-reviewer (Fable) round 1 on d2c6d535: VERDICT approve, 0 blocking; non-blocking applied in the next commit: the late-violation case with goal rows, the agent_spend condition stated, the rollback raised inside the savepoint and the 409 returned outside it, the lock-order pairing with the tutor job"
 

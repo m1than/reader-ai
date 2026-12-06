@@ -1,0 +1,26 @@
+[
+ {
+  "name": "golden",
+  "text": "flowchart LR\n  n1[\"Honest chain\"]\n  n2[\"Attacker #quot;fork#quot; #35;1 #lt;q#gt;\"]\n  n3[\"Блок #amp; цепь\"]\n  n1 -->|\"causes: pulls ahead\"| n2\n  n2 -->|\"flows_to\"| n3\n  n1 ---|\"contrasts\"| n3"
+ },
+ {
+  "name": "reserved-word-labels",
+  "text": "flowchart LR\n  n1[\"end\"]\n  n2[\"graph\"]\n  n3[\"style:C#35; x\"]\n  n1 -->|\"part_of\"| n2\n  n2 -->|\"produces\"| n3"
+ },
+ {
+  "name": "list-like-label",
+  "text": "flowchart LR\n  n1[\"1. First\"]\n  n2[\"- dash\"]\n  n1 -->|\"causes\"| n2"
+ },
+ {
+  "name": "brackets-pipes",
+  "text": "flowchart LR\n  n1[\"a [b] (c) {d} | e\"]\n  n2[\"x;y\"]\n  n1 -->|\"causes: a|b\"| n2"
+ },
+ {
+  "name": "unescaped-quote-fails",
+  "text": "flowchart LR\n  n1[\"a \"b\"\"]\n  n2[\"c\"]\n  n1 --> n2"
+ },
+ {
+  "name": "colon-encoded-style",
+  "text": "flowchart LR\n  n1[\"style#58;C#35; x\"]\n  n2[\"b\"]\n  n1 -->|\"causes: style#58;C#35; y\"| n2"
+ }
+]

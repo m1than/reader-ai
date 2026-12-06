@@ -669,8 +669,20 @@ diagram_revision:
   status: draft
   adr: [ADR-0047, ADR-0041, ADR-0043, ADR-0046]
   revised_ids: [FR-LEARNER-1, FR-LEARNER-2, FR-LEARNER-3, FR-LEARNER-4, FR-LEARNER-5, FR-LEARNER-6, FR-LEARNER-9,
-    FR-LEARNER-13, FR-LEARNER-17, FR-LEARNER-20, FR-LEARNER-23, FR-LEARNER-24, INV-LEARNER-1, INV-LEARNER-3,
-    VEC-LEARNER-1, VEC-LEARNER-2]
+    FR-LEARNER-12, FR-LEARNER-13, FR-LEARNER-17, FR-LEARNER-20, FR-LEARNER-23, FR-LEARNER-24, INV-LEARNER-1,
+    INV-LEARNER-2, INV-LEARNER-3, VEC-LEARNER-1, VEC-LEARNER-2]
+  header_at_promotion: "The header's 'Published reads' gain `Item.graph` and `RevisionItems.diagrams` (`CellDiagram`), with SRV-LESSON diagram_revision's FR-LESSON-34 text."
+  rules_version_note: >-
+    rules.yaml moves to rules_version 2. A statement's id hashes its rules_version (FR-LEARNER-11's statement ids),
+    so a diagnose job retried across the deploy (one written under 1, its retry under 2) writes a second statement
+    and its routes for the same events; FR-LEARNER-11's "a rerun writes nothing new" holds within one rules_version.
+    The transition table and every state number are unchanged, so the two statements say the same.
+  shared_vector_mapping: >-
+    VEC-DIAGRAM-3 is read with three mappings: its outcome `incorrect` is this spec's `wrong`; its `refused` codes
+    (`pair_unknown_node`, `pair_self_loop`, `pairs_too_many`) are the client's names for what the server refuses
+    `event_invalid` (the first two by `grade_graph` / FR-LEARNER-26 once the nodes are known, the third by the
+    contract's shape before addressing); `generate: pairs:N` is the first N ordered pairs (from, to) with from ≠ to,
+    taken in the order of `nodes` with `from` varying slowest.
   new_ids: [FR-LEARNER-25, FR-LEARNER-26, FR-LEARNER-27, VEC-LEARNER-4]
   kept_unchanged: >-
     The transition table, every state rule, the cap of 5 and its order, the 1-day rule, `served_as`, the dispute
@@ -685,12 +697,15 @@ diagram_revision:
       As in force, plus migration learner_0002 (depends on learner_0001): the CHECK on `kind` gains `diagram_shown`
       and `diagram_drawn`; the CHECK on `answer_type` gains `graph`; new nullable columns `diagram_id text` (CHECK
       char_length 1..64), `diagram_role text` CHECK IN ('worked','completion','draw','none'), `diagram_roles jsonb`
-      (a JSON object), `rules_version int`, `registry_version int`; CHECK (`diagram_id` and `diagram_role` are NOT
-      NULL iff kind IN ('diagram_shown','diagram_drawn')); CHECK (`diagram_roles` IS NULL unless kind =
-      'session_start'); `rules_version` and `registry_version` NULL unless kind IN ('session_start',
-      'diagram_shown','diagram_drawn'). Rows written before the migration keep nulls (an old `session_start` has no
-      roles). Downgrade drops the columns and restores the CHECKs; it refuses while a row of a new kind or a
-      `graph` answer exists (it would violate the old CHECK), which the test pins.
+      CHECK (`diagram_roles` IS NULL OR jsonb_typeof(`diagram_roles`) = 'object'), `rules_version int`,
+      `registry_version int`; CHECK (`diagram_id`, `diagram_role`, `rules_version` and `registry_version` are all
+      NOT NULL when kind IN ('diagram_shown','diagram_drawn')); CHECK (`diagram_id` and `diagram_role` are NULL
+      unless kind IN ('diagram_shown','diagram_drawn')); CHECK (`diagram_roles` IS NULL unless kind =
+      'session_start'); CHECK (`rules_version` and `registry_version` are NULL unless kind IN ('session_start',
+      'diagram_shown','diagram_drawn')). Rows written before the migration keep nulls (an old `session_start` has no
+      roles). `cell_kind` is null on the two diagram kinds. Downgrade drops the columns and restores the CHECKs; it
+      raises while a row of a new kind, or any row (an `answer` or a `serve` row) with `answer_type = 'graph'`,
+      exists (the old CHECK would refuse it), which the test pins.
   proposed_event_contract: >-
     `kinds` gains `diagram_shown` and `diagram_drawn`. `common.required` is `[kind, session_id]`, and `id` is required
     for the five client-id kinds (answer, recall_rating, lab_run, dispute, decline) and forbidden (event_invalid)
@@ -734,7 +749,10 @@ diagram_revision:
         already scheduled in this session and an item whose lesson or course is deleted) is cut by FR-LEARNER-27's
         rule with minutes left `minutes_per_day` − (|a| + |b|) × `review.minutes_per_item` when the course has a
         `study_plans` row; with none, no cut (the route's items). The served items keep the list order.
-      tests_planned: ["test_serve.py [unit]: ADR-0047 D4's session-open examples (VEC-LEARNER-4 `open` cases), including the re-check item skipped and the deleted-lesson case; no plan, no cut"]
+      tests_planned: ["test_serve.py [unit]: every VEC-LEARNER-4 `open` case through `schedule` (ADR-0047 D4's 3-, 4- and 0-minute examples, the re-check item skipped with the guaranteed item recomputed, the deleted-lesson list, and no plan meaning no cut)"]
+    - id: FR-LEARNER-12
+      text: "As in force; VEC-LEARNER-1's templates are unchanged at rules_version 2, so every rendered text is the same (`rules_version_note` states the effect on statement ids)."
+      tests_planned: ["test_templates.py [unit]: its copy of the fixture asserts rules_version 2 (the assertion follows the fixture); every other oracle unchanged"]
     - id: FR-LEARNER-5
       text: >-
         As in force, with `diagram_revision.proposed_event_contract`, plus FR-LEARNER-26 for the two diagram kinds.
@@ -773,8 +791,11 @@ diagram_revision:
       text: "As in force, except the `recheck` purpose takes `check` items with a machine-graded `answer_type` other than `graph` (ADR-0047 D3: a graph item is never a re-check or dispute item); the `review` purpose keeps graph items."
       tests_planned: ["test_serve.py [unit]: a concept whose only check items are graph items has no re-check item; graph items in the review pool in pool order"]
     - id: FR-LEARNER-17
-      text: "As in force; the export carries every column, the new ones included (`diagram_id`, `diagram_role`, `diagram_roles`, `rules_version`, `registry_version`), and import restores them."
-      tests_planned: ["test_export_db.py [db]: a log with a graph answer, a session_start with roles and both diagram kinds exports and imports into a fresh learner with equal rows (every column except seq and owner) and an equal State"]
+      text: "As in force; the export carries every column, the new ones included (`diagram_id`, `diagram_role`, `diagram_roles`, `rules_version`, `registry_version`), so each line gains five keys (null where unset), and import restores them; an import line without a new key (an export written before learner_0002) restores NULL for it."
+      tests_planned: ["test_export_db.py [db]: a log with a graph answer, a session_start with roles and both diagram kinds exports and imports into a fresh learner with equal rows (every column except seq and owner) and an equal State; the byte-stable export golden gains the five keys; an import of lines without them restores nulls"]
+    - id: INV-LEARNER-2
+      text: "As in force, with the two derived-id kinds in the generated sequences: a retried diagram_shown or diagram_drawn with a different body is a duplicate and the first stored row stays."
+      tests_planned: ["test_idempotency_db.py [db, Hypothesis]: the generator adds diagram_shown and diagram_drawn retries with different pairs"]
     - id: INV-LEARNER-3
       text: "As in force, over logs that include the new kinds and columns."
       tests_planned: ["test_export_db.py [db, Hypothesis]: the generator adds diagram rows and graph answers"]
@@ -792,8 +813,9 @@ diagram_revision:
       text: >-
         **Diagram roles** (ADR-0047 D5, a view). `reader.learner.serve.role(state, concept_present, blank_present,
         rules) -> worked | completion | draw | none` is pure: a diagram with no concept is `worked`; else the role is
-        `rules.diagram_roles` of the concept's state (`disputed` when the concept is disputed, `new` when the log
-        never counted it), except that `completion` with an empty `blank` is `worked`. At FR-LEARNER-3's open of a
+        `rules.diagram_roles` of the concept's replayed state (FR-LEARNER-9: `disputed` when the concept has an open
+        dispute; `new` only when the replay holds no state for it, so a concept a pretest answer moved to `learning`
+        is `learning`), except that `completion` with an empty `blank` is `worked`. At FR-LEARNER-3's open of a
         lesson session, in the same transaction and from the same replay FR-LEARNER-4 uses (the learner's log up to
         the new `session_start`, the content owner's registry at its current version), the server computes the role
         of every entry of the pinned revision's `RevisionItems.diagrams` by its concept (resolved through the
@@ -803,16 +825,18 @@ diagram_revision:
         `learner_routes` row and no `serve` row.
       tests_planned:
         - "test_serve.py [unit]: VEC-LEARNER-4 `roles` cases (each state, disputed, no concept, completion with an empty blank)"
-        - "test_diagram_sessions_db.py [api]: a lesson whose revision shows two diagrams, one about a gap concept and one with no concept, opens with {draw, worked}; after a dispute on the concept the next session gives worked"
+        - "test_diagram_sessions_db.py [api]: a lesson whose revision shows two diagrams, one about a gap concept and one with no concept, opens with {draw, worked}; after a dispute on the concept the next session gives worked; a concept with only a pretest answer (an abandoned first session) gives completion at the reopen; a retried open returns the stored map; an open of a session started before learner_0002 (diagram_roles NULL, written by SQL) returns {}"
     - id: FR-LEARNER-26
       text: >-
         **Diagram events** (ADR-0047 D6, read by no rule). Each item of kind `diagram_shown` or `diagram_drawn` is
         processed as FR-LEARNER-5 says, with these differences. Its id is the UUIDv5, in `reader.learner.ids
-        .NAMESPACE`, of `<kind>:<learner>:<session>:<diagram_id>`, and the result's `id` is that id; an existing row
-        with it is `duplicate` (so each kind occurs at most once per diagram per session). After the session checks:
-        a review session → `event_invalid`; the session's lesson or its course deleted → `lesson_unknown`; (cell_id,
-        diagram_id) not an entry of the pinned revision's `RevisionItems.diagrams` (`graded_items_of` of the
-        session's lesson and revision), or the diagram absent from the session's stored `diagram_roles` →
+        .NAMESPACE`, of `<kind>:<learner>:<session>:<diagram_id>`, and the result's `id` is that id (null when the
+        item fails the shape check, since no id can be derived from an invalid body); an existing row with it is
+        `duplicate` (so each kind occurs at most once per diagram per session; a retry with another body keeps the
+        first row). After the session checks: a review session → `event_invalid`; the session's lesson or its
+        course deleted → `lesson_unknown`; (cell_id, diagram_id) not an entry of the pinned revision's
+        `RevisionItems.diagrams` (`graded_items_of` of the session's lesson and revision), or the diagram absent
+        from the session's stored `diagram_roles` (absent or NULL, as on a session started before learner_0002) →
         `item_unknown`. For `diagram_drawn`: the stored role is not `completion` or `draw` → `event_invalid`; a pair
         naming a node outside the entry's nodes or joining a node to itself → `event_invalid`. The server copies the
         course, lesson and revision from the session, `cell_id` and `concepts` (the entry's concept, or none) from
@@ -836,7 +860,7 @@ diagram_revision:
         the next is tried. The kept items keep list order. FR-LEARNER-13 (the route and its `day_budget` cut) and
         FR-LEARNER-4 (c) (session open) use it; it replaces the three item-count cuts.
       tests_planned:
-        - "test_serve.py [unit]: every VEC-LEARNER-4 `cut` case (ADR-0047 D4's examples); a Hypothesis property: the guaranteed item is always kept, the kept items are a subsequence, and their weight beyond the guaranteed item never exceeds the minutes left after it"
+        - "test_serve.py [unit]: every VEC-LEARNER-4 `order`, `cut`, `route` and `open` case (ADR-0047 D4's examples); a Hypothesis property: the guaranteed item is always kept, the kept items are a subsequence of the list, and their weight beyond the guaranteed item never exceeds max(0, minutes left − the guaranteed item's weight)"
   proposed_vectors:
     - id: VEC-LEARNER-4
       source: "ADR-0047 D4's worked examples (the cut at the route, the day_budget cut and session open, the re-check skip and the deleted-lesson list) and D5's role table, written by hand from the ADR's text"
