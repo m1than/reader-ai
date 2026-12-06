@@ -21,6 +21,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -46,6 +47,14 @@ def report(name: str, ok: bool, detail: str = "") -> bool:
     print(f"{'PASS' if ok else 'FAIL'} {name}" + (f"\t{detail}" if detail and not ok else ""))
     failures += 0 if ok else 1
     return ok
+
+
+def node_error(stderr: bytes) -> str:
+    """The line of a crashed Node script's stderr that names the error (`Error: Cannot find module …`), else its
+    last non-empty line; the tail of a stack (`…uleJob.run (node:internal/…) {`) names nothing."""
+    lines = [ln.strip() for ln in stderr.decode("utf-8", "replace").splitlines() if ln.strip()]
+    named = next((ln for ln in lines if re.match(r"^[A-Za-z]*Error\b", ln)), lines[-1] if lines else "")
+    return named[:200]
 
 
 SESSION_USERS = {  # fixed conditions, each picking exactly one user
@@ -213,7 +222,7 @@ def shots(url: str, spki: str, root_pem: Path, token: str, out: Path, shots_dir:
         if line.startswith(("PASS ", "FAIL ")):
             report(line[5:], line.startswith("PASS "))
     if done.returncode != 0 and not done.stdout:
-        report("plan: screenshots taken", False, done.stderr.decode("utf-8", "replace")[-200:])
+        report("plan: screenshots taken", False, node_error(done.stderr))
 
 
 def main() -> int:

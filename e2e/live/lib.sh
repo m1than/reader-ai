@@ -84,6 +84,13 @@ out_dir() {
   printf '%s' "$dir"
 }
 
+# Installs the locked npm dependencies of DIR when it has no node_modules yet (a fresh worktree): the browser scripts
+# resolve Playwright and axe from there, and a missing module is a Node crash, not a check (live check 2026-12-06).
+#   node_modules "$ROOT/web"
+node_modules() {
+  [[ -d "$1/node_modules" ]] || (cd "$1" && npm ci --no-audit --no-fund --silent)
+}
+
 summary() {
   echo
   if ((LIVE_FAIL == 0)); then
