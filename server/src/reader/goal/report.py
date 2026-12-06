@@ -29,12 +29,12 @@ def levenshtein(a: str, b: str) -> int:
     return previous[-1]
 
 
-async def counters(
-    conn: AsyncConnection, it: Intake, statement: str, draft: str | None, source: str | None
-) -> dict[str, Any]:
-    """The intake's counters at approval, from its calls and turns before they are deleted."""
+async def call_counts(conn: AsyncConnection, intake_id: uuid.UUID) -> tuple[int, int, int, int, int]:
+    """(calls made, fallbacks, refused, discarded, late_queued) of an intake's calls, FR-GOAL-23's rule: an
+    `error` `enqueue_failed` made no call and counts as refused; an ok or done carrying `consent_off` was not
+    shown and counts as a fallback."""
     calls = (await conn.execute(text("SELECT state, codes FROM goal_calls WHERE intake_id = :i"),
-                                {"i": it.id})).all()
+                                {"i": intake_id})).all()
     made = fallbacks = refused = discarded = late_queued = 0
     for state, codes in calls:
         codes = list(codes)
@@ -51,6 +51,14 @@ async def counters(
             discarded += 1
         elif state == "late_queued":
             late_queued += 1
+    return made, fallbacks, refused, discarded, late_queued
+
+
+async def counters(
+    conn: AsyncConnection, it: Intake, statement: str, draft: str | None, source: str | None
+) -> dict[str, Any]:
+    """The intake's counters at approval, from its calls and turns before they are deleted."""
+    made, fallbacks, refused, discarded, late_queued = await call_counts(conn, it.id)
     rows = (
         await conn.execute(
             text("SELECT slot, answered_at FROM goal_turns WHERE intake_id = :i AND NOT superseded"

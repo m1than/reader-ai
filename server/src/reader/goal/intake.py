@@ -115,7 +115,7 @@ def asked_text(it: Intake, state: machine.State, output: str | None) -> tuple[st
 
 async def apply(
     conn: AsyncConnection, it: Intake, event: dict[str, Any], now: dt.datetime, *, bump: bool = True,
-    output: str | None = None, answer: str | None = None,
+    output: str | None = None, answer: str | None = None, quiet: bool = False,
 ) -> uuid.UUID | None:
     """Advance the machine by `event` (StepError leaves everything unchanged) and write its effects; returns
     the id of the call the step requested, inserted here, for the caller to enqueue after commit."""
@@ -148,8 +148,8 @@ async def apply(
     step = it.step + (1 if bump else 0)
     shown_at = it.shown_at
     moved = (after.phase, after.slot, after.probe) != (before.phase, before.slot, before.probe)
-    # the consent route and attach move `shown_at` only when they produce a new `ask` (FR-GOAL-5)
-    quiet = "consent" in event or "attach" in event
+    # the consent route and attach (quiet) move `shown_at` only when they produce a new `ask` (FR-GOAL-5); a
+    # resolution or a reconcile that shows a new step moves it (FR-GOAL-6)
     if moved and after.phase in SHOWN and (after.phase == "ask" or not quiet):
         shown_at = now
     if moved and after.phase == "ask":

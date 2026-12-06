@@ -136,8 +136,14 @@ def fresh_pg(pg_container: tuple[Pg, Any]) -> Pg:
 
 
 @pytest.fixture
-def pg(pg_container: tuple[Pg, Any]) -> Pg:
-    return fresh_pg(pg_container)
+def pg(pg_container: tuple[Pg, Any]) -> Iterator[Pg]:
+    """A fresh database, dropped after the test (WITH (FORCE) also ends connections the test left open)."""
+    db = fresh_pg(pg_container)
+    yield db
+    code, out = pg_container[1].exec(
+        ["psql", "-U", "postgres", "-c", f"DROP DATABASE IF EXISTS {db.database} WITH (FORCE)"]
+    )
+    assert code == 0, out
 
 
 @dataclass

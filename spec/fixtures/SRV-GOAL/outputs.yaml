@@ -20,6 +20,8 @@ cases:
   - { id: done-string, kind: probe, reply: '{"done": "true"}', codes: [done_not_true] }
   - { id: done-one, kind: probe, reply: '{"done": 1}', codes: [done_not_true] }
   - { id: probe-control, kind: probe, reply: '{"probe": "Где\u0007 это?"}', codes: [probe_control] }
+  - { id: probe-lone-surrogate, kind: probe, reply: '{"probe": "Где\ud800 это?"}', codes: [probe_control] }
+  - { id: statement-lone-surrogate, kind: summary, reply: '{"statement": "Я\udfff хочу."}', codes: [statement_control] }
   - { id: probe-control-and-no-question, kind: probe, reply: '{"probe": "Где\u001f это."}', codes: [probe_no_question_end, probe_question_count, probe_control] }
   - { id: probe-newline-and-tab-ok, kind: probe, reply: '{"probe": "Вы сказали: аудит.\n\tГде именно?"}', codes: [], value: "Вы сказали: аудит.\n\tГде именно?" }
   - { id: extra-key, kind: probe, reply: '{"probe": "Why?", "note": "x"}', codes: [keys] }

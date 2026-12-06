@@ -121,14 +121,8 @@ async def _view_response(ctx: Ctx, intake_id: uuid.UUID, status: int = 200, extr
         if it is None:
             raise GoalError(404, "intake_unknown")
         body = await view(conn, it)
-        fallbacks = (
-            await conn.execute(
-                text("SELECT count(*) FROM goal_calls WHERE intake_id = :i AND (state IN ('invalid', 'late')"
-                     " OR (state = 'error' AND NOT 'enqueue_failed' = ANY(codes)))"),
-                {"i": intake_id},
-            )
-        ).scalar_one()
-    ctx.request.state.goal_counts = (it.state.turns, it.state.calls, fallbacks)  # FR-GOAL-21: counts only
+        made, fallbacks, *_rest = await report.call_counts(conn, intake_id)
+    ctx.request.state.goal_counts = (it.state.turns, made, fallbacks)  # FR-GOAL-21: counts only
     if extras:
         body |= start_extras(it.script, it.language)
     return JSONResponse(body, status_code=status)
@@ -322,11 +316,11 @@ async def post_step(ctx: Ctx) -> Response:
     sha = _sha(body)
     async with ctx.engine.begin() as conn:
         it, requested = await calls.prepare(conn, intake_id, ctx.signed_in.id, now)
-        if step != it.step:
-            if not (step < it.step and sha == it.last_body_sha256):
-                raise GoalError(409, "step_stale")
-        else:  # an idempotent retry writes nothing of its own; what `prepare` requested is enqueued below
+        if step == it.step:
             requested += await _accept(conn, script, it, action, parsed, sha, now)
+        elif not (step < it.step and sha == it.last_body_sha256):
+            raise GoalError(409, "step_stale")
+        # else an idempotent retry: it writes nothing of its own; what `prepare` requested is enqueued below
     await _enqueue(ctx, requested, now)
     return await _view_response(ctx, intake_id)
 
@@ -388,7 +382,7 @@ async def _event_route(
                 {"b": event["consent"], "g": it.goal_id},
             )
             it.consent_intake = event["consent"]
-        new = await apply(conn, it, event, now)
+        new = await apply(conn, it, event, now, quiet=consent)
         if new is not None:
             requested.append(new)
     await _enqueue(ctx, requested, now)
@@ -549,7 +543,7 @@ async def attach(ctx: Ctx) -> Response:
             text("UPDATE learner_goals SET course_id = :c WHERE id = :g"), {"c": course, "g": found[0]}
         )
         it, requested = await calls.prepare(conn, found[1], owner, now)
-        new = await apply(conn, it, {"attach": True}, now)
+        new = await apply(conn, it, {"attach": True}, now, quiet=True)
         if new is not None:
             requested.append(new)
     await _enqueue(ctx, requested, now)

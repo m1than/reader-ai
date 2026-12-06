@@ -50,7 +50,7 @@ def test_schema_agrees_with_the_codes(case: dict[str, Any]) -> None:
     assert valid == (case["codes"] == [])
 
 
-TEXT = st.text(alphabet=st.sampled_from(list("аб? .\n\t\x07\x1f\"\\")), max_size=320)
+TEXT = st.text(alphabet=st.sampled_from(list("аб? .\n\t\x07\x1f\"\\\ud800")), max_size=320)
 OBJ = st.one_of(
     st.builds(lambda t: {"probe": t}, TEXT),
     st.builds(lambda t: {"statement": t}, TEXT),

@@ -11,7 +11,7 @@
       "maxLength": 500,
       "allOf": [
         { "pattern": "\\S" },
-        { "not": { "pattern": "[\\u0000-\\u0008\\u000B-\\u001F]" } }
+        { "not": { "pattern": "[\\u0000-\\u0008\\u000B-\\u001F\\uD800-\\uDFFF]" } }
       ]
     }
   },

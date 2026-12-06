@@ -79,7 +79,8 @@
 # later ADR lets another person study a course, that key and FR-GOAL-15's compile read change first.
 #
 # Test levels: [unit] pure Python (Hypothesis for the properties); [db] testcontainers Postgres (the pgvector pin, as
-# the other server tests), the full migration chain; [api] the FastAPI app over [db]. Tests are under
+# the other server tests), the full migration chain, the `pg` fixture's database dropped after its test (as the
+# other packages' conftests, V.test-db-hygiene); [api] the FastAPI app over [db]. Tests are under
 # server/tests/goal/. Money: no test makes a model call; [db] and [api] tests use a fake Provider.
 
 id: SRV-GOAL
@@ -388,8 +389,8 @@ requirements:
       text}` (`keys` for any other key set; `probe_type` for a non-string); a probe is checked for `probe_empty`
       (blank), `probe_too_long` (more than `caps.probe_chars` code points), `probe_no_question_end` (right-stripped, it
       does not end with "?"), `probe_question_count` (not exactly one "?") and `probe_control` (a C0 control other
-      than newline and tab), every failing code in that order. A summary must be `{"statement": text}` (`keys`,
-      `statement_type`, `statement_empty`, `statement_too_long` above `caps.statement_chars`, `statement_control`).
+      than newline and tab, or a lone surrogate, which UTF-8 cannot store), every failing code in that order. A summary must be `{"statement": text}` (`keys`,
+      `statement_type`, `statement_empty`, `statement_too_long` above `caps.statement_chars`, `statement_control` as `probe_control`).
       `not_object` for a non-object. The JSON Schemas probe.schema.json and summary.schema.json (VEC-GOAL-3) accept
       exactly the parsed objects with no code; the module validates with the rule codes, and a test keeps the two in
       step. No code-read field is ever taken from an output.

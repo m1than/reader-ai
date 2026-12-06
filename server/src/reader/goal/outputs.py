@@ -11,7 +11,8 @@ from typing import Final
 from reader.goal import script
 
 DONE: Final = object()  # the sentinel value of a valid {"done": true}
-_CONTROL: Final = re.compile(r"[\x00-\x08\x0b-\x1f]")  # C0 controls other than newline and tab
+# C0 controls other than newline and tab, and lone surrogates (UTF-8 cannot store them)
+_CONTROL: Final = re.compile(r"[\x00-\x08\x0b-\x1f\ud800-\udfff]")
 
 
 def _unfence(text: str) -> str:

@@ -19,7 +19,7 @@
           "maxLength": 300,
           "allOf": [
             { "pattern": "^[^?]*\\?\\s*$" },
-            { "not": { "pattern": "[\\u0000-\\u0008\\u000B-\\u001F]" } }
+            { "not": { "pattern": "[\\u0000-\\u0008\\u000B-\\u001F\\uD800-\\uDFFF]" } }
           ]
         }
       },
