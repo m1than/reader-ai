@@ -15,4 +15,7 @@ cases:
   - { name: blocked by the user, answer: { status: 403, json: { ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" } }, expect: { code: telegram_403, transient: false } }
   - { name: not found, answer: { status: 404, json: { ok: false, error_code: 404, description: "Not Found" } }, expect: { code: telegram_404, transient: false } }
   - { name: ok false with status 200, answer: { status: 200, json: { ok: false, error_code: 400, description: "Bad Request" } }, expect: { code: telegram_400, transient: false } }
+  - { name: json array, answer: { status: 200, json: [] }, expect: { code: bad_response, transient: true } }
+  - { name: ok not boolean, answer: { status: 200, json: { ok: "true", result: {} } }, expect: { code: bad_response, transient: true } }
+  - { name: ok false without error_code, answer: { status: 400, json: { ok: false, description: "?" } }, expect: { code: bad_response, transient: true } }
   - { name: other client error, answer: { status: 409, json: { ok: false, error_code: 409, description: "Conflict: terminated by other getUpdates request" } }, expect: { code: telegram_409, transient: true } }
