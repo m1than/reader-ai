@@ -86,16 +86,23 @@ bounds:
   # FR-EXPORT-3: every member is read and compressed in pieces of this size, so one yield holds at most this much
   # input; 1 MiB keeps a chunk small against the api container's 1 GiB mem_limit (deploy/compose.yaml).
   chunk_bytes: 1048576
-  # FR-EXPORT-1: concurrent exports per api process. Each holds its snapshot rows, at most one notebook (≤ 8 MiB,
-  # SRV-LESSON's notebook cap) and one chunk; two keep that well inside the 1 GiB mem_limit for a single-user v1.
-  exports_max: 2
+  # FR-EXPORT-3: what a chunk may hold beyond chunk_bytes. zlib (memLevel 8, the default) holds back at most its
+  # 32 KiB window plus one pending block of 16,384 symbols (≤ 64 KiB of literals) between calls, and a local header
+  # is under 1 KiB with a 60-code-point name; 256 KiB covers that with room, and test_stream measures it on random
+  # (incompressible) bytes.
+  chunk_slack_bytes: 262144
   # FR-EXPORT-7: a member the import parses (library.json, events.jsonl, goals.jsonl, .ipynb, a part's files) is
   # read into memory only up to this size; the largest parsed members are library.json and events.jsonl, far below
   # it for one learner, and 64 MiB bounds the importer's memory in the api container.
   member_read_max_bytes: 67108864
   # FR-EXPORT-7: members in one archive, checked in the end-of-central-directory record before the central
-  # directory is parsed; one learner's revisions, notes and transcripts stay below 10^4, so 10^5 is a 10x margin.
+  # directory is parsed and again after; one learner's revisions, notes and transcripts stay below 10^4, so 10^5
+  # is a 10x margin.
   members_max: 100000
+  # FR-EXPORT-7: the central directory's size in the end record; members_max entries of 46 bytes plus a name under
+  # 300 bytes (FR-EXPORT-4's paths: two 60-code-point segments of up to 4 UTF-8 bytes each, a prefix and an
+  # extension) stay under 32 MiB.
+  central_directory_max_bytes: 33554432
   # FR-EXPORT-7: a `materials/` member's listed size; the upload cap (SRV-INGEST, 200 MiB).
   material_max_bytes: 209715200
   # FR-EXPORT-7: the sum of the listed sizes of every member outside `materials/`; 8 GiB is over 1,000 notebooks at
@@ -103,8 +110,8 @@ bounds:
   data_total_max_bytes: 8589934592
 
 errors:
-  export: [export_busy, blob_unavailable, part_invalid]
-  stream: [material_missing, material_corrupt, blob_unavailable]
+  export: [blob_unavailable, part_invalid]
+  stream: [material_missing, material_corrupt, blob_unavailable, aborted]
   import: [archive_invalid, format_version, member_name, member_unlisted, member_missing, member_too_large, sha256_mismatch, library_invalid, revision_invalid, events_invalid, goals_invalid, rows_invalid, part_unavailable, part_invalid, not_empty, id_conflict, counts_mismatch, user_unknown, not_migrated, import_failed]
 
 requirements:
@@ -115,12 +122,14 @@ requirements:
       `Content-Type: application/zip`, `Content-Disposition: attachment; filename="reader-export-<handle>-<date>.zip"`
       (REF-EXPORT-8; `<date>` the UTC date `YYYY-MM-DD` of the export; `<handle>` the user's handle when it matches
       `^[a-z0-9][a-z0-9_-]{0,63}$`, else `user`), `Cache-Control: no-store`, and a body streamed as the archive is
-      written (FR-EXPORT-3). Without a session the dispatcher answers 401 `unauthenticated`. When `exports_max`
-      exports of this process are streaming, it answers 429 `export_busy` at once. Before the first byte is sent, a
-      lesson blob that is missing or does not hash to its name answers 500 `blob_unavailable` and a part that fails
-      FR-EXPORT-9 answers 500 `part_invalid`; nothing partial is sent in either case.
+      written (FR-EXPORT-3). Without a session the dispatcher answers 401 `unauthenticated`. There is no per-process
+      cap on concurrent exports: each holds only its own snapshot (FR-EXPORT-2's memory) and nothing shared, so an
+      aborted or stalled download holds nothing another export needs (a cap is deferred with v2's quotas). Before
+      the first byte is sent, a lesson blob that is missing or does not hash to its name answers 500
+      `blob_unavailable` and a part that fails FR-EXPORT-9 answers 500 `part_invalid`; nothing partial is sent in
+      either case.
     tests_planned:
-      - "test_export_api.py [db]: status, the three headers and the filename for a plain and an unsafe handle; 401 without a session; a learner account and the owner account both export; a deleted blob gives 500 blob_unavailable with a JSON body; with the slots taken (the module's semaphore held by the test) the route answers 429 export_busy"
+      - "test_export_api.py [db]: status, the three headers and the filename for a plain and an unsafe handle; 401 without a session; a learner account and the owner account both export; a deleted blob gives 500 blob_unavailable with a JSON body; two exports run at once both get 200; after a client closes the stream after its first chunk, the next export gets 200"
   - id: FR-EXPORT-2
     text: >-
       **The snapshot.** Everything the archive holds from the database is read in one `REPEATABLE READ, READ ONLY`
@@ -129,8 +138,10 @@ requirements:
       learner_events, diagnoses and learner_goals; `owner_id = :u AND user_id = :u` on lesson_notes,
       lesson_bookmarks and lesson_progress. In that phase every revision's blob is read once and its hash checked
       (`reader.blobs.get`), and the bytes are dropped; each inbox file is checked to be a regular file (not a link)
-      of a size. The snapshot keeps the rows only; notebooks and materials are read again, one at a time, while
-      streaming.
+      of a size. The snapshot keeps the rows and the members built from them (`data/library.json`, the `learner/`
+      members, `notes/`, `transcripts/`, the parts' files) whole in memory; notebooks and materials are not kept and
+      are read again, one at a time, while streaming, so an export holds its snapshot, at most one notebook (≤ 8 MiB,
+      SRV-LESSON's cap) and one chunk.
     tests_planned:
       - "test_export_api.py [db]: a second user's course, notebook, note, bookmark, tutor question, upload file, learner event and goal each carry a canary; the first user's archive contains no canary byte in any member, the second user's archive does (positive control)"
   - id: FR-EXPORT-3
@@ -139,17 +150,18 @@ requirements:
       `zipfile.ZipFile` in write mode over an unseekable sink (REF-EXPORT-3: local headers with data descriptors,
       REF-EXPORT-2 bit 3), members in FR-EXPORT-4's order, each `ZIP_DEFLATED`. Every member's bytes are written in
       pieces of at most `chunk_bytes`, and the bytes the sink holds are yielded and dropped after each piece, so
-      every chunk except the last is at most `chunk_bytes` plus 64 KiB (deflate never expands a piece by more than
-      a few hundred bytes, plus one local header); the last chunk holds `manifest.json` and the central directory.
+      every chunk except the last is at most `chunk_bytes` plus `chunk_slack_bytes`; the last chunk holds what deflate
+      still held, `manifest.json` and the central directory.
       A notebook is read from the blob store when its turn comes (`reader.blobs.get`, hash checked), a material from
       its inbox file opened with `O_NOFOLLOW` and read in pieces; compression and file reads run in a worker thread.
       The sha256 and size of every member except the manifest are computed over its uncompressed bytes as it is
       written and go into the manifest. A material whose sha256 differs from its name stops the stream with
       `material_corrupt`; a material or blob that disappeared after the snapshot stops it with `material_missing`
       or `blob_unavailable`. A stopped stream ends the response early (the client's zip fails `unzip -t`) and logs
-      FR-EXPORT-14's WARNING line.
+      FR-EXPORT-14's WARNING line; a client that goes away mid-stream cancels the iterator, which closes its open
+      file and logs the WARNING line with code `aborted`.
     tests_planned:
-      - "test_stream.py [unit]: a snapshot with a 3 MiB material and a 2 MiB notebook yields chunks none above chunk_bytes + 64 KiB except the last; the joined bytes pass zipfile.testzip and, when the `unzip` binary exists, `unzip -t`; every manifest entry's sha256 and size match the member; the material file is opened only after the first chunk was yielded; a material removed before its turn raises material_missing; a material with another byte raises material_corrupt; a symlinked material raises material_missing"
+      - "test_stream.py [unit]: a snapshot with a 3 MiB material of random bytes and a 2 MiB notebook yields chunks none above chunk_bytes + chunk_slack_bytes except the last; the joined bytes pass zipfile.testzip and, when the `unzip` binary exists, `unzip -t`; every manifest entry's sha256 and size match the member; the material file is opened only after the first chunk was yielded; a material removed before its turn raises material_missing; a material with another byte raises material_corrupt; a symlinked material raises material_missing"
   - id: FR-EXPORT-4
     text: >-
       **The layout** (REF-EXPORT-1 as amended). Paths are UTF-8 (REF-EXPORT-2 bit 11), `/`-separated, relative; the
@@ -219,10 +231,13 @@ requirements:
     text: >-
       **Reading an archive** (`reader.export.restore.read(path)`), before anything is written, nothing extracted to
       disk: the file's end-of-central-directory record (REF-EXPORT-2 4.3.16, or the Zip64 record it points to) must be
-      found in its last 65,557 bytes and declare at most `members_max` entries, and the file must then open as a zip
-      (else `archive_invalid`); every member name must be a relative, `/`-separated path with no empty, `.` or `..`
-      segment, no backslash, no NUL or other C0 control, not starting or ending with `/` (no directory entries), and
-      appear once (else `member_name`); `manifest.json` must parse as FR-EXPORT-5's object with exact keys and types
+      found in its last 65,557 bytes and declare at most `members_max` entries and a central directory of at most
+      `central_directory_max_bytes`, and the file must then open as a zip whose `infolist()` has at most
+      `members_max` entries (else `archive_invalid`); every member name must be a relative, `/`-separated path with
+      no empty, `.` or `..` segment, no backslash, no NUL or other C0 control, not starting or ending with `/` (no
+      directory entries), appear once, and be a core path of FR-EXPORT-4 (`manifest.json`, `data/library.json`,
+      `revisions/`, `lessons/`, `notes/`, `transcripts/`, `learner/`, `materials/`) or under a declared part's prefix
+      (else `member_name`); `manifest.json` must parse as FR-EXPORT-5's object with exact keys and types
       (else `archive_invalid`), `format` `reader-ai-export` and `version` 1 (else `format_version`); `parts` must
       name exactly the declared parts (else `archive_invalid`); every member other than the manifest must be listed
       in `files` (else `member_unlisted`) and every listed path must be a member (else `member_missing`); a
@@ -234,7 +249,7 @@ requirements:
       `member_too_large`). A zip error while reading (bad CRC, truncated data, an encrypted member, an unsupported
       method) is `archive_invalid`.
     tests_planned:
-      - "test_import_refusals_db.py [db]: each of a non-zip file, an end record declaring members_max + 1 entries, a `../x` member, a `/abs` member, an `a\\b` member, a member with a C0 control, a directory entry, a duplicate member, an unlisted member, a listed but absent member, a changed byte (sha256_mismatch), a header size larger than the listed size, a header size smaller than the actual deflate stream (archive_invalid or sha256_mismatch, never a longer read), a materials/ member listed above material_max_bytes, version 2, parts naming an unknown part, and a missing manifest is refused with its code and writes no row and no blob"
+      - "test_import_refusals_db.py [db]: each of a non-zip file, an end record declaring members_max + 1 entries, an end record declaring a central directory above central_directory_max_bytes, a `foo/x` member, a `../x` member, a `/abs` member, an `a\\b` member, a member with a C0 control, a directory entry, a duplicate member, an unlisted member, a listed but absent member, a changed byte (sha256_mismatch), a header size larger than the listed size, a header size smaller than the actual deflate stream (archive_invalid or sha256_mismatch, never a longer read), a materials/ member listed above material_max_bytes, version 2, parts naming an unknown part, and a missing manifest is refused with its code and writes no row and no blob"
   - id: FR-EXPORT-8
     text: >-
       **Counts.** `reader.export.counts.of(conn, owner_id)` returns, with FR-EXPORT-2's filters: `courses`,
@@ -264,7 +279,10 @@ requirements:
       **Import:** for each declared part, by the manifest's `parts` value and the importer's state —
       `included`, available: the same format check runs on its members (else `part_invalid`), `empty` must hold for
       the target (else `not_empty`), and `restore` gets exactly the members under its prefixes after FR-EXPORT-12's
-      rows exist (`PartRefused` → `part_invalid`); `included`, pending here: refused `part_unavailable`; `pending`:
+      rows exist (`PartRefused` → `part_invalid`; materials, transcripts and the other rows FR-EXPORT-12 does not
+      restore are absent then, so a part restores its rows without them — e.g. a finding's citations stay as data
+      even though their material has no row — and SRV-KB states how); `included`, pending here: refused
+      `part_unavailable`; `pending`:
       a member under its prefixes is refused `part_invalid`, otherwise nothing is restored and its keys are not
       compared. Until SRV-KB and SRV-RECALL ship these modules both parts are `pending` and the archive has no
       `knowledge/`, `sectors.json`, `kb/` or `recall/` member.
@@ -308,24 +326,32 @@ requirements:
       caller's transaction. (1) FR-EXPORT-7's read and verification, then the part matrix of FR-EXPORT-9. (2) Refused
       `not_empty` when the target owns any course, lesson, learner event or goal row, or an included part's `empty`
       is false. (3) `data/library.json` is validated against FR-EXPORT-6's shape and the tables' rules before any
-      insert (else `library_invalid`): exact keys and JSON types; canonical uuids, unique across courses and lessons;
-      ISO 8601 times with offset; titles 1..200 characters, description null or ≤ 2,000, note bodies 1..10,000,
+      insert (else `library_invalid`): exact keys and JSON types; canonical uuids, unique across courses, lessons and
+      notes; revision sha256s 64 hex and unique within a lesson; ISO 8601 times with offset; titles 1..200 characters, description null or ≤ 2,000, note bodies 1..10,000,
       note cell ids null or non-empty strings, bookmark cell ids non-empty strings, no string holding U+0000;
       `version` ≥ 1, `position` null or ≥ 1 and null exactly when `archived_at` or
       `deleted_at` is set, positions unique, `order_source` `plan` or `manual`, `material_sha256` null or 64 hex;
       ordinals ≥ 1 and unique per course; every `published_sha256` and stage `sha256` among the lesson's revisions;
-      stage names in SRV-LESSON's stage list and provenance accepted by SRV-LESSON's provenance rule (FR-LESSON-5);
-      bookmark cell ids unique per lesson; at most one unsourced live course per title. (4) Every revision is
-      validated through `reader.lessons.schema.validate`, whose sha256 must equal the listed one (else
-      `revision_invalid`). (5) Every line of `learner/events.jsonl` must be a JSON object whose `course_id` and
+      stage names in `reader.lessons.schema.STAGES` and provenance restated from FR-LESSON-5's rule through the
+      public `reader.lessons.store.PROVENANCE_KEYS` and `PROVENANCE_MAX_BYTES` (a JSON object whose keys are among
+      them, whose values are null, booleans, integers, finite numbers or strings without U+0000, compact JSON at
+      most that size; provenance may carry `model` and cost, which the archive keeps as the learner's own build
+      record, while transcripts omit them); bookmark cell ids unique per lesson; at most one unsourced course per
+      title among the courses that are not tombstoned (archived ones count, as in `courses_unsourced_title`).
+      (4) Every revision is validated through `reader.lessons.schema.validate`, whose sha256 must equal the listed
+      one (else `revision_invalid`). (5) Every line of `learner/events.jsonl` must be a JSON object with every
+      column FR-LEARNER-17 exports, whose `id` is a uuid unique in the file, whose `recorded_at` is an ISO 8601
+      time with offset, whose `session_id` (when set) and other uuid columns parse, whose `course_id` and
       `lesson_id` are a course and a lesson of `library.json` with that lesson in that course, and whose
-      `revision_sha256`, when set, is one of that lesson's revisions (else `events_invalid`), so no imported row
-      can reference another account's rows. (6) Inserts, keeping every exported id and time, with `owner_id` (and
+      `revision_sha256` (never null) is one of that lesson's revisions; at most one `session_start` and one
+      `session_end` per session (else `events_invalid`), so no imported row can reference another account's rows
+      and SQLSTATE 23505 below means a clash with this instance only. (6) Inserts, keeping every exported id and time, with `owner_id` (and
       `user_id`) the target, after `reader.lessons.store.lock_positions`: courses; lessons with `published_sha256`
       null; each revision's canonical bytes into the blob store (`reader.blobs.put`) and its `lesson_revisions` rows
       (byte_size and cell_count from the validation); the stage records in their exported order (so the newest is
       the current revision); the lessons' `published_sha256`; notes, bookmarks and progress; the events through
-      `reader.learner.export.import_events` (`LearnerError` → `events_invalid`); `learner/goals.jsonl` through
+      `reader.learner.export.import_events` (`LearnerError`, `ValueError`, `KeyError` or `TypeError` from it →
+      `events_invalid`); `learner/goals.jsonl` through
       `reader.goal.export.import_goals` with identity maps over the imported course and lesson ids (`ImportRefused`
       → `goals_invalid`); each included part's `restore`. A unique violation (SQLSTATE 23505) is refused
       `id_conflict` (the same ids already exist on this instance); any other database error is `rows_invalid`.
@@ -336,7 +362,7 @@ requirements:
       materials and their ingests, compile runs, plans, search indexes.
     tests_planned:
       - "test_round_trip_db.py [db]: the seed on database A — an archived course, a tombstoned course, two unsourced courses with the same title (one tombstoned), a skipped lesson, a tombstoned lesson, two revisions with a revert (the older sha recorded again as the newest stage), one lesson with published_sha256 set by SQL, notes with and without a cell, bookmarks, progress, learner events (one on the tombstoned lesson), a goal with focus_lessons, an answered and a cleared tutor question, an upload with its file and one without; export through the route; zipfile.testzip and `unzip -t` when present; every manifest sha256 matches; restore into a new user on a freshly migrated database B (the scratch instance) gives counts equal to A's for every RESTORED key, equal library.json, current_sha256 equal per lesson, byte-equal lessons/ notebooks, an equal learner State (SRV-LEARNER replay, empty registry on both), the same current goal per course, and a learner session opens on B for the current revision"
-      - "test_import_refusals_db.py [db]: a target with a course is refused not_empty; library.json with an extra key, a bad uuid, a bad time, a 201-character title, a duplicate ordinal, a position on an archived course, a stage sha outside the revisions and a bad provenance key each refused library_invalid; a revisions/ member whose bytes are a valid notebook with another sha refused revision_invalid; an events line naming a course outside library.json refused events_invalid; a goals line with state draft refused goals_invalid; importing on database A into a second user (same ids) refused id_conflict; a manifest whose courses count is off by one refused counts_mismatch; after each, the target has no rows and every count is zero"
+      - "test_import_refusals_db.py [db]: a target with a course is refused not_empty; library.json with an extra key, a bad uuid, a bad time, a 201-character title, a duplicate ordinal, a position on an archived course, a stage sha outside the revisions and a bad provenance key each refused library_invalid; a duplicate note id, a revision sha listed twice in a lesson and an archived unsourced course sharing a title with a live one each refused library_invalid; a revisions/ member whose bytes are a valid notebook with another sha refused revision_invalid; an events line naming a course outside library.json, a line with a bad recorded_at, two lines with one id and two session_start lines for one session each refused events_invalid; a goals line with state draft refused goals_invalid; importing on database A into a second user (same ids) refused id_conflict; a manifest whose courses count is off by one refused counts_mismatch; after each, the target has no rows and every count is zero"
   - id: FR-EXPORT-13
     text: >-
       **The import command.** `python -m reader.export import --handle <handle> [--blobs <dir>] <archive>` runs in an
@@ -379,20 +405,24 @@ invariants:
       - "test_export_api.py [db]: the signed-in session token, the user's credential id and the database password are absent from every member and from the raw response"
   - id: INV-EXPORT-3
     text: >-
-      **Always available.** The export depends on no role, plan, quota, consent flag or write: any account that holds
-      a session gets its archive, and the export transaction is read-only.
+      **Always available.** The export depends on no role, plan, quota, consent flag, write or shared slot: any
+      account that holds a session gets its archive (or one of FR-EXPORT-1's 500 codes, which name a damaged blob or
+      part, never the account), and the export transaction is read-only.
     tests_planned:
       - "test_export_api.py [db]: a learner and the owner both get 200 with every consent flag false"
       - "test_parts_db.py [db]: a fake part whose export runs an INSERT gets 500 part_invalid and the row does not exist (the snapshot is READ ONLY)"
   - id: INV-EXPORT-4
     text: >-
-      **Round trip.** For any archive the export writes within `data_total_max_bytes`, importing it into an account
-      with no data, on an instance whose concept registry for that account equals the source's (the registry
-      travels in the kb part; until that part is included, both are empty for an imported account), reproduces every
+      **Round trip.** For any archive the export writes within FR-EXPORT-7's bounds (`members_max`,
+      `central_directory_max_bytes`, `data_total_max_bytes`, `material_max_bytes`, and every parsed member within
+      `member_read_max_bytes`), importing it into an account with no data, on an instance whose concept registry
+      for that account equals the source's, reproduces every
       RESTORED count, the library (courses, lessons, revisions, stage records and so the current revision, notes,
       bookmarks, progress), the learner State and the current goal per course; exporting the imported account again
       gives the same `data/library.json`, `revisions/`, `lessons/`, `notes/`, `learner/events.jsonl` and
-      `learner/goals.jsonl` bytes.
+      `learner/goals.jsonl` bytes. The registry travels in the kb part: until that part is included, an imported
+      account's registry is empty, so the learner State is reproduced only for a source account with no registry
+      rows (a source with aliases gets a State replayed without them until SRV-KB's part lands).
     tests_planned:
       - "test_round_trip_db.py [db]: FR-EXPORT-12's round trip, then a second export from database B whose members on those paths have the first archive's sha256s"
 
@@ -417,4 +447,4 @@ defers:
 
 open_points: []
 
-review: "draft 2026-12-06 (V/export, plan track A8). deep-reviewer (Fable) round 1 on bf78c5c3: changes, 7 blocking — (1) no current revision restored (stage records now exported and restored, current_sha256 asserted, a session opens on B); (2) lessons/ and notes/ keyed on a published_sha256 nothing writes (current revision when unpublished, notes for every live lesson, publishing deferred to A2); (3) unvalidated events and cross-references, unmapped errors (events checked against library.json, library rules stated, events_invalid, goals_invalid, rows_invalid, import_failed, zip errors → archive_invalid, code-only messages); (4) the part hook could not carry the registry or typed links and its import side was undefined (fixed prefixes with kb/, typed `links` in front matter, `_unsectored`, `empty`, PartRefused, the import matrix, each part's own canary test); (5) learner State depends on the registry (invariant scoped to an equal registry); (6) streaming and memory claims (blobs verified then re-read while streaming, every member in chunk_bytes pieces, the chunk bound restated, exports_max with 429 export_busy); (7) bounds without reasons and missing tests (reasons given, end-record member count, material_max_bytes, the missing refusal cases). Non-blocking applied: the Zip64 clause dropped, notes/bookmarks/stages ordered, counts defined once (uploads vs materials, transcripts are questions), lock_positions, SRV-LESSON's validity guarantee cited, the archive's location and active users in FR-EXPORT-13, O_NOFOLLOW and a hash check on materials, combining marks kept by slug, the end record checked before the central directory, the round-trip seed named."
+review: "draft 2026-12-06 (V/export, plan track A8). deep-reviewer (Fable) round 1 on bf78c5c3: changes, 7 blocking — (1) no current revision restored (stage records now exported and restored, current_sha256 asserted, a session opens on B); (2) lessons/ and notes/ keyed on a published_sha256 nothing writes (current revision when unpublished, notes for every live lesson, publishing deferred to A2); (3) unvalidated events and cross-references, unmapped errors (events checked against library.json, library rules stated, events_invalid, goals_invalid, rows_invalid, import_failed, zip errors → archive_invalid, code-only messages); (4) the part hook could not carry the registry or typed links and its import side was undefined (fixed prefixes with kb/, typed `links` in front matter, `_unsectored`, `empty`, PartRefused, the import matrix, each part's own canary test); (5) learner State depends on the registry (invariant scoped to an equal registry); (6) streaming and memory claims (blobs verified then re-read while streaming, every member in chunk_bytes pieces, the chunk bound restated, exports_max with 429 export_busy); (7) bounds without reasons and missing tests (reasons given, end-record member count, material_max_bytes, the missing refusal cases). Non-blocking applied: the Zip64 clause dropped, notes/bookmarks/stages ordered, counts defined once (uploads vs materials, transcripts are questions), lock_positions, SRV-LESSON's validity guarantee cited, the archive's location and active users in FR-EXPORT-13, O_NOFOLLOW and a hash check on materials, combining marks kept by slug, the end record checked before the central directory, the round-trip seed named. Round 2 on a6689409: changes, 1 blocking — the exports_max gate had no release rule or deadline (an aborted or stalled download could hold a slot; fixed by removing the gate: with blobs re-read while streaming an export holds only its own snapshot, one notebook and one chunk, so nothing is shared; INV-EXPORT-3 says 'no shared slot'; tests for two concurrent exports and an export after an aborted one; the `aborted` log code). Non-blocking applied: the central directory's size bounded in the end record and infolist() checked; note ids and per-lesson revision shas unique, event ids unique and one session_start/end per session, full event-line shape and import_events' ValueError/KeyError/TypeError → events_invalid; revision_sha256 required; 'not tombstoned' for the unsourced-title rule; provenance restated from the public constants, with model and cost kept in library.json; chunk_slack_bytes with its reason and random bytes in the test; memory stated as it is; INV-EXPORT-4 scoped by every bound and by the registry until the kb part; members under no core path or part prefix refused member_name; parts restore without material rows."
