@@ -23,7 +23,7 @@ pytestmark = pytest.mark.anyio
 
 COOKIE = "__Host-reader_session"
 NONCE = "f00dfeedcafe0123456789abcdef0123"
-TOKEN_ID = "a1b2c3d4e5f60718"
+TOKEN_ID = "a1b2c3d4e5f60718"  # noqa: S105 (a planted token id, checked absent from every body)
 HOST = "kernel-user-live-check"
 
 

@@ -396,18 +396,19 @@ operations:
   - id: cell.run
     title: Run a lab cell
     surface: [web]
-    specs: [SRV-KERNEL, OPS-SANDBOX, WEB-NOTEBOOK]
+    specs: [SRV-KERNEL, OPS-SANDBOX, WEB-NOTEBOOK, SRV-AUTH]
     routes: ["POST /api/kernel/sessions", "GET /api/kernel/sessions", "DELETE /api/kernel/sessions/{session_id}",
-             "WS /api/kernel/sessions/{session_id}/channels"]
+             "WS /api/kernel/sessions/{session_id}/channels", "GET /api/health"]
     gate: tracked
     criteria:
       functional:
-        items: [FR-KERNEL-2, FR-KERNEL-3, FR-KERNEL-7, FR-KERNEL-10, FR-NOTEBOOK-4, FR-NOTEBOOK-5, FR-NOTEBOOK-6, FR-SANDBOX-3, VEC-KERNEL-1]
+        items: [FR-KERNEL-2, FR-KERNEL-3, FR-KERNEL-7, FR-KERNEL-10, FR-NOTEBOOK-4, FR-NOTEBOOK-5, FR-NOTEBOOK-6, FR-SANDBOX-3, VEC-KERNEL-1, FR-AUTH-50]
         live: ["browser: cell runs: print(1) outputs 1", "browser: math and code render in kernel outputs (KaTeX, Shiki)",
-               "browser: an error ends the cell in error"]
+               "browser: an error ends the cell in error", "browser: /api/health reports the learner’s kernel ok"]
       security:
         items: [INV-KERNEL-1, INV-KERNEL-2, INV-KERNEL-3, INV-KERNEL-4, INV-SANDBOX-1, INV-SANDBOX-3, INV-SANDBOX-4, FR-KERNEL-8, FR-KERNEL-12]
         live: ["browser: sandbox: no egress, no secrets, no tokens in the environment",
+               "browser: sandbox: no port of the kernel’s declared caller or postgres is reachable",
                "browser: HTML and SVG outputs are shown as text, never parsed"]
       privacy: { items: [INV-KERNEL-6, INV-SANDBOX-2] }
       a11y: { pages: ["/lessons/{lesson_id}"] }

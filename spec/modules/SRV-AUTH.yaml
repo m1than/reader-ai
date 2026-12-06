@@ -3,7 +3,7 @@
 # Scope. docs/roadmap.md stage 1 hands "database, api skeleton, auth middleware" to stage 2, and SRV-AUTH is the only
 # stage-1 server module that needs them, so this spec also owns:
 #   - `reader.db`: the async engine, the Alembic environment and the first migration (ADR-0006);
-#   - `reader.api`: the FastAPI app factory, routes declared as data, `/api/healthz`, `/api/me`;
+#   - `reader.api`: the FastAPI app factory, routes declared as data, `/api/healthz`, `/api/health`, `/api/me`;
 #   - `reader.serve`: the `reader-server --role api|worker|mcp [--bind] [--healthcheck]` entrypoint that
 #     OPS-DEPLOY's compose.yaml runs (FR-DEPLOY-11), and the `bootstrap-link` subcommand. The worker role is an idle
 #     process in stage 1 (jobs arrive with V.SRV-JOBS-min) and never migrates. The mcp role exits with code 2 until

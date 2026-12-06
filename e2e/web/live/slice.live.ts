@@ -1,6 +1,7 @@
 // Live browser checks of the slice (stage 1 plus V.WEB-min, V.SRV-LESSON-min, V.KERNEL-min) against the running stack.
-// Covers, by spec item: SRV-AUTH FR-AUTH-4..8, FR-AUTH-12, INV-AUTH-3; WEB-UI FR-UI-5/6, INV-UI-4; WEB-NOTEBOOK
-// FR-NOTEBOOK-1..7; WEB-RENDER FR-RENDER-2..6, INV-RENDER-2; SRV-KERNEL FR-KERNEL-7/10; OPS-SANDBOX INV-SANDBOX-1/2/3.
+// Covers, by spec item: SRV-AUTH FR-AUTH-4..8, FR-AUTH-12, FR-AUTH-50, INV-AUTH-3; WEB-UI FR-UI-5/6, INV-UI-4;
+// WEB-NOTEBOOK FR-NOTEBOOK-1..7; WEB-RENDER FR-RENDER-2..6, INV-RENDER-2; SRV-KERNEL FR-KERNEL-7/10; OPS-SANDBOX
+// INV-SANDBOX-1/2/3; OPS-DEPLOY FR-DEPLOY-4 (the caller-port and postgres probes).
 // Outside the spec gate (e2e/live): these are evidence for the live checks, not a module's Red tests.
 //
 // One serial session: register (no trace), then everything else under a context trace written at the end.
@@ -278,6 +279,21 @@ test('cell runs: print(1) outputs 1', async () => {
   await shot('04-cell-output');
 });
 
+// SRV-AUTH FR-AUTH-50 (roadmap stage 4: `/api/health` reports `.kernel == "ok"`): after the first run the learner's
+// kernel is served; without the session cookie the same route says only the status.
+test('/api/health reports the learner’s kernel ok', async ({ playwright }) => {
+  stackOnly();
+  const res = await page.request.get('/api/health');
+  expect(res.status()).toBe(200);
+  expect(res.headers()['cache-control']).toBe('no-store');
+  expect(await res.json()).toEqual({ status: 'ok', kernel: 'ok' });
+  const anonymous = await playwright.request.newContext({ baseURL: test.info().project.use.baseURL, ignoreHTTPSErrors: true });
+  const bare = await anonymous.get('/api/health');
+  expect(bare.status()).toBe(200);
+  expect(await bare.json()).toEqual({ status: 'ok' });
+  await anonymous.dispose();
+});
+
 test('cell.run latency: 30 print(1) runs on the warm kernel, execute_request to first stream', async () => {
   stackOnly();
   test.setTimeout(5 * 60_000);
@@ -353,6 +369,7 @@ test('sandbox: no egress, no secrets, no tokens in the environment', async () =>
       '        return type(e).__name__\n' +
       'print("egress-1.1.1.1", probe("1.1.1.1", 443))\n' +
       'print("api-8000", probe("api", 8000))\n' +
+      'print("postgres-5432", probe("postgres", 5432))\n' +
       'print("secrets-dir", os.path.exists("/run/secrets"))\n' +
       'bad = [k for k in os.environ if any(w in k.upper() for w in ("TOKEN", "SECRET", "PASSWORD", "KEY"))]\n' +
       'print("env-suspects", sorted(bad))',
@@ -361,8 +378,45 @@ test('sandbox: no egress, no secrets, no tokens in the environment', async () =>
   const text = (await outputs().innerText()).replace(/\s+/g, ' ');
   expect(text).not.toMatch(/egress-1\.1\.1\.1 open/);
   expect(text).not.toMatch(/api-8000 open/);
+  expect(text).toMatch(/postgres-5432 \w+/);
+  expect(text).not.toMatch(/postgres-5432 open/);
   expect(text).toContain('secrets-dir False');
   expect(text).toContain('env-suspects []');
+});
+
+// OPS-DEPLOY FR-DEPLOY-4 (roadmap stage 4): a lab cannot connect to any TCP port of its kernel's declared caller (api;
+// the worker is the caller of kernel-verify and kernel-agent only, so from a learner's kernel it must not even
+// resolve) nor of postgres. Every port 1–65535 of every address each name resolves to, 256 connects at a time with a
+// 1 s timeout; a closed port on a reachable host answers with a reset at once. Names and port numbers only.
+test('sandbox: no port of the kernel’s declared caller or postgres is reachable', async () => {
+  stackOnly();
+  test.setTimeout(10 * 60_000);
+  await runCode(
+    'import asyncio, socket\n' +
+      'async def scan(host, width=256, timeout=1.0):\n' +
+      '    try:\n' +
+      '        addrs = sorted({ai[4][0] for ai in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)})\n' +
+      '    except socket.gaierror:\n' +
+      '        return "unresolved"\n' +
+      '    todo, found = iter([(a, p) for a in addrs for p in range(1, 65536)]), []\n' +
+      '    async def worker():\n' +
+      '        for a, p in todo:\n' +
+      '            try:\n' +
+      '                _, w = await asyncio.wait_for(asyncio.open_connection(a, p), timeout)\n' +
+      '                w.close(); found.append(p)\n' +
+      '            except Exception:\n' +
+      '                pass\n' +
+      '    await asyncio.gather(*(worker() for _ in range(width)))\n' +
+      '    return f"addresses={len(addrs)} open={sorted(found)}"\n' +
+      'for host in ("api", "worker", "postgres"):\n' +
+      '    print(f"scan-{host}", await scan(host))',
+  );
+  await state('done', 8 * 60_000);
+  const text = (await outputs().innerText()).replace(/\s+/g, ' ');
+  for (const host of ['api', 'worker', 'postgres']) {
+    expect(text).toMatch(new RegExp(`scan-${host} (unresolved|addresses=\\d+ open=\\[\\])`));
+  }
+  expect(text).toMatch(/scan-worker unresolved/);
 });
 
 test('reset with confirmation, then the cell runs again', async () => {
