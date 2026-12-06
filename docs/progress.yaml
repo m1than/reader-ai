@@ -5292,6 +5292,11 @@ tasks:
         runs recorded, watch for flakes; deploy/test_kernel_fwd.py still takes two networks from Docker's default
         pools (only one package at a time does now); ci.yml left unchanged (shards of ~3 min on 2-4 vCPU runners,
         unmeasurable while Actions cannot run)" }
+  - { id: V.live-fix, stage: V, kind: setup, track: engineering, status: in_progress, needs: [],
+      branch: "V/live-fix (from V/wave5 615e24b2); not pushed, no PR (coordinator merges)",
+      what: "the two unexpected live-check failures of the coordinator's V/wave5 run (2026-12-06 ~23:50): stage-2's
+        obs.sh 'obs_live.py exited cleanly' and stage-3's upload.sh 'the browser run finished'; root causes fixed in
+        e2e/live/** only" }
 
   # Stage 9 — pilot rollout and load measurement
   - { id: S9.rolling-compile, stage: 9, kind: setup, status: todo, needs: [S6.live],
