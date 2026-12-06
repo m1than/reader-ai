@@ -93,6 +93,7 @@
 .excalidraw .App-toolbar__extra-tools-trigger,
 .excalidraw .default-sidebar-trigger,
 .excalidraw .sidebar-trigger,
+.excalidraw .sidebar-trigger__label-element,
 .excalidraw .main-menu-trigger,
 .excalidraw .help-icon,
 .excalidraw .FontPicker__container,
@@ -103,6 +104,12 @@
 .excalidraw [data-testid='collab-button'],
 .excalidraw [data-testid='command-palette-button'],
 .excalidraw [data-testid='help-menu-item'] {
+  display: none !important;
+}
+
+/* FR-DIAGRAM-16: the package's reset-zoom button reads "100%" under the name "Reset zoom" (axe
+   label-content-name-mismatch, serious); zoom in and out stay, and the reset stays on Ctrl/Cmd+0. */
+.excalidraw .reset-zoom-button {
   display: none !important;
 }
 
@@ -119,6 +126,11 @@
 .excalidraw .color-picker-transparent,
 .excalidraw .color-picker-label-swatch {
   background-image: none;
+}
+
+/* The opacity slider paints its progress as an inline gradient: a flat track instead. */
+.excalidraw .range-input {
+  background-image: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
