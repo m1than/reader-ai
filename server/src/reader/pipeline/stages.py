@@ -48,6 +48,7 @@ class Pipeline:
     fact_source: str = "section"
     rules: tuple[str, ...] = ()
     reference_libraries: tuple[str, ...] = ()
+    passed: tuple[str, ...] = ()  # graded_revision: model steps after a passed stop, before `final`
 
     def model_stage(self, name: str) -> bool:
         return self.stages[name].task is not None
@@ -87,12 +88,15 @@ def load(path: Path = STAGES_FILE, *, rule_names: frozenset[str] | None = None) 
         str((data.get("fact_check") or {}).get("source")),
         tuple(str(r) for r in data.get("rules", [])),
         tuple(str(m) for m in data.get("reference_libraries", [])),
+        tuple(str(s) for s in order.get("passed", [])),
     )
     if pipeline.fact_source not in FACT_SOURCES:
         raise StagesInvalid(f"fact_check.source {pipeline.fact_source!r}")
-    named = (*pipeline.first, *pipeline.checks, *pipeline.loop, *pipeline.final)
+    named = (*pipeline.first, *pipeline.checks, *pipeline.loop, *pipeline.passed, *pipeline.final)
     if any(name not in stages for name in named):
         raise StagesInvalid("a step of `order` is not a declared stage")
+    if any(stages[name].task is None for name in pipeline.passed):
+        raise StagesInvalid("a `passed` stage calls no model")
     if rule_names is None:
         from reader.pipeline.rules import RULES
 
@@ -119,7 +123,7 @@ def decide(
         position = pipeline.checks.index(stage)
         if position + 1 < len(pipeline.checks):
             return pipeline.checks[position + 1], None, None
-        return pipeline.final[0], "passed", None
+        return (pipeline.passed or pipeline.final)[0], "passed", None
     if loops >= pipeline.max_loops:
         return pipeline.final[0], "loop_limit", None  # the fourth failure stops the lesson
     limit = fits()
@@ -145,4 +149,7 @@ def next_stage(pipeline: Pipeline, done: Sequence[Done], *, refused: bool) -> st
         return pipeline.checks[0]
     if last.stage in pipeline.checks:
         return last.next
+    if last.stage in pipeline.passed:  # graded_revision: the next passed stage, then final
+        position = pipeline.passed.index(last.stage)
+        return (*pipeline.passed[position + 1 :], final)[0]
     return None

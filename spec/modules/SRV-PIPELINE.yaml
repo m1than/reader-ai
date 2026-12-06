@@ -131,8 +131,9 @@ bounds:
   items_max_per_report: 400  # structural: L02 drafts had 59–94 claims; 400 bounds a 39-page chapter at 4× L02's density
   source_max_chars: 300000   # 2.2× the largest pilot chapter (135,935 characters, ADR-0005); at the 2.0 chars/token
                              # floor ≤ 150k tokens; with a 32k-token notebook, reports and 32k output it stays under
-                             # 25 % of the 1M-token context (REF-PIPELINE-5); applied to L02 until a chapter of
-                             # this size is measured (defers)
+                             # 25 % of the 1M-token context (REF-PIPELINE-5); graded_revision: with 64k output
+                             # (draft, revise) about 150k + 26k + 64k = 240k tokens, 24 %, at that edge; applied
+                             # to L02 until a chapter of this size is measured (defers)
   lab_runs: 2                # ADR-0009 stage 5: each lab list runs twice
   lab_exec_timeout_s: 60     # SRV-KERNEL FR-KERNEL-10's execution timeout, per cell and per assert
   verify_job_timeout_s: 3600 # structural: a notebook whose labs need more (FR-PIPELINE-9) is not verified
@@ -1405,6 +1406,13 @@ graded_revision:
     test_rules.py (graded base), test_stages.py, test_loop_rule_db.py (the plan's fourth call, sums 2.98 and 3.82),
     test_pipeline_db.py (VEC-PIPELINE-2 through the fixture), conftest.py (the fake drafter's graded lesson and the
     prerequisites answer; test data, no oracle weakened).
+  green: >-
+    2026-12-07: stages.py (`order.passed`), rules.py (seven graded rules, RULES_VERSION 2), notebook.py (`teaches`),
+    prompts (draft, revise, review edited in place; prerequisites.v1.md), prerequisites.py (parse, settle,
+    proposal), steps.py (the prerequisites step, its KB write after read (2), findings' withdraw before
+    write_revision, the loop plan's prerequisites call, G2's `prerequisites` and `withdrawn`). Test data changed in
+    the other [db] files whose runs now pass through prerequisites (a prerequisites result after a passing review,
+    the fake drafter's graded lesson); no oracle weakened.
   review: >-
     deep-reviewer (Fable). Round 1 on b9a5d87c: changes, 4 blocking, fixed in 04db6861: (1) no rule required a
     pretest (ADR-0041 Consequences) → `pretest_missing`; (2) the findings step's `withdraw` had no position and the
@@ -1754,7 +1762,7 @@ graded_revision:
 
   owner_items:
     - "1. Decided by you on 2026-12-07 (owner-confirm-11 item 3): the revise cap is 64,000, set here. Its consequence, for the record: each revise reserve at L02 is $1.825 instead of $1.185; the draft task's five-call worst case is $7.85 ≤ $8.00 ($0.15 margin); under the run cap a loop plans $3.851, so on the re-measure's costs a lesson whose first pass and two loops fail is stopped before its third loop (4.371 + 3.851 = $8.22 > $8.00, `loop_cap_run`, state budget_exhausted), where 32,000 would have admitted it ($7.58). Patch-based revise or a higher run cap would restore the third loop."
-    - "2. deploy/reader.example.yaml still sets draft 4.0, fact_check 2.0, review 4.0 (OPS-DEPLOY FR-DEPLOY-12, sized before ADR-0039 for two calls per task). With 3 loops and this stage, $4.00 on the draft task stops L02 at 2 loops (FR-PIPELINE-13's arithmetic). Your reader.yaml needs 8.00 per compile task for the live check (D6, live.py); the example's change is OPS-DEPLOY's D6 item, not made here."
+    - "2. deploy/reader.example.yaml still sets draft 4.0, fact_check 2.0, review 4.0 (OPS-DEPLOY FR-DEPLOY-12, sized before ADR-0039 for two calls per task). With 3 loops and this stage, $4.00 on the draft task stops L02 after 1 loop (loop 2 refused at $4.24, FR-PIPELINE-13's arithmetic). Your reader.yaml needs 8.00 per compile task for the live check (D6, live.py); the example's change is OPS-DEPLOY's D6 item, not made here."
     - "3. New concepts are labelled from their ids (English slugs such as `double spend`) until the drafter is asked for labels in the lesson's language (an unmeasured prompt change)."
     - "4. Where you approve the batch (WEB-KB at /concepts) you see its concepts and edges, but not the edges the stage dropped as cycles or the order conflicts: those are in the run's G2 record (`GET /api/compiles/{run}` → `g2.prerequisites`) until a G2 screen shows them (WEB-AUTHORING). An edge's source is a raw span id (on the legacy pack `<sha>:<seq>`, no page) labelled by WEB-KB as unverified and model-named."
     - "5. A prerequisites call refused for budget leaves a fully checked lesson `budget_exhausted` and withdraws the lesson's earlier proposed batch; recompile when the budget allows. A batch you rejected is proposed again by every recompile that finds the same new concepts."

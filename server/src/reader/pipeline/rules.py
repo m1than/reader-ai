@@ -16,7 +16,7 @@ from typing import Any, Final
 
 from reader.pipeline.source import Span
 
-RULES_VERSION: Final = "1"
+RULES_VERSION: Final = "2"  # graded_revision: FR-PIPELINE-31's graded rules
 ITEMS_MAX: Final = 400  # bounds.items_max_per_report
 
 Key = tuple[str, str | None]
@@ -163,6 +163,116 @@ def labs_unverifiable(data: RuleInput) -> list[Failure]:
     return [Failure("labs_unverifiable", None, None, text)]
 
 
+# --- graded rules (FR-PIPELINE-31; ADR-0041 Decision 1): the cross-cell rules SRV-LESSON leaves here ---
+
+MACHINE_GRADED: Final = frozenset({"choice", "number", "exact"})
+ITEMS_PER_CONCEPT: Final = 2  # ADR-0041 Decision 1 (chosen)
+
+
+def _teaches(notebook: Mapping[str, Any]) -> list[str] | None:
+    teaches = notebook.get("metadata", {}).get("reader", {}).get("teaches")
+    return [str(c) for c in teaches] if isinstance(teaches, list) else None
+
+
+def _questions(notebook: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    return [
+        (cid, q)
+        for cid, reader, _ in _cells(notebook)
+        if reader.get("kind") == "diagnostic"
+        for q in reader.get("questions", [])
+        if isinstance(q, dict)
+    ]
+
+
+def _items(notebook: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    return [
+        (cid, item)
+        for cid, reader, _ in _cells(notebook)
+        if reader.get("kind") == "check"
+        for item in reader.get("items", [])
+        if isinstance(item, dict)
+    ]
+
+
+def _concept(entry: Mapping[str, Any]) -> str | None:
+    concepts = entry.get("concepts")
+    return str(concepts[0]) if isinstance(concepts, list) and concepts else None
+
+
+def _graded(entry: Mapping[str, Any]) -> bool:
+    return "concepts" in entry and isinstance(entry.get("answer"), dict)
+
+
+def teaches_missing(data: RuleInput) -> list[Failure]:
+    if _teaches(data.notebook) is not None:
+        return []
+    return [Failure("teaches_missing", None, None, "The lesson declares no taught concepts.")]
+
+
+def pretest_missing(data: RuleInput) -> list[Failure]:
+    if any(_graded(q) for _, q in _questions(data.notebook)):
+        return []
+    return [Failure("pretest_missing", None, None, "The lesson has no graded pretest question.")]
+
+
+def pretest_ungraded(data: RuleInput) -> list[Failure]:
+    return [
+        Failure("pretest_ungraded", cid, str(q.get("id")),
+                f"The pretest question {cid}/{q.get('id')} has no concept or answer key.")
+        for cid, q in _questions(data.notebook)
+        if not _graded(q)
+    ]
+
+
+def pretest_concept_untaught(data: RuleInput) -> list[Failure]:
+    taught = _teaches(data.notebook)
+    if taught is None:
+        return []
+    return [
+        Failure("pretest_concept_untaught", cid, str(q.get("id")),
+                f"The pretest question {cid}/{q.get('id')} names a concept the lesson does not teach.")
+        for cid, q in _questions(data.notebook)
+        if _graded(q) and _concept(q) not in taught
+    ]
+
+
+def check_cell_count(data: RuleInput) -> list[Failure]:
+    n = sum(1 for _, reader, _ in _cells(data.notebook) if reader.get("kind") == "check")
+    if n == 1:
+        return []
+    return [Failure("check_cell_count", None, None, f"The lesson has {n} check cells; it needs exactly one.")]
+
+
+def check_concept_untaught(data: RuleInput) -> list[Failure]:
+    taught = _teaches(data.notebook)
+    if taught is None:
+        return []
+    return [
+        Failure("check_concept_untaught", cid, str(item.get("id")),
+                f"The check item {cid}/{item.get('id')} names a concept the lesson does not teach.")
+        for cid, item in _items(data.notebook)
+        if _concept(item) not in taught
+    ]
+
+
+def concept_items_missing(data: RuleInput) -> list[Failure]:
+    taught = _teaches(data.notebook)
+    if taught is None:
+        return []
+    counts: dict[str, int] = {}
+    for _, item in _items(data.notebook):
+        answer = item.get("answer")
+        concept = _concept(item)
+        if concept is not None and isinstance(answer, dict) and answer.get("type") in MACHINE_GRADED:
+            counts[concept] = counts.get(concept, 0) + 1
+    return [
+        Failure("concept_items_missing", None, None,
+                f"The taught concept {c} has fewer than {ITEMS_PER_CONCEPT} machine-graded check items.")
+        for c in taught
+        if counts.get(c, 0) < ITEMS_PER_CONCEPT
+    ]
+
+
 RULES: Final[Mapping[str, Callable[[RuleInput], list[Failure]]]] = {
     "explain_without_claims": explain_without_claims,
     "claim_uncited": claim_uncited,
@@ -171,6 +281,13 @@ RULES: Final[Mapping[str, Callable[[RuleInput], list[Failure]]]] = {
     "lab_reference_missing": lab_reference_missing,
     "lab_reference_unresolved": lab_reference_unresolved,
     "labs_unverifiable": labs_unverifiable,
+    "teaches_missing": teaches_missing,
+    "pretest_missing": pretest_missing,
+    "pretest_ungraded": pretest_ungraded,
+    "pretest_concept_untaught": pretest_concept_untaught,
+    "check_cell_count": check_cell_count,
+    "check_concept_untaught": check_concept_untaught,
+    "concept_items_missing": concept_items_missing,
 }
 
 

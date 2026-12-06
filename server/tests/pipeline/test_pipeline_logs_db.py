@@ -112,6 +112,7 @@ async def test_import_and_status_lines_and_no_course_text(
                     [
                         {"stage": "fact_check", "cost": 0.24, "unsupported": 0, "contradicted": 0},
                         {"stage": "adversarial_review", "cost": 0.5, "blocking": 0, "nonblocking": 0},
+                        {"stage": "prerequisites", "cost": 0.43},  # graded_revision
                     ],
                     "pass",
                 )

@@ -23,6 +23,7 @@ CLEAN = [
     {"stage": "draft", "cost": 0.6},
     {"stage": "fact_check", "cost": 0.24, "unsupported": 0, "contradicted": 0},
     {"stage": "adversarial_review", "cost": 0.5, "blocking": 0, "nonblocking": 0},
+    {"stage": "prerequisites", "cost": 0.43},  # SRV-PIPELINE graded_revision: after a passed stop
 ]
 BAD_FACT = {"stage": "fact_check", "cost": 0.24, "invalid": "summary_only"}
 STORED = "SELECT stage_error FROM compile_runs WHERE id = CAST(:r AS uuid)"

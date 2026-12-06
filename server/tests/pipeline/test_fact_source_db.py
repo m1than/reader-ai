@@ -15,13 +15,26 @@ from typing import Any
 
 import pytest
 
-from .conftest import CLAIMS, Pg, config_text, fresh_pg, import_material, need, pipeline_env, scripts_for
+from .conftest import (
+    CLAIMS,
+    GRADED_CHECK,
+    GRADED_PRETEST,
+    TEACHES,
+    Pg,
+    config_text,
+    fresh_pg,
+    import_material,
+    need,
+    pipeline_env,
+    scripts_for,
+)
 
 pytestmark = pytest.mark.anyio
 PASS = [
     {"stage": "draft", "cost": 0.6},
     {"stage": "fact_check", "cost": 0.24},
     {"stage": "adversarial_review", "cost": 0.5},
+    {"stage": "prerequisites", "cost": 0.43},  # SRV-PIPELINE graded_revision: after a passed stop
 ]
 OTHER = "cd" * 32  # a second material: the route's cards from outside the lesson
 
@@ -94,9 +107,11 @@ def draft_with(texts: dict[int, str]) -> str:
     """A draft whose claim c<i> text is `texts[i]` (else `Claim i.`), each citing s((i % 3) + 1)."""
     claims = [{"id": f"c{i}", "text": texts.get(i, f"Claim {i}."), "citations": [{"span": f"s{(i % 3) + 1}"}]}
               for i in range(1, CLAIMS + 1)]
-    return json.dumps({"cells": [
+    return json.dumps({"teaches": list(TEACHES), "cells": [  # graded_revision: the fake drafter's graded lesson
+        GRADED_PRETEST,
         {"id": "e1", "kind": "explain", "sectors": ["consensus"], "source": "## Consensus\n\nText.",
          "claims": claims},
+        GRADED_CHECK,
         {"id": "notes", "kind": "notes", "source": "## Your notes\n"}]})
 
 
@@ -314,7 +329,7 @@ async def test_deadline_makes_unsupported_source_too_large(pg: Pg, tmp_path: Pat
         fake = FakeFind()
         await _route_env(env, fake)
         run = await _compile(env, [PASS[0], {"stage": "fact_check", "cost": 0.24, "unsupported": 6},
-                                   PASS[2]])
+                                   PASS[2], PASS[3]])
         assert fake.calls == []  # past the deadline before the first find
         report = await _step(env, run, "fact_check")
         assert {f["skipped"] for f in report["route"]["finds"]} == {"deadline"}
@@ -519,7 +534,8 @@ async def test_loop_plan_sizes_the_route_fact_check(pg: Pg, tmp_path: Path) -> N
         await _route_env(env, fake)
         env.runtime.provider.loop_fits_limit = fits
         run = await _compile(env, [PASS[0], {"stage": "fact_check", "cost": 0.24, "unsupported": 1}])
-        assert [p.task for p in planned] == ["draft", "fact_check", "review"]  # no judge.find slot configured
+        # no judge.find slot configured; graded_revision: the prerequisites call (task draft) after the review
+        assert [p.task for p in planned] == ["draft", "fact_check", "review", "draft"]
         assert next(p for p in planned if p.task == "fact_check").prompt_chars >= 300000
         report = await _step(env, run, "fact_check")
         assert report["planned_judge_usd"] == "0"
@@ -594,7 +610,7 @@ async def test_reusable_fact_check_plans_no_judge_find(pg_container: tuple[Pg, A
                 planned = await steps.loop_plan(conn, env.runtime, row, lesson, done, current)
             finally:
                 steps._reusable, steps._reusable_check = real_reusable, real_check
-            assert [p.task for p in planned] == ["review"]
+            assert [p.task for p in planned] == ["review", "draft"]  # graded_revision: prerequisites follows
             fs = need("reader.pipeline.fact_source")
             fs.POLICY[:] = [lambda: (_ for _ in ()).throw(need("reader.search.policy").PolicyError("x", "y"))]
             # after the paid call a policy failure plans the check instead of failing the step

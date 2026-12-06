@@ -147,7 +147,7 @@ async def test_a_cycle_closing_edge_is_dropped_and_reported(pg: Pg, tmp_path: Pa
                 edges=[("con:hash", "con:consensus", None)],
             )
         await _approve(env, prior)
-        run, status = await _compile(env, CLEAN)
+        _, status = await _compile(env, CLEAN)
         kb = status["g2"]["prerequisites"]
         assert kb["dropped"] == [{"from": "con:consensus", "to": "con:hash", "reason": "cycle"}]
         assert (kb["concepts"], kb["edges"], kb["kept"]) == (1, 1, 1)

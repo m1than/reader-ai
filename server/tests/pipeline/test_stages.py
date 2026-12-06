@@ -5,6 +5,7 @@ counted, no check before a cheaper one has passed, termination)."""
 
 from __future__ import annotations
 
+import itertools
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -70,7 +71,7 @@ def test_a_passing_review_leads_to_prerequisites_then_findings() -> None:
     assert stages.decide(p, "adversarial_review", True, 3, lambda: None) == ("findings", "loop_limit", None)
     done = [
         stages.Done("draft"),
-        *(stages.Done(c, False, n, None) for c, n in zip(CHECKS[:3], CHECKS[1:], strict=True)),
+        *(stages.Done(c, False, n, None) for c, n in itertools.pairwise(CHECKS)),
         stages.Done("adversarial_review", False, "prerequisites", "passed"),
     ]
     assert stages.next_stage(p, done, refused=False) == "prerequisites"
