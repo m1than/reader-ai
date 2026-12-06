@@ -5120,9 +5120,12 @@ tasks:
         (1.1.1.1:443 and api:8000 refused, no /run/secrets, no secret-like env names), stage-V-kernel-b.sh.",
       what: "Still in the spec's `defers`: rust (evcxr) and deno kernels with the evcxr launcher, pilot crates in the
         image, the lab egress proxy with per-lab allowlist, the CPU-limit test, idle culling, per-lab RPC values and
-        lab files. Live steps missing: a lab cell probing postgres:5432 and every port of its declared caller (worker
-        as well as api, OPS-DEPLOY FR-DEPLOY-4); they belong in e2e/web/live/slice.live.ts's sandbox test; stage-4.sh
-        prints both as GAP fails." }
+        lab files. Live steps built on V/ops-gaps (2026-12-07, plan track A4): slice.live.ts's sandbox test also probes
+        postgres:5432, and a new test scans every TCP port of every address api, worker and postgres resolve to from
+        a lab cell (positive loopback control, attempt counts, 50 s deadline under the relay's 60 s; worker must not
+        resolve; with a resolver api must; OPS-DEPLOY FR-DEPLOY-4 amended); stage-4.sh's two GAP lines are gone. Not
+        yet run live: the scan's wall time in a kernel container is unmeasured (a docker run of it was refused by the
+        session's permission layer); the first stage-4 run prints it." }
   - { id: S4.SRV-KERNEL, stage: 4, kind: module, track: engineering, status: todo, needs: [S4.OPS-SANDBOX],
       closure: "V.stage-closure 2026-12-06. Built: V.KERNEL-min (the api WebSocket relay, one python3 kernel per
         user), V.OPS-CLI-kernels, V.kernel-runtime-b. Spec SRV-KERNEL approved. Tests: server/tests/kernels, 8 files,
@@ -5130,16 +5133,25 @@ tasks:
         cell.reset timings (timings.jsonl in stage-4.sh's out directory).",
       what: "Still in the spec's `defers`: one kernel per (user, lesson, language) for rust and deno, per-lab timeout
         from lesson metadata, stdin, comm messages and ipywidgets, binary buffers, per-kernel restart without a
-        container reset, idle culling. The roadmap's /api/health .kernel == ok does not exist (only /api/healthz;
-        kernel health is in reader status): stage-4.sh prints it as a GAP fail and checks reader status instead." }
+        container reset, idle culling. The roadmap's /api/health .kernel == ok: built on V/ops-gaps (2026-12-07, plan
+        track A4) as SRV-AUTH FR-AUTH-50 (`GET /api/health`, public; `kernel` appears only for a signed-in caller and is
+        `ok` or `unavailable` from one /control/state read of the caller's own kernel; anonymous callers get exactly
+        {status: ok}); SRV-KERNEL gains a paired note only. Checked live by slice.live.ts after the first cell run (with
+        the learner's session, so the roadmap's line holds with a session only); stage-4.sh's GAP line is gone and its
+        reader-status kernel check stays." }
   - { id: S4.WEB-UI, stage: 4, kind: module, track: engineering, status: todo, needs: [S1.live, S0.spike.library-publish],
       closure: "V.stage-closure 2026-12-06. Built: V.WEB-min (#39), V.WEB-polish, V.design-pass, V.auth-page-style,
         V.live-ui-fixes. Spec WEB-UI approved. Tests: web/src/ui 3 and web/src/app 18 test files; the Storybook build in
         tools/ci-local.sh. Live: verify-all.sh's browser suites (axe, CSP).",
-      what: "Still in the spec's `defers`: Storybook served at /storybook with the library gallery under Calm and the
-        live token editor exporting a JSON patch, then the owner's design gate (4b; nothing in 4b is implemented before
-        it); the client generated from OpenAPI; the SPA's own passkey ceremony pages. stage-4.sh checks /storybook and
-        fails until it is served." }
+      what: "Still in the spec's `defers`: the library gallery under Calm and the live token editor exporting a JSON
+        patch, then the owner's design gate (4b; nothing in 4b is implemented before it); the client generated from
+        OpenAPI; the SPA's own passkey ceremony pages. Storybook served at /storybook: built on V/ops-gaps (2026-12-07,
+        plan track A4) as WEB-UI FR-UI-36 with OPS-DEPLOY FR-DEPLOY-2/-7: built inside reader-caddy, files at
+        /srv/storybook, no session (static committed content; stories must make no api call, browser-checked), its own
+        CSP (scripts by hash only, inline styles, data: fonts, same-origin framing; the app CSP unchanged elsewhere);
+        `npm run build-storybook` fails when the Caddyfile hashes drift. Measured through the real edge built from the
+        branch: manager, 5 sidebar stories and all 137 story pages, 0 CSP violations. Needs a reader-caddy rebuild at
+        the next `reader up`." }
   - { id: S4.WEB-RENDER, stage: 4, kind: module, track: engineering, status: todo, needs: [S4.WEB-UI],
       closure: "V.stage-closure 2026-12-06. Built: V.WEB-min (markdown, KaTeX, Shiki; HTML and SVG outputs shown as
         text). Spec WEB-RENDER approved. Tests: web/src/render 5 test files. Live: the learner suite's math, code and
@@ -5160,7 +5172,10 @@ tasks:
       closure: "V.stage-closure 2026-12-06: e2e/live/stage-4.sh --config PATH --out DIR: kernels served or healthy
         (reader status), verify-all.sh's learner browser suite (web_live.py: F01, the Nakamoto lab, sandbox probes,
         CSP) without stage-1 and the drill, /storybook, and 3 GAP fails (/api/health .kernel, postgres:5432 probe,
-        caller-port probe). Zero credit. Owner steps printed: F01 lab and a note, the design gate. Not yet run." }
+        caller-port probe). Zero credit. Owner steps printed: F01 lab and a note, the design gate. Not yet run.
+        V/ops-gaps (2026-12-07, plan track A4): the 3 GAP lines are removed; their checks now run inside the learner
+        suite (slice.live.ts: /api/health with and without the session, postgres:5432, the full caller-port scan), and
+        /storybook is served (needs the reader-caddy image rebuilt by the next `reader up`). Not run live (phase C)." }
 
   # Stage 5 — agents and the compile pipeline
   - { id: S5.SRV-AGENT, stage: 5, kind: module, track: ai, status: todo, needs: [S2.live, S0.spike.compile-cost],

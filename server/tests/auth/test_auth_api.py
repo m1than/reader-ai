@@ -682,6 +682,7 @@ def test_route_table_is_declared_as_data() -> None:
     public = {(r.method, r.path) for r in ROUTES if r.auth == "public"}
     assert public == {
         ("GET", "/api/healthz"),
+        ("GET", "/api/health"),  # FR-AUTH-50
         ("POST", "/api/auth/bootstrap/options"),
         ("POST", "/api/auth/bootstrap/verify"),
         ("POST", "/api/auth/signin/options"),

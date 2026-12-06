@@ -142,13 +142,22 @@ requirements:
       `postgres.Dockerfile` exactly `reader-postgres-entrypoint.sh`, and `caddy.Dockerfile` (image
       `reader-caddy:local`, V.OPS-DEPLOY-web) exactly `web/package.json`, `web/package-lock.json`, `web/vendor`,
       `web/index.html`, `web/vite.config.ts`, `web/tsconfig.json` and `web/src` into a pinned node build stage, then
-      the built `/web/dist` into the pinned caddy image at `/srv/spa`; no Dockerfile under deploy/** uses `ADD`, and
+      the built `/web/dist` into the pinned caddy image at `/srv/spa`; for Storybook (WEB-UI FR-UI-36, V/ops-gaps
+      2026-12-07) the same stage also copies exactly `web/.storybook` and the spec fixtures that stories import from
+      outside web/ (today `spec/fixtures/SRV-GOAL/web-bodies.json` and `spec/fixtures/WEB-FRESH/bodies.json`, each to
+      the same relative path under `/`, so the stories' `../../../spec/…` imports resolve; the [config] test derives
+      the set from the relative import lines of every non-test module under `web/src` and `web/.storybook` and
+      requires it to equal the copied fixtures), runs `storybook build`
+      with telemetry off into `/web/storybook-static`, and the runtime stage copies that to `/srv/storybook`; no
+      Dockerfile under deploy/** uses `ADD`, and
       every `COPY --from=<x>` names a build stage of the same Dockerfile (`FROM … AS <x>`), never an external image.
       The node stage installs with `npm ci --ignore-scripts` (no package install script runs in the build).
       `deploy/images/caddy.Dockerfile.dockerignore` excludes at least `**/node_modules`, `**/dist`,
-      `**/storybook-static` and `**/.env*`. A build of `reader-caddy:local` contains `/srv/spa/index.html` and no
-      `.env` file [image: build; opt-in with READER_TEST_IMAGE_BUILD=1, because the node stage runs `npm ci` and
-      `vite build` for minutes]. Copying
+      `**/storybook-static` and `**/.env*`. A build of `reader-caddy:local` contains `/srv/spa/index.html`,
+      `/srv/storybook/index.html` and `/srv/storybook/iframe.html`, no `.env` file, and the SHA-256 of every inline
+      `<script>` of those two Storybook pages is one of the `script-src` hashes of FR-DEPLOY-7's Storybook CSP, and
+      every such hash belongs to one of them [image: build; opt-in with READER_TEST_IMAGE_BUILD=1, because the node
+      stage runs `npm ci`, `vite build` and `storybook build` for minutes]. Copying
       a whole directory such as `server/` would bake `.venv`, caches, tests and any `.env` into the image (code review,
       129 MB measured). As a second guard, `deploy/images/server.Dockerfile.dockerignore` (read by BuildKit next to the
       Dockerfile) excludes at least `**/__pycache__` and `**/.env*`, which the allow-listed `server/src` could
@@ -187,6 +196,19 @@ requirements:
       (its command carries no `--bind`). A kernel can therefore resolve its caller but cannot connect to any port of
       it. [config] A probe from a kernel container to api's and the worker's sandbox addresses is refused.
       [live, stage 4] The api healthcheck targets the bound address 10.230.1.10:8000, not localhost (server modules).
+      Live probe (V/ops-gaps, 2026-12-07; e2e/web/live/slice.live.ts, run by verify-all.sh and stage-4.sh): one lab
+      cell in the learner's own kernel, under one 50 s deadline (the relay interrupts any execution at 60 s, SRV-KERNEL
+      FR-KERNEL-10), 512 connects at a time with a 0.5 s timeout. A positive control first: the same scanner finds a
+      listener the cell opens on its own loopback, with every port of its 201-port window attempted. Then every TCP
+      port 1–65535 of every address that `api`, `worker` or `postgres` resolves to is attempted (the attempt count
+      must equal 65535 × addresses, so a scan cut by the deadline fails) and none is open; `worker` does not resolve
+      (it shares no network with a user kernel); with a resolver in the kernel (`nameserver` lines in
+      /etc/resolv.conf: Docker's embedded DNS) `api` must resolve, so its scan cannot be skipped; a kernel with no
+      resolver (runtime B, ADR-0042, `--no-dns`) may leave all three unresolved, and B's reach is OPS-SANDBOX
+      INV-SANDBOX-1 [vm]'s. `postgres:5432` is also probed in the existing sandbox test. The scan's wall time is
+      printed by the test; it has not been measured in a kernel container yet (the first stage-4 run records it). The
+      worker's own kernels (`kernel-verify`, `kernel-agent`) run no learner cell, so for them the [config] check
+      stands until a pipeline lab-verification run carries the same probe.
   - id: FR-DEPLOY-5
     text: >-
       Volumes and mounts: `pgdata` (postgres only), `blobs` (api and worker), `caddy_data` and `caddy_config` (caddy
@@ -217,14 +239,29 @@ requirements:
       `10.230.1.10:8000`, the exact path `/mcp` → `mcp:8001`, `/assets/*` → files from `/srv/spa/assets` only (a missing
       asset is a 404, never the SPA index), and every other path → static files from `/srv/spa` (WEB-UI's SPA in the
       `reader-caddy:local` image) with `try_files {path} /index.html`, so it falls back to the SPA index (deep links such
-      as `/lessons/w01`); headers Strict-Transport-Security, Content-Security-Policy exactly
+      as `/lessons/w01`); Storybook (WEB-UI FR-UI-36): the exact path `/storybook` answers 308 to `/storybook/`, and
+      `/storybook/*` → files only from `/srv/storybook` with the prefix stripped (`handle_path`; a missing file is a
+      404, never the SPA index; no upstream); headers Strict-Transport-Security, X-Content-Type-Options `nosniff`,
+      Referrer-Policy `no-referrer` on every response, and exactly one Content-Security-Policy, chosen by two
+      complementary named matchers on the same pattern: `@app not path /storybook/*` sets exactly
       `default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none';
       base-uri 'none'; form-action 'self'; frame-ancestors 'none'` (WEB-UI header; no `data:` and no `'unsafe-inline'`),
-      X-Content-Type-Options `nosniff`, Referrer-Policy `no-referrer` on every response;
-      global option `admin localhost:2019`. [image: `caddy adapt` in the pinned caddy image of `caddy.Dockerfile`'s
-      runtime stage yields the SPA fallback and exactly the path →
+      and `@storybook path /storybook/*` sets exactly `default-src 'self'; script-src 'self' <hashes>; style-src 'self'
+      'unsafe-inline'; img-src 'self' blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; object-src
+      'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'`, where `<hashes>` are only `'sha256-…'`
+      sources, one per distinct inline script of the Storybook build (FR-DEPLOY-2 checks them against the image;
+      WEB-UI FR-UI-36 against a fresh local build). No script source other than `'self'` and those hashes (no
+      `'unsafe-inline'`, `'unsafe-eval'`, `data:`, `blob:` or host), because Storybook shares the app's origin and its
+      session cookie; inline styles, `data:` fonts and same-origin framing are what Storybook's manager and preview
+      need (measured 2026-12-07: the manager, five sidebar navigations and all 137 stories' preview pages through
+      `reader-caddy` built from this branch, zero `securitypolicyviolation` events; a strict `style-src 'self'` with the
+      static styles hashed still raised 143, from styles inserted at run time). Global option `admin localhost:2019`.
+      [config: the matcher, header, redirect and handle lines and both CSPs' directives] [image: `caddy adapt` in the
+      pinned caddy image of `caddy.Dockerfile`'s runtime stage yields the SPA fallback, the Storybook file server
+      rooted at `/srv/spa`'s sibling `/srv/storybook` with the strip-prefix rewrite, and exactly the path →
       upstream map `/api/*` → `10.230.1.10:8000` and `/mcp` → `mcp:8001`, no other upstream, no forward proxy, the admin
-      listener on localhost] The CA trust step is OPS-CLI's and owner-run (ADR-0024).
+      listener on localhost] [live, stage 4: stage-4.sh's `/storybook` check] The CA trust step is OPS-CLI's and
+      owner-run (ADR-0024).
   - id: FR-DEPLOY-8
     text: >-
       A top-level extension field `x-kernel` is the single template for every kernel service: image `reader-kernel:local`

@@ -11,10 +11,20 @@ localhost {
 
 	header {
 		Strict-Transport-Security "max-age=31536000"
-		Content-Security-Policy "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "no-referrer"
 	}
+
+	# The app's CSP (WEB-UI) on every path outside /storybook/.
+	@app not path /storybook/*
+	header @app Content-Security-Policy "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+	# Storybook's CSP (WEB-UI FR-UI-36), measured in headless Chromium over the manager and every story: its five
+	# inline scripts by hash (recomputed from the build by the [browser] and [image: build] tests), inline styles
+	# (its runtime styling inserts <style> elements), fonts from data URLs and images from blob URLs, and the preview
+	# frame on the same origin only.
+	@storybook path /storybook/*
+	header @storybook Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-mAvqqY/nWr6XTiU6UIE2lOMrI9ljKmt+Bj4wyaky08o=' 'sha256-03ojAQwBGj7LM6M8l6Rz6Xmdl4c/cYEivuK1cIzcaTU=' 'sha256-CPtZnsDbEMwH+qrrnOsXqBPNkxcozig+xfeGxbkcEEw=' 'sha256-9uH6lxIMkZ9BbH/KGU7cX3qG7DCarU5zjDI96iEvyQA=' 'sha256-1pKwVQSPbS2izSj7W8RJQl/x0MTPVnKFEhIT8MQvmPE='; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'"
 
 	# The PDF upload (OPS-DEPLOY FR-DEPLOY-14): the edge refuses a body over 200 MiB; the exact path only, so the
 	# /api/materials/uploads/{id} routes keep the /api/* handler. The body's 300 s deadline lives in the api.
@@ -44,6 +54,14 @@ localhost {
 	# Built assets are served as files only: a missing asset is a 404, never the SPA index.
 	handle /assets/* {
 		root * /srv/spa
+		file_server
+	}
+
+	# Storybook (WEB-UI FR-UI-36): the static build in the reader-caddy image, files only (a missing file is a 404,
+	# never the SPA index). Like the SPA's files it needs no session: it holds the committed stories and fixtures only.
+	redir /storybook /storybook/ 308
+	handle_path /storybook/* {
+		root * /srv/storybook
 		file_server
 	}
 

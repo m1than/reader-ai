@@ -13,10 +13,11 @@ const web = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const repo = resolve(web, '..');
 const port = Number(process.argv[2] ?? 4173);
 
-/** The CSP of the Caddyfile's site block, so the test runs under exactly the production policy. */
-export const cspFromCaddyfile = (text) => {
-  const m = /Content-Security-Policy\s+"([^"]+)"/.exec(text);
-  if (!m) throw new Error('no Content-Security-Policy in deploy/Caddyfile');
+/** The app's CSP (`header @app`) or Storybook's (`header @storybook`, WEB-UI FR-UI-36) from the Caddyfile's site
+ * block, so the tests run under exactly the production policies. */
+export const cspFromCaddyfile = (text, matcher = 'app') => {
+  const m = new RegExp(`header @${matcher} Content-Security-Policy\\s+"([^"]+)"`).exec(text);
+  if (!m) throw new Error(`no Content-Security-Policy for @${matcher} in deploy/Caddyfile`);
   return m[1];
 };
 
@@ -27,7 +28,9 @@ if (stale.length > 0) {
   process.exit(1);
 }
 
-const CSP = cspFromCaddyfile(readFileSync(join(repo, 'deploy/Caddyfile'), 'utf8'));
+const CADDYFILE = readFileSync(join(repo, 'deploy/Caddyfile'), 'utf8');
+const CSP = cspFromCaddyfile(CADDYFILE);
+const STORYBOOK_CSP = cspFromCaddyfile(CADDYFILE, 'storybook');
 const fixtures = JSON.parse(readFileSync(join(repo, 'spec/fixtures/WEB-UI/lessons.json'), 'utf8'));
 const notebook = readFileSync(join(repo, 'spec/fixtures/WEB-NOTEBOOK/lesson-w01.ipynb'), 'utf8');
 const signups = JSON.parse(readFileSync(join(repo, 'spec/fixtures/WEB-ACCOUNTS/signups.json'), 'utf8'));
@@ -408,7 +411,7 @@ createServer((req, res) => {
       res.writeHead(404).end();
       return;
     }
-    res.writeHead(200, { 'Content-Type': TYPES[extname(f)] ?? 'application/octet-stream' });
+    res.writeHead(200, { 'Content-Type': TYPES[extname(f)] ?? 'application/octet-stream', 'Content-Security-Policy': STORYBOOK_CSP });
     res.end(readFileSync(f));
     return;
   }
