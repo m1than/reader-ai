@@ -511,8 +511,9 @@ tasks:
         without credentials or sessions) and other declared system tables; --clean --if-exists then replaces them.
         Found by the S1.live script author, 2026-11-22. The drill still needs a throwaway Compose project before
         stage-1.sh can enable --drill, because its current target volumes belong to the configured project.",
-      review_model: "gpt-6-luna pre-review; Claude Fable review deferred per owner instruction until the provider limit resets; tools/agent/notify.mjs was called",
-      verification: "Before the final test-seam refinement: CLI tests 25 passed, ruff and mypy passed; full ci-local had one ruff line-length failure, fixed. Its rerun passed trace, guards, DoD tools, ruff and mypy, then was interrupted by the owner during pytest at 11 minutes. Re-run the full gate and focused CLI tests after Fable review." }
+      review: "gpt-6-luna self-review: no blocking finding; every declared exact system table and the procrastinate_* prefix is excluded, while the app-table row predicate stays fail-closed. Claude Fable returned no verdict after two weekly-limit failures; do not merge until its review is available.",
+      review_model: "gpt-6-luna self-review; Claude Fable review unavailable (weekly limit; two attempts failed); tools/agent/notify.mjs was called",
+      verification: "Focused server/tests/cli/test_maintenance.py: 25 passed; changed-file ruff and mypy --strict passed. bash tools/ci-local.sh: PASS (trace T0-T10, compose-bench, P7/P8, write hook, OPS-DOD, server ruff/mypy/pytest, web npm ci/typecheck/vitest/storybook). bash -n and shellcheck -x e2e/live/stage-1.sh passed. --drill refusal verified; it remains disabled until an isolated Compose project is implemented." }
   - { id: S1.live, stage: 1, kind: live, status: in_progress, needs: [S1.OPS-CLI, S1.SRV-AUTH],
       what: "e2e/live/stage-1.sh; re-plan checkpoint 1 in docs/roadmap.md",
       note: "2026-11-22 automated live run (agent, branch V/live-e2e, a6e622b): bash e2e/live/verify-all.sh — 53 of 53
