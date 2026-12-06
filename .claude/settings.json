@@ -13,7 +13,15 @@
       "Bash(bash spikes/thinking-probe/run.sh)",
       "Bash(bash spikes/*/run.sh)",
       "Bash(bash ~/reader-live/kernel-runtime.sh *)",
-      "Bash(bash /Users/m1than/reader-live/kernel-runtime.sh *)"
+      "Bash(bash /Users/m1than/reader-live/kernel-runtime.sh *)",
+      "Bash(bash e2e/live/stage-2.sh)",
+      "Bash(bash e2e/live/stage-2.sh *)",
+      "Bash(bash e2e/live/stage-3.sh)",
+      "Bash(bash e2e/live/stage-3.sh *)",
+      "Bash(bash e2e/live/stage-4.sh)",
+      "Bash(bash e2e/live/stage-4.sh *)",
+      "Bash(bash e2e/live/stage-5.sh)",
+      "Bash(bash e2e/live/stage-5.sh *)"
     ],
     "deny": [
       "Read(~/Developer/.token_tg_bot)",
