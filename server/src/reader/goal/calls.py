@@ -1,5 +1,6 @@
-"""Model-turn calls (SRV-GOAL FR-GOAL-6): resolution exactly once, consent reconciled from the stored flag, due
-calls resolved `late` or `late_queued`, and the preamble every intake route runs under the learner lock."""
+"""Model-turn calls (SRV-GOAL FR-GOAL-6): resolution exactly once, consent reconciled from the stored flag,
+due calls resolved `late` or `late_queued`, and the preamble every intake route runs under the learner
+lock."""
 
 from __future__ import annotations
 
@@ -18,10 +19,13 @@ async def resolve(
     conn: AsyncConnection, call_id: uuid.UUID | str, state: str, codes: list[str], output: str | None, *,
     now: dt.datetime, model: str | None = None,
 ) -> uuid.UUID | None:
-    """Resolve a pending call once and apply its outcome to the intake in this transaction; returns the id of the
-    call the outcome requested (a summary after `model done` at the last slot), for the caller to enqueue."""
+    """Resolve a pending call once and apply its outcome to the intake in this transaction; returns the id of
+    the call the outcome requested (a summary after `model done` at the last slot), for the caller to
+    enqueue."""
     call_id = uuid.UUID(str(call_id))
-    owner = (await conn.execute(text("SELECT owner_id FROM goal_calls WHERE id = :c"), {"c": call_id})).scalar()
+    owner = (
+        await conn.execute(text("SELECT owner_id FROM goal_calls WHERE id = :c"), {"c": call_id})
+    ).scalar()
     if owner is None:
         return None
     await lock(conn, owner)
@@ -44,7 +48,8 @@ async def resolve(
             "UPDATE goal_calls SET state = :s, codes = CAST(:codes AS text[]), output = :out, model = :m,"
             " finished_at = :n WHERE id = :c AND state = 'pending'"
         ),
-        {"s": state, "codes": codes, "out": output if state == "ok" else None, "m": model, "n": now, "c": call_id},
+        {"s": state, "codes": codes, "out": output if state == "ok" else None, "m": model, "n": now,
+         "c": call_id},
     )
     if state == "discarded" or it.state.phase not in machine.PENDING:
         return None
@@ -88,8 +93,8 @@ async def prepare(
     allow_closed: bool = False, allow_deleted: bool = False,
 ) -> tuple[Intake, list[uuid.UUID]]:
     """The preamble of every intake route: the learner lock, the learner's own intake (404 intake_unknown), a
-    tombstoned course's intake hidden (404 course_unknown), a closed intake refused (409 intake_closed), then a
-    due pending call resolved and consent reconciled. Returns the intake and the calls to enqueue."""
+    tombstoned course's intake hidden (404 course_unknown), a closed intake refused (409 intake_closed), then
+    a due pending call resolved and consent reconciled. Returns the intake and the calls to enqueue."""
     await lock(conn, owner_id)
     it = await load_intake(conn, intake_id, owner_id)
     if it is None:

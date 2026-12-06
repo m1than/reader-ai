@@ -55,7 +55,7 @@ def jsonb(value: Any) -> Any:
     return json.loads(value) if isinstance(value, str) else value
 
 
-# ---- text and body validation (FR-GOAL-5, FR-GOAL-14) ---------------------------------------------------------
+# ---- text and body validation (FR-GOAL-5, FR-GOAL-14) ------------------------------------------------------
 
 
 def clean(value: Any, max_chars: int, *, required: bool = False) -> str | None:
@@ -164,14 +164,15 @@ async def check_lessons(
         raise GoalError(400, "lesson_unknown")
 
 
-# ---- the course and the current goal (FR-GOAL-13) -------------------------------------------------------------
+# ---- the course and the current goal (FR-GOAL-13) ----------------------------------------------------------
 
 
 async def course_state(conn: AsyncConnection, owner_id: uuid.UUID, course_id: uuid.UUID) -> str | None:
     """'live', 'deleted' or None for a course that is not the learner's."""
     row = (
         await conn.execute(
-            text("SELECT deleted_at FROM courses WHERE id = :c AND owner_id = :o"), {"c": course_id, "o": owner_id}
+            text("SELECT deleted_at FROM courses WHERE id = :c AND owner_id = :o"),
+            {"c": course_id, "o": owner_id},
         )
     ).first()
     if row is None:
@@ -184,7 +185,9 @@ async def live_course(conn: AsyncConnection, owner_id: uuid.UUID, course_id: uui
         raise GoalError(404, "course_unknown")
 
 
-async def version_rows(conn: AsyncConnection, owner_id: uuid.UUID, course_id: uuid.UUID) -> list[dict[str, Any]]:
+async def version_rows(
+    conn: AsyncConnection, owner_id: uuid.UUID, course_id: uuid.UUID
+) -> list[dict[str, Any]]:
     """The course's non-draft rows, highest version first."""
     result = await conn.execute(
         text(
@@ -239,21 +242,24 @@ async def current_goal(conn: AsyncConnection, owner_id: uuid.UUID, course_id: uu
     focus, skip = keep(row["focus_lessons"], live), keep(row["skip_lessons"], live)
     dropped = len(row["focus_lessons"]) - len(focus) + len(row["skip_lessons"]) - len(skip)
     return Goal(
-        **{k: row[k] for k in ("version", "source", "statement", *PHRASING, "goal_kind", "self_level",
-                               "consent_intake", "consent_tutor", "consent_compile", "created_at", "approved_at")},
+        **{k: row[k] for k in (
+            "version", "source", "statement", *PHRASING, "goal_kind", "self_level", "consent_intake",
+            "consent_tutor", "consent_compile", "created_at", "approved_at",
+        )},
         course_id=course_id, use_contexts=tuple(row["use_contexts"]), focus_lessons=focus, skip_lessons=skip,
         dropped=dropped, refocus=len(focus) < len(row["focus_lessons"]),
     )
 
 
-# ---- deletion (FR-GOAL-19) ----------------------------------------------------------------------------------------
+# ---- deletion (FR-GOAL-19) ---------------------------------------------------------------------------------
 
 
 async def delete_goal_data(
     conn: AsyncConnection, owner_id: uuid.UUID, course_id: uuid.UUID | None = None
 ) -> None:
-    """In the caller's transaction: the learner's goal rows of the course (or of every course and every material
-    draft), with their intakes, turns and calls by cascade, and re-asks; then each GOAL_TEXT_HOLDERS entry."""
+    """In the caller's transaction: the learner's goal rows of the course (or of every course and every
+    material draft), with their intakes, turns and calls by cascade, and re-asks; then each GOAL_TEXT_HOLDERS
+    entry."""
     await lock(conn, owner_id)
     await conn.execute(text("SET LOCAL reader.goal_delete = 'on'"))
     if course_id is None:

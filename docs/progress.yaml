@@ -2651,7 +2651,12 @@ tasks:
         fill, calls.resolve, routes, jobs goal.turn and goal.sweep with Deps(provider, clock, jobs), consent,
         versions, drift, relevance, reads, export/import, delete, report) and migration goal_0001; paired changes
         SRV-AUTH VERSION_LOCATIONS and ROUTERS, SRV-EVENTS KIND_MODULES, SRV-OBS VEC-OBS-1 job_args, OPS-DOD
-        operations. Rows 3-7 are separate tasks; until row 4 every intake call is refused and the intake runs as I1" }
+        operations. Rows 3-7 are separate tasks; until row 4 every intake call is refused and the intake runs as I1",
+      built: "2026-12-06: reader.goal (19 modules, migration goal_0001 on its own branch `goal`, depends_on lessons_0003
+        and plan_0001); all 237 tests in server/tests/goal pass (db/api via testcontainers); paired SRV-AUTH
+        (VERSION_LOCATIONS, ROUTERS), SRV-EVENTS (KIND_MODULES), SRV-OBS (VEC-OBS-1 job_args) and OPS-DOD
+        (operations routes) changes with their declared-list tests. One Red oracle fixed with its spec line:
+        test_sweep_db ordered string_agg by the constant 1 (physical order), now by key. $0 spent (fake Provider)" }
   - { id: V.spike.goal-route-order, stage: 6, kind: spike, status: todo,
       needs: [V.owner.adr-0046, V.spike.learner-rules-1b, S6.SRV-LEARNER],
       what: "ADR-0046 Decision 9, slice 2: $0 simulation on the learner-rules harness after part 1b, at the owner's

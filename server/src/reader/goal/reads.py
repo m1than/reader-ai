@@ -41,13 +41,17 @@ async def tutor_input(conn: AsyncConnection, owner_id: uuid.UUID, course_id: uui
     return TutorGoal(goal.statement, first["where"], first["how"], goal.version)
 
 
-async def compile_input(conn: AsyncConnection, owner_id: uuid.UUID, course_id: uuid.UUID) -> CompileGoal | None:
+async def compile_input(
+    conn: AsyncConnection, owner_id: uuid.UUID, course_id: uuid.UUID
+) -> CompileGoal | None:
     """The outcome and use contexts with their content hash, only when consent_compile is on."""
     goal = await current_goal(conn, owner_id, course_id)
     if goal is None or not goal.consent_compile:
         return None
     contexts = [dict(u) for u in goal.use_contexts]
-    canonical = json.dumps([goal.outcome, contexts], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    canonical = json.dumps(
+        [goal.outcome, contexts], ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
     return CompileGoal(
         goal.outcome, tuple(contexts), goal.version, hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     )

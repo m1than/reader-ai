@@ -21,7 +21,8 @@ _BOOLS: Final = ("consent_intake", "consent_tutor", "consent_compile")
 
 
 class ImportRefused(ValueError):
-    """A goals.jsonl line failed validation, or rows already exist for a mapped course; nothing was written."""
+    """A goals.jsonl line failed validation, or rows already exist for a mapped course; nothing was
+    written."""
 
 
 def _plain(value: Any) -> Any:
@@ -113,7 +114,8 @@ def _line(raw: Any) -> dict[str, Any]:
     except GoalError:
         raise ImportRefused("field") from None
     return {
-        **values, "course_id": course_id, "material_id": material, "version": version, "supersedes": supersedes,
+        **values, "course_id": course_id, "material_id": material, "version": version,
+        "supersedes": supersedes,
         "state": state, "source": raw["source"], "statement_draft_source": raw["statement_draft_source"],
         **{k: raw[k] for k in _BOOLS}, "created_at": created, "approved_at": approved,
     }
@@ -123,8 +125,9 @@ async def import_goals(
     conn: AsyncConnection, owner_id: uuid.UUID, data: bytes, course_map: Mapping[uuid.UUID, uuid.UUID],
     lesson_map: Mapping[uuid.UUID, uuid.UUID],
 ) -> None:
-    """Restore exported lines into a learner with no goal rows for the mapped courses, under the learner lock;
-    course and lesson ids through the maps (an unmapped lesson is dropped, an unmapped course skips the line)."""
+    """Restore exported lines into a learner with no goal rows for the mapped courses, under the learner
+    lock; course and lesson ids through the maps (an unmapped lesson is dropped, an unmapped course skips the
+    line)."""
     await lock(conn, owner_id)
     try:
         raw_lines = [json.loads(line) for line in data.decode("utf-8").splitlines() if line.strip()]
@@ -156,9 +159,9 @@ async def import_goals(
     for row in rows:
         await conn.execute(
             text(
-                f"INSERT INTO learner_goals (owner_id, {', '.join(columns)}, use_contexts, focus_lessons,"
-                f" skip_lessons) VALUES (:owner_id, {', '.join(':' + c for c in columns)}, CAST(:uc AS jsonb),"
-                " CAST(:fl AS uuid[]), CAST(:sl AS uuid[]))"  # noqa: S608 - fixed column names
+                f"INSERT INTO learner_goals (owner_id, {', '.join(columns)}, use_contexts,"  # noqa: S608
+                f" focus_lessons, skip_lessons) VALUES (:owner_id, {', '.join(':' + c for c in columns)},"
+                " CAST(:uc AS jsonb), CAST(:fl AS uuid[]), CAST(:sl AS uuid[]))"
             ),
             {"owner_id": owner_id, **{c: row[c] for c in columns}, "uc": json.dumps(row["use_contexts"]),
              "fl": row["focus_lessons"], "sl": row["skip_lessons"]},

@@ -1,5 +1,5 @@
-"""SRV-GOAL's bounds as code constants, equal to spec/modules/SRV-GOAL.yaml `bounds` (the intake's caps live in
-intake.yaml; test_cost checks the cost bounds against VEC-GOAL-8)."""
+"""SRV-GOAL's bounds as code constants, equal to spec/modules/SRV-GOAL.yaml `bounds` (the intake's caps live
+in intake.yaml; test_cost checks the cost bounds against VEC-GOAL-8)."""
 
 from __future__ import annotations
 

@@ -1,10 +1,9 @@
-"""One intake in the database (SRV-GOAL FR-GOAL-3..6, -10): load it with its draft, apply a slot-machine event
-with every side effect FR-GOAL-5 and FR-GOAL-6 name (the step, `shown_at`, the asked turn, the prefill, the draft
-statement, a requested call) and render the learner's view. Callers hold the learner lock."""
+"""One intake in the database (SRV-GOAL FR-GOAL-3..6, -10): load it with its draft, apply a slot-machine
+event with every side effect FR-GOAL-5 and FR-GOAL-6 name (the step, `shown_at`, the asked turn, the prefill,
+the draft statement, a requested call) and render the learner's view. Callers hold the learner lock."""
 
 from __future__ import annotations
 
-import dataclasses
 import datetime as dt
 import json
 import uuid
@@ -54,7 +53,9 @@ _LOAD = (
 
 async def load_intake(conn: AsyncConnection, intake_id: uuid.UUID, owner_id: uuid.UUID) -> Intake | None:
     row = (
-        await conn.execute(text(f"{_LOAD} WHERE i.id = :i AND i.owner_id = :o"), {"i": intake_id, "o": owner_id})
+        await conn.execute(
+            text(f"{_LOAD} WHERE i.id = :i AND i.owner_id = :o"), {"i": intake_id, "o": owner_id}
+        )
     ).mappings().first()
     if row is None:
         return None
@@ -79,7 +80,8 @@ async def turns(conn: AsyncConnection, intake_id: uuid.UUID) -> list[dict[str, A
 
 
 def answers_of(script: Script, rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """FR-GOAL-10's `answers` from non-superseded turns: per text slot, the question's answer and the probes'."""
+    """FR-GOAL-10's `answers` from non-superseded turns: per text slot, the question's answer and the
+    probes'."""
     out: dict[str, dict[str, Any]] = {}
     for r in rows:
         if r["answer"] is None or script.slot(r["slot"]).kind != "text":
@@ -115,8 +117,8 @@ async def apply(
     conn: AsyncConnection, it: Intake, event: dict[str, Any], now: dt.datetime, *, bump: bool = True,
     output: str | None = None, answer: str | None = None,
 ) -> uuid.UUID | None:
-    """Advance the machine by `event` (StepError leaves everything unchanged) and write its effects; returns the
-    id of the call the step requested, inserted here, for the caller to enqueue after commit."""
+    """Advance the machine by `event` (StepError leaves everything unchanged) and write its effects; returns
+    the id of the call the step requested, inserted here, for the caller to enqueue after commit."""
     before = it.state
     after = machine.advance(before, event)
     params: dict[str, Any] = {"i": it.id, "n": now}
@@ -129,14 +131,15 @@ async def apply(
     if "answer" in event or "pick" in event:  # the current step's turn
         await conn.execute(
             text(
-                "UPDATE goal_turns SET answer = :a, answered_at = :n WHERE id = (SELECT max(id) FROM goal_turns"
-                " WHERE intake_id = :i AND NOT superseded)"
+                "UPDATE goal_turns SET answer = :a, answered_at = :n WHERE id = (SELECT max(id)"
+                " FROM goal_turns WHERE intake_id = :i AND NOT superseded)"
             ),
             {**params, "a": answer},
         )
     if "redo" in event:
         await conn.execute(
-            text("UPDATE goal_turns SET superseded = true WHERE intake_id = :i AND slot = :s AND NOT superseded"),
+            text("UPDATE goal_turns SET superseded = true WHERE intake_id = :i AND slot = :s"
+                 " AND NOT superseded"),
             {**params, "s": event["redo"]},
         )
     step = it.step + (1 if bump else 0)
@@ -172,7 +175,8 @@ async def apply(
             by_model = after.by == "model" and output is not None
             draft = output if by_model else fill.template_statement(it.script, it.language, answers)
             await conn.execute(
-                text("UPDATE learner_goals SET statement_draft = :d, statement_draft_source = :s WHERE id = :g"),
+                text("UPDATE learner_goals SET statement_draft = :d, statement_draft_source = :s"
+                     " WHERE id = :g"),
                 {"d": draft, "s": "model" if by_model else "template", "g": it.goal_id},
             )
     requested: uuid.UUID | None = None
@@ -180,8 +184,8 @@ async def apply(
         requested = (
             await conn.execute(
                 text(
-                    "INSERT INTO goal_calls (owner_id, intake_id, kind, slot, step, submitted_at, deadline_at,"
-                    " state) VALUES (:o, :i, :k, :s, :st, :n, :d, 'pending') RETURNING id"
+                    "INSERT INTO goal_calls (owner_id, intake_id, kind, slot, step, submitted_at,"
+                    " deadline_at, state) VALUES (:o, :i, :k, :s, :st, :n, :d, 'pending') RETURNING id"
                 ),
                 {**params, "o": it.owner_id, "k": "summary" if after.phase == "summary_pending" else "probe",
                  "s": after.slot, "st": step, "d": now + dt.timedelta(seconds=it.script.caps.deadline_s)},
@@ -198,7 +202,7 @@ async def apply(
     return requested
 
 
-# ---- the view (FR-GOAL-5) -----------------------------------------------------------------------------------------
+# ---- the view (FR-GOAL-5) ----------------------------------------------------------------------------------
 
 
 async def view(conn: AsyncConnection, it: Intake) -> dict[str, Any]:
@@ -207,8 +211,8 @@ async def view(conn: AsyncConnection, it: Intake) -> dict[str, Any]:
     goal = (
         await conn.execute(
             text(
-                f"SELECT {', '.join(PHRASING)}, use_contexts, goal_kind, self_level, focus_lessons, skip_lessons,"
-                " statement_draft, consent_intake FROM learner_goals WHERE id = :g"  # noqa: S608
+                f"SELECT {', '.join(PHRASING)}, use_contexts, goal_kind, self_level, focus_lessons,"  # noqa: S608
+                " skip_lessons, statement_draft, consent_intake FROM learner_goals WHERE id = :g"
             ),
             {"g": it.goal_id},
         )
@@ -217,7 +221,8 @@ async def view(conn: AsyncConnection, it: Intake) -> dict[str, Any]:
     if s.phase == "ask":
         current = (
             await conn.execute(
-                text("SELECT asked FROM goal_turns WHERE intake_id = :i AND NOT superseded ORDER BY id DESC LIMIT 1"),
+                text("SELECT asked FROM goal_turns WHERE intake_id = :i AND NOT superseded"
+                     " ORDER BY id DESC LIMIT 1"),
                 {"i": it.id},
             )
         ).scalar()
@@ -225,8 +230,8 @@ async def view(conn: AsyncConnection, it: Intake) -> dict[str, Any]:
     if s.slot == "Q6" and s.phase == "ask" and it.course_id is not None:
         result = await conn.execute(
             text(
-                "SELECT id, ordinal, title FROM lessons WHERE course_id = :c AND owner_id = :o AND deleted_at IS NULL"
-                " ORDER BY ordinal, id"
+                "SELECT id, ordinal, title FROM lessons WHERE course_id = :c AND owner_id = :o"
+                " AND deleted_at IS NULL ORDER BY ordinal, id"
             ),
             {"c": it.course_id, "o": it.owner_id},
         )
@@ -270,7 +275,3 @@ def start_extras(script: Script, language: str) -> dict[str, Any]:
         "frame": script.slot("Q0").text[language],
         "consent_texts": {k: v[language] for k, v in script.consent_texts.items()},
     }
-
-
-def replace_state(it: Intake, **changes: Any) -> Intake:
-    return dataclasses.replace(it, **changes)

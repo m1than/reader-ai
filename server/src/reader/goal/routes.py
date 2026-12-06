@@ -1,6 +1,6 @@
-"""The goal routes as data for SRV-AUTH's ROUTERS (SRV-GOAL FR-GOAL-3, -5, -11..-14, -17, -19). Every route acts
-only on the signed-in learner's rows and every write runs under the learner lock (FR-GOAL-22). Logs carry the
-route and its outcome code only, never goal text (FR-GOAL-21)."""
+"""The goal routes as data for SRV-AUTH's ROUTERS (SRV-GOAL FR-GOAL-3, -5, -11..-14, -17, -19). Every route
+acts only on the signed-in learner's rows and every write runs under the learner lock (FR-GOAL-22). Logs carry
+the route and its outcome code only, never goal text (FR-GOAL-21)."""
 
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ from .script import Script, load
 from .store import (
     PHRASING,
     GoalError,
+    body_values,
     check_lessons,
     chip,
     clean,
@@ -46,7 +47,8 @@ APPROVE_KEYS: Final = frozenset(
      "consent_tutor", "consent_compile"}
 )
 BODY_KEYS: Final = frozenset(
-    {"statement", *PHRASING, "use_contexts", "goal_kind", "self_level", "focus_lessons", "skip_lessons", "consent"}
+    {"statement", *PHRASING, "use_contexts", "goal_kind", "self_level", "focus_lessons", "skip_lessons",
+     "consent"}
 )
 
 
@@ -101,7 +103,7 @@ async def _enqueue(ctx: Ctx, requested: list[uuid.UUID], now: dt.datetime) -> No
         call_id = todo.pop(0)
         try:
             await ctx.request.app.state.jobs.enqueue(params.TURN_KIND, {"call_id": str(call_id)})
-        except Exception as failure:  # noqa: BLE001 - any queue failure resolves the call
+        except Exception as failure:  # any queue failure resolves the call
             log.warning("goal enqueue_failed call=%s error=%s", call_id, type(failure).__name__)
             async with ctx.engine.begin() as conn:
                 follow = await calls.resolve(conn, call_id, "error", ["enqueue_failed"], None, now=now)
@@ -134,7 +136,7 @@ async def _body(ctx: Ctx) -> dict[str, Any]:
     return body
 
 
-# ---- FR-GOAL-3: start ---------------------------------------------------------------------------------------------
+# ---- FR-GOAL-3: start --------------------------------------------------------------------------------------
 
 
 def _key_text(value: Any, max_chars: int) -> str:
@@ -173,7 +175,9 @@ async def start(ctx: Ctx) -> Response:
         if course_id is not None:
             await live_course(conn, owner, course_id)
             title = str(
-                (await conn.execute(text("SELECT title FROM courses WHERE id = :c"), {"c": course_id})).scalar()
+                (
+                    await conn.execute(text("SELECT title FROM courses WHERE id = :c"), {"c": course_id})
+                ).scalar()
             )
             existing = (
                 await conn.execute(
@@ -210,14 +214,16 @@ async def start(ctx: Ctx) -> Response:
                 ).scalar_one()
                 if drafts >= params.OPEN_MATERIAL_DRAFTS_MAX:
                     raise GoalError(429, "too_many_drafts")
-            intake_id, status = await _insert_intake(conn, script, owner, course_id, material_id, title, language,
-                                                     consent, now), 201
+            intake_id = await _insert_intake(
+                conn, script, owner, course_id, material_id, title, language, consent, now
+            )
+            status = 201
     return await _view_response(ctx, intake_id, status, extras=True)
 
 
 async def _insert_intake(
-    conn: AsyncConnection, script: Script, owner: uuid.UUID, course_id: uuid.UUID | None, material_id: str | None,
-    title: str, language: str, consent: bool, now: dt.datetime,
+    conn: AsyncConnection, script: Script, owner: uuid.UUID, course_id: uuid.UUID | None,
+    material_id: str | None, title: str, language: str, consent: bool, now: dt.datetime,
 ) -> uuid.UUID:
     goal_id = (
         await conn.execute(
@@ -233,7 +239,8 @@ async def _insert_intake(
         await conn.execute(
             text(
                 "INSERT INTO goal_intakes (owner_id, goal_id, language, course_title, machine, phase, step,"
-                " shown_at, created_at) VALUES (:o, :g, :l, :t, CAST(:m AS jsonb), :p, 1, :n, :n) RETURNING id"
+                " shown_at, created_at) VALUES (:o, :g, :l, :t, CAST(:m AS jsonb), :p, 1, :n, :n)"
+                " RETURNING id"
             ),
             {"o": owner, "g": goal_id, "l": language, "t": title, "m": json.dumps(state.to_json()),
              "p": state.phase, "n": now},
@@ -244,12 +251,13 @@ async def _insert_intake(
             "INSERT INTO goal_turns (owner_id, intake_id, slot, probe, asked, asked_by, asked_at)"
             " VALUES (:o, :i, :s, 0, :a, 'script', :n)"
         ),
-        {"o": owner, "i": intake_id, "s": state.slot, "a": script.slot(state.slot).question[language], "n": now},
+        {"o": owner, "i": intake_id, "s": state.slot, "a": script.slot(state.slot).question[language],
+         "n": now},
     )
     return intake_id
 
 
-# ---- FR-GOAL-5: the intake routes -----------------------------------------------------------------------------
+# ---- FR-GOAL-5: the intake routes --------------------------------------------------------------------------
 
 
 def _parse_step(script: Script, body: dict[str, Any]) -> tuple[int, str, dict[str, Any]]:
@@ -311,12 +319,13 @@ async def post_step(ctx: Ctx) -> Response:
         seconds = max((now - it.shown_at).total_seconds(), 0.0)
         if action == "pick" and s.phase == "ask" and s.slot == "Q6" and it.course_id is not None:
             await check_lessons(conn, it.owner_id, it.course_id, parsed["focus"], parsed["skip"])
-        event: dict[str, Any] = {
+        events: dict[str, dict[str, Any]] = {
             "answer": {"answer": s.slot, "seconds": seconds},
             "skip": {"skip": s.slot},
             "form": {"form": s.slot},
             "pick": {"pick": s.slot, "seconds": seconds},
-        }[action]
+        }
+        event = events[action]
         goal_id = it.goal_id
         new = await apply(conn, it, event, now, answer=parsed.get("answer"))
         if new is not None:
@@ -329,8 +338,8 @@ async def post_step(ctx: Ctx) -> Response:
             )
         if action == "pick":
             await conn.execute(
-                text("UPDATE learner_goals SET focus_lessons = CAST(:f AS uuid[]), skip_lessons = CAST(:s AS uuid[])"
-                     " WHERE id = :g"),
+                text("UPDATE learner_goals SET focus_lessons = CAST(:f AS uuid[]),"
+                     " skip_lessons = CAST(:s AS uuid[]) WHERE id = :g"),
                 {"f": parsed["focus"], "s": parsed["skip"], "g": goal_id},
             )
         await conn.execute(
@@ -344,7 +353,9 @@ async def _view_response_in(conn: AsyncConnection, it: Any) -> Response:
     return JSONResponse(await view(conn, it))
 
 
-async def _event_route(ctx: Ctx, make: Callable[[dict[str, Any]], dict[str, Any]], *, consent: bool = False) -> Response:
+async def _event_route(
+    ctx: Ctx, make: Callable[[dict[str, Any]], dict[str, Any]], *, consent: bool = False
+) -> Response:
     intake_id, now = _intake_id(ctx), _now(ctx)
     body = await ctx.json()
     if body is None:
@@ -406,11 +417,13 @@ async def discard(ctx: Ctx) -> Response:
             raise GoalError(404, "intake_unknown")
         if it.phase == "closed":
             raise GoalError(409, "intake_closed")
-        await conn.execute(text("DELETE FROM learner_goals WHERE id = :g AND state = 'draft'"), {"g": it.goal_id})
+        await conn.execute(
+            text("DELETE FROM learner_goals WHERE id = :g AND state = 'draft'"), {"g": it.goal_id}
+        )
     return Response(status_code=204)
 
 
-# ---- FR-GOAL-11: approve ----------------------------------------------------------------------------------------
+# ---- FR-GOAL-11: approve -----------------------------------------------------------------------------------
 
 
 async def approve(ctx: Ctx) -> Response:
@@ -418,8 +431,6 @@ async def approve(ctx: Ctx) -> Response:
     body = await _body(ctx)
     if not set(body) <= APPROVE_KEYS or "statement" not in body:
         raise invalid()
-    from .store import body_values
-
     values = body_values(script, body, partial=True)
     for key in ("consent_tutor", "consent_compile"):
         if key in body:
@@ -434,14 +445,16 @@ async def approve(ctx: Ctx) -> Response:
         course = it.course_id
         draft = (
             await conn.execute(
-                text("SELECT focus_lessons, skip_lessons, statement_draft, statement_draft_source FROM learner_goals"
-                     " WHERE id = :g"),
+                text("SELECT focus_lessons, skip_lessons, statement_draft, statement_draft_source"
+                     " FROM learner_goals WHERE id = :g"),
                 {"g": it.goal_id},
             )
         ).mappings().one()
         live = set(await live_lessons(conn, owner, course))
         if "focus_lessons" in values or "skip_lessons" in values:
-            await check_lessons(conn, owner, course, values.get("focus_lessons", []), values.get("skip_lessons", []))
+            await check_lessons(
+                conn, owner, course, values.get("focus_lessons", []), values.get("skip_lessons", [])
+            )
         focus = values.get("focus_lessons", list(keep(draft["focus_lessons"], live)))
         skip = values.get("skip_lessons", list(keep(draft["skip_lessons"], live)))
         if set(focus) & set(skip):
@@ -452,7 +465,8 @@ async def approve(ctx: Ctx) -> Response:
         version = (top or 0) + 1
         sets = {k: v for k, v in values.items() if k != "use_contexts"}
         assignments = ", ".join(
-            f"{k} = CAST(:{k} AS uuid[])" if k in ("focus_lessons", "skip_lessons") else f"{k} = :{k}" for k in sets
+            f"{k} = CAST(:{k} AS uuid[])" if k in ("focus_lessons", "skip_lessons") else f"{k} = :{k}"
+            for k in sets
         )
         if "use_contexts" in values:
             assignments += ", use_contexts = CAST(:use_contexts AS jsonb)"
@@ -479,7 +493,7 @@ async def approve(ctx: Ctx) -> Response:
     return JSONResponse({"version": version}, status_code=201)
 
 
-# ---- FR-GOAL-12: attach -------------------------------------------------------------------------------------------
+# ---- FR-GOAL-12: attach ------------------------------------------------------------------------------------
 
 
 async def attach(ctx: Ctx) -> Response:
@@ -497,7 +511,8 @@ async def attach(ctx: Ctx) -> Response:
             await conn.execute(
                 text(
                     "SELECT g.id, i.id FROM learner_goals g JOIN goal_intakes i ON i.goal_id = g.id"
-                    " WHERE g.owner_id = :o AND g.material_id = :m AND g.state = 'draft' AND g.course_id IS NULL"
+                    " WHERE g.owner_id = :o AND g.material_id = :m AND g.state = 'draft'"
+                    " AND g.course_id IS NULL"
                 ),
                 {"o": owner, "m": body["material_id"]},
             )
@@ -506,13 +521,16 @@ async def attach(ctx: Ctx) -> Response:
             return JSONResponse({"attached": False})
         taken = (
             await conn.execute(
-                text("SELECT 1 FROM learner_goals WHERE owner_id = :o AND course_id = :c AND state = 'draft'"),
+                text("SELECT 1 FROM learner_goals WHERE owner_id = :o AND course_id = :c"
+                     " AND state = 'draft'"),
                 {"o": owner, "c": course},
             )
         ).first()
         if taken is not None:
             raise GoalError(409, "draft_exists")
-        await conn.execute(text("UPDATE learner_goals SET course_id = :c WHERE id = :g"), {"c": course, "g": found[0]})
+        await conn.execute(
+            text("UPDATE learner_goals SET course_id = :c WHERE id = :g"), {"c": course, "g": found[0]}
+        )
         it, requested = await calls.prepare(conn, found[1], owner, now)
         new = await apply(conn, it, {"attach": True}, now)
         if new is not None:
@@ -521,7 +539,7 @@ async def attach(ctx: Ctx) -> Response:
     return JSONResponse({"attached": True, "intake_id": str(found[1])})
 
 
-# ---- FR-GOAL-13: the goal page ------------------------------------------------------------------------------------
+# ---- FR-GOAL-13: the goal page -----------------------------------------------------------------------------
 
 
 def _course_param(ctx: Ctx) -> uuid.UUID:
@@ -591,7 +609,7 @@ async def page(ctx: Ctx) -> Response:
     })
 
 
-# ---- FR-GOAL-14: edit and withdraw ---------------------------------------------------------------------------------
+# ---- FR-GOAL-14: edit and withdraw -------------------------------------------------------------------------
 
 
 async def post_version(ctx: Ctx) -> Response:
@@ -612,13 +630,12 @@ async def post_version(ctx: Ctx) -> Response:
         fields = body.get("fields")
         if not isinstance(fields, dict) or not set(fields) <= BODY_KEYS:
             raise invalid()
-        from .store import body_values
-
         values = body_values(script, fields, partial=False)
         consent = fields.get("consent", {"tutor": False, "compile": False})
         if not isinstance(consent, dict) or set(consent) != {"tutor", "compile"}:
             raise invalid()
-        values["consent_tutor"], values["consent_compile"] = _bool(consent["tutor"]), _bool(consent["compile"])
+        values["consent_tutor"] = _bool(consent["tutor"])
+        values["consent_compile"] = _bool(consent["compile"])
     elif "fields" in body:
         raise invalid()
     owner, now = ctx.signed_in.id, _now(ctx)
@@ -636,9 +653,12 @@ async def post_version(ctx: Ctx) -> Response:
         else:
             if top is None or top["state"] != "approved":
                 raise GoalError(409, "version_stale")
-            values = {"statement": None, **dict.fromkeys(PHRASING, None), "use_contexts": [], "goal_kind": None,
-                      "self_level": None, "focus_lessons": [], "skip_lessons": [], "consent_intake": False,
-                      "consent_tutor": False, "consent_compile": False}
+            empty: dict[str, Any] = {"statement": None, "use_contexts": [], "goal_kind": None,
+                                     "self_level": None, "focus_lessons": [], "skip_lessons": [],
+                                     "consent_intake": False, "consent_tutor": False,
+                                     "consent_compile": False}
+            empty.update(dict.fromkeys(PHRASING))
+            values = empty
             state, approved_at = "withdrawn", None
         version = (base or 0) + 1
         await insert_version(conn, owner, course, version, base, state, "edit", values, now, approved_at)
@@ -646,18 +666,22 @@ async def post_version(ctx: Ctx) -> Response:
 
 
 async def insert_version(
-    conn: AsyncConnection, owner: uuid.UUID, course: uuid.UUID, version: int, supersedes: int | None, state: str,
-    source: str, values: dict[str, Any], created_at: dt.datetime, approved_at: dt.datetime | None,
+    conn: AsyncConnection, owner: uuid.UUID, course: uuid.UUID, version: int, supersedes: int | None,
+    state: str, source: str, values: dict[str, Any], created_at: dt.datetime, approved_at: dt.datetime | None,
 ) -> None:
     """One non-draft row (edit, withdraw, recheck); every value from the learner's request or the current
     version (FR-GOAL-11)."""
-    cols = ("statement", *PHRASING, "goal_kind", "self_level", "consent_intake", "consent_tutor", "consent_compile")
+    cols = (
+        "statement", *PHRASING, "goal_kind", "self_level", "consent_intake", "consent_tutor",
+        "consent_compile",
+    )
     await conn.execute(
         text(
-            f"INSERT INTO learner_goals (owner_id, course_id, version, supersedes, state, source, {', '.join(cols)},"
-            " use_contexts, focus_lessons, skip_lessons, created_at, approved_at) VALUES (:o, :c, :v, :sup, :st, :src,"
-            f" {', '.join(':' + c for c in cols)}, CAST(:uc AS jsonb), CAST(:fl AS uuid[]), CAST(:sl AS uuid[]),"
-            " :ca, :aa)"  # noqa: S608 - fixed column names
+            "INSERT INTO learner_goals (owner_id, course_id, version, supersedes, state, source,"  # noqa: S608
+            f" {', '.join(cols)}, use_contexts, focus_lessons, skip_lessons, created_at,"
+            " approved_at) VALUES (:o, :c, :v, :sup, :st, :src,"
+            f" {', '.join(':' + c for c in cols)}, CAST(:uc AS jsonb), CAST(:fl AS uuid[]),"
+            " CAST(:sl AS uuid[]), :ca, :aa)"
         ),
         {"o": owner, "c": course, "v": version, "sup": supersedes, "st": state, "src": source,
          **{c: values[c] for c in cols}, "uc": json.dumps(values["use_contexts"]),
@@ -666,14 +690,14 @@ async def insert_version(
     )
 
 
-# ---- FR-GOAL-17: re-asks ------------------------------------------------------------------------------------------
+# ---- FR-GOAL-17: re-asks -----------------------------------------------------------------------------------
 
 
 async def _open_reask(conn: AsyncConnection, owner: uuid.UUID, course: uuid.UUID) -> Any:
     return (
         await conn.execute(
-            text("SELECT id, trigger FROM goal_reasks WHERE owner_id = :o AND course_id = :c AND answer IS NULL"
-                 " ORDER BY offered_at DESC LIMIT 1"),
+            text("SELECT id, trigger FROM goal_reasks WHERE owner_id = :o AND course_id = :c"
+                 " AND answer IS NULL ORDER BY offered_at DESC LIMIT 1"),
             {"o": owner, "c": course},
         )
     ).first()
@@ -717,7 +741,8 @@ async def _goal_info(conn: AsyncConnection, goal: Any) -> drift.GoalInfo | None:
 async def _plan(conn: AsyncConnection, course: uuid.UUID) -> drift.PlanInfo | None:
     row = (
         await conn.execute(
-            text("SELECT start_date, total_weeks, confirmed_at FROM study_plans WHERE course_id = :c"), {"c": course}
+            text("SELECT start_date, total_weeks, confirmed_at FROM study_plans WHERE course_id = :c"),
+            {"c": course},
         )
     ).first()
     return None if row is None else drift.PlanInfo(row[0], row[1], row[2])
@@ -775,7 +800,9 @@ async def answer_reask(ctx: Ctx) -> Response:
                 "skip_lessons": list(goal.skip_lessons), "consent_intake": goal.consent_intake,
                 "consent_tutor": goal.consent_tutor, "consent_compile": goal.consent_compile,
             }
-            await insert_version(conn, owner, course, recheck, goal.version, "approved", "recheck", values, now, now)
+            await insert_version(
+                conn, owner, course, recheck, goal.version, "approved", "recheck", values, now, now
+            )
         await conn.execute(
             text("UPDATE goal_reasks SET answer = :a, answered_at = :n, recheck_version = :v WHERE id = :r"),
             {"a": answer, "n": now, "v": recheck, "r": rid},
@@ -783,7 +810,7 @@ async def answer_reask(ctx: Ctx) -> Response:
     return JSONResponse({"id": str(rid), "answer": answer, "version": recheck})
 
 
-# ---- FR-GOAL-19: the goal-page delete -----------------------------------------------------------------------------
+# ---- FR-GOAL-19: the goal-page delete ----------------------------------------------------------------------
 
 
 async def delete_goal(ctx: Ctx) -> Response:

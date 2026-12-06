@@ -53,7 +53,8 @@ async def counters(
             late_queued += 1
     rows = (
         await conn.execute(
-            text("SELECT slot, answered_at FROM goal_turns WHERE intake_id = :i AND NOT superseded AND probe = 0"),
+            text("SELECT slot, answered_at FROM goal_turns WHERE intake_id = :i AND NOT superseded"
+                 " AND probe = 0"),
             {"i": it.id},
         )
     ).all()
@@ -64,7 +65,8 @@ async def counters(
     s = it.state
     return {
         "learner_turns": s.turns, "active_seconds": int(s.seconds), "calls": made, "fallbacks": fallbacks,
-        "refused": refused, "discarded": discarded, "late_queued": late_queued, "redos": s.redos, "cap": s.cap,
+        "refused": refused, "discarded": discarded, "late_queued": late_queued, "redos": s.redos,
+        "cap": s.cap,
         "summary_source": source, "statement_draft_chars": len(draft) if draft is not None else None,
         "statement_edit_chars": levenshtein(draft or "", statement), "slots": slots,
     }
@@ -76,8 +78,9 @@ async def intakes(conn: AsyncConnection, owner_id: uuid.UUID) -> list[dict[str, 
     result = await conn.execute(
         text(
             "SELECT i.id, g.course_id, g.version, i.learner_turns, i.active_seconds, i.calls, i.fallbacks,"
-            " i.refused, i.discarded, i.late_queued, i.redos, i.cap, i.summary_source, i.statement_draft_chars,"
-            " i.statement_edit_chars, i.slots, i.closed_at, g.use_contexts, g.evidence IS NOT NULL AS evidence"
+            " i.refused, i.discarded, i.late_queued, i.redos, i.cap, i.summary_source,"
+            " i.statement_draft_chars, i.statement_edit_chars, i.slots, i.closed_at, g.use_contexts,"
+            " g.evidence IS NOT NULL AS evidence"
             " FROM goal_intakes i JOIN learner_goals g ON g.id = i.goal_id"
             " WHERE i.owner_id = :o AND i.phase = 'closed' ORDER BY i.closed_at, i.id"
         ),

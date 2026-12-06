@@ -17,7 +17,9 @@ depends_on = ("lessons_0003", "plan_0001")
 
 _OWNER = "owner_id uuid NOT NULL REFERENCES users (id) ON DELETE RESTRICT"
 _TEXT = "text NULL CHECK (char_length({0}) <= 500)"
-_PHRASING = ("outcome", "why", "evidence", "experience", "obstacle", "if_then", "statement", "statement_draft")
+_PHRASING = (
+    "outcome", "why", "evidence", "experience", "obstacle", "if_then", "statement", "statement_draft",
+)
 _GOAL_KIND = "'apply_at_work', 'own_project', 'exam', 'career_change', 'teach_others', 'curiosity', 'other'"
 _SELF_LEVEL = "'new', 'some', 'practiced'"
 
@@ -51,7 +53,8 @@ UPGRADE = (
         CONSTRAINT learner_goals_version CHECK ((version IS NULL) = (state = 'draft')),
         CONSTRAINT learner_goals_attached CHECK (state = 'draft' OR course_id IS NOT NULL),
         CONSTRAINT learner_goals_approved CHECK (
-            state <> 'approved' OR (approved_at IS NOT NULL AND statement IS NOT NULL AND btrim(statement) <> '')
+            state <> 'approved'
+            OR (approved_at IS NOT NULL AND statement IS NOT NULL AND btrim(statement) <> '')
         ),
         CONSTRAINT learner_goals_numbering UNIQUE (owner_id, course_id, version)
     )""",
@@ -67,7 +70,8 @@ UPGRADE = (
         course_title text NOT NULL CHECK (char_length(course_title) BETWEEN 1 AND 200),
         machine jsonb NOT NULL,
         phase text NOT NULL
-            CHECK (phase IN ('ask', 'pending', 'form', 'wait_course', 'summary_pending', 'summary', 'closed')),
+            CHECK (phase IN ('ask', 'pending', 'form', 'wait_course', 'summary_pending', 'summary',
+                'closed')),
         step integer NOT NULL,
         shown_at timestamptz NOT NULL,
         last_body_sha256 text NULL,
@@ -111,8 +115,8 @@ UPGRADE = (
         submitted_at timestamptz NOT NULL,
         deadline_at timestamptz NOT NULL,
         started_at timestamptz NULL,
-        state text NOT NULL CHECK (state IN ('pending', 'ok', 'done', 'invalid', 'late', 'late_queued', 'error',
-            'refused', 'discarded')),
+        state text NOT NULL CHECK (state IN ('pending', 'ok', 'done', 'invalid', 'late', 'late_queued',
+            'error', 'refused', 'discarded')),
         codes text[] NOT NULL DEFAULT '{{}}',
         output text NULL CHECK (char_length(output) <= 500),
         model text NULL,

@@ -93,23 +93,28 @@ async def _enqueue(deps: Deps, engine: AsyncEngine, call_id: uuid.UUID | None) -
         try:
             await deps.jobs().enqueue(params.TURN_KIND, {"call_id": str(call_id)})
             return
-        except Exception as failure:  # noqa: BLE001 - any queue failure resolves the call
+        except Exception as failure:  # any queue failure resolves the call
             log.warning("goal.turn enqueue_failed call=%s error=%s", call_id, type(failure).__name__)
             async with engine.begin() as conn:
-                call_id = await calls.resolve(conn, call_id, "error", ["enqueue_failed"], None, now=deps.clock())
+                call_id = await calls.resolve(
+                    conn, call_id, "error", ["enqueue_failed"], None, now=deps.clock()
+                )
 
 
 async def _precheck(deps: Deps, engine: AsyncEngine, call_id: uuid.UUID) -> tuple[StageCall | None, Any]:
     """Under the learner lock, in a transaction of its own: the checks before a call; returns the StageCall to
     make (with `started_at` set and committed) or None, and a call the checks' resolution requested."""
     async with engine.begin() as conn:
-        owner = (await conn.execute(text("SELECT owner_id FROM goal_calls WHERE id = :c"), {"c": call_id})).scalar()
+        owner = (
+            await conn.execute(text("SELECT owner_id FROM goal_calls WHERE id = :c"), {"c": call_id})
+        ).scalar()
         if owner is None:
             return None, None
         await lock(conn, owner)
         row = (
             await conn.execute(
-                text("SELECT intake_id, kind, slot, state, submitted_at, deadline_at FROM goal_calls WHERE id = :c"),
+                text("SELECT intake_id, kind, slot, state, submitted_at, deadline_at FROM goal_calls"
+                     " WHERE id = :c"),
                 {"c": call_id},
             )
         ).mappings().one()
@@ -133,13 +138,19 @@ async def _precheck(deps: Deps, engine: AsyncEngine, call_id: uuid.UUID) -> tupl
                                        slot.probe_cap - it.state.probe)
         else:
             text_prompt = prompt.build("summary", it.language, it.course_title, transcript)
-        handle = (await conn.execute(text("SELECT handle FROM users WHERE id = :o"), {"o": owner})).scalar_one()
-        await conn.execute(text("UPDATE goal_calls SET started_at = :n WHERE id = :c"), {"n": now, "c": call_id})
+        handle = (
+            await conn.execute(text("SELECT handle FROM users WHERE id = :o"), {"o": owner})
+        ).scalar_one()
+        await conn.execute(
+            text("UPDATE goal_calls SET started_at = :n WHERE id = :c"), {"n": now, "c": call_id}
+        )
         call = StageCall(
             owner_id=owner, handle=handle, run_id=it.id, lesson_id=None, stage=params.STAGE, task=params.TASK,
-            attempt=1, system=prompt.system_text(), prompt=text_prompt, max_output_tokens=params.MAX_OUTPUT_TOKENS,
-            floor_usd=Decimal(0), run_cap_usd=params.INTAKE_CAP_USD, daily_budget_usd=params.INTAKE_DAILY_USD,
-            thinking_off=True, abort_on_retry=True, deadline_s=max((row["deadline_at"] - now).total_seconds(), 0.0),
+            attempt=1, system=prompt.system_text(), prompt=text_prompt,
+            max_output_tokens=params.MAX_OUTPUT_TOKENS, floor_usd=Decimal(0),
+            run_cap_usd=params.INTAKE_CAP_USD, daily_budget_usd=params.INTAKE_DAILY_USD, thinking_off=True,
+            abort_on_retry=True,
+            deadline_s=max((row["deadline_at"] - now).total_seconds(), 0.0),
             between_tools=False,  # FR-GOAL-7: no opt-in to FR-AGENT-13 (a2)
         )
         return call, (row["kind"], row["deadline_at"])
@@ -193,8 +204,8 @@ async def run_sweep(deps: Deps, args: SweepArgs, conn: AsyncConnection, ctx: Job
     expired = "g.state = 'draft' AND i.shown_at < :cut"
     async with engine.connect() as read:
         owners = [r[0] for r in await read.execute(
-            text(f"SELECT DISTINCT g.owner_id FROM learner_goals g JOIN goal_intakes i ON i.goal_id = g.id"
-                 f" WHERE {expired}"),  # noqa: S608 - a fixed condition
+            text(f"SELECT DISTINCT g.owner_id FROM learner_goals g JOIN goal_intakes i"  # noqa: S608
+                 f" ON i.goal_id = g.id WHERE {expired}"),
             {"cut": cutoff},
         )]
     deleted = 0
@@ -203,8 +214,8 @@ async def run_sweep(deps: Deps, args: SweepArgs, conn: AsyncConnection, ctx: Job
             await lock(tx, owner)
             result = await tx.execute(
                 text(
-                    "DELETE FROM learner_goals WHERE id IN (SELECT g.id FROM learner_goals g JOIN goal_intakes i"
-                    f" ON i.goal_id = g.id WHERE g.owner_id = :o AND {expired})"  # noqa: S608 - a fixed condition
+                    "DELETE FROM learner_goals WHERE id IN (SELECT g.id FROM learner_goals g"  # noqa: S608
+                    f" JOIN goal_intakes i ON i.goal_id = g.id WHERE g.owner_id = :o AND {expired})"
                 ),
                 {"o": owner, "cut": cutoff},
             )
