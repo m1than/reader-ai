@@ -3,8 +3,13 @@
 // the conversion deterministic. Also the fixtures VEC-DIAGRAM-1..4.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { cleanup } from '@testing-library/react';
+import { afterEach } from 'vitest';
 import { parse } from 'yaml';
 import type { DiagramSpec } from './spec';
+
+// Vitest runs without globals here, so Testing Library does not unmount between tests by itself.
+afterEach(() => cleanup());
 
 const stub = {
   filter: 'none',

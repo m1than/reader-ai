@@ -19,7 +19,8 @@ const scene = fc.record({
   files: fc.option(fc.dictionary(fc.string({ minLength: 1, maxLength: 4 }), fc.constant({ id: 'f' }), { maxKeys: 2 }), { nil: undefined }),
 });
 
-const faulty = (s: fc.TypeOf<typeof scene>) =>
+type Generated = { elements: { type: string; link: string | null; fontFamily: number }[]; files?: Record<string, unknown> | undefined };
+const faulty = (s: Generated) =>
   s.elements.some((e) => !SCENE_TYPES.has(e.type) || e.link !== null || (e.type === 'text' && e.fontFamily !== CANVAS_FONT_FAMILY)) ||
   (s.files !== undefined && Object.keys(s.files).length > 0);
 

@@ -289,10 +289,10 @@ export const removePair = <E extends SceneElement>(
   });
 };
 
-/** The scene a completion or draw view reads (FR-DIAGRAM-13): without the shown edges' arrows. */
+/** The scene a completion or draw view reads (FR-DIAGRAM-13): without the shown edges' arrows and their labels. */
 export const withoutShown = <E extends SceneElement>(elements: readonly E[], spec: DiagramSpec, role: CanvasRole): E[] => {
   const shown = new Set(shownEdges(spec, role).map((e) => elementId(spec, e.id)));
-  return elements.filter((e) => !shown.has(e.id));
+  return elements.filter((e) => !shown.has(e.id) && !(e.type === 'text' && e.containerId != null && shown.has(e.containerId)));
 };
 
 /** A fresh element id for a keyboard-added arrow: never `<diagram id>/<edge id>`. */
