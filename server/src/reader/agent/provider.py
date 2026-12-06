@@ -40,7 +40,7 @@ from reader.agent.pricing import (
     resolve_model,
 )
 from reader.config import ReaderConfig
-from reader.config.effective import effective_settings, file_settings
+from reader.config.effective import effective_settings, file_settings, task_model
 from reader.obs.agent import AgentSpan, agent_call
 from reader.obs.cli_env import cli_env_additions
 
@@ -394,16 +394,21 @@ class AgentProvider:
             run_code=run_code,
         )
 
+    def _model(self, task: str) -> str:
+        """FR-AGENT-6: the task's model (reader.yaml, else SRV-CONFIG FR-CONFIG-31's default) as a priced
+        full id; no model, or an unpriced one, is `unknown_model`."""
+        name = task_model(self.config, task)
+        if name is None:
+            raise agent_error("unknown_model")
+        return resolve_model(name)
+
     async def run(self, call: StageCall) -> StageResult:
         if call.web_search is not None and (
             (call.task, call.stage) not in TOOL_STAGES or call.web_search.hook is None
         ):
             raise agent_error("tools_mismatch")  # FR-AGENT-15: before any reservation; no tool without a gate
         line = judges.line_for(call.task, call.line)  # FR-AGENT-19: before any reservation and the span
-        task = self.config.tasks.get(call.task)
-        if task is None:
-            raise agent_error("unknown_model")
-        model = resolve_model(task.model)
+        model = self._model(call.task)
         self._line_cap(call.task, line)  # `cap_missing` before any spend
         # FR-AGENT-14 (SRV-OBS FR-OBS-6): the call runs inside `agent.call`, current while the CLI starts.
         with agent_call(call.task, call.stage, model, call.lesson_id, call.course_id, call.step) as span:
@@ -422,11 +427,8 @@ class AgentProvider:
         settings = await self._settings()
         by_task: dict[str, Decimal] = {}
         for p in planned:
-            task = self.config.tasks.get(p.task)
-            if task is None:
-                raise agent_error("unknown_model")
             usd = ledger.reserve_for(
-                resolve_model(task.model), p.prompt_chars, p.max_output_tokens, p.floor_usd,
+                self._model(p.task), p.prompt_chars, p.max_output_tokens, p.floor_usd,
                 custom_system=p.custom_system, searches_max=p.searches_max,
             )
             by_task[p.task] = by_task.get(p.task, Decimal(0)) + usd

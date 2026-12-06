@@ -171,7 +171,7 @@ title: Agent runtime — credential-injecting agent-proxy, no-tool Agent SDK pro
 status: approved
 approved_by: agent
 approved_at: 2026-11-22
-review: "deep-reviewer (Fable): rounds 1-2 changes, round 3 approve (2026-11-22); ADR-0030 amendment rounds 1-2 changes, round 3 approve (2026-11-23); ADR-0039 revision round 1 changes, round 2 approve (2026-11-26), approved_by agent; client-identity items promoted with V.kl-deploy-judge-lane after its deep-reviewer (Fable) rounds 1-2 changes, round 3 approve (2026-11-26). ADR-0045 cleanup (V.drop-sharing-cleanup, 2026-12-05; Rework row 8): the SRV-SHARE open point on shared packs is dropped (no pack is shared across owners); no requirement or test changed."
+review: "deep-reviewer (Fable): rounds 1-2 changes, round 3 approve (2026-11-22); ADR-0030 amendment rounds 1-2 changes, round 3 approve (2026-11-23); ADR-0039 revision round 1 changes, round 2 approve (2026-11-26), approved_by agent; client-identity items promoted with V.kl-deploy-judge-lane after its deep-reviewer (Fable) rounds 1-2 changes, round 3 approve (2026-11-26). ADR-0045 cleanup (V.drop-sharing-cleanup, 2026-12-05; Rework row 8): the SRV-SHARE open point on shared packs is dropped (no pack is shared across owners); no requirement or test changed. goal_line_amendment (V.goal-agent-line, 2026-12-06; ADR-0046 Rework row 4): FR-AGENT-6, -12, -19 amended; deep-reviewer (Fable) round 1 changes, round 2 approve; approved_by agent (record in the block)."
 layer: server
 track: ai
 adr: [ADR-0005, ADR-0011, ADR-0023, ADR-0025, ADR-0026, ADR-0006, ADR-0017, ADR-0030, ADR-0039]
@@ -363,10 +363,14 @@ requirements:
       Provider port. `reader.agent.Provider.run(StageCall(owner_id, handle, run_id, lesson_id, stage, task, attempt,
       system, prompt, max_output_tokens, floor_usd, run_cap_usd, daily_budget_usd=None, thinking_off=False,
       abort_on_retry=False, deadline_s=None, api_thinking_off=False)) -> StageResult(text, usage, sdk_usd, model, stop_reason)` is the only
-      way SRV-PIPELINE and SRV-TUTOR call a model (the optional fields: FR-AGENT-12, FR-AGENT-13). Model
-      resolution happens first: the task's `model` from reader.yaml is resolved to a full model id (aliases `opus` →
-      `claude-opus-5-5`, `sonnet` → `claude-sonnet-5-5`, as data next to the pricing table); a model not in the pricing
-      table raises `unknown_model` before any reservation or call. The Agent SDK adapter then: takes a reservation
+      way SRV-PIPELINE, SRV-TUTOR and SRV-GOAL call a model (the optional fields: FR-AGENT-12, FR-AGENT-13).
+      `lesson_id` may be None (goal_line_amendment, ADR-0046 Rework row 4): SRV-GOAL's intake call has no lesson, and
+      its ledger rows and its `agent.call` span then carry no lesson id; nothing else about the call changes. Model
+      resolution happens first: the task's model is `reader.config.effective.task_model(config, task)` (reader.yaml's
+      `tasks.<task>.model`, else SRV-CONFIG FR-CONFIG-31's default for that task, else none), resolved to a full
+      model id (aliases `opus` → `claude-opus-5-5`, `sonnet` → `claude-sonnet-5-5`, as data next to the pricing
+      table); no model, or a model not in the pricing table, raises `unknown_model` before any reservation or call.
+      `loop_fits` (FR-AGENT-23) resolves its planned calls' models the same way. The Agent SDK adapter then: takes a reservation
       (FR-AGENT-9); requests a run_token; starts the CLI with HOME a fresh per-run tmpfs directory and exactly the
       environment `PATH, HOME, LANG, CLAUDE_CODE_OAUTH_TOKEN=<run_token>, ANTHROPIC_BASE_URL=http://agent-proxy:8080,
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, DISABLE_TELEMETRY=1, CLAUDE_CODE_MAX_OUTPUT_TOKENS=<max_output_tokens>`,
@@ -492,7 +496,9 @@ requirements:
       the call's task, except that a `judge.find` call and row count in the scope of their line: a tutor-channel judge
       (line `tutor`) counts in the `tutor` scope, so the tutor's daily cap covers its judges.
       `ledger.spent(owner_id=…, task=k, day=True)` returns that scope (rows of other tasks with task k, plus
-      `judge.find` rows with line k), so SRV-TUTOR's pre-check needs no change. Checked with the other caps under the same per-user lock
+      `judge.find` rows with line k), so SRV-TUTOR's pre-check needs no change. An `intake` call (line `tutor`,
+      goal_line_amendment) is not `judge.find`, so its daily scope is the key `intake` (SRV-GOAL's
+      `intake_daily_usd`), and its rows never count in the `tutor` scope. Checked with the other caps under the same per-user lock
       before the reserve row (FR-AGENT-9), so two concurrent calls cannot both pass.
   - id: FR-AGENT-13
     text: >-
@@ -716,8 +722,8 @@ requirements:
   - id: FR-AGENT-19
     text: >-
       Ledger lines and the index and eval caps (ADR-0039 B7, ADR-0005 amendment). `judges.TASK_LINES` (derived from
-      the compile, tutor and freshness tasks and JUDGE_SLOTS): `draft`, `fact_check`, `review` → `compile`; `tutor` →
-      `tutor`; `freshness_scan`, `freshness_web`, `freshness_report` → `freshness`; `judge.link_type`,
+      the compile, tutor, intake and freshness tasks and JUDGE_SLOTS): `draft`, `fact_check`, `review` → `compile`;
+      `tutor` and `intake` (SRV-GOAL's goal intake, goal_line_amendment) → `tutor`; `freshness_scan`, `freshness_web`, `freshness_report` → `freshness`; `judge.link_type`,
       `ingest.context_prefix` → `index`; `judge.eval.*`, `judge.align` → `eval`. `call.line` is a choice only for
       `judge.find`, which requires one of `tutor`, `compile`, `mcp` and `eval`. The `eval` line is for the `obs.align`
       job only (SRV-OBS): it calls `judge.find` from the worker, not the lane, through the Provider port, in memory,
@@ -741,6 +747,8 @@ requirements:
     tests_planned:
       - "test_lines_db.py [db]: the stored line per TASK_LINES; judge.find with no line, line index → line_invalid, nothing reserved; judge.find on lines tutor, compile, mcp, eval → reserved; a draft call with line tutor and a live call with line index → line_invalid; cap_missing for each of the three caps; per-pack cap across two calls of one overlay refuses the second (index_budget_exhausted); pair-run cap refusal; eval cap over two calls of one run refuses the second (eval_budget_exhausted); two owners with the same overlay version id get different run ids and independent caps; a judge.find call with line eval through the Provider port runs under the eval cap and leaves judge_outputs empty; spent(line=...); a reserve row with a line outside the CHECK set is refused by the database"
       - "test_judges.py [unit]: scope_run_id differs by owner, kind and version id and is stable"
+      - "test_intake_line.py [unit]: TASK_LINES['intake'] == 'tutor'; line_for('intake', None) and line_for('intake', 'tutor') give 'tutor'; any other line → line_invalid (goal_line_amendment)"
+      - "test_intake_line_db.py [db, fake CLI]: SRV-GOAL's StageCall shape (task and stage intake, lesson_id None, thinking_off, abort_on_retry, api_thinking_off False, floor 0, run cap 0.15, daily 0.45, cap 1500) is accepted with no `tasks.intake` in reader.yaml (model claude-sonnet-5-5) and with `tasks.intake.model: opus` (claude-opus-5-5: the file wins over the default); reserve and settle rows carry task intake, line tutor, lesson_id null; the CLI environment has MAX_THINKING_TOKENS=0 and neither CLAUDE_CODE_DISABLE_THINKING nor CLAUDE_CODE_EXTRA_BODY set (blank); the intake's daily scope is `intake` (a tutor call's daily pre-check is unchanged by intake spend, and an intake call whose reserve passes intake_daily_usd is refused daily_budget_exhausted with no CLI request); the run cap refuses budget_exhausted; loop_fits resolves the default model"
   - id: FR-AGENT-20
     text: >-
       Judge versions and recorded outputs (ADR-0039 B7, B7a). `judges.judge_version(prompt_bytes, model,
@@ -1007,3 +1015,21 @@ between_tools_amendment:  # V.agent-between-tools (2026-12-06); complex areas (a
     - "5. Paired texts not changed here (other tasks): a caller that wants thinking off on Sonnet (SRV-TUTOR, SRV-FRESH scan/report, the SRV-GOAL draft on its own branch) amends its own spec to set api_thinking_off after measuring its output contract; no sentence in SRV-TUTOR, SRV-OBS, SRV-FRESH, SRV-INGEST or SRV-SEARCH becomes false (deep-reviewer round 1)"
     - "6. Rename, 2026-12-06 (coordinator, after merge into V/wave4): the field and thinking_env's keyword were first named `between_tools`; ci-local then failed SRV-TUTOR's injection vector `cell-asks-for-tool`, which asserts that no StageCall field name contains `tool` (no Provider field could carry one). Renamed to `api_thinking_off` in code, tests and this text; the API value `between_tools`, the bound between_tools_models and this amendment's name stay. Earlier review records keep the old name as history. deep-reviewer on the rename: round 1 changes (stale spec mentions), fixed"
   red_tests: "test_thinking_pin.py (the between_tools set equal to the bound and disjoint from the override set; thinking_env's exact dict per model, field and tool call; worker-held CLAUDE_CODE_EXTRA_BODY and CLAUDE_CODE_DISABLE_THINKING passed blank unless the rule sets them), test_call_options_db.py (the CLI environment per call through the provider: haiku with the field, sonnet with and without it, opus with it, plain; everything else equal)"
+
+goal_line_amendment:  # V.goal-agent-line (2026-12-06); complex areas (agent runtime, cost): deep-reviewer approve required
+  task: V.goal-agent-line
+  source: "ADR-0046 (accepted 2026-12-05) Rework row 4 and Decision 2 ('Who asks': the learner's provider, the tutor's model, through the Provider port; one tool-less call per turn) and the ADR-0005 amendment in its Amends table (task `intake` on the `tutor` ledger line, a per-call cap, a per-intake cap set from intake-cost, the daily scope); SRV-GOAL FR-GOAL-7 (approved, built: the caller's StageCall)"
+  scope: "FR-AGENT-6: SRV-GOAL is a caller; `lesson_id` None is named as allowed (the field was already Optional, the ledger column nullable and the span's lesson attribute optional, so this is text, not a type change); the model comes from `reader.config.effective.task_model` (reader.yaml, else SRV-CONFIG FR-CONFIG-31's default) in `run` and `loop_fits`. FR-AGENT-19: TASK_LINES gains `intake` → `tutor`. FR-AGENT-12: the intake's daily scope is its own key. Nothing else changes: the caps the call runs under are the caller's (StageCall.run_cap_usd = SRV-GOAL intake_cap_usd, daily_budget_usd = intake_daily_usd, max_output_tokens 1500, floor 0, SRV-GOAL VEC-GOAL-8) and FR-AGENT-9's reserve is the per-call cap; FR-AGENT-13 is unchanged and the intake call does not opt in to (a2) (api_thinking_off False, so on claude-sonnet-5-5 it gets (a3): MAX_THINKING_TOKENS=0 alone and budgeted thinking)"
+  measured: "spikes/intake-cost/RESULT.md (run 20261205T194715Z, claude-sonnet-5-5, 20 calls, all valid): $0.033632 per 7-call intake, at most 347 thinking tokens in one call. The default model is the measured one"
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-06
+  review: "deep-reviewer (Fable) round 2 on 654b91e8, 2026-12-06: VERDICT approve, no blocking (round 1 below). Non-blocking, applied at approval: cost.yaml's spend-bound comment says five premises with the model; FR-GOAL-7's opus sentence says 'by reserve'; FR-CONFIG-31 says the default matches ADR-0046 Decision 2 ('the tutor's model') on the example file only (a deviation listed for the owner: with tasks.tutor.model other than sonnet and no tasks.intake, the intake stays on Sonnet, which keeps VEC-GOAL-8 valid). Noted, not caused here: tests/obs/test_analytics.py::test_hostile_inputs_derive_only_valid_keys failed once in a combined run and passed in every rerun (fixed test catalogs, not default_catalogs)"
+  review_round_1: "deep-reviewer (Fable) on fa4b2118: changes, 2 blocking. B1: reader.obs.setup.default_catalogs built the `tasks` enum from the file's keys, so a defaulted intake's agent.call lost reader.task -> the catalog adds TASK_MODEL_DEFAULTS (SRV-OBS FR-OBS-2 paired note, attributes.yaml comment, tests/obs/test_task_catalog.py). B2: FR-GOAL-7's cost bounds had no model premise while a file binding is honoured (opus worst reserve $0.124, one maximal call by reserve, the $0.4241 bound false) -> a fifth premise and the scaling sentence in FR-GOAL-7 and cost.yaml, no oracle changed. Non-blocking applied: PT018 split; FR-CONFIG-31 states the gates of the default and that no file switch exists; the default does not follow tasks.tutor.model (stated); N5/N6 in note 5; the tutor's own daily pre-check exercised after intake spend"
+  implementation:  # the agent's choices where the text is silent; for the review
+    - "1. The default lives in SRV-CONFIG (`effective.TASK_MODEL_DEFAULTS`, FR-CONFIG-31), not in SRV-AGENT, because ADR-0046 row 4 puts the task's model in reader.yaml (SRV-CONFIG's file) and SRV-GOAL's header names `tasks.intake.model` with default `sonnet`. Only `intake` has a default: every other task, judge slots included, still refuses `unknown_model` when absent from `tasks` (FR-AGENT-18 unchanged). The lane's judge.find path (FR-AGENT-21) keeps reading `tasks` directly: judge.find has no default"
+    - "2. With the default the intake makes model calls on an instance whose reader.yaml has no `tasks.intake` once a learner turns `consent.intake` on (SRV-GOAL INV-GOAL-3: off until the learner turns it on); every call is under SRV-GOAL's run, daily and FR-AGENT-9 caps and the monthly budget"
+    - "3. A reader.yaml that binds `tasks.intake.model` to another priced model is honoured (the file wins); SRV-GOAL VEC-GOAL-8's worst-call bound ($0.2741, 41,000 input tokens and 4 × 1,500 output at Sonnet prices) is priced for claude-sonnet-5-5, so with another model the caps still refuse by the reserve but that worst-call figure no longer holds; stated in SRV-CONFIG FR-CONFIG-31 and as FR-GOAL-7's fifth premise (SRV-GOAL, with cost.yaml's header; no oracle changes)"
+    - "4. Paired SRV-OBS change (review round 1, B1): FR-OBS-2's `tasks` catalog (`reader.obs.setup.default_catalogs`) is reader.yaml's task keys plus TASK_MODEL_DEFAULTS, so a defaulted intake's `agent.call` keeps `reader.task`; tests/obs/test_task_catalog.py. `bootstrap.stage_models` (the compile LoggedModel's params) stays the file's tasks: the intake is not a compile stage"
+    - "5. Not changed, noted for later specs: SRV-OBS's daily-cap alerts (`alerts.daily_caps`) cover the tutor and freshness only, so an intake at its $0.45 day raises no alert; the per-lesson spend view (`obs.summary`) filters `lesson_id IS NOT NULL`, so intake rows (no lesson) appear in no owner spend view yet. Both read the ledger correctly; they lack an intake row, which belongs with SRV-GOAL's report (FR-GOAL-23) or a spend view by line"
+  red_tests: "test_intake_line.py (TASK_LINES and line_for for intake), test_intake_line_db.py (SRV-GOAL's StageCall through the provider with the fake CLI: accepted with the default and with a file binding; rows on line tutor with no lesson; the (a3) environment; the intake's own daily scope; the run cap; loop_fits with the default); SRV-CONFIG's test_task_defaults.py (FR-CONFIG-31)"

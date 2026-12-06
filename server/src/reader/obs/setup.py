@@ -117,6 +117,7 @@ def default_catalogs(config: Any) -> Catalogs:
     """The code-declared sets for the allow-list's `enum_from` rules (FR-OBS-2)."""
     from reader.agent.pricing import load_pricing
     from reader.api.app import ROUTES, WS_ROUTES
+    from reader.config.effective import TASK_MODEL_DEFAULTS
     from reader.jobs.catalog import load_kinds
     from reader.pipeline.stages import load as load_stages
 
@@ -124,7 +125,7 @@ def default_catalogs(config: Any) -> Catalogs:
         route_templates=frozenset({r.path for r in ROUTES} | {w.path for w in WS_ROUTES}),
         job_kinds=frozenset(load_kinds()),
         pipeline_stages=frozenset(load_stages().stages),
-        tasks=frozenset(config.tasks),
+        tasks=frozenset(config.tasks) | frozenset(TASK_MODEL_DEFAULTS),  # FR-OBS-2, SRV-CONFIG FR-CONFIG-31
         models=frozenset(load_pricing().models),
     )
 

@@ -226,7 +226,10 @@ requirements:
       drops that batch and returns FAILURE. Spans from the Agent SDK's CLI do not pass through this exporter (the CLI
       exports to Rotel itself); FR-OBS-6 bounds what they carry. After validation the exporter derives the MLflow
       keys of FR-OBS-12 and FR-OBS-18 from the span's name and its validated attributes, by VEC-OBS-4's tables; a
-      caller key starting with `mlflow.` or equal to `session.id` is unlisted and removed like any other.
+      caller key starting with `mlflow.` or equal to `session.id` is unlisted and removed like any other. The
+      `tasks` catalog is reader.yaml's `tasks` keys plus SRV-CONFIG FR-CONFIG-31's defaulted task names (paired
+      change, V.goal-agent-line, ADR-0046 Rework row 4), so a call of a defaulted task (the goal intake with no
+      `tasks.intake` in the file) keeps `reader.task` on its `agent.call` span. [unit] tests/obs/test_task_catalog.py.
   - id: FR-OBS-3
     text: >-
       HTTP and WebSocket spans. An ASGI middleware (`reader.obs.asgi.TraceMiddleware`, installed outermost by the api

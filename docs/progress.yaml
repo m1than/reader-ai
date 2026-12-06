@@ -31,6 +31,7 @@ budget:
   thinking_probe_by_agent: "owner 2026-12-06 (confirm round 6): the agent may run `bash spikes/thinking-probe/run.sh` (up to 5 calls per model in total on claude-sonnet-5-5 and claude-opus-5-5: probe 1's 3 and probe 2's 2, owner confirm round 7; probe 3's 2 (Sonnet), owner confirm round 8), Keychain read inside the spike container only (never printed). Lifetime cap $1 from live_runs_usd, recorded in the ledger."
   diagram_cost_by_agent: "owner 2026-12-06 (confirm round 9, ADR-0047 open question 8): the agent may run the diagram-cost spike after the prerequisites-cost re-run, with a deep-reviewer-approved pre-registration; Keychain read inside the spike container only (never printed). Lifetime cap $16 from live_runs_usd, recorded in the ledger."
   spikes_by_agent: "owner 2026-12-06 (confirm round 10): standing spike budget: the agent may run paid spikes `bash spikes/<name>/run.sh` without a per-spike confirmation, each at most $5 and all together at most $25 from live_runs_usd; each needs a deep-reviewer-approved pre-registration committed before the run, reads the Keychain only inside its spike container (never printed) and gets a ledger row naming this line. Above $5 per spike: the owner."
+  stage_live_by_agent: "owner 2026-12-07 (confirm round 11): the agent may run `bash e2e/live/stage-2.sh` .. `stage-5.sh` against reader up, and their paid steps: stage-2 --with-credit (one tutor question, <= $0.30 a run) and stage-5 --with-credit (one L02 compile under the $8 run cap), at most 2 paid runs of each, from live_runs_usd, each recorded in the ledger."
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
@@ -231,7 +232,8 @@ integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-int
 # worktree /Users/m1than/Developer/reader-ai-wt-<slug>; on resume, merge a branch with a finished report, else re-brief
 # on the existing worktree (iteration skill §0). The coordinator updates this list at each merge.
 in_flight:
-  - { task: V.ci-parallel, branch: V/ci-parallel, worktree: reader-ai-wt-ci-parallel, state: "pytest -n in ci-local" }
+  - { task: V.ci-parallel, branch: V/ci-parallel, worktree: reader-ai-wt-ci-parallel,
+      state: "done on the branch (3 green -n 8 runs, review fixed); waits for the coordinator's merge" }
   - { task: V.goal-agent-line, branch: V/goal-agent-line, worktree: reader-ai-wt-goal-agent,
       state: "ADR-0046 Rework row 4: SRV-AGENT/SRV-CONFIG task `intake` on line tutor" }
   - { task: V.goal-web, branch: V/goal-web, worktree: reader-ai-wt-goal-web,
@@ -2729,6 +2731,57 @@ tasks:
         without another round (lone surrogates in model output -> probe_control/statement_control with FR-GOAL-8,
         two VEC-GOAL-3 cases and the schemas; a quiet flag from the consent and attach routes for shown_at; the
         route log's fallbacks via report.call_counts; the retry comment; the pg fixture drop)" }
+  - { id: V.goal-agent-line, stage: V, kind: module, track: product, status: done, needs: [S6.SRV-GOAL],
+      branch: V/goal-agent-line,
+      built: "2026-12-06: judges.TASK_LINES intake → tutor; AgentProvider resolves a task's model through
+        reader.config.effective.task_model (file, else TASK_MODEL_DEFAULTS {intake: sonnet}) in run and loop_fits;
+        obs default_catalogs adds the defaulted task names (FR-OBS-2, paired); deploy/reader.example.yaml binds
+        intake: sonnet. Specs: SRV-AGENT goal_line_amendment (FR-AGENT-6, -12, -19), SRV-CONFIG FR-CONFIG-31,
+        SRV-OBS FR-OBS-2 note, SRV-GOAL row-4 header and defers, FR-GOAL-7 fifth premise (model), OPS-DEPLOY
+        FR-DEPLOY-12 note. Tests: agent/test_intake_line.py, agent/test_intake_line_db.py, config/test_task_defaults.py,
+        obs/test_task_catalog.py. $0 spent (fake CLI). Deviation for the owner: the default is a fixed sonnet, not
+        tasks.tutor.model (ADR-0046 D2 'the tutor's model' holds on the example file); no file switch turns the
+        intake's model calls off instance-wide (each learner's consent.intake does)",
+      review: "deep-reviewer (Fable): round 1 on fa4b2118 changes, 2 blocking (obs task catalog lost reader.task for
+        a defaulted intake; FR-GOAL-7's bounds without a model premise); fixed in 654b91e8. Round 2 on 654b91e8:
+        VERDICT approve, 0 blocking; non-blocking notes applied at approval",
+      what: "ADR-0046 Rework row 4: task `intake` on line `tutor` in SRV-AGENT's TASK_LINES; a StageCall with no
+        lesson accepted (SRV-GOAL as a caller of the Provider port); the intake's model from reader.yaml
+        `tasks.intake.model`, default `sonnet` (claude-sonnet-5-5, as spikes/intake-cost measured) through SRV-CONFIG;
+        the intake call keeps api_thinking_off False (thinking budgeted, FR-GOAL-7). SRV-AGENT FR-AGENT-6/-19,
+        SRV-CONFIG task defaults, SRV-GOAL's row-4 sentences, deploy/reader.example.yaml. After it the intake makes
+        model calls (I2) with I1 as the fallback. No live model call here (the coordinator's live check)" }
+  - { id: V.goal-web, stage: 6, kind: module, track: product, status: done, needs: [S6.SRV-GOAL],
+      branch: V/goal-web,
+      what: "ADR-0046 Rework row 3: the intake UI against SRV-GOAL's routes. SRV-GOAL web revision (web/src/goal/**:
+        the intake panel, the goal page with view, edit, consent toggles, withdraw, delete, export and the re-ask
+        card); WEB-IMPORT FR-IMPORT-3 (Q0-Q4 on the processing page); WEB-PLAN FR-IMPORT-4/-5/-6 (Q5 pace form,
+        the deadline-against-pace lever, Q6 after Create the course via attach); WEB-MANAGE FR-MANAGE-3 (the
+        course menu's goal link and intake offer); deep-reviewer approve, Red (vitest + Playwright with stubbed
+        /api/goal/*), Green, one code-review round. No server code (V.goal-agent-line runs in parallel)",
+      built: "2026-12-06: web/src/goal (api client with exact valibot shapes, IntakePanel Q0-Q8 with the 1 s pending
+        poll, GoalEditor, LessonPicks, GoalPage with re-ask card, consent switches, edit, withdraw, typed-handle delete
+        and a client-side JSON export, LessonFlag and NotNeededLever on one shared query key, goal.css, en/ru
+        catalogues, stories); /courses/$courseId/goal route and the `goal` i18n area; /import hosts one panel (keyed by
+        the upload's material, then given the course id after attach; Retry on attach failure); PlanSection's
+        onCreated and 'Next: your goal'; the lever on unfit re-plans and in Change dates and pace; the course menu's
+        Goal link; flags on the lesson rows; VEC-GOAL-9 (spec/fixtures/SRV-GOAL/web-bodies.json) with test-server
+        stubs. Checks: typecheck; vitest 67 files / 856 tests; build; build-storybook; Playwright goal 12/12 (1280,
+        1024, 390 px x light, dark: axe 0 serious/critical, no overflow, focus walk, 0 CSP violations) and a full run
+        575/575 before review fixes, then manage+import+ui 57/57 after; trace-check 0 errors; guard-tests P7/P8 pass;
+        tools/dod 107 pass. $0 spent. Noted: web/src/manage/sources.test.tsx failed once under full-suite load and
+        passed on 3 re-runs (unrelated timing). Not in scope: OPS-DOD's goal.intake/goal.manage a11y cells still read
+        'missing' (they can now cite FR-GOAL-30); the server contract test for VEC-GOAL-9 (declared defer)",
+      review: "deep-reviewer (Fable) spec rounds: 1 on c397ab3c changes (6 blocking), 2 on dea0f1e4 changes (1), 3 on
+        35b2a823 VERDICT approve (0); every finding and fix is in SRV-GOAL's `review`. Code review, one round on
+        996143eb: changes, 4 blocking (step-keyed reset lost typed text on consent/attach bumps; a stale editor after
+        version_stale; a vacuous poll-unmount oracle; a Russian button name) and 15 non-blocking, all fixed except
+        maxLength in UTF-16 units (kept as FR-GOAL-28 states); no second round (outside the complex areas)",
+      ask: "Not blocking. (1) ADR-0046 D2 wants Q5's pace form prefilled 'where the answers gave a date'; SRV-GOAL sends
+        no date (no code parses free text, R1), so the form is not prefilled. Add a date chip (a new code-read field:
+        an SRV-GOAL server amendment), or keep it unprefilled? (2) The existing Bashir course gets no pushed intake
+        offer: the course menu has a 'Goal' item and the goal page offers 'Set your goal' (ADR-0046 D2 'offers the
+        same intake once, from its course page', read as no banner). Is a one-time banner on the course wanted?" }
   - { id: V.spike.goal-route-order, stage: 6, kind: spike, status: todo,
       needs: [V.owner.adr-0046, V.spike.learner-rules-1b, S6.SRV-LEARNER],
       what: "ADR-0046 Decision 9, slice 2: $0 simulation on the learner-rules harness after part 1b, at the owner's
@@ -5228,6 +5281,34 @@ tasks:
         test_relays_both_ports_byte_exact ['relay','True','False'] and test_65th_connection_closed_and_limits_held
         (recv timeout). OPS-DEPLOY FR-DEPLOY-19 with [unit] tests in server/tests/deploy/test_kernel_fwd.py (H2);
         kernel relays are a complex area: deep-reviewer approve before merge" }
+  - { id: V.ci-parallel, stage: V, kind: setup, track: engineering, status: done, needs: [V.test-db-hygiene],
+      branch: "V/ci-parallel (from V/wave5); not pushed, no PR (coordinator merges)",
+      what: "test infrastructure only (no test file, assertion or spec changed): tools/ci-local.sh runs the server
+        pytest as `-n ${PYTEST_WORKERS:-8} --dist loadscope --max-worker-restart 0` (PYTEST_WORKERS=0 serial; plain
+        `pytest` unchanged). pytest-xdist 3.8.0 added with `uv add --dev` (uv.lock: pytest-xdist, execnet). New
+        server/tests/conftest.py: a pytest_xdist_make_scheduler hook (optionalhook) returning LoadScopeScheduling
+        with the scope tests/<package>, so a package's tests run on one worker in collection order (its session
+        testcontainers Postgres, the sandbox image build and the [vm] host flock start once; no two tests of one
+        package run concurrently) and packages are handed out longest first (WEIGHT_S, measured junit seconds).
+        xdist's loadgroup/xdist_group is unusable here: xdist 3.8 sets item._nodeid, pytest 9.2 reads Node._id, so
+        groups are silently lost. pyproject ruff isort known-third-party = [conftest]: tests/auth and tests/config
+        (no __init__.py) import their own conftest as top-level `conftest`, which the root conftest would otherwise
+        make first-party (runtime unaffected: pytest drops sys.modules['conftest'] before each non-package conftest)",
+      measured: "owner's Mac, Docker 12 CPU / 16 GB, live stack up and another worktree's pytest running: three full
+        runs at -n 8, all 5491 passed, 89 skipped (serial: 5490 passed + the since-fixed restore test, 89 skipped,
+        1749 s, ci-wave4-6.log): 580 s (collection order by test count), then 420 s and 408 s with longest-first
+        order (4.2x faster). Peak running containers 43-49 including 20-23 not ours (so ~26 from the run); no
+        container, network or test image tag of these runs left behind; docker system df unchanged apart from other
+        sessions. Per-package junit seconds under -n 8 sum to 3139 s (contention ~1.8x per test); the floor is the
+        longest package (ingest ~350 s)",
+      review: "deep-reviewer (Fable) round 1: changes, 1 blocking fixed without a second round: a worker crash after
+        the queue empties could hang the run (xdist 3.8 loadscope re-queues finished units on restart; reproduced)
+        -> --max-worker-restart 0 (crash fails the run). Non-blocking applied: optionalhook on the scheduler hook
+        (`-p no:xdist` no longer INTERNALERRORs). Noted, not changed: wall-clock-bound tests (plan p95 500 ms,
+        sandbox supervisor 2-3 s window, Hypothesis 200 ms deadlines) lose margin under load — 3 consecutive green
+        runs recorded, watch for flakes; deploy/test_kernel_fwd.py still takes two networks from Docker's default
+        pools (only one package at a time does now); ci.yml left unchanged (shards of ~3 min on 2-4 vCPU runners,
+        unmeasurable while Actions cannot run)" }
 
   # Stage 9 — pilot rollout and load measurement
   - { id: S9.rolling-compile, stage: 9, kind: setup, status: todo, needs: [S6.live],

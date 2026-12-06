@@ -12,8 +12,18 @@
 # intake sits inside a page another spec owns (WEB-IMPORT's processing page for Q0-Q4, WEB-PLAN's form for Q5 and
 # Q6 after "Create the course", WEB-MANAGE's course page for the goal link and the intake offer: ADR-0046 Rework
 # row 3). The web components are therefore specified in a revision of this spec written together with row 3, which
-# adds `web/src/goal/**` to `paths`; this revision is server-only. The texts the screens show (Q0's frame, the
-# consent texts and their residuals, withdraw vs delete) are data here (intake.yaml) and are served by the routes.
+# adds `web/src/goal/**` to `paths`. The texts the screens show (Q0's frame, the consent texts and their residuals,
+# withdraw vs delete) are data here (intake.yaml) and are served by the routes.
+#
+# Web revision (2026-12-06, task V.goal-web, ADR-0046 Rework row 3): FR-GOAL-25..31, INV-GOAL-8 and VEC-GOAL-9 specify
+# `web/src/goal/**` (the client, the intake panel, the goal page with its re-ask card and export, the lesson flags and
+# the "not needed" lever) and its browser specs `e2e/web/goal/**`; `paths` gains both. No server file and no server
+# requirement changes. The pages that host them are amended in the same change: WEB-IMPORT FR-IMPORT-3 (the
+# processing page hosts Q0-Q4), WEB-PLAN FR-IMPORT-4, -5, -6 (Q5, the "not needed" lever, Q6 after "Create the
+# course" through attach), WEB-MANAGE FR-MANAGE-3 (the course menu's "Goal" link, the lever in "Change dates and
+# pace") and FR-MANAGE-4 (the lesson rows' flags), and WEB-UI FR-UI-35 (the route, the `goal` catalogue area, the
+# test server's stubs). Web test levels: [unit] Vitest in jsdom over a fake fetch; [story] Storybook Light and Dark;
+# [browser] Playwright against the WEB-UI test server (production CSP) with /api/goal/* stubbed from VEC-GOAL-9.
 #
 # Interpretations ADR-0046 leaves to this spec, decided here (spikes/intake-cost fixed its own for the measurement and
 # said SRV-GOAL must decide them explicitly; each is marked where it differs):
@@ -54,11 +64,12 @@
 #
 # Depends on (read-only; no file of theirs is claimed here):
 #   - SRV-AGENT (approved): the Provider port, FR-AGENT-6 `StageCall`, FR-AGENT-9 reserve and caps, FR-AGENT-12 daily
-#     scope, FR-AGENT-13 call options. ADR-0046 Rework row 4 changes SRV-AGENT so that task `intake` is on line
-#     `tutor` in `TASK_LINES` and a `StageCall` may carry no lesson (FR-AGENT-6, FR-AGENT-19), and SRV-CONFIG so that
-#     `reader.yaml` `tasks.intake.model` exists (default `sonnet`, the tutor's model). Until row 4 lands, SRV-AGENT
-#     refuses the call (`unknown_model` or `line_invalid`), FR-GOAL-9 resolves it `refused`, and every turn falls
-#     back to I1, which is this spec's defined behaviour for a refused call.
+#     scope, FR-AGENT-13 call options. ADR-0046 Rework row 4 landed (V.goal-agent-line, SRV-AGENT
+#     goal_line_amendment): task `intake` is on line `tutor` in `TASK_LINES`, a `StageCall` may carry no lesson
+#     (FR-AGENT-6, FR-AGENT-19), and the task's model is `reader.yaml` `tasks.intake.model`, default `sonnet`
+#     (claude-sonnet-5-5, the tutor's model and the one spikes/intake-cost measured; SRV-CONFIG FR-CONFIG-31). So
+#     FR-GOAL-7's call is made (I2); a refused call (no provider, a budget or cap, consent off) still resolves
+#     `refused` under FR-GOAL-9 and that turn falls back to I1.
 #   - SRV-EVENTS (approved): `JobKind`, the catalog, `Jobs.enqueue`, periodic entries. The worker's main lane has
 #     concurrency 1 (SRV-EVENTS bounds), so a turn waits behind a running job and then falls back to I1 (decided by
 #     the owner, REF-GOAL-7 answer 3 (3); FR-GOAL-9).
@@ -96,6 +107,8 @@ paths:
   - server/src/reader/goal/**
   - server/tests/goal/**
   - spec/fixtures/SRV-GOAL/**
+  - web/src/goal/**
+  - e2e/web/goal/**
 
 normative:
   - id: REF-GOAL-1
@@ -122,6 +135,9 @@ normative:
   - id: REF-GOAL-8
     title: spikes/thinking-probe RESULT.md — runs 20261205T212903Z, 20261206T145451Z and 20261206T152221Z (`disabled` refused on Sonnet and Opus 5.5; `between_tools` through CLAUDE_CODE_EXTRA_BODY refused because of the CLI's clear_thinking edit; the CLI sends `adaptive`; probe 3 passed on tool-less Sonnet 5.5 calls with CLAUDE_CODE_DISABLE_THINKING=1 + between_tools)
     url: spikes/thinking-probe/RESULT.md
+  - id: REF-GOAL-9
+    title: WCAG 2.2 (1.3.1 Info and Relationships, 2.4.3 Focus Order, 2.4.7 Focus Visible, 3.3.1 Error Identification, 3.3.2 Labels or Instructions, 4.1.3 Status Messages) and WAI-ARIA APG Dialog (Modal) — the web revision's screens
+    url: https://www.w3.org/TR/WCAG22/
 
 bounds:
   # The intake's caps live in intake.yaml (VEC-GOAL-1): 12 learner turns, 480 active seconds, 10 s deadline, 300-char
@@ -140,6 +156,7 @@ bounds:
   title_chars: 200              # structural: SRV-LESSON's course title bound; the intake's course_title
   material_id_chars: 200        # structural: SRV-PLAN's material ids (a configured id or an upload id)
   concurrent_runs: 50           # structural: the race repetition count (as SRV-KB FR-KB-9)
+  pending_poll_ms: 1000         # chosen (web): the panel re-reads a pending intake every second; a call resolves or is late within deadline_s (10 s), so at most about 11 reads per call
 
 tables:
   learner_goals: { owner_id: true, columns: "id uuid pk DEFAULT gen_random_uuid(); owner_id → users.id ON DELETE RESTRICT; course_id uuid null, FK (course_id, owner_id) → courses (id, owner_id) ON DELETE RESTRICT; material_id text null CHECK (char_length 1..bounds.material_id_chars); CHECK (course_id IS NOT NULL OR material_id IS NOT NULL); version int null CHECK (>= 1); supersedes int null; state text CHECK IN ('draft','approved','withdrawn'); CHECK ((version IS NULL) = (state = 'draft')); CHECK (state = 'draft' OR course_id IS NOT NULL); source text CHECK IN ('intake','edit','recheck'); goal_kind text null CHECK IN (intake.yaml fields.goal_kind); self_level text null CHECK IN (intake.yaml fields.self_level); focus_lessons uuid[] NOT NULL DEFAULT '{}' CHECK (cardinality <= 5); skip_lessons uuid[] NOT NULL DEFAULT '{}' CHECK (cardinality <= 500); consent_intake, consent_tutor, consent_compile bool NOT NULL DEFAULT false; outcome, why, evidence, experience, obstacle, if_then, statement, statement_draft text null, each CHECK (char_length <= 500); statement_draft_source text null CHECK IN ('model','template'); use_contexts jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof = 'array' AND jsonb_array_length <= 3); created_at timestamptz NOT NULL DEFAULT now(); approved_at timestamptz null; CHECK (state <> 'approved' OR (approved_at IS NOT NULL AND statement IS NOT NULL AND btrim(statement) <> '')); UNIQUE (owner_id, course_id, version); UNIQUE INDEX (owner_id, course_id) WHERE state = 'draft' AND course_id IS NOT NULL; UNIQUE INDEX (owner_id, material_id) WHERE state = 'draft' AND course_id IS NULL; triggers FR-GOAL-2" }
@@ -372,11 +389,16 @@ requirements:
       charged at most the cap plus one worst call: $0.4241, where the worst call ($0.2741, VEC-GOAL-8) bounds tokens by
       UTF-8 bytes (41,000 input tokens for a prompt of 4-byte characters) and prices the CLI's continued turn in full
       (3 re-requests re-reading the cached input and output and re-writing the outputs, 4 outputs of 1,500 tokens).
-      This is an upper bound under four premises (tokens ≤ bytes; ≤ 3 re-requests; the re-requests read the input
+      This is an upper bound under five premises (tokens ≤ bytes; ≤ 3 re-requests; the re-requests read the input
       from the cache, as FR-AGENT-9's measured 4-request row did, a cache miss re-billing up to 41,000 × $4/M each;
       one call in flight; FR-AGENT-9's
-      ledger also counts a call killed at its deadline at its reserve); if the lane's concurrency changes, it changes
-      with it.
+      ledger also counts a call killed at its deadline at its reserve; the call's model is claude-sonnet-5-5, the
+      default of SRV-CONFIG FR-CONFIG-31 and the model spikes/intake-cost measured); if the lane's concurrency
+      changes, it changes with it. With another `tasks.intake.model` in reader.yaml (honoured by SRV-AGENT
+      FR-AGENT-6) the run, daily and FR-AGENT-9 reserve caps still refuse, but the worst reserve, the calls of
+      maximal prompts the cap admits, the worst call and the spend bound above scale with that model's prices (on
+      claude-opus-5-5 the worst reserve is $0.124, so by reserve the cap admits one call of maximal prompts); VEC-GOAL-8
+      states the figures for the default only.
     tests_planned:
       - "test_cost.py [unit]: VEC-GOAL-8 — every derived value recomputed from the inputs; the bounds equal the derived max_output_tokens and prompt_chars_max; cap ≥ 4 × the 7-call figure, ≥ measured max intake + worst reserve, ≥ 2 × worst reserve, ≤ ADR-0046's bar; daily = 3 × cap; the longest probe and summary prompts FR-GOAL-6 builds from maximal escaped answers, probes and titles are at most prompt_chars_max"
       - "test_job_db.py [db, fake Provider]: the StageCall fields exactly (run_id the intake id, task intake, no lesson, thinking_off, abort_on_retry, api_thinking_off False, the caps, deadline_s from deadline_at); the prompt file equals the fixture and is ≤ 2,000 bytes"
@@ -672,6 +694,228 @@ requirements:
       (FR-GOAL-7), and a change of any input changes them only through this file and its test.
     tests_planned:
       - "test_cost.py [unit]: as FR-GOAL-7's; the spec's bounds read from this file equal the derived values"
+  # ---- Web revision (ADR-0046 Rework row 3; task V.goal-web). Files under web/src/goal/ and e2e/web/goal/. ----
+  - id: FR-GOAL-25
+    text: >-
+      **The web client.** `web/src/goal/api.ts` exports `createGoalApi({fetch, onUnauthorized}) -> GoalApi` with one
+      method per route of FR-GOAL-3, -5, -11, -12, -13, -14, -17 and -19: `start(body)`, `intake(id)`, `step(id,
+      body)`, `consent(id, intake)`, `done(id)`, `redo(id, slot)`, `approve(id, body)`, `attach(materialId,
+      courseId)`, `page(courseId, language)`, `version(body)`, `reask(courseId)`, `answerReask(id, answer)` and
+      `remove(courseId, confirm)` (`DELETE /api/goal?course_id=` with the JSON body `{confirm}`), plus
+      `courseMaterial(courseId)`, which reads SRV-LESSON's course list (`GET /api/courses`, FR-LESSON-21) and returns
+      the course's `material_id` or null (FR-GOAL-26's orphan recovery; it reads the default active list, so an
+      archived course answers null and gets no recovery, which is intended: an archived course's draft is still
+      reached from its goal page by the course key). A `{course_id}` start sends `course_title:
+      ""` (FR-GOAL-3 ignores it but requires a string). Requests are same
+      origin with `credentials: 'same-origin'`, JSON bodies with `Content-Type: application/json`, query values
+      through `URLSearchParams`, path ids through `encodeURIComponent`. Every 2xx body is validated at run time
+      (valibot) against the exact shapes the routes answer (FR-GOAL-5's view, the start view's added `frame` and
+      `consent_texts`, `{version}`, `{attached, intake_id?}`, FR-GOAL-13's page body, `{reask}`, the re-ask answer
+      `{id, answer, version}`); a body that fails is `ApiError(status, 'bad_response')`. A non-2xx answer is
+      `ApiError(status, <the body's error code, else http_<status>>)`; a network failure is `network`; a 401 whose code
+      is not `reauth_required` also calls `onUnauthorized` (the shell's sign-in redirect), while `reauth_required` is
+      the page's to show (as WEB-MANAGE's client). VEC-GOAL-9 holds one body per route and phase, written from
+      routes.py and intake.py's `view` (FR-GOAL-5, -13) with every key those functions emit and each nullable or
+      variant value they can emit (a view with `cap`, a re-ask answer with `version: null`, a page whose `reask` is
+      `{id, trigger}`, a current goal with null chips and no use context, a re-ask with `statement: null`); the
+      client's validator accepts each body and refuses each body with one key removed, for every key at every object
+      depth. [unit] web/src/goal/api.test.ts: each method's method, path and body over a fake fetch (the course
+      start's empty title included); each VEC-GOAL-9 body parsed; every one-key-removed variant refused; the 401
+      split; `network` and `http_<status>`; `courseMaterial` for a listed and an unlisted course.
+  - id: FR-GOAL-26
+    text: >-
+      **The intake panel** (`web/src/goal/IntakePanel.tsx`; ADR-0046 D2, Q0-Q8). A `section` with the id `goal` and
+      the heading "Your goal" (`h2`) that drives one intake through FR-GOAL-5's view. Props: the client; the key
+      `{material_id, course_title}` and/or `course_id` (at least one); the intake language (`ru` or `en`; the host
+      states which); `resumable` (an open intake is known to exist); `attachProblem` and `onRetryAttach` (FR-IMPORT-6's
+      attach failure); `onStarted`. **The panel keeps its instance when the host adds a `course_id`** (the host never
+      re-keys or remounts it): a started panel then re-reads `intake(id)` once (GET) and shows that view, so a
+      half-typed answer and unsaved Q8 edits stay, and it already holds the start view's `frame` and
+      `consent_texts`. **Start (Q0).** Nothing is requested until the learner presses "Set your goal" (or "Continue
+      your goal" when `resumable`), shown with the line "About 3–5 minutes. Your answers steer the plan, the tutor's
+      questions and the examples." The press posts, in order: whenever the key has a `course_id`,
+      `attach(material_id, course_id)` with the key's `material_id`, or, without one, with the course's material
+      read by `courseMaterial` when it has one (this recovers a material draft left unattached; `{attached: false}`
+      and 409 `draft_exists` are ignored; any other attach failure is shown as in "Answers" and nothing more is
+      sent); then
+      `start` for `{course_id}` when the key has one (`course_title: ""`), else for `{material_id, course_title}`,
+      with `consent_intake: false` (every flag starts off, ADR-0046 open question 3). A second start for the same key
+      answers the open intake and writes nothing (FR-GOAL-3), so the same press resumes after a reload. The start
+      view's `frame` is shown as a paragraph above the current step, and the intake consent is a checkbox "Let the
+      model ask follow-up questions" (unchecked unless the view's `consent_intake` is true), described by the
+      server's `consent_texts.intake` (`aria-describedby`); changing it posts `consent` and shows the answer's view.
+      The tutor and compile flags are offered at Q8 and on the goal page, not at Q0 (ADR-0046 open question 3:
+      "`tutor` and `compile` can be turned on at Q8 or later"). **Steps**, by the view's `phase` and `kind`; every
+      write sends the view's `step` and shows the view it answers:
+      (a) `ask` of a text slot: the view's `text` is the visible label of a multi-line answer box; a probe (`probe` >
+      0) is introduced by "Follow-up question" ("from the model" added when `by` is `model`); "Answer" submits the
+      trimmed text, refused in the client when it is empty or longer than `caps.answer_chars` (500) code points
+      ("Write an answer of 1 to 500 characters.", linked by `aria-describedby`, nothing sent); "Skip" is shown only
+      when `skippable`; at the slot's question (`probe` 0) when the view's `chips` holds `goal_kind` (Q2) or
+      `self_level` (Q4), a radio group ("What kind of goal is it?" / "How well do you know this already?") offers
+      the values the view lists (names from the catalogue, an unknown value shown as received) plus "Not set"
+      (default), and a chosen value is sent with the answer or the skip under its key ("Not set" sends no key: the
+      step route takes no null chip). A failed request keeps the typed answer and the choice.
+      (b) `pending` and `summary_pending`: a `role="status"` line "Thinking of a follow-up question…" or "Drafting
+      your goal statement…"; the panel re-reads `intake(id)` every `bounds.pending_poll_ms` while the phase stays
+      pending and stops on unmount or another phase.
+      (c) `form` (Q5): "Next: your study time." and, on the /import page (the key has a `material_id`), "Set it with
+      “Plan study time” for this source; then continue here.", or, for a course key without a material, "This
+      course already has its study plan; change it with “Change dates and pace” in the course menu."; "Continue"
+      posts `{form: true}` (the form done or skipped).
+      (d) `wait_course` (Q6 before the course): "The choice of lessons comes once the course is created."
+      (e) `ask` of Q6 (`kind` pick): the view's `text` as the fieldset legend and one row per view `lessons` entry
+      (its title as text, numbered by position), each with two checkboxes "Focus" and "Not needed"; checking one
+      clears the other in that row; with `fields.focus_lessons_max` (5) focus boxes checked the other focus boxes are
+      disabled and the hint "Up to 5 focus lessons." is shown; "Save the choice" posts the two id lists in lesson
+      order; "Skip" posts the skip.
+      (f) `summary` (Q8): FR-GOAL-28's editor in its Q8 form, prefilled from `statement_draft` and `fields`, with the
+      tutor and compile consent checkboxes unchecked and each described by its server `consent_texts` entry (every
+      panel holds them: each starts or resumes through `start`, whose view carries them); an empty `statement_draft`
+      (e.g. "Done for now" before any answer) leaves the statement box empty and Approve is refused in the client
+      with the editor's message; when the view's `cap` is
+      set, a note "The interview reached its time limit; here is what you said so far." (`time`) or "…its question
+      limit…" (`turns`); "Approve" posts FR-GOAL-11's body; a "Redo a question" select lists Q1-Q4 and Q7 (names from
+      the catalogue) and, only when the key has a `course_id`, Q6, and posts `redo` for the chosen slot.
+      (g) `closed` (after approve): "Your goal is saved." and, when a course id is known, a link "Open your goal" to
+      FR-GOAL-27's page.
+      "Done for now" is visible in every phase but the two summary phases and `closed`, and posts `done`.
+      **Answers.** 409 `step_stale` or `pending` re-reads the intake and shows "This interview moved on (another tab
+      or a finished follow-up); here is where it stands."; 409 `not_attached` at Approve shows "Create the course
+      first; then approve your goal."; 409 `redo_limit` "You can redo at most 3 questions."; 409 `no_course` "That
+      question needs the course; create it first."; 409 `intake_closed` re-reads; 404 `intake_unknown` (a draft that
+      expired or was deleted elsewhere) returns the panel to its unstarted state with "That interview is gone; you can
+      start again."; 404 `course_unknown` "This course no longer exists."; every other code is its catalogue message
+      or "Something went wrong. Try again." with a Retry that repeats the failed request. **Focus.** Whenever the
+      shown step changes (after the learner's action or a poll), focus moves to the new step's label, legend or
+      status line (never lost to `body`).
+      [unit] web/src/goal/intake.test.tsx over a fake fetch answering VEC-GOAL-9: no request before the press and the
+      start bodies (material key with its title; course key with `course_title: ""`; `consent_intake: false`); the
+      course key's material read and attach before the start, and no attach without a material; the frame and the
+      consent description; the consent toggle request; a host adding `course_id` to a started panel: one GET, no
+      remount (a typed answer kept); each phase's controls (Skip only when skippable; Done for now absent in the
+      summary phases and closed; chips only at probe 0 with the view's values and "Not set"); the empty and
+      501-code-point answers refused with no request; the pending poll (fake timers: one read per
+      `pending_poll_ms`, none after the phase changes or on unmount); Q6's exclusive boxes, the five-focus limit and
+      the posted lists; the cap note for `time` and `turns`; Q8 from the empty summary (an empty statement box, null
+      fields shown empty, Approve refused with no request); the redo select with and without Q6, and its body; a
+      course-and-material key attaches with its own material and reads no course list; each 409 and 404 line; a
+      failed answer keeps its text; focus after each step change, a poll-resolved one included. [story] the panel
+      in ask, pending, Q6 and summary, Light and Dark.
+  - id: FR-GOAL-27
+    text: >-
+      **The goal page** (`web/src/goal/GoalPage.tsx`, the route `/courses/$courseId/goal` of WEB-UI FR-UI-35). It reads
+      `page(courseId, language)` with the interface language and shows: an `h1` "Your goal"; while loading a
+      `role="status"` line; on 404 `course_unknown` "This course does not exist or was deleted." with a link to the
+      lesson list; on another error the code's message and Retry. **With a current goal:** the statement as a
+      paragraph; a definition list of the set phrasing fields ("What you will be able to do", "Why it matters",
+      "How you will know", "What you have done before", "What may get in the way", "If that happens"), the use
+      contexts ("Where" / "How"), the goal kind and the level (catalogue names), and the focus and "not needed"
+      lessons by title (FR-GOAL-29); the flags as calm notes stating the picks only (ADR-0046 D7: no verdict):
+      `no_focus` "No focus lesson is marked; the whole course counts the same.", `most_not_needed` "Most lessons are
+      marked “not needed”.", `refocus` "Some focus lessons are gone after a re-plan. Pick them again in Edit.";
+      the two consent switches (`role="switch"` checkboxes) "Send my goal to the tutor" and "Use my goal when
+      lessons are compiled", each described by the page's `texts.consent` entry, whose change posts FR-GOAL-14's
+      `edit` with the current content and the changed flag (`base_version` = the current version); "Edit" opens
+      FR-GOAL-28's editor; "Withdraw…" opens a confirm dialog with `texts.notices.withdraw` and posts `withdraw`;
+      "Delete…" (FR-GOAL-30); "Download (JSON)" (FR-GOAL-29); a "Versions" list (version, state and source from the
+      catalogue, the approval or creation time in the user's locale), newest first. **Without one:** "No goal for
+      this course yet." with the panel of FR-GOAL-26 for `{course_id}` in the interface language (the only language
+      the page knows), `resumable` when the page's `draft` is set (the button then reads "Continue your goal"), and
+      the versions list when it has rows. **With a current goal and an open `draft`** (an interview started after
+      the approval, e.g. through a re-plan's attach), the page also shows "An interview for a new version is open."
+      with that panel, `resumable`. "Delete…" is shown whenever the page has a current goal, a version row or an open
+      `draft` (the route deletes drafts and their turns too, FR-GOAL-19; ADR-0046 D6's request). Every write
+      re-reads the page; 409 `version_stale` re-reads and shows "Your goal changed in
+      another tab; this is the current one." **Re-ask (ADR-0046 D3).** Once per page load, when the page has a
+      current goal, it posts `reask(courseId)`; a returned re-ask shows a card "Is your goal still this: «<statement>»?"
+      with "Yes", "Adjust" and "Drop part": each posts `answerReask` with `yes`, `adjust` or `drop_part`; Adjust and
+      Drop part then open the editor; a `refocus` re-ask also says "Some focus lessons are gone; pick them again in
+      Edit." A re-ask whose `statement` is null (the goal was withdrawn after it was offered) reads "Is your goal
+      still the same?". The card's only automatic request is that one POST, whose rate the server limits
+      (FR-GOAL-17). [unit] web/src/goal/page.test.tsx: each state's content from VEC-GOAL-9 (with a goal; a goal with
+      null chips and no use context; each flag; without one; with an open draft; a goal and a draft); the consent
+      switch's edit body (whole content, flag changed, base version); withdraw's dialog and body; Delete… present
+      with a goal, with rows only and with a draft only, absent with none; the re-ask POST once per load and not
+      without a current goal, each answer's body, the editor opened by adjust and by drop_part from the
+      `version: null` answer, the null-statement card; `version_stale` re-read; 404 and error states. [story] with a
+      goal, without one, the re-ask card, Light and Dark.
+  - id: FR-GOAL-28
+    text: >-
+      **The goal editor** (`web/src/goal/GoalEditor.tsx`), used at Q8 and by Edit: labelled fields "Your goal in one
+      or two sentences" (the statement, required), the six phrasing fields as multi-line boxes, up to
+      `fields.use_contexts_max` (3) use contexts each with "Where" (≤ `where_chars` 120) and "How" (≤ `how_chars` 200)
+      and "Add a place of use" / "Remove", the goal kind and level as selects with "Not set", and, on the goal page
+      only, the course's lessons with the same "Focus" / "Not needed" boxes as Q6. Each box carries its cap as
+      `maxLength` and counts code points; on submit every value is trimmed, an empty phrasing field is sent as
+      null, a use context with both parts empty is dropped, and a statement that is empty or a value over its cap
+      shows "Use 1 to 500 characters." (or the field's cap) beside that field and sends nothing. At Q8 it sends
+      FR-GOAL-11's keys except the lesson picks: `statement`, the six phrasing fields, `use_contexts`, `goal_kind` and
+      `self_level` always (null for "Not set", so clearing a chip picked at Q2 or Q4 clears it: an absent key would
+      keep the draft's value), and `consent_tutor` and `consent_compile` as checked; the lesson picks stay as made at
+      Q6 (absent keys keep the draft's, FR-GOAL-11). On the goal page it sends FR-GOAL-14's whole `fields` body
+      (every key, the lesson picks from its boxes, `consent` unchanged). [unit] web/src/goal/editor.test.tsx: the
+      trimmed and nulled body; a chip picked at Q2 set to "Not set" at Q8 sends `goal_kind: null`; the caps and
+      messages; the dropped empty context; the add and remove limit; both body shapes (the Q8 body has no lesson key).
+  - id: FR-GOAL-29
+    text: >-
+      **Lessons, the "not needed" offer and export.** The page names focus and "not needed" lessons by title from the
+      app's lesson list (`GET /api/lessons`, filtered by `course_id`), and an id the list does not hold as "a lesson
+      that is gone". A "Lessons" section lists the course's lessons with a "Focus" or "Not needed" chip; under a
+      "not needed" lesson that is not done it offers, never performs, the deletion: "If you have not started it, you
+      can delete it with Delete… in its menu in the lesson list." with a link to `/#course-<course_id>` (ADR-0046 D4,
+      D7; the lesson list carries no "started" flag, so the line is conditional). **Export
+      (ADR-0046 D6).** "Download (JSON)" saves the file `goal-<course_id>.json`, UTF-8 JSON of `{course_id, current,
+      versions}` exactly as the page body holds them (no texts, no draft), built in the browser as a `Blob` whose
+      object URL is set on a temporary `<a download>`, clicked and revoked; no request is made. The full archive
+      (`learner/goals.jsonl`, every version's content) is SRV-EXPORT's (Rework row 11), so the page says "This
+      file holds your current goal and the list of versions." [unit] the lesson names and the gone id; the offer only
+      under a not-done "not needed" lesson; the export's file name and JSON (a stubbed `URL.createObjectURL`), no
+      request; [browser] the download event and its file's JSON.
+  - id: FR-GOAL-30
+    text: >-
+      **Delete, layout and accessibility.** "Delete…" opens a modal dialog (library Dialog, initial focus on Cancel)
+      titled "Delete your goal for this course?" whose body is two paragraphs, `texts.notices.delete` then
+      `texts.notices.withdraw` (so the dialog says which is which, ADR-0046 D6), and a text box "Type <handle> to
+      confirm" (the
+      handle from `/api/me`); the danger button is enabled when the trimmed input equals the handle and sends it as
+      `confirm`; 204 closes the dialog and re-reads; 400 `confirm_mismatch` "That is not your handle."; 401
+      `reauth_required` "Sign in again to do this (required every 10 minutes for account actions)." with a link to
+      `/api/auth/signin?next=/settings` (WEB-MANAGE FR-MANAGE-1's path; SRV-AUTH's `next` allow-list holds no goal
+      path, so the learner returns to Settings). **Copy and layout.** Every interface string of FR-GOAL-26..31 comes
+      from the `goal` catalogue (`web/src/goal/messages.en.ts`, `messages.ru.ts`; WEB-UI FR-UI-30); the texts the
+      routes serve from intake.yaml (frame, consent texts, notices), the questions and probes, the learner's own
+      answers and the course and lesson titles are shown as text nodes, never HTML (INV-UI-2), and a server enum is
+      mapped through the catalogue (an unknown value shown as received). Styles live in `web/src/goal/goal.css` with
+      Calm tokens and the library's spacing steps only (WEB-UI FR-UI-10's polish scan covers it); one `h1` per page
+      inside the shell's `main#content`; the primary button of each step is the one solid button; focus is visible
+      (FR-UI-10's 2px outline). Every module of web/src/goal is reached through a lazy route or a lazy import, so no
+      goal module sits in an initial chunk. [browser] e2e/web/goal/goal.spec.ts against the WEB-UI test server under
+      the production CSP: the goal page (with a goal, the delete dialog, the editor, the re-ask card) and the
+      intake panel on /import (ask with chips, Q6, summary) at 1280, 1024 and 390 px in light and dark: axe reports no
+      serious or critical issue, nothing scrolls horizontally, a keyboard Tab reaches each control with a visible
+      outline, and no `securitypolicyviolation` event fires. [unit] the delete dialog's enable rule, body and each
+      answer; web/src/app/build.test.ts's initial-chunk line covers `web/src/goal/` (WEB-UI FR-UI-35).
+  - id: FR-GOAL-31
+    text: >-
+      **Flags in the plan view and the "not needed" lever** (ADR-0046 D4 "Plan and pace", D7). `web/src/goal/flags.ts`
+      exports `useCourseGoal(courseId)`: one `GET /api/goal?course_id=` per course id per page load (a react-query key
+      `['goal', 'course', courseId]`, no refetch on focus or mount while cached), giving the current goal's
+      validated `focus_lessons` and `skip_lessons` or none (a 404, another error, no current goal). Every goal write
+      of FR-GOAL-26..30 that can change the current goal (approve, edit, consent switch, withdraw, delete, re-ask answer)
+      invalidates that course's key, so the chips and the lever are current after an in-app navigation. Two
+      components use it. (1) `LessonFlag({courseId,
+      lessonId})` renders, on the course's lesson list (WEB-MANAGE FR-MANAGE-4's row slot, owner only), a neutral
+      chip "Focus" or "Not needed" when the lesson is in that list, and nothing otherwise or while loading. (2)
+      `NotNeededLever({courseId, fits})` renders, when `fits` is false and `skip_lessons` is not empty, "<n> lessons
+      are marked “not needed” in your goal. Deleting the ones you have not started shortens the plan." (a plural)
+      and a link "Open your goal" to `/courses/<course_id>/goal`, else nothing; WEB-PLAN FR-IMPORT-5 (an unfit
+      re-plan on /import) and WEB-MANAGE FR-MANAGE-3 ("Change dates and pace") place it. Code changes nothing by itself
+      (ADR-0046 D7). Their copy is the `goal` catalogue's; both are loaded lazily with their hosts' chunks. [unit]
+      web/src/goal/flags.test.tsx: one read for two rows of one course and one per course; a second read after an
+      edit on the goal page invalidates the key; the chip for a focus and
+      a "not needed" lesson, none for another lesson, on a 404 and without a current goal; the lever's text and link
+      with two lessons, nothing when it fits, with none marked, on a 404.
 
 invariants:
   - id: INV-GOAL-1
@@ -722,6 +966,21 @@ invariants:
       Export → import into an empty learner with identity maps reproduces every course's current goal (FR-GOAL-13's
       read, lesson ids included) and every version's state, source and number. test_export_db.py [db, fixed version
       histories: approved, withdrawn, approved again].
+  - id: INV-GOAL-8
+    text: >-
+      The web sends goal writes only on the learner's action, and every code-read value it sends comes from the
+      learner's own control: loading, re-reading, polling, focus changes and keyboard navigation of the panel and the
+      page send GETs only, except the page's one `POST /api/goal/reasks` per load with a current goal (FR-GOAL-27);
+      the /import page's attach is sent only as the consequence of the learner's "Create the course" (WEB-PLAN
+      FR-IMPORT-6) or of an attach Retry, and the panel's attach and start only on its own button;
+      `consent_intake` is false at start and changes only through the checkbox; `consent_tutor`, `consent_compile`,
+      `goal_kind`, `self_level`, `focus_lessons` and `skip_lessons` in an approve, step or edit body equal the
+      controls' states (in a step body an unset chip is absent; in an approve or edit body it is null; unchecked
+      flags false); and no goal text is written to `localStorage`,
+      `sessionStorage`, the URL or the console. [unit] web/src/goal/requests.test.tsx: the request log over the
+      panel's and the page's load, poll and keyboard walk; each body against the controls; a scan of
+      web/src/goal for `localStorage`, `sessionStorage`, `console.` and `dangerouslySetInnerHTML`/`innerHTML`
+      (none).
 
 nfr:
   - id: NFR-GOAL-1
@@ -758,10 +1017,27 @@ vectors:
   - id: VEC-GOAL-8
     source: spikes/intake-cost/RESULT.md (run 20261205T194715Z); server/src/reader/agent/pricing.yaml; SRV-AGENT bounds and FR-AGENT-6/-9/-13
     file: spec/fixtures/SRV-GOAL/cost.yaml
+  - id: VEC-GOAL-9
+    source: >-
+      Synthetic route bodies for the web revision, written from server/src/reader/goal/routes.py and intake.py
+      (`view`, `start_extras`, `page`, `goal_body`, `post_reask`, `answer_reask`) with every key they emit and the
+      texts of VEC-GOAL-1 in English: the start view (Q1 ask, with frame and consent texts), Q1 probe by script and by
+      model, Q2 ask with the goal_kind chip, Q4 with self_level, pending, form, wait_course, Q6 ask with three
+      lessons, summary_pending, summary with a drafted statement and fields, a summary with `cap` `time` and one with
+      `turns`, an empty summary ("Done for now" before any answer: empty statement draft, every phrasing field and
+      chip null, no use context, no picks), closed; attach both ways; the page with a current goal (flags off and each
+      flag on), with a minimal goal (null outcome and other phrasing fields, null chips, no use context, a dropped
+      id), without one, with an open draft, with a goal and a draft, with an open re-ask
+      `{id, trigger}`; a re-ask, one with `statement: null`, one with `refocus`, and none; the re-ask answers (`yes`
+      with a version, `adjust` and `drop_part` with `version: null`); every error body the panel and the page map.
+      Variants are written as a base body plus replaced keys (the file's `_about` says how). No real person, no book text (titles "Synthetic lesson
+      N"); course and lesson ids are UUIDs.
+    file: spec/fixtures/SRV-GOAL/web-bodies.json
 
 defers:
-  - "The web components (`web/src/goal/**`: the intake panel with \"Done for now\" always visible, Q8's editable fields and chips, the goal page, the re-ask card): a revision of this spec written with ADR-0046 Rework row 3 (WEB-IMPORT FR-IMPORT-3; WEB-PLAN FR-IMPORT-4, -5, -6; WEB-MANAGE's course-page ids)."
-  - "Task `intake` on line `tutor` and a `StageCall` without a lesson (SRV-AGENT FR-AGENT-6, FR-AGENT-19) and `tasks.intake` in reader.yaml (SRV-CONFIG): ADR-0046 Rework row 4. Until it lands every turn is refused and falls back to I1."
+  - "Web revision (FR-GOAL-25..31): a server [api] test that the routes answer VEC-GOAL-9's bodies key for key (as WEB-MANAGE's VEC-MANAGE-2 is compared by SRV-CONFIG's test) needs a server/tests/goal change, outside task V.goal-web (no server edits while V.goal-agent-line runs); until then VEC-GOAL-9 is written from routes.py and intake.py and only the web parses it."
+  - "Web revision: the goal page does not show intake.yaml's `course_delete` notice until Rework rows 7 and 8 land (the notice names row 8's 'all your learning data')."
+  - "Web revision: no control discards an open intake (`DELETE /api/goal/intakes/{id}`); a draft nobody approves expires after 7 days (FR-GOAL-18). A Discard control is a later change."
   - "The tutor's `goal` key, `closing_question`, the M3 arm and the closing-question holder in GOAL_TEXT_HOLDERS (SRV-TUTOR FR-TUTOR-6, -8, -9, -11, VEC-TUTOR-1, VEC-TUTOR-3, NFR-TUTOR-3): Rework row 5."
   - "INV-OBS-2's canary gaining goal text in the intake, the tutor prompt and answer, a compile stage prompt and the goal routes (SRV-OBS): Rework row 6."
   - "FR-AUTH-43's account deletion calling delete_goal_data, with `lock` taken before its user-row lock (SRV-AUTH): Rework row 7; SRV-LEARNER's DELETE /api/learner/data, the route order key, `goal_version` on session_start and `goal_relevant` on serve rows: Rework row 8. Rows 7 and 8 land before row 3's goal page shows intake.yaml's `course_delete` notice, whose 'with all your learning data' names row 8's route."
@@ -774,9 +1050,9 @@ open_points:
   - "Decided (owner, REF-GOAL-7 answer 3 (1)) — the goal of a deleted course (interpretation vii). ADR-0046 D6's 'deleted with the course' is read as 'with the course's final purge'. SRV-LESSON's course delete is a reversible tombstone (WEB-MANAGE D1: restore, no purge), so the goal of a tombstoned course is hidden from every read and model use, its rows are kept, and a restore brings it back; they go with the learner's goal delete, all learner data or the account. A purge of a course, when one is added (SRV-LESSON, WEB-MANAGE), must call delete_goal_data."
   - "Decided (owner, REF-GOAL-7 answer 3 (2); measured, REF-GOAL-8) — thinking on the intake's model. ADR-0046 D2 says 'thinking off'; thinking-probe 2 did not pass (Sonnet 5.5 refuses `disabled`; `between_tools` through CLAUDE_CODE_EXTRA_BODY was refused because of the CLI's clear_thinking edit; the CLI sends `adaptive`). Probe 3 passed on tool-less Sonnet 5.5 calls with CLAUDE_CODE_DISABLE_THINKING=1 + between_tools (run 20261206T152221Z), and SRV-AGENT's FR-AGENT-13 (a2) ships that pair opt-in per call (StageCall.api_thinking_off, default False). This call does not opt in, gets (a3) (MAX_THINKING_TOKENS=0 alone) and is budgeted: max_output_tokens 1500 = 600 + a 900-token allowance resting on the 4 of 20 measured calls that thought, at most 347 tokens (FR-GOAL-7). Opting in is a later amendment of this spec, after FR-AGENT-13's measurement of the intake's JSON contract under the pair."
   - "Decided (owner, REF-GOAL-7 answer 3 (3)) — I2 during ingestion. ADR-0046 D2 places Q1-Q4 while the material ingests, but `goal.turn` runs on the worker's main lane (concurrency 1) behind `ingest.import` and the search indexing job (26.8 min measured for the pilot's span re-embedding, spikes/retrieval-ablation/RESULT.md:118), so those turns may wait, resolve `late_queued` and fall back to I1 in v1; each such answer waits `queue_wait_max_s` (3 s) before its scripted probe appears. A fast lane for short user-facing calls is a later SRV-EVENTS change, out of this spec."
-  - "Q5's prefill (ADR-0046 D2, a slice-1 item in D4 and D8: 'prefilled where the answers gave a date') is not delivered: no code parses free text (ADR-0046 R1), so this revision sends no date; WEB-PLAN's revision (row 3) may add a date chip, which would be a new code-read field and an amendment here."
+  - "Q5's prefill (ADR-0046 D2, a slice-1 item in D4 and D8: 'prefilled where the answers gave a date') is not delivered: no code parses free text (ADR-0046 R1), so this revision sends no date. WEB-PLAN's row-3 revision (task V.goal-web) did not add a date chip: it would be a new code-read field of the server (an amendment here with server code), outside that web-only task; the owner is asked in docs/progress.yaml (V.goal-web `ask`) whether to add one."
   - "Q5 is not a learner turn here (the spike counted it): SRV-GOAL records nothing from SRV-PLAN's form. With every probe asked an intake has exactly 12 turns, so the turn cap binds only after a redo; if M1 shows longer intakes, the cap is a policy change in intake.yaml."
   - "`replan` fires on any later plan confirm, unchanged inputs included (interpretation ix); a stricter trigger needs SRV-PLAN to record whether weeks or minutes changed."
   - "The intake's daily scope is its own task key `intake` ($0.45), not the tutor's $3.00 (FR-AGENT-12 keys the scope by task)."
 
-review: "deep-reviewer (Fable), V.goal-spec, 2026-12-06. Round 1 on 1b4ea9df: changes, 6 blocking — call outcomes not applied to the intake (calls.resolve, exactly once, discarded applies nothing); consent off in summary_pending (template, new vector); counters at discard (approved intakes only); a lost re-ask (the open one is returned); the sweep hard-deleting a tombstoned course's goal (interpretation vii, open point for the owner); an ambiguous fallback share (late vs late_queued). Round 2 on 8a0c0341: changes, 5 blocking — test worlds on one database and missing directories (fresh_pg, mkdir); a vacuous span oracle (obs_setup); the spend bound not a maximum (4-byte input, one call in flight); unvalidated import; duplicate ids only in a test. Round 3 on db8b344e: changes, 3 blocking — float and Decimal oracles that could never pass; the worst call without the continued turn's re-reads (tokens ≤ bytes, $0.4241). Round 4 on 9e208392: changes, 1 blocking — three prefill oracles with a trailing period the spec never produces; fixed in e94ef896 with round 4's notes (eval_budget_exhausted, the cache premise, consent's call-time check). Four rounds without VERDICT approve: the task is blocked for the owner (AGENTS.md); the spec stays draft. Round 5 (owner-allowed, confirm round 7) on 77135038: changes, 3 blocking — FR-GOAL-21's no-drop oracle could not pass with SRV-OBS's default route catalog (the test installs the goal routes' templates, kinds and task, and asserts a span named with a goal template); the owner's confirm-round-7 decisions still written as open (interpretation vii and the ingestion lane stated as decided, REF-GOAL-7, after merging V/wave4); thinking resting on an override path measured to fail (thinking budgeted, 1500 = 600 + 900, thinking-probe cited as REF-GOAL-8, the override and Haiku sentences removed); fixed in c7a2e5ba with every non-blocking note (bad import lines alone, enqueue-time consent, Q5 skip vector, load(path), resolve(now), four premises, PostgreSQL 18). Round 6 on a79d510b, under the owner's standing permission (docs/decisions/2026-12-06-owner-confirm-8.md item 2: rounds may continue while each round's blocking count falls, up to 8; given after round 5, read as applying from round 6 on): changes, 1 blocking — the enqueue-time consent oracle was unsound under a direct database flip, because the machine's own consent decided whether a call was requested (FR-GOAL-6 'consent at request time': the stored consent_intake, read under the learner lock, is the witness; every intake route and resolve reconcile; a deterministic flip test beside the property); fixed in 967fae4f with every non-blocking note (V/wave4 merged, probe 3 run 20261206T152221Z in REF-GOAL-8, FR-GOAL-7, open point 2 and cost.yaml; resolve's now required; race_once's job clock; shape checks before the lesson lookup; the delete route on a tombstoned course; the observability test's unused catalogs). Round 7 on 967fae4f (the last allowed unless it showed 0 blocking): changes, 1 blocking — a call requested by a resolution in the worker (`model done` at Q7 or a redone slot → summary_pending) had no owner (no row, no enqueue seam); fixed in ebf32539: resolve inserts the call and returns its id, the job enqueues it through Deps.jobs (default reader.jobs.running), VEC-GOAL-4 case model-done-at-the-last-slot-requests-the-summary, Red tests for the job-requested summary and for resolve under a flipped flag; its non-blocking notes applied in the same commit (INV-GOAL-3 wording, attach reconciles, enqueue_failed counts as refused and an output hidden by consent_off as a fallback, the view's turns and consent_intake defined, a start on a tombstoned course's material draft 404). Blocking counts by round: 6, 5, 3, 1, 3, 1, 1. Round 7's count did not fall below round 6's, so no further round was run and the round-7 fixes are not re-reviewed: the spec stays draft and the task is blocked for the owner. Round 8 (allowed by the owner, docs/decisions/2026-12-06-owner-confirm-9.md; V/wave4 merged first) on 31a3dd67: VERDICT approve, 0 blocking. Its non-blocking notes applied at approval: the thinking text says FR-AGENT-13 (a2) exists, is opt-in, and this call does not opt in and gets (a3) (FR-GOAL-7, open point 2, cost.yaml); 'consent_off added if absent'; a Red test for the job-side enqueue failure (test_turns_api) and for a start on a material draft attached to a tombstoned course (test_intake_api); interpretation (vi) states one submission can wait up to 20 s; Jobs.enqueue in the header; the course_delete notice deferred behind Rework rows 7 and 8; the 26.8 min cited (spikes/retrieval-ablation/RESULT.md:118); a course start exempt from open_material_drafts_max (and tested); the StageCall test asserts no opt-in (the field renamed api_thinking_off on V/wave4, 5f189078). Approved by agent on that verdict. Blocking counts by round: 6, 5, 3, 1, 3, 1, 1, 0. Process note: two text replacements in this file in round 2 were made with a python one-liner, not the file tools (AGENTS.md hard rule); the reviewer found no content defect in them."
+review: "deep-reviewer (Fable), V.goal-spec, 2026-12-06. Round 1 on 1b4ea9df: changes, 6 blocking — call outcomes not applied to the intake (calls.resolve, exactly once, discarded applies nothing); consent off in summary_pending (template, new vector); counters at discard (approved intakes only); a lost re-ask (the open one is returned); the sweep hard-deleting a tombstoned course's goal (interpretation vii, open point for the owner); an ambiguous fallback share (late vs late_queued). Round 2 on 8a0c0341: changes, 5 blocking — test worlds on one database and missing directories (fresh_pg, mkdir); a vacuous span oracle (obs_setup); the spend bound not a maximum (4-byte input, one call in flight); unvalidated import; duplicate ids only in a test. Round 3 on db8b344e: changes, 3 blocking — float and Decimal oracles that could never pass; the worst call without the continued turn's re-reads (tokens ≤ bytes, $0.4241). Round 4 on 9e208392: changes, 1 blocking — three prefill oracles with a trailing period the spec never produces; fixed in e94ef896 with round 4's notes (eval_budget_exhausted, the cache premise, consent's call-time check). Four rounds without VERDICT approve: the task is blocked for the owner (AGENTS.md); the spec stays draft. Round 5 (owner-allowed, confirm round 7) on 77135038: changes, 3 blocking — FR-GOAL-21's no-drop oracle could not pass with SRV-OBS's default route catalog (the test installs the goal routes' templates, kinds and task, and asserts a span named with a goal template); the owner's confirm-round-7 decisions still written as open (interpretation vii and the ingestion lane stated as decided, REF-GOAL-7, after merging V/wave4); thinking resting on an override path measured to fail (thinking budgeted, 1500 = 600 + 900, thinking-probe cited as REF-GOAL-8, the override and Haiku sentences removed); fixed in c7a2e5ba with every non-blocking note (bad import lines alone, enqueue-time consent, Q5 skip vector, load(path), resolve(now), four premises, PostgreSQL 18). Round 6 on a79d510b, under the owner's standing permission (docs/decisions/2026-12-06-owner-confirm-8.md item 2: rounds may continue while each round's blocking count falls, up to 8; given after round 5, read as applying from round 6 on): changes, 1 blocking — the enqueue-time consent oracle was unsound under a direct database flip, because the machine's own consent decided whether a call was requested (FR-GOAL-6 'consent at request time': the stored consent_intake, read under the learner lock, is the witness; every intake route and resolve reconcile; a deterministic flip test beside the property); fixed in 967fae4f with every non-blocking note (V/wave4 merged, probe 3 run 20261206T152221Z in REF-GOAL-8, FR-GOAL-7, open point 2 and cost.yaml; resolve's now required; race_once's job clock; shape checks before the lesson lookup; the delete route on a tombstoned course; the observability test's unused catalogs). Round 7 on 967fae4f (the last allowed unless it showed 0 blocking): changes, 1 blocking — a call requested by a resolution in the worker (`model done` at Q7 or a redone slot → summary_pending) had no owner (no row, no enqueue seam); fixed in ebf32539: resolve inserts the call and returns its id, the job enqueues it through Deps.jobs (default reader.jobs.running), VEC-GOAL-4 case model-done-at-the-last-slot-requests-the-summary, Red tests for the job-requested summary and for resolve under a flipped flag; its non-blocking notes applied in the same commit (INV-GOAL-3 wording, attach reconciles, enqueue_failed counts as refused and an output hidden by consent_off as a fallback, the view's turns and consent_intake defined, a start on a tombstoned course's material draft 404). Blocking counts by round: 6, 5, 3, 1, 3, 1, 1. Round 7's count did not fall below round 6's, so no further round was run and the round-7 fixes are not re-reviewed: the spec stays draft and the task is blocked for the owner. Round 8 (allowed by the owner, docs/decisions/2026-12-06-owner-confirm-9.md; V/wave4 merged first) on 31a3dd67: VERDICT approve, 0 blocking. Its non-blocking notes applied at approval: the thinking text says FR-AGENT-13 (a2) exists, is opt-in, and this call does not opt in and gets (a3) (FR-GOAL-7, open point 2, cost.yaml); 'consent_off added if absent'; a Red test for the job-side enqueue failure (test_turns_api) and for a start on a material draft attached to a tombstoned course (test_intake_api); interpretation (vi) states one submission can wait up to 20 s; Jobs.enqueue in the header; the course_delete notice deferred behind Rework rows 7 and 8; the 26.8 min cited (spikes/retrieval-ablation/RESULT.md:118); a course start exempt from open_material_drafts_max (and tested); the StageCall test asserts no opt-in (the field renamed api_thinking_off on V/wave4, 5f189078). Approved by agent on that verdict. Blocking counts by round: 6, 5, 3, 1, 3, 1, 1, 0. Process note: two text replacements in this file in round 2 were made with a python one-liner, not the file tools (AGENTS.md hard rule); the reviewer found no content defect in them. Web revision (task V.goal-web, ADR-0046 Rework row 3; FR-GOAL-25..31, INV-GOAL-8, VEC-GOAL-9, with WEB-IMPORT FR-IMPORT-3, WEB-PLAN FR-IMPORT-4/-5/-6, WEB-MANAGE FR-MANAGE-3/-4 and WEB-UI FR-UI-35): deep-reviewer (Fable) round 1 on c397ab3c: changes, 6 blocking — a failed attach lost the material draft (Retry on network/5xx, draft_exists link, a course-keyed press attaches first with courseMaterial); the panel's auto-resume contradicted 'no request before the press' and remounted (the host adds course_id, no remount, a started panel re-reads); 'Not set' at Q8 kept the draft's chip (approve always sends goal_kind and self_level, null for Not set); VEC-GOAL-9 pinned no nullable value (variants: cap, re-ask answer version null, open re-ask {id, trigger}, minimal goal, statement null; one key removed at every depth); no flags in the plan view (FR-GOAL-31 LessonFlag on the lesson rows via WEB-MANAGE FR-MANAGE-4, NotNeededLever in WEB-PLAN FR-IMPORT-5 and WEB-MANAGE's dates dialog); no delete with only a draft (Delete… with a goal, rows or a draft); fixed in dea0f1e4 with the non-blocking notes. Round 2 on dea0f1e4: changes, 1 blocking — no body with null phrasing fields in a summary or a null outcome in a current goal (summary_empty, summary_capped_turns, outcome null in page_minimal_goal; Q8 from the empty summary refuses Approve in the client); fixed in 35b2a823 with the non-blocking notes (the owner ask in docs/progress.yaml, attach whenever a course key, re-read after attach, query-key invalidation, the active-only course list stated). Round 3 on 35b2a823: VERDICT approve, 0 blocking; its notes applied at approval (the invalidation list names only writes that change the current goal; the server contract test for VEC-GOAL-9 stays a declared defer to schedule after V.goal-agent-line; the two D2 deviations go in the stage report). Approved by agent on that verdict. Blocking counts by round: 6, 1, 0. Green (V.goal-web): test typing fixes (editor.test's onSubmit mock typed with its body argument; page.test's statement matchers typed as strings); page.test's export case counts requests from after the load's one re-ask POST (it counted from before it, so the load's own POST looked like an export request); no oracle changed. Code review (deep-reviewer, one round, on 996143eb): changes, 4 blocking — (1) the panel reset the typed answer, the chip, focus and the Q8 editor on every `step` change, while the server bumps `step` on a consent toggle and on attach (fixed: the reset and focus key on the shown step's identity `intake_id:phase:slot:probe`, the Q8 editor keys on the intake; testkit and the test server now bump `step` on consent and attach, and intake.test gains a consent-toggle-keeps-the-answer case); (2) a 409 version_stale left the stale editor open over the re-read version (fixed: the editor closes; page.test asserts it); (3) the poll test did not assert 'none on unmount' nor a summary_pending read (fixed); (4) the Russian Q5 line named a button that does not exist (fixed: «Распланировать учёбу»). Non-blocking applied: a failed course-list read stops the press with Retry; the re-ask card clears on withdraw and delete and only after a successful answer; focus moves to the h1 when the page's panel gives way to the approved goal; the route keys the page by course id; a failed poll offers no dead Retry; focus returns to the start button on intake_unknown; notices are status regions; the enums and caps are pinned to intake.yaml by editor.test; the manage slot chunks load the goal catalogue; Russian wording (re-answer, continue the interview); page.test's always-true card assertion replaced; goal.spec's focus check walks the controls. Not applied: `maxLength` stays the cap in UTF-16 units as FR-GOAL-28 states (astral text is cut early in the browser; the code-point check is the server's rule too). V.goal-agent-line (2026-12-06, ADR-0046 Rework row 4; reviewed with SRV-AGENT goal_line_amendment, deep-reviewer round 1 changes, round 2 approve): the header's 'until row 4 lands' became 'landed', its defers item was removed, and FR-GOAL-7 and cost.yaml gained the fifth premise (the model is claude-sonnet-5-5); no test changed."

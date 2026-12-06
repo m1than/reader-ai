@@ -17,6 +17,7 @@ const ru: Translation<typeof en> = {
   'loading.observability': 'Загружаем наблюдаемость',
   'loading.settings': 'Загружаем настройки',
   'loading.concepts': 'Загружаем концепции',
+  'loading.goal': 'Загружаем цель',
   'header.courses': 'Курсы',
   'header.main_nav': 'Основное',
   'header.account_menu': 'Меню учётной записи {name}',

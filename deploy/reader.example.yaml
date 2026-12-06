@@ -16,6 +16,9 @@ tasks:
   fact_check: { model: sonnet, budget_usd_per_lesson: 2.0 }
   review:     { model: opus,   budget_usd_per_lesson: 4.0 }
   tutor:      { model: sonnet }
+  # The goal intake (SRV-GOAL; caps are its own bounds: $0.15 per intake, $0.45 per learner and day). `sonnet` is
+  # also its default when this line is absent (SRV-CONFIG FR-CONFIG-31), the model spikes/intake-cost measured.
+  intake:     { model: sonnet }
   # The source freshness check (SRV-FRESH; caps are its own bounds: $1.00 per run, $2.00 per day).
   freshness_scan:   { model: sonnet }
   freshness_web:    { model: haiku }
