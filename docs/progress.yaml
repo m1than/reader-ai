@@ -4937,7 +4937,28 @@ tasks:
         the cluster (tiny, predates this change)",
       note: "tests/cli/test_restore_tables.py still sets TESTCONTAINERS_RYUK_DISABLED with setdefault at import (it
         is traced to OPS-CLI, H2): in a full run that still disables Ryuk for the session; removing that line needs
-        a paired OPS-CLI spec change" }
+        a paired OPS-CLI spec change (done by the coordinator in 56b5061e)" }
+  - { id: V.kernel-fwd-close, stage: V, kind: module, track: engineering, status: done, needs: [],
+      branch: "V/fwd-close (from V/wave4); not pushed, no PR (coordinator merges)",
+      result: "2026-12-06. Red fc9ce6f3, Green 938aa83f, review fixes ba188af1 plus the post-approval text and margin
+        commit. relay() closes the accepted socket directly only when no transport took it over, waits for both
+        transports' close bounded by CLOSE_TIMEOUT_S = 10 s (chosen), then aborts only those still open (CPython 3.13
+        raises on an abort of a self-closed transport) and frees the slot after. Measured: the three [unit] tests
+        are Red on the old script and Green on the fix, 10 runs each in python:3.13-slim and python:3.14-slim-trixie
+        containers (Linux socket pair capacity 233,152 bytes, macOS 8,192); the whole test_kernel_fwd.py 29 passed
+        on macOS with the image built; test_relays_both_ports_byte_exact and test_65th_connection_closed_and_limits_held
+        passed 5 of 5 repeated runs. Open, non-blocking: a log line for an aborted tail; FR-DEPLOY-17 (b) still says
+        'until either side closes'",
+      review: "deep-reviewer (Fable) round 1 changes (5 blocking: abort of a closed transport raises on 3.13, abort
+        not pinned, slot while closing not observed, tail margin and no Linux run, spec scope), all fixed; round 2
+        approve on ba188af1, no blocking",
+      what: "the kernel forwarder's relay() closes the accepted socket under the transport that owns it
+        (deploy/images/kernel_fwd.py finally: writer.close() then conn.close()): a buffered tail (up to the 64 KiB
+        high-water mark plus one 64 KiB read) is never sent, and the reused descriptor number breaks a later connection's selector key, which never relays
+        and leaks one of the 64 slots. Investigator root cause (reproduced on macOS and Linux) of the CI flakes
+        test_relays_both_ports_byte_exact ['relay','True','False'] and test_65th_connection_closed_and_limits_held
+        (recv timeout). OPS-DEPLOY FR-DEPLOY-19 with [unit] tests in server/tests/deploy/test_kernel_fwd.py (H2);
+        kernel relays are a complex area: deep-reviewer approve before merge" }
 
   # Stage 9 — pilot rollout and load measurement
   - { id: S9.rolling-compile, stage: 9, kind: setup, status: todo, needs: [S6.live],

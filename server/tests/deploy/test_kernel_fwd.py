@@ -1,21 +1,29 @@
-# @trace FR-DEPLOY-17, FR-DEPLOY-18, VEC-DEPLOY-4
+# @trace FR-DEPLOY-17, FR-DEPLOY-18, FR-DEPLOY-19, VEC-DEPLOY-4
 """OPS-DEPLOY: the kernel forwarder of runtime B (ADR-0042 Reach).
 
 [config]: the `x-kernel-fwd` template, the Dockerfile's build inputs, the script's imports and constants, its
 argument refusals run on the host, and the B override rendered with compose.yaml (FR-DEPLOY-18, VEC-DEPLOY-4).
+[unit]: the relay's close in-process on the host (FR-DEPLOY-19).
 [image]: the built image relays two fixed ports to a listener that stands in for `host.docker.internal`,
 listens only on its alias address, closes the 65th connection, refuses bad arguments and stays within its
 limits.
 """
 
 import ast
+import asyncio
+import contextlib
+import importlib.util
 import json
+import os
 import re
+import socket
 import subprocess
 import sys
 import time
 import uuid
 from collections.abc import Iterator
+from dataclasses import dataclass
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -197,6 +205,155 @@ def test_b_render_forwarders_networks_and_no_kernel_service() -> None:
     assert {n for n, s in model["services"].items() if "kfwd-egress" in networks_of(s)} == set(EXPECTED_B)
     assert model["networks"]["sb-user-ivan"].get("internal") is True
     assert "sb-user-ivan" in networks_of(model["services"]["api"])
+
+
+# [unit] -----------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def fwd(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    """kernel_fwd.py loaded from its path, its destination host pointed at this host's loopback."""
+    spec = importlib.util.spec_from_file_location("kernel_fwd_under_test", KERNEL_FWD_PY)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "DESTINATION", "127.0.0.1")
+    return module
+
+
+def _socketpair_capacity(chunk: int) -> int:
+    """Bytes a socket pair holds before a non-blocking send would block: what the client's socket can take
+    while the client reads nothing."""
+    a, b = socket.socketpair()
+    a.setblocking(False)
+    sent = 0
+    with a, b, contextlib.suppress(BlockingIOError):
+        while True:
+            sent += a.send(bytes(chunk))
+    return sent
+
+
+def _read_to_end(sock: socket.socket, timeout: float) -> tuple[bytes, bool]:
+    """(the bytes read, whether the stream ended) within `timeout` s of silence."""
+    sock.settimeout(timeout)
+    got = bytearray()
+    try:
+        while chunk := sock.recv(65536):
+            got += chunk
+    except OSError:
+        return bytes(got), False
+    return bytes(got), True
+
+
+# The tail beyond the client socket's measured capacity: the middle of the window above 0 and up to the stream
+# writer's 64 KiB high-water mark, under which the forwarder's copy never waits in drain() (FR-DEPLOY-19).
+TAIL = 32 * 1024
+
+
+@dataclass
+class Relayed:
+    sent: bytes
+    received: bytes = b""
+    ended: bool = False  # the client's stream ended (not a read timeout)
+    returned_s: float | None = None  # seconds from start until relay() returned
+    open_while_waiting: int = -1  # the open count when the client started reading
+    open_after: int = -1
+
+
+async def _relay_tail(fwd: ModuleType, wait_s: float) -> Relayed:
+    """One relayed connection whose upstream answers more than the client's socket holds, so a tail sits in
+    the forwarder's buffer when both directions have ended. The client half-closes and reads nothing until
+    relay() returns or `wait_s` pass, then reads to the end."""
+    out = Relayed(os.urandom(_socketpair_capacity(fwd.CHUNK) + TAIL))
+
+    async def upstream(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.read()
+        writer.write(out.sent)
+        await writer.drain()
+        writer.close()
+        await writer.wait_closed()
+
+    server = await asyncio.start_server(upstream, "127.0.0.1", 0)
+    async with server:
+        listener = fwd.Listener("127.0.0.1", 0, server.sockets[0].getsockname()[1])
+        a, b = socket.socketpair()
+        with b, listener.sock:
+            b.shutdown(socket.SHUT_WR)
+            listener.open = 1  # as accept_loop counts it
+            start = time.monotonic()
+            task = asyncio.create_task(listener.relay(a))
+            task.add_done_callback(lambda _: setattr(out, "returned_s", time.monotonic() - start))
+            await asyncio.wait({task}, timeout=wait_s)
+            out.open_while_waiting = listener.open
+            out.received, out.ended = await asyncio.to_thread(_read_to_end, b, 10.0)
+            await asyncio.wait_for(task, 15)
+    out.open_after = listener.open
+    return out
+
+
+def test_relay_delivers_the_buffered_tail_before_closing(fwd: ModuleType) -> None:
+    got = asyncio.run(_relay_tail(fwd, wait_s=2.0))
+    assert got.returned_s is not None
+    assert got.returned_s > 2.0, "relay() returned while its tail was unread"
+    assert got.open_while_waiting == 1, "the slot was freed while a socket was still open"
+    assert got.ended
+    assert len(got.received) == len(got.sent), f"sent {len(got.sent)}, received {len(got.received)}"
+    assert got.received == got.sent
+    assert got.open_after == 0
+
+
+def test_relay_aborts_a_tail_nobody_reads_after_the_close_timeout(
+    fwd: ModuleType, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(fwd, "CLOSE_TIMEOUT_S", 0.5, raising=False)
+    got = asyncio.run(_relay_tail(fwd, wait_s=0.5 + 3.0))
+    assert got.returned_s is not None
+    assert 0.5 <= got.returned_s < 0.5 + 3.0, got.returned_s
+    assert got.open_while_waiting == 0
+    assert got.open_after == 0
+    assert got.ended
+    assert len(got.received) < len(got.sent), "the tail was not aborted"
+    assert got.sent.startswith(got.received)
+
+
+def test_closed_aborts_only_the_transport_still_open(
+    fwd: ModuleType, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One writer's tail is read and its transport closes itself; the other's peer reads nothing. On CPython
+    3.13 an abort of the first raises, so the oracle is that abort is never called on it."""
+    monkeypatch.setattr(fwd, "CLOSE_TIMEOUT_S", 2.0, raising=False)  # the reading thread's margin under load
+    size = _socketpair_capacity(fwd.CHUNK) + TAIL
+
+    async def scenario() -> tuple[list[str], int, int, int]:
+        aborted: list[str] = []
+        pairs = [socket.socketpair() for _ in range(2)]
+        writers = []
+        for name, (mine, _) in zip(("flushed", "stuck"), pairs, strict=True):
+            mine.setblocking(False)
+            _, writer = await asyncio.open_connection(sock=mine)
+            real_abort = writer.transport.abort
+
+            def spy(name: str = name, real_abort: Any = real_abort) -> None:
+                aborted.append(name)
+                real_abort()
+
+            monkeypatch.setattr(writer.transport, "abort", spy)
+            writer.write(bytes(size))
+            writer.close()  # with a tail buffered
+            writers.append(writer)
+        (flushed, flushed_peer), (stuck, stuck_peer) = pairs
+        with flushed_peer, stuck_peer:
+            reading = asyncio.create_task(asyncio.to_thread(_read_to_end, flushed_peer, 5.0))
+            await fwd._closed(writers)
+            read, _ = await reading
+        return aborted, len(read), flushed.fileno(), stuck.fileno()
+
+    aborted, read, flushed_fd, stuck_fd = asyncio.run(scenario())
+    assert read == size
+    assert aborted == ["stuck"]
+    assert flushed_fd == -1
+    assert stuck_fd == -1
 
 
 # [image] ----------------------------------------------------------------------------------------------------
