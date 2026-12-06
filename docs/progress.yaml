@@ -225,10 +225,10 @@ in_flight:
       state: "two paid runs done ($3.259979): prerequisites-cost undecided (blocked, owner chooses a/b/c),
         principle-pair-cost fail (draft hit the 32,000-token cap on run 1); spikes/prerequisites-cost/RESULT.md" }
   - { task: V.goal-spec, branch: V/goal-spec, worktree: reader-ai-wt-goal-spec,
-      state: "2026-12-06: SRV-GOAL draft + fixtures + 230 Red tests at 77135038 (pushed); deep-reviewer 4 rounds changes
-        (6, 5, 3, 1 blocking, all fixed; round-4 fix e94ef896 unreviewed) -> blocked for the owner: a fifth round,
-        plus open points (deleted-course goal hidden vs deleted; thinking budgeted not off; goal.turn behind the main
-        lane during ingest). NOT merged into V/wave4: its Red tests would turn ci-local red until Green" }
+      state: "2026-12-06: SRV-GOAL draft + fixtures + 231 Red tests; V/wave4 merged in (9e054be2); deep-reviewer
+        5 rounds changes (6, 5, 3, 1, 3 blocking, all fixed; round-5 fixes c7a2e5ba unreviewed); the owner's confirm
+        round 7 decided the three open points (stated in the spec). Blocked for the owner: a sixth round or
+        acceptance. NOT merged into V/wave4: its Red tests would turn ci-local red until Green" }
   - { task: V.kernel-runtime-b, branch: V/wave4 (V/kernelb-vm merged),
       state: "[vm] 17/17 on 124d8f0c (deep-reviewer approve r4; VEC-CLI-6 recording approve, MAC-derived IPv6 ids
         redacted by the coordinator); left: e2e/live/stage-V-kernel-b.sh by the coordinator at wave close" }
@@ -2598,23 +2598,29 @@ tasks:
       built: "SRV-GOAL (draft, server-only; web/src/goal/** deferred to the row-3 revision) with 8 vectors in
         spec/fixtures/SRV-GOAL (intake.yaml from spikes/intake-cost/script.json, intake-v1.md byte-identical to the
         measured prompt, probe/summary JSON Schemas + 37 output cases, 14 slot-machine sequences, templates, drift,
-        relevance, cost.yaml); 230 Red tests in server/tests/goal, all failing in their bodies (need()); OPS-DOD
+        relevance, cost.yaml); 231 Red tests in server/tests/goal, all failing in their bodies (need()); OPS-DOD
         operations goal.intake and goal.manage (tracked); server/pyproject.toml per-file ignores for tests/goal.
         Cost: per-intake cap $0.15 = 4.46 x the measured 7-call intake ($0.033632), daily $0.45; worst reserve per
         call $0.062; charged at most $0.4241 per intake (one call in flight, tokens <= bytes, continued turn priced).
         Thinking (931 tokens measured on Sonnet with MAX_THINKING_TOKENS=0) budgeted: max_output_tokens 1500 =
-        600 statement + 900 allowance. $0 spent",
+        600 statement + 900 allowance (owner confirm round 7: thinking-probe 2 did not pass, so budgeted). $0 spent",
       review: "deep-reviewer (Fable) rounds 1-4 (1b4ea9df, 8a0c0341, db8b344e, 9e208392): changes each round
         (6, 5, 3, 1 blocking, all fixed); round 4's single finding (three prefill test oracles with a stray trailing
-        period) fixed in e94ef896, unreviewed. Details in the spec's review field. Process note: two text
-        replacements in SRV-GOAL.yaml were made with a python one-liner in round 2 (AGENTS.md hard rule); no content
-        defect found",
-      reason: "AGENTS.md: deep-reviewer did not return VERDICT approve within four rounds on the same spec; the spec
-        stays draft (not approved), so T5 does not yet apply",
-      ask: "Allow a fifth deep-reviewer round on V/goal-spec (the remaining finding was a test-oracle typo, fixed), or
-        review e94ef896 yourself; and decide the open points: (1) a tombstoned course keeps its goal hidden and a
-        restore brings it back, instead of ADR-0046 D6's literal deletion; (2) thinking on the intake's Sonnet calls
-        is budgeted, not off; (3) I2 falls back to I1 while ingestion jobs hold the worker's single main lane" }
+        period) fixed in e94ef896. Round 5 (owner-allowed, confirm round 7) on 77135038: changes, 3 blocking —
+        (1) FR-GOAL-21's no-drop span oracle could not pass with SRV-OBS's default route catalog: the test now
+        installs the goal routes' templates, kinds and task `intake` and asserts a span named with a goal template;
+        (2) the owner's round-7 decisions still written as open: V/wave4 merged (9e054be2), decision file cited as
+        REF-GOAL-7, interpretation vii and the ingestion lane stated as decided; (3) thinking rested on an override
+        path thinking-probe measured to fail: thinking budgeted now (1500 = 600 + 900), thinking-probe cited as
+        REF-GOAL-8, the thinking_override_models and Haiku sentences removed. All fixed in c7a2e5ba with every
+        non-blocking note (bad import lines sent alone; enqueue-time consent in test_consent_db; VEC-GOAL-4
+        the-form-takes-no-skip; load(path); resolve(..., now=); cost.yaml four premises; PostgreSQL 18 docs).
+        Not re-reviewed. Details in the spec's review field. Process note: two text replacements in SRV-GOAL.yaml
+        were made with a python one-liner in round 2 (AGENTS.md hard rule); no content defect found",
+      reason: "AGENTS.md: deep-reviewer did not return VERDICT approve within five rounds (the fifth allowed by the
+        owner); the spec stays draft (not approved), so T5 does not yet apply",
+      ask: "Allow a sixth deep-reviewer round on V/goal-spec for the round-5 fixes (c7a2e5ba), or review them
+        yourself" }
   - { id: V.spike.goal-route-order, stage: 6, kind: spike, status: todo,
       needs: [V.owner.adr-0046, V.spike.learner-rules-1b, S6.SRV-LEARNER],
       what: "ADR-0046 Decision 9, slice 2: $0 simulation on the learner-rules harness after part 1b, at the owner's
