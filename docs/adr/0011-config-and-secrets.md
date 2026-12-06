@@ -13,6 +13,8 @@ revisit_when: "A deployment target cannot use any of the four reference schemes"
 
 ## Context
 
+> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): `sharing` in reader.yaml holds only the sign-up mode (ADR-0031) and keeps its name; there are no other sharing defaults. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
+
 Owner decisions, 2026-11-20: configuration in YAML; secrets may live in the container's `.env` and in the macOS Keychain; macOS, Windows and Linux must all work.
 
 The macOS Keychain (Passwords app) stores passwords and keys as items. Passkeys are WebAuthn credentials for signing in; they cannot hold an API key. reader-ai uses the Keychain for secrets and passkeys for login (ADR-0012).

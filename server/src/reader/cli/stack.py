@@ -18,7 +18,7 @@ DELIVERY_SCRIPT: Final = (
 NAME_PATTERN: Final = re.compile(
     r"db-password|(?:env|hostfile|keychain|op)-[0-9a-f]{32}"
     # FR-CLI-6 (kernel runtime B): the callers' kernel token files (FR-CLI-28)
-    r"|kernel-token-(?:kernel-verify|kernel-agent|kernel-pair-1|kernel-user-[a-z0-9][a-z0-9-]{0,49})"
+    r"|kernel-token-(?:kernel-verify|kernel-agent|kernel-user-[a-z0-9][a-z0-9-]{0,49})"
 )
 KERNEL_TOKEN_PREFIX: Final = "kernel-token-"  # noqa: S105 - a file name prefix, not a token
 APPLE_CONTAINER: Final = "apple-container"

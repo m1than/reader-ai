@@ -174,8 +174,8 @@ def test_ten_resets_of_one_kernel_through_the_stack_path(
 
 
 def test_four_kernels_reset_at_once(rig_factory: Callable[..., Rig], report: Any) -> None:
-    """(b): the declared pool plus one user reset at the same instant, three rounds, each reset ≤ 30 s."""
-    rig = rig_factory(handles=["a"])
+    """(b): the declared pool plus two users reset at the same instant, three rounds, each reset ≤ 30 s."""
+    rig = rig_factory(handles=["a", "b"])
     rig.wait_served()
     kernels = [k.kernel for k in rig.kernels]
     assert len(kernels) == 4
@@ -210,7 +210,7 @@ def test_cold_start_of_eight_kernel_services(rig_factory: Callable[..., Rig], re
     """(c): the driver with 8 services (max_kernel_services) and no VM: every kernel served within 180 s; the
     footprint of the 8 VMs recorded (judged only against ADR-0042 revisit_when)."""
     start = time.monotonic()
-    rig = rig_factory(handles=["a", "b", "c", "d", "e"])
+    rig = rig_factory(handles=["a", "b", "c", "d", "e", "f"])
     assert len(rig.kernels) == 8
     rig.wait_served(timeout=COLD_DEADLINE_S - (time.monotonic() - start))
     elapsed = time.monotonic() - start

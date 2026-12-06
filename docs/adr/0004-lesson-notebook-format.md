@@ -9,6 +9,10 @@ revisit_when: "A lesson needs a construct that cannot be expressed as a cell plu
 
 ## Context
 
+> Amendment proposed by [ADR-0047](0047-visual-diagrams-excalidraw.md) (2026-12-05): the notebook holds up to 3 `diagram/v1` specs in `reader.diagrams`; an `explain` or `tradeoff` cell names one in `reader.diagram`, and the store writes a Mermaid fallback block into its source; check items may have a machine-graded `graph` answer whose diagram no cell shows. In force once ADR-0047 is accepted; then, where the two disagree, ADR-0047 wins.
+
+> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): pair sessions leave the product; the MyST rejection rests on its 0 stored outputs alone. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
+
 > Amendment proposed by [ADR-0041](0041-learner-model-telemetry-diagnosis-adaptive-route.md) (2026-12-02): `diagnostic` becomes a graded pretest on the lesson's own concepts, a new `check` kind closes the lesson, graded items name exactly one concept id and `recall` 1–5, and the notebook declares `teaches`. In force once ADR-0041 is accepted; then, where the two disagree, ADR-0041 wins.
 
 > Amendment proposed by [ADR-0044](0044-learning-skills-layer.md) (2026-12-04): a new kind `principle_pair` (two constructed cases, a comparison prompt, a self-graded compare item); check items may carry `facet`, `far_label`, `skill` and, on the principle item, a cited `principle`; `explain`, `lab` and `tradeoff` cells may name `concepts`; the notebook stamps each concept's experiment arm. In force once ADR-0044 is accepted; then, where the two disagree, ADR-0044 wins.

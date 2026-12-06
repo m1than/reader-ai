@@ -1,0 +1,56 @@
+{
+  "version": "intake-script-v1",
+  "source": "ADR-0046 Decision 2 (slots Q0-Q8, probe caps, hard caps, output schemas); docs/research/learner-goals-2026-12.md section 3.2 (questions and the Q1, Q3 probes). Scripted probes not given there are this spike's (chosen).",
+  "caps": {
+    "learner_turns": 12,
+    "minutes": 8,
+    "deadline_s": 10,
+    "probe_chars": 300,
+    "statement_chars": 500
+  },
+  "slots": [
+    {"id": "Q0", "name": "frame", "kind": "frame"},
+    {"id": "Q1", "name": "outcome", "kind": "text", "probe_cap": 2,
+     "question": {
+       "ru": "Когда курс сделает своё дело — что вы сможете делать, чего не можете сейчас?",
+       "en": "When this course has done its job, what will you be able to do that you can't do now?"},
+     "scripted_probes": {
+       "ru": ["А что это вам даст?", "В какой одной ситуации вы бы это сделали?"],
+       "en": ["And what would that give you?", "In which one situation would you do that?"]}},
+    {"id": "Q2", "name": "use", "kind": "text", "probe_cap": 1,
+     "question": {
+       "ru": "Где и как вы будете это применять? Расскажите, когда это понадобилось в последний раз.",
+       "en": "Where and how will you use it? Tell me about the last time you needed it."},
+     "scripted_probes": {
+       "ru": ["Что именно вы тогда делали и чего не хватило?"],
+       "en": ["What exactly did you do then, and what was missing?"]}},
+    {"id": "Q3", "name": "evidence", "kind": "text", "probe_cap": 1,
+     "question": {
+       "ru": "Как вы поймёте, что получилось? Что сможете показать или сделать?",
+       "en": "How will you know it worked? What would you show or do?"},
+     "scripted_probes": {
+       "ru": ["Что вам для этого нужно будет уметь делать?"],
+       "en": ["What will you need to be able to do for that?"]}},
+    {"id": "Q4", "name": "start", "kind": "text", "probe_cap": 1,
+     "question": {
+       "ru": "Что вы уже делали с этой темой?",
+       "en": "What have you already done with this topic?"},
+     "scripted_probes": {
+       "ru": ["Что в этом далось труднее всего?"],
+       "en": ["What was the hardest part of that?"]}},
+    {"id": "Q5", "name": "constraints", "kind": "form"},
+    {"id": "Q6", "name": "focus", "kind": "pick"},
+    {"id": "Q7", "name": "obstacle", "kind": "text", "probe_cap": 1,
+     "question": {
+       "ru": "Что скорее всего помешает?",
+       "en": "What is most likely to get in the way?"},
+     "scripted_probes": {
+       "ru": ["Если это случится, что вы сделаете?"],
+       "en": ["If that happens, what will you do?"]}},
+    {"id": "Q8", "name": "confirm", "kind": "confirm"}
+  ],
+  "summary_template": {
+    "ru": "Цель: {Q1}. Где применю: {Q2}. Как пойму, что получилось: {Q3}.",
+    "en": "Goal: {Q1}. Where I will use it: {Q2}. How I will know it worked: {Q3}."
+  }
+}

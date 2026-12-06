@@ -37,7 +37,7 @@ PROJECT="$(jq -r '.project // empty' <<<"$STATUS")"
 [[ -n "$PROJECT" ]] || { echo "no project: run reader up first" >&2; exit 2; }
 
 section "kernels"
-all_served() { jq -e '(.kernels | length) >= 4 and all(.kernels[]; .state == "served")' <<<"$STATUS" >/dev/null; }
+all_served() { jq -e '(.kernels | length) >= 3 and all(.kernels[]; .state == "served")' <<<"$STATUS" >/dev/null; }
 check "every kernel served (reader status)" all_served
 
 loopback_only() {

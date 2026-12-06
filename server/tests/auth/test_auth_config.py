@@ -72,7 +72,7 @@ def test_signup_other_than_absent_or_false_fails(tmp_path: Path, sharing: str) -
     assert _code(tmp_path, users=OWNER_ONLY, sharing=sharing) == "signup_not_supported"
 
 
-@pytest.mark.parametrize("sharing", ["{}", "{ signup: false }", "{ invitations: false }"])
+@pytest.mark.parametrize("sharing", ["{}", "{ signup: false }"])
 def test_signup_absent_or_false_is_accepted(tmp_path: Path, sharing: str) -> None:
     assert _code(tmp_path, users=OWNER_ONLY, sharing=sharing) is None
 

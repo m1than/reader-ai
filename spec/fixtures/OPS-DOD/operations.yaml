@@ -8,6 +8,11 @@
 # lesson.compile_resume × cost closed by the run's stored cap. Review round 1 opened search.query and cell.* ×
 # observability, auth.bootstrap and auth.signin × a11y, and a narrowed lesson.findings × recovery. 49 missing,
 # 44 na, counting declared gaps only (OPS-DOD header); every mapped item is traced by a test.
+# V.DOD-gaps P8/P9/P11 (2026-12-06): 18 cells move from `missing` to traced items (observability: auth.signout,
+# ingest.setup, material.browse, search.query, lesson.list, lesson.open, cell.run, cell.interrupt, cell.reset,
+# cell.run_all, course.import, lesson.findings; privacy: ingest.setup, material.browse, lesson.list, lesson.open,
+# course.import; recovery: lesson.findings). The counts above are the 2026-11-23 index's; after this change
+# trace-check counts 94 declared `missing` cells over 54 operations (112 before it).
 # Every `na`, `missing` and `source` string that holds a comma or a colon is quoted: inside a `{ … }` flow mapping
 # an unquoted comma ends the value and starts a second key.
 #
@@ -106,7 +111,7 @@ operations:
       a11y: { pages: ["/"] }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
-      observability: { missing: "no spec requires a log line for sign-out (FR-AUTH-18 covers failures only)" }
+      observability: { items: [FR-AUTH-49] }
       recovery: { items: [FR-UI-7] }
 
   - id: auth.add_passkey
@@ -196,11 +201,11 @@ operations:
     criteria:
       functional: { items: [FR-INGEST-3] }
       security: { items: [FR-INGEST-3] }
-      privacy: { missing: "no canary check for the setup step's output" }
+      privacy: { items: [INV-INGEST-17] }
       a11y: { na: no web surface }
       latency: { missing: "no sourced budget (a multi-GB download, network dependent)" }
       cost: { na: no provider call }
-      observability: { missing: "no spec requires a log line for setup" }
+      observability: { items: [FR-INGEST-50] }
       recovery: { items: [FR-INGEST-3] }
 
   - id: ingest.requeue
@@ -308,11 +313,11 @@ operations:
     criteria:
       functional: { items: [FR-INGEST-15, FR-INGEST-17, VEC-INGEST-5] }
       security: { items: [FR-INGEST-15, INV-INGEST-6] }
-      privacy: { missing: "canary: span text never reaches api logs (INV-INGEST-5's [db] test reads a spans page that does not hold the canary span; a read of that span's page under caplog is needed)" }
+      privacy: { items: [INV-INGEST-18] }
       a11y: { na: no web surface in the slice (api only) }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
-      observability: { missing: "no spec requires a log line for material reads" }
+      observability: { items: [FR-INGEST-51] }
       recovery: { items: [VEC-INGEST-5] }
 
   - id: search.query
@@ -331,7 +336,7 @@ operations:
         budget: { p95_ms_max: 30000, n_min: 40, kind: baseline,
                   source: "SRV-SEARCH query call timeout 30 s (spec/modules/SRV-SEARCH.yaml:141: worst batch of 8 = 13.29 s + query 0.93 s, about 2× margin; spikes/embed-service); a hard deadline, so a baseline, not a target" }
       cost: { na: "local embedding model, no provider spend" }
-      observability: { missing: "FR-SEARCH-8 requires the line; no test asserts it is emitted" }
+      observability: { items: [FR-SEARCH-8] }
       recovery: { items: [FR-SEARCH-7] }
 
   - id: search.find
@@ -361,11 +366,11 @@ operations:
         items: [FR-LESSON-7, FR-UI-6, VEC-UI-2]
         live: ["browser: lesson list shows the fixture lesson"]
       security: { items: [INV-LESSON-4, FR-LESSON-12] }
-      privacy: { missing: "canary: lesson titles and text never reach api logs" }
+      privacy: { items: [INV-LESSON-24] }
       a11y: { items: [INV-UI-1], pages: ["/"] }
       latency: { missing: "no sourced budget (NFR-UI-1 bounds bundle bytes, not time)" }
       cost: { na: no provider call }
-      observability: { missing: "no spec requires a log line for lesson reads" }
+      observability: { items: [FR-LESSON-35] }
       recovery: { items: [FR-UI-6] }
 
   - id: lesson.open
@@ -381,11 +386,11 @@ operations:
       security:
         items: [INV-LESSON-4, INV-RENDER-1, INV-RENDER-2, INV-UI-2, INV-UI-4, INV-NOTEBOOK-2]
         live: ["browser: no Content-Security-Policy violation during the whole session"]
-      privacy: { missing: "canary: lesson cell text never reaches api logs" }
+      privacy: { items: [INV-LESSON-24] }
       a11y: { items: [INV-UI-1], pages: ["/lessons/{lesson_id}"] }
       latency: { missing: "no sourced budget for time to first render of a lesson" }
       cost: { na: no provider call }
-      observability: { missing: "no spec requires a log line for lesson reads" }
+      observability: { items: [FR-LESSON-35] }
       recovery: { items: [FR-LESSON-9, FR-NOTEBOOK-1] }
 
   - id: cell.run
@@ -410,7 +415,7 @@ operations:
         budget: { p95_ms_max: 500, n_min: 30, kind: target,
                   source: "NFR-KERNEL-1, roadmap SRV-KERNEL row; reviewer measured 47 ms median, 51 ms p95 over 30 runs direct to the gateway" }
       cost: { na: no provider call }
-      observability: { missing: "no spec requires a log line for this kernel action (INV-KERNEL-6 limits what kernel logs may hold: a privacy item)" }
+      observability: { items: [FR-KERNEL-15] }
       recovery: { items: [FR-KERNEL-14, FR-NOTEBOOK-8, INV-NOTEBOOK-1] }
 
   - id: cell.interrupt
@@ -428,7 +433,7 @@ operations:
       a11y: { pages: ["/lessons/{lesson_id}"] }
       latency: { missing: "no sourced budget for interrupt-to-idle" }
       cost: { na: no provider call }
-      observability: { missing: "no spec requires a log line for this kernel action (INV-KERNEL-6 limits what kernel logs may hold: a privacy item)" }
+      observability: { items: [FR-KERNEL-15] }
       recovery: { items: [FR-KERNEL-10, FR-NOTEBOOK-8] }
 
   - id: cell.reset
@@ -449,7 +454,7 @@ operations:
         budget: { p95_ms_max: 30000, n_min: 3, kind: baseline,
                   source: "FR-KERNEL-5 reset deadline (a hard deadline, so a baseline); measured 1.12–1.20 s round trips over 3 resets (docs/progress.yaml:541, OPS-SANDBOX)" }
       cost: { na: no provider call }
-      observability: { missing: "no spec requires a log line for this kernel action (INV-KERNEL-6 limits what kernel logs may hold: a privacy item)" }
+      observability: { items: [FR-KERNEL-15] }
       recovery: { items: [FR-KERNEL-5, FR-KERNEL-14] }
 
   - id: cell.run_all
@@ -466,7 +471,7 @@ operations:
       a11y: { pages: ["/lessons/{lesson_id}"] }
       latency: { missing: "no sourced budget (bounded per cell by FR-KERNEL-10's 60 s timeout)" }
       cost: { na: no provider call }
-      observability: { missing: "no spec requires a log line for this kernel action (INV-KERNEL-6 limits what kernel logs may hold: a privacy item)" }
+      observability: { items: [FR-KERNEL-15] }
       recovery: { items: [FR-NOTEBOOK-5, INV-NOTEBOOK-1] }
 
   - id: course.import
@@ -478,11 +483,11 @@ operations:
     criteria:
       functional: { items: [FR-PIPELINE-1, FR-LESSON-6] }
       security: { items: [FR-PIPELINE-1] }
-      privacy: { missing: "canary: course titles never reach api logs" }
+      privacy: { items: [INV-PIPELINE-6] }
       a11y: { na: no web surface in the slice (owner route) }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
-      observability: { missing: "no spec requires a log line for course import" }
+      observability: { items: [FR-PIPELINE-28] }
       recovery: { items: [FR-PIPELINE-1] }
 
   - id: lesson.compile
@@ -558,10 +563,8 @@ operations:
       a11y: { pages: ["/lessons/{lesson_id}"] }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call (the findings step is deterministic) }
-      observability: { missing: "no spec requires a log line for reading the G2 report" }
-      recovery:
-        items: [FR-PIPELINE-6, FR-NOTEBOOK-1]
-        missing: "no test asserts the status routes' answer while the G2 report is absent (run running, stalled or stage_failed: g2 null, FR-PIPELINE-11)"
+      observability: { items: [FR-PIPELINE-28] }
+      recovery: { items: [FR-PIPELINE-6, FR-NOTEBOOK-1, FR-PIPELINE-29] }
 
   - id: tutor.ask
     title: Ask the tutor about the open lesson
@@ -659,10 +662,10 @@ operations:
     criteria:
       functional:
         items: [FR-CLI-17]
-        missing: "live label 'stage-1: reader backup' runs only under --drill, disabled until S1.OPS-CLI-restore-seed"
+        live: ["stage-1: reader backup"]
       security:
         items: [FR-CLI-17]
-        missing: "live label 'stage-1: backup files are 0600' runs only under --drill (disabled)"
+        live: ["stage-1: backup files are 0600"]
       privacy: { items: [INV-CLI-1] }
       a11y: { na: no web surface }
       latency: { missing: "no sourced budget (FR-CLI-17 bounds pg_dump at 600 s, a hard deadline)" }
@@ -679,7 +682,8 @@ operations:
     criteria:
       functional:
         items: [FR-CLI-18]
-        missing: "drill labels (restore onto a fresh stack, restored passkey) disabled until S1.OPS-CLI-restore-seed"
+        live: ["stage-1: fresh stack (volumes recreated)", "stage-1: reader restore onto the fresh stack",
+               "stage-1: restored database holds the drill's passkey row", "stage-1: restored blob"]
       security: { items: [FR-CLI-18] }
       privacy: { items: [INV-CLI-1] }
       a11y: { na: no web surface }
@@ -688,7 +692,7 @@ operations:
       observability: { items: [FR-CLI-19] }
       recovery:
         items: [FR-CLI-18]
-        missing: "the backup-restore drill is disabled until S1.OPS-CLI-restore-seed"
+        live: ["stage-1: stack healthy after restore", "stage-1: restored database holds the drill's passkey row"]
 
   - id: stack.up
     title: Start the stack (reader up)
@@ -1034,8 +1038,85 @@ operations:
         missing: "no live run yet (the prerequisites stage that proposes batches is SRV-PIPELINE Rework row 4)"
       security: { items: [FR-KB-6, FR-KB-7, FR-KB-12, INV-KBUI-1] }
       privacy: { items: [FR-KB-12, INV-KBUI-2] }
-      a11y: { missing: "no axe.json pages evidence for /concepts (task V.kb-g2-browser)" }
+      # FR-KBUI-4: e2e/web/kb/concepts.spec.ts, axe with no serious or critical issue at 1280, 1024 and 390 px, light
+      # and dark (V.kb-g2-browser); the page still needs a live axe.json entry (WEB-KB defers).
+      a11y: { items: [FR-KBUI-4], pages: ["/concepts"] }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
       observability: { items: [FR-KB-12] }
       recovery: { items: [FR-KB-8, FR-KB-9, FR-KB-10, INV-KB-5] }
+
+  # SRV-LEARNER (S6.SRV-LEARNER, 2026-12-05): the learner model's API. Its UI is WEB-NOTEBOOK's and WEB-SESSION's
+  # (not specified yet); the stage-6 live check is the coordinator's.
+  - id: learner.session
+    title: Open a lesson or review session with its re-checks served first, and end it (by the learner or idle)
+    surface: [api]
+    specs: [SRV-LEARNER]
+    routes: ["POST /api/learner/sessions", "POST /api/learner/sessions/{session_id}/end"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-LEARNER-3, FR-LEARNER-4, FR-LEARNER-7, FR-LEARNER-8, FR-LEARNER-22, FR-LEARNER-23, INV-LEARNER-7]
+        missing: "no live run yet (e2e/live/stage-6.sh)"
+      security: { items: [FR-LEARNER-3, FR-LEARNER-16, FR-LEARNER-24] }
+      privacy: { items: [FR-LEARNER-20, FR-LEARNER-24] }
+      a11y: { na: no web surface yet (WEB-SESSION is not specified) }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-LEARNER-20] }
+      recovery: { items: [FR-LEARNER-7, FR-LEARNER-21, INV-LEARNER-2] }
+
+  - id: learner.answer
+    title: Answer graded items and rate recall cards; the server grades, numbers attempts and records how each was served
+    surface: [api]
+    specs: [SRV-LEARNER]
+    routes: ["POST /api/learner/events", "GET /api/learner/state"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-LEARNER-5, FR-LEARNER-6, FR-LEARNER-9, FR-LEARNER-10, FR-LEARNER-11, FR-LEARNER-12, FR-LEARNER-13,
+                FR-LEARNER-16, VEC-LEARNER-1, VEC-LEARNER-2, VEC-LEARNER-3, INV-LEARNER-1, INV-LEARNER-5]
+        missing: "no live run yet (e2e/live/stage-6.sh)"
+      security: { items: [FR-LEARNER-5, FR-LEARNER-16, INV-LEARNER-6] }
+      privacy: { items: [FR-LEARNER-20] }
+      a11y: { na: no web surface yet (WEB-NOTEBOOK's answer cells are not specified) }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-LEARNER-20] }
+      recovery: { items: [FR-LEARNER-5, FR-LEARNER-21, INV-LEARNER-2, INV-LEARNER-4] }
+
+  - id: learner.dispute
+    title: Dispute a diagnosis statement or decline a review route
+    surface: [api]
+    specs: [SRV-LEARNER]
+    routes: ["GET /api/learner/diagnoses", "GET /api/learner/routes", "POST /api/learner/events"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-LEARNER-14, FR-LEARNER-15, FR-LEARNER-16]
+        missing: "no live run yet (e2e/live/stage-6.sh)"
+      security: { items: [FR-LEARNER-14, FR-LEARNER-15, FR-LEARNER-16] }
+      privacy: { items: [FR-LEARNER-20] }
+      a11y: { na: no web surface yet (WEB-SESSION is not specified) }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-LEARNER-20] }
+      recovery: { items: [FR-LEARNER-5, INV-LEARNER-2] }
+
+  - id: learner.delete
+    title: Delete my learner data (events, statements, routes and diagnose keys); export and restore the log
+    surface: [api]
+    specs: [SRV-LEARNER]
+    routes: ["DELETE /api/learner/data"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-LEARNER-17, FR-LEARNER-18, INV-LEARNER-3, FR-LEARNER-2]
+        missing: "no live run yet (e2e/live/stage-6.sh); the archive wiring is SRV-EXPORT's"
+      security: { items: [FR-LEARNER-18, FR-LEARNER-2] }
+      privacy: { items: [FR-LEARNER-18, FR-LEARNER-17] }
+      a11y: { na: no web surface yet (the delete control is WEB-SESSION's) }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-LEARNER-20] }
+      recovery: { items: [FR-LEARNER-18, FR-LEARNER-21] }

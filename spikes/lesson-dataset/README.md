@@ -383,3 +383,17 @@ Counts only. The ids, revision hashes and the manifest stay in the private direc
   - Upper bound: Sonnet ≈ $0.12, Haiku ≈ $0.006.
 - **Both passes.** Upper bound ≈ $0.65 on Sonnet, ≈ $0.03 on Haiku. That is within `budget.live_runs_usd`, but it needs the owner's approval because the dataset holds book text.
 - **The owner pilot alone labels the whole set.** 31 candidates plus 30 non-candidates is the whole set of 61 moments: about 30 minutes at the assumed 30 s per moment, at no cost. At this size, model labelling is worth running only once more lessons are compiled.
+
+### 2026-12-05, `bash spikes/lesson-dataset/label.sh`, label.py at 04f0a1d7 (prompt label-v1), run by the agent (budget `dataset_label_by_agent`)
+
+- **Calls.** 61 requests, 61 calls, Haiku 5.5. Status: 57 `ok`, 4 `invalid` (3 `json_parse`, 1 `spec_too_long`). No noise lines on stdout; call stderr 0 bytes.
+- **Spend.** $0.021452 settled and counted ($0.000352 per call) against an upper estimate of $0.0647 and the $0.10 lifetime cap. Tokens: 83,741 cache-write, 49,500 cache-read, 122 plain input, 8,393 output.
+- **Diagrams (57 valid labels).** `diagram_wanted` true 22, false 35; kind: none 35, comparison_table 9, tree 7, flow 3, timeline 2, chart 1; confidence: high 44, medium 13.
+- **Against the generator's candidate flag.** candidate and wanted 21; candidate, not wanted 7; not candidate, wanted 1; neither 28. Agreement 49 of 57 (86%).
+- **Answer keys.** 26 items to key; 18 got a verdict: 1 key derivable from the moment or the lesson's claims, 17 not. The other 8 have no verdict among the valid labels (the counts do not say which calls they were in).
+
+**Findings.**
+
+1. **Keys are mostly not derivable.** 17 of 18 open and pretest items have no key stated in the moment or the claims, so graded items need a key written at compile time (ADR-0041's `check` kind with answer types), not one inferred afterwards.
+2. **The candidate heuristic is usable as a pre-filter.** It misses 1 of 22 wanted diagrams and over-selects 7.
+3. **Invalid output.** 3 of 61 replies were not JSON: a retry or a JSON-mode prompt is the fix if the pass is run again on a larger set.

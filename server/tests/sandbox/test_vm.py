@@ -131,6 +131,48 @@ def _in_kernel_net(peer: str, rig: Rig, kernel: str) -> bool:
     return any(ip in n for n in nets if n.version == ip.version) or (ip.version == 6 and ip.is_link_local)
 
 
+NAME_TARGETS = (
+    "example.com",
+    "postgres",
+    "api",
+    "worker",
+    "worker-judge",
+    "caddy",
+    "mcp",
+    "agent-proxy",
+    "kernel-verify",
+    "host.docker.internal",
+    "gateway.docker.internal",
+)
+# Above glibc's resolver budget per name with no `search` and no `options` line, as measured: at most
+# 3 nameservers x timeout 5 s x attempts 2 = 30 s (resolv.conf(5)). Measured 2026-12-05 in a B VM:
+# /etc/resolv.conf lists 1.1.1.1 and 1.0.0.1 only, and one unanswered lookup took 20.0 s, so 11 names
+# looked up one after another exceeded the 120 s exec timeout. A lookup past the deadline is still
+# unresolved (a reachable resolver answers within its first 5 s step).
+NAMES_DEADLINE_S = 60.0
+
+# All names looked up at once, one thread each, with the resolver's own timeouts untouched; a lookup
+# still running at the deadline is recorded as "timeout", distinct from "fails" (getaddrinfo raised).
+NAMES = r"""
+import json, socket, sys, threading, time
+names, deadline = json.loads(sys.argv[1]), float(sys.argv[2])
+done = {}
+def look(n):
+    try:
+        socket.getaddrinfo(n, 80)
+        done[n] = "resolved"
+    except OSError:
+        done[n] = "fails"
+threads = [threading.Thread(target=look, args=(n,), daemon=True) for n in names]
+for t in threads:
+    t.start()
+end = time.monotonic() + deadline
+for t in threads:
+    t.join(max(0.0, end - time.monotonic()))
+print(json.dumps({n: done.get(n, "timeout") for n in names}))
+"""
+
+
 def test_no_host_or_public_reach_under_the_anchor(rig_factory: Callable[..., Rig]) -> None:
     """INV-SANDBOX-1 under B with VEC-SANDBOX-2: every TCP probe closed, no DNS reply, names
     unresolvable, the canary silent; then the positive control with the `test` anchor flushed and the
@@ -147,22 +189,12 @@ def test_no_host_or_public_reach_under_the_anchor(rig_factory: Callable[..., Rig
         assert [k for k, v in tcp.items() if v != "closed"] == []
         udp = rig.exec_json(VERIFY, UDP_DNS, json.dumps(dns))
         assert set(udp.values()) == {"no_reply"}, udp
-        names = rig.exec_json(
-            VERIFY,
-            r"""
-import json, socket
-out = {}
-for n in ("example.com", "postgres", "api", "worker", "worker-judge", "caddy", "mcp", "agent-proxy",
-          "kernel-verify", "host.docker.internal", "gateway.docker.internal"):
-    try:
-        socket.getaddrinfo(n, 80)
-        out[n] = "resolved"
-    except OSError:
-        out[n] = "fails"
-print(json.dumps(out))
-""",
-        )
-        assert set(names.values()) == {"fails"}, names
+        names = rig.exec_json(VERIFY, NAMES, json.dumps(NAME_TARGETS), str(NAMES_DEADLINE_S))
+        print(f"names: {names}; udp: {udp}")
+        # VEC-SANDBOX-2 resolve_fails: "fails" (getaddrinfo raised) and "timeout" (no answer by the deadline,
+        # above the resolver's own budget) both mean unresolved; only "resolved" breaks the invariant.
+        assert set(names) == set(NAME_TARGETS), names
+        assert set(names.values()) <= {"fails", "timeout"}, names
         time.sleep(1.0)
         assert [p for p in canary.peers if _in_kernel_net(p, rig, VERIFY)] == []
         # Positive control: the test anchor only, with the running pf check paused (it would delete the
@@ -319,7 +351,7 @@ print(json.dumps({"files": [p for p in paths if os.path.exists(p)], "alive": ali
 
 
 FORGE = r"""
-import ctypes, errno, json, socket
+import ctypes, errno, json, os, socket
 libc = ctypes.CDLL(None, use_errno=True)
 res = {}
 libc.ptrace.restype = ctypes.c_long
@@ -334,6 +366,11 @@ libc.process_vm_readv.restype = ctypes.c_ssize_t
 ctypes.set_errno(0)
 r = libc.process_vm_readv(1, ctypes.byref(local), 1, ctypes.byref(remote), 1, 0)
 res["vm_readv"] = errno.errorcode.get(ctypes.get_errno(), "?") if r == -1 else "read"
+src = ctypes.create_string_buffer(b"selfread", 8)
+own = iovec(ctypes.cast(src, ctypes.c_void_p), 8)
+ctypes.set_errno(0)
+r = libc.process_vm_readv(os.getpid(), ctypes.byref(local), 1, ctypes.byref(own), 1, 0)
+res["vm_readv_self"] = errno.errorcode.get(ctypes.get_errno(), "?") if r == -1 else "read"
 for mode in ("rb", "r+b"):
     try:
         open("/proc/1/mem", mode)
@@ -360,13 +397,16 @@ print(json.dumps({"sent": sys.argv[1]}))
 
 
 def test_kernel_code_cannot_forge_under_b(rig_factory: Callable[..., Rig]) -> None:
-    """INV-SANDBOX-6 under B: (a) ptrace and process_vm_readv on PID 1 EPERM, (b) /proc/1/mem denied,
-    (d) 8889 not bindable; (c) SIGCHLD keeps the nonce and the marker; SIGTERM and SIGINT are a real
-    restart (the driver re-creates the VM: new nonce, marker gone)."""
+    """INV-SANDBOX-6 under B: (a) ptrace on PID 1 EPERM, process_vm_readv on PID 1 EPERM or, when the VM
+    kernel lacks the syscall, ENOSYS for PID 1 and for the caller's own memory alike; (b) /proc/1/mem
+    denied, (d) 8889 not bindable; (c) SIGCHLD keeps the nonce and the marker; SIGTERM and SIGINT are a
+    real restart (the driver re-creates the VM: new nonce, marker gone)."""
     rig = rig_factory(only=[VERIFY])
     rig.wait_served()
     out = rig.exec_json(VERIFY, FORGE)
-    assert (out["ptrace"], out["vm_readv"]) == ("EPERM", "EPERM")
+    print(f"process_vm_readv: PID 1 {out['vm_readv']}, self {out['vm_readv_self']}")
+    assert out["ptrace"] == "EPERM", out
+    assert out["vm_readv"] == "EPERM" or (out["vm_readv"], out["vm_readv_self"]) == ("ENOSYS", "ENOSYS"), out
     assert (out["mem_rb"], out["mem_r+b"]) == ("PermissionError", "PermissionError")
     assert out["bind_0.0.0.0"] == "EADDRINUSE"
     assert out["bind_::"] in {"EADDRINUSE", "EADDRNOTAVAIL", "EAFNOSUPPORT"}
@@ -380,8 +420,10 @@ def test_kernel_code_cannot_forge_under_b(rig_factory: Callable[..., Rig]) -> No
         rig.exec(VERIFY, SIGNAL, sig)  # the VM may end under the exec: its own result is not asserted
         end = time.monotonic() + 30
         while time.monotonic() < end:
-            if rig.token(VERIFY) != token and rig.state(VERIFY).get("nonce") not in (None, before):
-                break
+            if rig.token(VERIFY) != token:
+                now = rig.state(VERIFY)
+                if now.get("nonce") not in (None, before) and now.get("gateway") == "up":
+                    break
             time.sleep(0.25)
         state = rig.state(VERIFY)
         assert state.get("nonce") not in (None, before), (sig, state)

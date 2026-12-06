@@ -15,7 +15,7 @@ import secrets
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from reader.kernels import upstream
 from reader.kernels.protocol import KERNEL_ID, LESSON_ID
@@ -188,7 +188,9 @@ class KernelService:
             if st.sessions.get(session.id) is session:
                 self.drop(session, None, 1000)
 
-    async def interrupt(self, handle: str, session_id: str) -> None:
+    async def interrupt(
+        self, handle: str, session_id: str, source: Literal["user", "timeout"] = "user"
+    ) -> None:
         session = self.get(handle, session_id)
         try:
             reply = await self.gateway(handle, "POST", f"/api/kernels/{session.kernel_id}/interrupt", {})
@@ -199,6 +201,8 @@ class KernelService:
             raise ServiceError(404, "not_found")
         if reply.status not in (200, 204):
             raise ServiceError(502, "kernel_upstream")
+        # FR-KERNEL-15: `user` (the route) or `timeout` (the relay, FR-KERNEL-10), never request data
+        log.info("kernel_interrupt handle=%s session=%s source=%s", handle, session.id, source)
 
     def _upstream_error(self, e: UpstreamError) -> ServiceError:
         if _unavailable(e):

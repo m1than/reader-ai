@@ -139,7 +139,9 @@ def test_token_read_waits_then_reads_once(entry: ModuleType, tmp_path: Any) -> N
     thread.start()
     time.sleep(0.5)
     assert thread.is_alive(), "read_token returned before the file existed"
-    path.write_text(good + "\n", encoding="ascii")
+    pending = path.with_name(".token.tmp")
+    pending.write_text(good + "\n", encoding="ascii")
+    pending.replace(path)
     thread.join(2)
     assert result == {"token": good}
     path.write_bytes(b"x" * 44)

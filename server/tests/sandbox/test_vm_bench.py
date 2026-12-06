@@ -117,9 +117,9 @@ def test_forwarder_hop_p95_within_bound(
 ) -> None:
     sandbox.start()  # the docker-runtime kernel, same run, same client
     docker_p95 = nearest_rank_p95(_bench(sandbox._net(), "kernel", "-"))
-    rig = rig_factory(only=["kernel-pair-1"])
+    rig = rig_factory(handles=["a"], only=["kernel-user-a"])  # a user kernel (ADR-0045: no pair kernel)
     rig.wait_served()
-    spec = rig.spec("kernel-pair-1")
+    spec = rig.spec("kernel-user-a")
     tag = uuid.uuid4().hex[:8]
     inner, egress, fwd = f"rk-b-{tag}", f"rk-e-{tag}", f"rk-fwd-{tag}"
     made: list[tuple[str, ...]] = []
@@ -137,7 +137,7 @@ def test_forwarder_hop_p95_within_bound(
             "--network",
             inner,
             "--network-alias",
-            "kernel-pair-1",
+            "kernel-user-a",
             "--user",
             "65532:65532",
             "--read-only",
@@ -145,7 +145,7 @@ def test_forwarder_hop_p95_within_bound(
             "ALL",
             fwd_image,
             "--alias",
-            "kernel-pair-1",
+            "kernel-user-a",
             "--map",
             f"8888:{spec.gateway_port}",
             "--map",
@@ -155,7 +155,7 @@ def test_forwarder_hop_p95_within_bound(
         made.insert(0, ("rm", "-f", fwd))
         assert docker("network", "connect", egress, fwd).returncode == 0
         assert docker("start", fwd).returncode == 0
-        b_p95 = nearest_rank_p95(_bench(inner, "kernel-pair-1", rig.token("kernel-pair-1")))
+        b_p95 = nearest_rank_p95(_bench(inner, "kernel-user-a", rig.token("kernel-user-a")))
     finally:
         for args in made:
             docker(*args)

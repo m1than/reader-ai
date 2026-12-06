@@ -144,6 +144,7 @@ def test_kind_modules_are_a_declared_list() -> None:
         "reader.obs.jobs",
         "reader.freshness.jobs",
         "reader.agent.lane",  # FR-EVENTS-9 amended (ADR-0039 B7b)
+        "reader.learner.jobs",  # SRV-LEARNER FR-LEARNER-22 paired change (FR-EVENTS-1 note)
     )
     assert list(jobs.load_kinds()) == [
         "ingest.import",
@@ -158,6 +159,7 @@ def test_kind_modules_are_a_declared_list() -> None:
         "obs.eval", "obs.eval_run", "obs.judge_score", "obs.eval_sample", "obs.align",
         "freshness.scan", "freshness.web",
         "judge.find",
+        "learner.diagnose", "learner.idle",  # SRV-LEARNER FR-LEARNER-22 (paired)
     ]
     assert jobs.load_kinds()["judge.find"].key_retention_s == 86_400
 

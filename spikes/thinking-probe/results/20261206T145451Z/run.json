@@ -1,0 +1,37 @@
+{
+ "arms": [
+  [
+   "B1",
+   "between_tools"
+  ],
+  [
+   "B2",
+   "between_tools"
+  ]
+ ],
+ "commit": "cc60cd140435fe3a9367f71112d2ecb919006ec4",
+ "dry_run": false,
+ "env_thinking": {
+  "claude-opus-5-5": {
+   "CLAUDE_CODE_EXTRA_BODY": "{\"thinking\":{\"type\":\"between_tools\"}}",
+   "MAX_THINKING_TOKENS": "0"
+  },
+  "claude-sonnet-5-5": {
+   "CLAUDE_CODE_EXTRA_BODY": "{\"thinking\":{\"type\":\"between_tools\"}}",
+   "MAX_THINKING_TOKENS": "0"
+  }
+ },
+ "files_sha256": {
+  "Dockerfile": "cd735cf6d7f53edb4e4693c30b0db28cee370e1708433cb271a458e11ea86f8b",
+  "README.md": "c789180bec47436e4f80b1e4dc25f7743fe008fb5dc7a24debe819812f7643d7",
+  "probe.py": "f35ff9549fac0a24e09152372dfa97588cd40eba62f001e48b640b01fcec6925",
+  "run.sh": "d64368bafc79e6a237cfc0fb5912378a9f8474be39bb3faafccf4f3066b19583"
+ },
+ "image_id": "sha256:8da313d836dab4183105061ae57ae64e6f462dde4b24869a51ebb8d1240ec805",
+ "max_output_tokens": 1024,
+ "models": [
+  "claude-sonnet-5-5",
+  "claude-opus-5-5"
+ ],
+ "probe": 2
+}

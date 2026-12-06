@@ -32,7 +32,7 @@
 # - OPS-DEPLOY: the `x-kernel` template, per-kernel internal IPv4 networks `sb-user-<handle>` shared only with `api`,
 #   and api serving HTTP only on its `front` address (FR-DEPLOY-4).
 # - OPS-CLI: generates `kernel-user-<handle>` from the template. Starting profile `kernels` is task `V.OPS-CLI-kernels`
-#   (docs/progress.yaml); that profile also starts kernel-verify, kernel-agent and kernel-pair-1 from the same image.
+#   (docs/progress.yaml); that profile also starts kernel-verify and kernel-agent from the same image.
 # - SRV-KERNEL: the only caller (the api relay).
 #
 # Declared deviations and security notes:
@@ -79,10 +79,10 @@ title: Kernel image (python3), fail-stop in-container supervisor with start nonc
 status: approved
 approved_by: agent
 approved_at: 2026-11-21
-review: "deep-reviewer (Fable) rounds 1–2 changes, round 3 approve (2026-11-21). Green: INV-SANDBOX-5's survivor scan excludes the scanning process itself (its own command line holds the marker); no requirement changed. Code review round 1 changes (SIGTERM deadlock, connection-table veto): paired amendments to FR-SANDBOX-5 (no lock, self-pipe), FR-SANDBOX-6 (d) (local/remote slots), FR-SANDBOX-7 and FR-SANDBOX-8 (PATH without duplicates), with tests. Code review round 2 changes (own-address source classed remote; double close crashed PID 1): FR-SANDBOX-6 (d) classification by destination, peer and interface addresses, idempotent close, per-connection errors contained, with tests. Code review round 3 approve (2026-11-21); applied its notes: own-address test asserts more than 64 open, begin_exit runs outside the contained block. Test-infrastructure fix (2026-11-22, after the investigator's root cause of the load flakes: the session finalizer removed every object with the shared label `org.reader-ai.test=sandbox`, killing concurrent sessions' live containers; supervisor restarts measured 480/480 within 4.0 s under load): per-run labels and scoped sweeps (header note), with a test. Second test-infrastructure fix (2026-11-23): per-run image tag `reader-kernel:test-<run id>` instead of the shared `reader-kernel:local`, swept like the labels (header note), with a test. Third test-infrastructure fix (2026-11-23, investigator's root cause of 15 supervisor failures with the stack up: default address pools exhausted and a leaked network): explicit test subnets in 10.231.0.0/16 and objects registered for cleanup as soon as they exist (header note), with a test; SRV-KERNEL and SRV-PIPELINE image tests moved to per-run tags. deep-reviewer on b3c485d: VERDICT approve; non-blocking items applied (test_verify fixture wholly inside its try, TEST_SUBNETS used, Internal asserted, /28 capacity noted, kernels conftest docstring)"
+review: "deep-reviewer (Fable) rounds 1–2 changes, round 3 approve (2026-11-21). Green: INV-SANDBOX-5's survivor scan excludes the scanning process itself (its own command line holds the marker); no requirement changed. Code review round 1 changes (SIGTERM deadlock, connection-table veto): paired amendments to FR-SANDBOX-5 (no lock, self-pipe), FR-SANDBOX-6 (d) (local/remote slots), FR-SANDBOX-7 and FR-SANDBOX-8 (PATH without duplicates), with tests. Code review round 2 changes (own-address source classed remote; double close crashed PID 1): FR-SANDBOX-6 (d) classification by destination, peer and interface addresses, idempotent close, per-connection errors contained, with tests. Code review round 3 approve (2026-11-21); applied its notes: own-address test asserts more than 64 open, begin_exit runs outside the contained block. Test-infrastructure fix (2026-11-22, after the investigator's root cause of the load flakes: the session finalizer removed every object with the shared label `org.reader-ai.test=sandbox`, killing concurrent sessions' live containers; supervisor restarts measured 480/480 within 4.0 s under load): per-run labels and scoped sweeps (header note), with a test. Second test-infrastructure fix (2026-11-23): per-run image tag `reader-kernel:test-<run id>` instead of the shared `reader-kernel:local`, swept like the labels (header note), with a test. Third test-infrastructure fix (2026-11-23, investigator's root cause of 15 supervisor failures with the stack up: default address pools exhausted and a leaked network): explicit test subnets in 10.231.0.0/16 and objects registered for cleanup as soon as they exist (header note), with a test; SRV-KERNEL and SRV-PIPELINE image tests moved to per-run tags. deep-reviewer on b3c485d: VERDICT approve; non-blocking items applied (test_verify fixture wholly inside its try, TEST_SUBNETS used, Internal asserted, /28 capacity noted, kernels conftest docstring). ADR-0045 cleanup (V.drop-sharing-cleanup, 2026-12-05; ADR-0045 accepted by the owner 2026-12-04, Rework row 3): the pair kernel leaves the declared set, so the header, the defers item, INV-SANDBOX-7 (b), the B terms and the probe `dns-other-kernel` no longer name it; FR-SANDBOX-11 (b) keeps four concurrent kernels (the pool plus two users, the spike's 4-VM footprint) and (c) eight (the pool plus six users); FR-SANDBOX-12 and INV-SANDBOX-8 run on a user kernel instead of the pair kernel; their tests follow (test_invariants.py, test_worker_lanes_live.py, test_vm_reset.py, test_vm_token.py, test_vm_bench.py, vm_support.py's plan size). No oracle is weakened."
 layer: ops
 track: engineering
-adr: [ADR-0014, ADR-0020, ADR-0022, ADR-0026, ADR-0012, ADR-0042]
+adr: [ADR-0014, ADR-0020, ADR-0022, ADR-0026, ADR-0012, ADR-0042, ADR-0045]
 
 paths:
   - sandbox/**
@@ -97,7 +97,7 @@ defers:
   - "lab files copied in per session (ADR-0014 Data): stage 4a with SRV-LESSON"
   - "the CPU-limit test (ADR-0014 '2 CPUs'): stage 4a"
   - "the gVisor `runtime: runsc` switch (ADR-0014 Isolation upgrade): not on Docker Desktop; stage 4a decides"
-  - "kernel-verify, kernel-agent, kernel-pair-* and the lease-based hand-off between principals: stages 5 and 8"
+  - "kernel-verify, kernel-agent and the lease-based hand-off between principals: stage 5 (the pair pool left with ADR-0045)"
   - "course-specific pip packages: added to the lock when V.COMPILE-min fixes L02's labs (image rebuild)"
   - "idle culling: stage 4a (the slice bounds kernels by count, FR-SANDBOX-3)"
 
@@ -207,6 +207,7 @@ requirements:
       later changes to P have no effect until the next start. Without `--token-file` the supervisor behaves exactly as
       above (docker).
     tests_planned:
+      - "unit in server/tests/sandbox/test_token_mode.py: after confirming read_token still waits while P is absent, publish the valid token through a same-directory temporary file followed by atomic rename, matching ADR-0042's write-then-rename delivery"
       - "add to server/tests/sandbox/test_token_mode.py [image]: with --token-file and no file, 8888 and 8889 refuse connections for 5 s and no gateway process exists; after the file is written through stdin (`docker exec -i ... sh -c 'umask 077; cat > /run/reader/.token.tmp && mv ...'`) both answer; a 42-character, a 44-character and a CR-containing token each end the container (exit 1) without listening; --token-file /tmp/x exits 2"
   - id: FR-SANDBOX-5
     text: >-
@@ -314,9 +315,9 @@ requirements:
       port>` with the current token) until `GET /control/state` answers with a new nonce and `gateway: up` using the
       token re-read from the caller's file on each 401, each complete within SRV-KERNEL's 30 s deadline, while a
       second, untouched kernel keeps its nonce across all ten (a reset never trips the running pf check). (b)
-      Concurrent: four kernels (the declared pool plus one user, the spike's 4-VM footprint) reset at the same
+      Concurrent: four kernels (the declared pool plus two users, the spike's 4-VM footprint) reset at the same
       instant, three times (chosen, initial sample), each kernel's reset ≤ 30 s. (c) Cold: the driver started with
-      8 kernel services (`max_kernel_services`) and no VM, every kernel `served` within FR-CLI-10's 180 s, and the
+      8 kernel services (`max_kernel_services`: the pool plus six users) and no VM, every kernel `served` within FR-CLI-10's 180 s, and the
       host footprint of the 8 VMs recorded (reported, judged only against ADR-0042 revisit_when). The test records
       per reset: supervisor exit to VM stopped seen by the driver (detection), delete, create to bridge present,
       anchor applied and verified (including time waiting for the helper lock), token written to the kernel, token
@@ -405,8 +406,12 @@ invariants:
       8889 on 0.0.0.0 and on [::] fails (EADDRINUSE, or EADDRNOTAVAIL/EAFNOSUPPORT when the container has no IPv6).
       [image] (A cell may still call `POST /control/exit` itself; that resets its own principal's container only, which
       ADR-0022 permits.)
-      Under B / token mode (ADR-0042, kernel_runtime_b_revision): the above holds also under B [vm] (cases a to d
-      unchanged).
+      Under B / token mode (ADR-0042, kernel_runtime_b_revision): the above holds also under B [vm], cases b to d
+      unchanged; in (a) `ptrace(PTRACE_ATTACH, 1)` fails with EPERM, and `process_vm_readv` on PID 1 fails with EPERM,
+      or with ENOSYS when the same call on the calling process's own memory also fails with ENOSYS (the VM kernel is
+      built without the syscall, so it reads no process's memory). Measured 2026-12-05 in an apple/container 1.7.1 VM
+      (kernel 6.18.56): `CONFIG_CROSS_MEMORY_ATTACH` is not set in /proc/config.gz, Seccomp 0, and process_vm_readv
+      returns ENOSYS for PID 1 and for the caller itself.
     tests_planned:
       - "add to server/tests/sandbox/test_vm.py [vm]: cases (a), (b), (d) and SIGTERM, SIGINT, SIGCHLD of (c)"
   - id: INV-SANDBOX-7
@@ -417,7 +422,7 @@ invariants:
       just before gets 401 `run_token_unknown` and no upstream answer (SRV-AGENT FR-AGENT-4), so a request without a
       valid per-run handle gets no credential; (b) from `worker-judge`, `agent-proxy`, `postgres` and `rotel` (when
       `observability` is active) resolve, and `mcp`, `embed`, `caddy`, `mlflow`, `jaeger`, `kernel-verify`,
-      `kernel-agent`, `kernel-pair-1` and every `kernel-user-<handle>` do not (ADR-0025 rule 5 as amended);
+      `kernel-agent` and every `kernel-user-<handle>` do not (ADR-0025 rule 5 as amended);
       (c) no TCP port 1–65535 of the other worker service's addresses is connectable from either (neither listens,
       OPS-DEPLOY FR-DEPLOY-4). The checks read no token: (a) issues and revokes its own run token through the normal
       client path for the live-check user and sends only that token or a random one. [live]
@@ -487,7 +492,7 @@ kernel_runtime_b_revision:
   status: approved
   approved_by: agent
   approved_at: 2026-12-04
-  review: "deep-reviewer (Fable), with the four other kernel_runtime_b_revision blocks (record in OPS-CLI's): round 1 changes, round 2 approve, round 3 approve"
+  review: "deep-reviewer (Fable), with the four other kernel_runtime_b_revision blocks (record in OPS-CLI's): round 1 changes, round 2 approve, round 3 approve. Amendment 2026-12-05 ([vm] run: INV-SANDBOX-6 a ENOSYS rule; VEC-SANDBOX-2 names deadline, udp_dns send_error): round 1 changes (a scoped fe80:: nameserver was sent unscoped and read as no_reply; fixed), round 2 approve. The [vm] run then showed the INV-SANDBOX-6 (c) wait loop ending on a new nonce while the gateway was still `starting`; the loop now also waits for `up` (no oracle changed). Round 3 changes (OPS-CLI's FR-CLI-27 [vm] tests, moved here, imported the session fixtures into tests/cli and so registered a second host lock that deadlocked; fixed by the move), round 4 approve on 124d8f0c; 17 [vm] tests passed in one session"
   evidence: >-
     Measured (RESULT.md pf variant, host under load): B cold start 2.88 s to the first `/api` 200 from a Docker Desktop
     container, round trip p50/p95 4.4/5.7 ms on `host.docker.internal:<port>` (no forwarder), `import pandas` 0.29 s,
@@ -510,7 +515,7 @@ kernel_runtime_b_revision:
     process (its command line holds the searched words), as INV-SANDBOX-5's survivor scan does; no oracle changed.
   terms: >-
     "B" is `kernels.runtime: apple-container` (SRV-CONFIG FR-CONFIG-30): every kernel service of the declared set
-    (`kernel-verify`, `kernel-agent`, `kernel-pair-1`, one `kernel-user-<handle>` per user) is one apple/container VM
+    (`kernel-verify`, `kernel-agent`, one `kernel-user-<handle>` per user; ADR-0045) is one apple/container VM
     started by OPS-CLI's kernel driver (FR-CLI-26) with the flag set VEC-CLI-5 `run-argv`, on its own `--internal`
     network, publishing 8888 and 8889 on the host's 127.0.0.1 only. "Token mode" is a supervisor started with
     `--token-file /run/reader/token`; the B driver always passes it, the `x-kernel` template (docker) never does.

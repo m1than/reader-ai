@@ -232,6 +232,99 @@ cases:
   - id: open-without-finding
     ops: [{ op: remove, path: /cells/9/metadata/reader/finding }]
     write: null
+  # Graded cells (graded_cells_revision: FR-LESSON-1 steps 6b and 7c, FR-LESSON-33). Synthetic concept ids. The
+  # `check` cell is appended as /cells/10; the YAML alias *check repeats it (apply_ops copies every value).
+  - id: graded-check
+    ops:
+      - op: add
+        path: /cells/-
+        value: &check
+          cell_type: markdown
+          id: f01-check
+          source: ["Check yourself."]
+          metadata:
+            reader:
+              kind: check
+              sectors: [consensus]
+              provenance: { stage: fixture }
+              items:
+                - { id: k1, text: "Which chain wins when q < p?", concepts: ["con:longest-chain"], answer: { type: choice, options: ["The honest chain", "The attacker's chain"], correct: 0 } }
+                - { id: k2, text: "Catch-up probability for q = 0.3, z = 1, to three decimals?", concepts: ["con:catch-up-probability"], answer: { type: number, value: 0.628, tolerance: 0.0005 } }
+                - { id: k3, text: "Which distribution models the attacker's progress?", concepts: ["con:catch-up-probability"], answer: { type: exact, values: ["Poisson", "Пуассон"] } }
+                - { id: k4, text: "Why do more confirmations help?", concepts: ["con:longest-chain"], answer: { type: self, key: "Each block the attacker must make up lowers the catch-up chance by a factor of q/p." } }
+    write: null
+  - { id: graded-check-no-items, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items, value: [] }], write: cell_schema }
+  - { id: graded-check-missing-items, ops: [{ op: add, path: /cells/-, value: *check }, { op: remove, path: /cells/10/metadata/reader/items }], write: cell_schema }
+  - { id: graded-check-as-code, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/cell_type, value: code }, { op: add, path: /cells/10/outputs, value: [] }, { op: add, path: /cells/10/execution_count, value: null }], write: cell_type_mismatch }
+  - { id: graded-item-two-concepts, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/0/concepts, value: ["con:longest-chain", "con:catch-up-probability"] }], write: cell_schema }
+  - { id: graded-item-no-concepts, ops: [{ op: add, path: /cells/-, value: *check }, { op: remove, path: /cells/10/metadata/reader/items/0/concepts }], write: cell_schema }
+  - { id: graded-item-no-answer, ops: [{ op: add, path: /cells/-, value: *check }, { op: remove, path: /cells/10/metadata/reader/items/0/answer }], write: cell_schema }
+  - { id: graded-item-extra-key, ops: [{ op: add, path: /cells/-, value: *check }, { op: add, path: /cells/10/metadata/reader/items/0/hint, value: "x" }], write: cell_schema }
+  - { id: graded-concept-not-con, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/0/concepts, value: ["longest-chain"] }], write: cell_schema }
+  - { id: graded-concept-uppercase, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/0/concepts, value: ["con:Longest-chain"] }], write: cell_schema }
+  - { id: graded-concept-trailing-newline, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/0/concepts, value: ["con:longest-chain\n"] }], write: cell_schema }
+  - { id: graded-concept-64-chars, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/0/concepts, value: ["con:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] }], write: null }
+  - { id: graded-concept-65-chars, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/0/concepts, value: ["con:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] }], write: cell_schema }
+  - { id: graded-duplicate-item-id, note: "step 7c", ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/1/id, value: k1 }], write: cell_schema }
+  - { id: graded-choice-last-option, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/0/answer/correct, value: 1 }], write: null }
+  - { id: graded-choice-out-of-range, note: "step 7c", ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/0/answer/correct, value: 2 }], write: cell_schema }
+  - { id: graded-choice-float-correct, note: "step 7c: JSON Schema counts 0.0 as an integer", ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/0/answer/correct, value: 0.0 }], write: cell_schema }
+  - { id: graded-choice-bool-correct, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/0/answer/correct, value: false }], write: cell_schema }
+  - { id: graded-choice-one-option, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/0/answer/options, value: ["The honest chain"] }], write: cell_schema }
+  - { id: graded-number-zero-tolerance, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/1/answer/tolerance, value: 0 }], write: null }
+  - { id: graded-number-negative-tolerance, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/1/answer/tolerance, value: -0.1 }], write: cell_schema }
+  - { id: graded-number-bool-value, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/1/answer/value, value: true }], write: cell_schema }
+  - { id: graded-number-string-value, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/1/answer/value, value: "0.628" }], write: cell_schema }
+  - { id: graded-number-bound-value, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/1/answer/value, value: -1000000000000000 }], write: null }
+  - { id: graded-number-huge-int, note: "step 3 refuses non-finite floats, not huge integers; the schema bound does", ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/1/answer/value, value: 1000000000000000000000000000000 }], write: cell_schema }
+  - { id: graded-number-huge-tolerance, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/1/answer/tolerance, value: 1000000000000001 }], write: cell_schema }
+  - { id: graded-choice-repeated-option, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/0/answer/options, value: ["x", "x"] }], write: cell_schema }
+  - { id: graded-exact-blank-value, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/2/answer/values, value: [" \t"] }], write: cell_schema }
+  - { id: graded-exact-no-values, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/2/answer/values, value: [] }], write: cell_schema }
+  - { id: graded-exact-empty-value, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/2/answer/values, value: [""] }], write: cell_schema }
+  - { id: graded-self-without-key, ops: [{ op: add, path: /cells/-, value: *check }, { op: remove, path: /cells/10/metadata/reader/items/3/answer/key }], write: cell_schema }
+  - { id: graded-answer-unknown-type, ops: [{ op: add, path: /cells/-, value: *check }, { op: replace, path: /cells/10/metadata/reader/items/3/answer/type, value: free_text }], write: cell_schema }
+  - { id: graded-answer-extra-key, ops: [{ op: add, path: /cells/-, value: *check }, { op: add, path: /cells/10/metadata/reader/items/0/answer/hint, value: "x" }], write: cell_schema }
+  - id: graded-pretest
+    ops:
+      - { op: add, path: /cells/0/metadata/reader/questions/0/concepts, value: ["con:longest-chain"] }
+      - { op: add, path: /cells/0/metadata/reader/questions/0/answer, value: { type: choice, options: ["Yes", "No"], correct: 0 } }
+    write: null
+  - { id: graded-pretest-answer-only, ops: [{ op: add, path: /cells/0/metadata/reader/questions/0/answer, value: { type: self, key: "The honest chain grows faster." } }], write: cell_schema }
+  - { id: graded-pretest-concepts-only, ops: [{ op: add, path: /cells/0/metadata/reader/questions/0/concepts, value: ["con:longest-chain"] }], write: cell_schema }
+  - id: graded-pretest-duplicate-ids
+    note: "step 7c: two graded questions with one id"
+    ops:
+      - { op: replace, path: /cells/0/metadata/reader/questions/1/id, value: q1 }
+      - { op: add, path: /cells/0/metadata/reader/questions/0/concepts, value: ["con:longest-chain"] }
+      - { op: add, path: /cells/0/metadata/reader/questions/0/answer, value: { type: self, key: "k" } }
+      - { op: add, path: /cells/0/metadata/reader/questions/1/concepts, value: ["con:catch-up-probability"] }
+      - { op: add, path: /cells/0/metadata/reader/questions/1/answer, value: { type: self, key: "k" } }
+    write: cell_schema
+  - { id: pretest-ungraded-duplicate-ids, note: "a list with no graded item is not checked for distinct ids, as stored before graded cells", ops: [{ op: replace, path: /cells/0/metadata/reader/questions/1/id, value: q1 }], write: null }
+  - id: graded-pretest-id-of-ungraded
+    note: "step 7c: once a list holds a graded item, every id in it is distinct"
+    ops:
+      - { op: replace, path: /cells/0/metadata/reader/questions/1/id, value: q1 }
+      - { op: add, path: /cells/0/metadata/reader/questions/0/concepts, value: ["con:longest-chain"] }
+      - { op: add, path: /cells/0/metadata/reader/questions/0/answer, value: { type: self, key: "k" } }
+    write: cell_schema
+  - { id: graded-recall-concepts, ops: [{ op: add, path: /cells/7/metadata/reader/concepts, value: ["con:catch-up-probability", "con:longest-chain"] }], write: null }
+  - { id: graded-recall-concepts-empty, ops: [{ op: add, path: /cells/7/metadata/reader/concepts, value: [] }], write: cell_schema }
+  - { id: graded-recall-concepts-six, ops: [{ op: add, path: /cells/7/metadata/reader/concepts, value: ["con:a1", "con:a2", "con:a3", "con:a4", "con:a5", "con:a6"] }], write: cell_schema }
+  - { id: graded-recall-concepts-repeated, ops: [{ op: add, path: /cells/7/metadata/reader/concepts, value: ["con:a1", "con:a1"] }], write: cell_schema }
+  - { id: graded-recall-answer, ops: [{ op: add, path: /cells/7/metadata/reader/answer, value: { type: self, key: "k" } }], write: cell_schema }
+  - { id: graded-teaches-and-language, note: "step 6b", ops: [{ op: add, path: /metadata/reader/teaches, value: ["con:longest-chain", "con:catch-up-probability"] }, { op: add, path: /metadata/reader/language, value: ru }], write: null }
+  - { id: graded-teaches-ten, ops: [{ op: add, path: /metadata/reader/teaches, value: ["con:c1", "con:c2", "con:c3", "con:c4", "con:c5", "con:c6", "con:c7", "con:c8", "con:c9", "con:c10"] }], write: null }
+  - { id: graded-teaches-eleven, ops: [{ op: add, path: /metadata/reader/teaches, value: ["con:c1", "con:c2", "con:c3", "con:c4", "con:c5", "con:c6", "con:c7", "con:c8", "con:c9", "con:c10", "con:c11"] }], write: cell_schema }
+  - { id: graded-teaches-empty, ops: [{ op: add, path: /metadata/reader/teaches, value: [] }], write: cell_schema }
+  - { id: graded-teaches-repeated, ops: [{ op: add, path: /metadata/reader/teaches, value: ["con:c1", "con:c1"] }], write: cell_schema }
+  - { id: graded-teaches-malformed, ops: [{ op: add, path: /metadata/reader/teaches, value: ["c1"] }], write: cell_schema }
+  - { id: graded-teaches-not-a-list, ops: [{ op: add, path: /metadata/reader/teaches, value: "con:c1" }], write: cell_schema }
+  - { id: graded-language-en, ops: [{ op: add, path: /metadata/reader/language, value: en }], write: null }
+  - { id: graded-language-other, ops: [{ op: add, path: /metadata/reader/language, value: de }], write: cell_schema }
+  - { id: graded-language-null, ops: [{ op: add, path: /metadata/reader/language, value: null }], write: cell_schema }
+  - { id: graded-teaches-before-lesson-format, note: "step 6 precedes 6b", ops: [{ op: remove, path: /metadata/reader/lesson_format }, { op: add, path: /metadata/reader/teaches, value: ["c1"] }], write: missing_reader_metadata }
   # Inputs SRV-PIPELINE's G2 must refuse later (defers); here they write successfully.
   - { id: g2-uncited-claim, ops: [{ op: replace, path: /cells/2/metadata/reader/claims/0/citations, value: [] }], write: null, g2: uncited_claims }
   - { id: g2-blocking-open-finding, ops: [{ op: replace, path: /cells/9/metadata/reader/finding/blocking, value: true }], write: null, g2: blocking_findings }

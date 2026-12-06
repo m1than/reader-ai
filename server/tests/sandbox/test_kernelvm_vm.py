@@ -2,36 +2,32 @@
 owner's Mac with apple/container 1.7.1 running and `sudo bash deploy/host/kernel-pf-install.sh` done once.
 
 Opt-in: READER_TEST_VM=1 (OPS-SANDBOX test_level_vm). The tests use the helper's `test` anchor only, never the
-stack's, under the host-wide lock /tmp/reader-ai-test-vm.lock (opened with O_NOFOLLOW). Zero credit.
+stack's. They live beside OPS-SANDBOX's [vm] tests so that one session fixture, `vm_session`, holds the
+host-wide lock /tmp/reader-ai-test-vm.lock (opened with O_NOFOLLOW), sweeps stale `rkt-` projects and loads
+the run's kernel image into apple/container's store; the projects here are named under that session's prefix,
+so its sweep removes them. Zero credit.
 
 @trace FR-CLI-27
 """
 
 from __future__ import annotations
 
-import fcntl
-import os
-import secrets
+import itertools
 import subprocess
 import time
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-pytestmark = pytest.mark.skipif(os.environ.get("READER_TEST_VM") != "1", reason="[vm]: set READER_TEST_VM=1")
+from .conftest import IMAGE
+from .vm_support import PROJECT, free_port_base, requires_vm, vm
+
+pytestmark = [vm, requires_vm]
 HELPER = "/usr/local/sbin/reader-kernel-pf"
 ENV = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin", "LANG": "C"}
-
-
-@pytest.fixture
-def vm_lock() -> Iterator[None]:
-    fd = os.open("/tmp/reader-ai-test-vm.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)  # noqa: S108
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(fd)
+_NUMBERS = itertools.count()
 
 
 def sh(*argv: str) -> subprocess.CompletedProcess[str]:
@@ -39,13 +35,14 @@ def sh(*argv: str) -> subprocess.CompletedProcess[str]:
 
 
 @pytest.fixture
-def driver(vm_lock: None) -> Iterator[Any]:
+def driver(vm_session: Path) -> Iterator[Any]:
     from reader.cli import kernelvm
     from reader.cli.runner import SubprocessRunner
 
-    run_id = "rk" + secrets.token_hex(3)
-    image = f"reader-kernel:test-{run_id}"
-    kernels = kernelvm.plan(run_id, ["a", "b"], 28800)[3:]          # two user kernels on two networks
+    run_id = f"{PROJECT}-cli{next(_NUMBERS)}"
+    count = len(kernelvm.POOL) + 2
+    # two user kernels, two networks
+    kernels = kernelvm.plan(run_id, ["a", "b"], free_port_base(count))[len(kernelvm.POOL):]
     tokens: dict[str, str] = {}
 
     def caller_write(spec: Any, token: str) -> bool:
@@ -53,13 +50,13 @@ def driver(vm_lock: None) -> Iterator[Any]:
         return True
 
     d = kernelvm.Driver(runner=SubprocessRunner(), env=ENV, project=run_id, kernels=kernels, anchor="test",
-                        image=image, caller_write=caller_write, caller_running=lambda _c: True)
+                        image=IMAGE, caller_write=caller_write, caller_running=lambda _c: True)
     d.tokens = tokens
-    d.start()
-    deadline = time.monotonic() + 180
-    while time.monotonic() < deadline and any(s.state != "served" for s in d.states().values()):
-        time.sleep(0.5)
     try:
+        d.start()
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline and any(s.state != "served" for s in d.states().values()):
+            time.sleep(0.5)
         yield d
     finally:
         d.stop()

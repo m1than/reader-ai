@@ -1,6 +1,7 @@
 """Material routes (SRV-INGEST FR-INGEST-15, -18, -19, -23, -30..32), declared as data for SRV-AUTH's ROUTERS.
 
-Every handler requires the owner role: sharing is deferred and materials may be `personal-use` (ADR-0008).
+Every handler requires the owner role: only the owner creates courses in v1 (ADR-0045 Decision 3), and
+materials may be `personal-use` (ADR-0008).
 The listed materials are reader.yaml's (`app.state.ingest_materials` in tests, else READER_CONFIG), then the
 owner's uploads, newest first; a deleted material is listed only under `?state=deleted`. Every read of an
 upload applies lease expiry first (FR-INGEST-19). Rename, delete and restore write their audit row in the
@@ -9,6 +10,7 @@ transaction of the change (SRV-EVENTS FR-EVENTS-30), never for a no-op.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import uuid
@@ -36,6 +38,7 @@ LIST_STATES: Final = ("active", "deleted")  # GET /api/materials?state= (FR-INGE
 # Written at image build from FR-INGEST-3's closure function (OPS-DEPLOY FR-DEPLOY-14), so the api never
 # imports reader.ingest.host to compare the watcher's code with its own.
 SOURCE_SHA_FILE: Final = Path("/usr/local/share/reader/converter_source_sha256")
+log = logging.getLogger("reader.ingest")  # FR-INGEST-51: ids and counts only (INV-INGEST-5, -18)
 
 
 class _NoConfig(Exception):
@@ -157,6 +160,7 @@ async def list_materials(ctx: Ctx) -> Response:
             listed.append(await _upload_entry(conn, owner, row))
         _, _, retained = await uploads.open_usage(conn)
     shown = [m for m in listed if (m["deleted_at"] is not None) == (state == "deleted")]
+    log.info("material_list state=%s count=%d", state, len(shown))
     return JSONResponse({"materials": shown, "inbox_retained_bytes": retained})
 
 
@@ -195,7 +199,8 @@ async def get_outline(ctx: Ctx) -> Response:
             {"i": found[1][0]},
         )
         entries = [{"seq": r[0], "level": r[1], "title": r[2], "page": r[3]} for r in rows]
-        return JSONResponse({"outline": entries})
+    log.info("material_outline ingest=%s entries=%d", found[1][0], len(entries))
+    return JSONResponse({"outline": entries})
 
 
 async def get_spans(ctx: Ctx) -> Response:
@@ -218,24 +223,22 @@ async def get_spans(ctx: Ctx) -> Response:
             ),
             {"i": row[0], "p": int(raw)},
         )
-        return JSONResponse(
+        listed = [
             {
-                "spans": [
-                    {
-                        "span_id": s[10],  # FR-INGEST-15 revised: the locator (FR-INGEST-33)
-                        "quote_sha256": s[11],
-                        "seq": s[0],
-                        "page": s[1],
-                        "kind": s[2],
-                        "level": s[3],
-                        "decoded": s[4],
-                        "text": s[5],
-                        "bbox": [round(float(v), 2) for v in s[6:10]],  # `real` columns: back to 0.01
-                    }
-                    for s in spans
-                ]
+                "span_id": s[10],  # FR-INGEST-15 revised: the locator (FR-INGEST-33)
+                "quote_sha256": s[11],
+                "seq": s[0],
+                "page": s[1],
+                "kind": s[2],
+                "level": s[3],
+                "decoded": s[4],
+                "text": s[5],
+                "bbox": [round(float(v), 2) for v in s[6:10]],  # `real` columns: back to 0.01
             }
-        )
+            for s in spans
+        ]
+    log.info("material_spans ingest=%s page=%d spans=%d", row[0], int(raw), len(listed))
+    return JSONResponse({"spans": listed})
 
 
 # ---- uploads (FR-INGEST-18, -19, -23) ----

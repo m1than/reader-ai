@@ -9,6 +9,8 @@ revisit_when: "The second course in the app needs a capability listed here as a 
 
 ## Context
 
+> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): sharing, roles and paired study and teaching programs leave the v1 scope (owner, 2026-12-04) and become a non-goal; the scope table has 9 capabilities. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
+
 Owner decisions, 2026-11-20:
 
 - Build on existing pieces (a Jupyter kernel), but as a separate application with its own UI; practice and questions happen inside the app.

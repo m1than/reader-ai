@@ -9,6 +9,10 @@ revisit_when: "The library's component API changes incompatibly at the pinned co
 
 ## Context
 
+> Amendment proposed by [ADR-0047](0047-visual-diagrams-excalidraw.md) (2026-12-05): lesson diagrams and learner canvases render with Excalidraw 0.18.1, pinned and patched at build time by a fail-closed plugin, under the unchanged CSP; Mermaid stays for Mermaid blocks and as the notebook fallback. In force once ADR-0047 is accepted; then, where the two disagree, ADR-0047 wins.
+
+> Amendment proposed by [ADR-0045](0045-drop-sharing-and-paired-programs.md) (2026-12-04): shared views and the `CohortBoard` component leave the product. In force once ADR-0045 is accepted; then, where the two disagree, ADR-0045 wins.
+
 Owner decisions, 2026-11-20:
 
 - A web app with its own UI that can be changed on the fly through a component library in Storybook.

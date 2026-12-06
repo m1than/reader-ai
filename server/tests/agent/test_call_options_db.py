@@ -112,29 +112,44 @@ async def test_thinking_off_system_prompt_and_stop_reason(pg: Pg, tmp_path: Path
 
 
 async def test_thinking_off_capability_override_per_model(pg: Pg, tmp_path: Path) -> None:
-    """FR-AGENT-13 (a), thinking_off_amendment: the override only for the measured models; nothing else moves."""
+    """FR-AGENT-13 (a1)-(a3), thinking_off_amendment and between_tools_amendment: the override only for the
+    measured models, the between_tools pair only for a measured model on a call that sets the field; nothing else
+    moves."""
+    import json
+
     from .conftest import CONFIG_JUDGES
 
     w = await world(pg, tmp_path, CONFIG_JUDGES)
-    p, cli, _ = _provider(w, [Script(), Script(), Script()], tmp_path)
+    p, cli, _ = _provider(w, [Script() for _ in range(5)], tmp_path)
     judge = {"task": "judge.find", "stage": "judge.find", "line": "compile", "floor_usd": D("0.002")}
-    await p.run(_call(w, thinking_off=True, **judge))  # haiku
-    await p.run(_call(w, thinking_off=True))  # fact_check: sonnet
-    await p.run(_call(w, **judge))  # haiku without thinking_off
-    haiku, sonnet, plain = (r.env for r in cli.requests)
-    assert haiku["MAX_THINKING_TOKENS"] == "0"
-    assert haiku["CLAUDE_CODE_MODEL_CAPABILITIES"] == "claude-haiku-5-5*=-rejects_disabled_thinking"
-    assert sonnet["MAX_THINKING_TOKENS"] == "0"
-    assert "CLAUDE_CODE_MODEL_CAPABILITIES" not in sonnet
-    assert "MAX_THINKING_TOKENS" not in plain and "CLAUDE_CODE_MODEL_CAPABILITIES" not in plain
-    added = {"MAX_THINKING_TOKENS", "CLAUDE_CODE_MODEL_CAPABILITIES"}
+    await p.run(_call(w, thinking_off=True, api_thinking_off=True, **judge))  # haiku
+    await p.run(_call(w, thinking_off=True))  # fact_check: sonnet, today's shipped call
+    await p.run(_call(w, thinking_off=True, api_thinking_off=True))  # fact_check: sonnet, opted in
+    await p.run(_call(w, task="draft", thinking_off=True, api_thinking_off=True))  # opus
+    await p.run(_call(w, api_thinking_off=True, **judge))  # haiku without thinking_off
+    haiku, sonnet, pair, opus, plain = (r.env for r in cli.requests)
+    override = "CLAUDE_CODE_MODEL_CAPABILITIES"
+    bt = {"CLAUDE_CODE_DISABLE_THINKING", "CLAUDE_CODE_EXTRA_BODY"}
+    added = {"MAX_THINKING_TOKENS", override, *bt}
+    assert {k: haiku[k] for k in added & set(haiku)} == {
+        "MAX_THINKING_TOKENS": "0", override: "claude-haiku-5-5*=-rejects_disabled_thinking",
+    }
+    assert {k: sonnet[k] for k in added & set(sonnet)} == {"MAX_THINKING_TOKENS": "0"}
+    assert {k: pair[k] for k in added & set(pair)} == {
+        "MAX_THINKING_TOKENS": "0", "CLAUDE_CODE_DISABLE_THINKING": "1",
+        "CLAUDE_CODE_EXTRA_BODY": '{"thinking":{"type":"between_tools"}}',
+    }
+    assert json.loads(pair["CLAUDE_CODE_EXTRA_BODY"]) == {"thinking": {"type": "between_tools"}}
+    assert {k: opus[k] for k in added & set(opus)} == {"MAX_THINKING_TOKENS": "0"}
+    assert not added & set(plain)
     per_call = {"HOME", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_MAX_OUTPUT_TOKENS"}
 
     def rest(env: dict[str, str]) -> dict[str, str]:
         return {k: v for k, v in env.items() if k not in added | per_call}
 
-    assert rest(haiku) == rest(sonnet) == rest(plain)
-    assert set(haiku) - set(plain) == added
+    assert rest(haiku) == rest(sonnet) == rest(pair) == rest(opus) == rest(plain)
+    assert set(haiku) - set(plain) == {"MAX_THINKING_TOKENS", override}
+    assert set(pair) - set(plain) == {"MAX_THINKING_TOKENS", *bt}
 
 
 async def test_continued_turn_settles_at_sdk_or_recomputed(

@@ -35,15 +35,10 @@ export const LIVE_SOURCES = {
   ],
 };
 
-// Labels whose section does not run (FR-DOD-3): the stage-1 backup-restore drill under `if ((DRILL))`.
-export const DISABLED_LABELS = [
-  'reader backup',
-  'backup files are 0600',
-  'fresh stack (volumes recreated)',
-  'reader restore onto the fresh stack',
-  'stack healthy after restore',
-  "restored database holds this run's live-check passkey",
-].map((label) => ({ label: `stage-1: ${label}`, reason: 'S1.OPS-CLI-restore-seed' }));
+// Labels whose section does not run (FR-DOD-3), as { label: '<key>: <label>', reason: '<task id>' }. Empty: the
+// stage-1 backup-restore drill runs on a throwaway project since S1.OPS-CLI-restore-seed, and verify-all.sh passes
+// --drill.
+export const DISABLED_LABELS = [];
 
 const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const sortUnique = (list) => [...new Set(list)].sort(byCode);
