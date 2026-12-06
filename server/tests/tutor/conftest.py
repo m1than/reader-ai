@@ -124,7 +124,9 @@ async def pg(pg_container: tuple[Pg, Any]) -> AsyncIterator[Pg]:
     yield Pg(server.host, server.port, server.user, server.password, name)
     for engine in ENGINES.pop(name, []):
         await engine.dispose()
-    code, out = container.exec(["psql", "-U", "postgres", "-c", f"DROP DATABASE IF EXISTS {name} WITH (FORCE)"])
+    code, out = container.exec(
+        ["psql", "-U", "postgres", "-c", f"DROP DATABASE IF EXISTS {name} WITH (FORCE)"]
+    )
     assert code == 0, out
 
 

@@ -11,7 +11,6 @@ from __future__ import annotations
 import copy
 import importlib
 import json
-import os
 import secrets
 import shutil
 import subprocess
@@ -48,9 +47,6 @@ users:
   - { handle: ivan, role: owner }
   - { handle: anna, role: learner }
 """
-os.environ.setdefault(
-    "TESTCONTAINERS_RYUK_DISABLED", "true"
-)  # the container is removed by its context manager
 
 
 def fixture(name: str) -> Any:
@@ -175,12 +171,17 @@ def pg_container() -> Iterator[tuple[Pg, Any]]:
 
 
 @pytest.fixture
-def pg(pg_container: tuple[Pg, Any]) -> Pg:
+def pg(pg_container: tuple[Pg, Any]) -> Iterator[Pg]:
+    """A fresh database, dropped after the test (WITH (FORCE) also ends connections the test left open)."""
     server, container = pg_container
     name = "t_" + secrets.token_hex(6)
     code, out = container.exec(["psql", "-U", "postgres", "-c", f"CREATE DATABASE {name}"])
     assert code == 0, out
-    return Pg(server.host, server.port, server.user, server.password, name)
+    yield Pg(server.host, server.port, server.user, server.password, name)
+    code, out = container.exec(
+        ["psql", "-U", "postgres", "-c", f"DROP DATABASE IF EXISTS {name} WITH (FORCE)"]
+    )
+    assert code == 0, out
 
 
 @dataclass
