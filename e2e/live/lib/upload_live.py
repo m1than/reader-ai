@@ -178,12 +178,13 @@ def soft_delete(c: httpx.Client, material: dict[str, Any]) -> bool:
         time.sleep(5)
 
 
-def safely(fn: Any, *args: Any) -> bool:
-    """One cleanup step: an exception (a non-JSON 5xx, a timeout) is a failed step, and the next step still runs."""
+def safely(name: str, fn: Any, *args: Any) -> bool:
+    """One cleanup step reported as `name`: an exception (a non-JSON 5xx, a timeout) is a FAIL line carrying the
+    exception's type only, and the next step still runs."""
     try:
-        return bool(fn(*args))
-    except (httpx.HTTPError, ValueError, KeyError, subprocess.SubprocessError):
-        return False
+        return report(name, bool(fn(*args)))
+    except (httpx.HTTPError, ValueError, KeyError, subprocess.SubprocessError) as e:
+        return report(name, False, type(e).__name__)
 
 
 def remove(c: httpx.Client, project: str, material: dict[str, Any]) -> bool:
@@ -277,7 +278,7 @@ def run(c: httpx.Client, args: argparse.Namespace, spki: str, root_pem: Path, to
         converter = c.get("/api/materials/converter").json()
         report("upload: the converter is online", converter.get("state") == "online", json.dumps(converter))
         for old in [m for m in c.get("/api/materials").json().get("materials", []) if is_synthetic(m)]:
-            report(f"upload: an earlier run's synthetic upload {old['id']} removed", safely(remove, c, args.project, old))
+            safely(f"upload: an earlier run's synthetic upload {old['id']} removed", remove, c, args.project, old)
         peak_before = memory_peak(args.project)
         started = time.monotonic()
         browser_upload(args.url, spki, root_pem, token, out, pdf_path)
@@ -331,10 +332,10 @@ def run(c: httpx.Client, args: argparse.Namespace, spki: str, root_pem: Path, to
                 listed = c.get("/api/materials").json().get("materials", [])
                 return remove(c, args.project, next((x for x in listed if x.get("id") == m["id"]), m))
 
-            report(f"upload: the synthetic material {imported['id']} soft-deleted (imported) or removed by id",
-                   safely(again, imported))
+            safely(f"upload: the synthetic material {imported['id']} soft-deleted (imported) or removed by id",
+                   again, imported)
         for uid, sha in created:
-            report(f"upload: cleanup of {uid[:8]}", safely(cleanup, args.project, uid, sha))
+            safely(f"upload: cleanup of {uid[:8]}", cleanup, args.project, uid, sha)
     return results
 
 
