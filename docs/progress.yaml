@@ -229,19 +229,15 @@ in_flight:
   - { task: "V.spike.prerequisites-cost + V.spike.principle-pair-cost", branch: V/wave4 (V/prereq-cost merged),
       state: "two paid runs done ($3.259979): prerequisites-cost undecided (blocked, owner chooses a/b/c),
         principle-pair-cost fail (draft hit the 32,000-token cap on run 1); spikes/prerequisites-cost/RESULT.md" }
-  - { task: V.goal-spec, branch: V/goal-spec, worktree: reader-ai-wt-goal-spec,
-      state: "2026-12-06: SRV-GOAL draft + fixtures + 235 Red tests; V/wave4 merged in again (confirm-8 decision,
-        thinking-probe probe 3); deep-reviewer 7 rounds changes (6, 5, 3, 1, 3, 1, 1 blocking, all fixed; round-7
-        fix ebf32539 unreviewed). Rounds 6-7 ran under the owner's standing permission (confirm round 8 item 2);
-        round 7's count did not fall, so blocked for the owner: an eighth round or acceptance. Round 8 (confirm
-        round 9) approve, 0 blocking; spec approved. S6.SRV-GOAL Green done on the same branch (code review r2
-        approve, 243 tests); ready for the coordinator to merge into V/wave4" }
+  - { task: "V.goal-spec + S6.SRV-GOAL", branch: V/wave4 (V/goal-spec merged 76f72c3d),
+      state: "done: spec approved after round 8, Green with 243 tests, code review r2 approve; left: ADR-0046 Rework
+        rows 3-7 (web intake, SRV-AGENT task line `intake`, SRV-TUTOR goal key, SRV-OBS canary, SRV-AUTH delete)" }
   - { task: V.kernel-runtime-b, branch: V/wave4 (V/kernelb-vm merged),
-      state: "[vm] 17/17 on 124d8f0c (deep-reviewer approve r4; VEC-CLI-6 recording approve, MAC-derived IPv6 ids
-        redacted by the coordinator); left: e2e/live/stage-V-kernel-b.sh by the coordinator at wave close" }
-  - { task: "wave 4 close", branch: V/wave4,
-      state: "after the merges: tools/ci-local.sh once, reader down + reader up (orphan kernel-pair-1 from the old
-        stack), verify-all, then the wave PR (owner merges)" }
+      state: "[vm] 17/17 on 124d8f0c; left: e2e/live/stage-V-kernel-b.sh needs reader.yaml kernels.runtime
+        apple-container (owner: confirm round 7 --kernel-b was not chosen)" }
+  - { task: "wave 4 close", branch: V/wave4, pr: 53,
+      state: "ci-local PASS on 5f189078 (before the SRV-GOAL merge); next: ci-local once more, reader down + up from
+        V/wave4, verify-all, PR #53 body; the merge to main is the owner's" }
 
 tasks:
   # Stage 0 — groundwork and spikes
