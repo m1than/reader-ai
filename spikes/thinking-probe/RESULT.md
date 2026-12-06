@@ -16,21 +16,29 @@ Spend $0.0117 (the two controls; the rejected requests cost nothing), counted ag
 ## What the API said
 
 Every rejected request carried `thinking: {"type": "disabled"}` (FR-AGENT-13 (a)'s capability override did change the
-CLI's request, as the dry run showed) and got `400 invalid_request_error`:
+CLI's request, as the dry run showed) and got `400 invalid_request_error`, with a different message per model
+(corrected 2026-12-06, thinking-probe probe 3 revision 1: this section first quoted Sonnet's message for both). On
+claude-sonnet-5-5:
 
 > To turn thinking off on this model, send "thinking": {"type": "between_tools"} instead of {"type": "disabled"}. The
 > model does not think before responding. The short updates it writes between tool calls come back as thinking blocks.
 
-So on claude-sonnet-5-5 and claude-opus-5-5 thinking **can** be turned off, but with a different request value,
-`between_tools`, which the bundled CLI 2.1.330 does not send under either setting (without the override it sends
-`{"type": "adaptive", "display": "updates"}`).
+On claude-opus-5-5:
+
+> "thinking.type.disabled" is not supported for this model. Use "thinking.type.adaptive" and "output_config.effort"
+> to control thinking behavior.
+
+So on claude-sonnet-5-5 the API names a different off value, `between_tools`, which the bundled CLI 2.1.330 does not
+send under either setting (without the override it sends `{"type": "adaptive", "display": "updates"}`); on
+claude-opus-5-5 it names no off value.
 
 ## Consequences
 
 1. `bounds.thinking_override_models` must **not** gain Sonnet or Opus 5.5: with the override every call fails.
 2. FR-AGENT-13 (a)'s text "sends no thinking field" is wrong for these models: the CLI sends `adaptive`. The SRV-AGENT
    amendment should say so.
-3. The way to thinking-off is a request carrying `between_tools`. Candidates, unmeasured: a CLI setting that emits it
+3. On Sonnet, the way to thinking-off is a request carrying `between_tools` (Opus's message names no off value;
+   probe 2 then measured Opus refusing `between_tools`). Candidates, unmeasured: a CLI setting that emits it
    (to be found in the CLI bundle), or the stack's agent-proxy rewriting `thinking` on the way out for listed models.
    Either needs its own probe; the $0.988 left on this line covers one more probe of this size.
 4. For the draft's output headroom (prerequisites-cost option (c), owner confirm round 6): thinking took 12,935 of
@@ -47,15 +55,19 @@ override, 2 calls per model.
 
 - The env route works on the wire: all 8 requests (4 calls × the CLI's one retry) carried exactly
   `thinking: {"type": "between_tools"}`; no `temperature`; `output_config {"effort": "medium"}`, as run 1's controls.
-- Every request got `400 invalid_request_error`: "`clear_thinking_20251015` strategy requires `thinking` to be enabled
-  or adaptive". The CLI also sends a `context_management` edit with the `clear_thinking_20251015` strategy
-  (`anthropic-beta` carries `context-management-2025-06-27`), and the API refuses that strategy unless thinking is
-  on. So `between_tools` itself was not judged by the API.
+- Every request got `400 invalid_request_error`, with a different message per model (corrected 2026-12-06, probe 3
+  revision 1: this item first gave Sonnet's message for both):
+  - claude-sonnet-5-5: "`clear_thinking_20251015` strategy requires `thinking` to be enabled or adaptive". The CLI
+    also sends a `context_management` edit with the `clear_thinking_20251015` strategy (`anthropic-beta` carries
+    `context-management-2025-06-27`), and the API refuses that strategy unless thinking is on. So on Sonnet
+    `between_tools` itself was not judged.
+  - claude-opus-5-5: "\"thinking.type.between_tools\" is not supported for this model." The value itself is refused.
 
 ## What is left
 
-A third arm would send `between_tools` **and** drop the `clear_thinking` edit, e.g. the same extra body overriding
-`context_management` (the CLI spreads the extra body after its own keys, so a `context_management` key there replaces
-the CLI's; whether an empty edit list is accepted is unknown). The owner's line allows at most 5 calls per model and all
-5 are used, so a third arm needs a new owner decision (the $1 cap has $0.9883 left). Until then: Sonnet and Opus 5.5
-think on every call (`adaptive`), and the draft's headroom comes from a raised draft cap or constrained prose.
+A third arm would send `between_tools` **and** drop the `clear_thinking` edit, on Sonnet only (Opus refuses the
+value). It is pre-registered as README "Probe 3": `CLAUDE_CODE_DISABLE_THINKING=1` keeps the CLI from adding the edit
+(bundle evidence there; the alternative, the extra body overriding `context_management`, is not run). The owner's line
+allows at most 5 calls per model and all 5 are used, so probe 3 needs a new owner decision (2 Sonnet calls, upper
+estimate $0.182080; the $1 cap has $0.9883 left). Until then: Sonnet and Opus 5.5 think on every call (`adaptive`),
+and the draft's headroom comes from a raised draft cap or constrained prose.
