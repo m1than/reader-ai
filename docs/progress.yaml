@@ -3257,7 +3257,7 @@ tasks:
           (that arm not run). Pass rule as probe 2 plus no clear_thinking edit on the wire; new fail codes
           context_management_rejected (a 400 naming context_management/context-management/clear_thinking) and
           clear_thinking_sent; the proxy records context_management; prepare refuses a paid run until
-          budget.thinking_probe_by_agent grants \"probe 3's <n>\" on its own line. The variable also gates
+          budget.thinking_probe_by_agent grants \"probe 3's <n>\" on that same physical line. The variable also gates
           temperature (sent as 1 to a model that accepts it; none for Sonnet 5.5 in the dry run). Upper estimate $0.182080 <= $0.988300 left. Dry run ($0)
           ok: one request per call, thinking exactly between_tools, no context_management key, body 2,302 bytes
           (probe 2's Sonnet body: 81 bytes more, the clear_thinking edit's length). Probe 1-2 records corrected:
@@ -3268,7 +3268,8 @@ tasks:
           cf470179 changes (1 blocking: self-test asserted on the live progress.yaml, so the runner would fail after
           the owner's grant -> synthetic rows only; guard matches only the grant form \"probe 3's <n>\"), revision 2;
           round 3 on edc05324 changes (1 blocking: self-test asserted on the live results/, which probe 3's own run
-          changes -> asserts on a copy of runs 1 and 2 only), revision 3",
+          changes -> asserts on a copy of runs 1 and 2 only), revision 3; round 4 on 837f8972 VERDICT approve, no
+          blocking; its two wording items (temperature cited from the dry run, 'same physical line') applied",
         run: "not run; waits for the owner's permission (ask)",
         ask: "owner: allow 2 more calls on claude-sonnet-5-5 for thinking-probe probe 3 (between_tools +
           CLAUDE_CODE_DISABLE_THINKING=1), within the same $1 lifetime cap ($0.9883 left, upper estimate $0.182080)?

@@ -445,8 +445,8 @@ either way. (2) `CLAUDE_CODE_DISABLE_THINKING=1` turns that gate off, and with i
 extra body then supplies `thinking`. (3) The extra body can also replace `context_management` (spread order above),
 e.g. `{"edits": []}`. Other effects of the variable: `Oz` also gates `temperature` (302,425,261:
 `Pv=!Oz&&En.acceptsTemperature?ae.temperatureOverride??1:void 0`), so with the variable set the CLI sends
-`temperature: 1` to a model that accepts it; the dry run shows none for Sonnet 5.5 (its capability table says it does
-not), and an amendment must carry this. `function uxr` (292,093,813) feeds `thinkingIsOn` to the
+`temperature: 1` to a model that accepts it; for Sonnet 5.5 the dry run recorded `temperature_present [False]` on
+every request (so the CLI treats it as not accepting one), and an amendment must carry this. `function uxr` (292,093,813) feeds `thinkingIsOn` to the
 tool-result-clearing plan (`Dar`) and to the message normalisers; a one-turn tool-less call has no tool results and
 no earlier thinking blocks (the dry run shows no `context_management` at all). `function B5` (about 324,048,785)
 also returns true when the variable is set; its use was not traced (round 3 review), and the dry run's request shows
@@ -612,3 +612,6 @@ permission guard in `prepare`), `run.sh` (comments and the ledger row's text); `
   would fail once the owner grants probe 3 (fixed: synthetic rows only). Applied as probe 3 revision 2.
 - Probe 3, round 3 on edc05324: VERDICT changes. Blocking: self-test asserted on the live `results/`, which probe 3's
   own run changes (fixed: a copy of runs 1 and 2 only). Applied as probe 3 revision 3.
+- Probe 3, round 4 on 837f8972: VERDICT approve, no blocking. Non-blocking, applied without a further round: the
+  `temperature` sentence cites the dry run's `temperature_present [False]`; the refusal message and run.sh say "that
+  same physical line" as the README does. The negated-grant limit of the guard stays as documented.

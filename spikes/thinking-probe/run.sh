@@ -23,7 +23,7 @@
 # Token: as spikes/intake-cost/run.sh, this runner reads the Keychain item reader-ai/claude-oauth-token and pipes it to
 # the container on stdin, never printed, never in `docker inspect`. The paid run of probe 3 waits for a recorded owner
 # decision (README "Probe 3", Permission): prepare refuses it until budget.thinking_probe_by_agent grants
-# "probe 3's <n>" on its own line.
+# "probe 3's <n>" on that same physical line (ASCII apostrophe).
 # The dry run reads no secret.
 set -euo pipefail
 umask 077

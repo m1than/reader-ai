@@ -871,8 +871,8 @@ def files_sha256(d: Path) -> Record:
 def prepare(out: Path, results: Path, host: Path, progress: Path, here: Path, dry_run: bool) -> list[str]:
     host = check_host_dir(host)
     if not dry_run and not probe_permitted(progress.read_text("utf-8")):
-        raise SystemExit(f"refused: budget.thinking_probe_by_agent does not grant \"probe {PROBE}'s <n>\" on its own "
-                         "line (its calls are used; the paid run waits for a recorded owner decision, README "
+        raise SystemExit(f"refused: budget.thinking_probe_by_agent does not grant \"probe {PROBE}'s <n>\" on that same "
+                         "physical line (its calls are used; the paid run waits for a recorded owner decision, README "
                          "'Probe 3', Permission)")
     live_left = live_budget_left(progress)
     if live_left < HARD_CAP_USD:
