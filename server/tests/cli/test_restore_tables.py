@@ -9,7 +9,6 @@ a Docker daemon); the container carries the `restore-seed` name prefix and label
 from __future__ import annotations
 
 import asyncio
-import os
 import re
 import secrets
 import shutil
@@ -34,7 +33,6 @@ users:
   - { handle: ivan, role: owner }
   - { handle: anna, role: learner }
 """
-os.environ.setdefault("TESTCONTAINERS_RYUK_DISABLED", "true")  # removed by its context manager
 # Application tables: every row refuses the restore. Listed here, not in reader.cli.maintenance, so no shipped
 # module outside a table's owner names it (FR-CLI-18; SRV-INGEST and SRV-FRESH scan src for that).
 DATA_TABLES = (
