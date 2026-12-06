@@ -251,6 +251,7 @@ async def test_target_conflict_and_count_refusals(
     m["counts"]["courses"] += 1
     path = rezip({**files, "manifest.json": json.dumps(m).encode()}, tmp_path / "count.zip")
     caplog.set_level(logging.DEBUG)
+    caplog.clear()
     assert await refused(b, "ivan", path) == "counts_mismatch"
     lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("import ")]
     assert lines == [f"import refused owner={b.users['ivan']} code=counts_mismatch"]

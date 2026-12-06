@@ -188,12 +188,14 @@ async def test_the_import_command(dbs: Databases, tmp_path: Path) -> None:
     assert lines[:-1] == [f"{k} {before[k]} {before[k]}" for k in sorted(core)]
     again = _cli(target, secrets_root, b.blobs, archive, "ivan")
     assert again.returncode == 1
-    assert again.stderr.strip() == "import refused not_empty"
+    assert again.stderr.splitlines()[-1] == "import refused not_empty"
+    assert f"import refused owner={b.users['ivan']} code=not_empty" in again.stderr.splitlines()
     unknown = _cli(target, secrets_root, b.blobs, archive, "nobody")
-    assert (unknown.returncode, unknown.stderr.strip()) == (1, "import refused user_unknown")
+    assert (unknown.returncode, unknown.stderr.splitlines()[-1]) == (1, "import refused user_unknown")
     bare = dbs.new()  # never migrated
     (secrets_root / "db-password").write_text(bare.password, encoding="utf-8")
     below = _cli(bare, secrets_root, b.blobs, archive, "ivan")
-    assert (below.returncode, below.stderr.strip()) == (1, "import refused not_migrated")
+    assert (below.returncode, below.stderr.splitlines()[-1]) == (1, "import refused not_migrated")
+    assert "Traceback" not in run.stderr + again.stderr + unknown.stderr + below.stderr
     for out in (run, again, unknown, below):
         assert target.password not in out.stdout + out.stderr

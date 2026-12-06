@@ -113,7 +113,7 @@ bounds:
 
 errors:
   export: [blob_unavailable, part_invalid]
-  stream: [material_missing, material_corrupt, blob_unavailable, aborted]
+  stream: [material_missing, material_corrupt, blob_unavailable, aborted, internal]
   import: [archive_invalid, format_version, member_name, member_unlisted, member_missing, member_too_large, sha256_mismatch, library_invalid, revision_invalid, events_invalid, goals_invalid, rows_invalid, part_unavailable, part_invalid, not_empty, id_conflict, counts_mismatch, user_unknown, not_migrated, import_failed]
 
 requirements:
@@ -161,7 +161,8 @@ requirements:
       `material_corrupt`; a material or blob that disappeared after the snapshot stops it with `material_missing`
       or `blob_unavailable`. A stopped stream ends the response early (the client's zip fails `unzip -t`) and logs
       FR-EXPORT-14's WARNING line; a client that goes away mid-stream cancels the iterator, which closes its open
-      file and logs the WARNING line with code `aborted`.
+      file and logs the WARNING line with code `aborted`; any other exception while streaming logs it with code
+      `internal` (no detail) and ends the response early.
     tests_planned:
       - "test_stream.py [unit]: a snapshot with a 3 MiB material of random bytes and a 2 MiB notebook yields chunks none above chunk_bytes + chunk_slack_bytes except the last; the joined bytes pass zipfile.testzip and, when the `unzip` binary exists, `unzip -t`; every manifest entry's sha256 and size match the member; the material file is opened only after the first chunk was yielded; a material removed before its turn raises material_missing; a material with another byte raises material_corrupt; a symlinked material raises material_missing"
   - id: FR-EXPORT-4
@@ -381,8 +382,10 @@ requirements:
       refuses `not_migrated` unless the database is at its heads (`reader.db.at_heads`), finds an active, enabled
       user by handle (`state = 'active'`, `disabled_at` null; else `user_unknown`), runs FR-EXPORT-12 in one
       transaction, and prints one line per RESTORED key `<key> <manifest> <restored>` sorted by key, followed by
-      `import ok`, exit 0; a refusal prints `import refused <code>` on stderr, exit 1; any other exception prints
-      `import refused import_failed` with no traceback or detail, exit 1. `--blobs` defaults to
+      `import ok`, exit 0; a refusal prints `import refused <code>` as the last line on stderr, exit 1; any other
+      exception prints `import refused import_failed` as that line with no traceback or detail, exit 1.
+      FR-EXPORT-14's log lines go to stderr too (`reader.export` at INFO, every other logger at WARNING), before
+      that last line. `--blobs` defaults to
       `reader.blobs.DEFAULT_ROOT`.
     tests_planned:
       - "test_round_trip_db.py [db]: the command against database B with a secrets directory holding db-password prints the count lines and `import ok`, exit 0; a second run prints `import refused not_empty`, exit 1; an unknown handle prints `import refused user_unknown`; a database below its heads prints `import refused not_migrated`; the password appears in no output"
