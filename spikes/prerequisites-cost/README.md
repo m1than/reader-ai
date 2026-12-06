@@ -581,14 +581,23 @@ Two facts drive the decision:
     `Math.min(RR, Ckr)`. Its message says "The CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable cannot raise this
     limit". At 64,000 a call has the same cap whether the CLI streams or falls back. Above it, a fallback would cut the
     output at 64,000 and look like a truncation.
-  - 64,000 is about 1.44 × run 1's estimated ≈ 44,600 tokens, and 2.4 × run 2's 26,733.
+  - For the **draft**, 64,000 is about 1.44 × run 1's estimated ≈ 44,600 tokens, and 2.4 × run 2's 26,733. The
+    margin is for the draft only (see the revise below).
   - The reserve grows with the cap. R(draft) is $1.615 at 64,000 against $0.981 at 32,000. At 128,000 it would be
     about $2.9, with R_rec about $6. That would starve the per-run guard and the loop rule.
 - *Cost:* a call pays only for the tokens it writes, at $20/M. A 44,000-token draft costs about $1.10 in one request.
   Run 1's cut draft cost $1.366, because its CLI recovery request re-sent the first output.
-- *Shipped effect:* `stages.yaml` sets 32,000 for `draft` and `revise` (task `draft`). That change is a NEXT item, made
-  only if this re-measure supports it. Revise is raised with the draft: it writes the whole notebook again, measured
-  at 1.47 × the draft (compile-cost). A 40,000-token notebook revised at 32,000 would be cut on every loop.
+- *Revise at 64,000 is a measurement setting, beyond the grant's wording.* The owner granted "a raised draft output
+  cap". On the revise cap, the owner already chose "adopt patch-based revise first" (confirm round 3, item 8).
+  - The full-rewrite revise is still what the pipeline ships. compile-cost measured its output at 1.41–1.47 × the
+    draft's (25,825 / 17,591; 20,214 / 14,374).
+  - At 32,000 a revise of any notebook over about 22,000 tokens would be cut on every loop, and loop_r could not be
+    measured. So revise runs at 64,000 here **only so that a loop can be measured**.
+  - At 1.41–1.47 ×, a run-1-size draft (≈ 44,600 tokens) revises to ≈ 62,900–65,600 tokens, at or over 64,000.
+    Such a revise is cut, gets no recovery request (see "Money"), and enters loop_r as a truncated revise.
+- *Shipped effect:* `stages.yaml` sets 32,000 for `draft` and `revise` (task `draft`). This spike can support at most a
+  shipped **draft** cap of 64,000 (a NEXT item, only if the re-measure supports it). The shipped **revise** cap
+  (64,000 or patch-based revise) goes to the owner with the result.
 
 **(2) Lower thinking through effort. Rejected as the lever.**
 - The SDK exposes `ClaudeAgentOptions.effort` (`low` … `max`), passed as `--effort`. The CLI also reads
@@ -634,8 +643,12 @@ Everything is as in the 2026-12-05 pre-registration ("Configuration", "Calls", "
 | `findings` | arms, control pair cells removed | unchanged code. No pair cell can survive the rules, so nothing is removed |
 | results | `results/<run-id>/`, untagged | `results/<run-id>/`, `"prereg": "remeasure-2026-12-06"` in summary.json; verdict in `results/verdict-remeasure-2026-12-06.json` |
 
-`run.sh`, the Docker image, the source, its sha256, the timeout, the attempts, the void rules and the per-call guards
-are unchanged. The image is rebuilt at the run's commit.
+`run.sh`, the Docker image, the source, its sha256, the attempts, the void rules and the per-call guards are
+unchanged. The image is rebuilt at the run's commit.
+
+**Per-call timeout: 2,400 s** (was 1,200 s). A 64,000-token call plus one recovery request is up to 128,000 output
+tokens. At the measured ≈ 125 tokens/s (26,733 in 213 s; ≈ 44,000 in 350 s) that is about 1,020 s, so 2,400 s is a
+2.3 × margin. At 1,200 s the margin would be 18 %, and a timeout would turn a measured "lever failed" into a void.
 
 ## Decision rule (as before)
 
@@ -662,8 +675,12 @@ principle-pair-cost is **not measured** (`"not_measured"`), because A1 is off.
 - the largest notebook-stage output and thinking tokens;
 - the notebook-stage calls that reached 64,000.
 
-A draft cut at 64,000 leaves that run undecided, as on 2026-12-05. It also shows the lever failed, and RESULT.md says
-so. A revise cut at 64,000 enters loop_r as before.
+Also reported, not judged: F_r with the loop priced from the run's own notebook when no loop ran. That is a revise of
+1.47 × the draft's output tokens at the run's measured rates, plus the run's checks, shown beside the judged F. A
+no-loop pass rests on ADR-0039's $1.66 floor, and this document's own loop estimate exceeds it.
+
+A draft cut at 64,000 leaves that run undecided, as on 2026-12-05. It also shows the lever failed for the draft, and
+RESULT.md says so. A revise cut at 64,000 enters loop_r as before, and RESULT.md reports it as revise headroom.
 
 **Run 2 is not run when run 1 fails** (`driver.decide`: "run 1 fails every measured rule"). P can only grow, so run 2
 cannot change a fail.
@@ -672,7 +689,9 @@ cannot change a fail.
 
 As "Stops, void and fail" above:
 - a provider error voids the run at once;
-- one void run is re-run, at the same commit for `void_provider`, after a fixing commit for a harness void;
+- one void run is re-run, at the same commit for `void_provider`, after a fixing commit for a harness void. A void
+  draft call with no reported cost is booked at its bound, $4.766. Then $3.26 + $4.77 + $8 > $16, so the re-run is
+  refused (`blocked:lifetime`) and the task goes to the owner. At 32,000 that bound was $2.73, and the re-run fitted;
 - a second void blocks the task;
 - a measured pass or fail is final. Any change to the lever, the caps, the prompts or the models needs a third dated
   pre-registration.
@@ -698,7 +717,7 @@ with one or more large loops fails the rule and ends the task without run 2.
 | | 32,000 (2026-12-05) | 64,000 |
 | --- | --- | --- |
 | R(draft) / R_rec(draft) | $0.981 / $1.749 | $1.615 / $3.151 |
-| draft `max_budget_usd` / bound | $0.981 / $2.730 (run 1 recorded $0.9812 / $2.7304) | $1.615 / $4.765 |
+| draft `max_budget_usd` / bound | $0.981 / $2.730 (run 1 recorded $0.9812 / $2.7304) | $1.615 / $4.766 |
 | loop rule need, 47,131- / 73,579-character notebook | $3.39 / $3.77 | $4.03 / $4.40 |
 
 What the reserves mean:
@@ -706,6 +725,23 @@ What the reserves mean:
   its $1.615 `max_budget_usd`, so the draft finishes in one request without the budget flag.
 - Loop 1 is admitted after a typical first pass (about $6 left).
 - Loop 2 is usually refused (`loop_cap`, measured). The formula still applies.
+- **Every loop-1 revise runs with `max_budget_usd` below its own cost** (deep-reviewer round 1, computed with the
+  harness at $1.5–2.3 spent): $0.22–1.06 for a 47,131-character notebook, $0.01–0.68 for 73,579, $0.01 from about
+  130,000. At 32,000 the same call got its full R ($1.18–1.32).
+  - So the loop's revise always comes back through the `error_max_budget_usd` path. Its single response is still
+    complete and accepted (README "Why each call stays within its limit"; observed once, on 2026-12-05's run 1).
+  - A revise cut at 64,000 gets no recovery request.
+  - The money bound holds: cost ≤ limit.
+  - If a revise ends `stage_failed` with every attempt budget-flagged and under the cap, RESULT.md reports it as this
+    budget path, a harness cause, beside the rule's outcome. The rule's outcome is not changed.
+
+**The $12.74 bound needs the 2026-12-05 runs in `results/`.** `driver.py next` refuses (`blocked:the 2026-12-05
+runs … are missing`) unless the untagged runs in `results/` account for at least $3.259979
+(`driver.prior_counted`). Run from the checkout that holds them.
+
+**The live budget is shared.** `diagram_cost_by_agent` ($16) and `spikes_by_agent` ($25) draw on the same
+`live_runs_usd` remainder. The check reads this checkout's `docs/progress.yaml`, so bring its `budget` block up to
+date (merge or rebase) before the run if another branch has spent since.
 
 ## Expected outcome (stated before the run; estimates, not measurements)
 
@@ -713,17 +749,23 @@ What the reserves mean:
 | --- | --- | --- |
 | draft | $0.75–1.15 (27,000–45,000 output tokens) | run 2 measured $0.759; 28,096 input tokens at $8/M + output at $20/M |
 | first pass | $1.5–2.0 | + fact_check $0.26–0.35, review $0.45–0.55 (run 2: $0.260, $0.446; larger for a larger notebook) |
-| one loop, if one runs | $1.65–2.3 | revise ≈ 50,000–63,000 input tokens at $8/M + 27,000–45,000 output tokens, + the checks |
+| one loop, if one runs | $1.85–2.7 | revise ≈ 50,000–63,000 input tokens at $8/M + 1.41–1.47 × the draft's output (≈ 37,700–64,000 tokens): $1.15–1.78; + the checks |
 | `prerequisites` | $0.43–0.6 | run 2 $0.429 |
 | **F, no loop** | **$6.9–7.6: pass** | loop_r = $1.66 floor |
-| **F, a loop measured** | **$7.1–9.4** | pass only if the loop is ≤ about $1.9 |
+| **F, a loop measured** | **$7.5–10.6: most likely fail** | pass only if the loop is ≤ about $1.9 |
 
 - **Teaches:** 8–10 (run 2: 10).
-- **Headroom:** no notebook call reaches 64,000 (run 1's estimated ≈ 44,600 is the largest seen).
-- **Spend:** about $2.2–2.7 per run without a loop and $4.0–5.0 with one, so **$4.4–10** for two runs; hard cap $12.74.
-- **The likely fail mode is the loop term, not the cap.** A revise of a 40,000-token notebook costs more than
-  ADR-0039's $0.88 floor revise, so a measured loop of about $2 puts F above $8. That would be a finding about
-  ADR-0041's formula with this drafter, not about headroom.
+- **Headroom:**
+  - the draft is expected under 64,000 (run 1's estimated ≈ 44,600 is the largest seen);
+  - a revise of a run-1-size notebook is expected at or over 64,000, and enters loop_r as a truncated revise;
+  - a revise of a run-2-size notebook (≈ 37,700–39,300) is expected to fit.
+- **Spend:** about $2.2–2.7 per run without a loop and $4.1–5.4 with one. So **$4.4–10** for two runs, or one run
+  only when run 1 fails; hard cap $12.74.
+- **The likely fail mode is the loop term, not the draft cap.**
+  - A revise of a 40,000-token notebook costs more than ADR-0039's $0.88 floor revise.
+  - So almost any measured loop puts F above $8.
+  - The task passes only if both runs pass their first pass, as 2026-12-05's run 2 did, so that loop_r is the floor.
+  - A fail would be a finding about ADR-0041's formula with this drafter, not about the draft's headroom.
 
 ## How to run
 
@@ -749,8 +791,10 @@ SOURCE_DIR=<main checkout>/data/spikes/compile-cost/source bash spikes/prerequis
 ```
 
 New cases (`dryrun.remeasure_cases`), beyond the 509 checks of the first pre-registration, which all still pass:
-- the configuration reaches the model: draft and revise at 64,000 and the other stages at 16,000, with no A1 text in
-  any prompt;
+- the configuration reaches the model: draft and revise at 64,000 and the other stages at 16,000. No prompt carries
+  the A1 block, the `principle_pair` kind or the far-case questions. The rest of each prompt is byte-identical,
+  including revise's mention of "skill slots" in a rule report and fact_check's item `principle`, which no key
+  reaches without A1;
 - the summary is tagged; the final notebook has 0 planned A1 concepts and 0 rule failures;
 - a `principle_pair` cell drafted anyway fails `skill_unplanned` and loops to a 64,000 revise;
 - a draft cut at 64,000 is `truncated` and leaves the run undecided, reported under `headroom`;
@@ -759,10 +803,33 @@ New cases (`dryrun.remeasure_cases`), beyond the 509 checks of the first pre-reg
 - `evaluate.load` keeps only tagged runs, while the lifetime spend counts the untagged 2026-12-05 runs;
 - run 2 is refused when run 1 spent more than $4.74;
 - the live budget is checked against $12.74;
+- `next` refuses unless the 2026-12-05 runs' $3.259979 is in `results/` (`prior_counted`);
+- a no-A1 verdict carries only ADR-0041's checks;
 - `prep` writes the configuration.
+
+Round 1 fixes re-ran the dry run: **PASS, 528 checks** (24 fake runs, 108 fake calls). On the real `results/`,
+`driver.py next` answers `run`.
 
 The A1-on prompts are byte-identical to 2026-12-05's (checked against the committed version).
 
 ## Review (re-measure)
 
-deep-reviewer (Fable): pending.
+**deep-reviewer (Fable) round 1, on 50099b4c: changes, 2 blocking.** Each finding and its fix:
+1. **The revise estimates used 1.0 × the draft, while the text cites revise at 1.47 ×.** The revise estimates are now
+   at 1.41–1.47 ×: one loop $1.85–2.7, "F, a loop measured" $7.5–10.6. "Headroom" says a run-1-size revise is expected
+   at or over 64,000, and "Why 64,000" says the margin is for the draft only.
+2. **The revise cap goes beyond the owner's grant ("a raised draft output cap"; confirm round 3 item 8 chose
+   patch-based revise).** Revise at 64,000 is now stated as a measurement setting, used only so that a loop can be
+   measured. The spike can support at most a shipped draft cap. The shipped revise cap goes to the owner with the
+   result (also in docs/progress.yaml).
+
+Non-blocking findings, all applied:
+- the starved loop-1 revise budget is stated, with how a budget-path `stage_failed` is reported;
+- a void draft booked at its $4.766 bound refuses the re-run;
+- the per-call timeout is now 2,400 s, with its margin;
+- `driver.prior_counted` makes the $12.74 bound unconditional;
+- F with a loop priced from the run's own notebook is reported beside the judged F;
+- the dry-run sentence on prompts now matches the Configuration table;
+- the stale docstrings in `evaluate.py` and `run.sh` are fixed;
+- a no-A1 verdict carries only ADR-0041's checks;
+- the note on the shared live budget.

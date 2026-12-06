@@ -1,6 +1,8 @@
 """The pre-registered decision rules (README "Decision rules"), applied to the runs' summary.json files.
 
-    python3 -E evaluate.py <results-dir>     writes <results-dir>/verdict.json and prints it
+    python3 -E evaluate.py <results-dir>     writes <results-dir>/verdict-<PREREG>.json and prints it
+
+Only the runs tagged with PREREG are judged (the 2026-12-05 runs, untagged, were judged in results/verdict.json).
 """
 
 from __future__ import annotations
@@ -115,6 +117,8 @@ def run_verdict(s: dict[str, Any], p_max: float | None) -> dict[str, Any]:
         "a1_rules_on_M": fin.get("a1_concepts_planned", 0) > 0 and fin.get("a1_rule_failures") == 0,
         "arm_invariant_on_F": fin.get("arm_invariant") is True,
     }
+    if s.get("a1", True) is False:   # the re-measure: only ADR-0041's checks (and truncation, reported) apply
+        checks = {k: checks[k] for k in ("stop_completes", "formula_le_8", "no_notebook_truncation")}
 
     def outcome(keys: list[str]) -> str:
         vals = [checks[k] for k in keys]

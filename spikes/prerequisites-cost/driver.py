@@ -29,6 +29,7 @@ RUN_CAP_USD = 8.00        # per run (budget.compile_cap_usd; ADR-0044 Decision 8
 LIFETIME_CAP_USD = 16.00
 # Re-measure 2026-12-06 (README): the configuration every new run gets.
 PREREG = evaluate.PREREG
+PRIOR_SPEND_USD = 3.259979  # the 2026-12-05 runs (results/20261205T201700Z, 20261205T202254Z): must be counted
 A1 = False                # ADR-0041's configuration without A1 (owner confirm round 6: option (b))
 NOTEBOOK_CAP = 64000      # draft and revise max_output_tokens: the headroom lever (README, "Re-measure")
 RUNS = 2
@@ -70,6 +71,14 @@ def budget_check(progress: dict[str, Any], lifetime: float, runs_needed: int) ->
     if lifetime + RUN_CAP_USD > LIFETIME_CAP_USD + 1e-9:
         return f"lifetime {lifetime:.2f} + {RUN_CAP_USD:.2f} > {LIFETIME_CAP_USD:.2f}"
     return None
+
+
+def prior_counted(results: Path) -> bool:
+    """The $12.74 bound rests on the 2026-12-05 runs being in `results/`: their untagged spend must be there."""
+    untagged = [d for d in results.iterdir() if d.is_dir() and (d / "summary.json").exists()
+                and json.loads((d / "summary.json").read_text(encoding="utf-8")).get("prereg") is None] \
+        if results.exists() else []
+    return sum(spent_in(d) for d in untagged) >= PRIOR_SPEND_USD - 1e-6
 
 
 def decide(summaries: list[dict[str, Any]], progress: dict[str, Any], lifetime: float, commit: str) -> str:
@@ -126,6 +135,10 @@ if __name__ == "__main__":
         for d in sorted(res.iterdir()) if res.exists() else []:
             if d.is_dir():
                 close(d, sys.argv[4])  # a run left without a summary (run.sh itself killed) counts before the next
+        if not prior_counted(res):
+            print(f"blocked:the 2026-12-05 runs (${PRIOR_SPEND_USD}) are missing from {res}: run from the checkout "
+                  "that holds them")
+            sys.exit(0)
         print(decide(evaluate.load(res) if res.exists() else [], progress, lifetime_spent(res), sys.argv[4]))
     elif cmd == "prep":
         prep(Path(sys.argv[2]), sys.argv[3], sys.argv[4])

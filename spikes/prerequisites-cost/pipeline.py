@@ -39,7 +39,10 @@ CHARS_PER_TOKEN = 2.0    # reserve estimate; measured 2.51 on L02's source (comp
 CLI_OVERHEAD_TOKENS = 7000  # the CLI's own prompt: 6,803 measured with the preset (compile-cost); margin over 1,000
 RECOVERY = 3             # bounds.cli_output_recovery_max: the CLI re-requests at most 3 times past the output cap
 REPORT_CHARS = 32000     # a planned revise's report: at most 16,000 tokens at 2 characters a token
-CALL_TIMEOUT_S = 1200    # chosen: 6x the slowest measured stage (190 s, compile-cost revise); a timeout voids the run
+# Chosen: a timeout voids the run. 2026-12-05: 1,200 s, 6x the slowest measured stage (190 s, compile-cost revise).
+# Re-measure 2026-12-06: 2,400 s. A 64,000-token call plus one recovery request is up to 128,000 output tokens, about
+# 1,020 s at the measured ~125 tokens/s (26,733 in 213 s; ~44,000 in 350 s), so 2,400 s is a 2.3x margin.
+CALL_TIMEOUT_S = 2400
 CHECK_ERRORS = (R.Invalid, TypeError, ValueError, KeyError, AttributeError, IndexError)
 
 

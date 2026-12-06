@@ -646,6 +646,16 @@ def remeasure_cases(tmp: Path, src: Path) -> None:
         (root / name / "calls.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
     expect(out_old["prereg"] is None and [x["run_id"] for x in evaluate.load(root)] == ["m01-clean"],
            "evaluate.load keeps only the re-measure's runs")
+    partial = tmp / "partial" / "20261205T201700Z"
+    partial.mkdir(parents=True)
+    (partial / "summary.json").write_text(json.dumps(out_old), encoding="utf-8")
+    (partial / "calls.jsonl").write_text(json.dumps({"seq": 1, "stage": "draft", "total_cost_usd": 1.366091})
+                                         + "\n", encoding="utf-8")
+    expect(driver.prior_counted(root) and not driver.prior_counted(tmp / "nowhere")
+           and not driver.prior_counted(tmp / "partial"),
+           "the 2026-12-05 runs ($3.259979) must be in results/ before a re-measure run")
+    expect(set(v["runs"][0]["checks"]) == {"stop_completes", "formula_le_8", "no_notebook_truncation"},
+           "a no-A1 verdict carries only ADR-0041's checks")
     life = driver.lifetime_spent(root)
     expect(abs(life - 4.259979) < 1e-9, "lifetime spend counts the 2026-12-05 runs too")
     prog = {"budget": {"live_runs_usd": 90, "spent_usd": 46.058852}}

@@ -2505,6 +2505,28 @@ tasks:
         prerequisites stage floor $0.43",
       reason: "the rule needs both runs and run 1 has no measured F (truncated draft); no re-roll of the same
         configuration (spike skill)",
+      remeasure: "2026-12-06, branch V/draft-headroom (from V/wave5): headroom lever decided and pre-registered as
+        'Re-measure 2026-12-06' in spikes/prerequisites-cost/README.md (tag remeasure-2026-12-06). Lever: draft
+        max_output_tokens 32,000 -> 64,000 (Opus 5.5 max output 128K, platform.claude.com/docs/en/models/overview;
+        bundled CLI 2.1.330 upper 128,000 for claude-opus-5-5, non-streaming fallback capped at 64,000, so 64,000 is
+        the same cap on both paths; reserve R(draft) $1.615 vs $2.9 at 128,000). Rejected: effort low (effort shapes
+        all output incl. text, platform.claude.com/docs/en/build-with-claude/effort; run 1's text alone ~31,000-31,700
+        tokens, too close to 32,000; quality unmeasured), constrained prose (coverage), Sonnet thinking-off (model
+        change, format contract unmeasured, thinking-probe 3). Revise also at 64,000 as a measurement setting only, so
+        a loop can be measured (beyond the grant's 'draft cap' wording; the shipped revise cap, 64,000 or patch-based
+        revise per confirm round 3 item 8, goes to the owner with the result). Two L02 runs without A1, same rule
+        (first + 3 x loop (measured, else $1.66) + P <= $8, both runs), run 1 fail ends it; caps $8 per run, $16
+        lifetime incl. the $3.259979 already spent (<= $12.74), driver.prior_counted guards it; per-call timeout
+        2,400 s. Expected (estimate): pass only if both first passes pass with 0 loops; a measured loop (~$1.85-2.7)
+        most likely fails F. Dry run PASS 528 checks, $0. Not run: the coordinator runs `SOURCE_DIR=<main
+        checkout>/data/spikes/compile-cost/source bash spikes/prerequisites-cost/run.sh` from a checkout holding the
+        2026-12-05 results/",
+      remeasure_review: "deep-reviewer (Fable) round 1 (50099b4c) changes, 2 blocking (revise estimates at 1.0x
+        instead of 1.41-1.47x; revise cap beyond the grant) + 9 non-blocking, all fixed (README 'Review
+        (re-measure)')",
+      next_after_remeasure: "if it passes: SRV-PIPELINE stages.yaml draft max_output_tokens 64,000 (spec amendment,
+        deep-reviewer; SRV-AGENT reserve at 64,000 is ~$1.62 per draft call, within reader.example.yaml draft
+        budget_usd_per_lesson 4.0 for two calls); owner: shipped revise cap (64,000 or patch-based revise)",
       ask: "choose: (a) accept run 2's measured F $6.87 (run 1's hypothetical with run 2's checks: $7.48, a lower
         bound, likely $7.7-7.8 for run 1's larger notebook) as the
         prerequisites-cost pass on one run; (b) a new pre-registration: two L02 runs of the ADR-0041 drafter without
