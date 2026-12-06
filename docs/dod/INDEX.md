@@ -1,6 +1,6 @@
 # Definition of Done
 
-Commit b217868d. Report exit code 0. FAIL lines in live.log that no operation maps: 0.
+Commit a2dbc862. Report exit code 0. FAIL lines in live.log that no operation maps: 0.
 
 | Operation | Gate | Status | functional | security | privacy | a11y | latency | cost | observability | recovery |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -54,6 +54,8 @@ Commit b217868d. Report exit code 0. FAIL lines in live.log that no operation ma
 | manage.settings — Read and override instance settings (owner, Settings → Instance) | tracked | MISSING | MISSING | PASS | PASS | MISSING | MISSING | NA | PASS | PASS |
 | manage.tutor — Clear my tutor history on a lesson, or one question | tracked | MISSING | MISSING | PASS | PASS | MISSING | MISSING | NA | PASS | PASS |
 | kb.approve — Approve or reject a lesson's new concepts and prerequisite edges at G2 | tracked | MISSING | MISSING | PASS | PASS | MISSING | MISSING | NA | PASS | PASS |
+| goal.intake — State one's goal for a course in the structured intake (I2 with the I1 fallback) and approve it | tracked | MISSING | MISSING | PASS | PASS | MISSING | MISSING | MISSING | PASS | PASS |
+| goal.manage — Read, edit, re-confirm, withdraw, export or delete one's goal for a course | tracked | MISSING | MISSING | PASS | PASS | MISSING | MISSING | NA | PASS | PASS |
 | learner.session — Open a lesson or review session with its re-checks served first, and end it (by the learner or idle) | tracked | MISSING | MISSING | PASS | PASS | NA | MISSING | NA | PASS | PASS |
 | learner.answer — Answer graded items and rate recall cards; the server grades, numbers attempts and records how each was served | tracked | MISSING | MISSING | PASS | PASS | NA | MISSING | NA | PASS | PASS |
 | learner.dispute — Dispute a diagnosis statement or decline a review route | tracked | MISSING | MISSING | PASS | PASS | NA | MISSING | NA | PASS | PASS |
@@ -83,7 +85,7 @@ Commit b217868d. Report exit code 0. FAIL lines in live.log that no operation ma
 | lesson.open | 0 | – | – | – | 0 | – | – | – | – |
 | cell.run | 30 | 17 | 18 | p95 ≤ 500 ms; n ≥ 30; target; NFR-KERNEL-1, roadmap SRV-KERNEL row; reviewer measured 47 ms median, 51 ms p95 over 30 runs direct to the gateway | 0 | – | – | – | – |
 | cell.interrupt | 0 | – | – | – | 0 | – | – | – | – |
-| cell.reset | 3 | 2061 | 2819 | p95 ≤ 30000 ms; n ≥ 3; baseline; FR-KERNEL-5 reset deadline (a hard deadline, so a baseline); measured 1.12–1.20 s round trips over 3 resets (docs/progress.yaml:541, OPS-SANDBOX) | 0 | – | – | – | – |
+| cell.reset | 3 | 2359 | 2821 | p95 ≤ 30000 ms; n ≥ 3; baseline; FR-KERNEL-5 reset deadline (a hard deadline, so a baseline); measured 1.12–1.20 s round trips over 3 resets (docs/progress.yaml:541, OPS-SANDBOX) | 0 | – | – | – | – |
 | cell.run_all | 0 | – | – | – | 0 | – | – | – | – |
 | course.import | 0 | – | – | – | 0 | – | – | – | – |
 | lesson.compile | 0 | – | – | p95 ≤ 2700000 ms; n ≥ 1; target; NFR-PIPELINE-1, 45 min per lesson (ADR-0005 / spikes/compile-cost pass criterion); measured 8.3–9.4 min for L02. n_min 1: each sample costs ≈ $2.4–3.0 (structural) | 0 | – | – | – | ≤ $4.350000 per run; n ≥ 1; target; ADR-0005 per-lesson target ($100 for 23 lessons); the SRV-PIPELINE run cap is $8.00 (bounds.run_cap_usd, a declared deviation); measured $2.42–2.97 for L02 |
@@ -113,6 +115,8 @@ Commit b217868d. Report exit code 0. FAIL lines in live.log that no operation ma
 | manage.settings | 0 | – | – | – | 0 | – | – | – | – |
 | manage.tutor | 0 | – | – | – | 0 | – | – | – | – |
 | kb.approve | 0 | – | – | – | 0 | – | – | – | – |
+| goal.intake | 0 | – | – | – | 0 | – | – | – | – |
+| goal.manage | 0 | – | – | – | 0 | – | – | – | – |
 | learner.session | 0 | – | – | – | 0 | – | – | – | – |
 | learner.answer | 0 | – | – | – | 0 | – | – | – | – |
 | learner.dispute | 0 | – | – | – | 0 | – | – | – | – |
@@ -400,6 +404,19 @@ Commit b217868d. Report exit code 0. FAIL lines in live.log that no operation ma
 - kb.approve × functional — no live run yet (the prerequisites stage that proposes batches is SRV-PIPELINE Rework row 4)
 - kb.approve × a11y — no evidence in this run for page /concepts
 - kb.approve × latency — no sourced budget
+
+### goal.intake
+
+- goal.intake × functional — no live run yet (the stage-6 live check; until ADR-0046 Rework row 4 every intake call is refused and the intake runs as I1)
+- goal.intake × a11y — the intake screens are specified in SRV-GOAL's row-3 web revision
+- goal.intake × latency — no sourced budget (spikes/intake-cost measured p95 3.2 s per call; the deadline is 10 s)
+- goal.intake × cost — no measurement over the owner's intakes yet (NFR-GOAL-1)
+
+### goal.manage
+
+- goal.manage × functional — no live run yet (the stage-6 live check; the archive wiring of export is SRV-EXPORT's, Rework row 11)
+- goal.manage × a11y — the goal page is specified in SRV-GOAL's row-3 web revision
+- goal.manage × latency — no sourced budget
 
 ### learner.session
 

@@ -1,5 +1,5 @@
 {
-  "commit": "b217868d",
+  "commit": "a2dbc862",
   "exit_code": 0,
   "live_fail_unmapped": 0,
   "operations": [
@@ -3425,8 +3425,8 @@
           "source": "FR-KERNEL-5 reset deadline (a hard deadline, so a baseline); measured 1.12–1.20 s round trips over 3 resets (docs/progress.yaml:541, OPS-SANDBOX)"
         },
         "n": 3,
-        "p50_ms": 2061,
-        "p95_ms": 2819,
+        "p50_ms": 2359,
+        "p95_ms": 2821,
         "per": null
       },
       "missing": 3,
@@ -7783,6 +7783,344 @@
       "missing": 3,
       "status": "MISSING",
       "title": "Approve or reject a lesson's new concepts and prerequisite edges at G2"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-GOAL-10",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-GOAL-11",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-GOAL-12",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-GOAL-3",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-GOAL-4",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-GOAL-5",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-GOAL-6",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no live run yet (the stage-6 live check; until ADR-0046 Rework row 4 every intake call is refused and the intake runs as I1)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-GOAL-22",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-GOAL-5",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-GOAL-1",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "FR-GOAL-21",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-GOAL-3",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [
+            "the intake screens are specified in SRV-GOAL's row-3 web revision"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget (spikes/intake-cost measured p95 3.2 s per call; the deadline is 10 s)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [
+            {
+              "id": "FR-GOAL-24",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-GOAL-7",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no measurement over the owner's intakes yet (NFR-GOAL-1)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-GOAL-21",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-GOAL-23",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-GOAL-18",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-GOAL-6",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-GOAL-9",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "goal.intake",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 4,
+      "status": "MISSING",
+      "title": "State one's goal for a course in the structured intake (I2 with the I1 fallback) and approve it"
+    },
+    {
+      "cost": {
+        "budget": null,
+        "by_model": {},
+        "by_stage": {},
+        "cache_read_share": null,
+        "per_run_max": null,
+        "per_run_mean": null,
+        "runs": 0
+      },
+      "criteria": [
+        {
+          "criterion": "functional",
+          "evidence": [
+            {
+              "id": "FR-GOAL-13",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-GOAL-14",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-GOAL-17",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-GOAL-19",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-GOAL-20",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [
+            "no live run yet (the stage-6 live check; the archive wiring of export is SRV-EXPORT's, Rework row 11)"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "security",
+          "evidence": [
+            {
+              "id": "FR-GOAL-13",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-GOAL-19",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-GOAL-6",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "privacy",
+          "evidence": [
+            {
+              "id": "FR-GOAL-15",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "FR-GOAL-19",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-GOAL-5",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "a11y",
+          "evidence": [],
+          "gaps": [
+            "the goal page is specified in SRV-GOAL's row-3 web revision"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "latency",
+          "evidence": [],
+          "gaps": [
+            "no sourced budget"
+          ],
+          "status": "MISSING"
+        },
+        {
+          "criterion": "cost",
+          "evidence": [],
+          "gaps": [],
+          "status": "NA"
+        },
+        {
+          "criterion": "observability",
+          "evidence": [
+            {
+              "id": "FR-GOAL-21",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        },
+        {
+          "criterion": "recovery",
+          "evidence": [
+            {
+              "id": "FR-GOAL-14",
+              "kind": "item",
+              "status": "PASS"
+            },
+            {
+              "id": "INV-GOAL-7",
+              "kind": "item",
+              "status": "PASS"
+            }
+          ],
+          "gaps": [],
+          "status": "PASS"
+        }
+      ],
+      "fail": 0,
+      "gate": "tracked",
+      "id": "goal.manage",
+      "latency": {
+        "budget": null,
+        "n": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "per": null
+      },
+      "missing": 3,
+      "status": "MISSING",
+      "title": "Read, edit, re-confirm, withdraw, export or delete one's goal for a course"
     },
     {
       "cost": {
