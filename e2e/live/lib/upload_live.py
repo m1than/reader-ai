@@ -6,8 +6,8 @@ failed steps. Spends nothing: no model call; the synthetic PDF is VEC-INGEST-2's
 
 Steps:
 1. the converter is online;
-2. the browser uploads this run's synthetic PDF on /import and follows it to Ready (upload_page.mjs: axe at 1280, 1024 and
-   390 px, no CSP violation); the time to ready and the worker's memory.peak are recorded;
+2. the browser uploads this run's synthetic PDF on /import and follows it to Ready (upload_page.mjs: axe at 1280,
+   1024 and 390 px, no CSP violation); the time to ready and the worker's memory.peak are recorded;
 3. a small generated PDF is uploaded and cancelled: no row, no inbox file afterwards;
 4. a body of exactly 209,715,200 bytes passes Caddy and the api (201), is fetched by the watcher (the fetch time is
    read from the watcher's log by upload id), fails `convert_failed` (junk pages) and is discarded;
@@ -309,8 +309,8 @@ def run(c: httpx.Client, args: argparse.Namespace, spki: str, root_pem: Path, to
             results |= offline_case(c, args, created)
     finally:
         if imported is not None:  # re-read: its state now, and the title the delete must confirm
-            now = next((m for m in c.get("/api/materials").json().get("materials", []) if m.get("id") == imported["id"]),
-                       imported)
+            listed = c.get("/api/materials").json().get("materials", [])
+            now = next((m for m in listed if m.get("id") == imported["id"]), imported)
             ok = remove(c, args.project, now)
             report(f"upload: the synthetic material {now['id']} soft-deleted (ready) or removed by id", ok)
         for uid, sha in created:
