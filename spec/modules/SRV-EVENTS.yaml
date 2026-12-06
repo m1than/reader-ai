@@ -855,6 +855,13 @@ audit_actions:
 # B4), event retention, an immediate atomic enqueue.
 # Review: deep-reviewer (Fable) round 1 changes (4 blocking: owns_data claim, first-reconnect gap without an id,
 # stored payload form and unstorable strings, resolved-secret check in append; non-blocking applied below).
+# Round 2 changes (lane ticks on the main lane, INV-EVENTS-9/FR-EVENTS-9 not amended, api shutdown with an open
+# stream, the OPS-DOD paired line, ADR-0048's network and ADR-0039 Part A form), applied: FR-EVENTS-49 rewritten,
+# FR-EVENTS-44's fourth end and the SRV-AUTH `timeout_graceful_shutdown` line, OPS-DOD operation `events.stream`
+# (paired, with Green), ADR-0048 revised. Also: the head is per owner; an instance is revalidated; the secret
+# registry's lifecycle; ints above 2^53; the stream's server span is one long span (accepted).
+# Further paired lines: SRV-AUTH serve/main.py `uvicorn.Config(timeout_graceful_shutdown=5)`; OPS-DOD operation
+# `events.stream` with the four routes of FR-EVENTS-44/-45.
 #
 # Ordering design (why not the id). An identity id is drawn when the row is inserted, not when its transaction
 # commits, so a reader resuming after id 11 can miss id 10 that commits later. Here the position `pos` is drawn at
@@ -927,15 +934,18 @@ proposed_event_half:
       text: >-
         **Append on the caller's transaction.** `reader.events.append(conn, kind, payload, *, owner_id) -> int` checks,
         before any statement, raising `EventError`: the kind is in the registry (`event_kind_unknown`); `payload` (a
-        mapping or the kind's model) contains no `Secret` instance (`secret_in_payload`) and validates against the
-        kind's model in strict mode (`event_payload_invalid`; `"2"` is not an int); no string in the validated model
-        holds U+0000 or a lone surrogate (`event_payload_invalid`: jsonb or UTF-8 would refuse it at the INSERT); no
-        string leaf of the stored form contains, as a substring, a resolved secret value this process holds
-        (`secret_in_payload`, FR-EVENTS-10's check with the same values: every `Jobs` the process builds registers
-        its `secret_values` with `reader.events` at construction, so the api and each worker lane check exactly what
-        their `enqueue` checks); the stored form is at most 4,096 bytes as canonical JSON (FR-EVENTS-2's form,
+        mapping or the kind's model; an instance is dumped and revalidated, as `Jobs._validate` does) contains no
+        `Secret` instance (`secret_in_payload`) and validates against the kind's model in strict mode
+        (`event_payload_invalid`; `"2"` is not an int); no string in the validated model holds U+0000 or a lone
+        surrogate (`event_payload_invalid`: jsonb or UTF-8 would refuse it at the INSERT); no string leaf of the
+        stored form contains, as a substring, a resolved secret value this process holds (`secret_in_payload`,
+        FR-EVENTS-10's check with the same values: every `Jobs` the process builds adds its `secret_values` to a
+        process-wide set in `reader.events` at construction, a union that never shrinks, so the api and each worker
+        lane check exactly what their `enqueue` checks; a process that built no `Jobs` checks none; tests clear the
+        set through `reader.events.payload.reset_secret_values()`); the stored form is at most 4,096 bytes as canonical JSON (FR-EVENTS-2's form,
         `event_payload_too_large`). The stored form is `model_dump(mode="json")` of the validated model: every field
-        is present, defaults included. A refusal executes no statement, so the caller's transaction stays usable.
+        is present, defaults included. A refusal executes no statement, so the caller's transaction stays usable
+        (an `owner_id` with no user is not checked before: the foreign key then aborts the caller's transaction).
         It then executes exactly one statement on `conn`, the caller's open transaction: `INSERT INTO events
         (owner_id, kind, payload, trace) … RETURNING id`, with `trace` SRV-OBS's `current_traceparent()` (None outside
         a span), and returns the id. It never commits, rolls back, opens a connection or takes a lock itself. The
@@ -972,7 +982,9 @@ proposed_event_half:
         sets the client's last event id, REF-EVENTS-9, so a reconnect before the first event resumes from the start
         instead of the head at that time), then streams the signed-in user's events, and nobody else's, in increasing
         `pos`. The start: a `Last-Event-ID` header matching `^[0-9]{1,19}$` (ASCII digits) with value n < 2^63 starts
-        after `min(n, head)`, where head is `max(pos)` over all events (0 when none) read when the stream opens (n
+        after `min(n, head)`, where head is `max(pos)` over the caller's own events (0 when none; per owner, so the
+        ids a learner sees do not show the instance's event rate; gap-free all the same, because any event that
+        becomes visible later has a `pos` above every visible one, FR-EVENTS-43) read when the stream opens (n
         above the head happens only after the database was restored to an earlier point; the stream then resumes at
         the head instead of skipping events until `pos` passes n); any other non-empty value → 400
         `last_event_id_invalid` before the stream opens; absent or empty starts after the head. Each event is one SSE
@@ -987,8 +999,13 @@ proposed_event_half:
         so a lost notification or a dead listener delays an event by at most 15 s. Every 60 s the stream re-checks
         its session (SRV-AUTH's `session_user`) and ends when it no longer authenticates. A user holds at most 8
         streams per api process (the 9th → 429 `too_many_streams`); a stream's slot is freed when its generator ends:
-        on a disconnect seen by the server (at the latest at the next keepalive write), the session check, or a
-        database failure. No database connection is held between reads. A database failure during a read ends the
+        on a disconnect seen by the server (at the latest at the next keepalive write), the session check, a
+        database failure, or the server stopping: the api's uvicorn runs with `timeout_graceful_shutdown=5` (SRV-AUTH
+        paired line in serve/main.py), after which it cancels open streams, so `docker compose stop api` (10 s,
+        REF-EVENTS-7) ends cleanly with the listener closed and the lifespan shutdown run. No database connection is
+        held between reads. The stream's request is one long SERVER span of SRV-OBS's middleware (accepted: one span
+        per stream). Ids are JSON numbers; positions and ids stay below 2^53 for the life of a v1 instance (at 1
+        event per second that is 285 million years), so the web parses them exactly. A database failure during a read ends the
         stream (the client resumes with `Last-Event-ID`). The route logs one line at open and one at close: user id,
         start pos, events sent, reason; never a payload. A client note for the web: EventSource does not reconnect
         after a 401, 429 or 503 answer; it reconnects after a stream that ended.
@@ -1042,15 +1059,29 @@ proposed_event_half:
         promotion. [db]
     - id: FR-EVENTS-49
       text: >-
-        **The `notify` lane** (amends FR-EVENTS-9; ADR-0048, proposed). `LANES` gains `notify`: queues exactly
-        `notify`, concurrency 1 (pool 5), no start sweep and no sweep queue, start hooks: none. The main lane therefore
-        serves every catalog queue except `judge` and `notify`; the main lane's sweep still covers stalled jobs and
-        unjobbed keys of every queue (FR-EVENTS-7, -15). `reader-server --role worker --lane` takes its choices from
-        `LANES` (SRV-AUTH paired line). The worker process of a lane passes to `run` every resolved secret it holds;
-        for the `notify` lane that includes SRV-NOTIFY's channel secrets, which it resolves once at start through
-        SRV-CONFIG's container resolvers (`reader.notify.config.resolve_secrets`, FR-NOTIFY-17; SRV-AUTH paired line).
-        Until a service runs this lane (OPS-DEPLOY, after ADR-0048), `notify` jobs stay queued and run nowhere. [unit]
-        test_lanes.py updated: three lanes, their queues for the integrated catalog, pools 5, 8, 5, hooks.
+        **The `notify` lane** (amends FR-EVENTS-9 and INV-EVENTS-9; ADR-0048, proposed). `LANES` gains `notify`:
+        queues exactly `notify`, concurrency 1 (pool 5), no start sweep and no sweep queue, start hooks: none.
+        Amended FR-EVENTS-9: the main lane serves every catalog queue that no other lane claims (today all but `judge`
+        and `notify`), plus the sweep queue. Amended INV-EVENTS-9: a job on a claimed queue is fetched only by the
+        lane that claims it, a job on any other queue only by `main`; `main` and `notify` run at most one job at a
+        time, `judge` at most 4. Reserved queues (FR-EVENTS-9's `queue_reserved`, generalized as data
+        `RESERVED_QUEUES`): `judge` takes only `judge.find`, `notify` only `notify.deliver` and `notify.pump`, so no
+        other code runs in the process that holds the notification secrets. **Periodic ticks**: a kind's
+        `<kind>.tick` task (FR-EVENTS-32) sits on the kind's own queue when a lane other than `main` claims that
+        queue, else on the sweep queue as before; so `notify.pump.tick` runs on the notify lane whatever the main lane
+        is doing (as `jobs.judge_reap` on `judge`). Stalls: the main lane's sweep still covers stalled jobs and unjobbed
+        keys of every queue (FR-EVENTS-7, -15), so a stalled `notify` job is recovered within the recovery bound plus
+        the main lane's current job (the judge lane got its own reaper for that; the notify lane's jobs are 30 s
+        each and re-enqueued by the pump, so it gets none). `reader-server --role worker --lane` takes its choices
+        from `LANES` (SRV-AUTH paired line). The worker process of a lane passes to `run` every resolved secret it
+        holds; for the `notify` lane that includes SRV-NOTIFY's channel secrets, which it resolves at start
+        (FR-NOTIFY-17; SRV-AUTH paired line: `_run_worker` calls `reader.notify.config.serving_secrets` when the
+        lane's queues include `notify`). Until a service runs this lane (OPS-DEPLOY, after ADR-0048), `notify` jobs and
+        `notify.pump.tick` stay queued and run nowhere: one `todo` tick at most (its `queueing_lock`), no pump keys.
+        [unit] test_lanes.py: three lanes, their queues for the integrated catalog, pools 5, 8, 5, hooks, the
+        `notify` reservation, the tick queue of a claimed and of an unclaimed queue; [db] test_lanes_db.py: a
+        `notify`-queue stub job runs only on a notify-lane worker and stays `todo` with only main and judge running;
+        with the main lane held by a long stub job, one real tick runs a periodic kind on the notify lane.
   invariants:
     - id: INV-EVENTS-10
       text: >-
@@ -1099,5 +1130,6 @@ proposed_event_half:
     - "server/tests/events/test_sse_db.py [db, in-process uvicorn]: 401 without a session; Last-Event-ID validation (+5, 1_0, non-ASCII digits, 20 digits, 2^63 → 400); the start id message; start at the head; resume after n; n above the head resumes at the head; only the caller's events; keepalive; a revoked session ends the stream within the re-check; the 9th stream 429 and a closed stream frees its slot; INV-EVENTS-11 with concurrent appenders and random disconnects incl. before the first event; NFR-EVENTS-1 printed (p50, p95 over 200 events)"
     - "server/tests/events/test_dev_db.py [db]: dev routes 404 for a learner and for a non-localhost rp_id; ping 201 and arrives on the stream; sleep enqueues dev.sleep; a worker run ends succeeded with one dev.slept; a simulated kill mid-sleep (stale doing job) → the sweep re-enqueues and the second run writes the only dev.slept (attempts 1); GET /api/dev/sleep/{nonce}"
     - "add to server/tests/jobs/test_judge_requests_db.py [db]: judge_gc deletes terminal jobs older than 24 h on a second all-retention queue and keeps them on a queue with a kind without retention"
-    - "change server/tests/jobs/test_lanes.py [unit]: FR-EVENTS-49's three lanes"
+    - "change server/tests/jobs/test_lanes.py [unit] and add to test_lanes_db.py [db]: FR-EVENTS-49"
+    - "server/tests/events/test_sse_db.py [db]: with one stream open, an in-process uvicorn with timeout_graceful_shutdown=5 stops within 7 s, the slot is freed and the listener closed"
 

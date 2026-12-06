@@ -2353,7 +2353,16 @@ tasks:
         event, channel); POST /api/notifications/test; a fake webhook adapter proving a channel is one class plus its
         config schema. Consumes events, so it needs S2.SRV-EVENTS' event half. stage-2.sh prints it as a GAP fail;
         the phone message is the owner's step." }
-  - { id: S2.live, stage: 2, kind: live, status: todo, needs: [S2.SRV-OBS, S2.SRV-NOTIFY],
+  - { id: S2.notify-deploy, stage: 2, kind: module, track: engineering, status: blocked, needs: [S2.SRV-NOTIFY],
+      reason: "ADR-0048 (proposed, 2026-12-07): the worker has no route out and must not hold the bot token (ADR-0025
+        rules 4, 5), so the `notify` queue needs its own `worker-notify` service. Accepting an ADR is the owner's gate.",
+      ask: "Accept ADR-0048 option A or A+E (recommended E: an allowlisting proxy to api.telegram.org), and choose one
+        bot for agent and product or a new product bot (ADR-0048 open questions 1, 2).",
+      what: "OPS-DEPLOY: `worker-notify` (`reader-server --role worker --lane notify`, worker hardening), networks
+        `notify-db` (postgres + worker-notify) and `notify-egress` (and under E the proxy), isolation tests, memory
+        measured. OPS-CLI: make_plan delivers SRV-NOTIFY secret_refs(config) to worker-notify only; reader doctor's
+        hostfile check covers them. Needed before S2.live's Telegram step." }
+  - { id: S2.live, stage: 2, kind: live, status: todo, needs: [S2.SRV-OBS, S2.SRV-NOTIFY, S2.notify-deploy],
       closure: "V.stage-closure 2026-12-06: e2e/live/stage-2.sh --config PATH --out DIR [--no-browser]
         [--with-credit]: worker lanes healthy, e2e/live/obs.sh folded in, then 4 GAP fails (SSE ping, Last-Event-ID
         resume, worker kill during a sleep job, Telegram test). Zero credit; refuses to start while the checkout's
