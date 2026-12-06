@@ -4813,6 +4813,25 @@ tasks:
         deep-reviewer must approve. Coordinate with V.kernel-runtime-b (blocked), whose runtime-B plans list
         kernel-pair-1",
       note: "about 220–470 lines over about 45 files (ADR-0045 Rework estimates)" }
+  - { id: V.test-db-hygiene, stage: V, kind: setup, track: engineering, status: done, needs: [], branch: V/pg-drop,
+      what: "test infrastructure only (conftests, no test assertion and no spec changed): every per-test `pg` fixture
+        (13 package conftests) and pipeline `fresh_pg` drop their database after the test with DROP DATABASE IF
+        EXISTS … WITH (FORCE), which also ends connections a test left open; tutor, freshness and agent `pg` dispose
+        the engines their world() helper made (registry ENGINES, as kb's world disposes); tests/learner/conftest.py
+        no longer sets TESTCONTAINERS_RYUK_DISABLED=true at import (it applied to the whole session, so a killed
+        run left every container behind)",
+      why: "investigator: databases were never dropped, ~16 GB of test databases plus WAL (~26.6 GB peak) filled the
+        Docker VM disk and the last package (tutor) failed with 'No space left on device'; world() engines never
+        disposed reached 67/69 of max_connections 100, and with GC disabled tests/tutor gave 34 'too many clients'",
+      measured: "after the change, probe after each pg test (client backends / databases / summed pg_database_size):
+        tests/tutor with GC disabled 213 passed, 0 errors, 85 pg tests at 1 / 3 / 22 MB flat; tests/tutor
+        tests/freshness tests/agent -p no:randomly 839 passed, 8 skipped (live, image build), tutor 85, freshness
+        43, agent 114 pg tests all at 1 / 3 / 22 MB flat; one DB file per other changed package (auth, config,
+        ingest, jobs, kb, kernels, learner, lessons, search, pipeline incl. fresh_pg) 194 passed, flat at
+        1 / 3 / 22 MB; no container or volume of these runs left behind (Ryuk on)",
+      note: "tests/cli/test_restore_tables.py still sets TESTCONTAINERS_RYUK_DISABLED with setdefault at import (it
+        is traced to OPS-CLI, H2): in a full run that still disables Ryuk for the session; removing that line needs
+        a paired OPS-CLI spec change" }
 
   # Stage 9 — pilot rollout and load measurement
   - { id: S9.rolling-compile, stage: 9, kind: setup, status: todo, needs: [S6.live],
