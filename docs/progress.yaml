@@ -2781,7 +2781,8 @@ tasks:
       reason: "ADR status is the owner's (H3): docs/adr/0047-visual-diagrams-excalidraw.md is `proposed`, with
         spec/modules/WEB-DIAGRAM.yaml as `draft`. Also: deep-reviewer did not return approve within the four allowed
         rounds (round 4: changes, 1 blocking, fixed in f22b9f16); the owner-allowed fifth round returned changes (3
-        blocking, fixed on V/diagrams-r5, not re-reviewed); a sixth round needs the owner",
+        blocking, fixed on V/diagrams-r5); the owner-allowed sixth round returned changes (4 blocking, fixed on
+        V/diagrams-r6, not re-reviewed); a seventh round needs the owner",
       ask: "ADR-0047 open questions, each with the agent's recommendation: (1) accept Excalidraw 0.18.1 patched at
         build time by the fail-closed plugin, CSP unchanged, Mermaid the notebook fallback — yes; (2) `graph` grading
         by exact edge-set equality, no partial credit — yes (alternative: extras allowed); (3) the role table new →
@@ -2790,8 +2791,8 @@ tasks:
         review session — yes; (5) maps of the `requires` graph (hub, course, prerequisite strip) as native SVG, decided
         with the hub — yes; (6) roughness 0 (clean, Calm) — yes; (7) stay on 0.18.1 until an advisory or a needed fix,
         upgrade only with a new table and a passing harness — yes; (8) the paid `diagram-cost` spike (<= $16) after the
-        prerequisites-cost re-run (bounded by $12.74), under its own budget line ($43.96 of live_runs_usd $90 left on
-        2026-12-06) — yes. Then accept or reject ADR-0047, or allow a sixth deep-reviewer round",
+        prerequisites-cost re-run (bounded by $12.74), under its own budget line ($43.95 of live_runs_usd $90 left on
+        2026-12-06) — yes. Then accept ADR-0047 as fixed after round 6, or allow a seventh deep-reviewer round",
       review: "deep-reviewer (Fable), 4 rounds, all `changes`. Round 1 on f2a40131, 9 blocking → 0c08809b: plugin path
         web/build/ git-ignored → web/patch/; graph item underspecified → key derived by code from one diagram's edges
         of one rel, diagrams in notebook metadata; code-derived diagrams contradicted cells, ADR-0005/0009/0039
@@ -2831,7 +2832,26 @@ tasks:
         everywhere; the session-open cut replaces max(1, …), and a remaining graph item that fits is served; one
         matching vector for a contrasts edge beside an antiparallel edge; roles in their own session_start columns,
         not detail; build count wording; roadmap A4 sentences; diagram-cost needs prerequisites-cost; id bounds
-        marked chosen. Not re-reviewed (a sixth round needs the owner)",
+        marked chosen. Round 6 (owner-allowed, confirm round 7) on V/wave4 at cc60cd14: changes, 4 blocking, fixed
+        on V/diagrams-r6 (d6337454 ADR, c6f464cf spec): (1) session-open cut undefined when a graph item precedes the
+        guaranteed item after ADR-0043's skip → one total rule: the list's guaranteed item (first non-graph, else
+        first) is kept and its minutes reserved, the others kept in list order while they fit, served in list
+        order; vectors [g, c2] at 3 → [c2], at 4 → [g, c2]; (2) zero review items possible when no non-graph item
+        remains (deleted lesson) → the first remaining item is kept, so ADR-0041's 'at least 1 item' holds and the
+        Amends row says so; (3) FR-LEARNER-13's day_budget cut missing → the same rule with that day's free minutes,
+        threshold the guaranteed item's minutes, named in Rework row 4 with its test_diagnose_db.py case; (4) Rework
+        row 3 tied to the done V.lesson-graded-cells → SRV-LESSON marked approved and built, FR-LESSON-33, -34,
+        VEC-LESSON-3, -4 added as H2 ids, and Decision 3 says the graded-item reads hand the grader the derived key
+        (Item.graph = given node ids and key pairs); row 4 adds FR-LEARNER-1 (new rules.yaml keys, test_rules.py).
+        Non-blocking applied in the same commits: budget $46.05 spent, $43.95 left; contrasts reverse duplicates
+        refused, a directed edge wins a merge with contrasts; drawn pairs leave shown edges out by element id; the
+        slot minute is review.minutes_per_item; review.max_items truncates after the guaranteed-first reorder;
+        review sessions have empty diagram_roles and refuse diagram events; a diagram is shown by at most one cell
+        (store refusal and pipeline rule); no graph answer on a diagnostic question; Rework row 6 names
+        FR-NOTEBOOK-1; row 4 names FR-LEARNER-20 (grading.py writes detail) and the graph detail bound (~2.3 KB vs
+        4096); FR-DIAGRAM-11 as an outcome with a window capture listener registered first; FR-DIAGRAM-14's Red
+        reachability (stubbed lesson and session payload) in the spec header; self-loop arrows counted unbound;
+        FR-DIAGRAM-9 restores shown edges too. Not re-reviewed (a seventh round needs the owner)",
       result: "docs/adr/0047-visual-diagrams-excalidraw.md (proposed; amends ADR-0004, 0005, 0009, 0013, 0039, 0041,
         one pointer line each); spec/modules/WEB-DIAGRAM.yaml (draft); one sentence in the WEB-RENDER roadmap row and
         A4 sentences in the SRV-PIPELINE, SRV-LESSON, SRV-LEARNER, WEB-NOTEBOOK and WEB-UI rows; the owner task
@@ -2853,9 +2873,10 @@ tasks:
       owner_decision: "2026-12-06 confirm round 6: a fifth deep-reviewer round on f22b9f16 is allowed; acceptance is
         decided after it",
       reason: "ADR status is the owner's (H3); deep-reviewer returned changes in 4 rounds (AGENTS.md: blocked after
-        four rounds); the owner-allowed fifth round (on 0ff01631) returned changes, 3 blocking, fixed on V/diagrams-r5
-        but not re-reviewed (V.adr-visual-diagrams review)",
-      ask: "ADR-0047: accept or reject as fixed after round 5, or allow a sixth deep-reviewer round; open questions
+        four rounds); the owner-allowed fifth round (on 0ff01631) returned changes, 3 blocking, fixed on V/diagrams-r5;
+        the owner-allowed sixth round (on cc60cd14) returned changes, 4 blocking, fixed on V/diagrams-r6 but not
+        re-reviewed (V.adr-visual-diagrams review)",
+      ask: "ADR-0047: accept as fixed after round 6, or allow a seventh deep-reviewer round; open questions
         1-8 with recommended answers in the ADR (Excalidraw 0.18.1 patched at build, CSP unchanged, Mermaid fallback;
         graph answers by exact edge-set equality; role table; at most 3 diagrams and 2 graph items per lesson;
         hub/course maps as native SVG; roughness 0; stay on 0.18.1; diagram-cost (<= $16) after the

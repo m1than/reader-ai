@@ -53,6 +53,12 @@
 # fixture root with the plugin, in a temporary directory; [story] the story builds in `npm run build-storybook`;
 # [browser] Playwright (Chromium) against the built app behind WEB-UI's test server with the production CSP, and
 # against the built Storybook, network logged. Every fixture is hand-built and holds no book text.
+#
+# Reaching the browser tests before the paired changes land: FR-DIAGRAM-14 (and the app half of FR-DIAGRAM-4) need a
+# lesson page that shows diagrams in each role. Until SRV-LEARNER's revision (ADR-0047 Rework row 4) serves roles,
+# WEB-UI's test server stubs the lesson revision route with VEC-DIAGRAM-4 and the session-open payload with one role
+# per diagram. Until WEB-NOTEBOOK's diagram slot (Rework row 6) renders the component, these tests are Red for that
+# reason; WEB-DIAGRAM reaches Green only together with row 6, or after it.
 
 id: WEB-DIAGRAM
 title: Diagrams — Excalidraw 0.18.1 patched at build time, diagram/v1 conversion, validateScene at every boundary, paste, drop and shortcut guards, diagram views by role, the graph answer control
@@ -189,8 +195,8 @@ requirements:
       **`diagram/v1` by code.** `web/src/diagram/spec.ts` has pure functions: `validate(input) -> Result<Spec>`
       (`spec_invalid` with every reason: the `bounds` for nodes, edges, labels and ids; a label of one line with no
       control, zero-width or bidi characters, no backtick and no `%%`; node and edge ids matching `[a-z][a-z0-9_-]{0,31}`,
-      unique; edges between existing nodes, never from a node to itself, no two with the same (from, to, rel), each
-      with a `cite`; `blank` naming existing ids; `rel` from {causes, part_of, produces, flows_to, contrasts};
+      unique; edges between existing nodes, never from a node to itself, no two with the same (from, to, rel), no two
+      `contrasts` edges between the same two nodes in either direction, each with a `cite`; `blank` naming existing ids; `rel` from {causes, part_of, produces, flows_to, contrasts};
       `dia:`, `con:` and `spn:` id patterns; no field outside the schema); `layout(spec)` (one layered layout, left to
       right, deterministic); `toExcalidraw(spec, role, convert)` (skeletons converted by the injected
       `convert` with the composite element ids `<diagram id>/<node id>` and `<diagram id>/<edge id>`, never
@@ -214,12 +220,13 @@ requirements:
       (`<diagram id>/<node id>`); a copy (a duplicate carries the same `customData` under a new id) is a new shape. An
       arrow bound at both ends to given nodes is an edge only with exactly one arrowhead: an end arrowhead gives
       (start node, end node), a start arrowhead gives (end node, start node); with both or none it is counted in
-      `undirected_arrows`. Arrows bound at fewer than two given nodes are `unbound_arrows`. A text element is in
+      `undirected_arrows`. Arrows bound at fewer than two given nodes are `unbound_arrows`, and so is an arrow bound at
+      both ends to the same given node (a self-loop is never an edge). A text element is in
       `free_texts` when its `containerId` is null or names no live element (as the spike's `fromScene` reads it); a
       text bound to a shape or an arrow (a given node's label, an edge label on an arrow, a label typed into a new
       shape) is not free text. Other shapes are `new_shapes`. Pairs are deduplicated; deleted elements are ignored.
     tests_planned:
-      - "scene.test.ts [unit]: bound, half-bound and unbound arrows; end, start, both and no arrowhead; a duplicated given node; free text, and text whose container was deleted; a labelled edge (its label text bound to the arrow) gives its pair and 0 free texts; a label in a new shape is not free text; new shapes; duplicate pairs; deleted elements"
+      - "scene.test.ts [unit]: bound, half-bound and unbound arrows; an arrow bound at both ends to one given node counted as unbound; end, start, both and no arrowhead; a duplicated given node; free text, and text whose container was deleted; a labelled edge (its label text bound to the arrow) gives its pair and 0 free texts; a label in a new shape is not free text; new shapes; duplicate pairs; deleted elements"
   - id: FR-DIAGRAM-7
     text: >-
       **`validateScene`.** `validateScene(scene) -> Result<Scene>` is pure and refuses, with every reason: a
@@ -270,18 +277,23 @@ requirements:
       these differs from the built scene: `x`, `y`, `width`, `height`, `angle`, `locked`, `isDeleted`, or its bound
       label's text (`originalText`, else `text`, and that label's `isDeleted`). `boundElements`, `version`,
       `versionNonce`, `updated` and `seed` are not compared: drawing an arrow to a given node binds it, which changes
-      `boundElements` and the version fields only, and calls no `updateScene`. This covers the link editor reached from "Add
+      `boundElements` and the version fields only, and calls no `updateScene`. The same call restores every shown edge
+      (the arrows `toExcalidraw` built for the view, by element id `<diagram id>/<edge id>`: all edges in worked, the
+      non-blanked edges in completion) that was unlocked, moved, edited or deleted; a shown edge counts as changed
+      when any of `x`, `y`, `points`, `startArrowhead`, `endArrowhead`, the element ids of `startBinding` and
+      `endBinding`, `locked`, `isDeleted`, or its bound label's text differs from the built scene. So after "Unlock
+      all" the learner can neither remove a shown edge nor turn it into an answer. This covers the link editor reached from "Add
       link" in the context menu or the properties panel, "Wrap selection in frame" and "Unlock all", which stay in the
       patched menus. `onLinkOpen` calls `preventDefault` for every link, as a second line. The link shortcut is
       blocked by FR-DIAGRAM-11.
     tests_planned:
-      - "guard.test.tsx [unit]: an onChange with a linked element, a frame, an iframe element, a foreign font, an unlocked and moved given node and a deleted given node leads to one updateScene that removes or restores each; the re-entrant onChange makes none; onLinkOpen prevents default; a change of each compared field of a given node is restored; draw an arrow to a given node (its boundElements and version fields change): no updateScene"
-      - "e2e/web/diagram/guard.spec.ts [browser]: 'Add link' from the context menu with a URL to another origin submitted, 'Wrap selection in frame', and 'Unlock all' followed by deleting a given node, leave no element with a link, no frame, every given node in place and locked, and no anchor with an href in the canvas container, with 0 requests and 0 violations"
+      - "guard.test.tsx [unit]: an onChange with a linked element, a frame, an iframe element, a foreign font, an unlocked and moved given node and a deleted given node leads to one updateScene that removes or restores each; the re-entrant onChange makes none; onLinkOpen prevents default; a change of each compared field of a given node is restored; in completion, a deleted and a moved shown edge are restored; draw an arrow to a given node (its boundElements and version fields change): no updateScene"
+      - "e2e/web/diagram/guard.spec.ts [browser]: 'Add link' from the context menu with a URL to another origin submitted, 'Wrap selection in frame', and 'Unlock all' followed by deleting a given node and, in completion, a shown edge, leave no element with a link, no frame, every given node and shown edge in place and locked, and no anchor with an href in the canvas container, with 0 requests and 0 violations"
   - id: FR-DIAGRAM-10
     text: >-
       **Hidden UI.** The canvas is mounted with: `UIOptions.canvasActions` export, loadScene, saveToActiveFile,
       saveAsImage and clearCanvas off; `UIOptions.tools.image` false; `validateEmbeddable={false}`;
-      `aiEnabled={false}`; `handleKeyboardGlobally={false}` (FR-DIAGRAM-11's container listener relies on it); no
+      `aiEnabled={false}`; `handleKeyboardGlobally={false}` (FR-DIAGRAM-11 relies on it); no
       collaboration trigger, no text-to-diagram or Mermaid dialog, no "more tools" trigger
       (`.App-toolbar__extra-tools-trigger`: web embed, frame, laser, Mermaid, AI), no font picker, no library sidebar or
       its trigger (removed from the DOM, or `inert` when removal is impossible), a main menu with no item that opens a
@@ -297,14 +309,17 @@ requirements:
     text: >-
       **Shortcuts by allow-list.** `ALLOWED_KEYS` (data, in web/src/diagram) lists, per view, the key combinations the
       view needs: selection and arrow tools, Escape, Enter, Delete and Backspace, the arrow keys, undo and redo, zoom
-      in, out, reset and fit, and Tab. A `keydown` listener on the canvas container in the capture phase stops every
-      other combination (`preventDefault` and `stopPropagation`, so neither the browser's default nor the package's
-      React `onKeyDown` handler runs), except while the package's text editor (the label editor)
-      has focus, where plain characters, Enter, Escape and the editing keys pass. This blocks open (Ctrl+O), save
+      in, out, reset and fit, and Tab. The outcome: while the focused element is inside a canvas container, no other
+      combination reaches a package handler (its React `onKeyDown` or any `keydown` listener it registers on the
+      document or `window`, the command palette's included) or the browser's default, except while the package's
+      text editor (the label editor) has focus, where plain characters, Enter, Escape and the editing keys pass. The
+      mechanism: a `keydown` listener on `window` in the capture phase, registered by module code before Canvas.tsx
+      is imported (so before any listener the package registers on `window`), stops every such combination
+      (`preventDefault` and `stopImmediatePropagation`). This blocks open (Ctrl+O), save
       (Ctrl+S), the export dialog (Ctrl+Shift+E), the link editor (Cmd+K, Ctrl+K), help (`?`) and every hidden tool
       (frame `f`, image `9`, laser `k`, the library, embeddable, text-to-diagram).
     tests_planned:
-      - "keys.test.ts [unit]: the filter passes exactly ALLOWED_KEYS per view and the editing keys in the label editor"
+      - "keys.test.ts [unit]: the filter passes exactly ALLOWED_KEYS per view and the editing keys in the label editor; the window listener is registered before Canvas.tsx is imported and ignores keys whose focus is outside every canvas container"
       - "e2e/web/diagram/keys.spec.ts [browser]: Ctrl+O, Ctrl+S, Ctrl+Shift+E, Cmd+K, Ctrl+K, Ctrl+/, Ctrl+Shift+P, ?, f, 9, k, each pressed with a node selected, change neither the active tool, the element count nor the open dialogs, and open no file chooser; every ALLOWED_KEYS entry still works"
   - id: FR-DIAGRAM-12
     text: >-
@@ -335,8 +350,9 @@ requirements:
       **Diagram events (client side).** When a cell diagram's view is first displayed in a learner session, the
       component posts `diagram_shown` with the session, cell and diagram ids only; it never sends an event id (the
       server derives it), a role, a rules version or a registry version. A view in the `none` role posts it only when opened. A graph item's canvas posts
-      none. Submitting a completion or draw view posts `diagram_drawn` with the pairs the learner drew (the view's
-      shown edges left out; at most
+      none. Submitting a completion or draw view posts `diagram_drawn` with the pairs the learner drew (FR-DIAGRAM-6 over the
+      scene's elements other than the shown edges' arrows, left out by element id `<diagram id>/<edge id>`, so a
+      learner's own arrow that repeats a shown edge is a drawn pair; at most
       `bounds.response_pairs`, checked as for a graph answer) and `detail.client` `{unbound_arrows, undirected_arrows,
       free_texts}`, each at most `bounds.scene_elements`. A failed
       post is retried with the same body at most `bounds.event_retries` times, after `bounds.event_retry_delays_s`,
@@ -410,7 +426,7 @@ vectors:
     source: "The spike's fixtures/hostile-scene.json (link, image with a data: file, embeddable, iframe) split into one case per FR-DIAGRAM-7 code, plus a frame, a foreign font and a valid scene"
     file: spec/fixtures/WEB-DIAGRAM/scenes.json
   - id: VEC-DIAGRAM-3
-    source: Hand-built graph grading cases (exact, missing, reversed, extra, mixed, an antiparallel key answered with one direction, duplicates in the response, empty = skipped, unknown node, self-loop, 33 pairs), expected values from ADR-0047 Decision 3, plus Decision 6's drawn-view case (a `contrasts` edge beside an antiparallel directed edge, matched in its fixed order); shared with SRV-LEARNER's grader
+    source: Hand-built graph grading cases (exact, missing, reversed, extra, mixed, an antiparallel key answered with one direction, duplicates in the response, empty = skipped, unknown node, self-loop, 33 pairs), expected values from ADR-0047 Decision 3, plus Decision 6's drawn-view cases (a `contrasts` edge beside an antiparallel directed edge, matched in its fixed order; a `contrasts` edge merged with a directed edge of the same (from, to), which stays directed); shared with SRV-LEARNER's grader
     file: spec/fixtures/WEB-DIAGRAM/graph.yaml
   - id: VEC-DIAGRAM-4
     source: A hand-built lesson fixture (nbformat, placeholder text) with `reader.diagrams`, one cell diagram per role and one graph item
@@ -437,7 +453,7 @@ defers:
 
 open_points:
   - "ADR-0047 is proposed; this spec stays draft until the owner accepts it (H3). Its open questions 2 (grading rule), 3 (role table), 4 (limits) and 6 (roughness) set values this spec names."
-  - "Read from the package at Red: the font files of FONTS, the exact key names behind ALLOWED_KEYS, the paste paths of FR-DIAGRAM-8 (b) (read in the bundle for ADR-0047, not run; the browser test proves them), that the label editor sits inside the container (FR-DIAGRAM-11's exception), which window-level capture keydown listeners the bundle registers (the round-4 review saw two, one the command palette's), whether the symbols → and ≤ fall in the canvas family's unicode-range or a fallback family's (FR-DIAGRAM-4's symbol case), and the count of data: literals in the patched JS for FR-UI-9."
+  - "Read from the package at Red: the font files of FONTS, the exact key names behind ALLOWED_KEYS, the paste paths of FR-DIAGRAM-8 (b) (read in the bundle for ADR-0047, not run; the browser test proves them), that the label editor sits inside the container (FR-DIAGRAM-11's exception), which window-level capture keydown listeners the bundle registers and when (the round-4 review saw two, one the command palette's; FR-DIAGRAM-11's listener must be registered before them, and the browser test proves the outcome), whether the symbols → and ≤ fall in the canvas family's unicode-range or a fallback family's (FR-DIAGRAM-4's symbol case), and the count of data: literals in the patched JS for FR-UI-9."
   - "Paths reached only by build-time evidence in the spike (laser cursor, image-preview cursor, the eraser function's theme-change caller) get a browser scenario at Red if the canvas can reach them; laser and image are hidden tools, so likely only the eraser on a theme change."
 
 review: null
