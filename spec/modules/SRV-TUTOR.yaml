@@ -110,7 +110,7 @@ bounds:
   sources_bytes_max: 21000      # kl_revision_wide: the sources array's JSON at selection (FR-TUTOR-5), = prompt_bytes_max
                                 # − question_cell_bytes_max, so the prompt bound is implied and a cell never changes
                                 # the passages sent
-  system_bytes_max: 2000        # the versioned system prompt file (answer-v1 1,440 bytes; answer-v2 1,868; answer-v3 1,975, tutor_partial_v3); a test asserts its size
+  system_bytes_max: 2500        # the versioned system prompt file (answer-v1 1,440 bytes; answer-v2 1,868; answer-v3 1,975, tutor_partial_v3; answer-v4 2,412, goal_tutor_revision: 2000 → 2500); a test asserts its size
   quote_words: [5, 30]          # structural: a verifiable excerpt, short enough not to copy the source wholesale
   spans_per_block_max: 3        # structural
   blocks_max: 20                # structural
@@ -118,7 +118,7 @@ bounds:
   max_output_tokens: 2000       # REF-TUTOR-7: measured 92–310 output tokens, 0 thinking; 2000 is 6.5× the maximum
   cli_overhead_tokens: 1000     # REF-TUTOR-7: ≈ 410 fixed tokens beyond our bytes with a custom system_prompt; 2.4×
   attempts_max: 2               # one retry for transient provider errors
-  question_cap_usd: 0.30        # kept (2026-11-23); VEC-TUTOR-3: ≥ attempts_max × worst-case reserve (2 × 0.148)
+  question_cap_usd: 0.30        # kept (2026-11-23); VEC-TUTOR-3: ≥ attempts_max × worst-case reserve (2 × 0.150 since goal_tutor_revision; was 2 × 0.148)
   daily_cap_usd: 3.00           # structural, per user per UTC day for task tutor; the api pre-checks it
   question_ttl_s: 600           # a question older than this is expired, never answered (covers a wait behind one
                                 # running compile stage; REF-TUTOR-6 stages took ≤ 190 s each)
@@ -130,6 +130,8 @@ bounds:
   poll_backoff_ms: [1000, 2000, 5000]  # web: then 5000 until a terminal state or the deadline
   poll_deadline_s: 630          # question_ttl_s + 30 s
   history_max: 50               # list size
+  goal_framing: "off"           # goal_tutor_revision: the M3 switch, off | m3 | all; m3 only after outcome B (NFR-TUTOR-3)
+  closing_question_chars_max: 300  # goal_tutor_revision (ADR-0046 D4): a longer closing question is dropped
 
 tables:
   tutor_questions: { owner_id: true, columns: "id uuid pk, owner_id → users.id, lesson_id uuid, revision_sha256 text, cell_id text null, question text CHECK (1..1000 chars while cleared_at is null; '' only when cleared_at is set — tutor_0002, FR-TUTOR-20), state text CHECK in (queued, answered, failed, refused, expired), answer jsonb null, grounded bool null, error_code text null, model text null, created_at, finished_at null; FK (lesson_id, owner_id) → lessons (id, owner_id); FK (lesson_id, revision_sha256) → lesson_revisions (lesson_id, sha256); UNIQUE (owner_id) WHERE state = 'queued'; index (owner_id, lesson_id, created_at); tutor_0002 (FR-TUTOR-20): cleared_at timestamptz null" }
@@ -411,6 +413,18 @@ requirements:
       declares one `reader.ingest.migrate_citations.Target` over `tutor_questions.answer`: the select returns (id,
       owner_id, answer) of rows whose `answer` is not null, `FOR UPDATE`; the update writes `answer` by id. Cleared rows
       (answer null) are skipped. Data only; the command is SRV-INGEST's. [db] test_tutor_citations_db.py
+  - id: FR-TUTOR-23
+    text: >-
+      **Goal framing** (ADR-0046 D4, D9 M3). Promoted from `goal_tutor_revision` (2026-12-07): its
+      `proposed_requirements` text of this id is normative. test_tutor_goal.py [unit], test_tutor_goal_db.py [db].
+  - id: FR-TUTOR-24
+    text: >-
+      **Closing question** (ADR-0046 D4). Promoted from `goal_tutor_revision` (2026-12-07): its
+      `proposed_requirements` text of this id is normative. test_tutor_goal.py [unit], test_tutor_goal_db.py [db].
+  - id: FR-TUTOR-25
+    text: >-
+      **Deleting the closing questions** (ADR-0046 D6). Promoted from `goal_tutor_revision` (2026-12-07): its
+      `proposed_requirements` text of this id is normative. test_tutor_goal_db.py [db].
 
 invariants:
   - id: INV-TUTOR-1
@@ -562,6 +576,9 @@ vectors:
   - id: VEC-TUTOR-9
     source: "hand-written find responses (L0, L1, L2 cards; next lists with spn: and sec: ids; repeated spans; legacy ids) → the candidate span ids in order (FR-TUTOR-5)"
     file: spec/fixtures/SRV-TUTOR/find-sources.yaml
+  - id: VEC-TUTOR-10
+    source: "goal_tutor_revision (2026-12-07): question ids and their M3 arms (sha256 by Python's hashlib), closing-question cases over VEC-TUTOR-1's sent sources, goal-key cases; synthetic, no book text, no learner's goal"
+    file: spec/fixtures/SRV-TUTOR/goal.yaml
 
 defers:
   - "SSE token streaming and first-token p95 ≤ 3 s (roadmap stage-6 row): needs a streaming Provider port and per-block validation"
@@ -1502,7 +1519,15 @@ tutor_partial_v3:
 goal_tutor_revision:
   task: V.goal-tutor
   branch: V/learning-rev
-  status: draft
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-07
+  promotion: >-
+    Promoted with the Red tests (2026-12-07): FR-TUTOR-23..25 and VEC-TUTOR-10 joined `requirements` and `vectors`
+    (their texts here are normative); the `proposed_revisions` texts are normative together with the in-force texts
+    of their ids; `bounds` took system_bytes_max 2500, goal_framing and closing_question_chars_max; cost.yaml took
+    system_bytes_max 2500 and typical_goal.
+  review: "deep-reviewer (Fable): round 1 on d2c6d535 changes, 5 blocking (a closing question surviving a deletion mid-call; goal traces linked to the wrong prompt and FR-TUTOR-3 changed silently; the bench not executable and overwriting the owner's goal; cost.yaml changed ahead of the draft; a null closing_question losing a valid answer); fixed in ed8b906b with the non-blocking notes. Round 2 on ed8b906b changes, 1 blocking (the goal lock required but not pinned by a test); fixed in 561bb73f with the notes (identity by row id, the version set up front when no goal can be sent, bench details, the v4 registration in defers). Round 3 on 561bb73f: VERDICT approve, 0 blocking; its note on the pg_locks oracle (AccessShareLock on users from store.load's join; check RowShareLock or stronger, or NOWAIT row locks from a third connection) is applied in the Red test. Blocking counts by round: 5, 1, 0. Approved by agent on that verdict."
   adr: [ADR-0046, ADR-0010, ADR-0005]
   why: >-
     ADR-0046 Decision 4, row "Tutor": the tutor sends `"goal": {"statement", "use"}` in the user prompt only when

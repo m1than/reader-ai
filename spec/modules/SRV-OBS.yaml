@@ -2790,7 +2790,11 @@ tutor_prompt_v3:
 goal_canary_revision:
   task: V.goal-obs-auth
   branch: V/learning-rev
-  status: draft
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-07
+  promotion: "Promoted with the Red tests (2026-12-07): the INV-OBS-2 text below is normative together with the in-force text; tests: tests/goal/test_observability_db.py (unchanged), tests/tutor/test_tutor_goal_obs_db.py, tests/agent/test_goal_canary_db.py."
+  review: "deep-reviewer (Fable): round 1 on d2c6d535 changes, 2 blocking (a goal answer linked to the wrong prompt through linked_prompts; a compile stand-in that could pass without reaching the model); fixed in ed8b906b with the notes. Round 2 on ed8b906b: VERDICT approve, 0 blocking; its note (mirror the answer-v4 registration gate) is in kept_unchanged. Blocking counts: 2, 0. Approved by agent on that verdict."
   adr: [ADR-0046, ADR-0032, ADR-0035, ADR-0038]
   why: >-
     ADR-0046 D6: "SRV-OBS INV-OBS-2's canary gains goal text in five places: the intake prompt, the tutor prompt and
