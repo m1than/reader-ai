@@ -5166,6 +5166,11 @@ tasks:
         retrieval-ablation method and rule; needs the two sources ingested with profiles on a running stack and a
         paid graded evaluation (budget check first). Split out of S7.spike.pack-links (2026-12-07)" }
   - { id: S7.SRV-KB, stage: 7, kind: module, track: ai, status: todo, needs: [S5.live, S7.spike.pack-links] }
+  - { id: S7.SRV-KB-pairs, stage: 7, kind: module, track: ai, status: todo, needs: [S7.SRV-KB, S7.spike.facet-filters],
+      note: "ADR-0039 B4 pair link runs between packs, stored as Variant A (spikes/pack-links/RESULT.md), with the
+        SRV-KB pair-run property test of ADR-0039 verified_by (including a profile-overlay switch, RESULT.md deviation
+        3); the same_point Links port of find.py step 3 and the set_cover caller. Needs a second ingested source and
+        the link-type judge (a paid slot; budget check first). Split out of S7.SRV-KB (2026-12-07)" }
   - { id: S7.SRV-EXPORT, stage: 7, kind: module, track: product, status: todo, needs: [S7.SRV-KB] }
   - { id: S7.SRV-MCP, stage: 7, kind: module, track: ai, status: todo, needs: [S7.SRV-KB],
       note: "ADR-0040 stage 3, once accepted: before 4,000 or the judge-first order is the real mcp default, the SRV-MCP
