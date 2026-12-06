@@ -4813,6 +4813,15 @@ tasks:
         deep-reviewer must approve. Coordinate with V.kernel-runtime-b (blocked), whose runtime-B plans list
         kernel-pair-1",
       note: "about 220–470 lines over about 45 files (ADR-0045 Rework estimates)" }
+  - { id: V.kernel-fwd-close, stage: V, kind: module, track: engineering, status: in_progress,
+      needs: [V.kernel-runtime-b], branch: "V/fwd-close (from V/wave4)",
+      what: "the kernel forwarder's relay() closes the accepted socket under the transport that owns it
+        (deploy/images/kernel_fwd.py finally: writer.close() then conn.close()): a buffered tail (up to about 64 KiB)
+        is never sent, and the reused descriptor number breaks a later connection's selector key, which never relays
+        and leaks one of the 64 slots. Investigator root cause (reproduced on macOS and Linux) of the CI flakes
+        test_relays_both_ports_byte_exact ['relay','True','False'] and test_65th_connection_closed_and_limits_held
+        (recv timeout). OPS-DEPLOY FR-DEPLOY-19 with [unit] tests in server/tests/deploy/test_kernel_fwd.py (H2);
+        kernel relays are a complex area: deep-reviewer approve before merge" }
 
   # Stage 9 — pilot rollout and load measurement
   - { id: S9.rolling-compile, stage: 9, kind: setup, status: todo, needs: [S6.live],

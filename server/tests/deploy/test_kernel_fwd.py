@@ -1,21 +1,28 @@
-# @trace FR-DEPLOY-17, FR-DEPLOY-18, VEC-DEPLOY-4
+# @trace FR-DEPLOY-17, FR-DEPLOY-18, FR-DEPLOY-19, VEC-DEPLOY-4
 """OPS-DEPLOY: the kernel forwarder of runtime B (ADR-0042 Reach).
 
 [config]: the `x-kernel-fwd` template, the Dockerfile's build inputs, the script's imports and constants, its
 argument refusals run on the host, and the B override rendered with compose.yaml (FR-DEPLOY-18, VEC-DEPLOY-4).
+[unit]: the relay's close in-process on the host (FR-DEPLOY-19).
 [image]: the built image relays two fixed ports to a listener that stands in for `host.docker.internal`,
 listens only on its alias address, closes the 65th connection, refuses bad arguments and stays within its
 limits.
 """
 
 import ast
+import asyncio
+import contextlib
+import importlib.util
 import json
+import os
 import re
+import socket
 import subprocess
 import sys
 import time
 import uuid
 from collections.abc import Iterator
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -199,9 +206,93 @@ def test_b_render_forwarders_networks_and_no_kernel_service() -> None:
     assert "sb-user-ivan" in networks_of(model["services"]["api"])
 
 
+# [unit] -----------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def fwd(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    """kernel_fwd.py loaded from its path, its destination host pointed at this host's loopback."""
+    spec = importlib.util.spec_from_file_location("kernel_fwd_under_test", KERNEL_FWD_PY)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "DESTINATION", "127.0.0.1")
+    return module
+
+
+def _socketpair_capacity(chunk: int) -> int:
+    """Bytes a socket pair holds before a non-blocking send would block: what the client's socket can take while
+    the client reads nothing."""
+    a, b = socket.socketpair()
+    a.setblocking(False)
+    sent = 0
+    with a, b, contextlib.suppress(BlockingIOError):
+        while True:
+            sent += a.send(bytes(chunk))
+    return sent
+
+
+def _read_to_end(sock: socket.socket, timeout: float) -> tuple[bytes, bool]:
+    """(the bytes read, whether the stream ended) within `timeout` s of silence."""
+    sock.settimeout(timeout)
+    got = bytearray()
+    try:
+        while chunk := sock.recv(65536):
+            got += chunk
+    except OSError:
+        return bytes(got), False
+    return bytes(got), True
+
+
+async def _relay_tail(fwd: ModuleType, wait_s: float) -> tuple[bytes, bytes, bool, bool, int]:
+    """One relayed connection whose upstream answers more than the client's socket holds, so a tail sits in the
+    forwarder's buffer when both directions have ended. The client half-closes and reads nothing until relay()
+    returns or `wait_s` pass. Returns (sent, received, stream ended, relay returned in time, open count)."""
+    payload = os.urandom(_socketpair_capacity(fwd.CHUNK) + 48 * 1024)
+
+    async def upstream(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.read()
+        writer.write(payload)
+        await writer.drain()
+        writer.close()
+        await writer.wait_closed()
+
+    server = await asyncio.start_server(upstream, "127.0.0.1", 0)
+    async with server:
+        listener = fwd.Listener("127.0.0.1", 0, server.sockets[0].getsockname()[1])
+        a, b = socket.socketpair()
+        with b, listener.sock:
+            b.shutdown(socket.SHUT_WR)
+            listener.open = 1  # as accept_loop counts it
+            task = asyncio.create_task(listener.relay(a))
+            done, _ = await asyncio.wait({task}, timeout=wait_s)
+            received, ended = await asyncio.to_thread(_read_to_end, b, 10.0)
+            await asyncio.wait_for(task, 15)
+    return payload, received, ended, task in done, listener.open
+
+
+def test_relay_delivers_the_buffered_tail_before_closing(fwd: ModuleType) -> None:
+    sent, received, ended, _, open_count = asyncio.run(_relay_tail(fwd, wait_s=2.0))
+    assert ended
+    assert len(received) == len(sent), f"sent {len(sent)}, received {len(received)}"
+    assert received == sent
+    assert open_count == 0
+
+
+def test_relay_aborts_a_tail_nobody_reads_after_the_close_timeout(
+    fwd: ModuleType, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(fwd, "CLOSE_TIMEOUT_S", 0.5)
+    sent, received, ended, returned, open_count = asyncio.run(_relay_tail(fwd, wait_s=0.5 + 3.0))
+    assert returned, "relay() did not return within CLOSE_TIMEOUT_S + 3 s"
+    assert open_count == 0
+    assert ended
+    assert sent.startswith(received)
+
+
 # [image] ----------------------------------------------------------------------------------------------------
 
-IMAGE = "reader-kernel-fwd:test"
+IMAGE ="reader-kernel-fwd:test"
 ALIAS = "kernel-test"
 # The listener standing in for host.docker.internal: port 18801 echoes, port 18802 echoes each byte plus one,
 # so the client can tell which mapping it went through while checking every byte.

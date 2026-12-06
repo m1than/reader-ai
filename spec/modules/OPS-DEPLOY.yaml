@@ -104,6 +104,8 @@ normative:
 #             `registry`; runs only with READER_TEST_REGISTRY=1, in CI and on request, not in every local gate, because
 #             Docker Hub rate-limits anonymous requests (HTTP 429 seen on 2026-11-20 after repeated runs).
 #   [live]    e2e/live/stage-N.sh against a running stack (`docker inspect`, `docker diff`, probes inside containers).
+#   [unit]    pytest that loads a deploy/images/ script from its path and runs its functions in-process on the host;
+#             no Docker.
 requirements:
   - id: FR-DEPLOY-1
     text: >-
@@ -539,6 +541,23 @@ requirements:
       under B (FR-CLI-5 revision), so no kernel service is in the rendered model. [config]
     tests_planned:
       - "add to server/tests/deploy/test_kernel_fwd.py [config]: compose.yaml with VEC-DEPLOY-4 renders; the forwarders equal x-kernel-fwd plus command and networks; kfwd-egress's options and members; the `kernels` profile off leaves no kernel service"
+  # FR-DEPLOY-19: V.kernel-fwd-close (2026-12-06), from the investigator's root cause of the CI flakes of
+  # test_relays_both_ports_byte_exact and test_65th_connection_closed_and_limits_held.
+  - id: FR-DEPLOY-19
+    text: >-
+      The kernel forwarder's close (FR-DEPLOY-17 b). (a) When a relayed connection ends, the forwarder delivers to
+      each side every byte the other side sent before its end of stream: a tail still buffered in the forwarder when
+      both directions have ended is sent before the socket closes. (b) It never closes a socket that an asyncio
+      transport owns: the accepted socket is closed directly only when no transport took it over; otherwise its
+      transport closes it (closing it under the transport loses the buffered tail, and the reused descriptor number
+      breaks a later connection's selector registration, which then never relays and holds its slot for good). (c) A
+      connection counts toward FR-DEPLOY-17's 64 until both its sockets are closed. A peer that stops reading must
+      not hold a slot for ever: a transport whose buffered tail is not sent within `CLOSE_TIMEOUT_S` = 10 s (chosen,
+      the connect timeout's value; a tail is at most the stream writer's high-water mark plus one 64 KiB read) is
+      aborted, its tail dropped, and the slot freed. [unit]
+    tests_planned:
+      - "add to server/tests/deploy/test_kernel_fwd.py [unit]: Listener on 127.0.0.1:0 with DESTINATION set to 127.0.0.1; the upstream reads to EOF and answers the measured capacity of a socket pair (filled non-blocking in CHUNK sends) plus 48 KiB; the client half-closes and reads nothing until relay() returns or 2 s pass, then reads to EOF; received equals sent and the open count is 0 (Red on the close of the transport's socket)"
+      - "add to server/tests/deploy/test_kernel_fwd.py [unit]: the same relay with CLOSE_TIMEOUT_S set to 0.5 and a client that reads nothing until relay() returns: relay() returns within the bound plus 3 s, the open count is 0, and the client then reads a prefix of what was sent and end of stream"
 
 invariants:
   - id: INV-DEPLOY-1
