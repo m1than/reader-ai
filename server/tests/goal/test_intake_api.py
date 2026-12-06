@@ -132,6 +132,9 @@ async def test_answer_validation_and_actions(pg: Pg, tmp_path: Path) -> None:
         ):
             r = await c.post(url, json=body)
             assert (r.status_code, r.json()["error"]) == (400, "goal_invalid"), body
+        surrogate = ('{"step": ' + str(v["step"]) + ', "answer": "a\\ud800b"}').encode()  # a lone surrogate
+        r = await c.post(url, content=surrogate, headers={"Content-Type": "application/json"})
+        assert (r.status_code, r.json()["error"]) == (400, "goal_invalid")
         r = await c.post(url, json={"step": v["step"], "skip": True})
         assert (r.status_code, r.json()["error"]) == (409, "not_skippable")
         ok = await step(c, v, answer="  Хочу понимать подписи\tсам.  ")

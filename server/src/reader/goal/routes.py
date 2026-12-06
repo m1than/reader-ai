@@ -1,6 +1,6 @@
 """The goal routes as data for SRV-AUTH's ROUTERS (SRV-GOAL FR-GOAL-3, -5, -11..-14, -17, -19). Every route
 acts only on the signed-in learner's rows and every write runs under the learner lock (FR-GOAL-22). Logs carry
-the route and its outcome code only, never goal text (FR-GOAL-21)."""
+the route, its outcome code and counts, never goal text (FR-GOAL-21)."""
 
 from __future__ import annotations
 
@@ -37,6 +37,7 @@ from .store import (
     live_course,
     live_lessons,
     lock,
+    plain_key,
     version_rows,
 )
 
@@ -78,18 +79,21 @@ def _bool(value: Any) -> bool:
 
 
 def guarded(name: str, handler: Callable[[Ctx], Awaitable[Response]]) -> Callable[[Ctx], Awaitable[Response]]:
-    """The route's one log line (route and outcome code) and its refusals as JSON errors."""
+    """The route's one log line (route, outcome code and, for an intake view, the counts of turns, calls and
+    fallbacks; never goal text) and its refusals as JSON errors."""
 
     async def run(ctx: Ctx) -> Response:
+        outcome: int | str
         try:
             response = await handler(ctx)
+            outcome = response.status_code
         except GoalError as refused:
-            log.info("goal route=%s outcome=%s", name, refused.code)
-            return error(refused.status, refused.code)
+            response, outcome = error(refused.status, refused.code), refused.code
         except machine.StepError as refused:
-            log.info("goal route=%s outcome=%s", name, refused.code)
-            return error(409, refused.code)
-        log.info("goal route=%s outcome=%s", name, response.status_code)
+            response, outcome = error(409, refused.code), refused.code
+        turns, made, fallbacks = getattr(ctx.request.state, "goal_counts", (None, None, None))
+        log.info("goal route=%s outcome=%s turns=%s calls=%s fallbacks=%s", name, outcome, turns, made,
+                 fallbacks)
         return response
 
     return run
@@ -117,6 +121,14 @@ async def _view_response(ctx: Ctx, intake_id: uuid.UUID, status: int = 200, extr
         if it is None:
             raise GoalError(404, "intake_unknown")
         body = await view(conn, it)
+        fallbacks = (
+            await conn.execute(
+                text("SELECT count(*) FROM goal_calls WHERE intake_id = :i AND (state IN ('invalid', 'late')"
+                     " OR (state = 'error' AND NOT 'enqueue_failed' = ANY(codes)))"),
+                {"i": intake_id},
+            )
+        ).scalar_one()
+    ctx.request.state.goal_counts = (it.state.turns, it.state.calls, fallbacks)  # FR-GOAL-21: counts only
     if extras:
         body |= start_extras(it.script, it.language)
     return JSONResponse(body, status_code=status)
@@ -153,7 +165,12 @@ async def start(ctx: Ctx) -> Response:
         "course_title", "language", "consent_intake"
     } <= keys or ("material_id" in keys) == ("course_id" in keys):
         raise invalid()
-    title = _key_text(body["course_title"], params.TITLE_CHARS)
+    if "course_id" in body:  # the course's own title is stored; the body's is ignored (FR-GOAL-3)
+        if not isinstance(body["course_title"], str):
+            raise invalid()
+        title = ""
+    else:
+        title = _key_text(body["course_title"], params.TITLE_CHARS)
     language = body["language"]
     if language not in LANGUAGES:
         raise invalid()
@@ -165,9 +182,7 @@ async def start(ctx: Ctx) -> Response:
             raise invalid()
     else:
         material_id = body["material_id"]
-        if not isinstance(material_id, str) or not 1 <= len(material_id) <= params.MATERIAL_ID_CHARS or any(
-            ord(c) < 0x20 for c in material_id
-        ):
+        if not plain_key(material_id, params.MATERIAL_ID_CHARS):
             raise invalid()
     owner, now, script = ctx.signed_in.id, _now(ctx), load()
     async with ctx.engine.begin() as conn:
@@ -308,49 +323,51 @@ async def post_step(ctx: Ctx) -> Response:
     async with ctx.engine.begin() as conn:
         it, requested = await calls.prepare(conn, intake_id, ctx.signed_in.id, now)
         if step != it.step:
-            if step < it.step and sha == it.last_body_sha256:
-                return await _view_response_in(conn, it)
-            raise GoalError(409, "step_stale")
-        s = it.state
-        if s.phase == "form" and action != "form":
-            raise invalid()
-        if "chip" in parsed and script.slot(s.slot).chips != parsed["chip"][0]:
-            raise invalid()
-        seconds = max((now - it.shown_at).total_seconds(), 0.0)
-        if action == "pick" and s.phase == "ask" and s.slot == "Q6" and it.course_id is not None:
-            await check_lessons(conn, it.owner_id, it.course_id, parsed["focus"], parsed["skip"])
-        events: dict[str, dict[str, Any]] = {
-            "answer": {"answer": s.slot, "seconds": seconds},
-            "skip": {"skip": s.slot},
-            "form": {"form": s.slot},
-            "pick": {"pick": s.slot, "seconds": seconds},
-        }
-        event = events[action]
-        goal_id = it.goal_id
-        new = await apply(conn, it, event, now, answer=parsed.get("answer"))
-        if new is not None:
-            requested.append(new)
-        if "chip" in parsed:
-            key, value = parsed["chip"]
-            await conn.execute(
-                text(f"UPDATE learner_goals SET {key} = :v WHERE id = :g"),  # noqa: S608 - a closed key set
-                {"v": value, "g": goal_id},
-            )
-        if action == "pick":
-            await conn.execute(
-                text("UPDATE learner_goals SET focus_lessons = CAST(:f AS uuid[]),"
-                     " skip_lessons = CAST(:s AS uuid[]) WHERE id = :g"),
-                {"f": parsed["focus"], "s": parsed["skip"], "g": goal_id},
-            )
-        await conn.execute(
-            text("UPDATE goal_intakes SET last_body_sha256 = :h WHERE id = :i"), {"h": sha, "i": intake_id}
-        )
+            if not (step < it.step and sha == it.last_body_sha256):
+                raise GoalError(409, "step_stale")
+        else:  # an idempotent retry writes nothing of its own; what `prepare` requested is enqueued below
+            requested += await _accept(conn, script, it, action, parsed, sha, now)
     await _enqueue(ctx, requested, now)
     return await _view_response(ctx, intake_id)
 
 
-async def _view_response_in(conn: AsyncConnection, it: Any) -> Response:
-    return JSONResponse(await view(conn, it))
+async def _accept(
+    conn: AsyncConnection, script: Script, it: Any, action: str, parsed: dict[str, Any], sha: str,
+    now: dt.datetime,
+) -> list[uuid.UUID]:
+    """The accepted step: phase-dependent checks, the lesson lookup, the event and its writes."""
+    s = it.state
+    if s.phase == "form" and action != "form":
+        raise invalid()
+    if "chip" in parsed and script.slot(s.slot).chips != parsed["chip"][0]:
+        raise invalid()
+    seconds = max((now - it.shown_at).total_seconds(), 0.0)
+    if action == "pick" and s.phase == "ask" and s.slot == "Q6" and it.course_id is not None:
+        await check_lessons(conn, it.owner_id, it.course_id, parsed["focus"], parsed["skip"])
+    events: dict[str, dict[str, Any]] = {
+        "answer": {"answer": s.slot, "seconds": seconds},
+        "skip": {"skip": s.slot},
+        "form": {"form": s.slot},
+        "pick": {"pick": s.slot, "seconds": seconds},
+    }
+    goal_id = it.goal_id
+    new = await apply(conn, it, events[action], now, answer=parsed.get("answer"))
+    if "chip" in parsed:
+        key, value = parsed["chip"]
+        await conn.execute(
+            text(f"UPDATE learner_goals SET {key} = :v WHERE id = :g"),  # noqa: S608 - a closed key set
+            {"v": value, "g": goal_id},
+        )
+    if action == "pick":
+        await conn.execute(
+            text("UPDATE learner_goals SET focus_lessons = CAST(:f AS uuid[]),"
+                 " skip_lessons = CAST(:s AS uuid[]) WHERE id = :g"),
+            {"f": parsed["focus"], "s": parsed["skip"], "g": goal_id},
+        )
+    await conn.execute(
+        text("UPDATE goal_intakes SET last_body_sha256 = :h WHERE id = :i"), {"h": sha, "i": it.id}
+    )
+    return [] if new is None else [new]
 
 
 async def _event_route(
@@ -628,10 +645,10 @@ async def post_version(ctx: Ctx) -> Response:
     values: dict[str, Any] = {}
     if action == "edit":
         fields = body.get("fields")
-        if not isinstance(fields, dict) or not set(fields) <= BODY_KEYS:
+        if not isinstance(fields, dict) or set(fields) != BODY_KEYS:  # the whole version body (FR-GOAL-14)
             raise invalid()
         values = body_values(script, fields, partial=False)
-        consent = fields.get("consent", {"tutor": False, "compile": False})
+        consent = fields["consent"]
         if not isinstance(consent, dict) or set(consent) != {"tutor", "compile"}:
             raise invalid()
         values["consent_tutor"] = _bool(consent["tutor"])

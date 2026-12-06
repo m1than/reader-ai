@@ -23,7 +23,15 @@ NS_GOAL: Final = 0x5244474C  # "RDGL": the learner's goal lock (FR-GOAL-22)
 # (ADR-0046 Rework row 5) adds the holder of `closing_question`.
 GOAL_TEXT_HOLDERS: tuple[str, ...] = ()
 PHRASING: Final = ("outcome", "why", "evidence", "experience", "obstacle", "if_then")
-_CONTROL: Final = re.compile(r"[\x00-\x08\x0b-\x1f]")  # C0 other than newline and tab
+# C0 other than newline and tab, and lone surrogates (not encodable as UTF-8)
+_CONTROL: Final = re.compile(r"[\x00-\x08\x0b-\x1f\ud800-\udfff]")
+
+
+def plain_key(value: Any, max_chars: int) -> bool:
+    """A key the learner supplies (a material id): 1..max_chars code points, no C0 control, no surrogate."""
+    return isinstance(value, str) and 1 <= len(value) <= max_chars and not any(
+        ord(c) < 0x20 or 0xD800 <= ord(c) <= 0xDFFF for c in value
+    )
 GOAL_COLUMNS: Final = (
     "id", "course_id", "material_id", "version", "supersedes", "state", "source", "goal_kind", "self_level",
     "focus_lessons", "skip_lessons", "consent_intake", "consent_tutor", "consent_compile", *PHRASING,

@@ -8,6 +8,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
+from . import params
+
 TRIGGERS: Final = ("end_passed", "replan", "half")
 
 
@@ -37,7 +39,7 @@ class Reask:
 
 @dataclass(frozen=True)
 class Policy:
-    min_days_between: int = 7
+    min_days_between: int = params.REASK_MIN_DAYS
     half_share: float = 0.5
     order: Sequence[str] = field(default=TRIGGERS)
 

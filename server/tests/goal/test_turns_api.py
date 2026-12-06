@@ -231,6 +231,56 @@ async def test_a_job_requested_summary_with_a_failing_queue_resolves_enqueue_fai
         assert (v["phase"], v["by"]) == ("summary", "template")
 
 
+async def test_events_that_keep_the_machine_pending_keep_the_call(pg: Pg, tmp_path: Path) -> None:
+    """Code review round 1: a repeated consent on while a probe is pending, and an attach while the summary is
+    pending, change no call; the job then runs it and its outcome is shown."""
+    need("reader.goal.routes")
+    jobs = FakeJobs()
+    statement = "Я хочу X."
+    provider = FakeProvider([Reply('{"probe": "Где именно?"}'),
+                             Reply(json.dumps({"statement": statement}, ensure_ascii=False))])
+    async with world(pg, tmp_path) as w, client(w, jobs=jobs) as c:
+        v = await start_intake(c, w, consent=True, material="up-5")
+        v = await step(c, v, answer="a")
+        probe = await last_call(jobs)
+        r = await c.post(f"/api/goal/intakes/{v['intake_id']}/consent", json={"intake": True})
+        assert r.json()["phase"] == "pending"
+        assert await scalar(w.engine, "SELECT state FROM goal_calls WHERE id = :i", i=probe) == "pending"
+        await run_turn(w, probe, provider)
+        v = await view(c, v)
+        assert (v["phase"], v["by"], v["text"]) == ("ask", "model", "Где именно?")
+        r = await c.post(f"/api/goal/intakes/{v['intake_id']}/done", json={})
+        assert r.json()["phase"] == "summary_pending"
+        summary = await last_call(jobs)
+        r = await c.post("/api/goal/attach", json={"material_id": "up-5", "course_id": str(w.courses["ivan"])})
+        assert r.json()["attached"] is True
+        assert await scalar(w.engine, "SELECT state FROM goal_calls WHERE id = :i", i=summary) == "pending"
+        await run_turn(w, summary, provider)
+        v = await view(c, v)
+        assert (v["phase"], v["by"], v["statement_draft"]) == ("summary", "model", statement)
+
+
+async def test_a_retry_enqueues_the_call_its_resolution_requested(pg: Pg, tmp_path: Path) -> None:
+    """Code review round 1: an idempotent retry that resolves a due probe call (late_queued) whose fallback
+    reaches the time cap enqueues the summary call the resolution inserted."""
+    need("reader.goal.routes")
+    jobs = FakeJobs()
+    async with world(pg, tmp_path) as w, client(w, jobs=jobs) as c:
+        v = await start_intake(c, w, consent=True)
+        url = f"/api/goal/intakes/{v['intake_id']}/steps"
+        body = {"step": v["step"], "answer": "a"}
+        first = await c.post(url, json=body)
+        assert first.json()["phase"] == "pending"
+        # the learner's time at the cap (as after a long answer): the fallback then binds the time cap
+        await execute(w.engine, "UPDATE goal_intakes SET machine = jsonb_set(machine, '{seconds}', '480')")
+        before = len(jobs.enqueued)
+        w.clock.advance(4)  # the probe call was never started: due as late_queued
+        retry = await c.post(url, json=body)
+        assert retry.status_code == 200 and retry.json()["phase"] == "summary_pending"
+        summary = (await rows(w.engine, "SELECT id FROM goal_calls WHERE kind = 'summary'"))[0][0]
+        assert [str(a["call_id"]) for _k, a in jobs.enqueued[before:]] == [str(summary)]
+
+
 async def test_resolve_under_a_flipped_stored_flag(pg: Pg, tmp_path: Path) -> None:
     calls = need("reader.goal.calls")
     jobs = FakeJobs()

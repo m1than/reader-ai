@@ -14,7 +14,18 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from . import params
 from .script import load
-from .store import GOAL_COLUMNS, PHRASING, GoalError, chip, clean, jsonb, lesson_ids, lock, use_contexts
+from .store import (
+    GOAL_COLUMNS,
+    PHRASING,
+    GoalError,
+    chip,
+    clean,
+    jsonb,
+    lesson_ids,
+    lock,
+    plain_key,
+    use_contexts,
+)
 
 EXPORTED: Final = tuple(c for c in GOAL_COLUMNS if c != "id")
 _BOOLS: Final = ("consent_intake", "consent_tutor", "consent_compile")
@@ -79,10 +90,7 @@ def _line(raw: Any) -> dict[str, Any]:
     ):
         raise ImportRefused("supersedes")
     material = raw["material_id"]
-    if material is not None and (
-        not isinstance(material, str) or not 1 <= len(material) <= params.MATERIAL_ID_CHARS
-        or any(ord(c) < 0x20 for c in material)
-    ):
+    if material is not None and not plain_key(material, params.MATERIAL_ID_CHARS):
         raise ImportRefused("material_id")
     if not all(isinstance(raw[k], bool) for k in _BOOLS):
         raise ImportRefused("consent")
@@ -144,6 +152,9 @@ async def import_goals(
             "focus_lessons": [lesson_map[x] for x in line["focus_lessons"] if x in lesson_map],
             "skip_lessons": [lesson_map[x] for x in line["skip_lessons"] if x in lesson_map],
         })
+    numbered = [(r["course_id"], r["version"]) for r in rows]
+    if len(set(numbered)) != len(numbered):
+        raise ImportRefused("a (course, version) pair twice")
     courses = sorted({r["course_id"] for r in rows})
     if courses:
         present = (

@@ -122,7 +122,10 @@ async def apply(
     before = it.state
     after = machine.advance(before, event)
     params: dict[str, Any] = {"i": it.id, "n": now}
-    if "model" not in event and before.phase in machine.PENDING:  # done_for_now, consent off: discarded
+    # done_for_now and consent off leave the pending call behind: it is discarded. attach and a repeated
+    # consent on keep the machine pending, and the call stays pending (FR-GOAL-6).
+    left = after.phase != before.phase or after.calls != before.calls
+    if "model" not in event and before.phase in machine.PENDING and left:
         await conn.execute(
             text("UPDATE goal_calls SET state = 'discarded', finished_at = :n WHERE intake_id = :i"
                  " AND state = 'pending'"),
@@ -145,7 +148,9 @@ async def apply(
     step = it.step + (1 if bump else 0)
     shown_at = it.shown_at
     moved = (after.phase, after.slot, after.probe) != (before.phase, before.slot, before.probe)
-    if moved and after.phase in SHOWN:
+    # the consent route and attach move `shown_at` only when they produce a new `ask` (FR-GOAL-5)
+    quiet = "consent" in event or "attach" in event
+    if moved and after.phase in SHOWN and (after.phase == "ask" or not quiet):
         shown_at = now
     if moved and after.phase == "ask":
         asked, by = asked_text(it, after, output)

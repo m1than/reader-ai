@@ -186,7 +186,7 @@ async def run_turn(deps: Deps, args: TurnArgs, conn: AsyncConnection, ctx: JobCo
         else:
             state, output = "ok", str(value)
     now = deps.clock()
-    if now >= deadline_at:
+    if now >= deadline_at and state != "refused":  # a refusal made no call, late or not (FR-GOAL-23)
         state, codes, output = "late", [], None
     async with engine.begin() as tx:
         follow = await calls.resolve(tx, args.call_id, state, codes, output, now=now, model=model)
@@ -223,6 +223,12 @@ async def run_sweep(deps: Deps, args: SweepArgs, conn: AsyncConnection, ctx: Job
     log.info("goal.sweep learners=%d drafts_deleted=%d", len(owners), deleted)
 
 
+# every bounds.sweep_minutes: hourly at minute 0 for 60, else every n minutes
+SWEEP_CRON: Final = (
+    "0 * * * *" if params.SWEEP_MINUTES == 60 else f"*/{params.SWEEP_MINUTES} * * * *"
+)
+
+
 def sweep_slot(moment: dt.datetime) -> Mapping[str, Any]:
     return {"slot": int(moment.timestamp()) // 60 // params.SWEEP_MINUTES}
 
@@ -250,7 +256,7 @@ def make_kinds(deps: Deps) -> tuple[JobKind, JobKind]:
             transient=(),
             timeout_s=params.SWEEP_TIMEOUT_S,
             priority=0,
-            periodic=("0 * * * *", sweep_slot),  # every bounds.sweep_minutes (60)
+            periodic=(SWEEP_CRON, sweep_slot),
         ),
     )
 
