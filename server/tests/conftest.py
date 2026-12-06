@@ -28,9 +28,9 @@ def package_scope(nodeid: str) -> str:
     return "/".join(parts[:2]) if len(parts) > 2 else path
 
 
-# Longest package first (LPT order), so a long package never starts last and sets the wall time alone. Seconds per
-# package summed from the junit times of a full `-n 8` run on the owner's Mac (V.ci-parallel, 2026-12-06); only the
-# order matters, and a package missing here (weight 0) simply runs after the listed ones.
+# Longest package first (LPT order), so a long package never starts last and sets the wall time alone. Seconds
+# per package summed from the junit times of a full `-n 8` run on the owner's Mac (V.ci-parallel, 2026-12-06);
+# only the order matters, and a package missing here (weight 0) simply runs after the listed ones.
 WEIGHT_S = {
     "tests/ingest": 352, "tests/agent": 340, "tests/search": 312, "tests/sandbox": 306, "tests/lessons": 260,
     "tests/pipeline": 240, "tests/auth": 224, "tests/jobs": 174, "tests/goal": 173, "tests/tutor": 142,
