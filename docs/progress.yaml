@@ -224,7 +224,8 @@ integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-int
 # worktree /Users/m1than/Developer/reader-ai-wt-<slug>; on resume, merge a branch with a finished report, else re-brief
 # on the existing worktree (iteration skill §0). The coordinator updates this list at each merge.
 in_flight:
-  - { task: V.ci-parallel, branch: V/ci-parallel, worktree: reader-ai-wt-ci-parallel, state: "pytest -n in ci-local" }
+  - { task: V.ci-parallel, branch: V/ci-parallel, worktree: reader-ai-wt-ci-parallel,
+      state: "done on the branch (3 green -n 8 runs, review fixed); waits for the coordinator's merge" }
   - { task: V.goal-agent-line, branch: V/goal-agent-line, worktree: reader-ai-wt-goal-agent,
       state: "ADR-0046 Rework row 4: SRV-AGENT/SRV-CONFIG task `intake` on line tutor" }
   - { task: V.goal-web, branch: V/goal-web, worktree: reader-ai-wt-goal-web,
@@ -5031,6 +5032,34 @@ tasks:
         test_relays_both_ports_byte_exact ['relay','True','False'] and test_65th_connection_closed_and_limits_held
         (recv timeout). OPS-DEPLOY FR-DEPLOY-19 with [unit] tests in server/tests/deploy/test_kernel_fwd.py (H2);
         kernel relays are a complex area: deep-reviewer approve before merge" }
+  - { id: V.ci-parallel, stage: V, kind: setup, track: engineering, status: done, needs: [V.test-db-hygiene],
+      branch: "V/ci-parallel (from V/wave5); not pushed, no PR (coordinator merges)",
+      what: "test infrastructure only (no test file, assertion or spec changed): tools/ci-local.sh runs the server
+        pytest as `-n ${PYTEST_WORKERS:-8} --dist loadscope --max-worker-restart 0` (PYTEST_WORKERS=0 serial; plain
+        `pytest` unchanged). pytest-xdist 3.8.0 added with `uv add --dev` (uv.lock: pytest-xdist, execnet). New
+        server/tests/conftest.py: a pytest_xdist_make_scheduler hook (optionalhook) returning LoadScopeScheduling
+        with the scope tests/<package>, so a package's tests run on one worker in collection order (its session
+        testcontainers Postgres, the sandbox image build and the [vm] host flock start once; no two tests of one
+        package run concurrently) and packages are handed out longest first (WEIGHT_S, measured junit seconds).
+        xdist's loadgroup/xdist_group is unusable here: xdist 3.8 sets item._nodeid, pytest 9.2 reads Node._id, so
+        groups are silently lost. pyproject ruff isort known-third-party = [conftest]: tests/auth and tests/config
+        (no __init__.py) import their own conftest as top-level `conftest`, which the root conftest would otherwise
+        make first-party (runtime unaffected: pytest drops sys.modules['conftest'] before each non-package conftest)",
+      measured: "owner's Mac, Docker 12 CPU / 16 GB, live stack up and another worktree's pytest running: three full
+        runs at -n 8, all 5491 passed, 89 skipped (serial: 5490 passed + the since-fixed restore test, 89 skipped,
+        1749 s, ci-wave4-6.log): 580 s (collection order by test count), then 420 s and 408 s with longest-first
+        order (4.2x faster). Peak running containers 43-49 including 20-23 not ours (so ~26 from the run); no
+        container, network or test image tag of these runs left behind; docker system df unchanged apart from other
+        sessions. Per-package junit seconds under -n 8 sum to 3139 s (contention ~1.8x per test); the floor is the
+        longest package (ingest ~350 s)",
+      review: "deep-reviewer (Fable) round 1: changes, 1 blocking fixed without a second round: a worker crash after
+        the queue empties could hang the run (xdist 3.8 loadscope re-queues finished units on restart; reproduced)
+        -> --max-worker-restart 0 (crash fails the run). Non-blocking applied: optionalhook on the scheduler hook
+        (`-p no:xdist` no longer INTERNALERRORs). Noted, not changed: wall-clock-bound tests (plan p95 500 ms,
+        sandbox supervisor 2-3 s window, Hypothesis 200 ms deadlines) lose margin under load — 3 consecutive green
+        runs recorded, watch for flakes; deploy/test_kernel_fwd.py still takes two networks from Docker's default
+        pools (only one package at a time does now); ci.yml left unchanged (shards of ~3 min on 2-4 vCPU runners,
+        unmeasurable while Actions cannot run)" }
 
   # Stage 9 — pilot rollout and load measurement
   - { id: S9.rolling-compile, stage: 9, kind: setup, status: todo, needs: [S6.live],
