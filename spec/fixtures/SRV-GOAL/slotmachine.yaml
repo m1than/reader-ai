@@ -234,3 +234,22 @@ cases:
       - { event: { model: done }, error: not_a_probe }
       - { event: { model: fallback }, then: "summary Q8.0 template t=1 c=2" }
       - { event: { done_for_now: true }, error: in_summary }
+
+  # A model outcome that requests the next call (FR-GOAL-6: the resolving transaction inserts it, the job enqueues it).
+  - id: model-done-at-the-last-slot-requests-the-summary
+    start: { has_course: true, consent: false }
+    then: "ask Q1.0 script t=0 c=0"
+    events:
+      - { event: { answer: Q1, seconds: 5 }, then: "ask Q1.1 script t=1 c=0" }
+      - { event: { skip: Q1 }, then: "ask Q2.0 script t=1 c=0" }
+      - { event: { answer: Q2, seconds: 5 }, then: "ask Q2.1 script t=2 c=0" }
+      - { event: { skip: Q2 }, then: "ask Q3.0 script t=2 c=0" }
+      - { event: { answer: Q3, seconds: 5 }, then: "ask Q3.1 script t=3 c=0" }
+      - { event: { skip: Q3 }, then: "ask Q4.0 script t=3 c=0" }
+      - { event: { skip: Q4 }, then: "form Q5.0 - t=3 c=0" }
+      - { event: { form: Q5 }, then: "ask Q6.0 script t=3 c=0" }
+      - { event: { pick: Q6, seconds: 5 }, then: "ask Q7.0 script t=4 c=0" }
+      - { event: { consent: true }, then: "ask Q7.0 script t=4 c=0" }
+      - { event: { answer: Q7, seconds: 5 }, then: "pending Q7.0 - t=5 c=1" }
+      - { event: { model: done }, then: "summary_pending Q8.0 - t=5 c=2" }
+      - { event: { model: ok }, then: "summary Q8.0 model t=5 c=2" }

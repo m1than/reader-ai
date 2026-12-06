@@ -326,17 +326,19 @@ class FakeJobs:
         return "none"
 
 
-def deps(w: World, provider: Any) -> Any:
+def deps(w: World, provider: Any, queue: FakeJobs | None = None) -> Any:
+    """FR-GOAL-9 seams; `queue` records what the job enqueues (a throwaway recorder when not given)."""
     jobs = need("reader.goal.jobs")
-    return jobs.Deps(provider=lambda _engine: nullcontext(provider), clock=w.clock)
+    recorder = queue if queue is not None else FakeJobs()
+    return jobs.Deps(provider=lambda _engine: nullcontext(provider), clock=w.clock, jobs=lambda: recorder)
 
 
-async def run_turn(w: World, call_id: uuid.UUID | str, provider: Any) -> None:
+async def run_turn(w: World, call_id: uuid.UUID | str, provider: Any, queue: FakeJobs | None = None) -> None:
     """Run the `goal.turn` handler once, as the SRV-EVENTS wrapper does (one connection, one transaction)."""
     jobs = need("reader.goal.jobs")
     from reader.jobs.model import JobContext
 
-    turn, _sweep = jobs.make_kinds(deps(w, provider))
+    turn, _sweep = jobs.make_kinds(deps(w, provider, queue))
     args = turn.args.model_validate({"call_id": str(call_id)})
     async with w.engine.connect() as conn, conn.begin():
         await turn.handler(args, conn, JobContext(job_id=1, key="test", attempts=0))

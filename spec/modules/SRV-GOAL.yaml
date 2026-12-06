@@ -191,7 +191,8 @@ requirements:
       learner can discard or that expires, and attach (FR-GOAL-12) checks the course). If the learner already has an
       open intake for that key (a `draft` row for (owner, course), or a `draft` row whose `material_id` is the given
       one, attached since or not), the answer is 200 with its
-      view and nothing is written. Else, with fewer than `open_material_drafts_max` material-keyed drafts (else 429
+      view and nothing is written (404 `course_unknown` instead when that draft is attached to a course whose
+      `deleted_at` is set, as every route of such an intake answers, FR-GOAL-5). Else, with fewer than `open_material_drafts_max` material-keyed drafts (else 429
       `too_many_drafts`), it inserts a `draft` row (source `intake`, `consent_intake` as given, `consent_tutor` and
       `consent_compile` false, every other field empty) and its `goal_intakes` row with FR-GOAL-4's start state, and
       answers 201 with the view (FR-GOAL-5). The view of a new intake carries Q0's frame text and the three consent
@@ -249,7 +250,8 @@ requirements:
       `intake_unknown`), run under the learner lock, and answer the view `{intake_id, step, phase, slot, kind, probe,
       text, by, probes_left, skippable, chips, lessons, turns, consent_intake, cap, statement_draft, fields}` (the
       start response adds `frame`, Q0's text, and `consent_texts`, the three consent texts, in the intake's language)
-      where `step` is 1 for a new intake, `text` is the question or probe shown, `chips` the enum values of the slot's chip,
+      where `step` is 1 for a new intake, `turns` the machine's count of learner turns, `consent_intake` the draft's
+      stored flag, `text` is the question or probe shown, `chips` the enum values of the slot's chip,
       `lessons` (Q6 only) the course's lessons not deleted `{id, ordinal, title}` by ordinal, and `statement_draft`
       and `fields` (summary phase only) FR-GOAL-10's draft; `probes_left` = the slot's `probe_cap` − the probes asked
       in it. A closed intake answers 409 `intake_closed` to every write. An intake whose draft is attached to a course
@@ -286,21 +288,26 @@ requirements:
       - "test_intake_api.py [api]: a whole I1 intake over HTTP (consent off) ends in the template summary; answer validation (empty, 501 code points, NUL, C0) 400; a skip in the form phase 400 goal_invalid; two actions in one body 400; a chip on a slot without that chip 400; a retried step returns 200 and writes one turn; a stale step 409; chips outside the enum 400; Q6 picks of a foreign, deleted or overlapping lesson 400 lesson_unknown, a repeated id or more than five 400 goal_invalid; redo supersedes the slot's turns, the summary and prefill use only the new answers, a skipped Q6 redo keeps the picks and a picked one replaces them, a fourth redo 409; an intake of a tombstoned course answers 404 course_unknown except the discard; another learner's intake 404; discard removes the draft, intake, turns and calls"
   - id: FR-GOAL-6
     text: >-
-      **Model turns.** When `advance` requests a call, the route inserts a `goal_calls` row (`pending`, `submitted_at`
-      = now, `deadline_at` = now + `caps.deadline_s`) and, after its transaction commits, enqueues `goal.turn` with
-      `{call_id}` through `app.state.jobs` (an enqueue error resolves the call `error` at once, through the function
-      below). **Consent at request time.** A transaction requests a call only when the draft's stored
+      **Model turns.** When `advance` requests a call — in a route, or in a resolution (a `model done` whose next slot
+      is the summary, as at Q7 or in a redone slot, gives `summary_pending`; VEC-GOAL-4
+      `model-done-at-the-last-slot-requests-the-summary`) — the transaction that ran `advance` inserts a `goal_calls`
+      row (`pending`, `submitted_at` = now, `deadline_at` = now + `caps.deadline_s`), and after that transaction
+      commits its caller enqueues `goal.turn` with `{call_id}`: a route through `app.state.jobs`, the job through
+      `Deps.jobs()` (FR-GOAL-9). An enqueue error resolves that call `error` with code `enqueue_failed` at once,
+      through the function below (no Provider call was made; FR-GOAL-23 counts it as refused). **Consent at request
+      time.** A transaction requests a call only when the draft's stored
       `consent_intake`, read under the learner lock in that transaction, is true: the machine's own `consent` (in
       `goal_intakes.machine`) is never the only witness, because the stored flag can change without a `consent`
-      event (a direct database change, a restore). So every intake route, after resolving a due pending call and
+      event (a direct database change, a restore). So every intake route (FR-GOAL-5's routes and attach,
+      FR-GOAL-12), after resolving a due pending call and
       before its `step` check and its own event, reconciles: when the stored flag is false and the machine's `consent`
       is true, it applies the `consent: false` event first; with no call pending this changes nothing shown and does
       not increment `step`, so the request's own event then runs with consent off (an answer gets the scripted probe,
       a summary is the template) and nothing is enqueued; with a call pending it resolves that call `discarded` and
       the machine shows the fallback (FR-GOAL-4 c, h), a state change that increments `step`. `resolve` (below)
       reconciles the same way in its transaction: when the stored flag is false and the machine's `consent` is true,
-      it records the call's state as given but applies `consent: false` instead of the model event, so the output is
-      not shown and the transaction requests no further call. The user prompt, `reader.goal.prompt.build(task, language, course_title, transcript, slot=None,
+      it records the call's state as given with the code `consent_off` added to its codes, but applies `consent:
+      false` instead of the model event, so the output is not shown and the transaction requests no further call. The user prompt, `reader.goal.prompt.build(task, language, course_title, transcript, slot=None,
       probes_left=0) -> str`, is one JSON object, `json.dumps(..., ensure_ascii=False, sort_keys=True)`, with exactly
       `task` ("probe" or "summary"), `language`, `course_title`, `transcript` (the intake's non-superseded turns of
       text slots that have an answer, in order, each `{slot, asked, answer}`) and, for a probe, `slot` `{id, name,
@@ -312,16 +319,18 @@ requirements:
       wins and the state is not `discarded` does it apply the outcome to the intake in the same transaction: the
       machine gets `model ok` (a valid probe or statement), `model done`, or `model fallback` (every other state);
       then, as in FR-GOAL-5, the step increments, `shown_at` is set to now, the resulting `ask` inserts its
-      `goal_turns` row (`asked_by = model` with the validated probe, or `script` with the scripted probe), and a
-      resulting `summary` writes `statement_draft` (the model's statement with source `model`, or FR-GOAL-10's
-      template with source `template`). Callers: the job (FR-GOAL-9) with its outcome; every intake route, before its
+      `goal_turns` row (`asked_by = model` with the validated probe, or `script` with the scripted probe), a resulting
+      summary phase writes FR-GOAL-10's prefill, a resulting `summary` writes `statement_draft` (the model's
+      statement with source `model`, or FR-GOAL-10's template with source `template`), and a resulting
+      `summary_pending` inserts the summary call's `goal_calls` row as above. `resolve` returns the id of the call it
+      inserted, or None, for its caller to enqueue after commit. Callers: the job (FR-GOAL-9) with its outcome; every intake route, before its
       own work, with `late` for a pending call whose `started_at` is set and now ≥ `deadline_at`, and `late_queued`
       for one whose `started_at` is null and now ≥ `submitted_at` + `queue_wait_max_s`. `discarded` (set by `done_for_now`, a consent change to off, and a discard, whose
       own event already moved the machine) applies no event. A valid output that arrives after its call was resolved
       is dropped; its spend still settles in SRV-AGENT's ledger. The fallback probe is the slot's scripted probe and
       the fallback summary is the template (FR-GOAL-10): both paths share one slot machine (ADR-0046 D2).
     tests_planned:
-      - "test_turns_api.py [api, fake Provider]: the prompt's exact key set and JSON for a probe and a summary, with no chip, form or lesson id key; a valid probe within the deadline is shown by model as soon as the job resolves it (before the deadline); an invalid, an error and a refused call fall back to the scripted probe; a pending call read after deadline_at (controlled clock) resolves late or late_queued by started_at and its later output is dropped; done_for_now discards a pending call and the new summary call is unaffected; consent off while pending discards it and shows the scripted probe; consent off in summary_pending gives the template"
+      - "test_turns_api.py [api, fake Provider]: the prompt's exact key set and JSON for a probe and a summary, with no chip, form or lesson id key; a valid probe within the deadline is shown by model as soon as the job resolves it (before the deadline); an invalid, an error and a refused call fall back to the scripted probe; a pending call read after deadline_at (controlled clock) resolves late or late_queued by started_at and its later output is dropped; done_for_now discards a pending call and the new summary call is unaffected; consent off while pending discards it and shows the scripted probe; consent off in summary_pending gives the template; an enqueue error resolves error enqueue_failed; `model done` at Q7 resolved by the job inserts the summary call, the job enqueues it through Deps.jobs, and its run gives the summary by model; resolve under a stored flag flipped false records the call's state, shows the scripted probe and inserts no call"
   - id: FR-GOAL-7
     text: >-
       **The call (SRV-AGENT Provider port, ADR-0046 D2; ADR-0005 amendment).** The `goal.turn` handler calls
@@ -399,18 +408,22 @@ requirements:
       `reader.agent.errors.BUDGET` (`budget_exhausted`, `task_budget_exhausted`, `monthly_budget_exhausted`,
       `daily_budget_exhausted`, `index_budget_exhausted`, `eval_budget_exhausted`) and for `provider_missing`, `unknown_model`, `line_invalid`
       and `cap_missing` (SRV-AGENT refuses these before any request); `error` with the code for every other SRV-AGENT
-      error. It never raises for a model or budget outcome. Its writes: `goal_calls`, and through `resolve` the
-      intake's row and turns and the draft's `statement_draft` and `statement_draft_source`; no other column of
-      `learner_goals`. The pre-call checks and the resolution run in transactions of their own on the wrapper
+      error. It never raises for a model or budget outcome. Its writes: `goal_calls` (through `resolve`, also the
+      summary call a `model done` requests, FR-GOAL-6), and through `resolve` the intake's row and turns, the draft's
+      `statement_draft` and `statement_draft_source`, and, when the resolution enters a summary phase, FR-GOAL-10's
+      prefilled phrasing fields (built from the learner's answers, never from an output); no other column of
+      `learner_goals`. After the resolving transaction commits, the handler enqueues the call `resolve` returned, if
+      any, through `Deps.jobs()` (an enqueue error resolves it `error` `enqueue_failed`, FR-GOAL-6). The pre-call checks and the resolution run in transactions of their own on the wrapper
       connection's engine, so no goal lock and no transaction of this module is open during the model call (the
       SRV-EVENTS wrapper's own transaction stays open and idle). **Seams** (as SRV-TUTOR's `Deps`):
-      `reader.goal.jobs.Deps(provider, clock)` — `provider(engine)` an async context manager yielding the Provider
-      port, `clock()` an aware UTC datetime — and `make_kinds(deps) -> (goal.turn, goal.sweep)`; `JOB_KINDS =
+      `reader.goal.jobs.Deps(provider, clock, jobs)` — `provider(engine)` an async context manager yielding the
+      Provider port, `clock()` an aware UTC datetime, `jobs()` the SRV-EVENTS `Jobs` to enqueue through (default
+      `reader.jobs.running`, the worker's `Jobs`, SRV-EVENTS FR-EVENTS-1 (b); tests pass a recorder) — and `make_kinds(deps) -> (goal.turn, goal.sweep)`; `JOB_KINDS =
       make_kinds(default_deps())`. Every time this module decides with (`shown_at`, `deadline_at`, active seconds,
       expiry, drift) is written and compared from its clock (`Deps.clock` in jobs, `app.state.goal_clock` in the
       routes when set, else the system clock), never from the database's `now()`.
     tests_planned:
-      - "test_job_db.py [db, fake Provider]: the JobKind record equals the text; a call no longer pending makes no Provider call; one not started queue_wait_max_s after its submission resolves late_queued without a call; consent off at call time makes no call and resolves refused; a tombstoned course makes no call and resolves refused course_deleted; each SRV-AGENT code maps as stated, every BUDGET code included; a racing deadline read and job resolution apply the outcome exactly once (bounds.concurrent_runs // 10 repetitions, each on a fresh database); a column snapshot shows the job leaves every code-read and phrasing column of learner_goals unchanged"
+      - "test_job_db.py [db, fake Provider]: the JobKind record equals the text; a call no longer pending makes no Provider call; one not started queue_wait_max_s after its submission resolves late_queued without a call; consent off at call time makes no call and resolves refused; a tombstoned course makes no call and resolves refused course_deleted; each SRV-AGENT code maps as stated, every BUDGET code included; a racing deadline read and job resolution apply the outcome exactly once (bounds.concurrent_runs // 10 repetitions, each on a fresh database); a column snapshot shows a job resolution that stays in the ask phase leaves every code-read and phrasing column of learner_goals unchanged"
   - id: FR-GOAL-10
     text: >-
       **I1's template and the draft's fields.** `reader.goal.fill.template_statement(script, language, answers)` and
@@ -447,7 +460,9 @@ requirements:
     text: >-
       **Attaching a pre-course draft.** `POST /api/goal/attach {material_id, course_id}` (session, learner lock): the
       course must be the learner's, not deleted (else 404 `course_unknown`). If the learner has a `draft` keyed by
-      (owner, `material_id`) with no course, it gets `course_id`, its intake gets the `attach` event (a step change),
+      (owner, `material_id`) with no course, it gets `course_id`, its intake gets the `attach` event (a step change;
+      as an intake route it first resolves that intake's due pending call and reconciles consent, FR-GOAL-6, so a
+      summary call `attach` requests after a cap follows the stored flag),
       and the answer is 200 `{attached: true, intake_id}`; if the course already has a draft, 409 `draft_exists` and
       nothing changes; with no such material draft (none, or already attached), 200 `{attached: false}` and nothing
       changes. The client calls it right after WEB-PLAN's "Create the course" (FR-IMPORT-6) returns the course id
@@ -630,7 +645,9 @@ requirements:
     text: >-
       **Reports (ADR-0046 D9: M1 burden, M2 elicitation, the fallback share).** At approval the intake row keeps
       counters only: learner turns, active seconds, Provider calls made (calls resolved `ok`, `done`, `invalid`, `late`
-      or `error`), fallbacks (invalid + late + error), refused, discarded,
+      or `error`, except an `error` with code `enqueue_failed`, which made no call and counts as refused), fallbacks
+      (invalid + late + the calls made that resolved `error`, plus an `ok` or `done` carrying `consent_off`, whose output was not shown, FR-GOAL-6),
+      refused, discarded,
       late_queued, redos, the cap if one bound, the summary source, the draft statement's length and the edit distance
       between the draft and the approved statement (Levenshtein over code points; M2's "characters changed"), and per
       slot whether it was answered, skipped or not reached. A discarded or expired intake leaves no record (it is
@@ -672,8 +689,8 @@ invariants:
       at request time). test_consent_db.py [api, Hypothesis, bounded examples]: the stored flag is recorded when each
       call is enqueued and when its job runs, and every call that reached the Provider had both true; and, as a
       deterministic sequence beside the property, a consent-on intake whose stored flag is set false directly in the
-      database: the next answer gets the scripted probe and enqueues nothing, and a later `consent` on plus a job run
-      makes no Provider call, while the answer after that enqueues a call that reaches the Provider.
+      database: the next answer gets the scripted probe and enqueues nothing, and a later `consent` on leaves nothing
+      enqueued and no Provider call made, while the answer after that enqueues a call that reaches the Provider.
   - id: INV-GOAL-4
     text: >-
       The caps hold, with every bound read from the `Script`: for any event sequence `advance` accepts, learner turns

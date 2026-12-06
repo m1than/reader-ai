@@ -174,4 +174,60 @@ async def test_enqueue_error_resolves_error(pg: Pg, tmp_path: Path) -> None:
         v = await start_intake(c, w, consent=True)
         v = await step(c, v, answer="a")
         assert (v["phase"], v["by"]) == ("ask", "script")
-        assert await scalar(w.engine, "SELECT state FROM goal_calls") == "error"
+        got = (await rows(w.engine, "SELECT state, codes FROM goal_calls"))[0]
+        assert (got[0], list(got[1])) == ("error", ["enqueue_failed"])
+
+
+async def at_q7_pending(c: Any, w: Any, jobs: FakeJobs) -> tuple[dict[str, Any], str]:
+    """VEC-GOAL-4 `model-done-at-the-last-slot-requests-the-summary` over HTTP: consent off to Q7, then on, then
+    Q7 answered; returns the view (phase pending) and the probe call's id."""
+    v = await start_intake(c, w, consent=False)
+    for _slot in ("Q1", "Q2", "Q3"):
+        v = await step(c, v, answer="ответ")
+        v = await step(c, v, skip=True)  # at the probe
+    v = await step(c, v, skip=True)  # Q4
+    v = await step(c, v, form=True)  # Q5
+    v = await step(c, v, focus_lessons=[str(w.lessons["ivan"][0])], skip_lessons=[])  # Q6
+    assert (v["slot"], v["probe"]) == ("Q7", 0)
+    r = await c.post(f"/api/goal/intakes/{v['intake_id']}/consent", json={"intake": True})
+    assert r.status_code == 200, r.text
+    v = await step(c, r.json(), answer="на работе")
+    assert v["phase"] == "pending"
+    return v, await last_call(jobs)
+
+
+async def test_model_done_at_q7_requests_the_summary_from_the_job(pg: Pg, tmp_path: Path) -> None:
+    need("reader.goal.routes")
+    jobs, queue = FakeJobs(), FakeJobs()
+    statement = "Я хочу проверять подписи сам."
+    provider = FakeProvider([Reply('{"done": true}'), Reply(json.dumps({"statement": statement}, ensure_ascii=False))])
+    async with world(pg, tmp_path) as w, client(w, jobs=jobs) as c:
+        v, probe_call = await at_q7_pending(c, w, jobs)
+        api_enqueued = len(jobs.enqueued)
+        await run_turn(w, probe_call, provider, queue)
+        assert await scalar(w.engine, "SELECT state FROM goal_calls WHERE id = :i", i=probe_call) == "done"
+        summary = await rows(w.engine, "SELECT id, state FROM goal_calls WHERE kind = 'summary'")
+        assert len(summary) == 1 and summary[0][1] == "pending"  # inserted by the resolving transaction
+        assert [(k, str(a["call_id"])) for k, a in queue.enqueued] == [("goal.turn", str(summary[0][0]))]
+        assert len(jobs.enqueued) == api_enqueued  # the job enqueued it, not a route
+        assert (await view(c, v))["phase"] == "summary_pending"
+        await run_turn(w, summary[0][0], provider, queue)
+        assert json.loads(provider.calls[1].prompt)["task"] == "summary"
+        v = await view(c, v)
+        assert (v["phase"], v["by"], v["statement_draft"]) == ("summary", "model", statement)
+
+
+async def test_resolve_under_a_flipped_stored_flag(pg: Pg, tmp_path: Path) -> None:
+    calls = need("reader.goal.calls")
+    jobs = FakeJobs()
+    async with world(pg, tmp_path) as w, client(w, jobs=jobs) as c:
+        v, probe_call = await at_q7_pending(c, w, jobs)
+        await execute(w.engine, "UPDATE learner_goals SET consent_intake = false")
+        async with w.engine.connect() as conn, conn.begin():
+            inserted = await calls.resolve(conn, probe_call, "done", [], None, now=w.clock())
+        assert inserted is None
+        assert await scalar(w.engine, "SELECT state FROM goal_calls WHERE id = :i", i=probe_call) == "done"
+        assert await rows(w.engine, "SELECT id FROM goal_calls WHERE kind = 'summary'") == []
+        v = await view(c, v)
+        assert (v["phase"], v["slot"], v["probe"], v["by"]) == ("ask", "Q7", 1, "script")
+        assert await rows(w.engine, "SELECT id FROM goal_turns WHERE asked_by = 'model'") == []
