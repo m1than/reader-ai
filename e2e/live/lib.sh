@@ -73,8 +73,10 @@ out_dir() {
   case "$parent/$(basename "$1")/" in
     "$root/"*) echo "$1 must be outside the repository" >&2; return 1 ;;
   esac
-  mkdir -p "$parent/$(basename "$1")"
-  dir="$(cd "$parent/$(basename "$1")" && pwd -P)"   # again on the directory itself: a symlink may point inside
+  mkdir -p "$parent/$(basename "$1")" 2>/dev/null || { echo "$1: cannot create the directory" >&2; return 1; }
+  # again on the directory itself: a symlink may point inside
+  dir="$(cd "$parent/$(basename "$1")" 2>/dev/null && pwd -P)" || { echo "$1: cannot enter the directory" >&2; return 1; }
+  [[ -n "$dir" ]] || { echo "$1: no directory" >&2; return 1; }
   case "$dir/" in
     "$root/"*) echo "$1 must be outside the repository" >&2; return 1 ;;
   esac
