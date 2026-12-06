@@ -242,7 +242,8 @@ invariants:
   - id: INV-RECALL-2
     text: >-
       Card state is never stored: the only table reader.recall writes is `recall_settings` (a source scan finds no
-      INSERT, UPDATE or DELETE on another table, nor a write through reader.blobs or reader.lessons), and posting
+      INSERT, UPDATE or DELETE on another table, an upsert's `DO UPDATE SET` counting as its INSERT's table, nor a
+      write through reader.blobs or reader.lessons), and posting
       ratings and reading cards leaves the course's `lesson_revisions` rows and revision blobs byte-identical.
       test_static.py [unit] and test_cards_db.py [db].
   - id: INV-RECALL-3

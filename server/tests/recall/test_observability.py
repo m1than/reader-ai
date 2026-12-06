@@ -30,7 +30,7 @@ async def test_routes_leave_no_canary_in_logs(pg: Pg, tmp_path: Path, caplog: py
             assert (await c.post("/api/recall/settings", json={"course_id": course, "retention_percent": 77})).status_code == 200
             assert (await c.post("/api/recall/settings", json={"course_id": course, "retention_percent": 99})).status_code == 400
             assert (await c.delete("/api/recall/settings", params={"course_id": course})).status_code == 204
-            assert (await c.get("/api/recall/due", params={"course_id": CELL})).status_code == 400
+            assert (await c.get("/api/recall/due", params={"course_id": "not-a-course"})).status_code == 400
         text = "\n".join(f"{r.getMessage()} {r.args!r} {getattr(r, '__dict__', {})!r}" for r in caplog.records)
         for canary in (CELL, CONCEPT, "canary", "retention_percent"):
             assert canary not in text, canary

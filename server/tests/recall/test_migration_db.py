@@ -34,7 +34,8 @@ async def test_table_keys_and_check(pg: Pg, tmp_path: Path) -> None:
             await execute(w, INSERT, o=anna, c=w.courses["ivan"], p=80)
         fks = await rows(
             w,
-            "SELECT confrelid::regclass::text AS target, confdeltype, pg_get_constraintdef(oid) AS def"
+            "SELECT confrelid::regclass::text AS target, confdeltype::text AS confdeltype,"
+            " pg_get_constraintdef(oid) AS def"
             " FROM pg_constraint WHERE conrelid = 'recall_settings'::regclass AND contype = 'f'",
         )
         users = [f for f in fks if f["target"] == "users"]

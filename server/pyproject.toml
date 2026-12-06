@@ -126,6 +126,10 @@ known-third-party = ["conftest"]
 # SRV-GOAL: PT018 compound expectations on one response or row; E501 long SQL, URLs and @trace lines stay whole;
 # RUF001/RUF003 the answers, titles and canaries are Russian text on purpose; S608 SQL built from fixed table names.
 "tests/goal/**" = ["S101", "PT018", "E501", "RUF001", "RUF003", "S608"]
+# SRV-RECALL / SRV-HABIT: PT018 compound expectations on one response, card or row; E501 long SQL, URLs and @trace
+# lines stay whole; S608 SQL built from fixed column names.
+"tests/recall/**" = ["S101", "PT018", "E501", "S608"]
+"tests/habit/**" = ["S101", "PT018", "E501", "S608"]
 
 [tool.mypy]
 strict = true

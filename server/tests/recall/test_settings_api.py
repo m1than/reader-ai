@@ -94,7 +94,7 @@ async def test_foreign_or_deleted_course(pg: Pg, tmp_path: Path) -> None:
         async with client(w, "anna") as c:
             own = str(w.courses["anna"])
             assert (await c.post(PATH, json={"course_id": own, "retention_percent": 80})).status_code == 200
-            await execute(w, "UPDATE courses SET deleted_at = now() WHERE id = :c", c=w.courses["anna"])
+            await execute(w, "UPDATE courses SET deleted_at = now(), position = NULL WHERE id = :c", c=w.courses["anna"])
             assert (await c.get(PATH, params={"course_id": own})).status_code == 404
             assert (await c.post(PATH, json={"course_id": own, "retention_percent": 85})).status_code == 404
             assert (await c.delete(PATH, params={"course_id": own})).status_code == 204

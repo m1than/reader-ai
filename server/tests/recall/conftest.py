@@ -17,6 +17,8 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
+from ruamel.yaml import YAML
+
 from learner.conftest import (  # noqa: F401 - fixtures re-exported for this package
     Pg,
     World,
@@ -35,7 +37,6 @@ from learner.conftest import (  # noqa: F401 - fixtures re-exported for this pac
     scalar,
     write,
 )
-from ruamel.yaml import YAML
 
 REPO = Path(__file__).resolve().parents[3]
 FIXTURES = REPO / "spec" / "fixtures" / "SRV-RECALL"

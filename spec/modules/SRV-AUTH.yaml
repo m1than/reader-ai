@@ -209,7 +209,10 @@ requirements:
       (2026-12-05, FR-LEARNER-2, paired change) adds `reader/learner/migrations` (its own branch `learner`) after kb,
       before procrastinate's directory; the declared-list test follows. SRV-GOAL (2026-12-06, FR-GOAL-2, paired
       change, S6.SRV-GOAL) adds `reader/goal/migrations` (its own branch `goal`) after learner, before
-      procrastinate's directory; the declared-list test follows. The manage
+      procrastinate's directory; the declared-list test follows. SRV-RECALL (2026-12-07, FR-RECALL-9, paired change,
+      S6.SRV-RECALL) adds `reader/recall/migrations` (its own branch `recall`, table `recall_settings`) after goal,
+      and SRV-HABIT (2026-12-07, FR-HABIT-1, paired change, S6.SRV-HABIT) adds `reader/habit/migrations` (its own
+      branch `habit`) after recall, both before procrastinate's directory; the declared-list test follows. The manage
       amendment adds `0003_manage` to this module's own chain
       (`webauthn_credentials.label`, FR-AUTH-45). ADR-0045 adds `0004_drop_invitations` after it: `DROP TABLE
       invitations` (the stage-1 stub, never used by a route); its downgrade re-creates the stub as `0001_auth` made
@@ -347,7 +350,10 @@ requirements:
       (2026-12-06, S6.SRV-GOAL, FR-GOAL-5, -11..-14, -17, -19; reviewed with SRV-GOAL's code): ROUTERS appends
       `reader.goal.routes` after `reader.learner.routes` (`session` routes under `/api/goal/` and the
       `recent_session` goal delete, each acting only on the signed-in learner's rows), and the declared-list test
-      takes it.
+      takes it. Paired SRV-RECALL and SRV-HABIT changes (2026-12-07, S6.SRV-RECALL FR-RECALL-7, S6.SRV-HABIT
+      FR-HABIT-9; reviewed with their code): ROUTERS appends `reader.recall.routes` after `reader.goal.routes` and
+      `reader.habit.routes` after it (`session` routes under `/api/recall/` and `/api/habit/`, each acting only on the
+      signed-in learner's rows), and the declared-list test takes them.
   - id: FR-AUTH-11
     text: >-
       Failure limit. Every failed ceremony verification or invalid bootstrap token inserts an `auth_failures` row

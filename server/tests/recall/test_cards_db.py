@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 from learner.conftest import run_diagnose, seed_session
 
 from .conftest import (
@@ -114,7 +115,7 @@ async def test_isolation_foreign_and_deleted_course(pg: Pg, tmp_path: Path) -> N
         # a foreign course gives no cards to ivan
         assert (await _cards(w, "ivan", w.courses["anna"])).cards == []
         await backdated_rating(w, "anna", CARD, "good", days_ago=1)
-        await execute(w, "UPDATE courses SET deleted_at = now() WHERE id = :c", c=w.courses["anna"])
+        await execute(w, "UPDATE courses SET deleted_at = now(), position = NULL WHERE id = :c", c=w.courses["anna"])
         deleted = await _cards(w, "anna")
         assert deleted.cards == [] and deleted.retention_percent == 90
     finally:

@@ -38,7 +38,8 @@ def test_no_import_of_agent_tutor_or_pipeline() -> None:
 
 
 def test_only_recall_settings_is_written() -> None:
-    writes = re.compile(r"\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE)\s+([a-z_]+)", re.I)
+    # an upsert's `DO UPDATE SET` names no table: it writes the INSERT's table
+    writes = re.compile(r"\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE)\s+(?!SET\b)([a-z_]+)", re.I)
     seen: set[str] = set()
     for path, source in _sources().items():
         if path.parent.name == "migrations":
