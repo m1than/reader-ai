@@ -222,9 +222,16 @@ requirements:
       (a library Menu.Item with an `href`, like Download .ipynb), after "Change dates and pace", to the freshness
       card of the course's `material_id`, shown only when `freshnessHref` gives an href for it (a course with
       `material_id: null` has none; a course whose material is deleted is cascade-deleted and has no menu on `/`).
+      Goal (paired with SRV-GOAL FR-GOAL-27, 2026-12-06, task V.goal-web; ADR-0046 D2: "an existing course offers the
+      same intake once, from its course page"): a link item "Goal" ("Цель") right after "Change dates and pace" on
+      every active course, to `/courses/<course_id>/goal` (the course id through `encodeURIComponent`); that page
+      shows the current goal or, when the course has none, the intake offer ("Set your goal", or "Continue your
+      goal" for an open draft). The menu reads no goal route, so the item is the same for every course; the offer is
+      never pushed (no banner or dialog), which is how "once" is kept. The Archived list's rows get no Goal item.
       [unit] the menu per course state, each request's method, path and body, Move up hidden on
       the first course and Move down on the last, the freshness menuitem's `href` for `c-fixture`
-      (`/materials/up-aaaaaaaaaaaa/freshness`) and its absence for `c-other`; [browser] rename, archive with Undo,
+      (`/materials/up-aaaaaaaaaaaa/freshness`) and its absence for `c-other`; the Goal menuitem's `href` for both
+      courses (`/courses/c-fixture/goal`, `/courses/c-other/goal`) and its place after the dates item; [browser] rename, archive with Undo,
       delete with typed confirmation and Undo, at the three widths (the new item adds no [browser] step: the same
       menu popup is already covered).
   - id: FR-MANAGE-4

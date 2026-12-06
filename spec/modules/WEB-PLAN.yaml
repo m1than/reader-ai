@@ -53,6 +53,10 @@ requirements:
       `--radius-control`, tabular figures; the "Study pace" summary shows the library `ChevronRightIcon` (`aria-hidden`),
       rotated 90° while open, in place of the default marker (the audit found the browser's triangle beside the app's
       own controls). [unit] the icon is present and hidden from assistive technology; [story]
+      Goal (2026-12-06, task V.goal-web; ADR-0046 D2 Q5): this form is the intake's Q5 ("constraints"); the goal panel
+      points to it at Q5 (SRV-GOAL FR-GOAL-26 c). The form is not prefilled from the goal: SRV-GOAL sends no date
+      (no code parses the learner's free text, ADR-0046 R1; SRV-GOAL's open point on Q5's prefill), so a date chip
+      would first be an SRV-GOAL amendment. The form's behaviour is unchanged.
   - id: FR-IMPORT-5
     text: >-
       **Estimate preview.** On valid input, after `preview_debounce_ms` without change, `POST /api/plans/preview` with
@@ -100,6 +104,16 @@ requirements:
       follows the Import link from the Courses drawer, which holds the main nav there (WEB-UI FR-UI-11, live fix
       2026-11-24); [story] the same
       five states, Light and Dark.
+      **Deadline against pace (ADR-0046 D7; 2026-12-06, task V.goal-web).** On a re-plan (the stored plan has a
+      `course_id`), the section reads the course's goal once (SRV-GOAL `GET /api/goal`, FR-GOAL-13, through
+      SRV-GOAL's client built from the shell's `http`); when the preview does not fit and the current goal's
+      `skip_lessons` (validated at read time) is not empty, the warning callout adds, after the suggestion buttons,
+      "<n> lessons are marked “not needed” in your goal. Deleting the ones you have not started shortens the plan."
+      (a plural) and a link "Open your goal" to `/courses/<course_id>/goal`, where SRV-GOAL FR-GOAL-29 offers each
+      deletion. Code changes nothing by itself. A fresh plan (no course yet), no current goal, an empty list, a fitting
+      plan, or a failed or 404 goal read add nothing. [unit] web/src/import/plan/goal-lever.test.tsx: the line and
+      link on an unfit re-plan with two "not needed" lessons; none when it fits, with none marked, with no goal, on a
+      fresh plan, and on a 404; one goal read per section.
   - id: FR-IMPORT-6
     text: >-
       **Confirm.** "Create the course" with a checkbox "Start compiling lesson 1 now ($low–$high, stops at $8.00)",
@@ -122,6 +136,17 @@ requirements:
       field to try again." (a preview error); "The plan does not fit; use a suggestion or change the fields." (does not
       fit). The line is absent while the button is enabled. [unit] each reason, the `aria-describedby` link, absence
       when enabled.
+      **Goal after "Create the course" (ADR-0046 D1, D2 Q6; 2026-12-06, task V.goal-web).** On success (also
+      `replayed: true`) the section calls the page's optional `onCourseCreated(material_id, course_id)` once per
+      confirm answer; the "Course created" block adds "Next: your goal for this course." linking to `#goal`. The
+      /import page (WEB-IMPORT's ImportPage.tsx) then posts SRV-GOAL's attach (FR-GOAL-12) with that material and
+      course, and keys its one goal panel by `{course_id}` from then on: with `attached: true` it resumes the attached
+      intake at once (a start for a course with an open draft answers that draft and writes nothing, FR-GOAL-3), so
+      the learner meets Q5's Continue or Q6's lesson choice; with `attached: false` the panel offers "Set your goal"
+      for the new course. An attach error (`draft_exists`, network) shows the panel for `{course_id}` too, unstarted.
+      [unit] web/src/import/plan/plan.test.tsx: the callback's arguments on a confirm and on a replay, the "Next" line
+      and link; web/src/import/goal.test.tsx: the attach request after the callback, the resumed panel (a start for
+      the course id) on `attached: true`, the unstarted panel on `attached: false` and on `draft_exists`.
   - id: FR-IMPORT-8
     text: >-
       **Existing sources.** Below the drop zone, "Your sources" lists `GET /api/materials` (id, status, page count):
@@ -161,6 +186,10 @@ owner_notes:
   - "1. 'Start compiling lesson 1 now' is checked by default as you asked; the amount is shown next to it as a range. The live check confirms with it unchecked, so it spends no credit."
 
 review: "Split out of WEB-IMPORT on 2026-11-23 (coordinator decision (B)): FR-IMPORT-4, -5, -6 and -8 moved verbatim. These items were reviewed in the plan track's deep-reviewer (Fable) rounds 1–4 together with SRV-PLAN (round 1 on 62a86b2, rounds 2 and 3 with changes, all applied), and round 4 on d9f655a returned VERDICT: approve. Approved by agent. Tests (2026-11-23): [unit] web/src/import/plan/plan.test.tsx; [story] web/src/import/plan/ImportPage.stories.tsx. Code review of e244aa4 (changes): confirm could post the live fields with a stale plan_sha256 during the debounce or after a failed preview (a same-day re-plan would replay the old plan) — FR-IMPORT-6 now confirms only the shown preview's own inputs, with unit tests for Enter inside the debounce and after a failed preview; the 409 text matches the re-preview; compile-first hidden once a lesson started; '1 lesson'. Code review round 2 on a8a0408: VERDICT approve, every mutant killed. Amendment 2026-11-23 (V/design-pass, the owner's approval of the design audit's P1 and P2 items): FR-IMPORT-4 form styling and the disclosure icon; FR-IMPORT-5 the estimate as a definition list with muted notes, the headline as the status text, the does-not-fit callout first; FR-IMPORT-6 the reason line under a disabled Create; FR-IMPORT-8 source rows. deep-reviewer (Fable) single round on the design-pass spec diff (04e396b..d3c0a68): changes, none blocking for this spec; applied without a second round (coordinator, 2026-11-23). Approved by agent (coordinator, 2026-11-23). Paired with WEB-MANAGE (Green, 2026-11-24): the code catalogue gains `course_deleted` (SRV-PLAN FR-PLAN-20: \"This book's course was deleted. Restore it from Settings → Data.\"); WEB-MANAGE's \"Change dates and pace\" dialog calls this spec's client (preview and confirm) with the course's stored plan and offers \"Restore the course\" itself; this page shows the message only (declared: no restore button here). e2e/web/import/plan/import.spec.ts finds the source in this page's \"Your sources\" region, since WEB-MANAGE's section on the same page lists it too; the oracle is unchanged."
+
+# ---- Amendment (2026-12-06, task V.goal-web, ADR-0046 Rework row 3; reviewed with SRV-GOAL's web revision):
+# FR-IMPORT-4 states Q5 and why it is not prefilled; FR-IMPORT-5 gains the "not needed" lever on an unfit re-plan;
+# FR-IMPORT-6 gains `onCourseCreated` and the "Next: your goal" line. The new copy is this spec's catalogue's.
 
 # ---- Paired note (2026-11-24, V/manage; reviewed with WEB-UI FR-UI-30..32): this spec's interface copy moves into
 # `web/src/import/plan/messages.en.ts` (static; the current English) and `messages.ru.ts` (behind `import()`); the

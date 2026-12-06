@@ -723,6 +723,23 @@ requirements:
       ENTRIES, run and its result recorded in docs/progress.yaml, since a fourth entry once overflowed 390 px by
       119 px. Green: web/src/app/lazy.test.tsx's fallback-nav list (FR-UI-11, the nav shown when the drawer chunk
       fails) also gains `/concepts`; no other oracle changed.
+  # Paired item (2026-12-06, task V.goal-web; SRV-GOAL's web revision, ADR-0046 Rework row 3): reviewed with SRV-GOAL.
+  - id: FR-UI-35
+    text: >-
+      **Goal entry points (SRV-GOAL FR-GOAL-25..30).** The route table adds `/courses/$courseId/goal`, SRV-GOAL's goal
+      page as a lazy chunk that loads the `goal` catalogues with it (`withAreas`), for every signed-in user (the
+      server scopes the goal to its owner; a learner owns no course, ADR-0045). `$courseId` must match the lesson-id
+      pattern of FR-UI-3, otherwise the not-found view renders and no `/api/goal` request is made; the loading state
+      reads "Loading your goal" (`loading.goal`). The `/import` route's chunk also loads `goal` (its page hosts the
+      intake panel, WEB-IMPORT FR-IMPORT-3). `I18N_AREAS` and the Russian loaders (web/src/ui/ru-loaders.ts) add the
+      area `goal` (web/src/goal/messages.en.ts and messages.ru.ts). No `NAV_ITEMS` entry: the page is reached from
+      the course menu (WEB-MANAGE FR-MANAGE-3) and the intake panel. FR-UI-30's [build] line also refuses a
+      `web/src/goal/` module in an initial chunk. The test server answers `/api/goal/*` from VEC-GOAL-9 with a small
+      state (an intake walks start → the view sequence of the fixture on each step; `POST /__test__/reset` restores
+      it) and the Playwright config matches `e2e/web/goal/**` in the chromium project. [unit]
+      web/src/app/goal-route.test.tsx: the lazy route renders the goal page for a valid id; a bad id renders not-found
+      with no `/api/goal` request; the route's `withAreas` lists `goal`; i18n.test.ts's area list; build.test.ts's
+      initial-chunk line.
 
 invariants:
   - id: INV-UI-1

@@ -1,0 +1,410 @@
+{
+  "_about": "VEC-GOAL-9 (SRV-GOAL web revision, task V.goal-web): synthetic bodies of the goal routes, written from server/src/reader/goal/routes.py and intake.py (view, start_extras, page, goal_body, post_reask, answer_reask) with every key they emit; texts are VEC-GOAL-1's English texts; no real person, no book text. `sequence` is the order the WEB-UI test server walks an intake through on each accepted step.",
+  "ids": {
+    "course": "5a1c0d2e-0000-4000-8000-000000000c01",
+    "course_no_goal": "5a1c0d2e-0000-4000-8000-000000000c02",
+    "course_draft": "5a1c0d2e-0000-4000-8000-000000000c03",
+    "lessons": [
+      "5a1c0d2e-0000-4000-8000-0000000001a1",
+      "5a1c0d2e-0000-4000-8000-0000000001a2",
+      "5a1c0d2e-0000-4000-8000-0000000001a3"
+    ],
+    "intake": "5a1c0d2e-0000-4000-8000-0000000000f1",
+    "reask": "5a1c0d2e-0000-4000-8000-0000000000e1",
+    "material": "synthetic-plan"
+  },
+  "views": {
+    "start": {
+      "intake_id": "5a1c0d2e-0000-4000-8000-0000000000f1",
+      "step": 1,
+      "phase": "ask",
+      "slot": "Q1",
+      "kind": "text",
+      "probe": 0,
+      "text": "When this course has done its job, what will you be able to do that you can't do now?",
+      "by": "script",
+      "probes_left": 2,
+      "skippable": false,
+      "chips": {},
+      "lessons": null,
+      "turns": 0,
+      "consent_intake": false,
+      "cap": null,
+      "statement_draft": null,
+      "fields": null,
+      "frame": "3–5 minutes. The first three questions matter most, the rest can be skipped; you can press \"Done for now\" at any time, and everything can be changed later. Your answers steer the plan, the tutor's questions and the examples. Health, money and your employer's name are not needed.",
+      "consent_texts": {
+        "intake": "Send my answers to the model, so it can ask follow-up questions and draft my goal statement (turned on mid-interview, it also sends the answers already given). Without this, the questions come from a fixed list.",
+        "tutor": "Send my goal statement and one place of use to the tutor with my questions. The tutor answers from the material only; an answer may still echo my goal, and answers are stored as usual.",
+        "compile": "Use my goal (outcome and places of use) when lessons are compiled: some examples will be built around it. Those lessons are course content: they stay when the goal changes and are deleted with the course. A goal change only offers a paid recompile."
+      }
+    },
+    "q1_probe_script": {
+      "intake_id": "5a1c0d2e-0000-4000-8000-0000000000f1",
+      "step": 2,
+      "phase": "ask",
+      "slot": "Q1",
+      "kind": "text",
+      "probe": 1,
+      "text": "And what would that give you?",
+      "by": "script",
+      "probes_left": 1,
+      "skippable": true,
+      "chips": {},
+      "lessons": null,
+      "turns": 1,
+      "consent_intake": false,
+      "cap": null,
+      "statement_draft": null,
+      "fields": null
+    },
+    "q1_probe_model": {
+      "intake_id": "5a1c0d2e-0000-4000-8000-0000000000f1",
+      "step": 3,
+      "phase": "ask",
+      "slot": "Q1",
+      "kind": "text",
+      "probe": 1,
+      "text": "Which part of running those systems would you do differently?",
+      "by": "model",
+      "probes_left": 1,
+      "skippable": true,
+      "chips": {},
+      "lessons": null,
+      "turns": 1,
+      "consent_intake": true,
+      "cap": null,
+      "statement_draft": null,
+      "fields": null
+    },
+    "pending": {
+      "intake_id": "5a1c0d2e-0000-4000-8000-0000000000f1",
+      "step": 2,
+      "phase": "pending",
+      "slot": "Q1",
+      "kind": "text",
+      "probe": 0,
+      "text": null,
+      "by": null,
+      "probes_left": 2,
+      "skippable": false,
+      "chips": {},
+      "lessons": null,
+      "turns": 1,
+      "consent_intake": true,
+      "cap": null,
+      "statement_draft": null,
+      "fields": null
+    },
+    "q2_ask": {
+      "intake_id": "5a1c0d2e-0000-4000-8000-0000000000f1",
+      "step": 3,
+      "phase": "ask",
+      "slot": "Q2",
+      "kind": "text",
+      "probe": 0,
+      "text": "Where and how will you use it? Tell me about the last time you needed it.",
+      "by": "script",
+      "probes_left": 1,
+      "skippable": false,
+      "chips": { "goal_kind": ["apply_at_work", "own_project", "exam", "career_change", "teach_others", "curiosity", "other"] },
+      "lessons": null,
+      "turns": 2,
+      "consent_intake": false,
+      "cap": null,
+      "statement_draft": null,
+      "fields": null
+    },
+    "q4_ask": {
+      "intake_id": "5a1c0d2e-0000-4000-8000-0000000000f1",
+      "step": 4,
+      "phase": "ask",
+      "slot": "Q4",
+      "kind": "text",
+      "probe": 0,
+      "text": "What have you already done with this topic?",
+      "by": "script",
+      "probes_left": 1,
+      "skippable": true,
+      "chips": { "self_level": ["new", "some", "practiced"] },
+      "lessons": null,
+      "turns": 3,
+      "consent_intake": false,
+      "cap": null,
+      "statement_draft": null,
+      "fields": null
+    },
+    "form": {
+      "intake_id": "5a1c0d2e-0000-4000-8000-0000000000f1",
+      "step": 5,
+      "phase": "form",
+      "slot": "Q5",
+      "kind": "form",
+      "probe": 0,
+      "text": null,
+      "by": null,
+      "probes_left": 0,
+      "skippable": true,
+      "chips": {},
+      "lessons": null,
+      "turns": 4,
+      "consent_intake": false,
+      "cap": null,
+      "statement_draft": null,
+      "fields": null
+    },
+    "wait_course": {
+      "intake_id": "5a1c0d2e-0000-4000-8000-0000000000f1",
+      "step": 6,
+      "phase": "wait_course",
+      "slot": "Q6",
+      "kind": "pick",
+      "probe": 0,
+      "text": null,
+      "by": null,
+      "probes_left": 0,
+      "skippable": false,
+      "chips": {},
+      "lessons": null,
+      "turns": 4,
+      "consent_intake": false,
+      "cap": null,
+      "statement_draft": null,
+      "fields": null
+    },
+    "q6_ask": {
+      "intake_id": "5a1c0d2e-0000-4000-8000-0000000000f1",
+      "step": 6,
+      "phase": "ask",
+      "slot": "Q6",
+      "kind": "pick",
+      "probe": 0,
+      "text": "Which lessons matter most for that? Mark up to five, and, if you like, the ones you don't need.",
+      "by": "script",
+      "probes_left": 0,
+      "skippable": true,
+      "chips": {},
+      "lessons": [
+        { "id": "5a1c0d2e-0000-4000-8000-0000000001a1", "ordinal": 1, "title": "Synthetic lesson 1" },
+        { "id": "5a1c0d2e-0000-4000-8000-0000000001a2", "ordinal": 2, "title": "Synthetic lesson 2" },
+        { "id": "5a1c0d2e-0000-4000-8000-0000000001a3", "ordinal": 4, "title": "Synthetic lesson 3" }
+      ],
+      "turns": 4,
+      "consent_intake": false,
+      "cap": null,
+      "statement_draft": null,
+      "fields": null
+    },
+    "summary_pending": {
+      "intake_id": "5a1c0d2e-0000-4000-8000-0000000000f1",
+      "step": 7,
+      "phase": "summary_pending",
+      "slot": "Q8",
+      "kind": "confirm",
+      "probe": 0,
+      "text": null,
+      "by": null,
+      "probes_left": 0,
+      "skippable": false,
+      "chips": {},
+      "lessons": null,
+      "turns": 5,
+      "consent_intake": true,
+      "cap": null,
+      "statement_draft": null,
+      "fields": {
+        "outcome": "Run the synthetic service without paging the team at night",
+        "why": null,
+        "evidence": "Two weeks without a night page",
+        "experience": null,
+        "obstacle": null,
+        "if_then": null,
+        "use_contexts": [{ "where": "", "how": "Weekly on-call for the synthetic service" }],
+        "goal_kind": "apply_at_work",
+        "self_level": null,
+        "focus_lessons": ["5a1c0d2e-0000-4000-8000-0000000001a1"],
+        "skip_lessons": ["5a1c0d2e-0000-4000-8000-0000000001a3"]
+      }
+    },
+    "summary": {
+      "intake_id": "5a1c0d2e-0000-4000-8000-0000000000f1",
+      "step": 7,
+      "phase": "summary",
+      "slot": "Q8",
+      "kind": "confirm",
+      "probe": 0,
+      "text": null,
+      "by": "template",
+      "probes_left": 0,
+      "skippable": false,
+      "chips": {},
+      "lessons": null,
+      "turns": 5,
+      "consent_intake": false,
+      "cap": null,
+      "statement_draft": "Goal: Run the synthetic service without paging the team at night. Where I will use it: Weekly on-call for the synthetic service. How I will know it worked: Two weeks without a night page.",
+      "fields": {
+        "outcome": "Run the synthetic service without paging the team at night",
+        "why": null,
+        "evidence": "Two weeks without a night page",
+        "experience": null,
+        "obstacle": null,
+        "if_then": null,
+        "use_contexts": [{ "where": "", "how": "Weekly on-call for the synthetic service" }],
+        "goal_kind": "apply_at_work",
+        "self_level": null,
+        "focus_lessons": ["5a1c0d2e-0000-4000-8000-0000000001a1"],
+        "skip_lessons": ["5a1c0d2e-0000-4000-8000-0000000001a3"]
+      }
+    },
+    "closed": {
+      "intake_id": "5a1c0d2e-0000-4000-8000-0000000000f1",
+      "step": 8,
+      "phase": "closed",
+      "slot": "Q8",
+      "kind": "confirm",
+      "probe": 0,
+      "text": null,
+      "by": "template",
+      "probes_left": 0,
+      "skippable": false,
+      "chips": {},
+      "lessons": null,
+      "turns": 5,
+      "consent_intake": false,
+      "cap": null,
+      "statement_draft": "Goal: Run the synthetic service without paging the team at night. Where I will use it: Weekly on-call for the synthetic service. How I will know it worked: Two weeks without a night page.",
+      "fields": {
+        "outcome": "Run the synthetic service without paging the team at night",
+        "why": null,
+        "evidence": "Two weeks without a night page",
+        "experience": null,
+        "obstacle": null,
+        "if_then": null,
+        "use_contexts": [{ "where": "", "how": "Weekly on-call for the synthetic service" }],
+        "goal_kind": "apply_at_work",
+        "self_level": null,
+        "focus_lessons": ["5a1c0d2e-0000-4000-8000-0000000001a1"],
+        "skip_lessons": ["5a1c0d2e-0000-4000-8000-0000000001a3"]
+      }
+    }
+  },
+  "sequence": ["start", "q1_probe_script", "q2_ask", "q4_ask", "form", "q6_ask", "summary", "closed"],
+  "attach": {
+    "attached": { "attached": true, "intake_id": "5a1c0d2e-0000-4000-8000-0000000000f1" },
+    "not_attached": { "attached": false }
+  },
+  "approved": { "version": 1 },
+  "version_created": { "version": 3 },
+  "page": {
+    "with_goal": {
+      "course_id": "5a1c0d2e-0000-4000-8000-000000000c01",
+      "current": {
+        "version": 2,
+        "source": "intake",
+        "statement": "Run the synthetic service without paging the team at night, and show it with two quiet weeks.",
+        "outcome": "Run the synthetic service without paging the team at night",
+        "why": "Fewer night pages for the team",
+        "evidence": "Two weeks without a night page",
+        "experience": null,
+        "obstacle": "Release weeks leave no time",
+        "if_then": "If a release week comes, I study 20 minutes after stand-up",
+        "use_contexts": [{ "where": "On-call", "how": "Weekly on-call for the synthetic service" }],
+        "goal_kind": "apply_at_work",
+        "self_level": "some",
+        "focus_lessons": ["5a1c0d2e-0000-4000-8000-0000000001a1"],
+        "skip_lessons": ["5a1c0d2e-0000-4000-8000-0000000001a3"],
+        "consent": { "tutor": false, "compile": false },
+        "approved_at": "2026-12-06T10:15:00+00:00",
+        "dropped": 0
+      },
+      "draft": null,
+      "reask": null,
+      "versions": [
+        { "version": 2, "state": "approved", "source": "intake", "created_at": "2026-12-06T10:00:00+00:00", "approved_at": "2026-12-06T10:15:00+00:00" },
+        { "version": 1, "state": "withdrawn", "source": "edit", "created_at": "2026-12-05T09:00:00+00:00", "approved_at": null }
+      ],
+      "flags": { "no_focus": false, "most_not_needed": false, "refocus": false },
+      "texts": {
+        "consent": {
+          "intake": "Send my answers to the model, so it can ask follow-up questions and draft my goal statement (turned on mid-interview, it also sends the answers already given). Without this, the questions come from a fixed list.",
+          "tutor": "Send my goal statement and one place of use to the tutor with my questions. The tutor answers from the material only; an answer may still echo my goal, and answers are stored as usual.",
+          "compile": "Use my goal (outcome and places of use) when lessons are compiled: some examples will be built around it. Those lessons are course content: they stay when the goal changes and are deleted with the course. A goal change only offers a paid recompile."
+        },
+        "notices": {
+          "withdraw": "Withdraw: the goal stops steering the course; its version history stays.",
+          "delete": "Delete: every version of the goal, the interview answers and the tutor's goal questions are deleted for good.",
+          "course_delete": "A deleted course's goal is hidden and steers nothing; restoring the course brings it back. To delete it for good, delete it on the goal page (before deleting the course or after restoring it) or with all your learning data."
+        }
+      }
+    },
+    "flags_on": { "no_focus": true, "most_not_needed": true, "refocus": true },
+    "without_goal": {
+      "course_id": "5a1c0d2e-0000-4000-8000-000000000c02",
+      "current": null,
+      "draft": null,
+      "reask": null,
+      "versions": [],
+      "flags": { "no_focus": false, "most_not_needed": false, "refocus": false },
+      "texts": {
+        "consent": {
+          "intake": "Send my answers to the model, so it can ask follow-up questions and draft my goal statement (turned on mid-interview, it also sends the answers already given). Without this, the questions come from a fixed list.",
+          "tutor": "Send my goal statement and one place of use to the tutor with my questions. The tutor answers from the material only; an answer may still echo my goal, and answers are stored as usual.",
+          "compile": "Use my goal (outcome and places of use) when lessons are compiled: some examples will be built around it. Those lessons are course content: they stay when the goal changes and are deleted with the course. A goal change only offers a paid recompile."
+        },
+        "notices": {
+          "withdraw": "Withdraw: the goal stops steering the course; its version history stays.",
+          "delete": "Delete: every version of the goal, the interview answers and the tutor's goal questions are deleted for good.",
+          "course_delete": "A deleted course's goal is hidden and steers nothing; restoring the course brings it back. To delete it for good, delete it on the goal page (before deleting the course or after restoring it) or with all your learning data."
+        }
+      }
+    },
+    "with_draft": {
+      "course_id": "5a1c0d2e-0000-4000-8000-000000000c03",
+      "current": null,
+      "draft": { "intake_id": "5a1c0d2e-0000-4000-8000-0000000000f1", "phase": "ask" },
+      "reask": null,
+      "versions": [],
+      "flags": { "no_focus": false, "most_not_needed": false, "refocus": false },
+      "texts": {
+        "consent": {
+          "intake": "Send my answers to the model, so it can ask follow-up questions and draft my goal statement (turned on mid-interview, it also sends the answers already given). Without this, the questions come from a fixed list.",
+          "tutor": "Send my goal statement and one place of use to the tutor with my questions. The tutor answers from the material only; an answer may still echo my goal, and answers are stored as usual.",
+          "compile": "Use my goal (outcome and places of use) when lessons are compiled: some examples will be built around it. Those lessons are course content: they stay when the goal changes and are deleted with the course. A goal change only offers a paid recompile."
+        },
+        "notices": {
+          "withdraw": "Withdraw: the goal stops steering the course; its version history stays.",
+          "delete": "Delete: every version of the goal, the interview answers and the tutor's goal questions are deleted for good.",
+          "course_delete": "A deleted course's goal is hidden and steers nothing; restoring the course brings it back. To delete it for good, delete it on the goal page (before deleting the course or after restoring it) or with all your learning data."
+        }
+      }
+    }
+  },
+  "reask": {
+    "open": {
+      "reask": {
+        "id": "5a1c0d2e-0000-4000-8000-0000000000e1",
+        "trigger": "half",
+        "statement": "Run the synthetic service without paging the team at night, and show it with two quiet weeks.",
+        "refocus": false
+      }
+    },
+    "none": { "reask": null }
+  },
+  "reask_answer": { "id": "5a1c0d2e-0000-4000-8000-0000000000e1", "answer": "yes", "version": 3 },
+  "errors": {
+    "step_stale": { "status": 409, "body": { "error": "step_stale" } },
+    "pending": { "status": 409, "body": { "error": "pending" } },
+    "not_attached": { "status": 409, "body": { "error": "not_attached" } },
+    "redo_limit": { "status": 409, "body": { "error": "redo_limit" } },
+    "intake_closed": { "status": 409, "body": { "error": "intake_closed" } },
+    "course_unknown": { "status": 404, "body": { "error": "course_unknown" } },
+    "version_stale": { "status": 409, "body": { "error": "version_stale" } },
+    "draft_exists": { "status": 409, "body": { "error": "draft_exists" } },
+    "confirm_mismatch": { "status": 400, "body": { "error": "confirm_mismatch" } },
+    "reauth_required": { "status": 401, "body": { "error": "reauth_required" } },
+    "goal_invalid": { "status": 400, "body": { "error": "goal_invalid" } },
+    "lesson_unknown": { "status": 400, "body": { "error": "lesson_unknown" } },
+    "too_many_drafts": { "status": 429, "body": { "error": "too_many_drafts" } }
+  }
+}

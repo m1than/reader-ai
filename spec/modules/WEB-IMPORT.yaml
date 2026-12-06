@@ -115,6 +115,19 @@ requirements:
       202 `requeued` or `already_queued` → "Restarted" and polling resumes; 200 → the returned view; 409 `busy` →
       "Already restarting; try again in a moment"; 409 `state` or `upload_busy` → the view is refreshed. Polling stops when the page is
       hidden (`document.visibilityState`) and resumes when visible. [unit] [story: each state]
+      **Goal intake while processing (ADR-0046 D2; paired with SRV-GOAL FR-GOAL-26, 2026-12-06, task V.goal-web).**
+      Once the processing section has an upload view that is not `failed` and the upload has not ended (cancelled,
+      discarded or gone), it reports `{material_id, filename, language}` to the page, and the page
+      (web/src/import/ImportPage.tsx) renders SRV-GOAL's intake panel as one section with the id `goal` after the
+      upload sections, so Q0-Q4 use the wait. Its start key is `{material_id: view.material_id, course_title}`, where
+      `course_title` is the file name with a trailing `.pdf` removed (case-insensitively), trimmed and cut to 200 code
+      points, or the material id when that leaves nothing; its language is the upload's `language` when `ru` or
+      `en`, else the interface language. Nothing is requested until the learner presses "Set your goal" (FR-GOAL-26).
+      The panel stays when the upload becomes ready and serves the later steps (WEB-PLAN FR-IMPORT-6); it goes when
+      the learner cancels or discards that upload, or the upload fails. The page renders at most one panel. [unit]
+      web/src/import/goal.test.tsx over fake upload, plan and goal clients: no panel before a view; the panel after
+      a `converting` view with the start key and language (a `.PDF` name, an `other` language, a name of only
+      `.pdf`); no goal request before the click; the panel gone after Cancel and on a `failed` view.
   # FR-IMPORT-4, -5, -6 and -8 (study-time form, estimate, confirm, "Your sources") moved verbatim to WEB-PLAN
   # (2026-11-23, coordinator decision (B)).
   - id: FR-IMPORT-7
@@ -174,6 +187,11 @@ owner_notes:
   - "2. 'Start compiling lesson 1 now' is checked by default as you asked; the amount is shown next to it."
 
 review: "draft 2026-11-23 (V/onboarding). Awaits deep-reviewer. 2026-11-23 (V/plan, coordinator decision (B)): FR-IMPORT-4, -5, -6, -8 and `preview_debounce_ms` moved verbatim to WEB-PLAN (approved after the plan track's rounds 1–4); `paths` narrowed to files directly in `web/src/import/` and `e2e/web/import/`, so the `plan/` subtree is WEB-PLAN's. Reviewed with SRV-INGEST revision 2 in the onboarding deep-reviewer rounds 1–7 (round 2: Retry by the view's `retry`; round 4: Retry replies, `stale`, 503/415/500 codes; rounds 5–6: `busy: cli_running` and the 'restart your Mac' remedy); the owner accepted ADR-0029 with its amendment note. Approved by agent 2026-11-23 on V/upload-impl with the Red tests. VEC-IMPORT-1's fixture holds the upload part; the plan responses it once named are WEB-PLAN's own fixtures since decision (B). Mount: `web/src/import/ImportPage.tsx` renders WEB-PLAN's page, then this spec's sections (WEB-UI FR-UI-13 mount note). Paired with WEB-MANAGE (Green, 2026-11-24): ImportPage renders WEB-MANAGE's sources section (FR-MANAGE-5, headed \"Manage your sources\" so the page holds one \"Your sources\" heading, WEB-PLAN's) after the upload sections, and builds the upload client from `Services.http` when none is given (NFR-UI-1); the code catalogue gains `material_deleted` (\"You deleted this book. Restore it from Settings → Data.\"). No test of this spec changed."
+
+# ---- Amendment (2026-12-06, task V.goal-web, ADR-0046 Rework row 3; reviewed with SRV-GOAL's web revision):
+# FR-IMPORT-3 gains the goal intake while processing (Q0-Q4, SRV-GOAL FR-GOAL-26) hosted by ImportPage.tsx; the
+# page's copy for it is the `goal` catalogue's (SRV-GOAL owns the panel). INV-IMPORT-3's CSP walk is unchanged; the
+# panel's [browser] states run in e2e/web/goal/goal.spec.ts (SRV-GOAL FR-GOAL-30).
 
 # ---- Paired note (2026-11-24, V/manage; reviewed with WEB-UI FR-UI-30..32): this spec's interface copy moves into
 # `web/src/import/messages.en.ts` (static; the current English) and `messages.ru.ts` (behind `import()`); the upload
