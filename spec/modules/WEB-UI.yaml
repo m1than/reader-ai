@@ -723,7 +723,8 @@ requirements:
       ENTRIES, run and its result recorded in docs/progress.yaml, since a fourth entry once overflowed 390 px by
       119 px. Green: web/src/app/lazy.test.tsx's fallback-nav list (FR-UI-11, the nav shown when the drawer chunk
       fails) also gains `/concepts`; no other oracle changed.
-  # Paired item (2026-12-06, task V.goal-web; SRV-GOAL's web revision, ADR-0046 Rework row 3): reviewed with SRV-GOAL.
+  # Paired item (2026-12-06, task V.goal-web; SRV-GOAL's web revision, ADR-0046 Rework row 3): reviewed with SRV-GOAL
+  # (deep-reviewer rounds 1-3, approve on 35b2a823); promoted with its Red tests.
   - id: FR-UI-35
     text: >-
       **Goal entry points (SRV-GOAL FR-GOAL-25..30).** The route table adds `/courses/$courseId/goal`, SRV-GOAL's goal

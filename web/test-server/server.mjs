@@ -280,6 +280,54 @@ const file = (root, path) => {
   }
 };
 
+// WEB-UI FR-UI-35 (SRV-GOAL's web revision): the goal routes from VEC-GOAL-9. One intake walks the fixture's
+// `sequence` on each accepted step (`POST /__test__/reset` forgets it); the page answers the goal with an open re-ask
+// for any course id.
+const goalFx = JSON.parse(readFileSync(join(repo, 'spec/fixtures/SRV-GOAL/web-bodies.json'), 'utf8'));
+const goal = { at: -1 };
+const goalView = () => {
+  const v = { ...goalFx.views[goalFx.sequence[goal.at]], step: goal.at + 1 };
+  delete v.frame;
+  delete v.consent_texts;
+  return v;
+};
+const goalRoute = (method, path, query, body) => {
+  if (path !== '/api/goal' && !path.startsWith('/api/goal/')) return null;
+  const seq = goalFx.sequence;
+  if (method === 'POST' && path === '/api/goal/intakes') {
+    const fresh = goal.at < 0;
+    if (fresh) goal.at = 0;
+    return [fresh ? 201 : 200, { ...goalView(), frame: goalFx.views.start.frame, consent_texts: goalFx.views.start.consent_texts }];
+  }
+  const one = /^\/api\/goal\/intakes\/[^/]+(\/[a-z]+)?$/.exec(path);
+  if (one) {
+    if (goal.at < 0) return [404, { error: 'intake_unknown' }];
+    const action = one[1];
+    if (!action && method === 'GET') return [200, goalView()];
+    if (!action && method === 'DELETE') return [204, null];
+    if (action === '/steps') {
+      if (body.step !== goal.at + 1) return [409, { error: 'step_stale' }];
+      goal.at = Math.min(goal.at + 1, seq.length - 1);
+      return [200, goalView()];
+    }
+    if (action === '/consent') return [200, { ...goalView(), consent_intake: body.intake === true }];
+    if (action === '/done') goal.at = seq.indexOf('summary');
+    if (action === '/redo') goal.at = 0;
+    if (action === '/approve') {
+      goal.at = seq.indexOf('closed');
+      return [201, goalFx.approved];
+    }
+    return [200, goalView()];
+  }
+  if (path === '/api/goal/attach') return [200, goal.at >= 0 ? goalFx.attach.attached : goalFx.attach.not_attached];
+  if (path === '/api/goal' && method === 'GET') return [200, { ...goalFx.page.with_goal, course_id: query.get('course_id') }];
+  if (path === '/api/goal' && method === 'DELETE') return [204, null];
+  if (path === '/api/goal/versions') return [201, goalFx.version_created];
+  if (path === '/api/goal/reasks') return [200, goalFx.reask.open];
+  if (/^\/api\/goal\/reasks\/[^/]+$/.test(path)) return [200, goalFx.reask_answer];
+  return [404, { error: 'not_found' }];
+};
+
 export const apiRequests = [];
 
 // SRV-AUTH FR-AUTH-21 (paired WEB-UI change): exactly SRV-AUTH's static auth files, under the same CSP and with the
@@ -314,6 +362,7 @@ createServer((req, res) => {
   if (req.method === 'POST' && path === '/__test__/reset') {
     resetCompile(url.searchParams.get('w02'));
     session.role = url.searchParams.get('role') === 'learner' ? 'learner' : 'owner';
+    goal.at = -1;
     res.writeHead(204).end();
     return;
   }
@@ -330,6 +379,7 @@ createServer((req, res) => {
       }
       const firstRun = (req.headers.cookie ?? '').includes('stub-first-run=1');
       const [status, body] =
+        goalRoute(req.method, path, url.searchParams, parsed) ??
         manageRoute(req.method, path, url.searchParams, parsed) ??
         uploadRoute(req.method, path, firstRun) ??
         compileRoute(req.method, path) ??

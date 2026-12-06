@@ -447,6 +447,8 @@ vectors:
 # ---- Amendment (2026-12-06, task V.goal-web, ADR-0046 Rework row 3; reviewed with SRV-GOAL's web revision):
 # FR-MANAGE-3 gains the course menu's "Goal" link and SRV-GOAL's "not needed" lever in "Change dates and pace";
 # FR-MANAGE-4 gains SRV-GOAL's lesson flags on the rows. web/src/manage/course.test.tsx's menu list gains "Goal".
+# deep-reviewer (Fable) rounds 1-3 with SRV-GOAL's web revision (c397ab3c changes, dea0f1e4 changes, 35b2a823
+# approve); approved by agent with its Red tests (web/src/manage/goal.test.tsx, the course.test.tsx list).
 
 owner_notes:
   - "Marking a lesson done or not done is your own progress, not a management action, so it does not appear in Settings → Data → Activity (SRV-EVENTS FR-EVENTS-30: progress is not audited)."

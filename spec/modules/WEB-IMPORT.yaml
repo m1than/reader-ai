@@ -196,7 +196,9 @@ review: "draft 2026-11-23 (V/onboarding). Awaits deep-reviewer. 2026-11-23 (V/pl
 # ---- Amendment (2026-12-06, task V.goal-web, ADR-0046 Rework row 3; reviewed with SRV-GOAL's web revision):
 # FR-IMPORT-3 gains the goal intake while processing (Q0-Q4, SRV-GOAL FR-GOAL-26) hosted by ImportPage.tsx; the
 # page's copy for it is the `goal` catalogue's (SRV-GOAL owns the panel). INV-IMPORT-3's CSP walk is unchanged; the
-# panel's [browser] states run in e2e/web/goal/goal.spec.ts (SRV-GOAL FR-GOAL-30).
+# panel's [browser] states run in e2e/web/goal/goal.spec.ts (SRV-GOAL FR-GOAL-30). deep-reviewer (Fable) rounds 1-3
+# with SRV-GOAL's web revision (c397ab3c changes, dea0f1e4 changes, 35b2a823 approve; SRV-GOAL's `review` lists the
+# findings); approved by agent with its Red test web/src/import/goal.test.tsx.
 
 # ---- Paired note (2026-11-24, V/manage; reviewed with WEB-UI FR-UI-30..32): this spec's interface copy moves into
 # `web/src/import/messages.en.ts` (static; the current English) and `messages.ru.ts` (behind `import()`); the upload
