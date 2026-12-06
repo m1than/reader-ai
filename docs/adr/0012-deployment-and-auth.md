@@ -20,7 +20,7 @@ revisit_when: "Moving from the owner's Mac to a VPS (planned after load measurem
 
 > Amendment proposed by [ADR-0039](0039-knowledge-layers-and-amendment-rules.md) (2026-11-26): one more static Compose service, `worker-judge`, the judge lane for `judge.find`. In force once ADR-0039 is accepted; then, where the two disagree, ADR-0039 wins.
 
-> Amendment proposed by [ADR-0048](0048-notification-lane-and-egress.md) (2026-12-07): one more static Compose service, `worker-notify`, the notification lane, with the networks `notify-db` and `notify-egress`. In force once ADR-0048 is accepted; then, where the two disagree, ADR-0048 wins.
+> Amendment proposed by [ADR-0048](0048-notification-lane-and-egress.md) (2026-12-07): two more static Compose services, `worker-notify` (the notification lane) and `notify-egress-proxy`, with the networks `notify-db`, `notify-proxy` and `notify-egress`. In force once ADR-0048 is accepted; then, where the two disagree, ADR-0048 wins.
 
 Owner decision, 2026-11-20: start as containers, set up volumes properly, configure through Caddy, serve any UI as a self-hosted service. The owner works on macOS; macOS, Windows and Linux must be supported.
 

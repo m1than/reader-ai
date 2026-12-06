@@ -860,6 +860,10 @@ audit_actions:
 # FR-EVENTS-44's fourth end and the SRV-AUTH `timeout_graceful_shutdown` line, OPS-DOD operation `events.stream`
 # (paired, with Green), ADR-0048 revised. Also: the head is per owner; an instance is revalidated; the secret
 # registry's lifecycle; ints above 2^53; the stream's server span is one long span (accepted).
+# Round 3 changes (ADR-0048's option E contradicting its Decision; the lane resting on a proposed ADR, now on
+# ADR-0025; ADR-0039 A4/A8 form), applied: ADR-0048 rewritten (Decision E, the A variant stated, Rework gated rows
+# 4-6 only, estimates, roadmap rows, owner task S2.owner.adr-0048); non-blocking: the stall reason, KIND_MODULES
+# order and the paired test changes, strict JSON mode, the shutdown note, the savepoint allowance.
 # Further paired lines: SRV-AUTH serve/main.py `uvicorn.Config(timeout_graceful_shutdown=5)`; OPS-DOD operation
 # `events.stream` with the four routes of FR-EVENTS-44/-45.
 #
@@ -935,8 +939,9 @@ proposed_event_half:
         **Append on the caller's transaction.** `reader.events.append(conn, kind, payload, *, owner_id) -> int` checks,
         before any statement, raising `EventError`: the kind is in the registry (`event_kind_unknown`); `payload` (a
         mapping or the kind's model; an instance is dumped and revalidated, as `Jobs._validate` does) contains no
-        `Secret` instance (`secret_in_payload`) and validates against the kind's model in strict mode
-        (`event_payload_invalid`; `"2"` is not an int); no string in the validated model holds U+0000 or a lone
+        `Secret` instance (`secret_in_payload`) and validates against the kind's model in Pydantic's strict JSON mode
+        (`model_validate_json` of the JSON-encoded mapping, `strict=True`: `"2"` is not an int, a UUID string is a
+        UUID; `event_payload_invalid`); no string in the validated model holds U+0000 or a lone
         surrogate (`event_payload_invalid`: jsonb or UTF-8 would refuse it at the INSERT); no string leaf of the
         stored form contains, as a substring, a resolved secret value this process holds (`secret_in_payload`,
         FR-EVENTS-10's check with the same values: every `Jobs` the process builds adds its `secret_values` to a
@@ -950,7 +955,9 @@ proposed_event_half:
         (owner_id, kind, payload, trace) … RETURNING id`, with `trace` SRV-OBS's `current_traceparent()` (None outside
         a span), and returns the id. It never commits, rolls back, opens a connection or takes a lock itself. The
         event commits or rolls back with the caller's state change (INV-EVENTS-10). A job handler appends on the
-        run's connection, so a run's events commit with its outcome and a rolled-back run leaves none (FR-EVENTS-4);
+        run's connection, so a run's events commit with its outcome and a rolled-back run leaves none (FR-EVENTS-4,
+        amended: a handler may open and release or roll back its own SAVEPOINTs, `conn.begin_nested()`, on the run's
+        connection; it still never commits or rolls back the run's transaction);
         the run's outcome write, its last statement, then commits behind FR-EVENTS-43's lock wait, so INV-EVENTS-7's
         "one statement plus a commit" bound for a waiter on that key row includes that wait.
         **Published reads** (as FR-EVENTS-17 for `job_keys`; no other module queries `events`):
@@ -1001,7 +1008,8 @@ proposed_event_half:
         streams per api process (the 9th → 429 `too_many_streams`); a stream's slot is freed when its generator ends:
         on a disconnect seen by the server (at the latest at the next keepalive write), the session check, a
         database failure, or the server stopping: the api's uvicorn runs with `timeout_graceful_shutdown=5` (SRV-AUTH
-        paired line in serve/main.py), after which it cancels open streams, so `docker compose stop api` (10 s,
+        paired line in serve/main.py; it applies to every request, so any request still running 5 s after a stop,
+        an upload included, is cancelled), after which it cancels open streams, so `docker compose stop api` (10 s,
         REF-EVENTS-7) ends cleanly with the listener closed and the lifespan shutdown run. No database connection is
         held between reads. The stream's request is one long SERVER span of SRV-OBS's middleware (accepted: one span
         per stream). Ids are JSON numbers; positions and ids stay below 2^53 for the life of a v1 instance (at 1
@@ -1025,7 +1033,8 @@ proposed_event_half:
         for the key, `slept` the number of the caller's `dev.slept` events with that nonce. [db]
     - id: FR-EVENTS-46
       text: >-
-        **The `dev.sleep` job kind.** `reader.jobs.dev` (appended to KIND_MODULES last) declares `dev.sleep` with args
+        **The `dev.sleep` job kind.** `reader.jobs.dev` (KIND_MODULES' integrated order ends `reader.goal.jobs`,
+        `reader.jobs.dev`, `reader.notify.jobs`) declares `dev.sleep` with args
         `{owner_id: UUID, nonce: str, seconds: int 1..120}`, key `[owner_id, nonce]`, queue `dev` (the main lane),
         max_attempts 3, timeout_s 180, no transient exceptions. Its handler awaits `asyncio.sleep(seconds)` (a
         cancellation ends it), then appends `dev.slept` {nonce, attempts: the context's attempt count} on the run's
@@ -1059,7 +1068,10 @@ proposed_event_half:
         promotion. [db]
     - id: FR-EVENTS-49
       text: >-
-        **The `notify` lane** (amends FR-EVENTS-9 and INV-EVENTS-9; ADR-0048, proposed). `LANES` gains `notify`:
+        **The `notify` lane** (amends FR-EVENTS-9 and INV-EVENTS-9). Reason: ADR-0025 (accepted) rules 4 and 5 forbid
+        the main worker, which runs agent stages, to hold the bot token or reach the internet, so SRV-NOTIFY's jobs
+        may not run on the main lane; which service runs this lane is ADR-0048's decision (proposed), not this
+        requirement's. `LANES` gains `notify`:
         queues exactly `notify`, concurrency 1 (pool 5), no start sweep and no sweep queue, start hooks: none.
         Amended FR-EVENTS-9: the main lane serves every catalog queue that no other lane claims (today all but `judge`
         and `notify`), plus the sweep queue. Amended INV-EVENTS-9: a job on a claimed queue is fetched only by the
@@ -1071,8 +1083,10 @@ proposed_event_half:
         queue, else on the sweep queue as before; so `notify.pump.tick` runs on the notify lane whatever the main lane
         is doing (as `jobs.judge_reap` on `judge`). Stalls: the main lane's sweep still covers stalled jobs and unjobbed
         keys of every queue (FR-EVENTS-7, -15), so a stalled `notify` job is recovered within the recovery bound plus
-        the main lane's current job (the judge lane got its own reaper for that; the notify lane's jobs are 30 s
-        each and re-enqueued by the pump, so it gets none). `reader-server --role worker --lane` takes its choices
+        the main lane's current job (up to about an hour behind `search.embed`): a `doing` job of a killed lane keeps
+        its key's procrastinate lock, so the pump's new job for that key cannot start before the sweep finishes the
+        stalled one. Accepted for notifications (a late message, never a lost or duplicated row); the judge lane has
+        its own reaper because its waiter is synchronous. `reader-server --role worker --lane` takes its choices
         from `LANES` (SRV-AUTH paired line). The worker process of a lane passes to `run` every resolved secret it
         holds; for the `notify` lane that includes SRV-NOTIFY's channel secrets, which it resolves at start
         (FR-NOTIFY-17; SRV-AUTH paired line: `_run_worker` calls `reader.notify.config.serving_secrets` when the
@@ -1131,5 +1145,8 @@ proposed_event_half:
     - "server/tests/events/test_dev_db.py [db]: dev routes 404 for a learner and for a non-localhost rp_id; ping 201 and arrives on the stream; sleep enqueues dev.sleep; a worker run ends succeeded with one dev.slept; a simulated kill mid-sleep (stale doing job) → the sweep re-enqueues and the second run writes the only dev.slept (attempts 1); GET /api/dev/sleep/{nonce}"
     - "add to server/tests/jobs/test_judge_requests_db.py [db]: judge_gc deletes terminal jobs older than 24 h on a second all-retention queue and keeps them on a queue with a kind without retention"
     - "change server/tests/jobs/test_lanes.py [unit] and add to test_lanes_db.py [db]: FR-EVENTS-49"
+    - "change server/tests/jobs/test_jobs_unit.py [unit]: KIND_MODULES ends reader.goal.jobs, reader.jobs.dev, reader.notify.jobs; the catalog's kind list gains dev.sleep, notify.deliver, notify.pump; start hooks unchanged"
+    - "change server/tests/auth/test_auth_cli.py [unit] (SRV-AUTH paired): the worker's --lane choices are LANES' keys (main, judge, notify)"
+    - "add to server/tests/events/test_append_db.py: a UUID field given as a string is accepted, an int given as '2' refused (strict JSON mode); a handler-style savepoint rolled back keeps the outer append"
     - "server/tests/events/test_sse_db.py [db]: with one stream open, an in-process uvicorn with timeout_graceful_shutdown=5 stops within 7 s, the slot is freed and the listener closed"
 

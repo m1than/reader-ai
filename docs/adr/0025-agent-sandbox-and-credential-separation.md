@@ -14,7 +14,7 @@ supersedes: []
 
 > Amendment proposed by [ADR-0039](0039-knowledge-layers-and-amendment-rules.md) (2026-11-26): a second worker service, `worker-judge`, joins `worker` on the agent-proxy network for the `judge.find` task only (rules 1–5 and `verified_by`): the caller's per-run handle issued after the reservation, no tools, one CLI spawned per call with no warm pool, at most 4 live tokens and never evicting a `worker` token; the api still never reaches agent-proxy. In force once ADR-0039 is accepted; then, where the two disagree, ADR-0039 wins.
 
-> Amendment proposed by [ADR-0048](0048-notification-lane-and-egress.md) (2026-12-07): rules 4 and 5 gain `worker-notify`, which serves only the `notify` queue, holds the DB DSN and the notification secrets, runs no agent, and reaches Postgres on `notify-db`, Rotel, and the internet through `notify-egress` (or only api.telegram.org through an allowlisting proxy, the ADR's option E). In force once ADR-0048 is accepted; then, where the two disagree, ADR-0048 wins.
+> Amendment proposed by [ADR-0048](0048-notification-lane-and-egress.md) (2026-12-07): rules 4 and 5 gain `worker-notify`, which serves only the `notify` queue, holds the DB DSN and the notification secrets, runs no agent, and reaches Postgres on `notify-db`, Rotel, and api.telegram.org:443 only through `notify-egress-proxy` (no secret), the only member of `notify-egress`. In force once ADR-0048 is accepted; then, where the two disagree, ADR-0048 wins.
 
 ADR-0005 runs agent stages through the Agent SDK. ADR-0014 sandboxes learner code, and ADR-0022 declares the kernel services. `spikes/agent-sdk-container` (2026-11-20, RESULT.md on main, PR #6; deep-reviewer approved in round 3) found:
 

@@ -2353,7 +2353,13 @@ tasks:
         event, channel); POST /api/notifications/test; a fake webhook adapter proving a channel is one class plus its
         config schema. Consumes events, so it needs S2.SRV-EVENTS' event half. stage-2.sh prints it as a GAP fail;
         the phone message is the owner's step." }
-  - { id: S2.notify-deploy, stage: 2, kind: module, track: engineering, status: blocked, needs: [S2.SRV-NOTIFY],
+  - { id: S2.owner.adr-0048, stage: 2, kind: owner, status: blocked,
+      reason: "ADR-0048 (proposed 2026-12-07): which service runs the `notify` lane, its secrets and egress.",
+      ask: "1) Accept E (worker-notify behind an allowlisting proxy to api.telegram.org, recommended) or A (direct
+        route out)? 2) One bot for the agent channel and the product, or a new product bot (recommended)? 3) A
+        restricted Postgres role for worker-notify now or later (recommended later)?" }
+  - { id: S2.notify-deploy, stage: 2, kind: module, track: engineering, status: blocked,
+      needs: [S2.SRV-NOTIFY, S2.owner.adr-0048],
       reason: "ADR-0048 (proposed, 2026-12-07): the worker has no route out and must not hold the bot token (ADR-0025
         rules 4, 5), so the `notify` queue needs its own `worker-notify` service. Accepting an ADR is the owner's gate.",
       ask: "Accept ADR-0048 option A or A+E (recommended E: an allowlisting proxy to api.telegram.org), and choose one
