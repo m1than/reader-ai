@@ -217,6 +217,20 @@ async def test_model_done_at_q7_requests_the_summary_from_the_job(pg: Pg, tmp_pa
         assert (v["phase"], v["by"], v["statement_draft"]) == ("summary", "model", statement)
 
 
+async def test_a_job_requested_summary_with_a_failing_queue_resolves_enqueue_failed(pg: Pg, tmp_path: Path) -> None:
+    """FR-GOAL-9: the job enqueues the summary call its resolution requested through Deps.jobs; an enqueue error
+    resolves that call `error` `enqueue_failed` (FR-GOAL-6), and the summary falls back to the template."""
+    need("reader.goal.routes")
+    jobs, queue = FakeJobs(), FakeJobs(fail=True)
+    async with world(pg, tmp_path) as w, client(w, jobs=jobs) as c:
+        v, probe_call = await at_q7_pending(c, w, jobs)
+        await run_turn(w, probe_call, FakeProvider([Reply('{"done": true}')]), queue)
+        summary = await rows(w.engine, "SELECT state, codes FROM goal_calls WHERE kind = 'summary'")
+        assert len(summary) == 1 and (summary[0][0], list(summary[0][1])) == ("error", ["enqueue_failed"])
+        v = await view(c, v)
+        assert (v["phase"], v["by"]) == ("summary", "template")
+
+
 async def test_resolve_under_a_flipped_stored_flag(pg: Pg, tmp_path: Path) -> None:
     calls = need("reader.goal.calls")
     jobs = FakeJobs()

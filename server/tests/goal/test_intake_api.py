@@ -86,6 +86,21 @@ async def test_too_many_material_drafts(pg: Pg, tmp_path: Path) -> None:
         r = await c.post("/api/goal/intakes", json={"material_id": "m-last", "course_title": "Т", "language": "ru",
                                                      "consent_intake": False})
         assert (r.status_code, r.json()["error"]) == (429, "too_many_drafts")
+        course = await start_intake(c, w)  # a course start is exempt from the material-draft bound
+        assert course["slot"] == "Q1"
+
+
+async def test_a_start_on_a_material_draft_of_a_tombstoned_course(pg: Pg, tmp_path: Path) -> None:
+    need("reader.goal.routes")
+    async with world(pg, tmp_path) as w, client(w) as c:
+        await start_intake(c, w, material="up-9")
+        r = await c.post("/api/goal/attach", json={"material_id": "up-9", "course_id": str(w.courses["ivan"])})
+        assert (r.status_code, r.json()["attached"]) == (200, True)
+        await execute(w.engine, "UPDATE courses SET deleted_at = now(), position = NULL WHERE id = :c",
+                      c=w.courses["ivan"])
+        r = await c.post("/api/goal/intakes", json={"material_id": "up-9", "course_title": "Т", "language": "ru",
+                                                     "consent_intake": False})
+        assert (r.status_code, r.json()["error"]) == (404, "course_unknown")
 
 
 async def test_a_whole_i1_intake_ends_in_the_template(pg: Pg, tmp_path: Path) -> None:
