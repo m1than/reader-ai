@@ -233,7 +233,9 @@ integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-int
 # on the existing worktree (iteration skill §0). The coordinator updates this list at each merge.
 in_flight:
   # Plan: docs/plans/finish-v1-2026-12.md. Owner 2026-12-07: «на сегодня остановимся только на фазе A» — phase B
-  # starts in the next session. Merged into V/wave5 already: ci-parallel, goal-agent-line, goal-web, draft-headroom,
+  # starts in the next session. 2026-12-07 ~00:55 the owner stopped all agents for the day; each branch below is pushed,
+  # and unfinished edits remain uncommitted in its worktree (events-notify 1, learning-rev 14, kb-mcp 18, export 8
+  # files): resume by re-briefing an agent on the same worktree (iteration skill §0). Merged into V/wave5 already: ci-parallel, goal-agent-line, goal-web, draft-headroom,
   # stage-closure, live-fix (A0), web-diagram (A3), pipeline-graded (A2 part 1), ops-gaps (A4).
   - { task: "A2 part 2: V.pipeline-gates", branch: V/pipeline-graded, worktree: reader-ai-wt-pipeline-graded,
       state: "G1 agent plan, G2 publish, /api/costs, reader.example.yaml budgets per D6" }
