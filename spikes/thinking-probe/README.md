@@ -414,6 +414,10 @@ per-probe no-re-roll), `run.sh` (comments and the ledger row's text); `Dockerfil
 - 2026-12-05 21:29Z, agent, `bash spikes/thinking-probe/run.sh` (paid, run `20261205T212903Z`, V/wave4 after the
   merge): measured. Both models fail `override_rejected` (4 override calls, each 400 twice on `disabled`; both
   controls 200 with thinking). $0.0117. The API names `{"type": "between_tools"}` as the off value. RESULT.md.
+- 2026-12-06 14:54Z, agent, `bash spikes/thinking-probe/run.sh` (paid, probe 2, run `20261206T145451Z`, owner confirm
+  round 7): measured. Both models fail `between_tools_rejected`: every request carried `thinking: between_tools`
+  (CLAUDE_CODE_EXTRA_BODY works on the wire) and got 400 "`clear_thinking_20251015` strategy requires `thinking` to
+  be enabled or adaptive". $0. RESULT.md, "Probe 2".
 
 ## Review
 

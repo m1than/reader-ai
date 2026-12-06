@@ -165,6 +165,9 @@ budget:
     - { task: V.owner-judge-first, usd: 0.157790, date: 2026-12-04, funding: live_runs_usd,
         what: "ADR-0040 stage 2 confirmation run 1 (pre-registration fe3f53a22884, morning window, owner-confirm
           round 2); spikes/judge-first-confirm/results/fe3f53a22884/run-1-20261204T050527Z" }
+    - { task: V.spike.thinking-probe, usd: 0.0, date: 2026-12-06, funding: live_runs_usd,
+        what: "thinking-probe probe 2 run 20261206T145451Z, 2 calls per model, both between_tools_rejected (all refused,
+          $0); spikes/thinking-probe/results/20261206T145451Z/" }
     - { task: V.spike.thinking-probe, usd: 0.0117, date: 2026-12-05, funding: live_runs_usd,
         what: "thinking-probe run 20261205T212903Z, <= 3 calls per model, both override_rejected;
           spikes/thinking-probe/results/20261205T212903Z/" }
@@ -3220,6 +3223,10 @@ tasks:
       run: "not run; the coordinator runs `bash spikes/thinking-probe/run.sh` after the merge, then records the run
         log, RESULT.md and the budget.ledger row",
       probe2: { branch: V/thinking-probe-2,
+        result: "2026-12-06 run 20261206T145451Z (owner confirm round 7), $0: both models FAIL between_tools_rejected.
+          CLAUDE_CODE_EXTRA_BODY puts between_tools on the wire, but the CLI's context_management edit
+          clear_thinking_20251015 requires thinking enabled/adaptive, so the API refuses (400). A third arm (also
+          override context_management) needs a new owner decision: the 5 calls per model are used",
         built: "README section 'Probe 2' (pre-registered 2026-12-06): per model B1, B2 with MAX_THINKING_TOKENS=0 +
           CLAUDE_CODE_EXTRA_BODY={\"thinking\":{\"type\":\"between_tools\"}}, no capability override, no new control
           (run 1's controls stand: 225 / 115 thinking tokens); pass iff exactly one 200 per call carrying exactly
