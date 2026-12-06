@@ -149,6 +149,9 @@ test('FR-DOD-4, -5: a case skipped in pytest.xml and passed in a pytest-<name>.x
   // an extra run's input errors name that file
   assert.throws(() => status({ 'pytest-drill.xml': '<testcase classname="c" name="n" />' }),
     (e) => e instanceof InputError && e.message.startsWith('report: pytest-drill.xml: a testcase has no file attribute'));
+  // a nameless case cannot be merged across runs: input error, never a pass
+  assert.throws(() => status({ 'pytest-drill.xml': '<testcase file="tests/cli/test_drill.py" />' }),
+    (e) => e instanceof InputError && e.message.startsWith('report: pytest-drill.xml: a testcase has no classname or name'));
 });
 
 test('FR-DOD-10: the CLI reads pytest-<name>.xml runs from the results directory', () => {

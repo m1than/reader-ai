@@ -185,7 +185,8 @@ requirements:
       report.json. Item status: PASS only if every test file tracing it has at least one passed case and no failed,
       errored or skipped case; a Playwright `flaky` case counts as failed (no assertion retries); a Vitest `todo`
       case counts as skipped; otherwise FAIL if any case failed or errored, else no evidence. A pytest case is
-      identified by its file, classname and name. Within one pytest file a case's status is its worst entry (failed,
+      identified by its file, classname and name (a testcase without any of them is an input error). Within one run
+      (one XML file) a case's status is its worst entry (failed,
       errored, skipped, passed in that order); across pytest.xml and the `pytest-<name>.xml` runs a case is failed or
       errored if it is so in any run, else passed if it passed in any run, else skipped: a skip means that run did
       not execute the case, so another run's pass is its evidence, and nothing that did not run counts as a pass

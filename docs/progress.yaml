@@ -1516,6 +1516,11 @@ tasks:
   - { id: V.DOD-gaps, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.DOD-index],
       branch: V/dod-gaps,
       review_model: "gpt-6-luna; Claude Fable unavailable due to provider weekly limit",
+      fable_review: "2026-12-06, once Fable was available again: deep-reviewer on a903cadd..35454398 (OPS-DOD per-case
+        merge, stage-1/verify-all drill junit, recorded evidence, CI sharding, sandbox fixture): VERDICT approve, no
+        blocking; non-blocking applied by the coordinator (nameless testcase is an input error, OPS-DOD 'one run (one
+        XML file)' wording, ci.yml shard comment). ci-local on 35454398: 5239 passed, 1 failed + 2 errors in
+        tests/tutor/test_tutor_review_db.py under load (7/7 alone)",
       measured: "2026-12-06, gpt-6-luna, on V/dod-skip b217868d: verify-all PASS 69/69 (stage-1 323 s, browser 27 s,
         DoD suites and report 2,109 s); no model calls or SDK spend; FR-CLI-17/-18 item evidence PASS in
         pytest-drill.xml; report exit 0. Earlier, 2026-12-04, on V/wave3 94f5cd1d, run order P1-P5 + timed up:
@@ -3053,6 +3058,11 @@ tasks:
       branch: "V/kernel-runtime-b (spec), V/kernel-runtime-b-code (code, from V/wave3), V/kernelb-vm ([vm] run, from
         V/wave4)",
       review_model: "gpt-6-luna; Claude Fable unavailable due to provider weekly limit",
+      fable_review: "2026-12-06, once Fable was available again: deep-reviewer on a903cadd..35454398 (OPS-DOD per-case
+        merge, stage-1/verify-all drill junit, recorded evidence, CI sharding, sandbox fixture): VERDICT approve, no
+        blocking; non-blocking applied by the coordinator (nameless testcase is an input error, OPS-DOD 'one run (one
+        XML file)' wording, ci.yml shard comment). ci-local on 35454398: 5239 passed, 1 failed + 2 errors in
+        tests/tutor/test_tutor_review_db.py under load (7/7 alone)",
       reason: "resolved 2026-12-05: the owner installed the pf helper and the container system runs; left: the live
         check e2e/live/stage-V-kernel-b.sh (coordinator)",
       ci_failure: "2026-12-06, server pytest sandbox failed twice in GitHub Actions at

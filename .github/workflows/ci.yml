@@ -66,7 +66,8 @@ jobs:
     runs-on: ubuntu-24.04-arm
     strategy:
       fail-fast: false
-      # Directories grouped by their measured duration on the runner (run 46284507562), about 3 min each.
+      # Directories grouped by their measured duration on the runner (run 46284507562), about 3 min each; the
+      # kb-learner shard was added later and is unmeasured.
       matrix:
         include:
           - { shard: search, dirs: tests/search tests/config tests/cli }

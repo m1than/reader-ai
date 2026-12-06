@@ -64,6 +64,7 @@ const pytestCases = (xml, root, name) => [...(xml ?? '').matchAll(/<testcase\b([
   const attr = (key) => decode(m[1].match(new RegExp(`(?:^|\\s)${key}="([^"]*)"`))?.[1] ?? '');
   const file = m[1].match(/\bfile="([^"]*)"/)?.[1];
   if (file === undefined) throw new InputError(`report: ${name}: a testcase has no file attribute (use -o junit_family=xunit1)`);
+  if (!attr('classname') || !attr('name')) throw new InputError(`report: ${name}: a testcase has no classname or name`);
   const body = m[3] ?? '';
   const status = /<failure\b/.test(body) ? 'failed' : /<error\b/.test(body) ? 'error' : /<skipped\b/.test(body) ? 'skipped' : 'passed';
   return [toRepoPath(decode(file), name, root, posix.join(root, 'server')), `${attr('classname')}\u0000${attr('name')}`, status];
