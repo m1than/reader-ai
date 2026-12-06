@@ -988,6 +988,10 @@ requirements:
       answers 401 `unauthenticated` (its session rows are gone, FR-AUTH-10), after which no `webauthn_credentials`
       row and no `users` row with that id exist; the late-violation path through a fault-injected insert; the
       handle reused by a new sign-up.
+      **Promoted revision (goal_delete_revision, ADR-0046 D6, 2026-12-07):** that block's text of this id is
+      normative together with the text above: SRV-GOAL's lock first, then the user row; `delete_goal_data` inside
+      the savepoint before `owns_data`; a refusal raised inside the savepoint and answered outside it. Test:
+      tests/auth/test_manage_goal_db.py.
   - id: FR-AUTH-44
     text: >-
       **Own sessions.** `GET /api/auth/sessions` (`session`) → the caller's unrevoked, unexpired sessions `{sessions:
@@ -1193,7 +1197,9 @@ vectors:
 goal_delete_revision:
   task: V.goal-obs-auth
   branch: V/learning-rev
-  status: draft
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-07
   adr: [ADR-0046, ADR-0017, ADR-0045]
   why: >-
     ADR-0046 D6: "On account deletion, SRV-AUTH FR-AUTH-43 deletes them too [every goal version, the intake turns and

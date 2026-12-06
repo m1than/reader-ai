@@ -1580,8 +1580,8 @@ goal_tutor_revision:
         each only while the document is still over), then the cell text, then the question; so a goal never reduces
         the question or cell text sent. `use` becomes null when both its fields are cut to nothing. A goal whose
         statement is cut to nothing is not sent: the prompt is then built again from the uncut question and cell
-        exactly as without a goal. With SRV-GOAL's caps (FR-GOAL-11: statement 500, where 120, how 200 characters,
-        at most about 3.3 KB escaped) and FR-TUTOR-1's question cap these cuts are reached only by over-cap inputs;
+        exactly as without a goal. With SRV-GOAL's caps (statement 500, where 120, how 200 characters,
+        at most about 3.3 KB escaped; SRV-GOAL FR-GOAL-14 and intake.yaml) and FR-TUTOR-1's question cap these cuts are reached only by over-cap inputs;
         the unit test drives them directly. `prompt_bytes_max` and the sources' drop rule are unchanged. (e) **The
         system prompt** is `goal_tutor_revision.prompt` (answer-v4.md) when the goal is sent, else FR-TUTOR-6's file
         (answer-v2.md); `prompt_sha256` is the hash of the file sent; the floor (FR-TUTOR-7) is computed from the
@@ -1592,14 +1592,16 @@ goal_tutor_revision:
         the goal lock.** The handler's transaction takes no lock on the learner's `users` row before its final
         write (its reads and the `obs.feedback` enqueue write no row that references `users`). Just before that
         write, when a goal was sent, it takes SRV-GOAL's learner lock (`reader.goal.store.lock(conn, owner_id)`) and
-        calls `tutor_input` again; unless that returns a goal with the same version, the answer is stored without
+        calls `tutor_input` again; unless that returns the same goal (the same version and the same `learner_goals`
+        row id, so a delete followed by `import_goals` that reuses the version number does not match; TutorGoal
+        gains the row id, a paired SRV-GOAL FR-GOAL-15 addition), the answer is stored without
         `closing_question` (its `goal_version` is kept: an integer, no goal text). The lock is never held during
         the model call. So a closing question is never written after its goal was deleted, withdrawn or replaced,
         and the order (goal lock, then a row lock on `tutor_questions`) is the one FR-TUTOR-25's caller uses,
         so the two cannot deadlock.
       tests_planned:
         - "server/tests/tutor/test_tutor_goal.py [unit]: VEC-TUTOR-10 arms and `prompt` cases; build_prompt with a goal: the key order question, cell, goal, sources; without a goal the document equals the one built without the argument (no goal key); with over-cap goals, the cut order (use.how, use.where, statement, then cell, then question) with escaped (6-byte) characters, every cut within question_cell_bytes_max, the question and cell sent unchanged while the goal alone can absorb the excess, `use` null when both its fields are cut away, and a statement cut to nothing gives the no-goal document byte for byte; the goal allowed for no cell, an explain cell, and not for `check`, `diagnostic` and `principle_pair` (a synthetic Cell); a goal holding JSON-closing quotes, an instruction and an alias-like `s1` round-trips as one string value and adds no source (INV-TUTOR-3); params.GOAL_FRAMING equals bounds.goal_framing and is `off`; answer-v4.md pinned by path, bytes and sha256, ≤ system_bytes_max, with the goal sentences; answer-v2.md still pinned by tutor_partial_v2.prompt"
-        - "server/tests/tutor/test_tutor_goal_db.py [db]: with goal_framing `all` and an approved goal with consent_tutor, the StageCall carries v4 and the goal key, and the row's answer has goal_version; consent_tutor false, a withdrawn goal, no goal, a deleted course, a focused `check` cell and a focused `diagnostic` question each send v2 without the key and store goal_version null; goal_framing `off` sends nothing; `m3` sends the goal for a question whose arm is goal and not for one whose arm is none (fixed ids from VEC-TUTOR-10); the root carries reader.prompt.version only for a no-goal question; the answer log line holds goal=1 or goal=0 and no goal text; (g) a provider fake that deletes the goal (delete_goal_data in its own connection) before returning a reply with a closing question: the stored answer has no closing_question; another that withdraws the goal: the same"
+        - "server/tests/tutor/test_tutor_goal_db.py [db]: with goal_framing `all` and an approved goal with consent_tutor, the StageCall carries v4 and the goal key, and the row's answer has goal_version; consent_tutor false, a withdrawn goal, no goal, a deleted course, a focused `check` cell and a focused `diagnostic` question each send v2 without the key and store goal_version null; goal_framing `off` sends nothing; `m3` sends the goal for a question whose arm is goal and not for one whose arm is none (fixed ids from VEC-TUTOR-10); the root carries reader.prompt.version only for a no-goal question; the answer log line holds goal=1 or goal=0 and no goal text; (g) a provider fake that deletes the goal (delete_goal_data in its own connection) before returning a reply with a closing question: the stored answer has no closing_question; another that withdraws the goal: the same; the lock is pinned: with another connection holding store.lock(owner), the handler reaches its final write and waits — pg_locks shows its backend awaiting the advisory lock and holding no lock on `users` and no row lock on its question — then that connection runs delete_goal_data and commits, and the stored answer has no closing_question; a goal deleted and re-imported with the same version number during the call (another goal row id) also drops it"
     - id: FR-TUTOR-24
       text: >-
         **Closing question** (ADR-0046 D4). Only for a question sent with a goal, the model's object may carry the
@@ -1636,11 +1638,12 @@ goal_tutor_revision:
       tests_planned: ["test_tutor_goal_db.py [db] (the GET after a goal answer)"]
     - id: FR-TUTOR-3
       text: >-
-        As in force, except the root's `reader.prompt.version`: the handler sets it after deciding whether a goal is
-        sent (FR-TUTOR-23 b), to the registered version of `reader.tutor` (answer-v2.md) when none is sent, and
-        leaves it unset when a goal is sent (goal_tutor_revision choice (5): FR-OBS-18 would read a version of
-        answer-v4 as one of `reader.tutor`). The other root keys and the session marker are set as in force,
-        before any reservation.
+        As in force, except the root's `reader.prompt.version`: when the switch, the arm or the focused cell's kind
+        already excludes a goal (FR-TUTOR-23 b), it is set up front exactly as in force; otherwise it is set once
+        the goal has been read, to the registered version of `reader.tutor` (answer-v2.md) when no goal is sent, and
+        left unset when one is sent (goal_tutor_revision choice (5): FR-OBS-18 would read a version of answer-v4 as
+        one of `reader.tutor`). So with `goal_framing` `off` every root carries it as today. The other root keys and
+        the session marker are set as in force, before any reservation.
       tests_planned: ["test_tutor_goal_db.py [db] (the root keys of a goal and a no-goal question); test_tutor_obs_db.py unchanged"]
     - id: FR-TUTOR-12
       text: "As in force; the worker's answer line adds `goal=<0|1>` (FR-TUTOR-23 f); no goal text, no closing question."
@@ -1677,7 +1680,11 @@ goal_tutor_revision:
         survive it: before the goal run the task exports the course's goal versions (`reader.goal.export
         .goals_jsonl`), then approves the synthetic goal with `consent_tutor`; after the run it deletes the course's
         goal data (`delete_goal_data`, which also clears the run's closing questions) and restores the export
-        (`import_goals`), and checks that the restored current goal equals the exported one. Paired per question:
+        (`import_goals`) in one transaction (a failed import rolls the delete back), and checks that the restored
+        current goal equals the exported one. The export file is learner data: never committed, kept until that
+        check passes. Not restored (not exported, ADR-0046 D2): drafts, intake turns and `goal_reasks` rows, so the
+        re-ask history of the course restarts. Each run's record carries its `GOAL_FRAMING` value, since the `all`
+        build is a dirty tree and its commit alone misdescribes it. Paired per question:
         lost = grounded without the goal and not with it, gained = the reverse; the framing may be switched to `m3`
         iff lost − gained ≤ 2 (chosen, ADR-0046). With no same-configuration repeat this guards against a large
         regression only and cannot show equivalence. Until it passes, `goal_framing` stays `off`.
@@ -1700,9 +1707,11 @@ goal_tutor_revision:
       source: "Written for this revision (2026-12-07): question ids and their arms (sha256 computed with Python's hashlib), and closing-question cases over VEC-TUTOR-1's sent sources; synthetic, no book text, no learner's goal"
       file: spec/fixtures/SRV-TUTOR/goal.yaml
   paired_changes:
+    - { spec: SRV-GOAL, change: "FR-GOAL-15: TutorGoal gains `goal_id` (the learner_goals row id; an id, no text), for FR-TUTOR-23 (g)'s identity check; no SRV-GOAL test changes (test_reads_db reads the fields it names)" }
     - { spec: SRV-GOAL, change: "FR-GOAL-19: GOAL_TEXT_HOLDERS holds `reader.tutor.store:clear_closing_questions` (the sentence 'in this revision it is empty' becomes that entry); reader/goal/store.py's tuple; no SRV-GOAL test changes (test_delete_db monkeypatches the tuple)" }
     - { spec: SRV-OBS, change: "goal_canary_revision: INV-OBS-2 covers the tutor prompt and answer with goal text (test_tutor_goal_obs_db.py); VEC-OBS-4 and FR-OBS-18 unchanged (choice (5))" }
     - { spec: SRV-AUTH, change: "goal_delete_revision: FR-AUTH-43 takes the goal lock, then the users row; FR-TUTOR-23 (g) takes the goal lock while holding no users-row lock, so the two orders agree" }
   defers:
     - "FR-TUTOR-11's panel display of `closing_question` (under the answer, marked as a question to the learner) and SRV-GOAL's Q0 residual wording: the web track (B1, WEB-NOTEBOOK / WEB-SESSION), before `goal_framing` leaves `off`."
     - "Outcome A (one-tap feedback per arm) waits for the roadmap's answer feedback in SRV-TUTOR; NFR-TUTOR-3's outcome B is V.goal-tutor-bench."
+    - "Registering answer-v4.md and linking goal answers to it (choice (5); SRV-OBS FR-OBS-18 and VEC-OBS-4 change then): before `goal_framing` leaves `off`."

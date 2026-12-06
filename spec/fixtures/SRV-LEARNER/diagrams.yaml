@@ -49,7 +49,7 @@ open:
   - { name: "c1's lesson deleted, 0 minutes left", minutes_per_day: 5, rechecks: 5, disputes: 0, route: [[c1, choice], [g, graph]], skipped: [c1], served: [g] }
   - { name: "no study plan", minutes_per_day: null, rechecks: 5, disputes: 0, route: [[c1, choice], [g, graph], [c2, number]], skipped: [], served: [c1, g, c2] }
 
-# roles: FR-LEARNER-25's role function. `state` is the concept's replayed state (`new` when never counted);
+# roles: FR-LEARNER-25's role function. `state` is the concept's replayed state (`new` when the replay holds no state for it);
 # `disputed` true when the concept has an open dispute; `concept` false for a diagram with no concept.
 roles:
   - { name: new, state: new, disputed: false, concept: true, blank: true, role: worked }

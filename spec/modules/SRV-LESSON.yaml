@@ -928,7 +928,8 @@ diagram_revision:
     items, edge claims fact-checked) are SRV-PIPELINE's (ADR-0047 Rework row 5, track A2), not write refusals here; a
     diagram on a `lab` or `check` cell is refused here by the schema (only `explain` and `tradeoff` carry
     `diagram`). A revert (FR-LESSON-30) writes an old blob through FR-LESSON-4: an old blob holds no diagram, so step
-    2b leaves it unchanged and the returned sha256 is the requested one, as manage.py's revert assumes.
+    2b leaves it unchanged, and a blob stored after this revision already holds its blocks, so step 2b is a no-op
+    by idempotency; either way the returned sha256 is the requested one, as manage.py's revert assumes.
   cites: >-
     Decided here (deep-reviewer round 1, finding 5): a diagram's `cite` is the span reference only, with no
     `quote_sha256`, as WEB-DIAGRAM FR-DIAGRAM-5's exact keys and VEC-DIAGRAM-1 have it. FR-LESSON-32 does not collect
@@ -1009,7 +1010,8 @@ diagram_revision:
         `reader.lessons.schema.with_fallbacks(notebook) -> notebook` is pure and idempotent. A cell source stored
         as a list of lines is joined first; the result is a string (nbformat splits it again on write).
         **Recognising a block** (`reader.lessons.schema.fallback_spans(source)`, exported for SRV-PIPELINE's
-        `to_compact` and the web, so every reader uses one recogniser). The source is split into lines after each
+        `to_compact`; the web re-implements it against VEC-LESSON-5's `sources` cases, so WEB-NOTEBOOK inherits the
+        oracle). The source is split into lines after each
         `\n` (a line keeps its terminator; its content is the line without `\n` and without one trailing `\r`). An
         **opening line**'s content is, in CommonMark's terms, a fence: up to 3 spaces, then a run of 3 or more
         backticks or 3 or more tildes, then an info string which, trimmed of spaces and tabs, equals `mermaid

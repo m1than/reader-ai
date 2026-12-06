@@ -2801,7 +2801,17 @@ tasks:
         notebook metadata, `diagram` on explain/tradeoff, the graph answer on check items, the cross-reference
         refusals, the Mermaid fallback written by the store, Item.graph, RevisionItems.diagrams) and SRV-LEARNER
         diagram_revision (graph grading, diagram_shown/diagram_drawn with server-derived ids, roles on session_start,
-        the weighted minutes cut at all three points, the re-check pool without graph items, export, learner_0002)" }
+        the weighted minutes cut at all three points, the re-check pool without graph items, export, learner_0002)",
+      ask: "Not blocking. ADR-0047 D1 assumes Jupyter and VS Code render the Mermaid fallback (info string `mermaid
+        reader-diagram`, fixed by the ADR). spikes/mermaid-fallback (2026-12-07, $0): Mermaid 11.17.2 parses the
+        block; read from source, not run: JupyterLab 4 renders only an info string exactly `mermaid`, so there the
+        fallback shows as readable Mermaid source, not a diagram; VS Code with the Markdown Mermaid extension renders
+        it. Keep the info string (the block stays readable text in Jupyter), or amend ADR-0047 D2 to a plain `mermaid`
+        fence with a marker line, so Jupyter renders it too?",
+      open_points: "For track A2 (SRV-PIPELINE, ADR-0047 Rework row 5): a diagram edge's `cite` is a span locator with
+        no quote_sha256 (WEB-DIAGRAM FR-DIAGRAM-5, SRV-LESSON diagram_revision `cites`); FR-LESSON-32 does not pin its
+        pack and SRV-INGEST's resolver returns text only with a hash. Fact-checking edge claims needs a resolution path
+        for hashless cites, or an amendment of ADR-0047 D2 + WEB-DIAGRAM + SRV-LESSON that adds the hash" }
   - { id: V.goal-tutor-bench, stage: V, kind: spike, status: todo, needs: [V.goal-tutor],
       what: "ADR-0046 D9 M3 outcome B (SRV-TUTOR NFR-TUTOR-3 as revised by goal_tutor_revision): the 40-question bench
         twice on two UTC days, goal_framing `all` with a synthetic goal pre-registered before the run, and `off`;
