@@ -69,7 +69,7 @@ _DELETE_ACCOUNT: Final = tuple(
 
 
 class _HasData(Exception):
-    """FR-AUTH-43: owned data found inside the savepoint; raising rolls the savepoint and the goal delete back."""
+    """FR-AUTH-43: owned data found inside the savepoint; raising rolls the goal delete back."""
 
 
 class _Answer(Exception):
