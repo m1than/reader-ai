@@ -43,8 +43,8 @@ SESSION_COOKIE = "__Host-reader_session"
 MATERIAL = "ab" * 32
 CANARY = "CANARY-SPAN-TEXT-5d1c"
 # VEC-PIPELINE-2's fixed reserves, used as stage floors so the fake prompts' small estimates never decide.
-# VEC-PIPELINE-2's defaults: the draft's 1.40 is above its worst case at the 64,000-token cap (graded_revision)
-BY_NAME_HINT = {"draft": 1.40, "fact_check": 0.38, "adversarial_review": 0.75, "revise": 1.14, "prerequisites": 0.45}
+# VEC-PIPELINE-2's defaults: draft and revise 1.40, above their worst case at the 64,000-token cap (graded_revision)
+BY_NAME_HINT = {"draft": 1.40, "fact_check": 0.38, "adversarial_review": 0.75, "revise": 1.40, "prerequisites": 0.45}
 
 
 def load_yaml(path: Path) -> Any:

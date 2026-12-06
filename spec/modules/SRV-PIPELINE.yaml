@@ -1433,7 +1433,7 @@ graded_revision:
     `ledger.worst_case`).
   not_in_scope: >-
     ADR-0044 (A1 `principle_pair`, `skills_plan`, faceted items): off, since principle-pair-cost failed its rule
-    (RESULT.md 2026-12-05) and the re-measure ran without A1. The revise cap (owner, below). A live paid compile
+    (RESULT.md 2026-12-05) and the re-measure ran without A1. The revise cap is the owner's decision of 2026-12-07 (64,000; owner_items 1). A live paid compile
     (the coordinator runs it after merge, FR-PIPELINE-13). Web screens (WEB-KB already lists batches; a G2 view of
     the run's prerequisites record is WEB-AUTHORING's). SRV-OBS registration of the new prompt file.
 
@@ -1451,7 +1451,8 @@ graded_revision:
     draft_max_output_tokens: 64000    # stages.yaml; RESULT.md re-measure 2026-12-06 (the 2026-12-05 run 1 draft
                                       # reached 32,000 and was cut); the bundled CLI's cap for claude-opus-5-5 is
                                       # 128,000 and its non-streaming fallback 64,000 (progress.yaml remeasure)
-    revise_max_output_tokens: 32000   # unchanged: raising it is the owner's call (owner_items 1)
+    revise_max_output_tokens: 64000   # owner, 2026-12-07 (docs/decisions/2026-12-07-owner-confirm-11.md item 3);
+                                      # the re-measure's revise used 22,427 at the 64,000 measurement setting
     prerequisites_max_output_tokens: 16000  # the report cap; measured 2,140–2,785 (3 runs)
     prerequisites_floor_usd: 0.45     # the largest measured cost, $0.445684, rounded up (stages.yaml convention)
     prerequisites_per_concept: 5      # the spike's PREREQ_PER_CONCEPT_MAX and its prompt's "at most 5 per concept"
@@ -1629,48 +1630,55 @@ graded_revision:
     - id: FR-PIPELINE-13
       text: >-
         As revised by ADR-0039 (D6: each compile task's effective budget equals the $8 run cap, asserted by the
-        live check), checked against the 64,000-token draft. **Reserves** (SRV-AGENT FR-AGENT-9 `worst_case` with
+        live check), checked against the 64,000-token draft and revise (owner, 2026-12-07,
+        docs/decisions/2026-12-07-owner-confirm-11.md item 3: "The revise stage's output cap is 64,000"; the
+        re-measure's revise used 22,427 tokens). **Reserves** (SRV-AGENT FR-AGENT-9 `worst_case` with
         `custom_system`: (1,000 + ceil(prompt characters / 2.0)) × the 1-hour cache-write rate + max output × the
         output rate; Opus $8/M and $20/M, Sonnet $4/M and $10/M), at L02's source of 66,385 characters (the
         spike's rendering, spikes/prerequisites-cost summary.json) with a 52,000-character compact notebook (the
         measured notebook outputs were 42,188–51,844 characters), a 13,000-character failing report and a
         4,000-character fact-check `claims` list (about 94 keys; $0.404 without it): draft (64,000) $1.569; revise
-        (32,000) $1.185; prerequisites (16,000) $0.807; fact_check (Sonnet, 16,000) $0.412; review (16,000)
-        $0.807. At the 300,000-character source bound: draft $2.504, revise $2.120, prerequisites $1.741. The
+        (64,000) $1.825 ($1.185 at the former 32,000); prerequisites (16,000) $0.807; fact_check (Sonnet, 16,000)
+        $0.412; review (16,000) $0.807. At the 300,000-character source bound: draft $2.504, revise $2.760,
+        prerequisites $1.741. The
         stage floors stay the measured ones of stages.yaml (the graded prompts' measured costs, draft $0.714,
         revise $0.896, fact_check $0.275, are above them, but every L02 reserve is its worst case, which is higher
         still; the stage live check re-measures the floors). **The draft task** holds up to five calls per run: the
-        draft, 3 revises and prerequisites. At L02 the sum of their reserves is 1.569 + 3 × 1.185 + 0.807 = $5.93
+        draft, 3 revises and prerequisites. At L02 the sum of their reserves is 1.569 + 3 × 1.825 + 0.807 = $7.85
         ≤ $8.00 (D6), so, as long as each call settles at or below its reserve and no call is retried, no
         draft-task call is refused at L02; a D7 retry (up to 3 attempts per step, each settled) or a continued
         turn settled above its reserve (SRV-AGENT FR-AGENT-9's continued-turn rule; at 64,000 one recovery request
-        roughly doubles a draft) can use that margin. At the source bound the sum is $10.60 > $8.00, where the run
-        cap and the loop rule bind first (the bound is not L02's). **The run cap** under the revised loop plan
-        (P4): a loop plans revise $1.185 + fact_check $0.412 + review $0.807 + prerequisites $0.807 = $3.211 at
-        L02. With the re-measure's settled costs, a first pass that fails at the review ($0.714 + $0.275 + $0.419 =
-        $1.409) and two loops at the measured $1.481 have spent $4.371 before loop 3, which is admitted at 4.371 +
-        3.211 = $7.582 ≤ $8.00 (a $0.42 margin). **The
+        roughly doubles a call) can use that $0.15 margin. At the source bound the sum is $12.53 > $8.00, where the
+        run cap and the loop rule bind first (the bound is not L02's). **The run cap** under the revised loop plan
+        (P4): a loop plans revise $1.825 + fact_check $0.412 + review $0.807 + prerequisites $0.807 = $3.851 at
+        L02, so a loop is admitted only while the run has spent at most 8.00 − 3.851 = $4.149. With the
+        re-measure's settled costs, a first pass that fails at the review ($0.714 + $0.275 + $0.419 = $1.409) and
+        one loop at the measured $1.481 have spent $2.890 (loop 2 admitted at $6.741); after a second loop $4.371,
+        so loop 3 is refused (4.371 + 3.851 = $8.222 > $8.00) and the run stops `loop_cap_run`
+        (`budget_exhausted`) after two loops. At the former 32,000 the same loop 3 was admitted ($3.211 plan,
+        $7.582). This is the stated cost of the owner's decision: on L02 the third loop runs only when the first two
+        passes are cheaper, and every loop's admission needs $0.64 more headroom. **The
         unreviewed progress.yaml claim** "SRV-AGENT reserve at 64,000 ~$1.62 per draft call, within
         reader.example.yaml draft budget_usd_per_lesson 4.0 for two calls" is corrected: the reserve is $1.569
         at L02 (the $1.615 was the spike's own estimate with a 7,000-token CLI allowance, the shipped one uses
         1,000 beside a custom system prompt); two draft calls are $3.14 ≤ $4.00 at L02 but $5.01 > $4.00 at the
         source bound; and two calls is the wrong count, since the draft task carries five. With the example's
         $4.00 and the re-measure's settled costs (draft $0.714, revise $0.896), the loop rule (FR-PIPELINE-23
-        revised, which plans revise $1.185 + prerequisites $0.807 on the draft task) admits loop 1 (0.714 + 1.992
-        = 2.706) and loop 2 (1.611 + 1.992 = 3.603) and refuses loop 3 (2.507 + 1.992 = 4.499 > 4.00,
-        `loop_cap_task`); under D6's $8.00 it admits it (4.499) and the following prerequisites call (3.403 +
-        0.807 = 4.210). So $4.00 is not enough for three loops; FR-PIPELINE-13's D6 value is, and the live check
+        revised, which plans revise $1.825 + prerequisites $0.807 = $2.632 on the draft task) admits loop 1 (0.714
+        + 2.632 = 3.346) and refuses loop 2 (1.611 + 2.632 = 4.243 > 4.00, `loop_cap_task`); under D6's $8.00 the
+        draft task admits all three (loop 3 at 2.507 + 2.632 = 5.139) and the following prerequisites call (3.403 +
+        0.807 = 4.210). So $4.00 is not enough for two loops; FR-PIPELINE-13's D6 value is, and the live check
         refuses to start below it (live.py `check_budgets`). The example file still holds OPS-DEPLOY FR-DEPLOY-12's
         pre-ADR-0039 4.0 / 2.0 / 4.0 (owner_items 2). **Timeouts:** at the measured ~125 output tokens a second
         (26,733 in 213 s, RESULT.md), a 64,000-token request takes ≈ 510 s < SRV-AGENT's 900 s upstream timeout,
-        and with one CLI recovery request ≈ 1,020 s < `stage_job_timeout_s` 1,200 s; a draft needing two or more
-        recovery requests times out and the step dies (`stage_failed`). Measured drafts at the 64,000 cap used
-        20,551 and 24,709 tokens (≤ 39 %), so no capped request has been observed at this cap (stated, not
-        changed). The live run of FR-PIPELINE-13 (after merge, by the coordinator) also records `teaches`, the
+        and with one CLI recovery request ≈ 1,020 s < `stage_job_timeout_s` 1,200 s; a draft or revise needing two
+        or more recovery requests times out and the step dies (`stage_failed`). Measured notebook calls at the
+        64,000 cap used 20,551 and 24,709 tokens (drafts) and 22,427 (revise), ≤ 39 %, so no capped request has
+        been observed at this cap (stated, not changed). The live run of FR-PIPELINE-13 (after merge, by the coordinator) also records `teaches`, the
         prerequisites record and its cost, and the number of `output_invalid` attempts per step (P2), beside the
         approved items.
       tests_planned:
-        - "add to test_prerequisites.py [unit] (FR-PIPELINE-13 arithmetic): ledger.worst_case over the shipped stages.yaml and prompt files at a 66,385-character source, a 52,000-character notebook, a 13,000-character report and a 4,000-character claims list gives the spec's five reserves to the cent, the draft task's five-call sum ≤ the run cap, the $4.00 sequence refuses loop 3 while $8.00 admits it, and the run-cap sequence admits loop 3 at $7.58 (to the cent) with revise at 32,000 and refuses it (> $8.00) with revise at 64,000"
+        - "add to test_prerequisites.py [unit] (FR-PIPELINE-13 arithmetic): ledger.worst_case over the shipped stages.yaml and prompt files at a 66,385-character source, a 52,000-character notebook, a 13,000-character report and a 4,000-character claims list gives the spec's five reserves to the cent, the draft task's five-call sum ($7.85) ≤ the run cap, the $4.00 sequence refuses loop 2 while $8.00 admits all three, and the run-cap sequence admits loop 2 and refuses loop 3 ($8.22 to the cent) at the shipped revise cap 64,000, where a 32,000 revise would have admitted it ($7.58)"
     - id: FR-PIPELINE-23
       text: >-
         As approved (and as revised by kl_route_revision), plus: after the review, the loop's plan holds one
@@ -1695,23 +1703,26 @@ graded_revision:
         - "VEC-PIPELINE-2 recompiles (prerequisites in expect_reused) and test_prerequisites_db.py's recompile case"
     - id: VEC-PIPELINE-1
       source: >-
-        As revised by ADR-0039, plus: draft `max_output_tokens` 64,000 (revise stays 32,000); the stage
+        As revised by ADR-0039, plus: draft and revise `max_output_tokens` 64,000 (revise: the owner's decision of
+        2026-12-07, owner-confirm-11 item 3); the stage
         `{name: prerequisites, task: draft, max_output_tokens: 16000, floor_reserve_usd: 0.45, output:
         prerequisites_report}`; `rules` appends FR-PIPELINE-31's seven names; `order.passed: [prerequisites]`.
         stages.py loads `passed` (default empty) and refuses a `passed` stage that is not declared or has no task.
       file: spec/fixtures/SRV-PIPELINE/stages.yaml
       tests_planned:
-        - "change test_stages.py: the runtime file equals the fixture; draft 64000, revise 32000, prerequisites as above, order.passed; load refuses an undeclared passed stage"
+        - "change test_stages.py: the runtime file equals the fixture; draft 64000, revise 64000, prerequisites as above, order.passed; load refuses an undeclared passed stage"
     - id: VEC-PIPELINE-2
       source: >-
         As revised, with `prerequisites` in every case that stops `passed`: its result row `{stage: prerequisites,
         cost: 0.43}` after the passing review and its stage between the review and findings in `expect_stages`;
-        `reserves` gain `prerequisites: 0.45` and draft 1.40 (above the synthetic draft's 64,000-token worst case,
-        so the table still does not depend on the estimator); a loop's planned sum becomes 1.14 + 0.38 + 0.75 +
-        0.45 = 2.72 (the cases' outcomes are unchanged: loop-cap-before-first-loop 0.84 + 2.72 > 2.0;
-        loop-cap-before-third-loop 2.58 + 2.72 > 4.5 after 1.47 + 2.72 ≤ 4.5; budget-refused-mid-loop 0.84 +
-        2.72 ≤ 4.0; the draft task's largest plan, before loop 3 of four-checks-fail-once, 2.34 + 1.14 + 0.45 =
-        3.93 ≤ 4.00); expect_spent and the recompiles' reuse and planned lists follow; a new case
+        `reserves` gain `prerequisites: 0.45`, and draft and revise become 1.40 (above the synthetic notebook
+        calls' worst case at the 64,000-token cap, about 1.31, so the table still does not depend on the
+        estimator); the default draft task budget becomes 8.00 (D6; at 4.00 the draft task's plan before loop 3 of
+        four-checks-fail-once, 2.34 + 1.40 + 0.45 = 4.19, would refuse it); a loop's planned sum becomes 1.40 +
+        0.38 + 0.75 + 0.45 = 2.98 (the cases' outcomes are unchanged: loop-cap-before-first-loop 0.84 + 2.98 >
+        2.0; loop-cap-before-third-loop 1.47 + 2.98 = 4.45 ≤ 4.5, then 2.58 + 2.98 > 4.5; budget-refused-mid-loop
+        0.84 + 2.98 = 3.82 ≤ 4.0; loop-cap-task's draft task 0.6 + 1.40 + 0.45 ≤ 4.00 while its review 0.75 >
+        0.70); expect_spent and the recompiles' reuse and planned lists follow; a new case
         `prerequisites-refused` (cap 1.70: draft 0.6 + fact_check 0.24 + review 0.5 = 1.34, then 1.34 + 0.45 >
         1.70) ends budget_exhausted with findings and no prerequisites row
       file: spec/fixtures/SRV-PIPELINE/loop-cases.yaml
@@ -1737,7 +1748,7 @@ graded_revision:
     (empty `teaches`), so no batch (about $0.4 at L02, stated, not prevented).
 
   owner_items:
-    - "1. The revise output cap stays 32,000 (the pre-registration made 64,000 a measurement setting only). The re-measure's one revise used 22,427 tokens (70 % of 32,000). Raising it to 64,000 adds $0.64 to each revise reserve at L02 ($1.825 instead of $1.185): the draft task's five-call worst case becomes $7.85 ≤ $8.00, but under the run cap a loop then plans $3.851 instead of $3.211, and the measured sequence of FR-PIPELINE-13 (first pass failing at the review, two loops) is refused its third loop (4.371 + 3.851 = $8.22 > $8.00, `loop_cap_run`) where 32,000 admits it ($7.58). The other lever is patch-based revise (confirm round 3 item 8). Your call."
+    - "1. Decided by you on 2026-12-07 (owner-confirm-11 item 3): the revise cap is 64,000, set here. Its consequence, for the record: each revise reserve at L02 is $1.825 instead of $1.185; the draft task's five-call worst case is $7.85 ≤ $8.00 ($0.15 margin); under the run cap a loop plans $3.851, so on the re-measure's costs a lesson whose first pass and two loops fail is stopped before its third loop (4.371 + 3.851 = $8.22 > $8.00, `loop_cap_run`, state budget_exhausted), where 32,000 would have admitted it ($7.58). Patch-based revise or a higher run cap would restore the third loop."
     - "2. deploy/reader.example.yaml still sets draft 4.0, fact_check 2.0, review 4.0 (OPS-DEPLOY FR-DEPLOY-12, sized before ADR-0039 for two calls per task). With 3 loops and this stage, $4.00 on the draft task stops L02 at 2 loops (FR-PIPELINE-13's arithmetic). Your reader.yaml needs 8.00 per compile task for the live check (D6, live.py); the example's change is OPS-DEPLOY's D6 item, not made here."
     - "3. New concepts are labelled from their ids (English slugs such as `double spend`) until the drafter is asked for labels in the lesson's language (an unmeasured prompt change)."
     - "4. Where you approve the batch (WEB-KB at /concepts) you see its concepts and edges, but not the edges the stage dropped as cycles or the order conflicts: those are in the run's G2 record (`GET /api/compiles/{run}` → `g2.prerequisites`) until a G2 screen shows them (WEB-AUTHORING). An edge's source is a raw span id (on the legacy pack `<sha>:<seq>`, no page) labelled by WEB-KB as unverified and model-named."

@@ -33,8 +33,9 @@ def test_runtime_stages_file_equals_the_fixture() -> None:
     assert p.stages["draft"].floor_reserve_usd == Decimal("0.61")
     assert p.stages["fact_check"].max_output_tokens == 16000
     assert "secrets" not in p.reference_libraries and "hashlib" in p.reference_libraries
-    # graded_revision (VEC-PIPELINE-1): the draft's cap 64,000, revise 32,000; prerequisites after a passed stop
-    assert p.stages["draft"].max_output_tokens == 64000 and p.stages["revise"].max_output_tokens == 32000
+    # graded_revision (VEC-PIPELINE-1): draft and revise 64,000 (revise: owner-confirm-11 item 3); prerequisites after
+    # a passed stop
+    assert p.stages["draft"].max_output_tokens == 64000 and p.stages["revise"].max_output_tokens == 64000
     pre = p.stages["prerequisites"]
     assert (pre.task, pre.max_output_tokens, pre.floor_reserve_usd, pre.output) == (
         "draft", 16000, Decimal("0.45"), "prerequisites_report"

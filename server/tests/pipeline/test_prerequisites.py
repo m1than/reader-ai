@@ -212,11 +212,12 @@ def _reserves(revise_cap: int | None = None) -> dict[str, Decimal]:
 def test_the_reserves_at_l02_match_the_spec() -> None:
     r = _reserves()
     assert {k: _cents(v) for k, v in r.items()} == {
-        "draft": Decimal("1.57"), "revise": Decimal("1.19"), "prerequisites": Decimal("0.81"),
+        "draft": Decimal("1.57"), "revise": Decimal("1.83"), "prerequisites": Decimal("0.81"),
         "fact_check": Decimal("0.41"), "adversarial_review": Decimal("0.81"),
     }
+    assert _cents(_reserves(32_000)["revise"]) == Decimal("1.19")  # the former cap
     five = r["draft"] + 3 * r["revise"] + r["prerequisites"]
-    assert _cents(five) == Decimal("5.93") and five <= Decimal("8.00")
+    assert _cents(five) == Decimal("7.85") and five <= Decimal("8.00")
     assert math.isclose(float(r["draft"]), 1.569, abs_tol=0.0015)
 
 
@@ -233,18 +234,19 @@ def _loops_admitted(budget: Decimal) -> tuple[int, Decimal]:
     return loops, spent
 
 
-def test_a_four_dollar_draft_task_refuses_the_third_loop_and_eight_admits_it() -> None:
-    assert _loops_admitted(Decimal("4.00"))[0] == 2
+def test_a_four_dollar_draft_task_refuses_the_second_loop_and_eight_admits_all() -> None:
+    assert _loops_admitted(Decimal("4.00"))[0] == 1
     loops, spent = _loops_admitted(Decimal("8.00"))
     assert loops == 3
     assert spent + _reserves()["prerequisites"] <= Decimal("8.00")  # the prerequisites call after loop 3
 
 
-@pytest.mark.parametrize(("revise_cap", "admitted"), [(None, True), (64_000, False)])
-def test_the_run_cap_admits_loop_three_only_at_the_current_revise_cap(revise_cap: int | None, admitted: bool) -> None:
+@pytest.mark.parametrize(("revise_cap", "total", "admitted"), [(None, "8.22", False), (32_000, "7.58", True)])
+def test_the_run_cap_on_the_third_loop(revise_cap: int | None, total: str, admitted: bool) -> None:
+    """At the shipped 64,000 revise cap the measured sequence gets loop 2 and is refused loop 3."""
     r = _reserves(revise_cap)
     plan = r["revise"] + r["fact_check"] + r["adversarial_review"] + r["prerequisites"]
+    assert FIRST_PASS_FAILING_AT_REVIEW + LOOP + plan <= Decimal("8.00")  # loop 2
     before_loop_3 = FIRST_PASS_FAILING_AT_REVIEW + 2 * LOOP
     assert (before_loop_3 + plan <= Decimal("8.00")) is admitted
-    if admitted:
-        assert _cents(before_loop_3 + plan) == Decimal("7.58")
+    assert _cents(before_loop_3 + plan) == Decimal(total)

@@ -225,7 +225,7 @@ async def test_provenance_and_citations_of_every_revision(pg: Pg, tmp_path: Path
         assert cited > 0
         assert status["g2"]["publishable"] is False
         assert status["spent_usd"] == str(await _spent(env, run))
-        assert status["task_budgets"] == {"draft": "4.0", "fact_check": "2.0", "review": "4.0"}
+        assert status["task_budgets"] == {"draft": "8.0", "fact_check": "2.0", "review": "4.0"}  # VEC-PIPELINE-2
 
 
 async def test_recompiles_reuse_unchanged_steps(pg_container: tuple[Pg, Any], tmp_path: Path) -> None:

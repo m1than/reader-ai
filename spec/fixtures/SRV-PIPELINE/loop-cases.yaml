@@ -11,16 +11,18 @@
 # call, no compile_steps row). `loop_fits` lists the loop rule's answers in order for the pure test (null = fits);
 # the [db] test gets the same answers from SRV-AGENT's real `loop_fits_limit` and the costs below.
 # `reserves` fix the reserve per model stage (the stage floors) so the table does not depend on the estimator; a loop's
-# planned sum is then revise 1.14 + fact_check 0.38 + review 0.75 + prerequisites 0.45 = 2.72 (graded_revision: the
-# loop plan holds the prerequisites call that follows a passing loop, FR-PIPELINE-23 revised). The draft's 1.40 is above
-# the synthetic draft's worst case at its 64,000-token cap (about 1.31). Task budgets are per run (FR-AGENT-9); stages
+# planned sum is then revise 1.40 + fact_check 0.38 + review 0.75 + prerequisites 0.45 = 2.98 (graded_revision: the
+# loop plan holds the prerequisites call that follows a passing loop, FR-PIPELINE-23 revised). The draft's and revise's
+# 1.40 are above the synthetic notebook calls' worst case at their 64,000-token cap (about 1.31). The draft task's 8.00
+# is D6's (at 4.00 the plan before loop 3 of four-checks-fail-once, 2.34 + 1.40 + 0.45 = 4.19, would refuse it).
+# Task budgets are per run (FR-AGENT-9); stages
 # map to tasks as draft→draft, revise→draft, prerequisites→draft, fact_check→fact_check, adversarial_review→review.
 # graded_revision: every run that stops `passed` runs `prerequisites` (a model call, no revision) before `findings`.
 # `open_cells` counts the open cells the findings step appends (check_not_run cells are blocking).
 defaults:
   cap: 8.00
-  reserves: { draft: 1.40, fact_check: 0.38, adversarial_review: 0.75, revise: 1.14, prerequisites: 0.45 }
-  task_budgets: { draft: 4.00, fact_check: 2.00, review: 4.00 }
+  reserves: { draft: 1.40, fact_check: 0.38, adversarial_review: 0.75, revise: 1.40, prerequisites: 0.45 }
+  task_budgets: { draft: 8.00, fact_check: 2.00, review: 4.00 }
 cases:
   - name: clean-first-pass
     results:
@@ -109,7 +111,7 @@ cases:
     results:
       - { stage: draft, cost: 0.6 }
       - { stage: fact_check, cost: 0.24, unsupported: 1, contradicted: 0 }
-    # spent 0.84 + the loop's 2.72 = 3.56 > 2.0: the loop does not start
+    # spent 0.84 + the loop's 2.98 = 3.82 > 2.0: the loop does not start
     loop_fits: [run]
     expect_stages: [draft, rules, lab_verification, fact_check, findings]
     expect_state: budget_exhausted
@@ -124,7 +126,7 @@ cases:
       - { stage: revise, cost: 0.87, lab: fail }
       - { stage: revise, cost: 0.87 }
       - { stage: fact_check, cost: 0.24, unsupported: 1, contradicted: 0 }
-    # before loop 2: spent 1.47 + 2.72 = 4.19 <= 4.5; before loop 3: spent 2.58 + 2.72 = 5.30 > 4.5
+    # before loop 2: spent 1.47 + 2.98 = 4.45 <= 4.5; before loop 3: spent 2.58 + 2.98 = 5.56 > 4.5
     loop_fits: [null, null, run]
     expect_stages: [draft, rules, revise, rules, lab_verification, revise, rules, lab_verification, fact_check,
       findings]
@@ -145,7 +147,7 @@ cases:
     expect_refusals: [loop_cap_task]
     expect_loops: 0
     expect_open_cells: { blocking: 2, nonblocking: 0 }
-  - name: budget-refused-mid-loop    # the loop fit by its estimate (0.84 + 2.72 = 3.56 <= 4.0); the revise cost more,
+  - name: budget-refused-mid-loop    # the loop fit by its estimate (0.84 + 2.98 = 3.82 <= 4.0); the revise cost more,
                                      # so the review is refused
     cap: 4.0
     results:

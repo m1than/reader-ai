@@ -3230,14 +3230,16 @@ tasks:
         (FR-PIPELINE-31); a new `prerequisites` stage after a passed stop (Opus, draft task, 16,000, floor 0.45) that
         drops cycle-closing edges through SRV-KB acyclic, reports G1-order conflicts and proposes the lesson's new
         concepts and edges as one SRV-KB batch (withdrawn by findings when a run ends without one); stages.yaml draft
-        cap 64,000 (revise stays 32,000: the owner's call); FR-PIPELINE-13's task budget checked against the 64,000
-        reserve. A1 / skills_plan stay off",
+        and revise caps 64,000 (revise: owner, 2026-12-07, owner-confirm-11 item 3); FR-PIPELINE-13's task budget and
+        run cap checked against both reserves. A1 / skills_plan stay off",
       budget_check: "FR-PIPELINE-13 revised (arithmetic in the spec): the progress claim 'reserve at 64,000 ~$1.62
         per draft call, within reader.example.yaml draft budget_usd_per_lesson 4.0 for two calls' is corrected: the
         shipped reserve is $1.569 at L02 (the spike's $1.615 used a 7,000-token CLI allowance, shipped 1,000); two
         calls $3.14 <= $4.00 at L02 but $5.01 > $4.00 at the 300,000-character bound; the draft task carries five
-        calls (draft, 3 revises, prerequisites): $5.93 <= $8.00 (D6) at L02; at $4.00 and the re-measure's settled
-        costs the loop rule refuses loop 3 (loop_cap_task)" }
+        calls (draft, 3 revises at 64,000, prerequisites): $7.85 <= $8.00 (D6) at L02; at $4.00 and the re-measure's
+        settled costs the loop rule refuses loop 2 (loop_cap_task). Run cap: a loop plans $3.851 at L02, so on the
+        re-measure's costs a first pass failing at the review plus two loops ($4.371) is refused loop 3 ($8.22 >
+        $8.00, loop_cap_run); at 32,000 it was admitted ($7.58)" }
   - { id: V.learner-spec, stage: 6, kind: design, status: done, needs: [V.adr-learner-model],
       branch: "V/learner-model-spec, then V/learner-impl",
       what: "spec/modules/SRV-LEARNER.yaml: ADR-0041 plus ADR-0043 Decision 3 (accepted 2026-12-04, no longer

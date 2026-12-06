@@ -14,8 +14,8 @@
 #   draft 17,591; revise 25,825; fact_check 6,617 (summary-style, see below); review 8,517. Caps: 32,000 for notebook
 #   stages (1.24x the largest measured); 16,000 for reports. graded_revision: the graded draft reached 32,000 once
 #   (spikes/prerequisites-cost, 2026-12-05) and used 20,551 and 24,709 at a 64,000 cap (re-measure 2026-12-06), so the
-#   draft's cap is 64,000; revise stays 32,000 (the owner's call; the re-measure's revise used 22,427). prerequisites:
-#   measured 2,140-2,785, the 16,000 report cap.
+#   draft's cap is 64,000; revise is 64,000 too (owner, 2026-12-07, docs/decisions/2026-12-07-owner-confirm-11.md
+#   item 3; the re-measure's revise used 22,427). prerequisites: measured 2,140-2,785, the 16,000 report cap.
 # floor_reserve_usd: the largest measured cost of the stage on L02 (run 1/run 2): draft 0.605/0.296, fact_check
 #   0.242/0.235, review 0.520/0.501, revise 0.871/0.738, rounded up; prerequisites 0.446 (re-measure), rounded up. The
 #   reserve actually used is max(floor, worst-case estimate) per SRV-AGENT FR-AGENT-9. The reordered stages keep these
@@ -37,7 +37,7 @@ stages:
   - { name: lab_verification,   task: none,       max_output_tokens: 0,     floor_reserve_usd: 0.0,  output: lab_report }
   - { name: fact_check,         task: fact_check, max_output_tokens: 16000, floor_reserve_usd: 0.25, output: fact_report }
   - { name: adversarial_review, task: review,     max_output_tokens: 16000, floor_reserve_usd: 0.53, output: review_report }
-  - { name: revise,             task: draft,      max_output_tokens: 32000, floor_reserve_usd: 0.88, output: notebook }
+  - { name: revise,             task: draft,      max_output_tokens: 64000, floor_reserve_usd: 0.88, output: notebook }
   - { name: prerequisites,      task: draft,      max_output_tokens: 16000, floor_reserve_usd: 0.45, output: prerequisites_report }
   - { name: findings,           task: none,       max_output_tokens: 0,     floor_reserve_usd: 0.0,  output: notebook }
 rules: [explain_without_claims, claim_uncited, cell_uncited, citation_stripped, lab_reference_missing,
