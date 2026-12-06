@@ -1,6 +1,6 @@
 # Definition of Done
 
-Commit bbc931f2. Report exit code 0. FAIL lines in live.log that no operation maps: 0.
+Commit b217868d. Report exit code 0. FAIL lines in live.log that no operation maps: 0.
 
 | Operation | Gate | Status | functional | security | privacy | a11y | latency | cost | observability | recovery |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -36,8 +36,8 @@ Commit bbc931f2. Report exit code 0. FAIL lines in live.log that no operation ma
 | obs.view — Open the traces dashboard and the observability page | tracked | MISSING | PASS | MISSING | MISSING | MISSING | MISSING | NA | PASS | MISSING |
 | obs.evaluate — Record a bench result and label a lesson or an answer | tracked | MISSING | PASS | PASS | MISSING | MISSING | MISSING | NA | MISSING | PASS |
 | obs.judge — Label judge outputs and start a judge evaluation | tracked | MISSING | MISSING | MISSING | MISSING | MISSING | MISSING | MISSING | MISSING | PASS |
-| stack.backup — Back up the stack (reader backup DIR) | tracked | MISSING | MISSING | MISSING | PASS | NA | MISSING | NA | PASS | MISSING |
-| stack.restore — Restore the stack from a backup (reader restore DIR) | tracked | MISSING | MISSING | MISSING | PASS | NA | MISSING | NA | PASS | MISSING |
+| stack.backup — Back up the stack (reader backup DIR) | tracked | MISSING | PASS | PASS | PASS | NA | MISSING | NA | PASS | PASS |
+| stack.restore — Restore the stack from a backup (reader restore DIR) | tracked | MISSING | PASS | PASS | PASS | NA | MISSING | NA | PASS | PASS |
 | stack.up — Start the stack (reader up) | tracked | MISSING | PASS | MISSING | PASS | NA | MISSING | NA | PASS | PASS |
 | stack.down — Stop the stack (reader down, reader watcher stop) | tracked | MISSING | PASS | PASS | PASS | NA | MISSING | NA | PASS | PASS |
 | stack.status — Show stack health (reader status, reader watcher status) | tracked | MISSING | PASS | PASS | PASS | NA | MISSING | NA | PASS | PASS |
@@ -83,7 +83,7 @@ Commit bbc931f2. Report exit code 0. FAIL lines in live.log that no operation ma
 | lesson.open | 0 | – | – | – | 0 | – | – | – | – |
 | cell.run | 30 | 17 | 18 | p95 ≤ 500 ms; n ≥ 30; target; NFR-KERNEL-1, roadmap SRV-KERNEL row; reviewer measured 47 ms median, 51 ms p95 over 30 runs direct to the gateway | 0 | – | – | – | – |
 | cell.interrupt | 0 | – | – | – | 0 | – | – | – | – |
-| cell.reset | 3 | 1812 | 2567 | p95 ≤ 30000 ms; n ≥ 3; baseline; FR-KERNEL-5 reset deadline (a hard deadline, so a baseline); measured 1.12–1.20 s round trips over 3 resets (docs/progress.yaml:541, OPS-SANDBOX) | 0 | – | – | – | – |
+| cell.reset | 3 | 2061 | 2819 | p95 ≤ 30000 ms; n ≥ 3; baseline; FR-KERNEL-5 reset deadline (a hard deadline, so a baseline); measured 1.12–1.20 s round trips over 3 resets (docs/progress.yaml:541, OPS-SANDBOX) | 0 | – | – | – | – |
 | cell.run_all | 0 | – | – | – | 0 | – | – | – | – |
 | course.import | 0 | – | – | – | 0 | – | – | – | – |
 | lesson.compile | 0 | – | – | p95 ≤ 2700000 ms; n ≥ 1; target; NFR-PIPELINE-1, 45 min per lesson (ADR-0005 / spikes/compile-cost pass criterion); measured 8.3–9.4 min for L02. n_min 1: each sample costs ≈ $2.4–3.0 (structural) | 0 | – | – | – | ≤ $4.350000 per run; n ≥ 1; target; ADR-0005 per-lesson target ($100 for 23 lessons); the SRV-PIPELINE run cap is $8.00 (bounds.run_cap_usd, a declared deviation); measured $2.42–2.97 for L02 |
@@ -306,17 +306,11 @@ Commit bbc931f2. Report exit code 0. FAIL lines in live.log that no operation ma
 
 ### stack.backup
 
-- stack.backup × functional — no evidence in this run for item FR-CLI-17
-- stack.backup × security — no evidence in this run for item FR-CLI-17
 - stack.backup × latency — no sourced budget (FR-CLI-17 bounds pg_dump at 600 s, a hard deadline)
-- stack.backup × recovery — no evidence in this run for item FR-CLI-17
 
 ### stack.restore
 
-- stack.restore × functional — no evidence in this run for item FR-CLI-18
-- stack.restore × security — no evidence in this run for item FR-CLI-18
 - stack.restore × latency — no sourced budget (FR-CLI-18 bounds pg_restore at 600 s, a hard deadline)
-- stack.restore × recovery — no evidence in this run for item FR-CLI-18
 
 ### stack.up
 

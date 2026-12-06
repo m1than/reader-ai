@@ -1516,8 +1516,11 @@ tasks:
   - { id: V.DOD-gaps, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.DOD-index],
       branch: V/dod-gaps,
       review_model: "gpt-6-luna; Claude Fable unavailable due to provider weekly limit",
-      measured: "2026-12-04, agent, on V/wave3 94f5cd1d, run order P1-P5 + timed up: verify-all PASS 60/60 (stage-1
-        182 s, browser 27 s, DoD suites 1,904 s); paid slice compile L02 + 40-question tutor bench PASS, $4.1927 by
+      measured: "2026-12-06, gpt-6-luna, on V/dod-skip b217868d: verify-all PASS 69/69 (stage-1 323 s, browser 27 s,
+        DoD suites and report 2,109 s); no model calls or SDK spend; FR-CLI-17/-18 item evidence PASS in
+        pytest-drill.xml; report exit 0. Earlier, 2026-12-04, on V/wave3 94f5cd1d, run order P1-P5 + timed up:
+        verify-all PASS 60/60 (stage-1 182 s, browser 27 s, DoD suites 1,904 s); paid slice compile L02 +
+        40-question tutor bench PASS, $4.1927 by
         the ledger; timings from the slice; stack.up 39.6 s; dod-report rc 0. docs/dod/INDEX.md: 49 lines with
         MISSING cells left (107 at the start), no FAIL. Left: P6-P12 per cell_plan (latency budgets without a
         source, observability log lines, privacy canaries, the backup-restore drill on a throwaway project, two
@@ -1595,8 +1598,12 @@ tasks:
         in stage-1.sh, test_restore_drill.py, operations.yaml and OPS-CLI FR-CLI-18 (H2 pairs the test with its
         spec): \"restored database holds this run's live-check passkey\" -> \"restored database holds the drill's
         passkey row\". stage-1.sh runs the drill's pytest with --basetemp under its work directory (removed on exit).
-        Not run against the stack here; the coordinator's next verify-all is the evidence (record its drill duration,
-        9 of 9 drill labels, the work directory gone). Review: deep-reviewer round 1 on 4d001e9b VERDICT approve (no
+        Follow-up V/dod-skip: stage-1.sh writes pytest-drill.xml with junit_logging=no; report.mjs merges test cases
+        across pytest.xml and pytest-drill.xml, so FR-CLI-17/-18 now pass item evidence (all six functional/security/
+        recovery cells). verify-all on b217868d PASS 69/69, stage-1 323 s, browser 27 s, DoD suites/report 2,109 s;
+        report exit 0, no unmatched live failures. Confirmed drill labels in the live report and the throwaway
+        restore-seed project was removed. Codex gpt-6-luna review found no blocking findings after Claude Fable hit
+        its weekly limit. Review: deep-reviewer round 1 on 4d001e9b VERDICT approve (no
         blocking; non-blocking applied in ce8ba832); round 2 on ce8ba832 VERDICT approve (no blocking; killed-run
         note completed).",
       producers: "2026-12-04 (V/dod-gaps), unexecuted against the stack (no Docker, no reader up, no spend in this

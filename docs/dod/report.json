@@ -1,5 +1,5 @@
 {
-  "commit": "bbc931f2",
+  "commit": "b217868d",
   "exit_code": 0,
   "live_fail_unmapped": 0,
   "operations": [
@@ -3425,8 +3425,8 @@
           "source": "FR-KERNEL-5 reset deadline (a hard deadline, so a baseline); measured 1.12–1.20 s round trips over 3 resets (docs/progress.yaml:541, OPS-SANDBOX)"
         },
         "n": 3,
-        "p50_ms": 1812,
-        "p95_ms": 2567,
+        "p50_ms": 2061,
+        "p95_ms": 2819,
         "per": null
       },
       "missing": 3,
@@ -5162,7 +5162,7 @@
             {
               "id": "FR-CLI-17",
               "kind": "item",
-              "status": "NONE"
+              "status": "PASS"
             },
             {
               "id": "stage-1: reader backup",
@@ -5170,10 +5170,8 @@
               "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for item FR-CLI-17"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "security",
@@ -5181,7 +5179,7 @@
             {
               "id": "FR-CLI-17",
               "kind": "item",
-              "status": "NONE"
+              "status": "PASS"
             },
             {
               "id": "stage-1: backup files are 0600",
@@ -5189,10 +5187,8 @@
               "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for item FR-CLI-17"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "privacy",
@@ -5244,13 +5240,11 @@
             {
               "id": "FR-CLI-17",
               "kind": "item",
-              "status": "NONE"
+              "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for item FR-CLI-17"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         }
       ],
       "fail": 0,
@@ -5263,7 +5257,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 4,
+      "missing": 1,
       "status": "MISSING",
       "title": "Back up the stack (reader backup DIR)"
     },
@@ -5284,7 +5278,7 @@
             {
               "id": "FR-CLI-18",
               "kind": "item",
-              "status": "NONE"
+              "status": "PASS"
             },
             {
               "id": "stage-1: fresh stack (volumes recreated)",
@@ -5307,10 +5301,8 @@
               "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for item FR-CLI-18"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "security",
@@ -5318,13 +5310,11 @@
             {
               "id": "FR-CLI-18",
               "kind": "item",
-              "status": "NONE"
+              "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for item FR-CLI-18"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         },
         {
           "criterion": "privacy",
@@ -5376,7 +5366,7 @@
             {
               "id": "FR-CLI-18",
               "kind": "item",
-              "status": "NONE"
+              "status": "PASS"
             },
             {
               "id": "stage-1: restored database holds the drill's passkey row",
@@ -5389,10 +5379,8 @@
               "status": "PASS"
             }
           ],
-          "gaps": [
-            "no evidence in this run for item FR-CLI-18"
-          ],
-          "status": "MISSING"
+          "gaps": [],
+          "status": "PASS"
         }
       ],
       "fail": 0,
@@ -5405,7 +5393,7 @@
         "p95_ms": null,
         "per": null
       },
-      "missing": 4,
+      "missing": 1,
       "status": "MISSING",
       "title": "Restore the stack from a backup (reader restore DIR)"
     },
