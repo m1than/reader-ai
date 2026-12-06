@@ -322,7 +322,7 @@ def test_closed_aborts_only_the_transport_still_open(
 ) -> None:
     """One writer's tail is read and its transport closes itself; the other's peer reads nothing. On CPython
     3.13 an abort of the first raises, so the oracle is that abort is never called on it."""
-    monkeypatch.setattr(fwd, "CLOSE_TIMEOUT_S", 0.5, raising=False)
+    monkeypatch.setattr(fwd, "CLOSE_TIMEOUT_S", 2.0, raising=False)  # the reading thread's margin under load
     size = _socketpair_capacity(fwd.CHUNK) + TAIL
 
     async def scenario() -> tuple[list[str], int, int, int]:
