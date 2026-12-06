@@ -60,6 +60,7 @@ while IFS= read -r l; do
     SKIP\ *) printf '  \033[33mSKIP\033[0m %s\n' "${l#SKIP }"; SKIPPED+=("${l#SKIP }") ;;
   esac
 done <"$OUT/obs.txt"
-((rc == 0)) || [[ $LIVE_FAIL -gt 0 ]] || check "obs_live.py exited cleanly" bash -c 'tail -n 3 "$1"; exit 1' _ "$OUT/obs.txt"
+crashed() { tail -n 3 "$OUT/obs.txt"; return 1; }   # the last lines name what stopped it
+((rc == 0)) || [[ $LIVE_FAIL -gt 0 ]] || check "obs_live.py exited cleanly" crashed
 printf '\nSKIP: %d check(s) could not run on this stack (not counted as passes)\n' "${#SKIPPED[@]}"
 summary

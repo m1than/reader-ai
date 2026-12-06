@@ -83,7 +83,7 @@ def guarded(name: str, fn: Any, *args: Any, **kwargs: Any) -> Any:
     exception's type only, and the next group still runs (cleanup runs in main's `finally` either way)."""
     try:
         return fn(*args, **kwargs)
-    except Exception as e:  # noqa: BLE001 - every failure must be a FAIL line, not a traceback after PASS lines
+    except Exception as e:  # every failure is a FAIL line, never a traceback after PASS lines
         rep(False, f"{name} ran to the end", type(e).__name__)
         return None
 
@@ -530,7 +530,8 @@ def main() -> int:
                     "READER_URL": APP, "READER_CA_SPKI": spki or "",
                     "NODE_EXTRA_CA_CERTS": str(root), "SHOTS": str(out), "READER_SESSION": owner,
                 }
-                done = guarded("browser checks", subprocess.run, ["node", a.browser], env=env, timeout=900, check=False)
+                argv = ["node", a.browser]
+                done = guarded("browser checks", subprocess.run, argv, env=env, timeout=900, check=False)
                 if done is not None:
                     rep(done.returncode == 0, "browser checks exited cleanly", str(done.returncode))
     finally:
