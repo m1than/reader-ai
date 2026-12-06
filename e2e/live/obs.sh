@@ -44,7 +44,11 @@ mkdir -p "$OUT"
 section "observability (SRV-OBS)"
 check "api answers /api/healthz" curl -fsSk "$READER_URL/api/healthz"
 args=(--project "$PROJECT" --out "$OUT")
-if ((BROWSER)); then args+=(--browser "$ROOT/e2e/live/lib/obs_browser.mjs"); fi
+if ((BROWSER)); then
+  # obs_browser.mjs resolves Playwright from the live suite's node_modules (absent in a fresh worktree)
+  [[ -d "$ROOT/e2e/web/live/node_modules" ]] || (cd "$ROOT/e2e/web/live" && npm ci --no-audit --no-fund --silent)
+  args+=(--browser "$ROOT/e2e/live/lib/obs_browser.mjs")
+fi
 if ((CREDIT)); then args+=(--with-credit); fi
 rc=0
 (cd "$ROOT" && uv run --project server python -I e2e/live/lib/obs_live.py "${args[@]}") >"$OUT/obs.txt" 2>&1 || rc=$?
@@ -56,6 +60,6 @@ while IFS= read -r l; do
     SKIP\ *) printf '  \033[33mSKIP\033[0m %s\n' "${l#SKIP }"; SKIPPED+=("${l#SKIP }") ;;
   esac
 done <"$OUT/obs.txt"
-((rc == 0)) || [[ $LIVE_FAIL -gt 0 ]] || check "obs_live.py exited cleanly" false
+((rc == 0)) || [[ $LIVE_FAIL -gt 0 ]] || check "obs_live.py exited cleanly" bash -c 'tail -n 3 "$1"; exit 1' _ "$OUT/obs.txt"
 printf '\nSKIP: %d check(s) could not run on this stack (not counted as passes)\n' "${#SKIPPED[@]}"
 summary

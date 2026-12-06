@@ -47,6 +47,7 @@ COOKIE = "__Host-reader_session"
 LEARNER = "live-check"
 SESSION_TTL_MIN = 30
 NFR_OBS_1_S = 30  # SRV-OBS NFR-OBS-1: a finished job's trace is visible within 30 s
+SEARCH_SLACK_S = 60  # the find's full-text searches look at traces started from 60 s before the request on
 SAMPLE = 20  # summary trace ids opened against MLflow
 VEC_OBS_2 = HERE.parents[2] / "spec" / "fixtures" / "SRV-OBS" / "cli-span-keys.yaml"
 CHAIN = ("job tutor.answer", "agent.call", "claude_code.interaction", "claude_code.llm_request")
@@ -75,6 +76,16 @@ def rep(ok: bool, name: str, detail: str = "") -> bool:
 def skip(name: str, why: str) -> None:
     """A check that could not run on this stack's data: counted apart by obs.sh, never a silent pass."""
     print(f"SKIP {name}\t{why}", flush=True)
+
+
+def guarded(name: str, fn: Any, *args: Any, **kwargs: Any) -> Any:
+    """Run one group of checks; an exception (a timeout, an unexpected body) is a FAIL line naming the group and the
+    exception's type only, and the next group still runs (cleanup runs in main's `finally` either way)."""
+    try:
+        return fn(*args, **kwargs)
+    except Exception as e:  # noqa: BLE001 - every failure must be a FAIL line, not a traceback after PASS lines
+        rep(False, f"{name} ran to the end", type(e).__name__)
+        return None
 
 
 def info(obj: Any) -> None:
@@ -399,8 +410,12 @@ def find_checks(c: httpx.Client, owner: str, with_credit: bool) -> None:
     if gate == "never_judge":
         rep(body.get("judge_ran") is False, "find: no judge ran (zero credit)", str(body.get("judge_skip")))
     trace: dict[str, Any] | None = None
+    # Full text bounded by time, as the UI's `?q=` runs under its time range: an unbounded `trace.text ILIKE` scans
+    # every stored span in MLflow's SQLite store (measured 2026-12-07 on the owner's stack: no answer in 300 s, while
+    # the single MLflow worker stays busy; with the bound, under 0.1 s).
+    since = f"trace.timestamp_ms > {int((asked - SEARCH_SLACK_S) * 1000)}"
     search = {"locations": [{"type": "MLFLOW_EXPERIMENT", "mlflow_experiment": {"experiment_id": "0"}}],
-              "filter": f"trace.text ILIKE '%{marker}%'", "max_results": 5}
+              "filter": f"{since} AND trace.text ILIKE '%{marker}%'", "max_results": 5}
     while trace is None and time.time() < asked + NFR_OBS_1_S:
         s = c.post(f"{DASH}/ajax-api/3.0/mlflow/traces/search", json=search,
                    headers={"Cookie": f"{COOKIE}={owner}", "Origin": DASH})
@@ -432,7 +447,7 @@ def find_checks(c: httpx.Client, owner: str, with_credit: bool) -> None:
     policy = str(body.get("policy_version", ""))
     r = c.post(f"{DASH}/ajax-api/3.0/mlflow/traces/search", headers={"Cookie": f"{COOKIE}={owner}", "Origin": DASH},
                json={"locations": [{"type": "MLFLOW_EXPERIMENT", "mlflow_experiment": {"experiment_id": "0"}}],
-                     "filter": f"trace.text ILIKE '%{policy}%'", "max_results": 50})
+                     "filter": f"{since} AND trace.text ILIKE '%{policy}%'", "max_results": 50})
     found = [t.get("trace_id") for t in (r.json().get("traces", []) if r.status_code == 200 else [])]
     rep(len(policy) == 64 and (trace["trace"].get("trace_info") or {}).get("trace_id") in found,
         "find: ?q=<policy_version> finds the trace (FR-OBS-16)", str(r.status_code))
@@ -498,25 +513,26 @@ def main() -> int:
     try:
         if all(created):
             with httpx.Client(verify=str(root), timeout=30, follow_redirects=False) as c:
-                gate_checks(c, owner, learner)
-                ids = summary_checks(c, owner, learner)
-                target = dashboard_target(c, owner)
-                lessons_checks(c, owner, a.project)
-                catalog_checks(c, owner)
-                find_checks(c, owner, a.with_credit)
-                jaeger_checks(c, owner, learner, target)
+                guarded("gate checks", gate_checks, c, owner, learner)
+                ids = guarded("summary checks", summary_checks, c, owner, learner) or []
+                target = guarded("dashboard target", dashboard_target, c, owner)
+                guarded("lessons checks", lessons_checks, c, owner, a.project)
+                guarded("catalog checks", catalog_checks, c, owner)
+                guarded("find checks", find_checks, c, owner, a.with_credit)
+                guarded("jaeger checks", jaeger_checks, c, owner, learner, target)
                 (out / "summary-trace-ids.json").write_text(json.dumps(ids))
                 (out / "dashboard-trace.json").write_text(json.dumps(target))
                 if a.with_credit:
-                    credit_checks(c, owner)
+                    guarded("credit checks", credit_checks, c, owner)
             if a.browser:
                 env = {
                     "PATH": web_live.node_path(), "HOME": os.environ.get("HOME", ""),
                     "READER_URL": APP, "READER_CA_SPKI": spki or "",
                     "NODE_EXTRA_CA_CERTS": str(root), "SHOTS": str(out), "READER_SESSION": owner,
                 }
-                rc = subprocess.run(["node", a.browser], env=env, timeout=900, check=False).returncode
-                rep(rc == 0, "browser checks exited cleanly", str(rc))
+                done = guarded("browser checks", subprocess.run, ["node", a.browser], env=env, timeout=900, check=False)
+                if done is not None:
+                    rep(done.returncode == 0, "browser checks exited cleanly", str(done.returncode))
     finally:
         rep(one_row(a.project, o_del), "owner session row deleted (one row, by id)")
         rep(one_row(a.project, l_del), "learner session row deleted (one row, by id)")
