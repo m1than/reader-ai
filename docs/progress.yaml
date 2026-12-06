@@ -2781,8 +2781,9 @@ tasks:
         spec carries validateScene on store/serve/paste/import, the in-session link guard, hidden tools'
         shortcuts and the library trigger's focus, Storybook build with the plugin, a non-SPA font path, and the
         plugin hardening items from the result review" }
-  - { id: V.adr-visual-diagrams, stage: V, kind: design, status: blocked, needs: [V.spike.excalidraw-patch],
+  - { id: V.adr-visual-diagrams, stage: V, kind: design, status: done, needs: [V.spike.excalidraw-patch],
       branch: V/diagrams-adr,
+      owner_decision: "2026-12-06 confirm round 9: ADR-0047 accepted (see V.owner.adr-0047)",
       reason: "ADR status is the owner's (H3): docs/adr/0047-visual-diagrams-excalidraw.md is `proposed`, with
         spec/modules/WEB-DIAGRAM.yaml as `draft`. Also: deep-reviewer did not return approve within the four allowed
         rounds (round 4: changes, 1 blocking, fixed in f22b9f16); the owner-allowed fifth round returned changes (3
@@ -2896,8 +2897,10 @@ tasks:
         Not drafted by the spike. Integration path after V.spike.excalidraw-patch PASS: the build-time patch of
         0.18.1 (spikes/excalidraw-csp/patch/), CSP unchanged; validateScene remains mandatory" }
   # ADR-0047 records (A4), added by the coordinator in the merge of V/diagrams-adr into V/wave4.
-  - { id: V.owner.adr-0047, stage: V, kind: owner, status: blocked, needs: [],
+  - { id: V.owner.adr-0047, stage: V, kind: owner, status: done, needs: [],
       adr: docs/adr/0047-visual-diagrams-excalidraw.md,
+      result: "2026-12-06 confirm round 9 (docs/decisions/2026-12-06-owner-confirm-9.md, 169cf36c): ADR-0047 accepted
+        with the recommended answers 1-8; diagram_cost_by_agent $16",
       owner_decision: "2026-12-06 confirm round 6: a fifth deep-reviewer round on f22b9f16 is allowed; acceptance is
         decided after it",
       reason: "ADR status is the owner's (H3); deep-reviewer returned changes in 4 rounds (AGENTS.md: blocked after
