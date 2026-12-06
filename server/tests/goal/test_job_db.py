@@ -75,7 +75,7 @@ async def test_the_stage_call(pg: Pg, tmp_path: Path) -> None:
         )
         assert call.floor_usd == Decimal(0)
         assert call.thinking_off is True and call.abort_on_retry is True
-        assert call.between_tools is False  # FR-GOAL-7: the intake does not opt in to FR-AGENT-13 (a2)
+        assert call.api_thinking_off is False  # FR-GOAL-7: the intake does not opt in to FR-AGENT-13 (a2)
         assert 7.5 <= call.deadline_s <= 8.0  # 10 s from submission, 2 s already gone
         assert await scalar(w.engine, "SELECT state FROM goal_calls WHERE id = :i", i=call_id) == "done"
 

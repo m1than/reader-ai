@@ -151,7 +151,7 @@ async def _precheck(deps: Deps, engine: AsyncEngine, call_id: uuid.UUID) -> tupl
             run_cap_usd=params.INTAKE_CAP_USD, daily_budget_usd=params.INTAKE_DAILY_USD, thinking_off=True,
             abort_on_retry=True,
             deadline_s=max((row["deadline_at"] - now).total_seconds(), 0.0),
-            between_tools=False,  # FR-GOAL-7: no opt-in to FR-AGENT-13 (a2)
+            api_thinking_off=False,  # FR-GOAL-7: no opt-in to FR-AGENT-13 (a2)
         )
         return call, (row["kind"], row["deadline_at"])
 

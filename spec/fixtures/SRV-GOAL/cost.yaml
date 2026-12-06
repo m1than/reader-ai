@@ -21,7 +21,7 @@
 # are billed at the output rate, and max_output_tokens = the largest valid output (600) + a thinking allowance (900)
 # = 1500, so the reserve and the caps already price it. Probe 3 passed on tool-less Sonnet 5.5 calls with
 # CLAUDE_CODE_DISABLE_THINKING=1 + between_tools (run 20261206T152221Z), and SRV-AGENT's FR-AGENT-13 (a2) ships that
-# pair opt-in per call (StageCall.between_tools, default False). The intake's call does not opt in, so it gets (a3),
+# pair opt-in per call (StageCall.api_thinking_off, default False). The intake's call does not opt in, so it gets (a3),
 # MAX_THINKING_TOKENS=0 alone, and is budgeted here. Opting in is a later SRV-GOAL amendment, after FR-AGENT-13's
 # measurement of the intake's JSON output contract under the pair.
 
