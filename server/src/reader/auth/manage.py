@@ -24,6 +24,7 @@ from reader.api.http import Ctx, Handler, error, set_cookie
 from reader.auth.handles import WHITE_SPACE
 from reader.auth.policy import SESSION_COOKIE
 from reader.auth.store import digest
+from reader.goal import store as goal_store
 from reader.jobs import audit
 
 log = logging.getLogger("reader.auth")
@@ -65,6 +66,10 @@ _DELETE_ACCOUNT: Final = tuple(
         "DELETE FROM users WHERE id = :u",
     )
 )
+
+
+class _HasData(Exception):
+    """FR-AUTH-43: owned data found inside the savepoint; raising rolls the savepoint (and the goal delete) back."""
 
 
 class _Answer(Exception):
@@ -230,6 +235,9 @@ async def delete_person(ctx: Ctx) -> Response:
     target = _target(ctx)
     confirm = (await _body(ctx)).get("confirm")
     async with ctx.engine.begin() as conn:
+        # goal_delete_revision: SRV-GOAL's learner lock before the users row (every goal write takes that lock,
+        # then a key-share lock on the row through its foreign key).
+        await goal_store.lock(conn, target)
         user = (await conn.execute(_LOCK, {"u": target})).first()
         if user is None:
             return error(404, "not_found")
@@ -239,14 +247,16 @@ async def delete_person(ctx: Ctx) -> Response:
             return error(409, "not_learner")
         if not isinstance(confirm, str) or confirm != user.handle:
             return error(400, "confirm_mismatch")
-        if await owns_data(conn, target):
-            return error(409, "user_has_data")
         try:
             async with conn.begin_nested():
+                # The goal data goes first, so it never stops the deletion; a refusal raised in here rolls it back.
+                await goal_store.delete_goal_data(conn, target)
+                if await owns_data(conn, target):
+                    raise _HasData
                 for statement in _DELETE_ACCOUNT:
                     await conn.execute(statement, {"u": target, "h": user.handle})
-        except IntegrityError:
-            # A row written by a table owns_data read before the lock reached it: back to the savepoint.
+        except (IntegrityError, _HasData):
+            # Other owned data, or a row written by a table owns_data read before the lock reached it.
             return error(409, "user_has_data")
         await audit.record(conn, ctx.signed_in.id, "user.delete", str(target), {})
     log.info("auth user_deleted %s", target)
