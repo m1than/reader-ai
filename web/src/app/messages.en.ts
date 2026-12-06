@@ -15,6 +15,7 @@ const en = {
   'loading.observability': 'Loading observability',
   'loading.settings': 'Loading the settings',
   'loading.concepts': 'Loading concepts',
+  'loading.goal': 'Loading your goal',
   // header (FR-UI-11)
   'header.courses': 'Courses',
   'header.main_nav': 'Main',

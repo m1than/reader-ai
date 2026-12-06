@@ -2,6 +2,7 @@
 import { Button } from '@acme/ui/button';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError } from '../../app/api';
+import { NotNeededLever } from '../../goal/flags';
 import { textLang, useT } from '../../ui/i18n';
 import { ChevronIcon, WarningIcon } from '../../ui/icons';
 import type { Confirmed, PlanApi, PlanBody, Preview, StoredPlan } from './api';
@@ -17,6 +18,8 @@ export interface PlanSectionProps {
   stored: StoredPlan | null;
   locale: string;
   today?: () => string;
+  /** FR-IMPORT-6 (ADR-0046): the page's hook after a confirm; true when the page hosts that course's goal panel. */
+  onCreated?: ((materialId: string, courseId: string) => boolean) | undefined;
 }
 
 type Field = keyof Fields;
@@ -72,7 +75,7 @@ function NumberField(props: {
   );
 }
 
-export function PlanSection({ api, materialId, stored, locale, today = () => localDate(new Date()) }: PlanSectionProps) {
+export function PlanSection({ api, materialId, stored, locale, today = () => localDate(new Date()), onCreated }: PlanSectionProps) {
   const ids = useId();
   const t = useT('import/plan', en);
   const [fields, setFields] = useState<Fields>({
@@ -93,6 +96,8 @@ export function PlanSection({ api, materialId, stored, locale, today = () => loc
   const [sending, setSending] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [done, setDone] = useState<Confirmed | null>(null);
+  // FR-IMPORT-6 (ADR-0046): where "Next: your goal" points, once the page has been told of the new course.
+  const [goalHere, setGoalHere] = useState<boolean | null>(null);
   const latest = useRef(0);
   const { errors, value } = check(fields, t);
 
@@ -146,9 +151,9 @@ export function PlanSection({ api, materialId, stored, locale, today = () => loc
     setSending(true);
     setConfirmError(null);
     try {
-      setDone(
-        await api.confirm({ ...shown.body, plan_sha256: shown.preview.plan_sha256, compile_first: compileFirst }),
-      );
+      const confirmed = await api.confirm({ ...shown.body, plan_sha256: shown.preview.plan_sha256, compile_first: compileFirst });
+      setDone(confirmed);
+      setGoalHere(onCreated ? onCreated(materialId, confirmed.course_id) : null);
     } catch (e) {
       const code = codeOf(e);
       setConfirmError(code);
@@ -262,6 +267,8 @@ export function PlanSection({ api, materialId, stored, locale, today = () => loc
                     ) : null}
                     {suggest?.minutes_per_day == null && suggest?.total_weeks == null ? <p>{t('plan.choose_more')}</p> : null}
                   </div>
+                  {/* FR-IMPORT-5 (ADR-0046 D7): on a re-plan, the goal's "not needed" lessons as one more lever. */}
+                  {stored?.course_id ? <NotNeededLever courseId={stored.course_id} fits={false} /> : null}
                 </div>
               ) : null}
               <dl className={lines.notices.length > 0 ? 'plan-figures is-unfit' : 'plan-figures'}>
@@ -338,6 +345,11 @@ export function PlanSection({ api, materialId, stored, locale, today = () => loc
               <p>
                 <a href="/">{t('done.list')}</a>
               </p>
+              {goalHere !== null ? (
+                <p>
+                  <a href={goalHere ? '#goal' : `/courses/${encodeURIComponent(done.course_id)}/goal`}>{t('done.goal')}</a>
+                </p>
+              ) : null}
             </div>
           ) : null}
         </div>

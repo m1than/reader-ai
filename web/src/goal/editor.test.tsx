@@ -33,7 +33,7 @@ const initial = {
 const mount = async (props: Partial<ComponentProps<Mod['GoalEditor']>>) => {
   const { GoalEditor } = await load<Mod>(() => import('./GoalEditor'));
   expect(GoalEditor).toBeTypeOf('function');
-  const onSubmit = vi.fn(async () => undefined);
+  const onSubmit = vi.fn(async (_body: Record<string, unknown>) => undefined);
   render(<GoalEditor mode="page" initial={initial} onSubmit={onSubmit} {...props} />);
   return onSubmit;
 };

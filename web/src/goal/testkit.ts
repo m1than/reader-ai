@@ -110,7 +110,7 @@ export interface GoalServer {
 
 /** A fake fetch. The intake walks `sequence` on each accepted step; `overrides` keys are "<METHOD> <path with query>"
  * or "<METHOD> <path>". */
-export const goalServer = (opts: { overrides?: Record<string, Override>; fx?: GoalFixture; start?: string } = {}): GoalServer => {
+export const goalServer = (opts: { overrides?: Record<string, Override> | undefined; fx?: GoalFixture; start?: string } = {}): GoalServer => {
   const fx = opts.fx ?? goalFixture();
   const log: Req[] = [];
   let at = Math.max(0, fx.sequence.indexOf(opts.start ?? 'start'));

@@ -9,6 +9,7 @@ import type { LessonSummary } from '../app/api';
 import { useServices } from '../app/context';
 import { queries } from '../app/queries';
 import { textLang, useLocale } from '../ui/i18n';
+import { LessonFlag } from '../goal/flags';
 import { useManageApi, useOwner, useRefresh } from './hooks';
 import { downloadName, positions, problem, type Problem } from './model';
 import { ActionsMenu, codeOf, ConfirmDialog, ProblemLine, RenameField, useManageT, type MenuItemSpec } from './primitives';
@@ -162,8 +163,11 @@ export function useLessonManage(lesson: LessonSummary): { items: MenuItemSpec[];
 /** The row's menu (FR-MANAGE-4), in FR-UI-6's manage slot. */
 export function LessonActions({ lesson }: { lesson: LessonSummary }) {
   const { items, node, trigger } = useLessonManage(lesson);
+  const owner = useOwner();
   return (
     <span className="lesson-actions">
+      {/* FR-MANAGE-4 (ADR-0046 D4): the goal's focus and "not needed" flags, for the owner, on the list's rows. */}
+      {owner ? <LessonFlag courseId={lesson.course_id} lessonId={lesson.lesson_id} /> : null}
       <ActionsMenu label={lesson.title} items={items} triggerRef={trigger} />
       {node}
     </span>

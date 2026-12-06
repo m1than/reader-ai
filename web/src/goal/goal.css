@@ -1,0 +1,308 @@
+/* SRV-GOAL's web revision under Calm (FR-GOAL-30): tokens only, the library's --acme-space-* steps, the app's radii
+   (WEB-UI FR-UI-10), UI chrome in the library sans, the shell's 2px focus outline. The intake panel, the goal page,
+   the editor, the lesson picks, the flags and the lever. */
+.goal-panel,
+.goal-page {
+  font-family: var(--acme-font);
+}
+
+.goal-panel {
+  margin: var(--acme-space-6) 0 0;
+  padding: var(--acme-space-4);
+  border: 1px solid var(--acme-border);
+  border-radius: var(--radius-block);
+}
+
+.goal-panel h2,
+.goal-page h2 {
+  margin: 0 0 var(--acme-space-3);
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+
+.goal-page h2 {
+  margin-top: var(--acme-space-6);
+}
+
+.goal-step,
+.goal-editor,
+.goal-current {
+  display: flex;
+  flex-direction: column;
+  gap: var(--acme-space-3);
+  margin: var(--acme-space-3) 0 0;
+}
+
+.goal-step > p,
+.goal-current > p {
+  margin: 0;
+}
+
+.goal-step [data-goal-focus]:focus:not(:focus-visible),
+.goal-picks legend:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.goal-frame,
+.goal-hint,
+.goal-probe-mark,
+.goal-note {
+  margin: 0;
+  color: var(--acme-text-muted);
+  font-size: 0.875rem;
+}
+
+.goal-question,
+.goal-chips-label {
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+.goal-statement {
+  font-size: 1.125rem;
+  overflow-wrap: break-word;
+}
+
+.goal-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--acme-space-1);
+  margin: 0;
+}
+
+.goal-field label,
+.goal-redo label {
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.goal-panel textarea,
+.goal-page textarea,
+.goal-panel input[type='text'],
+.goal-page input[type='text'],
+.goal-dialog input[type='text'],
+.goal-panel select,
+.goal-page select {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 38rem;
+  padding: var(--acme-space-2);
+  border: 1px solid var(--acme-border);
+  border-radius: var(--radius-control);
+  background: var(--acme-surface);
+  color: var(--acme-text);
+  font: inherit;
+}
+
+.goal-panel textarea,
+.goal-page textarea {
+  resize: vertical;
+}
+
+.goal-error {
+  margin: 0;
+  color: var(--acme-danger);
+  font-size: 0.875rem;
+}
+
+.goal-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--acme-space-2);
+  margin: var(--acme-space-3) 0 0;
+  padding: var(--acme-space-2) var(--acme-space-3);
+  border-inline-start: 3px solid var(--acme-warning);
+  border-radius: var(--radius-block);
+  background: var(--acme-hover);
+}
+
+.goal-notice p {
+  margin: 0;
+}
+
+.goal-consent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--acme-space-1);
+  margin: var(--acme-space-3) 0 0;
+}
+
+.goal-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--acme-space-2);
+}
+
+.goal-check input {
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin: 0;
+  accent-color: var(--acme-accent);
+}
+
+.goal-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--acme-space-2) var(--acme-space-3);
+}
+
+.goal-chips-label {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.goal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--acme-space-1);
+}
+
+.goal-chip input {
+  margin: 0;
+  accent-color: var(--acme-accent);
+}
+
+.goal-picks,
+.goal-uses {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.goal-picks legend,
+.goal-uses legend {
+  padding: 0;
+  margin: 0 0 var(--acme-space-2);
+  font-weight: 600;
+}
+
+.goal-pick-list,
+.goal-lesson-list,
+.goal-version-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.goal-pick-row,
+.goal-lesson {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--acme-space-2) var(--acme-space-3);
+  padding: var(--acme-space-2) 0;
+  border-bottom: 1px solid var(--acme-border);
+}
+
+.goal-pick-title {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}
+
+.goal-offer {
+  flex-basis: 100%;
+}
+
+.goal-use {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  gap: var(--acme-space-2);
+  align-items: end;
+  margin: 0 0 var(--acme-space-2);
+}
+
+@media (max-width: 39.98rem) {
+  .goal-use {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.goal-selects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--acme-space-3);
+}
+
+.goal-selects .goal-field {
+  flex: 1 1 12rem;
+}
+
+.goal-redo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--acme-space-2);
+}
+
+.goal-redo select {
+  inline-size: auto;
+}
+
+.goal-fields {
+  margin: 0;
+}
+
+.goal-field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+  gap: var(--acme-space-1) var(--acme-space-3);
+  padding: var(--acme-space-1) 0;
+}
+
+@media (max-width: 39.98rem) {
+  .goal-field-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.goal-field-row dt {
+  color: var(--acme-text-muted);
+  font-size: 0.875rem;
+}
+
+.goal-field-row dd {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.goal-card {
+  margin: var(--acme-space-3) 0 0;
+  padding: var(--acme-space-3) var(--acme-space-4);
+  border: 1px solid var(--acme-border);
+  border-radius: var(--radius-block);
+}
+
+.goal-card p {
+  margin: 0 0 var(--acme-space-2);
+  overflow-wrap: break-word;
+}
+
+.goal-version-list li {
+  padding: var(--acme-space-1) 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-export {
+  margin: var(--acme-space-6) 0 0;
+}
+
+.goal-lever {
+  margin: var(--acme-space-2) 0 0;
+}
+
+.goal-flag {
+  font-size: 0.75rem;
+}
+
+.goal-dialog {
+  max-width: min(36rem, 100%);
+  overflow-wrap: break-word;
+}
+
+.goal-dialog-body p {
+  margin: 0 0 var(--acme-space-3);
+}

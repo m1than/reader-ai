@@ -84,7 +84,7 @@ describe('goal flags on the lesson rows (FR-MANAGE-4)', () => {
   it('renders no flag and reads no goal for a learner', async () => {
     const server = fakeServer({ role: 'learner', overrides: { 'GET /api/goal?course_id=c-fixture&language=en': goalOf(['w01'], ['w04']) } });
     await mount(server);
-    await screen.findByText('Fixture lesson W01: one cell of every kind');
+    await screen.findAllByText('Fixture lesson W01: one cell of every kind');
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByText('Focus')).toBeNull();
     expect(goalReads(server)).toEqual([]);

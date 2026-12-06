@@ -90,6 +90,7 @@ const press = async (name: string) => {
   });
 };
 const createCourse = async () => {
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Plan study time' }) as HTMLButtonElement).disabled).toBe(false));
   await press('Plan study time');
   fireEvent.change(await screen.findByLabelText('Total weeks'), { target: { value: '2' } });
   await waitFor(() => expect((screen.getByRole('button', { name: 'Create the course' }) as HTMLButtonElement).disabled).toBe(false), { timeout: 2000 });
@@ -106,7 +107,7 @@ describe('the goal panel while processing (FR-IMPORT-3)', () => {
     await waitFor(() => expect(goalSection()).not.toBeNull());
     const sections = [...document.querySelectorAll('section')];
     expect(sections.indexOf(goalSection() as HTMLElement)).toBeGreaterThan(sections.findIndex((s) => s.getAttribute('aria-labelledby') === 'processing-h'));
-    expect(server.log).toEqual([]);
+    expect(server.to('/api/goal')).toEqual([]);
     await press('Set your goal');
     expect(server.writes()[0]!.body).toEqual({ material_id: V.converting!.material_id, course_title: 'Synthetic chapter 1', language: 'en', consent_intake: false });
   });

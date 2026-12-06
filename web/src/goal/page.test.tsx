@@ -37,7 +37,7 @@ const goalPath = `/api/goal?course_id=${C}&language=en`;
 describe('the goal page (FR-GOAL-27)', () => {
   it('shows a current goal: statement, fields, uses, chips, lessons by title, versions', async () => {
     await mount();
-    expect(await screen.findByText(body('page.with_goal').current && (body('page.with_goal').current as { statement: string }).statement)).toBeTruthy();
+    expect(await screen.findByText((body('page.with_goal').current as { statement: string }).statement)).toBeTruthy();
     const terms = [...document.querySelectorAll('dt')].map((d) => d.textContent);
     expect(terms).toEqual(expect.arrayContaining(['What you will be able to do', 'Why it matters', 'How you will know', 'What may get in the way', 'If that happens', 'Where', 'How', 'Kind of goal', 'Your level', 'Focus lessons', 'Not needed']));
     expect(terms).not.toContain('What you have done before');
@@ -95,7 +95,7 @@ describe('the goal page (FR-GOAL-27)', () => {
     const server = await mount();
     await click(await screen.findByRole('button', { name: 'Withdraw…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Withdraw your goal?' });
-    expect(within(dialog).getByText((body('page.with_goal').texts as { notices: Record<string, string> }).notices.withdraw)).toBeTruthy();
+    expect(within(dialog).getByText((body('page.with_goal').texts as { notices: { withdraw: string } }).notices.withdraw)).toBeTruthy();
     await click(within(dialog).getByRole('button', { name: 'Withdraw' }));
     expect(server.writes().filter((w) => w.path === '/api/goal/versions').map((w) => w.body)).toEqual([{ course_id: C, base_version: 2, action: 'withdraw' }]);
   });
@@ -133,7 +133,8 @@ describe('the goal page (FR-GOAL-27)', () => {
 
   it('posts one re-ask per load with a goal, none without; each answer; adjust and drop_part open the editor', async () => {
     let server = await mount({ 'POST /api/goal/reasks': { status: 200, body: fx.reask.open } });
-    const card = await screen.findByText(`Is your goal still this: «${(fx.reask.open!.reask as { statement: string }).statement}»?`);
+    const statement = (fx.reask.open!.reask as { statement: string }).statement;
+    const card = await screen.findByText(`Is your goal still this: «${statement}»?`);
     expect(server.writes().filter((w) => w.path === '/api/goal/reasks')).toEqual([{ method: 'POST', path: '/api/goal/reasks', body: { course_id: C } }]);
     await click(screen.getByRole('button', { name: 'Yes' }));
     expect(server.writes().at(-1)).toEqual({ method: 'POST', path: `/api/goal/reasks/${fx.ids.reask}`, body: { answer: 'yes' } });
@@ -198,8 +199,9 @@ describe('lessons, the offer and export (FR-GOAL-29)', () => {
       clicked.push({ href: this.href, download: this.download });
     });
     const server = await mount();
-    const before = server.log.length;
     expect(await screen.findByText('This file holds your current goal and the list of versions.')).toBeTruthy();
+    await waitFor(() => expect(server.to('/api/goal/reasks')).toHaveLength(1));
+    const before = server.log.length;
     await click(screen.getByRole('button', { name: 'Download (JSON)' }));
     expect(clicked).toEqual([{ href: 'blob:goal', download: `goal-${C}.json` }]);
     const text = await created[0]!.text();

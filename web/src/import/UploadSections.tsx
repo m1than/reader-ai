@@ -147,7 +147,29 @@ const converterLine = (c: ConverterView | null, t: ImportT): ReactNode => {
 
 type Ended = 'Cancelled' | 'Discarded' | 'gone' | null;
 
-function Processing({ api, uploadId, onReady, locale, t }: { api: UploadApi; uploadId: string; onReady: (materialId: string) => void; locale: string; t: ImportT }) {
+/** FR-IMPORT-3 (ADR-0046): what the page needs to key the goal panel by, or null once the upload failed or ended. */
+export interface MaterialInfo {
+  material_id: string;
+  filename: string;
+  language: string;
+}
+export type OnMaterial = (materialId: string, info: MaterialInfo | null) => void;
+
+function Processing({
+  api,
+  uploadId,
+  onReady,
+  onMaterial,
+  locale,
+  t,
+}: {
+  api: UploadApi;
+  uploadId: string;
+  onReady: (materialId: string) => void;
+  onMaterial?: OnMaterial | undefined;
+  locale: string;
+  t: ImportT;
+}) {
   const [view, setView] = useState<UploadView | null>(null);
   const [converter, setConverter] = useState<ConverterView | null>(null);
   const [ended, setEnded] = useState<Ended>(null);
@@ -159,6 +181,15 @@ function Processing({ api, uploadId, onReady, locale, t }: { api: UploadApi; upl
   const readied = useRef(false);
 
   useEffect(() => heading.current?.focus(), []);
+
+  // FR-IMPORT-3 (ADR-0046): report the upload's material while it is processed, and its end.
+  const reported = view ? `${view.material_id}|${view.filename}|${view.language}|${view.state === 'failed' || ended !== null}` : '';
+  useEffect(() => {
+    if (!view || !onMaterial) return;
+    if (view.state === 'failed' || ended !== null) onMaterial(view.material_id, null);
+    else onMaterial(view.material_id, { material_id: view.material_id, filename: view.filename, language: view.language });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reported]);
 
   const refresh = useCallback(async () => {
     try {
@@ -327,11 +358,13 @@ function Processing({ api, uploadId, onReady, locale, t }: { api: UploadApi; upl
 export function UploadSections({
   api,
   onReady,
+  onMaterial,
   initialUpload,
   locale: localeProp,
 }: {
   api: UploadApi;
   onReady: (materialId: string) => void;
+  onMaterial?: OnMaterial;
   initialUpload?: string;
   locale?: string;
 }) {
@@ -343,7 +376,7 @@ export function UploadSections({
   return (
     <>
       <UploadZone api={api} locale={locale} t={t} onUploaded={(view) => setUploadId(view.id)} />
-      {uploadId ? <Processing key={uploadId} api={api} uploadId={uploadId} onReady={onReady} locale={locale} t={t} /> : null}
+      {uploadId ? <Processing key={uploadId} api={api} uploadId={uploadId} onReady={onReady} onMaterial={onMaterial} locale={locale} t={t} /> : null}
     </>
   );
 }

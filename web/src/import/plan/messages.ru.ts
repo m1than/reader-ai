@@ -104,6 +104,7 @@ const ru: Translation<typeof en> = {
   },
   'done.compiling': 'Урок 1 собирается.',
   'done.list': 'К списку уроков',
+  'done.goal': 'Дальше — цель этого курса.',
 };
 
 export default ru;

@@ -30,7 +30,9 @@ const LessonPage = lazy(
   withAreas(() => import('../notebook/LessonPage').then((m) => ({ default: m.LessonPage })), ['notebook', 'render', 'tutor', 'manage']),
 );
 // FR-UI-13 mount note: WEB-IMPORT's page composes WEB-PLAN's page with the upload sections.
-const ImportPage = lazy(withAreas(() => import('../import/ImportPage').then((m) => ({ default: m.ImportPage })), ['import', 'import/plan', 'manage']));
+const ImportPage = lazy(withAreas(() => import('../import/ImportPage').then((m) => ({ default: m.ImportPage })), ['import', 'import/plan', 'manage', 'goal']));
+// FR-UI-35: SRV-GOAL's goal page, a lazy chunk with its own catalogues, for every signed-in user.
+const GoalPage = lazy(withAreas(() => import('../goal/GoalPage').then((m) => ({ default: m.GoalPage })), ['goal']));
 // FR-UI-14: WEB-ACCOUNTS's Sign-ups screen, a lazy chunk, for the owner only.
 const SignupsPage = lazy(withAreas(() => import('../accounts/SignupsPage').then((m) => ({ default: m.SignupsPage })), ['accounts']));
 // FR-UI-18: the observability page, a lazy chunk, for the owner only.
@@ -85,7 +87,7 @@ function NotFound() {
   );
 }
 
-type LoadingKey = 'loading.lessons' | 'loading.lesson' | 'loading.import' | 'loading.signups' | 'loading.freshness' | 'loading.observability' | 'loading.settings' | 'loading.concepts';
+type LoadingKey = 'loading.lessons' | 'loading.lesson' | 'loading.import' | 'loading.signups' | 'loading.freshness' | 'loading.observability' | 'loading.settings' | 'loading.concepts' | 'loading.goal';
 
 function Loading({ label }: { label: LoadingKey }) {
   const t = useAppT();
@@ -342,6 +344,27 @@ const settingsRoute = createRoute({
   },
 });
 
+// FR-UI-35: the goal page; a course id outside the lesson-id pattern renders not-found with no /api/goal request.
+const goalRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/courses/$courseId/goal',
+  component: function GoalRoute() {
+    const { courseId } = goalRoute.useParams();
+    if (!isLessonId(courseId)) return <NotFound />;
+    return (
+      <Suspense
+        fallback={
+          <div className="page">
+            <Loading label="loading.goal" />
+          </div>
+        }
+      >
+        <GoalPage courseId={courseId} />
+      </Suspense>
+    );
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   lessonRoute,
@@ -351,6 +374,7 @@ const routeTree = rootRoute.addChildren([
   freshnessRoute,
   settingsRoute,
   conceptsRoute,
+  goalRoute,
 ]);
 
 export const createAppRouter = (history: RouterHistory) =>
