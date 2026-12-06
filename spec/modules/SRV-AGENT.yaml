@@ -212,7 +212,7 @@ normative:
     title: spikes/mcp-judge/RESULT.md ("Thinking is not off today", "Knob") — the CLI 2.1.330 thinking branch read from the bundled binary, and the owner-run probe of CLAUDE_CODE_MODEL_CAPABILITIES on claude-haiku-5-5 (2026-12-01)
     url: spikes/mcp-judge/RESULT.md
   - id: REF-AGENT-10
-    title: spikes/thinking-probe/RESULT.md — probes 1-3 on CLI 2.1.330 (2026-12-05/06): `disabled` refused on Sonnet and Opus 5.5; `between_tools` refused on Opus and, with the CLI's clear_thinking edit, on Sonnet; Sonnet passes with CLAUDE_CODE_DISABLE_THINKING=1 + CLAUDE_CODE_EXTRA_BODY between_tools (run 20261206T152221Z)
+    title: "spikes/thinking-probe/RESULT.md — probes 1-3 on CLI 2.1.330 (2026-12-05/06): `disabled` refused on Sonnet and Opus 5.5; `between_tools` refused on Opus and, with the CLI's clear_thinking edit, on Sonnet; Sonnet passes with CLAUDE_CODE_DISABLE_THINKING=1 + CLAUDE_CODE_EXTRA_BODY between_tools (run 20261206T152221Z)"
     url: spikes/thinking-probe/RESULT.md
 
 bounds:
