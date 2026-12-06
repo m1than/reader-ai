@@ -28,6 +28,17 @@ def package_scope(nodeid: str) -> str:
     return "/".join(parts[:2]) if len(parts) > 2 else path
 
 
+# Longest package first (LPT order), so a long package never starts last and sets the wall time alone. Seconds per
+# package summed from the junit times of a full `-n 8` run on the owner's Mac (V.ci-parallel, 2026-12-06); only the
+# order matters, and a package missing here (weight 0) simply runs after the listed ones.
+WEIGHT_S = {
+    "tests/ingest": 352, "tests/agent": 340, "tests/search": 312, "tests/sandbox": 306, "tests/lessons": 260,
+    "tests/pipeline": 240, "tests/auth": 224, "tests/jobs": 174, "tests/goal": 173, "tests/tutor": 142,
+    "tests/obs": 137, "tests/freshness": 104, "tests/learner": 85, "tests/deploy": 69, "tests/kb": 69,
+    "tests/plan": 57, "tests/kernels": 57, "tests/config": 20, "tests/cli": 19,
+}
+
+
 def pytest_xdist_make_scheduler(config: pytest.Config, log: Any) -> Any:
     if config.getvalue("dist") != "loadscope":
         return None
@@ -36,5 +47,10 @@ def pytest_xdist_make_scheduler(config: pytest.Config, log: Any) -> Any:
     class PackageScheduling(LoadScopeScheduling):
         def _split_scope(self, nodeid: str) -> str:
             return package_scope(nodeid)
+
+        def _assign_work_unit(self, node: Any) -> None:
+            heaviest = max(self.workqueue, key=lambda scope: WEIGHT_S.get(scope, 0))
+            self.workqueue.move_to_end(heaviest, last=False)
+            super()._assign_work_unit(node)
 
     return PackageScheduling(config, log)
