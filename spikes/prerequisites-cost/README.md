@@ -12,6 +12,9 @@ compile, does one L02 lesson still fit the $8 per-lesson cap and the 32,000-toke
   - item 8: until patch-based revise lands, A1 is capped at **4 concepts per lesson**, and the output cap stays
     32,000.
 
+**A second pre-registration, "Re-measure 2026-12-06", is at the end of this file.** It measures prerequisites-cost
+alone, without A1, with the draft's output headroom raised. It replaces nothing above for the 2026-12-05 runs.
+
 Pre-registered 2026-12-05, before any measured run. Revised the same day after deep-reviewer rounds 1 and 2, still
 before any run (see "Revisions"). Paid. The dry run (`--dry-run`) uses a fake model and spends $0.
 
@@ -531,3 +534,235 @@ Each round's findings, with its fix, are listed under Revisions.
   (26,733 output tokens), fact_check $0.259528, review $0.446020, prerequisites $0.428904. `teaches` 10. Cost $1.893888.
 - `driver.py next`: "done: two measured runs". `evaluate.py`: prerequisites-cost **undecided**, principle-pair-cost
   **fail**, spend $3.259979. Applied in RESULT.md.
+
+---
+
+# Re-measure 2026-12-06 (pre-registration 2)
+
+**Task:** V.spike.prerequisites-cost only. The owner chose, in confirm round 6
+(`docs/decisions/2026-12-06-owner-confirm-6.md`, item 1), option (c) then (b):
+1. first fix the draft's output headroom: thinking off if the probe passes, "else a raised draft output cap or a
+   constrained prose length, chosen by the agent with deep-reviewer approval";
+2. then two L02 runs without A1, inside the $12.74 left of `prereq_cost_by_agent`, run by the agent. Run 2's F of $6.87
+   is not accepted on its own.
+
+Pre-registered 2026-12-06, before any run of this configuration. Paid. Tag: `remeasure-2026-12-06`
+(`evaluate.PREREG`); every summary of this pre-registration carries it.
+
+## Decision: the headroom lever
+
+**Chosen: raise `max_output_tokens` of the notebook stages (draft and revise) from 32,000 to 64,000.** Everything
+else is the 2026-12-05 configuration, minus A1.
+
+### What the 2026-12-05 runs showed (RESULT.md)
+
+| | Run 1 | Run 2 |
+| --- | --- | --- |
+| draft output tokens | ≥ 32,000, cut (12,935 thinking) | 26,733 (6,371 thinking) |
+| text tokens | ≈ 31,000–31,700 (estimate: about 44,000–44,600 in all, minus thinking) | 20,362 |
+| explain text | 53,822 characters, 109 claims | 30,787 characters, 81 claims |
+
+Two facts drive the decision:
+- The same prompt landed on both sides of the cap. The spread comes mostly from prose: 23,000 more characters of
+  explain text, and about 6,500 more thinking tokens.
+- A1's own cells were about 2,000 tokens of run 1. Removing A1 leaves an estimated ≈ 42,600 tokens (RESULT.md, "The
+  effect of A1, by subtraction"), still above 32,000.
+
+### The candidates, with evidence
+
+**(1) Raise the notebook cap. Chosen.**
+- *The model allows it.* Claude Opus 5.5's maximum output is 128K tokens on the synchronous Messages API
+  (https://platform.claude.com/docs/en/models/overview, "Max output", read 2026-12-06).
+- *The CLI allows it.* The bundled CLI 2.1.330 (claude-agent-sdk 0.2.187, the server's pin) has
+  `max_output_tokens: {default: 128000, upper: 128000}` for `claude-opus-5-5` in its model table.
+  CLAUDE_CODE_MAX_OUTPUT_TOKENS above `upper` is capped to it; at or below, it is used as is (function `bGn`).
+- *Why 64,000 and not 128,000:*
+  - The CLI's non-streaming fallback (used when a stream fails) sends at most `Ckr = 64000` output tokens:
+    `Math.min(RR, Ckr)`. Its message says "The CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable cannot raise this
+    limit". At 64,000 a call has the same cap whether the CLI streams or falls back. Above it, a fallback would cut the
+    output at 64,000 and look like a truncation.
+  - 64,000 is about 1.44 × run 1's estimated ≈ 44,600 tokens, and 2.4 × run 2's 26,733.
+  - The reserve grows with the cap. R(draft) is $1.615 at 64,000 against $0.981 at 32,000. At 128,000 it would be
+    about $2.9, with R_rec about $6. That would starve the per-run guard and the loop rule.
+- *Cost:* a call pays only for the tokens it writes, at $20/M. A 44,000-token draft costs about $1.10 in one request.
+  Run 1's cut draft cost $1.366, because its CLI recovery request re-sent the first output.
+- *Shipped effect:* `stages.yaml` sets 32,000 for `draft` and `revise` (task `draft`). That change is a NEXT item, made
+  only if this re-measure supports it. Revise is raised with the draft: it writes the whole notebook again, measured
+  at 1.47 × the draft (compile-cost). A 40,000-token notebook revised at 32,000 would be cut on every loop.
+
+**(2) Lower thinking through effort. Rejected as the lever.**
+- The SDK exposes `ClaudeAgentOptions.effort` (`low` … `max`), passed as `--effort`. The CLI also reads
+  CLAUDE_CODE_EFFORT_LEVEL. Without them, the CLI sends `output_config.effort: medium`, Opus 5.5's default (probe 2's
+  wire capture).
+- Thinking on Opus 5.5 is "always on and can't be turned off, so effort is the primary control for how much the model
+  reasons". Effort "affects **all tokens** in the response, including text responses and explanations, … thinking";
+  and it "is a behavioral signal, not a strict token budget"
+  (https://platform.claude.com/docs/en/build-with-claude/effort, read 2026-12-06).
+- Why rejected:
+  - Even with thinking at 0, run 1's text alone is an estimated ≈ 31,000–31,700 tokens. That is under 1,000 tokens from
+    the cap, so effort alone cannot give the headroom.
+  - Lowering effort also changes the lesson text. The docs say it trades "some capability reduction" for tokens. Its
+    effect on the drafter's coverage and on fact-check pass rates is unmeasured.
+  - The shipped provider has no effort field (SRV-AGENT FR-AGENT-6), so this would be a spec change measured on two
+    runs.
+
+**(3) Constrained prose. Rejected.** A per-cell length limit works against the drafter's instruction to "teach
+everything the source teaches". Its effect on coverage is unmeasured, and the fact-check and review would judge a
+different lesson. That is a content decision, not a headroom fix.
+
+**(4) Draft on Sonnet 5.5 with thinking off. Rejected.**
+- `deploy/reader.example.yaml` binds the draft to Opus, so this changes the model, not the headroom.
+- Thinking-probe 3 passed on the wire, but its two answers wrote their working out as answer text where the control
+  obeyed. The JSON output contract is unmeasured, and SRV-AGENT requires that contract to be measured before any caller
+  sets `api_thinking_off` (FR-AGENT-13 a2).
+- Opus 5.5 accepts no thinking-off value (probes 1–2).
+
+## Configuration
+
+Everything is as in the 2026-12-05 pre-registration ("Configuration", "Calls", "Code steps", "Stops, void and fail",
+"Money"), except:
+
+| Item | 2026-12-05 | This re-measure |
+| --- | --- | --- |
+| A1 | first min(4, n) taught concepts | **off**: no skills plan, 0 planned concepts |
+| draft, revise `max_output_tokens` | 32,000 | **64,000** (`driver.NOTEBOOK_CAP`) |
+| fact_check, review, prerequisites | 16,000 | unchanged |
+| draft and revise prompts | ADR-0041 keys + A1 text + `principle_pair` kind | ADR-0041 keys only: the A1 block and the `principle_pair` kind line are dropped; the rest is byte-identical |
+| review prompt | the five ADR-0044 Decision 5 questions | ADR-0041's keyed-item question only: "Does each keyed option of every pretest and check item follow from the source?" (`prompts.REVIEW_NO_A1`) |
+| rules | all, A1 rules on the plan of 4 | all. A1 rules plan 0 concepts, so a `principle_pair` cell is `skill_unplanned` and a `facet` item is `facet_unplanned`, both rule failures that loop to revise |
+| fact_check prompt | unchanged | unchanged (no principle claims are keyed without A1) |
+| `findings` | arms, control pair cells removed | unchanged code. No pair cell can survive the rules, so nothing is removed |
+| results | `results/<run-id>/`, untagged | `results/<run-id>/`, `"prereg": "remeasure-2026-12-06"` in summary.json; verdict in `results/verdict-remeasure-2026-12-06.json` |
+
+`run.sh`, the Docker image, the source, its sha256, the timeout, the attempts, the void rules and the per-call guards
+are unchanged. The image is rebuilt at the run's commit.
+
+## Decision rule (as before)
+
+Per measured run r, exactly as "Decision rules" above:
+- **first_r** = the draft + the first pass's own fact_check + its own review, with the same fallback;
+- **loop_r** = the largest observed loop, or ADR-0039's **$1.66** floor when no loop ran;
+- **P** = the larger valid `prerequisites` cost of this re-measure's measured runs;
+- **F_r** = first_r + 3 × loop_r + P.
+
+**Per run:**
+- **pass**: the stop is not `stage_failed` or `cap`, and F_r ≤ **$8.00**;
+- **fail**: `stage_failed`, `cap`, or F_r > $8.00;
+- **undecided**: F_r not measured, because the run has no valid draft, fact_check, review or `prerequisites` output.
+
+**The task:**
+- **passes** only when both measured runs pass;
+- **fails** when either fails;
+- otherwise it is **undecided**, and the task is blocked with the reason.
+
+Only this re-measure's runs count (`evaluate.load` filters on the tag). The 2026-12-05 runs are not judged again.
+principle-pair-cost is **not measured** (`"not_measured"`), because A1 is off.
+
+**Reported, not judged** (`headroom` in the verdict):
+- the largest notebook-stage output and thinking tokens;
+- the notebook-stage calls that reached 64,000.
+
+A draft cut at 64,000 leaves that run undecided, as on 2026-12-05. It also shows the lever failed, and RESULT.md says
+so. A revise cut at 64,000 enters loop_r as before.
+
+**Run 2 is not run when run 1 fails** (`driver.decide`: "run 1 fails every measured rule"). P can only grow, so run 2
+cannot change a fail.
+
+## Void, fail and no re-roll
+
+As "Stops, void and fail" above:
+- a provider error voids the run at once;
+- one void run is re-run, at the same commit for `void_provider`, after a fixing commit for a harness void;
+- a second void blocks the task;
+- a measured pass or fail is final. Any change to the lever, the caps, the prompts or the models needs a third dated
+  pre-registration.
+
+## Money
+
+| Cap | Value | Enforced by |
+| --- | --- | --- |
+| Per run | **$8.00**, as before: per-call guard, R and R_rec at the new caps | `pipeline.Run.stage` |
+| Lifetime | **$16** over every run in `results/`, the 2026-12-05 runs' $3.259979 included, so **≤ $12.74 for this re-measure** | `driver.budget_check` |
+| Live budget | refuses unless `live_runs_usd − spent_usd − this spike's recorded spend` ≥ min($16 − lifetime, $8 × runs still needed). On 2026-12-06 that is 90 − 46.06 − 3.26 = $40.68 ≥ $12.74 | `driver.budget_check` |
+
+A run starts only when lifetime + $8 ≤ $16:
+- run 1 needs $3.26 + $8 ≤ $16: admitted;
+- run 2 needs run 1 ≤ **$4.74**.
+
+When run 1 costs more and has not failed, run 2 is refused (`blocked:lifetime`). The task is then blocked for the
+owner's money decision, as the hard cap requires. This is expected only when run 1 passes after two loops. A run 1
+with one or more large loops fails the rule and ends the task without run 2.
+
+**Reserves at the new caps,** computed with the harness on a source of L02's 66,385 characters:
+
+| | 32,000 (2026-12-05) | 64,000 |
+| --- | --- | --- |
+| R(draft) / R_rec(draft) | $0.981 / $1.749 | $1.615 / $3.151 |
+| draft `max_budget_usd` / bound | $0.981 / $2.730 (run 1 recorded $0.9812 / $2.7304) | $1.615 / $4.765 |
+| loop rule need, 47,131- / 73,579-character notebook | $3.39 / $3.77 | $4.03 / $4.40 |
+
+What the reserves mean:
+- A draft of up to 64,000 tokens costs at most ≈ $1.51 (28,096 input tokens at $8/M + 64,000 × $20/M). That is under
+  its $1.615 `max_budget_usd`, so the draft finishes in one request without the budget flag.
+- Loop 1 is admitted after a typical first pass (about $6 left).
+- Loop 2 is usually refused (`loop_cap`, measured). The formula still applies.
+
+## Expected outcome (stated before the run; estimates, not measurements)
+
+| Component | Estimate | Basis |
+| --- | --- | --- |
+| draft | $0.75–1.15 (27,000–45,000 output tokens) | run 2 measured $0.759; 28,096 input tokens at $8/M + output at $20/M |
+| first pass | $1.5–2.0 | + fact_check $0.26–0.35, review $0.45–0.55 (run 2: $0.260, $0.446; larger for a larger notebook) |
+| one loop, if one runs | $1.65–2.3 | revise ≈ 50,000–63,000 input tokens at $8/M + 27,000–45,000 output tokens, + the checks |
+| `prerequisites` | $0.43–0.6 | run 2 $0.429 |
+| **F, no loop** | **$6.9–7.6: pass** | loop_r = $1.66 floor |
+| **F, a loop measured** | **$7.1–9.4** | pass only if the loop is ≤ about $1.9 |
+
+- **Teaches:** 8–10 (run 2: 10).
+- **Headroom:** no notebook call reaches 64,000 (run 1's estimated ≈ 44,600 is the largest seen).
+- **Spend:** about $2.2–2.7 per run without a loop and $4.0–5.0 with one, so **$4.4–10** for two runs; hard cap $12.74.
+- **The likely fail mode is the loop term, not the cap.** A revise of a 40,000-token notebook costs more than
+  ADR-0039's $0.88 floor revise, so a measured loop of about $2 puts F above $8. That would be a finding about
+  ADR-0041's formula with this drafter, not about headroom.
+
+## How to run
+
+Same command, from a single checkout with the 2026-12-05 `results/` present, so the lifetime spend counts:
+
+```bash
+SOURCE_DIR=<main checkout>/data/spikes/compile-cost/source bash spikes/prerequisites-cost/run.sh
+```
+
+- `run.sh` refuses uncommitted changes, a source with the wrong hash, a missing Keychain item and a running
+  `prereq-cost` container.
+- `driver.py next` decides each run under the caps above. `evaluate.py` writes
+  `results/verdict-remeasure-2026-12-06.json`.
+- Commit `results/` after each run. Then write the result as a new RESULT.md section, add one `budget.ledger` row per
+  run (`funding: live_runs_usd`, line `prereq_cost_by_agent`), and update V.spike.prerequisites-cost.
+
+## Dry run (2026-12-06)
+
+`bash spikes/prerequisites-cost/run.sh --dry-run`:
+
+```
+{"dry_run": "PASS", "checks": 526, "fake_runs": 24, "fake_model_calls": 108, "rule_mutations": 30, "fuzz_rounds": 400, "network": false, "keychain": false, "spend_usd": 0}
+```
+
+New cases (`dryrun.remeasure_cases`), beyond the 509 checks of the first pre-registration, which all still pass:
+- the configuration reaches the model: draft and revise at 64,000 and the other stages at 16,000, with no A1 text in
+  any prompt;
+- the summary is tagged; the final notebook has 0 planned A1 concepts and 0 rule failures;
+- a `principle_pair` cell drafted anyway fails `skill_unplanned` and loops to a 64,000 revise;
+- a draft cut at 64,000 is `truncated` and leaves the run undecided, reported under `headroom`;
+- two clean runs pass prerequisites-cost with principle-pair-cost `not_measured`;
+- F > $8 fails, and a failed run 1 ends the re-measure;
+- `evaluate.load` keeps only tagged runs, while the lifetime spend counts the untagged 2026-12-05 runs;
+- run 2 is refused when run 1 spent more than $4.74;
+- the live budget is checked against $12.74;
+- `prep` writes the configuration.
+
+The A1-on prompts are byte-identical to 2026-12-05's (checked against the committed version).
+
+## Review (re-measure)
+
+deep-reviewer (Fable): pending.
