@@ -20,7 +20,7 @@ const item: GraphItem = { cell_id: 'k', item_id: 'g1', answer: { type: 'graph', 
 const N = (id: string) => `${s.id}/${id}`;
 const mount = async (submit: (p: Pair[]) => Promise<Outcome>) => {
   const view = render(<GraphAnswer item={item} spec={s} lang="en" submit={submit} />);
-  await waitFor(() => expect(fakes.find((f) => f.props.spec === s && f.props.role === 'draw')).toBeDefined());
+  await waitFor(() => expect(fakes.find((f) => f.props.spec === s && f.props.role === 'draw')).toBeDefined(), { timeout: 10_000 });
   return { view, fake: fakes.find((f) => f.props.spec === s && f.props.role === 'draw') as Fake };
 };
 const add = (root: HTMLElement, from: string, to: string) => {

@@ -33,7 +33,10 @@ export default defineConfig({
   build: { assetsInlineLimit: 0 },
   test: {
     environment: 'jsdom',
-    include: ['src/**/*.test.{ts,tsx}', 'patch/**/*.test.ts'],
+    // WEB-DIAGRAM's [build] tests run real vite builds, which starve the jsdom tests' 1 s waits when they share the
+    // machine: `npm test` runs them in a second pass of their own (WEB_DIAGRAM_BUILD=1).
+    include: process.env.WEB_DIAGRAM_BUILD === '1' ? ['patch/patch-build.test.ts'] : ['src/**/*.test.{ts,tsx}', 'patch/**/*.test.ts'],
+    exclude: process.env.WEB_DIAGRAM_BUILD === '1' ? [] : ['patch/patch-build.test.ts', '**/node_modules/**'],
     // The package imports open-color's JSON without an import attribute: Vite transforms it instead of Node
     // (WEB-DIAGRAM's tests import the package's converter in jsdom).
     server: { deps: { inline: ['@excalidraw/excalidraw'] } },

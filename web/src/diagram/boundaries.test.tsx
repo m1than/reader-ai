@@ -35,7 +35,8 @@ describe('serve (FR-DIAGRAM-8 (a), FR-DIAGRAM-7)', () => {
     hostile.on = true;
     stub.renders = 0;
     render(<CanvasBox spec={spec('worked-en')} role="worked" lang="en" fallbackView="worked" />);
-    expect(await screen.findByText('This diagram cannot be shown.')).toBeTruthy();
+    // The lazy canvas imports the real converter: generous waits, so a busy machine does not fail the gate.
+    expect(await screen.findByText('This diagram cannot be shown.', {}, { timeout: 10_000 })).toBeTruthy();
     expect(screen.getByText(/Request → flows to → Cache lookup/)).toBeTruthy();
     expect(stub.renders).toBe(0);
     hostile.on = false;
@@ -44,7 +45,7 @@ describe('serve (FR-DIAGRAM-8 (a), FR-DIAGRAM-7)', () => {
   it('the component receives only the elements of an accepted scene', async () => {
     stub.props = null;
     render(<CanvasBox spec={spec('worked-en')} role="worked" lang="en" fallbackView="worked" />);
-    await waitFor(() => expect(stub.props).not.toBeNull());
+    await waitFor(() => expect(stub.props).not.toBeNull(), { timeout: 10_000 });
     const props = stub.props as Record<string, unknown> | null;
     const initial = props?.initialData as Record<string, unknown>;
     expect(Object.keys(initial).sort()).toEqual(['elements', 'scrollToContent']);
@@ -61,7 +62,7 @@ describe('every update and every report passes validateScene (FR-DIAGRAM-8 (a), 
     const s = spec('completion-ru');
     const handles: { addPair: (p: readonly [string, string]) => void }[] = [];
     render(<DiagramView spec={s} role="completion" lang="ru" cellId="c" sessionId={null} post={async () => new Response()} onCanvas={(h) => handles.push(h)} />);
-    await waitFor(() => expect(handles).toHaveLength(1));
+    await waitFor(() => expect(handles).toHaveLength(1), { timeout: 10_000 });
     await settle();
     return { s, handle: handles[0]!, api: stub.api! };
   };

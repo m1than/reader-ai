@@ -20,7 +20,7 @@ const mount = async (s: DiagramSpec, role: 'worked' | 'completion' | 'draw' | 'n
   return view;
 };
 const fakeOf = async (s: DiagramSpec, role: string): Promise<Fake> => {
-  await waitFor(() => expect(fakes.find((f) => f.props.spec === s && f.props.role === role)).toBeDefined());
+  await waitFor(() => expect(fakes.find((f) => f.props.spec === s && f.props.role === role)).toBeDefined(), { timeout: 10_000 });
   return fakes.find((f) => f.props.spec === s && f.props.role === role) as Fake;
 };
 const addPair = (from: string, to: string, root: HTMLElement = document.body) => {

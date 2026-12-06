@@ -817,7 +817,8 @@ vectors:
 # Paired change (2026-12-06, V.web-diagram, ADR-0047 Rework row 2, reviewed with WEB-DIAGRAM): `@excalidraw/excalidraw`
 # pinned at exactly 0.18.1 in web/package.json and the lockfile; web/vite.config.ts registers WEB-DIAGRAM's build-only
 # plugin `excalidrawPatch()` (web/patch/excalidraw-patch.ts), which the app build and Storybook's builder both run,
-# and runs web/patch/**/*.test.ts in Vitest; web/tsconfig.json includes `patch`; `npm run build-diagram` builds
+# and runs web/patch/**/*.test.ts in Vitest (`npm test` runs web/patch/patch-build.test.ts, whose real vite builds
+# starved other tests' 1 s waits when run beside them, in a second pass with WEB_DIAGRAM_BUILD=1); web/tsconfig.json includes `patch`; `npm run build-diagram` builds
 # WEB-DIAGRAM's harness, which the test server serves at /__diagram__/ under the app's CSP and counts as a third
 # build; INV-UI-4's fresh-build inputs gain web/patch/** (its harness/dist/ excluded) and the test server answers a
 # missing file under /assets/, /storybook/assets/ and /__diagram__/assets/ with 404; FR-UI-30's areas gain `diagram`

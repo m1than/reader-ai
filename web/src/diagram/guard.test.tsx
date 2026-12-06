@@ -29,7 +29,7 @@ const mount = async (s: DiagramSpec, role: CanvasRole, extra: { onRefused?: () =
   let handle: CanvasHandle | null = null;
   const onGuard = vi.fn();
   render(<Canvas spec={s} role={role} lang="en" uiLang="en" theme="light" onReady={(h) => { handle = h; }} onGuard={onGuard} {...extra} />);
-  await waitFor(() => expect(handle).not.toBeNull());
+  await waitFor(() => expect(handle).not.toBeNull(), { timeout: 10_000 });
   await settle();
   const api = stub.api!;
   api.updates = [];

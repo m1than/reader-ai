@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run --passWithNoTests && WEB_DIAGRAM_BUILD=1 vitest run",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build --quiet",
     "build-diagram": "vite build --config patch/harness/vite.config.ts",

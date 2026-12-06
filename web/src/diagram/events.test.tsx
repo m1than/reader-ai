@@ -50,7 +50,7 @@ describe('diagram_drawn (FR-DIAGRAM-13)', () => {
     const post = ok();
     const s = spec('completion-ru');
     render(<DiagramView spec={s} role="completion" lang="ru" cellId="c-comp" sessionId={SID} post={post} />);
-    await waitFor(() => expect(fakes.some((f) => f.props.spec === s)).toBe(true));
+    await waitFor(() => expect(fakes.some((f) => f.props.spec === s)).toBe(true), { timeout: 10_000 });
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     const selects = screen.getAllByRole('combobox');
     fireEvent.change(selects[0]!, { target: { value: 'rain' } });
