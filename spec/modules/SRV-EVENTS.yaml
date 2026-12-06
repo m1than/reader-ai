@@ -945,7 +945,8 @@ proposed_event_half:
         mapping or the kind's model; an instance is dumped and revalidated, as `Jobs._validate` does) contains no
         `Secret` instance (`secret_in_payload`) and validates against the kind's model in Pydantic's strict JSON mode
         (`model_validate_json` of the JSON-encoded mapping, `strict=True`: `"2"` is not an int, a UUID string is a
-        UUID; `event_payload_invalid`); no string in the validated model holds U+0000 or a lone
+        UUID; `event_payload_invalid`); no int is outside ±(2^53 − 1) (`event_payload_invalid`, FR-EVENTS-40); no
+        string in the validated model holds U+0000 or a lone
         surrogate (`event_payload_invalid`: jsonb or UTF-8 would refuse it at the INSERT); no string leaf of the
         stored form contains, as a substring, a resolved secret value this process holds (`secret_in_payload`,
         FR-EVENTS-10's check with the same values: every `Jobs` the process builds adds its `secret_values` to a
@@ -1152,8 +1153,8 @@ proposed_event_half:
     - "change server/tests/jobs/test_lanes.py [unit] and add to test_lanes_db.py [db]: FR-EVENTS-49"
     - "change server/tests/jobs/test_jobs_unit.py [unit]: KIND_MODULES ends reader.goal.jobs, reader.jobs.dev, reader.notify.jobs; the catalog's kind list gains dev.sleep, notify.deliver, notify.pump; start hooks unchanged"
     - "change server/tests/auth/test_auth_cli.py [unit] (SRV-AUTH paired): the worker's --lane choices are LANES' keys (main, judge, notify)"
-    - "add server/tests/events/test_lane_start.py [unit] (SRV-AUTH paired line, FR-EVENTS-49 and SRV-NOTIFY FR-NOTIFY-17): `_run_worker(env, 'notify')` calls `serving_secrets` once and passes its values plus the database password as `secret_values`; a `NotifyConfigError` exits non-zero with one line holding the code and no reference value; `_run_worker` for `main` and `judge` never calls it (ADR-0025 rule 4)"
-    - "add to server/tests/events/test_order_db.py: an event inserted and deleted in one transaction commits quietly with no pos; the trigger function's proconfig holds lock_timeout=10s; a payload int of 2^53 refused"
+    - "add server/tests/events/test_lane_start.py [unit] (SRV-AUTH paired line, FR-EVENTS-49 and SRV-NOTIFY FR-NOTIFY-17): `_run_worker(env, 'notify')` calls `serving_secrets` once and passes its values plus the database password as `secret_values`; a `NotifyConfigError` exits non-zero with one line holding the code and no reference value; `_run_worker` for `main` and `judge` never calls it (ADR-0025 rule 4); it is called after `serving_logs()`"
+    - "add to server/tests/events/test_order_db.py: an event inserted and deleted in one transaction commits with no row left, `events_pos_seq` not advanced and no NOTIFY; the trigger function's proconfig holds lock_timeout=10s. Add to test_append_db.py: a payload int of 2^53 refused before any statement"
     - "add to server/tests/events/test_sse_db.py: pg_terminate_backend on the listener's backend → the next event arrives within 15 s and the one after through the restarted listener under 1 s; a database failure during a read ends the stream and frees the slot; the open and close log lines carry no payload"
     - "add to server/tests/events/test_append_db.py: a UUID field given as a string is accepted, an int given as '2' refused (strict JSON mode); a handler-style savepoint rolled back keeps the outer append"
     - "server/tests/events/test_sse_db.py [db]: with one stream open, an in-process uvicorn with timeout_graceful_shutdown=5 stops within 7 s, the slot is freed and the listener closed"
