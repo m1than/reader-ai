@@ -125,13 +125,17 @@ test('live labels come from the scripts named in index.mjs; format strings are s
   assert.ok(!labels.browser.some((l) => l.includes('{')));
 });
 
-test('the disabled labels are data and each is emitted by stage-1.sh', () => {
+test('no label is disabled: verify-all.sh runs the stage-1 drill and stage-1.sh emits its labels', () => {
+  assert.deepEqual(DISABLED_LABELS, []);
+  const verifyAll = readFileSync(join(root, 'e2e/live/verify-all.sh'), 'utf8');
+  assert.match(verifyAll, /^bash "\$ROOT\/e2e\/live\/stage-1\.sh" --config "\$CONFIG" --drill /m);
   const emitted = liveLabels(root)['stage-1'];
-  assert.ok(DISABLED_LABELS.length >= 6);
-  for (const { label, reason } of DISABLED_LABELS) {
-    assert.ok(label.startsWith('stage-1: ') && emitted.includes(label.slice('stage-1: '.length)), label);
-    assert.equal(reason, 'S1.OPS-CLI-restore-seed');
-  }
+  for (const label of [
+    'reader backup', 'backup files are 0600', 'fresh stack (volumes recreated)', 'reader restore onto the fresh stack',
+    'stack healthy after restore', "restored database holds the drill's passkey row", 'restored blob',
+    'restore refuses a stack holding data', 'drill project removed (containers and volumes)',
+  ]) assert.ok(emitted.includes(label), label);
+  assert.ok(!emitted.includes("restored database holds this run's live-check passkey"));
 });
 
 test('VEC-DOD-1 / INV-DOD-4: the committed index passes T10 with gate tracked everywhere', () => {

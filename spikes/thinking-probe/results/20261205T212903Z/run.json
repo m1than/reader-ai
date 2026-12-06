@@ -1,0 +1,30 @@
+{
+ "arms": [
+  [
+   "O1",
+   "override"
+  ],
+  [
+   "O2",
+   "override"
+  ],
+  [
+   "C",
+   "control"
+  ]
+ ],
+ "commit": "2322f5fcc4d25e773f30748c0d53196e99f7266f",
+ "dry_run": false,
+ "files_sha256": {
+  "Dockerfile": "cd735cf6d7f53edb4e4693c30b0db28cee370e1708433cb271a458e11ea86f8b",
+  "README.md": "f71e10713846b3a7f0f3fb8b15b4a11fc5e4c23519402a1d7a67d33189a41e5c",
+  "probe.py": "ac67c6554a738b14d1e3e2a23b2f2151c7497c21c3defff326b08e3a6a91b2cc",
+  "run.sh": "2ebdc6d0ecae211638d35729d24b3956f0e03df304f5f027b0619a1b1628f82e"
+ },
+ "image_id": "sha256:cb484e4ce2df0cb80c895a83e7d301fe45809ed3f330d375ffc0df21dac871ee",
+ "max_output_tokens": 1024,
+ "models": [
+  "claude-sonnet-5-5",
+  "claude-opus-5-5"
+ ]
+}

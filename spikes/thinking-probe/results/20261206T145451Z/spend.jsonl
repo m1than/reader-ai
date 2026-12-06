@@ -1,0 +1,10 @@
+{"n":0,"reserve_usd":0.09104,"t":"start"}
+{"n":0,"reported":0.0,"t":"call","usd":0.0}
+{"n":1,"reserve_usd":0.09104,"t":"start"}
+{"n":1,"reported":0.0,"t":"call","usd":0.0}
+{"n":2,"reserve_usd":0.18208,"t":"start"}
+{"n":2,"reported":0.0,"t":"call","usd":0.0}
+{"n":3,"reserve_usd":0.18208,"t":"start"}
+{"n":3,"reported":0.0,"t":"call","usd":0.0}
+{"t":"end"}
+{"t":"eof"}

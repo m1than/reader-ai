@@ -207,6 +207,7 @@ requirements:
       later changes to P have no effect until the next start. Without `--token-file` the supervisor behaves exactly as
       above (docker).
     tests_planned:
+      - "unit in server/tests/sandbox/test_token_mode.py: after confirming read_token still waits while P is absent, publish the valid token through a same-directory temporary file followed by atomic rename, matching ADR-0042's write-then-rename delivery"
       - "add to server/tests/sandbox/test_token_mode.py [image]: with --token-file and no file, 8888 and 8889 refuse connections for 5 s and no gateway process exists; after the file is written through stdin (`docker exec -i ... sh -c 'umask 077; cat > /run/reader/.token.tmp && mv ...'`) both answer; a 42-character, a 44-character and a CR-containing token each end the container (exit 1) without listening; --token-file /tmp/x exits 2"
   - id: FR-SANDBOX-5
     text: >-
@@ -405,8 +406,12 @@ invariants:
       8889 on 0.0.0.0 and on [::] fails (EADDRINUSE, or EADDRNOTAVAIL/EAFNOSUPPORT when the container has no IPv6).
       [image] (A cell may still call `POST /control/exit` itself; that resets its own principal's container only, which
       ADR-0022 permits.)
-      Under B / token mode (ADR-0042, kernel_runtime_b_revision): the above holds also under B [vm] (cases a to d
-      unchanged).
+      Under B / token mode (ADR-0042, kernel_runtime_b_revision): the above holds also under B [vm], cases b to d
+      unchanged; in (a) `ptrace(PTRACE_ATTACH, 1)` fails with EPERM, and `process_vm_readv` on PID 1 fails with EPERM,
+      or with ENOSYS when the same call on the calling process's own memory also fails with ENOSYS (the VM kernel is
+      built without the syscall, so it reads no process's memory). Measured 2026-12-05 in an apple/container 1.7.1 VM
+      (kernel 6.18.56): `CONFIG_CROSS_MEMORY_ATTACH` is not set in /proc/config.gz, Seccomp 0, and process_vm_readv
+      returns ENOSYS for PID 1 and for the caller itself.
     tests_planned:
       - "add to server/tests/sandbox/test_vm.py [vm]: cases (a), (b), (d) and SIGTERM, SIGINT, SIGCHLD of (c)"
   - id: INV-SANDBOX-7
@@ -487,7 +492,7 @@ kernel_runtime_b_revision:
   status: approved
   approved_by: agent
   approved_at: 2026-12-04
-  review: "deep-reviewer (Fable), with the four other kernel_runtime_b_revision blocks (record in OPS-CLI's): round 1 changes, round 2 approve, round 3 approve"
+  review: "deep-reviewer (Fable), with the four other kernel_runtime_b_revision blocks (record in OPS-CLI's): round 1 changes, round 2 approve, round 3 approve. Amendment 2026-12-05 ([vm] run: INV-SANDBOX-6 a ENOSYS rule; VEC-SANDBOX-2 names deadline, udp_dns send_error): round 1 changes (a scoped fe80:: nameserver was sent unscoped and read as no_reply; fixed), round 2 approve. The [vm] run then showed the INV-SANDBOX-6 (c) wait loop ending on a new nonce while the gateway was still `starting`; the loop now also waits for `up` (no oracle changed). Round 3 changes (OPS-CLI's FR-CLI-27 [vm] tests, moved here, imported the session fixtures into tests/cli and so registered a second host lock that deadlocked; fixed by the move), round 4 approve on 124d8f0c; 17 [vm] tests passed in one session"
   evidence: >-
     Measured (RESULT.md pf variant, host under load): B cold start 2.88 s to the first `/api` 200 from a Docker Desktop
     container, round trip p50/p95 4.4/5.7 ms on `host.docker.internal:<port>` (no forwarder), `import pandas` 0.29 s,

@@ -1,0 +1,355 @@
+{
+ "calls": [
+  {
+   "answer": "API Error: 400 `clear_thinking_20251015` strategy requires `thinking` to be enabled or adaptive",
+   "anthropic_beta": [
+    "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24,extended-cache-ttl-2025-04-11",
+    "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,effort-2025-11-24,extended-cache-ttl-2025-04-11"
+   ],
+   "anthropic_beta_chars": [
+    248,
+    216
+   ],
+   "arm": "between_tools",
+   "blocks": [
+    null,
+    null
+   ],
+   "body_bytes": [
+    2383,
+    2383
+   ],
+   "error": "ResultError",
+   "error_messages": [
+    "`clear_thinking_20251015` strategy requires `thinking` to be enabled or adaptive",
+    "`clear_thinking_20251015` strategy requires `thinking` to be enabled or adaptive"
+   ],
+   "label": "B1",
+   "max_tokens": [
+    1024,
+    1024
+   ],
+   "model": "claude-sonnet-5-5",
+   "output_config": [
+    {
+     "effort": "medium"
+    },
+    {
+     "effort": "medium"
+    }
+   ],
+   "output_tokens": 0,
+   "reported_usd": 0,
+   "request_thinking": [
+    {
+     "type": "between_tools"
+    },
+    {
+     "type": "between_tools"
+    }
+   ],
+   "requests": 2,
+   "response_thinking_tokens": [
+    null,
+    null
+   ],
+   "statuses": [
+    400,
+    400
+   ],
+   "stop_reason": "stop_sequence",
+   "temperature": [
+    null,
+    null
+   ],
+   "temperature_present": [
+    false,
+    false
+   ],
+   "thinking_model_usage": null,
+   "thinking_settle": 0,
+   "usd": 0.0,
+   "wall_s": 1.277
+  },
+  {
+   "answer": "API Error: 400 `clear_thinking_20251015` strategy requires `thinking` to be enabled or adaptive",
+   "anthropic_beta": [
+    "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24,extended-cache-ttl-2025-04-11",
+    "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,effort-2025-11-24,extended-cache-ttl-2025-04-11"
+   ],
+   "anthropic_beta_chars": [
+    248,
+    216
+   ],
+   "arm": "between_tools",
+   "blocks": [
+    null,
+    null
+   ],
+   "body_bytes": [
+    2383,
+    2383
+   ],
+   "error": "ResultError",
+   "error_messages": [
+    "`clear_thinking_20251015` strategy requires `thinking` to be enabled or adaptive",
+    "`clear_thinking_20251015` strategy requires `thinking` to be enabled or adaptive"
+   ],
+   "label": "B2",
+   "max_tokens": [
+    1024,
+    1024
+   ],
+   "model": "claude-sonnet-5-5",
+   "output_config": [
+    {
+     "effort": "medium"
+    },
+    {
+     "effort": "medium"
+    }
+   ],
+   "output_tokens": 0,
+   "reported_usd": 0,
+   "request_thinking": [
+    {
+     "type": "between_tools"
+    },
+    {
+     "type": "between_tools"
+    }
+   ],
+   "requests": 2,
+   "response_thinking_tokens": [
+    null,
+    null
+   ],
+   "statuses": [
+    400,
+    400
+   ],
+   "stop_reason": "stop_sequence",
+   "temperature": [
+    null,
+    null
+   ],
+   "temperature_present": [
+    false,
+    false
+   ],
+   "thinking_model_usage": null,
+   "thinking_settle": 0,
+   "usd": 0.0,
+   "wall_s": 1.89
+  },
+  {
+   "answer": "API Error: 400 \"thinking.type.between_tools\" is not supported for this model.",
+   "anthropic_beta": [
+    "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24,extended-cache-ttl-2025-04-11",
+    "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,effort-2025-11-24,extended-cache-ttl-2025-04-11"
+   ],
+   "anthropic_beta_chars": [
+    248,
+    216
+   ],
+   "arm": "between_tools",
+   "blocks": [
+    null,
+    null
+   ],
+   "body_bytes": [
+    2377,
+    2377
+   ],
+   "error": "ResultError",
+   "error_messages": [
+    "\"thinking.type.between_tools\" is not supported for this model.",
+    "\"thinking.type.between_tools\" is not supported for this model."
+   ],
+   "label": "B1",
+   "max_tokens": [
+    1024,
+    1024
+   ],
+   "model": "claude-opus-5-5",
+   "output_config": [
+    {
+     "effort": "medium"
+    },
+    {
+     "effort": "medium"
+    }
+   ],
+   "output_tokens": 0,
+   "reported_usd": 0,
+   "request_thinking": [
+    {
+     "type": "between_tools"
+    },
+    {
+     "type": "between_tools"
+    }
+   ],
+   "requests": 2,
+   "response_thinking_tokens": [
+    null,
+    null
+   ],
+   "statuses": [
+    400,
+    400
+   ],
+   "stop_reason": "stop_sequence",
+   "temperature": [
+    null,
+    null
+   ],
+   "temperature_present": [
+    false,
+    false
+   ],
+   "thinking_model_usage": null,
+   "thinking_settle": 0,
+   "usd": 0.0,
+   "wall_s": 1.233
+  },
+  {
+   "answer": "API Error: 400 \"thinking.type.between_tools\" is not supported for this model.",
+   "anthropic_beta": [
+    "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24,extended-cache-ttl-2025-04-11",
+    "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,effort-2025-11-24,extended-cache-ttl-2025-04-11"
+   ],
+   "anthropic_beta_chars": [
+    248,
+    216
+   ],
+   "arm": "between_tools",
+   "blocks": [
+    null,
+    null
+   ],
+   "body_bytes": [
+    2377,
+    2377
+   ],
+   "error": "ResultError",
+   "error_messages": [
+    "\"thinking.type.between_tools\" is not supported for this model.",
+    "\"thinking.type.between_tools\" is not supported for this model."
+   ],
+   "label": "B2",
+   "max_tokens": [
+    1024,
+    1024
+   ],
+   "model": "claude-opus-5-5",
+   "output_config": [
+    {
+     "effort": "medium"
+    },
+    {
+     "effort": "medium"
+    }
+   ],
+   "output_tokens": 0,
+   "reported_usd": 0,
+   "request_thinking": [
+    {
+     "type": "between_tools"
+    },
+    {
+     "type": "between_tools"
+    }
+   ],
+   "requests": 2,
+   "response_thinking_tokens": [
+    null,
+    null
+   ],
+   "statuses": [
+    400,
+    400
+   ],
+   "stop_reason": "stop_sequence",
+   "temperature": [
+    null,
+    null
+   ],
+   "temperature_present": [
+    false,
+    false
+   ],
+   "thinking_model_usage": null,
+   "thinking_settle": 0,
+   "usd": 0.0,
+   "wall_s": 1.146
+  }
+ ],
+ "decision": {
+  "fail": "the model keeps 'thinking not guaranteed off' (SRV-OBS / SRV-TUTOR texts)",
+  "pass": "between_tools turns thinking off for the model on a tool-less call: an SRV-AGENT amendment may send it (CLAUDE_CODE_EXTRA_BODY, tool-less calls only)",
+  "void": "fix the cause in a commit, log the void; a re-run is a new paid run (coordinator)"
+ },
+ "dry_run": false,
+ "env": {
+  "cli": "2.1.330",
+  "dry": false,
+  "sdk": "0.2.187",
+  "t": "env"
+ },
+ "models": {
+  "claude-opus-5-5": {
+   "between_tools_rejected": true,
+   "calls": {
+    "B1": {
+     "fail": [
+      "between_tools_rejected"
+     ],
+     "void": []
+    },
+    "B2": {
+     "fail": [
+      "between_tools_rejected"
+     ],
+     "void": []
+    }
+   },
+   "fail": [
+    "between_tools_rejected"
+   ],
+   "outcome": "fail",
+   "void": []
+  },
+  "claude-sonnet-5-5": {
+   "between_tools_rejected": true,
+   "calls": {
+    "B1": {
+     "fail": [
+      "between_tools_rejected"
+     ],
+     "void": []
+    },
+    "B2": {
+     "fail": [
+      "between_tools_rejected"
+     ],
+     "void": []
+    }
+   },
+   "fail": [
+    "between_tools_rejected"
+   ],
+   "outcome": "fail",
+   "void": []
+  }
+ },
+ "probe": 2,
+ "run_void": [],
+ "schema": 2,
+ "spend": {
+  "counted_usd": 0.0,
+  "reported_usd": 0.0,
+  "settled_usd": 0.0
+ },
+ "stdout_noise_lines": 0
+}

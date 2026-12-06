@@ -1,0 +1,100 @@
+{
+ "measured_runs": 2,
+ "void_runs": 0,
+ "prerequisites_floor_usd": 0.428904,
+ "runs": [
+  {
+   "run_id": "20261205T201700Z",
+   "stop": "truncated",
+   "stop_stage": "draft",
+   "loops": 0,
+   "unmeasured": [],
+   "components": {
+    "draft": null,
+    "first_fact_check": null,
+    "first_review": null,
+    "first_pass": null,
+    "loops": [],
+    "loop": 1.66,
+    "loop_measured": false,
+    "loop_composed_max_reported": null,
+    "fact_check_max": null,
+    "review_max": null,
+    "revise_max": null,
+    "prerequisites": null
+   },
+   "formula_usd": null,
+   "checks": {
+    "stop_completes": true,
+    "formula_le_8": null,
+    "no_notebook_truncation": false,
+    "extrapolation_fits": null,
+    "a1_rules_on_M": false,
+    "arm_invariant_on_F": false
+   },
+   "prerequisites_cost": "undecided",
+   "principle_pair_cost": "fail",
+   "teaches": null,
+   "a1_concepts": null,
+   "extrapolation": [],
+   "total_cost_usd": 1.366091,
+   "truncated_calls": [
+    1
+   ]
+  },
+  {
+   "run_id": "20261205T202254Z",
+   "stop": "passed",
+   "stop_stage": null,
+   "loops": 0,
+   "unmeasured": [],
+   "components": {
+    "draft": 0.759436,
+    "first_fact_check": 0.259528,
+    "first_review": 0.44602,
+    "first_pass": 1.464984,
+    "loops": [],
+    "loop": 1.66,
+    "loop_measured": false,
+    "loop_composed_max_reported": null,
+    "fact_check_max": 0.259528,
+    "review_max": 0.44602,
+    "revise_max": null,
+    "prerequisites": 0.428904
+   },
+   "formula_usd": 6.8739,
+   "checks": {
+    "stop_completes": true,
+    "formula_le_8": true,
+    "no_notebook_truncation": true,
+    "extrapolation_fits": null,
+    "a1_rules_on_M": true,
+    "arm_invariant_on_F": true
+   },
+   "prerequisites_cost": "pass",
+   "principle_pair_cost": "undecided",
+   "teaches": 10,
+   "a1_concepts": 4,
+   "extrapolation": [
+    {
+     "seq": 1,
+     "stage": "draft",
+     "measurable": true,
+     "output_tokens": 26733,
+     "thinking_known": true,
+     "teaches": 10,
+     "a1_concepts": 4,
+     "a1_tokens_per_concept": 403,
+     "item_tokens_per_concept": 304,
+     "extrapolated_10": 26733,
+     "extrapolated_10_uncapped_a1": 29151
+    }
+   ],
+   "total_cost_usd": 1.893888,
+   "truncated_calls": []
+  }
+ ],
+ "prerequisites_cost": "undecided",
+ "principle_pair_cost": "fail",
+ "spend_usd": 3.259979
+}

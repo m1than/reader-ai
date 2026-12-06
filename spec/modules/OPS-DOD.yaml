@@ -147,10 +147,12 @@ requirements:
       Subcommands a script parses by hand (positional words outside `add_parser`) are not seen by T10; reviews
       catch them.
       **Disabled labels.** index.mjs declares, as data, the live labels whose section does not run, each with its
-      reason: today the stage-1 drill labels under `if ((DRILL))` (`reader backup`, `backup files are 0600`, `fresh
-      stack (volumes recreated)`, `reader restore onto the fresh stack`, `stack healthy after restore`, `restored
-      database holds this run's live-check passkey`; reason S1.OPS-CLI-restore-seed). A declared disabled label that
-      its key's scripts do not emit is an error (stale).
+      reason. A declared disabled label that its key's scripts do not emit is an error (stale). Today the list is
+      empty: the stage-1 drill labels under `if ((DRILL))` were disabled until S1.OPS-CLI-restore-seed; since then
+      `stage-1.sh --drill` runs the throwaway drill (OPS-CLI FR-CLI-18, project `restore-seed-<8 hex>`, never the
+      owner's) and verify-all.sh runs stage-1.sh with `--drill`, so all nine drill labels reach `live.log` (amended
+      2026-12-06, V.DOD-gaps P10; the label `restored database holds this run's live-check passkey` became
+      `restored database holds the drill's passkey row`).
       For an `enforced` operation also: a `missing` cell; an `items` id of a draft spec; an `items` id that no test
       file traces; a `live` label in the disabled list. For tracked operations T10 prints, as information, the
       missing count and the untraced items per operation.
@@ -160,7 +162,10 @@ requirements:
       junit_family=xunit1`, REF-DOD-1), `vitest.json` (REF-DOD-2), `playwright.json` (REF-DOD-3; the Playwright
       [browser] tests of e2e/**/*.spec.ts), `live.log`, `axe.json` (per page: {page, violations: {minor, moderate,
       serious, critical}} counts; `page` is the index's page template, FR-DOD-10), `timings.jsonl` ({operation, ms,
-      run, per?}), `ledger.jsonl` and the `--commit <sha>` argument.
+      run, per?}), `ledger.jsonl` and the `--commit <sha>` argument. Further pytest runs of opt-in suites may sit
+      beside them as `pytest-<name>.xml` (`<name>` matching `[a-z0-9]+(-[a-z0-9]+)*`, same format as pytest.xml),
+      written by that suite's producer and read as they are, like `live.log` (amended 2026-12-06, V.DOD-gaps: the
+      stage-1 drill's run, FR-DOD-10).
       **live.log grammar.** After ANSI escapes are stripped, a line is evidence only when it matches
       `^(PASS|FAIL|SKIP) (stage-1|browser): ([^\t]+)(\t.*)?$`: the label is group 3 exactly, and a detail (a duration
       such as `(3.4s)`, a failure note) follows one TAB and is ignored. Labels never contain a TAB, and a label's own
@@ -179,7 +184,14 @@ requirements:
       `node tools/dod/report.mjs --index <yaml> --results <dir> --commit <sha> --out <dir>` writes INDEX.md and
       report.json. Item status: PASS only if every test file tracing it has at least one passed case and no failed,
       errored or skipped case; a Playwright `flaky` case counts as failed (no assertion retries); a Vitest `todo`
-      case counts as skipped; otherwise FAIL if any case failed or errored, else no evidence. Live status: a label
+      case counts as skipped; otherwise FAIL if any case failed or errored, else no evidence. A pytest case is
+      identified by its file, classname and name (a testcase without any of them is an input error). Within one run
+      (one XML file) a case's status is its worst entry (failed,
+      errored, skipped, passed in that order); across pytest.xml and the `pytest-<name>.xml` runs a case is failed or
+      errored if it is so in any run, else passed if it passed in any run, else skipped: a skip means that run did
+      not execute the case, so another run's pass is its evidence, and nothing that did not run counts as a pass
+      (amended 2026-12-06, V.DOD-gaps: test_restore_drill.py is skipped in the dod pytest run and passes in the
+      drill's own). Live status: a label
       with any FAIL line is FAIL, with only PASS lines PASS, with SKIP only or absent no evidence (lines per
       FR-DOD-4's grammar). Budget status: fewer than `n_min`
       measurements → no evidence; a measured p50/p95 or per-run cost above the budget → FAIL; else PASS; a budget
@@ -218,7 +230,10 @@ requirements:
       0 (no FAIL, no enforced MISSING), 1 (a FAIL), 2 (invalid input), 3 (an enforced operation MISSING).
       docs/dod/INDEX.md and report.json are committed with the final PR.
       **Producers.** `live.log`: stage-1.sh and web_live.py (exist). `pytest.xml`, `vitest.json`, `playwright.json`:
-      verify-all.sh runs the server, web and e2e [browser] suites with those reporters. `axe.json`: none today;
+      verify-all.sh runs the server, web and e2e [browser] suites with those reporters. `pytest-drill.xml`:
+      verify-all.sh passes `stage-1.sh --drill --junit <results>/pytest-drill.xml`, and stage-1.sh runs the drill's
+      pytest (server/tests/cli/test_restore_drill.py, FR-CLI-17/-18) with `-o junit_family=xunit1 -o
+      junit_logging=no` into that file. `axe.json`: none today;
       this module's Green makes e2e/web/live/slice.live.ts write one entry per page it already scans with axe:
       `/` (lesson list; covers lesson.list and auth.signout) and `/lessons/{lesson_id}` (the fixture lesson; covers
       lesson.open, cell.*, lesson.findings, tutor.*), n = 1 each per run. The `page` key is the index's template:
@@ -278,7 +293,8 @@ invariants:
       (property test).
   - id: INV-DOD-3
     text: >-
-      No false PASS: adding a failed, errored, skipped, flaky or todo case to any file tracing a mapped item, a FAIL
+      No false PASS: adding, to any file tracing a mapped item, a failed, errored, flaky or todo case, a pytest case
+      failed or errored in any run whatever the other runs say, or a skipped case that no pytest run passes, a FAIL
       line for a mapped label, a measurement above a budget, a serious axe violation on a listed page, or removing
       measurements below n_min never yields PASS for that cell; PASS requires evidence for every mapped item, label,
       budget and page (property test over generated indexes and results).

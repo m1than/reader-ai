@@ -343,8 +343,8 @@ requirements:
     text: >-
       `reader restore DIR` refuses unless the watcher runs, then verifies every sha256 in the manifest. Precondition: no
       application table holds a row (one `psql -U postgres -d postgres -At` query summing exact `count(*)` over every
-      table outside `pg_catalog` and `information_schema`, except the declared system tables, which migrations fill at
-      first start: `alembic_version`) and the blobs volume is empty (a read-only one-off as in FR-CLI-17 running
+      table outside `pg_catalog` and `information_schema`, except the declared system tables, plus the seeded tables'
+      rows that count) and the blobs volume is empty (a read-only one-off as in FR-CLI-17 running
       `sh -c 'find /v -mindepth 1 -print -quit'` prints nothing); otherwise it refuses and changes nothing; a failed
       check reports `restore_failed`. It stops api, worker, mcp and caddy (inside the `try` whose `finally` starts
       them again, as in FR-CLI-17), runs
@@ -361,8 +361,56 @@ requirements:
       passwords; the restored database is served by the target's postgres with the target machine's own FR-CLI-14 item.
       Amended (ADR-0039 B7b): the stopped and restarted services are `api`, `worker`, `worker-judge`, `mcp` and
       `caddy`, so no lane session holds a lock or writes during `pg_restore --clean`.
+      Amended (S1.OPS-CLI-restore-seed, 2026-12-06): a fresh stack is never empty, because the api seeds one `users`
+      row per reader.yaml user at every start (SRV-AUTH FR-AUTH-1) and the worker and the host write queue, health
+      and heartbeat rows, so the earlier precondition refused every fresh stack. Every table the migrations create
+      in schema `public` belongs to exactly one class: (a) system tables,
+      whose rows the stack writes without any user or which are short-lived anonymous or single-use auth rows, all
+      ignored: `alembic_version`, the job queue (`procrastinate_events`, `procrastinate_jobs`,
+      `procrastinate_periodic_defers`, `procrastinate_workers`, `job_keys`), `obs_tracing`, `obs_stack_status`,
+      `ingest_hosts`, `auth_challenges`, `auth_failures` and `bootstrap_tokens`; (b) seeded tables, whose rows are
+      ignored while a declared predicate holds: `users` rows with `source = 'config'` that no
+      `webauthn_credentials` row and no surviving `sessions` row names (no passkey; the api's start cleanup deletes
+      expired and revoked sessions, and a session needs a passkey); every other `users` row counts; (c)
+      application tables, every row of which counts. A table in no class (added by a later migration before it is
+      classified) counts as an application table, so the default refuses. The code declares only classes (a) and
+      (b); the list of application tables lives in the classification test, so no shipped module outside a table's
+      owner names it (SRV-INGEST and SRV-FRESH scan for that). The query is built from the declared
+      names only, which must match `[a-z_][a-z0-9_]*`; it reads `public.users`, so on a database the api never
+      migrated it fails and the restore reports `restore_failed`. `--clean --if-exists` then drops
+      and recreates every table in the archive, so the ignored rows are replaced by the backup's; the api's next
+      start re-seeds a configured user the backup lacks. A [db] test migrates an empty database to heads and runs
+      the api's start work (SRV-AUTH `prepare`), then checks that every table is in exactly one class, that every
+      declared name exists, that the query returns 0, and that each counted kind of row (a passkey, a session, a
+      sign-up user, an application row) makes it non-zero while system rows do not.
+      Drill (the stage-1 exit, run without the owner's stack): a [docker] test, opt-in with `READER_TEST_DRILL=1`,
+      runs `reader up`, `backup`, `down` and `restore` in process on a throwaway Compose project named
+      `restore-seed-<random hex>`, generated in a temporary directory from the local images
+      (`reader-server:local`, `reader-postgres:local`, `reader-caddy:local`), with no host port, its own run, log
+      and backup directories and an in-memory keyring whose database password is generated in the test. Its
+      services are postgres, api, worker and caddy only (the default topology without worker-judge, mcp,
+      agent-proxy, kernels, embed or observability), so the stop list's other roles and the obs_mlflow path stay
+      covered by the [unit] tests. Every container and volume carries the label `restore-seed`; every network
+      carries the project's name as prefix (the override's `sb-user-<handle>` networks have no other label).
+      Before every destructive step (down, volume removal, restore) it asserts that the project name matches
+      `restore-seed-<8 hex>`, is not `reader`, and that every volume it removes is the project's own and carries
+      the label; it removes what it created in a `finally` and checks that no container, volume or network of the
+      project is left (after a killed run: remove what carries the label, and the networks named with the
+      prefix, by hand). Steps: up; a passkey row for the reader.yaml user `live-check` and a blob; backup (files
+      0600); restore refused on that stack with data (`database_not_empty`; the passkey row is still there and
+      the stack still healthy); down and removal of the pgdata and
+      blobs volumes; up again (a fresh stack the api has seeded); restore; healthy again; the passkey row and the
+      blob are back. On the fresh stack it also records which tables hold rows (the
+      measurement behind the system class) and fails if one is outside the system and seeded classes. With
+      `READER_DRILL_REPORT=<file>` it writes each step's result there as JSON (no value, no secret).
+      `e2e/live/stage-1.sh --drill` runs this test and reads that file; it never touches the owner's project. The
+      report's step names are stage-1.sh's check labels; the passkey step is `restored database holds the drill's
+      passkey row` (the row the drill inserts, not a passkey of the owner's `live-check` run; renamed 2026-12-06,
+      V.DOD-gaps P10).
     tests_planned:
       - "change server/tests/cli/test_maintenance.py [unit]: the restore's stop and start argv name api, worker, worker-judge, mcp and caddy; a failing pg_restore still starts all five"
+      - "add server/tests/cli/test_restore_tables.py [unit, db]: the three classes are disjoint and every name is well formed; the query skips exactly the system and seeded tables and adds each seeded predicate; on a migrated database after SRV-AUTH prepare, every table is classified, the query returns 0, and counted rows make it non-zero"
+      - "add server/tests/cli/test_restore_drill.py [docker, READER_TEST_DRILL=1]: the throwaway backup-restore drill"
   - id: FR-CLI-19
     text: >-
       Logging: the CLI and the watcher log structured fields (event, service, container, name, exit code, duration). A
@@ -747,13 +795,12 @@ vectors:
       Outputs of `container --version`, `container system status`, `container ls --all --format json` (with a kernel
       VM, a running and a stopped default-network VM, and the builder), `container network inspect` of a kernel
       network, `ifconfig` of its bridge and the helper's `show`, with addresses in documentation ranges (RFC 5737,
-      RFC 3849). Recorded on the owner's Mac (apple/container 1.7.1): `--version` and the stopped `system status`.
-      The JSON shapes of `ls` and `network inspect` follow apple/container 1.7.1's encoders (ManagedContainer:
-      `id`, `configuration.{id, labels, networks[].network}`, `status.{state, networks[]}`; NetworkStatus:
-      `ipv4Subnet`, `ipv4Gateway`, `ipv6Subnet`) and the spike's reads, because the container system was stopped
-      when Red ran and starting it, a default-network VM or the builder is a host change left to the owner's session;
-      re-recording them on the Mac before the [vm] run is part of the task's owner ask (docs/progress.yaml).
-      The helper's `show` lines are this checkout's deploy/host/reader-kernel-pf.sh format.
+      RFC 3849). Recorded on the owner's Mac (apple/container 1.7.1): `--version` and the stopped `system status`
+      (2026-12-04); the running `system status`, `ls` (running and stopped kernel VM, running and stopped
+      default-network VM; state strings `running` and `stopped` confirmed) and `network inspect` (2026-12-05, after
+      the owner started the container system; provenance.yaml lists the substitutions). The builder's `ls` row stays
+      reconstructed from apple/container 1.7.1's encoders (the builder was not started). The helper's `show` lines
+      are this checkout's deploy/host/reader-kernel-pf.sh format.
     file: spec/fixtures/OPS-CLI/container-outputs/
 
 # Test levels. [unit]: pytest with a fake process runner (records argv, env, stdin, extra descriptors, timeouts and the
@@ -1071,7 +1118,7 @@ kernel_runtime_b_revision:
       tests_planned:
         - "add server/tests/cli/test_pf_helper.py [unit, darwin only]: runs deploy/host/reader-kernel-pf.sh unprivileged with invalid inputs (a public /24, a /23, a non-ULA, bridge names with suffixes, 9 entries, duplicate /24s, duplicate bridges, anchor names other than stack|test) and asserts exit 2 with stderr naming the rule (the syntax and distinctness checks run before any system call, so these are reachable unprivileged); the driver's apply argv and the show-output check against VEC-CLI-6's recorded show output (Enabled with the main anchor, Disabled, main anchor missing, rules differing); the installed-check codes including a group-writable parent"
         - "add to server/tests/cli/test_kernelvm.py [unit]: the entry list of every apply equals the kernels with a found bridge and a running VM in the listing taken inside the lock; an entry is dropped when its VM is listed stopped, after a delete and after a failed start; a validation failure caused by a VM that stopped meanwhile drops it, retries once and fails nothing; a failed apply with a running VM fails only the triggering start and leaves the others served until the pf check; the expected set is the last successful apply's list; each failing show output (Disabled, main anchor missing, rules differing) and a running VM's bridge without its gateway delete every kernel VM and no kernel stays served, while a stopped VM's missing bridge deletes nothing; at driver start the call order is leftover VM deletes, then the 0-entry apply, then the first start; 0-entry apply after the SIGTERM deletes"
-        - "add server/tests/cli/test_kernelvm_vm.py [vm] (READER_TEST_VM=1, OPS-SANDBOX's [vm] level): the driver with the `test` anchor and two networks: show lists 4 rules per entry with pf Enabled and the main anchor present, counters of both entries move under OPS-SANDBOX's probes, down test empties it and leaves stack untouched; `down test` run while a test kernel serves makes the driver delete it within pf_check_interval_s plus 10 s"
+        - "add server/tests/sandbox/test_kernelvm_vm.py [vm] (READER_TEST_VM=1, OPS-SANDBOX's [vm] level, marked `vm`; it lives beside OPS-SANDBOX's [vm] tests so one session fixture holds the host-wide lock, the stale sweep and the run's kernel image in apple/container's store, and names its projects under that session's `rkt-` prefix so the sweep removes them; amended 2026-12-05: at server/tests/cli/ it started VMs from an image never loaded, so every start failed, and importing the session fixture there registered a second copy that deadlocked on the lock): the driver with the `test` anchor and two networks: show lists 4 rules per entry with pf Enabled and the main anchor present, counters of both entries move under OPS-SANDBOX's probes, down test empties it and leaves stack untouched; `down test` run while a test kernel serves makes the driver delete it within pf_check_interval_s plus 10 s"
     - id: FR-CLI-28
       text: >-
         Kernel tokens (ADR-0042 Per-kernel token, Delivery, Reload race; ADR-0026 as amended). (a) Per start of K the

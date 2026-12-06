@@ -1,0 +1,80 @@
+{
+ "lesson": "L02",
+ "run_id": "20261205T201700Z",
+ "commit": "fd1c8fd65062bd52b7ca861cf68b64f1127a31fe",
+ "inputs": {
+  "spec/fixtures/SRV-SKILLS/skills.yaml": "2bbebf9c668c39ed8f2af27987f6ad23c5a00d3e72cffe0c69adb0b9ff5f4e07",
+  "spec/fixtures/SRV-AGENT/pricing.yaml": "b8e19a1dfdc43432b533af45352f2ce91323db45351f265b0276fae0ed832e1b",
+  "spikes/compile-cost/lesson-L02.json": "eaf35b7fa435bc69ff04ada4fb96e502a6ce7833afe64e03ad68a0b9c9da995a"
+ },
+ "source_sha256": "5a1972c8427750de9af371eba3dd45fa67a431077cc91f34323cdc8a99f3c0b4",
+ "source_chars": 66385,
+ "spans": 202,
+ "cap_usd": 8.0,
+ "sdk": {
+  "claude_agent_sdk": "0.2.187",
+  "cli": "2.1.330 (Claude Code)",
+  "image": "reader-spike-prereq-cost:fd1c8fd65062"
+ },
+ "status": "measured",
+ "stop": "truncated",
+ "stop_stage": "draft",
+ "loops": 0,
+ "last_checks": [],
+ "unmeasured": [],
+ "total_cost_usd": 1.366091,
+ "wall_s": 349.9,
+ "prerequisites": null,
+ "final": {},
+ "calls": [
+  {
+   "seq": 1,
+   "stage": "draft",
+   "inv": 1,
+   "loop": 0,
+   "attempt": 1,
+   "model": "claude-opus-5-5",
+   "max_output_tokens": 32000,
+   "reserve_usd": 0.9812,
+   "max_budget_usd": 0.9812,
+   "bound_usd": 2.730432,
+   "total_cost_usd": 1.366091,
+   "cost_assumed": false,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 28096,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 32000,
+    "output_tokens_details": {
+     "thinking_tokens": 12935
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 28096,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "output_tokens": 32000,
+   "thinking_tokens": 12935,
+   "stop_reason": "end_turn",
+   "subtype": "error_max_budget_usd",
+   "is_error": true,
+   "num_turns": 2,
+   "assistant_messages": 3,
+   "wall_s": 349.9,
+   "output_chars": 73579,
+   "truncated": true,
+   "spent_run": 1.366091,
+   "outcome": "truncated",
+   "measure_only": false
+  }
+ ]
+}

@@ -40,13 +40,71 @@ BACKUP_LABEL: Final = "org.reader-ai.backup"
 WRITERS: Final = ("api", "worker", "worker-judge", "mcp")  # FR-CLI-17/-18 (worker-judge: ADR-0039 B7b)
 RESTORE_SCRIPT: Final = "find /v -mindepth 1 -delete && tar -C /v -xf -"
 EMPTY_CHECK: Final = "find /v -mindepth 1 -print -quit"
-# Exact row count over every application table. Declared system tables, filled by migrations at first start,
-# are excluded (FR-CLI-18): alembic_version. A constant: nothing user-supplied enters the query.
-ROWS_SQL: Final = (
-    "SELECT coalesce(sum((xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', "
-    "schemaname, tablename), false, true, '')))[1]::text::bigint), 0) FROM pg_tables "
-    "WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND tablename NOT IN ('alembic_version')"
+# FR-CLI-18: every table the migrations create (schema public), by what restore's precondition does with
+# its rows. Classes (a) and (b) are declared here; server/tests/cli/test_restore_tables.py lists (c) and
+# checks that every migrated table is in exactly one class. A table in no class (a later migration's) counts
+# as an application table (safe default).
+# System tables: rows the stack writes without any user (migrations, the api's and the worker's start, host
+# heartbeats), plus short-lived anonymous or single-use auth rows. No user content; ignored.
+SYSTEM_TABLES: Final = (
+    "alembic_version",  # migrations
+    "procrastinate_events",  # the job queue (SRV-EVENTS): the worker's start sweep, periodic defers
+    "procrastinate_jobs",
+    "procrastinate_periodic_defers",
+    "procrastinate_workers",
+    "job_keys",  # SRV-EVENTS FR-EVENTS-11: one row per enqueued key, periodic ones included
+    "obs_tracing",  # SRV-OBS FR-OBS-10: one row per worker start
+    "obs_stack_status",  # SRV-OBS: the health probe's last result per member
+    "ingest_hosts",  # SRV-INGEST: the host ingest watcher's heartbeat (a singleton)
+    "auth_challenges",  # SRV-AUTH: anonymous WebAuthn challenges, minutes long, swept by cleanup
+    "auth_failures",  # SRV-AUTH: anonymous failure counters for the rate limit, swept by cleanup
+    "bootstrap_tokens",  # SRV-AUTH FR-AUTH-4: single-use, expiring hashes (`reader bootstrap`)
 )
+# Seeded tables: the api writes rows from reader.yaml at every start (SRV-AUTH FR-AUTH-1: one `users` row
+# per configured user, source 'config'). A row is ignored while the predicate holds (no passkey and no
+# surviving session: the api's start cleanup deletes expired and revoked ones, and a session needs a passkey);
+# any other row counts. `t` is the table's alias.
+SEEDED_TABLES: Final = {
+    "users": (
+        "t.source = 'config'"
+        " AND NOT EXISTS (SELECT 1 FROM public.webauthn_credentials c WHERE c.owner_id = t.id)"
+        " AND NOT EXISTS (SELECT 1 FROM public.sessions s WHERE s.owner_id = t.id)"
+    ),
+}
+# Application tables (every other table): any row refuses the restore. The query counts every table
+# outside the two classes above, so they are not listed here; the classification test
+# (tests/cli/test_restore_tables.py) lists them, so no shipped module outside a table's owner names it
+# (OPS-CLI FR-CLI-18).
+
+
+def _quoted(names: Sequence[str]) -> str:
+    for name in names:
+        if not re.fullmatch(r"[a-z_][a-z0-9_]*", name):
+            raise ValueError(name)  # declared constants; a bad one is a programming error
+    return ", ".join(f"'{n}'" for n in names)
+
+
+def rows_sql() -> str:
+    """Exact count of the rows that refuse a restore (FR-CLI-18): every row of every table outside pg_catalog
+    and information_schema, except the system tables, and the seeded tables' rows that are not ignored. Built
+    from the declared constants only: nothing user-supplied enters the query."""
+    skipped = _quoted([*SYSTEM_TABLES, *SEEDED_TABLES])  # also checks the seeded names used below
+    seeded = "".join(
+        f" + (SELECT count(*) FROM public.{table} t WHERE NOT ({ignored}))"  # noqa: S608 (declared names)
+        for table, ignored in SEEDED_TABLES.items()
+    )
+    count = (
+        "SELECT coalesce(sum((xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', "
+        "schemaname, tablename), false, true, '')))[1]::text::bigint), 0)"
+    )
+    where = (
+        " FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema') "
+        f"AND NOT (schemaname = 'public' AND tablename IN ({skipped}))"
+    )
+    return count + seeded + where
+
+
+ROWS_SQL: Final = rows_sql()
 DUMP_TIMEOUT: Final = 600  # s, pg_dump / pg_restore: a pilot-sized database; revised from the live drill
 ONE_OFF_TIMEOUT: Final = 120  # s, each tar, untar, find one-off and psql query: local volume and socket work
 _MAJOR: Final = re.compile(r"v?(\d+)\.\d+")

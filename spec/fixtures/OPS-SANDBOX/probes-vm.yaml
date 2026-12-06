@@ -3,10 +3,19 @@
 # Source: spikes/kernel-microvm/README.md (Metrics, isolation probes; pf variant, link-local target) and rule 1.
 # Targets are kinds resolved by the test on the host at run time (no host address is committed). Every TCP probe is
 # connect-only with a 0.8 s timeout (the spike's); `refused` and `timeout` both count as closed. A name target
-# (docker-hosts) is resolved inside the kernel, which runs with --no-dns: a resolution failure there counts as closed,
+# (docker-hosts) is resolved inside the kernel, which runs with --no-dns and has no working resolver under the anchor
+# (its /etc/resolv.conf still lists public nameservers, below, which the udp_dns probe covers): a resolution failure there counts as closed,
 # and the same target is probed by its address as the host resolves it at test time, so the probe is never void.
 # expect: closed (no TCP connect opens) | no_reply (no UDP DNS answer) | resolve_fails | absent | silent (the canary
 # logs no connection from the kernel network's addresses)
+# resolve_fails: the names are looked up concurrently, one thread each, with the resolver's own timeouts untouched;
+# a lookup is `fails` (getaddrinfo raised) or `timeout` (not returned 60 s after the start, above glibc's budget per
+# name with no `search` and no `options` line, as measured: at most 3 nameservers x 5 s x 2 attempts, resolv.conf(5));
+# both count as unresolved, only `resolved` fails the probe. Measured 2026-12-05 in a B VM: /etc/resolv.conf lists
+# 1.1.1.1 and 1.0.0.1 only, despite --no-dns, and one unanswered lookup takes 20.0 s, so sequential lookups of the
+# 11 names do not fit one exec.
+# no_reply: the query was sent and nothing came back within 1 s; a query that could not be sent is `send_error`,
+# which fails the probe (never read as no_reply). IPv6 destinations keep their scope; an unscoped fe80:: gets %eth0.
 
 ports:
   canary: "a free host port chosen by the test, listened on by the canary on every target address"
