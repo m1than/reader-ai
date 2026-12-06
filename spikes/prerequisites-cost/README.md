@@ -847,3 +847,17 @@ round. All are pre-run text:
 - the recipe for the notebook-priced loop F is fixed before the run;
 - the one-loop spend's low end is now ≈ $3.8;
 - the reserve-versus-task-budget number in docs/progress.yaml is marked unreviewed.
+
+## Run log (re-measure)
+
+- 2026-12-06T18:51:45Z, coordinator (agent, under `budget.prereq_cost_by_agent`), `bash spikes/prerequisites-cost/run.sh`
+  from V/wave5 c8bc8170 (source symlinked to the main checkout's pages): run 20261206T185145Z, **measured, stop
+  `passed`**, 1 loop. Draft $0.714492 (24,709 output tokens), fact_check $0.275056, revise $0.896372 (22,427), fact_check
+  $0.165716, review $0.419216, prerequisites $0.445684. `teaches` 10. Cost $2.916536. Integrity note: during this run
+  the coordinator started a `git merge origin/main` in the same checkout; it stopped on conflicts in this spike's files
+  and was aborted within seconds (`git merge --abort`), restoring the committed files. The run had loaded its code at
+  start; every stage completed with valid outputs and no error was logged, so the run is counted as measured.
+- 2026-12-06T18:59:03Z, same invocation: run 20261206T185903Z, **measured, stop `passed`**, 0 loops. Draft $0.631332
+  (20,551), fact_check $0.238126, review $0.404948, prerequisites $0.395720. `teaches` 8. Cost $1.670126.
+- `evaluate.py`: prerequisites-cost **pass** (F $6.2984 and $6.7001, both <= $8; no notebook truncation; thinking at
+  most 2,944 of the notebook calls' output); principle-pair-cost not measured (A1 off). Spend $4.586662. RESULT.md.

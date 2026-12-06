@@ -34,7 +34,8 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 46.058852   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 50.645514   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+                         # (+ V.spike.prerequisites-cost re-measure 4.586662, 2026-12-06)
                          # (+ V.spike.thinking-probe probe 3 0.009116, 2026-12-06)
                          # (+ V.spike.thinking-probe 0.0117, 2026-12-05)
                          # (+ V.spike.prerequisites-cost joint runs 1.366091 + 1.893888 = 3.259979, 2026-12-05)
@@ -168,6 +169,12 @@ budget:
     - { task: V.owner-judge-first, usd: 0.157790, date: 2026-12-04, funding: live_runs_usd,
         what: "ADR-0040 stage 2 confirmation run 1 (pre-registration fe3f53a22884, morning window, owner-confirm
           round 2); spikes/judge-first-confirm/results/fe3f53a22884/run-1-20261204T050527Z" }
+    - { task: V.spike.prerequisites-cost, usd: 2.916536, date: 2026-12-06, funding: live_runs_usd,
+        what: "re-measure run 1 (20261206T185145Z, prereq_cost_by_agent): passed, 1 loop, F $6.2984;
+          spikes/prerequisites-cost/results/20261206T185145Z/" }
+    - { task: V.spike.prerequisites-cost, usd: 1.670126, date: 2026-12-06, funding: live_runs_usd,
+        what: "re-measure run 2 (20261206T185903Z): passed, 0 loops, F $6.7001;
+          spikes/prerequisites-cost/results/20261206T185903Z/" }
     - { task: V.spike.thinking-probe, usd: 0.009116, date: 2026-12-06, funding: live_runs_usd,
         what: "thinking-probe probe 3 run 20261206T152221Z, 2 Sonnet calls, pass (0 thinking tokens);
           spikes/thinking-probe/results/20261206T152221Z/" }
@@ -2507,7 +2514,11 @@ tasks:
       reason: "ADR status is the owner's (H3)",
       ask: "ADR-0041: accept, change or reject; and open questions 1-3 in the ADR (a minimal SRV-KB concept
         registry before stage 6; the deferred items; the 4-hour idle end)" }
-  - { id: V.spike.prerequisites-cost, stage: V, kind: spike, status: todo, needs: [V.adr-learner-model],
+  - { id: V.spike.prerequisites-cost, stage: V, kind: spike, status: done, needs: [V.adr-learner-model],
+      remeasure_result: "2026-12-06, coordinator, pre-registration 2 (draft cap 64,000, no A1): PASS. Run
+        20261206T185145Z: 1 loop, F $6.2984; run 20261206T185903Z: 0 loops, F $6.7001; notebook output max 24,709 of
+        64,000, thinking max 2,944; measured loop $1.481304. Spend $4.586662. Next: SRV-PIPELINE amendment (draft cap
+        64,000, prerequisites stage, keyed items; revise cap is the owner's call). spikes/prerequisites-cost/RESULT.md",
       owner_decision: "2026-12-06 confirm round 6: option (c) then (b): fix the draft's output headroom first (thinking
         off if the thinking probe passes, else a raised draft cap or constrained prose, deep-reviewer approve), then a
         new dated pre-registration of two L02 runs without A1 inside the $12.74 left of prereq_cost_by_agent, run by
