@@ -409,7 +409,7 @@ requirements:
       V.DOD-gaps P10).
     tests_planned:
       - "change server/tests/cli/test_maintenance.py [unit]: the restore's stop and start argv name api, worker, worker-judge, mcp and caddy; a failing pg_restore still starts all five"
-      - "add server/tests/cli/test_restore_tables.py [unit, db]: the three classes are disjoint and every name is well formed; the query skips exactly the system and seeded tables and adds each seeded predicate; on a migrated database after SRV-AUTH prepare, every table is classified, the query returns 0, and counted rows make it non-zero; it leaves testcontainers' reaper (Ryuk) on, so a killed run's container is still removed (V.test-db-hygiene)"
+      - "add server/tests/cli/test_restore_tables.py [unit, db]: the three classes are disjoint and every name is well formed; the query skips exactly the system and seeded tables and adds each seeded predicate; on a migrated database after SRV-AUTH prepare, every table is classified, the query returns 0, and counted rows make it non-zero; it leaves testcontainers' reaper (Ryuk) on, so a killed run's container is still removed (V.test-db-hygiene); SRV-GOAL's five tables (learner_goals, goal_intakes, goal_turns, goal_calls, goal_reasks) are application tables, listed 2026-12-06"
       - "add server/tests/cli/test_restore_drill.py [docker, READER_TEST_DRILL=1]: the throwaway backup-restore drill"
   - id: FR-CLI-19
     text: >-
