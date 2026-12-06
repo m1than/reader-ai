@@ -3221,7 +3221,7 @@ tasks:
         its cell_id, refuse new answers on deleted lessons itself, bound the number response to 1e15. SRV-PIPELINE
         (Rework row 4) owns the cross-cell rules (pretest concepts in teaches, >= 2 machine-graded items per taught
         concept, one check cell)" }
-  - { id: V.pipeline-graded, stage: 6, kind: module, track: ai, status: in_progress,
+  - { id: V.pipeline-graded, stage: 6, kind: module, track: ai, status: done,
       needs: [V.spike.prerequisites-cost, V.lesson-graded-cells, V.kb-g2-route],
       branch: "V/pipeline-graded (from V/wave5); not pushed, no PR (coordinator merges)",
       what: "ADR-0041 Rework row 4 plus the prerequisites-cost re-measure (PASS 2026-12-06): SRV-PIPELINE
@@ -3239,7 +3239,19 @@ tasks:
         calls (draft, 3 revises at 64,000, prerequisites): $7.85 <= $8.00 (D6) at L02; at $4.00 and the re-measure's
         settled costs the loop rule refuses loop 2 (loop_cap_task). Run cap: a loop plans $3.851 at L02, so on the
         re-measure's costs a first pass failing at the review plus two loops ($4.371) is refused loop 3 ($8.22 >
-        $8.00, loop_cap_run); at 32,000 it was admitted ($7.58)" }
+        $8.00, loop_cap_run); at 32,000 it was admitted ($7.58)",
+      review: "deep-reviewer (Fable): spec round 1 (b9a5d87c) changes, 4 blocking (pretest_missing, findings lock
+        order and cancel, FR-PIPELINE-3/-24 revisions, run-cap arithmetic), round 2 (04db6861) approve; round 3 after
+        the owner's revise-cap decision (54479b7a) approve; code review on 54f36307 approve, no blocking, notes
+        applied in abf02986",
+      result: "graded_revision approved by agent and built: Red 2026-12-07, Green 54f36307, review fixes abf02986.
+        tests/pipeline 306 passed + 1 skipped (live), ruff and mypy --strict clean, trace-check 0 errors, guard-tests
+        P7/P8 pass. $0 spent (fake CLI). Paired notes: SRV-OBS header (11 roots), SRV-KB defers (decided)",
+      owner_open: "deploy/reader.example.yaml still 4.0/2.0/4.0 (OPS-DEPLOY FR-DEPLOY-12; D6 wants 8.00 per compile
+        task, live.py refuses otherwise); with revise at 64,000 a review-failing L02 sequence stops before loop 3
+        (loop_cap_run); concept labels made from ids; SRV-OBS prompt registration and WEB-UI label for prerequisites",
+      next: "coordinator: live L02 compile (FR-PIPELINE-13) records teaches, the prerequisites record and cost,
+        output_invalid attempts, and which limit stopped a loop" }
   - { id: V.learner-spec, stage: 6, kind: design, status: done, needs: [V.adr-learner-model],
       branch: "V/learner-model-spec, then V/learner-impl",
       what: "spec/modules/SRV-LEARNER.yaml: ADR-0041 plus ADR-0043 Decision 3 (accepted 2026-12-04, no longer
