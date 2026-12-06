@@ -63,6 +63,7 @@ dev = [
   "reportlab==5.1.0",         # SRV-INGEST: VEC-INGEST-2 fixture generator (invariant mode)
   "matplotlib==3.11.2",       # SRV-INGEST: only for its bundled DejaVu TTFs (Cyrillic in the VEC-INGEST-2 PDF)
   "pypdfium2>=5",             # SRV-SEARCH: the [local] bench reads the pilot's text layer (no SRV-INGEST artifact yet)
+  "pytest-xdist>=3.8.0",      # V.ci-parallel: tools/ci-local.sh runs pytest -n <N> --dist loadscope (tests/conftest.py)
 ]
 
 [tool.ruff]
@@ -81,6 +82,9 @@ ignore = []
 # `reader` is a namespace package (no src/reader/__init__.py), so ruff's first-party detection varied per subpackage
 # and per checkout; pin it so import order does not depend on the environment.
 known-first-party = ["reader"]
+# tests/auth and tests/config (no __init__.py) import their own conftest as the top-level module `conftest`; the
+# root tests/conftest.py (V.ci-parallel) must not make ruff file that import as first-party.
+known-third-party = ["conftest"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]

@@ -32,7 +32,12 @@ if [[ -f server/pyproject.toml ]]; then
   step "uv sync --frozen" bash -c "cd server && uv sync --frozen"
   step "ruff" bash -c "cd server && uv run ruff check ."
   [[ -d server/src ]] && step "mypy --strict" bash -c "cd server && uv run mypy src"
-  [[ -d server/tests ]] && step "pytest" bash -c "cd server && uv run pytest"
+  # V.ci-parallel: one pytest-xdist worker per test package at a time (server/tests/conftest.py), longest package
+  # first; 8 workers measured on the owner's Mac. PYTEST_WORKERS=0 runs serially. --max-worker-restart 0: a crashed
+  # worker fails the run; with restarts, xdist 3.8 loadscope re-queues finished units and can hang once the queue
+  # is empty (deep-reviewer, reproduced).
+  [[ -d server/tests ]] && step "pytest (-n ${PYTEST_WORKERS:-8})" \
+    bash -c "cd server && uv run pytest -n '${PYTEST_WORKERS:-8}' --dist loadscope --max-worker-restart 0"
 fi
 
 if [[ -f web/package.json ]]; then
