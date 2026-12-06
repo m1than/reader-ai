@@ -139,7 +139,7 @@ async def test_late_and_late_queued(pg: Pg, tmp_path: Path) -> None:
         assert await scalar(w.engine, "SELECT state FROM goal_calls WHERE id = :i", i=call_id) == "late"
         assert (v["probe"], v["by"]) == (2, "script")
         async with w.engine.connect() as conn, conn.begin():
-            await calls.resolve(conn, call_id, "ok", [], "Опоздавший вопрос?")
+            await calls.resolve(conn, call_id, "ok", [], "Опоздавший вопрос?", now=w.clock())
         assert await scalar(w.engine, "SELECT state FROM goal_calls WHERE id = :i", i=call_id) == "late"
         assert (await view(c, v))["text"] != "Опоздавший вопрос?"
 

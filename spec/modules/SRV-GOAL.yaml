@@ -116,7 +116,7 @@ normative:
     title: Owner decisions 2026-12-06 (confirm round 7), answer 3 — SRV-GOAL's three open points decided with the recommended answers
     url: docs/decisions/2026-12-06-owner-confirm-7.md
   - id: REF-GOAL-8
-    title: spikes/thinking-probe RESULT.md — runs 20261205T212903Z and 20261206T145451Z (`disabled` refused on Sonnet and Opus 5.5; `between_tools` through CLAUDE_CODE_EXTRA_BODY refused because of the CLI's clear_thinking edit; the CLI sends `adaptive`)
+    title: spikes/thinking-probe RESULT.md — runs 20261205T212903Z, 20261206T145451Z and 20261206T152221Z (`disabled` refused on Sonnet and Opus 5.5; `between_tools` through CLAUDE_CODE_EXTRA_BODY refused because of the CLI's clear_thinking edit; the CLI sends `adaptive`; probe 3 passed on tool-less Sonnet 5.5 calls with CLAUDE_CODE_DISABLE_THINKING=1 + between_tools)
     url: spikes/thinking-probe/RESULT.md
 
 bounds:
@@ -254,7 +254,8 @@ requirements:
       and `fields` (summary phase only) FR-GOAL-10's draft; `probes_left` = the slot's `probe_cap` − the probes asked
       in it. A closed intake answers 409 `intake_closed` to every write. An intake whose draft is attached to a course
       with `deleted_at` set answers 404 `course_unknown` to every route but the discard (the goal of a tombstoned course
-      is hidden, interpretation vii). Every route first resolves a due pending call (FR-GOAL-6). `GET /api/goal/intakes/{id}`
+      is hidden, interpretation vii). Every route first resolves a due pending call and then reconciles consent (both
+      FR-GOAL-6), before its `step` check and its own event. `GET /api/goal/intakes/{id}`
       returns the view. `POST /api/goal/intakes/{id}/steps` with `{step: int}` and exactly one action — `answer: str`,
       `skip: true`, `form: true`, or the pick `{focus_lessons: [uuid], skip_lessons: [uuid]}` — plus, with an `answer`
       or a `skip` of a slot that has a chip, optionally that chip's key (`goal_kind` at Q2, `self_level` at Q4); any other
@@ -268,7 +269,9 @@ requirements:
       newline and tab (else 400 `goal_invalid`); a chip must be a value of the slot's enum and is written to the draft
       row; at Q6 `focus_lessons` (at most `fields.focus_lessons_max`) and `skip_lessons` are lists with no id twice and
       at most `fields.skip_lessons_max` (else 400 `goal_invalid`), must be disjoint lessons of the course, not deleted
-      (else 400 `lesson_unknown`), and replace the draft's picks. The answer is written to the current step's
+      (else 400 `lesson_unknown`), and replace the draft's picks. These checks run in the order written, every shape
+      check (400 `goal_invalid`) before the lesson lookup, so a body that fails both answers 400 `goal_invalid`. The
+      answer is written to the current step's
       `goal_turns` row; then FR-GOAL-4's `advance` runs, the step increments, every new step shown to the learner (an
       `ask`, the form, `wait_course`, a summary phase) sets `shown_at` to now, an `ask` inserts its `goal_turns` row (asked, asked_by, asked_at = now), entering a summary phase writes FR-GOAL-10's
       prefill, and a requested call is made per FR-GOAL-6. `POST .../consent {intake: bool}` sets the draft's
@@ -286,15 +289,26 @@ requirements:
       **Model turns.** When `advance` requests a call, the route inserts a `goal_calls` row (`pending`, `submitted_at`
       = now, `deadline_at` = now + `caps.deadline_s`) and, after its transaction commits, enqueues `goal.turn` with
       `{call_id}` through `app.state.jobs` (an enqueue error resolves the call `error` at once, through the function
-      below). The user prompt, `reader.goal.prompt.build(task, language, course_title, transcript, slot=None,
+      below). **Consent at request time.** A transaction requests a call only when the draft's stored
+      `consent_intake`, read under the learner lock in that transaction, is true: the machine's own `consent` (in
+      `goal_intakes.machine`) is never the only witness, because the stored flag can change without a `consent`
+      event (a direct database change, a restore). So every intake route, after resolving a due pending call and
+      before its `step` check and its own event, reconciles: when the stored flag is false and the machine's `consent`
+      is true, it applies the `consent: false` event first; with no call pending this changes nothing shown and does
+      not increment `step`, so the request's own event then runs with consent off (an answer gets the scripted probe,
+      a summary is the template) and nothing is enqueued; with a call pending it resolves that call `discarded` and
+      the machine shows the fallback (FR-GOAL-4 c, h), a state change that increments `step`. `resolve` (below)
+      reconciles the same way in its transaction: when the stored flag is false and the machine's `consent` is true,
+      it records the call's state as given but applies `consent: false` instead of the model event, so the output is
+      not shown and the transaction requests no further call. The user prompt, `reader.goal.prompt.build(task, language, course_title, transcript, slot=None,
       probes_left=0) -> str`, is one JSON object, `json.dumps(..., ensure_ascii=False, sort_keys=True)`, with exactly
       `task` ("probe" or "summary"), `language`, `course_title`, `transcript` (the intake's non-superseded turns of
       text slots that have an answer, in order, each `{slot, asked, answer}`) and, for a probe, `slot` `{id, name,
       question, probes_left}`. Every learner and course value is a JSON string value (the "data, never an
       instruction" rule of the prompt); no chip, form value, lesson id, lesson text or source text is sent (ADR-0046
       D1, D2). **Resolution, exactly once.** `reader.goal.calls.resolve(conn, call_id, state, codes, output, *, now:
-      datetime | None = None)` takes its time from `now`, the caller's clock reading (the job passes `Deps.clock()`,
-      a route its clock, FR-GOAL-9), and from the system clock when `now` is omitted; it runs under the learner lock and does `UPDATE goal_calls … WHERE id = … AND state = 'pending'`; only when that update
+      datetime)` takes its time from `now`, a required argument: the caller's clock reading (the job passes
+      `Deps.clock()`, a route its clock, FR-GOAL-9); it runs under the learner lock and does `UPDATE goal_calls … WHERE id = … AND state = 'pending'`; only when that update
       wins and the state is not `discarded` does it apply the outcome to the intake in the same transaction: the
       machine gets `model ok` (a valid probe or statement), `model done`, or `model fallback` (every other state);
       then, as in FR-GOAL-5, the step increments, `shown_at` is set to now, the resulting `ask` inserts its
@@ -325,10 +339,12 @@ requirements:
       `MAX_THINKING_TOKENS=0`, and on claude-sonnet-5-5 the bundled CLI still sends `thinking: {"type": "adaptive"}`
       (REF-GOAL-8; spikes/intake-cost measured 931 thinking tokens over 20 calls, at most 347 in one). The model
       refuses `disabled` (400), and `between_tools` through `CLAUDE_CODE_EXTRA_BODY` was refused because the CLI's
-      `clear_thinking_20251015` context edit requires thinking on (a third probe arm needs a new owner decision).
+      `clear_thinking_20251015` context edit requires thinking on. Probe 3 passed on tool-less Sonnet 5.5 calls with
+      `CLAUDE_CODE_DISABLE_THINKING=1` + `between_tools` (run 20261206T152221Z); SRV-AGENT's FR-AGENT-13 (a)
+      amendment is pending, and until it sends that for `thinking_off` this call is budgeted.
       So `max_output_tokens` = 1500 = 600 (the largest valid output) + 900 (the thinking allowance) (VEC-GOAL-8), and
-      the reserve, the run cap and the daily cap price thinking. If a thinking-off path passes (thinking-probe) and
-      SRV-AGENT sends it for `thinking_off`, this call gets it unchanged and the allowance becomes headroom. An output
+      the reserve, the run cap and the daily cap price thinking. When SRV-AGENT sends that path for `thinking_off`,
+      this call gets it unchanged and the allowance becomes headroom. An output
       that reaches `max_output_tokens` may be continued by the CLI's recovery (FR-AGENT-9: at most 3 re-requests, up
       to 4 × the cap, settling above the reserve); VEC-GOAL-8's worst case prices those 4 ×; an output that stays
       truncated is invalid JSON and falls back. Cost bounds (VEC-GOAL-8): the
@@ -469,7 +485,8 @@ requirements:
       counted before a context with both empty is dropped), `goal_kind` and `self_level` (null or the enum), `focus_lessons` (≤ 5) and
       `skip_lessons` (≤ 500; no id twice in a list, else 400 `goal_invalid`; disjoint, lessons of the course not
       deleted, else 400 `lesson_unknown`), `consent: {tutor,
-      compile}`; strings with no NUL or C0 other than newline and tab (else 400 `goal_invalid`); `consent_intake` is
+      compile}`; strings with no NUL or C0 other than newline and tab (else 400 `goal_invalid`); as in FR-GOAL-5, every
+      shape check (400 `goal_invalid`) runs before the lesson lookup (400 `lesson_unknown`); `consent_intake` is
       copied from the base row (false when none). Turning a consent flag on or off is an `edit` with the same content.
       `withdraw` (only with a current goal, else 409 `version_stale`) writes a `withdrawn` row (source `edit`) whose
       text fields and chips are NULL, lists and `use_contexts` empty and every consent false. Both: `version` = base +
@@ -558,7 +575,10 @@ requirements:
       write takes the goal lock and then a key-share lock on that row through its foreign key. **The learner's
       goal-page request:** `DELETE /api/goal?course_id=` with `{confirm}` (`recent_session`, as SRV-AUTH's self routes;
       `confirm` equals the learner's handle, as SRV-LEARNER's delete, else 400 `confirm_mismatch`; the course must be
-      the learner's, deleted or not, else 404 `course_unknown`) calls it for that course; 204. **Other callers**
+      the learner's, deleted or not, else 404 `course_unknown`) calls it for that course; 204. So this route also
+      deletes the goal of a tombstoned course while that course's page read (`GET /api/goal`, FR-GOAL-13) answers 404;
+      intake.yaml's `course_delete` notice names the goal page before the delete or after a restore because the page
+      shows nothing in between, and the route stays open for a client that calls it then. **Other callers**
       (paired changes in their own tasks): SRV-LEARNER's `DELETE /api/learner/data` (every course, ADR-0046 D6, Rework
       row 8) and SRV-AUTH FR-AUTH-43's account deletion (Rework row 7), each inside its own transaction so that the
       goal goes only together with what it deletes.
@@ -593,7 +613,7 @@ requirements:
       code and counts (turns, calls, fallbacks); the job logs call id, outcome, codes and wall time; `agent_spend` rows
       carry ids and costs only (SRV-AGENT). The routes add no attribute beyond SRV-OBS's HTTP allow-list.
     tests_planned:
-      - "test_observability_db.py [api, fake Provider]: tracing installed with the goal routes' templates (`reader.goal.routes.ROUTES` paths), the goal job kinds and task `intake` in the allow-list catalogs, so a goal request exports under its template and the no-drop assertion can pass; at least one exported span is named with a goal route template; no `obs dropped` log record; with an in-memory span exporter and log capture, canary strings in answers, the course title, a fake model's probe and statement and every edit field, through every route (refused requests included) and both jobs, leave no canary in any span attribute, span event, log record or job args row; the job_args of goal.turn and goal.sweep are ids and numbers"
+      - "test_observability_db.py [api, fake Provider]: tracing installed with the goal routes' templates (`reader.goal.routes.ROUTES` paths) in the route catalog (the jobs run through their handlers, so the job-kind and task catalogs stay at their defaults), so a goal request exports under its template and the no-drop assertion can pass; at least one exported span is named with a goal route template; no `obs dropped` log record; with an in-memory span exporter and log capture, canary strings in answers, the course title, a fake model's probe and statement and every edit field, through every route (refused requests included) and both jobs, leave no canary in any span attribute, span event, log record or job args row; the job_args of goal.turn and goal.sweep are ids and numbers"
   - id: FR-GOAL-22
     text: >-
       **The learner lock.** Every write path of this module takes `pg_advisory_xact_lock(NS_GOAL,
@@ -648,8 +668,12 @@ invariants:
       sequences of answers and consent toggles, every `StageCall` made for an intake was made while that intake's
       `consent_intake` was true at enqueue and at call time, and its prompt's key set is exactly FR-GOAL-6's (no chip,
       form, lesson or consent key at any level); `tutor_input` and `compile_input` return None whenever their flag
-      is false. test_consent_db.py [api, Hypothesis, bounded examples]: the stored flag is recorded when each call is
-      enqueued and when its job runs, and every call that reached the Provider had both true.
+      is false. The stored flag is the witness, also when it changes without a `consent` event (FR-GOAL-6's consent
+      at request time). test_consent_db.py [api, Hypothesis, bounded examples]: the stored flag is recorded when each
+      call is enqueued and when its job runs, and every call that reached the Provider had both true; and, as a
+      deterministic sequence beside the property, a consent-on intake whose stored flag is set false directly in the
+      database: the next answer gets the scripted probe and enqueues nothing, and a later `consent` on plus a job run
+      makes no Provider call, while the answer after that enqueues a call that reaches the Provider.
   - id: INV-GOAL-4
     text: >-
       The caps hold, with every bound read from the `Script`: for any event sequence `advance` accepts, learner turns
@@ -723,7 +747,7 @@ defers:
 
 open_points:
   - "Decided (owner, REF-GOAL-7 answer 3 (1)) — the goal of a deleted course (interpretation vii). ADR-0046 D6's 'deleted with the course' is read as 'with the course's final purge'. SRV-LESSON's course delete is a reversible tombstone (WEB-MANAGE D1: restore, no purge), so the goal of a tombstoned course is hidden from every read and model use, its rows are kept, and a restore brings it back; they go with the learner's goal delete, all learner data or the account. A purge of a course, when one is added (SRV-LESSON, WEB-MANAGE), must call delete_goal_data."
-  - "Decided (owner, REF-GOAL-7 answer 3 (2); measured, REF-GOAL-8) — thinking on the intake's model. ADR-0046 D2 says 'thinking off'; thinking-probe 2 did not pass (Sonnet 5.5 refuses `disabled`; `between_tools` through CLAUDE_CODE_EXTRA_BODY was refused because of the CLI's clear_thinking edit; the CLI sends `adaptive`), so thinking is budgeted now: max_output_tokens 1500 = 600 + a 900-token allowance resting on the 4 of 20 measured calls that thought, at most 347 tokens (FR-GOAL-7). If a thinking-off path passes (thinking-probe) and SRV-AGENT sends it for thinking_off, this call gets it unchanged and the allowance becomes headroom."
+  - "Decided (owner, REF-GOAL-7 answer 3 (2); measured, REF-GOAL-8) — thinking on the intake's model. ADR-0046 D2 says 'thinking off'; thinking-probe 2 did not pass (Sonnet 5.5 refuses `disabled`; `between_tools` through CLAUDE_CODE_EXTRA_BODY was refused because of the CLI's clear_thinking edit; the CLI sends `adaptive`). Probe 3 passed on tool-less Sonnet 5.5 calls with CLAUDE_CODE_DISABLE_THINKING=1 + between_tools (run 20261206T152221Z); SRV-AGENT's FR-AGENT-13 (a) amendment is pending, and until it sends that for thinking_off this call is budgeted: max_output_tokens 1500 = 600 + a 900-token allowance resting on the 4 of 20 measured calls that thought, at most 347 tokens (FR-GOAL-7). Once SRV-AGENT sends it, this call gets it unchanged and the allowance becomes headroom."
   - "Decided (owner, REF-GOAL-7 answer 3 (3)) — I2 during ingestion. ADR-0046 D2 places Q1-Q4 while the material ingests, but `goal.turn` runs on the worker's main lane (concurrency 1) behind `ingest.import` and the search indexing job (26.8 min measured for the pilot), so those turns may wait, resolve `late_queued` and fall back to I1 in v1; each such answer waits `queue_wait_max_s` (3 s) before its scripted probe appears. A fast lane for short user-facing calls is a later SRV-EVENTS change, out of this spec."
   - "Q5's prefill (ADR-0046 D2, a slice-1 item in D4 and D8: 'prefilled where the answers gave a date') is not delivered: no code parses free text (ADR-0046 R1), so this revision sends no date; WEB-PLAN's revision (row 3) may add a date chip, which would be a new code-read field and an amendment here."
   - "Q5 is not a learner turn here (the spike counted it): SRV-GOAL records nothing from SRV-PLAN's form. With every probe asked an intake has exactly 12 turns, so the turn cap binds only after a redo; if M1 shows longer intakes, the cap is a policy change in intake.yaml."

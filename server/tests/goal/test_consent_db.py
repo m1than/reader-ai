@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import anyio
+import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
@@ -88,3 +89,32 @@ def test_calls_only_under_consent(
                 assert await reads.compile_input(conn, w.users["ivan"], w.courses["ivan"]) is None
 
     anyio.run(run)
+
+
+@pytest.mark.anyio
+async def test_stored_flag_flipped_in_the_database_is_the_witness(pg: Pg, tmp_path: Path) -> None:
+    """FR-GOAL-6 consent at request time: the sequence [flip_db_consent_off, answer, consent_on, run_job], fixed."""
+    need("reader.goal.routes")
+    jobs = FakeJobs()
+    provider = FakeProvider([Reply('{"probe": "Где?"}') for _ in range(3)])
+    async with world(pg, tmp_path) as w, client(w, jobs=jobs) as c:
+        v = await start_intake(c, w, consent=True)
+        assert (v["slot"], v["probe"]) == ("Q1", 0)
+        await execute(w.engine, "UPDATE learner_goals SET consent_intake = false")
+        r = await c.post(f"/api/goal/intakes/{v['intake_id']}/steps", json={"step": v["step"], "answer": "ответ"})
+        assert r.status_code == 200, r.text  # the reconcile does not move `step` when no call is pending
+        v = r.json()
+        assert (v["slot"], v["probe"], v["by"], v["phase"]) == ("Q1", 1, "script", "ask")
+        assert jobs.enqueued == []
+        assert await rows(w.engine, "SELECT id FROM goal_calls") == []
+        r = await c.post(f"/api/goal/intakes/{v['intake_id']}/consent", json={"intake": True})
+        assert r.status_code == 200, r.text
+        assert jobs.enqueued == []  # nothing pending survived to be run
+        assert provider.calls == []
+        # the positive control: with the stored flag true again, the next answer asks the model
+        v = (await c.get(f"/api/goal/intakes/{v['intake_id']}")).json()
+        v = (await c.post(f"/api/goal/intakes/{v['intake_id']}/steps",
+                          json={"step": v["step"], "answer": "ещё ответ"})).json()
+        assert v["phase"] == "pending" and len(jobs.enqueued) == 1
+        await run_turn(w, jobs.enqueued[-1][1]["call_id"], provider)
+        assert len(provider.calls) == 1

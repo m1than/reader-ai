@@ -144,10 +144,11 @@ async def race_once(w: World, calls: Any) -> None:
         v, call_id = await pending_call(w, jobs, c)
         await execute(w.engine, "UPDATE goal_calls SET started_at = :t WHERE id = :i", t=w.clock(), i=call_id)
         w.clock.advance(9.99)
+        job_now = w.clock()  # the job's clock reading, before the deadline, taken before the reader advances the clock
 
         async def job() -> None:
             async with w.engine.connect() as conn, conn.begin():
-                await calls.resolve(conn, call_id, "ok", [], "Где?", now=w.clock())  # as the job, on its clock
+                await calls.resolve(conn, call_id, "ok", [], "Где?", now=job_now)  # as the job, on its clock
 
         async def reader() -> None:
             w.clock.advance(0.02)

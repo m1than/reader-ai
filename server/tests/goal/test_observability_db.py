@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from obs.conftest import catalogs, finished, obs_setup
+from obs.conftest import finished, obs_setup
 
 from .conftest import (
     FakeJobs,
@@ -73,14 +73,12 @@ async def exercise(pg: Pg, tmp_path: Path) -> list[str]:
 async def test_canaries_reach_no_span_log_or_job_args(pg: Pg, tmp_path: Path, caplog: Any) -> None:
     routes = need("reader.goal.routes")
     caplog.set_level(logging.DEBUG)
-    # The allow-list catalogs as the server's would be once the goal routes and kinds are wired (SRV-OBS's test
-    # default lists four other routes): with the defaults every goal request would export as `reader.unlisted` and
-    # log drops, and the no-drop assertion below could pass for no implementation.
-    base = catalogs()
+    # The route catalog as the server's would be once the goal routes are wired (SRV-OBS's test default lists four
+    # other routes): with the default every goal request would export as `reader.unlisted` and log drops, and the
+    # no-drop assertion below could pass for no implementation. The jobs run here through their handlers, not the
+    # SRV-EVENTS wrapper, so they open no job span and the job-kind and task catalogs are left at their defaults.
     goal_names = {f"{r.method} {r.path}" for r in routes.ROUTES}
-    with obs_setup("api", route_templates=frozenset(r.path for r in routes.ROUTES),
-                   job_kinds=base.job_kinds | {"goal.turn", "goal.sweep"},
-                   tasks=base.tasks | {"intake"}) as (handle, memory):
+    with obs_setup("api", route_templates=frozenset(r.path for r in routes.ROUTES)) as (handle, memory):
         job_args = await exercise(pg, tmp_path)
         spans = finished(handle, memory)
     assert spans, "the tracer recorded spans (the oracle is not vacuous)"

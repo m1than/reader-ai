@@ -19,8 +19,10 @@
 # (docs/decisions/2026-12-06-owner-confirm-7.md, answer 3 (2): off with between_tools if probe 2 passes, else
 # budgeted), thinking is BUDGETED now: thinking tokens are output tokens, they count against max_output_tokens and
 # are billed at the output rate, and max_output_tokens = the largest valid output (600) + a thinking allowance (900)
-# = 1500, so the reserve and the caps already price it. If a thinking-off path passes (thinking-probe) and SRV-AGENT
-# sends it for `thinking_off`, the intake's call gets it with no change here, and the allowance becomes headroom.
+# = 1500, so the reserve and the caps already price it. Probe 3 passed on tool-less Sonnet 5.5 calls with
+# CLAUDE_CODE_DISABLE_THINKING=1 + between_tools (run 20261206T152221Z); SRV-AGENT's FR-AGENT-13 (a) amendment is
+# pending, and until it sends that for `thinking_off` this call is budgeted. Once it does, the intake's call gets it
+# with no change here, and the allowance becomes headroom.
 
 inputs:
   model: claude-sonnet-5-5
