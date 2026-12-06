@@ -2783,7 +2783,7 @@ tasks:
         plugin hardening items from the result review" }
   - { id: V.adr-visual-diagrams, stage: V, kind: design, status: done, needs: [V.spike.excalidraw-patch],
       branch: V/diagrams-adr,
-      owner_decision: "2026-12-06 confirm round 9: ADR-0047 accepted (see V.owner.adr-0047)",
+      accepted: "2026-12-06 confirm round 9: ADR-0047 accepted (see V.owner.adr-0047)",
       reason: "ADR status is the owner's (H3): docs/adr/0047-visual-diagrams-excalidraw.md is `proposed`, with
         spec/modules/WEB-DIAGRAM.yaml as `draft`. Also: deep-reviewer did not return approve within the four allowed
         rounds (round 4: changes, 1 blocking, fixed in f22b9f16); the owner-allowed fifth round returned changes (3
