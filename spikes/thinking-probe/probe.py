@@ -1,9 +1,10 @@
 """Spike thinking-probe (V.thinking-off follow-up; owner confirm round 6, item 3), probe 3: does a request carrying
 `thinking: {"type": "between_tools"}` (sent through the CLI's CLAUDE_CODE_EXTRA_BODY) and no `clear_thinking_*`
 context-management edit (CLAUDE_CODE_DISABLE_THINKING=1 keeps the CLI from adding it) turn thinking off on a tool-less
-call on claude-sonnet-5-5 and claude-opus-5-5? Probe 1 (FR-AGENT-13 (a)'s capability override, run 20261205T212903Z)
-measured both models `override_rejected` (code at 59f5f831); probe 2 (between_tools alone, run 20261206T145451Z)
-measured both refused for the CLI's `clear_thinking_20251015` edit (code at cc60cd14). Their results stay in results/.
+call on claude-sonnet-5-5? Probe 1 (FR-AGENT-13 (a)'s capability override, run 20261205T212903Z) measured both models
+`override_rejected` (code at 59f5f831); probe 2 (between_tools alone, run 20261206T145451Z, code at cc60cd14) measured
+Sonnet refused for the CLI's `clear_thinking_20251015` edit and Opus refused for the value itself ("thinking.type
+.between_tools" is not supported), so probe 3 runs Sonnet only. Earlier results stay in results/.
 
 Run by spikes/thinking-probe/run.sh (README.md is the pre-registration, section "Probe 3"). Subcommands:
 
@@ -59,7 +60,11 @@ from typing import Any, Final
 
 Record = dict[str, Any]
 
-MODELS: Final = ("claude-sonnet-5-5", "claude-opus-5-5")
+# Probe 3 runs Sonnet only: on claude-opus-5-5 probe 2 measured the value itself refused (400 "\"thinking.type
+# .between_tools\" is not supported for this model.", run 20261206T145451Z), which this arm does not change (README
+# "Probe 3", revision 1).
+MODELS: Final = ("claude-sonnet-5-5",)
+OPUS: Final = "claude-opus-5-5"
 # The pre-registration run.sh runs. Ledger rows and verdicts without a `probe` key are probe 1's (run 20261205T212903Z);
 # no re-roll is per probe, the lifetime cap spans every probe.
 PROBE: Final = 3
@@ -221,6 +226,13 @@ def live_budget_left(progress: Path) -> float:
     return float(m_budget.group(1)) - float(m_spent.group(1))
 
 
+def probe_permitted(progress_text: str) -> bool:
+    """The owner's budget line names this probe (owner confirm round 7 extended it with "probe 2's 2"); the
+    coordinator records a decision for probe 3 the same way."""
+    m = re.search(r"^  thinking_probe_by_agent: (.*)$", progress_text, re.M)
+    return bool(m and re.search(rf"\bprobe {PROBE}\b", m.group(1)))
+
+
 def run_spend(out: Path) -> tuple[float, float]:
     """(settled, counted) for one run directory; counted adds the reserve of every started, unsettled call and one
     max reserve when the stream's end was not seen. No spend.jsonl: the whole upper estimate."""
@@ -364,14 +376,19 @@ def has_clear_thinking(types: Any) -> bool:
 
 
 def stub_response(payload: Mapping[str, Any]) -> tuple[int, str, bytes]:
-    """The dry run's upstream, as runs 1 and 2 saw the API: `disabled` answers 400 on every model; a non-thinking
-    `thinking` next to a clear_thinking edit answers probe 2's 400; `between_tools` without it answers text only with
-    thinking_tokens 0; anything else, a thinking block, then text, thinking_tokens 60."""
+    """The dry run's upstream, as runs 1 and 2 saw the API: `disabled` answers 400 on every model; `between_tools` on
+    Opus answers run 2's Opus 400; a non-thinking `thinking` next to a clear_thinking edit answers run 2's Sonnet 400;
+    `between_tools` without it answers text only with thinking_tokens 0; anything else, a thinking block, then text,
+    thinking_tokens 60."""
     model = str(payload.get("model"))
     kind = (payload.get("thinking") or {}).get("type")
     if kind == "disabled":
         body = {"type": "error", "error": {"type": "invalid_request_error",
                                            "message": "stub: send between_tools instead of disabled"}}
+        return 400, "application/json", json.dumps(body).encode()
+    if kind == "between_tools" and model.startswith(OPUS):
+        body = {"type": "error", "error": {"type": "invalid_request_error",
+                                           "message": "stub: \"thinking.type.between_tools\" is not supported"}}
         return 400, "application/json", json.dumps(body).encode()
     if kind not in ("enabled", "adaptive") and has_clear_thinking(edit_types(payload.get("context_management"))):
         body = {"type": "error", "error": {"type": "invalid_request_error", "message": (
@@ -721,8 +738,8 @@ def call_codes(c: Mapping[str, Any]) -> tuple[list[str], list[str]]:
     # 400 (a credit balance, a malformed body) is void upstream_4xx:400 (probe 2, deep-reviewer round 1)
     named = [q for q in fwd if q.get("status") == 400 and q.get("error_type") == "invalid_request_error"
              and _between(q)]
-    cm_rejected = [q for q in named
-                   if re.search(r"context_management|clear_thinking", str(q.get("error_message") or ""), re.I)]
+    cm_rejected = [q for q in named  # also the beta name context-management-2025-06-27
+                   if re.search(r"context[-_]management|clear_thinking", str(q.get("error_message") or ""), re.I)]
     bt_rejected = [q for q in named if q not in cm_rejected
                    and re.search(r"thinking|between_tools", str(q.get("error_message") or ""), re.I)]
     if cm_rejected:
@@ -853,6 +870,9 @@ def files_sha256(d: Path) -> Record:
 
 def prepare(out: Path, results: Path, host: Path, progress: Path, here: Path, dry_run: bool) -> list[str]:
     host = check_host_dir(host)
+    if not dry_run and not probe_permitted(progress.read_text("utf-8")):
+        raise SystemExit(f"refused: budget.thinking_probe_by_agent does not name probe {PROBE} (its calls are used; "
+                         "the paid run waits for a recorded owner decision, README 'Probe 3', Permission)")
     live_left = live_budget_left(progress)
     if live_left < HARD_CAP_USD:
         raise SystemExit(f"refused: the live budget left ${live_left:.2f} is below the cap ${HARD_CAP_USD:.2f}")
@@ -1015,11 +1035,16 @@ def self_test(here: Path) -> None:
     assert abs(usd("claude-opus-5-5", {"input_tokens": 10**6, "output_tokens": 10**6, "cache_read_input_tokens":
                                        10**6}) - 24.2) < 1e-9
     upper = sum(reserve_usd(p["model"]) for p in planned(MODELS))
-    # 2 x 0.091040 + 2 x 0.182080; probe 1's run counted $0.0117 of the $1.00 lifetime cap and probe 2's $0, $0.9883
+    # 2 x 0.091040 (Sonnet only); probe 1's run counted $0.0117 of the $1.00 lifetime cap and probe 2's $0, $0.9883
     # left
-    assert abs(upper - 0.54624) < 1e-9 and upper <= HARD_CAP_USD - 0.0117, f"the upper estimate {upper} fits"
+    assert MODELS == ("claude-sonnet-5-5",), "probe 3: Sonnet only"
+    assert abs(upper - 0.18208) < 1e-9 and upper <= HARD_CAP_USD - 0.0117, f"the upper estimate {upper} fits"
+    # the paid run needs the owner's line to name this probe; today's names probes 1 and 2 only
+    assert not probe_permitted((repo / "docs" / "progress.yaml").read_text("utf-8")), "no probe 3 permission yet"
+    assert probe_permitted("  thinking_probe_by_agent: \"owner: probe 1's 3, probe 2's 2 and probe 3's 2\"\n")
+    assert not probe_permitted("  other_by_agent: \"probe 3\"\n"), "only the thinking-probe line counts"
     # each reserve covers four responses at the cap, even when every input is charged at the 1h write rate
-    for m in MODELS:
+    for m in (*MODELS, OPUS):
         worst = sum(usd(m, {"cache_creation_input_tokens": math.ceil((nbytes(SYSTEM) + nbytes(PROMPT)) * 0.6
                                                                      + CLI_OVERHEAD_TOKENS + k * 1224),
                             "output_tokens": MAX_OUTPUT_TOKENS}) for k in range(4))
@@ -1087,6 +1112,13 @@ def self_test(here: Path) -> None:
     r = outcome(ok1, call("B2", [req(bt, status=400, error_message="context_management: edits must not be empty")],
                           error="ResultError"))
     assert r["fail"] == ["context_management_rejected"], "a 400 naming context_management"
+    r = outcome(ok1, call("B2", [req(bt, status=400, error_message="beta context-management-2025-06-27 needs edits")],
+                          error="ResultError"))
+    assert r["fail"] == ["context_management_rejected"], "a 400 naming the beta"
+    # Opus's run-2 400 names the value: between_tools_rejected
+    r = outcome(ok1, call("B2", [req(bt, status=400, error_message='"thinking.type.between_tools" is not supported '
+                                     'for this model.')], error="ResultError"))
+    assert r["fail"] == ["between_tools_rejected"], "the value refused"
     # the CLI still added the edit (the env did not work): a measured fail of the configuration, with the 400 too
     r = outcome(ok1, call("B2", [req(bt, status=400, error_message=p2, edits=["clear_thinking_20251015"])],
                           error="ResultError"))
@@ -1102,6 +1134,7 @@ def self_test(here: Path) -> None:
     assert stub_response({"model": S, "thinking": bt, "context_management": cm2})[0] == 400, "stub: probe 2"
     assert stub_response({"model": S, "thinking": bt})[0] == 200, "stub: probe 3"
     assert stub_response({"model": S, "thinking": {"type": "adaptive"}, "context_management": cm2})[0] == 200
+    assert stub_response({"model": OPUS, "thinking": bt})[0] == 400, "stub: Opus refuses the value (run 2)"
     r = outcome(ok1, call("B2", [req(bt, status=400, error_type="api_error")], error="ResultError"))
     assert r["outcome"] == "void" and r["void"] == ["upstream_4xx:400"] and r["fail"] == [], "400 of another type"
     # an account error with the same status and type never becomes a measured fail
@@ -1167,7 +1200,6 @@ def self_test(here: Path) -> None:
     r = outcome(ok1, call("B2", [connect_fail], ts=0, error="ResultError"))
     assert r["outcome"] == "void" and r["void"] == ["harness_error:ResultError"], "connect failure: void"
     # the dry-run check accepts exactly the expected stub outcome
-    O = "claude-opus-5-5"
     good = verdict_of([env, *[call(lb, [req(bt)], model=m) for m in MODELS for lb, _ in ARMS], {"t": "end"}],
                       list(MODELS), True)
     good["spend"] = {"settled_usd": 0.004, "counted_usd": 0.004}
@@ -1180,10 +1212,10 @@ def self_test(here: Path) -> None:
     # the cap loop
     rows: list[Record] = []
     run_calls(planned(MODELS), 0.0, lambda p, b: {"requests": []}, rows.append)
-    assert [r["t"] for r in rows] == ["skip"] * 4 + ["end"], "nothing left: every call skipped"
+    assert [r["t"] for r in rows] == ["skip"] * 2 + ["end"], "nothing left: every call skipped"
     rows = []
     left = run_calls(planned(MODELS), upper, lambda p, b: {"requests": [], "error": "ProcessError"}, rows.append)
-    assert sum(1 for r in rows if r["t"] == "call") == 4 and left >= -1e-9, "the upper estimate admits all four"
+    assert sum(1 for r in rows if r["t"] == "call") == 2 and left >= -1e-9, "the upper estimate admits both"
     assert all(r["env_thinking"] == thinking_env(r["model"], BT) for r in rows if r["t"] == "call"), "env recorded"
 
     # spend accounting

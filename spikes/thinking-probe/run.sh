@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Spike thinking-probe (V.thinking-off follow-up; README.md is the pre-registration), probe 3 (README "Probe 3"). Per
-# model, claude-sonnet-5-5 then claude-opus-5-5: two tool-less calls with MAX_THINKING_TOKENS=0,
+# Spike thinking-probe (V.thinking-off follow-up; README.md is the pre-registration), probe 3 (README "Probe 3"). On
+# claude-sonnet-5-5 only (Opus refused the value itself in probe 2): two tool-less calls with MAX_THINKING_TOKENS=0,
 # CLAUDE_CODE_DISABLE_THINKING=1 (the CLI adds no clear_thinking edit) and
-# CLAUDE_CODE_EXTRA_BODY={"thinking":{"type":"between_tools"}} (2 calls a model, no control). Probes 1 (the capability
+# CLAUDE_CODE_EXTRA_BODY={"thinking":{"type":"between_tools"}} (no control). Probes 1 (the capability
 # override, run 20261205T212903Z) and 2 (between_tools alone, run 20261206T145451Z) are measured; their results stay in
 # results/ and count against the lifetime cap.
 #
@@ -22,7 +22,8 @@
 #
 # Token: as spikes/intake-cost/run.sh, this runner reads the Keychain item reader-ai/claude-oauth-token and pipes it to
 # the container on stdin, never printed, never in `docker inspect`. The paid run of probe 3 waits for a recorded owner
-# decision (README "Probe 3", Permission: budget thinking_probe_by_agent's calls are used). The dry run reads no secret.
+# decision (README "Probe 3", Permission): prepare refuses it until budget.thinking_probe_by_agent names "probe 3".
+# The dry run reads no secret.
 set -euo pipefail
 umask 077
 HERE="$(cd "$(dirname "$0")" && pwd -P)"

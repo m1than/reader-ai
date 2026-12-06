@@ -3224,9 +3224,11 @@ tasks:
         log, RESULT.md and the budget.ledger row",
       probe2: { branch: V/thinking-probe-2,
         result: "2026-12-06 run 20261206T145451Z (owner confirm round 7), $0: both models FAIL between_tools_rejected.
-          CLAUDE_CODE_EXTRA_BODY puts between_tools on the wire, but the CLI's context_management edit
-          clear_thinking_20251015 requires thinking enabled/adaptive, so the API refuses (400). A third arm (also
-          override context_management) needs a new owner decision: the 5 calls per model are used",
+          CLAUDE_CODE_EXTRA_BODY puts between_tools on the wire. Sonnet: the CLI's context_management edit
+          clear_thinking_20251015 requires thinking enabled/adaptive, so the API refuses (400). Opus: 400
+          '\"thinking.type.between_tools\" is not supported for this model' (the value itself; corrected 2026-12-06,
+          probe 3 revision 1). A third arm (Sonnet, without the edit) needs a new owner decision: the 5 calls per
+          model are used",
         built: "README section 'Probe 2' (pre-registered 2026-12-06): per model B1, B2 with MAX_THINKING_TOKENS=0 +
           CLAUDE_CODE_EXTRA_BODY={\"thinking\":{\"type\":\"between_tools\"}}, no capability override, no new control
           (run 1's controls stand: 225 / 115 thinking tokens); pass iff exactly one 200 per call carrying exactly
@@ -3241,25 +3243,32 @@ tasks:
           the coordinator -> the paid run waits for a recorded owner decision); non-blocking applied as README probe 2
           revision 1 (6fdb946d); round 2 on 6fdb946d VERDICT approve, no blocking; its non-blocking items applied as
           revision 2 (the 300-character error_message cut errs safe, noted; run.sh comment; README Review)",
-        run: "not run; waits for the owner's permission (ask)",
-        ask: "owner: extend budget.thinking_probe_by_agent ('at most 3 calls each', used up by run 1) to probe 2's 2
-          calls per model (between_tools), inside the same $1 lifetime cap ($0.9883 left, upper estimate $0.546240)?
+        run: "run 2026-12-06 14:54Z by the agent after owner confirm round 7 (result above); the ask below is answered",
+        ask: "answered (owner confirm round 7): extend budget.thinking_probe_by_agent ('at most 3 calls each', used up
+          by run 1) to probe 2's 2 calls per model (between_tools), inside the same $1 lifetime cap ($0.9883 left, upper estimate $0.546240)?
           Or the owner runs `bash spikes/thinking-probe/run.sh`" },
       probe3: { branch: V/thinking-probe-3,
-        built: "README section 'Probe 3' (pre-registered 2026-12-06): per model D1, D2 with probe 2's arm plus
+        built: "README section 'Probe 3' (pre-registered 2026-12-06, revision 1): claude-sonnet-5-5 only (Opus refused
+          between_tools itself in probe 2; re-running it would re-roll), D1, D2 with probe 2's arm plus
           CLAUDE_CODE_DISABLE_THINKING=1. CLI 2.1.330 bundle (static, $0): the only edit builder adds
           clear_thinking_20251015 iff hasThinking = thinking.type != disabled && !CLAUDE_CODE_DISABLE_THINKING (offsets
           301296741, 302420515, 302423236); no separate switch for the edit; the extra body is spread after the CLI's
           thinking and context_management keys (302429309-302429529), so it could also replace context_management
           (that arm not run). Pass rule as probe 2 plus no clear_thinking edit on the wire; new fail codes
-          context_management_rejected (a 400 naming context_management/clear_thinking) and clear_thinking_sent; the
-          proxy records context_management. Upper estimate $0.546240 <= $0.988300 left. Dry run ($0, 20261206T150434Z)
-          ok: one request per call, thinking exactly between_tools, no context_management key, bodies 2,302 / 2,296
-          bytes (probe 2: 81 bytes more, the clear_thinking edit's length)",
+          context_management_rejected (a 400 naming context_management/context-management/clear_thinking) and
+          clear_thinking_sent; the proxy records context_management; prepare refuses a paid run until
+          budget.thinking_probe_by_agent names 'probe 3'. Upper estimate $0.182080 <= $0.988300 left. Dry run ($0)
+          ok: one request per call, thinking exactly between_tools, no context_management key, body 2,302 bytes
+          (probe 2's Sonnet body: 81 bytes more, the clear_thinking edit's length). Probe 1-2 records corrected:
+          Opus's messages differ from Sonnet's (RESULT.md)",
+        review: "deep-reviewer (Fable): round 1 on 4a2f8634 changes (1 blocking: Opus's probe 2 400 was the value
+          itself, so probe 3 on Opus would re-roll a measured fail -> Sonnet only, records corrected); non-blocking
+          applied as README probe 3 revision 1 (beta-name match, prepare permission guard, code 3b note)",
         run: "not run; waits for the owner's permission (ask)",
-        ask: "owner: allow 2 more calls per model (claude-sonnet-5-5, claude-opus-5-5) for thinking-probe probe 3
-          (between_tools + CLAUDE_CODE_DISABLE_THINKING=1), within the same $1 lifetime cap ($0.9883 left, upper
-          estimate $0.546240)? Or the owner runs `bash spikes/thinking-probe/run.sh`" } }
+        ask: "owner: allow 2 more calls on claude-sonnet-5-5 for thinking-probe probe 3 (between_tools +
+          CLAUDE_CODE_DISABLE_THINKING=1), within the same $1 lifetime cap ($0.9883 left, upper estimate $0.182080)?
+          On yes, the coordinator adds 'probe 3's 2 (Sonnet)' to budget.thinking_probe_by_agent and runs
+          `bash spikes/thinking-probe/run.sh`; or the owner runs it" } }
   - { id: V.spike.rerank-local, stage: V, kind: spike, status: blocked, needs: [V.spike.prefix-find],
       branch: V/rerank-local,
       prepared: "spikes/rerank-local/ (owner-run, zero credit, about 25 min; BAAI/bge-reranker-v2-m3 rev 953dc6f6 on
