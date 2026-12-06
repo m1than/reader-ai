@@ -1,9 +1,11 @@
-"""Spike thinking-probe (V.thinking-off follow-up; owner confirm round 6, item 3), probe 2: does a request carrying
-`thinking: {"type": "between_tools"}` (sent through the CLI's CLAUDE_CODE_EXTRA_BODY) turn thinking off on a tool-less
+"""Spike thinking-probe (V.thinking-off follow-up; owner confirm round 6, item 3), probe 3: does a request carrying
+`thinking: {"type": "between_tools"}` (sent through the CLI's CLAUDE_CODE_EXTRA_BODY) and no `clear_thinking_*`
+context-management edit (CLAUDE_CODE_DISABLE_THINKING=1 keeps the CLI from adding it) turn thinking off on a tool-less
 call on claude-sonnet-5-5 and claude-opus-5-5? Probe 1 (FR-AGENT-13 (a)'s capability override, run 20261205T212903Z)
-measured both models `override_rejected`; its code is at commit 59f5f831, its results in results/20261205T212903Z/.
+measured both models `override_rejected` (code at 59f5f831); probe 2 (between_tools alone, run 20261206T145451Z)
+measured both refused for the CLI's `clear_thinking_20251015` edit (code at cc60cd14). Their results stay in results/.
 
-Run by spikes/thinking-probe/run.sh (README.md is the pre-registration, section "Probe 2"). Subcommands:
+Run by spikes/thinking-probe/run.sh (README.md is the pre-registration, section "Probe 3"). Subcommands:
 
   self-test        cost math, the env form against the shipped provider, the verdict on synthetic rows, the spend
                    accounting; no network (host, server venv)
@@ -22,20 +24,22 @@ Each call is the shape SRV-AGENT's provider builds for a tool-less `thinking_off
 _drive): tools=[], allowed_tools=[], setting_sources=[], max_turns=1, a custom system prompt file, every inherited
 variable blanked, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, DISABLE_TELEMETRY=1, CLAUDE_CODE_MAX_OUTPUT_TOKENS and
 MAX_THINKING_TOKENS=0 (today's setting for these models; self-test compares it with provider.thinking_env), plus, on
-the `between_tools` arm, CLAUDE_CODE_EXTRA_BODY={"thinking":{"type":"between_tools"}}, which the CLI spreads into the
-request body after its own `thinking` key. No capability override. ANTHROPIC_BASE_URL points at the local recording
-proxy, as the server's points at agent-proxy.
+probe 3's arm, CLAUDE_CODE_DISABLE_THINKING=1 (the CLI then builds no `thinking` field and no clear_thinking edit) and
+CLAUDE_CODE_EXTRA_BODY={"thinking":{"type":"between_tools"}}, which the CLI spreads into the request body after its own
+keys. No capability override. ANTHROPIC_BASE_URL points at the local recording proxy, as the server's points at
+agent-proxy.
 
 The proxy forwards only POST /v1/messages for the call's model to https://api.anthropic.com. It passes the
 Authorization header through untouched and reads no header value except `anthropic-beta` (feature names, recorded).
-Per request it records the request's `thinking`, `output_config`, `max_tokens` and `temperature` (presence and value),
-the status, the response's content-block types, usage and stop reason, and for an error status the error type and at
-most 300 characters of the API's error message. It refuses (403, recorded) a request that holds tools, names another
-model, asks for more than MAX_OUTPUT_TOKENS, or is the call's fifth.
+Per request it records the request's `thinking`, `context_management` (presence, value and edit types),
+`output_config`, `max_tokens` and `temperature` (presence and value), the status, the response's content-block types,
+usage and stop reason, and for an error status the error type and at most 300 characters of the API's error message.
+It refuses (403, recorded) a request that holds tools, names another model, asks for more than MAX_OUTPUT_TOKENS, or
+is the call's fifth.
 
 Privacy: the prompt is synthetic arithmetic (no book text). stdout carries codes, counts, USD and the recorded request
-fields (`thinking`, `output_config`, `max_tokens`, `temperature`, the `anthropic-beta` feature names); no other header
-value, no token, no environment value. An exception prints its class name only. The token never reaches this
+fields (`thinking`, `context_management`, `output_config`, `max_tokens`, `temperature`, the `anthropic-beta` feature
+names); no other header value, no token, no environment value. An exception prints its class name only. The token never reaches this
 script's output: run.sh pipes it into the container's shell.
 """
 
@@ -58,12 +62,18 @@ Record = dict[str, Any]
 MODELS: Final = ("claude-sonnet-5-5", "claude-opus-5-5")
 # The pre-registration run.sh runs. Ledger rows and verdicts without a `probe` key are probe 1's (run 20261205T212903Z);
 # no re-roll is per probe, the lifetime cap spans every probe.
-PROBE: Final = 2
-# Per model, in this order: two calls with the between_tools arm. No new control: probe 1's controls (same CLI, prompt
-# and call shape, today's setting) thought 225 (Sonnet) and 115 (Opus) tokens.
-ARMS: Final = (("B1", "between_tools"), ("B2", "between_tools"))
+PROBE: Final = 3
+# Per model, in this order: two calls with probe 3's arm (between_tools through the extra body, the CLI's thinking off
+# so it adds no clear_thinking edit). No new control: probe 1's controls (same CLI, prompt and call shape, today's
+# setting) thought 225 (Sonnet) and 115 (Opus) tokens.
+ARM: Final = "between_tools_no_clear"
+ARMS: Final = (("D1", ARM), ("D2", ARM))
 BETWEEN_TOOLS: Final = {"type": "between_tools"}
 EXTRA_BODY: Final = json.dumps({"thinking": BETWEEN_TOOLS}, separators=(",", ":"))
+# CLI 2.1.330 (README "Probe 3", bundle offsets): `hasThinking = thinking.type !== "disabled" && !DISABLE_THINKING`
+# gates both the CLI's own `thinking` field and the clear_thinking_20251015 edit; the env value is parsed as a bool
+# ("1", "true", "yes", "on")
+DISABLE_THINKING_ENV: Final = {"CLAUDE_CODE_DISABLE_THINKING": "1"}
 SDK_VERSION: Final = "0.2.187"  # server/pyproject.toml, SRV-AGENT bounds.sdk_version
 CLI_VERSION: Final = "2.1.330"  # that SDK's bundled CLI, SRV-AGENT bounds.cli_version
 HARD_CAP_USD: Final = 1.00  # lifetime, budget.thinking_probe_by_agent (owner, 2026-12-06)
@@ -96,8 +106,9 @@ PROMPT: Final = (
     "divisible by 5? Reply with only the three answers, separated by commas."
 )
 TRANSIENT_STATUSES: Final = frozenset({429, 500, 502, 503, 504, 529})
-MEASURED_FAIL: Final = ("between_tools_rejected", "thinking_nonzero", "request_not_between_tools",
-                        "thinking_unreported", "multiple_requests", "other_error")
+MEASURED_FAIL: Final = ("context_management_rejected", "between_tools_rejected", "thinking_nonzero",
+                        "request_not_between_tools", "clear_thinking_sent", "thinking_unreported",
+                        "multiple_requests", "other_error")
 
 
 # ------------------------------------------------------------------------------------------------------ helpers
@@ -137,10 +148,13 @@ def is_num(v: Any) -> bool:
 
 def thinking_env(model: str, arm: str) -> dict[str, str]:
     """Today's setting for a model outside bounds.thinking_override_models (MAX_THINKING_TOKENS=0, provider
-    .thinking_env), plus, on the between_tools arm, the CLI's extra body replacing the request's `thinking` field."""
+    .thinking_env), plus, on probe 2's and probe 3's arms, the CLI's extra body supplying the request's `thinking`
+    field, and on probe 3's arm the CLI's own thinking off (no `thinking` field, no clear_thinking edit)."""
     env = {"MAX_THINKING_TOKENS": "0"}
-    if arm == "between_tools":
+    if arm in ("between_tools", ARM):
         env["CLAUDE_CODE_EXTRA_BODY"] = EXTRA_BODY
+    if arm == ARM:
+        env |= DISABLE_THINKING_ENV
     return env
 
 
@@ -338,14 +352,30 @@ def sse(event: str, data: Mapping[str, Any]) -> bytes:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n".encode()
 
 
+def edit_types(cm: Any) -> list[str] | None:
+    """The `type` of each context_management edit, None when the field is absent or not of that shape."""
+    if not isinstance(cm, Mapping) or not isinstance(cm.get("edits"), list):
+        return None
+    return [str(e.get("type")) if isinstance(e, Mapping) else type(e).__name__ for e in cm["edits"]]
+
+
+def has_clear_thinking(types: Any) -> bool:
+    return isinstance(types, list) and any(str(t).startswith("clear_thinking") for t in types)
+
+
 def stub_response(payload: Mapping[str, Any]) -> tuple[int, str, bytes]:
-    """The dry run's upstream, as run 1 saw the API: `disabled` answers 400 on every model; `between_tools` answers
-    text only with thinking_tokens 0; anything else, a thinking block, then text, thinking_tokens 60."""
+    """The dry run's upstream, as runs 1 and 2 saw the API: `disabled` answers 400 on every model; a non-thinking
+    `thinking` next to a clear_thinking edit answers probe 2's 400; `between_tools` without it answers text only with
+    thinking_tokens 0; anything else, a thinking block, then text, thinking_tokens 60."""
     model = str(payload.get("model"))
     kind = (payload.get("thinking") or {}).get("type")
     if kind == "disabled":
         body = {"type": "error", "error": {"type": "invalid_request_error",
                                            "message": "stub: send between_tools instead of disabled"}}
+        return 400, "application/json", json.dumps(body).encode()
+    if kind not in ("enabled", "adaptive") and has_clear_thinking(edit_types(payload.get("context_management"))):
+        body = {"type": "error", "error": {"type": "invalid_request_error", "message": (
+            "stub: `clear_thinking_20251015` strategy requires `thinking` to be enabled or adaptive")}}
         return 400, "application/json", json.dumps(body).encode()
     disabled = kind == "between_tools"  # thinking off: no thinking block, thinking_tokens 0
     msg = {"id": "msg_stub", "type": "message", "role": "assistant", "model": model, "content": [],
@@ -443,6 +473,9 @@ def start_proxy(dry: bool) -> Record:  # pragma: no cover - container only (the 
                 return self.refuse(rec, "body_not_json")
             rec.update({"model": payload.get("model"), "max_tokens": payload.get("max_tokens"),
                         "thinking": small(payload.get("thinking")), "thinking_present": "thinking" in payload,
+                        "context_management_present": "context_management" in payload,
+                        "context_management": small(payload.get("context_management")),
+                        "context_management_edits": edit_types(payload.get("context_management")),
                         "output_config": small(payload.get("output_config")),
                         "temperature_present": "temperature" in payload,
                         "temperature": small(payload.get("temperature")),
@@ -675,20 +708,28 @@ def _thought(c: Mapping[str, Any], ok: list[Record]) -> bool:
 
 
 def call_codes(c: Mapping[str, Any]) -> tuple[list[str], list[str]]:
-    """(measured fail codes, void codes) of one between_tools call (README "Probe 2"). No control in this probe: a 400
-    invalid_request_error on a between_tools request whose message names `thinking` or `between_tools` is the arm
-    rejected (probe 1's controls showed the token, the model ids and the route answered 200); any other 4xx is
-    void."""
+    """(measured fail codes, void codes) of one call of probe 3's arm (README "Probe 3", which keeps probe 2's rule and
+    adds the context-management codes). No control in this probe: a 400 invalid_request_error on a between_tools
+    request whose message names `context_management` or `clear_thinking` is context_management_rejected, else one that
+    names `thinking` or `between_tools` is between_tools_rejected (probe 1's controls showed the token, the model ids
+    and the route answered 200); any other 4xx is void."""
     reqs = c.get("requests") or []
     fwd = [q for q in reqs if q.get("forwarded")]
     fail: list[str] = []
     void: list[str] = []
-    # the 400 counts as the arm rejected only when the API's message names the field (run 1's did); any other 400
-    # (a credit balance, a malformed body) is void upstream_4xx:400 (deep-reviewer round 1)
-    rejected = [q for q in fwd if q.get("status") == 400 and q.get("error_type") == "invalid_request_error"
-                and _between(q) and re.search(r"thinking|between_tools", str(q.get("error_message") or ""), re.I)]
-    if rejected:
+    # the 400 counts as the arm rejected only when the API's message names the field (runs 1 and 2 did); any other
+    # 400 (a credit balance, a malformed body) is void upstream_4xx:400 (probe 2, deep-reviewer round 1)
+    named = [q for q in fwd if q.get("status") == 400 and q.get("error_type") == "invalid_request_error"
+             and _between(q)]
+    cm_rejected = [q for q in named
+                   if re.search(r"context_management|clear_thinking", str(q.get("error_message") or ""), re.I)]
+    bt_rejected = [q for q in named if q not in cm_rejected
+                   and re.search(r"thinking|between_tools", str(q.get("error_message") or ""), re.I)]
+    if cm_rejected:
+        fail.append("context_management_rejected")
+    if bt_rejected:
         fail.append("between_tools_rejected")
+    rejected = cm_rejected + bt_rejected
     other_4xx = sorted({q["status"] for q in fwd if is_num(q.get("status")) and 400 <= q["status"] < 500
                         and q["status"] != 429 and q not in rejected})
     void += [f"upstream_4xx:{s}" for s in other_4xx]
@@ -697,6 +738,8 @@ def call_codes(c: Mapping[str, Any]) -> tuple[list[str], list[str]]:
         fail.append("thinking_nonzero")
     if any(not _between(q) for q in fwd):
         fail.append("request_not_between_tools")
+    if any(has_clear_thinking(q.get("context_management_edits")) for q in fwd):
+        fail.append("clear_thinking_sent")  # the arm's env did not keep the CLI from adding the edit
     model = c.get("result_model")
     err = c.get("error")
     # a failed call's assistant message is the CLI's synthetic one: its model is judged only on a success
@@ -743,7 +786,7 @@ def verdict_of(rows: list[Record], models: list[str], dry_run: bool) -> Record:
         run_void.append("stream_incomplete")
     out: Record = {}
     for m in models:
-        arm_calls = [c for c in calls if c["model"] == m and c["arm"] == "between_tools"]
+        arm_calls = [c for c in calls if c["model"] == m and c["arm"] == ARM]
         per_call = {}
         fails: list[str] = []
         voids: list[str] = list(run_void)
@@ -763,7 +806,8 @@ def verdict_of(rows: list[Record], models: list[str], dry_run: bool) -> Record:
         else:
             outcome = "pass"
         out[m] = {"outcome": outcome, "fail": sorted(set(fails)), "void": sorted(set(voids)),
-                  "between_tools_rejected": "between_tools_rejected" in fails, "calls": per_call}
+                  "between_tools_rejected": "between_tools_rejected" in fails,
+                  "context_management_rejected": "context_management_rejected" in fails, "calls": per_call}
     reported = []
     for c in calls:
         fwd = [q for q in c.get("requests") or [] if q.get("forwarded")]
@@ -774,6 +818,9 @@ def verdict_of(rows: list[Record], models: list[str], dry_run: bool) -> Record:
             "reported_usd": c.get("reported_usd"), "usd": c.get("usd"), "wall_s": c.get("wall_s"),
             "stop_reason": c.get("stop_reason"), "requests": len(fwd),
             "request_thinking": [q.get("thinking") for q in fwd],
+            "context_management_present": [q.get("context_management_present") for q in fwd],
+            "context_management_edits": [q.get("context_management_edits") for q in fwd],
+            "context_management": [q.get("context_management") for q in fwd],
             "statuses": [q.get("status") for q in fwd], "body_bytes": [q.get("body_bytes") for q in fwd],
             "max_tokens": [q.get("max_tokens") for q in fwd],
             "blocks": [q.get("blocks") for q in fwd],
@@ -789,8 +836,9 @@ def verdict_of(rows: list[Record], models: list[str], dry_run: bool) -> Record:
             "answer": c.get("answer")})
     return {"schema": 2, "probe": PROBE, "dry_run": dry_run, "env": env, "run_void": run_void, "models": out,
             "calls": reported,
-            "decision": {"pass": "between_tools turns thinking off for the model on a tool-less call: an SRV-AGENT "
-                                 "amendment may send it (CLAUDE_CODE_EXTRA_BODY, tool-less calls only)",
+            "decision": {"pass": "between_tools without a clear_thinking edit turns thinking off for the model on a "
+                                 "tool-less call: an SRV-AGENT amendment may send it (CLAUDE_CODE_DISABLE_THINKING=1 + "
+                                 "CLAUDE_CODE_EXTRA_BODY, tool-less calls only)",
                          "fail": "the model keeps 'thinking not guaranteed off' (SRV-OBS / SRV-TUTOR texts)",
                          "void": "fix the cause in a commit, log the void; a re-run is a new paid run (coordinator)"}}
 
@@ -885,7 +933,9 @@ def print_verdict(v: Mapping[str, Any]) -> None:
     for c in v["calls"]:
         print(f"call {c['model']} {c['label']} {c['arm']} error {c['error']} thinking_settle {c['thinking_settle']} "
               f"thinking_model_usage {c['thinking_model_usage']} output {c['output_tokens']} requests {c['requests']} "
-              f"request_thinking {json.dumps(c['request_thinking'], sort_keys=True)} statuses {c['statuses']} "
+              f"request_thinking {json.dumps(c['request_thinking'], sort_keys=True)} "
+              f"context_management_present {c['context_management_present']} "
+              f"context_management {json.dumps(c['context_management'], sort_keys=True)} statuses {c['statuses']} "
               f"body_bytes {c['body_bytes']} max_tokens {c['max_tokens']} "
               f"blocks {json.dumps(c['blocks'], sort_keys=True)} usd {c['usd']} reported {c['reported_usd']} "
               f"wall_s {c['wall_s']} stop {c['stop_reason']} "
@@ -895,7 +945,7 @@ def print_verdict(v: Mapping[str, Any]) -> None:
               f"anthropic_beta {json.dumps(c['anthropic_beta'])}")
     for m, r in v["models"].items():
         print(f"model {m} outcome {r['outcome']} fail {r['fail']} void {r['void']} between_tools_rejected "
-              f"{r['between_tools_rejected']}")
+              f"{r['between_tools_rejected']} context_management_rejected {r['context_management_rejected']}")
     print(f"spend settled_usd {v['spend']['settled_usd']} counted_usd {v['spend']['counted_usd']} reported_usd "
           f"{v['spend']['reported_usd']}")
 
@@ -903,7 +953,8 @@ def print_verdict(v: Mapping[str, Any]) -> None:
 def check_dry(v: Mapping[str, Any]) -> list[str]:
     """The dry run's expected outcome from the stub: both models pass with no fail or void code, both calls of each
     ran, each call sent exactly one request and it carried exactly thinking == {"type": "between_tools"} (the CLI's
-    extra body reached the wire), spend settles."""
+    extra body reached the wire) and no clear_thinking edit (the stub answers such a request probe 2's 400; the check
+    also reads the recorded edit types directly), spend settles."""
     missing = []
     for m in MODELS:
         r = v["models"].get(m, {})
@@ -914,6 +965,8 @@ def check_dry(v: Mapping[str, Any]) -> list[str]:
     for c in v["calls"]:
         if c["requests"] != 1 or c["request_thinking"] != [BETWEEN_TOOLS]:
             missing.append(f"request_{c['model']}_{c['label']}")
+        if any(has_clear_thinking(t) for t in c["context_management_edits"]):
+            missing.append(f"clear_thinking_{c['model']}_{c['label']}")
     if v["run_void"]:
         missing.append("run_void")
     if abs(v["spend"]["settled_usd"] - v["spend"]["counted_usd"]) > 1e-9:
@@ -942,11 +995,15 @@ def self_test(here: Path) -> None:
 
     for m in MODELS:
         assert m not in provider.THINKING_OVERRIDE_MODELS, f"{m} is already in the shipped set"
-        arm = thinking_env(m, "between_tools")
-        assert set(arm) == {"MAX_THINKING_TOKENS", "CLAUDE_CODE_EXTRA_BODY"}, "arm env keys"
-        assert {k: x for k, x in arm.items() if k != "CLAUDE_CODE_EXTRA_BODY"} == provider.thinking_env(m), "base"
+        arm = thinking_env(m, ARM)
+        added = {"CLAUDE_CODE_EXTRA_BODY", "CLAUDE_CODE_DISABLE_THINKING"}
+        assert set(arm) == {"MAX_THINKING_TOKENS", *added}, "arm env keys"
+        assert {k: x for k, x in arm.items() if k not in added} == provider.thinking_env(m), "base"
         assert json.loads(arm["CLAUDE_CODE_EXTRA_BODY"]) == {"thinking": {"type": "between_tools"}}, "extra body"
-    assert [a for _, a in ARMS] == ["between_tools", "between_tools"] and PROBE == 2, "probe 2 plan"
+        assert arm["CLAUDE_CODE_DISABLE_THINKING"] == "1", "the CLI's bool parser reads 1 as true"
+        # probe 2's arm, as it ran (run 20261206T145451Z): no DISABLE_THINKING
+        assert set(thinking_env(m, "between_tools")) == {"MAX_THINKING_TOKENS", "CLAUDE_CODE_EXTRA_BODY"}, "probe 2"
+    assert [a for _, a in ARMS] == [ARM, ARM] and PROBE == 3, "probe 3 plan"
     import claude_agent_sdk
     from claude_agent_sdk import _cli_version
 
@@ -958,7 +1015,8 @@ def self_test(here: Path) -> None:
     assert abs(usd("claude-opus-5-5", {"input_tokens": 10**6, "output_tokens": 10**6, "cache_read_input_tokens":
                                        10**6}) - 24.2) < 1e-9
     upper = sum(reserve_usd(p["model"]) for p in planned(MODELS))
-    # 2 x 0.091040 + 2 x 0.182080; probe 1's run counted $0.0117 of the $1.00 lifetime cap, $0.9883 left
+    # 2 x 0.091040 + 2 x 0.182080; probe 1's run counted $0.0117 of the $1.00 lifetime cap and probe 2's $0, $0.9883
+    # left
     assert abs(upper - 0.54624) < 1e-9 and upper <= HARD_CAP_USD - 0.0117, f"the upper estimate {upper} fits"
     # each reserve covers four responses at the cap, even when every input is charged at the 1h write rate
     for m in MODELS:
@@ -982,13 +1040,15 @@ def self_test(here: Path) -> None:
     env = {"t": "env", "sdk": SDK_VERSION, "cli": CLI_VERSION}
     bt = dict(BETWEEN_TOOLS)
     dis = {"type": "disabled"}
-    BT = "between_tools"
+    BT = ARM
 
     def req(thinking: Any, status: int = 200, blocks: Mapping[str, int] | None = None, ts: int | None = 0,
             error_type: str | None = None,
-            error_message: str = 'thinking type "between_tools" is not supported on this model') -> Record:
+            error_message: str = 'thinking type "between_tools" is not supported on this model',
+            edits: list[str] | None = None) -> Record:
         r: Record = {"forwarded": True, "settled": True, "thinking": thinking, "status": status,
-                     "blocks": dict(blocks or {"text": 1}), "usd": 0.001}
+                     "blocks": dict(blocks or {"text": 1}), "usd": 0.001, "context_management_edits": edits,
+                     "context_management_present": edits is not None}
         if status == 200:
             r["usage"] = {"output_tokens": 10 + (ts or 0)}
             if ts is not None:
@@ -1018,7 +1078,30 @@ def self_test(here: Path) -> None:
     assert outcome(ok1, ok2)["outcome"] == "pass", "pass"
     r = outcome(ok1, rejected)
     assert r["outcome"] == "fail" and r["fail"] == ["between_tools_rejected"] and r["void"] == [], "400 on the arm"
-    assert r["between_tools_rejected"], "flag"
+    assert r["between_tools_rejected"] and not r["context_management_rejected"], "flag"
+    # probe 2's 400 (it names clear_thinking and thinking): context_management_rejected, not between_tools_rejected
+    p2 = "`clear_thinking_20251015` strategy requires `thinking` to be enabled or adaptive"
+    r = outcome(ok1, call("B2", [req(bt, status=400, error_message=p2)] * 2, error="ResultError"))
+    assert r["outcome"] == "fail" and r["fail"] == ["context_management_rejected"], "a context-management 400"
+    assert r["context_management_rejected"] and not r["between_tools_rejected"], "cm flag"
+    r = outcome(ok1, call("B2", [req(bt, status=400, error_message="context_management: edits must not be empty")],
+                          error="ResultError"))
+    assert r["fail"] == ["context_management_rejected"], "a 400 naming context_management"
+    # the CLI still added the edit (the env did not work): a measured fail of the configuration, with the 400 too
+    r = outcome(ok1, call("B2", [req(bt, status=400, error_message=p2, edits=["clear_thinking_20251015"])],
+                          error="ResultError"))
+    assert r["fail"] == ["clear_thinking_sent", "context_management_rejected"], "edit on the wire and refused"
+    r = outcome(ok1, call("B2", [req(bt, edits=["clear_thinking_20251015"])]))
+    assert r["outcome"] == "fail" and r["fail"] == ["clear_thinking_sent"], "edit on the wire, answered 200"
+    # another edit (tool-result clearing) is reported, not judged
+    assert outcome(ok1, call("B2", [req(bt, edits=["clear_tool_uses_20250919"])]))["outcome"] == "pass", "other edit"
+    assert edit_types({"edits": [{"type": "clear_thinking_20251015", "keep": "all"}]}) == ["clear_thinking_20251015"]
+    assert edit_types(None) is None and edit_types({"edits": "x"}) is None and edit_types({"edits": []}) == []
+    # the stub: probe 2's request is refused as the API did; probe 3's is answered without thinking
+    cm2 = {"edits": [{"type": "clear_thinking_20251015", "keep": "all"}]}
+    assert stub_response({"model": S, "thinking": bt, "context_management": cm2})[0] == 400, "stub: probe 2"
+    assert stub_response({"model": S, "thinking": bt})[0] == 200, "stub: probe 3"
+    assert stub_response({"model": S, "thinking": {"type": "adaptive"}, "context_management": cm2})[0] == 200
     r = outcome(ok1, call("B2", [req(bt, status=400, error_type="api_error")], error="ResultError"))
     assert r["outcome"] == "void" and r["void"] == ["upstream_4xx:400"] and r["fail"] == [], "400 of another type"
     # an account error with the same status and type never becomes a measured fail
@@ -1085,10 +1168,12 @@ def self_test(here: Path) -> None:
     assert r["outcome"] == "void" and r["void"] == ["harness_error:ResultError"], "connect failure: void"
     # the dry-run check accepts exactly the expected stub outcome
     O = "claude-opus-5-5"
-    good = verdict_of([env, ok1, ok2, call("B1", [req(bt)], model=O), call("B2", [req(bt)], model=O), {"t": "end"}],
+    good = verdict_of([env, *[call(lb, [req(bt)], model=m) for m in MODELS for lb, _ in ARMS], {"t": "end"}],
                       list(MODELS), True)
     good["spend"] = {"settled_usd": 0.004, "counted_usd": 0.004}
     assert check_dry(good) == [], "dry check: pass"
+    good["calls"][1]["context_management_edits"] = [["clear_thinking_20251015"]]
+    assert check_dry(good) == ["clear_thinking_claude-sonnet-5-5_D2"], "dry check: the edit on the wire"
     good["calls"][0]["request_thinking"] = [adaptive]
     assert check_dry(good) != [], "dry check: the wire field"
 
@@ -1122,6 +1207,15 @@ def self_test(here: Path) -> None:
                            "models": {S: "fail", "claude-opus-5-5": "fail"}})
         s, mset = spent_before(empty, host)
         assert abs(s - 0.3117) < 1e-12 and mset == {S}, "probe 1 rows: spend counted, models not measured here"
+        # probe 2's rows carry `probe: 2` (run 20261206T145451Z: both models fail, $0): not measured in probe 3
+        host_append(host, {"t": "start", "run": "20261206T145451Z", "estimate_upper_usd": 0.54624, "probe": 2})
+        host_append(host, {"t": "end", "run": "20261206T145451Z", "counted_usd": 0.0, "probe": 2,
+                           "models": {S: "fail", "claude-opus-5-5": "fail"}})
+        s, mset = spent_before(empty, host)
+        assert abs(s - 0.3117) < 1e-12 and mset == {S}, "probe 2 rows: spend counted, models not measured here"
+        # the committed results of probes 1 and 2: $0.0117 counted, no model measured in probe 3
+        s, mset = spent_before(here / "results", Path(tmp) / "nohost")
+        assert abs(s - 0.0117) < 1e-9 and mset == set(), f"committed results: {s} {mset}"
         d = Path(tmp) / "20990101T000000Z"
         d.mkdir()
         write_new(d / "budget.json", json.dumps({"estimate_upper_usd": 0.5, "max_reserve_usd": 0.2}))

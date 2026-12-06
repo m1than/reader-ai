@@ -3244,7 +3244,22 @@ tasks:
         run: "not run; waits for the owner's permission (ask)",
         ask: "owner: extend budget.thinking_probe_by_agent ('at most 3 calls each', used up by run 1) to probe 2's 2
           calls per model (between_tools), inside the same $1 lifetime cap ($0.9883 left, upper estimate $0.546240)?
-          Or the owner runs `bash spikes/thinking-probe/run.sh`" } }
+          Or the owner runs `bash spikes/thinking-probe/run.sh`" },
+      probe3: { branch: V/thinking-probe-3,
+        built: "README section 'Probe 3' (pre-registered 2026-12-06): per model D1, D2 with probe 2's arm plus
+          CLAUDE_CODE_DISABLE_THINKING=1. CLI 2.1.330 bundle (static, $0): the only edit builder adds
+          clear_thinking_20251015 iff hasThinking = thinking.type != disabled && !CLAUDE_CODE_DISABLE_THINKING (offsets
+          301296741, 302420515, 302423236); no separate switch for the edit; the extra body is spread after the CLI's
+          thinking and context_management keys (302429309-302429529), so it could also replace context_management
+          (that arm not run). Pass rule as probe 2 plus no clear_thinking edit on the wire; new fail codes
+          context_management_rejected (a 400 naming context_management/clear_thinking) and clear_thinking_sent; the
+          proxy records context_management. Upper estimate $0.546240 <= $0.988300 left. Dry run ($0, 20261206T150434Z)
+          ok: one request per call, thinking exactly between_tools, no context_management key, bodies 2,302 / 2,296
+          bytes (probe 2: 81 bytes more, the clear_thinking edit's length)",
+        run: "not run; waits for the owner's permission (ask)",
+        ask: "owner: allow 2 more calls per model (claude-sonnet-5-5, claude-opus-5-5) for thinking-probe probe 3
+          (between_tools + CLAUDE_CODE_DISABLE_THINKING=1), within the same $1 lifetime cap ($0.9883 left, upper
+          estimate $0.546240)? Or the owner runs `bash spikes/thinking-probe/run.sh`" } }
   - { id: V.spike.rerank-local, stage: V, kind: spike, status: blocked, needs: [V.spike.prefix-find],
       branch: V/rerank-local,
       prepared: "spikes/rerank-local/ (owner-run, zero credit, about 25 min; BAAI/bge-reranker-v2-m3 rev 953dc6f6 on

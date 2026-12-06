@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Spike thinking-probe (V.thinking-off follow-up; README.md is the pre-registration), probe 2 (README "Probe 2"). Per
-# model, claude-sonnet-5-5 then claude-opus-5-5: two tool-less calls with MAX_THINKING_TOKENS=0 and
-# CLAUDE_CODE_EXTRA_BODY={"thinking":{"type":"between_tools"}} (2 calls a model, no control). Probe 1 (the capability
-# override, run 20261205T212903Z) is measured; its results stay in results/ and count against the lifetime cap.
+# Spike thinking-probe (V.thinking-off follow-up; README.md is the pre-registration), probe 3 (README "Probe 3"). Per
+# model, claude-sonnet-5-5 then claude-opus-5-5: two tool-less calls with MAX_THINKING_TOKENS=0,
+# CLAUDE_CODE_DISABLE_THINKING=1 (the CLI adds no clear_thinking edit) and
+# CLAUDE_CODE_EXTRA_BODY={"thinking":{"type":"between_tools"}} (2 calls a model, no control). Probes 1 (the capability
+# override, run 20261205T212903Z) and 2 (between_tools alone, run 20261206T145451Z) are measured; their results stay in
+# results/ and count against the lifetime cap.
 #
 #   bash spikes/thinking-probe/run.sh             # paid: lifetime cap $1.00 over every probe (thinking_probe_by_agent)
 #   bash spikes/thinking-probe/run.sh --dry-run   # free: the same image and CLI against a local stub upstream, run
@@ -19,8 +21,8 @@
 # when what is left covers its reserve.
 #
 # Token: as spikes/intake-cost/run.sh, this runner reads the Keychain item reader-ai/claude-oauth-token and pipes it to
-# the container on stdin, never printed, never in `docker inspect`. The agent may run it (budget
-# thinking_probe_by_agent, owner 2026-12-06). The dry run reads no secret.
+# the container on stdin, never printed, never in `docker inspect`. The paid run of probe 3 waits for a recorded owner
+# decision (README "Probe 3", Permission: budget thinking_probe_by_agent's calls are used). The dry run reads no secret.
 set -euo pipefail
 umask 077
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
@@ -107,6 +109,6 @@ fi
 echo "spend reported_usd $reported settled_usd $settled counted_usd $counted (counted >= settled >= reported)"
 if ((!DRY)); then
   # usd: the SDK-reported total_cost_usd (spike skill section 6), the figure added to budget.spent_usd
-  echo "budget.ledger row: - { task: V.spike.thinking-probe, usd: $reported, date: $(date -u +%F), funding: live_runs_usd, what: \"thinking-probe probe 2 (between_tools) run $RUN_ID, 2 calls per model ($MODELS), outcomes $outcomes; counted against the \$1 lifetime cap $counted; spikes/thinking-probe/results/$RUN_ID/\" }"
+  echo "budget.ledger row: - { task: V.spike.thinking-probe, usd: $reported, date: $(date -u +%F), funding: live_runs_usd, what: \"thinking-probe probe 3 (between_tools, CLAUDE_CODE_DISABLE_THINKING=1) run $RUN_ID, 2 calls per model ($MODELS), outcomes $outcomes; counted against the \$1 lifetime cap $counted; spikes/thinking-probe/results/$RUN_ID/\" }"
 fi
 for s in "${status[@]}"; do ((s == 0)) || exit 1; done
