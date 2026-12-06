@@ -148,11 +148,12 @@ def skills_plan(policy: dict[str, Any]) -> dict[str, Any]:
             "options_chars_ratio_max": policy["options_chars_ratio_max"]}
 
 
-def a1_concepts(teaches: Any) -> list[str]:
-    """The plan recomputed on the drafted teaches (code): the first A1_MAX_CONCEPTS concepts in teaches order."""
+def a1_concepts(teaches: Any, max_concepts: int = A1_MAX_CONCEPTS) -> list[str]:
+    """The plan recomputed on the drafted teaches (code): the first `max_concepts` concepts in teaches order. A run
+    without A1 (re-measure 2026-12-06) plans 0, so any A1 cell or facet item is unplanned."""
     if not isinstance(teaches, list) or not all(isinstance(x, str) for x in teaches):
         return []
-    return list(teaches[:A1_MAX_CONCEPTS])
+    return list(teaches[:max_concepts])
 
 
 # ---------------------------------------------------------------- rules (code, $0)
@@ -274,7 +275,7 @@ def _rules(nb: dict[str, Any], strips: list[dict[str, Any]], policy: dict[str, A
     for con in teaches:
         if graded.get(con, 0) < ITEMS_PER_CONCEPT:
             fail("concept_items_missing", None, None, con)
-    f.extend(a1_rules(nb, a1_concepts(teaches), policy))
+    f.extend(a1_rules(nb, a1_concepts(teaches, policy.get("max_concepts", A1_MAX_CONCEPTS)), policy))
     return f
 
 

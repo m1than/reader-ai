@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Joint spike prerequisites-cost + principle-pair-cost (README.md): two L02 compiles, each capped at $8, $16 in all.
+# Spike prerequisites-cost (README.md). Now the re-measure of 2026-12-06 (driver.PREREG): two L02 compiles without
+# A1, draft and revise at 64,000 output tokens, each capped at $8; $16 lifetime over every run in results/, the
+# 2026-12-05 joint runs included ($12.74 left for the re-measure).
 #   bash spikes/prerequisites-cost/run.sh --dry-run    fake model, synthetic source: no network, no Keychain, $0
 #   bash spikes/prerequisites-cost/run.sh              the paid runs (owner, or the agent under a *_by_agent line)
-# Paid: runs until two measured runs exist (or run 1 already fails both rules), re-running one void run once; before
+# Paid: runs until two measured runs of the re-measure exist (or run 1 already fails), re-running one void run once; before
 # each run driver.py refuses unless budget.live_runs_usd - budget.spent_usd - this spike's recorded spend
 # (docs/progress.yaml) covers the remaining cap and the spike's lifetime spend + $8 <= $16. A harness void (no summary)
 # stops the loop until a fixing commit. Numbers go to results/<run-id>/ (committed); stage outputs (book-derived
