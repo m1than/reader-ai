@@ -5292,7 +5292,7 @@ tasks:
         runs recorded, watch for flakes; deploy/test_kernel_fwd.py still takes two networks from Docker's default
         pools (only one package at a time does now); ci.yml left unchanged (shards of ~3 min on 2-4 vCPU runners,
         unmeasurable while Actions cannot run)" }
-  - { id: V.live-fix, stage: V, kind: setup, track: engineering, status: in_progress, needs: [],
+  - { id: V.live-fix, stage: V, kind: setup, track: engineering, status: done, needs: [],
       branch: "V/live-fix (from V/wave5 615e24b2); not pushed, no PR (coordinator merges)",
       what: "the two unexpected live-check failures of the coordinator's V/wave5 run (2026-12-06 ~23:50): stage-2's
         obs.sh 'obs_live.py exited cleanly' and stage-3's upload.sh 'the browser run finished'; root causes fixed in
@@ -5320,13 +5320,23 @@ tasks:
       measured: "owner's stack (reader up from V/wave5, 2026-12-07): unbounded `trace.text ILIKE` search: no answer in
         300 s; with the timestamp bound 0.0 s; plain newest-50 0.1 s. obs.sh free mode: 61/61, 61/61, 62/62 (1 SKIP:
         no CLI spans in the newest 50 traces, as in the coordinator's run). upload.sh: 26/27 before the cleanup fix
-        (cleanup refused), then 27/27, 26/26, 27/27; synthetic copy to Ready 31.4 s; cap upload 2.0 s, fetch 2.0 s.
-        $0 spent",
+        (cleanup refused), then 27/27, 26/26, 27/27, 27/27; synthetic copy to Ready 31.4 s; cap upload 2.0 s, fetch
+        2.0 s. shellcheck -x clean on the touched scripts; trace-check 0 errors; guard-tests P7/P8 pass; tools/dod 107
+        pass. $0 spent",
+      review: "deep-reviewer (Fable, secret handling and cleanup safety) round 1: changes, 1 blocking: remove() chose
+        SQL cleanup by upload state, but an imported material can be `indexing` or embed-`failed` (pack exists) ->
+        the trigger refuses and cleanup still rm'd the inbox file and artifact under live rows; fixed: route by
+        converter_version (ingest exists), cleanup returns before any rm when its SQL fails. Non-blocking applied:
+        exact synthetic identity (name regex + size, upload required), serial-runs note, isolated cleanup steps,
+        npm install via check guarded on .package-lock.json without --silent, 300 s clock slack. Round 2: VERDICT
+        approve, 0 blocking; applied: cleanup steps report the exception type. Not applied (noted): sweep of a
+        never-imported leftover may race a still-running import after an interrupted run; stale node_modules after
+        a lockfile change is not detected; npm from the ambient PATH. Secret handling: no finding in either round",
       note: "For the owner: each upload.sh run now leaves one soft-deleted material on the stack for good (materials, ingests,
         base_packs and uploads rows, its pack's spans, a 68 KB inbox original and its artifact; FR-INGEST-32/-44 keep
         them; GC collects no pack while `cited` fails closed). GET /api/materials builds one entry per uploads row
-        before filtering, so its cost grows by one row per run. Four such materials exist now (the first run's
-        fixture-sha upload and three run copies, all soft-deleted). Runs against one stack must be serial. Not a
+        before filtering, so its cost grows by one row per run. Five such materials exist now (the first run's
+        fixture-sha upload and four run copies, all soft-deleted). Runs against one stack must be serial. Not a
         live-check defect but worth a look: the dashboard's full-text search without a time range would hold
         MLflow's single SQLite worker for minutes" }
 
