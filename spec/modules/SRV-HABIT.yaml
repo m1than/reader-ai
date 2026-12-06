@@ -113,7 +113,7 @@ requirements:
       `started_on` an ISO date) or null; `prefill` = `{obstacle, if_then}` of SRV-GOAL's current goal of the course
       (`current_goal`), or null when there is none (ADR-0046 row 11: the form starts from it; the server never
       copies it into the intention); each prefill text goes through the same normalisation with the refused
-      characters removed and is cut to `bounds.woop_chars`, null when nothing is left, so a prefill posted back
+      characters removed, is cut to `bounds.woop_chars` and stripped again, null when nothing is left, so a prefill posted back
       unchanged is accepted. Texts the learner saved into the intention are the intention's and stay when the goal is
       deleted (SRV-GOAL FR-GOAL-19 deletes the goal's own rows; stated). Each needs the learner's own non-deleted course, else 404 `course_unknown`; a
       `course_id` query that is not a uuid is 400 `course_invalid`. Setting or moving `cue_time` into the last

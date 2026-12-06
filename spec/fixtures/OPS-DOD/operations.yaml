@@ -1161,3 +1161,25 @@ operations:
       cost: { na: no provider call }
       observability: { items: [FR-LEARNER-20] }
       recovery: { items: [FR-LEARNER-18, FR-LEARNER-21] }
+
+  # SRV-RECALL (S6.SRV-RECALL, 2026-12-07): FSRS-scheduled recall cards. Ratings are posted through SRV-LEARNER's
+  # learner.answer; the review UI is WEB-SESSION's (phase B1); the stage-6 live check is phase B5's.
+  - id: recall.review
+    title: See today's due recall cards and the next one, see every rated card's due day, and set the course's target retention
+    surface: [api]
+    specs: [SRV-RECALL]
+    routes: ["GET /api/recall/due", "GET /api/recall/next", "GET /api/recall/cards", "GET /api/recall/settings",
+             "POST /api/recall/settings", "DELETE /api/recall/settings"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-RECALL-1, FR-RECALL-2, FR-RECALL-3, FR-RECALL-4, FR-RECALL-5, FR-RECALL-6, FR-RECALL-8, FR-RECALL-9,
+                VEC-RECALL-1, VEC-RECALL-2, INV-RECALL-1]
+        missing: "no live run yet (e2e/live/stage-6.sh, phase B5)"
+      security: { items: [FR-RECALL-4, FR-RECALL-5, INV-RECALL-3] }
+      privacy: { items: [FR-RECALL-7, INV-RECALL-3] }
+      a11y: { na: no web surface yet (WEB-SESSION is not specified) }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-RECALL-7] }
+      recovery: { items: [INV-RECALL-2, FR-RECALL-5] }
