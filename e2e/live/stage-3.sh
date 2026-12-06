@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Stage-3 live check (docs/roadmap.md stage 3, "Ingestion and search"; AGENTS.md loop step 7) against `reader up`
+# with the ingest watcher running. Thin: it reuses e2e/live/slice.sh's zero-credit steps (import of the Bashir PDF
+# through reader-ingest, embed, the questions-v2 search bench) and e2e/live/upload.sh (browser upload, cancel, size
+# limits), then checks the stage's exit numbers in slice.sh's results. Exit items with no code or no live step yet are
+# printed as `FAIL GAP ...` (lib.sh `gap`); the mapping is in docs/progress.yaml (V.stage-closure, S3.*).
+#
+#   bash e2e/live/stage-3.sh --config PATH --out DIR [--no-ingest]
+#
+# Spends nothing: conversion is local (Docling on the host), embedding local (bge-m3), search makes no model call.
+# --no-ingest skips reader-ingest (the pilot is already imported; then no ingestion time is measured).
+# --out must be outside the repository (slice.sh's and upload.sh's screenshots show book text). Output: one PASS/FAIL
+# line per check, then `STAGE 3: PASS|FAIL`. Nothing here prints a secret, a token, the environment or book text.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
+# shellcheck source=e2e/live/lib.sh
+source "$ROOT/e2e/live/lib.sh"
+
+USAGE="usage: $0 --config PATH --out DIR [--no-ingest]"
+CONFIG="" OUT=""
+SLICE_ARGS=()
+while (($#)); do
+  case "$1" in
+    --config) CONFIG="$2"; shift 2 ;;
+    --out) OUT="$2"; shift 2 ;;
+    --no-ingest) SLICE_ARGS+=(--no-ingest); shift ;;
+    *) echo "$USAGE" >&2; exit 2 ;;
+  esac
+done
+[[ -n "$CONFIG" && -f "$CONFIG" && -n "$OUT" ]] || { echo "$USAGE" >&2; exit 2; }
+CONFIG="$(cd "$(dirname "$CONFIG")" && pwd -P)/$(basename "$CONFIG")"
+command -v reader >/dev/null || { [[ -x "$ROOT/server/.venv/bin/reader" ]] && export PATH="$ROOT/server/.venv/bin:$PATH"; }
+for tool in reader jq curl uv; do
+  command -v "$tool" >/dev/null || { echo "missing tool: $tool" >&2; exit 2; }
+done
+OUT="$(out_dir "$OUT" "$ROOT")" || exit 2
+PROJECT="$(reader status --config "$CONFIG" --json 2>/dev/null | jq -r '.project // empty' 2>/dev/null || true)"
+[[ -n "$PROJECT" ]] || { echo "no project: run reader up --config $CONFIG first" >&2; exit 2; }
+
+section "Ingestion and search (SRV-INGEST, SRV-SEARCH; e2e/live/slice.sh steps import,embed,bench)"
+child slice "$OUT/slice.log" bash "$ROOT/e2e/live/slice.sh" --config "$CONFIG" --out "$OUT/slice" \
+  --steps import,embed,bench ${SLICE_ARGS[@]+"${SLICE_ARGS[@]}"}
+RES="$OUT/slice/slice-results.json"
+# Roadmap stage 3 / SRV-INGEST VEC: the Bashir outline has 494 bookmarks.
+check "outline: 494 bookmarks (GET /api/materials outline_count)" jq -e '.import.outline_count == 494' "$RES"
+# Roadmap: known questions return hits inside their expected pages. The bench asks all 40 v2 questions with their gold
+# pages through POST /api/search (FR-SEARCH-8: the query never in a URL). The approved spec's bound, SRV-SEARCH NFR-SEARCH-1: at least 27 of the 40 v2 questions hit at 10. The roadmap's
+# recall@10 >= 0.8 is on the 30-question v1 set, which the spec keeps as the dev set; which set ADR-0007's 0.8 trigger
+# means is an owner question (SRV-SEARCH header), so the v2 recall is printed against 0.8, not gated.
+check "search: NFR-SEARCH-1, hits at 10 >= 27 of 40 on questions-v2" \
+  jq -e '.bench.questions == 40 and .bench.hits_at_10 >= 27' "$RES"
+printf '  INFO recall@10 on questions-v2: %s (ADR-0007 revisit trigger below 0.8)\n' \
+  "$(jq -r '.bench.recall_at_10 // "n/a"' "$RES" 2>/dev/null || echo n/a)"
+ingest_time() {
+  jq -e '.converted == true and .exit == 0' "$OUT/slice/ingest.json" >/dev/null 2>&1 || return 0
+  printf '  INFO ingestion of the full PDF: %s s host wall (OUT/slice/ingest.json; record it for stage 9)\n' \
+    "$(jq '.wall_s' "$OUT/slice/ingest.json")"
+}
+ingest_time
+gap "SSE shows ingestion progress up to material.ingested (SRV-EVENTS SSE and outbox events not built; the Import page polls)"
+
+section "Upload (SRV-INGEST uploads, WEB-IMPORT; e2e/live/upload.sh)"
+child upload "$OUT/upload.log" bash "$ROOT/e2e/live/upload.sh" --config "$CONFIG" --out "$OUT/upload" --project "$PROJECT"
+
+if ((LIVE_FAIL == 0)); then echo "STAGE 3: PASS"; else echo "STAGE 3: FAIL"; fi
+summary
