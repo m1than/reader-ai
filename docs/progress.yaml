@@ -3052,8 +3052,15 @@ tasks:
   - { id: V.kernel-runtime-b, stage: V, kind: module, track: engineering, status: in_progress, needs: [V.kernel-microvm-pf],
       branch: "V/kernel-runtime-b (spec), V/kernel-runtime-b-code (code, from V/wave3), V/kernelb-vm ([vm] run, from
         V/wave4)",
+      review_model: "gpt-6-luna; Claude Fable unavailable due to provider weekly limit",
       reason: "resolved 2026-12-05: the owner installed the pf helper and the container system runs; left: the live
         check e2e/live/stage-V-kernel-b.sh (coordinator)",
+      ci_failure: "2026-12-06, server pytest sandbox failed twice in GitHub Actions at
+        test_token_read_waits_then_reads_once: the unit test created the final token path before writing its content,
+        while FR-SANDBOX-4 / ADR-0042 delivery uses write-then-rename. CI could observe an empty partial file and
+        correctly fail-stop. The test now writes a same-directory temporary file and atomically renames it, preserving
+        the wait-for-file assertion without racing a partial publication. Verification: full local sandbox suite
+        passed, 78 passed and 22 VM/live skips in 255.52 s.",
       vm_run: "2026-12-05 on V/kernelb-vm, agent: READER_TEST_VM=1 `pytest -m vm tests/sandbox/test_kernelvm_vm.py
         tests/sandbox/test_vm.py tests/sandbox/test_vm_reset.py tests/sandbox/test_vm_token.py
         tests/sandbox/test_vm_bench.py -p no:randomly -s` at 124d8f0c (19:52:52Z): 17 passed in 243.8 s, one session.

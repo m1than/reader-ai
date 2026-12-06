@@ -207,6 +207,7 @@ requirements:
       later changes to P have no effect until the next start. Without `--token-file` the supervisor behaves exactly as
       above (docker).
     tests_planned:
+      - "unit in server/tests/sandbox/test_token_mode.py: after confirming read_token still waits while P is absent, publish the valid token through a same-directory temporary file followed by atomic rename, matching ADR-0042's write-then-rename delivery"
       - "add to server/tests/sandbox/test_token_mode.py [image]: with --token-file and no file, 8888 and 8889 refuse connections for 5 s and no gateway process exists; after the file is written through stdin (`docker exec -i ... sh -c 'umask 077; cat > /run/reader/.token.tmp && mv ...'`) both answer; a 42-character, a 44-character and a CR-containing token each end the container (exit 1) without listening; --token-file /tmp/x exits 2"
   - id: FR-SANDBOX-5
     text: >-
