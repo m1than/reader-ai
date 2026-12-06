@@ -37,7 +37,8 @@ users:
 # module outside a table's owner names it (FR-CLI-18; SRV-INGEST and SRV-FRESH scan src for that).
 DATA_TABLES = (
     "agent_spend", "anchor_maps", "anchor_runs", "audit_log", "base_packs", "citation_migrations",
-    "compile_runs", "compile_steps", "course_plans", "courses", "diagnoses", "freshness_reports", "ingests",
+    "compile_runs", "compile_steps", "course_plans", "courses", "diagnoses", "freshness_reports",
+    "goal_calls", "goal_intakes", "goal_reasks", "goal_turns", "ingests", "learner_goals",
     "judge_inputs", "judge_outputs", "judge_prompt_proposals", "judge_requests", "kb_aliases", "kb_batches",
     "kb_concepts", "kb_edges", "kb_registries", "learner_events", "learner_routes", "lesson_bookmarks",
     "lesson_notes", "lesson_progress", "lesson_revision_stages", "lesson_revisions", "lessons",
