@@ -312,7 +312,7 @@ requirements:
       A request is authenticated only by a session cookie whose SHA-256 matches a row that is not revoked and not
       expired and whose user is not disabled. Routes are declared as data with `auth: public | session |
       recent_session` and `method`, and the dispatcher enforces `auth` (401 `unauthenticated`, or `reauth_required`
-      for a `recent_session` route with an older session); `public` are exactly `/api/healthz`, the bootstrap and sign-in ceremonies,
+      for a `recent_session` route with an older session); `public` are exactly `/api/healthz`, `/api/health` (FR-AUTH-50), the bootstrap and sign-in ceremonies,
       `/api/auth/signout`, and the pages and script of FR-AUTH-14. No GET route writes to the database. The app
       factory includes routers from a declared list, `reader.api.app.ROUTERS`; stage 1 lists only the api and auth
       routers; SRV-LESSON adds `reader.lessons.routes` (paired change, 2026-11-22). Paired SRV-KERNEL change
@@ -1035,6 +1035,34 @@ requirements:
       SRV-OBS FR-OBS-4's request line (route and status) is written as for every route. [db] test_auth_obs_db.py:
       both forms, exactly one record per call, and the session cookie value and its SHA-256 absent from every
       captured record.
+  - id: FR-AUTH-50   # V/ops-gaps (2026-12-07, track A4): the roadmap's stage-4 check `/api/health` `.kernel == "ok"`
+    text: >-
+      **Service health with the caller's kernel.** `GET /api/health` is a `public` route of `reader.api.routes`
+      (FR-AUTH-10) and answers with `Cache-Control: no-store` (its body depends on the cookie). (a) It runs
+      `SELECT 1`; if that fails, it answers 503 `{"status": "unhealthy"}` and does nothing else (no session lookup,
+      no kernel read). (b) Otherwise it looks up the session cookie with FR-AUTH-10's rule (read only). Without a
+      valid session (no cookie, an unknown, revoked or expired one, or a disabled or pending user) it answers 200
+      with exactly `{"status": "ok"}`, the same body `/api/healthz`'s 200 implies, so an anonymous caller learns
+      nothing `/api/healthz` does not already tell. (c) With one, it answers 200 `{"status": "ok", "kernel": K}`,
+      where K is `"ok"` when the api's process-wide kernel service (SRV-KERNEL, `reader.kernels.routes.service_of`)
+      has not marked the caller unusable (FR-KERNEL-11) and one `GET /control/state` of the caller's own kernel
+      (the endpoint derived from the authenticated handle only, FR-KERNEL-1; the same per-kernel token handling as
+      every control call, FR-KERNEL-13) answers within `HEALTH_KERNEL_TIMEOUT_S` (3 s, structural: the roadmap
+      check is one request, and a control read on the Mac answers in milliseconds) with `gateway: "up"`; in every
+      other case (unusable, unresolvable, refused, timed out, malformed, `starting` or `exiting`) K is
+      `"unavailable"`. K has no other value. The body never carries the handle, a host, port, nonce, token or token
+      id, an upstream status or an error text, whatever the upstream answered. The read creates no kernel
+      session, never starts the first-use reset (FR-KERNEL-9), adds no per-user entry to the kernel service, sends
+      nothing but that one control read upstream, and writes nothing to the database. A database failure during the
+      session lookup is the dispatcher's 503 `unavailable` (FR-AUTH-10). [db] tests/auth/test_health.py: the
+      anonymous body for no cookie, an unknown and a revoked cookie, with `no-store`; a signed-in caller with
+      `up` (`ok`), `starting`, `exiting`, a refused and an unresolvable kernel, a malformed reply, a reply slower
+      than the timeout (answered within the bound) and an unusable user (no upstream call) (`unavailable`); the
+      only upstream call is `GET /control/state` on the caller's endpoint; the kernel service's per-user map and
+      every table's row count unchanged; a planted nonce, token id and host never in the body; a database that
+      refuses connections answers 503 `{"status": "unhealthy"}`. [live, stage 4] e2e/web/live/slice.live.ts:
+      after the learner's first cell run, `/api/health` reports `kernel: "ok"`, and a request without the
+      session cookie answers exactly `{"status": "ok"}`.
 
 invariants:
   - id: INV-AUTH-1
