@@ -328,7 +328,9 @@ requirements:
       (caps are SRV-FRESH's own bounds, not task budgets). Paired SRV-CONFIG FR-CONFIG-28 change (2026-11-30,
       V/judge-gate): the `budgets` line is followed by a comment naming `owner_judge_daily_usd` (the owner channel's
       daily judge budget; absent, the owner channel never calls the judge); the key itself stays out of the example,
-      so a copied example spends nothing; no test of this module changes.
+      so a copied example spends nothing; no test of this module changes. Paired SRV-CONFIG FR-CONFIG-31 change
+      (2026-12-06, V.goal-agent-line, ADR-0046 Rework row 4): the tasks gain `intake: { model: sonnet }` beside
+      `tutor`, the goal intake's model written out (it is also SRV-CONFIG's default); no test of this module changes.
       Under B (ADR-0042, kernel_runtime_b_revision, promoted 2026-12-04): the example keeps `kernels: [python3, rust,
       deno]` and gains a comment showing the mapping form `kernels: {languages: [...], runtime: apple-container,
       host_port_base: 18800}` (SRV-CONFIG FR-CONFIG-30) and the owner step it needs (OPS-CLI FR-CLI-27), so

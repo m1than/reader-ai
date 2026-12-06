@@ -65,7 +65,7 @@ fields:
   - { path: "users[].providers[].kind", type: str, required: true, constraint: "non-empty, open set" }
   - { path: "users[].providers[].token", type: SecretRef, required: true, constraint: "FR-CONFIG-5" }
   - { path: tasks, type: "mapping of open keys to mapping", required: false, constraint: "keys non-empty strings" }
-  - { path: "tasks.*.model", type: str, required: true, constraint: "non-empty, open set" }
+  - { path: "tasks.*.model", type: str, required: true, constraint: "non-empty, open set", note: "a task absent from the file has no model, except `intake`, whose default is `sonnet` (FR-CONFIG-31)" }
   - { path: "tasks.*.budget_usd_per_lesson", type: Decimal, required: false, constraint: "YAML number only; finite, > 0", note: "spent per compile run, not per lesson over time (SRV-AGENT FR-AGENT-9, paired note 2026-11-22); the name stays for compatibility" }
   - { path: budgets, type: mapping, required: false, constraint: "" }
   - { path: budgets.monthly_usd, type: Decimal, required: true, constraint: "YAML number only; finite, > 0" }
@@ -450,6 +450,26 @@ requirements:
       ≤ 65535. 18800 is a chosen, initial value outside macOS's ephemeral range (49152..65535). Any other key is
       `unknown_key`. The JSON Schema is regenerated (FR-CONFIG-4). Neither key is overridable (FR-CONFIG-26:
       kernels are never overridable). [unit]
+  # Paired with SRV-AGENT goal_line_amendment (V.goal-agent-line, ADR-0046 Rework row 4: "the task's model in
+  # reader.yaml"; the SRV-CONFIG task list).
+  - id: FR-CONFIG-31
+    text: >-
+      **Task model defaults.** `tasks` stays an open map (the field table) and loading is unchanged: a default is
+      never written into `ReaderConfig.tasks`. `reader.config.effective.TASK_MODEL_DEFAULTS` is data, one entry:
+      `intake` → `sonnet` (SRV-GOAL's goal intake, ADR-0046 Decision 2: the tutor's model; `sonnet` resolves to
+      `claude-sonnet-5-5`, the model spikes/intake-cost measured). `reader.config.effective.task_model(config, name)
+      -> str | None` is reader.yaml's `tasks.<name>.model` when the task is in the file, else the default for that
+      name, else None; it is SRV-AGENT's one reader of a task's model (FR-AGENT-6), so a file binding wins and any
+      task without a file entry or a default stays refused `unknown_model` there. A default is not overridable
+      (FR-CONFIG-26's `OVERRIDABLE` is unchanged) and FR-CONFIG-25's view lists the file's tasks only, as before
+      (a defaulted task has no row). SRV-GOAL's cost bound (VEC-GOAL-8) is priced for the default; binding
+      `tasks.intake.model` to another model keeps every cap but changes that bound. deploy/reader.example.yaml
+      writes `intake: { model: sonnet }` explicitly (OPS-DEPLOY FR-DEPLOY-12 note). [unit]
+      server/tests/config/test_task_defaults.py: the table; a config without `tasks`, one with `tasks.intake.model:
+      opus`, and one with only other tasks give `sonnet`, `opus` and `sonnet` for `intake` and None for an unknown
+      name and for `tutor` when absent; `config.tasks` of a file without `intake` has no `intake` key; the defaults'
+      names match FR-CONFIG-25's plain-name pattern and resolve to priced models; deploy/reader.example.yaml binds
+      `intake` to `sonnet`.
 
 invariants:
   - id: INV-CONFIG-1

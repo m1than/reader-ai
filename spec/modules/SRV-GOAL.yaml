@@ -54,11 +54,12 @@
 #
 # Depends on (read-only; no file of theirs is claimed here):
 #   - SRV-AGENT (approved): the Provider port, FR-AGENT-6 `StageCall`, FR-AGENT-9 reserve and caps, FR-AGENT-12 daily
-#     scope, FR-AGENT-13 call options. ADR-0046 Rework row 4 changes SRV-AGENT so that task `intake` is on line
-#     `tutor` in `TASK_LINES` and a `StageCall` may carry no lesson (FR-AGENT-6, FR-AGENT-19), and SRV-CONFIG so that
-#     `reader.yaml` `tasks.intake.model` exists (default `sonnet`, the tutor's model). Until row 4 lands, SRV-AGENT
-#     refuses the call (`unknown_model` or `line_invalid`), FR-GOAL-9 resolves it `refused`, and every turn falls
-#     back to I1, which is this spec's defined behaviour for a refused call.
+#     scope, FR-AGENT-13 call options. ADR-0046 Rework row 4 landed (V.goal-agent-line, SRV-AGENT
+#     goal_line_amendment): task `intake` is on line `tutor` in `TASK_LINES`, a `StageCall` may carry no lesson
+#     (FR-AGENT-6, FR-AGENT-19), and the task's model is `reader.yaml` `tasks.intake.model`, default `sonnet`
+#     (claude-sonnet-5-5, the tutor's model and the one spikes/intake-cost measured; SRV-CONFIG FR-CONFIG-31). So
+#     FR-GOAL-7's call is made (I2); a refused call (no provider, a budget or cap, consent off) still resolves
+#     `refused` under FR-GOAL-9 and that turn falls back to I1.
 #   - SRV-EVENTS (approved): `JobKind`, the catalog, `Jobs.enqueue`, periodic entries. The worker's main lane has
 #     concurrency 1 (SRV-EVENTS bounds), so a turn waits behind a running job and then falls back to I1 (decided by
 #     the owner, REF-GOAL-7 answer 3 (3); FR-GOAL-9).
@@ -761,7 +762,6 @@ vectors:
 
 defers:
   - "The web components (`web/src/goal/**`: the intake panel with \"Done for now\" always visible, Q8's editable fields and chips, the goal page, the re-ask card): a revision of this spec written with ADR-0046 Rework row 3 (WEB-IMPORT FR-IMPORT-3; WEB-PLAN FR-IMPORT-4, -5, -6; WEB-MANAGE's course-page ids)."
-  - "Task `intake` on line `tutor` and a `StageCall` without a lesson (SRV-AGENT FR-AGENT-6, FR-AGENT-19) and `tasks.intake` in reader.yaml (SRV-CONFIG): ADR-0046 Rework row 4. Until it lands every turn is refused and falls back to I1."
   - "The tutor's `goal` key, `closing_question`, the M3 arm and the closing-question holder in GOAL_TEXT_HOLDERS (SRV-TUTOR FR-TUTOR-6, -8, -9, -11, VEC-TUTOR-1, VEC-TUTOR-3, NFR-TUTOR-3): Rework row 5."
   - "INV-OBS-2's canary gaining goal text in the intake, the tutor prompt and answer, a compile stage prompt and the goal routes (SRV-OBS): Rework row 6."
   - "FR-AUTH-43's account deletion calling delete_goal_data, with `lock` taken before its user-row lock (SRV-AUTH): Rework row 7; SRV-LEARNER's DELETE /api/learner/data, the route order key, `goal_version` on session_start and `goal_relevant` on serve rows: Rework row 8. Rows 7 and 8 land before row 3's goal page shows intake.yaml's `course_delete` notice, whose 'with all your learning data' names row 8's route."
