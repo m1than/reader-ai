@@ -1348,7 +1348,21 @@ kl_route_revision:  # V.kl-factcheck-route (2026-11-30): FR-PIPELINE-26's route 
 # entry gains a pointer) only together with their Red tests (H2, T5).
 graded_revision:
   task: V.pipeline-graded
-  status: proposed
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-06
+  review: >-
+    deep-reviewer (Fable). Round 1 on b9a5d87c: changes, 4 blocking, fixed in 04db6861: (1) no rule required a
+    pretest (ADR-0041 Consequences) → `pretest_missing`; (2) the findings step's `withdraw` had no position and the
+    KB writes no cancel test, with a lock-order inversion against `write_revision` under two open runs of one
+    lesson → read (2), then the KB write, then `write_revision`, one order in both steps, and two cancel tests;
+    (3) FR-PIPELINE-3 and -24 changed without revision entries → added, ADR-0041 joins `adr:`; (4) the run cap
+    under the revised loop plan was not computed → $3.211 plan, loop 3 admitted at $7.582, refused at $8.22 with
+    revise at 64,000 (owner item 1). Non-blocking applied: claims-list size, the qualified no-refusal sentence,
+    floors, the SRV-OBS root count, WEB-UI and SRV-KB paired notes, G1-order resolution and BlobMissing, owner
+    items 4–5, sha256 pins, output_invalid attempts in the live record, two more rule cases, RULES_VERSION pinned,
+    INV-PIPELINE-7's FR-KB-5 conditions, the `deploy` paragraph. Round 2 on 04db6861: VERDICT approve; its three
+    notes applied (the run-cap pin to the cent, the deploy rule list, the exact hashed strings). Approved by agent.
   source: >-
     ADR-0041 (accepted 2026-12-04): Decision 1 (graded cells, `teaches` at most 10, the two pipeline rules, "the
     drafter proposes `teaches` and the item concepts as `con:` ids, matched against the registry by exact id or
@@ -1411,7 +1425,7 @@ graded_revision:
         `teaches` (else `{"cells": [...]}` as before), so `build(to_compact(n))` keeps it. `language` is not asked for
         (defers).
       tests_planned:
-        - "add server/tests/pipeline/test_graded_build.py [unit]: build copies teaches to metadata.reader.teaches and keeps diagnostic, check and recall graded fields; to_compact returns teaches first and build(to_compact(n)) == n; an 11-concept teaches, a choice key outside its options, a check item without concepts, a check item with two concepts and a 21-item check cell are output_invalid; a model-written top-level `arms` or `language` is not stored; a notebook without teaches builds; the ported blocks are pinned by sha256 constants computed from the spike's strings (the `GRADED` block and the envelope line in draft.v1.md and revise.v1.md, `KEYS_REVIEW` in adversarial_review.v1.md, `PREREQUISITES` as the whole of prerequisites.v1.md), and fact_check.v1.md holds neither block"
+        - "add server/tests/pipeline/test_graded_build.py [unit]: build copies teaches to metadata.reader.teaches and keeps diagnostic, check and recall graded fields; to_compact returns teaches first and build(to_compact(n)) == n; an 11-concept teaches, a choice key outside its options, a check item without concepts, a check item with two concepts and a 21-item check cell are output_invalid; a model-written top-level `arms` or `language` is not stored; a notebook without teaches builds; the ported blocks are pinned by sha256 constants of the spike's strings, UTF-8: `GRADED.strip()` (d5cb9801…, 1,116 characters) as a substring of draft.v1.md and revise.v1.md, beside the envelope line `{\"teaches\": [CONCEPT, ...], \"cells\": [CELL, ...]}`; `KEYS_REVIEW` (2cf6511d…, 188) as a substring of adversarial_review.v1.md; `PREREQUISITES` (fc7fc93c…, 855) equal to prerequisites.v1.md with its final newline stripped; and fact_check.v1.md holds neither block"
     - id: FR-PIPELINE-31
       text: >-
         **Graded rules** (ADR-0041 Decision 1 and Consequences: "Every compiled lesson carries concept ids, a
@@ -1607,7 +1621,7 @@ graded_revision:
         prerequisites record and its cost, and the number of `output_invalid` attempts per step (P2), beside the
         approved items.
       tests_planned:
-        - "add to test_prerequisites.py [unit] (FR-PIPELINE-13 arithmetic): ledger.worst_case over the shipped stages.yaml and prompt files at a 66,385-character source, a 52,000-character notebook, a 13,000-character report and a 4,000-character claims list gives the spec's five reserves to the cent, the draft task's five-call sum ≤ the run cap, the $4.00 sequence refuses loop 3 while $8.00 admits it, and the run-cap sequence admits loop 3 at $7.582 with revise at 32,000 and refuses it (> $8.00) with revise at 64,000"
+        - "add to test_prerequisites.py [unit] (FR-PIPELINE-13 arithmetic): ledger.worst_case over the shipped stages.yaml and prompt files at a 66,385-character source, a 52,000-character notebook, a 13,000-character report and a 4,000-character claims list gives the spec's five reserves to the cent, the draft task's five-call sum ≤ the run cap, the $4.00 sequence refuses loop 3 while $8.00 admits it, and the run-cap sequence admits loop 3 at $7.58 (to the cent) with revise at 32,000 and refuses it (> $8.00) with revise at 64,000"
     - id: FR-PIPELINE-23
       text: >-
         As approved (and as revised by kl_route_revision), plus: after the review, the loop's plan holds one
@@ -1667,8 +1681,8 @@ graded_revision:
 
   deploy: >-
     No `order_version` bump. A run open at the deploy continues under the new code: its next rules step runs
-    `RULES_VERSION` 2 (its input changes, so nothing is reused) and fails a pre-graded notebook on
-    `teaches_missing`, `pretest_missing`, `check_cell_count` (a loop with the new revise prompt, under the loop rule);
+    `RULES_VERSION` 2 (its input changes, so nothing is reused) and fails a pre-graded notebook on graded
+    rules such as `teaches_missing`, `pretest_missing`, `pretest_ungraded`, `check_cell_count` (a loop with the new revise prompt, under the loop rule);
     a check already recorded with `next: findings` goes to findings without the new stage; a pre-graded notebook
     past its rules step that passes the review gets one paid `prerequisites` call whose candidates are all invalid
     (empty `teaches`), so no batch (about $0.4 at L02, stated, not prevented).
