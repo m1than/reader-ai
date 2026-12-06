@@ -3263,12 +3263,14 @@ tasks:
           Opus's messages differ from Sonnet's (RESULT.md)",
         review: "deep-reviewer (Fable): round 1 on 4a2f8634 changes (1 blocking: Opus's probe 2 400 was the value
           itself, so probe 3 on Opus would re-roll a measured fail -> Sonnet only, records corrected); non-blocking
-          applied as README probe 3 revision 1 (beta-name match, prepare permission guard, code 3b note)",
+          applied as README probe 3 revision 1 (beta-name match, prepare permission guard, code 3b note); round 2 on
+          cf470179 changes (1 blocking: self-test asserted on the live progress.yaml, so the runner would fail after
+          the owner's grant -> synthetic rows only; guard matches only the grant form \"probe 3's <n>\"), revision 2",
         run: "not run; waits for the owner's permission (ask)",
         ask: "owner: allow 2 more calls on claude-sonnet-5-5 for thinking-probe probe 3 (between_tools +
           CLAUDE_CODE_DISABLE_THINKING=1), within the same $1 lifetime cap ($0.9883 left, upper estimate $0.182080)?
-          On yes, the coordinator adds 'probe 3's 2 (Sonnet)' to budget.thinking_probe_by_agent and runs
-          `bash spikes/thinking-probe/run.sh`; or the owner runs it" } }
+          On yes, the coordinator adds \"probe 3's 2 (Sonnet)\" to budget.thinking_probe_by_agent (prepare refuses a
+          paid run without it, whoever runs it) and runs `bash spikes/thinking-probe/run.sh`" } }
   - { id: V.spike.rerank-local, stage: V, kind: spike, status: blocked, needs: [V.spike.prefix-find],
       branch: V/rerank-local,
       prepared: "spikes/rerank-local/ (owner-run, zero credit, about 25 min; BAAI/bge-reranker-v2-m3 rev 953dc6f6 on

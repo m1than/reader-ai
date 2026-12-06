@@ -227,10 +227,10 @@ def live_budget_left(progress: Path) -> float:
 
 
 def probe_permitted(progress_text: str) -> bool:
-    """The owner's budget line names this probe (owner confirm round 7 extended it with "probe 2's 2"); the
-    coordinator records a decision for probe 3 the same way."""
+    """The owner's budget line grants this probe calls in the grant form (owner confirm round 7 extended it with
+    "probe 2's 2"); the coordinator records a decision for probe 3 the same way ("probe 3's 2")."""
     m = re.search(r"^  thinking_probe_by_agent: (.*)$", progress_text, re.M)
-    return bool(m and re.search(rf"\bprobe {PROBE}\b", m.group(1)))
+    return bool(m and re.search(rf"\bprobe {PROBE}'s \d+\b", m.group(1)))
 
 
 def run_spend(out: Path) -> tuple[float, float]:
@@ -1040,9 +1040,11 @@ def self_test(here: Path) -> None:
     assert MODELS == ("claude-sonnet-5-5",), "probe 3: Sonnet only"
     assert abs(upper - 0.18208) < 1e-9 and upper <= HARD_CAP_USD - 0.0117, f"the upper estimate {upper} fits"
     # the paid run needs the owner's line to name this probe; today's names probes 1 and 2 only
-    assert not probe_permitted((repo / "docs" / "progress.yaml").read_text("utf-8")), "no probe 3 permission yet"
+    # (the live file is not asserted here: run.sh runs self-test first, and the owner's decision changes that file)
     assert probe_permitted("  thinking_probe_by_agent: \"owner: probe 1's 3, probe 2's 2 and probe 3's 2\"\n")
-    assert not probe_permitted("  other_by_agent: \"probe 3\"\n"), "only the thinking-probe line counts"
+    assert not probe_permitted("  other_by_agent: \"probe 3's 2\"\n"), "only the thinking-probe line counts"
+    assert not probe_permitted("  thinking_probe_by_agent: \"probe 1's 3 and probe 2's 2 (5 calls, all used)\"\n")
+    assert not probe_permitted("  thinking_probe_by_agent: \"probe 2's 2; probe 3 not allowed\"\n"), "a negative"
     # each reserve covers four responses at the cap, even when every input is charged at the 1h write rate
     for m in (*MODELS, OPUS):
         worst = sum(usd(m, {"cache_creation_input_tokens": math.ceil((nbytes(SYSTEM) + nbytes(PROMPT)) * 0.6

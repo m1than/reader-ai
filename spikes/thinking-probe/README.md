@@ -515,10 +515,11 @@ would count $0.182080 and leave $0.806220.
 **Permission.** The owner's line (`budget.thinking_probe_by_agent`) allows "up to 5 calls per model in total …: probe
 1's 3 and probe 2's 2" (owner confirm round 7): all 5 Sonnet calls are used. Probe 3's paid run therefore **waits for
 a recorded owner decision** for 2 more Sonnet calls inside the same $1 lifetime cap (docs/progress.yaml
-`V.spike.thinking-probe` `probe3.ask`), or the owner runs it. `prepare` enforces it: a paid run is refused unless that
-budget line names `probe 3` (the coordinator records the owner's decision there, as round 7 added "probe 2's 2");
-self-test checks that today's line does not. No agent reading of the line and no review verdict stands in for that
-decision.
+`V.spike.thinking-probe` `probe3.ask`). `prepare` enforces it: a paid run is refused unless that budget line grants
+probe 3 calls in the grant form `probe 3's <n>` (the coordinator records the owner's decision there, as round 7 added
+"probe 2's 2"); today's line does not, and this holds whoever runs `run.sh`, the owner included. Self-test checks the
+match on synthetic lines only (the live file changes with the owner's decision, and run.sh runs self-test first). No
+agent reading of the line and no review verdict stands in for that decision.
 
 **No re-roll (per probe).** A measured pass or fail in probe 3 is final for this configuration. Records carry
 `probe: 3`; run.sh refuses a model measured in an earlier probe 3 run; the measured models of probes 1 and 2 do not
@@ -560,6 +561,11 @@ permission guard in `prepare`), `run.sh` (comments and the ledger row's text); `
    applied: code 1a also matches `context-management` (the beta name); `prepare` refuses a paid run unless
    `budget.thinking_probe_by_agent` names `probe 3`; code 3b's interaction with a void status stated. Dry run re-run:
    ok.
+2. 2026-12-06, after deep-reviewer round 2 (changes, on cf470179). Blocking: self-test asserted that the live
+   progress.yaml grants no probe 3, so after the owner's decision the pre-registered runner would fail its own
+   self-test; now self-test checks synthetic lines only and `prepare` alone reads the live file. Non-blocking, applied:
+   the guard matches only the grant form `probe 3's <n>` (negative self-test rows added); Permission and the ask say
+   the line must grant probe 3 whoever runs it. Self-test and dry run re-run: ok.
 
 ## Run log
 
@@ -585,3 +591,5 @@ permission guard in `prepare`), `run.sh` (comments and the ledger row's text); `
 - Probe 3, round 1 on 4a2f8634: VERDICT changes. Blocking: Opus's probe 2 refusal was the value itself, so probe 3 on
   Opus would re-roll a measured fail (fixed: Sonnet only; records corrected). Bundle offsets and the dry run verified
   by the reviewer. Applied as probe 3 revision 1.
+- Probe 3, round 2 on cf470179: VERDICT changes. Blocking: self-test asserted on the live progress.yaml, so the runner
+  would fail once the owner grants probe 3 (fixed: synthetic rows only). Applied as probe 3 revision 2.
