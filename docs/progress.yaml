@@ -2362,12 +2362,15 @@ tasks:
       needs: [S2.SRV-NOTIFY, S2.owner.adr-0048],
       reason: "ADR-0048 (proposed, 2026-12-07): the worker has no route out and must not hold the bot token (ADR-0025
         rules 4, 5), so the `notify` queue needs its own `worker-notify` service. Accepting an ADR is the owner's gate.",
-      ask: "Accept ADR-0048 option A or A+E (recommended E: an allowlisting proxy to api.telegram.org), and choose one
-        bot for agent and product or a new product bot (ADR-0048 open questions 1, 2).",
-      what: "OPS-DEPLOY: `worker-notify` (`reader-server --role worker --lane notify`, worker hardening), networks
-        `notify-db` (postgres + worker-notify) and `notify-egress` (and under E the proxy), isolation tests, memory
-        measured. OPS-CLI: make_plan delivers SRV-NOTIFY secret_refs(config) to worker-notify only; reader doctor's
-        hostfile check covers them. Needed before S2.live's Telegram step." }
+      ask: "The owner's answers to S2.owner.adr-0048 (its three questions).",
+      what: "ADR-0048 Rework rows 4-5 (Decision E; under A the proxy and notify-proxy go away). OPS-DEPLOY:
+        `worker-notify` (`reader-server --role worker --lane notify`, worker hardening, READER_CONFIG and the
+        reader.yaml bind, on otel, listening on no port) on networks notify-db (postgres + worker-notify), otel and
+        notify-proxy (worker-notify + proxy); `notify-egress-proxy` (pinned CONNECT proxy, api.telegram.org:443 only)
+        alone on notify-egress; isolation tests; memory measured. OPS-CLI: make_plan delivers SRV-NOTIFY
+        secret_refs(config) to worker-notify only; the reader.yaml bind (FR-CLI-4) and the restore/restart writer set
+        (FR-CLI-17, -18) include worker-notify; reader doctor's hostfile check covers the references. SRV-NOTIFY: the
+        adapter's proxy URL set. Needed before S2.live's Telegram step." }
   - { id: S2.live, stage: 2, kind: live, status: todo, needs: [S2.SRV-OBS, S2.SRV-NOTIFY, S2.notify-deploy],
       closure: "V.stage-closure 2026-12-06: e2e/live/stage-2.sh --config PATH --out DIR [--no-browser]
         [--with-credit]: worker lanes healthy, e2e/live/obs.sh folded in, then 4 GAP fails (SSE ping, Last-Event-ID

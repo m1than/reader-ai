@@ -4,7 +4,7 @@ title: Notifications run in their own service — `worker-notify` serves only th
 status: proposed
 date: 2026-12-07
 verified_by: "proposed: SRV-EVENTS lane tests (the `notify` lane serves exactly the `notify` queue at concurrency 1 with no start sweep; the main lane does not fetch `notify` jobs; `notify` is reserved to `notify.deliver` and `notify.pump`; `notify.pump.tick` sits on `notify`); SRV-NOTIFY's canary (INV-NOTIFY-2) and its client test (base URL fixed, `follow_redirects=False`, the proxy URL explicit); OPS-DEPLOY isolation tests extended to `worker-notify` (networks exactly `notify-db`, `otel`, `notify-proxy`; no route to agent-proxy, mcp, sandboxes, kernels or embed; a direct TCP connect from `worker-notify` to an internet address fails; through the proxy a CONNECT to any host or port other than `api.telegram.org:443` is refused; `notify-egress` has exactly one member, the proxy; non-root, read-only root, cap-drop ALL, no-new-privileges for both services); the stage-2 live check's Telegram step"
-revisit_when: "A second outbound notification channel (email, a webhook to a user's host) is enabled, or notification volume exceeds 1 message per second sustained, or the instance moves to a VPS with a public URL (Telegram webhooks, ADR-0012)"
+revisit_when: "A second outbound notification channel (email, a webhook to a user's host) is enabled, or notification volume exceeds 1 message per second sustained (an initial policy value, not measured: v1 expects a few messages a day per user), or the instance moves to a VPS with a public URL (Telegram webhooks, ADR-0012)"
 supersedes: []
 amends: [ADR-0025, ADR-0012]
 ---
@@ -17,8 +17,8 @@ linking and delivery (docs/roadmap.md stage 2; plan finish-v1-2026-12 track A1).
 
 What accepted decisions already settle, so the code does not wait for this ADR:
 
-- **The main worker cannot send.** ADR-0025 (accepted) rule 4: the worker runs agent stages and holds the database
-  DSN only; rule 5 lists its routes (agent-proxy, Postgres, Rotel, mcp, the kernels) and forbids non-provider
+- **The main worker cannot send.** ADR-0025 (accepted) rule 4: "`worker`: runs agent stages; holds the DB DSN;
+  tools by allow-list"; rule 5 lists its routes (agent-proxy, Postgres, Rotel, mcp, the kernels) and forbids non-provider
   traffic through agent-proxy. A bot token beside agent code with a route out is the topology ADR-0025's finding 1
   removed. So `notify` jobs may not run on the main lane, whatever is decided here.
 - **Hence a lane.** Under ADR-0039 B7b's lanes (SRV-EVENTS FR-EVENTS-9) SRV-EVENTS declares a `notify` lane (queue
@@ -104,8 +104,8 @@ the `notify` lane stays unserved until another decision names its service; rows 
 | 1 | SRV-EVENTS (V/events-notify) | `LANES` gains `notify`; `RESERVED_QUEUES`; a claimed queue's ticks on that queue | 40–80 | FR-EVENTS-9, INV-EVENTS-9 (amended by FR-EVENTS-49) |
 | 2 | SRV-AUTH (V/events-notify, paired lines) | `--lane` choices from `LANES`; `_run_worker` resolves the notify lane's secrets at start | 10–20 | FR-AUTH-2 (the worker role's lane) |
 | 3 | SRV-NOTIFY (new, V/events-notify) | Process-agnostic: "the process that serves `notify`"; the adapter's proxy URL setting (None until row 4) | 5–10 | none |
-| 4 | OPS-DEPLOY (after acceptance; task S2.notify-deploy) | `worker-notify`, `notify-egress-proxy` (pinned image), `notify-db`, `notify-proxy`, `notify-egress`; isolation tests; memory measured | 80–150 | FR-DEPLOY-16, INV-DEPLOY-5 |
-| 5 | OPS-CLI (after acceptance; task S2.notify-deploy) | `make_plan` delivers `secret_refs(config)` to `worker-notify` only; `reader doctor`'s hostfile check covers them | 20–40 | FR-CLI-5 |
+| 4 | OPS-DEPLOY (after acceptance; task S2.notify-deploy) | `worker-notify` (with `READER_CONFIG` and the reader.yaml bind, on `otel`, listening on no port), `notify-egress-proxy` (pinned image), `notify-db`, `notify-proxy`, `notify-egress`; isolation tests (also: `notify-egress-proxy` unreachable from `otel` members); memory measured | 80–150 | FR-DEPLOY-5, FR-DEPLOY-13, FR-DEPLOY-16, INV-DEPLOY-5 |
+| 5 | OPS-CLI (after acceptance; task S2.notify-deploy) | `make_plan` delivers `secret_refs(config)` to `worker-notify` only; the reader.yaml bind adds `worker-notify` (FR-CLI-4's exact list); backup restore and stack restart stop and start `worker-notify` with the other database writers (FR-CLI-17, -18); `reader doctor`'s hostfile check covers the references | 40–80 | FR-CLI-4, FR-CLI-5, FR-CLI-17, FR-CLI-18 |
 | 6 | docs/roadmap.md, docs/progress.yaml (this change) | A sentence in the SRV-NOTIFY, SRV-EVENTS, OPS-DEPLOY and OPS-CLI rows; tasks S2.owner.adr-0048 and S2.notify-deploy, needed by S2.live | 10 | none |
 
 ## Open questions

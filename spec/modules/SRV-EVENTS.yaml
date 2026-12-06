@@ -864,6 +864,9 @@ audit_actions:
 # ADR-0025; ADR-0039 A4/A8 form), applied: ADR-0048 rewritten (Decision E, the A variant stated, Rework gated rows
 # 4-6 only, estimates, roadmap rows, owner task S2.owner.adr-0048); non-blocking: the stall reason, KIND_MODULES
 # order and the paired test changes, strict JSON mode, the shutdown note, the savepoint allowance.
+# Round 4 changes (ADR-0048 Rework row 5 missing FR-CLI-4/-17/-18; S2.notify-deploy's stale text), applied; with the
+# non-blocking: a deleted-in-transaction event commits quietly, the listener-restart, read-failure, log and
+# proconfig tests, the payload int bound, FR-EVENTS-49 unit + db, the lane-start test (SRV-AUTH paired line).
 # Further paired lines: SRV-AUTH serve/main.py `uvicorn.Config(timeout_graceful_shutdown=5)`; OPS-DOD operation
 # `events.stream` with the four routes of FR-EVENTS-44/-45.
 #
@@ -917,7 +920,8 @@ proposed_event_half:
         `extra="forbid"` (`event_payload_not_forbid`), a payload field typed `Secret` at any depth
         (`secret_in_payload`, FR-EVENTS-10's predicate), and a field whose type is outside the generator's set
         (`event_payload_type`). The set: a scalar `str`, `int`, `bool`, `uuid.UUID` or a `Literal` of strings;
-        `list[S]` of a scalar S; `X | None` of a scalar or such a list. No float (payloads carry ids, counts and
+        `list[S]` of a scalar S; `X | None` of a scalar or such a list. An `int` value outside ±(2^53 − 1) is refused
+        by `append` (`event_payload_invalid`), so TypeScript's `number` holds it exactly. No float (payloads carry ids, counts and
         codes), no nested model, no list of lists. [unit]
     - id: FR-EVENTS-41
       text: >-
@@ -969,8 +973,9 @@ proposed_event_half:
         DEFERRED FOR EACH ROW` runs at the inserting transaction's commit: it takes `pg_advisory_xact_lock(1380205910,
         1)` (the two-int4 form, namespace "RDEV"; no other module uses it, and it cannot meet SRV-EVENTS' one-bigint key
         locks or SRV-AUTH's "RDMG" namespace, REF-EVENTS-6), sets the row's `pos` to `nextval('events_pos_seq')` with
-        `UPDATE … WHERE id = NEW.id AND pos IS NULL` and raises (rolling the transaction back) when that updates no
-        row, and calls `pg_notify('reader_events', owner_id::text)`, which PostgreSQL delivers after the commit
+        `UPDATE … WHERE id = NEW.id AND pos IS NULL`; when that updates no row it returns quietly (no `pos`, no
+        notify) if the row no longer exists (inserted and deleted in the same transaction, e.g. by a cascade from
+        its user) and raises (rolling the transaction back) if it exists with a `pos` already set; otherwise it calls `pg_notify('reader_events', owner_id::text)`, which PostgreSQL delivers after the commit
         (REF-EVENTS-10). The trigger function runs with `lock_timeout = 10s` (a function-level setting): a commit that
         waits longer for the lock fails and rolls its state change back (a holder holds it only from its own trigger
         to the end of its commit, milliseconds); a deadlock detected there (40P01) rolls back the same way. Several events of one transaction take positions in insertion order. Because the lock is
@@ -1132,7 +1137,7 @@ proposed_event_half:
     FR-EVENTS-46: db
     FR-EVENTS-47: unit
     FR-EVENTS-48: db
-    FR-EVENTS-49: unit
+    FR-EVENTS-49: "unit + db"
     INV-EVENTS-10: db
     INV-EVENTS-11: db
     INV-EVENTS-12: "unit + db"
@@ -1147,6 +1152,9 @@ proposed_event_half:
     - "change server/tests/jobs/test_lanes.py [unit] and add to test_lanes_db.py [db]: FR-EVENTS-49"
     - "change server/tests/jobs/test_jobs_unit.py [unit]: KIND_MODULES ends reader.goal.jobs, reader.jobs.dev, reader.notify.jobs; the catalog's kind list gains dev.sleep, notify.deliver, notify.pump; start hooks unchanged"
     - "change server/tests/auth/test_auth_cli.py [unit] (SRV-AUTH paired): the worker's --lane choices are LANES' keys (main, judge, notify)"
+    - "add server/tests/events/test_lane_start.py [unit] (SRV-AUTH paired line, FR-EVENTS-49 and SRV-NOTIFY FR-NOTIFY-17): `_run_worker(env, 'notify')` calls `serving_secrets` once and passes its values plus the database password as `secret_values`; a `NotifyConfigError` exits non-zero with one line holding the code and no reference value; `_run_worker` for `main` and `judge` never calls it (ADR-0025 rule 4)"
+    - "add to server/tests/events/test_order_db.py: an event inserted and deleted in one transaction commits quietly with no pos; the trigger function's proconfig holds lock_timeout=10s; a payload int of 2^53 refused"
+    - "add to server/tests/events/test_sse_db.py: pg_terminate_backend on the listener's backend → the next event arrives within 15 s and the one after through the restarted listener under 1 s; a database failure during a read ends the stream and frees the slot; the open and close log lines carry no payload"
     - "add to server/tests/events/test_append_db.py: a UUID field given as a string is accepted, an int given as '2' refused (strict JSON mode); a handler-style savepoint rolled back keeps the outer append"
     - "server/tests/events/test_sse_db.py [db]: with one stream open, an in-process uvicorn with timeout_graceful_shutdown=5 stops within 7 s, the slot is freed and the listener closed"
 

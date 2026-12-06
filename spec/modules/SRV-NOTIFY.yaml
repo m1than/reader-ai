@@ -31,9 +31,12 @@
 #         commit) is retried and may deliver the message twice.
 #   (iv)  The test notification (`POST /api/notifications/test`) ignores the user's event filter, the channel's
 #         `events` list and quiet hours: the user asked for it now.
-#   (x)   Time: every comparison of a stored time (`not_before`, expiry, token windows, the stale slot, the stale
-#         offset) uses the database's `now()` of the statement, as SRV-EVENTS FR-EVENTS-34 does; a handler's `now`
-#         is read once with `SELECT now()`; tests set it through the `Deps` clock only where they pass `now` explicitly.
+#   (x)   Time is the database's. `fanout` uses `clock_timestamp()` (the instant the row is written, not its
+#         transaction's start: a job handler's transaction can be minutes old) for `release_at` and `not_before`.
+#         Every other comparison (the pump, the deliver guard, the routes, token windows, the stale slot and
+#         offset) uses `now()` (`transaction_timestamp()`), which is safe because any later transaction starts after
+#         the fanout instant, so the `early` guard cannot fire on a row fanout marked due. Tests set times by writing
+#         rows and slots directly.
 #   (v)   Quiet hours are applied once, when the delivery row is written: its `not_before` is the end of the quiet
 #         window. A later change of quiet hours does not move rows already written.
 #   (vi)  ADR-0010's `send(user, event)` is `send(address, text)` here: the user's address (the chat id) and the
@@ -69,7 +72,7 @@ approved_at: null
 layer: server
 track: product
 adr: [ADR-0010, ADR-0006, ADR-0011, ADR-0012, ADR-0025, ADR-0048]
-review: "deep-reviewer (Fable) round 1 (2026-12-07): changes — 7 blocking (the reserved `.tick` suffix; egress and token placement vs ADR-0025, now ADR-0048 and a `notify` lane; token expiry vs the queue wait; a stale getUpdates offset after a week; quiet hours not enforced at delivery; paired lines and the event kinds' FR; fanout trusting its owner argument), all applied; non-blocking applied: a savepoint and a 15 s deadline around the pull, a 20 s adapter deadline, wider duplicate window (iii), retry_after (viii), expire-then-relay, stale pump slots, a bounded pull loop, interpretations (vi), (vii), (ix), the prefs timezone rule, token cleanup, the last delivery state per channel, the UTF-16 cut, more VEC-NOTIFY-2 cases. Round 2 (2026-12-07): changes — 7 blocking (the pump's tick on the main lane's sweep queue, now on `notify`, SRV-EVENTS FR-EVENTS-49; secrets resolved before `reader up` delivers them, now a start failure; a multi-call pull losing confirmed updates, now one call per pump; the confirmation send inside the pull's bound, now after the savepoint; `notify.test` filtered by a channel's events list, now never; ADR-0048's network and its unenforced 'no other code' control, now `notify-db` and the `notify` queue reservation), all applied; non-blocking applied: empty pulls write nothing and the offset is replaced, the root-handler filter, deadlines on HTTP only, the savepoint allowance, database time (x), pull first, the row-lock bound, guarded state writes, parse_channels callers and errors, the `Deps` seam, `traced: false`, two more fixture cases, template fields checked, the progress task S2.notify-deploy. Round 3 (2026-12-07): changes — 3 blocking (the getUpdates bound left stale, the resolve_secrets test plan left stale, the pump at the deliveries' priority), applied (one call per pump in bounds, the plan rewritten, pump priority 100); non-blocking applied: the SRV-EVENTS savepoint allowance (FR-EVENTS-42), paired changes 'applied with Red' with SRV-CONFIG FR-CONFIG-32 named, fanout reads the database now and dispatch uses `due`, the missing test cases, a guarded token consume, fullmatch, a malformed getUpdates result, per-step savepoints and skipped enqueues, the 'Готово but not linked' path, the client lifecycle, the filter at lane start rendering non-string args, deadlines as parameters, declared channels in the 202, the restart note."
+review: "deep-reviewer (Fable) round 1 (2026-12-07): changes — 7 blocking (the reserved `.tick` suffix; egress and token placement vs ADR-0025, now ADR-0048 and a `notify` lane; token expiry vs the queue wait; a stale getUpdates offset after a week; quiet hours not enforced at delivery; paired lines and the event kinds' FR; fanout trusting its owner argument), all applied; non-blocking applied: a savepoint and a 15 s deadline around the pull, a 20 s adapter deadline, wider duplicate window (iii), retry_after (viii), expire-then-relay, stale pump slots, a bounded pull loop, interpretations (vi), (vii), (ix), the prefs timezone rule, token cleanup, the last delivery state per channel, the UTF-16 cut, more VEC-NOTIFY-2 cases. Round 2 (2026-12-07): changes — 7 blocking (the pump's tick on the main lane's sweep queue, now on `notify`, SRV-EVENTS FR-EVENTS-49; secrets resolved before `reader up` delivers them, now a start failure; a multi-call pull losing confirmed updates, now one call per pump; the confirmation send inside the pull's bound, now after the savepoint; `notify.test` filtered by a channel's events list, now never; ADR-0048's network and its unenforced 'no other code' control, now `notify-db` and the `notify` queue reservation), all applied; non-blocking applied: empty pulls write nothing and the offset is replaced, the root-handler filter, deadlines on HTTP only, the savepoint allowance, database time (x), pull first, the row-lock bound, guarded state writes, parse_channels callers and errors, the `Deps` seam, `traced: false`, two more fixture cases, template fields checked, the progress task S2.notify-deploy. Round 3 (2026-12-07): changes — 3 blocking (the getUpdates bound left stale, the resolve_secrets test plan left stale, the pump at the deliveries' priority), applied (one call per pump in bounds, the plan rewritten, pump priority 100); non-blocking applied: the SRV-EVENTS savepoint allowance (FR-EVENTS-42), paired changes 'applied with Red' with SRV-CONFIG FR-CONFIG-32 named, fanout reads the database now and dispatch uses `due`, the missing test cases, a guarded token consume, fullmatch, a malformed getUpdates result, per-step savepoints and skipped enqueues, the 'Готово but not linked' path, the client lifecycle, the filter at lane start rendering non-string args, deadlines as parameters, declared channels in the 202, the restart note. Round 4 (2026-12-07): changes — 2 blocking (fanout judged quiet hours at the transaction's start, now clock_timestamp(); the lane-start wiring had no planned test, now test_lane_start.py in SRV-EVENTS' plan), applied; non-blocking: no Deps clock, 30 s throughout, the update flood and unpruned rows stated, default_deps read lazily, `test` and `prefs` reserved, the savepoint citation."
 
 paths:
   - server/src/reader/notify/**
@@ -108,7 +111,9 @@ bounds:
   - { name: pump period, value: "every minute (notify.pump)", kind: "structural: cron granularity, as SRV-EVENTS' sweep" }
   - { name: stale pump slot, value: "a pump whose slot is more than 5 minutes old returns at once", kind: "structural: a backlog of ticks after the lane was down collapses to one useful run" }
   - { name: getUpdates, value: "timeout 0, limit 100, exactly one call per pump (FR-NOTIFY-6)", kind: "structural: interpretation (i); a backlog drains at 100 updates a minute" }
-  - { name: pump priority, value: "100 (notify.deliver: 0)", kind: "structural: procrastinate fetches by priority, then id, so a pump never waits behind queued deliveries, only behind the one running (≤ 20 s)" }
+  - { name: pump priority, value: "100 (notify.deliver: 0)", kind: "structural: procrastinate fetches by priority, then id, so a pump never waits behind queued deliveries, only behind the one running (its timeout_s, 30 s)" }
+  - { name: delivery rows, value: "never pruned except by the cascade of their event or user", kind: "structural: a few rows a day per user in v1; retention arrives with SRV-EVENTS' event retention (its defers)" }
+  - { name: update flood, value: "a sender who keeps more than 1,200 unconfirmed updates queued delays a /start past its 720 s window; accepted for v1", kind: "structural: one call of 100 per minute (FR-NOTIFY-6)" }
   - { name: confirmation sends, value: "5 s for all of one pump's confirmations", kind: "structural: inside the pump's 30 s" }
   - { name: pull deadline, value: "15 s for one pump's whole pull", kind: "structural: below notify.pump's timeout_s 30, so an overrun is a logged `network`, not a dead pump" }
   - { name: adapter deadline, value: "20 s total per Bot API call (httpx 10 s connect, 10 s read)", kind: "structural: below notify.deliver's timeout_s 30, so a slow call is a transient `network`, not `timeout`" }
@@ -126,7 +131,8 @@ requirements:
       **Channels declared in config.** reader.yaml's `notifications` (SRV-CONFIG: an opaque mapping, absent → no
       channels) holds `channels`, a list of mappings; `reader.notify.config.parse_channels(config,
       adapters=ADAPTERS) -> Channels` reads it: each entry's `kind` names an adapter of the registry (else
-      `channel_kind_unknown`), at most one entry per kind (`channel_duplicate`), an optional `events` list whose names
+      `channel_kind_unknown`; `test` and `prefs` are reserved and never adapter kinds, because they share the path
+      level of `/api/notifications/{channel}`), at most one entry per kind (`channel_duplicate`), an optional `events` list whose names
       are registry kinds with `notify: true` (`channel_event_unknown`; absent → every such kind), and every other key
       is validated by the adapter's own config model (`extra="forbid"`, `channel_config_invalid`); `notifications`
       with a key other than `channels`, or `channels` not a list of mappings → `notifications_invalid`. Errors are
@@ -201,8 +207,8 @@ requirements:
       omitted when none is stored or the row's `updated_at` is older than 24 h (REF-NOTIFY-2: ids may restart at
       random after a week; an update is kept at most 24 h). The call runs under a 15 s deadline (on the HTTP call
       only, never around a database statement); its failure or overrun is logged by code (`network` for the
-      deadline) and ends the pull with nothing written. The writes run inside a SAVEPOINT (SRV-EVENTS FR-EVENTS-4
-      allows a handler's own savepoint; it never commits or rolls back the run); a database failure there rolls
+      deadline) and ends the pull with nothing written. The writes run inside a SAVEPOINT (SRV-EVENTS FR-EVENTS-42's
+      amendment of FR-EVENTS-4 allows a handler's own savepoint; it never commits or rolls back the run); a database failure there rolls
       the savepoint back and leaves the pump's other steps' work in the transaction. A `result` that is not a list,
       or an entry without an integer `update_id`, is `bad_response`: nothing is written and the offset stays. For
       each update in order: a `message` from a chat of `type` `private` whose `text` fully matches
@@ -246,8 +252,8 @@ requirements:
       **Fan-out in the emitting transaction.** `reader.notify.fanout(conn, *, event_id, bypass=False) ->
       list[Delivery]` runs on the caller's open transaction (after its `append`, SRV-EVENTS FR-EVENTS-42) and never
       commits. Its first statements read the event's owner and kind (SRV-EVENTS `event_of`; none → `NotifyError
-      ("event_unknown")`) and the database's `now()`, so a delivery's owner is always its event's owner and its
-      time is the database's (interpretation x); a `Delivery` carries `(owner_id, event_id, channel, not_before,
+      ("event_unknown")`) and the database's `clock_timestamp()`, so a delivery's owner is always its event's owner
+      and its time is the instant of the fanout (interpretation x); a `Delivery` carries `(owner_id, event_id, channel, not_before,
       due)`, `due` = `not_before ≤ now`. For a kind with `notify: false` it does
       nothing. Otherwise, unless `bypass`, it reads the owner's `notify_prefs` (no row → every notifiable kind, no
       quiet hours) and stops when the kind is not in `events`; for each of the owner's links it inserts
@@ -292,7 +298,8 @@ requirements:
       **Seam.** Both handlers take their collaborators from `reader.notify.jobs.Deps` (channels, the `resolve` of
       FR-NOTIFY-17, the adapter registry, an optional httpx transport, the `Jobs` to enqueue through); production
       uses `default_deps()` (the lane's parsed channels and resolved secrets, `ADAPTERS`, no transport,
-      `reader.jobs.running()`), and tests call `make_kinds(deps)` (as SRV-GOAL's jobs do) to run the handlers with
+      `reader.jobs.running()`), read when a handler runs, never at import (the api and the main and judge lanes
+      import `JOB_KINDS` and never call `serving_secrets`), and tests call `make_kinds(deps)` (as SRV-GOAL's jobs do) to run the handlers with
       fakes. [db] with a fake Bot API and real SRV-EVENTS `Jobs`.
   - id: FR-NOTIFY-12
     text: >-
@@ -401,7 +408,8 @@ test_levels:
   INV-NOTIFY-3: db
 
 tests_planned:
-  - "server/tests/notify/test_config.py [unit]: each FR-NOTIFY-1 refusal with its path; a plain token string refused; secret_refs; no notifications section → no channels; resolve_secrets raises secret_missing with the key path and no value on any failing reference; serving_secrets returns the values and keeps them for default_deps() (FR-NOTIFY-17; the lane's start failure is tested with SRV-AUTH's paired `_run_worker` line)"
+  - "server/tests/notify/test_config.py [unit]: each FR-NOTIFY-1 refusal with its path; a plain token string refused; secret_refs; no notifications section → no channels; resolve_secrets raises secret_missing with the key path and no value on any failing reference; serving_secrets returns the values and keeps them for default_deps() (FR-NOTIFY-17; the lane's start wiring and its failure are tested in server/tests/events/test_lane_start.py, planned in SRV-EVENTS' event half)"
+  - "server/tests/notify/test_delivery_db.py [db] (interpretation x): a transaction opened before the quiet window sleeps across quiet_start (pg_sleep), then fanout gives not_before = the window's end and due false"
   - "server/tests/notify/test_quiet.py [unit]: VEC-NOTIFY-1"
   - "server/tests/notify/test_telegram.py [unit]: VEC-NOTIFY-2 over httpx.MockTransport; request shapes; the 20 s deadline as `network`; link_url; channel_unavailable; the token canary in records of httpx and httpcore at DEBUG and in exception text"
   - "server/tests/notify/test_messages.py [unit]: MESSAGES keys equal the notifiable kinds; the UTF-16 cut (astral characters at the boundary); EVENT_KINDS of FR-NOTIFY-16"
