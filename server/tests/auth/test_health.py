@@ -81,7 +81,14 @@ async def _row_counts(engine: Any) -> dict[str, int]:
                 )
             )
         ).scalars().all()
-        return {t: int((await conn.execute(text(f"SELECT count(*) FROM {t}"))).scalar() or 0) for t in tables}
+        counts = {
+            t: int((await conn.execute(text(f"SELECT count(*) FROM {t}"))).scalar() or 0) for t in tables
+        }
+        # Row content too, for the tables a request could touch: an UPDATE keeps the count (review round 1).
+        for t in ("sessions", "users"):
+            rows = (await conn.execute(text(f"SELECT {t}::text, xmin::text FROM {t} ORDER BY 1"))).all()
+            counts.update({f"{t}:{i}:{row[0]}:{row[1]}": 1 for i, row in enumerate(rows)})
+        return counts
 
 
 def _install(c: httpx.AsyncClient, up: Upstream) -> Any:
@@ -103,17 +110,24 @@ async def _get(c: httpx.AsyncClient, cookie: str | None) -> httpx.Response:
     return await c.get("/api/health", headers=headers)
 
 
+FOUR = (("ivan", "owner"), ("live-check", "learner"), ("anna", "learner"), ("bob", "learner"))
+OWNER_OF = "(SELECT id FROM users WHERE handle = :h)"
+
+
 async def test_anonymous_callers_get_the_status_only(pg: Pg, tmp_path: Path) -> None:
-    settings = settings_for(tmp_path)
+    settings = settings_for(tmp_path, users=FOUR)
     engine = await ready_engine(pg, settings)
-    revoked = await _session(engine, "live-check")
-    await execute(engine, "UPDATE sessions SET revoked_at = now()")
-    disabled = await _session(engine, "ivan")
+    revoked, expired = await _session(engine, "live-check"), await _session(engine, "anna")
+    disabled, pending = await _session(engine, "ivan"), await _session(engine, "bob")
+    revoke = f"UPDATE sessions SET revoked_at = now() WHERE owner_id = {OWNER_OF}"
+    await execute(engine, revoke, h="live-check")
+    await execute(engine, f"UPDATE sessions SET expires_at = now() WHERE owner_id = {OWNER_OF}", h="anna")
     await execute(engine, "UPDATE users SET disabled_at = now() WHERE handle = 'ivan'")
+    await execute(engine, "UPDATE users SET state = 'pending' WHERE handle = 'bob'")
     up = Upstream()
     async with client(settings, engine) as c:
         _install(c, up)
-        for cookie in (None, "not-a-session", revoked, disabled):
+        for cookie in (None, "not-a-session", revoked, expired, disabled, pending):
             r = await _get(c, cookie)
             assert (r.status_code, r.json()) == (200, {"status": "ok"}), cookie
             assert r.headers["cache-control"] == "no-store"

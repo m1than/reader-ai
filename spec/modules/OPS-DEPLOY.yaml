@@ -146,7 +146,8 @@ requirements:
       2026-12-07) the same stage also copies exactly `web/.storybook` and the spec fixtures that stories import from
       outside web/ (today `spec/fixtures/SRV-GOAL/web-bodies.json` and `spec/fixtures/WEB-FRESH/bodies.json`, each to
       the same relative path under `/`, so the stories' `../../../spec/…` imports resolve; the [config] test derives
-      the set from the stories' import lines and requires it to equal the copied fixtures), runs `storybook build`
+      the set from the relative import lines of every non-test module under `web/src` and `web/.storybook` and
+      requires it to equal the copied fixtures), runs `storybook build`
       with telemetry off into `/web/storybook-static`, and the runtime stage copies that to `/srv/storybook`; no
       Dockerfile under deploy/** uses `ADD`, and
       every `COPY --from=<x>` names a build stage of the same Dockerfile (`FROM … AS <x>`), never an external image.
@@ -195,12 +196,19 @@ requirements:
       (its command carries no `--bind`). A kernel can therefore resolve its caller but cannot connect to any port of
       it. [config] A probe from a kernel container to api's and the worker's sandbox addresses is refused.
       [live, stage 4] The api healthcheck targets the bound address 10.230.1.10:8000, not localhost (server modules).
-      Live probe (V/ops-gaps, 2026-12-07; e2e/web/live/slice.live.ts, run by verify-all.sh and stage-4.sh): from the
-      learner's own kernel, a lab cell finds no open TCP port 1–65535 on any address that `api`, `worker` or
-      `postgres` resolves to (256 connects at a time, 1 s each), `worker` does not resolve at all (it shares no
-      network with a user kernel), and `postgres:5432` is not open. The worker's own kernels (`kernel-verify`,
-      `kernel-agent`) run no learner cell, so for them the [config] check stands until a pipeline lab-verification
-      run carries the same probe.
+      Live probe (V/ops-gaps, 2026-12-07; e2e/web/live/slice.live.ts, run by verify-all.sh and stage-4.sh): one lab
+      cell in the learner's own kernel, under one 50 s deadline (the relay interrupts any execution at 60 s, SRV-KERNEL
+      FR-KERNEL-10), 512 connects at a time with a 0.5 s timeout. A positive control first: the same scanner finds a
+      listener the cell opens on its own loopback, with every port of its 201-port window attempted. Then every TCP
+      port 1–65535 of every address that `api`, `worker` or `postgres` resolves to is attempted (the attempt count
+      must equal 65535 × addresses, so a scan cut by the deadline fails) and none is open; `worker` does not resolve
+      (it shares no network with a user kernel); with a resolver in the kernel (`nameserver` lines in
+      /etc/resolv.conf: Docker's embedded DNS) `api` must resolve, so its scan cannot be skipped; a kernel with no
+      resolver (runtime B, ADR-0042, `--no-dns`) may leave all three unresolved, and B's reach is OPS-SANDBOX
+      INV-SANDBOX-1 [vm]'s. `postgres:5432` is also probed in the existing sandbox test. The scan's wall time is
+      printed by the test; it has not been measured in a kernel container yet (the first stage-4 run records it). The
+      worker's own kernels (`kernel-verify`, `kernel-agent`) run no learner cell, so for them the [config] check
+      stands until a pipeline lab-verification run carries the same probe.
   - id: FR-DEPLOY-5
     text: >-
       Volumes and mounts: `pgdata` (postgres only), `blobs` (api and worker), `caddy_data` and `caddy_config` (caddy

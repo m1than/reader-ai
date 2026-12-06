@@ -365,6 +365,12 @@ vectors:
 # - An api restart resets every user's kernel service on first use (FR-KERNEL-9): kernel state does not survive an api
 #   restart in the slice.
 
+# Paired note (V/ops-gaps, 2026-12-07; SRV-AUTH FR-AUTH-50, `GET /api/health`): reader.api.routes reads this module's
+# process-wide `KernelService` through `reader.kernels.routes.service_of`, its per-user map with `users.get(handle)`
+# (never `user()`, which would add an entry) and `state(handle)`, one `/control/state` read with no lock, no reset and
+# no session. A change to `state`, `users` or `UserState.usable` keeps those three properties or changes FR-AUTH-50 and
+# server/tests/auth/test_health.py with it. No requirement or test of this spec changes.
+
 # ---- Revision for ADR-0042 runtime B (V.kernel-runtime-b; the same block name in OPS-SANDBOX, OPS-CLI, OPS-DEPLOY
 # and SRV-CONFIG). Not in `requirements` until its Red tests land (H2).
 kernel_runtime_b_revision:

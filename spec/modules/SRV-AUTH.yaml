@@ -1055,11 +1055,13 @@ requirements:
       session, never starts the first-use reset (FR-KERNEL-9), adds no per-user entry to the kernel service, sends
       nothing but that one control read upstream, and writes nothing to the database. A database failure during the
       session lookup is the dispatcher's 503 `unavailable` (FR-AUTH-10). [db] tests/auth/test_health.py: the
-      anonymous body for no cookie, an unknown and a revoked cookie, with `no-store`; a signed-in caller with
+      anonymous body for no cookie, an unknown, a revoked and an expired cookie, a disabled and a pending user's
+      cookie, with `no-store`; a signed-in caller with
       `up` (`ok`), `starting`, `exiting`, a refused and an unresolvable kernel, a malformed reply, a reply slower
       than the timeout (answered within the bound) and an unusable user (no upstream call) (`unavailable`); the
-      only upstream call is `GET /control/state` on the caller's endpoint; the kernel service's per-user map and
-      every table's row count unchanged; a planted nonce, token id and host never in the body; a database that
+      only upstream call is `GET /control/state` on the caller's endpoint; the kernel service's per-user map, every
+      table's row count and the content of every `sessions` and `users` row unchanged; a planted nonce, token id
+      and host never in the body; a database that
       refuses connections answers 503 `{"status": "unhealthy"}`. [live, stage 4] e2e/web/live/slice.live.ts:
       after the learner's first cell run, `/api/health` reports `kernel: "ok"`, and a request without the
       session cookie answers exactly `{"status": "ok"}`.

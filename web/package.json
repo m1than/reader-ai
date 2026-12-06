@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build --quiet",
+    "build-storybook": "storybook build --quiet && node scripts/storybook-csp.mjs",
     "e2e": "NODE_PATH=./node_modules playwright test"
   },
   "dependencies": {

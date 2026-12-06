@@ -749,22 +749,29 @@ requirements:
       same committed sources as the SPA inside the `reader-caddy` image and served by Caddy at
       `https://localhost/storybook/` (OPS-DEPLOY FR-DEPLOY-2, FR-DEPLOY-7), so `reader up` serves it with no extra
       step; the exact path `/storybook` redirects there. Access: no session, like the SPA's own files: Caddy serves
-      every static file of the app without one, and Storybook holds only committed stories and the synthetic spec
-      fixtures they import, never learner data; a story that wants data stubs its client (FR-UI-8). CSP: Storybook
+      every static file of the app without one, and Storybook serves only its build (committed stories, the synthetic
+      spec fixtures they import, and Storybook's own `project.json` with package versions), never learner data.
+      Because it shares the app's origin, so the owner's session cookie, no story and no play function sends a request
+      to the api (`/api/…`, `/mcp`) or opens a WebSocket: a story that needs data injects a stubbed client or fetch
+      (`web/src/ui/story`'s `withServices`, `stubFetch`). CSP: Storybook
       pages get their own policy (FR-DEPLOY-7's `@storybook` header), never the app's: `script-src 'self'` plus the
       SHA-256 hash of each inline script of the build and nothing else (it shares the app's origin, so its session
       cookie: no `'unsafe-inline'` or `'unsafe-eval'` for scripts), `style-src 'self' 'unsafe-inline'`, `img-src
       'self' blob:`, `font-src 'self' data:`, `connect-src 'self'`, `frame-src 'self'` and `frame-ancestors 'self'`
       (the manager frames its preview on the same origin), `object-src 'none'`, `base-uri 'none'`, `form-action
       'self'`. Every other path keeps the app CSP of INV-UI-4 unchanged. A Storybook or `web/.storybook` change that
-      changes an inline script changes the Caddyfile's hashes in the same commit. The test server serves
+      changes an inline script changes the Caddyfile's hashes in the same commit: `npm run build-storybook` (the
+      Storybook step of tools/ci-local.sh) runs `web/scripts/storybook-csp.mjs` after the build, which exits 1 and
+      prints the hashes to list when the Caddyfile's Storybook `script-src` is not exactly `'self'` plus the hashes of
+      the build's inline scripts. The test server serves
       `/storybook/` under the Caddyfile's Storybook CSP (as it serves the SPA under the app CSP), so INV-UI-3's story
       pages run under it too. [browser] e2e/web/ui/storybook.spec.ts: the hash set of every inline script in the
       fresh build's `index.html` and `iframe.html` equals the Caddyfile's Storybook `script-src` hashes (the failure
       names the new hashes); the manager at `/storybook/` renders a story in its preview frame, five stories opened
-      from the sidebar render, and every story's `iframe.html` page renders, with zero `securitypolicyviolation`
-      events in any frame; the app's `/` keeps `frame-ancestors 'none'`. [live, stage 4] stage-4.sh: `/storybook/`
-      answers 200 with Storybook.
+      from the sidebar render, and every story's `iframe.html` page renders (play functions included), with zero
+      `securitypolicyviolation` events in any frame and no request under `/api/` or to `/mcp` and no WebSocket from
+      any frame; the app's `/` keeps `frame-ancestors 'none'`. [live, stage 4] stage-4.sh: `/storybook/` answers 200
+      with Storybook.
 
 invariants:
   - id: INV-UI-1

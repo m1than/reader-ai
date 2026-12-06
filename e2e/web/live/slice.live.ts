@@ -288,10 +288,13 @@ test('/api/health reports the learner’s kernel ok', async ({ playwright }) => 
   expect(res.headers()['cache-control']).toBe('no-store');
   expect(await res.json()).toEqual({ status: 'ok', kernel: 'ok' });
   const anonymous = await playwright.request.newContext({ baseURL: test.info().project.use.baseURL, ignoreHTTPSErrors: true });
-  const bare = await anonymous.get('/api/health');
-  expect(bare.status()).toBe(200);
-  expect(await bare.json()).toEqual({ status: 'ok' });
-  await anonymous.dispose();
+  try {
+    const bare = await anonymous.get('/api/health');
+    expect(bare.status()).toBe(200);
+    expect(await bare.json()).toEqual({ status: 'ok' });
+  } finally {
+    await anonymous.dispose();
+  }
 });
 
 test('cell.run latency: 30 print(1) runs on the warm kernel, execute_request to first stream', async () => {
@@ -385,38 +388,81 @@ test('sandbox: no egress, no secrets, no tokens in the environment', async () =>
 });
 
 // OPS-DEPLOY FR-DEPLOY-4 (roadmap stage 4): a lab cannot connect to any TCP port of its kernel's declared caller (api;
-// the worker is the caller of kernel-verify and kernel-agent only, so from a learner's kernel it must not even
-// resolve) nor of postgres. Every port 1–65535 of every address each name resolves to, 256 connects at a time with a
-// 1 s timeout; a closed port on a reachable host answers with a reset at once. Names and port numbers only.
+// the worker is the caller of kernel-verify and kernel-agent only, so from a learner's kernel it must not resolve)
+// nor of postgres. Every port 1–65535 of every address each name resolves to, 512 connects at a time with a 0.5 s
+// timeout, under one 50 s deadline: the relay interrupts any execution at 60 s (SRV-KERNEL FR-KERNEL-10), so a scan
+// that runs out of time reports fewer attempts than ports and fails here instead of passing. A positive control first:
+// the same scanner must find a listener the cell opens on its own loopback. Under the Docker runtime the kernel has a
+// resolver (Docker's embedded DNS), so `api` must resolve; a kernel with no nameserver at all (runtime B, ADR-0042,
+// `--no-dns`) may leave it unresolved, and B's reach is OPS-SANDBOX INV-SANDBOX-1 [vm]'s. Names, counts and port
+// numbers only.
 test('sandbox: no port of the kernel’s declared caller or postgres is reachable', async () => {
   stackOnly();
-  test.setTimeout(10 * 60_000);
+  test.setTimeout(3 * 60_000);
   await runCode(
-    'import asyncio, socket\n' +
-      'async def scan(host, width=256, timeout=1.0):\n' +
-      '    try:\n' +
-      '        addrs = sorted({ai[4][0] for ai in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)})\n' +
-      '    except socket.gaierror:\n' +
-      '        return "unresolved"\n' +
-      '    todo, found = iter([(a, p) for a in addrs for p in range(1, 65536)]), []\n' +
+    'import asyncio, socket, time\n' +
+      'deadline = time.monotonic() + 50\n' +
+      'async def scan(addrs, ports, width=512, timeout=0.5):\n' +
+      '    todo, found, tried = iter([(a, p) for a in addrs for p in ports]), [], [0]\n' +
       '    async def worker():\n' +
       '        for a, p in todo:\n' +
+      '            if time.monotonic() > deadline:\n' +
+      '                return\n' +
+      '            tried[0] += 1\n' +
       '            try:\n' +
       '                _, w = await asyncio.wait_for(asyncio.open_connection(a, p), timeout)\n' +
       '                w.close(); found.append(p)\n' +
       '            except Exception:\n' +
       '                pass\n' +
       '    await asyncio.gather(*(worker() for _ in range(width)))\n' +
-      '    return f"addresses={len(addrs)} open={sorted(found)}"\n' +
+      '    return tried[0], sorted(found)\n' +
+      'def resolve(host):\n' +
+      '    try:\n' +
+      '        return sorted({ai[4][0] for ai in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)})\n' +
+      '    except socket.gaierror:\n' +
+      '        return None\n' +
+      'def nameservers():\n' +
+      '    try:\n' +
+      '        with open("/etc/resolv.conf") as f:\n' +
+      '            return sum(1 for line in f if line.split()[:1] == ["nameserver"])\n' +
+      '    except OSError:\n' +
+      '        return 0\n' +
+      't0 = time.monotonic()\n' +
+      'server = await asyncio.start_server(lambda r, w: w.close(), "127.0.0.1", 0)\n' +
+      'port = server.sockets[0].getsockname()[1]\n' +
+      'window = range(max(1, port - 100), min(65536, port + 101))\n' +
+      'tried, found = await scan(["127.0.0.1"], window)\n' +
+      'server.close()\n' +
+      'print("control", "found" if port in found else "missed", f"tried={tried}/{len(window)}")\n' +
+      'print("nameservers", nameservers())\n' +
       'for host in ("api", "worker", "postgres"):\n' +
-      '    print(f"scan-{host}", await scan(host))',
+      '    addrs = resolve(host)\n' +
+      '    if addrs is None:\n' +
+      '        print(f"scan-{host} unresolved")\n' +
+      '        continue\n' +
+      '    tried, found = await scan(addrs, range(1, 65536))\n' +
+      '    print(f"scan-{host} tried={tried}/{65535 * len(addrs)} open={found}")\n' +
+      'print("elapsed", round(time.monotonic() - t0, 1))',
   );
-  await state('done', 8 * 60_000);
+  await state('done', 70_000);
   const text = (await outputs().innerText()).replace(/\s+/g, ' ');
-  for (const host of ['api', 'worker', 'postgres']) {
-    expect(text).toMatch(new RegExp(`scan-${host} (unresolved|addresses=\\d+ open=\\[\\])`));
+  const control = /control (found|missed) tried=(\d+)\/(\d+)/.exec(text);
+  expect(control?.[1], 'the scanner finds a listener on its own loopback').toBe('found');
+  expect(control?.[2]).toBe(control?.[3]);
+  const servers = Number(/nameservers (\d+)/.exec(text)?.[1] ?? 'NaN');
+  expect(Number.isInteger(servers)).toBe(true);
+  const scans = new Map([...text.matchAll(/scan-(\w+) (unresolved|tried=(\d+)\/(\d+) open=\[([^\]]*)\])/g)].map((m) => [m[1], m]));
+  expect([...scans.keys()].sort()).toEqual(['api', 'postgres', 'worker']);
+  for (const [host, m] of scans) {
+    if (m[2] === 'unresolved') continue;
+    expect(m[3], `${host}: every port of every address attempted before the deadline`).toBe(m[4]);
+    expect(Number(m[4])).toBeGreaterThanOrEqual(65535);
+    expect(m[5], `${host}: no open port`).toBe('');
   }
-  expect(text).toMatch(/scan-worker unresolved/);
+  // With a resolver (Docker), the caller must resolve, so the scan above ran; without one (runtime B) it cannot.
+  if (servers > 0) expect(scans.get('api')?.[2]).not.toBe('unresolved');
+  expect(scans.get('worker')?.[2]).toBe('unresolved');
+  console.log(`caller-port scan: ${/elapsed ([\d.]+)/.exec(text)?.[1] ?? '?'} s, nameservers ${servers}`);
 });
 
 test('reset with confirmation, then the cell runs again', async () => {

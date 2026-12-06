@@ -77,12 +77,17 @@ STORYBOOK_DIRECTIVES = {
 SCRIPT_HASH = re.compile(r"'sha256-[A-Za-z0-9+/]{43}='")
 
 
-def storybook_csp(text: str) -> dict[str, list[str]]:
-    """The directives of the Caddyfile's `header @storybook Content-Security-Policy "…"` line."""
+def storybook_csp_line(text: str) -> str:
+    """The value of the Caddyfile's `header @storybook Content-Security-Policy "…"` line."""
     (line,) = [ln for ln in text.splitlines() if ln.startswith("\theader @storybook ")]
     m = re.fullmatch(r'\theader @storybook Content-Security-Policy "([^"]+)"', line)
     assert m, line
-    directives = [d.split() for d in m.group(1).split(";")]
+    return m.group(1)
+
+
+def storybook_csp(text: str) -> dict[str, list[str]]:
+    """The directives of the Caddyfile's Storybook CSP."""
+    directives = [d.split() for d in storybook_csp_line(text).split(";")]
     names = [d[0] for d in directives]
     assert len(names) == len(set(names)), names
     return {d[0]: d[1:] for d in directives}
@@ -136,10 +141,16 @@ def test_caddy_service_is_the_derived_image() -> None:
 
 
 def _story_imports_outside_web() -> set[str]:
-    """Repository paths that stories and the Storybook config import from outside web/ (relative imports)."""
+    """Repository paths that non-test modules of web/src and web/.storybook import from outside web/."""
     web = DEPLOY.parent / "web"
     found: set[str] = set()
-    files = [*web.joinpath("src").rglob("*.stories.ts*"), *web.joinpath(".storybook").rglob("*.ts")]
+    sources = (".ts", ".tsx", ".js", ".jsx", ".mjs")
+    files = [
+        p
+        for root in (web / "src", web / ".storybook")
+        for p in root.rglob("*")
+        if p.suffix in sources and ".test." not in p.name
+    ]
     for path in files:
         for spec in re.findall(r"""(?:from|import)\s+['"](\.[^'"]+)['"]""", path.read_text(encoding="utf-8")):
             target = (path.parent / spec).resolve()
@@ -353,6 +364,11 @@ def test_caddy_adapt_in_pinned_image() -> None:
         if n.get("handler") == "headers" and "Content-Security-Policy" in n.get("response", {}).get("set", {})
     ]
     assert [APP_CSP] in csps
+    (sb_csp,) = [c[0] for c in csps if "frame-ancestors 'self'" in c[0]]
+    assert sb_csp == storybook_csp_line(CADDYFILE.read_text())
+    matchers = [n["match"] for n in nodes if n.get("handler") is None and isinstance(n.get("match"), list)]
+    assert [{"not": [{"path": ["/storybook/*"]}]}] in matchers
+    assert [{"path": ["/storybook/*"]}] in matchers
     issuers = {i.get("module") for n in nodes for i in n.get("issuers", []) if isinstance(i, dict)}
     assert "internal" in issuers
 
