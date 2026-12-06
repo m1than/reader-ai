@@ -65,6 +65,7 @@ TASK_LINES: Final[Mapping[str, str]] = {
     "fact_check": "compile",
     "review": "compile",
     "tutor": "tutor",
+    "intake": "tutor",  # SRV-GOAL's goal intake (goal_line_amendment, ADR-0046 Rework row 4)
     "freshness_scan": "freshness",
     "freshness_web": "freshness",
     "freshness_report": "freshness",
