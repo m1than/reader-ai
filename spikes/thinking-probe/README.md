@@ -443,9 +443,14 @@ So: (1) the CLI sends `clear_thinking_20251015` exactly when it considers thinki
 `DISABLE_*` variable for the edit, and the `context-management-2025-06-27` beta name stays in `anthropic-beta`
 either way. (2) `CLAUDE_CODE_DISABLE_THINKING=1` turns that gate off, and with it the CLI's own `thinking` field; the
 extra body then supplies `thinking`. (3) The extra body can also replace `context_management` (spread order above),
-e.g. `{"edits": []}`. The other read of the variable (`function uxr`, 292,093,813) feeds `thinkingIsOn` to the
+e.g. `{"edits": []}`. Other effects of the variable: `Oz` also gates `temperature` (302,425,261:
+`Pv=!Oz&&En.acceptsTemperature?ae.temperatureOverride??1:void 0`), so with the variable set the CLI sends
+`temperature: 1` to a model that accepts it; the dry run shows none for Sonnet 5.5 (its capability table says it does
+not), and an amendment must carry this. `function uxr` (292,093,813) feeds `thinkingIsOn` to the
 tool-result-clearing plan (`Dar`) and to the message normalisers; a one-turn tool-less call has no tool results and
-no earlier thinking blocks (the dry run shows no `context_management` at all). Probe 2's recorded rows lack the field (its
+no earlier thinking blocks (the dry run shows no `context_management` at all). `function B5` (about 324,048,785)
+also returns true when the variable is set; its use was not traced (round 3 review), and the dry run's request shows
+no effect of it on the wire. Probe 2's recorded rows lack the field (its
 proxy did not record it), but its request bodies (2,383 / 2,377 bytes) are 81 bytes longer than this probe's dry run
 (2,302 / 2,296), exactly the length of `,"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":"all"}]}`.
 
@@ -476,10 +481,12 @@ A **measured fail code** on a call is any of:
    `error.message` names `context_management`, `context-management` (the beta name) or `clear_thinking`
    (case-insensitive; checked first, so probe 2's Sonnet message, which names both `clear_thinking` and `thinking`, is
    this code). Reported with its message.
-1b. `between_tools_rejected`: such a 400 whose message names `thinking` or `between_tools` and not 1a's words (the
-   value itself refused). Reported with its message.
+1b. `between_tools_rejected`: such a 400 whose message names `thinking` or `between_tools` and not 1a's words
+   (typically the value itself refused; the regex also matches, say, a refused `interleaved-thinking-…` beta, so
+   RESULT.md takes the cause from the quoted message, not from the code name). Reported with its message.
 2. `thinking_nonzero`, 3. `request_not_between_tools`, 4. `thinking_unreported`, 5. `multiple_requests`,
-6. `other_error:<class>`: as in probe 2.
+6. `other_error:<class>`: as in probe 2. (Code 4 assumes the API reports the count with thinking off; the tutor-call
+   spike reported 0 thinking tokens on Sonnet 5.5 in 10 of 10 calls, docs/progress.yaml `S0.spike.tutor-call`.)
 3b. `clear_thinking_sent`: a forwarded request carried a `clear_thinking_*` edit (the variable did not keep the CLI
    from adding it; may co-occur with 1a). Like code 3 it judges the request, not the answer, so it is a measured fail
    even when the answer was a void status (a 401, say): the configuration did not produce the request under test.
@@ -491,8 +498,9 @@ call with no void code and none of 1a, 1b, 2, 3, 3b, 6. Any other 4xx (401, 403,
 
 **What a result means.** A pass is the evidence for an SRV-AGENT amendment (its own task, deep-reviewer) that, on
 tool-less calls for claude-sonnet-5-5, sets `CLAUDE_CODE_DISABLE_THINKING=1` and sends `between_tools` through
-`CLAUDE_CODE_EXTRA_BODY` (or agent-proxy rewrites `thinking` and drops the edit), cited as "2 of 2 calls,
-thinking-probe probe 3, with run 1's control". A fail keeps Sonnet at "thinking not guaranteed off" (SRV-OBS /
+`CLAUDE_CODE_EXTRA_BODY` (or agent-proxy rewrites `thinking` and drops the edit), cited as "0 thinking tokens on 2 of
+2 calls, thinking-probe probe 3, where today's setting thought on 1 of 1 (run 1)"; it states the variable's other
+effects (the `temperature` gate above). A fail keeps Sonnet at "thinking not guaranteed off" (SRV-OBS /
 SRV-TUTOR texts); 1a or 1b quotes the API's message, and the coordinator decides whether another arm is worth a probe.
 A void is fixed in a commit, logged, and re-run inside what is left of the cap; the coordinator decides. Opus stays at
 "thinking not guaranteed off" on probe 2's measured `between_tools` refusal; the values its messages name
@@ -516,8 +524,9 @@ would count $0.182080 and leave $0.806220.
 1's 3 and probe 2's 2" (owner confirm round 7): all 5 Sonnet calls are used. Probe 3's paid run therefore **waits for
 a recorded owner decision** for 2 more Sonnet calls inside the same $1 lifetime cap (docs/progress.yaml
 `V.spike.thinking-probe` `probe3.ask`). `prepare` enforces it: a paid run is refused unless that budget line grants
-probe 3 calls in the grant form `probe 3's <n>` (the coordinator records the owner's decision there, as round 7 added
-"probe 2's 2"); today's line does not, and this holds whoever runs `run.sh`, the owner included. Self-test checks the
+probe 3 calls in the grant form `probe 3's <n>`, on that same physical line with an ASCII apostrophe (the coordinator
+records the owner's decision there, as round 7 added "probe 2's 2"; a grant wrapped onto a continuation line is not
+read, which errs safe); today's line does not, and this holds whoever runs `run.sh`, the owner included. Self-test checks the
 match on synthetic lines only (the live file changes with the owner's decision, and run.sh runs self-test first). No
 agent reading of the line and no review verdict stands in for that decision.
 
@@ -566,6 +575,14 @@ permission guard in `prepare`), `run.sh` (comments and the ledger row's text); `
    self-test; now self-test checks synthetic lines only and `prepare` alone reads the live file. Non-blocking, applied:
    the guard matches only the grant form `probe 3's <n>` (negative self-test rows added); Permission and the ask say
    the line must grant probe 3 whoever runs it. Self-test and dry run re-run: ok.
+3. 2026-12-06, after deep-reviewer round 3 (changes, on edc05324). Blocking: self-test still asserted on the live
+   `results/` (probes 1-2 count $0.0117 and block nothing), so after any probe 3 run that counted money or measured
+   Sonnet, self-test, the runner and a void's re-run would fail; now it copies only runs 20261205T212903Z and
+   20261206T145451Z into a temporary directory and asserts on that copy (the live directory is `prepare`'s).
+   Non-blocking, applied: the guard's same-line, ASCII-apostrophe form stated (wrapped-line negative in self-test) and
+   the refusal message, run.sh and progress.yaml wording aligned; the bundle notes the `temperature` gate (302,425,261)
+   and the untraced `B5`; code 1b's label vs its message; code 4 backed by the tutor-call spike; the pass citation
+   keeps "1 of 1 (run 1)". Self-test and dry run re-run: ok.
 
 ## Run log
 
@@ -593,3 +610,5 @@ permission guard in `prepare`), `run.sh` (comments and the ledger row's text); `
   by the reviewer. Applied as probe 3 revision 1.
 - Probe 3, round 2 on cf470179: VERDICT changes. Blocking: self-test asserted on the live progress.yaml, so the runner
   would fail once the owner grants probe 3 (fixed: synthetic rows only). Applied as probe 3 revision 2.
+- Probe 3, round 3 on edc05324: VERDICT changes. Blocking: self-test asserted on the live `results/`, which probe 3's
+  own run changes (fixed: a copy of runs 1 and 2 only). Applied as probe 3 revision 3.

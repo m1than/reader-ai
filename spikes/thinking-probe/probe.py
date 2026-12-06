@@ -871,8 +871,9 @@ def files_sha256(d: Path) -> Record:
 def prepare(out: Path, results: Path, host: Path, progress: Path, here: Path, dry_run: bool) -> list[str]:
     host = check_host_dir(host)
     if not dry_run and not probe_permitted(progress.read_text("utf-8")):
-        raise SystemExit(f"refused: budget.thinking_probe_by_agent does not name probe {PROBE} (its calls are used; "
-                         "the paid run waits for a recorded owner decision, README 'Probe 3', Permission)")
+        raise SystemExit(f"refused: budget.thinking_probe_by_agent does not grant \"probe {PROBE}'s <n>\" on its own "
+                         "line (its calls are used; the paid run waits for a recorded owner decision, README "
+                         "'Probe 3', Permission)")
     live_left = live_budget_left(progress)
     if live_left < HARD_CAP_USD:
         raise SystemExit(f"refused: the live budget left ${live_left:.2f} is below the cap ${HARD_CAP_USD:.2f}")
@@ -1039,12 +1040,14 @@ def self_test(here: Path) -> None:
     # left
     assert MODELS == ("claude-sonnet-5-5",), "probe 3: Sonnet only"
     assert abs(upper - 0.18208) < 1e-9 and upper <= HARD_CAP_USD - 0.0117, f"the upper estimate {upper} fits"
-    # the paid run needs the owner's line to name this probe; today's names probes 1 and 2 only
-    # (the live file is not asserted here: run.sh runs self-test first, and the owner's decision changes that file)
+    # the paid run needs the owner's line to grant "probe 3's <n>" on the same physical line (ASCII apostrophe); the
+    # live file is not asserted here: run.sh runs self-test first, and the owner's decision changes that file
     assert probe_permitted("  thinking_probe_by_agent: \"owner: probe 1's 3, probe 2's 2 and probe 3's 2\"\n")
     assert not probe_permitted("  other_by_agent: \"probe 3's 2\"\n"), "only the thinking-probe line counts"
     assert not probe_permitted("  thinking_probe_by_agent: \"probe 1's 3 and probe 2's 2 (5 calls, all used)\"\n")
     assert not probe_permitted("  thinking_probe_by_agent: \"probe 2's 2; probe 3 not allowed\"\n"), "a negative"
+    # documented, fail-safe negative: a grant wrapped onto a continuation line is not read
+    assert not probe_permitted("  thinking_probe_by_agent: \"probe 2's 2,\n    and probe 3's 2\"\n"), "wrapped"
     # each reserve covers four responses at the cap, even when every input is charged at the 1h write rate
     for m in (*MODELS, OPUS):
         worst = sum(usd(m, {"cache_creation_input_tokens": math.ceil((nbytes(SYSTEM) + nbytes(PROMPT)) * 0.6
@@ -1247,8 +1250,15 @@ def self_test(here: Path) -> None:
                            "models": {S: "fail", "claude-opus-5-5": "fail"}})
         s, mset = spent_before(empty, host)
         assert abs(s - 0.3117) < 1e-12 and mset == {S}, "probe 2 rows: spend counted, models not measured here"
-        # the committed results of probes 1 and 2: $0.0117 counted, no model measured in probe 3
-        s, mset = spent_before(here / "results", Path(tmp) / "nohost")
+        # the committed results of probes 1 and 2 (copied by run id, so later runs of probe 3 in results/ do not change
+        # this check; the live directory is prepare's job): $0.0117 counted, no model measured in probe 3
+        import shutil
+
+        earlier = Path(tmp) / "earlier"
+        earlier.mkdir()
+        for rid in ("20261205T212903Z", "20261206T145451Z"):
+            shutil.copytree(here / "results" / rid, earlier / rid)
+        s, mset = spent_before(earlier, Path(tmp) / "nohost")
         assert abs(s - 0.0117) < 1e-9 and mset == set(), f"committed results: {s} {mset}"
         d = Path(tmp) / "20990101T000000Z"
         d.mkdir()

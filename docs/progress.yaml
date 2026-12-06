@@ -3248,7 +3248,7 @@ tasks:
           by run 1) to probe 2's 2 calls per model (between_tools), inside the same $1 lifetime cap ($0.9883 left, upper estimate $0.546240)?
           Or the owner runs `bash spikes/thinking-probe/run.sh`" },
       probe3: { branch: V/thinking-probe-3,
-        built: "README section 'Probe 3' (pre-registered 2026-12-06, revision 1): claude-sonnet-5-5 only (Opus refused
+        built: "README section 'Probe 3' (pre-registered 2026-12-06, revisions 1-3): claude-sonnet-5-5 only (Opus refused
           between_tools itself in probe 2; re-running it would re-roll), D1, D2 with probe 2's arm plus
           CLAUDE_CODE_DISABLE_THINKING=1. CLI 2.1.330 bundle (static, $0): the only edit builder adds
           clear_thinking_20251015 iff hasThinking = thinking.type != disabled && !CLAUDE_CODE_DISABLE_THINKING (offsets
@@ -3257,7 +3257,8 @@ tasks:
           (that arm not run). Pass rule as probe 2 plus no clear_thinking edit on the wire; new fail codes
           context_management_rejected (a 400 naming context_management/context-management/clear_thinking) and
           clear_thinking_sent; the proxy records context_management; prepare refuses a paid run until
-          budget.thinking_probe_by_agent names 'probe 3'. Upper estimate $0.182080 <= $0.988300 left. Dry run ($0)
+          budget.thinking_probe_by_agent grants \"probe 3's <n>\" on its own line. The variable also gates
+          temperature (sent as 1 to a model that accepts it; none for Sonnet 5.5 in the dry run). Upper estimate $0.182080 <= $0.988300 left. Dry run ($0)
           ok: one request per call, thinking exactly between_tools, no context_management key, body 2,302 bytes
           (probe 2's Sonnet body: 81 bytes more, the clear_thinking edit's length). Probe 1-2 records corrected:
           Opus's messages differ from Sonnet's (RESULT.md)",
@@ -3265,12 +3266,14 @@ tasks:
           itself, so probe 3 on Opus would re-roll a measured fail -> Sonnet only, records corrected); non-blocking
           applied as README probe 3 revision 1 (beta-name match, prepare permission guard, code 3b note); round 2 on
           cf470179 changes (1 blocking: self-test asserted on the live progress.yaml, so the runner would fail after
-          the owner's grant -> synthetic rows only; guard matches only the grant form \"probe 3's <n>\"), revision 2",
+          the owner's grant -> synthetic rows only; guard matches only the grant form \"probe 3's <n>\"), revision 2;
+          round 3 on edc05324 changes (1 blocking: self-test asserted on the live results/, which probe 3's own run
+          changes -> asserts on a copy of runs 1 and 2 only), revision 3",
         run: "not run; waits for the owner's permission (ask)",
         ask: "owner: allow 2 more calls on claude-sonnet-5-5 for thinking-probe probe 3 (between_tools +
           CLAUDE_CODE_DISABLE_THINKING=1), within the same $1 lifetime cap ($0.9883 left, upper estimate $0.182080)?
-          On yes, the coordinator adds \"probe 3's 2 (Sonnet)\" to budget.thinking_probe_by_agent (prepare refuses a
-          paid run without it, whoever runs it) and runs `bash spikes/thinking-probe/run.sh`" } }
+          On yes, the coordinator adds \"probe 3's 2 (Sonnet)\" to budget.thinking_probe_by_agent, on that same single
+          line with an ASCII apostrophe (prepare refuses a paid run without it, whoever runs it) and runs `bash spikes/thinking-probe/run.sh`" } }
   - { id: V.spike.rerank-local, stage: V, kind: spike, status: blocked, needs: [V.spike.prefix-find],
       branch: V/rerank-local,
       prepared: "spikes/rerank-local/ (owner-run, zero credit, about 25 min; BAAI/bge-reranker-v2-m3 rev 953dc6f6 on
