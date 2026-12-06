@@ -284,9 +284,11 @@ const file = (root, path) => {
 // `sequence` on each accepted step (`POST /__test__/reset` forgets it); the page answers the goal with an open re-ask
 // for any course id.
 const goalFx = JSON.parse(readFileSync(join(repo, 'spec/fixtures/SRV-GOAL/web-bodies.json'), 'utf8'));
-const goal = { at: -1 };
+// `step` is the server's counter: every state change bumps it, a consent toggle and an attach included (FR-GOAL-5).
+const goal = { at: -1, step: 1, consent: null };
 const goalView = () => {
-  const v = { ...goalFx.views[goalFx.sequence[goal.at]], step: goal.at + 1 };
+  const v = { ...goalFx.views[goalFx.sequence[goal.at]], step: goal.step };
+  if (goal.consent !== null) v.consent_intake = goal.consent;
   delete v.frame;
   delete v.consent_texts;
   return v;
@@ -306,11 +308,16 @@ const goalRoute = (method, path, query, body) => {
     if (!action && method === 'GET') return [200, goalView()];
     if (!action && method === 'DELETE') return [204, null];
     if (action === '/steps') {
-      if (body.step !== goal.at + 1) return [409, { error: 'step_stale' }];
+      if (body.step !== goal.step) return [409, { error: 'step_stale' }];
       goal.at = Math.min(goal.at + 1, seq.length - 1);
+      goal.step += 1;
       return [200, goalView()];
     }
-    if (action === '/consent') return [200, { ...goalView(), consent_intake: body.intake === true }];
+    goal.step += 1;
+    if (action === '/consent') {
+      goal.consent = body.intake === true;
+      return [200, goalView()];
+    }
     if (action === '/done') goal.at = seq.indexOf('summary');
     if (action === '/redo') goal.at = 0;
     if (action === '/approve') {
@@ -319,7 +326,11 @@ const goalRoute = (method, path, query, body) => {
     }
     return [200, goalView()];
   }
-  if (path === '/api/goal/attach') return [200, goal.at >= 0 ? goalFx.attach.attached : goalFx.attach.not_attached];
+  if (path === '/api/goal/attach') {
+    if (goal.at < 0) return [200, goalFx.attach.not_attached];
+    goal.step += 1;
+    return [200, goalFx.attach.attached];
+  }
   if (path === '/api/goal' && method === 'GET') return [200, { ...goalFx.page.with_goal, course_id: query.get('course_id') }];
   if (path === '/api/goal' && method === 'DELETE') return [204, null];
   if (path === '/api/goal/versions') return [201, goalFx.version_created];
@@ -362,7 +373,7 @@ createServer((req, res) => {
   if (req.method === 'POST' && path === '/__test__/reset') {
     resetCompile(url.searchParams.get('w02'));
     session.role = url.searchParams.get('role') === 'learner' ? 'learner' : 'owner';
-    goal.at = -1;
+    Object.assign(goal, { at: -1, step: 1, consent: null });
     res.writeHead(204).end();
     return;
   }

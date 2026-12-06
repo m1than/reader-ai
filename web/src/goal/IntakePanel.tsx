@@ -66,7 +66,9 @@ export function IntakePanel({
   const [redoSlot, setRedoSlot] = useState('Q1');
   const root = useRef<HTMLElement>(null);
   const courseId = goalKey.course_id;
-  const stepKey = view ? `${view.step}:${view.phase}` : '';
+  // The shown step's identity: the server also bumps `step` on a consent toggle and on attach (FR-GOAL-5), which must
+  // keep a half-typed answer, the chip, focus and unsaved Q8 edits.
+  const stepKey = view ? `${view.intake_id}:${view.phase}:${view.slot}:${view.probe}` : '';
 
   const show = (next: View) => {
     setView(next);
@@ -108,7 +110,8 @@ export function IntakePanel({
     run(async () => {
       let body: StartBody;
       if (courseId) {
-        const material = goalKey.material_id ?? (await api.courseMaterial(courseId).catch(() => null));
+        // A failed course-list read stops here (with Retry): starting anyway could orphan a material draft.
+        const material = goalKey.material_id ?? (await api.courseMaterial(courseId));
         if (material) {
           try {
             await api.attach(material, courseId);
@@ -121,6 +124,7 @@ export function IntakePanel({
         body = { material_id: goalKey.material_id ?? '', course_title: goalKey.course_title ?? '', language, consent_intake: false };
       }
       const started = await api.start(body);
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { frame: f, consent_texts: c, ...rest } = started;
       setFrame(f);
       setTexts(c);
@@ -146,15 +150,26 @@ export function IntakePanel({
       void api
         .intake(intakeId)
         .then(show)
-        .catch((e: unknown) => fail(e, () => undefined));
+        .catch((e: unknown) => {
+          // A failed poll shows its line without a Retry: the next tick reads again.
+          fail(e, () => undefined);
+          setRetry(null);
+        });
     }, PENDING_POLL_MS);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingOf]);
 
-  // A new step resets the step's inputs and takes focus (never lost to body).
+  // A new step resets the step's inputs and takes focus (never lost to body); a panel reset after intake_unknown
+  // focuses its start button.
+  const hadView = useRef(view !== null);
   useEffect(() => {
-    if (!view) return;
+    if (!view) {
+      if (hadView.current) root.current?.querySelector<HTMLElement>('[data-goal-start]')?.focus();
+      hadView.current = false;
+      return;
+    }
+    hadView.current = true;
     setAnswer('');
     setAnswerError(false);
     setChip('');
@@ -293,7 +308,7 @@ export function IntakePanel({
         <div className="goal-step">
           {view.cap ? <p className="goal-hint">{view.cap === 'time' ? t('panel.cap.time') : t('panel.cap.turns')}</p> : null}
           <GoalEditor
-            key={view.step}
+            key={view.intake_id}
             mode="q8"
             initial={{
               statement: view.statement_draft ?? '',
@@ -359,7 +374,7 @@ export function IntakePanel({
         </div>
       ) : null}
       {attachProblem === 'draft_exists' && (problemCourse ?? courseId) ? (
-        <div className="goal-notice">
+        <div className="goal-notice" role="status">
           <p>{t('panel.draft_exists')}</p>
           <a href={goalHref((problemCourse ?? courseId)!)}>{t('panel.open_goal')}</a>
         </div>
@@ -368,7 +383,7 @@ export function IntakePanel({
         <div className="goal-step">
           <p className="goal-hint">{t('panel.intro')}</p>
           <div className="state-actions">
-            <Button onClick={() => void begin()} disabled={busy}>
+            <Button data-goal-start="" onClick={() => void begin()} disabled={busy}>
               {resumable ? t('panel.continue') : t('panel.start')}
             </Button>
           </div>
@@ -403,7 +418,7 @@ export function IntakePanel({
       ) : null}
       {renderStep()}
       {notice ? (
-        <div className="goal-notice">
+        <div className="goal-notice" role="status">
           <p>{notice}</p>
           {retry ? (
             <Button variant="outline" color="neutral" size="sm" onClick={() => retry()}>

@@ -359,7 +359,7 @@ const goalRoute = createRoute({
           </div>
         }
       >
-        <GoalPage courseId={courseId} />
+        <GoalPage key={courseId} courseId={courseId} />
       </Suspense>
     );
   },

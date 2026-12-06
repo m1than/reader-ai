@@ -246,12 +246,33 @@ describe('the intake panel: steps (FR-GOAL-26 a-g)', () => {
     await start();
     expect(await screen.findByText('Drafting your goal statement…')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Done for now' })).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(reads).toBeGreaterThanOrEqual(1);
     cleanup();
     const after = reads;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);
     });
     expect(reads).toBe(after);
+  });
+
+  it('keeps a half-typed answer, the chip and focus when the consent toggle bumps the step', async () => {
+    const { server } = await mount({}, { server: goalServer({ start: 'q2_ask' }) });
+    await start();
+    fireEvent.click(await screen.findByRole('radio', { name: 'An exam' }));
+    type(answerBox(), 'half typed');
+    const box = screen.getByRole('checkbox', { name: 'Let the model ask follow-up questions' });
+    box.focus();
+    await act(async () => {
+      fireEvent.click(box);
+    });
+    expect(server.writes().at(-1)!.path).toBe(`/api/goal/intakes/${I}/consent`);
+    await waitFor(() => expect((box as HTMLInputElement).checked).toBe(true));
+    expect(answerBox().value).toBe('half typed');
+    expect((screen.getByRole('radio', { name: 'An exam' }) as HTMLInputElement).checked).toBe(true);
+    expect(document.activeElement).toBe(box);
   });
 
   it('points Q5 to the plan form on /import, and to the course menu for a course key; Continue posts form', async () => {
@@ -436,6 +457,8 @@ describe('the intake panel: answers and focus (FR-GOAL-26)', () => {
     const { server, rerender } = await mount();
     await start();
     type(await screen.findByRole('textbox'), 'half typed');
+    // The host's attach (WEB-PLAN FR-IMPORT-6) is a state change: the server bumps the intake's step.
+    await server.fetch('/api/goal/attach', { method: 'POST', body: JSON.stringify({ material_id: 'up-1', course_id: C }) });
     const writes = server.writes().length;
     await act(async () => {
       rerender({ goalKey: { material_id: 'up-1', course_title: 'Synthetic book', course_id: C } });
@@ -443,6 +466,9 @@ describe('the intake panel: answers and focus (FR-GOAL-26)', () => {
     await waitFor(() => expect(server.log.at(-1)).toMatchObject({ method: 'GET', path: `/api/goal/intakes/${I}` }));
     expect(server.writes().length).toBe(writes);
     expect(answerBox().value).toBe('half typed');
+    type(answerBox(), 'now sent');
+    await press('Answer');
+    expect(server.writes().at(-1)!.body).toEqual({ step: 2, answer: 'now sent' });
   });
 
   it('shows the attach problem with a Retry, and the draft_exists line with a link', async () => {

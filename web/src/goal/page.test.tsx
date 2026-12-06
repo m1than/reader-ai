@@ -108,6 +108,9 @@ describe('the goal page (FR-GOAL-27)', () => {
     expect(server.writes().at(-1)!.body).toMatchObject({ course_id: C, base_version: 2, action: 'edit', fields: { statement: 'Edited' } });
     expect(await screen.findByText('Your goal changed in another tab; this is the current one.')).toBeTruthy();
     await waitFor(() => expect(server.log.filter((r) => r.path === goalPath).length).toBe(2));
+    // The stale form closes, so it cannot be saved over the version another tab wrote.
+    expect(screen.queryByRole('textbox', { name: 'Your goal in one or two sentences' })).toBeNull();
+    expect(screen.getByText((body('page.with_goal').current as { statement: string }).statement)).toBeTruthy();
   });
 
   it('offers the intake without a goal; resumes with an open draft; both with a goal and a draft', async () => {
@@ -138,7 +141,7 @@ describe('the goal page (FR-GOAL-27)', () => {
     expect(server.writes().filter((w) => w.path === '/api/goal/reasks')).toEqual([{ method: 'POST', path: '/api/goal/reasks', body: { course_id: C } }]);
     await click(screen.getByRole('button', { name: 'Yes' }));
     expect(server.writes().at(-1)).toEqual({ method: 'POST', path: `/api/goal/reasks/${fx.ids.reask}`, body: { answer: 'yes' } });
-    expect(card).toBeTruthy();
+    await waitFor(() => expect(card.isConnected).toBe(false));
     for (const answer of ['Adjust', 'Drop part']) {
       cleanup();
       server = await mount({ 'POST /api/goal/reasks': { status: 200, body: fx.reask.open } });

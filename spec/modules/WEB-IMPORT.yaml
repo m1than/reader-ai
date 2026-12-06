@@ -201,7 +201,9 @@ review: "draft 2026-11-23 (V/onboarding). Awaits deep-reviewer. 2026-11-23 (V/pl
 # findings); approved by agent with its Red test web/src/import/goal.test.tsx. Green: goal.test.tsx's "nothing sent
 # before the press" reads the goal routes' requests (the page's own GET /api/materials from WEB-MANAGE's section is
 # not a goal request), and the plan helper waits for "Plan study time" to be enabled (FR-IMPORT-8 disables it until
-# the stored-plan query answers); no oracle changed.
+# the stored-plan query answers); no oracle changed. Code review (with SRV-GOAL's web revision): the "re-reads once"
+# case lets the goal testkit answer attach as the server does (a started intake is attached and its step bumped), so
+# the kept typed answer is checked against a re-read whose step changed.
 
 # ---- Paired note (2026-11-24, V/manage; reviewed with WEB-UI FR-UI-30..32): this spec's interface copy moves into
 # `web/src/import/messages.en.ts` (static; the current English) and `messages.ru.ts` (behind `import()`); the upload

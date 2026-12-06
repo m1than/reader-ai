@@ -145,7 +145,8 @@ describe('the goal panel while processing (FR-IMPORT-3)', () => {
 
 describe('the goal after “Create the course” (FR-IMPORT-6)', () => {
   it('attaches the material to the new course; a started panel re-reads once and keeps a typed answer', async () => {
-    const { server } = await mount({ overrides: { 'POST /api/goal/attach': { status: 200, body: { attached: true, intake_id: I } } } });
+    // The testkit answers attach as the server does: a started intake is attached and its step bumped.
+    const { server } = await mount();
     await uploadFile();
     await press('Set your goal');
     fireEvent.change(await screen.findByRole('textbox', { name: /what will you be able to do/ }), { target: { value: 'half typed' } });

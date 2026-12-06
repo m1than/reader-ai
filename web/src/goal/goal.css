@@ -38,6 +38,7 @@
   margin: 0;
 }
 
+.goal-page h1:focus:not(:focus-visible),
 .goal-step [data-goal-focus]:focus:not(:focus-visible),
 .goal-picks legend:focus:not(:focus-visible) {
   outline: none;
@@ -97,6 +98,13 @@
 .goal-panel textarea,
 .goal-page textarea {
   resize: vertical;
+}
+
+/* The shell's focus outline (WEB-UI FR-UI-10) does not list `select`; the goal's selects take the same 2px ring. */
+.goal-panel select:focus-visible,
+.goal-page select:focus-visible {
+  outline: 2px solid var(--acme-focus);
+  outline-offset: 2px;
 }
 
 .goal-error {

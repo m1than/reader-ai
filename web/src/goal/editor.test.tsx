@@ -1,9 +1,10 @@
-// @trace FR-GOAL-28
+// @trace FR-GOAL-28 VEC-GOAL-1
 // The goal editor at Q8 and on the goal page: trimmed and nulled bodies, the caps and their messages, use contexts,
 // chips cleared to null, and the two body shapes.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readYaml } from '../app/testing/fixtures';
 import { load } from '../app/testing/load';
 import { goalFixture } from './testkit';
 
@@ -46,6 +47,20 @@ const save = async (label = 'Save') => {
 };
 
 describe('the goal editor (FR-GOAL-28)', () => {
+  it('takes its enums and caps from intake.yaml (VEC-GOAL-1)', async () => {
+    const { GOAL_KINDS, SELF_LEVELS, CAPS } = await load<Mod>(() => import('./GoalEditor'));
+    const { FOCUS_MAX } = await load<typeof import('./LessonPicks')>(() => import('./LessonPicks'));
+    const { ANSWER_CHARS, PENDING_POLL_MS } = await load<typeof import('./IntakePanel')>(() => import('./IntakePanel'));
+    const script = readYaml<{ caps: { answer_chars: number }; fields: Record<string, unknown> }>('spec/fixtures/SRV-GOAL/intake.yaml');
+    expect([...GOAL_KINDS]).toEqual(script.fields.goal_kind);
+    expect([...SELF_LEVELS]).toEqual(script.fields.self_level);
+    expect(CAPS).toEqual({ text: script.fields.text_chars, where: script.fields.where_chars, how: script.fields.how_chars, uses: script.fields.use_contexts_max });
+    expect(FOCUS_MAX).toBe(script.fields.focus_lessons_max);
+    expect(ANSWER_CHARS).toBe(script.caps.answer_chars);
+    const bounds = readYaml<{ bounds: { pending_poll_ms: number } }>('spec/modules/SRV-GOAL.yaml').bounds;
+    expect(PENDING_POLL_MS).toBe(bounds.pending_poll_ms);
+  });
+
   it('sends the whole version body on the goal page: trimmed, empty fields null, lessons from the boxes, consent unchanged', async () => {
     const lessons = L.map((id, i) => ({ id, title: `Synthetic lesson ${i + 1}` }));
     const onSubmit = await mount({ lessons });

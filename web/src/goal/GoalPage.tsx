@@ -123,6 +123,16 @@ export function GoalPage({ courseId }: { courseId: string }) {
       .catch(() => undefined);
   }, [api, courseId, current]);
 
+  // When the page's panel gives way to the goal it approved, focus moves to the heading (never lost to body).
+  const heading = useRef<HTMLHeadingElement>(null);
+  const hadGoal = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!data) return;
+    const has = current !== null;
+    if (hadGoal.current === false && has) heading.current?.focus();
+    hadGoal.current = has;
+  }, [data, current]);
+
   const refresh = () => invalidate(courseId);
   const write = async (action: () => Promise<unknown>) => {
     setNotice(null);
@@ -205,6 +215,7 @@ export function GoalPage({ courseId }: { courseId: string }) {
       await api.remove(courseId, typed.trim());
       setDialog(null);
       setTyped('');
+      setReask(null);
       await refresh();
     } catch (e) {
       const code = codeOf(e);
@@ -214,7 +225,9 @@ export function GoalPage({ courseId }: { courseId: string }) {
 
   return (
     <div className="page goal-page">
-      <h1>{t('page.title')}</h1>
+      <h1 ref={heading} tabIndex={-1}>
+        {t('page.title')}
+      </h1>
       {reask ? (
         <section className="goal-card" aria-label={t('reask.question_plain')}>
           <p lang={reask.statement ? textLang(reask.statement) : undefined}>
@@ -229,9 +242,8 @@ export function GoalPage({ courseId }: { courseId: string }) {
                 color={answer === 'yes' ? 'accent' : 'neutral'}
                 onClick={() =>
                   void write(async () => {
-                    const r = reask;
+                    await api.answerReask(reask.id, answer);
                     setReask(null);
-                    await api.answerReask(r.id, answer);
                     if (answer !== 'yes') setEditing(true);
                   })
                 }
@@ -242,7 +254,11 @@ export function GoalPage({ courseId }: { courseId: string }) {
           </div>
         </section>
       ) : null}
-      {notice ? <p className="goal-notice">{notice}</p> : null}
+      {notice ? (
+        <p className="goal-notice" role="status">
+          {notice}
+        </p>
+      ) : null}
 
       {current ? (
         editing ? (
@@ -259,6 +275,8 @@ export function GoalPage({ courseId }: { courseId: string }) {
               } catch (e) {
                 const code = codeOf(e);
                 setNotice(message(code, t));
+                // A stale form must not be saved over the version another tab wrote: it closes on the re-read.
+                if (code === 'version_stale') setEditing(false);
               } finally {
                 await refresh();
               }
@@ -408,6 +426,7 @@ export function GoalPage({ courseId }: { courseId: string }) {
         onConfirm={() => {
           if (!current) return;
           setDialog(null);
+          setReask(null);
           void write(() => api.version({ course_id: courseId, base_version: current.version, action: 'withdraw' }));
         }}
       >

@@ -28,17 +28,25 @@ const check = async (page: Page, what: string) => {
   expect(overflow, `${what}: horizontal overflow`).toBeLessThanOrEqual(0);
   expect(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp), `${what}: CSP`).toEqual([]);
 };
+/** Tabs through the page's controls inside main#content (FR-GOAL-30: each reached control shows a 2px outline). */
 const focusVisible = async (page: Page, what: string) => {
-  await page.keyboard.press('Tab');
-  const outline = await page.evaluate(() => {
-    const el = document.activeElement as HTMLElement | null;
-    if (!el || el === document.body) return null;
-    const s = getComputedStyle(el);
-    return { style: s.outlineStyle, width: s.outlineWidth };
-  });
-  expect(outline, `${what}: a focused control`).not.toBeNull();
-  expect(outline!.style, `${what}: outline style`).not.toBe('none');
-  expect(parseFloat(outline!.width), `${what}: outline width`).toBeGreaterThanOrEqual(2);
+  let seen = 0;
+  for (let i = 0; i < 60; i += 1) {
+    await page.keyboard.press('Tab');
+    const state = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el || el === document.body) return { done: true };
+      if (!el.closest('main#content')) return { skip: true };
+      const s = getComputedStyle(el);
+      return { tag: `${el.tagName} ${el.textContent?.slice(0, 30) ?? ''}`, style: s.outlineStyle, width: parseFloat(s.outlineWidth) };
+    });
+    if ('done' in state) break;
+    if ('skip' in state) continue;
+    seen += 1;
+    expect(state.style, `${what}: outline style on ${state.tag}`).not.toBe('none');
+    expect(state.width, `${what}: outline width on ${state.tag}`).toBeGreaterThanOrEqual(2);
+  }
+  expect(seen, `${what}: controls reached`).toBeGreaterThan(3);
 };
 const prepare = async (page: Page, width: number, scheme: 'light' | 'dark') => {
   await page.request.post('/__test__/reset');

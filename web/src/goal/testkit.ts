@@ -114,10 +114,15 @@ export const goalServer = (opts: { overrides?: Record<string, Override> | undefi
   const fx = opts.fx ?? goalFixture();
   const log: Req[] = [];
   let at = Math.max(0, fx.sequence.indexOf(opts.start ?? 'start'));
+  // The server's step counter: every state change bumps it, a consent toggle and an attach included (FR-GOAL-5).
+  let step = 1;
+  let started = false;
+  let consent: boolean | null = null;
   const view = () => {
     const name = fx.sequence[at]!;
     const v = body(name, fx);
-    v.step = at + 1;
+    v.step = step;
+    if (consent !== null) v.consent_intake = consent;
     delete v.frame;
     delete v.consent_texts;
     return v;
@@ -135,33 +140,40 @@ export const goalServer = (opts: { overrides?: Record<string, Override> | undefi
     if (req.method === 'GET' && path === '/api/courses')
       return { status: 200, body: { courses: [{ course_id: fx.ids.course, title: 'Synthetic course', material_id: fx.ids.material }] } };
     if (path === '/api/goal/intakes' && req.method === 'POST') {
+      const fresh = !started;
+      started = true;
       const v = { ...view(), frame: fx.views.start!.frame, consent_texts: fx.views.start!.consent_texts };
-      return { status: at === 0 ? 201 : 200, body: v };
+      return { status: fresh ? 201 : 200, body: v };
     }
     const intake = /^\/api\/goal\/intakes\/([^/]+)(\/[a-z]+)?$/.exec(path!);
     if (intake) {
       if (req.method === 'GET') return { status: 200, body: view() };
       if (req.method === 'DELETE') return { status: 204 };
+      step += 1;
       if (intake[2] === '/approve') {
         at = fx.sequence.indexOf('closed');
         return { status: 201, body: fx.approved };
       }
-      if (intake[2] === '/consent') return { status: 200, body: { ...view(), consent_intake: Boolean((req.body as Obj).intake) } };
-      if (intake[2] === '/done') {
-        at = fx.sequence.indexOf('summary');
+      if (intake[2] === '/consent') {
+        consent = Boolean((req.body as Obj).intake);
         return { status: 200, body: view() };
       }
-      if (intake[2] === '/redo') {
-        at = fx.sequence.indexOf('start');
-        return { status: 200, body: view() };
-      }
+      if (intake[2] === '/done') at = fx.sequence.indexOf('summary');
+      if (intake[2] === '/redo') at = fx.sequence.indexOf('start');
       if (intake[2] === '/steps') {
-        if ((req.body as Obj).step !== at + 1) return fx.errors.step_stale!;
+        if ((req.body as Obj).step !== step - 1) {
+          step -= 1;
+          return fx.errors.step_stale!;
+        }
         at = Math.min(at + 1, fx.sequence.length - 1);
-        return { status: 200, body: view() };
       }
+      return { status: 200, body: view() };
     }
-    if (path === '/api/goal/attach') return { status: 200, body: fx.attach.not_attached };
+    if (path === '/api/goal/attach') {
+      if (!started) return { status: 200, body: fx.attach.not_attached };
+      step += 1; // attach is a state change of the intake (FR-GOAL-5, -12)
+      return { status: 200, body: fx.attach.attached };
+    }
     if (path === '/api/goal' && req.method === 'GET') {
       const c = q.get('course_id');
       if (c === fx.ids.course) return { status: 200, body: body('page.with_goal', fx) };
