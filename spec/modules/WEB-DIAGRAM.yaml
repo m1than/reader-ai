@@ -349,7 +349,9 @@ requirements:
       these differs from the built scene: `x`, `y`, `width`, `height`, `angle`, `locked`, `isDeleted`, or its bound
       label's text (`originalText`, else `text`, and that label's `isDeleted`). `boundElements`, `version`,
       `versionNonce`, `updated` and `seed` are not compared: drawing an arrow to a given node binds it, which changes
-      `boundElements` and the version fields only, and calls no `updateScene`. "The built scene" is the guard's baseline: the elements as the package holds them after
+      `boundElements` and the version fields only, and calls no `updateScene`. "The built scene" is the guard's baseline, a deep copy (measured at
+      Green: the package mutates element objects in place during a drag, so a baseline that shared them would move
+      with the node): the elements as the package holds them after
       its first restore of the served scene (the package normalises elements on load, so the converter's raw output
       is not the baseline), taken again after each update the component itself makes (the font-ready re-measure of
       FR-DIAGRAM-5, the keyboard form of FR-DIAGRAM-12), so a view at rest is never "changed". The same call restores every shown edge
