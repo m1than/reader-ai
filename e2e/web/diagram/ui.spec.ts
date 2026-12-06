@@ -66,6 +66,7 @@ for (const lang of ['en', 'ru'] as const) {
       await scan(page, 'load');
       await expect(page.locator('.App-toolbar__extra-tools-trigger:visible')).toHaveCount(0);
       await expect(page.locator('.FontPicker__container:visible')).toHaveCount(0);
+      await expect(page.locator('[data-diagram-canvas] [data-testid="toolbar-freedraw"]:visible')).toHaveCount(0);
 
       const key = 'd01-sets';
       await drawArrow(page, key, 'dia:synthetic-sets/sets', 'dia:synthetic-sets/pairs');

@@ -391,6 +391,11 @@ export const excalidrawPatch = (options: PatchOptions = {}): Plugin => {
           manifest.fonts.push(fileName);
         }
         manifest.used = true;
+        // Deterministic: rows in table order, assets sorted, files in TARGETS order (load order varies by build).
+        const order = new Map(rows.map((r, i) => [r.id, i]));
+        manifest.rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+        manifest.assets.sort();
+        manifest.files = Object.fromEntries(TARGETS.filter((t) => t in manifest.files).map((t) => [t, manifest.files[t] as string]));
         checkManifest(manifest, rows);
       } else {
         manifest = emptyManifest(version);

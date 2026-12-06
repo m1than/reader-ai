@@ -75,6 +75,14 @@ describe('keyAllowed (FR-DIAGRAM-11)', () => {
     expect(keyAllowed('edit', k('а', { code: 'KeyF' }), false)).toBe(false);
   });
 
+  it('never lets a Latin letter through by its code on another Latin layout', async () => {
+    const { keyAllowed } = await import('./keys');
+    expect(keyAllowed('edit', k('k', { code: 'KeyV' }), false)).toBe(false); // Dvorak: the laser tool
+    expect(keyAllowed('edit', k('q', { code: 'KeyA' }), false)).toBe(false); // AZERTY: the tool lock
+    expect(keyAllowed('edit', k('f', { ctrl: true, code: 'KeyY' }), false)).toBe(false); // Dvorak: search
+    expect(keyAllowed('edit', k('a', { code: 'KeyQ' }), false)).toBe(true); // AZERTY `a` is the arrow tool by its key
+  });
+
   it('passes plain characters and editing keys in the label editor, nothing with a modifier but undo and select-all', async () => {
     const { keyAllowed } = await import('./keys');
     for (const e of [k('f'), k('Ж'), k(' '), k('F', { shift: true }), k('Backspace'), k('Enter'), k('Escape'), k('Home'), k('ArrowLeft', { shift: true }), k('z', { meta: true }), k('a', { ctrl: true })])

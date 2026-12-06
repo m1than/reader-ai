@@ -101,6 +101,7 @@
 .excalidraw [data-testid='toolbar-frame'],
 .excalidraw [data-testid='toolbar-magicframe'],
 .excalidraw [data-testid='toolbar-laser'],
+.excalidraw .ToolIcon:has([data-testid='toolbar-freedraw']),
 .excalidraw [data-testid='collab-button'],
 .excalidraw [data-testid='command-palette-button'],
 .excalidraw [data-testid='help-menu-item'] {

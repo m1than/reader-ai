@@ -382,7 +382,8 @@ requirements:
       **Hidden UI.** The canvas is mounted with: `UIOptions.canvasActions` export, loadScene, saveToActiveFile,
       saveAsImage and clearCanvas off; `UIOptions.tools.image` false; `validateEmbeddable={false}`;
       `aiEnabled={false}`; `handleKeyboardGlobally={false}` (FR-DIAGRAM-11 relies on it); no
-      collaboration trigger, no text-to-diagram or Mermaid dialog, no "more tools" trigger
+      collaboration trigger, no freedraw (pencil) tool (no view needs it, and long strokes reach the scene's byte cap,
+      which gives the canvas up: code review round 2), no text-to-diagram or Mermaid dialog, no "more tools" trigger
       (`.App-toolbar__extra-tools-trigger`: web embed, frame, laser, Mermaid, AI), no font picker, no library sidebar or
       its trigger (removed from the DOM, or `inert` when removal is impossible), a main menu with no item that opens a
       dialog or a link, and no help dialog. In every view and state the tests reach (load, after drawing, both context
@@ -417,7 +418,8 @@ requirements:
       (`preventDefault` and `stopImmediatePropagation`). This blocks open (Ctrl+O), save
       (Ctrl+S), the export dialog (Ctrl+Shift+E), the link editor (Cmd+K, Ctrl+K), help (`?`) and every hidden tool
       (frame `f`, image `9`, laser `k`, the library, embeddable, text-to-diagram). Allowed letters also match by
-      `code` (KeyV, KeyA, KeyZ, KeyY), so they work on a Russian layout. Inside the container the filter also stops
+      `code` (KeyV, KeyA, KeyZ, KeyY), so they work on a Russian layout, but only when the key sends no Latin letter:
+      on another Latin layout the letter decides (Dvorak `k` on KeyV is the laser; code review round 2). Inside the container the filter also stops
       typing in the package's own inputs (the link editor, the hex colour field): those inputs are not needed and
       stay unusable.
     tests_planned:

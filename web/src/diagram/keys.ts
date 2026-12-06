@@ -48,7 +48,9 @@ export const comboMatches = (c: Combo, e: KeyLike): boolean => {
   if (e.altKey) return false;
   const mod = e.ctrlKey || e.metaKey;
   if ((c.mod ?? false) !== mod || (c.shift ?? false) !== e.shiftKey) return false;
-  if (c.code !== undefined) return c.code === e.code;
+  // A `code` combination stands in for a letter on a non-Latin layout only: when the key sends a Latin letter, that
+  // letter decides (Dvorak `k` on KeyV is the laser tool, not the selection tool; code review round 2).
+  if (c.code !== undefined) return c.code === e.code && !(c.code.startsWith('Key') && /^[a-z]$/i.test(e.key));
   return c.key !== undefined && same(c.key, e.key);
 };
 
