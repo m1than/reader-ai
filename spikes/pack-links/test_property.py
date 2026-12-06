@@ -33,13 +33,14 @@ MATERIALS = [f"m{i}" for i in range(8)]
 MAX_VERSION = 3  # the recorded universe (record.py VERSIONS)
 EXAMPLES = 500  # pre-registered N per variant (README)
 FLOORS = {  # pre-registered: examples (of 500) per variant that must contain each hazard (README)
-    "pair_active": 300,
-    "approve_with_pair": 100,
-    "rebuild_active_with_partner": 100,
-    "readd_with_partner": 30,
-    "rebuild_inactive_then_add": 50,
-    "non_sharing_pair_active": 100,
-    "merge_creates_sharing": 20,
+    # half the minimum over five seeds of probe.py (README), rounded down
+    "pair_active": 232,
+    "approve_with_pair": 62,
+    "rebuild_active_with_partner": 59,
+    "readd_with_partner": 19,
+    "rebuild_inactive_then_add": 12,
+    "non_sharing_pair_active": 207,
+    "merge_creates_sharing": 22,
 }
 COVERAGE: dict[str, Counter[str]] = {"A": Counter(), "B": Counter()}
 RESULTS = Path(__file__).with_name("results")

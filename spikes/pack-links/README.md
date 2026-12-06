@@ -15,7 +15,9 @@ and void conditions below. **Revised again 2026-12-07 after round 2 (changes), b
 dirty check ignores `results/`; `add` and `remove` carry twice the weight and the re-add floor is 30; the
 follow-up task for the facet filters exists in docs/progress.yaml; A's placement is checked against the current
 manifest overlays (so a run recomputed after approve 1 → 2 → 1 is checked again); the positive control covers the
-mixed-version pairs `measure.py` uses; the coverage file carries its commit and time.
+mixed-version pairs `measure.py` uses; the coverage file carries its commit and time. **Revised again
+2026-12-07 after round 3 (changes), before any measured run:** the floors come from the committed model-only probe
+`probe.py` (half its five-seed minimum), because doubling `add` and `remove` had lowered the rebuild counts.
 
 ## What is built
 
@@ -100,13 +102,12 @@ correct is the property test. The property test must run in one process with all
   would degenerate).
 - A negative control passes (`test_negative_controls`): any mutant in `mutants.py` survives its sequence.
 - A coverage floor is missed (`test_zz_coverage_floors`, counts in `results/property-coverage.json`), per variant,
-  of 500 examples: two packs active 300; an approved-set change with a pair active 100; a rebuild of an active pack
-  with a partner 100; a re-add of a removed pack next to a partner 30; a rebuild of an inactive pack then its add
-  50; an active non-sharing pair 100; a merge that creates sharing 20 (chosen, initial values: well above the
-  counts a vacuous strategy gave in review round 1, below what the seeded strategy gave in the reviewer's round-2
-  probe of the reference model alone: 478, 198, 222, 52, 83, 413, 108; since then `add` and `remove` carry twice
-  the weight, which raises the re-add count, and its floor is 30, below the probe's 52 by about three binomial
-  standard deviations).
+  of 500 examples: two packs active 232; an approved-set change with a pair active 62; a rebuild of an active pack
+  with a partner 59; a re-add of a removed pack next to a partner 19; a rebuild of an inactive pack then its add
+  12; an active non-sharing pair 207; a merge that creates sharing 22. Source (chosen rule, initial value): each
+  floor is half the minimum, rounded down, of `probe.py`, which drives only the reference `Model` with the
+  committed strategy at seeds 1–5 (500 examples each, no variant code): minima 464, 124, 118, 39, 24, 415, 44.
+  The real test uses Hypothesis' derandomized seed, not 1–5, so the probe shows the range to expect.
 - Fewer than 500 examples ran for a variant, or the run errors on a missing recorded key.
 - `recorded.json` differs from what `record.py` writes at the run commit (`git diff --exit-code recorded.json`).
 - `measure.py` raises (its own assertion that each rebuild's links equal the expected set), or reports `dirty`.
