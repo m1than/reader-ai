@@ -3305,6 +3305,19 @@ tasks:
           CLAUDE_CODE_DISABLE_THINKING=1), within the same $1 lifetime cap ($0.9883 left, upper estimate $0.182080)?
           On yes, the coordinator adds \"probe 3's 2 (Sonnet)\" to budget.thinking_probe_by_agent, on that same single
           line with an ASCII apostrophe (prepare refuses a paid run without it, whoever runs it) and runs `bash spikes/thinking-probe/run.sh`" } }
+  - { id: V.agent-between-tools, stage: V, kind: module, track: engineering, status: in_progress,
+      needs: [V.spike.thinking-probe], branch: V/agent-between-tools,
+      what: "V.thinking-off follow-up after thinking-probe probe 3 (run 20261206T152221Z): SRV-AGENT between_tools_amendment.
+        FR-AGENT-13 (a) gains (a2) bounds.between_tools_models = [claude-sonnet-5-5]: a tool-less thinking_off call adds
+        CLAUDE_CODE_DISABLE_THINKING=1 and CLAUDE_CODE_EXTRA_BODY={\"thinking\":{\"type\":\"between_tools\"}} besides
+        MAX_THINKING_TOKENS=0; Haiku keeps the capability override, Opus keeps MAX_THINKING_TOKENS=0 alone (no off value
+        accepted, thinking budgeted inside output); tool calls unchanged. 'Sends no thinking field' corrected to the
+        measured adaptive. Spec, Red, Green; no paid call (the probe measured it); the live check through the stack is
+        the coordinator's",
+      follow_up: "other tasks change these texts: SRV-TUTOR / SRV-OBS / SRV-GOAL sentences that assume or budget Sonnet
+        thinking under thinking_off (progress V.thinking-off / V.spike.thinking-probe 'thinking not guaranteed off')
+        become headroom; spikes/thinking-probe/probe.py self-test line 'arm minus the added keys == provider.thinking_env'
+        no longer holds for Sonnet (the provider now ships the arm) and is a spike record, not CI" }
   - { id: V.spike.rerank-local, stage: V, kind: spike, status: blocked, needs: [V.spike.prefix-find],
       branch: V/rerank-local,
       prepared: "spikes/rerank-local/ (owner-run, zero credit, about 25 min; BAAI/bge-reranker-v2-m3 rev 953dc6f6 on
