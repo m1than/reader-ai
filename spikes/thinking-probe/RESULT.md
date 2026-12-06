@@ -71,3 +71,27 @@ value). It is pre-registered as README "Probe 3": `CLAUDE_CODE_DISABLE_THINKING=
 allows at most 5 calls per model and all 5 are used, so probe 3 needs a new owner decision (2 Sonnet calls, upper
 estimate $0.182080; the $1 cap has $0.9883 left). Until then: Sonnet and Opus 5.5 think on every call (`adaptive`),
 and the draft's headroom comes from a raised draft cap or constrained prose.
+
+## Probe 3 (2026-12-06, run `20261206T152221Z`)
+
+Owner confirm round 8. Arm: `MAX_THINKING_TOKENS=0`, `CLAUDE_CODE_DISABLE_THINKING=1` and
+`CLAUDE_CODE_EXTRA_BODY={"thinking":{"type":"between_tools"}}`, claude-sonnet-5-5 only, 2 calls.
+
+**Outcome: claude-sonnet-5-5 passes.** Both calls: one request, `thinking: {"type":"between_tools"}`, no
+`context_management`, no `temperature`, status 200, one text block, 0 thinking tokens in each response and on the
+settle path, stop `end_turn`; 214 and 242 output tokens; $0.00442 and $0.004696 (total $0.009116). Against run 1's
+Sonnet control (adaptive: 225 thinking tokens of 236 output) the same prompt now spends no output on thinking.
+
+## Consequences (after probe 3)
+
+1. **Sonnet 5.5: thinking off is possible** with the env pair above on tool-less calls. SRV-AGENT's FR-AGENT-13 (a)
+   should gain a third branch for `bounds.between_tools_models = [claude-sonnet-5-5]` (spec amendment + Red/Green,
+   deep-reviewer), replacing "send no thinking field"; never on tool calls (with tools, between_tools returns thinking
+   blocks between tool calls). SRV-GOAL's intake and SRV-TUTOR (Sonnet) then get it unchanged; their allowances become
+   headroom.
+2. **Opus 5.5: no off value is accepted** (`between_tools` refused as unsupported; `disabled` refused). The L02 draft
+   and review run on Opus (deploy/reader.example.yaml), so the draft's 12,935 thinking tokens are not removed this
+   way. Unmeasured: Opus with `CLAUDE_CODE_DISABLE_THINKING=1` alone (the CLI then sends no `thinking` field and no
+   clear_thinking edit; whether Opus then thinks by default is unknown) — a one-call probe would settle it. Otherwise
+   the draft's headroom comes from the draft running on Sonnet with thinking off, a raised draft cap, or constrained
+   prose (prerequisites-cost option (c), owner confirm round 6).

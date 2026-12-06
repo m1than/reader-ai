@@ -1,0 +1,33 @@
+{
+ "arms": [
+  [
+   "D1",
+   "between_tools_no_clear"
+  ],
+  [
+   "D2",
+   "between_tools_no_clear"
+  ]
+ ],
+ "commit": "2910362077eb5d7f8bc409dbb004460e5234ba0b",
+ "dry_run": false,
+ "env_thinking": {
+  "claude-sonnet-5-5": {
+   "CLAUDE_CODE_DISABLE_THINKING": "1",
+   "CLAUDE_CODE_EXTRA_BODY": "{\"thinking\":{\"type\":\"between_tools\"}}",
+   "MAX_THINKING_TOKENS": "0"
+  }
+ },
+ "files_sha256": {
+  "Dockerfile": "cd735cf6d7f53edb4e4693c30b0db28cee370e1708433cb271a458e11ea86f8b",
+  "README.md": "cf5d24ad01f4278b40e01ef03bc179dd9cbad504c54146e59aad9ca0f571eff3",
+  "probe.py": "4caccd27636d126f753d6e2c7568654c3cc0cf372e73fbe51d20d9b1757d7670",
+  "run.sh": "4458c5dd920a088adc3bdb1080edff71f358fcf0f4ce5fa871e7f1cbcf8ae8e4"
+ },
+ "image_id": "sha256:9a645b651dc6902ccd985523353ece3a60ed31f06cfb661e07619e9b182fe551",
+ "max_output_tokens": 1024,
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "probe": 3
+}

@@ -1,0 +1,172 @@
+{
+ "calls": [
+  {
+   "answer": "(1) Favorable: 7*5*4 = 140; total C(16,3) = 560. Probability = 140/560 = 1/4.\n\n(2) Need v2(n!) >= 20. v2(22!) = 11+5+2+1 = 19; v2(23!) = 19; v2(24!) = 12+6+3+1 = 22. So n = 24 (v2(23!) = 19 < 20).\n\n(3",
+   "anthropic_beta": [
+    "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24,extended-cache-ttl-2025-04-11"
+   ],
+   "anthropic_beta_chars": [
+    248
+   ],
+   "arm": "between_tools_no_clear",
+   "blocks": [
+    {
+     "text": 1
+    }
+   ],
+   "body_bytes": [
+    2302
+   ],
+   "context_management": [
+    null
+   ],
+   "context_management_edits": [
+    null
+   ],
+   "context_management_present": [
+    false
+   ],
+   "error": null,
+   "error_messages": [],
+   "label": "D1",
+   "max_tokens": [
+    1024
+   ],
+   "model": "claude-sonnet-5-5",
+   "output_config": [
+    {
+     "effort": "medium"
+    }
+   ],
+   "output_tokens": 214,
+   "reported_usd": 0.00442,
+   "request_thinking": [
+    {
+     "type": "between_tools"
+    }
+   ],
+   "requests": 1,
+   "response_thinking_tokens": [
+    0
+   ],
+   "statuses": [
+    200
+   ],
+   "stop_reason": "end_turn",
+   "temperature": [
+    null
+   ],
+   "temperature_present": [
+    false
+   ],
+   "thinking_model_usage": 0,
+   "thinking_settle": 0,
+   "usd": 0.00442,
+   "wall_s": 2.576
+  },
+  {
+   "answer": "(1) Total ways C(16,3)=560. Favorable: 7·5·4=140. Probability 140/560=1/4.\n\n(2) The exponent of 2 in n! is n minus the number of 1s in the binary representation of n. We need n − s(n) ≥ 20. For n=22: ",
+   "anthropic_beta": [
+    "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24,extended-cache-ttl-2025-04-11"
+   ],
+   "anthropic_beta_chars": [
+    248
+   ],
+   "arm": "between_tools_no_clear",
+   "blocks": [
+    {
+     "text": 1
+    }
+   ],
+   "body_bytes": [
+    2302
+   ],
+   "context_management": [
+    null
+   ],
+   "context_management_edits": [
+    null
+   ],
+   "context_management_present": [
+    false
+   ],
+   "error": null,
+   "error_messages": [],
+   "label": "D2",
+   "max_tokens": [
+    1024
+   ],
+   "model": "claude-sonnet-5-5",
+   "output_config": [
+    {
+     "effort": "medium"
+    }
+   ],
+   "output_tokens": 242,
+   "reported_usd": 0.0046960000000000005,
+   "request_thinking": [
+    {
+     "type": "between_tools"
+    }
+   ],
+   "requests": 1,
+   "response_thinking_tokens": [
+    0
+   ],
+   "statuses": [
+    200
+   ],
+   "stop_reason": "end_turn",
+   "temperature": [
+    null
+   ],
+   "temperature_present": [
+    false
+   ],
+   "thinking_model_usage": 0,
+   "thinking_settle": 0,
+   "usd": 0.004696,
+   "wall_s": 3.106
+  }
+ ],
+ "decision": {
+  "fail": "the model keeps 'thinking not guaranteed off' (SRV-OBS / SRV-TUTOR texts)",
+  "pass": "between_tools without a clear_thinking edit turns thinking off for the model on a tool-less call: an SRV-AGENT amendment may send it (CLAUDE_CODE_DISABLE_THINKING=1 + CLAUDE_CODE_EXTRA_BODY, tool-less calls only)",
+  "void": "fix the cause in a commit, log the void; a re-run is a new paid run (coordinator)"
+ },
+ "dry_run": false,
+ "env": {
+  "cli": "2.1.330",
+  "dry": false,
+  "sdk": "0.2.187",
+  "t": "env"
+ },
+ "models": {
+  "claude-sonnet-5-5": {
+   "between_tools_rejected": false,
+   "calls": {
+    "D1": {
+     "fail": [],
+     "void": []
+    },
+    "D2": {
+     "fail": [],
+     "void": []
+    }
+   },
+   "context_management_rejected": false,
+   "fail": [],
+   "outcome": "pass",
+   "void": []
+  }
+ },
+ "probe": 3,
+ "run_void": [],
+ "schema": 2,
+ "spend": {
+  "counted_usd": 0.009116,
+  "reported_usd": 0.009116,
+  "settled_usd": 0.009116
+ },
+ "stdout_noise_lines": 0
+}

@@ -32,7 +32,8 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 46.049736   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 46.058852   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+                         # (+ V.spike.thinking-probe probe 3 0.009116, 2026-12-06)
                          # (+ V.spike.thinking-probe 0.0117, 2026-12-05)
                          # (+ V.spike.prerequisites-cost joint runs 1.366091 + 1.893888 = 3.259979, 2026-12-05)
                          # (+ V.spike.intake-cost 0.096092, 2026-12-05)
@@ -165,6 +166,9 @@ budget:
     - { task: V.owner-judge-first, usd: 0.157790, date: 2026-12-04, funding: live_runs_usd,
         what: "ADR-0040 stage 2 confirmation run 1 (pre-registration fe3f53a22884, morning window, owner-confirm
           round 2); spikes/judge-first-confirm/results/fe3f53a22884/run-1-20261204T050527Z" }
+    - { task: V.spike.thinking-probe, usd: 0.009116, date: 2026-12-06, funding: live_runs_usd,
+        what: "thinking-probe probe 3 run 20261206T152221Z, 2 Sonnet calls, pass (0 thinking tokens);
+          spikes/thinking-probe/results/20261206T152221Z/" }
     - { task: V.spike.thinking-probe, usd: 0.0, date: 2026-12-06, funding: live_runs_usd,
         what: "thinking-probe probe 2 run 20261206T145451Z, 2 calls per model, both between_tools_rejected (all refused,
           $0); spikes/thinking-probe/results/20261206T145451Z/" }
@@ -3269,6 +3273,11 @@ tasks:
           by run 1) to probe 2's 2 calls per model (between_tools), inside the same $1 lifetime cap ($0.9883 left, upper estimate $0.546240)?
           Or the owner runs `bash spikes/thinking-probe/run.sh`" },
       probe3: { branch: V/thinking-probe-3,
+        result: "2026-12-06 run 20261206T152221Z (owner confirm round 8), $0.009116: claude-sonnet-5-5 PASS — with
+          CLAUDE_CODE_DISABLE_THINKING=1 + CLAUDE_CODE_EXTRA_BODY thinking between_tools both calls were one 200 with
+          0 thinking tokens and no context_management. Opus 5.5 accepts no off value (probes 1-2). Next: SRV-AGENT
+          FR-AGENT-13 amendment (between_tools branch for Sonnet, tool-less only); an Opus DISABLE_THINKING-only
+          one-call probe is unmeasured (spikes/thinking-probe/RESULT.md 'Probe 3')",
         built: "README section 'Probe 3' (pre-registered 2026-12-06, revisions 1-3): claude-sonnet-5-5 only (Opus refused
           between_tools itself in probe 2; re-running it would re-roll), D1, D2 with probe 2's arm plus
           CLAUDE_CODE_DISABLE_THINKING=1. CLI 2.1.330 bundle (static, $0): the only edit builder adds

@@ -594,6 +594,10 @@ permission guard in `prepare`), `run.sh` (comments and the ledger row's text); `
   (CLAUDE_CODE_EXTRA_BODY works on the wire) and got 400: Sonnet "`clear_thinking_20251015` strategy requires
   `thinking` to be enabled or adaptive", Opus "\"thinking.type.between_tools\" is not supported for this model."
   (corrected 2026-12-06, probe 3 revision 1: this line first gave Sonnet's message for both). $0. RESULT.md, "Probe 2".
+- 2026-12-06 15:22Z, agent, `bash spikes/thinking-probe/run.sh` (paid, probe 3, run `20261206T152221Z`, owner confirm
+  round 8): measured. claude-sonnet-5-5 **pass**: D1 and D2 each one request with `thinking: between_tools` and no
+  `context_management`, 200, text block only, 0 thinking tokens per response and on the settle path. $0.009116.
+  RESULT.md, "Probe 3".
 
 ## Review
 
