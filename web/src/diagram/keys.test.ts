@@ -65,6 +65,16 @@ describe('keyAllowed (FR-DIAGRAM-11)', () => {
     for (const e of [k('a'), k('v'), k('Delete'), k('Enter'), k('z', { ctrl: true })]) expect(keyAllowed('view', e, false), e.key).toBe(false);
   });
 
+  it('passes the allowed letters on a Russian layout by their code', async () => {
+    const { keyAllowed } = await import('./keys');
+    expect(keyAllowed('edit', k('я', { ctrl: true, code: 'KeyZ' }), false)).toBe(true);
+    expect(keyAllowed('edit', k('Я', { meta: true, shift: true, code: 'KeyZ' }), false)).toBe(true);
+    expect(keyAllowed('edit', k('ф', { code: 'KeyA' }), false)).toBe(true);
+    expect(keyAllowed('edit', k('м', { code: 'KeyV' }), false)).toBe(true);
+    expect(keyAllowed('edit', k('л', { ctrl: true, code: 'KeyK' }), false)).toBe(false);
+    expect(keyAllowed('edit', k('а', { code: 'KeyF' }), false)).toBe(false);
+  });
+
   it('passes plain characters and editing keys in the label editor, nothing with a modifier but undo and select-all', async () => {
     const { keyAllowed } = await import('./keys');
     for (const e of [k('f'), k('Ж'), k(' '), k('F', { shift: true }), k('Backspace'), k('Enter'), k('Escape'), k('Home'), k('ArrowLeft', { shift: true }), k('z', { meta: true }), k('a', { ctrl: true })])

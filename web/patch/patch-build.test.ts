@@ -173,6 +173,22 @@ describe('tampered builds reject naming the code (FR-DIAGRAM-2)', () => {
     await expect(run(root, join(root, 'dist'))).rejects.toThrow(/patch_output/);
   }, 120_000);
 
+  it('rewrites and scans the one stylesheet of a build with cssCodeSplit: false (the output hooks run after Vite\'s CSS)', async () => {
+    const root = oneImport();
+    const out = join(root, 'dist');
+    await build({
+      configFile: false, logLevel: 'silent', root, plugins: [excalidrawPatch()],
+      build: { outDir: out, emptyOutDir: true, assetsInlineLimit: 0, cssCodeSplit: false },
+    });
+    const css = walk(out).filter((f) => f.endsWith('.css'));
+    expect(css.length).toBeGreaterThan(0);
+    for (const f of css) {
+      const text = readFileSync(f, 'utf8');
+      expect(text.includes('#excalidraw-patch:'), f).toBe(false);
+      expect(text, f).toMatch(/url\("?excalidraw-patch\/[0-9a-f]{12}\.png"?\)/);
+    }
+  }, 120_000);
+
   it('writes the used: false manifest for a root that never imports the package', async () => {
     const root = fixture('unused', { 'main.js': 'console.log(1);\n' });
     expect(await run(root, join(root, 'dist'))).toEqual({ used: false, version: PINNED.version, files: {}, rows: [], assets: [], fonts: [] });

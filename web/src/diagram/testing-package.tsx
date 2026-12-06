@@ -12,9 +12,14 @@ export interface StubApi {
   getSceneElements: () => SceneElement[];
   updateScene: (d: { elements?: readonly SceneElement[] }) => void;
   scrollToContent: () => void;
+  refresh: () => void;
+  getAppState: () => { scrollX: number; scrollY: number; zoom: { value: number } };
 }
-export const stub: { props: Record<string, unknown> | null; api: StubApi | null; renders: number } = { props: null, api: null, renders: 0 };
+export const stub: { props: Record<string, unknown> | null; api: StubApi | null; renders: number; ignoreUpdates: boolean } = {
+  props: null, api: null, renders: 0, ignoreUpdates: false,
+};
 
+/** As the package does: an update is followed, after it returns, by an onChange with the new scene. */
 export const makeApi = (initial: readonly SceneElement[]): StubApi => {
   const api: StubApi = {
     scene: [...initial],
@@ -23,12 +28,15 @@ export const makeApi = (initial: readonly SceneElement[]): StubApi => {
     getSceneElements: () => api.scene,
     updateScene: ({ elements }) => {
       if (elements === undefined) return;
-      api.scene = [...elements];
-      api.updates.push(api.scene);
+      api.updates.push([...elements]);
+      if (!stub.ignoreUpdates) api.scene = [...elements];
+      queueMicrotask(() => (stub.props?.onChange as ((els: readonly SceneElement[]) => void) | undefined)?.(api.scene));
     },
     scrollToContent: () => {
       api.scrolls += 1;
     },
+    refresh: () => undefined,
+    getAppState: () => ({ scrollX: 0, scrollY: 0, zoom: { value: 1 } }),
   };
   return api;
 };

@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  CSS_DATA_URL, type Emit, FONTS, FONT_OUT, PINNED, type PatchError, ROWS, TARGETS, type Target, applyRows, checkAsset,
+  ASSET_COUNT, CSS_DATA_URL, type Emit, FONTS, FONT_OUT, PINNED, type PatchError, ROWS, TARGETS, type Target, applyRows, checkAsset,
   checkGraph, checkLoads, checkManifest, checkOutput, checkRows, decodeDataUrl, excalidrawPatch, isUsed,
   packageCssDataUrls, packageRoot, verifyPin, verifyVersion,
 } from './excalidraw-patch';
@@ -162,8 +162,10 @@ describe('fails closed with its code', () => {
     const good = {
       used: true, version: PINNED.version, files: { ...PINNED.files },
       rows: ROWS.map((r) => ({ id: r.id, file: r.file, matches: r.edits.map((e) => e.count) })),
-      assets: [], fonts: FONTS.map((f) => `${FONT_OUT}/${f}`),
+      assets: [] as string[], fonts: FONTS.map((f) => `${FONT_OUT}/${f}`),
     };
+    expect(code(() => checkManifest({ ...good, assets: good.assets.slice(1) }))).toBe('patch_output');
+    good.assets = Array.from({ length: ASSET_COUNT }, (_, i) => `assets/excalidraw-patch/${i}.png`);
     expect(code(() => checkManifest(good))).toBeNull();
     expect(code(() => checkManifest({ ...good, rows: good.rows.slice(1) }))).toBe('patch_output');
     expect(code(() => checkManifest({ ...good, fonts: good.fonts.slice(1) }))).toBe('patch_output');

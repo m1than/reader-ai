@@ -191,14 +191,22 @@ export const guard = <E extends SceneElement>(
     if (base === undefined) return;
     const now = byId.get(id);
     const baseLabel = labelOf(baseline, id);
-    const nowLabel = labelOf(elements, id);
-    if (changed(now, base, fields) || (edge && bindingsChanged(now, base))) {
-      // Keep the live binding list (a learner's arrow bound to a given node), restore everything compared.
-      const bound = now?.boundElements ?? base.boundElements ?? null;
+    const nowLabel = baseLabel === undefined ? undefined : byId.get(baseLabel.id);
+    // The container must list exactly its baseline label among its bound texts (the package's label editor can drop
+    // that entry and then bind a second label); other bound elements (a learner's arrows) are kept.
+    const texts = (now?.boundElements ?? []).filter((b) => b.type === 'text').map((b) => b.id);
+    const labelEntryWrong = baseLabel !== undefined && (texts.length !== 1 || texts[0] !== baseLabel.id);
+    if (changed(now, base, fields) || (edge && bindingsChanged(now, base)) || labelEntryWrong) {
+      const kept = (now?.boundElements ?? base.boundElements ?? []).filter((b) => b.type !== 'text');
+      const bound = baseLabel === undefined ? kept : [...kept, { id: baseLabel.id, type: 'text' }];
       restore.set(id, bump({ ...structuredClone(base), boundElements: bound } as E, now?.version ?? base.version ?? 0));
     }
     if (baseLabel !== undefined && labelText(nowLabel) !== labelText(baseLabel))
       restore.set(baseLabel.id, bump(structuredClone(baseLabel) as E, nowLabel?.version ?? baseLabel.version ?? 0));
+    // Any other live text bound to the protected element (a second label) is marked deleted.
+    for (const t of elements)
+      if (t.type === 'text' && t.containerId === id && t.id !== baseLabel?.id && t.isDeleted !== true)
+        restore.set(t.id, bump({ ...t, isDeleted: true } as E, t.version ?? 0));
   };
   for (const id of keep.nodes) check(id, NODE_FIELDS, false);
   for (const id of keep.edges) check(id, EDGE_FIELDS, true);
@@ -211,11 +219,8 @@ export const guard = <E extends SceneElement>(
       dirty = true;
       continue;
     }
-    if (e.isDeleted === true) {
-      out.push(e);
-      continue;
-    }
     const faults = elementFaults(e as unknown as Record<string, unknown>);
+    // Refused types go even when marked deleted: validateScene refuses them in any state.
     if (faults.includes('element_type_refused')) {
       dirty = true;
       continue;

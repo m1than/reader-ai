@@ -9,7 +9,7 @@ import type { CanvasHandle, CanvasProps } from './Canvas';
 import { CANVAS_ATTR, stopDrops } from './keys';
 import en from './messages.en';
 import { type Reading, type SceneElement, elementFaults } from './scene';
-import { type CanvasRole, type DiagramSpec, type Lang, type Pair, type TextView, WORDS, accessibleName, toText } from './spec';
+import { BLANK_LABEL, type CanvasRole, type DiagramSpec, type Lang, type Pair, type TextView, WORDS, accessibleName, toText } from './spec';
 
 /** The lazy canvas chunk (FR-DIAGRAM-1); a module-level function so a test can make the import fail. */
 export const loadCanvas = () => import('./Canvas');
@@ -25,10 +25,13 @@ const themeNow = (): 'light' | 'dark' => {
   return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 };
 
-class LoadBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+class LoadBoundary extends Component<{ fallback: ReactNode; children: ReactNode; onFail?: () => void }, { failed: boolean }> {
   override state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+  override componentDidCatch() {
+    this.props.onFail?.();
   }
   override render() {
     return this.state.failed ? this.props.fallback : this.props.children;
@@ -64,10 +67,12 @@ export interface CanvasBoxProps {
   onScene?: (elements: readonly SceneElement[]) => void;
   /** The text view shown when the canvas is refused or fails to load. */
   fallbackView: TextView;
+  /** The canvas is gone (refused, given up or not loaded): the host withdraws its controls (FR-DIAGRAM-8 (a)). */
+  onGone?: () => void;
 }
 
 /** The canvas container: it wraps one Excalidraw mount and nothing else (FR-DIAGRAM-8). */
-export function CanvasBox({ spec, role, lang, onReady, onScene, fallbackView }: CanvasBoxProps) {
+export function CanvasBox({ spec, role, lang, onReady, onScene, fallbackView, onGone }: CanvasBoxProps) {
   const t = useDiagramT();
   const { lang: uiLang } = useLocale();
   const ref = useRef<HTMLDivElement>(null);
@@ -86,7 +91,10 @@ export function CanvasBox({ spec, role, lang, onReady, onScene, fallbackView }: 
   );
   const props: CanvasProps = {
     spec, role, lang, uiLang, theme: themeNow(),
-    onRefused: () => setState('refused'),
+    onRefused: () => {
+      setState('refused');
+      onGone?.();
+    },
     onGuard: () => setGuards((n) => n + 1),
     onScene: scene,
     ...(onReady ? { onReady } : {}),
@@ -94,7 +102,7 @@ export function CanvasBox({ spec, role, lang, onReady, onScene, fallbackView }: 
   const fallback = (line: 'invalid' | 'load_failed') => <DiagramFallback spec={spec} view={fallbackView} lang={lang} line={line} />;
   if (state === 'refused') return fallback('invalid');
   return (
-    <LoadBoundary fallback={fallback('load_failed')}>
+    <LoadBoundary fallback={fallback('load_failed')} {...(onGone ? { onFail: onGone } : {})}>
       <div
         ref={ref}
         className="diagram-canvas"
@@ -132,27 +140,36 @@ export function LooseCounts({ reading, t }: { reading: Reading; t: DT }) {
 }
 
 /** The keyboard form: "A → B" from the given nodes, the verb in the course language; its list is the scene's pairs. */
+/** Node names a view may show: a blank node is "?" ("?1", "?2" … when there are several), never its label. */
+export const shownNames = (spec: DiagramSpec, blank: ReadonlySet<string>): Map<string, string> => {
+  const blanks = spec.nodes.filter((n) => blank.has(n.id));
+  return new Map(
+    spec.nodes.map((n) => [n.id, blank.has(n.id) ? (blanks.length > 1 ? `${BLANK_LABEL}${blanks.indexOf(n) + 1}` : BLANK_LABEL) : n.label]),
+  );
+};
+
 export function PairForm({
-  spec, verb, pairs, onAdd, onRemove, t,
-}: { spec: DiagramSpec; verb: string; pairs: readonly Pair[]; onAdd: (p: Pair) => void; onRemove: (p: Pair) => void; t: DT }) {
+  spec, verb, pairs, onAdd, onRemove, t, blank = new Set(),
+}: { spec: DiagramSpec; verb: string; pairs: readonly Pair[]; onAdd: (p: Pair) => void; onRemove: (p: Pair) => void; t: DT; blank?: ReadonlySet<string> }) {
   const id = useId();
   const first = spec.nodes[0]?.id ?? '';
   const second = spec.nodes[1]?.id ?? first;
   const [from, setFrom] = useState(first);
   const [to, setTo] = useState(second);
-  const name = (n: string) => spec.nodes.find((x) => x.id === n)?.label ?? n;
+  const names = shownNames(spec, blank);
+  const name = (n: string) => names.get(n) ?? n;
   return (
     <fieldset className="diagram-form">
       <legend>{t('form.legend')}</legend>
       <div className="diagram-form-row">
         <label htmlFor={`${id}-from`}>{t('form.from')}</label>
         <select id={`${id}-from`} value={from} onChange={(e) => setFrom(e.target.value)}>
-          {spec.nodes.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
+          {spec.nodes.map((n) => <option key={n.id} value={n.id}>{name(n.id)}</option>)}
         </select>
         <span className="diagram-verb">→ {verb} →</span>
         <label htmlFor={`${id}-to`}>{t('form.to')}</label>
         <select id={`${id}-to`} value={to} onChange={(e) => setTo(e.target.value)}>
-          {spec.nodes.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
+          {spec.nodes.map((n) => <option key={n.id} value={n.id}>{name(n.id)}</option>)}
         </select>
         <button type="button" className="acme-button" data-size="sm" disabled={from === to} onClick={() => onAdd([from, to])}>
           {t('form.add')}

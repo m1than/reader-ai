@@ -40,6 +40,8 @@ export function GraphAnswer({ item, spec, lang, submit, onCanvas }: GraphAnswerP
     onCanvas?.(h);
   }, [onCanvas]);
   const onScene = useCallback((els: readonly SceneElement[]) => setElements(els), []);
+  const [gone, setGone] = useState(false);
+  const onGone = useCallback(() => setGone(true), []);
 
   if (!checked.ok || checked.value.id !== item.answer.diagram)
     return <p className="diagram-invalid" role="status">{t('invalid')}</p>;
@@ -67,8 +69,8 @@ export function GraphAnswer({ item, spec, lang, submit, onCanvas }: GraphAnswerP
   const counts = outcome === null ? null : diff(outcome.pairs, graphKey(s, item.answer.rel));
   return (
     <div className="diagram diagram-graph" data-role="graph">
-      <CanvasBox spec={s} role="draw" lang={lang} onReady={onReady} onScene={onScene} fallbackView="graph-before" />
-      {outcome === null ? (
+      <CanvasBox spec={s} role="draw" lang={lang} onReady={onReady} onScene={onScene} fallbackView="graph-before" onGone={onGone} />
+      {gone && outcome === null ? null : outcome === null ? (
         <div className="diagram-controls">
           <PairForm
             spec={s}

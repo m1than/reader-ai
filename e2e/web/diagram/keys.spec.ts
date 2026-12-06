@@ -1,9 +1,10 @@
 // @trace FR-DIAGRAM-11
 // Shortcuts by allow-list in the built page: open, save, export, link, help, the command palette and the hidden tools
 // (frame, image, laser), each pressed with a node selected, change neither the active tool, the element count nor the
-// open dialogs, and open no file chooser; the allowed keys still work.
+// open dialogs, and open no file chooser; the allowed keys still work: the tools, zoom, undo and redo of a drawn arrow
+// and of a keyboard-added one.
 import { expect, test } from '@playwright/test';
-import { box, centre, elements, openCase, ready } from './lib';
+import { addByKeyboard, box, centre, drawArrow, elements, openCase, ready } from './lib';
 
 const activeTool = (page: import('@playwright/test').Page) =>
   page.evaluate(() => (document.querySelector('[data-diagram-canvas] .App-toolbar input[type="radio"]:checked') as HTMLInputElement | null)?.getAttribute('data-testid') ?? null);
@@ -46,6 +47,19 @@ test('blocked shortcuts do nothing; allowed ones work', async ({ page }) => {
   expect(await zoom()).not.toBe(z0);
   await page.keyboard.press('ControlOrMeta+0');
   expect(await zoom()).toBe('100%');
+  // Undo and redo: an arrow drawn on the canvas and one added by the keyboard form.
+  const arrows = async () => (await elements(page, key)).filter((e) => e.type === 'arrow').length;
+  await drawArrow(page, key, 'dia:synthetic-sets/sets', 'dia:synthetic-sets/pairs');
+  expect(await arrows()).toBe(1);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(arrows).toBe(0);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect.poll(arrows).toBe(1);
+  await addByKeyboard(page, key, 'func', 'graphs');
+  await expect.poll(arrows).toBe(2);
+  await box(page, key).locator('.excalidraw').first().focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(arrows).toBe(1);
   expect(await cap.violations()).toEqual([]);
   expect(cap.foreign).toEqual([]);
 });

@@ -766,7 +766,8 @@ invariants:
       served at `/__diagram__/` under the same CSP, is a third build with the same inputs. [unit]
       web/src/app/stale.test.ts (over web/test-server/stale.mjs): fresh, a stale dist, a stale Storybook build, a
       stale or missing harness build, a missing build, each listed input newer than the builds, a newer `.DS_Store`
-      ignored, a newer file under `patch/harness/dist/` ignored. [browser] e2e/web/diagram/fonts.spec.ts: a missing
+      ignored, a newer file under `patch/harness/dist/` ignored (that directory only: a `dist` elsewhere under an input
+      directory is an input). [browser] e2e/web/diagram/fonts.spec.ts: a missing
       file under `/assets/`, `/storybook/assets/` and `/__diagram__/assets/` answers 404, not `text/html`.
 
 nfr:

@@ -27,6 +27,7 @@ const ru: Translation<typeof en> = {
   'form.empty': 'Стрелок пока нет.',
   'form.list': 'Ваши стрелки',
   'blank.field': 'Пропущенная подпись рядом с {neighbours}',
+  'blank.field_alone': 'Пропущенная подпись {name}',
   'blank.correct': 'Верно: {label}',
   'blank.expected': 'Ожидалось: {label}',
   reference: 'Эталонная схема',

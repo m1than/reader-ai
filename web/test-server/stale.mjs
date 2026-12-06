@@ -11,8 +11,8 @@ import { join, relative, sep } from 'node:path';
 export const INPUT_DIRS = ['src', '.storybook', 'vendor', 'patch'];
 export const INPUT_FILES = ['index.html', 'package.json', 'package-lock.json', 'vite.config.ts'];
 export const BUILDS = ['dist/index.html', 'storybook-static/index.json', 'patch/harness/dist/index.html'];
-/** Directories below an input directory that hold build output, not input. */
-export const IGNORED_DIRS = ['dist', 'node_modules'];
+/** Build output inside an input directory (the harness build), relative to the web root: not an input. */
+export const IGNORED_DIRS = ['patch/harness/dist'];
 
 const mtime = (path) => {
   try {
@@ -22,23 +22,26 @@ const mtime = (path) => {
   }
 };
 
-const newestIn = (dir) => {
+const newestIn = (webRoot, dir) => {
   let entries;
   try {
-    entries = readdirSync(dir, { recursive: true, withFileTypes: true });
+    entries = readdirSync(join(webRoot, dir), { recursive: true, withFileTypes: true });
   } catch {
     return 0;
   }
+  const ignored = (path) => {
+    const rel = relative(webRoot, path).split(sep).join('/');
+    return IGNORED_DIRS.some((d) => rel === d || rel.startsWith(`${d}/`));
+  };
   return entries
-    .filter((d) => d.isFile() && d.name !== '.DS_Store')
-    .filter((d) => !relative(dir, d.parentPath).split(sep).some((part) => IGNORED_DIRS.includes(part)))
+    .filter((d) => d.isFile() && d.name !== '.DS_Store' && !ignored(d.parentPath))
     .reduce((m, d) => Math.max(m, mtime(join(d.parentPath, d.name)) ?? 0), 0);
 };
 
 /** The builds under `webRoot` that are missing or older than the newest input. */
 export const staleBuilds = (webRoot) => {
   const inputs = Math.max(
-    ...INPUT_DIRS.map((d) => newestIn(join(webRoot, d))),
+    ...INPUT_DIRS.map((d) => newestIn(webRoot, d)),
     ...INPUT_FILES.map((f) => mtime(join(webRoot, f)) ?? 0),
   );
   return BUILDS.filter((b) => (mtime(join(webRoot, b)) ?? -1) < inputs);

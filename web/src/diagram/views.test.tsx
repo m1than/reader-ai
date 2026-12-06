@@ -70,7 +70,12 @@ describe('roles (FR-DIAGRAM-12)', () => {
     const f = await fakeOf(s, 'completion');
     const label = f.elements.find((e) => e.type === 'text' && e.containerId === `${s.id}/rain`);
     expect(label?.text).toBe('?');
-    expect(screen.getByLabelText('Missing label next to Облако, Река')).toBeTruthy();
+    // Named by the shown edges only (rain → river is the blank edge), and the form names the blank node "?".
+    expect(screen.getByLabelText('Missing label next to Облако')).toBeTruthy();
+    const options = screen.getAllByRole('option').map((o) => o.textContent);
+    expect(options).not.toContain('Осадки');
+    expect(options).toContain('?');
+    expect(document.body.textContent).not.toContain('Осадки');
     expect(screen.getByRole('group', { name: 'Arrows by keyboard' })).toBeTruthy();
     const before = document.querySelector('[data-diagram-canvas]')?.getAttribute('data-guard-updates');
     act(() => f.draw(f.elements.map((e) => (e.id === label?.id ? { ...e, text: 'Дождь', originalText: 'Дождь' } : e))));

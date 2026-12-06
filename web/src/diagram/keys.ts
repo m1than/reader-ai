@@ -28,11 +28,12 @@ export const ALLOWED_KEYS: Readonly<Record<KeyView, readonly Combo[]>> = {
   edit: [
     ...NAV,
     ...ZOOM,
-    // the selection and arrow tools
-    { key: 'v' }, { key: '1' }, { key: 'a' }, { key: '5' },
+    // the selection and arrow tools (letters also by `code`, so a Russian layout works)
+    { key: 'v' }, { code: 'KeyV' }, { key: '1' }, { key: 'a' }, { code: 'KeyA' }, { key: '5' },
     { key: 'Enter' }, { key: 'Delete' }, { key: 'Backspace' },
     // undo and redo
-    { key: 'z', mod: true }, { key: 'z', mod: true, shift: true }, { key: 'y', mod: true },
+    { key: 'z', mod: true }, { code: 'KeyZ', mod: true }, { key: 'z', mod: true, shift: true }, { code: 'KeyZ', mod: true, shift: true },
+    { key: 'y', mod: true }, { code: 'KeyY', mod: true },
   ],
 };
 

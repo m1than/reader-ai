@@ -25,6 +25,7 @@ const en = {
   'form.empty': 'No arrows yet.',
   'form.list': 'Your arrows',
   'blank.field': 'Missing label next to {neighbours}',
+  'blank.field_alone': 'Missing label {name}',
   'blank.correct': 'Correct: {label}',
   'blank.expected': 'Expected: {label}',
   reference: 'Reference diagram',

@@ -208,7 +208,9 @@ requirements:
       `PINNED` and `FONTS`, never against a hand-copied list; (c) the emitted assets are decoded from the package's
       own bytes and named by content hash under `assets/excalidraw-patch/`. A JS row writes the asset's URL as
       `${base}${fileName}`, which the browser resolves against the document (right for base `/` and for `./` under
-      `/storybook/`); a CSS row writes a placeholder that `generateBundle` replaces with the asset's path relative to
+      `/storybook/`); a CSS row writes a placeholder that `generateBundle` (with `order: 'post'`, after Vite's CSS
+      plugin has emitted every stylesheet: with `build.cssCodeSplit: false` it emits the one stylesheet after the
+      plugins' normal-order hooks, so an earlier hook never saw it; code review round 1, reproduced) replaces with the asset's path relative to
       the emitted stylesheet that holds it (a CSS `url()` resolves against the stylesheet, so `./assets/…` from
       `assets/index-….css` would point to `assets/assets/…`). An SVG must start with `<svg` and contain
       no `<script`, no `on…=` attribute and no `href`, and a PNG must start with its signature, else `patch_asset` (a
@@ -316,8 +318,11 @@ requirements:
   - id: FR-DIAGRAM-8
     text: >-
       **Every boundary.** (a) **Serve:** `validateScene` runs on every scene before it reaches the component, as
-      `initialData` or through `updateScene`; a refused scene renders the text equivalent and the line "This diagram
-      cannot be shown." (b) **Paste**, in three lines, because in 0.18.1 the package adds HTML ("mixed") content before
+      `initialData` or through `updateScene` (the re-measure, the guard's restore, the keyboard form's edits), and on
+      every scene the component reports to its host, so (e)'s pairs and counts are read only from an accepted scene; a
+      refused scene renders the text equivalent and the line "This diagram cannot be shown.", and the host withdraws
+      its controls (no form, no Check or Submit over a scene that is gone). The guard drops refused element types even
+      when they are marked deleted. (b) **Paste**, in three lines, because in 0.18.1 the package adds HTML ("mixed") content before
       it calls `onPaste`, and the context menu's "Paste" calls its handler with no DOM `paste` event (read in
       `dist/prod/index.js`, ADR-0047 Decision 1): (1) a listener on `window` in the capture phase stops
       (`preventDefault` and `stopImmediatePropagation`) every `paste` event while the focused element is inside a
@@ -349,7 +354,12 @@ requirements:
       these differs from the built scene: `x`, `y`, `width`, `height`, `angle`, `locked`, `isDeleted`, or its bound
       label's text (`originalText`, else `text`, and that label's `isDeleted`). `boundElements`, `version`,
       `versionNonce`, `updated` and `seed` are not compared: drawing an arrow to a given node binds it, which changes
-      `boundElements` and the version fields only, and calls no `updateScene`. "The built scene" is the guard's baseline, a deep copy (measured at
+      `boundElements` and the version fields only, and calls no `updateScene`; except that a protected element's
+      `boundElements` must still list its baseline label: an entry the package's label editor dropped is restored, and
+      any other text bound to a protected element (a second label the editor created) is marked deleted (code review
+      round 1, reproduced: Enter on a given node, clear the label, Enter again, type). Every update the component
+      makes passes `validateScene` first (FR-DIAGRAM-8 (a)); the guard updates with `captureUpdate: NEVER`, so undo
+      never replays a refused change. "The built scene" is the guard's baseline, a deep copy (measured at
       Green: the package mutates element objects in place during a drag, so a baseline that shared them would move
       with the node): the elements as the package holds them after
       its first restore of the served scene (the package normalises elements on load, so the converter's raw output
@@ -406,7 +416,10 @@ requirements:
       is imported (so before any listener the package registers on `window`), stops every such combination
       (`preventDefault` and `stopImmediatePropagation`). This blocks open (Ctrl+O), save
       (Ctrl+S), the export dialog (Ctrl+Shift+E), the link editor (Cmd+K, Ctrl+K), help (`?`) and every hidden tool
-      (frame `f`, image `9`, laser `k`, the library, embeddable, text-to-diagram).
+      (frame `f`, image `9`, laser `k`, the library, embeddable, text-to-diagram). Allowed letters also match by
+      `code` (KeyV, KeyA, KeyZ, KeyY), so they work on a Russian layout. Inside the container the filter also stops
+      typing in the package's own inputs (the link editor, the hex colour field): those inputs are not needed and
+      stay unusable.
     tests_planned:
       - "keys.test.ts [unit]: the filter passes exactly ALLOWED_KEYS per view and the editing keys in the label editor; the window listener is registered before Canvas.tsx is imported and ignores keys whose focus is outside every canvas container"
       - "e2e/web/diagram/keys.spec.ts [browser]: Ctrl+O, Ctrl+S, Ctrl+Shift+E, Cmd+K, Ctrl+K, Ctrl+/, Ctrl+Shift+P, ?, f, 9, k, each pressed with a node selected, change neither the active tool, the element count nor the open dialogs, and open no file chooser; every ALLOWED_KEYS entry still works"
@@ -418,7 +431,9 @@ requirements:
       learner session's id, or null with no learner session; FR-DIAGRAM-13's posts use it and `cellId`) renders ADR-0047 Decision 5's role: `worked`
       (view mode, every element locked); `completion` (given elements held by the guard, each `blank` node's label shown as "?"
       and each `blank` edge absent; the learner types each missing label into a text field beside the canvas, named
-      by its neighbours, and draws the missing edges on the canvas or with the keyboard form; the canvas labels are
+      by its neighbours along the shown edges (a blank neighbour as "?"), and draws the missing edges on the canvas or
+      with the keyboard form, which names a blank node "?" ("?1", "?2" when there are several), so neither shows a
+      blanked label or a blanked edge; the canvas labels are
       never edited, so FR-DIAGRAM-9's guard restores any change to them; "Check" shows the reference and the
       difference, a typed label compared with its reference after trimming and Unicode NFC normalisation; with an
       empty `blank`, the worked view); `draw` (given nodes held by the guard, no edges; the learner draws, then "Check" shows the reference and

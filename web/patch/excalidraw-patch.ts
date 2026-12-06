@@ -36,6 +36,7 @@ export const FONTS = [
 export const FONT_OUT = 'assets/excalidraw/fonts/Excalifont';
 export const ASSET_OUT = 'assets/excalidraw-patch';
 export const MANIFEST = '.vite/excalidraw-patch.json';
+export const ASSET_COUNT = 7;
 
 export const CODES = [
   'patch_version', 'patch_sha256', 'patch_anchor', 'patch_row_missing', 'patch_module_outside', 'patch_double_load',
@@ -278,6 +279,8 @@ export const checkManifest = (m: Manifest, rows: readonly Row[] = ROWS): void =>
   if (m.version !== PINNED.version) fail('patch_output', `manifest version ${m.version}`);
   if (JSON.stringify(Object.entries(m.files).sort()) !== JSON.stringify(Object.entries(PINNED.files).sort()))
     fail('patch_output', 'manifest sha256 differ from PINNED');
+  // The distinct files decoded from the package's data: URLs (by content hash; measured at Green: 7).
+  if (m.assets.length !== ASSET_COUNT) fail('patch_output', `manifest lists ${m.assets.length} assets, expected ${ASSET_COUNT}`);
   const fonts = FONTS.map((f) => `${FONT_OUT}/${f}`);
   if (JSON.stringify([...m.fonts].sort()) !== JSON.stringify([...fonts].sort())) fail('patch_output', 'manifest fonts differ from FONTS');
 };
@@ -365,7 +368,11 @@ export const excalidrawPatch = (options: PatchOptions = {}): Plugin => {
       checkRows(appliedIds, rows);
       checkLoads(root, loads);
     },
-    generateBundle(_options, bundle) {
+    // `order: 'post'`: after Vite's CSS plugin, which with `build.cssCodeSplit: false` emits the one stylesheet in its
+    // own generateBundle (code review round 1: a normal-order hook never saw it, and the build exited 0).
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
       for (const f of Object.values(bundle)) {
         if (f.type !== 'asset' || !f.fileName.endsWith('.css') || typeof f.source !== 'string') continue;
         const dir = posix.dirname(f.fileName);
@@ -389,6 +396,7 @@ export const excalidrawPatch = (options: PatchOptions = {}): Plugin => {
         manifest = emptyManifest(version);
       }
       this.emitFile({ type: 'asset', fileName: MANIFEST, source: `${JSON.stringify(manifest, null, 2)}\n` });
+      },
     },
   };
 };

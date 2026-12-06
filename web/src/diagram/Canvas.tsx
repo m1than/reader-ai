@@ -2,7 +2,7 @@
 // React.lazy (DiagramView, GraphAnswer). It builds the scene from a validated spec (FR-DIAGRAM-5), refuses a scene
 // validateScene refuses (FR-DIAGRAM-7, FR-DIAGRAM-8 (a)), mounts Excalidraw with every egress UI off (FR-DIAGRAM-10),
 // re-measures the labels once the fonts are ready, and runs the in-session guard on every change (FR-DIAGRAM-9).
-import { Excalidraw, MainMenu, convertToExcalidrawElements } from '@excalidraw/excalidraw';
+import { CaptureUpdateAction, Excalidraw, MainMenu, convertToExcalidrawElements } from '@excalidraw/excalidraw';
 import '@excalidraw/excalidraw/index.css';
 import type { OrderedExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
@@ -41,6 +41,7 @@ export interface CanvasProps {
 }
 
 type El = OrderedExcalidrawElement;
+type Capture = 'NEVER' | 'IMMEDIATELY';
 /** Consecutive guard updates after which the scene is given up as unholdable (fail closed). */
 const MAX_GUARD_RUN = 5;
 
@@ -83,6 +84,31 @@ export default function Canvas(props: CanvasProps) {
     if (built === null) host.current.onRefused?.();
   }, [built]);
 
+  /** Fail closed: the scene is given up and the host shows the fallback and withdraws its controls. */
+  const giveUp = () => {
+    if (refused.current) return;
+    refused.current = true;
+    onRefused();
+  };
+  /** FR-DIAGRAM-8 (a): every scene handed to the package passes validateScene first; a refused one is given up. */
+  const commit = (to: ExcalidrawImperativeAPI, elements: readonly SceneElement[], capture: Capture): boolean => {
+    if (refused.current) return false;
+    if (!validateScene({ elements }).ok) {
+      giveUp();
+      return false;
+    }
+    updating.current = true;
+    to.updateScene({ elements: elements as El[], captureUpdate: CaptureUpdateAction[capture] });
+    updating.current = false;
+    return true;
+  };
+  /** FR-DIAGRAM-8 (a), (e): the host hears only of an accepted scene; its pairs and counts are read from it. */
+  const report = (elements: readonly SceneElement[]) => {
+    if (refused.current) return;
+    if (!validateScene({ elements }).ok) giveUp();
+    else onScene(elements);
+  };
+
   // Once mounted: wait for the fonts, convert again so labels are measured with Excalifont, take the baseline.
   useEffect(() => {
     if (api === null) return;
@@ -92,14 +118,11 @@ export default function Canvas(props: CanvasProps) {
       await document.fonts.ready;
       if (!live) return;
       const measured = toExcalidraw(spec, role, lang, convertToExcalidrawElements);
-      if (!validateScene({ elements: measured }).ok) return;
       // The built elements are replaced, their bound labels too (a converted label gets a fresh id each time).
       const ids = new Set([...measured, ...(built ?? [])].map((e) => e.id));
       const current = api.getSceneElements();
       const learner = current.filter((e) => !ids.has(e.id) && !(e.type === 'text' && e.containerId != null && ids.has(e.containerId)));
-      updating.current = true;
-      api.updateScene({ elements: [...measured, ...learner] });
-      updating.current = false;
+      if (!commit(api, [...measured, ...learner], 'NEVER')) return;
       baseline.current = snapshot(api.getSceneElements());
       api.scrollToContent(undefined, { fitToContent: true, animate: false });
       onReady?.({
@@ -123,21 +146,18 @@ export default function Canvas(props: CanvasProps) {
             regenerateIds: false,
           });
           if (arrow === undefined) return;
-          updating.current = true;
-          api.updateScene({ elements: bindPair(els, arrow, a.id, b.id) });
-          updating.current = false;
+          // Undoable, as a drawn arrow is.
+          if (!commit(api, bindPair(els, arrow, a.id, b.id), 'IMMEDIATELY')) return;
           baseline.current = snapshot(api.getSceneElements());
-          onScene?.(api.getSceneElements());
+          report(api.getSceneElements());
         },
         removePair: (pair, exclude) => {
-          updating.current = true;
-          api.updateScene({ elements: removePair(api.getSceneElements(), spec, pair, exclude) });
-          updating.current = false;
+          if (!commit(api, removePair(api.getSceneElements(), spec, pair, exclude), 'IMMEDIATELY')) return;
           baseline.current = snapshot(api.getSceneElements());
-          onScene?.(api.getSceneElements());
+          report(api.getSceneElements());
         },
       });
-      onScene?.(api.getSceneElements());
+      report(api.getSceneElements());
     })();
     return () => {
       live = false;
@@ -154,20 +174,23 @@ export default function Canvas(props: CanvasProps) {
     const g = guard(elements, baseline.current, keep);
     if (!g.changed) {
       guardRun.current = 0;
-      onScene?.(elements);
+      report(elements);
       return;
     }
     guardRun.current += 1;
     if (guardRun.current > MAX_GUARD_RUN) {
-      refused.current = true;
-      onRefused?.();
+      giveUp();
       return;
     }
-    updating.current = true;
-    api.updateScene({ elements: g.elements });
-    updating.current = false;
-    onGuard?.();
-    onScene?.(api.getSceneElements());
+    // Never captured: undo cannot replay what the guard refused.
+    if (!commit(api, g.elements, 'NEVER')) return;
+    onGuard();
+    // The correction must hold in the package's own scene; if it does not, the scene is given up.
+    if (guard(api.getSceneElements(), baseline.current, keep).changed) {
+      giveUp();
+      return;
+    }
+    report(api.getSceneElements());
   };
 
   if (built === null) return null;

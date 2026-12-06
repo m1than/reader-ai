@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CanvasHandle } from './Canvas';
 import { type HiddenEdge, diffDrawn, refusePairs } from './diff';
 import { type Post, drawnEvent, postEvent, shownEvent } from './events';
-import { CanvasBox, LooseCounts, PairForm, TextEquivalent, arrowVerb, looseCount, useDiagramT } from './parts';
+import { CanvasBox, LooseCounts, PairForm, TextEquivalent, arrowVerb, looseCount, shownNames, useDiagramT } from './parts';
 import { type Reading, type SceneElement, fromScene, withoutShown } from './scene';
 import { type CanvasRole, type DiagramSpec, type Lang, type Pair, type Role, canvasRole, elementId, hiddenEdges, shownEdges, validate } from './spec';
 
@@ -71,17 +71,25 @@ function OpenView({
     onCanvas?.(h);
   }, [onCanvas]);
   const onScene = useCallback((els: readonly SceneElement[]) => setElements(els), []);
+  const [gone, setGone] = useState(false);
+  const onGone = useCallback(() => setGone(true), []);
 
   const editable = role !== 'worked';
   const reading = editable ? fromScene(withoutShown(elements, spec, role), spec) : emptyReading;
   const shownIds = useMemo(() => new Set(shownEdges(spec, role).map((e) => elementId(spec, e.id))), [spec, role]);
-  const blankNodes = role === 'completion' ? spec.nodes.filter((n) => (spec.blank ?? []).includes(n.id)) : [];
+  const blank = useMemo(() => new Set(role === 'completion' ? spec.blank ?? [] : []), [spec, role]);
+  const blankNodes = spec.nodes.filter((n) => blank.has(n.id));
+  // What the view may show: a blank node is "?" and a blank edge is absent, so a field is named only by its
+  // neighbours along the shown edges.
+  const names = shownNames(spec, blank);
   const neighbours = (id: string) =>
-    spec.edges
+    shownEdges(spec, role)
       .filter((e) => e.from === id || e.to === id)
-      .map((e) => spec.nodes.find((n) => n.id === (e.from === id ? e.to : e.from))?.label ?? '')
+      .map((e) => names.get(e.from === id ? e.to : e.from) ?? '')
       .filter((l) => l !== '')
       .join(', ');
+  const fieldName = (id: string) =>
+    neighbours(id) === '' ? t('blank.field_alone', { name: names.get(id) ?? '' }) : t('blank.field', { neighbours: neighbours(id) });
 
   const check = (force: boolean) => {
     const refused = refusePairs(reading.pairs, spec.nodes.map((n) => n.id));
@@ -96,15 +104,15 @@ function OpenView({
 
   return (
     <div className="diagram" data-role={role}>
-      <CanvasBox spec={spec} role={role} lang={lang} onReady={onReady} onScene={onScene} fallbackView={role} />
-      {editable && (
+      <CanvasBox spec={spec} role={role} lang={lang} onReady={onReady} onScene={onScene} fallbackView={role} onGone={onGone} />
+      {editable && !gone && (
         <div className="diagram-controls">
           {blankNodes.map((n) => {
             const typed = labels[n.id] ?? '';
             return (
               <p key={n.id} className="diagram-blank">
                 <label>
-                  {t('blank.field', { neighbours: neighbours(n.id) })}
+                  {fieldName(n.id)}
                   <input type="text" value={typed} onChange={(e) => setLabels({ ...labels, [n.id]: e.target.value })} />
                 </label>
                 {result !== null && (
@@ -122,6 +130,7 @@ function OpenView({
             onAdd={(p: Pair) => handle.current?.addPair(p)}
             onRemove={(p: Pair) => handle.current?.removePair(p, shownIds)}
             t={t}
+            blank={blank}
           />
           <LooseCounts reading={reading} t={t} />
           {refusal !== null && <p role="alert">{t.maybe(`refused.${refusal}`, { max: 32 })}</p>}

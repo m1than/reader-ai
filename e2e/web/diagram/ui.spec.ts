@@ -99,6 +99,20 @@ for (const lang of ['en', 'ru'] as const) {
   }
 }
 
+test('completion shows neither a blanked label nor a blanked edge before Check (code review round 1)', async ({ page }) => {
+  await openCase(page, 'completion');
+  await ready(page, ['d01-water']);
+  const m = page.locator('[data-case-mount="d01-water"]');
+  await expect(m.getByLabel('Missing label next to Облако')).toBeVisible();
+  const text = await m.evaluate((el) => {
+    const opts = [...el.querySelectorAll('option')].map((o) => o.textContent);
+    const labels = [...el.querySelectorAll('label, pre, legend, p, li')].map((x) => x.textContent);
+    return [...opts, ...labels].join('\n');
+  });
+  expect(text).not.toContain('Осадки');
+  expect(text).not.toMatch(/Осадки|→ переходит в → Река/);
+});
+
 test('a Tab walk through a canvas focuses no hidden control', async ({ page }) => {
   await openCase(page, 'draw');
   await ready(page, ['d01-sets']);

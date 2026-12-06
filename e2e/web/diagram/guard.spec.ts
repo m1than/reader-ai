@@ -15,6 +15,42 @@ for (const [name, key] of [['worked', 'd01-cache'], ['completion', 'd01-water'],
   });
 }
 
+// Code review round 1: the label editor dropped a given node's label entry and bound a second label; a long second
+// label then made the guard give the canvas up.
+for (const [name, key, node] of [['draw', 'd01-sets', 'sets'], ['completion', 'd01-water', 'river'], ['graph', 'graph', 'wind']] as const) {
+  test(`${name}: editing a given node's label through the package's editor leaves one label, the original`, async ({ page }) => {
+    const cap = await openCase(page, name);
+    await ready(page, [key]);
+    const diagram = key === 'graph' ? 'dia:synthetic-graph' : key === 'd01-sets' ? 'dia:synthetic-sets' : 'dia:synthetic-water';
+    const id = `${diagram}/${node}`;
+    const before = (await elements(page, key)).filter((e) => e.type === 'text');
+    const c = await centre(page, key, id);
+    await box(page, key).locator('.excalidraw').first().focus();
+    await page.mouse.click(c.x, c.y);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Escape');
+    await page.mouse.click(c.x, c.y);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('SECOND LABEL');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    const texts = await page.evaluate(([k, i]) => {
+      const h = (window as unknown as { __diagram: Record<string, { elements: () => { type: string; containerId?: string | null; isDeleted?: boolean; originalText?: string }[] }> }).__diagram[k as string]!;
+      return h.elements().filter((e) => e.type === 'text' && e.containerId === i && e.isDeleted !== true).map((e) => e.originalText ?? '');
+    }, [key, id]);
+    // The editor did act (the guard had to correct it), and the result is the one original label.
+    expect(Number(await box(page, key).getAttribute('data-guard-updates'))).toBeGreaterThan(0);
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).not.toContain('SECOND');
+    expect((await elements(page, key)).filter((e) => e.type === 'text')).toHaveLength(before.length);
+    await expect(page.locator(`[data-case-mount="${key}"]`).getByText('This diagram cannot be shown.')).toHaveCount(0);
+    expect(cap.foreign).toEqual([]);
+    expect(await cap.violations()).toEqual([]);
+  });
+}
+
 const menu = (page: import('@playwright/test').Page) => page.locator('.context-menu');
 const rightClick = async (page: import('@playwright/test').Page, at: { x: number; y: number }) => {
   // Close whatever the last step left open (the link editor, a menu) first.

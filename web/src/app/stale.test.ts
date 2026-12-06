@@ -44,10 +44,12 @@ describe('staleBuilds (INV-UI-4, fresh builds)', () => {
     expect(staleBuilds(root)).toEqual(['patch/harness/dist/index.html']);
   });
 
-  it('ignores a newer file under patch/harness/dist (the harness build is not an input)', () => {
+  it('ignores a newer file under patch/harness/dist (the harness build is not an input), and only there', () => {
     const root = fresh();
     put(root, 'patch/harness/dist/assets/x.js', T0 + 20);
     expect(staleBuilds(root)).toEqual([]);
+    put(root, 'src/dist/x.ts', T0 + 30);
+    expect(staleBuilds(root)).toEqual(BUILDS);
   });
 
   it('accepts builds newer than every input', () => {

@@ -2,16 +2,18 @@
 // Every boundary: a hostile initial scene shows the text equivalent and never reaches the package; the component
 // receives only the elements of an accepted scene; the window listener stops a paste whose focus is in a canvas
 // container and lets others through; a click on the context menu's Paste item is cancelled; drop and dragover stop at
-// the container; no module of web/src/diagram stores, exports or posts a scene.
+// the container; no module of web/src/diagram stores, exports or posts a scene; every update the component makes and
+// every scene it reports passes validateScene (an oversized learner scene is given up and the host's controls go).
 import './testing';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { DiagramView } from './DiagramView';
 import { CANVAS_ATTR, stopDrops } from './keys';
 import { CanvasBox } from './parts';
 import { spec } from './testing';
-import { stub } from './testing-package';
+import { change, stub } from './testing-package';
 
 const hostile = vi.hoisted(() => ({ on: false }));
 vi.mock('@excalidraw/excalidraw', async (importOriginal) => {
@@ -22,6 +24,7 @@ vi.mock('@excalidraw/excalidraw', async (importOriginal) => {
       hostile.on
         ? [{ id: 'hostile-link', type: 'rectangle', link: 'https://example.invalid/phish' }, { id: 'hostile-iframe', type: 'iframe' }]
         : real.convertToExcalidrawElements(sk, o),
+    CaptureUpdateAction: real.CaptureUpdateAction,
     Excalidraw: fake.Excalidraw,
     MainMenu: fake.MainMenu,
   };
@@ -46,6 +49,43 @@ describe('serve (FR-DIAGRAM-8 (a), FR-DIAGRAM-7)', () => {
     const initial = props?.initialData as Record<string, unknown>;
     expect(Object.keys(initial).sort()).toEqual(['elements', 'scrollToContent']);
     expect('appState' in initial || 'files' in initial).toBe(false);
+  });
+});
+
+describe('every update and every report passes validateScene (FR-DIAGRAM-8 (a), (e))', () => {
+  const settle = () => act(async () => {
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+  });
+  const mountView = async () => {
+    stub.api = null;
+    const s = spec('completion-ru');
+    const handles: { addPair: (p: readonly [string, string]) => void }[] = [];
+    render(<DiagramView spec={s} role="completion" lang="ru" cellId="c" sessionId={null} post={async () => new Response()} onCanvas={(h) => handles.push(h)} />);
+    await waitFor(() => expect(handles).toHaveLength(1));
+    await settle();
+    return { s, handle: handles[0]!, api: stub.api! };
+  };
+  const rects = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${i}`, type: 'rectangle' }));
+
+  it('an oversized learner scene is never reported: the canvas is given up and the controls withdrawn', async () => {
+    const { api } = await mountView();
+    expect(screen.getByRole('button', { name: 'Check' })).toBeTruthy();
+    api.scene = [...api.getSceneElements(), ...rects(501)];
+    await act(async () => change(api.scene));
+    await settle();
+    expect(screen.getByText('This diagram cannot be shown.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Check' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Arrows by keyboard' })).toBeNull();
+  });
+
+  it('the keyboard form never pushes a refused scene to the package', async () => {
+    const { api, handle } = await mountView();
+    api.scene = [...api.getSceneElements(), ...rects(500 - api.getSceneElements().length)];
+    api.updates = [];
+    await act(async () => handle.addPair(['sea', 'river']));
+    await settle();
+    expect(api.updates).toEqual([]);
+    expect(screen.getByText('This diagram cannot be shown.')).toBeTruthy();
   });
 });
 
