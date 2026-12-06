@@ -317,12 +317,29 @@ def pg_container() -> Iterator[tuple[Pg, Any]]:
         )
 
 
+CREATED: list[tuple[Any, str]] = []  # (container, database) fresh_pg made in the running test; dropped after it
+
+
 def fresh_pg(pg_container: tuple[Pg, Any]) -> Pg:
     server, container = pg_container
     name = "p_" + secrets.token_hex(6)
     code, out = container.exec(["psql", "-U", "postgres", "-c", f"CREATE DATABASE {name}"])
     assert code == 0, out
+    CREATED.append((container, name))
     return Pg(server.host, server.port, server.user, server.password, name)
+
+
+@pytest.fixture(autouse=True)
+def drop_fresh_databases() -> Iterator[None]:
+    """After each test, drop every database fresh_pg made (WITH (FORCE) also ends connections the test left open).
+    Autouse fixtures are set up first, so this runs after the test's other fixtures are torn down."""
+    yield
+    while CREATED:
+        container, name = CREATED.pop()
+        code, out = container.exec(
+            ["psql", "-U", "postgres", "-c", f"DROP DATABASE IF EXISTS {name} WITH (FORCE)"]
+        )
+        assert code == 0, out
 
 
 @pytest.fixture

@@ -373,9 +373,14 @@ def pg_container() -> Iterator[tuple[Pg, Any]]:
 
 
 @pytest.fixture
-def pg(pg_container: tuple[Pg, Any]) -> Pg:
+def pg(pg_container: tuple[Pg, Any]) -> Iterator[Pg]:
+    """A fresh database, dropped after the test (WITH (FORCE) also ends connections the test left open)."""
     server, container = pg_container
     name = "k_" + secrets.token_hex(6)
     code, out = container.exec(["psql", "-U", "postgres", "-c", f"CREATE DATABASE {name}"])
     assert code == 0, out
-    return Pg(server.host, server.port, server.user, server.password, name)
+    yield Pg(server.host, server.port, server.user, server.password, name)
+    code, out = container.exec(
+        ["psql", "-U", "postgres", "-c", f"DROP DATABASE IF EXISTS {name} WITH (FORCE)"]
+    )
+    assert code == 0, out

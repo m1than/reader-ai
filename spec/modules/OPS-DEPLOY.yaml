@@ -60,7 +60,20 @@ review: "deep-reviewer (Fable): spec rounds 1–3 changes, round 4 approve; code
   reachability.yaml (every row of the pair kernel and its forwarder out; the kernel-to-kernel negative now kernel-user-ivan
   with kernel-verify) and cli-override-b.example.yaml follow, with the tests test_compose_kernels.py,
   test_compose_networks.py, test_compose_render.py and test_kernel_fwd.py. No oracle is weakened: each exact set
-  loses only the removed names."
+  loses only the removed names.
+  V.kernel-fwd-close (2026-12-06): FR-DEPLOY-19 added with its [unit] tests (Red fc9ce6f3: sent 57344, received
+  8192 on macOS), from the investigator's root cause of two [image] CI flakes; Green in deploy/images/kernel_fwd.py.
+  The Red tests reformatted for ruff (line length, split assertion), no oracle changed. deep-reviewer (Fable)
+  round 1: changes (abort of an already-closed transport raises on CPython 3.13; the abort test did not pin the
+  abort; the slot count while closing was not observed; the tail size's margin; the bound's scope in the text):
+  FR-DEPLOY-19 (a) and (c) rescoped, the tail centred at 32 KiB, a third [unit] test for the mixed close, the
+  tests tightened; abort only while the socket is open. Measured 2026-12-06, 10 runs each in Linux containers
+  (python:3.13-slim, python:3.14-slim-trixie; socket pair capacity 233,152 bytes, macOS 8,192): the three [unit]
+  tests fail on the old relay() (8e50e24c), only the mixed-close test fails on the first Green (938aa83f), all
+  pass on the fix. deep-reviewer (Fable) round 2 on ba188af1: VERDICT approve, no blocking; applied after it,
+  text and test margin only: the cancellation sentence of (c) qualified, the mixed-close test's CLOSE_TIMEOUT_S
+  raised from 0.5 to 2 s for a loaded runner. Left open: a log line for an aborted tail; FR-DEPLOY-17 (b)'s
+  'until either side closes' against the copy that ends on both ends of stream or the first error."
 layer: ops
 track: engineering
 adr: [ADR-0012, ADR-0006, ADR-0011, ADR-0014, ADR-0020, ADR-0022, ADR-0023, ADR-0024, ADR-0025, ADR-0026, ADR-0042, ADR-0045]
@@ -104,6 +117,8 @@ normative:
 #             `registry`; runs only with READER_TEST_REGISTRY=1, in CI and on request, not in every local gate, because
 #             Docker Hub rate-limits anonymous requests (HTTP 429 seen on 2026-11-20 after repeated runs).
 #   [live]    e2e/live/stage-N.sh against a running stack (`docker inspect`, `docker diff`, probes inside containers).
+#   [unit]    pytest that loads a deploy/images/ script from its path and runs its functions in-process on the host;
+#             no Docker.
 requirements:
   - id: FR-DEPLOY-1
     text: >-
@@ -539,6 +554,32 @@ requirements:
       under B (FR-CLI-5 revision), so no kernel service is in the rendered model. [config]
     tests_planned:
       - "add to server/tests/deploy/test_kernel_fwd.py [config]: compose.yaml with VEC-DEPLOY-4 renders; the forwarders equal x-kernel-fwd plus command and networks; kfwd-egress's options and members; the `kernels` profile off leaves no kernel service"
+  # FR-DEPLOY-19: V.kernel-fwd-close (2026-12-06), from the investigator's root cause of the CI flakes of
+  # test_relays_both_ports_byte_exact and test_65th_connection_closed_and_limits_held.
+  - id: FR-DEPLOY-19
+    text: >-
+      The kernel forwarder's close (FR-DEPLOY-17 b). (a) When both directions of a relayed connection have ended
+      with end of stream, the forwarder delivers to each side every byte the other side sent: a tail still buffered
+      in the forwarder at that moment is sent before the socket closes, within the bound of (c). On a relay error the
+      sockets are closed without this guarantee. (b) It never closes a socket that an asyncio transport owns: the
+      accepted socket is closed directly only when no transport took it over; otherwise its transport closes it
+      (closing it under the transport loses the buffered tail, and the reused descriptor number breaks a later
+      connection's selector registration, which then never relays and holds its slot for good). (c) A connection
+      counts toward FR-DEPLOY-17's 64 until both its sockets are closed. Once both directions have ended, a closing
+      connection holds its slot at most `CLOSE_TIMEOUT_S` = 10 s (chosen, the connect timeout's value; a tail is at
+      most the stream writer's 64 KiB high-water mark plus one 64 KiB read, so a reading peer needs about
+      13 KiB/s): a transport whose socket is still open then is aborted, its tail dropped, and a peer that reads more
+      slowly loses its tail too. Only a transport still open is aborted (CPython 3.13's selector transport, the
+      image's runtime, fails on an abort after it closed itself on a flushed tail). The bound covers the close only:
+      a peer that stops reading while more than the high-water mark is pending holds its slot in the copy until it
+      reads or closes, as FR-DEPLOY-17 has it. At shutdown (asyncio.run's teardown, the only place relays are
+      cancelled) a relay cancelled in its copy still waits up to the bound, so the fail-stop exit can come up to
+      10 s later; one cancelled while it waits frees its slot without the abort, and the process exit closes the
+      socket. [unit]
+    tests_planned:
+      - "add to server/tests/deploy/test_kernel_fwd.py [unit]: Listener on 127.0.0.1:0 with DESTINATION set to 127.0.0.1; the upstream reads to EOF and answers the measured capacity of a socket pair (filled non-blocking in CHUNK sends) plus a 32 KiB tail (the middle of the window above 0 and up to the 64 KiB high-water mark); the client half-closes and reads nothing until relay() returns or 2 s pass; at that moment relay() has not returned and the open count is 1; the client then reads to EOF; received equals sent and the open count is 0 (Red on the close of the transport's socket)"
+      - "add to server/tests/deploy/test_kernel_fwd.py [unit]: the same relay with CLOSE_TIMEOUT_S set to 0.5 and a client that reads nothing until relay() returns: relay() returns no earlier than 0.5 s and within 0.5 + 3 s, the open count is 0, and the client then reads a strict prefix of what was sent and end of stream (the tail was aborted)"
+      - "add to server/tests/deploy/test_kernel_fwd.py [unit]: _closed() over one writer that flushed its tail and closed and one whose peer reads nothing, with CLOSE_TIMEOUT_S set to 2 (margin for the reading thread): it returns without raising, aborts only the open one (abort is never called on the closed one), and both sockets are closed afterwards"
 
 invariants:
   - id: INV-DEPLOY-1

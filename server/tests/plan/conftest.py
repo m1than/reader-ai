@@ -25,6 +25,7 @@ from pipeline.conftest import (  # noqa: F401  (session fixtures re-exported for
     SESSION_COOKIE,
     Env,
     Pg,
+    drop_fresh_databases,  # autouse: drops what `pg` (fresh_pg) made after each test
     need,
     pg,
     pg_container,

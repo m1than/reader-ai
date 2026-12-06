@@ -29,6 +29,7 @@ budget:
   intake_cost_by_agent: "owner 2026-12-05 (confirm round 5): the agent may run `bash spikes/intake-cost/run.sh`, which reads the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed). Lifetime cap $1 from live_runs_usd, recorded in the ledger."
   prereq_cost_by_agent: "owner 2026-12-05 (confirm round 5): the agent may run `bash spikes/prerequisites-cost/run.sh` (joint prerequisites-cost + principle-pair-cost, two L02 runs) after its pre-registration has deep-reviewer approval; Keychain read inside the spike container only (never printed). Lifetime cap $16 from live_runs_usd, recorded in the ledger."
   thinking_probe_by_agent: "owner 2026-12-06 (confirm round 6): the agent may run `bash spikes/thinking-probe/run.sh` (up to 5 calls per model in total on claude-sonnet-5-5 and claude-opus-5-5: probe 1's 3 and probe 2's 2, owner confirm round 7; probe 3's 2 (Sonnet), owner confirm round 8), Keychain read inside the spike container only (never printed). Lifetime cap $1 from live_runs_usd, recorded in the ledger."
+  diagram_cost_by_agent: "owner 2026-12-06 (confirm round 9, ADR-0047 open question 8): the agent may run the diagram-cost spike after the prerequisites-cost re-run, with a deep-reviewer-approved pre-registration; Keychain read inside the spike container only (never printed). Lifetime cap $16 from live_runs_usd, recorded in the ledger."
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
@@ -2825,13 +2826,16 @@ tasks:
         spec carries validateScene on store/serve/paste/import, the in-session link guard, hidden tools'
         shortcuts and the library trigger's focus, Storybook build with the plugin, a non-SPA font path, and the
         plugin hardening items from the result review" }
-  - { id: V.adr-visual-diagrams, stage: V, kind: design, status: blocked, needs: [V.spike.excalidraw-patch],
+  - { id: V.adr-visual-diagrams, stage: V, kind: design, status: done, needs: [V.spike.excalidraw-patch],
       branch: V/diagrams-adr,
+      accepted: "2026-12-06 confirm round 9: ADR-0047 accepted (see V.owner.adr-0047)",
       reason: "ADR status is the owner's (H3): docs/adr/0047-visual-diagrams-excalidraw.md is `proposed`, with
         spec/modules/WEB-DIAGRAM.yaml as `draft`. Also: deep-reviewer did not return approve within the four allowed
         rounds (round 4: changes, 1 blocking, fixed in f22b9f16); the owner-allowed fifth round returned changes (3
         blocking, fixed on V/diagrams-r5); the owner-allowed sixth round returned changes (4 blocking, fixed on
-        V/diagrams-r6, not re-reviewed); a seventh round needs the owner",
+        V/diagrams-r6); under the owner's standing rule (confirm round 8, item 2) the seventh round returned changes
+        (1 blocking, fixed on V/diagrams-r7) and the eighth round returned VERDICT approve (non-blocking items
+        applied without another round); acceptance is the owner's",
       ask: "ADR-0047 open questions, each with the agent's recommendation: (1) accept Excalidraw 0.18.1 patched at
         build time by the fail-closed plugin, CSP unchanged, Mermaid the notebook fallback — yes; (2) `graph` grading
         by exact edge-set equality, no partial credit — yes (alternative: extras allowed); (3) the role table new →
@@ -2840,9 +2844,9 @@ tasks:
         review session — yes; (5) maps of the `requires` graph (hub, course, prerequisite strip) as native SVG, decided
         with the hub — yes; (6) roughness 0 (clean, Calm) — yes; (7) stay on 0.18.1 until an advisory or a needed fix,
         upgrade only with a new table and a passing harness — yes; (8) the paid `diagram-cost` spike (<= $16) after the
-        prerequisites-cost re-run (bounded by $12.74), under its own budget line ($43.95 of live_runs_usd $90 left on
-        2026-12-06) — yes. Then accept ADR-0047 as fixed after round 6, or allow a seventh deep-reviewer round",
-      review: "deep-reviewer (Fable), 4 rounds, all `changes`. Round 1 on f2a40131, 9 blocking → 0c08809b: plugin path
+        prerequisites-cost re-run (bounded by $12.74), under its own budget line ($43.94 of live_runs_usd $90 left on
+        2026-12-06) — yes. Then accept or reject ADR-0047 (reviewed to approve in round 8)",
+      review: "deep-reviewer (Fable), 8 rounds: rounds 1-7 `changes` (blocking 9, 7, 4, 1, 3, 4, 1), round 8 `approve`. Round 1 on f2a40131, 9 blocking → 0c08809b: plugin path
         web/build/ git-ignored → web/patch/; graph item underspecified → key derived by code from one diagram's edges
         of one rel, diagrams in notebook metadata; code-derived diagrams contradicted cells, ADR-0005/0009/0039
         amendments missing → added with pointer lines and FR-PIPELINE ids; direction from bindings → from arrowheads,
@@ -2900,7 +2904,28 @@ tasks:
         FR-NOTEBOOK-1; row 4 names FR-LEARNER-20 (grading.py writes detail) and the graph detail bound (~2.3 KB vs
         4096); FR-DIAGRAM-11 as an outcome with a window capture listener registered first; FR-DIAGRAM-14's Red
         reachability (stubbed lesson and session payload) in the spec header; self-loop arrows counted unbound;
-        FR-DIAGRAM-9 restores shown edges too. Not re-reviewed (a seventh round needs the owner)",
+        FR-DIAGRAM-9 restores shown edges too. Round 7 (owner standing rule, confirm round 8 item 2) on V/wave4 at
+        f6785057: changes, 1 blocking, fixed on V/diagrams-r7 in f23e91af: (1) no read handed SRV-LEARNER a
+        revision's cell diagrams, yet roles, diagram_shown's check and copy and diagram_drawn's grading need them →
+        RevisionItems (graded_items_of) gains `diagrams` (diagram id, cell id, concept, node ids, edges as (edge id,
+        from, to, rel), blank; cell-shown diagrams only, a graph item's key only via Item.graph), named in Decisions
+        3, 5 and 6, Rework row 3 (FR-LESSON-34, VEC-LESSON-4, test_graded_items.py, test_graded_items_db.py), row 4
+        (Published reads header, FR-LEARNER-3, -5) and WEB-DIAGRAM's SRV-LESSON note. Non-blocking applied in the
+        same commit: row 4 gains INV-LEARNER-1 and FR-LEARNER-24, three cut points; budget $46.06 spent, $43.94
+        left; the day_budget cut runs over the route cut's result; contrasts merge on the unordered pair, vectors
+        rewritten; the posted `client` object's three keys named; fallback blocks kept out of model inputs;
+        V.web-diagram names rows 2, 3, 4, 6, 7 and the WEB-NOTEBOOK answer-control revision; FR-DIAGRAM-9's baseline
+        after the package's restore and a 0-updateScene-at-rest test; spec_invalid rendering and the label code
+        points; the keyboard form edits the scene. Round 8 (the last allowed) on f23e91af: VERDICT approve, 0
+        blocking; its 11 non-blocking items applied without another round on V/diagrams-r7: diagram_drawn refused
+        event_invalid unless the stored role is completion or draw, item_unknown for a (cell, diagram) not in
+        RevisionItems.diagrams, lesson_unknown on a deleted lesson; pairs stored in detail.pairs (fits 4,096 B); the
+        store refuses a cell showing a graph item's diagram and the graph rel enum has no contrasts; diffDrawn for
+        drawn views beside diff, tests split; completion and draw keyboard forms skip shown edges; spec_invalid line
+        wording; V.web-diagram Green with rows 2 and 6 (row 4 stubbed) and owns the WEB-NOTEBOOK answer-control
+        revision; to_compact drops the blocks for every model step and the compact output gains diagrams; an empty
+        blank makes the role worked; arrow labels (label, else the rel word) and contrasts drawn with one arrowhead;
+        DiagramView takes cellId and sessionId, and a failed post is a network error or 5xx",
       result: "docs/adr/0047-visual-diagrams-excalidraw.md (proposed; amends ADR-0004, 0005, 0009, 0013, 0039, 0041,
         one pointer line each); spec/modules/WEB-DIAGRAM.yaml (draft); one sentence in the WEB-RENDER roadmap row and
         A4 sentences in the SRV-PIPELINE, SRV-LESSON, SRV-LEARNER, WEB-NOTEBOOK and WEB-UI rows; the owner task
@@ -2917,15 +2942,18 @@ tasks:
         Not drafted by the spike. Integration path after V.spike.excalidraw-patch PASS: the build-time patch of
         0.18.1 (spikes/excalidraw-csp/patch/), CSP unchanged; validateScene remains mandatory" }
   # ADR-0047 records (A4), added by the coordinator in the merge of V/diagrams-adr into V/wave4.
-  - { id: V.owner.adr-0047, stage: V, kind: owner, status: blocked, needs: [],
+  - { id: V.owner.adr-0047, stage: V, kind: owner, status: done, needs: [],
       adr: docs/adr/0047-visual-diagrams-excalidraw.md,
+      result: "2026-12-06 confirm round 9 (docs/decisions/2026-12-06-owner-confirm-9.md, 169cf36c): ADR-0047 accepted
+        with the recommended answers 1-8; diagram_cost_by_agent $16",
       owner_decision: "2026-12-06 confirm round 6: a fifth deep-reviewer round on f22b9f16 is allowed; acceptance is
         decided after it",
       reason: "ADR status is the owner's (H3); deep-reviewer returned changes in 4 rounds (AGENTS.md: blocked after
         four rounds); the owner-allowed fifth round (on 0ff01631) returned changes, 3 blocking, fixed on V/diagrams-r5;
-        the owner-allowed sixth round (on cc60cd14) returned changes, 4 blocking, fixed on V/diagrams-r6 but not
-        re-reviewed (V.adr-visual-diagrams review)",
-      ask: "ADR-0047: accept as fixed after round 6, or allow a seventh deep-reviewer round; open questions
+        the owner-allowed sixth round (on cc60cd14) returned changes, 4 blocking, fixed on V/diagrams-r6; round 7
+        (on f6785057) returned changes, 1 blocking, fixed on V/diagrams-r7; round 8 (on f23e91af) returned VERDICT
+        approve, its non-blocking items applied (V.adr-visual-diagrams review)",
+      ask: "accept or reject ADR-0047 (reviewed to approve in round 8); open questions
         1-8 with recommended answers in the ADR (Excalidraw 0.18.1 patched at build, CSP unchanged, Mermaid fallback;
         graph answers by exact edge-set equality; role table; at most 3 diagrams and 2 graph items per lesson;
         hub/course maps as native SVG; roughness 0; stay on 0.18.1; diagram-cost (<= $16) after the
@@ -2933,7 +2961,13 @@ tasks:
   - { id: V.web-diagram, stage: 6, kind: module, status: todo, needs: [V.owner.adr-0047],
       what: "WEB-DIAGRAM (draft) approved after deep-reviewer, Red, Green: the patched Excalidraw view with
         validateScene on store/serve/paste/import, the paste block, the in-session link guard, shortcuts allow-list,
-        Storybook with the plugin, absolute font path; plus ADR-0047's SRV-LESSON/SRV-LEARNER/SRV-SKILLS rework rows" }
+        Storybook with the plugin, absolute font path; plus ADR-0047's Rework rows 2 (WEB-UI: pin, plugin in both
+        builds, stale-build inputs, INV-UI-4 and FR-UI-9), 3 (SRV-LESSON, incl. Item.graph and
+        RevisionItems.diagrams), 4 (SRV-LEARNER), 6 (WEB-NOTEBOOK diagram slot, FR-NOTEBOOK-1) and 7 (SRV-SKILLS),
+        and the WEB-NOTEBOOK answer-control revision of ADR-0041 that hosts the graph control, which this task owns
+        (no separate task; WEB-DIAGRAM FR-DIAGRAM-14's graph-item scenario stays Red until it lands). WEB-DIAGRAM
+        reaches Green with rows 2 and 6 and that revision; until row 4 serves roles and the event routes, WEB-UI's test
+        server stubs them (spec header) and every learner gets the worked role (ADR-0047 first slice)" }
   - { id: V.spike.diagram-cost, stage: V, kind: spike, status: todo,
       needs: [V.owner.adr-0047, V.spike.prerequisites-cost],
       what: "ADR-0047: paid compile with diagrams (at most 3 per lesson) and graph items; pass rule in the ADR; at most
@@ -3350,6 +3384,31 @@ tasks:
           CLAUDE_CODE_DISABLE_THINKING=1), within the same $1 lifetime cap ($0.9883 left, upper estimate $0.182080)?
           On yes, the coordinator adds \"probe 3's 2 (Sonnet)\" to budget.thinking_probe_by_agent, on that same single
           line with an ASCII apostrophe (prepare refuses a paid run without it, whoever runs it) and runs `bash spikes/thinking-probe/run.sh`" } }
+  - { id: V.agent-between-tools, stage: V, kind: module, track: engineering, status: done,
+      needs: [V.spike.thinking-probe], branch: V/agent-between-tools,
+      what: "V.thinking-off follow-up after thinking-probe probe 3 (run 20261206T152221Z): SRV-AGENT between_tools_amendment.
+        FR-AGENT-13 (a) gains (a2) bounds.between_tools_models = [claude-sonnet-5-5]: a tool-less thinking_off call that
+        sets the new StageCall field between_tools adds CLAUDE_CODE_DISABLE_THINKING=1 and
+        CLAUDE_CODE_EXTRA_BODY={\"thinking\":{\"type\":\"between_tools\"}} besides MAX_THINKING_TOKENS=0; Haiku keeps the
+        capability override, Opus keeps MAX_THINKING_TOKENS=0 alone (no off value accepted, thinking budgeted inside
+        output); tool calls unchanged. 'Sends no thinking field' corrected to the measured adaptive. Opt-in because
+        probe 3 broke the output-format instruction in 2 of 2 calls and showed no output reduction (214, 242 vs the
+        control's 236): no shipped caller changes. Spec, Red, Green; no paid call",
+      built: "spec 1db478c2 (approved), Red 06940f93, Green 8684b680: provider.BETWEEN_TOOLS_MODELS, BETWEEN_TOOLS_ENV,
+        thinking_env(model, *, between_tools, tool_call), StageCall.between_tools (default False). tests/agent 407
+        passed, 6 skipped (live, image); ruff, mypy --strict clean; trace-check 0; guard-tests P7/P8 pass; probe
+        self-test ok and probe 3's env == provider.thinking_env(sonnet, between_tools=True)",
+      review: "deep-reviewer (Fable): spec round 1 on d011b3e2 changes (B1 unsupported output-shrink/headroom claims;
+        B2 the pair broke the probe's output-format instruction 2 of 2 and no shipped shape measured -> opt-in per
+        call); round 2 on 7aa2994f VERDICT approve, non-blocking applied. Code round 1 on 8684b680 VERDICT approve, no
+        blocking; applied: the field comment says no effect without thinking_off. Left: a Sonnet tool-call case through
+        _drive (add when a caller opts in), MappingProxyType for BETWEEN_TOOLS_ENV, the older loop duplicated by the
+        exact-dict test",
+      follow_up: "a caller that wants Sonnet thinking off (SRV-TUTOR tutor, SRV-FRESH freshness_scan/report, the SRV-GOAL
+        draft) first measures its own output contract with the pair through the shipped provider (paid: needs an owner
+        budget line), then amends its spec to set between_tools, with a [live] check through `reader up`.
+        spikes/thinking-probe/probe.py self-test's 'arm minus the added keys == provider.thinking_env(m)' still holds
+        (provider.thinking_env defaults to between_tools=False)" }
   - { id: V.spike.rerank-local, stage: V, kind: spike, status: blocked, needs: [V.spike.prefix-find],
       branch: V/rerank-local,
       prepared: "spikes/rerank-local/ (owner-run, zero credit, about 25 min; BAAI/bge-reranker-v2-m3 rev 953dc6f6 on
@@ -4897,6 +4956,54 @@ tasks:
         deep-reviewer must approve. Coordinate with V.kernel-runtime-b (blocked), whose runtime-B plans list
         kernel-pair-1",
       note: "about 220–470 lines over about 45 files (ADR-0045 Rework estimates)" }
+  - { id: V.test-db-hygiene, stage: V, kind: setup, track: engineering, status: done, needs: [], branch: V/pg-drop,
+      what: "test infrastructure only (conftests, no test assertion and no spec changed): every per-test `pg` fixture
+        (13 package conftests; obs and plan re-export jobs' and pipeline's) and pipeline `fresh_pg` drop their
+        database after the test with DROP DATABASE IF EXISTS … WITH (FORCE), which also ends connections a test left
+        open (fresh_pg through the autouse drop_fresh_databases, which tests/plan/conftest.py now re-exports too);
+        tutor, freshness and agent `pg` dispose the engines their world() helper made (registry ENGINES, as kb's
+        world disposes), then drop in a finally; tests/learner/conftest.py
+        no longer sets TESTCONTAINERS_RYUK_DISABLED=true at import (it applied to the whole session, so a killed
+        run left every container behind)",
+      why: "investigator: databases were never dropped, ~16 GB of test databases plus WAL (~26.6 GB peak) filled the
+        Docker VM disk and the last package (tutor) failed with 'No space left on device'; world() engines never
+        disposed reached 67/69 of max_connections 100, and with GC disabled tests/tutor gave 34 'too many clients'",
+      measured: "after the change, probe after each pg test (client backends / databases / summed pg_database_size):
+        tests/tutor with GC disabled 213 passed, 0 errors, 85 pg tests at 1 / 3 / 22 MB flat; tests/tutor
+        tests/freshness tests/agent -p no:randomly 839 passed, 8 skipped (live, image build), tutor 85, freshness
+        43, agent 114 pg tests all at 1 / 3 / 22 MB flat; one DB file per other changed package (auth, config,
+        ingest, jobs, kb, kernels, learner, lessons, search, pipeline incl. fresh_pg) 194 passed, flat at
+        1 / 3 / 22 MB; tests/plan (30 pg tests) + tests/freshness 304 passed, flat at 1 / 3 / 22 MB (before the
+        review fix plan grew ~11.6 MB per test); no container of these runs left behind (Ryuk on)",
+      review: "deep-reviewer (Fable) round 1: changes, 1 blocking fixed without a second round: tests/plan re-exported
+        pipeline's pg but not its autouse drop, so plan leaked one database per test -> drop_fresh_databases
+        re-exported, plan re-measured flat. Non-blocking applied: the dispose loop runs in try/finally so the DROP
+        always runs. Not applied: the restore-tables Ryuk line (H2, see note); test_auth_cli's r_<db> role stays in
+        the cluster (tiny, predates this change)",
+      note: "tests/cli/test_restore_tables.py still sets TESTCONTAINERS_RYUK_DISABLED with setdefault at import (it
+        is traced to OPS-CLI, H2): in a full run that still disables Ryuk for the session; removing that line needs
+        a paired OPS-CLI spec change (done by the coordinator in 56b5061e)" }
+  - { id: V.kernel-fwd-close, stage: V, kind: module, track: engineering, status: done, needs: [],
+      branch: "V/fwd-close (from V/wave4); not pushed, no PR (coordinator merges)",
+      result: "2026-12-06. Red fc9ce6f3, Green 938aa83f, review fixes ba188af1 plus the post-approval text and margin
+        commit. relay() closes the accepted socket directly only when no transport took it over, waits for both
+        transports' close bounded by CLOSE_TIMEOUT_S = 10 s (chosen), then aborts only those still open (CPython 3.13
+        raises on an abort of a self-closed transport) and frees the slot after. Measured: the three [unit] tests
+        are Red on the old script and Green on the fix, 10 runs each in python:3.13-slim and python:3.14-slim-trixie
+        containers (Linux socket pair capacity 233,152 bytes, macOS 8,192); the whole test_kernel_fwd.py 29 passed
+        on macOS with the image built; test_relays_both_ports_byte_exact and test_65th_connection_closed_and_limits_held
+        passed 5 of 5 repeated runs. Open, non-blocking: a log line for an aborted tail; FR-DEPLOY-17 (b) still says
+        'until either side closes'",
+      review: "deep-reviewer (Fable) round 1 changes (5 blocking: abort of a closed transport raises on 3.13, abort
+        not pinned, slot while closing not observed, tail margin and no Linux run, spec scope), all fixed; round 2
+        approve on ba188af1, no blocking",
+      what: "the kernel forwarder's relay() closes the accepted socket under the transport that owns it
+        (deploy/images/kernel_fwd.py finally: writer.close() then conn.close()): a buffered tail (up to the 64 KiB
+        high-water mark plus one 64 KiB read) is never sent, and the reused descriptor number breaks a later connection's selector key, which never relays
+        and leaks one of the 64 slots. Investigator root cause (reproduced on macOS and Linux) of the CI flakes
+        test_relays_both_ports_byte_exact ['relay','True','False'] and test_65th_connection_closed_and_limits_held
+        (recv timeout). OPS-DEPLOY FR-DEPLOY-19 with [unit] tests in server/tests/deploy/test_kernel_fwd.py (H2);
+        kernel relays are a complex area: deep-reviewer approve before merge" }
 
   # Stage 9 — pilot rollout and load measurement
   - { id: S9.rolling-compile, stage: 9, kind: setup, status: todo, needs: [S6.live],

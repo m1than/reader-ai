@@ -95,13 +95,26 @@ def pg_container() -> Iterator[tuple[Pg, Any]]:
         )
 
 
+ENGINES: dict[str, list[Any]] = {}  # database -> the engines world() made on it; `pg` disposes them
+
+
 @pytest.fixture
-def pg(pg_container: tuple[Pg, Any]) -> Pg:
+async def pg(pg_container: tuple[Pg, Any]) -> AsyncIterator[Pg]:
+    """A fresh database for one test; afterwards its engines are disposed and it is dropped (WITH (FORCE) also
+    ends connections the test left open), so the session's disk use and client count stay flat."""
     server, container = pg_container
     name = "a_" + secrets.token_hex(6)
     code, out = container.exec(["psql", "-U", "postgres", "-c", f"CREATE DATABASE {name}"])
     assert code == 0, out
-    return Pg(server.host, server.port, server.user, server.password, name)
+    yield Pg(server.host, server.port, server.user, server.password, name)
+    try:
+        for engine in ENGINES.pop(name, []):
+            await engine.dispose()
+    finally:  # a failing dispose must not leave the database behind
+        code, out = container.exec(
+            ["psql", "-U", "postgres", "-c", f"DROP DATABASE IF EXISTS {name} WITH (FORCE)"]
+        )
+    assert code == 0, out
 
 
 CONFIG = """\
@@ -166,6 +179,7 @@ async def world(pg: Pg, tmp: Path, config_text: str = CONFIG) -> World:
 
     config = load_config(write_config(tmp, config_text))
     engine = make_engine(DbTarget(pg.host, pg.port, pg.user, pg.database, Secret(pg.password)))
+    ENGINES.setdefault(pg.database, []).append(engine)
     await migrate(engine)
     await prepare(engine, settings_from_config(config))
     async with engine.connect() as conn:

@@ -211,6 +211,9 @@ normative:
   - id: REF-AGENT-9
     title: spikes/mcp-judge/RESULT.md ("Thinking is not off today", "Knob") — the CLI 2.1.330 thinking branch read from the bundled binary, and the owner-run probe of CLAUDE_CODE_MODEL_CAPABILITIES on claude-haiku-5-5 (2026-12-01)
     url: spikes/mcp-judge/RESULT.md
+  - id: REF-AGENT-10
+    title: "spikes/thinking-probe/RESULT.md — probes 1-3 on CLI 2.1.330 (2026-12-05/06): `disabled` refused on Sonnet and Opus 5.5; `between_tools` refused on Opus and, with the CLI's clear_thinking edit, on Sonnet; Sonnet passes with CLAUDE_CODE_DISABLE_THINKING=1 + CLAUDE_CODE_EXTRA_BODY between_tools (run 20261206T152221Z)"
+    url: spikes/thinking-probe/RESULT.md
 
 bounds:
   run_token_ttl_s: 1500         # proxy_upstream_timeout_s + 600 s margin: a token outlives its longest call, and a
@@ -252,7 +255,12 @@ bounds:
                                 # the multiple_2xx rule
   sdk_version: "0.2.187"        # server/pyproject.toml's pin; FR-AGENT-13 (a) rests on its bundled CLI
   cli_version: "2.1.330"        # claude_agent_sdk/_cli_version.py of that SDK
-  thinking_override_models: [claude-haiku-5-5]   # FR-AGENT-13 (a): only models measured to accept `disabled`
+  thinking_override_models: [claude-haiku-5-5]   # FR-AGENT-13 (a1): only models measured to accept `disabled`
+  # between_tools_amendment (2026-12-06; FR-AGENT-13 a2):
+  between_tools_models: [claude-sonnet-5-5]      # FR-AGENT-13 (a2): measured, REF-AGENT-10 probe 3 run
+                                                 # 20261206T152221Z (2 of 2 calls: one 200, between_tools on the
+                                                 # wire, 0 thinking tokens); disjoint from thinking_override_models;
+                                                 # applied only to calls that set between_tools (opt-in)
 
 tables:
   agent_spend: { owner_id: true, columns: "id bigint identity pk, owner_id → users.id, run_id uuid, lesson_id uuid null, stage text, task text, attempt int, kind text (reserve|settle|void), reservation_id bigint null (settle and void → their reserve), model text, usd numeric(12,6), sdk_usd numeric(12,6) null, settled_usd numeric(12,6) null (settle only: the amount counted, FR-AGENT-9), upstream jsonb null (settle only: the run_token's upstream record), input, output, cache_write_5m, cache_write_1h, cache_read (bigint, settle only), thinking bigint null (settle only: output_tokens_details.thinking_tokens, part of output, not priced; agent_0002), created_at; append-only: a trigger refuses UPDATE, DELETE and TRUNCATE; agent_0004 adds line text null CHECK (line IN (compile, tutor, freshness, mcp, index, eval)), null on rows written before it" }
@@ -354,7 +362,7 @@ requirements:
     text: >-
       Provider port. `reader.agent.Provider.run(StageCall(owner_id, handle, run_id, lesson_id, stage, task, attempt,
       system, prompt, max_output_tokens, floor_usd, run_cap_usd, daily_budget_usd=None, thinking_off=False,
-      abort_on_retry=False, deadline_s=None)) -> StageResult(text, usage, sdk_usd, model, stop_reason)` is the only
+      abort_on_retry=False, deadline_s=None, between_tools=False)) -> StageResult(text, usage, sdk_usd, model, stop_reason)` is the only
       way SRV-PIPELINE and SRV-TUTOR call a model (the optional fields: FR-AGENT-12, FR-AGENT-13). Model
       resolution happens first: the task's `model` from reader.yaml is resolved to a full model id (aliases `opus` →
       `claude-opus-5-5`, `sonnet` → `claude-sonnet-5-5`, as data next to the pricing table); a model not in the pricing
@@ -362,7 +370,9 @@ requirements:
       (FR-AGENT-9); requests a run_token; starts the CLI with HOME a fresh per-run tmpfs directory and exactly the
       environment `PATH, HOME, LANG, CLAUDE_CODE_OAUTH_TOKEN=<run_token>, ANTHROPIC_BASE_URL=http://agent-proxy:8080,
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, DISABLE_TELEMETRY=1, CLAUDE_CODE_MAX_OUTPUT_TOKENS=<max_output_tokens>`,
-      plus, for a call with `thinking_off`, `MAX_THINKING_TOKENS=0` and FR-AGENT-13 (a)'s capability override. The SDK merges the worker's own environment into
+      plus, for a call with `thinking_off`, `MAX_THINKING_TOKENS=0` and FR-AGENT-13 (a)'s per-model additions (the
+      capability override, or, for a call that sets `between_tools`, the pair CLAUDE_CODE_DISABLE_THINKING and
+      CLAUDE_CODE_EXTRA_BODY). The SDK merges the worker's own environment into
       the CLI's, so every other variable the worker holds is passed blank (empty string); the SDK itself adds
       `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_AGENT_SDK_VERSION`, its session-state flag and `PWD`. Options:
       `ClaudeAgentOptions(tools=[], allowed_tools=[], setting_sources=[], max_turns=1, model=<full id>,
@@ -453,7 +463,7 @@ requirements:
       continued turn's usage as a sum (FR-AGENT-8). An exhausted recovery (4 requests, output exactly 4 × the cap,
       an error result: 84 of 163 multi-request rows in spikes/retrieval-ablation/results/paid/prefixes/calls.jsonl)
       stays at max(SDK cost, reserve) (`multiple_2xx`),
-      so that part of the overstatement is removed only by FR-AGENT-13 (a)'s override, which stops thinking from
+      so that part of the overstatement is removed only by FR-AGENT-13 (a1)'s override, which stops thinking from
       filling the cap. Open point: continuation also happens with thinking off when the answer itself passes the
       cap, so a continued turn's output is up to 4 × the cap and it can settle above its reserve (the reserve
       assumes one response of at most the cap).
@@ -487,24 +497,69 @@ requirements:
   - id: FR-AGENT-13
     text: >-
       Call options (SRV-TUTOR amendment, 2026-11-22; REF-AGENT-7). (a) `thinking_off` adds `MAX_THINKING_TOKENS=0` to the
-      CLI environment (revised by thinking_off_amendment, 2026-12-01; REF-AGENT-9). In the bundled CLI
-      (`bounds.cli_version`), that variable alone does not turn thinking off on the 5.5 models: the CLI sends
-      `thinking: {type: "disabled"}` only for a model that does not reject disabled thinking, a fixed list (exact
-      ids ending `claude-sonnet-5`, `claude-haiku-4-5`) or else its capability `rejects_disabled_thinking`, which its
-      model table sets for `claude-haiku-5-5`, `claude-sonnet-5-5` and `claude-opus-5-5`; for those it sends no
-      `thinking` field and the model's default (adaptive thinking) applies. So for a call without tools whose resolved
-      model is in `bounds.thinking_override_models`, `thinking_off` also adds
+      CLI environment (revised by thinking_off_amendment, 2026-12-01, REF-AGENT-9, and by between_tools_amendment,
+      2026-12-06, REF-AGENT-10). In the bundled CLI (`bounds.cli_version`), that variable alone does not turn thinking
+      off on the 5.5 models: the CLI sends `thinking: {type: "disabled"}` only for a model that does not reject
+      disabled thinking, a fixed list (exact ids ending `claude-sonnet-5`, `claude-haiku-4-5`) or else its capability
+      `rejects_disabled_thinking`, which its model table sets for `claude-haiku-5-5`, `claude-sonnet-5-5` and
+      `claude-opus-5-5`; for those it sends `thinking: {type: "adaptive", display: "updates"}` (measured on the wire,
+      REF-AGENT-10: probe 1's controls and dry run) and the model thinks (225 thinking tokens of 236 output on Sonnet,
+      115 on Opus, probe 1's controls). What a call without tools adds besides `MAX_THINKING_TOKENS=0` depends on its
+      resolved model and its `between_tools` field, and the two sets below are disjoint:
+      (a1) a model in `bounds.thinking_override_models` also gets
       `CLAUDE_CODE_MODEL_CAPABILITIES=<model>*=-rejects_disabled_thinking` (the CLI's capability override, measured
       form; `*` also covers a dated id of the same model), and the CLI then sends `disabled`. The set holds only the
       models whose API answer to `disabled` is measured: `claude-haiku-5-5` (REF-AGENT-9: 3 of 3 calls ok, thinking
-      0, output median 53, wall p95 1.19 s). For `claude-sonnet-5-5` and `claude-opus-5-5` the CLI's table also says
-      they reject `disabled`, unmeasured; overriding it could turn every tutor or eval call into a 400
-      (`sdk_error`), so they are not in the set and their `thinking_off` stays `MAX_THINKING_TOKENS=0` alone (thinking
-      not guaranteed off; spikes/tutor-call measured 0 thinking tokens on the tutor's shape). A model joins the set
-      only by a probe of at most 3 calls that all succeed with 0 thinking tokens. A tool call (FR-AGENT-15,
-      freshness_web) never gets the override, so thinking stays on for freshness_web. Observation behind it: with
-      the override, the [agent] image check against the handshake stub (tests/freshness/test_agent_image.py) ended
-      `sdk_error` with no nested search request; seen against the stub only, cause not investigated. Every other environment variable is unchanged. Because this rests on the CLI's internals, a [unit] test pins the SDK version
+      0, output median 53, wall p95 1.19 s).
+      (a2) a call that also sets `between_tools` (a `StageCall` field, default False) and whose model is in
+      `bounds.between_tools_models` gets `CLAUDE_CODE_DISABLE_THINKING=1` and
+      `CLAUDE_CODE_EXTRA_BODY={"thinking":{"type":"between_tools"}}` (exactly that JSON object, no other key) instead.
+      `between_tools` on a model outside that set changes nothing: the call gets (a1) or (a3). The set holds
+      `claude-sonnet-5-5`, measured in REF-AGENT-10 probe 3, run 20261206T152221Z: 2 of 2 calls were one request each
+      carrying exactly `thinking: {"type": "between_tools"}`, no `context_management`, no `temperature`, `max_tokens`
+      equal to the cap, status 200, stop `end_turn`, 0 thinking tokens in the response and on the settle path. What
+      it did not show: less output or the same answer. Output was 214 and 242 tokens against the adaptive control's
+      236 (225 of them thinking), and both calls wrote their working out as answer text where the control obeyed
+      "reply with the final answers only" (`1/4, 24, 400`). So the pair is opt-in per call: a caller sets
+      `between_tools` only after its own output contract (a parsed JSON shape, a verified quote) is measured to hold
+      on its own call shape at no less than its rate with thinking on, by a spike whose sample size and thinking-on
+      arm the caller's spec states (never a single call), and after a [live] call of that shape through `reader up`
+      settles with thinking 0 (owned by the caller's spec); no caller sets it in this amendment, so every shipped
+      call keeps today's environment. Why both variables: the API refuses `disabled` on this model and names
+      `between_tools` as its off value (probe 1, 400); `between_tools` sent alone is refused because the CLI also adds
+      a `clear_thinking_20251015` context-management edit, which the API accepts only with thinking on (probe 2, 400);
+      CLAUDE_CODE_DISABLE_THINKING makes the CLI build neither its own `thinking` field nor that edit, and the CLI
+      spreads CLAUDE_CODE_EXTRA_BODY into the request body after its own keys, which supplies the field. The same
+      variable also makes the CLI send `temperature: 1` to a model whose CLI capability accepts temperature (bundle
+      read, REF-AGENT-10 README "Probe 3"); none was sent to Sonnet 5.5 (probe 3 and its dry run), and a model that
+      joins later is checked for it. The capability override is never added for these models (with it every call is
+      a 400). If the API refuses the value, the CLI re-sends once and the call ends `sdk_error` at $0 (probes 1-2: two
+      400s per call); there is no fallback, and the SDK/CLI pins do not guard an API-side change. CLAUDE_CODE_EXTRA_BODY
+      applies to every request the CLI process sends: for a call without tools that is its one request and the
+      max_output_tokens recovery requests of a continued turn (FR-AGENT-9), all to the call's model (unmeasured with
+      the pair: both probe calls were one request; a recovery request refused after a first 200 leaves one 2xx, so
+      the one-2xx rule applies, not `continued_2xx`); a request to any other model is refused by agent-proxy's
+      `model_mismatch` check (FR-AGENT-4) before it leaves the stack. No other part of the adapter sets either
+      variable, and a value the worker itself holds is passed blank (FR-AGENT-6) unless this rule sets it.
+      (a3) any other call (a model in neither set, or a model in `bounds.between_tools_models` without
+      `between_tools`) gets `MAX_THINKING_TOKENS=0` alone. For `claude-sonnet-5-5` without the pair adaptive thinking
+      stays on, not guaranteed off: 225 of 236 output tokens on probe 1's control prompt, 0 on the tutor's shape
+      (REF-AGENT-7, 10 of 10 calls), so the pair may gain nothing on some shapes. For `claude-opus-5-5` no off value is accepted
+      (`disabled` refused in probe 1, `between_tools` refused as unsupported in probe 2), so its `thinking_off`
+      leaves adaptive thinking on; its thinking tokens are part of `output` and bounded by `max_output_tokens`, so the
+      reserve (FR-AGENT-9) and the caps already budget them. Unmeasured: Opus with CLAUDE_CODE_DISABLE_THINKING=1
+      alone.
+      A model joins either set only by a probe of at most 3 calls that all succeed with 0 thinking tokens; for
+      `bounds.between_tools_models` each call must also be exactly one request carrying exactly
+      `thinking: {"type": "between_tools"}`, with no `clear_thinking` edit (probe 3's pass rule) and no `temperature` (recorded in probe 3, judged from
+      now on). A tool
+      call (FR-AGENT-15, freshness_web) never gets the override or the between_tools pair, whatever its fields: it
+      gets `MAX_THINKING_TOKENS=0` alone, so thinking stays on for freshness_web. Unmeasured with tools, and stated
+      by the API itself as not off: "The model does not think before responding. The short updates it writes
+      between tool calls come back as thinking blocks" (probe 1's refusal text). Observation behind the exclusion of the override: with it, the [agent] image check
+      against the handshake stub (tests/freshness/test_agent_image.py) ended `sdk_error` with no nested search
+      request; seen against the stub only, cause not investigated. Every other environment variable is unchanged.
+      Because this rests on the CLI's internals, a [unit] test pins the SDK version
       (`bounds.sdk_version`) and its bundled CLI version (`bounds.cli_version`) and fails when either changes; the
       upgrade re-reads the CLI and re-measures before the pins move. (b) `system`, when not None, is passed as `system_prompt` and replaces the CLI's default prompt,
       so the reserve counts `bounds.cli_overhead_tokens` instead of `bounds.cli_system_tokens`. (c) `StageResult.stop_reason`
@@ -518,8 +573,10 @@ requirements:
       shared `reader-server:local` of other checkouts and the running stack is never rewritten.
     tests_planned:
       - "test_obs_env.py: the freshness_web tool call (haiku, thinking_off) carries no override; test_agent_image.py [agent] still completes"
-      - "test_call_options_db.py: a thinking_off call on a haiku task carries MAX_THINKING_TOKENS=0 and CLAUDE_CODE_MODEL_CAPABILITIES=claude-haiku-5-5*=-rejects_disabled_thinking; a thinking_off call on sonnet carries MAX_THINKING_TOKENS=0 and no override; a call without thinking_off carries neither; the other variables are equal across the three"
-      - "test_thinking_pin.py [unit]: claude_agent_sdk.__version__ == bounds.sdk_version, the bundled __cli_version__ == bounds.cli_version, and provider.THINKING_OVERRIDE_MODELS == bounds.thinking_override_models, each a subset of the priced models"
+      - "test_call_options_db.py: a thinking_off, between_tools call on a haiku task carries MAX_THINKING_TOKENS=0 and CLAUDE_CODE_MODEL_CAPABILITIES=claude-haiku-5-5*=-rejects_disabled_thinking and no between_tools pair; a thinking_off call on sonnet without between_tools carries MAX_THINKING_TOKENS=0 alone (today's shipped environment); a thinking_off, between_tools call on sonnet carries MAX_THINKING_TOKENS=0, CLAUDE_CODE_DISABLE_THINKING=1 and CLAUDE_CODE_EXTRA_BODY={\"thinking\":{\"type\":\"between_tools\"}} (compact, parsed JSON equal) and no override; a thinking_off, between_tools call on opus carries MAX_THINKING_TOKENS=0 alone; a call without thinking_off carries none of the four even with between_tools; the other variables are equal across the calls"
+      - "test_thinking_pin.py [unit]: cli_env with CLAUDE_CODE_EXTRA_BODY and CLAUDE_CODE_DISABLE_THINKING set in the worker's own environment passes both blank for a haiku thinking_off environment and keeps the pair's values for the sonnet between_tools environment"
+      - "test_thinking_pin.py [unit]: claude_agent_sdk.__version__ == bounds.sdk_version, the bundled __cli_version__ == bounds.cli_version, provider.THINKING_OVERRIDE_MODELS == bounds.thinking_override_models and provider.BETWEEN_TOOLS_MODELS == bounds.between_tools_models, each a subset of the priced models and the two disjoint; provider.thinking_env(model, between_tools=..., tool_call=...) equals the exact dict: haiku {MAX_THINKING_TOKENS: 0, the override} with or without between_tools; sonnet {MAX_THINKING_TOKENS: 0} without between_tools and {MAX_THINKING_TOKENS: 0, CLAUDE_CODE_DISABLE_THINKING: 1, CLAUDE_CODE_EXTRA_BODY: {\"thinking\":{\"type\":\"between_tools\"}}} with it; opus {MAX_THINKING_TOKENS: 0} with or without; with tool_call=True every model, haiku and sonnet with between_tools included, gets {MAX_THINKING_TOKENS: 0} alone"
+      - "test_obs_env.py (unchanged): the freshness_web tool call's environment (haiku) is its exact set; the tool-call exclusion for sonnet is pinned at thinking_env(tool_call=True), adequate while _drive is its one call site"
   - id: FR-AGENT-11
     text: >-
       Live: one `claude-sonnet-5-5` call with `max_turns=1` and a one-word answer through agent-proxy with a run_token
@@ -931,3 +988,20 @@ thinking_off_amendment:  # V.thinking-off (2026-12-01); a complex area (pricing)
   red_tests: "test_settlement.py (the continued-turn vectors, the bound and INFO code, the Hypothesis property), test_thinking_pin.py (the SDK and CLI pins, the override set), test_call_options_db.py (the override in the CLI environment per model; a continued turn through the provider logs INFO continued_2xx and settles at max(SDK, recomputed))"
   green_corrections: "test harness only, no oracle changed: the provider continued-turn test looped over the script list the fake CLI pops from, so it ran two of its three calls; it now runs three. Found in Green: with the override on the freshness_web tool call (haiku, thinking_off) the [agent] image check test_agent_image.py failed (sdk_error, requests main, main, no nested search), so FR-AGENT-13 (a) now excludes tool calls; test_obs_env.py's freshness_web environment keeps its exact set and asserts the override absent"
   review_round_1: "deep-reviewer (Fable) on 1a3b6343: changes, 1 blocking: a continued turn settled at the lower tier, but the stored usd, the cross-check and the span priced it with summed = tool call only, so a continued turn past 100,000 summed prompt tokens was priced at above_100k (measured row: stored usd 0.012641, a false cost_crosscheck WARNING, a wrong reader.cost_input_usd split; 101 of 8,336 committed rows exceed 100k summed). Fix: one flag, summed = tool call or continued_2xx, for cost(), log_crosscheck (with the usage) and span.settled; FR-AGENT-8 and -9 state it; test_obs_env.py pins the measured row. Non-blocking, applied: the exhausted-recovery sentence and the open point in FR-AGENT-9, FR-AGENT-13 (a)'s tool-call text reworded to the observation, all 13 cases in tests_planned, the committed rows cited for cli_output_recovery_max, a docs/progress.yaml follow-up for the SRV-OBS / SRV-TUTOR texts that assume thinking_off works on Sonnet and Opus. Status stays awaiting deep-reviewer. Found while pinning: Haiku's above_100k rates are its base rates x 5, so reader.cost_input_usd's input share is the same at both tiers on Haiku (0.002027 of 0.002528 here); the test pins the span to the summed split by equality only"
+
+between_tools_amendment:  # V.agent-between-tools (2026-12-06); complex areas (agent runtime, cost): deep-reviewer approve required
+  task: V.agent-between-tools
+  evidence: "REF-AGENT-10 (spikes/thinking-probe/RESULT.md, CLI 2.1.330, SDK 0.2.187). Probe 1 (run 20261205T212903Z): with the capability override both claude-sonnet-5-5 and claude-opus-5-5 get 400 on `disabled`; Sonnet's message names `between_tools` as the off value and says that with tools the updates between tool calls come back as thinking blocks; the controls without the override carried `{type: adaptive, display: updates}` and thought (225 and 115 thinking tokens). Probe 2 (run 20261206T145451Z, $0): CLAUDE_CODE_EXTRA_BODY puts `between_tools` on the wire; Sonnet refused for the CLI's clear_thinking_20251015 edit, Opus refused the value itself. Probe 3 (run 20261206T152221Z, $0.009116): Sonnet with MAX_THINKING_TOKENS=0, CLAUDE_CODE_DISABLE_THINKING=1 and CLAUDE_CODE_EXTRA_BODY={\"thinking\":{\"type\":\"between_tools\"}}: 2 of 2 calls one 200, thinking exactly between_tools, no context_management, no temperature, max_tokens = the cap, 0 thinking tokens on the response and the settle path, 214 and 242 output tokens; the probe's env is the env this amendment ships (probe.py thinking_env, arm between_tools_no_clear)"
+  scope: "FR-AGENT-13 (a) split into (a1) the capability override (unchanged), (a2) the between_tools pair, opt-in per call through a new StageCall field `between_tools` (default False) for a model in bounds.between_tools_models, (a3) MAX_THINKING_TOKENS=0 alone for any other model (Opus: no off value accepted, thinking budgeted inside output); the text 'sends no thinking field' corrected to the measured `adaptive`; FR-AGENT-6's signature and environment sentence name the field and the pair; bound between_tools_models; REF-AGENT-10; tests_planned of FR-AGENT-13. No requirement loosened and no shipped call changes: no caller sets between_tools here, so Haiku's, Sonnet's and Opus's environments, tool calls and every settlement rule are as before. With the pair, output is still capped at max_output_tokens (agent-proxy's output_cap), so the reserve still bounds a call; no output reduction is measured on Sonnet (probe 3: 214 and 242 against the control's 236)"
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-06
+  review: "deep-reviewer (Fable) round 2 on 7aa2994f, 2026-12-06: VERDICT approve, no blocking (round 1 below). Non-blocking, applied at approval: (a3) covers a model in between_tools_models without the field and keeps the Sonnet 'not guaranteed off' sentence with its numbers; FR-AGENT-6 says the pair is for a call that sets between_tools; the [live] tests_planned line moved into the opt-in rule as owned by the caller's spec; the opt-in rule asks for a stated sample size and thinking-on arm; the join rule for between_tools_models adds one request, no clear_thinking edit, no temperature. Recorded for the owner: (a2) ships a field, a set and a branch no caller uses yet; the leaner alternative was the text corrections alone, with the field added by the first opting caller. Kept because the opting caller's measurement must go through the shipped provider, which needs the knob, and the default changes nothing"
+  review_round_1: "deep-reviewer (Fable) on d011b3e2: changes, 2 blocking. B1: 'output can only shrink' / 'headroom' unsupported (probe 3 output 214 and 242 vs control 236; the reasoning moved into the answer) -> removed; the scope states the measured numbers and that the reserve holds by the output cap; FR-AGENT-9's overstatement sentence back to (a1) only. B2: the pair broke the probe's output-format instruction in 2 of 2 calls and no shipped shape (tutor, freshness_scan, freshness_report: strict JSON or verified quotes) was measured -> the pair is opt-in per call (StageCall.between_tools, default False), no caller sets it here, a caller opts in only after its own contract is measured at no less than its thinking-on rate; a [live] tests_planned line for that check. Non-blocking, applied: recovery requests under the pair unmeasured and the one-2xx rule named; the temperature gate of CLAUDE_CODE_DISABLE_THINKING stated; the tool-call claim quoted from the API and marked unmeasured; the failure path (sdk_error at $0, no fallback, pins do not guard an API change); SRV-GOAL named as a draft on its own branch; test_obs_env's line narrowed to Haiku; a unit case for worker-held values passed blank"
+  implementation:  # the agent's choices where the text is silent; for the review
+    - "1. provider.BETWEEN_TOOLS_MODELS (frozenset) pinned equal to bounds.between_tools_models; StageCall.between_tools: bool = False; thinking_env(model, *, between_tools=False, tool_call=False) returns the exact dict per FR-AGENT-13 (a1)-(a3), and {MAX_THINKING_TOKENS: 0} alone when tool_call is true; _drive calls it with between_tools = call.between_tools and tool_call = (web_search is not None), replacing today's inline branch, so the tool-call rule is in the unit-tested function"
+    - "2. CLAUDE_CODE_EXTRA_BODY is serialised with json.dumps(separators=(',', ':')), byte-equal to the probe's value; the test compares the parsed JSON to {\"thinking\":{\"type\":\"between_tools\"}} and the string to the compact form"
+    - "3. Checked, no other setter: grep of server/, deploy/ and e2e/ finds no CLAUDE_CODE_EXTRA_BODY or CLAUDE_CODE_DISABLE_THINKING outside provider.thinking_env; cli_env_additions (FR-AGENT-14) sets neither, and it is applied after thinking_env without overlapping keys"
+    - "4. Not measured, accepted because no caller opts in here: probe 3 ran with observability off, a 1,024 cap and a synthetic prompt; the OTel variables (FR-AGENT-14) are telemetry-only and do not touch the request body. The opting caller's live check covers the shipped path (agent-proxy, OTel, its own system prompt and cap)"
+    - "5. Paired texts not changed here (other tasks): a caller that wants thinking off on Sonnet (SRV-TUTOR, SRV-FRESH scan/report, the SRV-GOAL draft on its own branch) amends its own spec to set between_tools after measuring its output contract; no sentence in SRV-TUTOR, SRV-OBS, SRV-FRESH, SRV-INGEST or SRV-SEARCH becomes false (deep-reviewer round 1)"
+  red_tests: "test_thinking_pin.py (the between_tools set equal to the bound and disjoint from the override set; thinking_env's exact dict per model, field and tool call; worker-held CLAUDE_CODE_EXTRA_BODY and CLAUDE_CODE_DISABLE_THINKING passed blank unless the rule sets them), test_call_options_db.py (the CLI environment per call through the provider: haiku with the field, sonnet with and without it, opus with it, plain; everything else equal)"

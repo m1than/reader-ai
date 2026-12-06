@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import os
 import shutil
@@ -56,16 +57,28 @@ ERROR_CODES: Final[Mapping[str, str]] = {
 log = logging.getLogger("reader.agent")
 
 # FR-AGENT-13 (a): in the bundled CLI 2.1.330, MAX_THINKING_TOKENS=0 alone leaves thinking on for the
-# 5.5 models (their capability `rejects_disabled_thinking` makes the CLI omit the thinking field); the
-# capability override makes it send `disabled`. Only models measured to accept `disabled` (REF-AGENT-9).
+# 5.5 models (their capability `rejects_disabled_thinking` makes the CLI send `adaptive`).
+# (a1) The capability override makes it send `disabled`: only models measured to accept it (REF-AGENT-9).
 THINKING_OVERRIDE_MODELS: Final = frozenset({"claude-haiku-5-5"})
+# (a2) The between_tools pair, opt-in per call: the CLI builds no thinking field and no clear_thinking edit,
+# and the extra body supplies `between_tools` (REF-AGENT-10, probe 3). Disjoint from the override set.
+BETWEEN_TOOLS_MODELS: Final = frozenset({"claude-sonnet-5-5"})
+BETWEEN_TOOLS_ENV: Final[Mapping[str, str]] = {
+    "CLAUDE_CODE_DISABLE_THINKING": "1",
+    "CLAUDE_CODE_EXTRA_BODY": json.dumps({"thinking": {"type": "between_tools"}}, separators=(",", ":")),
+}
 
 
-def thinking_env(model: str) -> dict[str, str]:
-    """The CLI variables a `thinking_off` call adds for this resolved model (FR-AGENT-13 a)."""
+def thinking_env(model: str, *, between_tools: bool = False, tool_call: bool = False) -> dict[str, str]:
+    """The CLI variables a `thinking_off` call adds for this resolved model (FR-AGENT-13 a1-a3); a tool call
+    gets MAX_THINKING_TOKENS=0 alone."""
     env = {"MAX_THINKING_TOKENS": "0"}
+    if tool_call:
+        return env
     if model in THINKING_OVERRIDE_MODELS:
         env["CLAUDE_CODE_MODEL_CAPABILITIES"] = f"{model}*=-rejects_disabled_thinking"
+    elif between_tools and model in BETWEEN_TOOLS_MODELS:
+        env.update(BETWEEN_TOOLS_ENV)
     return env
 
 
@@ -121,6 +134,9 @@ class StageCall:
     step: int | None = None  # FR-AGENT-14: the compile step, on the `agent.call` span only
     web_search: WebSearchCall | None = None  # FR-AGENT-15: only for a (task, stage) in TOOL_STAGES
     line: str | None = None  # FR-AGENT-19: required for judge.find, else None or the task's fixed line
+    # FR-AGENT-13 a2: opt-in, only after the caller's output contract is measured; no effect without
+    # thinking_off
+    between_tools: bool = False
 
     @property
     def declared_tools(self) -> tuple[str, ...]:
@@ -571,7 +587,8 @@ class AgentProvider:
             "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(call.max_output_tokens),
         }
         if call.thinking_off:  # a tool call keeps the measured request shapes (FR-AGENT-13 a, FR-AGENT-15)
-            env.update(thinking_env(model) if call.web_search is None else {"MAX_THINKING_TOKENS": "0"})
+            tool_call = call.web_search is not None
+            env.update(thinking_env(model, between_tools=call.between_tools, tool_call=tool_call))
         # FR-AGENT-14 (SRV-OBS FR-OBS-6): traces only, content off. A provider built without a configuration
         # (the [image] CLI check drives `drive_bounded` directly) adds nothing.
         config: ReaderConfig | None = self.config  # None only in that check
