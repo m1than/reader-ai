@@ -1,5 +1,5 @@
-"""SRV-AUTH FR-AUTH-43 (goal_delete_revision, ADR-0046 D6): account deletion also deletes the learner's goal data,
-SRV-GOAL's lock before the users row, nothing deleted on a refusal.
+"""SRV-AUTH FR-AUTH-43 (goal_delete_revision, ADR-0046 D6): account deletion also deletes the learner's goal
+data, SRV-GOAL's lock before the users row, nothing deleted on a refusal.
 
 @trace FR-AUTH-43
 """
@@ -23,18 +23,19 @@ GOAL_TABLES = ("learner_goals", "goal_intakes", "goal_turns", "goal_calls", "goa
 
 
 async def goal_draft(engine: Any, uid: Any) -> None:
-    """A material-keyed goal draft with its intake, one turn and one call (SRV-GOAL tables, written by SQL)."""
+    """A material-keyed goal draft with its intake, one turn and one call (SRV-GOAL tables, by SQL)."""
     gid = uuid.uuid4()
     intake = uuid.uuid4()
     await execute(
         engine,
-        "INSERT INTO learner_goals (id, owner_id, material_id, state, source) VALUES (:g, :o, 'up-1', 'draft', 'intake')",
+        "INSERT INTO learner_goals (id, owner_id, material_id, state, source)"
+        " VALUES (:g, :o, 'up-1', 'draft', 'intake')",
         g=gid, o=uid,
     )
     await execute(
         engine,
-        "INSERT INTO goal_intakes (id, owner_id, goal_id, language, course_title, machine, phase, step, shown_at,"
-        " created_at) VALUES (:i, :o, :g, 'ru', 'Course', '{}'::jsonb, 'ask', 1, now(), now())",
+        "INSERT INTO goal_intakes (id, owner_id, goal_id, language, course_title, machine, phase, step,"
+        " shown_at, created_at) VALUES (:i, :o, :g, 'ru', 'Course', '{}'::jsonb, 'ask', 1, now(), now())",
         i=intake, o=uid, g=gid,
     )
     await execute(
@@ -52,7 +53,8 @@ async def goal_draft(engine: Any, uid: Any) -> None:
 
 
 async def goal_rows(engine: Any, uid: Any) -> dict[str, int]:
-    return {t: int(await scalar(engine, f"SELECT count(*) FROM {t} WHERE owner_id = :o", o=uid)) for t in GOAL_TABLES}
+    sql = "SELECT count(*) FROM {} WHERE owner_id = :o"
+    return {t: int(await scalar(engine, sql.format(t), o=uid)) for t in GOAL_TABLES}
 
 
 def recording_holder(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, Any]]:
@@ -165,7 +167,9 @@ async def test_the_goal_lock_is_taken_before_the_users_row(pg: Pg, tmp_path: Pat
                         engine, "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND NOT granted LIMIT 1"
                     )
             on_users = await scalar(
-                engine, "SELECT count(*) FROM pg_locks WHERE pid = :p AND relation = 'users'::regclass", p=waiting
+                engine,
+                "SELECT count(*) FROM pg_locks WHERE pid = :p AND relation = 'users'::regclass",
+                p=waiting,
             )
             assert on_users == 0  # it waits for the goal lock holding nothing on the users row
             assert results == []

@@ -1236,5 +1236,5 @@ goal_delete_revision:
   paired_changes:
     - { spec: SRV-GOAL, change: "FR-GOAL-19's 'Other callers': SRV-AUTH FR-AUTH-43 is wired (goal_delete_revision); no SRV-GOAL code or test changes" }
     - { spec: SRV-TUTOR, change: "goal_tutor_revision FR-TUTOR-23 (g): the tutor job takes the goal lock while holding no users-row lock, the same order as this route (goal lock, then users row)" }
-  review: "deep-reviewer (Fable) round 1 on d2c6d535: VERDICT approve, 0 blocking; non-blocking applied in the next commit: the late-violation case with goal rows, the agent_spend condition stated, the rollback raised inside the savepoint and the 409 returned outside it, the lock-order pairing with the tutor job"
+  review: "deep-reviewer (Fable) round 1 on d2c6d535: VERDICT approve, 0 blocking; non-blocking applied in the next commit: the late-violation case with goal rows, the agent_spend condition stated, the rollback raised inside the savepoint and the 409 returned outside it, the lock-order pairing with the tutor job. Approved by agent on that verdict (2026-12-07) with the Red test tests/auth/test_manage_goal_db.py; Green in reader/auth/manage.py (delete_person); the test reformatted for ruff's line length at Green, no oracle changed"
 
