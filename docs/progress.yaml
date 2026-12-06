@@ -3173,7 +3173,7 @@ tasks:
       branch: "V/pipeline-graded (from V/wave5); not pushed, no PR (coordinator merges)",
       what: "ADR-0041 Rework row 4 plus the prerequisites-cost re-measure (PASS 2026-12-06): SRV-PIPELINE
         graded_revision. The drafter and reviser ask for teaches, keyed pretest and check items and recall concepts
-        in SRV-LESSON FR-LESSON-33's shapes (the spike's prompts without A1, ported); six graded rules
+        in SRV-LESSON FR-LESSON-33's shapes (the spike's prompts without A1, ported); seven graded rules
         (FR-PIPELINE-31); a new `prerequisites` stage after a passed stop (Opus, draft task, 16,000, floor 0.45) that
         drops cycle-closing edges through SRV-KB acyclic, reports G1-order conflicts and proposes the lesson's new
         concepts and edges as one SRV-KB batch (withdrawn by findings when a run ends without one); stages.yaml draft
