@@ -1,6 +1,7 @@
 # VEC-HABIT-2 — which cue goes out at a given moment, hand-built (FR-HABIT-6). Days are offsets from 2026-01-01 in the
-# zone (Asia/Dubai); `now` is a local wall time on day `now_day`. The intention was set on day 0 (`started_on`) with
-# `cue_time`; `studied` lists study days; `sent` lists days that already have a cue row. The window is
+# zone (Asia/Dubai); `now` is a local wall time on day `now_day`. The intention was set on day `started_on` (0 when
+# the case does not say) with `cue_time`; `studied` lists study days; `sent` lists days that already have a cue row.
+# The window is
 # bounds.cue_window_minutes = 120: a cue of day d goes out while cue_instant(d) <= now < cue_instant(d) + 120 min.
 # expect: null (nothing sent) or {day, kind, plan}.
 
@@ -23,4 +24,10 @@ cases:
   - { id: window-past-midnight, cue_time: "23:30", now_day: 3, now: "00:30", studied: [0, 1], sent: [],
       expect: { day: 2, kind: daily_cue, plan: normal } }
   - { id: window-past-midnight-studied, cue_time: "23:30", now_day: 3, now: "00:30", studied: [0, 1, 2], sent: [],
+      expect: null }
+  # Day 2's late cue after a missed day 1: d - 1 is today - 2.
+  - { id: window-past-midnight-missed, cue_time: "23:30", now_day: 3, now: "00:30", studied: [0], sent: [],
+      expect: { day: 2, kind: missed_day, plan: two_minute } }
+  # The intention was set on day 3 (after midnight): day 2's cue window is still open, but d < started_on.
+  - { id: before-the-intention, cue_time: "23:30", started_on: 3, now_day: 3, now: "00:30", studied: [], sent: [],
       expect: null }

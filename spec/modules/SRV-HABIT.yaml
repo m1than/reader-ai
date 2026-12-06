@@ -9,21 +9,30 @@
 #     metric, FR-HABIT-7; a session's existence, FR-HABIT-8), with `course_id`, `session_id` and `recorded_at`. The
 #     day boundary is SRV-LEARNER's `day_zone` (Asia/Dubai; owner, ADR-0043 open question 3), read through
 #     `reader.learner.rules.load()`; the intention's cue time is a wall time in that zone.
-#   - SRV-PLAN (approved): a read of `study_plans.minutes_per_day` for the course (the normal plan's minutes).
+#     Reads reuse SRV-LEARNER's published helpers where they exist: `reader.learner.store.today(conn)` (today in
+#     the zone) and `reader.learner.store.minutes_per_day(conn, course_id)`.
+#   - SRV-PLAN (approved): `study_plans.minutes_per_day` for the course (the normal plan's minutes), read through
+#     SRV-LEARNER's `minutes_per_day`.
+#   - SRV-GOAL (approved, built): `reader.goal.store.current_goal(conn, owner_id, course_id)` (FR-GOAL-13's read),
+#     whose `obstacle` and `if_then` prefill the intention (ADR-0046 row 11, FR-HABIT-2).
 #   - SRV-RECALL (this track, drafted with this spec): `reader.recall.store.course_cards` (the two-minute entry: one
 #     due recall card, ADR-0010 Easy row) and `reader.recall.store.rating_counts` (recall accuracy).
 #   - SRV-NOTIFY (unwritten; track A1 writes it in parallel): this spec declares the port it calls, `Notifier`
 #     (FR-HABIT-5), following ADR-0010's "Notifications": one adapter per channel implementing `send(user, event)`,
 #     event kinds `daily_cue` and `missed_day`, delivery idempotent per (user, event id, channel). Here the call takes
-#     the caller's connection, so an outbox can enqueue in the transaction that records the cue. The default is a
-#     no-op; wiring SRV-NOTIFY's adapter and the periodic trigger is phase B4 (`defers`).
+#     the caller's connection and must only write through it (an outbox row or a job key), never send: the delivery
+#     happens after the commit, through SRV-NOTIFY's own jobs. The default is a no-op; wiring SRV-NOTIFY's adapter and
+#     the periodic trigger is phase B4 (`defers`). Track A1 also names its adapter interface a Notifier (`send(user,
+#     event)` toward a channel); this port is the producer side that B4 connects to it.
 #   - Paired changes, reviewed with this spec's code: SRV-AUTH (VERSION_LOCATIONS adds `reader/habit/migrations`
 #     after `recall`; ROUTERS adds `reader.habit.routes` after `reader.recall.routes`; the declared-list tests and the
 #     FR-AUTH-1 and FR-AUTH-10 notes follow); OPS-DOD (tracked operations `habit.intention` and `habit.track` naming
 #     every route of FR-HABIT-9).
 #
-# ADR-0046 (accepted) row 11: the intention form is prefilled from the goal's `obstacle` and `if_then`. That prefill
-# reads SRV-GOAL's current goal in the form (WEB-SESSION) and changes nothing on the server here (`defers`).
+# ADR-0046 (accepted) row 11: the intention form is prefilled from the goal's `obstacle` and `if_then`. The
+# intention therefore carries the WOOP pair too (`obstacle`, `if_then`, each at most 500 characters, SRV-GOAL's cap,
+# so a prefill always fits), and its read returns the current goal's pair as `prefill` (FR-HABIT-2). The form itself
+# is WEB-SESSION's.
 #
 # Learner and owner. In v1 a learner studies only their own courses (ADR-0045): every route takes a course whose
 # `owner_id` is the signed-in learner and which is not deleted; every query filters on the learner. Every table has
@@ -59,6 +68,7 @@ normative:
 
 bounds:
   text_chars: 120             # structural: a place or a habit stack is one short phrase
+  woop_chars: 500             # structural: SRV-GOAL's cap on `obstacle` and `if_then` (ADR-0046), so a prefill fits
   cue_window_minutes: 120     # chosen: a cue later than 2 h after the declared time is no longer a cue for that time
   two_minute_minutes: 2       # ADR-0010: the two-minute version
   tracker_days_max: 366       # structural: a year of days in one response
@@ -71,9 +81,9 @@ bounds:
   concurrent_runs: 20         # structural: the race repetition count of the cue test
 
 tables:
-  habit_intentions: { owner_id: true, columns: "owner_id → users.id ON DELETE RESTRICT (the learner); course_id uuid NOT NULL → courses(id) ON DELETE RESTRICT; cue_time time NOT NULL CHECK (cue_time = date_trunc('minute', cue_time)); place text NOT NULL CHECK (char_length 1..bounds.text_chars); stack text NULL CHECK (char_length 1..bounds.text_chars); started_on date NOT NULL; created_at timestamptz NOT NULL DEFAULT clock_timestamp(); updated_at timestamptz NOT NULL DEFAULT clock_timestamp(); PRIMARY KEY (owner_id, course_id)" }
-  habit_cues: { owner_id: true, columns: "owner_id → users.id ON DELETE RESTRICT; course_id uuid NOT NULL; day date NOT NULL; kind text NOT NULL CHECK IN ('daily_cue','missed_day'); plan text NOT NULL CHECK IN ('normal','two_minute'); sent_at timestamptz NOT NULL DEFAULT clock_timestamp(); PRIMARY KEY (owner_id, course_id, day); FK (owner_id, course_id) → habit_intentions ON DELETE CASCADE" }
-  habit_entries: { owner_id: true, columns: "owner_id → users.id ON DELETE RESTRICT; id uuid NOT NULL (client-generated); course_id uuid NOT NULL → courses(id) ON DELETE RESTRICT; session_id uuid NOT NULL; interactions int NOT NULL CHECK (0..bounds.interactions_max); elapsed_ms int NOT NULL CHECK (0..bounds.elapsed_ms_max); recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(); PRIMARY KEY (owner_id, id)" }
+  habit_intentions: { owner_id: true, columns: "owner_id → users.id ON DELETE RESTRICT (the learner); course_id uuid NOT NULL, FK (course_id, owner_id) → courses (id, owner_id) ON DELETE RESTRICT; cue_time time NOT NULL CHECK (EXTRACT(second FROM cue_time) = 0); place text NOT NULL CHECK (char_length 1..bounds.text_chars); stack text NULL CHECK (char_length 1..bounds.text_chars); obstacle text NULL CHECK (char_length 1..bounds.woop_chars); if_then text NULL CHECK (char_length 1..bounds.woop_chars); started_on date NOT NULL; created_at timestamptz NOT NULL DEFAULT clock_timestamp(); updated_at timestamptz NOT NULL DEFAULT clock_timestamp(); PRIMARY KEY (owner_id, course_id)" }
+  habit_cues: { owner_id: true, columns: "owner_id → users.id ON DELETE RESTRICT; course_id uuid NOT NULL; day date NOT NULL; kind text NOT NULL CHECK IN ('daily_cue','missed_day'); plan text NOT NULL CHECK IN ('normal','two_minute'); sent_at timestamptz NOT NULL DEFAULT clock_timestamp() (always the default, also when send_due is given `now`); PRIMARY KEY (owner_id, course_id, day); FK (owner_id, course_id) → habit_intentions ON DELETE CASCADE" }
+  habit_entries: { owner_id: true, columns: "owner_id → users.id ON DELETE RESTRICT; id uuid NOT NULL (client-generated); course_id uuid NOT NULL, FK (course_id, owner_id) → courses (id, owner_id) ON DELETE RESTRICT; session_id uuid NOT NULL; interactions int NOT NULL CHECK (0..bounds.interactions_max); elapsed_ms int NOT NULL CHECK (0..bounds.elapsed_ms_max); recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(); PRIMARY KEY (owner_id, id); UNIQUE (owner_id, session_id) (one first action per session)" }
 
 errors: [course_invalid, course_unknown, body_invalid, days_invalid, session_unknown, entry_conflict]
 
@@ -84,29 +94,38 @@ requirements:
       with their CHECKs and keys. Every `owner_id` references `users (id)` ON DELETE RESTRICT, so SRV-AUTH's
       `owns_data` counts the rows (FR-AUTH-40). Downgrade drops the three tables only.
     tests_planned:
-      - "test_migration_db.py [db]: the tables, CHECKs and keys exist; a cue_time with seconds, an empty or 121-character place, interactions -1 and 1001, elapsed_ms over the bound violate a CHECK; deleting an intention cascades to its cues; owns_data is true for a learner with an intention; downgrade drops exactly the three tables"
+      - "test_migration_db.py [db]: the tables, CHECKs and keys exist; a cue_time with seconds, an empty or 121-character place, a 501-character if_then, interactions -1 and 1001, elapsed_ms over the bound violate a CHECK; a second entry of one session violates the unique key; an intention for another user's course violates the composite foreign key; deleting an intention cascades to its cues; owns_data is true for a learner with an intention; downgrade drops exactly the three tables"
   - id: FR-HABIT-2
     text: >-
       **Implementation intention** (ADR-0010 Obvious row; REF-HABIT-1): "I study <course> at <cue_time> in <place>",
-      optionally "after <stack>", one per (learner, course). `POST /api/habit/intention` with `{course_id, cue_time,
-      place, stack?}` (exactly these keys, `stack` optional or null): `course_id` a uuid string; `cue_time` a string
-      matching `^([01][0-9]|2[0-3]):[0-5][0-9]$`, a wall time in the zone; `place` and `stack` strings that, after
-      Unicode NFC and stripping white space at both ends, hold 1..`bounds.text_chars` characters and no character of
-      the categories Cc, Cs or Co; else 400 `body_invalid`. It upserts the row: on insert `started_on` = today in the
-      zone; on update `started_on` is kept and `updated_at` set; the stored texts are the normalised ones. 200
-      `{intention}`. `GET /api/habit/intention?course_id=` → `{intention}` or `{intention: null}`; `intention` =
-      `{course_id, cue_time, place, stack, started_on}` (`cue_time` "HH:MM", `started_on` an ISO date). Each needs
-      the learner's own non-deleted course, else 404 `course_unknown`; a `course_id` query that is not a uuid is 400
-      `course_invalid`.
+      optionally "after <stack>", with the WOOP pair of ADR-0046 (`obstacle` and the if-then plan `if_then`), one per
+      (learner, course). `POST /api/habit/intention` with `{course_id, cue_time, place, stack?, obstacle?,
+      if_then?}` (no other key; each optional key absent or null): `course_id` a uuid string; `cue_time` a string
+      that `re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", s)` accepts, a wall time in the zone; `place`, `stack`,
+      `obstacle` and `if_then` strings that, after Unicode NFC and stripping white space at both ends, hold
+      1..`bounds.text_chars` characters (`place`, `stack`) or 1..`bounds.woop_chars` (`obstacle`, `if_then`) and no
+      character of the categories Cc, Cf, Cs, Co, Zl or Zp (the texts reach a notification); else 400
+      `body_invalid`. It upserts the row as a full replace (an omitted optional key clears the stored value): on
+      insert `started_on` = today in the zone; on update `started_on` is kept and `updated_at` set; the stored texts
+      are the normalised ones. 200 `{intention}`. `GET /api/habit/intention?course_id=` → `{intention, prefill}`:
+      `intention` = `{course_id, cue_time, place, stack, obstacle, if_then, started_on}` (`cue_time` "HH:MM",
+      `started_on` an ISO date) or null; `prefill` = `{obstacle, if_then}` of SRV-GOAL's current goal of the course
+      (`current_goal`), or null when there is none (ADR-0046 row 11: the form starts from it; the server never
+      copies it into the intention). Each needs the learner's own non-deleted course, else 404 `course_unknown`; a
+      `course_id` query that is not a uuid is 400 `course_invalid`. Setting or moving `cue_time` into the last
+      `bounds.cue_window_minutes` minutes makes that day's cue due at the next `send_due` run (stated).
     tests_planned:
-      - "test_intention_api.py [api]: set, read back, update keeps started_on; stack optional and null; 24:00, 7:30, 07:60 and 07:30:00 refused; a place of 121 characters, empty after strip, with U+0000, a lone surrogate or a private-use character refused; NFC applied (a decomposed é stored composed); an extra key refused; a foreign or deleted course 404; a bad course_id 400"
+      - "test_intention_api.py [api]: set, read back, update keeps started_on; an omitted stack clears it; stack, obstacle and if_then optional and null; 24:00, 7:30, 07:60, 07:30:00 and '07:30\\n' refused; a place of 121 characters, an if_then of 501, a text empty after strip, with U+0000, a lone surrogate, a private-use character, U+202E or U+2028 refused; NFC applied (a decomposed é stored composed); an extra key refused; prefill null without a goal and equal to an approved goal's obstacle and if_then with one; a foreign or deleted course 404; a bad course_id 400"
   - id: FR-HABIT-3
     text: >-
       **Study day.** A day is a calendar date in the zone (REF-HABIT-3). The learner **studied** a course on day `d`
       when at least one of their `learner_events` rows of that course recorded on `d` is a study action: kind
-      `answer` with `outcome` not `skipped`, kind `recall_rating`, or kind `lab_run` (`reader.habit.days.STUDY_KINDS`,
-      declared as data). Opening a session alone is not a study action (ADR-0010 measures the time to the first study
-      action). `reader.habit.store.studied_days(conn, owner_id, course_id, first, last) -> set[date]` reads them.
+      `answer` with `outcome IS DISTINCT FROM 'skipped'`, kind `recall_rating`, or kind `lab_run`
+      (`reader.habit.days.STUDY_KINDS`, declared as data). Opening a session alone is not a study action (ADR-0010
+      measures the time to the first study action). A `lab_run` is validated by shape only (SRV-LEARNER), so a study
+      day is self-reported, as every learner event is. `reader.habit.store.studied_days(conn, owner_id, course_id,
+      first, last) -> set[date]` reads them, selecting rows by the UTC bounds of the zone's local midnights computed
+      with `zoneinfo` and taking each row's day as `recorded_at.astimezone(zone).date()` (never SQL `AT TIME ZONE`).
     tests_planned:
       - "test_days_db.py [db]: each study kind counts; a skipped answer, a session_start, a serve, a dispute and a decline do not; an event at 23:59 and one at 00:01 local, on one UTC date, fall on two days; another learner's or another course's events do not count"
   - id: FR-HABIT-4
@@ -124,7 +143,8 @@ requirements:
       /api/habit/tracker?course_id=&days=` (`days` an integer 1..`bounds.tracker_days_max`, default
       `bounds.tracker_days_default`, else 400 `days_invalid`) → `{day, started_on, days: [{date, studied,
       missed}]}`, the `days` dates ending today, oldest first; without an intention `started_on` is null and every
-      `missed` false.
+      `missed` false. Plan and tracker need the learner's own non-deleted course, else 404 `course_unknown`; a
+      `course_id` that is not a uuid is 400 `course_invalid`.
     tests_planned:
       - "test_days.py [unit]: VEC-HABIT-1 every case through the pure functions"
       - "test_days_props.py [unit, Hypothesis]: over generated study sets, misses equals the count of missed days; double_misses is 0 iff longest_run_days equals the span's length; current_run_days <= longest_run_days; the plan is two_minute iff missed(today - 1)"
@@ -135,70 +155,90 @@ requirements:
       missed_day, `event_id` = `habit:<course_id>:<day ISO>`, `course_id`, `day`, `plan`, `minutes` (int or None),
       `cue_time` "HH:MM", `place`, `stack`), the protocol `Notifier` with one method `async notify(conn, user_id,
       cue) -> None` called inside the transaction that records the cue (FR-HABIT-6), and `NOOP`, a `Notifier` that
-      does nothing (the default everywhere until phase B4 wires SRV-NOTIFY's adapter). A `notify` that raises rolls
-      the cue row back, so the cue is retried on the next run.
+      does nothing (the default everywhere until phase B4 wires SRV-NOTIFY's adapter). **Port contract** (normative
+      for every implementation): `notify` performs no external I/O (no network call, no message sent) and writes
+      only through `conn` (for example an outbox row or a job key carrying `event_id` as the delivery idempotency
+      key); the delivery happens after the commit. So a cue is delivered iff its row committed. A `notify` that
+      raises rolls the cue row back, so the cue is retried on the next run inside its window; a cue whose notify
+      keeps failing until its window ends is dropped, visible only in the log line's `failed=` count.
     tests_planned:
-      - "test_cues_db.py [db]: a recording notifier receives the Cue with its fields; a raising notifier leaves no cue row and the next run sends it; NOOP is the default of send_due"
+      - "test_cues_db.py [db]: a recording notifier (writing a row through conn) receives the Cue with its fields and its row commits with the cue row; a raising notifier leaves neither row and the next run sends the cue; past the window it is not sent; NOOP is the default of send_due"
   - id: FR-HABIT-6
     text: >-
       **Cues.** `reader.habit.cues.send_due(engine, notifier=NOOP, now=None) -> int` (`now` the database `now()` when
-      None; tests pass it), for each intention whose course is not deleted, considers the days `d` in (today − 1,
-      today) of the zone with `cue_instant(d)` = `d` at `cue_time` in the zone; a cue of day `d` is **due** when
-      `cue_instant(d) <= now < cue_instant(d) + bounds.cue_window_minutes`, the learner has no `habit_cues` row for
-      (course, `d`), `d >= started_on`, and the learner did not study the course on `d`. For a due cue, in its own
-      transaction, it inserts the `habit_cues` row with ON CONFLICT DO NOTHING and, only when the row was inserted,
+      None; tests pass it), for each intention whose course is not deleted, considers the days `d` in the set {today
+      − 1, today} of the zone with `cue_instant(d)` = `d` at `cue_time` in the zone (`datetime.combine(d, cue_time,
+      tzinfo=zone)` with `fold=0`: a wall time that a daylight-saving shift skips or repeats takes the earlier
+      offset); a cue of day `d` is **due** when `cue_instant(d) <= now < cue_instant(d) +
+      bounds.cue_window_minutes`, the learner has no `habit_cues` row for (course, `d`), `d >= started_on`, and the
+      learner did not study the course on `d`. The pure rule is `reader.habit.cues.due_cue(intention, studied, sent,
+      now, zone) -> (day, kind, plan) | None`. For a due cue, in its own transaction, it inserts the `habit_cues` row
+      with `INSERT … SELECT … FROM habit_intentions WHERE owner_id = … AND course_id = … ON CONFLICT DO NOTHING`
+      (an intention deleted since the listing inserts nothing and is skipped) and, only when the row was inserted,
       calls `notifier.notify(conn, user_id, cue)` in the same transaction: `kind` `missed_day` and `plan`
       `two_minute` when `d − 1` was missed (`started_on < d − 1` and not studied on `d − 1`), else `daily_cue` and
-      `normal`; `minutes` as FR-HABIT-4. It returns the number of cues sent and logs one line on logger
-      `reader.habit`: `habit.cues sent=<n> failed=<n> duration_ms=<n>` (ids and counts only, ADR-0032). A notifier
-      failure for one intention is counted and does not stop the others. Concurrent runs send each cue once (the
-      primary key decides: a second insert waits for the first transaction and then does nothing). The studied check
-      is read before the insert, so a study action recorded between the two does not stop the cue (a reminder that
-      arrives just after the learner started; stated, not prevented). The periodic trigger (a job kind) is phase
-      B4's (`defers`).
+      `normal`; `minutes` as FR-HABIT-4. Any exception inside one intention's transaction (a notifier failure, a
+      database error) rolls that transaction back, is counted in `failed` and does not stop the others. It returns
+      the number of cues sent and logs one line on logger `reader.habit`: `habit.cues sent=<n> failed=<n>
+      duration_ms=<n>` (counts only, ADR-0032). Concurrent runs send each cue once (the primary key decides: a second
+      insert waits for the first transaction and then does nothing). Stated, not prevented: the studied check is
+      read before the insert, so a study action recorded between the two does not stop the cue; a late cue of day
+      `d` sent after the zone's midnight carries day `d`'s plan, while `GET /api/habit/plan` already answers for the
+      next day. The periodic trigger (a job kind) is phase B4's (`defers`).
     tests_planned:
       - "test_cues.py [unit]: VEC-HABIT-2 every case through the pure due-cue function"
-      - "test_cues_db.py [db]: VEC-HABIT-2's at-the-cue, after-one-miss and window-past-midnight through send_due with now given; a second run sends nothing; bounds.concurrent_runs runs racing send one cue and call notify once; a deleted course gets none"
+      - "test_cues_db.py [db]: VEC-HABIT-2's at-the-cue, after-one-miss and window-past-midnight through send_due with now given; a second run sends nothing; bounds.concurrent_runs runs racing send one cue and call notify once; a deleted course gets none; an intention deleted between the listing and the insert is skipped and another learner's cue still goes out; a notifier raising for one learner does not stop another's cue"
   - id: FR-HABIT-7
     text: >-
       **Metrics** (ADR-0010 Measured-by column; roadmap SRV-HABIT row). `GET /api/habit/metrics?course_id=` → `{day,
-      started_on, days_studied, misses, double_misses, longest_run_days, current_run_days, cues: {sent,
-      started_within}, first_action: {count, median_interactions, median_seconds, within_nfr}, recall: {ratings,
+      started_on, days_studied, misses, double_misses, longest_run_days, current_run_days, cue: {sessions,
+      on_time, cues_sent}, first_action: {count, median_interactions, median_seconds, within_nfr}, recall: {ratings,
       accuracy}}`. Day fields as FR-HABIT-4 over [started_on, today] (0 and null `started_on` without an intention).
-      `cues.sent` counts the learner's cue rows of the course; `cues.started_within` counts those with a
-      `session_start` of the learner in the course recorded in [`sent_at`, `sent_at` + `bounds.cue_start_minutes`
-      min]. `first_action` over the learner's `habit_entries` of the course: `count`, the medians of `interactions`
-      and of `elapsed_ms / 1000` (Python `statistics.median`; null when count is 0) and `within_nfr`, the count with
-      `interactions <= bounds.nfr_interactions` and `elapsed_ms <= bounds.nfr_elapsed_ms`. `recall`: SRV-RECALL's
-      `rating_counts` over [started_on, today] (the whole log without an intention): `ratings` the total and
-      `accuracy` = (total − again) / total, null when total is 0. Needs the learner's own non-deleted course, else 404
-      `course_unknown`.
+      **On-time starts** (ADR-0010 Obvious row: "share of sessions started within 30 minutes of the declared time"):
+      `cue.sessions` counts the learner's `session_start` rows of the course recorded on days in [started_on, today];
+      `cue.on_time` counts those whose `recorded_at` lies within ±`bounds.cue_start_minutes` minutes (inclusive) of
+      the nearest `cue_instant` (of their own day, the day before or the day after, so a cue near midnight is
+      matched across it) with the intention's current `cue_time` (applied to past days too: the cue time's history
+      is not kept, stated); the share is `on_time / sessions`, left to the client. `cue.cues_sent`
+      counts the learner's cue rows of the course (0 until phase B4 sends cues). Without an intention all three are
+      0. `first_action` over the learner's `habit_entries` of the course: `count`, the medians of `interactions` and
+      of `elapsed_ms / 1000` (Python `statistics.median`; null when count is 0) and `within_nfr`, the count with
+      `interactions <= bounds.nfr_interactions` and `elapsed_ms <= bounds.nfr_elapsed_ms`; openings longer than
+      `bounds.elapsed_ms_max` are refused at entry (FR-HABIT-8), so the medians exclude them (stated). `recall`:
+      SRV-RECALL's `rating_counts` over [started_on, today] (the whole log without an intention): `ratings` the
+      total and `accuracy` = (total − again) / total, null when total is 0. Needs the learner's own non-deleted
+      course, else 404 `course_unknown`.
     tests_planned:
-      - "test_metrics_api.py [api]: VEC-HABIT-1's two-misses-in-a-row through events written in the past; cues started within 30 min counted and one at 31 min not; medians over three entries and within_nfr at the bounds (2 and 10000 in, 3 and 10001 out); recall accuracy from posted ratings; empty course gives zeros and nulls; foreign course 404"
+      - "test_metrics.py [unit]: VEC-HABIT-3 every case through the pure on-time function"
+      - "test_metrics_api.py [api]: VEC-HABIT-1's two-misses-in-a-row through events written in the past; VEC-HABIT-3's around-0800 through session_start rows written in the past; medians over three entries and within_nfr at the bounds (2 and 10000 in, 3 and 10001 out); recall accuracy from posted ratings; empty course gives zeros and nulls; foreign course 404"
   - id: FR-HABIT-8
     text: >-
       **First-action entries** (ADR-0010 Easy row: interactions and seconds from opening the app to the first study
       action, measured by the client). `POST /api/habit/entries` with `{id, course_id, session_id, interactions,
       elapsed_ms}` (exactly these keys; `id` and `session_id` lowercase canonical uuid strings; the two counts JSON
-      integers, not booleans, within the bounds; else 400 `body_invalid`): the session must be one of the learner's
-      sessions of that course (a `session_start` row), else 404 `session_unknown`; the course the learner's own and
-      not deleted, else 404 `course_unknown`. Insert-or-ignore on (owner_id, id): 201 `{id}` when inserted; 200 when
-      an equal row exists; 409 `entry_conflict` when the stored row with that id differs.
+      integers, not booleans, within the bounds; else 400 `body_invalid`): first the course must be the learner's
+      own and not deleted, else 404 `course_unknown`; then the session must be one of the learner's sessions of that
+      course (a `session_start` row), else 404 `session_unknown`. One entry per session: 201 `{id}` when inserted;
+      200 `{id}` when a row with this id and an equal body exists; 409 `entry_conflict` when the stored row with this
+      id differs, or another entry already holds the session.
     tests_planned:
-      - "test_entries_api.py [api]: insert 201, retry 200, a changed body under the same id 409; another learner's session or one of another course 404; bounds and types refused 400; a boolean count refused"
+      - "test_entries_api.py [api]: insert 201, retry 200, a changed body under the same id 409, a second id for the same session 409; another learner's session or one of another course 404 session_unknown; a foreign course 404 course_unknown before the session check; bounds and types refused 400; a boolean count refused"
   - id: FR-HABIT-9
     text: >-
       **Routes as data and deletion.** `reader.habit.routes.ROUTES` declares exactly `GET /api/habit/intention`,
       `POST /api/habit/intention`, `GET /api/habit/plan`, `GET /api/habit/tracker`, `GET /api/habit/metrics`, `POST
-      /api/habit/entries` and `DELETE /api/habit/data`, all `session`. `DELETE /api/habit/data?course_id=` removes
-      the learner's intention (its cues by cascade) and entries of that course and answers 204, also when there were
-      none (course checks as FR-HABIT-2). `reader.habit.store.delete_habit_data(conn, owner_id)` deletes all three
-      tables' rows of the learner in the caller's transaction (for a learner-data or account deletion; wiring
-      deferred). No place, stack, cue time or entry value enters a span attribute or a log line (ADR-0032).
+      /api/habit/entries` and `DELETE /api/habit/data`, all `session`. `DELETE /api/habit/data?course_id=` deletes
+      the learner's intention (its cues by cascade) and entries for (learner, course) with no course lookup, so it
+      also clears the rows of a deleted course, and answers 204, also when there were none; it is `session` with no
+      confirm (chosen: per-course habit rows are re-creatable settings and counters, unlike SRV-LEARNER's log). A
+      `course_id` that is not a uuid is 400 `course_invalid`. `reader.habit.store.delete_habit_data(conn, owner_id)`
+      deletes all three tables' rows of the learner in the caller's transaction (for a learner-data or account
+      deletion; wiring deferred). No place, stack, obstacle, if-then, cue time or entry value enters a log line
+      (ADR-0032); the routes add no span attribute of their own (SRV-OBS's HTTP allow-list applies).
     tests_planned:
-      - "test_static.py [unit]: the route table equals the text; STUDY_KINDS equals the text; reader.habit imports nothing from reader.agent, reader.tutor or reader.pipeline, and writes no table outside the three of `tables` (source scan of INSERT, UPDATE, DELETE)"
-      - "test_entries_api.py [api]: DELETE /api/habit/data removes the course's rows only and answers 204 twice; delete_habit_data removes every row of one learner and none of another"
-      - "test_observability.py [api]: with log capture, canary place and stack strings through every route and send_due leave no canary in any log record; the send_due line matches its pattern"
+      - "test_static.py [unit]: the route table equals the text; STUDY_KINDS equals the text; reader.habit imports nothing from reader.agent, reader.tutor or reader.pipeline, calls no span API (no `set_attribute`, `add_event` or `start_as_current_span` in its source), and writes no table outside the three of `tables` (source scan of INSERT, UPDATE, DELETE)"
+      - "test_entries_api.py [api]: DELETE /api/habit/data removes the course's rows only and answers 204 twice; after the course is soft-deleted it still removes them and owns_data turns false; delete_habit_data removes every row of one learner and none of another"
+      - "test_observability.py [api]: with log capture, canary place, stack, obstacle and if_then strings through every route and send_due leave no canary in any log record; the send_due line matches its pattern"
 
 invariants:
   - id: INV-HABIT-1
@@ -208,31 +248,36 @@ invariants:
       `misses` or `double_misses` and never shortens `longest_run_days`. test_days_props.py [unit, Hypothesis].
   - id: INV-HABIT-2
     text: >-
-      At most one cue per (learner, course, day), whatever the number and interleaving of `send_due` runs, and a cue
-      row exists iff its notify call returned (one transaction). test_cues_db.py [db].
+      At most one cue per (learner, course, day), whatever the number and interleaving of `send_due` runs; under the
+      port contract (FR-HABIT-5) a cue row and the notifier's writes commit together or not at all.
+      test_cues_db.py [db].
   - id: INV-HABIT-3
     text: >-
-      Learner data stays the learner's: every query filters on the signed-in learner's `owner_id`; another learner,
-      the instance owner included, reads none of it (404 for a foreign course, empty tracker otherwise).
-      test_plan_api.py [api].
+      Learner data stays the learner's: every query of a route filters on the signed-in learner's `owner_id`; another
+      learner, the instance owner included, gets 404 `course_unknown` for the first learner's course on every route
+      that takes a course, and `DELETE /api/habit/data` by another learner removes none of the first learner's rows.
+      `send_due` has no route and reads every learner's intentions. test_plan_api.py [api].
 
 vectors:
   - id: VEC-HABIT-1
     source: Hand-built study-day sets with expected tracker values from FR-HABIT-4's definitions (written in the file header)
     file: spec/fixtures/SRV-HABIT/tracker.yaml
   - id: VEC-HABIT-2
-    source: Hand-built cue moments with expected cues from FR-HABIT-6's rule (window, studied, sent, missed day, a window across midnight)
+    source: Hand-built cue moments with expected cues from FR-HABIT-6's rule (window, studied, sent, missed day, started_on, a window across midnight)
     file: spec/fixtures/SRV-HABIT/cues.yaml
+  - id: VEC-HABIT-3
+    source: Hand-built session starts around a cue time with the expected on-time count from FR-HABIT-7's rule
+    file: spec/fixtures/SRV-HABIT/on_time.yaml
 
 nfr: []
 
 defers:
   - "Wiring (phase B4): SRV-NOTIFY's adapter as the Notifier passed to send_due, and the periodic job kind that calls it (a SRV-EVENTS JobKind with a cron entry, KIND_MODULES and SRV-OBS JOB_ARGS paired lines). Until then no cue is sent by the running stack; send_due is tested with a recording notifier."
-  - "The intention form, its prefill from the goal's `obstacle` and `if_then` (ADR-0046 row 11, read from SRV-GOAL in the form), the tracker calendar and the first-action measurement in the client (WEB-SESSION, phase B1)."
+  - "The intention form (starting from FR-HABIT-2's `prefill`), the tracker calendar and the first-action measurement in the client (WEB-SESSION, phase B1)."
   - "A per-learner time zone: v1 uses SRV-LEARNER's single day_zone (the owner's)."
   - "Study days for reading without a graded item (a lesson with no study action): SRV-LESSON's progress is not read in v1."
-  - "Deleting habit data with the learner's data or the account (SRV-LEARNER FR-LEARNER-18, SRV-AUTH FR-AUTH-43): `delete_habit_data` exists; the wiring is those specs'. Until then DELETE /api/habit/data removes it per course."
-  - "The [live] check of stage 6 (a simulated missed day gives the two-minute plan and Telegram sends the cue): phase B5, after B4's wiring."
+  - "Deleting habit data with the learner's data or the account (SRV-LEARNER FR-LEARNER-18, SRV-AUTH FR-AUTH-43): `delete_habit_data` exists; the wiring is those specs'. Until then account deletion answers 409 user_has_data while habit rows exist, DELETE /api/learner/data leaves habit rows behind, and DELETE /api/habit/data removes them per course (deleted courses included)."
+  - "The [live] check of stage 6 (a simulated missed day gives the two-minute plan and Telegram sends the cue): phase B5, after B4's wiring. No route backdates `started_on` or an event, so simulating a missed day needs a direct SQL write through the live database helper."
 
 open_points:
   - "The Notifier call shape is this spec's reading of ADR-0010 (send(user, event)), with the connection added for a transactional outbox. If SRV-NOTIFY (track A1) declares another call, phase B4 adapts with a thin adapter; nothing here changes but the adapter."

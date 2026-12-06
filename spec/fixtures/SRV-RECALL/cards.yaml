@@ -6,7 +6,8 @@
 # marked `pinned`, whose second and later intervals were computed with py-fsrs 6.3.4 (REF-RECALL-1; Scheduler with
 # learning_steps (), relearning_steps (), enable_fuzzing False, retention 0.90) on 2026-12-07 and pin that version.
 #
-# Fields: ratings [{day, at "HH:MM", rating}] in seq order; routes [{concept, offered_from, declined?}];
+# Fields: ratings [{day, at "HH:MM", rating}] in seq order; routes [{concept, offered_from, declined?}]; disputed
+# [concepts disputed in the learner's state on every day of the case];
 # expect.due_day: the due day the card reports on every day of `due_on` (null: the card has no rating and reports no
 # due day); expect.due_on [days on which the card is listed as due] and expect.not_due_on [days on which it is not].
 # A route applies only from its offered_from day on, so before that day a card may report a later due day.
@@ -36,7 +37,9 @@ cases:
     expect: { due_day: 3, not_due_on: [2], due_on: [3] }
 
   - id: same-day-again-after-good
-    # A second rating 5 minutes later takes FSRS's same-day path; py-fsrs schedules one day after it.
+    # A second rating 5 minutes later takes FSRS's same-day (short-term) path: stability 0.7751, interval 1 day; the
+    # last+1 floor gives the same day 1.
+    pinned: true
     ratings: [{ day: 0, at: "10:00", rating: good }, { day: 0, at: "10:05", rating: again }]
     expect: { due_day: 1, not_due_on: [0], due_on: [1] }
 
@@ -62,6 +65,13 @@ cases:
     ratings: [{ day: 0, at: "12:00", rating: good }]
     routes: [{ concept: "con:a", offered_from: 1, declined: true }]
     expect: { due_day: 2, not_due_on: [1], due_on: [2] }
+
+  - id: route-disputed
+    # ADR-0041: a disputed concept's route actions are suspended.
+    ratings: [{ day: 0, at: "12:00", rating: easy }]
+    routes: [{ concept: "con:a", offered_from: 1 }]
+    disputed: ["con:a"]
+    expect: { due_day: 8, not_due_on: [1, 7], due_on: [8] }
 
   - id: route-later-than-fsrs
     ratings: [{ day: 0, at: "12:00", rating: good }]

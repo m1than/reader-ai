@@ -7,7 +7,7 @@
 #                       where C = -w20 = -0.1542 and F = 0.9 ** (1 / C) - 1
 # With w = (0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, ...): at r = 0.90, r ** (1 / C) - 1 = F, so I = round(S)
 # (at least 1). At r = 0.80: 0.8 ** (1 / -0.1542) = 4.2508 and 0.9 ** (1 / -0.1542) = 1.9803, so
-# I = round(S * 3.2508 / 0.9803) = round(3.3160 * S).
+# I = round(S * 3.2508 / 0.9803) = round(3.31606 * S) (easy: 27.509, rounds to 28).
 # Difficulty: D0(1) = 6.4133; D0(2) = 6.4133 - exp(0.8334) + 1 = 5.1122; D0(3) = 6.4133 - exp(1.6668) + 1 = 2.1181;
 # D0(4) = 6.4133 - exp(2.5002) + 1 = -4.7716, clamped to 1.0.
 # A version of py-fsrs whose defaults or formulas differ fails these cases (the pin in server/pyproject.toml).
