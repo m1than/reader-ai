@@ -4,12 +4,11 @@
 # @trace FR-HABIT-9
 # @trace INV-HABIT-3
 
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-from .conftest import client, habit_world, need, pg
+from .conftest import client, need
 
 
 def test_entry_and_delete_routes_are_declared() -> None:

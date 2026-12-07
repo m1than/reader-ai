@@ -5,8 +5,10 @@
 from typing import Any
 
 import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
-from .conftest import habit_world, need, scalar
+from .conftest import need, scalar
 
 
 def test_migration_is_declared() -> None:
@@ -30,3 +32,19 @@ async def test_migration_creates_all_domain_tables_with_owner_restriction(habit_
                                       "AND k.column_name = 'owner_id' AND rc.delete_rule = 'RESTRICT'",
                                       table=table)
             assert restricted >= 1
+
+
+@pytest.mark.anyio
+async def test_database_rejects_invalid_intentions_and_cross_owner_course(habit_world: Any) -> None:
+    owner = habit_world.users["anna"]
+    foreign_course = habit_world.courses["ivan"]
+    async with habit_world.engine.begin() as conn:
+        for cue_time, place, course in (("08:00:01", "Desk", habit_world.courses["anna"]),
+                                        ("08:00", "x" * 121, habit_world.courses["anna"]),
+                                        ("08:00", "Desk", foreign_course)):
+            with pytest.raises(IntegrityError):
+                async with conn.begin_nested():
+                    await conn.execute(text("INSERT INTO habit_intentions "
+                                            "(owner_id, course_id, cue_time, place, started_on) "
+                                            "VALUES (:owner, :course, :cue_time, :place, current_date)"),
+                                       {"owner": owner, "course": course, "cue_time": cue_time, "place": place})

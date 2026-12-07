@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from .conftest import client, habit_world, need
+from .conftest import client, need
 
 
 def test_intention_handlers_are_declared() -> None:

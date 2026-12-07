@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from .conftest import client, habit_world, need
+from .conftest import client, need
 
 
 def test_metrics_route_is_declared() -> None:

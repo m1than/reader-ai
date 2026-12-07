@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-pytest_plugins = ("learner.conftest",)
-
 import importlib
 from datetime import UTC, date, datetime, time
 from pathlib import Path
@@ -13,12 +11,14 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from ruamel.yaml import YAML
+
 from learner.conftest import (  # noqa: F401 - shared Postgres/world fixtures
     client,
     make_world,
-    pg,
     scalar,
 )
+
+pytest_plugins = ("learner.conftest",)
 
 REPO = Path(__file__).resolve().parents[3]
 FIXTURES = REPO / "spec" / "fixtures" / "SRV-HABIT"
