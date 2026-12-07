@@ -24,10 +24,10 @@
 #     happens after the commit, through SRV-NOTIFY's own jobs. The default is a no-op; wiring SRV-NOTIFY's adapter and
 #     the periodic trigger is phase B4 (`defers`). Track A1 also names its adapter interface a Notifier (`send(user,
 #     event)` toward a channel); this port is the producer side that B4 connects to it.
-#   - Paired changes, reviewed with this spec's code: SRV-AUTH (VERSION_LOCATIONS adds `reader/habit/migrations`
-#     after `recall`; ROUTERS adds `reader.habit.routes` after `reader.recall.routes`; the declared-list tests and the
-#     FR-AUTH-1 and FR-AUTH-10 notes follow); OPS-DOD (tracked operations `habit.intention` and `habit.track` naming
-#     every route of FR-HABIT-9).
+#   - Paired change: OPS-DOD (tracked operations `habit.intention` and `habit.track`). A6 owns SRV-AUTH account-delete/
+#     manage changes. After A6 merges, a separate paired SRV-AUTH amendment adds only Habit's migration and route
+#     registry entries, declared-list tests, FR-AUTH-1/FR-AUTH-10 notes and DoD route assignments. Until then tests
+#     mount Habit ROUTES through a route-local app fixture and add its migration location only in the test DB fixture.
 #
 # ADR-0046 (accepted) row 11: the intention form is prefilled from the goal's `obstacle` and `if_then`. The
 # intention therefore carries the WOOP pair too (`obstacle`, `if_then`, each at most 500 characters, SRV-GOAL's cap,
@@ -142,7 +142,9 @@ requirements:
       → `{day, intention, studied_today, missed_yesterday, plan, minutes, entry}`: `minutes` is
       `bounds.two_minute_minutes` for `two_minute`, else the course's `study_plans.minutes_per_day` or null;
       `entry` is the first study action (ADR-0010 Easy row): `{kind: "recall", card}` with SRV-RECALL's next due card
-      (FR-RECALL-6's card) when one is due, else `{kind: "resume"}` (WEB-SESSION resumes the last cell). Without an
+      (FR-RECALL-6's card) when one is due, else `{kind: "resume"}`. B1's WEB-SESSION client MUST interpret `resume`
+      as resuming the course's last lab/cell per ADR-0010's recall-or-last-lab rule; it MUST NOT choose a generic
+      home screen or another course. Without an
       intention the plan is `normal` and `missed_yesterday` false (nothing is tracked). `GET
       /api/habit/tracker?course_id=&days=` (`days` an integer 1..`bounds.tracker_days_max`, default
       `bounds.tracker_days_default`, else 400 `days_invalid`) → `{day, started_on, days: [{date, studied,
@@ -162,8 +164,10 @@ requirements:
       does nothing (the default everywhere until phase B4 wires SRV-NOTIFY's adapter). **Port contract** (normative
       for every implementation): `notify` performs no external I/O (no network call, no message sent) and writes
       only through `conn` (for example an outbox row or a job key carrying `event_id` as the delivery idempotency
-      key); the delivery happens after the commit. So a cue is delivered iff its row committed. A `notify` that
-      raises rolls the cue row back, so the cue is retried on the next run inside its window; a cue whose notify
+      key); the delivery happens after the commit. `cues_sent` means produced/enqueued: a cue counts when its row and
+      notifier/outbox write commit, not when a channel delivers it. `NOOP` writes no outbox work but still records a
+      produced cue row. A `notify` that raises rolls the cue row and outbox write back, so the cue is retried on the
+      next run inside its window; a cue whose notify
       keeps failing until its window ends is dropped, visible only in the log line's `failed=` count.
     tests_planned:
       - "test_cues_db.py [db]: a recording notifier (writing a row through conn) receives the Cue with its fields and its row commits with the cue row; a raising notifier leaves neither row and the next run sends the cue; past the window it is not sent; NOOP is the default of send_due"
@@ -191,7 +195,7 @@ requirements:
       next day. The periodic trigger (a job kind) is phase B4's (`defers`).
     tests_planned:
       - "test_cues.py [unit]: VEC-HABIT-2 every case through the pure due-cue function"
-      - "test_cues_db.py [db]: VEC-HABIT-2's at-the-cue, after-one-miss and window-past-midnight through send_due with now given; a second run sends nothing; bounds.concurrent_runs runs racing send one cue and call notify once; a deleted course gets none; an intention deleted between the listing and the insert is skipped and another learner's cue still goes out; a notifier raising for one learner does not stop another's cue"
+      - "test_cues_db.py [db]: use the local app/migration fixture; check atomic notifier writes, NOOP producing one cue without outbox work, notifier failure rolling back both rows and succeeding on retry, downstream delivery failure leaving produced count unchanged, and expiry dropping retries; mutate cue_time from 08:00 to 20:00 after listing and prove stale candidate enqueues nothing while current-version payload is used; deleted/inactive intention and course no-op; concurrent runs produce one cue; one learner's failure does not stop another"
   - id: FR-HABIT-7
     text: >-
       **Metrics** (ADR-0010 Measured-by column; roadmap SRV-HABIT row). `GET /api/habit/metrics?course_id=` → `{day,
@@ -234,7 +238,9 @@ requirements:
       `POST /api/habit/intention`, `GET /api/habit/plan`, `GET /api/habit/tracker`, `GET /api/habit/metrics`, `POST
       /api/habit/entries` and `DELETE /api/habit/data`, all `session`. `DELETE /api/habit/data?course_id=` deletes
       the learner's intention (its cues by cascade) and entries for (learner, course) with no course lookup, so it
-      also clears the rows of a deleted course, and answers 204, also when there were none; it is `session` with no
+      also clears the rows of a deleted course, and answers 204 for own, foreign, unknown, or deleted course ids,
+      also when there were none; foreign/unknown ids are no-ops and the route intentionally does not disclose course
+      existence. It is `session` with no
       confirm (chosen: per-course habit rows are re-creatable settings and counters, unlike SRV-LEARNER's log). A
       `course_id` that is not a uuid is 400 `course_invalid`. `reader.habit.store.delete_habit_data(conn, owner_id)`
       deletes all three tables' rows of the learner in the caller's transaction (for a learner-data or account
@@ -242,7 +248,7 @@ requirements:
       (ADR-0032); the routes add no span attribute of their own (SRV-OBS's HTTP allow-list applies).
     tests_planned:
       - "test_static.py [unit]: the route table equals the text; STUDY_KINDS equals the text; reader.habit imports nothing from reader.agent, reader.tutor or reader.pipeline, calls no span API (no `set_attribute`, `add_event` or `start_as_current_span` in its source), and writes no table outside the three of `tables` (source scan of INSERT, UPDATE, DELETE)"
-      - "test_entries_api.py [api]: DELETE /api/habit/data removes the course's rows only and answers 204 twice; after the course is soft-deleted it still removes them (the three tables hold no row of that learner and course) while another course's rows remain; delete_habit_data removes every row of one learner and none of another"
+      - "test_entries_api.py [api]: DELETE /api/habit/data removes the caller's rows only and answers 204 twice; after the caller's course is soft-deleted it still removes them while another course's rows remain; a foreign course id and unknown UUID each return 204 and remove no rows; delete_habit_data removes every row of one learner and none of another"
       - "test_observability.py [api]: with log capture, canary place, stack, obstacle and if_then strings through every route and send_due leave no canary in any log record; the send_due line matches its pattern"
 
 invariants:
@@ -259,8 +265,11 @@ invariants:
   - id: INV-HABIT-3
     text: >-
       Learner data stays the learner's: every query of a route filters on the signed-in learner's `owner_id`; another
-      learner, the instance owner included, gets 404 `course_unknown` for the first learner's course on every route
-      that takes a course, and `DELETE /api/habit/data` by another learner removes none of the first learner's rows.
+      learner, the instance owner included, gets 404 `course_unknown` for the first learner's course on every
+      course-reading/mutating route. `DELETE /api/habit/data` is the explicit exception: it performs no course lookup,
+      returns 204 for own, foreign, unknown or deleted ids, and only removes rows owned by the signed-in learner;
+      foreign/unknown requests are no-ops and reveal no course existence. Tests distinguish own deleted, foreign and
+      unknown course ids.
       `send_due` has no route and reads every learner's intentions. test_plan_api.py [api] and test_entries_api.py
       [api].
 
