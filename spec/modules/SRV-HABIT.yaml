@@ -43,9 +43,9 @@
 
 id: SRV-HABIT
 title: Habit — implementation intention per course, tracker over study days, never miss twice with a two-minute plan and a cue through a Notifier port, habit metrics
-status: draft
-approved_by: null
-approved_at: null
+status: approved
+approved_by: agent
+approved_at: 2026-12-07
 layer: server
 track: product
 adr: [ADR-0010, ADR-0041, ADR-0043, ADR-0046, ADR-0017, ADR-0045, ADR-0032]

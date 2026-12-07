@@ -5140,7 +5140,9 @@ tasks:
   # Stage 6 — daily study loop
   - { id: S6.SRV-TUTOR, stage: 6, kind: module, track: ai, status: todo, needs: [S5.live] }
   - { id: S6.SRV-RECALL, stage: 6, kind: module, track: product, status: todo, needs: [S4.live] }
-  - { id: S6.SRV-HABIT, stage: 6, kind: module, track: product, status: todo, needs: [S2.SRV-NOTIFY, S4.live] }
+  - { id: S6.SRV-HABIT, stage: 6, kind: module, track: product, status: in_progress, needs: [S2.SRV-NOTIFY, S4.live],
+      review_model: gpt-6-luna,
+      review: "fresh-context Luna: VERDICT approve (2026-12-07); trace-check T0–T10, 0 errors. Non-blocking: consider tests for a send_due outage longer than the two-hour cue window and dropping the older day from the two-day scan." }
   - { id: S6.WEB-SESSION, stage: 6, kind: module, track: product, status: todo, needs: [S6.SRV-TUTOR, S6.SRV-RECALL, S6.SRV-HABIT] }
   - { id: S6.live, stage: 6, kind: live, status: todo, needs: [S6.WEB-SESSION],
       what: "friction NFR in Playwright; then 7 days of real study by the owner (owner part)" }
