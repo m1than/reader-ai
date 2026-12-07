@@ -667,17 +667,17 @@ diagram_revision:
   task: V.diagram-server
   branch: V/learning-rev
   status: draft
-  review_model: gpt-6-luna  # owner-directed model for A/B; obtain a fresh-context verdict before promotion
+  review_model: gpt-6.2-astra  # fresh-context complex-spec re-review after changes-required findings
   adr: [ADR-0047, ADR-0041, ADR-0043, ADR-0046]
   revised_ids: [FR-LEARNER-1, FR-LEARNER-2, FR-LEARNER-3, FR-LEARNER-4, FR-LEARNER-5, FR-LEARNER-6, FR-LEARNER-9,
-    FR-LEARNER-12, FR-LEARNER-13, FR-LEARNER-17, FR-LEARNER-20, FR-LEARNER-23, FR-LEARNER-24, INV-LEARNER-1,
+    FR-LEARNER-11, FR-LEARNER-12, FR-LEARNER-13, FR-LEARNER-17, FR-LEARNER-20, FR-LEARNER-23, FR-LEARNER-24, INV-LEARNER-1,
     INV-LEARNER-2, INV-LEARNER-3, VEC-LEARNER-1, VEC-LEARNER-2]
   header_at_promotion: "The header's 'Published reads' gain `Item.graph` and `RevisionItems.diagrams` (`CellDiagram`), with SRV-LESSON diagram_revision's FR-LESSON-34 text."
   rules_version_note: >-
-    rules.yaml moves to rules_version 2. A statement's id hashes its rules_version (FR-LEARNER-11's statement ids),
-    so a diagnose job retried across the deploy (one written under 1, its retry under 2) writes a second statement
-    and its routes for the same events; FR-LEARNER-11's "a rerun writes nothing new" holds within one rules_version.
-    The transition table and every state number are unchanged, so the two statements say the same.
+    rules.yaml moves to rules_version 2. A statement records the rules_version that produced it, but the identity of
+    an already-processed transition is stable across rules versions: retrying the same diagnose job after deploy
+    cannot create another diagnosis or route, and cannot re-offer a route that was rejected. New transitions are
+    evaluated under the current rules version.
   shared_vector_mapping: >-
     VEC-DIAGRAM-3 is read with three mappings: its outcome `incorrect` is this spec's `wrong`; its `refused` codes
     (`pair_unknown_node`, `pair_self_loop`, `pairs_too_many`) are the client's names for what the server refuses
@@ -704,7 +704,9 @@ diagram_revision:
       unless kind IN ('diagram_shown','diagram_drawn')); CHECK (`diagram_roles` IS NULL unless kind =
       'session_start'); CHECK (`rules_version` and `registry_version` are NULL unless kind IN ('session_start',
       'diagram_shown','diagram_drawn')). Rows written before the migration keep nulls (an old `session_start` has no
-      roles). `cell_kind` is null on the two diagram kinds. Downgrade drops the columns and restores the CHECKs; it
+      roles). A unique constraint on `(owner_id, session_id, diagram_id, kind)` for the two diagram kinds prevents
+      imported/replayed duplicates even when their derived UUID changes. `cell_kind` is null on the two diagram kinds.
+      Downgrade drops the columns and restores the CHECKs; it
       raises while a row of a new kind, or any row (an `answer` or a `serve` row) with `answer_type = 'graph'`,
       exists (the old CHECK would refuse it), which the test pins.
   proposed_event_contract: >-
@@ -741,9 +743,11 @@ diagram_revision:
     - id: FR-LEARNER-3
       text: >-
         As in force, plus FR-LEARNER-25: the `session_start` row carries `diagram_roles`, `rules_version` and
-        `registry_version`, and the body gains `diagram_roles` (a map from diagram id to role; `{}` for a review
-        session); a retried open returns the stored map.
-      tests_planned: ["test_diagram_sessions_db.py [api]: the open body and the stored row carry the roles; a retry returns them unchanged and writes nothing; a review session's map is {}"]
+        `registry_version`, and the body gains those three persisted values (`diagram_roles` is a map from diagram id
+        to role; `{}` for a review session). A retry returns the stored values unchanged, even after the content
+        owner's registry version changes. For a historical `session_start` whose new columns are NULL, the open
+        response returns NULL for all three values; it does not synthesize current versions or roles.
+      tests_planned: ["test_diagram_sessions_db.py [api]: the open body and the stored row carry roles and both versions; a retry returns all three unchanged and writes nothing; after registry version changes, retry returns persisted original versions; a historical row with NULL new columns opens with null roles and versions; a new review session's map is {}"]
     - id: FR-LEARNER-4
       text: >-
         As in force, except (c): the review session's list (the route's items in the route's order, skipping an item
@@ -751,6 +755,15 @@ diagram_revision:
         rule with minutes left `minutes_per_day` − (|a| + |b|) × `review.minutes_per_item` when the course has a
         `study_plans` row; with none, no cut (the route's items). The served items keep the list order.
       tests_planned: ["test_serve.py [unit]: every VEC-LEARNER-4 `open` case through `schedule` (ADR-0047 D4's 3-, 4- and 0-minute examples, the re-check item skipped with the guaranteed item recomputed, the deleted-lesson list, and no plan meaning no cut)"]
+    - id: FR-LEARNER-11
+      text: >-
+        As in force, except transition identity is independent of `rules_version`: a diagnosis id is the sha256 hex of
+        the canonical JSON `[rule, concept, sorted event ids]`. The row records the version that evaluated the
+        transition, but a retry for the same processed transition finds and preserves the existing diagnosis and
+        route identity across a rules deploy. It creates no replacement diagnosis or route and never re-offers a
+        persisted rejected route. Only a genuinely new transition is evaluated under the current rules and may
+        create new rows.
+      tests_planned: ["test_diagnose_db.py [db]: run the same diagnose job under rules_version 1 then 2 and assert no second diagnosis/route is created; persist a rejected route before retry and assert it remains rejected and is not offered again; a genuinely new transition records rules_version 2"]
     - id: FR-LEARNER-12
       text: "As in force; VEC-LEARNER-1's templates are unchanged at rules_version 2, so every rendered text is the same (`rules_version_note` states the effect on statement ids)."
       tests_planned: ["test_templates.py [unit]: its copy of the fixture asserts rules_version 2 (the assertion follows the fixture); every other oracle unchanged"]
@@ -766,11 +779,12 @@ diagram_revision:
         node outside `Item.graph`'s nodes or joining a node to itself refuses the whole answer `event_invalid`
         (nothing recorded); the pairs are deduplicated (as ordered pairs); an empty set (or null) is `skipped`;
         otherwise `correct` iff the set equals the key, else `wrong`. With K the key and S the response, reversed =
-        |{(a, b) ∈ K ∖ S : (b, a) ∈ S ∖ K}|, missing = |K ∖ S| − reversed, extra = |S ∖ K| − reversed; for a list
-        response (empty included) `detail` holds `response` as the deduplicated pairs in sorted order and the three
-        counts `missing`, `reversed`, `extra`, which no rule reads. `reader.learner.grading.grade_graph(key, nodes,
-        pairs)` is pure.
-      tests_planned: ["test_grading.py [unit]: every VEC-DIAGRAM-3 `graph` case (outcome, counts, refusals; `incorrect` read as wrong)", "test_diagram_events_db.py [api]: a graph answer graded from the stored revision's key, its detail counts, attempt numbering and served_as as for other answers; a refused pair writes nothing"]
+        |{(a, b) ∈ K ∖ S : (b, a) ∈ S ∖ K}|, missing = |K ∖ S| − reversed, extra = |S ∖ K| − reversed. For a
+        non-empty valid list, `detail` holds `response` as the deduplicated pairs in sorted order and the three
+        counts `missing`, `reversed`, `extra`, which no rule reads. Every skipped graph response—empty list, null, or
+        absent `response`—also records `detail` with `response: []`, `missing: |K|`, `reversed: 0`, `extra: 0`; outcome
+        is `skipped` and attempt is null. `reader.learner.grading.grade_graph(key, nodes, pairs)` is pure.
+      tests_planned: ["test_grading.py [unit]: every VEC-DIAGRAM-3 `graph` case (outcome, counts, refusals; `incorrect` read as wrong); separately assert skipped counters for empty list, null response, and absent response: missing equals key size, reversed and extra are zero", "test_diagram_events_db.py [api]: a graph answer graded from the stored revision's key, its detail counts, attempt numbering and served_as as for other answers; a refused pair writes nothing"]
     - id: FR-LEARNER-9
       text: "As in force; `counted.answer_types` holds `graph` (VEC-LEARNER-1), so a first-attempt graph answer on a check item counts like any machine-graded check answer (ADR-0047 D3)."
       tests_planned: ["test_state.py [unit]: VEC-LEARNER-2's graph cases"]
@@ -795,8 +809,8 @@ diagram_revision:
       text: "As in force; the export carries every column, the new ones included (`diagram_id`, `diagram_role`, `diagram_roles`, `rules_version`, `registry_version`), so each line gains five keys (null where unset), and import restores them; an import line without a new key (an export written before learner_0002) restores NULL for it."
       tests_planned: ["test_export_db.py [db]: a log with a graph answer, a session_start with roles and both diagram kinds exports and imports into a fresh learner with equal rows (every column except seq and owner) and an equal State; the byte-stable export golden gains the five keys; an import of lines without them restores nulls"]
     - id: INV-LEARNER-2
-      text: "As in force, with the two derived-id kinds in the generated sequences: a retried diagram_shown or diagram_drawn with a different body is a duplicate and the first stored row stays."
-      tests_planned: ["test_idempotency_db.py [db, Hypothesis]: the generator adds diagram_shown and diagram_drawn retries with different pairs"]
+      text: "As in force, with the two derived-id kinds in the generated sequences: a retried diagram_shown or diagram_drawn with a different body is a duplicate and the first stored row stays. Under the learner lock, the server also deduplicates diagram events by `(owner_id, session_id, diagram_id, kind)` independently of the derived UUID, returns the first stored row's id, and the database enforces uniqueness of that tuple. This makes retries idempotent after export/import into a learner with a different owner UUID, even when both owner and derived event ids differ."
+      tests_planned: ["test_idempotency_db.py [db, Hypothesis]: the generator adds diagram_shown and diagram_drawn retries with different pairs; export/import a diagram event to a different learner owner, then replay the same `(session_id, diagram_id, kind)` with a body that derives a different UUID and assert duplicate, first row id/body preserved, and unique constraint prevents a second row"]
     - id: INV-LEARNER-3
       text: "As in force, over logs that include the new kinds and columns."
       tests_planned: ["test_export_db.py [db, Hypothesis]: the generator adds diagram rows and graph answers"]

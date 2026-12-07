@@ -913,7 +913,7 @@ diagram_revision:
   task: V.diagram-server
   branch: V/learning-rev
   status: draft
-  review_model: gpt-6-luna  # owner-directed model for A/B; obtain a fresh-context verdict before promotion
+  review_model: gpt-6.2-astra  # fresh-context complex-spec re-review after changes-required findings
   adr: [ADR-0047, ADR-0004, ADR-0041]
   scope: "FR-LESSON-1 (step 7d), FR-LESSON-4 (step 2b), FR-LESSON-33, FR-LESSON-34, VEC-LESSON-1; new FR-LESSON-36 and VEC-LESSON-5"
   revised_ids: [FR-LESSON-1, FR-LESSON-2, FR-LESSON-4, FR-LESSON-33, FR-LESSON-34, VEC-LESSON-1]
@@ -930,7 +930,9 @@ diagram_revision:
     diagram on a `lab` or `check` cell is refused here by the schema (only `explain` and `tradeoff` carry
     `diagram`). A revert (FR-LESSON-30) writes an old blob through FR-LESSON-4: an old blob holds no diagram, so step
     2b leaves it unchanged, and a blob stored after this revision already holds its blocks, so step 2b is a no-op
-    by idempotency; either way the returned sha256 is the requested one, as manage.py's revert assumes.
+    by idempotency. In particular, a legacy diagram-free blob is never normalized during revert: FR-LESSON-30
+    restores the exact saved revision bytes, and its returned sha256, the appended revert step's sha256, and bytes
+    read back by that sha256 must all agree with the requested old revision.
   cites: >-
     Decided here (deep-reviewer round 1, finding 5): a diagram's `cite` is the span reference only, with no
     `quote_sha256`, as WEB-DIAGRAM FR-DIAGRAM-5's exact keys and VEC-DIAGRAM-1 have it. FR-LESSON-32 does not collect
@@ -974,16 +976,17 @@ diagram_revision:
         step 7b.
       tests_planned: ["test_lessons_diagrams.py [unit]: VEC-DIAGRAM-1's valid specs validate inside a notebook that names none of them and its invalid cases (every label code-point range among them) are refused cell_schema there; every VEC-LESSON-5 `write` case"]
     - id: FR-LESSON-2
-      text: "As in force; the canonical bytes and the revision id are those of the notebook after FR-LESSON-4's step 2b, which leaves a notebook without diagrams and without fallback blocks unchanged."
+      text: "As in force; the canonical bytes and revision id are those of the notebook after FR-LESSON-4's step 2b, which leaves a notebook without diagrams and without fallback blocks unchanged. FR-LESSON-30 reverting any stored revision, including a legacy diagram-free revision, restores that revision's exact saved bytes and sha256; fallback normalization never rewrites a historical revision during revert."
       tests_planned: ["test_lessons_diagrams_db.py [db] (the stored sha256 is that of the bytes read back)"]
     - id: FR-LESSON-4
       text: >-
-        As in force, plus step (2b) after validation: the notebook passes through FR-LESSON-36's
+        As in force, plus step (2b) after validation for a newly written revision: the notebook passes through FR-LESSON-36's
         `with_fallbacks`, and when that changes it, the result is validated again (FR-LESSON-1) and its canonical
-        bytes and sha256 are the revision's; so every stored revision, whoever wrote its bytes (a pipeline stage,
-        the fixture loader, a revert), holds exactly the fallback blocks its diagrams give, and writing a stored
-        revision's bytes again is a no-op (the same sha256).
-      tests_planned: ["test_lessons_diagrams_db.py [db]: a write whose explain cell shows a diagram stores the block; a stale block (edited by hand) is rewritten from the spec; a block in a cell that shows no diagram is removed; the bytes read back and written again give the same sha256 and `created` false; a code cell's source holding the fence is untouched; a dangling or doubly shown diagram refused cell_schema and nothing written"]
+        bytes and sha256 are the revision's. FR-LESSON-30 revert is the exception: it restores the exact bytes of
+        the requested saved revision without running fallback normalization, so legacy diagram-free bytes remain
+        byte-for-byte intact; the returned sha256, appended `revert` step sha256, requested revision sha256 and
+        read-back bytes' sha256 are identical.
+      tests_planned: ["test_lessons_diagrams_db.py [db]: a write whose explain cell shows a diagram stores the block; a stale block (edited by hand) is rewritten from the spec; a block in a cell that shows no diagram is removed; the bytes read back and written again give the same sha256 and `created` false; a code cell's source holding the fence is untouched; a dangling or doubly shown diagram refused cell_schema and nothing written; reverting a legacy diagram-free F01 revision restores its exact saved bytes, and the returned sha256, new revert step sha256, requested old revision sha256 and bytes read by the returned sha256 all match"]
     - id: FR-LESSON-33
       text: >-
         As in force, plus: an answer may also be `{type: "graph", diagram, rel}` on a `check` item only (never on a
@@ -1022,9 +1025,10 @@ diagram_revision:
         line inside another fenced block is still an opening line (stated; a lesson has no reason to quote it).
         **Removal.** In every `markdown` cell (never a code cell) every block is removed, whole lines from its
         opening line through its closing line with that line's terminator (or to the end), scanning again from the
-        start after each removal until no opening line is left; removing whole lines never joins two lines, so no
-        new opening line can appear. When at least one block was removed, or the cell shows a diagram, the trailing
-        `\r` and `\n` characters of what is left are then stripped. **Appending.** For a cell whose
+        start after each removal until no opening line is left. After trimming trailing `\r` and `\n` from content
+        when a block was removed or the cell shows a diagram, the recognizer runs again; if trimming exposes an
+        opening line, removal and trimming repeat until neither operation changes the source. This is a deterministic
+        fixed point, so a source is never left with a marker that a second application would remove. **Appending.** For a cell whose
         `metadata.reader.diagram` names a diagram, the result is what is left, then `\n\n` when that is not empty,
         then one block written from the spec: the line ```` ```mermaid reader-diagram ````, `flowchart LR`, one line
         per node in spec order `  n<i>["<label>"]` (generated ids `n1`, `n2`, … in spec order, never the spec's
@@ -1040,7 +1044,7 @@ diagram_revision:
         `#(35|quot|lt|gt|amp|58);`; the parse-back equals the spec's graph. Mermaid 11.17.2 parses the golden
         block (spikes/mermaid-fallback).
       tests_planned:
-        - "test_lessons_diagrams.py [unit]: VEC-LESSON-5's golden block byte for byte and its `sources` cases (expected stored source for: a block then text, a block at the start, an unterminated block, the split-opener input, CRLF line ends, a trailing space after the info string, four backticks, tildes, a 3-space indent, a 4-space indent that is not a fence); with_fallbacks(with_fallbacks(x)) == with_fallbacks(x) and parse_fallback(block) equals the spec's graph, as Hypothesis properties over generated valid specs and sources (sources that hold stale blocks in any of those shapes, text after them and no trailing newline among them); a code cell holding the exact fence lines unchanged; exactly one opening and one closing line in a written block"
+        - "test_lessons_diagrams.py [unit]: VEC-LESSON-5's golden block byte for byte and its `sources` cases (expected stored source for: a block then text, a block at the start, an unterminated block, the split-opener input, CRLF line ends, a trailing space after the info string, four backticks, tildes, a 3-space indent, a 4-space indent that is not a fence, and `Keep\n~~~mermaid reader-diagram\r\r\n```mermaid reader-diagram\nx\n````); for that exact input, one application reaches the fixed point with one stale block removed and a second application is byte-identical; with_fallbacks(with_fallbacks(x)) == with_fallbacks(x) and parse_fallback(block) equals the spec's graph, as Hypothesis properties over generated valid specs and sources (sources that hold stale blocks in any of those shapes, text after them and no trailing newline among them); a code cell holding the exact fence lines unchanged; exactly one opening and one closing line in a written block"
   proposed_vectors:
     - id: VEC-LESSON-5
       source: "Written for this revision (2026-12-07): mutations of F01 with synthetic diagrams (placeholder labels, made-up span references), the expected write codes, the graded-item reads and the golden fallback blocks; no book text"
