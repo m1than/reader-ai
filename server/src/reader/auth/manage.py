@@ -24,7 +24,8 @@ from reader.api.http import Ctx, Handler, error, set_cookie
 from reader.auth.handles import WHITE_SPACE
 from reader.auth.policy import SESSION_COOKIE
 from reader.auth.store import digest
-from reader.goal import store as goal_store
+from reader.goal.store import delete_goal_data
+from reader.goal.store import lock as goal_lock
 from reader.jobs import audit
 
 log = logging.getLogger("reader.auth")
@@ -237,7 +238,7 @@ async def delete_person(ctx: Ctx) -> Response:
     async with ctx.engine.begin() as conn:
         # goal_delete_revision: SRV-GOAL's learner lock before the users row (every goal write takes that
         # lock, then a key-share lock on the row through its foreign key).
-        await goal_store.lock(conn, target)
+        await goal_lock(conn, target)
         user = (await conn.execute(_LOCK, {"u": target})).first()
         if user is None:
             return error(404, "not_found")
@@ -250,7 +251,7 @@ async def delete_person(ctx: Ctx) -> Response:
         try:
             async with conn.begin_nested():
                 # Goal data goes first, so it never stops the deletion; a refusal raised here rolls it back.
-                await goal_store.delete_goal_data(conn, target)
+                await delete_goal_data(conn, target)
                 if await owns_data(conn, target):
                     raise _HasData
                 for statement in _DELETE_ACCOUNT:

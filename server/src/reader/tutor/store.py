@@ -106,6 +106,23 @@ async def finish(
     return row.first() is not None
 
 
+async def clear_closing_questions(
+    conn: AsyncConnection, owner_id: uuid.UUID, course_id: uuid.UUID | None = None
+) -> None:
+    """FR-TUTOR-25: in the caller's transaction, remove `closing_question` from the learner's answers of the
+    course's lessons (deleted ones included), or of every course when `course_id` is None. A GOAL_TEXT_HOLDERS
+    entry of SRV-GOAL's delete_goal_data; idempotent; nothing else changes."""
+    await conn.execute(
+        text(
+            "UPDATE tutor_questions q SET answer = q.answer - 'closing_question'"
+            " WHERE q.owner_id = :o AND q.answer ? 'closing_question'"
+            " AND (CAST(:c AS uuid) IS NULL"
+            " OR q.lesson_id IN (SELECT l.id FROM lessons l WHERE l.course_id = CAST(:c AS uuid)))"
+        ),
+        {"o": owner_id, "c": course_id},
+    )
+
+
 @dataclass(frozen=True)
 class Question:
     id: uuid.UUID

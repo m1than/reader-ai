@@ -64,7 +64,7 @@ async def _walk(w: Any, qid: uuid.UUID, provider: Any, attempts: int, monkeypatc
             async with w.engine.connect() as conn, conn.begin():
                 try:
                     await kind.handler(args, conn, JobContext(job_id=7, key="k", attempts=attempts))
-                except Exception:  # noqa: BLE001 — a transient error re-raised for SRV-EVENTS; its text is checked
+                except Exception:  # a transient error re-raised for SRV-EVENTS; its text is checked below
                     logging.getLogger("reader.tutor").exception("handler raised")
         return finished(handle, memory), captured.enqueued
 

@@ -22,6 +22,7 @@ class TutorGoal:
     use_where: str
     use_how: str
     version: int
+    goal_id: uuid.UUID | None = None  # the version's row id: an id, no text (SRV-TUTOR FR-TUTOR-23 g)
 
 
 @dataclass(frozen=True)
@@ -38,7 +39,7 @@ async def tutor_input(conn: AsyncConnection, owner_id: uuid.UUID, course_id: uui
     if goal is None or not goal.consent_tutor:
         return None
     first = goal.use_contexts[0] if goal.use_contexts else {"where": "", "how": ""}
-    return TutorGoal(goal.statement, first["where"], first["how"], goal.version)
+    return TutorGoal(goal.statement, first["where"], first["how"], goal.version, goal.goal_id)
 
 
 async def compile_input(

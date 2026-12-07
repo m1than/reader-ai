@@ -1526,7 +1526,10 @@ goal_tutor_revision:
     Promoted with the Red tests (2026-12-07): FR-TUTOR-23..25 and VEC-TUTOR-10 joined `requirements` and `vectors`
     (their texts here are normative); the `proposed_revisions` texts are normative together with the in-force texts
     of their ids; `bounds` took system_bytes_max 2500, goal_framing and closing_question_chars_max; cost.yaml took
-    system_bytes_max 2500 and typical_goal.
+    system_bytes_max 2500 and typical_goal. Green (2026-12-07): a goal field is cut to its longest prefix that fits
+    (a binary search over the escaped size; a byte-count cut overshot to nothing on 6-byte escapes), still "from
+    its end" as (d) says; one Red test sent a closing question on the `off` run, where FR-TUTOR-8 makes the key
+    output_invalid, so that run's fake reply carries none (the oracle unchanged).
   review: "deep-reviewer (Fable): round 1 on d2c6d535 changes, 5 blocking (a closing question surviving a deletion mid-call; goal traces linked to the wrong prompt and FR-TUTOR-3 changed silently; the bench not executable and overwriting the owner's goal; cost.yaml changed ahead of the draft; a null closing_question losing a valid answer); fixed in ed8b906b with the non-blocking notes. Round 2 on ed8b906b changes, 1 blocking (the goal lock required but not pinned by a test); fixed in 561bb73f with the notes (identity by row id, the version set up front when no goal can be sent, bench details, the v4 registration in defers). Round 3 on 561bb73f: VERDICT approve, 0 blocking; its note on the pg_locks oracle (AccessShareLock on users from store.load's join; check RowShareLock or stronger, or NOWAIT row locks from a third connection) is applied in the Red test. Blocking counts by round: 5, 1, 0. Approved by agent on that verdict."
   adr: [ADR-0046, ADR-0010, ADR-0005]
   why: >-

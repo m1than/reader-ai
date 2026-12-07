@@ -19,9 +19,9 @@ from . import versions
 from .script import Script
 
 NS_GOAL: Final = 0x5244474C  # "RDGL": the learner's goal lock (FR-GOAL-22)
-# "module:function" names called by delete_goal_data with (conn, owner_id, course_id); SRV-TUTOR's revision
-# (ADR-0046 Rework row 5) adds the holder of `closing_question`.
-GOAL_TEXT_HOLDERS: tuple[str, ...] = ()
+# "module:function" names called by delete_goal_data with (conn, owner_id, course_id) (FR-GOAL-19); SRV-TUTOR
+# FR-TUTOR-25 holds the tutor's `closing_question` values.
+GOAL_TEXT_HOLDERS: tuple[str, ...] = ("reader.tutor.store:clear_closing_questions",)
 PHRASING: Final = ("outcome", "why", "evidence", "experience", "obstacle", "if_then")
 # C0 other than newline and tab, and lone surrogates (not encodable as UTF-8)
 _CONTROL: Final = re.compile(r"[\x00-\x08\x0b-\x1f\ud800-\udfff]")
@@ -233,6 +233,7 @@ class Goal:
     approved_at: dt.datetime
     dropped: int
     refocus: bool
+    goal_id: uuid.UUID | None = None  # the version's row id (FR-GOAL-15, SRV-TUTOR FR-TUTOR-23 g)
 
 
 def keep(ids: Iterable[uuid.UUID], live: set[uuid.UUID]) -> tuple[uuid.UUID, ...]:
@@ -255,7 +256,7 @@ async def current_goal(conn: AsyncConnection, owner_id: uuid.UUID, course_id: uu
             "consent_tutor", "consent_compile", "created_at", "approved_at",
         )},
         course_id=course_id, use_contexts=tuple(row["use_contexts"]), focus_lessons=focus, skip_lessons=skip,
-        dropped=dropped, refocus=len(focus) < len(row["focus_lessons"]),
+        dropped=dropped, refocus=len(focus) < len(row["focus_lessons"]), goal_id=row["id"],
     )
 
 

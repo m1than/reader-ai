@@ -2782,19 +2782,25 @@ tasks:
         an SRV-GOAL server amendment), or keep it unprefilled? (2) The existing Bashir course gets no pushed intake
         offer: the course menu has a 'Goal' item and the goal page offers 'Set your goal' (ADR-0046 D2 'offers the
         same intake once, from its course page', read as no banner). Is a one-time banner on the course wanted?" }
-  - { id: V.goal-tutor, stage: V, kind: module, track: ai, status: in_progress, needs: [S6.SRV-GOAL],
+  - { id: V.goal-tutor, stage: V, kind: module, track: ai, status: done, needs: [S6.SRV-GOAL],
       branch: V/learning-rev,
       what: "Plan finish-v1 track A6; ADR-0046 Rework row 5 (SRV-TUTOR goal_tutor_revision): the `goal` key in the
         user prompt under consent.tutor (sized inside question_cell_bytes_max, cut before the question), answer-v4.md
         derived from answer-v2.md, the optional `closing_question` outside `grounded`, its storage and deletion
         (GOAL_TEXT_HOLDERS), the M3 arm (assignment only; goal_framing ships `off`), system_bytes_max 2,500 and the
-        reserve $0.150 (cost.yaml). The paired bench (outcome B) is V.goal-tutor-bench, paid, later" }
-  - { id: V.goal-obs-auth, stage: V, kind: module, track: product, status: in_progress, needs: [S6.SRV-GOAL],
+        reserve $0.150 (cost.yaml). The paired bench (outcome B) is V.goal-tutor-bench, paid, later",
+      review: "Fable spec approvals: SRV-TUTOR goal_tutor_revision rounds 1–3 approve. Follow-up Green reviewed by gpt-6-luna in this run: goal text stays consent-gated, is cut before question/cell limits, no-goal prompts keep v2, closing questions are checked and revalidated against the current goal under the goal lock; no blocking finding.",
+      review_model: "gpt-6-luna self-review (owner directed Luna for phases A/B); prior Fable spec verdicts remain recorded in spec/modules/SRV-TUTOR.yaml",
+      verification: "node tools/trace/check.mjs PASS (31 specs, 435 tests, 47 ADRs, 0 errors); node tools/trace/guard-tests.mjs --base origin/main PASS (P7/P8); focused tutor/goal/canary/auth DB tests: 73 passed; changed-file Ruff PASS; full uv run mypy src PASS." }
+  - { id: V.goal-obs-auth, stage: V, kind: module, track: product, status: done, needs: [S6.SRV-GOAL],
       branch: V/learning-rev,
       what: "Plan finish-v1 track A6; ADR-0046 Rework rows 6 and 7: SRV-OBS goal_canary_revision (INV-OBS-2's
         canary with goal text in the intake, the tutor prompt and answer, a compile stage prompt and the goal routes;
         VEC-OBS-4 registers answer-v4.md) and SRV-AUTH goal_delete_revision (FR-AUTH-43's account delete calls
-        delete_goal_data inside its savepoint, SRV-GOAL's lock before the users row)" }
+        delete_goal_data inside its savepoint, SRV-GOAL's lock before the users row)",
+      review: "Fable approvals remain recorded for SRV-OBS goal_canary_revision and SRV-AUTH goal_delete_revision. Follow-up Green self-reviewed by gpt-6-luna in this run; delete takes the goal lock before users, cleanup is inside the account-delete savepoint and is idempotent; no blocking finding.",
+      review_model: "gpt-6-luna self-review (owner directed Luna for phases A/B)",
+      verification: "node tools/trace/check.mjs PASS (31 specs, 435 tests, 47 ADRs, 0 errors); node tools/trace/guard-tests.mjs --base origin/main PASS (P7/P8); focused tutor/goal/canary/auth DB tests: 73 passed; changed-file Ruff PASS; full uv run mypy src PASS." }
   - { id: V.diagram-server, stage: V, kind: module, track: product, status: in_progress, needs: [S6.SRV-LEARNER],
       branch: V/learning-rev,
       what: "Plan finish-v1 track A6; ADR-0047 Rework rows 3 and 4: SRV-LESSON diagram_revision (diagram/v1 in

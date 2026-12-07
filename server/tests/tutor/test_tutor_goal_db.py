@@ -206,7 +206,8 @@ async def test_root_prompt_version_and_log_line(
         framing(monkeypatch, value)
         roots.clear()
         qid = await ask(w)
-        await run_handler(w, qid, deps(w, FakeProvider([closing_reply()])))
+        reply = closing_reply() if value == "all" else Reply()  # without a goal the key is output_invalid
+        await run_handler(w, qid, deps(w, FakeProvider([reply])))
         versions = [r["reader.prompt.version"] for r in roots if "reader.prompt.version" in r]
         assert versions == ([4] if value == "off" else [])
     lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("tutor_answer")]
