@@ -11,6 +11,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from ruamel.yaml import YAML
+from learner.conftest import (  # noqa: F401 - shared Postgres/world fixtures
+    client,
+    make_world,
+    pg,
+    scalar,
+)
 
 REPO = Path(__file__).resolve().parents[3]
 FIXTURES = REPO / "spec" / "fixtures" / "SRV-HABIT"
@@ -38,3 +44,20 @@ def day(offset: int) -> date:
 def instant(offset: int, hhmm: str) -> datetime:
     hour, minute = (int(part) for part in hhmm.split(":"))
     return datetime.combine(day(offset), time(hour, minute), tzinfo=ZONE).astimezone(UTC)
+
+
+@pytest.fixture
+async def habit_world(pg: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Mount Habit locally while A6 owns production route/migration registries."""
+    migration_registry = importlib.import_module("reader.db")
+    app_registry = importlib.import_module("reader.api.app")
+    habit_migrations = REPO / "server" / "src" / "reader" / "habit" / "migrations"
+    monkeypatch.setattr(migration_registry, "VERSION_LOCATIONS",
+                        [*migration_registry.VERSION_LOCATIONS, habit_migrations])
+    habit_routes = need("reader.habit.routes").ROUTES
+    monkeypatch.setattr(app_registry, "ROUTES", (*app_registry.ROUTES, *habit_routes))
+    world = await make_world(pg, tmp_path)
+    try:
+        yield world
+    finally:
+        await world.engine.dispose()

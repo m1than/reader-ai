@@ -180,14 +180,21 @@ requirements:
       offset); a cue of day `d` is **due** when `cue_instant(d) <= now < cue_instant(d) +
       bounds.cue_window_minutes`, the learner has no `habit_cues` row for (course, `d`), `d >= started_on`, and the
       learner did not study the course on `d`. The pure rule is `reader.habit.cues.due_cue(intention, studied, sent,
-      now, zone) -> (day, kind, plan) | None`. For a due cue, in its own transaction, it inserts the `habit_cues` row
-      with `INSERT … SELECT … FROM habit_intentions WHERE owner_id = … AND course_id = … ON CONFLICT DO NOTHING`
-      (an intention deleted since the listing inserts nothing and is skipped) and, only when the row was inserted,
+      now, zone) -> (day, kind, plan) | None`. For every candidate, in its own transaction, it rereads and locks
+      the current intention and confirms the course is active, then recomputes cue_time, started_on, eligible days,
+      current due window, studied state, previous-miss state, plan and payload from that locked version. If the
+      intention/course disappeared or the candidate is no longer due, it is a NOOP. Listing-time values are never
+      used to enqueue. It inserts the `habit_cues` row with
+      `INSERT … SELECT … FROM habit_intentions WHERE owner_id = … AND course_id = … ON CONFLICT DO NOTHING`
+      and, only when the row was inserted,
       calls `notifier.notify(conn, user_id, cue)` in the same transaction: `kind` `missed_day` and `plan`
       `two_minute` when `d − 1` was missed (`started_on < d − 1` and not studied on `d − 1`), else `daily_cue` and
       `normal`; `minutes` as FR-HABIT-4. Any exception inside one intention's transaction (a notifier failure, a
-      database error) rolls that transaction back, is counted in `failed` and does not stop the others. It returns
-      the number of cues sent and logs one line on logger `reader.habit`: `habit.cues sent=<n> failed=<n>
+      database error) rolls back the transaction including notifier/outbox writes, is counted in `failed` and does
+      not stop the others. The next invocation may retry within the cue window; after expiry it is dropped. After
+      commit SRV-NOTIFY owns delivery retries keyed by event_id; delivery failure does not roll back a produced cue.
+      NOOP records a cue but schedules no delivery. It returns the number of cue rows produced/enqueued (including
+      NOOP rows, not delivered messages) and logs one line on logger `reader.habit`: `habit.cues sent=<n> failed=<n>
       duration_ms=<n>` (counts only, ADR-0032). Concurrent runs send each cue once (the primary key decides: a second
       insert waits for the first transaction and then does nothing). Stated, not prevented: the studied check is
       read before the insert, so a study action recorded between the two does not stop the cue; a late cue of day
@@ -208,7 +215,8 @@ requirements:
       the nearest `cue_instant` (of their own day, the day before or the day after, so a cue near midnight is
       matched across it) with the intention's current `cue_time` (applied to past days too: the cue time's history
       is not kept, stated); the share is `on_time / sessions`, left to the client. `cue.cues_sent`
-      counts the learner's cue rows of the course (0 until phase B4 sends cues). Without an intention all three are
+      counts produced cue rows, including NOOP rows, regardless of downstream delivery; SRV-NOTIFY owns delivery
+      retries and failures. Without an intention all three are
       0. `first_action` over the learner's `habit_entries` of the course: `count`, the medians of `interactions` and
       of `elapsed_ms / 1000` (Python `statistics.median`; null when count is 0) and `within_nfr`, the count with
       `interactions <= bounds.nfr_interactions` and `elapsed_ms <= bounds.nfr_elapsed_ms`; openings longer than
