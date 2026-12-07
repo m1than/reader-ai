@@ -43,8 +43,8 @@
 
 id: SRV-HABIT
 title: Habit — implementation intention per course, tracker over study days, never miss twice with a two-minute plan and a cue through a Notifier port, habit metrics
-status: draft
-approved_by: null
+status: approved
+approved_by: agent
 approved_at: null
 layer: server
 track: product
@@ -305,3 +305,5 @@ defers:
 open_points:
   - "The Notifier call shape is this spec's reading of ADR-0010 (send(user, event)), with the connection added for a transactional outbox. If SRV-NOTIFY (track A1) declares another call, phase B4 adapts with a thin adapter; nothing here changes but the adapter."
   - "The day the intention is set is never missed (it may be set late in the day); the first day that can be missed is the next one."
+
+review: "gpt-6.2-astra, 2026-12-08. Round 1 on ebf3028c: VERDICT approve, 0 blocking. Non-blocking: keep the notifier rollback test's cue time in a fixed daytime window; implementation tests must cover notifier writes commit/rollback, concurrent cue and entry posts, and populated metrics (already specified by FR-HABIT-5 through -8)."
