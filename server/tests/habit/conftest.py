@@ -16,6 +16,7 @@ from learner.conftest import (  # noqa: F401 - shared Postgres/world fixtures
     client,
     make_world,
     scalar,
+    seed_session,
 )
 
 pytest_plugins = ("learner.conftest",)
