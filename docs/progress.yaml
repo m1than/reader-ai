@@ -2817,7 +2817,10 @@ tasks:
       open_points: "For track A2 (SRV-PIPELINE, ADR-0047 Rework row 5): a diagram edge's `cite` is a span locator with
         no quote_sha256 (WEB-DIAGRAM FR-DIAGRAM-5, SRV-LESSON diagram_revision `cites`); FR-LESSON-32 does not pin its
         pack and SRV-INGEST's resolver returns text only with a hash. Fact-checking edge claims needs a resolution path
-        for hashless cites, or an amendment of ADR-0047 D2 + WEB-DIAGRAM + SRV-LESSON that adds the hash" }
+        for hashless cites, or an amendment of ADR-0047 D2 + WEB-DIAGRAM + SRV-LESSON that adds the hash",
+      review: "SRV-LESSON and SRV-LEARNER diagram revisions remain drafts. Their planned unit, DB and API tests are enumerated in each revision block and use shared WEB-DIAGRAM vectors. Trace-check T0–T10 passes. Fresh independent Luna spec review is required before either revision is approved; no implementation has started.",
+      review_model: "gpt-6-luna (fresh spec review pending; owner directed Luna for phases A/B)",
+      verification: "node tools/trace/check.mjs PASS (31 specs, 435 tests, 47 ADRs, 0 errors); no implementation or tests added in this unit." }
   - { id: V.goal-tutor-bench, stage: V, kind: spike, status: todo, needs: [V.goal-tutor],
       what: "ADR-0046 D9 M3 outcome B (SRV-TUTOR NFR-TUTOR-3 as revised by goal_tutor_revision): the 40-question bench
         twice on two UTC days, goal_framing `all` with a synthetic goal pre-registered before the run, and `off`;

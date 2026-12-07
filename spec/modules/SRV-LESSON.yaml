@@ -913,6 +913,7 @@ diagram_revision:
   task: V.diagram-server
   branch: V/learning-rev
   status: draft
+  review_model: gpt-6-luna  # owner-directed model for A/B; obtain a fresh-context verdict before promotion
   adr: [ADR-0047, ADR-0004, ADR-0041]
   scope: "FR-LESSON-1 (step 7d), FR-LESSON-4 (step 2b), FR-LESSON-33, FR-LESSON-34, VEC-LESSON-1; new FR-LESSON-36 and VEC-LESSON-5"
   revised_ids: [FR-LESSON-1, FR-LESSON-2, FR-LESSON-4, FR-LESSON-33, FR-LESSON-34, VEC-LESSON-1]
