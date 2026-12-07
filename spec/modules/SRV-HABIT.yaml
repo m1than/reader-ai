@@ -226,7 +226,7 @@ requirements:
       course, else 404 `course_unknown`.
     tests_planned:
       - "test_metrics.py [unit]: VEC-HABIT-3 every case through the pure on-time function"
-      - "test_metrics_api.py [api]: VEC-HABIT-1's two-misses-in-a-row through events written in the past; VEC-HABIT-3's around-0800 through session_start rows written in the past; medians over three entries and within_nfr at the bounds (2 and 10000 in, 3 and 10001 out); recall accuracy from posted ratings; empty course gives zeros and nulls; foreign course 404"
+      - "test_metrics_api.py [api]: VEC-HABIT-1's two-misses-in-a-row through events written in the past; VEC-HABIT-3's around-0800 through session_start rows written in the past; medians over three entries and within_nfr at the bounds (2 and 10000 in, 3 and 10001 out); recall accuracy from posted ratings; empty course gives zeros and nulls; invalid uuid 400 and foreign course 404"
   - id: FR-HABIT-8
     text: >-
       **First-action entries** (ADR-0010 Easy row: interactions and seconds from opening the app to the first study
