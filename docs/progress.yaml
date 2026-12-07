@@ -3298,8 +3298,8 @@ tasks:
         output_invalid attempts, and which limit stopped a loop" }
   - { id: V.pipeline-gates, stage: V, kind: module, track: ai, status: in_progress, needs: [V.pipeline-graded],
       branch: "V/pipeline-graded (continued; from V/wave5 4bf6d02c); not pushed, no PR (coordinator merges)",
-      review: "gpt-6-luna fresh-context round 1: changes-required (5 blockers: concurrent approval version lock, persisted refusal state/code, bounded lesson prompt/reserve, missing ADR-0015 citation, stale OPS-DEPLOY 4/2/4 budgets; fixed in this diff). Also fixed title line-separator validation and decimal rounding notes. Awaiting fresh gpt-6.2-astra review before spec approval or implementation.",
-      review_model: "gpt-6-luna initial review; gpt-6.2-astra re-review pending per owner instruction",
+       review: "gpt-6-luna fresh-context round 1 changes fixed in dc5bf414. gpt-6.2-astra re-review on dc5bf414: changes-required (T0-T10 and P7/P8 pass); fixed: impossible concurrent distinct proposals under partial unique index replaced with same-proposal approve race and approve/replacement lock interleavings; enqueue crash recovery with same key and worker state/signal recheck; G1 approval revalidates owner/course/lesson membership and course sectors GET ownership; ledger cost for every state and per-lesson related-course cost response; NUL/lone surrogate output rejection; GET returns refusal code; $1.00 clarified as admission-reserve limit with possible greater settlement. SRV-PIPELINE remains proposed pending fresh Astra review.",
+       review_model: "gpt-6.2-astra",
       what: "docs/plans/finish-v1-2026-12.md track A2, second half: SRV-PIPELINE gates_revision. G1: an
         agent-proposed sector taxonomy per course (ADR-0015) that waits for the owner's approve or reject; the
         lesson cut stays the manifest's or SRV-PLAN's. G2: g2_state (waiting, published, stale, not_publishable) and

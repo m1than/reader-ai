@@ -1815,13 +1815,12 @@ gates_revision:
     write path SRV-LESSON leaves to this module.
   decisions:
     - "Q1 G1 does not block compiling: a course may compile before its taxonomy is approved (the pilot compiles without a G1 screen until WEB-AUTHORING, phase B2). Owner-visible (owner_items 1)."
-    - "Q2 The proposal's model call uses the `draft` task (Opus, as the drafter that writes cell `sectors`) with its own cap `bounds.sectors_cap_usd`, spent on a ledger run of its own (run_id = the proposal id, lesson null, line compile); its reserve is FR-AGENT-9's worst case, computed, never a guessed figure; its actual cost is unmeasured and is reported on the proposal (defers: a measurement)."
+    - "Q2 The proposal's model call uses the `draft` task with its own admission-reserve limit `bounds.sectors_cap_usd`, spent on a ledger run of its own (run_id = the proposal id, lesson null, line compile); its reserve is FR-AGENT-9's worst case, computed, never a guessed figure. The $1.00 limit bounds admission reserve; a completed call's actual settled cost may exceed it under FR-AGENT-9 and is reported from the ledger on the proposal (defers: a measurement)."
     - "Q3 G2 waits by data, not by a new run state: a finished run gets `g2_state` (FR-PIPELINE-36) beside FR-PIPELINE-6's state; the run states are unchanged."
     - "Q4 Learner visibility: `lessons.published_sha256` is the learner-visible revision pointer of SRV-LESSON's data model. Today no learner can open a course (FR-LESSON-11, ADR-0045) and the reads return the current revision; serving `published_sha256` to learners is SRV-LESSON's and WEB-SESSION's (phase B1), stated, not done here."
     - "Q5 Event seam: `reader.pipeline.signals` holds one no-op function, `gate_waiting(conn, owner_id, gate, object_id)`, called inside the transaction that makes a G1 proposal `proposed` and the one that finishes a run with `publishable` true, and `published(conn, owner_id, lesson_id, sha256)` in the publish transaction. Phase B4 replaces their bodies with outbox emits (same transaction); nothing else changes then."
   bounds:
-    sectors_cap_usd: 1.00        # chosen hard cap; each reserve uses the exact complete prompt length per
-                                 # FR-AGENT-9; the bound test verifies worst-case inputs fit under this cap
+    sectors_cap_usd: 1.00        # admission-reserve limit; exact reserve per FR-AGENT-9; final settled cost may exceed
     sectors_max: 12              # chosen: ADR-0015's "top levels" of a domain taxonomy; enough for a book
     sector_title_chars: 200      # as SRV-KB's label bound
     outline_max_chars: 60000     # structural: the pilot's 23-chapter outline renders well under it; a longer
@@ -1837,10 +1836,12 @@ gates_revision:
         (owner only, others 404; body ignored) for a course of the owner that has `course_plans` rows, is not
         deleted or archived (404 / 409 `lesson_inactive` as FR-PIPELINE-22), takes the course lock (FR-PIPELINE-14),
         withdraws the course's open proposal (`drafting` or `proposed` → `withdrawn`), inserts a `sector_proposals`
-        row (`drafting`) and enqueues job kind `pipeline.sectors` {proposal_id} (SRV-EVENTS `enqueue`, key
-        (proposal_id); max_attempts 3; timeout `stage_job_timeout_s`; transient set as `pipeline.stage`); 202 with
-        the proposal body. A course without plan rows is 409 `no_plan`. **The job** reads the proposal (absent or
-        not `drafting` → returns without effect: a withdrawn proposal costs nothing more), the course's lessons in
+        row (`drafting`) and commits that transaction before enqueueing job kind `pipeline.sectors` {proposal_id}
+        (SRV-EVENTS `enqueue`, idempotency key proposal_id; max_attempts 3; timeout `stage_job_timeout_s`; transient
+        set as `pipeline.stage`); 202 with the proposal body. A course without plan rows is 409 `no_plan`. Every POST
+        and GET that observes a `drafting` row with no job record re-enqueues the same key; an existing job in any
+        state is not re-enqueued, recovering a crash or enqueue failure after commit without another proposal.
+        **The job** reads the proposal (absent or not `drafting` → returns without effect), the course's lessons in
         plan order (`course_plans` joined to `lessons`, not deleted: plan lesson id, title, pages) and the
         material's outline through SRV-INGEST's view (`views.active_pack`, `views.pack_outline`: level, title,
         page), rendered one entry per line `⟦outline⟧ <level> p.<page> ⟦/outline⟧ <title>` with `⟦`/`⟧` replaced as
@@ -1857,36 +1858,49 @@ gates_revision:
         `{"sectors": [{"id", "title", "lessons": [plan lesson ids]}]}`: 1–`bounds.sectors_max` sectors; ids
         matching `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 64 characters, distinct; titles 1–200 characters and
         containing none of LF, CR, VT, FF, FS, GS, RS, NEL (U+0085), LINE SEPARATOR (U+2028), or PARAGRAPH
-        SEPARATOR (U+2029);
+        SEPARATOR (U+2029); no U+0000 or lone UTF-16 surrogate code point (reject before JSONB persistence);
         every lesson id a lesson of the course; every lesson of the course in at least one sector; anything else
-        `output_invalid` (transient, a retry). On success, in one transaction: the row becomes `proposed` with
-        `sectors`, `model`, `cost_usd`, `outline_cut`, and `signals.gate_waiting(conn, owner, "g1", proposal_id)`
-        (Q5). An FR-AGENT-9 budget refusal is persisted as status `refused` and its exact refusal code in `refused`;
+        `output_invalid` (transient, a retry), consistent with SRV-KB's rejection of U+0000 and non-UTF-8-encodable
+        strings. Before provider invocation and after each call/settlement, reconcile
+        `cost_usd` from `ledger.spent(run_id=proposal_id)` for every proposal state, including `refused` and
+        `withdrawn`; the ledger is the source of truth if a crash precedes the row update. After a provider call,
+        lock and recheck the proposal: only if it remains `drafting` may the worker store output and transition it to
+        `proposed`; if replaced/withdrawn while the call ran, it stores no output/state transition and emits no signal,
+        but still reconciles cost. On success, in one transaction: the row becomes `proposed` with `sectors`, `model`,
+        `cost_usd`, `outline_cut`, and `signals.gate_waiting(conn, owner, "g1", proposal_id)` (Q5). An FR-AGENT-9
+        budget refusal is persisted as status `refused` and its exact refusal code in `refused`;
         it makes no provider call and is not retried. A job that dies after its configured attempts leaves status
         `drafting`; the read derives `failed` from the dead key (SRV-EVENTS `job_status`). Nothing is written to
         `course_plans`, SRV-PLAN's tables or any lesson.
       tests_planned:
-        - "add server/tests/pipeline/test_sectors.py [unit]: output validation over VEC-PIPELINE-9 (including each listed line separator as invalid); a valid title is preserved; outline rendering escapes delimiters and cuts at whole entries with the count; serialize a 23-lesson list; compute the FR-AGENT-9 reserve from exact combined system+user prompt at outline and lesson-list bounds and assert it is ≤ sectors_cap_usd; a list at the character bound is accepted and one character over is refused before a provider call"
-        - "add server/tests/pipeline/test_gates_db.py [db] with the fake CLI: a learner gets 404; a course without plan rows 409 no_plan; propose → 202 drafting → the job → proposed with sectors, model, cost; the system prompt starts with the rendered outline and ends with sectors.v1.md, the JSON user prompt lists lessons in plan order; a second propose withdraws the first (its queued job runs without a call); three invalid outputs leave the row drafting and GET derives failed from the dead key; a budget refusal persists row status refused plus its exact FR-AGENT-9 code, makes no provider call and is not retried; gate_waiting runs once inside the transaction (a patched signal that raises rolls proposed back)"
+        - "add server/tests/pipeline/test_sectors.py [unit]: output validation over VEC-PIPELINE-9 (including separators, NUL and lone surrogates as invalid); a valid title is preserved; outline rendering escapes delimiters and cuts at whole entries with the count; serialize a 23-lesson list; compute the FR-AGENT-9 reserve from exact combined system+user prompt at outline and lesson-list bounds and assert reserve ≤ sectors_cap_usd; a list at the character bound is accepted and one character over is refused before a provider call"
+        - "add server/tests/pipeline/test_gates_db.py [db] with the fake CLI: learner 404; no plan 409; commit drafting then enqueue; simulate enqueue failure and GET/POST recovery with the same key; verify proposal→proposed and prompt ordering; replacement during provider call leaves old row withdrawn with no output/signal but retains ledger spend; invalid outputs leave drafting and dead job derives failed; paid invalid JSON then budget refusal retains ledger spend and stored code; signal runs once in successful transition transaction"
     - id: FR-PIPELINE-35
       text: >-
         **G1 decision and reads.** `POST /api/sectors/proposals/{proposal_id}/approve` and `/reject` (owner only,
-        404 for another owner's or a malformed id): only a `proposed` row is decided (`drafting` → 409
-        `proposal_not_ready`; decided or withdrawn → 409 `proposal_decided`), under `SELECT … FOR UPDATE` of the
-        row. On approval, then lock the owning `courses` row with `SELECT … FOR UPDATE`; while holding that lock,
-        read the latest `course_sectors.version` and insert the next version (1 if none, otherwise previous + 1).
-        This serializes approvals for different proposals of the same course. Approval sets `approved`, `decided_at`,
+        404 for another owner's or a malformed id): take FR-PIPELINE-14's course advisory lock, then lock the owning
+        course row with `SELECT … FOR UPDATE`, then lock the proposal row with `SELECT … FOR UPDATE` (same lock
+        order as proposal/replacement). Only a `proposed` row is decided (`drafting` → 409 `proposal_not_ready`;
+        decided or withdrawn → 409 `proposal_decided`). Under these locks validate
+        the course still belongs to this owner, is active and not deleted, and the proposal's lesson-id union equals
+        current `course_plans` membership; a missing/foreign/deleted course is 404, an archived course is 409
+        `lesson_inactive`, and changed membership is 409 `proposal_stale` (no decision, version or audit write).
+        Recheck that the proposal remains `proposed` after acquiring locks. While holding the course row lock, read
+        the latest `course_sectors.version` and insert the next version (1 if none, otherwise previous + 1).
+        Approval sets `approved`, `decided_at`,
         and inserts `course_sectors` (owner_id, course_id, version, sectors jsonb as proposed, proposal_id,
         approved_at), in one transaction; rejection sets `rejected`, `decided_at`. Both write one audit row (`sectors.approve` /
         `sectors.reject`, detail `{course_id}`) and answer 200 with the proposal body. `GET
-        /api/courses/{course_id}/sectors` → `{approved: {version, sectors, approved_at} | null, proposals: [the
+        /api/courses/{course_id}/sectors` (foreign/deleted course → 404, archived → 409 `lesson_inactive`) →
+        `{approved: {version, sectors, approved_at} | null, proposals: [the
         newest bounds.proposals_listed, newest first: {id, state, sectors, cost_usd, outline_cut, created_at,
-        decided_at}]}`, where `state` is the stored status, or `failed` for a `drafting` row whose job is dead as
-        FR-PIPELINE-34 derives; `refused` is stored and returned as a status. Log lines carry ids and counts only
+         decided_at, refused}]}`, where `state` is the stored status, or `failed` for a `drafting` row whose job is dead as
+        FR-PIPELINE-34 derives; `cost_usd` is read from `ledger.spent(run_id=id)` for every state and the stored
+        refusal code is returned in `refused`. Log lines carry ids and counts only
         (INV-PIPELINE-4): `sectors_proposed
         proposal=<id> sectors=<n>`, `sectors_decided proposal=<id> approve=<bool> version=<n>`; no title.
       tests_planned:
-        - "test_gates_db.py: approve → course_sectors version 1 with the proposal's sectors, a second approved proposal → version 2; concurrent approvals of two proposals for one course both succeed and produce versions 1 and 2; reject keeps the version; deciding twice → 409 proposal_decided; deciding a drafting proposal → 409 proposal_not_ready; another owner's id and a malformed id → 404; the audit rows; the GET body and order; refused is stored while failed is derived; no sector title in any log record"
+        - "test_gates_db.py: concurrent approve requests for the same proposal yield 200/409 proposal_decided, one version and one audit; race approve versus replacement in controlled lock interleavings (replacement wins → old proposal gets 409 proposal_decided; approval wins → replacement creates next proposal), approve successive proposals for versions 1 and 2; changed membership → 409 proposal_stale with no writes; foreign/deleted course approval and GET → 404; archived course approval/GET → 409 lesson_inactive; reject keeps version; drafting → 409 proposal_not_ready; malformed/foreign proposal → 404; audit rows; GET body/order and stored refusal code; failed remains derived; no title in logs"
     - id: FR-PIPELINE-36
       text: >-
         **G2: the wait and the publish route** (ADR-0009 stage 7, no override). The run status (FR-PIPELINE-11,
@@ -1914,17 +1928,19 @@ gates_revision:
         `ledger.spent(run_id=…)` and `ledger.spent(run_id=…, task=…)` (settled rows plus open reserves, FR-AGENT-9's
         one rule), summed for the lesson; decimal strings with 6 places using `ROUND_HALF_UP` like SRV-AGENT's
         `pricing.micro`; tasks are those with a non-zero figure.
-        Course-level spend (sector proposals) is not in it: a proposal reports its own `cost_usd`.
+        It also returns `sector_proposals: [{proposal_id, state, created_at, spent_usd}]` for proposals of the lesson's
+        course, with each `spent_usd` taken directly from `ledger.spent(run_id=proposal_id)` for every state. These are
+        related course-level costs and are not added to per-lesson `spent_usd` or `by_task` totals.
       tests_planned:
-        - "test_gates_db.py: two runs of one lesson (one clean, one refused) give the ledger's per-run sums, their total and the per-task split (judge rows on their task); a reserve without its settle counts at its reserve; another owner's lesson and a learner → 404; the body holds no title"
+        - "test_gates_db.py: two runs of one lesson give ledger per-run sums, total and task split; a reserve without settle counts at reserve; proposals appear in sector_proposals for approved/refused/withdrawn states and match ledger cost, including paid invalid JSON then refusal; another owner's lesson and learner → 404; body holds no title"
   tables:
     sector_proposals: { owner_id: true, columns: "id uuid pk, owner_id → users.id, course_id uuid → courses (id) ON DELETE RESTRICT, status text CHECK (drafting|proposed|approved|rejected|withdrawn|refused), sectors jsonb null, model text null, cost_usd numeric(12,6) null, refused text null, outline_cut int NOT NULL DEFAULT 0, created_at, decided_at null; at most one row per course in drafting|proposed (unique partial index); migration pipeline_0007" }
     course_sectors: { owner_id: true, columns: "owner_id → users.id, course_id → courses (id) ON DELETE RESTRICT, version int ≥ 1, sectors jsonb, proposal_id → sector_proposals, approved_at; pk (course_id, version); append-only (no UPDATE or DELETE, trigger); migration pipeline_0007" }
   vectors:
     - id: VEC-PIPELINE-9
-      source: "Sector proposal outputs (no book text): valid; 0 and 13 sectors; a bad id, a duplicate id, a 65-character id; an empty title; each of LF, CR, VT, FF, FS, GS, RS, NEL (U+0085), LINE SEPARATOR (U+2028) and PARAGRAPH SEPARATOR (U+2029) in a title; an unknown lesson id; a lesson in no sector; a lesson in two sectors (valid); not an object; extra keys ignored"
+      source: "Sector proposal outputs (no book text): valid; 0 and 13 sectors; a bad id, a duplicate id, a 65-character id; an empty title; each of LF, CR, VT, FF, FS, GS, RS, NEL (U+0085), LINE SEPARATOR (U+2028) and PARAGRAPH SEPARATOR (U+2029), U+0000, lone high surrogate U+D800 and lone low surrogate U+DC00 in a title; an unknown lesson id; a lesson in no sector; a lesson in two sectors (valid); not an object; extra keys ignored"
       file: spec/fixtures/SRV-PIPELINE/sectors.yaml
-  errors: [no_plan, proposal_not_ready, proposal_decided, proposal_input_too_large, not_publishable, stale, not_finished]  # join `errors`
+  errors: [no_plan, proposal_not_ready, proposal_decided, proposal_input_too_large, proposal_stale, not_publishable, stale, not_finished]  # join `errors`
   revisions:
     - id: FR-PIPELINE-11
       text: "As approved, plus `g2_state` in the run body (FR-PIPELINE-36) and the publish route."
@@ -1932,10 +1948,10 @@ gates_revision:
     - "OPS-DEPLOY FR-DEPLOY-12 (and server/tests/deploy/test_example_config.py): the example's compile task budgets follow SRV-PIPELINE D6, each equal to the $8 run cap (draft 8.0, fact_check 8.0, review 8.0, judge.find 8.0); replace the old draft 4.0/fact_check 2.0/review 4.0 values and the two-worst-case-calls comment. FR-PIPELINE-13's arithmetic is the source (draft carries five calls, $7.85 at L02). The paired config test asserts all four values. Owner item 2 of graded_revision is closed by it."
     - "SRV-AUTH: none (ROUTERS already holds reader.pipeline.routes). SRV-EVENTS: KIND_MODULES already holds reader.pipeline.jobs; the new kind is declared there."
     - "SRV-LESSON: none (the column and its FK exist; the write path is the one it leaves here)."
-    - "SRV-OBS: `reader.obs.attributes.SPEC_CODES` gains the seven new `errors` codes if its catalogue test (test_allowlist.py, which reads SRV-PIPELINE `errors`) requires it; a one-line paired note in SRV-OBS's header carries it (H2)."
+    - "SRV-OBS: `reader.obs.attributes.SPEC_CODES` gains the eight new `errors` codes if its catalogue test (test_allowlist.py, which reads SRV-PIPELINE `errors`) requires it; a one-line paired note in SRV-OBS's header carries it (H2)."
   owner_items:
     - "1. G1 does not stop a compile: until the review screen exists (WEB-AUTHORING), you approve a course's sector taxonomy through the route; lessons compile either way."
-    - "2. The sector proposal's cost is unmeasured; each call is capped at $1.00 and reserves its exact worst case from the bounded system and serialized lesson prompts using FR-AGENT-9's formula. The first real proposal records its settled cost."
+    - "2. The sector proposal's cost is unmeasured; admission requires its exact worst-case reserve from bounded system and serialized lesson prompts to fit within $1.00 using FR-AGENT-9. A completed call can settle above that reserve limit; its ledger cost is reported."
     - "3. Publishing is yours alone and has no override: only a run whose G2 report is publishable and whose final revision is still the lesson's current one can be published."
   defers:
     - "Serving `published_sha256` to learners (SRV-LESSON reads, WEB-SESSION, phase B1) and the G1/G2 screens (WEB-AUTHORING, phase B2)."
