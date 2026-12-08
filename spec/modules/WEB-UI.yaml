@@ -88,8 +88,7 @@ defers:
   - "client generated from the server's OpenAPI: stage 4"
   - "own passkey ceremony pages in the SPA (replacing SRV-AUTH FR-AUTH-14): stage 4b"
   - "Storybook live token editor, library gallery under Calm, the owner's design gate: stage 4b (Storybook served at /storybook: FR-UI-36, V/ops-gaps 2026-12-07)"
-  - "course progress and lesson status: stage 6"
-  - "KB, export, habits, recall views: stages 6–7 (sharing and cohorts left the product, ADR-0045)"
+  - "KB and export views: stages 6–7 (sharing and cohorts left the product, ADR-0045; habit setup, the habit tracker and the recall deck are WEB-SESSION's FR-SESSION-12, -13 and -7)"
   - "mobile layout polish below 360 px width: stage 9"
 
 normative:
@@ -148,6 +147,7 @@ requirements:
       `^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$` and must not be `.` or `..` (VEC-UI-2 `bad_ids`), otherwise the not-found
       view renders and no request for that lesson is made (design pass: the shell's course sidebar, FR-UI-17, still
       runs its `GET /api/lessons` list query on every page, so the oracle is "no `/api/lessons/<id>` request"). [unit]
+      **Session revision (promoted 2026-12-08 with its Red tests; WEB-UI `session_revision`; ADR-0010, ADR-0041).** The route table changes: `/` is WEB-SESSION's home (FR-SESSION-4), a lazy chunk that loads the `session` catalogues with it (FR-UI-31's `withAreas`); the lesson list moves to `/lessons`; new lazy routes of the same chunk: `/progress` (FR-SESSION-13), `/habit` (FR-SESSION-12), `/recall` (FR-SESSION-7) and `/review/$routeId` (FR-SESSION-8), where `$routeId` must match `^[0-9a-f]{64}$` (SRV-LEARNER's route id), otherwise the not-found view renders and no `/api/learner/` request is made. Every signed-in user reaches them. A `/` URL whose hash is `#course-<course_id>` replaces the location with `/lessons#course-<course_id>` (history `replace`), so the existing course links (WEB-NOTEBOOK FR-NOTEBOOK-1 and -11, WEB-MANAGE FR-MANAGE-5's material list) keep working. The not-found view's link ("Back to lessons") goes to `/lessons`. Every other link that names the lesson list moves to `/lessons` too, as a path-only paired change in its own spec: WEB-PLAN FR-IMPORT-6's done link "Go to the lesson list" (web/src/import/plan/PlanSection.tsx line 346) and SRV-GOAL FR-GOAL-27's "Back to the lessons" (web/src/goal/GoalPage.tsx line 166; test web/src/goal/page.test.tsx line 169), as WEB-NOTEBOOK's breadcrumb and "Back to lessons" do (FR-NOTEBOOK-11, -12 as revised). The brand link keeps `/` (the home). Tests: web/src/app/app.test.tsx and web/src/app/design.test.tsx mount the list at `/lessons`; new web/src/app/session-route.test.tsx: `/` renders WEB-SESSION's home through its lazy route with `withAreas` listing `session`, the four new routes, a bad route id renders not-found with no `/api/learner/` request, `/#course-<id>` lands on `/lessons#course-<id>`, the not-found link targets `/lessons`.
   - id: FR-UI-4
     text: >-
       API client: one module with a typed function per route the slice calls (`me`, `signOut`, `listLessons`,
@@ -225,6 +225,7 @@ requirements:
       Dark, Empty, a large course (30 lessons, 2 published) and WithCompileSlot (a stub slot); [live] the `ui` step:
       on `/` every published lesson of `GET /api/lessons` has a visible `a[href="/lessons/<id>"]` before any click,
       and each group of more than 12 lessons starts collapsed with exactly its published rows shown.
+      **Session revision (promoted 2026-12-08; FR-UI-6 as revised by WEB-UI `session_revision`).** As in force, at `/lessons` instead of `/`: the list, the Continue block (unchanged: published lessons of every course, most recent first, at most 5), the course groups, rows and compile slot. Opening `/lessons#course-<course_id>` expands that group and scrolls it into view. The [live] oracle reads: on `/lessons` every published lesson of `GET /api/lessons` has a visible `a[href="/lessons/<id>"]` before any click, and each group of more than 12 lessons starts collapsed with exactly its published rows shown. Tests: the unit cases of FR-UI-6 (Continue block, summary, 12-row rule, toggle, hash expand, compile slot) mount `/lessons`; e2e/web/live/owner.slice.ts's `ui` step reads the list at `/lessons`; e2e/web/ui/*.spec.ts cases that open the list open `/lessons`.
   - id: FR-UI-7
     text: >-
       Notices: one toast region for app-level messages (sign-out failure, network loss, the notebook's kernel notices
@@ -389,6 +390,7 @@ requirements:
       critical axe issue while the drawer is open; at 1200 and 1280 px no horizontal scroll, the header's nav visible
       with the same four names. [story] the shell's loading state, the header for an owner, an owner with a pending
       sign-up (the badge) and a learner, the drawer's nav with the badge, `StateBlock` Light and Dark.
+      **Session revision (promoted 2026-12-08; FR-UI-11 as revised by WEB-UI `session_revision`).** The header changes: `NAV_ITEMS`' "Lessons" entry has `to: '/lessons'` and is current (`aria-current="page"`) on `/lessons` and `/lessons/*`; on `/` and on the session pages (`/progress`, `/habit`, `/recall`, `/review/*`) no `NAV_ITEMS` entry is current, and the brand link to `/` carries `aria-current="page"` on `/` only. No entry is added, so the header's overflow matrix (FR-UI-11, FR-UI-34) is unchanged. The skip link, the single `main#content` and the state blocks hold on the new pages too. Tests: the `aria-current` cases (on `/` now the brand; on `/lessons` and `/lessons/w01` "Lessons"), the `NAV_ITEMS` list in design.test.tsx and the fallback-nav list in lazy.test.tsx (`/lessons`); the single `main#content` case gains `/progress`; e2e/web/ui/header.spec.ts's pages gain `/lessons` beside `/`.
   # Amendment (2026-11-23, V/plan; reviewed with SRV-PLAN, deep-reviewer round 4 approve on d9f655a), promoted with
   # its Red tests. Until the upload track lands, `/import` shows WEB-PLAN's "Your sources" list and the study-time
   # and plan steps for already-imported materials; the drop zone joins later.
@@ -533,6 +535,7 @@ requirements:
       gone; the stopped state with the chip, Retry and the Resume dialog; light and dark; axe and horizontal scroll as
       above; no CSP violation. The row is located inside its course group (`#course-c-fixture li`): since the design
       pass a published lesson's title also appears in the Continue block (fix 2026-11-24).
+      **Session revision (promoted 2026-12-08; FR-UI-15 as revised by WEB-UI `session_revision`).** The lesson list is at `/lessons` (FR-UI-6 as revised): the owner's compile control, the run-state read (`GET /api/compiles`), the draft chip and the polling run on the list there; on `/` (WEB-SESSION's home) no compile control renders and no `GET /api/compiles` is made. The lesson page's control is unchanged. Tests: web/src/app/compile.test.tsx mounts the list at `/lessons` instead of `/` (every `mount('/'` in the file); e2e/web/ui/compile.spec.ts opens `/lessons` instead of `/`; added: `/` makes no `GET /api/compiles` request (web/src/app/session-route.test.tsx).
   # Design pass (2026-11-23, V/design-pass, owner-approved P1/P2 audit items). FR-UI-13..15 belong to other branches
   # (upload first run, sign-ups, compile UI); this pass starts at FR-UI-16.
   - id: FR-UI-16
@@ -630,6 +633,7 @@ requirements:
         non-empty list.
       [unit] the redirect (owner with nothing, owner with a material, non-owner, an error); [browser] the first-run
       redirect under the production CSP.
+      **Session revision (promoted 2026-12-08; FR-UI-13 as revised by WEB-UI `session_revision`).** As in force; the first-run redirect stays on `/`, which is now the home: for the owner, the shell reads `GET /api/lessons` and, when it is empty, `GET /api/materials` before the home renders its step, and the redirect to `/import` wins over WEB-SESSION's `none` step. A non-owner never calls `/api/materials` and sees the `none` step without an `/import` link (WEB-SESSION FR-SESSION-4). Tests: unchanged oracles (owner with nothing, owner with a material, non-owner, an error) on `/`; added: the home renders no step before the owner's redirect decision (web/src/app/session-route.test.tsx).
   - id: FR-UI-33   # was FR-UI-31 on V/obs-mlflow-phase2-impl; renumbered at the merge (V/manage took FR-UI-30..32)
     text: >-
       Paired SRV-OBS phase 2 change (FR-OBS-23, -24, -25, -32; ADR-0038). /observability gains, owner only:
@@ -677,6 +681,7 @@ requirements:
       stays the durable size gate. **Tests pin English:** web/playwright.config.ts sets `use.locale: 'en-US'`; the
       Vitest setup clears `reader-ai.locale` before each test; the three live `newContext()` calls pass `locale:
       'en-US'` (amendment note).
+      **Session revision (promoted 2026-12-08; FR-UI-30 as revised by WEB-UI `session_revision`).** `session` (WEB-SESSION, web/src/session/messages.en.ts and messages.ru.ts) is appended to `I18N_AREAS` and to the Russian loaders (web/src/ui/ru-loaders.ts). Its dates and times use the formatting locale of this requirement. The [build] line also refuses a `web/src/session/` module in an initial chunk (the home is lazy, so NFR-UI-1's 121,153 B gate is unchanged). Tests: web/src/ui/i18n.test.ts's area list gains `session`; web/src/app/build.test.ts's initial-chunk line names `web/src/session/`.
   - id: FR-UI-31
     text: >-
       **First paint, lazy routes and failure.** theme.js (FR-UI-16) resolves the locale before first paint with the
@@ -693,6 +698,7 @@ requirements:
       never sees the English "Lessons" `h1`; with the `ru` chunk request aborted the page renders English with `html
       lang="en"`, the stored value stays `ru`, and the next load (not aborted) is Russian; /, a lesson and /settings in
       both languages at 390 px with no overflow (Russian strings are longer).
+      **Session revision (promoted 2026-12-08; FR-UI-31 as revised by WEB-UI `session_revision`, path only, oracle unchanged).** The [browser] checks that read the list's `h1` "Lessons" in both languages open `/lessons` instead of `/`. Tests (path only): e2e/web/ui/i18n.spec.ts lines 32 and 46; web/src/manage/slot.test.tsx line 31.
   - id: FR-UI-32
     text: >-
       **Language of chrome and content.** `html[lang]` is the interface language. Content carries its own language,
@@ -705,6 +711,7 @@ requirements:
       of interface language × lesson language (en/en, en/ru, ru/en, ru/ru): the toolbar's computed language is the
       interface's, the title, a markdown block and an output carry the lesson's; a Russian course title in an English
       list carries `lang="ru"`.
+      **Session revision (promoted 2026-12-08; FR-UI-32 as revised by WEB-UI `session_revision`, path only, oracle unchanged).** The four-combination check that renders the list's course title mounts `/lessons` instead of `/`. Test (path only): web/src/notebook/lang-split.test.tsx line 110.
   # Paired item (2026-12-04, task V.kb-g2-route; WEB-KB and SRV-KB FR-KB-12): reviewed with WEB-KB (deep-reviewer
   # round 1 changes: the header overflow test; round 2 approve on 4b7f73c1); promoted with its Red tests.
   - id: FR-UI-34
@@ -889,7 +896,14 @@ vectors:
 session_revision:
   task: V.web-session
   branch: V/web-session
-  status: proposed
+  status: promoted
+  promoted_at: 2026-12-08
+  promoted: >-
+    With its Red tests (H2), the revised ids FR-UI-3, -6, -11, -13, -15, -30, -31 and -32 carry their revision text
+    in their own `text` after the lead "Session revision (promoted 2026-12-08 ...)" (the OPS-SANDBOX pattern); the
+    revision's review and paired-test lists stay here as reviewed. The defer "course progress and lesson status:
+    stage 6" left `defers`, and "KB, export, habits, recall views" became "KB and export views". The DoD index
+    edits (spec/fixtures/OPS-DOD/operations.yaml) are in the same commit.
   adr: [ADR-0010, ADR-0041]
   review: "deep-reviewer (Opus) 5 rounds, round 5 approve (non-blocking 3 to 5 applied: the SRV-GOAL heading with page.test.tsx:169, also in FR-UI-3's tests; the promotion names PlanSection.tsx:346, GoalPage.tsx:166 and page.test.tsx:169; the owning-spec rule for P7). Not promoted here. Round 1 (with WEB-SESSION): changes, 10 blocking; all applied in d4552f45. This block answers its non-blocking 21 (the `session` area, the formatting locale) and 22 (the paired list: FR-UI-6's Continue block and its oracles, the line-226 [live] oracle, FR-UI-11's aria-current on `/` and the Lessons entry, FR-UI-13's redirect, web/playwright.config.ts, web/test-server/** stubs; no path conflicts: web/src/session/** is WEB-SESSION's alone)."
   review_round_2: "deep-reviewer (Opus) round 2: changes, 3 blocking; blocking 1 applied here: the move to `/lessons` now pairs every approved test it breaks (FR-UI-15 and web/src/app/compile.test.tsx, e2e/web/ui/compile.spec.ts; WEB-MANAGE's course.test.tsx, lesson.test.tsx and manage.spec.ts; owner.slice.ts's four `/` steps; slice.live.ts's list test and PAGE_TEMPLATES; the DoD index's pages); non-blocking 14: the promotion removes the defers WEB-SESSION delivers."

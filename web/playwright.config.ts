@@ -20,6 +20,7 @@ export default defineConfig({
     'kb/**/*.spec.ts',
     'goal/**/*.spec.ts',
     'diagram/**/*.spec.ts',
+    'session/**/*.spec.ts',
   ],
   fullyParallel: false,
   // WEB-UI FR-UI-15: the test server's compile stub keeps global state, so one worker.
@@ -43,6 +44,8 @@ export default defineConfig({
         'goal/**/*.spec.ts',
         // WEB-DIAGRAM (paired change): the harness at /__diagram__/ and the built Storybook.
         'diagram/**/*.spec.ts',
+        // WEB-SESSION (paired change, V.web-session): the study session pages.
+        'session/**/*.spec.ts',
       ],
       use: { ...devices['Desktop Chrome'] },
     },

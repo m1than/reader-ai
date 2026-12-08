@@ -9,7 +9,7 @@ import { fakeServer, refusal, type FakeServer } from './testkit';
 
 afterEach(cleanup);
 
-const mount = async (server: FakeServer, path = '/') => {
+const mount = async (server: FakeServer, path = '/lessons') => {
   const { AppRoot } = await load(() => import('../app/AppRoot'));
   await act(async () => {
     render(<AppRoot initialPath={path} fetch={server.fetch} navigateAway={vi.fn()} />);
@@ -133,7 +133,7 @@ describe('archive and delete with Undo (FR-MANAGE-3, INV-MANAGE-4)', () => {
     const navigateAway = vi.fn();
     const { AppRoot } = await load(() => import('../app/AppRoot'));
     await act(async () => {
-      render(<AppRoot initialPath="/" fetch={server.fetch} navigateAway={navigateAway} />);
+      render(<AppRoot initialPath="/lessons" fetch={server.fetch} navigateAway={navigateAway} />);
     });
     await choose(await openMenu('Fixture course'), 'Archive');
     await waitFor(() => expect(navigateAway).toHaveBeenCalledWith('/api/auth/signin'));

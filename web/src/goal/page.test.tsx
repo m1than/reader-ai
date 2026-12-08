@@ -166,7 +166,7 @@ describe('the goal page (FR-GOAL-27)', () => {
   it('shows not-found and errors', async () => {
     await mount({}, 'aaaaaaaa-0000-4000-8000-000000000000');
     expect(await screen.findByText('This course does not exist or was deleted.')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Back to the lessons' }).getAttribute('href')).toBe('/');
+    expect(screen.getByRole('link', { name: 'Back to the lessons' }).getAttribute('href')).toBe('/lessons');
     cleanup();
     await mount({ [`GET ${goalPath}`]: { status: 503, body: { error: 'unavailable' } } });
     expect(await screen.findByText('Something went wrong. Try again.')).toBeTruthy();

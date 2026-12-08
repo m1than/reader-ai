@@ -58,7 +58,7 @@ describe('Sign-ups entry points (FR-UI-14, FR-ACCOUNTS-4)', () => {
   });
 
   it('gives a learner no link and no call', async () => {
-    const { urls } = await mount('/', { '/api/me': () => json(200, learner), '/api/lessons': () => json(200, { lessons: [] }) });
+    const { urls } = await mount('/lessons', { '/api/me': () => json(200, learner), '/api/lessons': () => json(200, { lessons: [] }) });
     await screen.findByRole('heading', { level: 1, name: 'Lessons' });
     expect(screen.queryByRole('link', { name: /Sign-ups/ })).toBeNull();
     expect(urls).not.toContain('/api/auth/signups');

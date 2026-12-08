@@ -1,0 +1,39 @@
+// @trace FR-SESSION-18 VEC-SESSION-3
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { parse } from 'yaml';
+import { readText } from '../app/testing/fixtures';
+import { ServedChecks, checksOf } from './checks';
+
+// Red: served checks first (FR-SESSION-18), from VEC-SESSION-3's open bodies (spec/fixtures/WEB-SESSION/served.yaml).
+afterEach(cleanup);
+
+const fixture = parse(readText('spec/fixtures/WEB-SESSION/served.yaml'), { merge: true }) as { cases: { id: string; body: Record<string, unknown>; expect: { first_checks: string[]; review_entries_are_checks: boolean } }[] };
+
+describe('served checks (FR-SESSION-18)', () => {
+  it('lists recheck and dispute entries first in served order, and review entries are not checks', () => {
+    for (const c of fixture.cases) {
+      const checks = checksOf(c.body as never);
+      expect(checks.map((x) => x.serve_id)).toEqual(c.expect.first_checks);
+    }
+  });
+
+  it('renders each check from its own lesson and revision with its serve_id; Skip posts response null', async () => {
+    const postEvent = vi.fn(async () => ({ status: 'inserted' }));
+    render(<ServedChecks checks={[{ serve_id: 'v1', lesson_id: 'l1', revision_sha256: 'a'.repeat(64), cell_id: 'c1', item_id: 'q1', served_as: 'dispute', type: 'number' }]} postEvent={postEvent} session_id="s1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await waitFor(() => expect(postEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'answer', serve_id: 'v1', response: null })));
+  });
+
+  it('the lesson view block and the session bar count the unanswered checks', () => {
+    render(<ServedChecks checks={[{ serve_id: 'v1', lesson_id: 'l1', revision_sha256: 'a'.repeat(64), cell_id: 'c1', item_id: 'q1', served_as: 'recheck', type: 'number' }]} postEvent={vi.fn()} session_id="s1" bar />);
+    expect(screen.getByText('1', { exact: false })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Checks for today' })).toBeTruthy();
+  });
+
+  it('no second session opens while one is open', () => {
+    const openSession = vi.fn();
+    render(<ServedChecks checks={[]} postEvent={vi.fn()} session_id="s1" openSession={openSession} />);
+    expect(openSession).not.toHaveBeenCalled();
+  });
+});

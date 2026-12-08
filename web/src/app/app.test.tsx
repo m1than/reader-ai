@@ -54,13 +54,13 @@ describe('routes (FR-UI-3)', () => {
 
 describe('sign-in and header (FR-UI-5)', () => {
   it('calls /api/me first and navigates to the sign-in page on 401', async () => {
-    const { urls, navigate } = await mount('/', { '/api/me': () => json(401, { error: 'unauthenticated' }) });
+    const { urls, navigate } = await mount('/lessons', { '/api/me': () => json(401, { error: 'unauthenticated' }) });
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/api/auth/signin'));
     expect(urls[0]).toBe('/api/me');
   });
 
   it('shows the display name and signs out, then navigates to sign-in', async () => {
-    const { navigate, urls } = await mount('/', {
+    const { navigate, urls } = await mount('/lessons', {
       '/api/me': () => json(200, me),
       '/api/lessons': () => json(200, fx().list),
       '/api/auth/signout': () => new Response(null, { status: 204 }),
@@ -82,7 +82,7 @@ describe('sign-in and header (FR-UI-5)', () => {
 describe('lesson list (FR-UI-6)', () => {
   it('groups by course, orders by ordinal, links published lessons only', async () => {
     // A learner: the owner's unpublished rows carry FR-UI-15's compile status instead of "not published yet".
-    await mount('/', { '/api/me': () => json(200, { ...me, role: 'learner' }), '/api/lessons': () => json(200, fx().list) });
+    await mount('/lessons', { '/api/me': () => json(200, { ...me, role: 'learner' }), '/api/lessons': () => json(200, fx().list) });
     // Design pass: course titles also appear in the sidebar and the Continue block, so look inside each group.
     const group = (id: string) => document.querySelector(`#content #course-${id}`) as HTMLElement;
     await waitFor(() => expect(group('c-fixture')).toBeTruthy());
@@ -107,12 +107,12 @@ describe('lesson list (FR-UI-6)', () => {
   });
 
   it('shows the empty state', async () => {
-    await mount('/', { '/api/me': () => json(200, me), '/api/lessons': () => json(200, { lessons: [] }) });
+    await mount('/lessons', { '/api/me': () => json(200, me), '/api/lessons': () => json(200, { lessons: [] }) });
     await waitFor(() => expect(screen.getByText('No lessons yet')).toBeTruthy());
   });
 
   it('shows the error state with Retry', async () => {
-    await mount('/', { '/api/me': () => json(200, me), '/api/lessons': () => json(500, { error: 'x' }) });
+    await mount('/lessons', { '/api/me': () => json(200, me), '/api/lessons': () => json(500, { error: 'x' }) });
     // Design pass: the sidebar has its own Retry; the list's is inside main.
     await waitFor(() => expect(within(document.getElementById('content') as HTMLElement).getByRole('button', { name: /retry/i })).toBeTruthy());
   });

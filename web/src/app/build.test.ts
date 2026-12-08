@@ -72,6 +72,13 @@ describe('build (FR-UI-9)', () => {
     expect(joined).not.toMatch(/createHighlighterCore|shiki/);
   });
 
+  // WEB-UI FR-UI-30 as revised (WEB-SESSION): the home is lazy; its catalogue text stays out of the initial chunks.
+  it('keeps the study session (the home, its step labels) out of the initial chunks', () => {
+    const html = readFileSync(join(outDir, 'index.html'), 'utf8');
+    const initial = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g)].map((m) => readFileSync(join(outDir, m[1]!), 'utf8'));
+    expect(initial.join('\n')).not.toContain('two-minute version');
+  });
+
   it('copies theme.js from src/public to the build root, where index.html loads it (FR-UI-16, code review B1)', () => {
     expect(existsSync(join(outDir, 'theme.js'))).toBe(true);
     expect(readFileSync(join(outDir, 'theme.js'), 'utf8')).toContain("localStorage.getItem('reader-ai.theme')");

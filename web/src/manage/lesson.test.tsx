@@ -16,7 +16,7 @@ interface Model {
 const MODEL = './model';
 const model = () => load<Partial<Model>>(() => import(/* @vite-ignore */ MODEL) as Promise<Model>);
 
-const mount = async (server: FakeServer, path = '/') => {
+const mount = async (server: FakeServer, path = '/lessons') => {
   const { AppRoot } = await load(() => import('../app/AppRoot'));
   await act(async () => {
     render(<AppRoot initialPath={path} fetch={server.fetch} navigateAway={vi.fn()} />);

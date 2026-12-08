@@ -1,0 +1,47 @@
+// @trace FR-SESSION-11
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { FOCUS_KEY, FocusMode, isFocusKey } from './focus';
+
+// Red: focus mode (FR-SESSION-11). One boolean under reader.session.focus; the key f with the WEB-NOTEBOOK FR-NOTEBOOK-11 guard.
+beforeEach(() => localStorage.clear());
+afterEach(cleanup);
+
+describe('focus mode (FR-SESSION-11)', () => {
+  it('hides the course navigation, the contents list, the secondary row and the progress links, and keeps the cell and the tutor panel', () => {
+    render(
+      <FocusMode focused>
+        <nav aria-label="Course">course</nav>
+        <aside aria-label="Contents">contents</aside>
+        <div data-secondary-row>home links</div>
+        <main><section data-cell>cell</section><aside aria-label="Tutor">tutor</aside></main>
+      </FocusMode>,
+    );
+    expect(screen.queryByRole('navigation', { name: 'Course' })).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Contents' })).toBeNull();
+    expect(screen.getByText('cell')).toBeTruthy();
+    expect(screen.getByRole('complementary', { name: 'Tutor' })).toBeTruthy();
+  });
+
+  it('the key f is ignored in a text field, with a modifier, and inside a diagram canvas container', () => {
+    const input = document.createElement('input');
+    input.type = 'text';
+    const canvas = document.createElement('div');
+    canvas.setAttribute('data-diagram-canvas', '');
+    const inside = document.createElement('button');
+    canvas.append(inside);
+    document.body.append(input, canvas);
+    expect(isFocusKey(new KeyboardEvent('keydown', { code: 'KeyF' }), input)).toBe(false);
+    expect(isFocusKey(new KeyboardEvent('keydown', { code: 'KeyF', ctrlKey: true }), document.body)).toBe(false);
+    expect(isFocusKey(new KeyboardEvent('keydown', { code: 'KeyF' }), inside)).toBe(false);
+    expect(isFocusKey(new KeyboardEvent('keydown', { code: 'KeyF' }), document.body)).toBe(true);
+    input.remove();
+    canvas.remove();
+  });
+
+  it('stores the boolean under reader.session.focus', () => {
+    render(<FocusMode focused={false}><main>x</main></FocusMode>);
+    fireEvent.click(screen.getByRole('button', { name: 'Focus mode' }));
+    expect(localStorage.getItem(FOCUS_KEY)).toBe('true');
+  });
+});

@@ -49,7 +49,12 @@ const CELL_RESET_N = 3; // the index's cell.reset budget: n ≥ 3
 // The visited path → the index's page template (spec/fixtures/OPS-DOD/operations.yaml `pages`).
 const PAGE_TEMPLATES: readonly (readonly [RegExp, string])[] = [
   [/^\/$/, '/'],
+  [/^\/lessons$/, '/lessons'],
   [/^\/lessons\/[^/]+$/, '/lessons/{lesson_id}'],
+  [/^\/progress$/, '/progress'],
+  [/^\/habit$/, '/habit'],
+  [/^\/recall$/, '/recall'],
+  [/^\/review\/[0-9a-f]{64}$/, '/review/{route_id}'],
 ];
 const pageTemplate = (url: string): string => {
   const path = new URL(url).pathname;
@@ -232,12 +237,21 @@ test('sign out, then sign in through the real page with the same passkey', async
 });
 
 test('lesson list shows the fixture lesson', async () => {
-  await page.goto('/');
+  await page.goto('/lessons');
   await expect(page.getByRole('heading', { name: LESSON.course })).toBeVisible();
   // The design pass's Continue block links a published lesson a second time (WEB-UI FR-UI-6).
   await expect(page.getByRole('link', { name: LESSON.title }).first()).toBeVisible();
   await shot('02-lesson-list');
   await scan('list');
+});
+
+// WEB-UI session_revision (FR-UI-11, the axe evidence of the DoD index's session rows): the home and the session pages.
+test('session pages load and pass the axe scan (WEB-SESSION home, progress, habit, recall)', async () => {
+  for (const [path, name] of [['/', 'home'], ['/progress', 'progress'], ['/habit', 'habit'], ['/recall', 'recall']] as const) {
+    await page.goto(path);
+    await expect(page.locator('main#content')).toBeVisible();
+    await scan(name);
+  }
 });
 
 test('lesson renders: markdown, references, open finding', async () => {

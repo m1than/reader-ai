@@ -47,7 +47,7 @@ describe('catalogues (FR-UI-30)', () => {
   it('the glob finds exactly the areas of I18N_AREAS, each with an en and a ru module', async () => {
     const { I18N_AREAS } = await i18n();
     // FR-UI-35 adds SRV-GOAL's `goal` area; WEB-DIAGRAM (paired change) adds `diagram`.
-    expect(I18N_AREAS).toEqual(['app', 'app/observability', 'ui', 'notebook', 'render', 'tutor', 'import', 'import/plan', 'accounts', 'fresh', 'manage', 'kb', 'goal', 'diagram']);
+    expect(I18N_AREAS).toEqual(['app', 'app/observability', 'ui', 'notebook', 'render', 'tutor', 'import', 'import/plan', 'accounts', 'fresh', 'manage', 'kb', 'goal', 'diagram', 'session']);
     expect([...catalogues('en').keys()].sort()).toEqual([...(I18N_AREAS ?? [])].sort());
     expect([...catalogues('ru').keys()].sort()).toEqual([...(I18N_AREAS ?? [])].sort());
   });

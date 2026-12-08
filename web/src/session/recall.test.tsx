@@ -1,0 +1,56 @@
+// @trace FR-SESSION-7
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RecallDeck } from './Recall';
+
+// Red: the recall deck (WEB-UI /recall, FR-SESSION-7). One lesson session at a time; counts come from the server.
+const due = (cards: object[]) => ({ day: '2026-12-08', due_count: cards.length, reviewed_today: 2, cards });
+const card = (id: string, lesson: string) => ({ lesson_id: lesson, cell_id: id, revision_sha256: 'a'.repeat(64), due: '2026-12-08' });
+
+afterEach(cleanup);
+
+describe('recall deck (FR-SESSION-7)', () => {
+  it('holds one lesson session at a time and opens a new one when the lesson changes', async () => {
+    const api = {
+      due: vi.fn(async () => due([card('r1', 'l1'), card('r2', 'l2')])),
+      openSession: vi.fn(async ({ lesson_id }: { lesson_id: string }) => ({ session_id: `s-${lesson_id}`, served: [] })),
+      endSession: vi.fn(async () => ({ session_id: 's', ended: true })),
+      postEvent: vi.fn(async () => ({ status: 'inserted' })),
+    };
+    render(<RecallDeck courseId="c1" api={api as never} />);
+    await screen.findByRole('heading', { name: /Recall/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Good' }));
+    await waitFor(() => expect(api.endSession).toHaveBeenCalledWith('s-l1'));
+    expect(api.openSession).toHaveBeenLastCalledWith(expect.objectContaining({ lesson_id: 'l2' }));
+  });
+
+  it('shows the server counts and skips an item_unknown card with its catalogue line, leaving it due', async () => {
+    const api = {
+      due: vi.fn(async () => due([card('r1', 'l1')])),
+      openSession: vi.fn(async () => ({ session_id: 's1', served: [] })),
+      endSession: vi.fn(),
+      postEvent: vi.fn(async () => ({ status: 'refused', code: 'item_unknown' })),
+    };
+    render(<RecallDeck courseId="c1" api={api as never} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Good' }));
+    expect(await screen.findByText(/no longer in this lesson/i)).toBeTruthy();
+    expect(screen.getByText('2', { exact: false })).toBeTruthy();
+  });
+
+  it('an empty deck names the next due day from GET /api/recall/cards', async () => {
+    const api = { due: vi.fn(async () => due([])), cards: vi.fn(async () => ({ rated_count: 1, cards: [{ due: '2026-12-11' }] })) };
+    render(<RecallDeck courseId="c1" api={api as never} />);
+    expect(await screen.findByText(/2026-12-11/)).toBeTruthy();
+  });
+
+  it('focus moves to the first rating after a reveal, and to the next reveal after a rating', async () => {
+    const api = { due: vi.fn(async () => due([card('r1', 'l1'), card('r2', 'l1')])), openSession: vi.fn(async () => ({ session_id: 's1', served: [] })), endSession: vi.fn(), postEvent: vi.fn(async () => ({ status: 'inserted' })) };
+    render(<RecallDeck courseId="c1" api={api as never} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Good' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Good' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show answer' })));
+  });
+});

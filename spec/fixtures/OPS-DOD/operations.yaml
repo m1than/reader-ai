@@ -367,7 +367,7 @@ operations:
         live: ["browser: lesson list shows the fixture lesson"]
       security: { items: [INV-LESSON-4, FR-LESSON-12] }
       privacy: { items: [INV-LESSON-24] }
-      a11y: { items: [INV-UI-1], pages: ["/"] }
+      a11y: { items: [INV-UI-1], pages: ["/lessons"] }
       latency: { missing: "no sourced budget (NFR-UI-1 bounds bundle bytes, not time)" }
       cost: { na: no provider call }
       observability: { items: [FR-LESSON-35] }
@@ -1186,8 +1186,8 @@ operations:
   # (not specified yet); the stage-6 live check is the coordinator's.
   - id: learner.session
     title: Open a lesson or review session with its re-checks served first, and end it (by the learner or idle)
-    surface: [api]
-    specs: [SRV-LEARNER]
+    surface: [api, web]
+    specs: [SRV-LEARNER, WEB-SESSION]
     routes: ["POST /api/learner/sessions", "POST /api/learner/sessions/{session_id}/end"]
     gate: tracked
     criteria:
@@ -1196,7 +1196,7 @@ operations:
         missing: "no live run yet (e2e/live/stage-6.sh)"
       security: { items: [FR-LEARNER-3, FR-LEARNER-16, FR-LEARNER-24] }
       privacy: { items: [FR-LEARNER-20, FR-LEARNER-24] }
-      a11y: { na: no web surface yet (WEB-SESSION is not specified) }
+      a11y: { pages: ["/", "/lessons/{lesson_id}"] }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
       observability: { items: [FR-LEARNER-20] }
@@ -1215,7 +1215,7 @@ operations:
         missing: "no live run yet (e2e/live/stage-6.sh)"
       security: { items: [FR-LEARNER-5, FR-LEARNER-16, INV-LEARNER-6] }
       privacy: { items: [FR-LEARNER-20] }
-      a11y: { na: no web surface yet (WEB-NOTEBOOK's answer cells are not specified) }
+      a11y: { pages: ["/lessons/{lesson_id}", "/review/{route_id}"] }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
       observability: { items: [FR-LEARNER-20] }
@@ -1223,8 +1223,8 @@ operations:
 
   - id: learner.dispute
     title: Dispute a diagnosis statement or decline a review route
-    surface: [api]
-    specs: [SRV-LEARNER]
+    surface: [api, web]
+    specs: [SRV-LEARNER, WEB-SESSION]
     routes: ["GET /api/learner/diagnoses", "GET /api/learner/routes", "POST /api/learner/events"]
     gate: tracked
     criteria:
@@ -1233,7 +1233,7 @@ operations:
         missing: "no live run yet (e2e/live/stage-6.sh)"
       security: { items: [FR-LEARNER-14, FR-LEARNER-15, FR-LEARNER-16] }
       privacy: { items: [FR-LEARNER-20] }
-      a11y: { na: no web surface yet (WEB-SESSION is not specified) }
+      a11y: { pages: ["/progress"] }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
       observability: { items: [FR-LEARNER-20] }
@@ -1317,8 +1317,8 @@ operations:
   # learner.answer; the review UI is WEB-SESSION's (phase B1); the stage-6 live check is phase B5's.
   - id: recall.review
     title: See today's due recall cards and the next one, see every rated card's due day, and set the course's target retention
-    surface: [api]
-    specs: [SRV-RECALL]
+    surface: [api, web]
+    specs: [SRV-RECALL, WEB-SESSION]
     routes: ["GET /api/recall/due", "GET /api/recall/next", "GET /api/recall/cards", "GET /api/recall/settings",
              "POST /api/recall/settings", "DELETE /api/recall/settings"]
     gate: tracked
@@ -1329,7 +1329,7 @@ operations:
         missing: "no live run yet (e2e/live/stage-6.sh, phase B5)"
       security: { items: [FR-RECALL-4, FR-RECALL-5, INV-RECALL-3] }
       privacy: { items: [FR-RECALL-7, INV-RECALL-3] }
-      a11y: { na: no web surface yet (WEB-SESSION is not specified) }
+      a11y: { pages: ["/recall"] }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
       observability: { items: [FR-RECALL-7] }
@@ -1339,15 +1339,15 @@ operations:
   # entries form the second. The calendar and first-action UI are WEB-SESSION's (phase B1); cues are wired in B4.
   - id: habit.intention
     title: Set or read my study intention for a course
-    surface: [api]
-    specs: [SRV-HABIT]
+    surface: [api, web]
+    specs: [SRV-HABIT, WEB-SESSION]
     gate: tracked
     criteria:
       functional: { items: [FR-HABIT-1, FR-HABIT-2, INV-HABIT-3],
                     missing: "route registry entry follows the A6-owned SRV-AUTH ROUTERS integration" }
       security: { items: [FR-HABIT-2, INV-HABIT-3] }
       privacy: { items: [FR-HABIT-2, FR-HABIT-9] }
-      a11y: { na: "no web surface yet (WEB-SESSION is phase B1)" }
+      a11y: { pages: ["/habit"] }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
       observability: { items: [FR-HABIT-9] }
@@ -1355,8 +1355,8 @@ operations:
 
   - id: habit.track
     title: See my study plan, tracker and habit metrics, record my first action, or delete habit data
-    surface: [api]
-    specs: [SRV-HABIT, SRV-RECALL, SRV-LEARNER]
+    surface: [api, web]
+    specs: [SRV-HABIT, SRV-RECALL, SRV-LEARNER, WEB-SESSION]
     gate: tracked
     criteria:
       functional: { items: [FR-HABIT-3, FR-HABIT-4, FR-HABIT-6, FR-HABIT-7, FR-HABIT-8, FR-HABIT-9,
@@ -1364,7 +1364,7 @@ operations:
                     missing: "route registry entry follows the A6-owned SRV-AUTH ROUTERS integration" }
       security: { items: [FR-HABIT-4, FR-HABIT-6, FR-HABIT-7, FR-HABIT-8, FR-HABIT-9, INV-HABIT-3] }
       privacy: { items: [FR-HABIT-5, FR-HABIT-6, FR-HABIT-9] }
-      a11y: { na: "no web surface yet (WEB-SESSION is phase B1)" }
+      a11y: { pages: ["/progress"] }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
       observability: { items: [FR-HABIT-6, FR-HABIT-9] }

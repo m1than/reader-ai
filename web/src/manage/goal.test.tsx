@@ -13,7 +13,7 @@ afterEach(cleanup);
 const mount = async (server: FakeServer) => {
   const { AppRoot } = await load(() => import('../app/AppRoot'));
   await act(async () => {
-    render(<AppRoot initialPath="/" fetch={server.fetch} navigateAway={vi.fn()} />);
+    render(<AppRoot initialPath="/lessons" fetch={server.fetch} navigateAway={vi.fn()} />);
   });
 };
 const openMenu = async (name: string) => {

@@ -209,7 +209,7 @@ review: "Split out of WEB-IMPORT on 2026-11-23 (coordinator decision (B)): FR-IM
 # book's course was deleted." with "Restore the course".
 
 # Proposed paired change (2026-12-08, V/web-session, task B1; WEB-UI `session_revision`, deep-reviewer (Opus) round 4).
-# Status proposed: in force only when WEB-UI's revision is promoted. WEB-UI moves the lesson list from `/` to
+# Promoted 2026-12-08 (WEB-UI's `session_revision` is in force). WEB-UI moved the lesson list from `/` to
 # `/lessons` (`/` becomes WEB-SESSION's home). Path only: FR-IMPORT-6's done link "Go to the lesson list"
 # (web/src/import/plan/PlanSection.tsx line 346, `<a href="/">`, catalogue key `done.list`) goes to `/lessons`; its
 # text and every other behaviour are unchanged. No test of this spec reads that link's href (none under

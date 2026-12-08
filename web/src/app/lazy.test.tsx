@@ -23,7 +23,7 @@ describe('lazy chunks that fail (FR-UI-11)', () => {
     const { AppRoot } = await load(() => import('./AppRoot'));
     const fetchFn = vi.fn(async (input: RequestInfo | URL) => (String(input) === '/api/me' ? json(200, me) : json(200, { lessons: [] })));
     await act(async () => {
-      render(<AppRoot initialPath="/" fetch={fetchFn as unknown as typeof fetch} navigateAway={vi.fn()} />);
+      render(<AppRoot initialPath="/lessons" fetch={fetchFn as unknown as typeof fetch} navigateAway={vi.fn()} />);
     });
     const trigger = await waitFor(() => screen.getByRole('button', { name: 'Account menu for Ivan' }));
     await act(async () => {
@@ -43,6 +43,6 @@ describe('lazy chunks that fail (FR-UI-11)', () => {
     await waitFor(() => expect(document.querySelector('nav.nav-fallback')).toBeTruthy());
     const fallback = document.querySelector('nav.nav-fallback') as HTMLElement;
     expect(fallback.getAttribute('aria-label')).toBe('Main');
-    expect([...fallback.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/', '/import', '/signups', '/observability', '/concepts']);
+    expect([...fallback.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/lessons', '/import', '/signups', '/observability', '/concepts']);
   });
 });

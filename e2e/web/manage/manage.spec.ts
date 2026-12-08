@@ -48,7 +48,7 @@ for (const width of WIDTHS) {
     await reset(page);
     await page.setViewportSize({ width, height: 900 });
     const sent = writes(page);
-    await page.goto('/');
+    await page.goto('/lessons');
     await expect(page.getByRole('heading', { level: 2, name: 'Fixture course' })).toBeVisible();
     await noOverflow(page, '/');
     await (await courseMenu(page, 'Fixture course')).getByRole('menuitem', { name: 'Rename' }).click();
@@ -87,7 +87,7 @@ for (const width of WIDTHS) {
 test('the lesson menu on a row and on the page, and a revert with its request', async ({ page }) => {
   await reset(page);
   const sent = writes(page);
-  await page.goto('/');
+  await page.goto('/lessons');
   const row = page.locator('#course-c-fixture li', { hasText: 'Fixture lesson W01' });
   await row.hover();
   await row.getByRole('button', { name: /^Actions for Fixture lesson W01/ }).click();
@@ -223,7 +223,7 @@ test('the learner walk: no owner control rendered, no owner route called', async
     const p = new URL(r.url()).pathname;
     if (/^\/api\/(courses|materials|auth\/users|settings|audit|compiles)/.test(p)) owner.push(`${r.method()} ${p}`);
   });
-  await page.goto('/');
+  await page.goto('/lessons');
   await expect(page.getByRole('heading', { level: 2, name: 'Fixture course' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Actions for Fixture course', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Archived/ })).toHaveCount(0);

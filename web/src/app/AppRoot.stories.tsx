@@ -5,7 +5,7 @@ import { AppRoot } from './AppRoot';
 const meta = {
   title: 'App/AppRoot',
   component: AppRoot,
-  args: { initialPath: '/', fetch: stubFetch({ '/api/me': sampleMe, '/api/lessons': sampleLessons }), navigateAway: () => undefined },
+  args: { initialPath: '/lessons', fetch: stubFetch({ '/api/me': sampleMe, '/api/lessons': sampleLessons }), navigateAway: () => undefined },
 } satisfies Meta<typeof AppRoot>;
 export default meta;
 

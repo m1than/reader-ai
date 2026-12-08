@@ -448,7 +448,7 @@ test('ui: review screenshots and axe at 1280, 1024 and 390 px', async ({ browser
     await anon.close();
 
     await page.setViewportSize({ width: w, height: 900 });
-    await page.goto('/');
+    await page.goto('/lessons');
     await expect(page.getByRole('heading', { name: 'Lessons' })).toBeVisible({ timeout: 30_000 });
     await page.screenshot({ path: resolve(dir, `${w}-list.png`), fullPage: true });
     await check(`${w}-list`);
@@ -929,7 +929,7 @@ test('manage: the learner gets 404 on the scratch course and 403 on owner-only c
     // No owner control on the learner's pages (INV-MANAGE-2 [browser] on the real stack). The list must have settled
     // (lessons loaded, the lazy manage slot rendered) before an absence proves anything (deep-reviewer, 2026-12-04).
     const lessonsLoaded = lp.waitForResponse((r) => new URL(r.url()).pathname === '/api/lessons' && r.request().method() === 'GET');
-    await lp.goto('/');
+    await lp.goto('/lessons');
     await lessonsLoaded;
     await expect(lp.getByRole('heading', { level: 1, name: 'Lessons', exact: true })).toBeVisible({ timeout: 30_000 });
     if (listed.length > 0) await expect(lp.locator('#content .course-group').first()).toBeVisible({ timeout: 30_000 });
@@ -964,7 +964,7 @@ test('manage: the learner gets 404 on the scratch course and 403 on owner-only c
 test('manage: the owner renames the scratch course on the list', async () => {
   onlyScratch();
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/');
+  await page.goto('/lessons');
   const group = page.locator(`#course-${scratch.courseId}`);
   await expect(group.getByRole('heading', { level: 2 })).toHaveText(scratch.title, { timeout: 30_000 });
   await (await courseMenu(scratch.title)).getByRole('menuitem', { name: 'Rename' }).click();
@@ -1032,7 +1032,7 @@ test('manage: delete with typed confirmation, then restore on Settings → Data'
   await item.getByRole('button', { name: 'Restore' }).click();
   await expect(deleted.getByText('Restored.')).toBeVisible();
   expect(await stateOf(scratch.courseId), 'restored on the server').toBe('active');
-  await page.goto('/');
+  await page.goto('/lessons');
   await expect(group.getByRole('heading', { level: 2 })).toHaveText(scratch.title, { timeout: 30_000 });
   results.manage = { ...(results.manage as object), flows: ['rename', 'archive', 'undo', 'unarchive', 'delete', 'restore'] };
 });

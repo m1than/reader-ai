@@ -92,7 +92,7 @@ describe('library entries (FR-UI-1, design pass)', () => {
 describe('lesson list (FR-UI-6, design pass)', () => {
   it('shows a Continue block of published lessons, newest first, at most 5', async () => {
     const many = [...course('a', 'Course A', 6, [1, 2, 3, 4], 1), ...course('b', 'Course B', 4, [1, 2, 3], 5)];
-    await mount('/', { list: many });
+    await mount('/lessons', { list: many });
     const heading = await within(main()).findByRole('heading', { name: 'Continue', level: 2 });
     const section = heading.closest('section') as HTMLElement;
     const links = within(section).getAllByRole('link');
@@ -107,19 +107,19 @@ describe('lesson list (FR-UI-6, design pass)', () => {
   });
 
   it('has no Continue block without a published lesson', async () => {
-    await mount('/', { list: course('n', 'None course', 3, []) });
+    await mount('/lessons', { list: course('n', 'None course', 3, []) });
     await within(main()).findByText(/0 of 3 published/);
     expect(within(main()).queryByRole('heading', { name: 'Continue' })).toBeNull();
   });
 
   it('summarises each course: published of all and the next unpublished lesson', async () => {
-    await mount('/');
+    await mount('/lessons');
     await waitFor(() => expect(group('big')).toBeTruthy());
     expect(group('big').textContent).toContain('2 of 30 published · next: Big course lesson 2');
     expect(group('small').textContent).toContain('1 of 3 published · next: Small course lesson 1');
     const all = course('done', 'Done course', 2, [1, 2]);
     cleanup();
-    await mount('/', { list: all });
+    await mount('/lessons', { list: all });
     await waitFor(() => expect(group('done')).toBeTruthy());
     expect(group('done').textContent).toContain('2 of 2 published');
     expect(group('done').textContent).not.toContain('next:');
@@ -129,7 +129,7 @@ describe('lesson list (FR-UI-6, design pass)', () => {
   const toggleOf = (id: string) => within(group(id)).getByRole('button', { name: /^Show (all \d+ lessons|published only)$/ });
 
   it('collapses a group of more than 12 lessons to its published rows; 12 or fewer start expanded', async () => {
-    await mount('/');
+    await mount('/lessons');
     await waitFor(() => expect(group('big')).toBeTruthy());
     expect(within(group('big')).getByRole('heading', { level: 2 }).querySelector('button')).toBeNull();
     expect(toggleOf('big').getAttribute('aria-expanded')).toBe('false');
@@ -141,7 +141,7 @@ describe('lesson list (FR-UI-6, design pass)', () => {
   });
 
   it('draws the 12-row line exactly: 12 lessons start expanded, 13 collapsed', async () => {
-    await mount('/', { list: [...course('twelve', 'Twelve course', 12, [3]), ...course('thirteen', 'Thirteen course', 13, [3])] });
+    await mount('/lessons', { list: [...course('twelve', 'Twelve course', 12, [3]), ...course('thirteen', 'Thirteen course', 13, [3])] });
     await waitFor(() => expect(group('twelve')).toBeTruthy());
     expect(toggleOf('twelve').getAttribute('aria-expanded')).toBe('true');
     expect(within(group('twelve')).getAllByRole('listitem')).toHaveLength(12);
@@ -150,14 +150,14 @@ describe('lesson list (FR-UI-6, design pass)', () => {
   });
 
   it('has no toggle in a group whose lessons are all published', async () => {
-    await mount('/', { list: course('done', 'Done course', 14, Array.from({ length: 14 }, (_, i) => i + 1)) });
+    await mount('/lessons', { list: course('done', 'Done course', 14, Array.from({ length: 14 }, (_, i) => i + 1)) });
     await waitFor(() => expect(group('done')).toBeTruthy());
     expect(within(group('done')).queryByRole('button', { name: /^Show / })).toBeNull();
     expect(within(group('done')).getAllByRole('listitem')).toHaveLength(14);
   });
 
   it('toggles with the one button under the list, which names the list it controls', async () => {
-    await mount('/');
+    await mount('/lessons');
     await waitFor(() => expect(group('big')).toBeTruthy());
     const list = document.getElementById(toggleOf('big').getAttribute('aria-controls') ?? '');
     expect(list && group('big').contains(list)).toBe(true);
@@ -192,7 +192,7 @@ describe('lesson list (FR-UI-6, design pass)', () => {
       },
       Action: ({ lesson }) => <button type="button">{`Compile ${lesson.lesson_id}`}</button>,
     };
-    await mount('/', { list: small(), compileSlot: slot });
+    await mount('/lessons', { list: small(), compileSlot: slot });
     await waitFor(() => expect(group('small')).toBeTruthy());
     const g = group('small');
     expect(seen).toEqual(expect.arrayContaining(['small-1', 'small-2', 'small-3']));
@@ -215,7 +215,7 @@ describe('lesson list (FR-UI-6, design pass)', () => {
       const [n, setN] = useState(0);
       return <button type="button" onClick={() => setN((x) => x + 1)}>{`Compile ${lesson.lesson_id} ${n}`}</button>;
     };
-    await mount('/', { list: course('big', 'Big course', 30, [1, 17]), compileSlot: { Action } });
+    await mount('/lessons', { list: course('big', 'Big course', 30, [1, 17]), compileSlot: { Action } });
     await waitFor(() => expect(group('big')).toBeTruthy());
     fireEvent.click(within(group('big')).getByRole('button', { name: 'Compile big-1 0' }));
     expect(within(group('big')).getByRole('button', { name: 'Compile big-1 1' })).toBeTruthy();
@@ -226,14 +226,14 @@ describe('lesson list (FR-UI-6, design pass)', () => {
   // Since the merge with V/compile-ui the app always has a slot (FR-UI-15's control for the owner); for a learner it
   // renders nothing, so the rows show only the default status.
   it('shows only the default status when the slot renders nothing (a learner)', async () => {
-    await mount('/', { list: small(), me: learner });
+    await mount('/lessons', { list: small(), me: learner });
     await waitFor(() => expect(group('small')).toBeTruthy());
     expect(within(group('small')).queryByRole('button', { name: /^Compile/ })).toBeNull();
     expect(within(group('small')).getAllByText('not published yet')).toHaveLength(2);
   });
 
   it('shows the status as a chip on unpublished rows', async () => {
-    await mount('/', { list: small(), me: learner });
+    await mount('/lessons', { list: small(), me: learner });
     await waitFor(() => expect(group('small')).toBeTruthy());
     const chip = within(group('small')).getAllByText('not published yet')[0]!;
     expect(chip.closest('.acme-chip, [data-chip], .chip')).toBeTruthy();
@@ -263,7 +263,7 @@ describe('notices (FR-UI-7, design pass)', () => {
 
 describe('header and state blocks (FR-UI-11, design pass)', () => {
   it('orders brand, main nav and user menu; the brand reads reader-ai', async () => {
-    await mount('/');
+    await mount('/lessons');
     const header = await waitFor(() => document.querySelector('header.app-header') as HTMLElement);
     const brand = within(header).getByRole('link', { name: 'reader-ai' });
     expect(brand.getAttribute('href')).toBe('/');
@@ -276,7 +276,7 @@ describe('header and state blocks (FR-UI-11, design pass)', () => {
   it('drives the main nav from NAV_ITEMS, owner-only items hidden from a learner', async () => {
     const mod = await dyn<NavModule>('./nav');
     expect(mod.NAV_ITEMS).toEqual([
-      { label: 'Lessons', to: '/', owner_only: false },
+      { label: 'Lessons', to: '/lessons', owner_only: false },
       { label: 'Import', to: '/import', owner_only: true },
       // FR-UI-14 (merge with V/signup): the Sign-ups entry with its count as the badge.
       { label: 'Sign-ups', to: '/signups', owner_only: true, useBadge: expect.any(Function) },
@@ -291,7 +291,7 @@ describe('header and state blocks (FR-UI-11, design pass)', () => {
     const useBadge = () => ({ shown: '7', after: 'waiting' });
     mod.NAV_ITEMS.push({ label: 'Test entry', to: '/test-entry', owner_only: false, useBadge });
     try {
-      await mount('/');
+      await mount('/lessons');
       const nav = await waitFor(() => screen.getByRole('navigation', { name: 'Main' }));
       const links = within(nav).getAllByRole('link');
       // The owner's Sign-ups count call fails here (404), so its badge renders nothing.
@@ -321,7 +321,7 @@ describe('header and state blocks (FR-UI-11, design pass)', () => {
       mod.NAV_ITEMS.pop();
       mod.NAV_ITEMS.push({ label: 'Test entry', to: '/test-entry', owner_only: false });
       cleanup();
-      await mount('/', { me: learner });
+      await mount('/lessons', { me: learner });
       const nav2 = await waitFor(() => screen.getByRole('navigation', { name: 'Main' }));
       expect(within(nav2).getAllByRole('link').map((a) => a.textContent)).toEqual(['Lessons', 'Test entry']);
       // The drawer's copy follows the same owner-only rule for a learner (code review: kills an `owner={true}`).
@@ -337,20 +337,25 @@ describe('header and state blocks (FR-UI-11, design pass)', () => {
     }
   });
 
-  it('marks the current nav item: Lessons on / and on a lesson, Import on /import', async () => {
+  it('marks the current nav item: Lessons on /lessons and on a lesson, Import on /import', async () => {
     const current = () => within(screen.getByRole('navigation', { name: 'Main' })).getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent);
-    await mount('/');
+    await mount('/lessons');
     await waitFor(() => expect(current()).toEqual(['Lessons']));
     cleanup();
     await mount('/lessons/big-1');
     await waitFor(() => expect(current()).toEqual(['Lessons']));
+    cleanup();
+    // WEB-UI session_revision (FR-UI-11): on `/` the home is current and no main-nav entry is.
+    await mount('/');
+    await waitFor(() => expect(current()).toEqual([]));
+    expect(within(document.querySelector('header.app-header') as HTMLElement).getByRole('link', { name: 'reader-ai' }).getAttribute('aria-current')).toBe('page');
     cleanup();
     await mount('/import');
     await waitFor(() => expect(current()).toEqual(['Import']));
   });
 
   it('puts the theme choice and Sign out in the user menu; Sign out signs out', async () => {
-    const { navigateAway, fetchFn } = await mount('/');
+    const { navigateAway, fetchFn } = await mount('/lessons');
     const trigger = await waitFor(() => screen.getByRole('button', { name: /Ivan/ }));
     await act(async () => {
       fireEvent.click(trigger);
@@ -375,7 +380,7 @@ describe('header and state blocks (FR-UI-11, design pass)', () => {
     const { AppRoot } = await load(() => import('./AppRoot'));
     const fetchFn = vi.fn(async (input: RequestInfo | URL) => (String(input) === '/api/me' ? json(200, owner) : json(500, { error: 'x' })));
     await act(async () => {
-      render(<AppRoot initialPath="/" fetch={fetchFn as unknown as typeof fetch} navigateAway={vi.fn()} />);
+      render(<AppRoot initialPath="/lessons" fetch={fetchFn as unknown as typeof fetch} navigateAway={vi.fn()} />);
     });
     await waitFor(() => expect(main()).toBeTruthy());
     const retry = await within(main()).findByRole('button', { name: /retry/i });
@@ -421,7 +426,7 @@ describe('theme (FR-UI-16)', () => {
 
   it('the menu choice sets the attribute and stores it; the checked radio follows', async () => {
     localStorage.removeItem('reader-ai.theme');
-    await mount('/');
+    await mount('/lessons');
     const trigger = await waitFor(() => screen.getByRole('button', { name: /Ivan/ }));
     await act(async () => {
       fireEvent.click(trigger);
@@ -532,7 +537,7 @@ describe('course sidebar (FR-UI-17)', () => {
   });
 
   it('the header Courses button opens the sidebar in a drawer, which closes on navigation', async () => {
-    await mount('/');
+    await mount('/lessons');
     const open = await waitFor(() => screen.getByRole('button', { name: 'Courses' }));
     expect(open.getAttribute('aria-expanded')).toBe('false');
     await act(async () => {
@@ -557,7 +562,7 @@ describe('course sidebar (FR-UI-17)', () => {
   });
 
   it('closes the drawer with Escape and returns focus to the Courses button', async () => {
-    await mount('/');
+    await mount('/lessons');
     const open = await waitFor(() => screen.getByRole('button', { name: 'Courses' }));
     await act(async () => {
       fireEvent.click(open);
@@ -571,7 +576,7 @@ describe('course sidebar (FR-UI-17)', () => {
   });
 
   it('makes no request beyond the shared lessons query', async () => {
-    const { fetchFn } = await mount('/');
+    const { fetchFn } = await mount('/lessons');
     await waitFor(() => expect(screen.getAllByRole('navigation', { name: 'Courses' }).length).toBeGreaterThan(0));
     const lessonsCalls = fetchFn.mock.calls.filter((c) => String(c[0]) === '/api/lessons');
     expect(lessonsCalls).toHaveLength(1);

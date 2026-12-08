@@ -452,10 +452,11 @@ vectors:
 # goal.test.tsx's learner case waits for the lesson title with findAllByText (the sidebar shows it too); no oracle
 # changed.
 
-# Proposed paired change (2026-12-08, V/web-session, task B1; WEB-UI `session_revision`, reviewed with WEB-SESSION in
-# deep-reviewer (Opus) rounds 1 and 2). Status proposed: nothing here is in force until WEB-UI's revision is promoted.
+# Paired change (2026-12-08, V/web-session, task B1; WEB-UI `session_revision`, reviewed with WEB-SESSION in
+# deep-reviewer (Opus) rounds 1 and 2). Promoted 2026-12-08 with its Red tests (H2): WEB-UI's revision is in force.
 session_pairing:
-  status: proposed
+  status: promoted
+  promoted_at: 2026-12-08
   change: >-
     WEB-UI moves the lesson list from `/` to `/lessons` (`/` becomes WEB-SESSION's home). No requirement of this spec
     changes: its course headers, rows, list footer and the `/#course-<id>` links of FR-MANAGE-5 keep working (WEB-UI

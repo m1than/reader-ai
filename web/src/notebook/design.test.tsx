@@ -408,7 +408,7 @@ describe('navigation (FR-NOTEBOOK-11, design pass)', () => {
     expect(aside.mock.calls.at(-1)![2].open).toBe(true);
     fireEvent.keyDown(document.body, { key: '?', code: 'Slash', shiftKey: true });
     const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
-    for (const key of ['j', 'k', '/', '?', 'Shift+Enter', 'Escape']) expect(dialog.textContent).toContain(key);
+    for (const key of ['j', 'k', '/', '?', 'f', 'Shift+Enter', 'Escape']) expect(dialog.textContent).toContain(key);
   });
 
   it('matches j and k by their physical key on a Russian layout', async () => {
@@ -503,6 +503,23 @@ describe('navigation (FR-NOTEBOOK-11, design pass)', () => {
     expect(aside.mock.calls.every((c) => c[2].open === false)).toBe(true);
   });
 
+  it('ignores shortcuts, f included, inside a diagram canvas container (FR-NOTEBOOK-11 as revised)', async () => {
+    const aside = vi.fn<Aside>(() => null);
+    await view(notebook(), { aside });
+    const canvas = document.createElement('div');
+    canvas.setAttribute('data-diagram-canvas', '');
+    const inner = document.createElement('button');
+    canvas.append(inner);
+    document.body.append(canvas);
+    inner.focus();
+    fireEvent.keyDown(inner, { key: 'j', code: 'KeyJ' });
+    fireEvent.keyDown(inner, { key: 'f', code: 'KeyF' });
+    fireEvent.keyDown(inner, { key: '/', code: 'Slash' });
+    canvas.remove();
+    expect(aside.mock.calls.every((c) => c[2].open === false)).toBe(true);
+    expect(document.body.classList.contains('focus-mode')).toBe(false);
+  });
+
   it('shows breadcrumbs with the course and the lesson as the current page', async () => {
     const lessonRow = { lesson_id: 'w01', course_id: 'c-fixture', course_title: 'Fixture course', ordinal: 1, title: 'Fixture lesson W01: one cell of every kind', updated_at: '2026-11-21T09:00:00Z', latest_sha256: '1'.repeat(64) };
     await mountPage('/lessons/w01', [lessonRow], (url) =>
@@ -511,7 +528,7 @@ describe('navigation (FR-NOTEBOOK-11, design pass)', () => {
     const crumbs = await within(page()).findByRole('navigation', { name: 'Breadcrumb' });
     const links = within(crumbs).getAllByRole('link');
     expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-      ['Lessons', '/'],
+      ['Lessons', '/lessons'],
       ['Fixture course', '/#course-c-fixture'],
     ]);
     expect(within(crumbs).getByText('Fixture lesson W01: one cell of every kind').getAttribute('aria-current')).toBe('page');
