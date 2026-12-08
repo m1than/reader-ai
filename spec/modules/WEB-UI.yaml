@@ -1068,3 +1068,7 @@ session_revision:
     WEB-SESSION or WEB-NOTEBOOK items, made in the commit that promotes this revision. The row `auth.signout` ("Sign
     out", operations.yaml line 111) keeps `a11y: { pages: ["/"] }`: `/` is now the home, so its a11y evidence comes
     from slice.live.ts's new axe scan of the home (above), not from the list's scan.
+
+# Green notes (2026-12-08, code review round 1, V/web-session). Each records a test change made with its spec change.
+green_notes:
+  - "Green note 2026-12-08 (code review round 1, finding 12; FR-UI-3): web/src/app/session-route.test.tsx's `/#course-<id>` case asserts that the forward is a history replace (the history length is unchanged, read before the render) and restores the location to `/` in a finally block, so the next case starts from a clean location."

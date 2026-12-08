@@ -7,7 +7,7 @@ import { createMeasure } from './measure';
 
 describe('first-action measurement (FR-SESSION-14)', () => {
   // blocked: V.web-session-friction (ADR-0010 thresholds await the owner)
-  it.skip('counts pointer clicks and counted key presses, not Shift, Control, Alt, Meta, Tab or typed characters', () => {
+  it.skip('counts pointer clicks and counted key presses, not Shift, Control, Alt, Meta, Tab or typed characters (blocked: V.web-session-friction, ADR-0010 thresholds await the owner)', () => {
     const m = createMeasure({ now: () => 0, post: async () => undefined });
     m.key({ key: 'Shift', code: 'ShiftLeft' });
     m.key({ key: 'a', code: 'KeyA', inTextField: true });
@@ -17,7 +17,7 @@ describe('first-action measurement (FR-SESSION-14)', () => {
   });
 
   // blocked: V.web-session-friction (ADR-0010 thresholds await the owner)
-  it.skip('posts one entry per session, with the window started at page load and restarted by a navigation from the lesson list', async () => {
+  it.skip('posts one entry per session, with the window started at page load and restarted by a navigation from the lesson list (blocked: V.web-session-friction, ADR-0010 thresholds await the owner)', async () => {
     const posts: { session_id: string; elapsed_ms: number }[] = [];
     let now = 1000;
     const m = createMeasure({ now: () => now, post: async (e) => { posts.push(e); } });
@@ -30,7 +30,7 @@ describe('first-action measurement (FR-SESSION-14)', () => {
   });
 
   // blocked: V.web-session-friction (ADR-0010 thresholds await the owner)
-  it.skip('continues the window through the resume navigation, and restarts it when the module ends a session and on visibilitychange to visible', () => {
+  it.skip('continues the window through the resume navigation, and restarts it when the module ends a session and on visibilitychange to visible (blocked: V.web-session-friction, ADR-0010 thresholds await the owner)', () => {
     const m = createMeasure({ now: () => 500, post: async () => undefined });
     m.navigate({ viaStepControl: true });
     expect(m.snapshot().windowStart).toBe(0);
@@ -39,7 +39,7 @@ describe('first-action measurement (FR-SESSION-14)', () => {
   });
 
   // blocked: V.web-session-friction (ADR-0010 thresholds await the owner)
-  it.skip('a visible idle tab keeps its window, and its late entry is posted with the long elapsed_ms (VEC-SESSION-2)', () => {
+  it.skip('a visible idle tab keeps its window, and its late entry is posted with the long elapsed_ms (VEC-SESSION-2) (blocked: V.web-session-friction, ADR-0010 thresholds await the owner)', () => {
     let now = 0;
     const posts: { elapsed_ms: number }[] = [];
     const m = createMeasure({ now: () => now, post: async (e) => { posts.push(e); } });

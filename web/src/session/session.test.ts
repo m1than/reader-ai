@@ -36,11 +36,27 @@ describe('lesson sessions (FR-SESSION-2)', () => {
     expect(sessions.current()?.session_id).toBe('s2');
   });
 
-  it('keeps no session for lesson_unknown and maps the served list to serve ids', async () => {
+  it('keeps no session for lesson_unknown', async () => {
     const api = { openSession: vi.fn(async () => ({ status: 404, body: { error: 'lesson_unknown' } })), endSession: vi.fn() };
     const sessions = createLessonSessions({ api, newId: () => 's3' });
     await sessions.open(LESSON);
     expect(sessions.current()).toBeNull();
+  });
+
+  it('keeps each served item with its serve id, lesson, revision, cell, item and served_as, in served order', async () => {
+    const served = [
+      { serve_id: 'v1', lesson_id: LESSON, revision_sha256: SHA, cell_id: 'c1', item_id: 'q1', served_as: 'recheck' },
+      { serve_id: 'v2', lesson_id: LESSON, revision_sha256: SHA, cell_id: 'c2', item_id: 'q2', served_as: 'dispute' },
+      { serve_id: 'v3', lesson_id: LESSON, revision_sha256: SHA, cell_id: 'c3', item_id: 'q3', served_as: 'review' },
+    ];
+    const api = {
+      openSession: vi.fn(async ({ session_id }: { session_id: string }) => ({ status: 201, body: openBody(session_id, served) })),
+      endSession: vi.fn(),
+    };
+    const sessions = createLessonSessions({ api, newId: () => 's11' });
+    await sessions.open(LESSON);
+    expect(sessions.current()?.served).toEqual(served);
+    expect(sessions.current()?.served.map((s) => s.serve_id)).toEqual(['v1', 'v2', 'v3']);
   });
 
   it('gives every new mount a new session id, and leaving the view ends the session', async () => {

@@ -139,8 +139,9 @@ export const fakeServer = (opts: { role?: 'owner' | 'learner'; overrides?: Recor
   return {
     fetch: fetchFn,
     log,
-    // Green note 2026-12-08 (WEB-MANAGE, B1 group 6): the lesson session's own requests (WEB-SESSION) are not manage writes.
-    writes: () => log.filter((r) => r.method !== 'GET' && !r.path.startsWith('/api/learner/')),
+    // Green note 2026-12-08 (WEB-MANAGE, B1 group 6; narrowed in code review round 1): the lesson session's open and end
+    // (WEB-SESSION) are not manage writes. Learner events (/api/learner/events) stay in the log.
+    writes: () => log.filter((r) => r.method !== 'GET' && !r.path.startsWith('/api/learner/sessions')),
     to: (...prefixes) => log.filter((r) => prefixes.some((p) => r.path.startsWith(p))),
   };
 };

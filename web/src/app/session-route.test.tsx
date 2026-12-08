@@ -43,10 +43,17 @@ describe('session routes (FR-UI-3)', () => {
       const url = String(input);
       return url === '/api/me' ? json(200, me) : url === '/api/lessons' ? json(200, { lessons: [] }) : json(404, { error: 'not_found' });
     });
-    await act(async () => {
-      render(<AppRoot fetch={fetchFn as unknown as typeof fetch} navigateAway={vi.fn()} />);
-    });
-    await waitFor(() => expect(window.location.pathname + window.location.hash).toBe('/lessons#course-c1'));
+    // The forward is a history replace (WEB-UI FR-UI-3): the history length does not grow.
+    const before = window.history.length;
+    try {
+      await act(async () => {
+        render(<AppRoot fetch={fetchFn as unknown as typeof fetch} navigateAway={vi.fn()} />);
+      });
+      await waitFor(() => expect(window.location.pathname + window.location.hash).toBe('/lessons#course-c1'));
+      expect(window.history.length).toBe(before);
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
   });
 
   it('the not-found link targets /lessons', async () => {

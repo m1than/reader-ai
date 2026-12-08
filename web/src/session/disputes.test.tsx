@@ -22,6 +22,17 @@ describe('disputes and declines (FR-SESSION-9)', () => {
     expect(screen.getByRole('button', { name: 'Send' }).hasAttribute('disabled')).toBe(true);
   });
 
+  it('the dispute half of the post carries statement_id and the reason, in the session it opened on the first lesson', async () => {
+    const api = { openSession: vi.fn(async () => ({ session_id: 's7', served: [] })), postEvent: vi.fn(async () => ({ status: 'inserted' })), endSession: vi.fn(async () => ({})) };
+    render(<DisputeDialog statement={STATEMENT} api={api as never} firstLesson="l-first" onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Dispute' }));
+    expect(api.openSession).toHaveBeenCalledWith(expect.objectContaining({ lesson_id: 'l-first' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Not quorums of five' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(api.postEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'dispute', session_id: 's7', statement_id: 'st1', reason: 'Not quorums of five' })));
+    expect(api.openSession).toHaveBeenCalledTimes(1);
+  });
+
   it('dispute opens its session on the first published lesson; decline opens one on items[0].lesson_id', async () => {
     const openSession = vi.fn(async () => ({ session_id: 's1', served: [] }));
     await declineRoute({ route: { route_id: 'r1', items: [{ lesson_id: 'l-first' }] }, api: { openSession, postEvent: vi.fn(async () => ({ status: 'inserted' })) } as never });

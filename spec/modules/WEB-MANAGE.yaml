@@ -469,6 +469,6 @@ session_pairing:
     home keeps: unchanged. Round 3 (deep-reviewer, Opus): the list above is complete by a grep of web/src and e2e.
 
 green_notes:
-  - "Green note 2026-12-08 (B1 group 6, harness; no oracle weakened): a lesson view now opens its lesson session (WEB-SESSION FR-SESSION-2: POST /api/learner/sessions, and the end on leaving). The fake server's `writes()` helper (web/src/manage/testkit.ts) lists every non-GET request, so the session's own traffic appeared in the manage write logs of notes.test.tsx. The helper now leaves out the /api/learner/ paths; every manage write is still listed and compared as before."
+  - "Green note 2026-12-08 (B1 group 6, harness; no oracle weakened): a lesson view now opens its lesson session (WEB-SESSION FR-SESSION-2: POST /api/learner/sessions, and the end on leaving). The fake server's `writes()` helper (web/src/manage/testkit.ts) lists every non-GET request, so the session's own traffic appeared in the manage write logs of notes.test.tsx. The helper now leaves out only the /api/learner/sessions paths (the open and the end); learner events (/api/learner/events) stay in the log, as the first version of this note did not say (code review round 1, finding 10). Every manage write is still listed and compared as before."
 owner_notes:
-  - "Marking a lesson done or not done is your own progress, not a management action, so it does not appear in Settings→ Data → Activity (SRV-EVENTS FR-EVENTS-30: progress is not audited)."
+  - "Marking a lesson done or not done is your own progress, not a management action, so it does not appear in Settings → Data → Activity (SRV-EVENTS FR-EVENTS-30: progress is not audited)."
