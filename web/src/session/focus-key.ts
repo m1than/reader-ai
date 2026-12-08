@@ -37,6 +37,10 @@ const GUARDED_ROLES = '[role="dialog"], [role="menu"], [role="alertdialog"]';
 export const isFocusKey = (event: KeyboardEvent, target: EventTarget | null): boolean => {
   if (event.code !== 'KeyF' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
   if (event.defaultPrevented) return false;
+  // A key typed in a shadow root (the lab's CodeMirror editor) has its event target retargeted to the shadow host, so
+  // the first element of the composed path is the one that has focus.
+  const origin = event.composedPath()[0];
+  if (origin instanceof HTMLElement && isTextField(origin)) return false;
   if (target instanceof HTMLElement) {
     if (isTextField(target)) return false;
     if (target.closest('[data-diagram-canvas]')) return false;

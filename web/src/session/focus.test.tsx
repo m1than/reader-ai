@@ -39,6 +39,26 @@ describe('focus mode (FR-SESSION-11)', () => {
     canvas.remove();
   });
 
+  it('the key f is ignored in an editable element inside a shadow root (the lab editor), whose event target is the host', () => {
+    const host = document.createElement('div');
+    const root = host.attachShadow({ mode: 'open' });
+    const editable = document.createElement('div');
+    editable.setAttribute('contenteditable', 'true');
+    // jsdom does not compute isContentEditable from the attribute; define it as the browser does.
+    Object.defineProperty(editable, 'isContentEditable', { value: true });
+    root.append(editable);
+    document.body.append(host);
+    let result: boolean | undefined;
+    const onKey = (event: KeyboardEvent) => {
+      result = isFocusKey(event, event.target);
+    };
+    document.addEventListener('keydown', onKey);
+    editable.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', bubbles: true, composed: true }));
+    document.removeEventListener('keydown', onKey);
+    expect(result).toBe(false);
+    host.remove();
+  });
+
   it('the key f is refused inside a dialog or a menu, and after a key that was already handled', () => {
     const made: HTMLElement[] = [];
     for (const role of ['dialog', 'menu', 'alertdialog']) {
