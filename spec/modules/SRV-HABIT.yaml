@@ -416,8 +416,11 @@ open_points:
 # cue time's 20:00 tick sends one cue with the day's payload; an intention created after the send was queued is sent by
 # the next tick; a notifier that always fails ends its slot dead, the next tick inside the window enqueues a new key,
 # and after the window nothing is enqueued; the tick task is `habit.cues.tick`; JOB_KINDS' notifier is an EventsNotifier;
-# two connections sending one cue at once (asyncio.gather) write one row and notify once (the intention's row lock
-# serializes them; the second finds the cue row sent).
+# two connections sending one cue at once (asyncio.gather) write one row and notify once. The gather pins that outcome;
+# it does not prove the two calls overlap. When they do, the intention's row lock serialises them and the second finds
+# the cue row sent.
+# Green note 2026-12-08 (code review round 2), FR-HABIT-11 (tests/habit/test_cue_jobs_db.py): the gather test's comment says
+# the same (the outcome is pinned, the overlap is not).
 # Green note 2026-12-08 (code review round 2), FR-HABIT-11 and INV-HABIT-2 (tests/habit/test_cues_db.py): a store-level test
 # pins insert_cue: the first call for a learner's course and day returns True, a second returns False, and one row remains.
 # Green note 2026-12-08 (code review round 2), FR-HABIT-6 (tests/habit/test_cues_db.py): the retry-after-window test uses a

@@ -320,7 +320,8 @@ async def test_two_connections_sending_one_cue_at_once_write_one_row_and_notify_
         async with habit_world.engine.begin() as conn:
             return bool(await cues.send_one(conn, recording, owner, course, day, now))
 
-    # the intention's row lock serializes the two transactions; the second finds the cue row and produces nothing
+    # The gather pins the outcome (one row, one notify). It does not prove the two calls overlap: when they do,
+    # the intention's row lock serializes them and the second finds the cue row sent.
     results = await asyncio.gather(send(), send())
     assert sorted(results) == [False, True]
     assert len(recording.calls) == 1
