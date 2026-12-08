@@ -90,6 +90,7 @@ _VALUE_RULES: Final[dict[str, Callable[[Any], bool]]] = {
     "from_sha256": _fullmatch(_SHA),
     "to_sha256": _fullmatch(_SHA),
     "lesson_id": _fullmatch(_UUID),
+    "course_id": _fullmatch(_UUID),  # SRV-PIPELINE FR-PIPELINE-35
     "pid": _fullmatch(_HEX16),
     "sid": _fullmatch(_HEX16),
     "old": _setting_value,
@@ -139,6 +140,9 @@ AUDIT_ACTIONS: Final[Mapping[str, Action]] = {
     "material.restore": _a("material", "material", "courses"),
     "material.purge_pack": _a("material", "material", "pack_id"),
     "compile.cancel": _a("run", "uuid", "lesson_id"),
+    "lesson.publish": _a("lesson", "uuid", "lesson_id"),  # SRV-PIPELINE FR-PIPELINE-36
+    "sectors.approve": _a("course", "uuid", "course_id"),  # SRV-PIPELINE FR-PIPELINE-35
+    "sectors.reject": _a("course", "uuid", "course_id"),
     "tutor.clear": _a("lesson", "uuid", "count"),
     "user.sessions_revoke": _a("user", "uuid", "count"),
     "user.credential_remove": _a("user", "uuid", "pid"),

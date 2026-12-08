@@ -34,7 +34,7 @@ from reader.lessons.schema import graded_items, lesson_meta
 from reader.lessons.store import current_sha256, graded_items_of, write_revision
 from reader.obs import feedback, prompts
 from reader.obs.spans import annotate_job, child_span
-from reader.pipeline import fact_source, runs
+from reader.pipeline import fact_source, runs, signals
 from reader.pipeline import g2 as g2_mod
 from reader.pipeline import notebook as nb_mod
 from reader.pipeline import prerequisites as prereq_mod
@@ -898,6 +898,8 @@ async def _finish(
         ),
         {"g": json.dumps(report), "f": final_sha, "m": m, "r": run.id},
     )
+    if report["publishable"]:  # FR-PIPELINE-36: the G2 wait starts in this transaction
+        signals.gate_waiting(conn, run.owner_id, "g2", run.id)
     log.info(
         "compile_finished run=%s publishable=%s blocking_open=%s",
         run.id,

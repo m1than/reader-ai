@@ -357,9 +357,11 @@ requirements:
       `deploy/reader.example.yaml` is the single documented example configuration: it loads through SRV-CONFIG's
       `load_config` without errors, holds secret references only, uses `instance.url: https://localhost`, and contains
       all ten top-level sections of SRV-CONFIG's field table (version, instance, users, tasks, budgets, kernels,
-      materials, sectors, sharing, observability). [config, VEC-DEPLOY-1] Its compile task budgets are spent per compile run and
-      sized for two worst-case calls each (paired SRV-AGENT/SRV-PIPELINE change, 2026-11-22): draft 4.0, fact_check
-      2.0, review 4.0. Paired SRV-OBS change (2026-11-24): a tenth section `observability` (SRV-CONFIG FR-CONFIG-17),
+      materials, sectors, sharing, observability). [config, VEC-DEPLOY-1] Its compile task budgets are spent per compile run.
+      Paired SRV-PIPELINE gates_revision (2026-12-07, D6): `draft`, `fact_check`, `review` and `judge.find` each
+      have `budget_usd_per_lesson: 8.0`, equal to SRV-PIPELINE's `$8.00` run cap; the previous draft 4.0, fact_check
+      2.0 and review 4.0 values sized for two calls per task are obsolete. VEC-DEPLOY-1's test asserts all four
+      values. Paired SRV-OBS change (2026-11-24): a tenth section `observability` (SRV-CONFIG FR-CONFIG-17),
       so the example has all ten sections. Paired SRV-FRESH change (2026-11-23): the freshness check's three tasks
       `freshness_scan: { model: sonnet }`, `freshness_web: { model: haiku }`, `freshness_report: { model: sonnet }`
       (caps are SRV-FRESH's own bounds, not task budgets). Paired SRV-CONFIG FR-CONFIG-28 change (2026-11-30,
@@ -711,7 +713,7 @@ nfr:
 
 vectors:
   - id: VEC-DEPLOY-1
-    source: The documented example configuration (FR-DEPLOY-12), written in Green; loaded through SRV-CONFIG load_config
+    source: The documented example configuration (FR-DEPLOY-12), written in Green; loaded through SRV-CONFIG load_config and asserts the D6 budgets for draft, fact_check, review and judge.find are each 8.0
     file: deploy/reader.example.yaml
   - id: VEC-DEPLOY-2
     source: >-

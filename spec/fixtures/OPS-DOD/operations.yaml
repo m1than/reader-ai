@@ -1164,3 +1164,59 @@ operations:
       cost: { na: no provider call }
       observability: { items: [FR-LEARNER-20] }
       recovery: { items: [FR-LEARNER-18, FR-LEARNER-21] }
+
+  - id: course.sector_proposal
+    title: Propose, read and decide the sector taxonomy of a course (G1)
+    surface: [api]
+    specs: [SRV-PIPELINE]
+    routes:
+      - "POST /api/courses/{course_id}/sectors/proposals"
+      - "GET /api/courses/{course_id}/sectors"
+      - "POST /api/sectors/proposals/{proposal_id}/approve"
+      - "POST /api/sectors/proposals/{proposal_id}/reject"
+    gate: tracked
+    criteria:
+      functional:
+        missing: "SRV-PIPELINE gates revision (FR-PIPELINE-34, -35, -41) is proposed, not yet promoted; no live check (the G1 screen is WEB-AUTHORING's)"
+      security: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-35) is proposed, not yet promoted" }
+      privacy: { items: [INV-PIPELINE-4] }
+      a11y: { na: no web surface in this slice (owner routes) }
+      latency: { missing: "no sourced budget" }
+      cost:
+        missing: "the sector proposal's cost is unmeasured (FR-PIPELINE-34 and its defers: a measurement)"
+      observability: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-34, -35) is proposed, not yet promoted" }
+      recovery: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-38, -39) is proposed, not yet promoted" }
+
+  - id: lesson.publish
+    title: Publish a waiting G2 run as the lesson's revision (owner only, no override)
+    surface: [api]
+    specs: [SRV-PIPELINE, SRV-LESSON]
+    routes: ["POST /api/compiles/{run_id}/publish"]
+    gate: tracked
+    criteria:
+      functional:
+        missing: "SRV-PIPELINE gates revision (FR-PIPELINE-36, -40) is proposed, not yet promoted; no live check (the G2 screen is WEB-AUTHORING's)"
+      security: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-36) is proposed, not yet promoted" }
+      privacy: { items: [INV-PIPELINE-4] }
+      a11y: { na: no web surface in this slice (owner route) }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-36) is proposed, not yet promoted" }
+      recovery: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-36) is proposed, not yet promoted" }
+
+  - id: lesson.costs
+    title: Read one lesson's compile and sector costs from the ledger
+    surface: [api]
+    specs: [SRV-PIPELINE, SRV-AGENT]
+    routes: ["GET /api/costs"]
+    gate: tracked
+    criteria:
+      functional:
+        missing: "SRV-PIPELINE gates revision (FR-PIPELINE-37, -42) is proposed, not yet promoted; no live check"
+      security: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-37) is proposed, not yet promoted" }
+      privacy: { items: [INV-PIPELINE-4] }
+      a11y: { na: no web surface in this slice (owner route) }
+      latency: { missing: "no sourced budget" }
+      cost: { na: "reads the ledger; no provider call" }
+      observability: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-37) is proposed, not yet promoted" }
+      recovery: { missing: "a read with no failure path to define; the gates revision (FR-PIPELINE-37) is proposed" }

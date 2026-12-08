@@ -3300,6 +3300,19 @@ tasks:
         (loop_cap_run); concept labels made from ids; SRV-OBS prompt registration and WEB-UI label for prerequisites",
       next: "coordinator: live L02 compile (FR-PIPELINE-13) records teaches, the prerequisites record and cost,
         output_invalid attempts, and which limit stopped a loop" }
+  - { id: V.pipeline-gates, stage: V, kind: module, track: ai, status: in_progress, needs: [V.pipeline-graded],
+      branch: "V/pipeline-graded (continued; from V/wave5 4bf6d02c); not pushed, no PR (coordinator merges)",
+       review: "gpt-6-luna fresh-context round 1 changes fixed in dc5bf414. gpt-6.2-astra re-review on dc5bf414: changes-required (T0-T10 and P7/P8 pass); fixed: impossible concurrent distinct proposals under partial unique index replaced with same-proposal approve race and approve/replacement lock interleavings; enqueue crash recovery with same key and worker state/signal recheck; G1 approval revalidates owner/course/lesson membership and course sectors GET ownership; ledger cost for every state and per-lesson related-course cost response; NUL/lone surrogate output rejection; GET returns refusal code; $1.00 clarified as admission-reserve limit with possible greater settlement. SRV-PIPELINE remains proposed pending fresh Astra review.",
+       review_model: "gpt-6.2-astra",
+      what: "docs/plans/finish-v1-2026-12.md track A2, second half: SRV-PIPELINE gates_revision. G1: an
+        agent-proposed sector taxonomy per course (ADR-0015) that waits for the owner's approve or reject; the
+        lesson cut stays the manifest's or SRV-PLAN's. G2: g2_state (waiting, published, stale, not_publishable) and
+        POST /api/compiles/{run}/publish writing lessons.published_sha256 (no override). GET /api/costs?lesson=.
+        No events: reader.pipeline.signals is the B4 seam. Paired: OPS-DEPLOY FR-DEPLOY-12 example budgets per D6
+        (8.00 per compile task)",
+      result: "Green: server/tests/pipeline 360 passed, 1 skipped (pre-existing); ruff and mypy src clean. Red then Green: test_sectors.py 31, test_gates_db.py 22 ([db]). Spec: FR-PIPELINE-38..42 close the five review blockers; FR-34..37 reference them. OPS-DOD: three tracked operations for the new routes (cells missing until promotion). trace-check: 11 T4 errors, all @trace to gates-revision IDs (FR-34..42, VEC-PIPELINE-9) that are not yet top-level requirements. $0: no provider call.",
+      promoted: "2026-12-08: the gates revision is promoted to SRV-PIPELINE's top-level sections (FR-PIPELINE-34..42, VEC-PIPELINE-9, tables, bounds, errors, defers, revisions); reviewed by GPT-6.2 Astra, 7 rounds, VERDICT approve at eef24747 (relayed by the coordinator). Trace-check: 0 errors.",
+      next: "The owner's live check for G1/G2 (the screens are WEB-AUTHORING's, phase B2) follows. Owner sets status implemented after it." }
   - { id: V.learner-spec, stage: 6, kind: design, status: done, needs: [V.adr-learner-model],
       branch: "V/learner-model-spec, then V/learner-impl",
       what: "spec/modules/SRV-LEARNER.yaml: ADR-0041 plus ADR-0043 Decision 3 (accepted 2026-12-04, no longer
