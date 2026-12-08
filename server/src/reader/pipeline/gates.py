@@ -282,11 +282,23 @@ async def decide(engine: AsyncEngine, owner: uuid.UUID, proposal: uuid.UUID, app
 async def publish(engine: AsyncEngine, owner: uuid.UUID, run_id: uuid.UUID) -> dict[str, Any]:
     """FR-PIPELINE-36: owner's G2 publish. Idempotent when already published; no override."""
     async with engine.begin() as conn:
+        lesson = await conn.scalar(
+            text("SELECT lesson_id FROM compile_runs WHERE id = :r AND owner_id = :o"),
+            {"r": run_id, "o": owner},
+        )
+        if lesson is None:
+            raise PipelineError("not_found")
+        # the locks first, then every check: a delete or archive that commits meanwhile is seen (FR-PIPELINE-40)
+        course = await conn.scalar(text("SELECT course_id FROM lessons WHERE id = :l"), {"l": lesson})
+        plan = await _plan_course(conn, owner, course)
+        if plan is not None:
+            await lock_course(conn, owner, plan)
+        await conn.execute(text("SELECT 1 FROM courses WHERE id = :c FOR UPDATE"), {"c": course})
+        await conn.execute(text("SELECT 1 FROM lessons WHERE id = :l FOR UPDATE"), {"l": lesson})
         run = await runs.load_run(conn, run_id, owner)
         if run is None:
             raise PipelineError("not_found")
         await runs.lesson_gate(conn, owner, run.lesson_id, active=True)
-        await conn.execute(text("SELECT 1 FROM lessons WHERE id = :l FOR UPDATE"), {"l": run.lesson_id})
         state = await runs.g2_state(conn, run)
         if state == "published":
             return _published(run)

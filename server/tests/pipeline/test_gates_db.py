@@ -443,6 +443,33 @@ async def test_a_recompile_leaves_the_published_sha_until_its_own_publish(pg: Pg
             assert run2 != run
 
 
+async def test_publish_that_waits_behind_a_committed_delete_is_404(pg: Pg, tmp_path: Any) -> None:
+    import asyncio
+
+    from sqlalchemy import text
+
+    courses = need("reader.pipeline.courses")
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        env.cli.scripts[:] = scripts_for(CLEAN, "pass")
+        async with client(env) as c:
+            run = (await c.post(f"/api/lessons/{lesson}/compile", json={})).json()["run_id"]
+            for _ in range(3):
+                await env.work()
+            plan = await env.scalar("SELECT plan_course_id FROM course_plans WHERE lesson_id = :l", l=lesson)
+            before = await env.scalar("SELECT count(*) FROM audit_log WHERE action = 'lesson.publish'")
+            async with env.engine.begin() as deleting:  # the delete holds the course lock until it commits
+                await courses.lock_course(deleting, env.users["ivan"], str(plan))
+                await deleting.execute(text("UPDATE lessons SET deleted_at = now() WHERE id = :l"), {"l": lesson})
+                pending = asyncio.ensure_future(c.post(f"/api/compiles/{run}/publish"))
+                await asyncio.sleep(0.5)  # publish is now waiting on the lock, not yet checking
+                assert not pending.done()
+            r = await pending
+        assert (r.status_code, r.json()["error"]) == (404, "not_found")
+        assert await env.scalar("SELECT published_sha256 FROM lessons WHERE id = :l", l=lesson) is None
+        assert await env.scalar("SELECT count(*) FROM audit_log WHERE action = 'lesson.publish'") == before
+
+
 # ---- FR-37: per-lesson costs ------------------------------------------------------------------------------
 
 
