@@ -222,17 +222,15 @@ async def _published(engine: Any, name: str, *args: Any) -> Any:
 
 
 async def test_migration_heads_include_events_and_the_downgrade_drops_only_its_objects(pg: Pg) -> None:
-    from reader.db import alembic_config, at_heads, make_engine, migrate
+    from reader.db import at_heads, downgrade, make_engine, migrate
 
     require_events()
-    from alembic import command
 
     engine = make_engine(target_of(pg))
     try:
         await migrate(engine)
         assert await at_heads(engine) is True
-        config = alembic_config(engine)
-        command.downgrade(config, "events@base")
+        await downgrade(engine, "events")
         assert await scalar(engine, "SELECT to_regclass('public.events')::text") is None
         assert await scalar(engine, "SELECT to_regclass('public.users')::text") == "users"
     finally:

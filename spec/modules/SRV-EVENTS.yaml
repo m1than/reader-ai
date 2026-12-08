@@ -1164,3 +1164,13 @@ tests_planned:
   - "add to server/tests/events/test_append_db.py: a UUID field given as a string is accepted, an int given as '2' refused (strict JSON mode); a handler-style savepoint rolled back keeps the outer append"
   - "server/tests/events/test_sse_db.py [db]: with one stream open, an in-process uvicorn with timeout_graceful_shutdown=5 stops within 7 s, the slot is freed and the listener closed"
 
+# Green note 2026-12-08 (V/events-notify; coordinator-confirmed test defects, no oracle changed): tests/events/conftest.py
+# `api_client` had its parameters after `pg` inside a `#` comment, so `tmp`, `jobs` and `config_extra` were not
+# parameters; they are real parameters again. `make_user` derived the webauthn id from two md5 digests (32 bytes), but
+# the users table requires 64 bytes (SRV-AUTH FR-AUTH-1's CHECK octet_length = 64); it now uses four digests
+# (`repeat(md5(:h), 4)`). `api_client` sent `Origin: https://localhost` and the localhost base URL whatever `url` was, so a
+# non-localhost instance was refused 403 by the origin check before FR-EVENTS-45's 404; the client now uses `url` for both
+# (test_dev_db.py's refusal oracle is unchanged). test_append_db.py's downgrade test called `alembic_config` with an engine
+# and `command.downgrade` outside a connection; it now calls `reader.db.downgrade(engine, "events")`, which is the
+# library's own path; the oracle (the downgrade drops only the event objects) is unchanged.
+

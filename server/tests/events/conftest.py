@@ -100,7 +100,7 @@ async def make_user(engine: Any, handle: str = "ivan", role: str = "owner") -> u
             await conn.execute(
                 text(
                     "INSERT INTO users (handle, handle_skeleton, role, webauthn_user_id, display_name,"
-                    " consent_evaluation) VALUES (:h, :h, :r, decode(md5(:h) || md5(:h), 'hex'), 'U', false)"
+                    " consent_evaluation) VALUES (:h, :h, :r, decode(repeat(md5(:h), 4), 'hex'), 'U', false)"
                     " RETURNING id"
                 ),
                 {"h": handle, "r": role},
@@ -132,7 +132,12 @@ async def execute(engine: Any, sql: str, **params: Any) -> None:
 
 @asynccontextmanager
 async def api_client(
-    pg: Pg,  # noqa: F811 tmp: Path, handle: str = "ivan", jobs: Any = None, config_extra: str = "", url: str = ORIGIN
+    pg: Pg,  # noqa: F811
+    tmp: Path,
+    handle: str = "ivan",
+    jobs: Any = None,
+    config_extra: str = "",
+    url: str = ORIGIN,
 ) -> AsyncIterator[Any]:
     """The api app (`reader.api.app.create_app`) over a migrated database, with `handle`'s session cookie.
     `config_extra` is appended to reader.yaml (a `notifications:` block, for SRV-NOTIFY); `url` is the
@@ -159,8 +164,8 @@ async def api_client(
         app = create_app(settings, engine, run_cleanup_task=False, jobs=jobs)
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
-            base_url=ORIGIN,
-            headers={"Origin": ORIGIN},
+            base_url=url,
+            headers={"Origin": url},
             cookies={SESSION_COOKIE: cookie},
         ) as client:
             yield client
