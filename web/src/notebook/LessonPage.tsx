@@ -228,7 +228,7 @@ function Lesson({
       )
     : undefined;
   return (
-    <LessonSessionContext.Provider value={{ session, postEvent: poster.post, onLabRun: labRunPointer }}>
+    <LessonSessionContext.Provider value={{ session, postEvent: countingPost, onLabRun: labRunPointer }}>
       <FocusMode focused={readFocus()}>
         <div className="page lesson-page">
           {/* FR-NOTEBOOK-12: the owner's compile state above a published draft whose run is open (the slot's Status
