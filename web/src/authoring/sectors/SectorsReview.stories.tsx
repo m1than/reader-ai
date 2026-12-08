@@ -48,3 +48,35 @@ export const ConfirmDialog: Story = {
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'Propose sectors' }));
   },
 };
+// The Dark twin of each state above (FR-AUTHORING-14: every state Light and Dark).
+export const ApprovedWithNewerDark: Story = { decorators: [withPort(ready({ approved, proposals: [proposal({ id: 'p-2' })] })), themed('dark')] };
+export const StaleDark: Story = {
+  decorators: [withPort(ready({ proposals: [proposal({ sectors: [{ id: 'a', title: 'A', lessons: ['L01'] }] })] })), themed('dark')],
+};
+export const DeletedLessonDark: Story = { decorators: [withPort(ready({ approved, lessons: [MEMBERS[1]!] })), themed('dark')] };
+export const ArchivedDark: Story = {
+  decorators: [withPort(fakePort({ sectors: async () => Promise.reject(apiError(409, 'lesson_inactive')) })), themed('dark')],
+};
+export const DraftingDark: Story = { decorators: [withPort(ready({ proposals: [proposal({ state: 'drafting', sectors: [] })] })), themed('dark')] };
+export const RefusedDark: Story = {
+  decorators: [withPort(ready({ proposals: [proposal({ state: 'refused', refused: 'daily_budget_exhausted', sectors: [] })] })), themed('dark')],
+};
+export const FailedDark: Story = { decorators: [withPort(ready({ proposals: [proposal({ state: 'failed', sectors: [] })] })), themed('dark')] };
+export const EmptyDark: Story = { decorators: [withPort(fakePort({ sectors: async () => EMPTY })), themed('dark')] };
+export const LoadingDark: Story = { decorators: [withPort(fakePort({ sectors: () => new Promise(() => undefined) })), themed('dark')] };
+export const ReadErrorDark: Story = {
+  decorators: [withPort(fakePort({ sectors: async () => Promise.reject(apiError(500, 'internal')) })), themed('dark')],
+};
+// A decision in flight: Approve is disabled and its reason line shows (INV-AUTHORING-1, FR-AUTHORING-3).
+export const InFlight: Story = {
+  decorators: [withPort(fakePort({ sectors: async () => ({ approved: null, proposals: [proposal()], lessons: MEMBERS }), decide: () => new Promise(() => undefined) })), themed('light')],
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Approve' }));
+  },
+};
+export const InFlightDark: Story = {
+  decorators: [withPort(fakePort({ sectors: async () => ({ approved: null, proposals: [proposal()], lessons: MEMBERS }), decide: () => new Promise(() => undefined) })), themed('dark')],
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Approve' }));
+  },
+};

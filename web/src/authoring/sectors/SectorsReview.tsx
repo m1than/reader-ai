@@ -23,14 +23,22 @@ const STATE_KEY = {
   failed: 'state.failed',
 } as const satisfies Record<ProposalState, keyof typeof en>;
 
-/** The approved view's lessons: the membership's titles in membership order; an id with no membership entry is named
- * "A lesson no longer in this course" (no id, no title), after the named ones. */
+/** The sector's lessons: the membership's titles in membership order. An id with no membership entry is named "A lesson
+ * no longer in this course" (no id, no title) in its place: right after the nearest id before it in the sector's own list
+ * that is already shown, or first. */
 const sectorLessons = (sector: SectorView, members: readonly Member[]): { key: string; member: Member | null }[] => {
+  const byId = new Map(members.map((m) => [m.plan_lesson_id, m]));
   const wanted = new Set(sector.lessons);
-  const named = members.filter((m) => wanted.has(m.plan_lesson_id)).map((m) => ({ key: m.plan_lesson_id, member: m }));
-  const known = new Set(members.map((m) => m.plan_lesson_id));
-  const missing = sector.lessons.filter((id) => !known.has(id)).map((id) => ({ key: id, member: null }));
-  return [...named, ...missing];
+  const out: { key: string; member: Member | null }[] = members
+    .filter((m) => wanted.has(m.plan_lesson_id))
+    .map((m) => ({ key: m.plan_lesson_id, member: m }));
+  sector.lessons.forEach((id, i) => {
+    if (byId.has(id)) return;
+    const before = sector.lessons.slice(0, i).reverse().find((x) => out.some((row) => row.key === x));
+    const at = before === undefined ? 0 : out.findIndex((row) => row.key === before) + 1;
+    out.splice(at, 0, { key: id, member: null });
+  });
+  return out;
 };
 
 export interface SectorsReviewProps {

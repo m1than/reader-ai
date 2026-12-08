@@ -40,6 +40,15 @@ describe('the G1 read (FR-AUTHORING-2)', () => {
     expect(items).toEqual(['Fixture lesson W02', 'Intro to loops']);
   });
 
+  it('keeps a missing lesson id in its place: after the id before it in the sector list', async () => {
+    const withGap = { version: 1, sectors: [{ id: 'basics', title: 'Basics', lessons: ['L01', 'L09', 'L02'] }], approved_at: approved.approved_at };
+    const port = fakePort({ sectors: async () => ({ approved: withGap, proposals: [], lessons: MEMBERS }) });
+    mount(port);
+    const approvedPart = await screen.findByRole('region', { name: 'Approved sectors' });
+    const items = within(approvedPart).getAllByRole('listitem').map((li) => li.textContent);
+    expect(items).toEqual(['Intro to loops', 'A lesson no longer in this course', 'Fixture lesson W02']);
+  });
+
   it('shows a lesson id with no membership entry as "A lesson no longer in this course", without its id', async () => {
     const port = fakePort({ sectors: async () => ({ approved, proposals: [], lessons: [MEMBERS[1]!] }) });
     mount(port);

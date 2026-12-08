@@ -2,6 +2,8 @@
 // Language and formatting (WEB-AUTHORING FR-AUTHORING-13; WEB-UI FR-UI-32): a Russian sector title inside the English
 // screen carries lang="ru" on its own element; the chrome keeps the page language; costs come from Intl.
 import { cleanup, render, screen } from '@testing-library/react';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SectorsReview } from './sectors/SectorsReview';
 import { fakePort, member, proposal } from './testkit';
@@ -48,6 +50,15 @@ describe('language of the parts (FR-AUTHORING-13)', () => {
     render(<SectorsReview courseId="c-fixture" port={port} />);
     const expected = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date(APPROVED_AT));
     expect(await screen.findByText(`Approved ${expected}`)).toBeTruthy();
+  });
+
+  it('no HTML string is built from data: no file under web/src/authoring uses the raw HTML sink prop', () => {
+    const sources = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory() ? sources(join(dir, entry.name)) : /\.tsx?$/.test(entry.name) ? [readFileSync(join(dir, entry.name), 'utf8')] : [],
+      );
+    const banned = ['dangerously', 'SetInnerHTML'].join(''); // split, so this file does not match itself
+    expect(sources(__dirname).filter((text) => text.includes(banned))).toEqual([]);
   });
 
   it('a proposal cost is formatted by Intl.NumberFormat in the page locale', async () => {

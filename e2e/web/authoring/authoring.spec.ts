@@ -129,13 +129,17 @@ test.describe('live wake-ups (FR-AUTHORING-11)', () => {
         },
         '/api/compiles/run-1': (route) => {
           reads += 1;
-          return json(route, 200, reads === 1 ? { ...waitingRun, state: 'running', g2_state: null } : waitingRun);
+          // A finished, not-publishable first read does not poll, so only the re-read after the reopened stream can
+          // bring the screen to the waiting state.
+          const first = { ...waitingRun, state: 'converged', g2_state: 'not_publishable', g2: { publishable: false, failing: [], blocking_open: 0 } };
+          return json(route, 200, reads === 1 ? first : waitingRun);
         },
       }),
     );
     await page.goto('/compiles/run-1/review');
-    await expect(page.getByRole('status')).toContainText(/Compiling|Compile/);
+    await expect(page.getByText('The review did not pass, so this revision cannot be published.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Publish this revision' })).toBeEnabled({ timeout: 15_000 });
     expect(attempts).toBeGreaterThanOrEqual(2);
+    expect(reads).toBeGreaterThanOrEqual(2);
   });
 });

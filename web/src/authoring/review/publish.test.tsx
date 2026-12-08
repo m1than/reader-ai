@@ -58,23 +58,41 @@ describe('publish confirm (FR-AUTHORING-8)', () => {
 
   it('a 200 shows Published with the sha from that answer; a repeat 200 shows it again', async () => {
     let n = 0;
-    const port = mountWaiting(async () => {
+    const publish = async () => {
       n += 1;
       return { published_sha256: SHA };
-    });
+    };
+    const first = mountWaiting(publish);
     fireEvent.click(within(await openConfirm()).getByRole('button', { name: 'Publish this revision' }));
     expect(await screen.findByText(new RegExp(`Published.*${SHA.slice(0, 8)}`))).toBeTruthy();
-    expect(port.calls.filter((c) => c.startsWith('run ')).length).toBeGreaterThanOrEqual(2); // the re-read after 200
-    expect(n).toBe(1);
+    expect(first.calls.filter((c) => c.startsWith('run ')).length).toBeGreaterThanOrEqual(2); // the re-read after 200
+    cleanup();
+    // The repeat: the run still reads as waiting (another page, or a retry after a lost answer), so the second 200 is shown.
+    const second = mountWaiting(publish);
+    fireEvent.click(within(await openConfirm()).getByRole('button', { name: 'Publish this revision' }));
+    expect(await screen.findByText(new RegExp(`Published.*${SHA.slice(0, 8)}`))).toBeTruthy();
+    expect(second.calls.filter((c) => c.startsWith('publish'))).toEqual(['publish run-1']);
+    expect(n).toBe(2);
   });
 
-  it('409 not_publishable, stale and not_finished re-read and show the state the server reports', async () => {
+  it('409 not_publishable, stale and not_finished re-read, and the re-read shows the state the server now reports', async () => {
     for (const code of ['not_publishable', 'stale', 'not_finished']) {
-      const port = mountWaiting(async () => {
-        throw apiError(409, code);
+      let answered = false;
+      const port = fakePort({
+        run: async () =>
+          answered
+            ? run({ run_id: 'run-1', state: 'converged', g2_state: 'not_publishable', g2: { publishable: false, failing: [], blocking_open: 0 } })
+            : waiting(),
+        publish: async () => {
+          answered = true;
+          throw apiError(409, code);
+        },
       });
+      render(<LessonReview runId="run-1" port={port} />);
       fireEvent.click(within(await openConfirm()).getByRole('button', { name: 'Publish this revision' }));
-      await waitFor(() => expect(port.calls.filter((c) => c.startsWith('run ')).length).toBeGreaterThanOrEqual(2));
+      expect(await screen.findByText('The review did not pass, so this revision cannot be published.')).toBeTruthy();
+      expect(port.calls.filter((c) => c.startsWith('publish'))).toEqual(['publish run-1']);
+      expect((screen.getByRole('button', { name: 'Publish this revision' }) as HTMLButtonElement).disabled).toBe(true);
       cleanup();
     }
   });

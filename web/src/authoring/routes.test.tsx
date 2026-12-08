@@ -58,6 +58,12 @@ describe('everyone else gets not-found with no authoring request', () => {
     await waitFor(() => expect(screen.getByRole('main').textContent).toMatch(/not found/i));
     expect(calls.filter((c) => /\/api\/(courses|compiles)\//.test(c))).toEqual([]);
   });
+
+  it('a malformed run id renders not-found with no request to the authoring routes', async () => {
+    const calls = await mount('/compiles/%20bad%20id/review', owner);
+    await waitFor(() => expect(screen.getByRole('main').textContent).toMatch(/not found/i));
+    expect(calls.filter((c) => /\/api\/(courses|compiles)\//.test(c))).toEqual([]);
+  });
 });
 
 describe('the lazy chunks load the authoring catalogues', () => {

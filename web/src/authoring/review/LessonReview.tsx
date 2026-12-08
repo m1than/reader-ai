@@ -41,7 +41,8 @@ function G2Block({ run, port, reload, outdated, notFound = null }: G2Props) {
   const [published, setPublished] = useState<string | null>(null);
   const [inactive, setInactive] = useState(false);
   const [missing, setMissing] = useState(false);
-  const [newer, setNewer] = useState<string | 'same' | null>(null);
+  const [newer, setNewer] = useState<string | 'same' | 'error' | null>(null);
+  const [staleRetry, setStaleRetry] = useState(0);
   const control = useRef<HTMLButtonElement>(null);
   const inFlight = useRef(false);
   const reasonId = useId();
@@ -59,12 +60,12 @@ function G2Block({ run, port, reload, outdated, notFound = null }: G2Props) {
         if (alive) setNewer(latest !== null && latest.run_id !== run.run_id ? latest.run_id : 'same');
       })
       .catch(() => {
-        if (alive) setNewer(null);
+        if (alive) setNewer('error');
       });
     return () => {
       alive = false;
     };
-  }, [g2, port, run.lesson_id, run.run_id]);
+  }, [g2, port, run.lesson_id, run.run_id, staleRetry]);
 
   if (missing) return <>{notFound}</>;
   if (!FINISHED.has(run.state)) return null;
@@ -156,6 +157,15 @@ function G2Block({ run, port, reload, outdated, notFound = null }: G2Props) {
 
   if (g2 === 'stale') {
     if (newer === null) return null;
+    if (newer === 'error')
+      return (
+        <div role="alert">
+          <p>{t('progress.error')}</p>
+          <Button variant="outline" color="neutral" onClick={() => setStaleRetry((n) => n + 1)}>
+            {t('progress.try_again')}
+          </Button>
+        </div>
+      );
     if (newer === 'same')
       return (
         <section>
@@ -175,6 +185,6 @@ function G2Block({ run, port, reload, outdated, notFound = null }: G2Props) {
   if (g2 === 'published')
     return <p>{published !== null ? t('g2.published.sha', { sha: published.slice(0, 12) }) : t('g2.published')}</p>;
 
-  if (run.g2 === null) return <p>{t('g2.no_report')}</p>;
+  if (run.g2 == null) return <p>{t('g2.no_report')}</p>;
   return null;
 }

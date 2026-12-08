@@ -1,7 +1,7 @@
 // @trace FR-AUTHORING-8
 // The stale rule (WEB-AUTHORING FR-AUTHORING-8): a run whose g2_state is stale links the lesson's newer run, or says
 // the lesson changed and links to compile again when the newest run is this one. The screen never compares shas.
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fakePort, run } from '../testkit';
 import { LessonReview } from './LessonReview';
@@ -20,6 +20,23 @@ describe('a stale run (FR-AUTHORING-8)', () => {
     const link = await waitFor(() => screen.getByRole('link', { name: 'Review the newer compile' }));
     expect(link.getAttribute('href')).toBe('/compiles/run-2/review');
     expect(screen.queryByRole('button', { name: 'Publish this revision' })).toBeNull();
+  });
+
+  it('a failed read of the newest run shows the error state, and Try again re-reads it (FR-AUTHORING-12)', async () => {
+    let fail = true;
+    const port = fakePort({
+      run: async () => stale(),
+      latestCompile: async () => {
+        if (fail) throw new Error('network');
+        return run({ run_id: 'run-2', state: 'running', g2_state: null });
+      },
+    });
+    render(<LessonReview runId="run-1" port={port} />);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('The run could not be read.');
+    fail = false;
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('link', { name: 'Review the newer compile' })).toBeTruthy();
   });
 
   it('says the lesson changed after this compile and links to compile again when the newest run is this one', async () => {
