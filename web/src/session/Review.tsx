@@ -123,11 +123,13 @@ export function ReviewRoute({
 
   // FR-SESSION-3: a post refused `session_ended` opens a new session for the same route, once however many posts ask (the
   // one-renewal bound is withRenewal's); the view then holds, and at its end ends, the new one.
-  const hold = (id: string) =>
+  // The decline's session is a lesson session on the route's first lesson (FR-SESSION-9): it is renewed as such, without
+  // posting the decline again.
+  const hold = (id: string, body: (sessionId: string) => OpenBody = (session_id) => ({ session_id, route_id: routeId })) =>
     holdRenewal({ session_id: id }, async (ended) => {
       if (held.current !== ended || !api.openSession) return null;
       try {
-        const next = await api.openSession({ session_id: crypto.randomUUID(), route_id: routeId });
+        const next = await api.openSession(body(crypto.randomUUID()));
         if (held.current !== ended) {
           // The view let go of the ended session while the open was in flight: the new one is ended at once.
           void api.endSession?.(next.session_id, { keepalive: true });
@@ -209,6 +211,8 @@ export function ReviewRoute({
       const opened = await declineRoute({ route: { route_id: route.id, items: route.items }, api });
       if (opened === null) return setDeclined(true);
       held.current = opened.session_id;
+      const lesson = route.items[0]?.lesson_id;
+      if (lesson !== undefined) hold(opened.session_id, (session_id) => ({ session_id, lesson_id: lesson }));
       if (!mounted.current) end(true);
       setDeclining(opened);
     } catch (e) {

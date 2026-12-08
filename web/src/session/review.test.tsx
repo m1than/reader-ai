@@ -152,6 +152,46 @@ describe('review routes (FR-SESSION-8)', () => {
     expect(api.endSession).not.toHaveBeenCalledWith('s1', expect.anything());
   });
 
+  it('a post refused session_ended in the decline session opens one new lesson session without a second decline, and leaving ends it', async () => {
+    const lesson = 'a1000000-0000-4000-8000-000000000001';
+    const bodies = [
+      { session_id: 'd1', served: [{ ...served('check-a1', 'q2', 'v9'), served_as: 'dispute' }] },
+      { session_id: 'd2', served: [] },
+    ];
+    // the decline is accepted; every later post of the session is refused session_ended
+    const backend = createPoster({
+      api: {
+        postEvents: async ({ events }) => ({
+          status: 200,
+          body: { results: [events[0]?.kind === 'decline' ? { id: null, status: 'inserted' } : { id: null, status: 'refused', code: 'session_ended' }] },
+        }),
+      },
+    });
+    const postEvent = withRenewal(backend, renewSession).post;
+    const posted: LearnerEvent[] = [];
+    const api = {
+      routes: vi.fn(async () => ({ routes: [{ id: ROUTE, action: 'review', concepts: [], items: [{ lesson_id: lesson }], minutes: 1, optional: true, statement_id: 's', offered_from: '2026-12-08' }] })),
+      openSession: vi.fn(async () => bodies.shift()),
+      endSession: vi.fn(async () => ({})),
+      postEvent: vi.fn((event: LearnerEvent) => {
+        posted.push(event);
+        return postEvent(event) as never;
+      }),
+      revision: vi.fn(async () => REVISION),
+    };
+    const { unmount } = render(<ReviewRoute routeId={ROUTE} api={api as never} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Not for today' }));
+    await waitFor(() => expect(api.postEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'decline', session_id: 'd1' })));
+    await screen.findByRole('button', { name: 'Not now' });
+    // a later post of the decline session is refused session_ended: the session is renewed, and the decline is not posted again
+    await postEvent({ kind: 'answer', id: 'act-1', session_id: 'd1', cell_id: 'check-a1', item_id: 'q2', response: 0 });
+    expect(api.openSession).toHaveBeenCalledTimes(2);
+    expect(api.openSession).toHaveBeenLastCalledWith(expect.objectContaining({ lesson_id: lesson }));
+    expect(posted.filter((e) => e.kind === 'decline')).toHaveLength(1);
+    unmount();
+    await waitFor(() => expect(api.endSession).toHaveBeenCalledWith('d2', { keepalive: true }));
+  });
+
   it('a refused open shows the refusal text and enables Start again', async () => {
     const api = {
       routes: vi.fn(async () => ({ routes: [{ id: ROUTE, action: 'review', concepts: ['quorum'], items: [], minutes: 1, optional: false, statement_id: 's', offered_from: '2026-12-08' }] })),
