@@ -926,9 +926,9 @@ authoring_revision:
         publish" (`compile.review` in the `app` catalogue) to `/compiles/<run_id>/review` after its status text. In the
         list this happens only for a `budget_exhausted` run (the list's answer holds no finished run otherwise). On the
         lesson page, a `converged` or `open_findings` run, for which `describeRun` gives no text and no action, now
-        shows the link alone: on the not-published page (the main way into G2: a never-published lesson whose run is
-        `converged` with `g2_state` `waiting`, or `open_findings` with `not_publishable`) and on the published page
-        (WEB-NOTEBOOK FR-NOTEBOOK-12's paired change places its line); beside the "Reverted to an earlier revision"
+        shows the link alone on the published page (`latest_sha256` non-null; such a run has always written a
+        revision; WEB-NOTEBOOK FR-NOTEBOOK-12's paired change places its line). On the not-published page the link
+        follows the status of a `budget_exhausted` run stopped before any notebook; beside the "Reverted to an earlier revision"
         text it shows too. A learner still gets no control and no request.
       tests_planned:
-        - "change web/src/app/compile.test.tsx [unit] (traced FR-UI-15): the list's budget_exhausted run with g2_state not_publishable shows Review and publish to /compiles/<run_id>/review after its status; a running run shows none; the page source of a not-published lesson with a converged run and g2_state waiting, and with an open_findings run and g2_state not_publishable, each shows the link; the client reads g2_state null, absent and each of the four values, and a fifth value as null with the status still shown and no link (web/src/app/api.test.ts, traced FR-UI-4, is unchanged)"
+        - "change web/src/app/compile.test.tsx [unit] (traced FR-UI-15): the list's budget_exhausted run with g2_state not_publishable shows Review and publish to /compiles/<run_id>/review after its status; a running run shows none; the page source of a lesson with latest_sha256 non-null and a converged run with g2_state waiting, and with an open_findings run with g2_state not_publishable, each shows the link alone; the page source of a lesson with latest_sha256 null and a budget_exhausted run with g2_state not_publishable shows its status and the link; the client reads g2_state null, absent and each of the four values, and a fifth value as null with the status still shown and no link (web/src/app/api.test.ts, traced FR-UI-4, is unchanged)"
