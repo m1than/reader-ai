@@ -1323,6 +1323,10 @@ tests_planned:
 # assertion (the habit job runs first) is unchanged, so the oracle is not weakened.
 # Green note 2026-12-08 (V/wiring), lint only: tests/events/test_registry.py (docstring wrapped) and
 # tests/jobs/test_lanes_db.py (dataclasses.replace for the priority) were reformatted for ruff; no oracle changed.
+# Green note 2026-12-08 (V/wiring, FR-EVENTS-41's fixture): tests/events/conftest.py `served` builds its uvicorn.Config
+# with log_config=None. The default config's dictConfig set the `uvicorn` logger to propagate=False for the rest of the
+# process, so SRV-AUTH's serving_logs test lost its uvicorn.error line when the events tests ran first (4 lines, not 5).
+# The fixture's server, its level and its shutdown are unchanged; no oracle changed.
 wiring_revision:
   task: V/wiring (B4)
   status: approved

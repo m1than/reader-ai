@@ -191,6 +191,10 @@ async def served(app: Any, timeout_graceful_shutdown: float = 5) -> AsyncIterato
         port=port,
         timeout_graceful_shutdown=timeout_graceful_shutdown,
         log_level="warning",
+        # uvicorn's default log_config dictConfig()s `uvicorn` with propagate=False for the whole process, so
+        # uvicorn.error records would stop reaching the root handler for every later test (SRV-AUTH's
+        # serving_logs test then loses its line). The level above is still applied.
+        log_config=None,
     )
     server = uvicorn.Server(config)
     task = asyncio.create_task(server.serve())
