@@ -894,6 +894,7 @@ session_revision:
   review: "deep-reviewer (Opus) round 1 (with WEB-SESSION): changes, 10 blocking; all applied in d4552f45. This block answers its non-blocking 21 (the `session` area, the formatting locale) and 22 (the paired list: FR-UI-6's Continue block and its oracles, the line-226 [live] oracle, FR-UI-11's aria-current on `/` and the Lessons entry, FR-UI-13's redirect, web/playwright.config.ts, web/test-server/** stubs; no path conflicts: web/src/session/** is WEB-SESSION's alone)."
   review_round_2: "deep-reviewer (Opus) round 2: changes, 3 blocking; blocking 1 applied here: the move to `/lessons` now pairs every approved test it breaks (FR-UI-15 and web/src/app/compile.test.tsx, e2e/web/ui/compile.spec.ts; WEB-MANAGE's course.test.tsx, lesson.test.tsx and manage.spec.ts; owner.slice.ts's four `/` steps; slice.live.ts's list test and PAGE_TEMPLATES; the DoD index's pages); non-blocking 14: the promotion removes the defers WEB-SESSION delivers."
   review_round_3: "deep-reviewer (Opus) round 3: changes, 1 blocking: the broken-test list was incomplete; `paired_tests` now names every approved test that opens `/` expecting the list (goal.test.tsx:16, slot.test.tsx:31, course.test.tsx:136, lang-split.test.tsx:110, signups-link.test.tsx:61-62, csp.spec.ts:22 and :44, i18n.spec.ts:32 and :46, polish.test.tsx:28-102, lazy.test.tsx:26, all of compile.test.tsx), from a repo grep, plus the checked-and-unchanged ones; FR-UI-31 and FR-UI-32 join revised_ids as path only. Non-blocking applied: slice.live.ts's axe scans and PAGE_TEMPLATES rows for the five session pages; AppRoot.stories.tsx:8 in paired_files."
+  review_round_4: "deep-reviewer (Opus) round 4: changes, 1 blocking (the round-3 list verified by an independent grep): the lessons links that still pointed at `/` now pair as path-only changes, WEB-PLAN FR-IMPORT-6's done link (PlanSection.tsx:346; WEB-PLAN has no href test) and SRV-GOAL FR-GOAL-27's link (GoalPage.tsx:166; page.test.tsx:169 under H2), with a note in each spec; FR-UI-3's 'not changed' sentence replaced. Non-blocking applied: signups-link.test.tsx lines 36, 53 and 56 in the checked list; the DoD row auth.signout ('Sign out', operations.yaml:111) named, its a11y evidence from the home's new axe scan."
   promotion: >-
     Once approved, the revised ids' texts below replace the in-force texts of FR-UI-3, FR-UI-6, FR-UI-11, FR-UI-13,
     FR-UI-15, FR-UI-30, FR-UI-31 and FR-UI-32 only together with their Red tests and WEB-SESSION's first Red unit (one module per unit,
@@ -913,9 +914,12 @@ session_revision:
         otherwise the not-found view renders and no `/api/learner/` request is made. Every signed-in user reaches them.
         A `/` URL whose hash is `#course-<course_id>` replaces the location with `/lessons#course-<course_id>` (history
         `replace`), so the existing course links (WEB-NOTEBOOK FR-NOTEBOOK-1 and -11, WEB-MANAGE FR-MANAGE-5's
-        material list) keep working. The not-found view's link ("Back to lessons") goes to `/lessons`. Links elsewhere that go
-        to `/` (WEB-PLAN's done line, SRV-GOAL's goal page) now reach the home, whose secondary row links to
-        `/lessons`; they are not changed.
+        material list) keep working. The not-found view's link ("Back to lessons") goes to `/lessons`. Every other link that
+        names the lesson list moves to `/lessons` too, as a path-only paired change in its own spec: WEB-PLAN
+        FR-IMPORT-6's done link "Go to the lesson list" (web/src/import/plan/PlanSection.tsx line 346; WEB-PLAN has no
+        test of its href) and SRV-GOAL FR-GOAL-27's "Back to the lessons" (web/src/goal/GoalPage.tsx line 166; test
+        web/src/goal/page.test.tsx line 169), as WEB-NOTEBOOK's breadcrumb and "Back to lessons" do (FR-NOTEBOOK-11,
+        -12 as revised). The brand link keeps `/` (the home).
       tests: >-
         Changed: web/src/app/app.test.tsx and web/src/app/design.test.tsx mount the list at `/lessons` instead of `/`;
         a new web/src/app/session-route.test.tsx: `/` renders WEB-SESSION's home through its lazy route with
@@ -1017,7 +1021,8 @@ session_revision:
     (direct AppRoot renders at `/`; slot.test.tsx also traces FR-UI-31); e2e/web/manage/manage.spec.ts lines 51, 90
     and 226 (`page.goto('/')`).
     **Checked and unchanged** (they open `/` only to reach the header, the account menu or the first-run redirect,
-    which the home keeps): web/src/app/firstrun.test.tsx line 27 (FR-UI-13; its "keeps the empty list" cases assert
+    which the home keeps): web/src/app/signups-link.test.tsx lines 36, 53 and 56 (`mount('/', …)` with only the
+    header's Sign-ups link asserted; its lines 61-62 change, above); web/src/app/firstrun.test.tsx line 27 (FR-UI-13; its "keeps the empty list" cases assert
     only the materials call and no Import heading, which hold on the home); web/src/manage/settings.test.tsx line 50;
     e2e/web/ui/header.spec.ts line 55; e2e/web/import/plan/import.spec.ts line 32; e2e/web/import/upload.spec.ts
     line 70; e2e/web/live/slice.live.ts line 218 and owner.slice.ts lines 144, 661 and 722 (sign-out and sign-in
@@ -1037,4 +1042,6 @@ session_revision:
     a11y cells `na: "no web surface yet (WEB-SESSION …)"` get pages: `learner.session` `["/", "/lessons/{lesson_id}"]`,
     `learner.answer` `["/lessons/{lesson_id}", "/review/{route_id}"]`, `learner.dispute` `["/progress"]`,
     `recall.review` `["/recall"]`, `habit.intention` `["/habit"]`, `habit.track` `["/progress"]`, each with its
-    WEB-SESSION or WEB-NOTEBOOK items, made in the commit that promotes this revision.
+    WEB-SESSION or WEB-NOTEBOOK items, made in the commit that promotes this revision. The row `auth.signout` ("Sign
+    out", operations.yaml line 111) keeps `a11y: { pages: ["/"] }`: `/` is now the home, so its a11y evidence comes
+    from slice.live.ts's new axe scan of the home (above), not from the list's scan.
