@@ -61,6 +61,38 @@ describe('the six lazy routes (FR-UI-37)', () => {
     }
   });
 
+  it('mounts the four account-wide pages for a learner, and the two book routes are not-found with no book request', async () => {
+    const f = await fixture();
+    const cases: [string, Record<string, () => Response>, RegExp][] = [
+      ['/knowledge', { '/api/kb/sectors': () => json(200, f.sectors_empty) }, /Your knowledge map/],
+      ['/knowledge/sectors/my-notes', { '/api/kb/sector?id=my-notes': () => json(200, f.sector_empty) }, /My notes/],
+      [`/knowledge/findings/${FINDING}`, { [`/api/kb/findings/${FINDING}`]: () => json(200, f.finding) }, /Definition/],
+      ['/knowledge/review', { '/api/kb/review': () => json(200, f.review_empty) }, /Findings to review/],
+    ];
+    for (const [path, routes, heading] of cases) {
+      await mount(path, routes, learner);
+      expect(await screen.findByRole('heading', { name: heading })).toBeTruthy();
+      expect(document.querySelectorAll('main#content')).toHaveLength(1);
+      cleanup();
+    }
+    for (const path of ['/knowledge/book', `/knowledge/book/${MATERIAL}`]) {
+      const page = await mount(path, {}, learner);
+      await waitFor(() => expect(screen.getByText(/not found/i)).toBeTruthy());
+      expect(page.urls.filter((u) => u === '/api/materials' || u.startsWith('/api/kb/turned'))).toEqual([]);
+      cleanup();
+    }
+  });
+
+  it('reaches the page with a non-canonical finding id and a non-hex material raw, with the page’s own text and no /api/kb request', async () => {
+    const finding = await mount('/knowledge/findings/NOT-AN-ID', {});
+    expect(await screen.findByText('This finding could not be found.')).toBeTruthy();
+    expect(finding.urls.filter((u) => u.startsWith('/api/kb/'))).toEqual([]);
+    cleanup();
+    const book = await mount('/knowledge/book/ABC', {});
+    expect(await screen.findByText('This book could not be found.')).toBeTruthy();
+    expect(book.urls.filter((u) => u.startsWith('/api/kb/') || u === '/api/materials')).toEqual([]);
+  });
+
   it('shows the not-found view for a learner on both book routes, with no request to /api/materials or /api/kb/turned', async () => {
     const book = await mount('/knowledge/book', {}, learner);
     await waitFor(() => expect(screen.getByText(/not found/i)).toBeTruthy());

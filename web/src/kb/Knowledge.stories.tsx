@@ -3,6 +3,7 @@
 // with the shell's services over a stub fetch and a memory router, as the pages run in the app.
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { userEvent, within } from 'storybook/test';
 import { createApi } from '../app/api';
 import { ServicesContext } from '../app/context';
 import { stubFetch, themed, withRouter } from '../ui/story';
@@ -14,6 +15,7 @@ import { SectorPage } from './SectorPage';
 import { SectorsPage } from './SectorsPage';
 
 const OWNER = { id: '0b5c1f3e-6d2a-4f7e-9a41-2c8d5e7f9b10', handle: 'ivan', role: 'owner', display_name: 'Ivan', consent: { evaluation: true, tuning: false } };
+const LEARNER = { ...OWNER, handle: 'lc-1a2b', role: 'learner', display_name: 'Анна' };
 const MATERIAL = '3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b';
 const FINDING = '1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d';
 const WALLETS = 'bitcoin/wallets/hd';
@@ -125,3 +127,85 @@ export const BookLight: Story = { render: () => <BookPage material={MATERIAL} />
 export const BookDark: Story = { render: () => <BookPage material={MATERIAL} />, decorators: [withServices(), themed('dark')] };
 export const DownloadLight: Story = { render: () => <DownloadKnowledge />, decorators: [themed('light')] };
 export const DownloadDark: Story = { render: () => <DownloadKnowledge />, decorators: [themed('dark')] };
+
+// FR-KBUI-7's stories: the real maximum body (240 characters, SRV-KB FINDING_CHARS), a 4,000-character stress body, a
+// superseded finding, the learner's view (no passage button), and a finding with eight citations.
+const body240 = `Усиленная деривация защищает дочерние ключи. ${'Ключ '.repeat(38)}`.slice(0, 240);
+const body4000 = 'Стресс-текст для проверки переноса строк. '.repeat(120).slice(0, 4000);
+export const FindingBody240: Story = {
+  render: () => <FindingPage findingId={FINDING} />,
+  decorators: [withServices({ [`/api/kb/findings/${FINDING}`]: { ...finding, body: body240 } }), themed('light')],
+};
+export const FindingBodyStress: Story = {
+  render: () => <FindingPage findingId={FINDING} />,
+  decorators: [withServices({ [`/api/kb/findings/${FINDING}`]: { ...finding, body: body4000 } }), themed('dark')],
+};
+export const FindingSuperseded: Story = {
+  render: () => <FindingPage findingId={FINDING} />,
+  decorators: [
+    withServices({
+      [`/api/kb/findings/${FINDING}`]: { ...finding, state: 'superseded', superseded_by: ['718293a4-b5c6-4a3b-8c4d-5e6f708192a3'] },
+    }),
+    themed('light'),
+  ],
+};
+export const FindingLearner: Story = {
+  render: () => <FindingPage findingId={FINDING} />,
+  decorators: [withServices({ '/api/me': LEARNER }), themed('light')],
+};
+
+// FR-KBUI-8's busy row: the decision's request is held, so the row's buttons stay disabled while the story is open.
+const holdingPosts =
+  (): Decorator =>
+  (Story) => {
+    const base = stubFetch({ ...routes });
+    const http = {
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) =>
+        init?.method === 'POST' ? new Promise<Response>(() => undefined) : base(input, init)) as typeof fetch,
+      onUnauthorized: () => undefined,
+    };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const services = { api: createApi(http), http, notify: () => undefined, navigateAway: () => undefined };
+    return (
+      <ServicesContext.Provider value={services}>
+        <QueryClientProvider client={client}>
+          <Story />
+        </QueryClientProvider>
+      </ServicesContext.Provider>
+    );
+  };
+export const ReviewBusy: Story = {
+  render: () => <ReviewPage />,
+  decorators: [holdingPosts(), themed('light')],
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: /^Accept conclusion 1$/ }));
+  },
+};
+
+// FR-KBUI-9's book: all five marks, a level-9 section, and an empty outline.
+const fiveMarks = {
+  ...turned,
+  sections: ['no_findings', 'no_concepts', 'skim', 'prerequisite', 'read'].map((mark, i) => ({
+    seq: i,
+    level: 1,
+    title: `Раздел ${i + 1}`,
+    pages: [i + 1, i + 2],
+    findings: i,
+    sectors: [WALLETS],
+    concepts: [],
+    mark,
+    missing: mark === 'prerequisite' ? [{ concept: 'con:extended-keys', sectors: [WALLETS] }] : [],
+  })),
+};
+export const BookFiveMarks: Story = {
+  render: () => <BookPage material={MATERIAL} />,
+  decorators: [withServices({ [`/api/kb/turned?material=${MATERIAL}`]: fiveMarks }), themed('light')],
+};
+export const BookEmptyOutline: Story = {
+  render: () => <BookPage material={MATERIAL} />,
+  decorators: [withServices({ [`/api/kb/turned?material=${MATERIAL}`]: { ...turned, sections: [] } }), themed('dark')],
+};
+export const LearnerSectorMap: Story = {
+  render: () => <SectorsPage />,
+  decorators: [withServices({ '/api/me': LEARNER }), themed('dark')],
+};

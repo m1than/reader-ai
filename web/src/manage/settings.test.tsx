@@ -199,6 +199,9 @@ describe('Your data (FR-MANAGE-12)', () => {
       expect(link.getAttribute('href')).toBe('/api/export');
       expect(link.getAttribute('download')).toBe('');
       expect(server.to('/api/export')).toEqual([]);
+      // The section sends no request of its own (INV-MANAGE-1): nothing under /api/kb or /api/export, and no write.
+      expect(server.log.filter((r) => r.path.startsWith('/api/kb') || r.path.startsWith('/api/export'))).toEqual([]);
+      expect(server.writes()).toEqual([]);
       cleanup();
     }
   });

@@ -103,6 +103,21 @@ describe('the finding (FR-KBUI-7)', () => {
     expect(screen.getByText('Required by')).toBeTruthy();
   });
 
+  it('shows the generic message and a Retry for an unknown kind, state or link type, never the server text (FR-KBUI-12)', async () => {
+    const cases: Record<string, unknown>[] = [
+      { ...fx().finding, kind: 'hunch <b>x</b>' },
+      { ...fx().finding, state: 'mystery' },
+      { ...fx().finding, links: [{ ...fx().finding.links[0], type: 'cites' }] },
+    ];
+    for (const body of cases) {
+      await mount(await pageFor(), { findingId: FINDING }, findingRoute(body));
+      expect(await screen.findByText('Something went wrong. Try again.')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+      expect(screen.queryByText(/hunch|mystery|cites/)).toBeNull();
+      cleanup();
+    }
+  });
+
   it('shows the 404 text for an unknown finding', async () => {
     await mount(await pageFor(), { findingId: FINDING }, { [`GET /api/kb/findings/${FINDING}`]: () => json(404, { error: 'finding_not_found' }) });
     expect(await screen.findByText('This finding could not be found.')).toBeTruthy();

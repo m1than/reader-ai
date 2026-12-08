@@ -103,6 +103,15 @@ describe('a book turned around (FR-KBUI-9)', () => {
     expect(await screen.findByText('This book has no active pack.')).toBeTruthy();
   });
 
+  it('shows the generic message and a Retry for an unknown mark, never the server text (FR-KBUI-12)', async () => {
+    const body = structuredClone(fx().turned);
+    body.sections[0].mark = 'mystery <b>x</b>';
+    await mount(await bookPage(), { material: MATERIAL }, turnedRoute(body));
+    expect(await screen.findByText('Something went wrong. Try again.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(screen.queryByText(/mystery/)).toBeNull();
+  });
+
   it('shows the book load error text', async () => {
     await mount(await bookPage(), { material: MATERIAL }, { [`GET /api/kb/turned?material=${MATERIAL}`]: () => json(500, { error: 'x' }) });
     expect(await screen.findByText('The book could not be loaded.')).toBeTruthy();

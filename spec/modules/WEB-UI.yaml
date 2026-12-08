@@ -73,6 +73,12 @@ adr: [ADR-0013, ADR-0020, ADR-0024, ADR-0004, ADR-0012, ADR-0046]
 #   - web/src/app/knowledge-route.test.tsx: the trailing-slash case asserted both possible behaviours with a page-wide
 #     text match, which matched the h1 and the breadcrumb. It now asserts the one behaviour observed at Green: the path
 #     /knowledge/sectors/my-notes/ requests /api/kb/sector?id=my-notes and renders its h1 (the router strips the slash).
+
+# Green note 2026-12-08 (code review round 1, Opus: blocking 8, FR-UI-37's planned route tests). web/src/app/knowledge-route.test.tsx
+# gains: each of the six routes mounted for a learner (the four pages render; the two book routes are not-found with no
+# /api/materials or /api/kb/turned request); a non-canonical finding id and a non-hex material reach their pages raw, with
+# the page's own text and no /api/kb request. No assertion of the existing route cases changes. The header entry of
+# e2e/web/ui/header.spec.ts gains the learner's two entries (Lessons, Knowledge) and a Russian run at 390 px (FR-UI-37 [browser]).
 #     The lazy-chunk check reads the settings chunk's declaration (`const SettingsPage = lazy(withAreas(...))`), which is
 #     where withAreas stands; the settings route itself has none.
 
