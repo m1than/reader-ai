@@ -710,7 +710,10 @@ diagram_revision:
     head assertion of test_migration_db.py follows it (FR-LEARNER-2 as revised). Groups 2 and 3 (events and dedup,
     session roles and versions, with the graph answer grading of FR-LEARNER-6) are one commit, since an event needs
     its session's roles; the test fixtures that gap a concept use two counted answers (rules counted.answer_types),
-    and the duplicate-tuple test inserts a complete row, so the unique index is what refuses it.
+    and the duplicate-tuple test inserts a complete row, so the unique index is what refuses it. Group 4 (export and
+    import keys) is done. Group 5 (the diagnose route): the statement of an existing transition is reused whatever its
+    rules_version, and the review list is ordered and cut by FR-LEARNER-13; its test seeds a second gap on a concept
+    with two counted items.
   promotion: >-
     Promoted from this block (2026-12-08): FR-LEARNER-25, FR-LEARNER-26, FR-LEARNER-27 and VEC-LEARNER-4 joined
     `requirements` and `vectors` as stubs; their `proposed_requirements` and `proposed_vectors` texts are normative.

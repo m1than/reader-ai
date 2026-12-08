@@ -99,12 +99,12 @@ async def test_a_rejected_route_stays_rejected_across_a_rules_deploy(pg: Pg, tmp
 async def test_a_new_transition_records_rules_version_2_and_its_hash(pg: Pg, tmp_path: Path) -> None:
     w = await make_world(pg, tmp_path)
     try:
-        handle = await fresh_learner(w)
+        handle = await route_learner(w)
         first = await seed_session(w, handle, [("k2", "wrong"), ("k3", "wrong")], days_ago=2)
         await run_diagnose(w, handle, first)
-        second = await seed_session(w, handle, [("k1", "wrong"), ("k4", "wrong")], days_ago=1)
-        await run_diagnose(w, handle, second)
-        new = [d for d in await _diagnoses(w, handle) if d["concept"] == "con:longest-chain"]
+        second = await seed_session(w, handle, [("c1", "wrong"), ("c2", "wrong")], days_ago=1)
+        await run_diagnose(w, handle, second)  # a second gap, on con:second: a new transition
+        new = [d for d in await _diagnoses(w, handle) if d["concept"] == "con:second"]
         assert len(new) == 1
         assert new[0]["rules_version"] == 2
         assert str(new[0]["id"]) == _hash(new[0]["rule"], new[0]["concept"], new[0]["events"], 2)
