@@ -1,0 +1,77 @@
+# VEC-HABIT-1 — the habit tracker over study days, hand-built. Days are offsets from 2026-01-01 in the zone
+# (Asia/Dubai). `studied`: the days with at least one study action (FR-HABIT-3). The intention was set on
+# `started_on`. Expected values follow FR-HABIT-4's definitions:
+#   missed(d)        started_on < d < today and d not studied (the day the intention is set is never missed; today
+#                    is never missed, it is not over)
+#   plan             two_minute iff missed(today - 1), else normal
+#   misses           count of missed days
+#   double_misses    count of days d with missed(d - 1) and missed(d)
+#   longest_run_days the most days of a contiguous span of [started_on, today] in which no two consecutive days are
+#                    both missed; current_run_days the same for the span that ends today
+#   days_studied     count of studied days in [started_on, today]
+
+cases:
+  - id: first-day
+    started_on: 0
+    today: 0
+    studied: []
+    expect: { plan: normal, missed_yesterday: false, studied_today: false, misses: 0, double_misses: 0,
+              longest_run_days: 1, current_run_days: 1, days_studied: 0 }
+
+  - id: three-days-studied
+    started_on: 0
+    today: 3
+    studied: [0, 1, 2]
+    expect: { plan: normal, missed_yesterday: false, studied_today: false, misses: 0, double_misses: 0,
+              longest_run_days: 4, current_run_days: 4, days_studied: 3 }
+
+  - id: one-miss-yesterday
+    started_on: 0
+    today: 3
+    studied: [0, 1]
+    expect: { plan: two_minute, missed_yesterday: true, studied_today: false, misses: 1, double_misses: 0,
+              longest_run_days: 4, current_run_days: 4, days_studied: 2 }
+
+  - id: two-misses-in-a-row
+    started_on: 0
+    today: 4
+    studied: [0, 1]
+    # missed 2 and 3: the span breaks between them; [0..2] has 3 days, [3..4] has 2.
+    expect: { plan: two_minute, missed_yesterday: true, studied_today: false, misses: 2, double_misses: 1,
+              longest_run_days: 3, current_run_days: 2, days_studied: 2 }
+
+  - id: setting-day-not-missed
+    started_on: 0
+    today: 2
+    studied: []
+    expect: { plan: two_minute, missed_yesterday: true, studied_today: false, misses: 1, double_misses: 0,
+              longest_run_days: 3, current_run_days: 3, days_studied: 0 }
+
+  - id: every-other-day
+    started_on: 0
+    today: 6
+    studied: [0, 2, 4]
+    expect: { plan: two_minute, missed_yesterday: true, studied_today: false, misses: 3, double_misses: 0,
+              longest_run_days: 7, current_run_days: 7, days_studied: 3 }
+
+  - id: back-today-after-a-miss
+    started_on: 0
+    today: 3
+    studied: [0, 1, 3]
+    expect: { plan: two_minute, missed_yesterday: true, studied_today: true, misses: 1, double_misses: 0,
+              longest_run_days: 4, current_run_days: 4, days_studied: 3 }
+
+  - id: study-before-the-intention-ignored
+    started_on: 5
+    today: 7
+    studied: [1, 2, 3, 5]
+    expect: { plan: two_minute, missed_yesterday: true, studied_today: false, misses: 1, double_misses: 0,
+              longest_run_days: 3, current_run_days: 3, days_studied: 1 }
+
+  - id: three-misses-in-a-row
+    started_on: 0
+    today: 5
+    studied: [0, 1]
+    # missed 2, 3, 4: pairs (2,3) and (3,4); spans [0..2] = 3, [3..3] = 1, [4..5] = 2.
+    expect: { plan: two_minute, missed_yesterday: true, studied_today: false, misses: 3, double_misses: 2,
+              longest_run_days: 3, current_run_days: 2, days_studied: 2 }
