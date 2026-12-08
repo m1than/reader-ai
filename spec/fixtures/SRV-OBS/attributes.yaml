@@ -256,6 +256,11 @@ job_args:
   # Integration note 2026-12-08 (wave5 merge of A2): SRV-PIPELINE FR-PIPELINE-34's `pipeline.sectors` {proposal_id};
   # no attribute key carries a proposal id, so no argument reaches the span.
   pipeline.sectors: {}
+  # Integration note 2026-12-08 (wave5 merge of A1): SRV-EVENTS FR-EVENTS-46's dev.sleep and SRV-NOTIFY's
+  # notify.deliver and notify.pump copy no argument to a span (ids, a nonce and a bound only).
+  dev.sleep: {}
+  notify.deliver: {}
+  notify.pump: {}
 
 resource: { keys: [service.name, service.version], service.name: { enum: [reader-api, reader-worker] } }
 instrumentation_scope: { name: reader, version: null }
