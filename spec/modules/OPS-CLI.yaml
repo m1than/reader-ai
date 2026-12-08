@@ -1207,7 +1207,7 @@ kernel_runtime_b_revision:
 mcp_profile_revision:
   task: V/stage-6-7
   status: proposed
-  review: "pending deep-reviewer (one round; small ops change, not a complex area)"
+  review: "deep-reviewer until approve (complex areas: secrets, the db-password delivery to mcp; MCP authorization, the /mcp surface goes live). Round 1: changes (1 blocking: this review line; non-blocking 2, 5-9 applied: two test_profiles.py H2 entries, the recorded-profile reason, the mem_limit note, the stage-7 live check, stale texts in e2e/live/stage-1.sh, OPS-DEPLOY and SRV-MCP, the withdrawal wording)"
   why: >-
     deploy/compose.yaml runs the `mcp` service only in profile `mcp` (OPS-DEPLOY FR-DEPLOY-1), and FR-CLI-5's
     `choose_profiles` never selects it. Under `reader up`, Caddy's exact path `/mcp` → `mcp:8001` (OPS-DEPLOY
@@ -1226,15 +1226,21 @@ mcp_profile_revision:
       text: >-
         As approved, plus: `reader up` always activates `mcp` (SRV-MCP's service), under either kernel runtime and
         whatever reader.yaml holds; `choose_profiles` always includes it, so `reader doctor` checks with it too. `mcp`
-        is an optional profile like `agents` and `observability`: it is written to `run/profiles` with the other
-        chosen optional profiles (sorted), `recorded_profiles` keeps it, so status, down, bootstrap, trust, backup
+        is a recorded profile like `agents` and `observability`: it is written to `run/profiles` with the other
+        chosen recorded profiles (sorted), `recorded_profiles` keeps it, so status, down, bootstrap, trust, backup
         and restore render the model with it once a `reader up` has recorded it, and the withdrawal rule applies to
-        it as to the others (it never fires today, since `mcp` is always chosen; a stack recorded before this
-        revision lacks `mcp` in `run/profiles`, so nothing is withdrawn and the next `up` starts it). With `mcp`
+        it as to the others (it cannot fire while choose_profiles always includes mcp; a stack recorded before this
+        revision lacks `mcp` in `run/profiles`, so nothing is withdrawn and the next `up` starts it). `mcp` is a
+        recorded profile rather than part of ACTIVE_PROFILES so that status, down and backup on a stack started
+        before this revision do not render a service that was never started. With `mcp`
         active, mcp is in the consumer set and receives `db-password` at its rendered uid (10001), and FR-CLI-10's
-        exit 0 waits for its healthcheck too.
+        exit 0 waits for its healthcheck too. Its memory cap is the mem_limit (1 GiB) inherited from compose.yaml's
+        server anchor; its idle use has not been measured.
       tests_planned:
         - "change server/tests/cli/test_profiles.py [unit]: choose_profiles includes mcp with and without a provider and with the agent-proxy image missing; every up argv carries --profile mcp in sorted order (agents, kernels, mcp); run/profiles holds mcp; status renders with a recorded mcp; a failed up leaves the previous record"
+        - "change server/tests/cli/test_profiles.py [unit] test_doctor_checks_with_the_profiles_up_would_choose: the rendered profiles are [agents, kernels, mcp]"
+        - "change server/tests/cli/test_profiles.py [unit] test_withdrawn_agents_profile_removes_agent_proxy: run/profiles is exactly [mcp]"
+        - "live e2e/live/stage-7.sh: /mcp without a token answers 401 (the upstream exists) and `find` over /mcp with a token answers"
         - "change server/tests/cli/test_observability.py [unit]: OPTIONAL_PROFILES contains mcp; choose_profiles is (mcp, observability) when enabled and (mcp,) when disabled; the up argv profiles are kernels, mcp, observability; run/profiles holds mcp and observability"
         - "change server/tests/cli/test_up.py [unit]: the build and up argv prefixes carry --profile agents, --profile kernels, --profile mcp before -f (the exact-prefix asserts at the start-order and argv tests)"
   paired_changes:

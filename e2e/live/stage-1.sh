@@ -49,7 +49,7 @@ CACERT="$WORK/caddy-root.crt"   # public root certificate, not a secret
 PROJECT="$(reader status --config "$CONFIG" --json 2>/dev/null | jq -r '.project // empty' || true)"
 PROJECT="${PROJECT:-reader}"
 dc() { docker compose -p "$PROJECT" "$@"; }
-CONSUMERS="postgres api worker worker-judge"   # default-profile secret consumers (mcp, agent-proxy: later stages)
+CONSUMERS="postgres api worker worker-judge"   # default-profile secret consumers (mcp: profile mcp, always on under reader up; agent-proxy: profile agents)
 PY() { (cd "$ROOT/server" && uv run --quiet python -I "$@"); }
 
 # Runs a helper that prints `PASS name` / `FAIL name` lines and folds them into lib.sh's counters.

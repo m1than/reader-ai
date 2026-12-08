@@ -14,7 +14,8 @@
 #   one network could reach each other (ADR-0022: no service other than the declared caller reaches a kernel);
 #   `agentnet` and `egress` come from ADR-0025.
 # - Services: ADR-0012 and the roadmap counted six in stage 1. Here the default profile is four (caddy, api, worker,
-#   postgres); `mcp` waits for SRV-MCP (stage 7) in profile `mcp`; kernels arrive with OPS-SANDBOX (stage 4) in profile
+#   postgres); `mcp` waits for SRV-MCP (stage 7) in profile `mcp`, which `reader up` always turns on (OPS-CLI
+#   mcp_profile_revision); kernels arrive with OPS-SANDBOX (stage 4) in profile
 #   `kernels`; agent-proxy with SRV-AGENT (stage 5) in profile `agents`; Rotel and the trace backend with SRV-OBS.
 
 id: OPS-DEPLOY
