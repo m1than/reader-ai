@@ -1183,7 +1183,7 @@ operations:
     title: Receive my events live over the event stream
     surface: [web]
     specs: [SRV-EVENTS]
-    routes: ["GET /api/events"]
+    routes: ["GET /api/events", "POST /api/dev/ping", "POST /api/dev/sleep", "GET /api/dev/sleep/{nonce}"]
     gate: tracked
     criteria:
       functional: { items: [FR-EVENTS-44, FR-EVENTS-43], missing: "no live run yet (the stage-2 live check)" }
