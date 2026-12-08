@@ -6,6 +6,7 @@ the migration's trigger, and the account delete (paired SRV-AUTH FR-AUTH-40/-43)
 
 from __future__ import annotations
 
+import secrets
 import uuid
 from pathlib import Path
 from typing import Any
@@ -168,4 +169,31 @@ async def test_trigger_and_account_delete(pg: Pg, tmp_path: Path) -> None:
 
     assert any("mcp_tokens" in str(s) for s in _DELETE_ACCOUNT)
     assert row.id
+    await w.engine.dispose()
+
+
+async def test_a_token_alone_is_not_user_data(pg: Pg, tmp_path: Path) -> None:
+    """A fresh account holding only a PAT owns no data (owns_data is false) and its deletion succeeds."""
+    from reader.auth.manage import _DELETE_ACCOUNT, owns_data
+
+    w = await make_world(pg, tmp_path)
+    async with w.engine.begin() as conn:
+        fresh = (
+            await conn.execute(
+                text(
+                    "INSERT INTO users (handle, role, webauthn_user_id, display_name, consent_evaluation,"
+                    " handle_skeleton) VALUES ('lone', 'learner', :w, 'lone', false, 'lone') RETURNING id"
+                ),
+                {"w": secrets.token_bytes(64)},
+            )
+        ).scalar_one()
+    await _issue(w.engine, fresh)
+    async with w.engine.connect() as conn:
+        assert await owns_data(conn, fresh) is False
+    async with w.engine.begin() as conn, conn.begin_nested():
+        for statement in _DELETE_ACCOUNT:
+            await conn.execute(statement, {"u": fresh, "h": "lone"})
+    async with w.engine.connect() as conn:
+        gone = (await conn.execute(text("SELECT count(*) FROM users WHERE id = :u"), {"u": fresh})).scalar()
+    assert gone == 0
     await w.engine.dispose()
