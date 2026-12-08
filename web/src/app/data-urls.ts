@@ -17,12 +17,14 @@ export interface DataUrlRow {
   fileSites: number;
   /** Sites in the production build (all rows: 13). */
   buildSites: number;
+  /** The package's package-lock.json entry, when its package.json does not tell the release (the vendored tarball). */
+  lock?: { resolved: string; integrity: string };
 }
 
 // Row 1's version is the installed package.json's "0.0.0": the vendored tarball (web/vendor/acme-ui-v0.1.0.tgz, release
 // v0.1.0) does not stamp its release in package.json, so a new release is caught by the pinned site counts instead.
 export const DATA_URL_SITES: readonly DataUrlRow[] = [
-  { id: 'library-sort-mask', literal: 'data:image/svg+xml,%3Csvg', package: '@acme/ui', version: '0.0.0', file: 'dist/styles.css', fileSites: 1, buildSites: 2 },
+  { id: 'library-sort-mask', literal: 'data:image/svg+xml,%3Csvg', package: '@acme/ui', version: '0.0.0', file: 'dist/styles.css', fileSites: 1, buildSites: 2, lock: { resolved: 'file:vendor/acme-ui-v0.1.0.tgz', integrity: 'sha512-oKw8/cgBLoTm8LXQ5Q7VkfNqXAgkLDZU21SAUgkdFNmFuoKhFMNPdhktFY/kA1DqaoNa7GbLAxDdE/9GQ6FXHg==' } },
   { id: 'codemirror-highlight-tab', literal: 'data:image/svg+xml,<svg', package: '@codemirror/view', version: '6.43.15', file: 'dist/index.js', fileSites: 1, buildSites: 1 },
   { id: 'mermaid-config-sanitizer', literal: 'data:"', package: 'mermaid', version: '11.17.2', file: 'dist/chunks/mermaid.core/chunk-DU6HZSFF.mjs', fileSites: 1, buildSites: 1 },
   { id: 'mermaid-to-excalidraw-graph-image', literal: 'data:image/svg+xml;base64,', package: '@excalidraw/mermaid-to-excalidraw', version: '2.2.2', file: 'dist/parseMermaid.js', fileSites: 1, buildSites: 1 },

@@ -84,6 +84,10 @@ const pinFindings = (rows: readonly DataUrlRow[]): string[] => {
     if (installed(r.package).version !== r.version) found.push(`${r.package}: installed ${installed(r.package).version}, pinned ${r.version}`);
     const n = sites(readFileSync(`${webRoot}node_modules/${r.package}/${r.file}`, 'utf8')).filter((s) => matchesLiteral(s, r.literal)).length;
     if (n !== r.fileSites) found.push(`${r.package}: ${n} sites in ${r.file}, pinned ${r.fileSites}`);
+    if (r.lock !== undefined) {
+      const entry = (JSON.parse(readFileSync(`${webRoot}package-lock.json`, 'utf8')) as { packages: Record<string, { resolved?: string; integrity?: string }> }).packages[`node_modules/${r.package}`];
+      if (entry?.resolved !== r.lock.resolved || entry?.integrity !== r.lock.integrity) found.push(`${r.package}: lockfile entry differs from the pinned tarball`);
+    }
   }
   for (const b of BARE_SCHEME_COMPARES) if (installed(b.package).version !== b.version) found.push(`${b.package}: installed ${installed(b.package).version}, pinned ${b.version}`);
   return found;
@@ -143,6 +147,7 @@ describe('build (FR-UI-9)', () => {
     expect(siteFindings(rows.filter((_, i) => i !== 5), chunks).join('\n')).toContain('site outside the rows');
     expect(pinFindings(rows.map((r, i) => (i === 7 ? { ...r, version: '0.0.1' } : r))).join('\n')).toContain(`${rows[7]!.package}: installed`);
     expect(pinFindings(rows.map((r, i) => (i === 11 ? { ...r, fileSites: 6 } : r))).join('\n')).toContain('sites in dist/prod/chunk-K2UTITRG.js');
+    expect(pinFindings(rows.map((r, i) => (i === 0 ? { ...r, lock: { ...r.lock!, integrity: 'sha512-x' } } : r))).join('\n')).toContain('lockfile entry differs');
     const initial = chunks.find((c) => c.initial && c.asset.endsWith('.js'))!;
     const injected = (c: Chunk, extra: string, sources: string[] = c.sources) => chunks.map((x) => (x === c ? { ...c, text: `${c.text};${extra}`, sources } : x));
     expect(siteFindings(rows, injected(initial, 'var u="data:image/png;base64,AAAA"')).join('\n')).toContain(`site outside the rows: ${initial.asset}`);
