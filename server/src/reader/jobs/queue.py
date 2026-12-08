@@ -23,8 +23,9 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from reader.events.payload import add_secret_values
 from reader.jobs.catalog import SWEEP_PRIORITY, Catalog
-from reader.jobs.lanes import JUDGE_QUEUE, LANES, Lane, lane_queues
+from reader.jobs.lanes import JUDGE_QUEUE, LANES, Lane, lane_queues, tick_queue
 from reader.jobs.model import (
     JUDGE_GC_TASK,
     JUDGE_REAP_TASK,
@@ -204,6 +205,7 @@ class Jobs:
         self.catalog = catalog
         self.lane = lane
         self._secrets = tuple(secret_values)
+        add_secret_values(self._secrets)  # FR-EVENTS-42: `append` checks the process's resolved secret values
         self.retry_delay = retry_delay
         for kind in catalog.values():
             self._register(kind)
@@ -247,7 +249,8 @@ class Jobs:
                 log.warning("periodic enqueue failed: kind=%s", kind.name)
 
         name = f"{kind.name}.tick"
-        task = self.app.task(name=name, queue=SWEEP_TASK, queueing_lock=name, priority=SWEEP_PRIORITY)(tick)
+        queue = tick_queue(kind)  # FR-EVENTS-49: a claimed queue's lane runs its ticks
+        task = self.app.task(name=name, queue=queue, queueing_lock=name, priority=SWEEP_PRIORITY)(tick)
         self.app.periodic(cron=cron, periodic_id=name)(task)
 
     def _register_collectors(self) -> None:
@@ -732,8 +735,18 @@ class Jobs:
                     ),
                     {"k": name, "s": seconds},
                 )
-        await self.app.job_manager.delete_old_jobs(
-            nb_hours=24, queue=JUDGE_QUEUE, include_failed=True, include_cancelled=True, include_aborted=True
+        # FR-EVENTS-48: every queue whose kinds all set `key_retention_s` (today `judge` and `notify`).
+        for queue in self._all_retention_queues():
+            await self.app.job_manager.delete_old_jobs(
+                nb_hours=24, queue=queue, include_failed=True, include_cancelled=True, include_aborted=True
+            )
+
+    def _all_retention_queues(self) -> list[str]:
+        queues = {k.queue for k in self.catalog.values()}
+        return sorted(
+            q
+            for q in queues
+            if all(k.key_retention_s is not None for k in self.catalog.values() if k.queue == q)
         )
 
     async def _prune_periodic(self) -> None:
