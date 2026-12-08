@@ -11,7 +11,8 @@ const writes = (page: Page) => {
   const out: Array<{ method: string; path: string; body: unknown }> = [];
   page.on('request', (r: Request) => {
     const url = new URL(r.url());
-    if (!url.pathname.startsWith('/api/') || r.method() === 'GET') return;
+    // The lesson session's own traffic (WEB-SESSION FR-SESSION-2: the open and the end) is not a manage write.
+    if (!url.pathname.startsWith('/api/') || url.pathname.startsWith('/api/learner/sessions') || r.method() === 'GET') return;
     out.push({ method: r.method(), path: url.pathname + url.search, body: r.postData() ? JSON.parse(r.postData()!) : undefined });
   });
   return out;
