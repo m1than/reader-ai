@@ -150,7 +150,7 @@ defers:
 # questions, all applied below; the open questions are gone, their answers are spec text (see `decisions`).
 revision_b3:
   status: proposed
-  review: "deep-reviewer (Opus) round 1: changes, 6 blocking; all applied in <sha>. The 12 non-blocking findings and the answers to the 8 open questions are applied as spec text in the same commit, with the paired WEB-UI (FR-UI-37), WEB-MANAGE (FR-MANAGE-12) and OPS-DOD notes and VEC-KBUI-2 (spec/fixtures/WEB-KB/knowledge.json). Not approved: round 2 next."
+  review: "deep-reviewer (Opus) round 1: changes, 6 blocking; all applied in da14b41f. The 12 non-blocking findings and the answers to the 8 open questions are applied as spec text in the same commit, with the paired WEB-UI (FR-UI-37), WEB-MANAGE (FR-MANAGE-12) and OPS-DOD notes and VEC-KBUI-2 (spec/fixtures/WEB-KB/knowledge.json). Not approved: round 2 next."
   adr: [ADR-0015, ADR-0039, ADR-0041, ADR-0017]
   adr_note: >-
     ADR-0015 (the book turned around) and ADR-0017 (data ownership and the export) are `proposed`, not accepted. This
