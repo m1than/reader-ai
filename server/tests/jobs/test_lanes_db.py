@@ -424,7 +424,7 @@ async def test_a_periodic_kind_on_the_notify_queue_ticks_and_runs_on_the_notify_
     )
     async with jobs_env(pg, kinds=[*_kinds(), kind]) as env:
         assert env.app.tasks[f"{PERIODIC}.tick"].queue == "notify"
-        await env.jobs.enqueue(HOLD, {"request_id": "held", "sleep_s": 8})
+        await env.jobs.enqueue(HOLD, {"request_id": "held", "sleep_s": 15})
 
         async def ran_on_notify() -> bool:
             # the tick and the kind's run, both succeeded on the notify queue (main does not serve it)

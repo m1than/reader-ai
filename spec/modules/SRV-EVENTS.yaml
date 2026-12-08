@@ -1247,8 +1247,11 @@ tests_planned:
 #
 # A1 round 3 (V/events-notify, 2026-12-08, deep-reviewer, changes): blocking 1, FR-EVENTS-49 (tests/jobs/test_lanes_db.py):
 # the two notify-lane tests asserted that HOLD was `doing` after notify had already run, which raced: the notify tick
-# finished before main took the long job (3 of 4 runs failed). Each test now first waits until HOLD is `doing`, then waits
+# finished before main took the long job (3 of 4 runs measured by the Opus deep-reviewer, round 3 (2026-12-08) failed).
+# Each test now first waits until HOLD is `doing`, then waits
 # for the notify-lane predicate, then asserts HOLD is still `doing`. The `_doing` helper reads procrastinate's status by lock.
 # Item 5 (SRV-EVENTS FR-EVENTS-44 docstring in tests/events/test_sse_db.py): stray line breaks in the normal-close docstring
 # are rewrapped; no behaviour changes.
+# A1 round 4 (V/events-notify, 2026-12-08, deep-reviewer, VERDICT approve): the periodic notify-lane test holds the main
+# lane with HOLD sleep_s 15 (was 8), so the held job outlasts the notify run with margin. No other behaviour change.
 
