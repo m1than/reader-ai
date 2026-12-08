@@ -29,6 +29,7 @@ import { DiagramSlot, diagramLang, graphOutcome, sourceWithoutDiagramFences, spe
 import { RecallCard } from './RecallCard';
 import { LessonSessionContext, type LessonSessionState } from './session-context';
 import type { RevisionItem, SessionBody } from '../session/api';
+import { useFocusOn } from '../session/focus';
 import { gradedOf } from '../session/cells';
 import { buildEvent, type LearnerEvent, type PostReply } from '../session/events';
 import { GraphAnswer, type GraphItem } from '../diagram/GraphAnswer';
@@ -743,6 +744,9 @@ export function LessonView({
   const [focused, setFocused] = useState<string | null>(null);
   const [contentsOpen, setContentsOpen] = useState(false);
   const [tutorOpen, setTutorOpen] = useState(false);
+  // WEB-SESSION FR-SESSION-11: focus mode keeps the tutor panel on screen.
+  const focusOn = useFocusOn();
+  const panelOpen = tutorOpen || focusOn;
   const opener = useRef<HTMLElement | null>(null);
   const askButton = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -977,9 +981,10 @@ export function LessonView({
       </div>
       {extras?.after?.(labels)}
       {aside && (
-        <div className="lesson-aside" data-open={tutorOpen}>
-          {aside(focused, focused ? (labels.get(focused) ?? null) : null, { open: tutorOpen, close: closeTutor })}
-        </div>
+        // A complementary landmark for the tutor panel (WEB-SESSION FR-SESSION-11 keeps it in focus mode).
+        <aside className="lesson-aside" data-open={panelOpen} aria-label={t('contents.tutor')}>
+          {aside(focused, focused ? (labels.get(focused) ?? null) : null, { open: panelOpen, close: closeTutor })}
+        </aside>
       )}
       <Dialog.Root open={confirm} onOpenChange={setConfirm}>
         <Dialog.Portal>

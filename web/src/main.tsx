@@ -6,8 +6,12 @@ import './ui/app.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppRoot } from './app/AppRoot';
+import { installFocusKey } from './session/focus-key';
 import { bootLocale } from './ui/i18n';
 import './ui/ru-loaders';
+
+// WEB-SESSION FR-SESSION-11: the focus key is installed as the script loads, so a key pressed before React's first commit counts.
+installFocusKey();
 
 const render = () =>
   createRoot(document.getElementById('root')!).render(
