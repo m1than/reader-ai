@@ -1326,6 +1326,10 @@ goal_delete_revision:
 # finds the task unreferenced, and some earlier test kept it alive. The helper now passes the task's exception to
 # the loop's exception handler, the same call Task.__del__ makes, so the record is emitted at a fixed point. The
 # formatting under test (serving_logs' record format, the canary checks, one line per record) is unchanged.
+# Second Green note 2026-12-08: the full suite still failed with one extra stderr line, a "Task exception was never
+# retrieved" record from an earlier test's task, collected by the garbage collector during this test's capture. The
+# test now collects garbage and drains stderr before its own records, so only its own lines are counted. Its
+# expected records and canary checks are unchanged.
 wiring_revision:
   task: V/wiring (B4)
   status: approved

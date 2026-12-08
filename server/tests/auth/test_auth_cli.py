@@ -10,6 +10,7 @@ READER_SECRETS_ROOT and READER_RUN_DIR; the defaults are the container paths (po
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import logging
 import re
@@ -445,6 +446,9 @@ def test_serving_logs_show_third_party_errors_without_stack_or_args(
     from reader.serve.main import serving_logs
 
     serving_logs()
+    # Records of tasks that earlier tests left unretrieved are collected here, not in our window: drop them.
+    gc.collect()
+    capsys.readouterr()
     secret = "CANARY-arg-" + "y" * 12
 
     def fail() -> None:
