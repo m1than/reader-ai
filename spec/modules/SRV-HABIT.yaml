@@ -420,6 +420,9 @@ open_points:
 # serializes them; the second finds the cue row sent).
 # Green note 2026-12-08 (code review round 2), FR-HABIT-11 and INV-HABIT-2 (tests/habit/test_cues_db.py): a store-level test
 # pins insert_cue: the first call for a learner's course and day returns True, a second returns False, and one row remains.
+# Green note 2026-12-08 (code review round 2), FR-HABIT-6 (tests/habit/test_cues_db.py): the retry-after-window test uses a
+# fixed 10:00 cue with its attempt at 10:01 and its retry at 13:00 on the same zone date, so it does not depend on the
+# clock's time of day (the earlier now-relative cue crossed midnight in the evening).
 # Green note 2026-12-08 (code review round 2), FR-HABIT-6 and FR-HABIT-11 (tests/habit/test_cue_jobs_db.py): the job-level
 # one-learner-failure test: one habit.cues tick enqueues both learners' sends; Anna's notifier raises a transient
 # OperationalError on every attempt, so her key ends dead; Ben's cue row exists, the notifier recorded only Ben, and

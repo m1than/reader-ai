@@ -278,16 +278,18 @@ async def test_a_downstream_delivery_failure_leaves_the_produced_count_unchanged
 @pytest.mark.anyio
 async def test_a_retry_after_the_cue_window_is_dropped(habit_world: Any) -> None:
     cues = need("reader.habit.cues")
-    now = await scalar(habit_world, "SELECT now()")
+    # A fixed daytime cue (10:00) with moments on today's zone date, so the retry is always on the same day.
+    day = (await scalar(habit_world, "SELECT now()")).astimezone(ZONE).date()
     anna, course = habit_world.users["anna"], habit_world.courses["anna"]
-    await _save_intention(habit_world, (now.astimezone(ZONE) - timedelta(minutes=1)).strftime("%H:%M"))
+    await _save_intention(habit_world, "10:00")
     recording = _Recording(fail_for=anna)
+    attempt = datetime.combine(day, time(10, 1), tzinfo=ZONE)  # inside the window
     with pytest.raises(RuntimeError):  # the failed transaction rolls back, the cue row with it
         async with habit_world.engine.begin() as conn:
-            await cues.send_one(conn, recording, anna, course, now.astimezone(ZONE).date(), now)
-    later = now + timedelta(hours=3)  # past today's 120-minute window: the retry is not due any more
+            await cues.send_one(conn, recording, anna, course, day, attempt)
+    later = datetime.combine(day, time(13, 0), tzinfo=ZONE)  # 180 minutes on: past the 120-minute window
     async with habit_world.engine.begin() as conn:
-        assert await cues.send_one(conn, recording, anna, course, now.astimezone(ZONE).date(), later) is False
+        assert await cues.send_one(conn, recording, anna, course, day, later) is False
     assert recording.calls == []
     assert await scalar(habit_world, "SELECT count(*) FROM habit_cues") == 0
 
