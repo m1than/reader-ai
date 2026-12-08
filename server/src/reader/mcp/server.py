@@ -386,6 +386,15 @@ def _propose_lock(owner_id: uuid.UUID) -> int:
     return int.from_bytes(raw[:8], "big", signed=True)
 
 
+async def _token_label(principal: PrincipalFn) -> str:
+    """FR-MCP-8: the token id for a log line; `-` when there is no valid principal or it cannot be read."""
+    try:
+        who = await principal()
+    except Exception:
+        return "-"
+    return str(who.token_id) if who else "-"
+
+
 def _cards(payload: Mapping[str, Any]) -> int:
     cards = payload.get("cards")
     return len(cards) if isinstance(cards, list) else 0
@@ -459,6 +468,7 @@ def build(engine: AsyncEngine, *, principal: PrincipalFn, policy: PolicyFn | Non
     async def call_tool(ctx: Any, params: CallToolRequestParams) -> CallToolResult:
         name = params.name
         if name not in _BY_NAME:
+            log.info("mcp.call tool=- token=%s outcome=not_found cards=0", await _token_label(principal))
             body = json.dumps({"error": "not_found"})
             return CallToolResult(content=[TextContent(text=body)], is_error=True)
         outcome, payload = await guarded(name, params.arguments if params.arguments is not None else {})
@@ -488,6 +498,7 @@ def build(engine: AsyncEngine, *, principal: PrincipalFn, policy: PolicyFn | Non
                 "open", {"id": urllib.parse.unquote(uri[len("reader://card/") :])}
             )
         else:
+            log.info("mcp.call tool=- token=%s outcome=not_found cards=0", await _token_label(principal))
             outcome, payload = "not_found", None
         if payload is None:
             raise MCPError(-32002 if outcome == "not_found" else -32602, outcome)

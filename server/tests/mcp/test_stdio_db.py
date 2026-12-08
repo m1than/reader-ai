@@ -1,7 +1,7 @@
 """SRV-MCP FR-MCP-7: `reader-server --role mcp --stdio` with READER_MCP_TOKEN, over pipes; a revoked
 token stops the next call; bad tokens and argument errors; a stop signal ends an idle process. [db]
 
-@trace FR-MCP-7 INV-MCP-3
+@trace FR-MCP-7 FR-MCP-8 INV-MCP-3
 """
 
 from __future__ import annotations

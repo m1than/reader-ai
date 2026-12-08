@@ -222,12 +222,12 @@ requirements:
   - id: FR-MCP-8
     text: >-
       **Log.** One INFO record per tool call or resource read on logger `reader.mcp`: `mcp.call tool=<name|resource>
-      token=<uuid|-> outcome=<ok|code|internal|cancelled> cards=<n>` (cards 0 for brain_map and propose; the token is
-      read first, so every outcome carries its id, and `-` only when the call ends during that read), never the
-      query, an id
-      argument, a URI, a body or a result. The SDK's own loggers (`mcp` and its children) are set to WARNING in the
-      mcp process, and every handler catches its own exceptions (a bug answers the tool error `internal` and logs the
-      exception type only), so no SDK record carries a resource URI. `find` and `open` create SRV-SEARCH's text-free
+      token=<uuid|-> outcome=<ok|code|internal|cancelled|not_found> cards=<n>` (cards 0 for brain_map and propose).
+      The token is read first, so every outcome carries its id; `-` appears only when there is no valid principal.
+      An unknown tool or resource name logs `tool=-` with outcome `not_found` and never echoes the name. The record
+      never carries a query, an id argument, a URI, a body or a result. The SDK's own loggers (`mcp` and its children)
+      are set to WARNING in the mcp process, and every handler catches its own exceptions (a bug answers the tool
+      error `internal`, logged at WARNING with the exception type only), so no SDK record carries a resource URI. `find` and `open` create SRV-SEARCH's text-free
       spans with channel `mcp` (not exported in v1, see the header).
 
 invariants:
@@ -331,11 +331,14 @@ review: "deep-reviewer (Fable), 2026-12-07. Spec round 1 on 0631263d: changes �
   (not a count); test_client_db.py asserts both. Fifth Green pass (2026-12-08, Astra round 2, Opus): FR-MCP-7 — the
   token is read and removed before the heads wait, verified by digest after it, and stdin is read through a
   cancellable pipe, so a stop returns normally (the os._exit of the fourth pass is gone); test_stdio_db.py pins
-  the removal for valid, unknown and malformed tokens. Sixth Green pass (2026-12-08, Astra round 3, Opus): FR-MCP-8 —
+  the removal for valid, unknown and malformed tokens. Sixth Green pass (2026-12-08, Astra round 3, Opus; SUPERSEDED
+  by the Seventh pass below, which says a cancelled propose saves no finding): FR-MCP-8 —
   a tool call cancelled by a stop logs `outcome=cancelled` and re-raises; a cancelled `propose` may or may not have
   saved its finding, and the log line does not say which. FR-MCP-7 — the stdin check (`stdin_not_pipe`), the
   fd-0 flag restore and the closed dup; test_stdio_db.py pins the cancelled propose (held on a table lock), the
   stdin check and the removal. Seventh Green pass (2026-12-08, Astra round 4, Opus): FR-MCP-8 — the principal is
   read before the tool, so a cancelled or refused call logs the token id (no second lookup); the cancelled propose
   test matches the token id, filters pg_stat_activity to the current database, and asserts that nothing was saved
-  (the cancelled insert cannot commit)."
+  (the cancelled insert cannot commit). FR-MCP-8 — unknown tool or resource names log `tool=- outcome=not_found`
+  with the token id (`_token_label`), and internal errors log at WARNING. Review record: Opus deep-reviewer, 5
+  rounds (A7, 2026-12-08), verdict approve on round 5."
