@@ -1,6 +1,6 @@
 """SRV-AUTH database: migrations, schema ownership, startup user sync, cleanup.
 
-@trace FR-AUTH-1 FR-AUTH-17 INV-AUTH-8 INV-AUTH-9 INV-AUTH-5
+@trace FR-AUTH-1 FR-AUTH-17 INV-AUTH-8 INV-AUTH-9 INV-AUTH-5 FR-AUTH-51
 """
 
 from __future__ import annotations
@@ -39,6 +39,7 @@ def test_version_locations_are_a_declared_list() -> None:
         "learner/migrations",  # SRV-LEARNER FR-LEARNER-2 paired change (FR-AUTH-1 note)
         "goal/migrations",  # SRV-GOAL FR-GOAL-2 paired change (FR-AUTH-1 note)
         "recall/migrations",  # SRV-RECALL FR-RECALL-9 paired change (FR-AUTH-1 note)
+        "habit/migrations",  # SRV-HABIT FR-AUTH-51 (B4 wiring, FR-AUTH-1)
         "mcp/migrations",  # SRV-MCP FR-MCP-1 paired change (FR-AUTH-1 note)
         "events/migrations",  # SRV-EVENTS FR-EVENTS-41 paired change (FR-AUTH-1 note)
         "notify/migrations",  # SRV-NOTIFY FR-NOTIFY-4 paired change (FR-AUTH-1 note)

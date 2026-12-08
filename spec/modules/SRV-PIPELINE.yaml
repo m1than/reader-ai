@@ -777,7 +777,7 @@ requirements:
       call, lock and recheck the proposal: only if it remains `drafting` may the worker store output and transition it
       to `proposed`; if replaced/withdrawn while the call ran, it stores no output/state transition and emits no
       signal, but still reconciles cost. On success, in one transaction: the row becomes `proposed` with `sectors`,
-      `model`, `cost_usd`, `outline_cut`, and `signals.gate_waiting(conn, owner, "g1", proposal_id)` (Q5). An FR-AGENT-9
+      `model`, `cost_usd`, `outline_cut`, and `signals.gate_waiting(conn, owner, "g1", proposal_id)` awaited (the seam is a coroutine, FR-PIPELINE-44; Q5). An FR-AGENT-9
       budget refusal is persisted as status `refused` and its exact refusal code in `refused`; it makes no provider
       call and is not retried. A job that dies after its configured attempts leaves status `drafting`; the read derives
       `failed` from the dead key (SRV-EVENTS `job_status`). Nothing is written to `course_plans`, SRV-PLAN's tables or
@@ -814,8 +814,10 @@ requirements:
       gains `g2_state`: null while the run is not finished or is cancelled; `not_publishable` when its G2 report's
       `publishable` is false (or it has none); `published` when the lesson's `published_sha256` equals the run's
       `final_sha256`; `stale` when the lesson's current revision (FR-LESSON-4) is no longer the run's `final_sha256`;
-      otherwise `waiting`. The findings step that writes a publishable G2 report calls
-      `signals.gate_waiting(conn, owner, "g2", run_id)` in its transaction (Q5). `POST /api/compiles/{run_id}/publish`
+      otherwise `waiting`. The findings step that writes a publishable G2 report awaits
+      `signals.gate_waiting(conn, owner, "g2", run_id)` in its transaction only when its guarded UPDATE
+      (`… AND cancelled_at IS NULL RETURNING id`) matched the run's row (FR-PIPELINE-45; Q5); a cancelled run's
+      findings step neither writes the report nor signals. `POST /api/compiles/{run_id}/publish`
       (owner only, 404 otherwise; body ignored), on the run's lesson row FOR UPDATE and the lesson gate of FR-PIPELINE-22
       (404 for a deleted lesson, 409 `lesson_inactive` for a skipped lesson or an archived course; FR-PIPELINE-40): a run
       that is not `waiting` answers 409 with its `g2_state` as the error (`not_publishable`, `stale`; `not_finished` for
@@ -895,6 +897,64 @@ requirements:
       `spent_usd` values, and each `by_task` entry is the sum of the runs' task amounts, all from the same rows.
     tests_planned:
       - "test_gates_db.py [db]: a settlement committed on a second connection after the first ledger read of the request does not appear in that response (a test seam, `reader.pipeline.gates.after_first_ledger_read`, is called once and holds the second connection's commit); the response's lesson total equals the sum of its run totals and its by_task equals the per-task sums; the next request shows the settlement"
+# Green note 2026-12-08 (code review round 1), FR-PIPELINE-43..45 (tests/pipeline/test_events_db.py): the replay test
+# re-runs a recorded step and checks that no event is added; a failed stage_done append leaves no step row and no
+# event; a second connection sees neither the step row nor its event before the commit; a run cancelled during its
+# findings step (cancel in the same transaction, before the guarded UPDATE) and a budget-refused run append no
+# pipeline.g2_waiting and write no publishable report; a g2 event has its delivery row for a linked chat; status
+# reads append nothing. The G1 test links a chat and asserts exactly one delivery row for pipeline.g1_waiting.
+# Green note 2026-12-08 (code review round 2), FR-PIPELINE-45 (tests/pipeline/test_events_db.py): the cancelled-findings test
+# records that its wrapper around _finish ran, so the assertions after it prove the guarded path was reached.
+  - id: FR-PIPELINE-43
+    text: >-
+      **Stage progress.** Each step that writes a `compile_steps` row (a `pipeline.stage` or `pipeline.verify` step
+      of the run's order) appends `pipeline.stage_done` {run_id, lesson_id, step, stage} for the run's owner in the
+      same transaction that writes that row, so the event commits with the step or not at all (the run's job
+      transaction, SRV-EVENTS FR-EVENTS-4). `stage` is the stages.yaml name of the step. A replayed step (its row
+      already present), a refused step and a cancelled run append nothing. `notify` is false: the event feeds the
+      SSE stream (SRV-EVENTS FR-EVENTS-44) only. A run that ends `stage_failed` appends nothing here: that status
+      is derived from `job_keys` (FR-PIPELINE-11) and no handler writes it; the web learns it by polling the run's
+      status while the run is not finished (on every SSE event, on every reconnect and every 15–30 s; WEB track B2's
+      contract), so no event kind exists for it in v1.
+    tests_planned:
+      - "server/tests/pipeline/test_events_db.py [db]: a converged run appends one pipeline.stage_done per completed step, in step order, with run_id, lesson_id, step and stage; a step whose job raises after its row write leaves no event and no row; a replayed step appends nothing; the event row and the step row commit together (a second connection sees neither before the commit)"
+  - id: FR-PIPELINE-44
+    text: >-
+      **The gate seam's body.** Q5's seam stays the only emit point of the gates: `reader.pipeline.signals`
+      `gate_waiting(conn, owner_id, gate, object_id)` keeps its arguments and becomes a coroutine, awaited at its
+      two call sites (sectors.py `_store`, steps.py `_finish`); its body is the emit. It reads the event's remaining
+      ids on `conn` (so the call sites pass nothing new): for gate `"g1"`, `object_id` is the proposal id and the
+      body reads the proposal's `course_id` (`sector_proposals`); for gate `"g2"`, `object_id` is the run id and the
+      body reads the run's `lesson_id` and that lesson's `course_id` (`compile_runs` joined to `lessons`). It then
+      appends `pipeline.g1_waiting` {course_id, proposal_id} or `pipeline.g2_waiting` {course_id, lesson_id, run_id}
+      for `owner_id` (SRV-EVENTS FR-EVENTS-42) and calls SRV-NOTIFY `fanout(conn, event_id=…)` on it in the same
+      transaction (FR-NOTIFY-10). It never calls `dispatch` (a job handler's rows are relayed by the pump,
+      FR-NOTIFY-11 b). Any other `gate` value raises `ValueError`. `notify` is true for both kinds. The emit is part
+      of the gated transaction: a failure in it (a database error, an `EventError`) rolls back the proposal's move to
+      `proposed` or the findings step's report with it, so the job's retry may repeat its model call (and its
+      spend); a G1 or G2 state is never committed without its event.
+      **G1.** The call site is unchanged (FR-PIPELINE-34, sectors.py `_store`): it calls the seam only when
+      `store_drafting` moved the proposal from `drafting` to `proposed` (one row changed), in that transaction. A
+      proposal that is withdrawn, replaced or decided, and a run that fails or is superseded before `proposed`,
+      appends nothing. **`published`** stays a no-op (`signals.published` keeps its body `return None` and its
+      synchronous call in the publish transaction): no event is emitted for a publish, because the publish answer
+      already re-reads the lesson and the web needs no wake-up for it.
+    tests_planned:
+      - "server/tests/pipeline/test_events_db.py [db]: a sectors run that reaches proposed appends one pipeline.g1_waiting {course_id, proposal_id} for the owner and one notify delivery row per linked channel (fake Bot API); a sectors run that fails or is refused before proposed appends none; a proposal replaced during the call (store_drafting changes no row) appends none; a withdrawn proposal's rerun does not append a second event for the same proposal; a publish appends no event; gate_waiting with an unknown gate raises ValueError"
+  - id: FR-PIPELINE-45
+    text: >-
+      **G2 waiting.** The G2 emit is the seam's body (FR-PIPELINE-44) with gate `"g2"`, called only from the
+      findings step's `_finish` (FR-PIPELINE-8, -36 as revised) and only when both hold: the report it writes
+      is publishable (`report["publishable"]` true), and its guarded `UPDATE compile_runs … WHERE id = :r AND
+      cancelled_at IS NULL` matched the row (the statement gains `RETURNING id` and the call follows only when a row
+      came back). So a run whose report is not publishable (`open_findings`, a failing check), a budget-refused run
+      (steps.py's refusal path writes `g2 = {"publishable": false, …}` on its own connection and never calls the
+      seam) and a run cancelled while its findings step ran append nothing. The write and the event commit in the
+      findings job's run transaction: a failed attempt rolls both back, and a committed run's key ends `succeeded`
+      and is not run again (SRV-EVENTS FR-EVENTS-4), so one run appends at most one
+      `pipeline.g2_waiting` (INV-NOTIFY-1 keeps one delivery per event and channel).
+    tests_planned:
+      - "server/tests/pipeline/test_events_db.py [db]: a converged publishable run appends exactly one pipeline.g2_waiting {course_id, lesson_id, run_id} with its delivery rows in the findings step's transaction; an open_findings run (publishable false) appends none; a budget-refused run appends none; a run cancelled during its findings step (cancelled_at set before _finish's UPDATE) appends none and writes no report; a rolled-back findings transaction appends none; status reads append nothing"
 
 invariants:
   - id: INV-PIPELINE-1
@@ -2012,3 +2072,83 @@ owner_items:
   - "1. G1 does not stop a compile: until the review screen exists (WEB-AUTHORING), you approve a course's sector taxonomy through the route; lessons compile either way."
   - "2. The sector proposal's cost is unmeasured; admission requires its exact worst-case reserve from bounded system and serialized lesson prompts to fit within $1.00 using FR-AGENT-9. A completed call can settle above that reserve limit; its ledger cost is reported."
   - "3. Publishing is yours alone and has no override: only a run whose G2 report is publishable and whose final revision is still the lesson's current one can be published."
+
+# ---- B4 wiring (V/wiring, 2026-12-08): PROPOSED, not approved. Emits of the compile pipeline. Every emit is appended
+# in the transaction of the state change it reports (SRV-EVENTS FR-EVENTS-42, INV-EVENTS-10). Event kinds: SRV-EVENTS
+# FR-EVENTS-50 (`reader.pipeline.events`). Gate kinds are delivered by SRV-NOTIFY (FR-NOTIFY-10, -18, -19).
+# Green note 2026-12-08 (V/wiring), lint only: tests/pipeline/test_events_db.py (one with statement, pytest.raises
+# with match) was reformatted for ruff; no oracle changed.
+wiring_revision:
+  task: V/wiring (B4)
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-08
+  promotion: "Promoted 2026-12-08 on V/wiring: FR-PIPELINE-43..45 added to requirements; FR-PIPELINE-34 and FR-PIPELINE-36 edited in place (the seam is awaited; the G2 call is guarded). Agent-approved; the top-level approved_by stays owner."
+  review: "deep-reviewer (Opus) 4 rounds, round 4 approve. Round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (in SRV-HABIT); non-blocking here applied in 3e05d657 (an emit failure rolls back the gated write)"
+  revised_ids: [FR-PIPELINE-34, FR-PIPELINE-36]
+  requirements:
+    - id: FR-PIPELINE-43
+      text: >-
+        **Stage progress.** Each step that writes a `compile_steps` row (a `pipeline.stage` or `pipeline.verify` step
+        of the run's order) appends `pipeline.stage_done` {run_id, lesson_id, step, stage} for the run's owner in the
+        same transaction that writes that row, so the event commits with the step or not at all (the run's job
+        transaction, SRV-EVENTS FR-EVENTS-4). `stage` is the stages.yaml name of the step. A replayed step (its row
+        already present), a refused step and a cancelled run append nothing. `notify` is false: the event feeds the
+        SSE stream (SRV-EVENTS FR-EVENTS-44) only. A run that ends `stage_failed` appends nothing here: that status
+        is derived from `job_keys` (FR-PIPELINE-11) and no handler writes it; the web learns it by polling the run's
+        status while the run is not finished (on every SSE event, on every reconnect and every 15–30 s; WEB track B2's
+        contract), so no event kind exists for it in v1.
+      tests_planned:
+        - "server/tests/pipeline/test_events_db.py [db]: a converged run appends one pipeline.stage_done per completed step, in step order, with run_id, lesson_id, step and stage; a step whose job raises after its row write leaves no event and no row; a replayed step appends nothing; the event row and the step row commit together (a second connection sees neither before the commit)"
+    - id: FR-PIPELINE-44
+      text: >-
+        **The gate seam's body.** Q5's seam stays the only emit point of the gates: `reader.pipeline.signals`
+        `gate_waiting(conn, owner_id, gate, object_id)` keeps its arguments and becomes a coroutine, awaited at its
+        two call sites (sectors.py `_store`, steps.py `_finish`); its body is the emit. It reads the event's remaining
+        ids on `conn` (so the call sites pass nothing new): for gate `"g1"`, `object_id` is the proposal id and the
+        body reads the proposal's `course_id` (`sector_proposals`); for gate `"g2"`, `object_id` is the run id and the
+        body reads the run's `lesson_id` and that lesson's `course_id` (`compile_runs` joined to `lessons`). It then
+        appends `pipeline.g1_waiting` {course_id, proposal_id} or `pipeline.g2_waiting` {course_id, lesson_id, run_id}
+        for `owner_id` (SRV-EVENTS FR-EVENTS-42) and calls SRV-NOTIFY `fanout(conn, event_id=…)` on it in the same
+        transaction (FR-NOTIFY-10). It never calls `dispatch` (a job handler's rows are relayed by the pump,
+        FR-NOTIFY-11 b). Any other `gate` value raises `ValueError`. `notify` is true for both kinds. The emit is part
+        of the gated transaction: a failure in it (a database error, an `EventError`) rolls back the proposal's move to
+        `proposed` or the findings step's report with it, so the job's retry may repeat its model call (and its
+        spend); a G1 or G2 state is never committed without its event.
+        **G1.** The call site is unchanged (FR-PIPELINE-34, sectors.py `_store`): it calls the seam only when
+        `store_drafting` moved the proposal from `drafting` to `proposed` (one row changed), in that transaction. A
+        proposal that is withdrawn, replaced or decided, and a run that fails or is superseded before `proposed`,
+        appends nothing. **`published`** stays a no-op (`signals.published` keeps its body `return None` and its
+        synchronous call in the publish transaction): no event is emitted for a publish, because the publish answer
+        already re-reads the lesson and the web needs no wake-up for it.
+      tests_planned:
+        - "server/tests/pipeline/test_events_db.py [db]: a sectors run that reaches proposed appends one pipeline.g1_waiting {course_id, proposal_id} for the owner and one notify delivery row per linked channel (fake Bot API); a sectors run that fails or is refused before proposed appends none; a proposal replaced during the call (store_drafting changes no row) appends none; a withdrawn proposal's rerun does not append a second event for the same proposal; a publish appends no event; gate_waiting with an unknown gate raises ValueError"
+    - id: FR-PIPELINE-45
+      text: >-
+        **G2 waiting.** The G2 emit is the seam's body (FR-PIPELINE-44) with gate `"g2"`, called only from the
+        findings step's `_finish` (FR-PIPELINE-8, -36 as revised) and only when both hold: the report it writes
+        is publishable (`report["publishable"]` true), and its guarded `UPDATE compile_runs … WHERE id = :r AND
+        cancelled_at IS NULL` matched the row (the statement gains `RETURNING id` and the call follows only when a row
+        came back). So a run whose report is not publishable (`open_findings`, a failing check), a budget-refused run
+        (steps.py's refusal path writes `g2 = {"publishable": false, …}` on its own connection and never calls the
+        seam) and a run cancelled while its findings step ran append nothing. The write and the event commit in the
+        findings job's run transaction: a failed attempt rolls both back, and a committed run's key ends `succeeded`
+        and is not run again (SRV-EVENTS FR-EVENTS-4), so one run appends at most one
+        `pipeline.g2_waiting` (INV-NOTIFY-1 keeps one delivery per event and channel).
+      tests_planned:
+        - "server/tests/pipeline/test_events_db.py [db]: a converged publishable run appends exactly one pipeline.g2_waiting {course_id, lesson_id, run_id} with its delivery rows in the findings step's transaction; an open_findings run (publishable false) appends none; a budget-refused run appends none; a run cancelled during its findings step (cancelled_at set before _finish's UPDATE) appends none and writes no report; a rolled-back findings transaction appends none; status reads append nothing"
+  proposed_revisions:
+    - id: FR-PIPELINE-36
+      text: >-
+        As approved, except the sentence on the signal: the findings step that writes a publishable G2 report
+        awaits `signals.gate_waiting(conn, owner, "g2", run_id)` in its transaction only when its guarded UPDATE
+        (`… AND cancelled_at IS NULL RETURNING id`) matched the run's row (FR-PIPELINE-45); a cancelled run's
+        findings step neither writes the report nor signals.
+      tests_planned:
+        - "change test_gates_db.py [db]: the monkeypatched gate_waiting stand-ins become async functions (the seam is awaited); gate_waiting called once for the publishable run, not for an open_findings run, and not for a run cancelled before _finish's UPDATE; the publish case keeps its synchronous published stand-in"
+    - id: FR-PIPELINE-34
+      text: >-
+        As approved, except `signals.gate_waiting(conn, owner, "g1", proposal_id)` is awaited (the seam is a
+        coroutine, FR-PIPELINE-44); when it is called is unchanged.
+      tests_planned:
+        - "change test_gates_db.py [db]: test_proposal_is_proposed_by_the_job_and_signals_once and the other G1 cases patch gate_waiting with an async stand-in"

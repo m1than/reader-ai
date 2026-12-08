@@ -2,7 +2,7 @@
 
 @trace FR-AUTH-4 FR-AUTH-5 FR-AUTH-6 FR-AUTH-7 FR-AUTH-8 FR-AUTH-9 FR-AUTH-10 FR-AUTH-11 FR-AUTH-12 FR-AUTH-13
 @trace FR-AUTH-14 FR-AUTH-18 INV-AUTH-1 INV-AUTH-2 INV-AUTH-3 INV-AUTH-5 INV-AUTH-6 INV-AUTH-7 INV-AUTH-9
-@trace FR-AUTH-21 FR-AUTH-23 FR-AUTH-29
+@trace FR-AUTH-21 FR-AUTH-23 FR-AUTH-29 FR-AUTH-51
 """
 
 from __future__ import annotations
@@ -664,6 +664,7 @@ def test_routers_are_a_declared_list() -> None:
         "reader.learner.routes",  # SRV-LEARNER FR-LEARNER-24 (FR-AUTH-10 note)
         "reader.goal.routes",  # SRV-GOAL (FR-AUTH-10 note)
         "reader.recall.routes",  # SRV-RECALL FR-RECALL-7 (FR-AUTH-10 note)
+        "reader.habit.routes",  # SRV-HABIT FR-HABIT-9 (B4 wiring, FR-AUTH-51)
         "reader.export.routes",  # SRV-EXPORT FR-EXPORT-1 (FR-AUTH-10 note)
         "reader.mcp.routes",  # SRV-MCP FR-MCP-3 (FR-AUTH-10 note)
         "reader.events.routes",  # SRV-EVENTS FR-EVENTS-44, -45 paired change (FR-AUTH-10 note)

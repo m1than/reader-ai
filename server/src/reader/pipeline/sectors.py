@@ -208,7 +208,7 @@ async def _store(
         lock = text("SELECT 1 FROM sector_proposals WHERE id = :p FOR UPDATE")
         await conn.execute(lock, {"p": proposal_id})
         if await store_drafting(conn, proposal_id, sectors, model, cost, cut) == 1:
-            signals.gate_waiting(conn, owner, "g1", proposal_id)
+            await signals.gate_waiting(conn, owner, "g1", proposal_id)
             log.info("sectors_proposed proposal=%s sectors=%d", proposal_id, len(sectors))
             return
     log.info("sectors_superseded proposal=%s", proposal_id)  # replaced during the call: no output stored

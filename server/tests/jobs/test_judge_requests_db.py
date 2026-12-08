@@ -1,7 +1,7 @@
 """SRV-EVENTS: `judge_requests` and its store (FR-EVENTS-33), the collectors (FR-EVENTS-34) and the key
 retention (FR-EVENTS-11 amended), ADR-0039 B7b.
 
-@trace FR-EVENTS-33 FR-EVENTS-34 FR-EVENTS-11 FR-EVENTS-48
+@trace FR-EVENTS-33 FR-EVENTS-34 FR-EVENTS-11 FR-EVENTS-48 FR-EVENTS-51
 """
 
 from __future__ import annotations
@@ -332,7 +332,8 @@ async def test_gc_retention_periodic_rows_outputs_and_isolation(pg: Pg, monkeypa
 
 async def test_gc_deletes_old_terminal_jobs_on_every_all_retention_queue(pg: Pg, monkeypatch: Any) -> None:
     """FR-EVENTS-48: `jobs.judge_gc` deletes terminal jobs older than 24 h on each queue whose kinds all set
-    `key_retention_s` (here `judge` and `notify`), and keeps them on the `test` queue, whose kind has none."""
+    `key_retention_s` (here `judge`, `notify` and `habit`, FR-EVENTS-51), and keeps them on the `test` queue,
+    whose kind has none."""
     from procrastinate.jobs import Status
 
     from reader.agent import judges
@@ -341,14 +342,17 @@ async def test_gc_deletes_old_terminal_jobs_on_every_all_retention_queue(pg: Pg,
         return 0
 
     monkeypatch.setattr(judges, "expire", no_expiry)
-    kinds = [effect_kind(), judge_stub_kind(), judge_stub_kind("notify.deliver", "notify")]
+    kinds = [effect_kind(), judge_stub_kind(), judge_stub_kind("notify.deliver", "notify"),
+             judge_stub_kind("habit.cues", "habit")]
     async with jobs_env(pg, kinds=kinds) as env:
         old_notify = await _finished_job(env, "notify.deliver", "notify", Status.SUCCEEDED, 25)
         young_notify = await _finished_job(env, "notify.deliver", "notify", Status.SUCCEEDED, 1)
+        old_habit = await _finished_job(env, "habit.cues", "habit", Status.SUCCEEDED, 25)
         old_test = await _finished_job(env, KIND_NAME, "test", Status.SUCCEEDED, 25)
         await env.jobs.judge_gc()
         ids = {r[0] for r in await env.rows("SELECT id FROM procrastinate_jobs")}
     assert old_notify not in ids
+    assert old_habit not in ids
     assert young_notify in ids
     assert old_test in ids
 

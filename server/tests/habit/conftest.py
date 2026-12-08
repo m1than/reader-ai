@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, time
 from pathlib import Path
 from types import ModuleType
@@ -50,17 +52,25 @@ def instant(offset: int, hhmm: str) -> datetime:
 
 
 @pytest.fixture
-async def habit_world(pg: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:  # noqa: F811
-    """Mount Habit locally while A6 owns production route/migration registries."""
-    migration_registry = importlib.import_module("reader.db")
-    app_registry = importlib.import_module("reader.api.app")
-    habit_migrations = REPO / "server" / "src" / "reader" / "habit" / "migrations"
-    monkeypatch.setattr(migration_registry, "VERSION_LOCATIONS",
-                        [*migration_registry.VERSION_LOCATIONS, habit_migrations])
-    habit_routes = need("reader.habit.routes").ROUTES
-    monkeypatch.setattr(app_registry, "ROUTES", (*app_registry.ROUTES, *habit_routes))
+async def habit_world(pg: Any, tmp_path: Path) -> Any:  # noqa: F811
+    """The learner world with the declared app and migrations (SRV-AUTH FR-AUTH-51 registers Habit)."""
     world = await make_world(pg, tmp_path)
     try:
         yield world
     finally:
         await world.engine.dispose()
+
+
+@asynccontextmanager
+async def serving_jobs(pg: Any, kinds: list[Any]) -> AsyncIterator[Any]:  # noqa: F811
+    """SRV-EVENTS' job harness with `reader.jobs.running()` set, as a worker sets it while it serves: the
+    habit handlers enqueue `habit.send_cue` through it (FR-HABIT-11)."""
+    from jobs.conftest import jobs_env
+
+    worker = need("reader.jobs.worker")
+    async with jobs_env(pg, kinds=kinds) as env:
+        worker._RUNNING[0] = env.jobs
+        try:
+            yield env
+        finally:
+            worker._RUNNING[0] = None

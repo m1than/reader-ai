@@ -1354,9 +1354,9 @@ operations:
     surface: [api]
     specs: [SRV-HABIT]
     gate: tracked
+    routes: ["GET /api/habit/intention", "POST /api/habit/intention"]
     criteria:
-      functional: { items: [FR-HABIT-1, FR-HABIT-2, INV-HABIT-3],
-                    missing: "route registry entry follows the A6-owned SRV-AUTH ROUTERS integration" }
+      functional: { items: [FR-HABIT-1, FR-HABIT-2, INV-HABIT-3] }
       security: { items: [FR-HABIT-2, INV-HABIT-3] }
       privacy: { items: [FR-HABIT-2, FR-HABIT-9] }
       a11y: { na: "no web surface yet (WEB-SESSION is phase B1)" }
@@ -1370,10 +1370,11 @@ operations:
     surface: [api]
     specs: [SRV-HABIT, SRV-RECALL, SRV-LEARNER]
     gate: tracked
+    routes: ["GET /api/habit/plan", "GET /api/habit/tracker", "GET /api/habit/metrics", "POST /api/habit/entries",
+             "DELETE /api/habit/data"]
     criteria:
       functional: { items: [FR-HABIT-3, FR-HABIT-4, FR-HABIT-6, FR-HABIT-7, FR-HABIT-8, FR-HABIT-9,
-                            INV-HABIT-1, INV-HABIT-2, INV-HABIT-3, VEC-HABIT-1, VEC-HABIT-2, VEC-HABIT-3],
-                    missing: "route registry entry follows the A6-owned SRV-AUTH ROUTERS integration" }
+                            INV-HABIT-1, INV-HABIT-2, INV-HABIT-3, VEC-HABIT-1, VEC-HABIT-2, VEC-HABIT-3] }
       security: { items: [FR-HABIT-4, FR-HABIT-6, FR-HABIT-7, FR-HABIT-8, FR-HABIT-9, INV-HABIT-3] }
       privacy: { items: [FR-HABIT-5, FR-HABIT-6, FR-HABIT-9] }
       a11y: { na: "no web surface yet (WEB-SESSION is phase B1)" }

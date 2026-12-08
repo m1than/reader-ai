@@ -24,6 +24,9 @@ from reader.config import Secret
 EVENT_MODULES: Final[tuple[str, ...]] = (
     "reader.events.dev",
     "reader.notify.events",  # SRV-NOTIFY FR-NOTIFY-16 (paired, SRV-EVENTS FR-EVENTS-40)
+    "reader.ingest.events",  # SRV-INGEST FR-INGEST-52 (B4 wiring, FR-EVENTS-50)
+    "reader.pipeline.events",  # SRV-PIPELINE FR-PIPELINE-43..45 (B4 wiring, FR-EVENTS-50)
+    "reader.habit.events",  # SRV-HABIT FR-HABIT-10 (B4 wiring, FR-EVENTS-50)
 )
 NAME_PATTERN: Final = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+")
 NAME_MAX: Final = 64

@@ -446,6 +446,9 @@ def test_serving_logs_show_third_party_errors_without_stack_or_args(
     from reader.serve.main import serving_logs
 
     serving_logs()
+    # Records of tasks that earlier tests left unretrieved are collected here, not in our window: drop them.
+    gc.collect()
+    capsys.readouterr()
     secret = "CANARY-arg-" + "y" * 12
 
     def fail() -> None:
@@ -481,7 +484,8 @@ def test_serving_logs_show_third_party_errors_without_stack_or_args(
 
 
 def _unretrieved_task_exception(detail: str) -> None:
-    """asyncio's own record: the task repr, with the exception text, sits in record.msg after a newline."""
+    """asyncio's record for a task nobody retrieved: the loop's exception handler gets the message, the task
+    and the exception, the call Task.__del__ makes (Green note 2026-12-08 in SRV-AUTH)."""
 
     async def boom() -> None:
         raise ValueError(detail)
@@ -491,7 +495,9 @@ def _unretrieved_task_exception(detail: str) -> None:
         task = loop.create_task(boom())
         loop.run_until_complete(asyncio.sleep(0.01))
         assert task.done()
-        del task
-        gc.collect()
+        exc = task.exception()
+        loop.call_exception_handler(
+            {"message": "Task exception was never retrieved", "exception": exc, "future": task}
+        )
     finally:
         loop.close()

@@ -40,6 +40,16 @@ def test_habit_module_has_no_model_or_span_dependencies() -> None:
         assert not re.search(r"\.(set_attribute|add_event|start_as_current_span)\s*\(", source), path
 
 
+def test_only_the_event_notify_and_job_calls_leave_habit() -> None:
+    # FR-HABIT-9 (B4): the notifier and the job kinds write through SRV-EVENTS and SRV-NOTIFY calls only.
+    sources = {path.name: source for path, source in _sources().items()}
+    assert re.search(r"\bappend\(", sources["notify.py"]), "EventsNotifier appends its event on the caller's connection"
+    assert re.search(r"\bfanout\(", sources["notify.py"]), "EventsNotifier fans its delivery rows out"
+    assert re.search(r"\.enqueue\(", sources["jobs.py"]), "habit.cues enqueues habit.send_cue through the Jobs"
+    for name in ("cues.py", "store.py", "routes.py"):
+        assert not re.search(r"\b(append|fanout)\(\s*conn\b|\.enqueue\(", sources[name]), name
+
+
 def test_only_habit_tables_are_written() -> None:
     writes = re.compile(r"\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE)\s+(?!SET\b)([a-z_]+)", re.I)
     seen: set[str] = set()

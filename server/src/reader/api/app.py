@@ -45,6 +45,7 @@ ROUTERS: Final = (
     "reader.learner.routes",  # SRV-LEARNER FR-LEARNER-24 paired change (FR-AUTH-10 note)
     "reader.goal.routes",  # SRV-GOAL paired change (FR-AUTH-10 note)
     "reader.recall.routes",  # SRV-RECALL FR-RECALL-7 paired change (FR-AUTH-10 note)
+    "reader.habit.routes",  # SRV-HABIT FR-HABIT-9 (B4 wiring, FR-AUTH-51)
     "reader.export.routes",  # SRV-EXPORT paired change (FR-AUTH-10 note)
     "reader.mcp.routes",  # SRV-MCP FR-MCP-3 paired change (FR-AUTH-10 note)
     "reader.events.routes",  # SRV-EVENTS FR-EVENTS-44, -45 paired change (FR-AUTH-10 note)
