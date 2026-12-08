@@ -1,4 +1,4 @@
-// @trace FR-UI-11
+// @trace FR-UI-11 FR-UI-37
 // A lazy chunk that fails to load keeps the plain trigger on screen (code review of the design pass): the user menu's
 // and the course drawer's chunks are mocked to throw on import.
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -43,6 +43,6 @@ describe('lazy chunks that fail (FR-UI-11)', () => {
     await waitFor(() => expect(document.querySelector('nav.nav-fallback')).toBeTruthy());
     const fallback = document.querySelector('nav.nav-fallback') as HTMLElement;
     expect(fallback.getAttribute('aria-label')).toBe('Main');
-    expect([...fallback.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/', '/import', '/signups', '/observability', '/concepts']);
+    expect([...fallback.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/', '/import', '/signups', '/observability', '/concepts', '/knowledge']);
   });
 });

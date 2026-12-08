@@ -306,7 +306,8 @@ const en = {
   'enum.audit.settings.set': 'changed a setting',
   'enum.audit.settings.reset': 'reset a setting',
   'export.heading': 'Export',
-  'export.text': 'Download each lesson as .ipynb from its menu. A full export of your data is planned (ADR-0017).',
+  'export.text': 'Download each lesson as .ipynb from its menu. Download all your data from Account → Your data.',
+  'account.yourdata': 'Your data',
   // notes and bookmarks (FR-MANAGE-9)
   'bookmark.add': 'Bookmark this cell',
   'bookmark.remove': 'Remove bookmark',

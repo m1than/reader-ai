@@ -3273,6 +3273,61 @@ tasks:
       result: "e2e/web/kb/concepts.spec.ts 60 passed (10 states x 3 widths x 2 schemes); the full [browser] suite 563
         passed on 5e98f3b6; web vitest 764 passed, typecheck clean; trace-check 0 errors; guard-tests P7/P8 pass;
         tools/dod 105 pass. $0 spent" }
+  - id: V.kb-b3
+    stage: 6
+    kind: module
+    status: in_progress
+    needs: [V.kb-g2-browser]
+    branch: V/web-kb
+    what: "WEB-KB revision B3 (knowledge pages, FR-KBUI-5..14, INV-KBUI-3..5, VEC-KBUI-2) with WEB-UI FR-UI-37 and WEB-MANAGE
+      FR-MANAGE-12. Promoted from revision_b3 (Opus deep-review approve, 4 rounds) in db100279 with its Red tests; Green in
+      the commits after it: web/src/kb pages, client and stories; the six lazy routes, the Knowledge header entry; the
+      Settings → Account 'Your data' section; OPS-DOD kb.browse, kb.review, export.download and search.find cells
+      (items added, a11y missing narrowed). Not pushed."
+    open: "Size gate not met: initial JS gzip 121,364 B against NFR-UI-1's 121,153 B (+211 B). The threshold is not
+      changed. Source-map breakdown (scratchpad measurements, gzip -9 of the first-paint chunks): removing the six
+      knowledge route definitions (spread out of the route tree) saves 18 B; removing the six app-catalogue keys
+      (nav.Knowledge and five loading labels, English shell catalogue, static by FR-UI-30) saves 57 B; the rest of the
+      growth (about 136 B) is the NAV_ITEMS entry and the route module's remaining code, not measured separately. The
+      base's first-paint size was not measured; the threshold equals 121,364 minus 211, so the base may sit at the gate.
+      Three attempts (helper refactor, two removals as measurements) do not reach the gate without moving spec text
+      (the labels and the nav label) or the threshold."
+    ask: "Owner: (a) raise NFR-UI-1 to the measured size, or accept a spec change that makes the shell's knowledge
+      strings lazy; (b) confirm the trailing-slash behaviour (see measured)."
+    measured:
+      initial_js_gzip_B: 121364
+      gate_B: 121153
+      without_knowledge_route_spread_B: 121346
+      without_app_catalogue_keys_B: 121307
+      trailing_slash: "/knowledge/sectors/my-notes/ renders sector my-notes (the splat has no trailing slash; the h1 is
+        'My notes', the not-found text is not shown; FR-UI-37 and the route test assert this)"
+    tests: "web vitest 1224 passed, 2 failed (the size assertions only); typecheck clean; build-storybook passes;
+      server contract test passes; trace-check 0 errors; guard-tests P7/P8 pass; tools/dod 107 pass."
+    e2e_review_round1: "Playwright (npm run e2e, after npm run build, build-storybook, build-diagram; 2 projects each):
+      kb/knowledge 80 passed across auth-dark and auth-light (the matrix and the Russian run included); ui/header 10 passed
+      (learner's Lessons and Knowledge in the drawer at 390 px; the Russian «Знания» at 390 px); manage/manage 24 passed
+      (Your data in English and Russian at 390 px, axe). Narrowed and declared (WEB-KB green note): the 200 download
+      asserts the download event, not SRV-EXPORT's name (Playwright does not route a download's request); the focus case
+      focuses the nav's Map link and checks its 2px solid outline instead of a Tab from a focused main."
+    review_round1: "Opus code review round 1 (changes; 9 blocking, 10 non-blocking) addressed in 19e336e0, 776c6731,
+      c9b1d684, aaf887d3. Blocking: 1 walk exempts only [lang] inside main, with a negative case; 2 kb.css imported by
+      knowledge-parts; 3 indent rules (spacing scale) plus a rule test and a computed-padding e2e; 4 passage state keyed by
+      finding, X→Y case; 5 canonical-UUID ids, one case; 6 contract test covers materials, accept, reject, open,
+      open_empty and non-empty lists; 7 download on Settings → Account, review stub released by hand, FR-KBUI-13 cases;
+      8 six-route learner cases, bad-id cases, FR-KBUI-12 page cases, stories, header and manage browser cases; 9 the
+      manage case is the /settings a11y evidence. Non-blocking 10-19 applied as listed in the WEB-KB green note.
+      Size gate excluded (owner's decision)."
+    e2e_review_round2: "Opus code review round 2 (changes; 3 blocking in the browser tests and their notes, 4 non-blocking).
+      Playwright on chromium only (the two projects are Chromium, auth-dark and auth-light; no other browser runs in
+      this repository): kb/knowledge 82 passed (the FR-KBUI-10 cases run in full against the test server's GET
+      /api/export: 200 with reader-export-<handle>-<date>.zip; 500 and 401 download export.json, never a .zip; the focus
+      case presses Tab from the page's top until the nav's Map link is focused (a single Tab from a focused main#content
+      leaves the page in this Chromium, measured in round 3), and checks its 2px solid outline);
+      ui/header 10 passed; manage/manage 26 passed (Your data,
+      English and Russian, light and dark, 390 px, axe). The earlier narrowing is withdrawn (WEB-KB note). Unit: 1225
+      passed, 2 failed (the two size assertions only).
+      Contract test: sector.related filled; materials[0].courses left empty and named; the optional-key allowance limited
+      to open cards."
   - { id: V.adr-learner-rules, stage: V, kind: design, status: done, needs: [V.spike.learner-rules],
       branch: V/learner-model-spec,
       owner_decision: "2026-12-04, confirm round 3: ADR-0043 accepted; the 1-day rule uses Asia/Dubai; re-check

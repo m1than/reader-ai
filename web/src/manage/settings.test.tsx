@@ -1,4 +1,4 @@
-// @trace FR-MANAGE-6 FR-MANAGE-7 FR-MANAGE-8 FR-MANAGE-10 FR-MANAGE-11 INV-MANAGE-1 INV-MANAGE-2 INV-MANAGE-4 VEC-MANAGE-1 VEC-MANAGE-2
+// @trace FR-MANAGE-6 FR-MANAGE-7 FR-MANAGE-8 FR-MANAGE-10 FR-MANAGE-11 FR-MANAGE-12 INV-MANAGE-1 INV-MANAGE-2 INV-MANAGE-4 VEC-MANAGE-1 VEC-MANAGE-2
 // WEB-MANAGE /settings: tabs per role, Appearance (theme, text size, reading width, language), Account (passkeys and
 // sessions), People, Instance (read and edit), Data (recently deleted and activity), with the request oracle.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -185,6 +185,35 @@ describe('Account (FR-MANAGE-7)', () => {
     await act(async () => fireEvent.click(await within(sessions).findByRole('button', { name: 'Sign out everywhere else' })));
     await waitFor(() => expect(navigateAway).toHaveBeenCalledWith('/api/auth/signin'));
     expect(screen.queryByRole('link', { name: 'Sign in again' })).toBeNull();
+  });
+});
+
+describe('Your data (FR-MANAGE-12)', () => {
+  it('shows the download link under "Your data" in the Account tab for the owner and for a learner, sending no request', async () => {
+    for (const role of ['owner', 'learner'] as const) {
+      const server = fakeServer(role === 'learner' ? { role: 'learner' } : {});
+      await mount(server);
+      const panel = await tab('Account');
+      expect(await within(panel).findByRole('heading', { level: 2, name: 'Your data' })).toBeTruthy();
+      const link = within(panel).getByRole('link', { name: 'Download my knowledge' });
+      expect(link.getAttribute('href')).toBe('/api/export');
+      expect(link.getAttribute('download')).toBe('');
+      expect(server.to('/api/export')).toEqual([]);
+      // The section sends no request of its own (INV-MANAGE-1): nothing under /api/kb or /api/export, and no write.
+      expect(server.log.filter((r) => r.path.startsWith('/api/kb') || r.path.startsWith('/api/export'))).toEqual([]);
+      expect(server.writes()).toEqual([]);
+      cleanup();
+    }
+  });
+
+  it('shows the section in Russian under the Russian heading', async () => {
+    localStorage.setItem('reader-ai.locale', 'ru');
+    const server = fakeServer();
+    await mount(server);
+    // The Russian label of the Account tab is the catalogue's 'tab.account' ("Учётная запись").
+    const panel = await tab('Учётная запись');
+    expect(await within(panel).findByRole('heading', { level: 2, name: 'Ваши данные' })).toBeTruthy();
+    expect(within(panel).getByRole('link', { name: 'Скачать мои знания' }).getAttribute('href')).toBe('/api/export');
   });
 });
 
@@ -443,7 +472,7 @@ describe('Data (FR-MANAGE-8, INV-MANAGE-4)', () => {
       { method: 'POST', path: '/api/lessons/w03/restore', body: {} },
       { method: 'POST', path: '/api/materials/up-cccccccccccc/restore', body: {} },
     ]);
-    expect(within(panel).getByText('Download each lesson as .ipynb from its menu. A full export of your data is planned (ADR-0017).')).toBeTruthy();
+    expect(within(panel).getByText('Download each lesson as .ipynb from its menu. Download all your data from Account → Your data.')).toBeTruthy();
   });
 
   it('pages the activity, newest first, with handles and current titles', async () => {

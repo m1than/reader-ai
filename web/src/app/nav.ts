@@ -27,6 +27,8 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Observability', to: '/observability', owner_only: true },
   // FR-UI-34: WEB-KB's G2 concept review.
   { label: 'Concepts', to: '/concepts', owner_only: true },
+  // WEB-UI FR-UI-37: WEB-KB's knowledge pages, for every signed-in role.
+  { label: 'Knowledge', to: '/knowledge', owner_only: false },
 ];
 
 /** The item a path belongs to: "/" also for lesson pages. */

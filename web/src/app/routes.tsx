@@ -6,8 +6,8 @@
 import { Button } from '@acme/ui/button';
 import { Skeleton } from '@acme/ui/skeleton';
 import { useQuery } from '@tanstack/react-query';
-import { createRootRoute, createRoute, createRouter, Link, Outlet, useNavigate, useRouterState, type RouterHistory } from '@tanstack/react-router';
-import { lazy, Suspense, useContext, useEffect, useState } from 'react';
+import { createRootRoute, createRoute, createRouter, Link, Outlet, useNavigate, useParams, useRouterState, type RouterHistory } from '@tanstack/react-router';
+import { lazy, Suspense, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useLocale, useT, withAreas } from '../ui/i18n';
 import { SearchOffIcon, WarningIcon } from '../ui/icons';
 import en from './messages.en';
@@ -44,9 +44,16 @@ const ObservabilityPage = lazy(
 // (FR-FRESHUI-8); the id rule is the entry links' own, so every link resolves to the card.
 const FreshnessPage = lazy(withAreas(() => import('../fresh/FreshnessPage').then((m) => ({ default: m.FreshnessPage })), ['fresh']));
 // WEB-MANAGE FR-MANAGE-6: /settings, a lazy chunk with its own catalogues.
-const SettingsPage = lazy(withAreas(() => import('../manage/SettingsPage').then((m) => ({ default: m.SettingsPage })), ['manage', 'accounts']));
+const SettingsPage = lazy(withAreas(() => import('../manage/SettingsPage').then((m) => ({ default: m.SettingsPage })), ['manage', 'accounts', 'kb']));
 // FR-UI-34: WEB-KB's G2 concept review, a lazy chunk with its own catalogues, for the owner only.
 const ConceptsPage = lazy(withAreas(() => import('../kb/ConceptsPage').then((m) => ({ default: m.ConceptsPage })), ['kb']));
+// WEB-UI FR-UI-37: WEB-KB's knowledge pages, lazy chunks with the kb catalogues. Ids reach each page as raw path strings.
+const KnowledgeSectorsPage = lazy(withAreas(() => import('../kb/SectorsPage').then((m) => ({ default: m.SectorsPage })), ['kb']));
+const KnowledgeSectorPage = lazy(withAreas(() => import('../kb/SectorPage').then((m) => ({ default: m.SectorPage })), ['kb']));
+const KnowledgeFindingPage = lazy(withAreas(() => import('../kb/FindingPage').then((m) => ({ default: m.FindingPage })), ['kb']));
+const KnowledgeReviewPage = lazy(withAreas(() => import('../kb/ReviewPage').then((m) => ({ default: m.ReviewPage })), ['kb']));
+const KnowledgeBookPickerPage = lazy(withAreas(() => import('../kb/BookPages').then((m) => ({ default: m.BookPickerPage })), ['kb']));
+const KnowledgeBookPage = lazy(withAreas(() => import('../kb/BookPages').then((m) => ({ default: m.BookPage })), ['kb']));
 
 /** FR-UI-13 first run: an owner with no lessons and no material at all lands on /import (history replace). */
 function useFirstRun(lessons: LessonSummary[] | undefined) {
@@ -87,7 +94,21 @@ function NotFound() {
   );
 }
 
-type LoadingKey = 'loading.lessons' | 'loading.lesson' | 'loading.import' | 'loading.signups' | 'loading.freshness' | 'loading.observability' | 'loading.settings' | 'loading.concepts' | 'loading.goal';
+type LoadingKey =
+  | 'loading.lessons'
+  | 'loading.lesson'
+  | 'loading.import'
+  | 'loading.signups'
+  | 'loading.freshness'
+  | 'loading.observability'
+  | 'loading.settings'
+  | 'loading.concepts'
+  | 'loading.goal'
+  | 'loading.knowledge'
+  | 'loading.sector'
+  | 'loading.finding'
+  | 'loading.review'
+  | 'loading.book';
 
 function Loading({ label }: { label: LoadingKey }) {
   const t = useAppT();
@@ -325,6 +346,42 @@ const conceptsRoute = createRoute({
   },
 });
 
+// WEB-UI FR-UI-37: the six knowledge routes. Every signed-in role reaches the map, sector, finding and review pages; the
+// book routes are the owner's (a learner gets the not-found view, with no request to /api/materials or /api/kb/turned).
+type Params = Record<string, string | undefined>;
+/** One knowledge route: its lazy page, with its loading label; `owner` routes answer a learner with not-found. */
+const knowledgeRoute = (path: string, label: LoadingKey, page: (p: Params) => ReactNode, owner = false) =>
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path,
+    component: function KnowledgeRoute() {
+      const { api } = useServices();
+      const me = useQuery(queries(api).me());
+      const params = useParams({ strict: false }) as Params;
+      if (owner && me.data?.role !== 'owner') return <NotFound />;
+      return (
+        <Suspense
+          fallback={
+            <div className="page">
+              <Loading label={label} />
+            </div>
+          }
+        >
+          {page(params)}
+        </Suspense>
+      );
+    },
+  });
+const knowledgeRoutes = [
+  knowledgeRoute('/knowledge', 'loading.knowledge', () => <KnowledgeSectorsPage />),
+  // The splat is the raw rest of the path (it may hold `/`); the page checks it (WEB-KB FR-KBUI-6).
+  knowledgeRoute('/knowledge/sectors/$', 'loading.sector', (p) => <KnowledgeSectorPage id={p._splat ?? ''} />),
+  knowledgeRoute('/knowledge/findings/$findingId', 'loading.finding', (p) => <KnowledgeFindingPage findingId={p.findingId ?? ''} />),
+  knowledgeRoute('/knowledge/review', 'loading.review', () => <KnowledgeReviewPage />),
+  knowledgeRoute('/knowledge/book', 'loading.book', () => <KnowledgeBookPickerPage />, true),
+  knowledgeRoute('/knowledge/book/$material', 'loading.book', (p) => <KnowledgeBookPage material={p.material ?? ''} />, true),
+];
+
 // WEB-MANAGE FR-MANAGE-6 (paired FR-UI-3 change): the settings page, for every signed-in user, a lazy chunk.
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -375,6 +432,7 @@ const routeTree = rootRoute.addChildren([
   settingsRoute,
   conceptsRoute,
   goalRoute,
+  ...knowledgeRoutes,
 ]);
 
 export const createAppRouter = (history: RouterHistory) =>

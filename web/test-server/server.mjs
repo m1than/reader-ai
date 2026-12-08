@@ -344,6 +344,20 @@ const goalRoute = (method, path, query, body) => {
 
 export const apiRequests = [];
 
+// WEB-UI FR-UI-37 (paired WEB-KB FR-KBUI-10, code review round 2): GET /api/export is the archive link's target. Playwright
+// does not route a download's request, so the answer is the server's: 200 with SRV-EXPORT's Content-Disposition, or the
+// declared failures (500 JSON, 401 JSON). `POST /__test__/export?status=200|500|401` chooses the answer; reset restores 200.
+const exportState = { status: 200 };
+const exportResponse = () => {
+  if (exportState.status === 500) return [500, { error: 'blob_unavailable' }];
+  if (exportState.status === 401) return [401, { error: 'unauthenticated' }];
+  return [
+    200,
+    Buffer.from('PK\u0003\u0004 test archive'),
+    { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="reader-export-owner-2026-12-08.zip"', 'Cache-Control': 'no-store' },
+  ];
+};
+
 // SRV-AUTH FR-AUTH-21 (paired WEB-UI change): exactly SRV-AUTH's static auth files, under the same CSP and with the
 // api's content types; FR-UI-14 adds the sign-up page (five entries). No other path is served from that directory.
 // The sign-in page is served as the api serves it while sign-up is open (FR-AUTH-31): its marker replaced by the
@@ -377,7 +391,20 @@ createServer((req, res) => {
     resetCompile(url.searchParams.get('w02'));
     session.role = url.searchParams.get('role') === 'learner' ? 'learner' : 'owner';
     Object.assign(goal, { at: -1, step: 1, consent: null });
+    exportState.status = 200;
     res.writeHead(204).end();
+    return;
+  }
+  if (req.method === 'POST' && path === '/__test__/export') {
+    exportState.status = Number(url.searchParams.get('status')) === 500 ? 500 : Number(url.searchParams.get('status')) === 401 ? 401 : 200;
+    res.writeHead(204).end();
+    return;
+  }
+  if (req.method === 'GET' && path === '/api/export') {
+    const [status, body, headers] = exportResponse();
+    const isBytes = Buffer.isBuffer(body);
+    res.writeHead(status, isBytes ? headers : { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(isBytes ? body : JSON.stringify(body));
     return;
   }
   if (path.startsWith('/api/')) {

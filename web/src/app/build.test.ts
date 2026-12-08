@@ -1,4 +1,4 @@
-// @trace FR-UI-9 NFR-UI-1 FR-UI-11 NFR-NOTEBOOK-1 FR-UI-30 FR-UI-35 FR-GOAL-30
+// @trace FR-UI-9 NFR-UI-1 FR-UI-11 NFR-NOTEBOOK-1 FR-UI-30 FR-UI-35 FR-GOAL-30 FR-UI-37
 // One production build for the build checks, WEB-UI's initial-chunk budget and WEB-NOTEBOOK's editor-chunk budget
 // (design pass review: shared build). `sourcemap: 'hidden'` writes maps without a sourceMappingURL comment, so the
 // measured bytes are the served ones.
@@ -126,6 +126,20 @@ describe('lazy Russian catalogues and management layer (FR-UI-30)', () => {
     expect(sources.some((s) => /src\/app\/messages\.en\.ts$/.test(s))).toBe(true);
     const assets = readdirSync(join(outDir, 'assets')).filter((f) => f.endsWith('.js')).map((f) => `assets/${f}`);
     expect(assets.some((a) => sourcesOf(a).some((s) => /src\/app\/messages\.ru\.ts$/.test(s)))).toBe(true);
+  });
+});
+
+describe('knowledge pages stay lazy (FR-UI-37 [build])', () => {
+  it('lists no web/src/kb module in an initial chunk, and records the initial size beside the last record', () => {
+    const initial = initialChunks();
+    const sources = initial.flatMap(sourcesOf);
+    expect(sources.length).toBeGreaterThan(10);
+    expect(sources.filter((s) => /src\/kb\//.test(s))).toEqual([]);
+    const spec = readYaml<{ nfr: Array<{ id: string; threshold: number }> }>('spec/modules/WEB-UI.yaml');
+    const threshold = spec.nfr.find((n) => n.id === 'NFR-UI-1')?.threshold ?? 0;
+    const size = initial.reduce((sum, f) => sum + gzipSync(readFileSync(join(outDir, f)), { level: 9 }).length, 0);
+    console.info(`WEB-KB B3 initial JS gzip ${size} B (FR-UI-37 record; NFR-UI-1 threshold ${threshold})`);
+    expect(size).toBeLessThanOrEqual(threshold);
   });
 });
 

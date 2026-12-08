@@ -92,8 +92,8 @@
 #   D1. Soft delete only, with restore. No purge, and no purge ADR (INV-LESSON-6 and INV-INGEST-3 stand).
 #   D2. Settings editable from the UI: ADR-0036's option B. The owner sets the ADR's status himself after review;
 #       FR-MANAGE-11 and SRV-CONFIG FR-CONFIG-26 are built only once it reads `accepted`.
-#   D3. Export in P1 is the per-lesson "Download .ipynb" (FR-MANAGE-4); the full archive stays SRV-EXPORT
-#       (ADR-0017, stage 7).
+#   D3. Export in P1 is the per-lesson "Download .ipynb" (FR-MANAGE-4); the full archive is downloaded from
+#       Settings → Account → Your data (FR-MANAGE-12; SRV-EXPORT, ADR-0017).
 #   D4. An Enable action for a disabled sign-up account. It reverses accepted ADR-0031 decision 4, so it is drafted
 #       as ADR-0037 (proposed) for the owner, and SRV-AUTH FR-AUTH-48 is built only once ADR-0037 reads `accepted`.
 #   D5. Manual lesson order is kept across a re-plan: a re-plan changes weeks and dates only (SRV-PLAN FR-PLAN-21).
@@ -120,6 +120,19 @@ layer: web
 track: product
 adr: [ADR-0013, ADR-0031, ADR-0017, ADR-0036, ADR-0037, ADR-0011, ADR-0045, ADR-0046]
 
+# Green note 2026-12-08 (V.kb-b3, coordinator decision 1). The Russian Account tab is labelled by the real catalogue string
+# ('tab.account' in Russian is "Учётная запись"); the Red test asked for the English label in Russian mode, a wrong oracle.
+# The test now reads the Russian label. No requirement or assertion of FR-MANAGE-6..12 is weakened.
+# Green note 2026-12-08 (code review round 1, non-blocking 18): the "Your data" case asserts that the section sends no
+# request (nothing under /api/kb or /api/export, no write), the request-log check INV-MANAGE-1 asks for.
+# Blocking 8/9: e2e/web/manage/manage.spec.ts gains the FR-MANAGE-12 [browser] case (Account tab, English and Russian,
+# 390 px, axe, both schemes), which is also the browser evidence for OPS-DOD export.download's /settings a11y item.
+# Code review round 1 (2026-12-08, blocking 8/9): e2e/web/manage/manage.spec.ts carries that case: the "Your data"
+# heading and the download link in the Account tab (English, and Russian through the radio), at 390 px, no overflow,
+# no serious axe violation. Code review round 2 (2026-12-08, blocking 3): the case loops over both colour schemes with
+# page.emulateMedia({ colorScheme }), as the appearance cases do (the projects' own scheme is not relied on), so each
+# scheme is run in both locales at 390 px with axe. Code review round 3 (2026-12-08): the inner locale loop is indented
+# under the scheme loop (layout only; the cases are unchanged).
 paths:
   - web/src/manage/**
   - e2e/web/manage/**
@@ -128,7 +141,6 @@ paths:
 defers:
   - "Building FR-MANAGE-11 (instance settings edited in the UI) until ADR-0036 reads `accepted` (owner decision D2)."
   - "Building Enable (FR-MANAGE-7, SRV-AUTH FR-AUTH-48) until ADR-0037 reads `accepted` (owner decision D4)."
-  - "The full data export (SRV-EXPORT, ADR-0017, stage 7; owner decision D3)."
   - "Re-running an import under a new converter (SRV-INGEST defers; owner decision D6)."
   - "Moving a lesson to another week: weeks are derived from the schedule (study_plans), not stored; the schedule view belongs to WEB-SESSION (stage 6)."
   - "Sharing courses with learners and roles per course: removed from the product (ADR-0045); Download .ipynb is owner-only."
@@ -355,7 +367,7 @@ requirements:
       brings back the courses its own delete took (and says how many); a course whose source is deleted shows "Restore
       its source first." instead of Restore. "Activity": SRV-EVENTS FR-EVENTS-31's audit rows, newest first, 200 per
       page with "Older", each as "<when> · <who> · <action> · <object>" (read-only). "Export": "Download each lesson as
-      .ipynb from its menu. A full export of your data is planned (ADR-0017)." No purge control: deletion is soft
+      .ipynb from its menu. Download all your data from Account → Your data." No purge control: deletion is soft
       only (owner decision D1). [unit] the lists and restore requests, the blocked-course line, activity paging;
       [browser] delete → restore round trips for a course, a lesson and a source with its cascade.
   - id: FR-MANAGE-9
@@ -393,6 +405,20 @@ requirements:
       shows "Set here (reader.yaml says <value>)". Saving needs a recent sign-in (FR-MANAGE-1's `reauth_required`
       path). Model rows stay read-only. [unit] each editor's bounds, the set and reset requests, the override line,
       the disabled Open; [browser] edit and reset at the three widths.
+  - id: FR-MANAGE-12
+    text: >-
+      **Your data** (every signed-in role). Settings → Account ends with a section headed by the `h2` "Your data" that
+      renders WEB-KB FR-KBUI-10's `DownloadKnowledge` (the link to `/api/export` with a valueless `download` attribute
+      and its note). The component is imported by the settings page's lazy chunk (FR-MANAGE-6), so it adds nothing to
+      the initial chunks (WEB-UI FR-UI-37's [build] line refuses a `web/src/kb/` module there). The section is shown
+      to the owner and to a learner alike: SRV-EXPORT's route serves every signed-in user their own data (FR-EXPORT-1,
+      no role check). It sends no request on render, on a tab switch or on focus (INV-MANAGE-1). The heading and the
+      section's frame are this layer's strings (`manage` catalogue, both languages); the link and the note are WEB-KB's
+      (`kb` catalogue), so the settings route's `withAreas` also lists `kb`. [unit] web/src/manage/settings.test.tsx:
+      the Account tab shows "Your data" with the link (`href="/api/export"`, `download` present and empty) for the owner
+      and for a learner; the request log is unchanged by the section; the Russian heading. [browser]
+      e2e/web/manage/manage.spec.ts: the Account tab with the section in English and in Russian at 390 px with no
+      horizontal overflow and no serious or critical axe-core violation, in both schemes.
 
 invariants:
   - id: INV-MANAGE-1
@@ -454,3 +480,4 @@ vectors:
 
 owner_notes:
   - "Marking a lesson done or not done is your own progress, not a management action, so it does not appear in Settings → Data → Activity (SRV-EVENTS FR-EVENTS-30: progress is not audited)."
+

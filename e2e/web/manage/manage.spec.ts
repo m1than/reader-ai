@@ -216,6 +216,25 @@ for (const locale of ['en', 'ru'])
     await noOverflow(page, `settings ${locale}`);
   });
 
+// WEB-MANAGE FR-MANAGE-12 [browser]: the "Your data" section in the Account tab, in English and Russian, at 390 px.
+for (const colorScheme of ['light', 'dark'] as const) {
+  for (const locale of ['en', 'ru'] as const) {
+    test(`Your data: the download link in the Account tab at 390 px (${locale}, ${colorScheme})`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 900 });
+      await page.emulateMedia({ colorScheme });
+      await page.goto('/settings');
+      if (locale === 'ru') await page.getByRole('radio', { name: 'Русский' }).click();
+      await page.getByRole('tab', { name: locale === 'ru' ? 'Учётная запись' : 'Account', exact: true }).click();
+      await expect(page.getByRole('heading', { level: 2, name: locale === 'ru' ? 'Ваши данные' : 'Your data' })).toBeVisible();
+      const link = page.getByRole('link', { name: locale === 'ru' ? 'Скачать мои знания' : 'Download my knowledge', exact: true });
+      await expect(link).toHaveAttribute('href', '/api/export');
+      await expect(link).toHaveAttribute('download', '');
+      await noOverflow(page, `Your data overflow (${locale})`);
+      await axe(page, `Your data axe (${locale})`);
+    });
+  }
+}
+
 test('the learner walk: no owner control rendered, no owner route called', async ({ page }) => {
   await reset(page, '?role=learner');
   const owner: string[] = [];
