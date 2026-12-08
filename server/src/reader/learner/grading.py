@@ -8,10 +8,16 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
-from reader.learner.contract import EXACT_CHARS, NUMBER_ABS_MAX, VERDICTS, Refused, response_shape_ok
+from reader.learner.contract import (
+    EXACT_CHARS,
+    NUMBER_ABS_MAX,
+    RESPONSE_PAIRS_MAX,
+    VERDICTS,
+    Refused,
+    response_shape_ok,
+)
 
 CHOICE_MAX: Final = 9  # FR-LESSON-33: 2..10 options
-RESPONSE_PAIRS_MAX: Final = 32  # ADR-0047 D3: bounds.response_pairs_max
 Pair = tuple[str, str]
 
 

@@ -45,14 +45,25 @@ FORBIDDEN: Final = frozenset(
         "skills_version",
         "facet",
         "far_label",
+        "diagram_role",  # the server copies the role and the versions from the session (FR-LEARNER-26)
+        "rules_version",
+        "registry_version",
     }
 )
+DIAGRAM_KINDS: Final = frozenset({"diagram_shown", "diagram_drawn"})  # ADR-0047 D6: the server derives ids
+SCENE_ELEMENTS_MAX: Final = 500  # ADR-0047 D6: bounds.scene_elements_max, each drawn client count
+RESPONSE_PAIRS_MAX: Final = 32  # ADR-0047 D3: bounds.response_pairs_max
+NODE_ID_CHARS: Final = 32  # ADR-0047 D2: bounds.node_id_chars
+DRAWN_COUNTS: Final = ("unbound_arrows", "undirected_arrows", "free_texts")
+DIAGRAM_ID_CHARS: Final = 64
 KINDS: Final[Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]]] = {
     "answer": (("cell_id", "item_id"), ("serve_id", "response", "self_verdict")),
     "recall_rating": (("cell_id", "rating"), ("serve_id", "item_id")),
     "lab_run": (("cell_id",), ("passed",)),
     "dispute": (("statement_id",), ("reason",)),
     "decline": (("route_id",), ()),
+    "diagram_shown": (("cell_id", "diagram_id"), ()),
+    "diagram_drawn": (("cell_id", "diagram_id", "pairs"), ()),
 }
 ABSENT: Final = object()
 
@@ -67,7 +78,7 @@ class Refused(Exception):
 
 @dataclass(frozen=True)
 class Event:
-    id: uuid.UUID
+    id: uuid.UUID | None  # None for a diagram kind: the store derives it (FR-LEARNER-26)
     kind: str
     session_id: uuid.UUID
     fields: Mapping[str, Any] = field(default_factory=dict)
@@ -128,13 +139,34 @@ def _rfc3339(value: object) -> bool:
     return parsed.tzinfo is not None
 
 
-def _client_ok(value: object) -> bool:
-    if not isinstance(value, dict) or not set(value) <= {"started_at", "ended_at", "revisions"}:
+def _client_ok(value: object, kind: str) -> bool:
+    """The client object; `diagram_drawn` also takes the three scene counts (ADR-0047 D6)."""
+    extra = set(DRAWN_COUNTS) if kind == "diagram_drawn" else set()
+    if not isinstance(value, dict) or not set(value) <= {"started_at", "ended_at", "revisions"} | extra:
         return False
     if any(not _rfc3339(value[k]) for k in ("started_at", "ended_at") if k in value):
         return False
+    counts_ok = all(
+        _is_int(value[k]) and 0 <= value[k] <= SCENE_ELEMENTS_MAX for k in DRAWN_COUNTS if k in value
+    )
     revisions = value.get("revisions", 0)
-    return _is_int(revisions) and 0 <= revisions <= CLIENT_REVISIONS_MAX
+    return counts_ok and _is_int(revisions) and 0 <= revisions <= CLIENT_REVISIONS_MAX
+
+
+def _diagram_id(value: object) -> bool:
+    return isinstance(value, str) and 1 <= len(value) <= DIAGRAM_ID_CHARS
+
+
+def _pairs_ok(value: object) -> bool:
+    """0..RESPONSE_PAIRS_MAX pairs, each a list of exactly two node-id strings (ADR-0047 D3)."""
+    if not isinstance(value, list) or len(value) > RESPONSE_PAIRS_MAX:
+        return False
+    return all(
+        isinstance(pair, list)
+        and len(pair) == 2
+        and all(isinstance(node, str) and 1 <= len(node) <= NODE_ID_CHARS for node in pair)
+        for pair in value
+    )
 
 
 def _short(value: object) -> bool:
@@ -147,13 +179,19 @@ def _cell(value: object) -> bool:
 
 def _kind_ok(kind: str, raw: Mapping[str, Any]) -> bool:
     if kind == "answer":
+        # a list of pairs is admitted before addressing; the item's type decides it (FR-LEARNER-6)
+        response = raw.get("response")
         return (
             _cell(raw["cell_id"])
             and _short(raw["item_id"])
             and ("serve_id" not in raw or canonical_uuid(raw["serve_id"]) is not None)
-            and response_shape_ok(raw.get("response"))
+            and (response_shape_ok(response) or _pairs_ok(response))
             and ("self_verdict" not in raw or _member(raw["self_verdict"], VERDICTS))
         )
+    if kind == "diagram_shown":
+        return _cell(raw["cell_id"]) and _diagram_id(raw["diagram_id"])
+    if kind == "diagram_drawn":
+        return _cell(raw["cell_id"]) and _diagram_id(raw["diagram_id"]) and _pairs_ok(raw["pairs"])
     if kind == "recall_rating":
         return (
             _cell(raw["cell_id"])
@@ -180,14 +218,19 @@ def parse(raw: object) -> Event:
         raise Refused("event_invalid")
     required, optional = KINDS[kind]
     keys = set(raw)
-    if keys & FORBIDDEN or not set(COMMON_REQUIRED + required) <= keys:
+    diagram = kind in DIAGRAM_KINDS
+    common = ("kind", "session_id") if diagram else COMMON_REQUIRED  # a diagram kind has no client id
+    if keys & FORBIDDEN or not set(common + required) <= keys:
+        raise Refused("event_invalid")
+    if diagram and "id" in keys:
         raise Refused("event_invalid")
     if not keys <= set(COMMON_REQUIRED + COMMON_OPTIONAL + required + optional):
         raise Refused("event_invalid")
-    event_id, session_id = client_id(raw["id"]), canonical_uuid(raw["session_id"])
-    if event_id is None or session_id is None:
+    session_id = canonical_uuid(raw["session_id"])
+    event_id = None if diagram else client_id(raw["id"])
+    if session_id is None or (not diagram and event_id is None):
         raise Refused("event_invalid")
-    if "client" in raw and not _client_ok(raw["client"]):
+    if "client" in raw and not _client_ok(raw["client"], kind):
         raise Refused("event_invalid")
     if not _kind_ok(kind, raw):
         raise Refused("event_invalid")
@@ -201,7 +244,7 @@ def parse(raw: object) -> Event:
 
 def detail_of(event: Event) -> dict[str, Any]:
     """The kind-specific free data: response, self verdict, rating, passed, client object, reason."""
-    names = ("response", "self_verdict", "rating", "passed", "client", "reason")
+    names = ("response", "self_verdict", "rating", "passed", "client", "reason", "pairs")
     return {k: event.fields[k] for k in names if event.fields.get(k) is not None}
 
 
