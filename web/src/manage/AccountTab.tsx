@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { SIGN_IN_URL } from '../app/api';
 import { useServices } from '../app/context';
+import { DownloadKnowledge } from '../kb/DownloadKnowledge';
 import { textLang, useLocale } from '../ui/i18n';
 import type { Credential } from './api';
 import { KEYS, useManageApi, useRefresh } from './hooks';
@@ -16,7 +17,19 @@ export function AccountTab() {
     <div className="settings-section">
       <Passkeys />
       <Sessions />
+      <YourData />
     </div>
+  );
+}
+
+/** WEB-MANAGE FR-MANAGE-12: the section for every signed-in role; its link is WEB-KB's DownloadKnowledge. */
+function YourData() {
+  const t = useManageT();
+  return (
+    <section className="settings-block" aria-labelledby="your-data-h">
+      <h2 id="your-data-h">{t('account.yourdata')}</h2>
+      <DownloadKnowledge />
+    </section>
   );
 }
 

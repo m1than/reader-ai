@@ -34,7 +34,7 @@ export const fakeFetch = (routes: Record<string, Reply>) => {
   return {
     fetch,
     calls,
-    gets: () => calls.filter((c) => c.method === 'GET'),
+    gets: () => calls.filter((c) => c.method === 'GET' && c.url !== '/api/me'),
     posts: () => calls.filter((c) => c.method !== 'GET'),
     /** Every call to the knowledge-base routes (the shell's /api/me is not one of them). */
     kb: () => calls.filter((c) => c.url.startsWith('/api/kb/')),
