@@ -210,7 +210,8 @@ const sessionRevisions = new Map([
   ...Object.entries(frictionFx.revisions).map(([sha, cells]) => [sha, { cells: cells.map(nbCell), diagrams: [] }]),
   ...Object.entries(servedFx.revisions).map(([sha, rev]) => [sha, { cells: rev.cells.map(nbCell), diagrams: rev.notebook_reader.diagrams }]),
 ]);
-sessionRevisions.get(A1_SHA).cells.push(...graphLesson.cells.filter((c) => c.id === 'd01-check'));
+// A1 carries all of VEC-DIAGRAM-4's cells (the four diagram cells and the graph check), after its own cells.
+sessionRevisions.get(A1_SHA).cells.push(...graphLesson.cells);
 sessionRevisions.get(A1_SHA).diagrams = graphLesson.metadata.reader.diagrams;
 const sessionNotebook = (rev) => ({ cells: rev.cells, metadata: { reader: { diagrams: rev.diagrams } }, nbformat: 4, nbformat_minor: 5 });
 // The outcome an answer gets (learner/grading.py, in short): only a skip (a null response) is `skipped`; choice, number and
@@ -246,7 +247,7 @@ const openBody = (req) => {
     return { session_id: req.session_id, session_kind: 'review', lesson_id: served[0].lesson_id, revision_sha256: served[0].revision_sha256, diagram_roles: {}, rules_version: 2, registry_version: 1, served };
   }
   if (req.lesson_id === SESSION_A2) return withSessionId(checksBody, req.session_id);
-  if (req.lesson_id === SESSION_A1) return { ...withSessionId(checksBody, req.session_id), revision_sha256: A1_SHA, served: [checksBody.served[1]] };
+  if (req.lesson_id === SESSION_A1) return { ...withSessionId(checksBody, req.session_id), revision_sha256: A1_SHA, diagram_roles: graphLesson._roles, served: [checksBody.served[1]] };
   return { session_id: req.session_id, session_kind: 'lesson', lesson_id: req.lesson_id, revision_sha256: null, diagram_roles: null, rules_version: 1, registry_version: 1, served: [] };
 };
 

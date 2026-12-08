@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { box, elements, openCase, ready } from './lib';
+import { box, elements, openCase, ORIGIN, ready } from './lib';
 
 const scenes = (JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'spec/fixtures/WEB-DIAGRAM/scenes.json'), 'utf8')) as { cases: { name: string; scene: unknown; generate?: string }[] }).cases.filter((c) => c.generate === undefined);
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -98,6 +98,41 @@ test('paste and drop add nothing to a canvas; pastes outside every canvas arrive
   expect(cap.foreign).toEqual([]);
 });
 
-test.fixme("text pasted into the app's lab editor and tutor box arrives there (WEB-NOTEBOOK's diagram slot, Rework row 6)", async () => {
-  // Runs on the app's lesson page once a lesson shows a diagram beside the lab editor and the tutor panel.
+test("text pasted into the app's lab editor and tutor box arrives there, beside a diagram", async ({ page }) => {
+  // Lesson A1 of the test server carries VEC-DIAGRAM-4's diagram cells beside its lab cell (lab-a1).
+  const violations: string[] = [];
+  await page.addInitScript(() => {
+    const w = window as unknown as { __csp: string[] };
+    w.__csp = [];
+    document.addEventListener('securitypolicyviolation', (e) => w.__csp.push(`${e.effectiveDirective} ${e.blockedURI}`), true);
+  });
+  const foreign: string[] = [];
+  page.on('request', (r) => {
+    if (!r.url().startsWith(ORIGIN) && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) foreign.push(r.url());
+  });
+  await page.route('**/api/lessons/*/questions', (route) => route.fulfill({ json: { questions: [] } }));
+  await page.routeWebSocket(/\/api\/kernel\/sessions\/[^/]+\/channels$/, () => undefined);
+  await page.goto('/lessons/a1000000-0000-4000-8000-000000000001');
+  await expect(page.locator('[data-cell-id="d01-cache"] [data-diagram-canvas]').first()).toBeVisible({ timeout: 20_000 });
+  const clipboard = (text: string) => page.evaluate((t) => navigator.clipboard.writeText(t), text);
+
+  // the lab editor (CodeMirror in a shadow root)
+  const content = page.locator('[data-cell-id="lab-a1"] .cm-content');
+  await expect(content).toBeVisible({ timeout: 15_000 });
+  await content.click();
+  await clipboard('pasted into lab');
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(content).toContainText('pasted into lab');
+
+  // the tutor box
+  await page.locator('.lesson-toolbar').getByRole('button', { name: 'Ask the tutor' }).click();
+  const ask = page.getByRole('region', { name: 'Tutor' }).getByLabel('Ask the tutor');
+  await expect(ask).toBeFocused();
+  await clipboard('pasted into tutor');
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(ask).toHaveValue('pasted into tutor');
+
+  violations.push(...(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)));
+  expect(violations).toEqual([]);
+  expect(foreign).toEqual([]);
 });

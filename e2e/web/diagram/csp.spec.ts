@@ -4,7 +4,7 @@
 // graph item is answered by canvas and by keyboard, and during the paste, drop, shortcut and menu interactions; a
 // positive control (one injected data: image) raises exactly one violation. The app's lesson page: Rework row 6.
 import { expect, test } from '@playwright/test';
-import { addByKeyboard, box, drawArrow, elements, openCase, ready } from './lib';
+import { addByKeyboard, box, drawArrow, elements, openCase, ORIGIN, ready } from './lib';
 
 const KEYS = ['d01-cache', 'd01-water', 'd01-sets', 'graph'];
 
@@ -67,8 +67,76 @@ test('a positive control on the same page raises exactly one violation', async (
   expect((await cap.violations())[0]).toMatch(/^img-src data/);
 });
 
-test.fixme("the app's lesson page with VEC-DIAGRAM-4 (WEB-NOTEBOOK's diagram slot, ADR-0047 Rework row 6)", async () => {
-  // Runs when WEB-NOTEBOOK renders DiagramView in explain and tradeoff cells and GraphAnswer among the answer controls:
-  // WEB-UI's test server stubs the revision route with VEC-DIAGRAM-4 and, until row 4, every role worked; the same
-  // scenarios as above against /lessons/<id>, plus the lab editor and the tutor box under the same capture.
+// Lesson A1 of the test server (WEB-UI) carries VEC-DIAGRAM-4's cells and graph check, and its open body gives the roles
+// of spec/fixtures/WEB-DIAGRAM/lesson.json (`_roles`: worked, completion, draw, none).
+const LESSON = 'a1000000-0000-4000-8000-000000000001';
+
+test("the app's lesson page with VEC-DIAGRAM-4: a diagram viewed, completed and drawn and a graph item answered raise no violation", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __csp: string[] };
+    w.__csp = [];
+    document.addEventListener('securitypolicyviolation', (e) => w.__csp.push(`${e.effectiveDirective} ${e.blockedURI}`), true);
+  });
+  const foreign: string[] = [];
+  page.on('request', (r) => {
+    if (!r.url().startsWith(ORIGIN) && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) foreign.push(r.url());
+  });
+  page.on('websocket', (ws) => {
+    if (!ws.url().startsWith(ORIGIN.replace('http', 'ws'))) foreign.push(ws.url());
+  });
+  const kinds: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/learner/events') kinds.push((r.postDataJSON() as { kind: string; events?: { kind: string }[] }).events?.[0]?.kind ?? '');
+  });
+  const cell = (id: string) => page.locator(`[data-cell-id="${id}"]`);
+  const diagram = (id: string) => cell(id).locator('[data-diagram-canvas]').first();
+  const add = async (id: string, from: string, to: string) => {
+    await cell(id).getByLabel('From', { exact: true }).selectOption(from);
+    await cell(id).getByLabel('To', { exact: true }).selectOption(to);
+    await cell(id).getByRole('button', { name: 'Add arrow' }).click();
+  };
+
+  await page.goto(`/lessons/${LESSON}`);
+  // worked, completion and draw views load; the none role opens on demand
+  for (const id of ['d01-cache', 'd01-water', 'd01-sets']) await expect(diagram(id)).toBeVisible({ timeout: 20_000 });
+  await cell('d01-max').getByRole('button', { name: 'Show diagram' }).click();
+  await expect(diagram('d01-max')).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+
+  // completion: type the label, add the missing edge, check
+  const water = cell('d01-water');
+  await water.getByLabel(/Missing label/).fill('Осадки');
+  await add('d01-water', 'rain', 'river');
+  await water.getByRole('button', { name: 'Check' }).click();
+  await expect(water.getByText(/missing, .* reversed, .* extra/)).toBeVisible();
+
+  // draw: two arrows by the keyboard form, then check
+  const sets = cell('d01-sets');
+  await add('d01-sets', 'sets', 'pairs');
+  await add('d01-sets', 'pairs', 'rel');
+  await sets.getByRole('button', { name: 'Check' }).click();
+  await expect(sets.getByText(/missing, .* reversed, .* extra/)).toBeVisible();
+
+  // graph item: three arrows by the keyboard form, then submit
+  const graph = cell('d01-check');
+  await expect(graph.getByRole('button', { name: 'Submit' })).toBeVisible({ timeout: 20_000 });
+  await add('d01-check', 'sun', 'heat');
+  await add('d01-check', 'heat', 'vapour');
+  await add('d01-check', 'heat', 'wind');
+  await graph.getByRole('button', { name: 'Submit' }).click();
+  await expect(graph.getByRole('status').first()).toBeVisible();
+
+  // the canvases take keys: paste, blocked shortcuts and the lesson's own `f` do nothing
+  await diagram('d01-sets').locator('.excalidraw').first().focus();
+  for (const key of ['Control+v', 'Control+Shift+v', 'Control+o', 'Control+s', 'Control+k', '?', 'f', '9', 'k']) await page.keyboard.press(key);
+  await page.keyboard.press('Escape');
+
+  expect(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)).toEqual([]);
+  expect(foreign).toEqual([]);
+  // the diagram events of the viewed views and the graph answer reached the poster
+  expect(kinds.filter((k) => k === 'diagram_shown').length).toBeGreaterThanOrEqual(4);
+  expect(kinds).toContain('answer');
 });
