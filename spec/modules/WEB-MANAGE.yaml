@@ -454,3 +454,29 @@ vectors:
 
 owner_notes:
   - "Marking a lesson done or not done is your own progress, not a management action, so it does not appear in Settings → Data → Activity (SRV-EVENTS FR-EVENTS-30: progress is not audited)."
+
+# Paired block for WEB-KB revision B3 (plan track B3, task V.kb-b3; 2026-12-08, proposed, not approved). Written at
+# WEB-KB's deep-review round 1 (Opus: changes; the "paired WEB-MANAGE change" it lists). Not FR-MANAGE-10, which is the
+# Language control. Reviewed and promoted together with WEB-KB's `revision_b3`; until then trace-check does not load
+# FR-MANAGE-12 (a `proposed_*` key). On promotion: the defer "The full data export (SRV-EXPORT, ADR-0017, stage 7;
+# owner decision D3)." leaves `defers` (the export exists: SRV-EXPORT FR-EXPORT-1, approved); note D3 gains "the full
+# archive is downloaded from Settings → Account → Your data (FR-MANAGE-12)"; FR-MANAGE-8's Export line "A full export
+# of your data is planned (ADR-0017)." becomes "Download all your data from Account → Your data." with its unit oracle.
+revision_b3:
+  status: proposed
+  pairs_with: WEB-KB revision_b3 (FR-KBUI-10)
+  proposed_requirements:
+    - id: FR-MANAGE-12
+      text: >-
+        **Your data** (every signed-in role). Settings → Account ends with a section headed by the `h2` "Your data" that
+        renders WEB-KB FR-KBUI-10's `DownloadKnowledge` (the link to `/api/export` with a valueless `download` attribute
+        and its note). The component is imported by the settings page's lazy chunk (FR-MANAGE-6), so it adds nothing to
+        the initial chunks (WEB-UI FR-UI-37's [build] line refuses a `web/src/kb/` module there). The section is shown
+        to the owner and to a learner alike: SRV-EXPORT's route serves every signed-in user their own data (FR-EXPORT-1,
+        no role check). It sends no request on render, on a tab switch or on focus (INV-MANAGE-1). The heading and the
+        section's frame are this layer's strings (`manage` catalogue, both languages); the link and the note are WEB-KB's
+        (`kb` catalogue), so the settings route's `withAreas` also lists `kb`. [unit] web/src/manage/settings.test.tsx:
+        the Account tab shows "Your data" with the link (`href="/api/export"`, `download` present and empty) for the owner
+        and for a learner; the request log is unchanged by the section; the Russian heading. [browser]
+        e2e/web/manage/manage.spec.ts: the Account tab with the section in English and in Russian at 390 px with no
+        horizontal overflow and no serious or critical axe-core violation, in both schemes.

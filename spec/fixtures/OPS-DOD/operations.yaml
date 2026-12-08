@@ -1050,6 +1050,20 @@ operations:
       recovery: { items: [FR-KB-8, FR-KB-9, FR-KB-10, INV-KB-5] }
 
   # SRV-KB revision 2 (S7.SRV-KB, 2026-12-07): sectors, findings, links, the review queue, the book turned around.
+  # Paired note (WEB-KB revision_b3, Opus deep-review round 1, 2026-12-08; proposed). T10 accepts only declared item
+  # ids, so these cells change when WEB-KB's block is promoted with its Red tests (items are only added; no waiver,
+  # no not_user_facing entry):
+  #   kb.browse: surface [web, api]; specs + WEB-KB; functional + FR-KBUI-5, FR-KBUI-6, FR-KBUI-7, FR-KBUI-9,
+  #     FR-KBUI-11, FR-KBUI-12, FR-KBUI-14, VEC-KBUI-2 (its `missing` live run stays); security + INV-KBUI-3,
+  #     INV-KBUI-5; privacy + INV-KBUI-4; a11y items [FR-KBUI-13] with pages ["/knowledge",
+  #     "/knowledge/sectors/{sector_id}", "/knowledge/findings/{finding_id}", "/knowledge/book"] and its `missing`
+  #     narrowed to the live axe.json evidence (WEB-KB defers it, as for /concepts).
+  #   kb.review: surface [web, api]; specs + WEB-KB; functional + FR-KBUI-8, FR-KBUI-11, FR-KBUI-12; security +
+  #     INV-KBUI-3, INV-KBUI-5; privacy + INV-KBUI-4; a11y items [FR-KBUI-13] with pages ["/knowledge/review"] and the
+  #     same live-evidence `missing`.
+  #   export.download (below): surface [web, api]; specs + WEB-KB, WEB-MANAGE; a11y items [FR-KBUI-10, FR-KBUI-13]
+  #     with pages ["/settings"] in place of its `na` (WEB-MANAGE FR-MANAGE-12 renders the link there).
+  #   kb.write keeps its `missing`: revision B3 adds no write control.
   - id: kb.browse
     title: Browse one's knowledge base — the sector map, a sector, a finding, the book turned around
     surface: [api]
@@ -1062,7 +1076,7 @@ operations:
         missing: "no live run yet (WEB-KB's screens and stage 7's live check, plan tracks B3 and B5)"
       security: { items: [FR-KB-22, INV-KB-6] }
       privacy: { items: [FR-KB-22, INV-KB-7] }
-      a11y: { missing: "no page yet: WEB-KB's sector map, finding pages and book view land with plan track B3" }
+      a11y: { missing: "no page yet: WEB-KB revision_b3's /knowledge, sector, finding and book pages (FR-KBUI-13's axe matrix) are specified, not built; live axe.json evidence follows" }
       latency: { missing: "no sourced budget; the read cost of liveness is to be recorded (SRV-KB defers_r2)" }
       cost: { na: no provider call }
       observability: { missing: "reads log nothing in this revision; the writes' log lines are kb.write's and kb.review's" }
@@ -1080,7 +1094,7 @@ operations:
         missing: "no live run yet (stage 7's live check, plan track B5)"
       security: { items: [FR-KB-14, FR-KB-22, INV-KB-6, INV-KB-8] }
       privacy: { items: [FR-KB-22] }
-      a11y: { missing: "no page yet (plan track B3)" }
+      a11y: { missing: "no page: WEB-KB revision_b3 adds no write control (plan track B3)" }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
       observability: { items: [FR-KB-22] }
@@ -1099,7 +1113,7 @@ operations:
         missing: "no live run yet (stage 7's live check, plan track B5)"
       security: { items: [FR-KB-15, FR-KB-22, INV-KB-6] }
       privacy: { items: [FR-KB-22, INV-KB-7] }
-      a11y: { missing: "no page yet (plan track B3)" }
+      a11y: { missing: "no page yet: WEB-KB revision_b3's /knowledge/review (FR-KBUI-8, FR-KBUI-13's axe matrix) is specified, not built; live axe.json evidence follows" }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
       observability: { items: [FR-KB-22] }
