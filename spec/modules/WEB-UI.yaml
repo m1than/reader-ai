@@ -1122,7 +1122,8 @@ data_url_revision:
     version change of a row's package fails the table (the pinned versions and counts), so a new version is reviewed
     before it ships. A path that opens on the same versions through our own code (a new prop, an enabled tool, a
     removed guard) does not change the table. Only the request oracle (rows 3 to 11) and the zero-violation oracle
-    (every row) catch it, and the cut or a patch row is then the fix.
+    (on the scenarios exercised) catch it, and the cut or a patch row is then the fix. Row 12's evidence is passive:
+    no request check can cover it, so it rests on that oracle staying at zero and on FR-DIAGRAM-7's refusals.
   scope: >-
     Storybook is outside FR-UI-9's scan: the scan reads the app build (`web/dist`) only. Storybook's own CSP (FR-UI-36, the
     Caddyfile's @storybook header) allows `data:` fonts (`font-src 'self' data:`), so a font row such as
@@ -1132,8 +1133,9 @@ data_url_revision:
     Two bare `data:` strings (a quote, `data:`, the same quote) are scheme compares, not URLs: DOMPurify 3.5.1's
     attribute check (dist/purify.es.mjs, 1; bundled into chunk-DU6HZSFF) and cytoscape 3.35.0's image-URL prefix
     check (dist/cytoscape.esm.mjs, 1; in cytoscape.esm-*.js). Scan D of FR-UI-9 pins them at exactly 2 in the build,
-    1 per chunk, with each package's version. Blind spot: a data: URL whose prefix and MIME type are joined at run
-    time (`'data:' + type`) is found by no scan, and scan D only counts such prefixes. Its backstop is the
+    1 per chunk, with each package's version. Blind spot: no scan finds a run-time join that reuses one of the 2
+    pinned bare strings (the count stays 2), or a prefix built without a quoted `data:` (for example
+    `'da' + 'ta:'`). Any other new `'data:' + type` join adds a bare string, and scan D's count fails. Its backstop is the
     zero-violation oracle of FR-DIAGRAM-14 and INV-UI-4: a loaded data: URL is reported under the app CSP.
   # Each row: one allowed literal (the fixed text before any run-time part), the package file that carries it and the
   # count there, the installed version, the build chunk it lands in (named by Rollup after the source; the hash
@@ -1286,8 +1288,8 @@ data_url_revision:
         [unit] web/src/app/build.test.ts over the shared production build.
       tests_planned:
         - "web/src/app/build.test.ts [unit] (replaces the FR-UI-9 case): every site of scans A, B and C in the build maps to exactly one DATA_URL_SITES row by literal and chunk (source map; the library row by the stylesheet), per-row site counts equal `build_sites` (2, 1 × 11; 13 in all), no row has 0 sites, no row other than the library's has a site in an initial chunk, each row's package version equals the installed package.json's, and the same scans find exactly the row's pinned number of its sites in its package file; scan D finds exactly 2 bare `data:` strings, one in the dompurify chunk and one in the cytoscape chunk (source maps), with both versions pinned"
-        - "web/src/app/build.test.ts [unit]: the scans' own oracle — a fixture text with one site of each scan kind, a whitespace-split `url( 'data:`, a bare scheme compare (`startsWith('data:')`, no site) and a `data:` inside an identifier (no site) yields exactly the expected positions"
-        - "web/src/app/build.test.ts [unit]: tampers that must fail — the table with one row's `build_sites` raised by 1, a row removed, a row's version changed, a site injected into a copy of an initial chunk's text"
+        - "web/src/app/build.test.ts [unit]: the scans' own oracle — a fixture text with one site of each scan kind, a whitespace-split `url( 'data:`, a bare scheme compare (`startsWith('data:')`, no site) and a `data:` inside an identifier (no site) yields exactly the expected positions; for scan D, the bare strings `'data:'`, `\"data:\"` and `` `data:` `` are found once each, and mixed quotes (`'data:\"`) are not found"
+        - "web/src/app/build.test.ts [unit]: tampers that must fail — the table with one row's `build_sites` raised by 1, a row removed, a row's version changed, a site injected into a copy of an initial chunk's text, a bare `data:` string injected (scan D counts 3, which fails)"
   paired:
     - "WEB-DIAGRAM `data_url_pairing` (proposed): FR-DIAGRAM-14's [browser] oracle gains a request check: on the harness build and on the app's lesson page, after the FR-DIAGRAM-8 to -11 interactions, no request names a build file that holds a site of DATA_URL_SITES rows 3 to 11 (read from web/src/app/data-urls.ts and the build's files, not from hashed names). Row 12 sits in the Canvas chunk, which every diagram page requests; its run-time evidence is FR-DIAGRAM-14's zero-violation oracle and FR-DIAGRAM-7's `files_refused` and image-element refusals."
-  review: "Not reviewed. CSP is a security area (AGENTS.md: complex work), so deep-reviewer must approve before approval and promotion."
+  review: "deep-reviewer (Opus) 2 rounds, round 2 approve. Round 1: changes; 1 blocking item (row 12 sits in the requested Canvas chunk: the request oracle is limited to rows 3 to 11, and row 12 gets its own evidence) and 7 non-blocking items, all applied (98b97546). Round 2: approve; its text fixes 5 to 8 are applied here (the scan D fixture and tamper, the passive row-12 wording, the WEB-DIAGRAM scenario sentence, the narrowed blind spot). Not promoted: the promotion comes with the Red tests."

@@ -627,17 +627,13 @@ data_url_pairing:
         (`element_type_refused`) add to that evidence. **Request check (rows 3 to 11).** On the harness build and
         on the app's lesson page, from load through every scenario of this requirement, no request names a build
         file that holds a site of those rows. The scenarios are: each view completed or drawn; the graph item
-        answered by canvas and by keyboard; and the FR-DIAGRAM-8 to FR-DIAGRAM-11 interactions, among them:
-        - paste of a Mermaid flowchart text;
-        - paste of HTML that holds an `<img>` (the mixed-content branch);
-        - the context menu's Paste;
-        - a `9` press;
-        - a drop of a PNG file;
-        - the command-palette shortcut, then its "Mermaid to Excalidraw" entry if the palette opens. The files are found by
+        answered by canvas and by keyboard; and the FR-DIAGRAM-8 to FR-DIAGRAM-11 interactions, among them a paste of a Mermaid flowchart text; a paste of HTML
+        that holds an `<img>` (the mixed-content branch); the context menu's Paste; a `9` press; a drop of a PNG
+        file; and the command-palette shortcut, then its "Mermaid to Excalidraw" entry if the palette opens. The files are found by
         running FR-UI-9's scans over the build under test with the rows from data-urls.ts, never by hashed names.
         There must be at least one such file per row, so an empty set cannot pass. If one of these files is ever
         requested, an entry point thought unreachable has opened. Then WEB-UI's acceptance of that row no longer
         holds: the fix is a patch row that cuts the edge or replaces the literal, never a CSP allowance.
       tests_planned:
         - "e2e/web/diagram/csp.spec.ts [browser]: the request log of each scenario above, on the harness build and the app's lesson page, names none of the files that hold a DATA_URL_SITES row 3-11 site (the set computed from the build directory, at least one file per row; row 12's Canvas chunk is excluded because every diagram page requests it). The scenarios include the Mermaid-text paste, the HTML-with-<img> paste, the context menu's Paste, the `9` press, the PNG drop and the command-palette shortcut followed by its 'Mermaid to Excalidraw' entry; the existing 0-violation and positive-control oracles are unchanged"
-  review: "Not reviewed. Reviewed with WEB-UI `data_url_revision` (CSP: a complex area, deep-reviewer approval required)."
+  review: "deep-reviewer (Opus) 2 rounds, round 2 approve, reviewed with WEB-UI `data_url_revision`. Round 1's blocking item (row 12 is outside the request check) and its added scenarios are applied in 98b97546. Round 2's fix 7 (the scenarios as one sentence) is applied here. Not promoted."
