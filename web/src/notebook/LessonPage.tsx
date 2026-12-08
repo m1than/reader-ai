@@ -25,13 +25,17 @@ import { LessonView, type Notebook, type PanelState } from './LessonView';
 import { LessonSessionContext } from './session-context';
 import en from './messages.en';
 import { ServedChecks, checksOf } from '../session/checks';
+import { CloseSession } from '../session/Close';
 import { createLessonSessions, statused } from '../session/session';
 import * as sapi from '../session/api';
 import type { SessionBody } from '../session/api';
-import { poster } from '../session/post';
+import { type LearnerEvent, type PostReply } from '../session/events';
+import { flushPosts, poster } from '../session/post';
 import { useSessionTransport } from '../session/course';
 import { FocusMode, readFocus } from '../session/focus';
 import { writePointer } from '../session/resume';
+
+const endLessonSession = statused(sapi.endSession);
 
 /** FR-NOTEBOOK-11: Lessons › course › lesson (current page). Titles get lang from their own text (WEB-UI FR-UI-32). */
 function Crumbs({ lesson }: { lesson: LessonSummary }) {
@@ -201,6 +205,21 @@ function Lesson({
     const owner = me.data?.id;
     if (owner !== undefined) writePointer(owner, { course_id: lesson.course_id, lesson_id: lessonId, cell_id: cellId });
   };
+  // FR-SESSION-10: what Close counts, read from this view's own post results (answers on attempt 1, cells with a study
+  // action) and the served checks it answered.
+  const [answers, setAnswers] = useState(0);
+  const [studied, setStudied] = useState<ReadonlySet<string>>(new Set());
+  const [answeredChecks, setAnsweredChecks] = useState<readonly string[]>([]);
+  const plan = useQuery({ queryKey: ['session', 'plan', lesson.course_id], queryFn: () => sapi.getHabitPlan(lesson.course_id) });
+  const countingPost = async (event: LearnerEvent): Promise<PostReply> => {
+    const reply: PostReply = await poster.post(event);
+    const cellId = typeof event.cell_id === 'string' ? event.cell_id : null;
+    if (event.kind === 'answer' && (reply.outcome === 'correct' || reply.outcome === 'wrong') && reply.attempt === 1) setAnswers((n) => n + 1);
+    if (cellId !== null && (event.kind === 'answer' || event.kind === 'lab_run') && (reply.status === 'inserted' || reply.status === 'duplicate')) {
+      setStudied((s) => new Set([...s, cellId]));
+    }
+    return reply;
+  };
   // SRV-TUTOR FR-TUTOR-11: the side panel, bound to the revision on screen and the focused cell.
   const aside = tutor
     ? (cellId: string | null, cellLabel: string | null, panel: PanelState) => (
@@ -220,13 +239,41 @@ function Lesson({
           ) : null}
           {session !== null && session.revision_sha256 !== latest ? <p className="muted">{t('session.newer')}</p> : null}
           {session !== null ? (
-            <ServedChecks key={session.session_id} checks={checksOf(session)} session_id={session.session_id} postEvent={poster.post} revision={sapi.getRevision} bar />
+            <ServedChecks
+              key={session.session_id}
+              checks={checksOf(session)}
+              session_id={session.session_id}
+              postEvent={countingPost}
+              revision={sapi.getRevision}
+              bar
+              onAnswered={(serveId) => setAnsweredChecks((a) => [...a, serveId])}
+            />
           ) : null}
           {manageSlot ? (
             <ManagedLessonView lessonId={lessonId} lesson={lesson} notebook={notebook} controller={controller} aside={aside} crumbs={<Crumbs lesson={lesson} />} />
           ) : (
             <LessonView notebook={notebook} controller={controller} aside={aside} crumbs={<Crumbs lesson={lesson} />} />
           )}
+          {session !== null ? (
+            <div className="lesson-close">
+              <CloseSession
+                key={session.session_id}
+                sessionId={session.session_id}
+                flush={flushPosts}
+                endSession={endLessonSession}
+                counts={{
+                  answers,
+                  ratings: 0,
+                  accuracy: null,
+                  cells: studied.size,
+                  studiedToday: plan.data?.studied_today ?? false,
+                }}
+                unanswered={checksOf(session)
+                  .filter((c) => !answeredChecks.includes(c.serve_id))
+                  .map((c) => ({ serve_id: c.serve_id, item_id: c.item_id }))}
+              />
+            </div>
+          ) : null}
         </div>
       </FocusMode>
     </LessonSessionContext.Provider>

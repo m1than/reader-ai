@@ -45,6 +45,7 @@ export type PostResult =
 export interface PostReply {
   status: string;
   outcome?: string | undefined;
+  attempt?: number | undefined;
   code?: string | undefined;
 }
 
