@@ -109,7 +109,8 @@ async def set_decision(conn: AsyncConnection, proposal: uuid.UUID, status: str) 
     of rows changed."""
     result = await conn.execute(
         text(
-            "UPDATE sector_proposals SET status = :s, decided_at = now() WHERE id = :p AND status = 'proposed'"
+            "UPDATE sector_proposals SET status = :s, decided_at = now()"
+            " WHERE id = :p AND status = 'proposed'"
         ),
         {"s": status, "p": proposal},
     )
