@@ -470,6 +470,33 @@ async def test_publish_that_waits_behind_a_committed_delete_is_404(pg: Pg, tmp_p
         assert await env.scalar("SELECT count(*) FROM audit_log WHERE action = 'lesson.publish'") == before
 
 
+async def test_propose_that_waits_behind_a_committed_archive_is_409(pg: Pg, tmp_path: Any) -> None:
+    import asyncio
+
+    from sqlalchemy import text
+
+    courses = need("reader.pipeline.courses")
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        plan = await env.scalar("SELECT plan_course_id FROM course_plans WHERE lesson_id = :l", l=lesson)
+        async with client(env) as c:
+            open_id = await _proposed(env, c, course, OUT_BASICS)
+            jobs_before = await env.scalar("SELECT count(*) FROM job_keys WHERE kind = 'pipeline.sectors'")
+            async with env.engine.begin() as archiving:  # the archive holds the course lock until it commits
+                await courses.lock_course(archiving, env.users["ivan"], str(plan))
+                await archiving.execute(
+                    text("UPDATE courses SET archived_at = now(), position = NULL WHERE id = :c"), {"c": course}
+                )
+                pending = asyncio.ensure_future(c.post(f"/api/courses/{course}/sectors/proposals"))
+                await asyncio.sleep(0.5)  # propose passed its first check and waits on the lock
+                assert not pending.done()
+            r = await pending
+        assert (r.status_code, r.json()["error"]) == (409, "lesson_inactive")
+        assert await _status(env, open_id) == "proposed"  # not withdrawn
+        assert await env.scalar("SELECT count(*) FROM job_keys WHERE kind = 'pipeline.sectors'") == jobs_before
+
+
 # ---- FR-37: per-lesson costs ------------------------------------------------------------------------------
 
 

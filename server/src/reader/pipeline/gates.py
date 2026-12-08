@@ -143,6 +143,7 @@ async def propose(engine: AsyncEngine, jobs: Any, owner: uuid.UUID, course: uuid
         if plan is None:
             raise PipelineError("no_plan")
         await lock_course(conn, owner, plan)
+        await _course_gate(conn, owner, course, active=True, lock=True)  # again, under the lock (FR-PIPELINE-34)
         open_row = (
             await conn.execute(
                 text(
