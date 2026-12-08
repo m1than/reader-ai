@@ -101,7 +101,7 @@ async def test_a_review_session_refuses_diagram_events(pg: Pg, tmp_path: Path) -
     w = await make_world(pg, tmp_path)
     try:
         handle = await diagram_learner(w)
-        session = await seed_session(w, handle, [("k1", "wrong"), ("k4", "wrong")], days_ago=1)
+        session = await seed_session(w, handle, [("k2", "wrong"), ("k3", "wrong")], days_ago=1)
         await run_diagnose(w, handle, session)
         found = await rows(
             w, "SELECT id FROM learner_routes WHERE owner_id = :o AND action = 'review'", o=w.users[handle]
@@ -151,9 +151,9 @@ async def test_drawn_needs_the_draw_or_completion_role_and_valid_pairs(pg: Pg, t
             (refused,) = await post(c, drawn(sid, "f01-explain", "dia:fork", [["a", "b"]]))
         assert _codes([refused]) == [("refused", "event_invalid")]  # role worked: nothing to draw
 
-        gap = await diagram_learner(w, "g")
-        session = await seed_session(w, gap, [("k1", "wrong"), ("k4", "wrong")], days_ago=1)
-        await run_diagnose(w, gap, session)  # a gap on con:longest-chain: role draw
+        gap = await diagram_learner(w, "g", fork_concept="con:catch-up-probability")
+        session = await seed_session(w, gap, [("k2", "wrong"), ("k3", "wrong")], days_ago=1)
+        await run_diagnose(w, gap, session)  # a gap on the diagram's concept: role draw
         async with client(w, gap) as c:
             sid = (await open_lesson(c, w.lessons[gap]))["session_id"]
             derived = await _derived(w, gap, sid, "dia:fork", "diagram_drawn")

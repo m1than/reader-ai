@@ -486,11 +486,14 @@ GRAPH_ITEM: dict[str, Any] = {
 }
 
 
-def diagram_notebook() -> bytes:
-    """F01 with VEC-LESSON-4's graded ops, dia:fork shown by f01-explain, and the graph item g1 of f01-check
-    naming dia:graph (causes; key (x,y), (y,x), (y,z))."""
+def diagram_notebook(fork_concept: str | None = None) -> bytes:
+    """F01 with VEC-LESSON-4's graded ops, dia:fork shown by f01-explain (its concept `fork_concept` when given),
+    and the graph item g1 of f01-check naming dia:graph (causes; key (x,y), (y,x), (y,z))."""
     doc = json.loads(graded_notebook())
     doc["metadata"]["reader"]["diagrams"] = diagram_specs()
+    if fork_concept is not None:
+        fork = next(d for d in doc["metadata"]["reader"]["diagrams"] if d["id"] == "dia:fork")
+        fork["concept"] = fork_concept
     cell = {c["id"]: c for c in doc["cells"]}
     cell["f01-explain"]["metadata"]["reader"]["diagram"] = "dia:fork"
     cell["f01-check"]["metadata"]["reader"]["items"].append(copy.deepcopy(GRAPH_ITEM))
@@ -508,10 +511,10 @@ def route_notebook() -> bytes:
     return json.dumps(doc, ensure_ascii=False).encode("utf-8")
 
 
-async def diagram_learner(w: World, prefix: str = "d") -> str:
-    """A learner whose current lesson 1 is diagram_notebook()."""
+async def diagram_learner(w: World, prefix: str = "d", fork_concept: str | None = None) -> str:
+    """A learner whose current lesson 1 is diagram_notebook(fork_concept)."""
     handle = await fresh_learner(w, prefix)
-    w.shas[handle] = await write(w, handle, w.lessons[handle], diagram_notebook())
+    w.shas[handle] = await write(w, handle, w.lessons[handle], diagram_notebook(fork_concept))
     return handle
 
 

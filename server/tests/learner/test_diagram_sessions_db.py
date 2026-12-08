@@ -149,7 +149,7 @@ async def test_a_review_session_stores_an_empty_map(pg: Pg, tmp_path: Path) -> N
     w = await make_world(pg, tmp_path)
     try:
         handle = await diagram_learner(w)
-        session = await seed_session(w, handle, [("k1", "wrong"), ("k4", "wrong")], days_ago=1)
+        session = await seed_session(w, handle, [("k2", "wrong"), ("k3", "wrong")], days_ago=1)
         await run_diagnose(w, handle, session)
         found = await rows(
             w, "SELECT id FROM learner_routes WHERE owner_id = :o AND action = 'review'", o=w.users[handle]

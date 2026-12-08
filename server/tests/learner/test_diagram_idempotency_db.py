@@ -95,9 +95,9 @@ async def test_retries_with_other_bodies_keep_the_first_shown_row(pg: Pg, tmp_pa
 async def test_a_drawn_retry_with_other_pairs_keeps_the_first_row(pg: Pg, tmp_path: Path) -> None:
     w = await make_world(pg, tmp_path)
     try:
-        handle = await diagram_learner(w)
-        session = await seed_session(w, handle, [("k1", "wrong"), ("k4", "wrong")], days_ago=1)
-        await run_diagnose(w, handle, session)  # a gap on con:longest-chain: role draw
+        handle = await diagram_learner(w, fork_concept="con:catch-up-probability")
+        session = await seed_session(w, handle, [("k2", "wrong"), ("k3", "wrong")], days_ago=1)
+        await run_diagnose(w, handle, session)  # a gap on the diagram's concept: role draw
         async with client(w, handle) as c:
             sid = (await open_lesson(c, w.lessons[handle]))["session_id"]
             first = await post(c, drawn(sid, "f01-explain", "dia:fork", PAIRS[0]))
@@ -145,7 +145,7 @@ async def test_a_replay_after_import_to_another_owner_finds_the_imported_row(pg:
                 w,
                 "INSERT INTO learner_events (id, owner_id, kind, session_id, course_id, lesson_id,"
                 " revision_sha256, cell_id, diagram_id, diagram_role, rules_version, registry_version)"
-                " VALUES (:i, :o, 'diagram_shown', :s, :c, :l, :r, 'f01-explain', 'dia:fork', 'worked', 2, 0)",
+                " VALUES (:i, :o, 'diagram_shown', :s, :c, :l, :r, 'f01-explain', 'dia:fork', 'draw', 2, 0)",
                 i=uuid.uuid4(),
                 o=uid,
                 s=uuid.UUID(sid),

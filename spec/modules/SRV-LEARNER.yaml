@@ -706,8 +706,11 @@ diagram_revision:
     test_diagram_diagnose_db.py (FR-LEARNER-11, -13). The requirement texts are unchanged; the tests fail on the
     missing modules until their Green groups land.
   green_db: >-
-    Green, database layer, group 1 (2026-12-08): migration learner_0002 is the learner branch head, so the in-force
-    head assertion of test_migration_db.py follows it (FR-LEARNER-2 as revised). The other groups follow.
+    Green, database layer (2026-12-08): group 1, migration learner_0002 is the learner branch head, so the in-force
+    head assertion of test_migration_db.py follows it (FR-LEARNER-2 as revised). Groups 2 and 3 (events and dedup,
+    session roles and versions, with the graph answer grading of FR-LEARNER-6) are one commit, since an event needs
+    its session's roles; the test fixtures that gap a concept use two counted answers (rules counted.answer_types),
+    and the duplicate-tuple test inserts a complete row, so the unique index is what refuses it.
   promotion: >-
     Promoted from this block (2026-12-08): FR-LEARNER-25, FR-LEARNER-26, FR-LEARNER-27 and VEC-LEARNER-4 joined
     `requirements` and `vectors` as stubs; their `proposed_requirements` and `proposed_vectors` texts are normative.

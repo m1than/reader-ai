@@ -25,8 +25,10 @@ from reader.ingest import views
 from reader.lessons.access import lesson_uuid
 from reader.lessons.schema import (
     STAGES,
+    CellDiagram,
     Item,
     LessonWriteError,
+    cell_diagrams,
     lesson_meta,
     notes_ids,
     span_refs,
@@ -402,6 +404,7 @@ class RevisionItems:
     teaches: tuple[str, ...]
     language: str | None
     items: tuple[Item, ...]
+    diagrams: tuple[CellDiagram, ...] = ()  # FR-LESSON-34: the diagrams the cells show, in cell order
 
 
 async def _notebook(blobs_root: Path, sha256: str) -> dict[str, Any]:
@@ -455,4 +458,12 @@ async def graded_items_of(
         return None
     notebook = await _notebook(blobs_root, sha256)
     teaches, language = lesson_meta(notebook)
-    return RevisionItems(lesson, ordinal, sha256, teaches, language, tuple(notebook_items(notebook)))
+    return RevisionItems(
+        lesson,
+        ordinal,
+        sha256,
+        teaches,
+        language,
+        tuple(notebook_items(notebook)),
+        tuple(cell_diagrams(notebook)),
+    )
