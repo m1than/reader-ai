@@ -49,7 +49,8 @@ describe('recall deck (FR-SESSION-7)', () => {
     const api = { due: vi.fn(async () => due([card('r1', 'l1'), card('r2', 'l1')])), openSession: vi.fn(async () => ({ session_id: 's1', served: [] })), endSession: vi.fn(), postEvent: vi.fn(async () => ({ status: 'inserted' })) };
     render(<RecallDeck courseId="c1" api={api as never} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Good' })));
+    // Green note 2026-12-08 (WEB-SESSION FR-SESSION-7): the first rating is Again.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Again' })));
     fireEvent.click(screen.getByRole('button', { name: 'Good' }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show answer' })));
   });

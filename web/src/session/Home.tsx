@@ -1,16 +1,20 @@
 // WEB-SESSION FR-SESSION-4 and FR-SESSION-5: the home at `/` shows exactly one next step, its one primary control and the
 // minutes; the habit, progress, recall and lesson links form a secondary row that is not a step.
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
+import { useEffect, useMemo } from 'react';
 import { useServices } from '../app/context';
 import { queries } from '../app/queries';
 import { useT } from '../ui/i18n';
 import * as sapi from './api';
-import type { HabitPlan, LessonRow } from './api';
-import { cellsOf, type Cell } from './cells';
+import type { CardRow, HabitPlan, LessonRow } from './api';
+import { cellsOf, faceOf, type Cell } from './cells';
 import en from './messages.en';
 import { courseOf, nextStep, type MinutesLine, type Step } from './next-step';
+import { poster } from './post';
+import { RecallEntry, type RecallEntryProps } from './entry';
 import { pickLesson, readPointer } from './resume';
+import { createLessonSessions, statused } from './session';
 
 /** A plan for a signed-in user with no course: the step is `none` and the plan's fields are not read. */
 const NO_PLAN: HabitPlan = {
@@ -29,19 +33,45 @@ function Minutes({ line }: { line: MinutesLine | null }) {
   return <p className="muted">{line.two_minute ? t('home.two_minute', { minutes: line.minutes }) : t('home.minutes', { minutes: line.minutes })}</p>;
 }
 
-function StepView({ step }: { step: Step }) {
+/** The recall step: the card's front and back come from its own revision (FR-SESSION-7), then the inline entry runs. */
+function RecallStep({
+  card,
+  courseId,
+  minutes,
+  openLesson,
+  onRated,
+}: {
+  card: CardRow;
+  courseId: string;
+  minutes: MinutesLine | null;
+  openLesson: RecallEntryProps['openLesson'];
+  onRated: () => void;
+}) {
+  const t = useT('session', en);
+  const revision = useQuery({
+    queryKey: ['session', 'revision', card.lesson_id, card.revision_sha256],
+    queryFn: () => sapi.getRevision(card.lesson_id, card.revision_sha256),
+  });
+  const face = revision.data ? faceOf(revision.data, card.cell_id) : null;
+  if (!face) return <p role="status" className="muted">{t('home.loading')}</p>;
+  return (
+    <>
+      <RecallEntry
+        card={{ lesson_id: card.lesson_id, cell_id: card.cell_id, front: face.front, back: face.back }}
+        courseId={courseId}
+        openLesson={openLesson}
+        postEvent={poster.post}
+        onRated={onRated}
+      />
+      <Minutes line={minutes} />
+    </>
+  );
+}
+
+function StepView({ step, openLesson, onRated }: { step: Step; openLesson: RecallEntryProps['openLesson']; onRated: () => void }) {
   const t = useT('session', en);
   if (step.kind === 'recall') {
-    // The inline recall entry arrives with WEB-SESSION FR-SESSION-6; until then the deck is one click away.
-    return (
-      <>
-        <p>{t('home.step.recall')}</p>
-        <a href="/recall" className="button">
-          {t('home.button.recall')}
-        </a>
-        <Minutes line={step.minutes_line} />
-      </>
-    );
+    return <RecallStep card={step.card} courseId={step.course_id ?? ''} minutes={step.minutes_line} openLesson={openLesson} onRated={onRated} />;
   }
   if (step.kind === 'review') {
     return (
@@ -89,6 +119,19 @@ export function SessionHome() {
   const t = useT('session', en);
   const { api } = useServices();
   const me = useQuery(queries(api).me());
+  const client = useQueryClient();
+  // The home's own lesson session (FR-SESSION-6): the reveal of a recall card opens it; leaving the home ends it.
+  const sessions = useMemo(
+    () => createLessonSessions({ api: { openSession: statused(sapi.openSession), endSession: statused(sapi.endSession) }, newId: () => crypto.randomUUID() }),
+    [],
+  );
+  useEffect(() => () => void sessions.leave(), [sessions]);
+  const openLesson: RecallEntryProps['openLesson'] = async (lessonId) => {
+    const body = await sessions.open(lessonId);
+    if (body === null) throw new Error('session_open_refused');
+    return { session_id: body.session_id };
+  };
+  const onRated = () => void client.invalidateQueries({ queryKey: ['session'] });
   const lessons = useQuery({ queryKey: ['session', 'lessons'], queryFn: sapi.getLessons, enabled: me.isSuccess });
   const owner = me.data?.id ?? null;
   const pointer = owner === null ? null : readPointer(owner);
@@ -146,7 +189,7 @@ export function SessionHome() {
     <>
       <section aria-label={t('home.region')} className="home-step">
         <h1>{t('home.region')}</h1>
-        <StepView step={step} />
+        <StepView step={step} openLesson={openLesson} onRated={onRated} />
       </section>
       <nav data-secondary-row aria-label={t('home.secondary')} className="home-secondary">
         <a href="/recall">{t('home.link.recall')}</a>

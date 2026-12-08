@@ -4,6 +4,20 @@
 import { ERROR_CODES } from './codes';
 
 const flat: Readonly<Record<string, string>> = {
+  // recall (FR-SESSION-6, FR-SESSION-7)
+  'recall.title': 'Recall',
+  'recall.region': 'Recall card',
+  'recall.show': 'Show answer',
+  'recall.rate': 'Rate this card',
+  'recall.rating.again': 'Again',
+  'recall.rating.hard': 'Hard',
+  'recall.rating.good': 'Good',
+  'recall.rating.easy': 'Easy',
+  'recall.rated': 'Rated {rating}.',
+  'recall.counts': 'Due: {due}. Reviewed today: {reviewed}.',
+  'recall.empty': 'No card is due today.',
+  'recall.next_due': 'The next card is due on {date}.',
+  'recall.done_for_now': 'Nothing more is due this time.',
   // home (FR-SESSION-4, FR-SESSION-5)
   'home.region': 'Next step',
   'home.loading': 'Loading your next step',

@@ -42,8 +42,8 @@ const courseQuery = (courseId: string): string => `?course_id=${encodeURICompone
 const segment = (value: string): string => encodeURIComponent(value);
 
 // Learner and session (SRV-LEARNER FR-LEARNER-3, -5, -7, -16).
-export const openSession = (body: { session_id: string; lesson_id: string } | { session_id: string; route_id: string }) =>
-  call<SessionBody>('POST', '/api/learner/sessions', body);
+export type OpenBody = { session_id: string; lesson_id: string } | { session_id: string; route_id: string };
+export const openSession = (body: OpenBody) => call<SessionBody>('POST', '/api/learner/sessions', body);
 export const endSession = (sessionId: string, init?: Init) => call<unknown>('POST', `/api/learner/sessions/${segment(sessionId)}/end`, undefined, init);
 export const postEvents = (body: { events: unknown[] }) => call<{ results: EventResult[] }>('POST', '/api/learner/events', body);
 export const getState = (courseId: string) => call<StateBody>('GET', '/api/learner/state' + courseQuery(courseId));
@@ -160,5 +160,9 @@ export interface LessonRow {
 }
 /** A revision is a notebook; the module reads its cells' ids and `metadata.reader` (the notebook's own fields are WEB-NOTEBOOK's). */
 export interface RevisionBody {
-  cells: { id?: string; cell_id?: string; metadata?: { reader?: { kind?: string; items?: { id?: string; item_id?: string; type?: string }[] } & Record<string, unknown> } }[];
+  cells: {
+    id?: string;
+    cell_id?: string;
+    metadata?: { reader?: { kind?: string; items?: { id?: string; item_id?: string; type?: string }[] } & Record<string, unknown> };
+  }[];
 }

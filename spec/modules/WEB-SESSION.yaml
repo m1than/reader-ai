@@ -528,3 +528,4 @@ open_points:
 # with the change made to that test; no oracle was weakened.
 green_notes:
   - "Green note 2026-12-08: web/src/session/next-step.property.test.ts used fc.hexaString, which fast-check 4.11 (the version in web/package-lock.json) does not export. The sha256 generator is now fc.stringMatching(/^[0-9a-f]{64}$/), the same domain."
+  - "Green note 2026-12-08 (FR-SESSION-7 focus): web/src/session/recall.test.tsx's focus case says 'the first rating after a reveal' and asserts the Good button. FR-SESSION-7 and WEB-NOTEBOOK FR-NOTEBOOK-15 (and entry.test.tsx, the home's recall) name the first rating, Again. The assertion now expects Again; Good stays the rated button of the same test."

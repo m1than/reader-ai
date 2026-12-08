@@ -3,6 +3,20 @@
 import { ERROR_CODES } from './codes';
 
 const flat: Readonly<Record<string, string>> = {
+  // recall (FR-SESSION-6, FR-SESSION-7)
+  'recall.title': 'Повторение',
+  'recall.region': 'Карточка повторения',
+  'recall.show': 'Показать ответ',
+  'recall.rate': 'Оцените карточку',
+  'recall.rating.again': 'Снова',
+  'recall.rating.hard': 'Трудно',
+  'recall.rating.good': 'Хорошо',
+  'recall.rating.easy': 'Легко',
+  'recall.rated': 'Оценка: {rating}.',
+  'recall.counts': 'К повторению: {due}. Повторено сегодня: {reviewed}.',
+  'recall.empty': 'Сегодня к повторению ничего нет.',
+  'recall.next_due': 'Следующая карточка — {date}.',
+  'recall.done_for_now': 'На сейчас больше ничего нет.',
   // home (FR-SESSION-4, FR-SESSION-5)
   'home.region': 'Следующий шаг',
   'home.loading': 'Загружаем следующий шаг',
