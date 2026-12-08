@@ -15,10 +15,11 @@ export const normalise = (s: string): string => s.replace(/\s+/g, '').replace(/[
 
 // (A) after `url(`, optional whitespace and an optional quote; (B) after a quote or backtick and followed by a MIME
 // type `type/subtype` of any type; (C) after a backtick and followed by `${` (a run-time type).
+// Case-insensitive (the scheme is), and (B) also takes a data URL with no MIME type (`data:,x`, `data:;base64,x`).
 const SCANS: readonly RegExp[] = [
-  /url\(\s*["']?(?=data:)/g,
-  /["'`](?=data:[A-Za-z0-9.+-]+\/[A-Za-z0-9.+-]+)/g,
-  /`(?=data:\$\{)/g,
+  /url\(\s*["']?(?=data:)/gi,
+  /["'`](?=data:(?:[a-z0-9.+-]+\/[a-z0-9.+-]+|[;,]))/gi,
+  /`(?=data:\$\{)/gi,
 ];
 
 /** The sites of scans A, B and C: a position found by two scans counts once. */
@@ -29,7 +30,7 @@ export const sites = (text: string): Site[] => {
 };
 
 /** Scan (D): a bare `data:` string, a quote, `data:` and the same quote (a scheme compare, not a URL). */
-export const bareStrings = (text: string): number => [...text.matchAll(/(["'`])data:\1/g)].length;
+export const bareStrings = (text: string): number => [...text.matchAll(/(["'`])data:\1/gi)].length;
 
 /** A site belongs to a row when its text starts with the row's literal. */
 export const matchesLiteral = (site: Site, literal: string): boolean => site.text.startsWith(normalise(literal));

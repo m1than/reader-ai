@@ -138,6 +138,12 @@ describe('build (FR-UI-9)', () => {
     expect(bareStrings(fixture)).toBe(1);
   });
 
+  it('finds a data URL with no MIME type and one in capitals', () => {
+    const fixture = ['a="data:,hello"', "b='data:;base64,AA'", 'c="DATA:image/png;base64,AA"', 'd=url(Data:text/plain,x)', 'e=`data:`'].join('\n');
+    expect(sites(fixture).map((s) => s.text.slice(0, 11))).toEqual(['data:,hello', 'data:;base6', 'DATA:image/', 'Data:text/p']);
+    expect(bareStrings('x="DATA:"')).toBe(1);
+  });
+
   // Tampers that must fail: a change of the table or of a chunk is found by its own check.
   it('fails each tamper of the table or of a chunk', () => {
     const chunks = buildChunks();
@@ -151,6 +157,7 @@ describe('build (FR-UI-9)', () => {
     const initial = chunks.find((c) => c.initial && c.asset.endsWith('.js'))!;
     const injected = (c: Chunk, extra: string, sources: string[] = c.sources) => chunks.map((x) => (x === c ? { ...c, text: `${c.text};${extra}`, sources } : x));
     expect(siteFindings(rows, injected(initial, 'var u="data:image/png;base64,AAAA"')).join('\n')).toContain(`site outside the rows: ${initial.asset}`);
+    for (const shape of ['var u="data:,hello"', 'var u="DATA:image/png;base64,AAAA"']) expect(siteFindings(rows, injected(initial, shape)).join('\n')).toContain(`site outside the rows: ${initial.asset}`);
     // a literal of a lazy row in an initial chunk whose map lists that row's package
     expect(siteFindings(rows, injected(initial, 'var u="data:font/woff2;base64,AAAA"', [...initial.sources, 'x/node_modules/@excalidraw/excalidraw/dist/prod/chunk-EIO257PC.js'])).join('\n')).toContain(
       `row ${rows[5]!.id} site in an initial chunk`,
