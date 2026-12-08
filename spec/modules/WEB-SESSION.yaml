@@ -31,7 +31,7 @@ title: Study session — home with one next step, one-click resume, two-minute e
 status: draft
 approved_by: null
 approved_at: null
-review: "deep-reviewer (Opus) round 1: changes, 10 blocking; all applied in <sha>. Needs deep-reviewer VERDICT approve before approval (AGENTS.md: approving any spec is complex work)."
+review: "deep-reviewer (Opus) round 1: changes, 10 blocking; all applied in d4552f45. Needs deep-reviewer VERDICT approve before approval (AGENTS.md: approving any spec is complex work)."
 layer: web
 track: product
 adr: [ADR-0004, ADR-0010, ADR-0041, ADR-0043, ADR-0047]

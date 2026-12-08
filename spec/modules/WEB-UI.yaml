@@ -891,7 +891,7 @@ session_revision:
   branch: V/web-session
   status: proposed
   adr: [ADR-0010, ADR-0041]
-  review: "deep-reviewer (Opus) round 1 (with WEB-SESSION): changes, 10 blocking; all applied in <sha>. This block answers its non-blocking 21 (the `session` area, the formatting locale) and 22 (the paired list: FR-UI-6's Continue block and its oracles, the line-226 [live] oracle, FR-UI-11's aria-current on `/` and the Lessons entry, FR-UI-13's redirect, web/playwright.config.ts, web/test-server/** stubs; no path conflicts: web/src/session/** is WEB-SESSION's alone)."
+  review: "deep-reviewer (Opus) round 1 (with WEB-SESSION): changes, 10 blocking; all applied in d4552f45. This block answers its non-blocking 21 (the `session` area, the formatting locale) and 22 (the paired list: FR-UI-6's Continue block and its oracles, the line-226 [live] oracle, FR-UI-11's aria-current on `/` and the Lessons entry, FR-UI-13's redirect, web/playwright.config.ts, web/test-server/** stubs; no path conflicts: web/src/session/** is WEB-SESSION's alone)."
   promotion: >-
     Once approved, the revised ids' texts below replace the in-force texts of FR-UI-3, FR-UI-6, FR-UI-11, FR-UI-13
     and FR-UI-30 only together with their Red tests and WEB-SESSION's first Red unit (one module per unit, T5); the

@@ -563,7 +563,7 @@ answer_controls_revision:
   status: proposed
   adr: [ADR-0041, ADR-0047]
   depends_on: [WEB-SESSION (open body, serve ids, diagram_roles, poster), WEB-DIAGRAM (DiagramView, GraphAnswer, FR-DIAGRAM-11, -12, -13), SRV-LEARNER (events, serve rows, FR-LEARNER-25 and -26 in force), SRV-LESSON (graded items in the cell JSON), WEB-RENDER]
-  review: "deep-reviewer (Opus) round 1 (with WEB-SESSION): changes, 10 blocking; all applied in <sha>. Applied here: B7 roles and diagram events from the open body, no constant, lesson sessions only; B8 revised_ids with revised texts, tests and the promotion clause; B9 the choice control is a group of buttons, not a radio group, with a keyboard test; non-blocking 17 the graph outcome mapping, 18 INV-NOTEBOOK-4's self exemption, 19 the lab_run post never delays the execute request, 20 focus, live regions, the `f` key and the diagram-canvas guard."
+  review: "deep-reviewer (Opus) round 1 (with WEB-SESSION): changes, 10 blocking; all applied in d4552f45. Applied here: B7 roles and diagram events from the open body, no constant, lesson sessions only; B8 revised_ids with revised texts, tests and the promotion clause; B9 the choice control is a group of buttons, not a radio group, with a keyboard test; non-blocking 17 the graph outcome mapping, 18 INV-NOTEBOOK-4's self exemption, 19 the lab_run post never delays the execute request, 20 focus, live regions, the `f` key and the diagram-canvas guard."
   promotion: >-
     The revision is proposed. Once approved, its new ids (FR-NOTEBOOK-13 to -17, INV-NOTEBOOK-4) move into
     `requirements` and `invariants`, and the revised ids' texts below replace the in-force texts of FR-NOTEBOOK-1, -5,
