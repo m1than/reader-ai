@@ -927,6 +927,10 @@ diagram_revision:
     GPT-6.2 Astra (fresh-context complex-spec review), 2 rounds: round 1 returned changes, one blocking (the rollback
     regression test of FR-LESSON-4, fixed in 9af06ba4); round 2 at b0b60e8c returned VERDICT approve. Approved by
     agent (2026-12-08) with the Red tests. The coordinator records the review in docs/progress.yaml V.diagram-server.
+  green: >-
+    Green, pure layer (2026-12-08): VEC-LESSON-1's schema (cell.schema.json, byte-identical in the package), FR-LESSON-1
+    step 7d, FR-LESSON-34's `graded_items` graph and `cell_diagrams`, and FR-LESSON-36's fallback, in
+    server/src/reader/lessons/schema.py; the database layer (FR-LESSON-2, -4 write and revert, the reads) follows.
   promotion: >-
     Promoted from this block (2026-12-08): FR-LESSON-36 joined `requirements` and VEC-LESSON-5 joined `vectors` as
     stubs; their `proposed_requirements` and `proposed_vectors` texts are normative. The revised ids keep their

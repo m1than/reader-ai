@@ -1,9 +1,8 @@
-"""SRV-LESSON diagrams without a database: the notebook checks (FR-LESSON-1 step 7d, FR-LESSON-33), the graded and
-diagram reads (FR-LESSON-34) and the Mermaid fallback (FR-LESSON-36), over VEC-LESSON-5
+"""SRV-LESSON diagrams without a database: the notebook checks (FR-LESSON-1 step 7d, FR-LESSON-33), the
+graded and diagram reads (FR-LESSON-34) and the Mermaid fallback (FR-LESSON-36), over VEC-LESSON-5
 (spec/fixtures/SRV-LESSON/diagrams.yaml) and VEC-DIAGRAM-1 (spec/fixtures/WEB-DIAGRAM/specs.json). [unit]
 
-Red until `reader.lessons.schema` has `with_fallbacks`, `parse_fallback`, `cell_diagrams` and the diagram checks
-(ADR-0047 D2, D3).
+ADR-0047 D2 and D3 define the checks; `reader.lessons.schema` implements them.
 
 @trace FR-LESSON-1 FR-LESSON-33 FR-LESSON-34 FR-LESSON-36 VEC-LESSON-1 VEC-LESSON-5
 """
@@ -19,8 +18,12 @@ from ruamel.yaml import YAML
 
 from .conftest import F01, FIXTURES, REPO, apply_ops, need
 
-VEC: dict[str, Any] = YAML(typ="safe", pure=True).load((FIXTURES / "diagrams.yaml").read_text(encoding="utf-8"))
-DIAG_SPECS: dict[str, Any] = json.loads((REPO / "spec" / "fixtures" / "WEB-DIAGRAM" / "specs.json").read_text("utf-8"))
+VEC: dict[str, Any] = YAML(typ="safe", pure=True).load(
+    (FIXTURES / "diagrams.yaml").read_text(encoding="utf-8")
+)
+DIAG_SPECS: dict[str, Any] = json.loads(
+    (REPO / "spec" / "fixtures" / "WEB-DIAGRAM" / "specs.json").read_text("utf-8")
+)
 EXPLAIN = 2  # cell index of f01-explain in F01
 
 
@@ -107,7 +110,9 @@ def test_escapes_vec_lesson_5(label: str) -> None:
         {
             "id": "dia:esc",
             "nodes": [{"id": "a", "label": label}, {"id": "b", "label": "B"}],
-            "edges": [{"id": "e", "from": "a", "to": "b", "rel": "causes", "cite": "spn:" + "0" * 63 + "1:p2:0-10"}],
+            "edges": [
+                {"id": "e", "from": "a", "to": "b", "rel": "causes", "cite": "spn:" + "0" * 63 + "1:p2:0-10"}
+            ],
         }
     ]
     doc["cells"][EXPLAIN]["metadata"]["reader"]["diagram"] = "dia:esc"
