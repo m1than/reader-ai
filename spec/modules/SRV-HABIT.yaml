@@ -316,7 +316,7 @@ wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
-  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (production bound to EventsNotifier; FR-HABIT-9 revised); applied in 3e05d657. Round 3: changes, 2 blocking (the notify channel default in SRV-NOTIFY; the stale-slot return removed, wait bound restated); applied in <sha3>"
+  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (production bound to EventsNotifier; FR-HABIT-9 revised); applied in 3e05d657. Round 3: changes, 2 blocking (the notify channel default in SRV-NOTIFY; the stale-slot return removed, wait bound restated); applied in 9e0075b0"
   revised_ids: [FR-HABIT-2, FR-HABIT-5, FR-HABIT-6, FR-HABIT-9, INV-HABIT-2, INV-HABIT-3]
   kept_unchanged: >-
     The pure rule `due_cue` and VEC-HABIT-2, the per-candidate transaction (lock and reread of the intention, the
