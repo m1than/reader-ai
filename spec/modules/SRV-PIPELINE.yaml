@@ -1995,7 +1995,7 @@ gates_revision:
         sum of the run `spent_usd` values, and each `by_task` entry is the sum of the runs' task amounts, all from the
         same rows.
       tests_planned:
-        - "test_gates_db.py [db]: a settlement committed on a second connection after the first ledger read of the request does not appear in that response (a test seam, `reader.pipeline.costs.after_first_ledger_read`, is called once and holds the second connection's commit); the response's lesson total equals the sum of its run totals and its by_task equals the per-task sums; the next request shows the settlement"
+        - "test_gates_db.py [db]: a settlement committed on a second connection after the first ledger read of the request does not appear in that response (a test seam, `reader.pipeline.gates.after_first_ledger_read`, is called once and holds the second connection's commit); the response's lesson total equals the sum of its run totals and its by_task equals the per-task sums; the next request shows the settlement"
   tables:
     sector_proposals: { owner_id: true, columns: "id uuid pk, owner_id → users.id, course_id uuid → courses (id) ON DELETE RESTRICT, status text CHECK (drafting|proposed|approved|rejected|withdrawn|refused), sectors jsonb null, model text null, cost_usd numeric(12,6) null, refused text null, outline_cut int NOT NULL DEFAULT 0, created_at, decided_at null; at most one row per course in drafting|proposed (unique partial index); migration pipeline_0007" }
     course_sectors: { owner_id: true, columns: "owner_id → users.id, course_id → courses (id) ON DELETE RESTRICT, version int ≥ 1, sectors jsonb, proposal_id → sector_proposals, approved_at; pk (course_id, version); append-only (no UPDATE or DELETE, trigger); migration pipeline_0007" }
