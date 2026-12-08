@@ -1311,6 +1311,7 @@ wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
+  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in <sha>. FR-AUTH-51 judged correct and minimal (no finding on this block); kept as a requirement because it also settles FR-AUTH-10's ordering"
   requirements:
     - id: FR-AUTH-51
       text: >-
@@ -1319,7 +1320,8 @@ wiring_revision:
         `"reader.habit.routes"` immediately after `"reader.recall.routes"`, before `"reader.export.routes"`, each with
         the comment naming SRV-HABIT FR-HABIT-9. Both declared-list tests (`test_routers_are_a_declared_list`,
         `test_version_locations_are_a_declared_list`) gain the same entries in the same positions. Migration heads
-        after this change are the approved chain's heads plus `habit`'s head. The public-route set and the session
+        after this change are the approved chain's heads plus `habit`'s head (`habit_0001`, branch `habit`,
+        `depends_on = "lessons_0001"`). The public-route set and the session
         guard are unchanged: the habit routes are `session` routes (SRV-HABIT FR-HABIT-1 to -9). No other behaviour of
         this module changes.
       tests_planned:

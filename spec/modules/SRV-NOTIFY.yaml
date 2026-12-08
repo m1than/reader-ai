@@ -7,7 +7,7 @@
 # retries and one row per (user, event, channel), the notification routes and the test notification.
 #
 # What it does not own: which modules emit notifiable events and when (plan finish-v1 phase B4 wires SRV-PIPELINE's
-# gate-waiting, SRV-HABIT's cues and SRV-AGENT's budget warnings through `fanout` and `dispatch`); the event table and
+# gate-waiting and SRV-HABIT's cues through `fanout`; SRV-AGENT's budget warnings are deferred past B4); the event table and
 # registry (SRV-EVENTS FR-EVENTS-40..43); the process that serves the `notify` queue and its egress (ADR-0048,
 # proposed: a `worker-notify` service; OPS-DEPLOY and OPS-CLI).
 #
@@ -509,12 +509,17 @@ tests_planned:
 # created later is not walked. No behaviour change.
 
 # ---- B4 wiring (V/wiring, 2026-12-08): PROPOSED, not approved. Which emitted kinds notify, their messages and the
-# latency of their delivery. Revises FR-NOTIFY-13 and FR-NOTIFY-14 (their text as approved; the 2026-12-08 Green note on
-# `event_kinds` is superseded by this block).
+# latency of their delivery. Revises FR-NOTIFY-11 (the habit cue's window at delivery), FR-NOTIFY-13 and FR-NOTIFY-14
+# (the 2026-12-08 Green note on `event_kinds` is superseded by this block).
 wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
+  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in <sha>"
+  revised_ids: [FR-NOTIFY-11, FR-NOTIFY-13, FR-NOTIFY-14]
+  deferred: >-
+    SRV-AGENT's budget warnings (ADR-0010 lists `budget_warning`) are not wired in B4: no event kind, no message and
+    no emit; the header's "What it does not own" says so. They need their own SRV-AGENT revision.
   requirements:
     - id: FR-NOTIFY-18
       text: >-
@@ -523,21 +528,53 @@ wiring_revision:
         and `pipeline.g2_waiting` (SRV-EVENTS FR-EVENTS-50), besides `notify.test`, which is never in `event_kinds`.
         `MESSAGES` (FR-NOTIFY-14) gains one Russian template for each of the four, and only the payload fields of the
         kind may appear in it: `habit.daily_cue`: "reader-ai: пора заниматься. Место: {place}, время: {cue_time}."
-        `habit.missed_day`: "reader-ai: вчера занятий не было. Сегодня хватит двух минут: одна карточка. Место: {place}."
+        `habit.missed_day`: "reader-ai: прошлый день прошёл без занятий. Хватит двух минут: одна карточка. Место:
+        {place}." (no relative day word: a cue may be read after midnight, FR-HABIT-6's window across midnight).
         `pipeline.g1_waiting`: "reader-ai: разделы курса ждут вашего решения. Откройте курс, чтобы подтвердить или
         отклонить." `pipeline.g2_waiting`: "reader-ai: урок готов к проверке. Откройте отчёт, чтобы решить, публиковать
-        ли его." No text carries an id, a title or a figure. The `events` of a channel (FR-NOTIFY-1) defaults to these
-        four; a channel's list may name any of them. Progress kinds (`ingest.upload_state`, `pipeline.stage_done`) are
-        not notifiable (`notify: false`) and have no message.
+        ли его." No text carries an id, a title or a figure; `place` is the owner's own text, sent to the owner's
+        own chat without a parse mode. The `events` of a channel (FR-NOTIFY-1) defaults to these four; a channel's
+        list may name any of them. Progress kinds (`ingest.upload_state`, `pipeline.stage_done`) are not notifiable
+        (`notify: false`) and have no message.
       tests_planned:
-        - "change server/tests/notify/test_messages.py [unit]: MESSAGES keys equal the notifiable kinds of the integrated registry (the four plus notify.test); each template's fields are payload fields of its kind; every rendered text is at most 4,096 UTF-16 code units; GET /api/notifications event_kinds lists the four in registry order (test_routes_db.py's expectation changes from []; PUT prefs accepts them and refuses notify.test)"
+        - "change server/tests/notify/test_messages.py [unit]: MESSAGES keys equal the notifiable kinds of the integrated registry (the four plus notify.test); each template's fields are payload fields of its kind; the habit texts hold no 'вчера' or 'сегодня'; every rendered text is at most 4,096 UTF-16 code units; each DEADLINE_FIELDS entry names a str field of its kind's payload"
+        - "change server/tests/notify/test_routes_db.py [db]: GET /api/notifications event_kinds lists the four in registry order (the expectation changes from []); PUT prefs accepts them and refuses notify.test"
     - id: FR-NOTIFY-19
       text: >-
         **Delivery latency of emitted gates and cues.** An emitter calls `fanout` in its own transaction and never
-        `dispatch` (FR-NOTIFY-10): its rows are relayed by the pump, so a gate or a cue reaches Telegram within one
-        pump period (one minute, FR-NOTIFY-11 b) plus the delivery's own time after its transaction commits. A delivery
-        for a pending row whose `not_before` is in a quiet window waits for the window's end (FR-NOTIFY-9); a cue
-        written in quiet hours is therefore delivered at the window's end, and an entry older than 24 h is dropped
-        (FR-NOTIFY-11 b (2)). Emitters do not wait for delivery.
+        `dispatch` (FR-NOTIFY-10): its rows are relayed by the pump, so once the `notify` lane runs, a gate or a cue
+        reaches Telegram within one pump period (one minute, FR-NOTIFY-11 b) plus the delivery's own time after its
+        transaction commits. The lane runs only in `worker-notify` (ADR-0048, proposed; docs/progress.yaml
+        S2.notify-deploy): until that service is deployed, the rows stay `pending` and nothing is sent; when it
+        starts, the first pump sets rows with `not_before` older than 24 h to `dropped` / `expired`, and a habit cue
+        past its window is dropped at delivery (FR-NOTIFY-11 as revised). A pending row whose `not_before` is in a
+        quiet window waits for the window's end (FR-NOTIFY-9); a gate written in quiet hours is delivered then, and a
+        habit cue whose window ends before then is dropped (`past_window`), never delivered late. Emitters do not
+        wait for delivery.
       tests_planned:
         - "server/tests/notify/test_delivery_db.py [db]: a job handler that appends pipeline.g2_waiting and fans out (no dispatch) commits; the next notify.pump run relays its row and a notify.deliver run sends it to a linked fake chat once; a second pump run sends nothing more (INV-NOTIFY-1)"
+  proposed_revisions:
+    - id: FR-NOTIFY-11
+      text: >-
+        As approved, plus one drop in (a) `notify.deliver`, after the `early` and `expired` checks and before the
+        channel checks: a row whose event kind is in `reader.notify.messages.DEADLINE_FIELDS` (data: kind → the name
+        of a payload field holding an ISO 8601 UTC instant; this revision: `habit.daily_cue` and `habit.missed_day`
+        → `until`, SRV-HABIT FR-HABIT-10) and whose payload's instant (`datetime.fromisoformat`) is at or before the
+        database's `clock_timestamp()` is set `dropped` / `past_window`, nothing sent, and logged with that outcome.
+        So a cue held by quiet hours (for example written at 22:30 and released at 08:00 the next day) or by a
+        stopped lane is never delivered after its window. The pump does not apply the rule: the row is relayed and
+        dropped by its delivery run.
+      tests_planned:
+        - "change server/tests/notify/test_delivery_db.py [db]: deliver drops a habit.daily_cue row whose until has passed as dropped/past_window and sends nothing; a habit cue whose until is ahead is sent; a cue fanned out in quiet hours whose window ends before the quiet window does is dropped past_window by the delivery after the window's end; a pipeline.g2_waiting row of the same age is sent (no deadline field)"
+    - id: FR-NOTIFY-13
+      text: >-
+        As approved; `event_kinds` is FR-NOTIFY-18's four kinds, in registry order. The 2026-12-08 Green note on
+        `event_kinds` is superseded.
+      tests_planned:
+        - "change server/tests/notify/test_routes_db.py [db] (FR-NOTIFY-18's change)"
+    - id: FR-NOTIFY-14
+      text: >-
+        As approved, with FR-NOTIFY-18's four templates besides `notify.test`'s, and `DEADLINE_FIELDS` declared in
+        the same module (FR-NOTIFY-11 as revised).
+      tests_planned:
+        - "change server/tests/notify/test_messages.py [unit] (FR-NOTIFY-18's change)"

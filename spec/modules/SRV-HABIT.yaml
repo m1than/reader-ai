@@ -310,54 +310,129 @@ open_points:
 
 # ---- B4 wiring (V/wiring, 2026-12-08): PROPOSED, not approved. Wires the Notifier port of FR-HABIT-5 to SRV-EVENTS and
 # SRV-NOTIFY (which replaces the `defers` line "Wiring (phase B4)"), moves cue sending into SRV-EVENTS jobs, and
-# registers the routes and migrations through the paired SRV-AUTH amendment (FR-AUTH-51).
+# registers the routes and migrations through the paired SRV-AUTH amendment (FR-AUTH-51). Paired SRV-OBS change: the
+# habit kinds' `job_args` (SRV-OBS wiring_revision, VEC-OBS-1).
 wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
+  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in <sha>"
+  revised_ids: [FR-HABIT-2, FR-HABIT-5, FR-HABIT-6, INV-HABIT-2, INV-HABIT-3]
+  kept_unchanged: >-
+    The pure rule `due_cue` and VEC-HABIT-2, the per-candidate transaction (lock and reread of the intention, the
+    recomputed due check, the `habit_cues` insert with ON CONFLICT DO NOTHING, then `notifier.notify` on the same
+    connection), the Notifier port contract, `NOOP`, the cue row's columns and FR-HABIT-7's `cues_sent`.
   requirements:
     - id: FR-HABIT-10
       text: >-
         **Production notifier.** `reader.habit.notify.EventsNotifier` implements FR-HABIT-5's `Notifier`. Its
         `notify(conn, user_id, cue)` appends one event on `conn` (SRV-EVENTS FR-EVENTS-42, `owner_id=user_id`): kind
-        `habit.daily_cue` for `daily_cue`, `habit.missed_day` for `missed_day`, payload {course_id, day (ISO 8601),
-        plan, minutes, cue_time, place, stack} copied from the cue, then calls SRV-NOTIFY `fanout(conn, event_id=…)`
-        (FR-NOTIFY-10). It makes no network call and writes only through `conn`, so FR-HABIT-5's port contract holds
-        and a raise rolls back the cue row, the event and the delivery rows together. `event_id` of FR-HABIT-5 stays a
-        log and test key only; the delivery idempotency key is the event row (INV-NOTIFY-1), and one cue writes one
-        event because the `habit_cues` primary key admits one row per (course, day). The Telegram message follows
-        through SRV-NOTIFY's pump (about one minute), never by a dispatch from the job. `NOOP` stays the default of
-        the tests.
+        `habit.daily_cue` for `daily_cue`, `habit.missed_day` for `missed_day`, payload {course_id, day
+        (`date.isoformat()`, "YYYY-MM-DD"), plan, minutes, cue_time ("HH:MM"), place, stack, until} copied from the
+        cue, where `until` is the UTC instant `cue_instant(day) + bounds.cue_window_minutes` as an ISO 8601 string
+        (`datetime.isoformat()` of an aware UTC datetime), the end of the cue's window; SRV-NOTIFY drops a delivery
+        past it (FR-NOTIFY-11 as revised there). Then it calls SRV-NOTIFY `fanout(conn, event_id=…)` (FR-NOTIFY-10).
+        It makes no network call and writes only through `conn`, so FR-HABIT-5's port contract holds and a raise
+        rolls back the cue row, the event and the delivery rows together. `event_id` of FR-HABIT-5 stays a log and
+        test key only; the delivery idempotency key is the event row (INV-NOTIFY-1), and one cue writes one event
+        because the `habit_cues` primary key admits one row per (course, day). The Telegram message follows through
+        SRV-NOTIFY's pump (about one minute once the notify lane runs, FR-NOTIFY-19), never by a dispatch from the
+        job. Errors it raises: a database error (`sqlalchemy.exc.DBAPIError`, transient for `habit.send_cue`) and
+        SRV-EVENTS' `EventError` (a payload the registry refuses; permanent, a retry cannot fix it). `NOOP` stays the
+        default of the tests.
       tests_planned:
-        - "server/tests/habit/test_cues_db.py [db]: a cue commits with its habit.daily_cue event, its fanout rows and its habit_cues row; a cue whose intention prefers no such kind (prefs events exclude it) writes the event and no delivery row; a raise after the append rolls back the event, the delivery rows and the cue row; the event's payload validates under SRV-EVENTS (no secret, under 4,096 bytes)"
+        - "server/tests/habit/test_cues_db.py [db]: a cue commits with its habit.daily_cue event, its fanout rows and its habit_cues row; the payload's day is YYYY-MM-DD, cue_time HH:MM and until the window's end in UTC; a cue whose intention prefers no such kind (prefs events exclude it) writes the event and no delivery row; a raise after the append rolls back the event, the delivery rows and the cue row; the event's payload validates under SRV-EVENTS (no secret, under 4,096 bytes)"
     - id: FR-HABIT-11
       text: >-
-        **Cue jobs replace the engine seam of `send_due`.** `reader.habit.jobs` declares two kinds on queue `habit`
-        (no lane claims it, so the main lane serves it; SRV-EVENTS FR-EVENTS-51). (a) `habit.cues`, args {slot} (epoch
-        minutes // 5), key [slot], max_attempts 1, timeout_s 60, `traced: false`, periodic every 5 minutes
-        (`habit.cues.tick`): its handler reads the candidates that `due_cue` (FR-HABIT-6, the pure rule) makes due at
-        the handler's `now()` and enqueues `habit.send_cue` {owner_id, course_id, day} for each through
-        `reader.jobs.running()`, a `dead` or `already_done` answer enqueues nothing further, and it writes no row.
-        (b) `habit.send_cue`, args {owner_id, course_id, day}, key all three, max_attempts 3, timeout_s 30, transient
-        `DatabaseError` and the notifier's transient errors. Its run transaction is FR-HABIT-6's per-candidate
-        transaction (the lock and reread of the intention, the recomputed due check, the `habit_cues` insert with
-        ON CONFLICT DO NOTHING, then `notifier.notify` with the run's connection). A candidate no longer due or
-        without an intention is a NOOP. A run that exhausts its attempts ends `dead` and is not sent again (the key
-        keeps its outcome); the cue is then visible only in `job_keys`. `send_due(engine, …)` leaves the production
-        path; the logic is the two handlers over `make_kinds(notifier=…)`, with `NOOP` the default. The log line of
-        FR-HABIT-6 becomes one line per `habit.send_cue` outcome (`habit.cue outcome=… owner=… course=…`, ids and
-        codes only, ADR-0032).
+        **Cue jobs replace `send_due`.** `reader.habit.jobs` declares two kinds on queue `habit`. No lane claims
+        `habit`, so the main lane serves it (SRV-EVENTS FR-EVENTS-49, -51); the notify lane is reserved for
+        `notify.*` (RESERVED_QUEUES, ADR-0048 keeps other code out of the process that holds the bot token). Both
+        kinds have `priority` 100 (as `tutor.answer` and `goal.turn`) and `key_retention_s` 86,400 (so FR-EVENTS-48
+        collects their job keys and the `habit` queue's terminal jobs).
+        (a) `habit.cues`, args {slot} (epoch minutes // 5), key [slot], max_attempts 1, timeout_s 60, `traced:
+        false`, periodic every 5 minutes (its tick task `habit.cues.tick` sits on the sweep queue, FR-EVENTS-49). A
+        run whose slot starts more than 5 minutes before the database `now()` returns at once (a backlogged tick, as
+        `notify.pump`). Otherwise its handler lists the candidates that `due_cue` (FR-HABIT-6, the pure rule) makes
+        due at `now()` (an intention of an active course with no `habit_cues` row for the due day) and enqueues
+        `habit.send_cue` {owner_id, course_id, day, slot} for each through `reader.jobs.running()`, with this run's
+        slot; a `dead` or `already_done` answer is logged by code and nothing else is done; it writes no row of its
+        own. So an unsent cue that is still due is enqueued again by every tick inside its window (at most
+        `cue_window_minutes` / 5 = 24 times), and a cue whose window ended is not enqueued again: that is FR-HABIT-5's
+        "retried on the next run inside its window".
+        (b) `habit.send_cue`, args {owner_id, course_id, day (ISO date), slot}, key [owner_id, course_id, day, slot],
+        max_attempts 3 (quick retries inside one tick), timeout_s 30, transient `sqlalchemy.exc.DBAPIError`;
+        `EventError` and every other error are permanent. Its run transaction is FR-HABIT-6's per-candidate
+        transaction, `reader.habit.cues.send_one(conn, notifier, owner_id, course_id, day, now)` (the lock and reread
+        of the intention, the due check recomputed at the run's `now()`, the `habit_cues` insert with ON CONFLICT DO
+        NOTHING, then `notifier.notify` with the run's connection). A candidate that is no longer due, already has
+        its cue row, or has no intention is a NOOP and its key ends `succeeded`; the slot in the key means such an
+        outcome never blocks a later tick (for example, the learner moves `cue_time` from 08:00 to 20:00 after the
+        08:00 tick enqueued the job: the run is a NOOP and the 20:00 tick's job sends the cue). A key that ends
+        `dead` blocks only its own slot. Duplicates across ticks are prevented by the `habit_cues` primary key
+        (INV-HABIT-2), not by the job key.
+        **Wait bound.** A `habit` job waits behind the main lane's running job (at most 3,600 s today:
+        `search.embed` and `pipeline.verify`, `timeout_s` 3,600) and behind priority-100 jobs queued before it
+        (`tutor.answer` 120 s, `goal.turn` 30 s, `ingest.reconcile` once per worker start), never behind queued
+        priority-0 jobs; so a cue is sent inside its 120-minute window unless the main lane is held longer than that.
+        `send_due` is deleted: the production path and the tests use the two handlers over `make_kinds(notifier=…)`
+        (`NOOP` the default) and `send_one`. Log lines (logger `reader.habit`, ids, codes and counts only, ADR-0032):
+        one per `habit.cues` run, `habit.cues enqueued=<n> duration_ms=<n>`, and one per `habit.send_cue` outcome,
+        `habit.cue outcome=sent|noop|failed owner=<id> course=<id>` (`failed` with the exception's class name as
+        `code=`, never its message).
       tests_planned:
-        - "server/tests/habit/test_cue_jobs_db.py [db]: habit.cues enqueues one habit.send_cue per due candidate and nothing for a cue already in habit_cues; a second tick enqueues nothing new; a send_cue whose intention moved out of the window is a NOOP; a notifier that raises twice then succeeds sends on the third attempt; a notifier that always raises ends the key dead with one habit_cues row absent"
-        - "server/tests/habit/test_cues.py [unit]: VEC-HABIT-2 unchanged through due_cue (FR-HABIT-6); the periodic entry's name is habit.cues.tick and its queue is habit"
+        - "server/tests/habit/test_cue_jobs_db.py [db]: habit.cues enqueues one habit.send_cue per due candidate with its slot and nothing for a cue already in habit_cues; a second run of the same slot enqueues nothing new (key); a later tick re-enqueues a due cue whose send failed; the moved cue_time case (08:00 tick enqueued, cue_time moved to 20:00 before the run: the run is a NOOP, the 20:00 tick sends one cue with day's payload); the same for an intention created later in the day; a send_cue whose intention moved out of the window is a NOOP; a notifier that raises a DBAPIError twice then succeeds sends on the third attempt; a notifier that always raises ends that slot's key dead, the next tick inside the window enqueues a new key, and after the window nothing is enqueued and no habit_cues row exists; an EventError is not retried within the run; a slot more than 5 minutes old returns without enqueueing; both kinds have priority 100 and key_retention_s 86400"
+        - "server/tests/habit/test_cues.py [unit]: VEC-HABIT-2 unchanged through due_cue (FR-HABIT-6); the periodic entry's name is habit.cues.tick, its kind's queue is habit"
+        - "add to server/tests/jobs/test_lanes_db.py [db] (SRV-EVENTS FR-EVENTS-51): with a priority-0 job queued ahead, a habit.send_cue enqueued later runs first"
     - id: FR-HABIT-12
       text: >-
         **Routes and migrations.** This spec's routes and its migration reach the application through SRV-AUTH
-        FR-AUTH-51 (ROUTERS and VERSION_LOCATIONS). Until that amendment is merged, the route tests of FR-HABIT-1 to -9
-        keep their route-local app fixture and migration location in the test database fixture; after it is merged
-        the fixtures are removed and the tests use the declared app. The DoD route assignments of the two habit
-        operations (`habit.intention`, `habit.track`, OPS-DOD) are an assignment only; no `waived` cell is added.
+        FR-AUTH-51 (ROUTERS and VERSION_LOCATIONS), which lands in the same change. The route-local app fixture and
+        the migration location in the test database fixture are removed, and the habit tests use the declared app.
+        The DoD route assignments of the two habit operations (`habit.intention`, `habit.track`, OPS-DOD) are an
+        assignment only; no `waived` cell is added.
       tests_planned:
-        - "server/tests/habit/test_registration_db.py [db]: after FR-AUTH-51, the app built from ROUTERS serves the habit routes with the session guard, and the migration heads include the habit head; the route-local fixture is no longer referenced under server/tests/habit/"
+        - "server/tests/habit/test_registration_db.py [db]: the app built from ROUTERS serves the habit routes with the session guard, and the migration heads include the habit head; the route-local fixture is no longer referenced under server/tests/habit/"
+  proposed_revisions:
+    - id: FR-HABIT-2
+      text: >-
+        As approved, except its last sentence: setting or moving `cue_time` into the last `bounds.cue_window_minutes`
+        minutes makes that day's cue due at the next `habit.cues` run (every 5 minutes, FR-HABIT-11), stated.
+      tests_planned:
+        - "test_intention_api.py [api] (unchanged)"
+    - id: FR-HABIT-5
+      text: >-
+        As approved, except its last two sentences: a `notify` that raises rolls the cue row and the outbox write
+        back, so the `habit.send_cue` run fails (FR-HABIT-11: a transient error is retried within the run's 3
+        attempts) and the next `habit.cues` run inside the cue's window enqueues the cue again under its own slot; a
+        cue whose notify keeps failing until its window ends is dropped, visible only in the `habit.cue
+        outcome=failed` log lines and the dead `habit.send_cue` keys. `NOOP` is the default of `make_kinds`.
+      tests_planned:
+        - "change test_cues_db.py [db]: a recording notifier (writing a row through conn) receives the Cue with its fields through send_one and its row commits with the cue row; a raising notifier leaves neither row and a later tick's habit.send_cue sends the cue; past the window it is not enqueued; NOOP is the default of make_kinds"
+    - id: FR-HABIT-6
+      text: >-
+        As approved, except: the runner is FR-HABIT-11's jobs instead of `send_due` (deleted). `habit.cues` lists the
+        candidates at the database `now()`; each candidate's transaction is `send_one` in a `habit.send_cue` run,
+        which rereads and locks the intention and decides again at its own `now()`; an exception in one candidate's
+        run fails that run only and does not stop the others. The count and the log line are FR-HABIT-11's
+        (`habit.cues enqueued=…` per tick, `habit.cue outcome=…` per candidate) instead of `habit.cues sent=…
+        failed=… duration_ms=…`. Concurrent runs send each cue once (the primary key decides). The periodic trigger
+        is FR-HABIT-11's `habit.cues` (no longer deferred).
+      tests_planned:
+        - "test_cues.py [unit] (unchanged): VEC-HABIT-2 every case through the pure due-cue function"
+        - "change test_cues_db.py [db]: the same cases as approved (atomic notifier writes, NOOP producing one cue without outbox work, notifier failure rolling back both rows and succeeding on retry, downstream delivery failure leaving the produced count unchanged, expiry dropping retries; the 08:00 to 20:00 move after listing; deleted or inactive intention and course no-op; concurrent runs produce one cue; one learner's failure does not stop another) driven through habit.cues and habit.send_cue (make_kinds with a recording notifier) and send_one instead of send_due; test_cue_runner_is_declared checks make_kinds and send_one"
+        - "change test_observability.py [api]: test_observability_contract_is_declared checks reader.habit.jobs.make_kinds instead of send_due; canary place, stack, obstacle and if_then strings through every route and through a habit.cues run and a habit.send_cue run leave no canary in any log record; the habit.cues and habit.cue lines match their patterns"
+    - id: INV-HABIT-2
+      text: >-
+        At most one cue per (learner, course, day), whatever the number and interleaving of `habit.cues` and
+        `habit.send_cue` runs; under the port contract (FR-HABIT-5) a cue row and the notifier's writes commit
+        together or not at all. test_cues_db.py [db] and test_cue_jobs_db.py [db].
+      tests_planned:
+        - "change test_cues_db.py [db]: concurrent habit.send_cue runs of two slots for one cue produce one row and one notifier write"
+    - id: INV-HABIT-3
+      text: >-
+        As approved, except its last sentence: the habit job kinds have no route and read every learner's
+        intentions.
+      tests_planned:
+        - "test_plan_api.py [api] and test_entries_api.py [api] (unchanged)"
 
 review: "gpt-6.2-astra, 2026-12-08. Round 1 on ebf3028c: VERDICT approve, 0 blocking. Non-blocking: keep the notifier rollback test's cue time in a fixed daytime window; implementation tests must cover notifier writes commit/rollback, concurrent cue and entry posts, and populated metrics (already specified by FR-HABIT-5 through -8)."

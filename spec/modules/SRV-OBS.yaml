@@ -2848,3 +2848,24 @@ owner_notes:
   - "With open sign-up (ADR-0031), other users' jobs are traced too: the dashboard at 8443 shows every user's job traces (ids, costs, timings, error codes; no handles, no text), and the summary page shows other users' dead system jobs marked `system`. Only you can open either."
   - "What the traces never hold: book text, prompts, answers, notebook code or output, tokens, secrets, user handles. What they hold: route templates, job kinds and ids, lesson/course/run/question ids, stage names, model ids, token counts, the ledger's per-call cost, the tutor's question state, child-span counts (claims, cells, citations, pages, chunks), durations, status and error codes. MLflow shows the per-call cost in its Cost column and Usage dashboard; /observability's lesson and run totals also count open reserves. MLflow's Prompts tab holds the repository's own static instruction files (never book text), and its Quality tab deterministic pass/fail results (ADR-0035)."
   - "Jaeger (ADR-0033) at https://localhost:8444 shows the same traces as a full-width waterfall; it keeps the newest 450 traces in memory and starts empty after any restart. MLflow stays the store."
+
+# ---- B4 wiring (V/wiring, 2026-12-08): PROPOSED, not approved. Paired change from SRV-HABIT FR-HABIT-11 and SRV-EVENTS
+# FR-EVENTS-51: the two habit job kinds join the catalogue, so VEC-OBS-1's `job_args` and `JOB_ARGS` list them.
+wiring_revision:
+  task: V/wiring (B4)
+  status: proposed
+  approved_by: null
+  review: "deep-reviewer (Opus) round 1: changes, 7 blocking (finding 5 is this block); all applied in <sha>"
+  revised_ids: [VEC-OBS-1]
+  proposed_revisions:
+    - id: VEC-OBS-1
+      text: >-
+        As approved, plus `job_args` entries `habit.cues: {}` and `habit.send_cue: {}` after `notify.pump`, with the
+        comment "SRV-HABIT FR-HABIT-11 (paired, V/wiring): a slot, ids and a day; none is copied to a span".
+        `reader.obs.attributes.JOB_ARGS` gains the same two entries in the same place (`habit.cues` is `traced:
+        false`, listed for the catalogue's completeness as `obs.health` is). The event kinds of SRV-EVENTS
+        FR-EVENTS-50 are not job kinds and add nothing here. No attribute key, span name or rule changes.
+      tests_planned:
+        - "change spec/fixtures/SRV-OBS/attributes.yaml (VEC-OBS-1): job_args gains habit.cues {} and habit.send_cue {}"
+        - "server/tests/obs/test_allowlist.py (code unchanged): JOB_ARGS equals VEC-OBS-1's job_args, now with the habit kinds"
+        - "server/tests/obs/test_canary.py (code unchanged): set(JOB_ARGS) equals the catalogue's kinds (line 150), which now include habit.cues and habit.send_cue; every kind's job span is classed `job`"

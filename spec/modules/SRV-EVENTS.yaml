@@ -1266,11 +1266,13 @@ tests_planned:
 # ---- B4 wiring (V/wiring, 2026-12-08): PROPOSED, not approved. Event kinds of the emitters and the habit cue job kinds.
 # Every kind here is appended in the transaction of the state change it reports (FR-EVENTS-42); SRV-EVENTS adds no
 # emit path of its own. The paired SRV-PIPELINE (FR-PIPELINE-43..45), SRV-INGEST (FR-INGEST-52), SRV-HABIT (FR-HABIT-10,
-# -11) and SRV-NOTIFY (FR-NOTIFY-18, -19) blocks name these kinds.
+# -11), SRV-NOTIFY (FR-NOTIFY-18, -19) and SRV-OBS (job_args of the habit kinds) blocks name these kinds.
 wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
+  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in <sha>"
+  revised_ids: [FR-EVENTS-40]
   requirements:
     - id: FR-EVENTS-50
       text: >-
@@ -1282,22 +1284,49 @@ wiring_revision:
         `pipeline.stage_done` (notify false): {run_id: UUID, lesson_id: UUID, step: int, stage: str}.
         `pipeline.g1_waiting` (notify true): {course_id: UUID, proposal_id: UUID}.
         `pipeline.g2_waiting` (notify true): {course_id: UUID, lesson_id: UUID, run_id: UUID}.
-        `habit.daily_cue` and `habit.missed_day` (notify true), the same shape: {course_id: UUID, day: str (ISO 8601),
-        plan: Literal["normal", "two_minute"], minutes: int | None, cue_time: str, place: str, stack: str | None}.
-        Names follow the dotted rule of FR-EVENTS-40; ADR-0010's illustrative `daily_cue`, `missed_day` and
-        `gate_waiting` become the names above (open question 3). The integrated registry lists, in order: dev.ping,
-        dev.slept, notify.test, notify.linked, ingest.upload_state, pipeline.stage_done, pipeline.g1_waiting,
-        pipeline.g2_waiting, habit.daily_cue, habit.missed_day.
+        `habit.daily_cue` and `habit.missed_day` (notify true), the same shape: {course_id: UUID, day: str
+        (`date.isoformat()`, "YYYY-MM-DD"), plan: Literal["normal", "two_minute"], minutes: int | None, cue_time: str
+        ("HH:MM"), place: str, stack: str | None, until: str (the cue window's end, an ISO 8601 UTC instant,
+        SRV-HABIT FR-HABIT-10)}.
+        Names follow the dotted rule of FR-EVENTS-40. ADR-0010's illustrative `daily_cue`, `missed_day` and
+        `gate_waiting` become the names above. The gate is split into `pipeline.g1_waiting` and `pipeline.g2_waiting`
+        because their payloads differ and a learner may mute one gate without the other (FR-NOTIFY-8's `events`
+        filter is per kind). No kind is added for a publish: SRV-PIPELINE's `signals.published` stays a no-op
+        (the web needs no wake-up for it: the publish answer already re-reads). No kind is added for a failed
+        compile step or a dead import key either: the web polls a run's or an upload's status while it is not
+        terminal (it refetches on every SSE event, on every reconnect and every 15–30 s; WEB track B2's contract).
+        The integrated registry lists, in order: dev.ping, dev.slept, notify.test, notify.linked, ingest.upload_state,
+        pipeline.stage_done, pipeline.g1_waiting, pipeline.g2_waiting, habit.daily_cue, habit.missed_day. Generated
+        TypeScript names (FR-EVENTS-47): `IngestUploadStatePayload`, `PipelineStageDonePayload`,
+        `PipelineG1WaitingPayload`, `PipelineG2WaitingPayload`, `HabitDailyCuePayload`, `HabitMissedDayPayload`.
       tests_planned:
-        - "change server/tests/events/test_registry.py [unit]: the integrated registry's names in the order above; each new kind's notify flag; the payload of each validates in strict mode and refuses an extra field and a float; the Pascal names are distinct (FR-EVENTS-40's collision rule); FR-EVENTS-47's typegen output for the new kinds equals the committed web/src/events/types.ts after regeneration"
+        - "change server/tests/events/test_registry.py [unit]: the integrated registry's names in the order above; each new kind's notify flag; the payload of each validates in strict mode and refuses an extra field and a float; the Pascal names are distinct (FR-EVENTS-40's collision rule) and equal the generated names above; FR-EVENTS-47's typegen output for the new kinds equals the committed web/src/events/types.ts after regeneration; a habit payload with a place and a stack of SRV-HABIT's maximum length (120 characters each, 4-byte characters) is under 4,096 bytes"
     - id: FR-EVENTS-51
       text: >-
         **Habit cue jobs.** `KIND_MODULES` (FR-EVENTS-1) appends `reader.habit.jobs` after `reader.notify.jobs`. Its kinds
-        are `habit.cues` (periodic every 5 minutes, task `habit.cues.tick`, queue `habit`) and `habit.send_cue` (queue
-        `habit`), specified in SRV-HABIT FR-HABIT-11. `habit` is not a claimed queue: the main lane serves it (FR-EVENTS-49),
-        so a cue waits behind the main lane's running job, up to that job's timeout (open question 1). `habit.cues.tick`
+        are `habit.cues` (periodic every 5 minutes, tick task `habit.cues.tick`, queue `habit`) and `habit.send_cue`
+        (queue `habit`), specified in SRV-HABIT FR-HABIT-11. Both have `priority` 100 (as `tutor.answer` and
+        `goal.turn`; the tick task itself runs at SWEEP_PRIORITY, queue.py's `_register_periodic`) and
+        `key_retention_s` 86,400, so FR-EVENTS-48 collects the `habit` queue's terminal jobs (its kinds all set it;
+        FR-EVENTS-48's "today" list becomes `judge`, `notify` and `habit`) and FR-EVENTS-11 their `job_keys` rows
+        (about 288 `habit.cues` keys a day). `habit` is not a claimed queue: the main lane serves it (FR-EVENTS-49),
+        and it is not a reserved queue; the `notify` lane stays reserved for `notify.*`. **Wait bound:** procrastinate
+        fetches by priority, then id, so a habit job waits behind the main lane's running job (at most 3,600 s today:
+        `search.embed` and `pipeline.verify`) and behind priority-100 jobs queued before it, never behind queued
+        priority-0 jobs (compile stages, embeds); that is under SRV-HABIT's 120-minute cue window. `habit.cues.tick`
         is a reserved periodic name (FR-EVENTS-15) and is never cancelled by the sweep.
       tests_planned:
-        - "change server/tests/jobs/test_jobs_unit.py [unit]: the declared kind list gains habit.cues and habit.send_cue after the notify kinds; the start-hook list is unchanged (habit has no on_worker_start); habit.cues.tick is reserved"
-        - "add to server/tests/jobs/test_lanes_db.py [db]: a main-lane worker runs one habit.cues tick and the habit.send_cue jobs it enqueues; a habit job is not fetched by the judge or notify lane"
+        - "change server/tests/jobs/test_jobs_unit.py [unit]: the declared kind list gains habit.cues and habit.send_cue after the notify kinds, each with priority 100 and key_retention_s 86400; the start-hook list is unchanged (habit has no on_worker_start); habit.cues.tick is reserved and on the sweep queue"
+        - "add to server/tests/jobs/test_lanes_db.py [db]: a main-lane worker runs one habit.cues tick and the habit.send_cue jobs it enqueues; with priority-0 jobs queued earlier, the habit jobs run first; a habit job is not fetched by the judge or notify lane"
+        - "change server/tests/jobs/test_judge_requests_db.py [db]: test_gc_deletes_old_terminal_jobs_on_every_all_retention_queue includes the habit queue"
+  proposed_revisions:
+    - id: FR-EVENTS-40
+      text: >-
+        As approved, except the parenthetical "payloads carry ids, counts and codes" reads: payloads carry ids,
+        counts, codes and short strings; the habit cue kinds carry the owner's own cue texts `place` and `stack`
+        (each at most 120 characters, SRV-HABIT FR-HABIT-2), which SRV-NOTIFY renders into the owner's own message
+        without a parse mode. The `bounds` note on the payload size says the same on promotion. A payload stays under
+        4,096 bytes (a habit payload at the maximum stays under 1,500 bytes: 960 bytes of 4-byte characters in place and stack).
+      tests_planned:
+        - "server/tests/events/test_registry.py [unit] (unchanged except FR-EVENTS-50's change)"
 
