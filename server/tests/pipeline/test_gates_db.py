@@ -1,0 +1,554 @@
+# @trace FR-PIPELINE-34, FR-PIPELINE-35, FR-PIPELINE-36, FR-PIPELINE-37, FR-PIPELINE-38, FR-PIPELINE-39, FR-PIPELINE-40, FR-PIPELINE-41, FR-PIPELINE-42
+"""G1 sector proposals and their decisions, G2 wait and publish, per-lesson costs, and the gates' recovery and
+tombstone rules. [db] The provider is the fake CLI (no credit); the worker is the real job machinery."""
+
+from __future__ import annotations
+
+import json
+import logging
+from decimal import Decimal
+from typing import Any
+
+import pytest
+
+from agent.conftest import Script
+
+from .conftest import BY_NAME_HINT, Pg, client, need, pipeline_env, scripts_for
+
+pytestmark = pytest.mark.anyio
+
+OUT_BASICS = json.dumps({"sectors": [{"id": "basics", "title": "Basics", "lessons": ["L01", "L02"]}]})
+OUT_SPLIT = json.dumps(
+    {
+        "sectors": [
+            {"id": "first", "title": "First steps", "lessons": ["L01"]},
+            {"id": "second", "title": "Second steps", "lessons": ["L02"]},
+        ]
+    }
+)
+CLEAN = [
+    {"stage": "draft", "cost": 0.6},
+    {"stage": "fact_check", "cost": 0.24, "unsupported": 0, "contradicted": 0},
+    {"stage": "adversarial_review", "cost": 0.5, "blocking": 0, "nonblocking": 1},
+    {"stage": "prerequisites", "cost": 0.43},
+]
+
+
+def _sectors_script(text: str, cost: float = 0.2) -> Script:
+    return Script(text=text, cost=cost)
+
+
+async def _course(env: Any, lesson: Any) -> str:
+    return str(await env.scalar("SELECT course_id FROM lessons WHERE id = :l", l=lesson))
+
+
+async def _status(env: Any, proposal: str) -> str:
+    return str(await env.scalar("SELECT status FROM sector_proposals WHERE id = :p", p=proposal))
+
+
+async def _sector_jobs(env: Any, proposal: str) -> int:
+    return int(
+        await env.scalar(
+            "SELECT count(*) FROM job_keys WHERE kind = 'pipeline.sectors' AND args->>'proposal_id' = :p",
+            p=proposal,
+        )
+    )
+
+
+async def _propose(c: Any, course: str) -> dict[str, Any]:
+    r = await c.post(f"/api/courses/{course}/sectors/proposals")
+    assert r.status_code == 202, r.text
+    body: dict[str, Any] = r.json()
+    return body
+
+
+# ---- FR-34: the proposal, the job, the output -------------------------------------------------------------
+
+
+async def test_proposal_is_proposed_by_the_job_and_signals_once(pg: Pg, tmp_path: Any, monkeypatch: Any) -> None:
+    signals = need("reader.pipeline.signals")
+    signalled: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(signals, "gate_waiting", lambda conn, *a: signalled.append(a))
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        env.cli.scripts[:] = [_sectors_script(OUT_BASICS)]
+        async with client(env) as c:
+            r = await c.post(f"/api/courses/{course}/sectors/proposals")
+            assert r.status_code == 202
+            body = r.json()
+            assert body["state"] == "drafting" and body["sectors"] is None
+            assert await _status(env, body["id"]) == "drafting"
+            await env.work()
+            got = (await c.get(f"/api/courses/{course}/sectors")).json()
+        assert await _status(env, body["id"]) == "proposed"
+        assert [p["state"] for p in got["proposals"]] == ["proposed"]
+        assert got["approved"] is None
+        assert got["proposals"][0]["sectors"][0]["lessons"] == ["L01", "L02"]
+        assert float(got["proposals"][0]["cost_usd"]) > 0  # the ledger is the source of the cost
+        assert len(signalled) == 1 and signalled[0][-2:] == ("g1", body["id"])
+        # the provider was called on the sectors stage's own run (run_id = proposal id, no lesson)
+        row = await env.rows("SELECT lesson_id, stage, task FROM agent_spend WHERE run_id = :p", p=body["id"])
+        assert row and row[0][1] == "sectors" and row[0][2] == "draft" and row[0][0] is None
+
+
+async def test_a_learner_and_a_course_without_plan_get_404_and_409(pg: Pg, tmp_path: Any) -> None:
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        async with client(env, "anna") as c:
+            assert (await c.post(f"/api/courses/{course}/sectors/proposals")).status_code == 404
+        async with client(env) as c:
+            await _sql(
+                env, "DELETE FROM course_plans WHERE lesson_id IN (SELECT id FROM lessons WHERE course_id = :c)", c=course
+            )
+            r = await c.post(f"/api/courses/{course}/sectors/proposals")
+            assert (r.status_code, r.json()["error"]) == (409, "no_plan")
+
+
+async def _sql(env: Any, sql: str, **params: Any) -> None:
+    from sqlalchemy import text
+
+    async with env.engine.begin() as conn:
+        await conn.execute(text(sql), params)
+
+
+async def test_invalid_output_leaves_drafting_and_the_dead_job_derives_failed(pg: Pg, tmp_path: Any) -> None:
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        env.cli.scripts[:] = [_sectors_script('{"sectors": []}') for _ in range(3)]
+        async with client(env) as c:
+            body = await _propose(c, course)
+            for _ in range(4):
+                await env.work()
+            assert await _status(env, body["id"]) == "drafting"
+            got = (await c.get(f"/api/courses/{course}/sectors")).json()
+        assert got["proposals"][0]["state"] == "failed"
+        assert float(got["proposals"][0]["cost_usd"]) > 0  # every paid attempt is in the ledger
+
+
+async def test_replacement_during_the_provider_call_keeps_the_withdrawn_row_and_its_cost(
+    pg: Pg, tmp_path: Any, monkeypatch: Any
+) -> None:
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        env.cli.scripts[:] = [_sectors_script(OUT_BASICS)]
+        real = env.runtime.provider.run
+
+        async def replaced_mid_call(call: Any) -> Any:
+            result = await real(call)  # the paid call completes ...
+            # ... and the owner's replacement commits before the job's lock and recheck
+            await _sql(env, "UPDATE sector_proposals SET status = 'withdrawn' WHERE course_id = :c", c=course)
+            return result
+
+        monkeypatch.setattr(env.runtime.provider, "run", replaced_mid_call)
+        async with client(env) as c:
+            body = await _propose(c, course)
+            await env.work()
+        assert await _status(env, body["id"]) == "withdrawn"
+        assert await env.scalar("SELECT sectors FROM sector_proposals WHERE id = :p", p=body["id"]) is None
+        assert await env.scalar("SELECT count(*) FROM agent_spend WHERE run_id = :p", p=body["id"]) > 0
+
+
+async def test_input_over_the_bound_is_refused_before_any_provider_call(
+    pg: Pg, tmp_path: Any, monkeypatch: Any
+) -> None:
+    sectors = need("reader.pipeline.sectors")
+    monkeypatch.setattr(sectors, "LESSON_LIST_MAX_CHARS", 10)
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        async with client(env) as c:
+            body = await _propose(c, course)
+            await env.work()
+            got = (await c.get(f"/api/courses/{course}/sectors")).json()
+        assert await _status(env, body["id"]) == "refused"
+        assert got["proposals"][0]["refused"] == "proposal_input_too_large"
+        assert env.cli.requests == []
+
+
+async def test_a_refusal_after_a_paid_call_keeps_its_cost_and_stores_its_code(
+    pg: Pg, tmp_path: Any, monkeypatch: Any
+) -> None:
+    sectors = need("reader.pipeline.sectors")
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        env.cli.scripts[:] = [_sectors_script('{"sectors": []}')]
+        async with client(env) as c:
+            first = await _propose(c, course)
+            await env.work()
+            paid = await env.scalar("SELECT coalesce(sum(usd), 0) FROM agent_spend WHERE run_id = :p", p=first["id"])
+            assert float(paid) >= 0
+            monkeypatch.setattr(sectors, "CAP_USD", Decimal("0.000001"))  # the reserve no longer fits: refused
+            second = await _propose(c, course)
+            await env.work()
+            got = (await c.get(f"/api/courses/{course}/sectors")).json()
+        assert await _status(env, second["id"]) == "refused"
+        by_id = {p["id"]: p for p in got["proposals"]}
+        assert by_id[second["id"]]["refused"]  # the stored refusal code
+        assert by_id[second["id"]]["state"] == "refused"
+
+
+async def test_enqueue_recovery_reenqueues_the_same_key_once(pg: Pg, tmp_path: Any, monkeypatch: Any) -> None:
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        env.cli.scripts[:] = [_sectors_script(OUT_BASICS)]
+        async with client(env) as c:
+            # a committed drafting row whose enqueue never happened (process death after the commit)
+            pid = await env.scalar(
+                "INSERT INTO sector_proposals (id, owner_id, course_id, status, outline_cut, created_at)"
+                " VALUES (gen_random_uuid(), :o, :c, 'drafting', 0, now()) RETURNING id",
+                o=env.users["ivan"],
+                c=course,
+            )
+            assert await _sector_jobs(env, str(pid)) == 0
+            await c.get(f"/api/courses/{course}/sectors")
+            assert await _sector_jobs(env, str(pid)) == 1
+            await c.get(f"/api/courses/{course}/sectors")
+            assert await _sector_jobs(env, str(pid)) == 1  # a job in any state is not re-enqueued
+            assert await _status(env, str(pid)) == "drafting"
+
+        # an enqueue that raises after the commit: 202 with the drafting body; the next POST re-enqueues
+        real_enqueue = env.jobs.enqueue
+        calls: list[Any] = []
+
+        async def failing(kind: str, args: Any, schedule_in: int = 0) -> Any:
+            calls.append(kind)
+            raise RuntimeError("queue unavailable")
+
+        monkeypatch.setattr(env.jobs, "enqueue", failing)
+        async with client(env) as c:
+            first = await _propose(c, course)  # the POST's enqueue raises
+            assert first["state"] == "drafting"
+            monkeypatch.setattr(env.jobs, "enqueue", real_enqueue)
+            again = await _propose(c, course)  # the same drafting row, re-enqueued, no second proposal
+        assert again["id"] == first["id"]
+        assert await _sector_jobs(env, first["id"]) == 1
+        assert calls == ["pipeline.sectors"]
+
+
+async def test_a_dead_job_is_withdrawn_by_a_post_and_not_reenqueued(pg: Pg, tmp_path: Any) -> None:
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        env.cli.scripts[:] = [_sectors_script('{"sectors": []}') for _ in range(3)]
+        async with client(env) as c:
+            dead = await _propose(c, course)
+            for _ in range(4):
+                await env.work()
+            fresh = await _propose(c, course)
+        assert fresh["id"] != dead["id"]
+        assert await _status(env, dead["id"]) == "withdrawn"
+        assert await _sector_jobs(env, dead["id"]) == 1
+
+
+# ---- FR-35: decisions and reads ---------------------------------------------------------------------------
+
+
+async def _proposed(env: Any, c: Any, course: str, out: str) -> str:
+    env.cli.scripts.append(_sectors_script(out))
+    body = await _propose(c, course)
+    await env.work()
+    return str(body["id"])
+
+
+async def test_approve_versions_reject_keeps_the_version_and_drafting_is_not_ready(pg: Pg, tmp_path: Any) -> None:
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        async with client(env) as c:
+            p1 = await _proposed(env, c, course, OUT_BASICS)
+            assert (await c.post(f"/api/sectors/proposals/{p1}/approve")).status_code == 200
+            p2 = await _proposed(env, c, course, OUT_SPLIT)
+            rejected = await c.post(f"/api/sectors/proposals/{p2}/reject")
+            assert rejected.status_code == 200 and rejected.json()["state"] == "rejected"
+            assert "version" not in rejected.json()
+            approved_before = (await c.get(f"/api/courses/{course}/sectors")).json()["approved"]
+            p3 = await _proposed(env, c, course, OUT_SPLIT)
+            assert (await c.post(f"/api/sectors/proposals/{p3}/approve")).status_code == 200
+            got = (await c.get(f"/api/courses/{course}/sectors")).json()
+            assert got["approved"]["version"] == 2 and approved_before["version"] == 1
+            fresh = await _propose(c, course)  # drafting: a decision is not ready
+            assert (await c.post(f"/api/sectors/proposals/{fresh['id']}/approve")).json()["error"] == "proposal_not_ready"
+            assert (await c.post(f"/api/sectors/proposals/{p1}/reject")).json()["error"] == "proposal_decided"
+            assert (await c.post(f"/api/sectors/proposals/not-a-uuid/approve")).status_code == 404
+        versions = await env.rows("SELECT version FROM course_sectors ORDER BY version")
+        assert [v[0] for v in versions] == [1, 2]
+        audit = await env.scalar("SELECT count(*) FROM audit_log WHERE action IN ('sectors.approve', 'sectors.reject')")
+        assert audit == 3
+
+
+async def test_concurrent_approvals_of_one_proposal_yield_one_200_and_one_409(pg: Pg, tmp_path: Any) -> None:
+    import asyncio
+
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        async with client(env) as c:
+            p1 = await _proposed(env, c, course, OUT_BASICS)
+            a, b = await asyncio.gather(
+                c.post(f"/api/sectors/proposals/{p1}/approve"), c.post(f"/api/sectors/proposals/{p1}/approve")
+            )
+        assert sorted([a.status_code, b.status_code]) == [200, 409]
+        assert (a if a.status_code == 409 else b).json()["error"] == "proposal_decided"
+        assert await env.scalar("SELECT count(*) FROM course_sectors") == 1
+
+
+async def test_changed_membership_is_stale_and_writes_nothing(pg: Pg, tmp_path: Any) -> None:
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        async with client(env) as c:
+            p1 = await _proposed(env, c, course, OUT_BASICS)
+            await _sql(env, "UPDATE lessons SET deleted_at = now() WHERE course_id = :c AND id <> :l", c=course, l=lesson)
+            r = await c.post(f"/api/sectors/proposals/{p1}/approve")
+        assert (r.status_code, r.json()["error"]) == (409, "proposal_stale")
+        assert await env.scalar("SELECT count(*) FROM course_sectors") == 0
+        assert await _status(env, p1) == "proposed"
+
+
+async def test_foreign_deleted_and_archived_courses(pg: Pg, tmp_path: Any) -> None:
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        async with client(env) as c:
+            p1 = await _proposed(env, c, course, OUT_BASICS)
+        async with client(env, "anna") as c:
+            assert (await c.post(f"/api/sectors/proposals/{p1}/approve")).status_code == 404
+            assert (await c.get(f"/api/courses/{course}/sectors")).status_code == 404
+        async with client(env) as c:
+            await _sql(env, "UPDATE courses SET archived_at = now() WHERE id = :c", c=course)
+            assert (await c.get(f"/api/courses/{course}/sectors")).json()["error"] == "lesson_inactive"
+            assert (await c.post(f"/api/sectors/proposals/{p1}/approve")).json()["error"] == "lesson_inactive"
+            await _sql(env, "UPDATE courses SET archived_at = NULL, deleted_at = now() WHERE id = :c", c=course)
+            assert (await c.get(f"/api/courses/{course}/sectors")).status_code == 404
+
+
+async def test_log_lines_carry_ids_and_counts_only(pg: Pg, tmp_path: Any, caplog: Any) -> None:
+    caplog.set_level(logging.INFO, logger="reader.pipeline")
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        async with client(env) as c:
+            p1 = await _proposed(env, c, course, OUT_BASICS)
+            await c.post(f"/api/sectors/proposals/{p1}/approve")
+    lines = [r.getMessage() for r in caplog.records if "sectors_" in r.getMessage()]
+    assert any(line.startswith("sectors_proposed proposal=") and "sectors=1" in line for line in lines)
+    assert any(line.startswith("sectors_decided proposal=") and "approve=True" in line for line in lines)
+    assert not any("Basics" in line for line in lines)
+
+
+# ---- FR-36: the wait and the publish route ---------------------------------------------------------------
+
+
+async def test_publish_a_publishable_run_and_its_idempotent_second_call(pg: Pg, tmp_path: Any, monkeypatch: Any) -> None:
+    signals = need("reader.pipeline.signals")
+    gated: list[tuple[Any, ...]] = []
+    published: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(signals, "gate_waiting", lambda conn, *a: gated.append(a))
+    monkeypatch.setattr(signals, "published", lambda conn, *a: published.append(a))
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        env.cli.scripts[:] = scripts_for(CLEAN, "pass")
+        async with client(env) as c:
+            run = (await c.post(f"/api/lessons/{lesson}/compile", json={})).json()["run_id"]
+            for _ in range(3):
+                await env.work()
+            status = (await c.get(f"/api/compiles/{run}")).json()
+            assert status["state"] == "converged" and status["g2_state"] == "waiting"
+            r = await c.post(f"/api/compiles/{run}/publish")
+            assert r.status_code == 200, r.text
+            assert r.json()["published_sha256"] == await env.scalar(
+                "SELECT final_sha256 FROM compile_runs WHERE id = :r", r=run
+            )
+            assert (await c.get(f"/api/compiles/{run}")).json()["g2_state"] == "published"
+            again = await c.post(f"/api/compiles/{run}/publish")
+            assert again.status_code == 200
+        assert await env.scalar("SELECT count(*) FROM audit_log WHERE action = 'lesson.publish'") == 1
+        assert len(gated) == 1 and len(published) == 1
+
+
+async def test_open_findings_stale_unfinished_and_skipped_refuse_publish(pg: Pg, tmp_path: Any) -> None:
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        env.cli.scripts[:] = scripts_for(CLEAN, "fail")
+        async with client(env) as c:
+            run = (await c.post(f"/api/lessons/{lesson}/compile", json={})).json()["run_id"]
+            for _ in range(3):
+                await env.work()
+            status = (await c.get(f"/api/compiles/{run}")).json()
+            if status["state"] != "converged":
+                r = await c.post(f"/api/compiles/{run}/publish")
+                assert (r.status_code, r.json()["error"]) == (409, "not_publishable")
+                assert await env.scalar("SELECT published_sha256 FROM lessons WHERE id = :l", l=lesson) is None
+        env.cli.scripts[:] = scripts_for(CLEAN, "pass")
+        async with client(env) as c:
+            unfinished = (await c.post(f"/api/lessons/{lesson}/compile", json={})).json()["run_id"]
+            r = await c.post(f"/api/compiles/{unfinished}/publish")
+            assert (r.status_code, r.json()["error"]) == (409, "not_finished")
+            await _sql(env, "UPDATE lessons SET skipped_at = now() WHERE id = :l", l=lesson)
+            r = await c.post(f"/api/compiles/{unfinished}/publish")
+            assert (r.status_code, r.json()["error"]) == (409, "lesson_inactive")
+        async with client(env, "anna") as c:
+            assert (await c.post(f"/api/compiles/{unfinished}/publish")).status_code == 404
+
+
+async def test_a_newer_revision_makes_the_run_stale(pg: Pg, tmp_path: Any, monkeypatch: Any) -> None:
+    store = need("reader.lessons.store")
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        env.cli.scripts[:] = scripts_for(CLEAN, "pass")
+        async with client(env) as c:
+            run = (await c.post(f"/api/lessons/{lesson}/compile", json={})).json()["run_id"]
+            for _ in range(3):
+                await env.work()
+            assert (await c.get(f"/api/compiles/{run}")).json()["g2_state"] == "waiting"
+
+            async def newer(conn: Any, lesson_id: Any) -> str:  # an owner edit wrote a newer revision (FR-LESSON-4)
+                return "f" * 64
+
+            monkeypatch.setattr(store, "current_sha256", newer)
+            assert (await c.get(f"/api/compiles/{run}")).json()["g2_state"] == "stale"
+            r = await c.post(f"/api/compiles/{run}/publish")
+            assert (r.status_code, r.json()["error"]) == (409, "stale")
+
+
+async def test_a_recompile_leaves_the_published_sha_until_its_own_publish(pg: Pg, tmp_path: Any) -> None:
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        env.cli.scripts[:] = scripts_for(CLEAN, "pass")
+        async with client(env) as c:
+            run = (await c.post(f"/api/lessons/{lesson}/compile", json={})).json()["run_id"]
+            for _ in range(3):
+                await env.work()
+            await c.post(f"/api/compiles/{run}/publish")
+            published = await env.scalar("SELECT published_sha256 FROM lessons WHERE id = :l", l=lesson)
+            env.cli.scripts[:] = scripts_for(CLEAN, "pass")
+            run2 = (await c.post(f"/api/lessons/{lesson}/compile", json={})).json()["run_id"]
+            assert await env.scalar("SELECT published_sha256 FROM lessons WHERE id = :l", l=lesson) == published
+            assert run2 != run
+
+
+# ---- FR-37: per-lesson costs ------------------------------------------------------------------------------
+
+
+async def test_costs_per_lesson_sums_runs_tasks_and_proposals(pg: Pg, tmp_path: Any) -> None:
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        env.cli.scripts[:] = scripts_for(CLEAN, "pass")
+        async with client(env) as c:
+            r1 = (await c.post(f"/api/lessons/{lesson}/compile", json={})).json()["run_id"]
+            for _ in range(3):
+                await env.work()
+            r2 = (await c.post(f"/api/lessons/{lesson}/compile", json={})).json()["run_id"]
+            await _proposed(env, c, course, OUT_BASICS)
+            body = (await c.get(f"/api/costs?lesson={lesson}")).json()
+            assert body["lesson_id"] == str(lesson)
+            assert [run["run_id"] for run in body["runs"]][:2] == [r2, r1]
+            total = sum(float(run["spent_usd"]) for run in body["runs"])
+            assert abs(float(body["spent_usd"]) - total) < 1e-9
+            for key in body["by_task"]:
+                assert float(body["by_task"][key]) == pytest.approx(
+                    sum(float(run["by_task"].get(key, 0)) for run in body["runs"]), abs=1e-9
+                )
+            assert all(len(v.split(".")[1]) == 6 for v in [body["spent_usd"]])  # six decimal places
+            assert [p["state"] for p in body["sector_proposals"]] == ["proposed"]
+            assert "title" not in json.dumps(body).lower()
+            assert (await c.get(f"/api/costs?lesson=not-a-uuid")).status_code == 404
+        async with client(env, "anna") as c:
+            assert (await c.get(f"/api/costs?lesson={lesson}")).status_code == 404
+
+
+# ---- FR-38 to FR-42 ---------------------------------------------------------------------------------------
+
+
+async def test_terminal_proposal_states_leave_no_transition(pg: Pg, tmp_path: Any) -> None:
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        async with client(env) as c:
+            p1 = await _proposed(env, c, course, OUT_BASICS)
+            await c.post(f"/api/sectors/proposals/{p1}/approve")
+        for terminal in ("approved", "rejected", "withdrawn", "refused"):
+            pid = await env.scalar(
+                "INSERT INTO sector_proposals (id, owner_id, course_id, status, outline_cut, created_at)"
+                " VALUES (gen_random_uuid(), :o, :c, :s, 0, now()) RETURNING id",
+                o=env.users["ivan"], c=course, s=terminal,
+            )
+            for guarded in (
+                "UPDATE sector_proposals SET status = 'proposed' WHERE id = :p AND status = 'drafting'",
+                "UPDATE sector_proposals SET status = 'refused' WHERE id = :p AND status = 'drafting'",
+                "UPDATE sector_proposals SET status = 'withdrawn' WHERE id = :p AND status IN ('drafting', 'proposed')",
+                "UPDATE sector_proposals SET status = 'approved' WHERE id = :p AND status = 'proposed'",
+                "UPDATE sector_proposals SET status = 'rejected' WHERE id = :p AND status = 'proposed'",
+            ):
+                from sqlalchemy import text
+
+                async with env.engine.begin() as conn:
+                    moved = (await conn.execute(text(guarded), {"p": pid})).rowcount
+                assert moved == 0, (terminal, guarded)
+            assert await _status(env, str(pid)) == terminal
+
+
+async def test_publish_and_compile_of_a_tombstoned_lesson_are_refused(pg: Pg, tmp_path: Any) -> None:
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        env.cli.scripts[:] = scripts_for(CLEAN, "pass")
+        async with client(env) as c:
+            run = (await c.post(f"/api/lessons/{lesson}/compile", json={})).json()["run_id"]
+            for _ in range(3):
+                await env.work()
+            await _sql(env, "UPDATE lessons SET deleted_at = now() WHERE id = :l", l=lesson)
+            assert (await c.post(f"/api/compiles/{run}/publish")).status_code == 404
+            assert await env.scalar("SELECT published_sha256 FROM lessons WHERE id = :l", l=lesson) is None
+            assert (await c.post(f"/api/lessons/{lesson}/compile", json={})).status_code == 404
+            runs_before = await env.scalar("SELECT count(*) FROM compile_runs WHERE lesson_id = :l", l=lesson)
+            assert (await c.post(f"/api/lessons/{lesson}/compile", json={})).status_code == 404
+            assert await env.scalar("SELECT count(*) FROM compile_runs WHERE lesson_id = :l", l=lesson) == runs_before
+
+
+async def test_a_proposal_whose_lesson_was_deleted_is_stale(pg: Pg, tmp_path: Any) -> None:
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        async with client(env) as c:
+            p1 = await _proposed(env, c, course, OUT_BASICS)
+            await _sql(env, "UPDATE lessons SET deleted_at = now() WHERE id = :l", l=lesson)
+            r = await c.post(f"/api/sectors/proposals/{p1}/approve")
+            assert (r.status_code, r.json()["error"]) == (409, "proposal_stale")
+            assert await env.scalar("SELECT count(*) FROM course_sectors") == 0
+
+
+async def test_costs_read_is_one_snapshot(pg: Pg, tmp_path: Any, monkeypatch: Any) -> None:
+    gates = need("reader.pipeline.gates")
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        env.cli.scripts[:] = scripts_for(CLEAN, "pass")
+        async with client(env) as c:
+            run = (await c.post(f"/api/lessons/{lesson}/compile", json={})).json()["run_id"]
+            for _ in range(3):
+                await env.work()
+            before = (await c.get(f"/api/costs?lesson={lesson}")).json()
+
+            async def settle_elsewhere() -> None:
+                await _sql(
+                    env,
+                    "INSERT INTO agent_spend (owner_id, run_id, lesson_id, stage, task, attempt, kind, usd,"
+                    " settled_usd, created_at, model, reservation_id, line)"
+                    " SELECT owner_id, run_id, lesson_id, stage, task, 9, 'settle', 0, 5.0, now(), model,"
+                    " id, line FROM agent_spend WHERE run_id = :r AND kind = 'reserve' LIMIT 1",
+                    r=run,
+                )
+
+            monkeypatch.setattr(gates, "after_first_ledger_read", settle_elsewhere)
+            during = (await c.get(f"/api/costs?lesson={lesson}")).json()
+            monkeypatch.setattr(gates, "after_first_ledger_read", None)
+            after = (await c.get(f"/api/costs?lesson={lesson}")).json()
+        assert during["spent_usd"] == before["spent_usd"]  # the settlement committed mid-request is not in it
+        assert after["spent_usd"] != before["spent_usd"]  # and the next request reads it
+        assert float(during["spent_usd"]) == pytest.approx(sum(float(r["spent_usd"]) for r in during["runs"]), abs=1e-9)

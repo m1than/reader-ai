@@ -1,0 +1,80 @@
+# VEC-PIPELINE-9 (SRV-PIPELINE FR-PIPELINE-34): sector proposal outputs. No book text.
+# The course's plan lesson ids are L01, L02 and L03. Each case's `raw` is the model's text, parsed as JSON.
+# `valid: true` cases are accepted; `valid: false` cases are `output_invalid`.
+lesson_ids: [L01, L02, L03]
+cases:
+  - name: one_sector_holds_all
+    valid: true
+    raw: '{"sectors":[{"id":"basics","title":"Basics","lessons":["L01","L02","L03"]}]}'
+  - name: lesson_in_two_sectors_is_valid
+    valid: true
+    raw: '{"sectors":[{"id":"a","title":"A","lessons":["L01","L02"]},{"id":"b","title":"B","lessons":["L02","L03"]}]}'
+  - name: extra_keys_are_ignored
+    valid: true
+    raw: '{"sectors":[{"id":"a","title":"A","lessons":["L01","L02","L03"],"note":"x"}],"comment":"y"}'
+  - name: zero_sectors
+    valid: false
+    raw: '{"sectors":[]}'
+  - name: bad_id_uppercase
+    valid: false
+    raw: '{"sectors":[{"id":"Bad_ID","title":"A","lessons":["L01","L02","L03"]}]}'
+  - name: duplicate_id
+    valid: false
+    raw: '{"sectors":[{"id":"a","title":"A","lessons":["L01"]},{"id":"a","title":"B","lessons":["L02","L03"]}]}'
+  - name: id_of_65_characters
+    valid: false
+    raw: '{"sectors":[{"id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","title":"A","lessons":["L01","L02","L03"]}]}'
+  - name: empty_title
+    valid: false
+    raw: '{"sectors":[{"id":"a","title":"","lessons":["L01","L02","L03"]}]}'
+  - name: title_with_lf
+    valid: false
+    raw: '{"sectors":[{"id":"a","title":"x\ny","lessons":["L01","L02","L03"]}]}'
+  - name: title_with_cr
+    valid: false
+    raw: '{"sectors":[{"id":"a","title":"x\ry","lessons":["L01","L02","L03"]}]}'
+  - name: title_with_vt
+    valid: false
+    raw: '{"sectors":[{"id":"a","title":"x\u000by","lessons":["L01","L02","L03"]}]}'
+  - name: title_with_ff
+    valid: false
+    raw: '{"sectors":[{"id":"a","title":"x\u000cy","lessons":["L01","L02","L03"]}]}'
+  - name: title_with_fs
+    valid: false
+    raw: '{"sectors":[{"id":"a","title":"x\u001cy","lessons":["L01","L02","L03"]}]}'
+  - name: title_with_gs
+    valid: false
+    raw: '{"sectors":[{"id":"a","title":"x\u001dy","lessons":["L01","L02","L03"]}]}'
+  - name: title_with_rs
+    valid: false
+    raw: '{"sectors":[{"id":"a","title":"x\u001ey","lessons":["L01","L02","L03"]}]}'
+  - name: title_with_nel
+    valid: false
+    raw: '{"sectors":[{"id":"a","title":"x\u0085y","lessons":["L01","L02","L03"]}]}'
+  - name: title_with_line_separator
+    valid: false
+    raw: '{"sectors":[{"id":"a","title":"x y","lessons":["L01","L02","L03"]}]}'
+  - name: title_with_paragraph_separator
+    valid: false
+    raw: '{"sectors":[{"id":"a","title":"x y","lessons":["L01","L02","L03"]}]}'
+  - name: title_with_nul
+    valid: false
+    raw: '{"sectors":[{"id":"a","title":"x\u0000y","lessons":["L01","L02","L03"]}]}'
+  - name: title_with_lone_high_surrogate
+    valid: false
+    raw: '{"sectors":[{"id":"a","title":"x\ud800y","lessons":["L01","L02","L03"]}]}'
+  - name: title_with_lone_low_surrogate
+    valid: false
+    raw: '{"sectors":[{"id":"a","title":"x\udc00y","lessons":["L01","L02","L03"]}]}'
+  - name: unknown_lesson_id
+    valid: false
+    raw: '{"sectors":[{"id":"a","title":"A","lessons":["L01","L02","L03","L09"]}]}'
+  - name: lesson_in_no_sector
+    valid: false
+    raw: '{"sectors":[{"id":"a","title":"A","lessons":["L01","L02"]}]}'
+  - name: not_an_object
+    valid: false
+    raw: '["a"]'
+  - name: not_json
+    valid: false
+    raw: 'here is the taxonomy: {"sectors": []'
