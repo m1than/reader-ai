@@ -24,6 +24,7 @@ from jobs.conftest import effect_kind  # SRV-EVENTS' job harness (Env.work, Env.
 from notify.conftest import link_chat
 
 from .conftest import ZONE, client, need, scalar, serving_jobs
+from .test_cues_db import _second_learner
 
 
 async def _save_intention(world: Any, cue_time: str) -> None:
@@ -54,13 +55,20 @@ def _kind(name: str) -> Any:
 
 
 class _Recording:
-    def __init__(self, fail_first: int = 0, error: type[BaseException] = OperationalError) -> None:
+    """`fail_for` names a learner whose every notify raises a transient OperationalError."""
+
+    def __init__(self, fail_first: int = 0, error: type[BaseException] = OperationalError, fail_for: Any = None) -> None:
         self.calls: list[Any] = []
+        self.users: list[Any] = []  # the learner of each recorded cue, in order
         self._fail_first = fail_first
         self._error = error
+        self._fail_for = fail_for
 
     async def notify(self, conn: Any, user_id: Any, cue: Any) -> None:
+        if user_id == self._fail_for:
+            raise OperationalError("INSERT", {}, Exception("connection lost"))
         self.calls.append(cue)
+        self.users.append(user_id)
         if len(self.calls) <= self._fail_first:
             if self._error is OperationalError:
                 raise OperationalError("INSERT", {}, Exception("connection lost"))
@@ -314,4 +322,22 @@ async def test_two_connections_sending_one_cue_at_once_write_one_row_and_notify_
     results = await asyncio.gather(send(), send())
     assert sorted(results) == [False, True]
     assert len(recording.calls) == 1
+    assert await scalar(habit_world, "SELECT count(*) FROM habit_cues") == 1
+
+
+@pytest.mark.anyio
+async def test_one_learners_failure_does_not_stop_another_through_the_jobs(habit_world: Any, pg: Any) -> None:
+    now, cue_time = await _cue_time_before_now(habit_world, 1)
+    anna = habit_world.users["anna"]
+    await _save_intention(habit_world, cue_time)
+    ben, _ = await _second_learner(habit_world, "ben", now)
+    recording = _Recording(fail_for=anna)
+    async with _env(habit_world, pg, recording) as env:
+        await env.jobs.enqueue("habit.cues", {"slot": 100})  # one tick enqueues both learners' sends
+        await env.work()
+        assert await env.scalar(
+            "SELECT outcome FROM job_keys WHERE kind = 'habit.send_cue' AND args->>'owner_id' = :o", o=str(anna)
+        ) == "dead"
+    assert recording.users == [ben]
+    assert await scalar(habit_world, "SELECT count(*) FROM habit_cues WHERE owner_id = :o", o=ben) == 1
     assert await scalar(habit_world, "SELECT count(*) FROM habit_cues") == 1
