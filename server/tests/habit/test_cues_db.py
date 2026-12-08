@@ -6,13 +6,29 @@
 # @trace INV-HABIT-2
 
 import asyncio
-from datetime import timedelta
+import secrets
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
 
 import pytest
 from sqlalchemy import text
 
+from notify.conftest import link_chat
+
 from .conftest import ZONE, client, need, scalar
+
+
+class _Recording:
+    """A notifier that records each cue; `fail_for` names learners whose notify raises a RuntimeError."""
+
+    def __init__(self, fail_for: Any = None) -> None:
+        self.calls: list[Any] = []
+        self._fail_for = fail_for
+
+    async def notify(self, conn: Any, user_id: Any, cue: Any) -> None:
+        if user_id == self._fail_for:
+            raise RuntimeError("outbox unavailable")
+        self.calls.append((user_id, cue))
 
 
 async def _send_one(world: Any, notifier: Any, now: Any) -> None:
@@ -97,7 +113,8 @@ async def test_events_notifier_appends_the_cue_event_with_its_row(habit_world: A
     assert payload["plan"] == "normal"
     assert payload["place"] == "Desk"
     assert payload["stack"] is None
-    assert payload["until"].endswith("+00:00")
+    start = datetime.combine(now.astimezone(ZONE).date(), time.fromisoformat(cue_time), tzinfo=ZONE)
+    assert payload["until"] == (start + timedelta(minutes=120)).astimezone(UTC).isoformat()
     assert len(str(payload).encode("utf-8")) < 4096
 
 
@@ -152,4 +169,124 @@ async def test_enqueue_rechecks_intention_after_listing(habit_world: Any) -> Non
         await transaction.commit()
         await conn.close()
     await runner
+    assert await scalar(habit_world, "SELECT count(*) FROM habit_cues") == 0
+
+
+@pytest.mark.anyio
+async def test_prefs_that_exclude_the_cue_kind_write_the_event_and_no_delivery(habit_world: Any) -> None:
+    notify = need("reader.habit.notify")
+    owner = habit_world.users["anna"]
+    now = await scalar(habit_world, "SELECT now()")
+    cue_time = (now.astimezone(ZONE) - timedelta(minutes=1)).strftime("%H:%M")
+    await _save_intention(habit_world, cue_time)
+    await link_chat(habit_world.engine, owner)
+    async with habit_world.engine.begin() as conn:
+        await conn.execute(
+            text("INSERT INTO notify_prefs (owner_id, events, updated_at) VALUES (:o, ARRAY['pipeline.g2_waiting'], now())"),
+            {"o": owner},
+        )
+    await _send_one(habit_world, notify.EventsNotifier(), now)
+    assert await scalar(habit_world, "SELECT count(*) FROM habit_cues") == 1
+    assert await scalar(habit_world, "SELECT count(*) FROM events WHERE kind = 'habit.daily_cue'") == 1
+    assert await scalar(habit_world, "SELECT count(*) FROM notify_deliveries") == 0
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "change",
+    [
+        "DELETE FROM habit_intentions WHERE owner_id = :o",
+        "UPDATE courses SET deleted_at = now(), position = NULL WHERE owner_id = :o",  # courses_position_state
+    ],
+    ids=["intention deleted", "course deleted"],
+)
+async def test_a_deleted_intention_or_course_makes_the_send_a_noop(habit_world: Any, change: str) -> None:
+    now = await scalar(habit_world, "SELECT now()")
+    cue_time = (now.astimezone(ZONE) - timedelta(minutes=1)).strftime("%H:%M")
+    await _save_intention(habit_world, cue_time)
+    async with habit_world.engine.begin() as conn:
+        await conn.execute(text(change), {"o": habit_world.users["anna"]})
+    recording = _Recording()
+    await _send_one(habit_world, recording, now)
+    assert recording.calls == []
+    assert await scalar(habit_world, "SELECT count(*) FROM habit_cues") == 0
+
+
+async def _second_learner(world: Any, handle: str, now: Any) -> tuple[Any, Any]:
+    """A learner with one course and an intention whose cue is due at `now` (the same shape as Anna's)."""
+    cue_time = (now.astimezone(ZONE) - timedelta(minutes=1)).time().replace(second=0, microsecond=0)
+    async with world.engine.begin() as conn:
+        owner = (await conn.execute(
+            text("INSERT INTO users (handle, role, webauthn_user_id, display_name, consent_evaluation,"
+                 " handle_skeleton) VALUES (:h, 'learner', :w, :h, false, :h) RETURNING id"),
+            {"h": handle, "w": secrets.token_bytes(64)},
+        )).scalar_one()
+        course = (await conn.execute(
+            text("INSERT INTO courses (owner_id, title, position) VALUES (:o, :t, 1) RETURNING id"),
+            {"o": owner, "t": f"Course {handle}"},
+        )).scalar_one()
+        await conn.execute(
+            text("INSERT INTO habit_intentions (owner_id, course_id, cue_time, place, started_on)"
+                 " VALUES (:o, :c, :t, 'Desk', :d)"),
+            {"o": owner, "c": course, "t": cue_time, "d": now.astimezone(ZONE).date()},
+        )
+    return owner, course
+
+
+@pytest.mark.anyio
+async def test_one_learners_failure_does_not_stop_another(habit_world: Any) -> None:
+    cues = need("reader.habit.cues")
+    now = await scalar(habit_world, "SELECT now()")
+    anna, anna_course = habit_world.users["anna"], habit_world.courses["anna"]
+    await _save_intention(habit_world, (now.astimezone(ZONE) - timedelta(minutes=1)).strftime("%H:%M"))
+    ben, ben_course = await _second_learner(habit_world, "ben", now)
+    recording = _Recording(fail_for=anna)
+    day = now.astimezone(ZONE).date()
+
+    async def send(owner: Any, course: Any) -> bool:
+        async with habit_world.engine.begin() as conn:
+            return bool(await cues.send_one(conn, recording, owner, course, day, now))
+
+    with pytest.raises(RuntimeError):
+        await send(anna, anna_course)
+    assert await send(ben, ben_course) is True
+    assert [user for user, _ in recording.calls] == [ben]
+    assert await scalar(habit_world, "SELECT count(*) FROM habit_cues") == 1  # Ben's only; Anna's rolled back
+
+
+@pytest.mark.anyio
+async def test_a_downstream_delivery_failure_leaves_the_produced_count_unchanged(
+    habit_world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    notify = need("reader.habit.notify")
+    now = await scalar(habit_world, "SELECT now()")
+    await _save_intention(habit_world, (now.astimezone(ZONE) - timedelta(minutes=1)).strftime("%H:%M"))
+    produced = await scalar(habit_world, "SELECT count(*) FROM habit_cues")
+
+    async def failing_fanout(conn: Any, *, event_id: Any, bypass: bool = False) -> None:
+        raise RuntimeError("delivery rows unavailable")
+
+    monkeypatch.setattr(notify, "fanout", failing_fanout)
+    with pytest.raises(RuntimeError):
+        await _send_one(habit_world, notify.EventsNotifier(), now)
+    assert await scalar(habit_world, "SELECT count(*) FROM habit_cues") == produced == 0
+    monkeypatch.undo()
+    await _send_one(habit_world, notify.EventsNotifier(), now)  # the retry produces the cue once
+    assert await scalar(habit_world, "SELECT count(*) FROM habit_cues") == 1
+
+
+@pytest.mark.anyio
+async def test_a_retry_after_the_cue_window_is_dropped(habit_world: Any) -> None:
+    cues = need("reader.habit.cues")
+    now = await scalar(habit_world, "SELECT now()")
+    anna, course = habit_world.users["anna"], habit_world.courses["anna"]
+    await _save_intention(habit_world, (now.astimezone(ZONE) - timedelta(minutes=1)).strftime("%H:%M"))
+    recording = _Recording(fail_for=anna)
+    with pytest.raises(RuntimeError):  # the failed transaction rolls back, the cue row with it
+        async with habit_world.engine.begin() as conn:
+            await cues.send_one(conn, recording, anna, course, now.astimezone(ZONE).date(), now)
+    later = now + timedelta(hours=3)  # past today's 120-minute window: the retry is not due any more
+    async with habit_world.engine.begin() as conn:
+        assert await cues.send_one(conn, recording, anna, course, now.astimezone(ZONE).date(), later) is False
+    assert recording.calls == []
     assert await scalar(habit_world, "SELECT count(*) FROM habit_cues") == 0

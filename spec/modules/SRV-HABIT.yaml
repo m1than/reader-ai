@@ -417,6 +417,11 @@ open_points:
 # and after the window nothing is enqueued; the tick task is `habit.cues.tick`; JOB_KINDS' notifier is an EventsNotifier;
 # two connections sending one cue at once (asyncio.gather) write one row and notify once (the intention's row lock
 # serializes them; the second finds the cue row sent).
+# Green note 2026-12-08 (code review round 1), FR-HABIT-5, -6 and -10 (tests/habit/test_cues_db.py): the event's `until`
+# equals the window's end in UTC exactly; prefs whose events exclude habit.daily_cue write the event and no delivery row;
+# a deleted intention or a deleted course makes send_one a no-op; one learner's failing notifier does not stop another
+# learner's cue; a downstream delivery failure leaves the produced cue count unchanged and a later retry produces it once;
+# a retry after the cue window is dropped (send_one is a no-op and the notifier is not called).
 wiring_revision:
   task: V/wiring (B4)
   status: approved
