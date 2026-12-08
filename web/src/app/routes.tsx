@@ -380,8 +380,9 @@ const routeTree = rootRoute.addChildren([
 
 export const createAppRouter = (history: RouterHistory) => {
   const router = createRouter({ routeTree, history, defaultNotFoundComponent: NotFound });
-  // WEB-SESSION FR-SESSION-14: an in-app navigation to another path (not the first load) restarts the first-action window.
-  router.subscribe('onResolved', (e) => {
+  // WEB-SESSION FR-SESSION-14: an in-app navigation to another path (not the first load) restarts the first-action window
+  // where the navigation starts.
+  router.subscribe('onBeforeNavigate', (e) => {
     if (e.fromLocation !== undefined && e.pathChanged) navigated();
   });
   return router;
