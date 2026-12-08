@@ -64,6 +64,9 @@ adr: [ADR-0041, ADR-0009, ADR-0013, ADR-0015, ADR-0039, ADR-0017]
 #     both POSTs are covered. The queue's role=status line exists once the queue has loaded (empty until a decision,
 #     hidden by .kb-announce:empty). While a decision runs, every row's buttons are disabled, not only the busy row's:
 #     stricter than FR-KBUI-8's row sentence, so no second POST can start on another row either (INV-KBUI-3).
+#   - findings.test.tsx and turned.test.tsx (blocking 8, FR-KBUI-12's UI cases): a finding with an unknown kind, state or
+#     link type, and a book section with an unknown mark, shows "Something went wrong. Try again." with its retry, and no
+#     server text. The client's rule (knowledge-api.ts) is unchanged.
 #   - findings.test.tsx (non-blocking 12): see the passage cases; the mount helper re-renders the page in place when a
 #     route param changes.
 #   - FindingPage (non-blocking 14, 16): the local nav renders on a valid finding page without a current item, the
@@ -78,7 +81,11 @@ adr: [ADR-0041, ADR-0009, ADR-0013, ADR-0015, ADR-0039, ADR-0017]
 #     (map error and Retry, long row, the 4,000-character body, the focus outline) are added.
 #   - server/tests/kb/test_web_fixture_db.py (blocking 6): the contract test injects /api/materials' source (SRV-INGEST
 #     app.state.ingest_materials) and compares accept, reject and open (open_moved and open_empty included) and the
-#     empty lists, which it now fills with a child sector, a link and an orphaned finding.
+#     empty lists, which it now fills with a child sector, a link and an orphaned finding. The comparison allows `more`
+#     and `context` to be absent from an open card (optional in cards.py to_json; FR-KBUI-7 reads `more` as optional).
+#     open_empty is the route's real empty answer: a card that does not fit the policy's budget floor (200, no card);
+#     the test asserts the cards list is empty. open_moved is not reproduced (a moved span needs a reanchored pack);
+#     it shares open's body shape. Every list the comparison reads at its first item is asserted non-empty.
 paths:
   - web/src/kb/**
   - spec/fixtures/WEB-KB/**
