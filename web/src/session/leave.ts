@@ -10,8 +10,26 @@ import type { LessonSessions } from './session';
 /** Ends the sessions of a view once the posts so far have their results. */
 export const leaveAfterFlush = (leave: () => void | Promise<void>): Promise<void> => flushPosts().then(leave);
 
-/** Runs `leave` on `pagehide`, after the queued posts; `leave` is read through a ref, so it may change between renders. */
-export function usePageHide(leave: () => void | Promise<void>): void {
+/** A page restored from the back-forward cache keeps the state it had when `pagehide` ended its sessions, so the view
+ * would post into an ended session. The page loads again instead, and its views open their sessions anew. */
+export const reloadPage = (): void => window.location.reload();
+
+/** Calls `restored` when the page is shown again from the back-forward cache (`pageshow` with `persisted`). */
+export function useRestored(restored: () => void = reloadPage): void {
+  const latest = useRef(restored);
+  latest.current = restored;
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) latest.current();
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
+}
+
+/** Runs `leave` on `pagehide`, after the queued posts; `leave` is read through a ref, so it may change between renders.
+ * A page restored from the back-forward cache loads again (`restored`, by default `reloadPage`). */
+export function usePageHide(leave: () => void | Promise<void>, restored?: () => void): void {
   const latest = useRef(leave);
   latest.current = leave;
   useEffect(() => {
@@ -19,6 +37,7 @@ export function usePageHide(leave: () => void | Promise<void>): void {
     window.addEventListener('pagehide', onPageHide);
     return () => window.removeEventListener('pagehide', onPageHide);
   }, []);
+  useRestored(restored);
 }
 
 /** The pagehide end of a view that holds one LessonSessions. */

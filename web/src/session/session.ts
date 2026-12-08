@@ -30,6 +30,13 @@ export const statused =
 
 export const isOk = (r: { status: number }): boolean => r.status >= 200 && r.status < 300;
 
+/** The held sessions' renewers, by session id (FR-SESSION-3: a post refused `session_ended` opens a new session for the
+ * view that holds it). A renewer gives the new open body, or null when the id is no longer the view's session. */
+const renewers = new Map<string, () => Promise<SessionBody | null>>();
+
+/** Opens a new session in place of the ended one `sessionId`, for the view that holds it; null when no view does. */
+export const renewSession = (sessionId: string): Promise<SessionBody | null> => renewers.get(sessionId)?.() ?? Promise.resolve(null);
+
 export interface LessonSessions {
   /** Opens the view's lesson session (no-op while one is held or opening); resolves to its body, or null. */
   open: (lessonId: string) => Promise<SessionBody | null>;
@@ -43,7 +50,16 @@ export interface LessonSessions {
   leave: () => Promise<void>;
 }
 
-export const createLessonSessions = ({ api, newId }: { api: SessionCalls; newId: () => string }): LessonSessions => {
+export const createLessonSessions = ({
+  api,
+  newId,
+  onRenewed,
+}: {
+  api: SessionCalls;
+  newId: () => string;
+  /** Called with the new open body when a session the server ended is replaced (a view that shows the session reads it). */
+  onRenewed?: (body: SessionBody) => void;
+}): LessonSessions => {
   // `slot` is the held session (its open may be in flight). It is cleared synchronously when the view lets go, so an open
   // that starts afterwards gets a session of its own.
   let slot: Promise<SessionBody | null> | null = null;
@@ -62,8 +78,28 @@ export const createLessonSessions = ({ api, newId }: { api: SessionCalls; newId:
     if (held === null) return;
     const body = await held;
     if (body === null) return;
+    renewers.delete(body.session_id);
     if (keepalive) await api.endSession(body.session_id, { keepalive: true });
     else await api.endSession(body.session_id);
+  };
+
+  // The server ended `ended` (a post was refused session_ended): the held session is replaced by a new one for the same
+  // lesson, once however many posts ask. A refused open lets the next post ask again.
+  const renewer = (ended: SessionBody, lessonId: string) => {
+    let renewing: Promise<SessionBody | null> | null = null;
+    return (): Promise<SessionBody | null> => {
+      renewing ??= (async () => {
+        if (open?.session_id !== ended.session_id) return null;
+        release();
+        const next = await sessions.open(lessonId);
+        if (next !== null) onRenewed?.(next);
+        return next;
+      })().then((next) => {
+        if (next === null) renewing = null;
+        return next;
+      });
+      return renewing;
+    };
   };
 
   const sessions: LessonSessions = {
@@ -80,7 +116,9 @@ export const createLessonSessions = ({ api, newId }: { api: SessionCalls; newId:
         slot = opening;
         slotLesson = lessonId;
         void opening.then((body) => {
-          if (slot === opening) open = body;
+          if (slot !== opening) return;
+          open = body;
+          if (body !== null) renewers.set(body.session_id, renewer(body, lessonId));
         });
       }
       return held;

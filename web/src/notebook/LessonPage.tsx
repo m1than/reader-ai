@@ -30,7 +30,7 @@ import { createLessonSessions, statused } from '../session/session';
 import * as sapi from '../session/api';
 import type { SessionBody } from '../session/api';
 import { type LearnerEvent, type PostReply } from '../session/events';
-import { leaveAfterFlush } from '../session/leave';
+import { leaveAfterFlush, useRestored } from '../session/leave';
 import { flushPosts, poster } from '../session/post';
 import { useSessionTransport } from '../session/course';
 import { FocusMode, readFocus } from '../session/focus';
@@ -312,13 +312,19 @@ function ManagedLessonView({
  * when it unmounts. `done` is set when the open has answered (a refusal gives no session). */
 function useLessonSession(lessonId: string, enabled: boolean): { done: boolean; session: SessionBody | null } {
   const [state, setState] = useState<{ done: boolean; session: SessionBody | null }>({ done: false, session: null });
+  // A page restored from the back-forward cache holds a session its pagehide ended: it loads again (FR-SESSION-3).
+  useRestored();
   useEffect(() => {
     if (!enabled) return undefined;
+    let live = true;
     const sessions = createLessonSessions({
       api: { openSession: statused(sapi.openSession), endSession: statused(sapi.endSession) },
       newId: () => crypto.randomUUID(),
+      // FR-SESSION-3: a post refused session_ended opened a new session; the view shows and counts into that one.
+      onRenewed: (body) => {
+        if (live) setState({ done: true, session: body });
+      },
     });
-    let live = true;
     void sessions.open(lessonId).then((body) => {
       const usable = body !== null && typeof body.session_id === 'string' && typeof body.revision_sha256 === 'string';
       if (live) setState({ done: true, session: usable ? body : null });
