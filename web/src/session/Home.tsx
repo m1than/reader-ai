@@ -15,7 +15,7 @@ import en from './messages.en';
 import { nextStep, type MinutesLine, type Step } from './next-step';
 import { poster } from './post';
 import { pickLesson } from './resume';
-import { createLessonSessions, statused } from './session';
+import { createLessonSessions, statused, type LessonSessions } from './session';
 import { reviewApi, startReview } from './Review';
 
 /** A plan for a signed-in user with no course: the step is `none` and the plan's fields are not read. */
@@ -97,10 +97,29 @@ function ReviewStep({ routeId, minutes }: { routeId: string; minutes: MinutesLin
   );
 }
 
+/** FR-SESSION-6: the home ends its session when the next step names another lesson (a recall card of another lesson, or a
+ * resume into one). A session still opening counts too (LessonSessions.endUnless). */
+export function EndOtherLesson({ lessonId, sessions }: { lessonId: string | null; sessions: LessonSessions }) {
+  useEffect(() => {
+    if (lessonId !== null) void sessions.endUnless(lessonId);
+  }, [lessonId, sessions]);
+  return null;
+}
+
 export function StepView({ step, courseId, openLesson, onRated }:{ step: Step; courseId: string | null; openLesson: RecallEntryProps['openLesson']; onRated: () => void }) {
   const t = useT('session', en);
   if (step.kind === 'recall') {
-    return <RecallStep card={step.card} courseId={step.course_id ?? courseId ?? ''} minutes={step.minutes_line} openLesson={openLesson} onRated={onRated} />;
+    // Keyed by the card: each card has its own entry, so a card of another lesson never reuses the last one's session.
+    return (
+      <RecallStep
+        key={`${step.card.lesson_id}:${step.card.cell_id}`}
+        card={step.card}
+        courseId={step.course_id ?? courseId ?? ''}
+        minutes={step.minutes_line}
+        openLesson={openLesson}
+        onRated={onRated}
+      />
+    );
   }
   if (step.kind === 'review') return <ReviewStep routeId={step.route_id} minutes={step.minutes_line} />;
   if (step.kind === 'resume') {
@@ -208,8 +227,10 @@ export function SessionHome() {
     role: course.role,
   });
 
+  const stepLesson = step.kind === 'recall' ? step.card.lesson_id : step.kind === 'resume' ? step.lesson_id : null;
   return (
     <>
+      <EndOtherLesson lessonId={stepLesson} sessions={sessions} />
       <section aria-label={t('home.region')} className="home-step">
         <h1>{t('home.region')}</h1>
         <StepView step={step} courseId={courseId} openLesson={openLesson} onRated={onRated} />
