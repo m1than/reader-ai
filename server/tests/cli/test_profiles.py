@@ -80,9 +80,30 @@ def test_agents_and_kernels_profiles_with_a_provider_and_the_image(
     calls = _compose_calls(world)
     assert set(calls) == {"config", "build", "up"}
     for argv in calls.values():
-        assert _profiles(argv) == ["agents", "kernels"]
+        # FR-CLI-5 (mcp_profile_revision, docker runtime): mcp is always active, sorted with the others.
+        assert _profiles(argv) == ["agents", "kernels", "mcp"]
         assert argv.index("--profile") < argv.index("-f")
-    assert (world.ctx.run_dir / "profiles").read_text().split() == ["agents"]
+    assert (world.ctx.run_dir / "profiles").read_text().split() == ["agents", "mcp"]
+
+
+def test_choose_profiles_always_includes_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from reader.cli.commands import choose_profiles
+    from reader.config import load_config
+
+    # FR-CLI-5 (mcp_profile_revision): mcp is chosen with and without a provider and with the image missing.
+    cases = tmp_path / "with-image"
+    cases.mkdir()
+    world = _world(cases, monkeypatch, agents_in_model=True)
+    assert set(choose_profiles(world.ctx, load_config(_config(cases)))) == {"agents", "mcp"}
+    no_provider = tmp_path / "no-provider"
+    no_provider.mkdir()
+    world = _world(no_provider, monkeypatch, agents_in_model=False)
+    assert choose_profiles(world.ctx, load_config(_config(no_provider, NO_PROVIDERS))) == ("mcp",)
+    no_image = tmp_path / "no-image"
+    no_image.mkdir()
+    world = _world(no_image, monkeypatch, agents_in_model=False)
+    world.runner.on("docker", "image", "inspect", result=(1, b"", b"No such image"))
+    assert choose_profiles(world.ctx, load_config(_config(no_image))) == ("mcp",)
 
 
 def test_missing_agent_proxy_image_leaves_agents_off(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -90,7 +111,7 @@ def test_missing_agent_proxy_image_leaves_agents_off(tmp_path: Path, monkeypatch
     world.runner.on("docker", "image", "inspect", result=(1, b"", b"No such image"))
     assert _up(world, _config(tmp_path)) == 0
     for argv in _compose_calls(world).values():
-        assert _profiles(argv) == ["kernels"]
+        assert _profiles(argv) == ["kernels", "mcp"]  # mcp_profile_revision, docker runtime
     assert "agents" in world.err
 
 
@@ -103,7 +124,7 @@ def test_no_provider_means_no_agents_and_no_token_resolved(
     assert _up(world, _config(tmp_path, NO_PROVIDERS)) == 0
     assert world.runner.argvs("docker", "image", "inspect") == []
     for argv in _compose_calls(world).values():
-        assert _profiles(argv) == ["kernels"]
+        assert _profiles(argv) == ["kernels", "mcp"]  # mcp_profile_revision, docker runtime
     assert world.runner.argvs("op", "read") == []
     assert ("keyring.get", "reader-ai", "claude-oauth-token") not in world.journal
     assert set(decode_bundle(world.spawner.spawned[0]["bundle"])) == {"db-password"}
@@ -142,7 +163,7 @@ def test_status_renders_with_the_recorded_profiles(tmp_path: Path, monkeypatch: 
     world.runner.calls.clear()
     cmd_status(world.ctx, config)
     (render,) = [c.argv for c in world.runner.calls if c.argv[-3:] == ["config", "--format", "json"]]
-    assert _profiles(render) == ["agents", "kernels"]
+    assert _profiles(render) == ["agents", "kernels", "mcp"]  # mcp_profile_revision, docker runtime
 
 
 def _record(world: World, text: str) -> None:
@@ -194,7 +215,8 @@ def test_withdrawn_agents_profile_removes_agent_proxy(
     calls = [c.argv for c in world.runner.calls]
     up = next(i for i, a in enumerate(calls) if a[-2:] == ["up", "-d"])
     assert calls.index(rm) < up
-    assert (world.ctx.run_dir / "profiles").read_text().split() == []
+    # mcp_profile_revision, docker runtime
+    assert (world.ctx.run_dir / "profiles").read_text().split() == ["mcp"]
 
 
 def test_provider_removed_withdraws_agents(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -231,7 +253,7 @@ def test_doctor_checks_with_the_profiles_up_would_choose(
     world = _world(tmp_path, monkeypatch, agents_in_model=True)
     cmd_doctor(world.ctx, _config(tmp_path), True)
     (render,) = [c.argv for c in world.runner.calls if c.argv[-3:] == ["config", "--format", "json"]]
-    assert _profiles(render) == ["agents", "kernels"]
+    assert _profiles(render) == ["agents", "kernels", "mcp"]  # mcp_profile_revision, docker runtime
     assert world.runner.argvs("op", "read")  # provider references checked before any `up` with agents
 
 

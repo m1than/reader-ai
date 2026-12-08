@@ -190,9 +190,26 @@ requirements:
       (ADR-0039 B7b): `db-password` goes to postgres, api, worker, worker-judge and mcp (FR-DEPLOY-10 b as amended
       by FR-DEPLOY-16), worker-judge at its rendered uid (10001); worker-judge receives no provider token (ADR-0025
       rule 1 as amended). The watcher's consumer set gains worker-judge, so a restarted lane gets its file again.
+      Amended (mcp_profile_revision, promoted 2026-12-08): `reader up` always activates `mcp` (SRV-MCP's service), under
+      either kernel runtime and whatever reader.yaml holds; `choose_profiles` always includes it, so `reader doctor`
+      checks with it too. `mcp` is a recorded profile like `agents` and `observability`: it is written to `run/profiles`
+      with the other chosen recorded profiles (sorted), `recorded_profiles` keeps it, so status, down, bootstrap, trust,
+      backup and restore render the model with it once a `reader up` has recorded it, and the withdrawal rule applies to
+      it as to the others (it cannot fire while choose_profiles always includes mcp; a stack recorded before this
+      revision lacks `mcp` in `run/profiles`, so nothing is withdrawn and the next `up` starts it). `mcp` is a recorded
+      profile rather than part of ACTIVE_PROFILES so that status, down and backup on a stack started before this revision
+      do not render a service that was never started. With `mcp` active, mcp is in the consumer set and receives
+      `db-password` at its rendered uid (10001), and FR-CLI-10's exit 0 waits for its healthcheck too. Its memory cap is
+      the mem_limit (1 GiB) inherited from compose.yaml's server anchor; its idle use has not been measured.
     tests_planned:
       - "change server/tests/cli/test_stack.py [unit]: the delivery plan equals the revised VEC-CLI-3 (worker-judge, 10001, db-password only); no provider file name is planned for worker-judge with agents on or off"
       - "change server/tests/cli/test_watcher.py [unit]: a start event for worker-judge with the project's labels schedules exactly one db-password delivery as 10001"
+      - "change server/tests/cli/test_profiles.py [unit] (mcp_profile_revision): choose_profiles includes mcp with and without a provider and with the agent-proxy image missing; every up argv carries --profile mcp in sorted order (agents, kernels, mcp) (docker runtime); run/profiles holds mcp; status renders with a recorded mcp; a failed up leaves the previous record"
+      - "change server/tests/cli/test_profiles.py [unit] test_doctor_checks_with_the_profiles_up_would_choose (mcp_profile_revision): the rendered profiles are [agents, kernels, mcp] (docker runtime)"
+      - "change server/tests/cli/test_profiles.py [unit] test_withdrawn_agents_profile_removes_agent_proxy (mcp_profile_revision): run/profiles is exactly [mcp] (docker runtime)"
+      - "live e2e/live/stage-7.sh (mcp_profile_revision): /mcp without a token answers 401 (the upstream exists) and `find` over /mcp with a token answers"
+      - "change server/tests/cli/test_observability.py [unit] (mcp_profile_revision): OPTIONAL_PROFILES contains mcp; choose_profiles is (mcp, observability) when enabled and (mcp,) when disabled; the up argv profiles are kernels, mcp, observability (docker runtime); run/profiles holds mcp and observability"
+      - "change server/tests/cli/test_up.py [unit] (mcp_profile_revision): the build and up argv prefixes carry --profile agents, --profile kernels, --profile mcp before -f (docker runtime; the exact-prefix asserts at the start-order and argv tests)"
   - id: FR-CLI-6
     revised_under_b: *b
     text: >-
@@ -1202,12 +1219,19 @@ kernel_runtime_b_revision:
     - "A watcher killed without SIGTERM (SIGKILL, a crash) leaves kernel VMs serving without the pf check until the next `reader up` or `reader down`; `reader status` reports the watcher down."
     - "ADR-0042 Forwarder reading: the ADR's 'relays exactly one destination, host.docker.internal:<port>' is read as one fixed destination host with two fixed port pairs (8888 and 8889 of the one kernel), since the same ADR publishes both ports per kernel and names one forwarder per kernel service (OPS-DEPLOY interpretation)."
 
-# ---- Revision: `reader up` always activates the `mcp` profile (V/stage-6-7, 2026-12-08). PROPOSED, not approved.
-# Not in `requirements` until its Red tests land (H2).
+# ---- Revision: `reader up` always activates the `mcp` profile (V/stage-6-7, 2026-12-08). Promoted into FR-CLI-5
+# on 2026-12-08 with its Red tests (H2); the text below is the review record it was promoted from.
 mcp_profile_revision:
   task: V/stage-6-7
-  status: proposed
-  review: "deep-reviewer until approve (complex areas: secrets, the db-password delivery to mcp; MCP authorization, the /mcp surface goes live). Round 1: changes (1 blocking: this review line; non-blocking 2, 5-9 applied: two test_profiles.py H2 entries, the recorded-profile reason, the mem_limit note, the stage-7 live check, stale texts in e2e/live/stage-1.sh, OPS-DEPLOY and SRV-MCP, the withdrawal wording)"
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-08
+  promoted_at: 2026-12-08
+  promoted: >-
+    FR-CLI-5's text and tests_planned carry the revision (prefixed "Amended (mcp_profile_revision, promoted
+    2026-12-08)"); the H2 test changes are in server/tests/cli/test_profiles.py, test_observability.py and test_up.py
+    in the same commit as the promotion, lists stated as "(docker runtime)".
+  review: "deep-reviewer (Opus) 2 rounds, approve. Round 1: changes (1 blocking: this review line; non-blocking 2, 5-9 applied: two test_profiles.py H2 entries, the recorded-profile reason, the mem_limit note, the stage-7 live check, stale texts in e2e/live/stage-1.sh, OPS-DEPLOY and SRV-MCP, the withdrawal wording)"
   why: >-
     deploy/compose.yaml runs the `mcp` service only in profile `mcp` (OPS-DEPLOY FR-DEPLOY-1), and FR-CLI-5's
     `choose_profiles` never selects it. Under `reader up`, Caddy's exact path `/mcp` → `mcp:8001` (OPS-DEPLOY
