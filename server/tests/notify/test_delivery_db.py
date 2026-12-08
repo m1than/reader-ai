@@ -462,8 +462,9 @@ async def test_a_habit_cue_whose_window_has_passed_is_dropped_past_window(pg: Pg
         owner = await make_user(env.engine)
         await link_chat(env.engine, owner)
         async with env.engine.begin() as conn:
-            event_id = await require_events().append(conn, "habit.daily_cue", cue_payload(now_utc() - timedelta(minutes=1)),
-                                                     owner_id=owner)
+            event_id = await require_events().append(
+                conn, "habit.daily_cue", cue_payload(now_utc() - timedelta(minutes=1)), owner_id=owner
+            )
         await publish(env, event_id)
         await env.work()
         assert await only_row(env.engine, owner) == ("telegram", "dropped", "past_window")
@@ -476,8 +477,9 @@ async def test_a_habit_cue_whose_window_is_ahead_is_sent(pg: Pg) -> None:
         owner = await make_user(env.engine)
         await link_chat(env.engine, owner)
         async with env.engine.begin() as conn:
-            event_id = await require_events().append(conn, "habit.daily_cue", cue_payload(now_utc() + timedelta(hours=1)),
-                                                     owner_id=owner)
+            event_id = await require_events().append(
+                conn, "habit.daily_cue", cue_payload(now_utc() + timedelta(hours=1)), owner_id=owner
+            )
         await publish(env, event_id)
         await env.work()
         assert await only_row(env.engine, owner) == ("telegram", "sent", None)

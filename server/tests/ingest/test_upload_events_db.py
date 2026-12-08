@@ -1,4 +1,5 @@
-"""Upload progress as events: every state or page write appends `ingest.upload_state` in its transaction (FR-INGEST-52).
+"""Upload progress as events: every state or page write appends `ingest.upload_state` in its transaction
+(FR-INGEST-52).
 
 [db] Uses the upload harness of test_upload_db.py (the host's inbox commands and the API) over the real
 migrated database. Each test reads the owner's `events` rows of kind `ingest.upload_state`.
@@ -108,12 +109,12 @@ async def test_an_upload_write_that_rolls_back_appends_no_event(pg: Pg, tmp_path
         view = await uploaded(w, pdf(b"rollback"))
         got = await claim(w)
         before = len(await _events(w, view["id"]))
-        events = need("reader.events")
+        uploads_module = need("reader.ingest.uploads")  # the emit calls the name imported there
 
         def failing_append(*_args: Any, **_kwargs: Any) -> None:
             raise RuntimeError("the event append fails after the row write")
 
-        monkeypatch.setattr(events, "append", failing_append)
+        monkeypatch.setattr(uploads_module, "append", failing_append)
         base = ("progress", "--upload-id", got["id"], "--claim", got["claim"])
         assert (await cmd(w, *base, "--pages-done", "9", "--pages-total", "120"))[0] != 0
         assert len(await _events(w, view["id"])) == before

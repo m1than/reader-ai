@@ -133,7 +133,6 @@ async def test_an_emit_failure_rolls_back_the_gated_report_and_appends_nothing(
 
 async def test_gate_waiting_refuses_an_unknown_gate(pg: Pg, tmp_path: Any) -> None:
     signals = need("reader.pipeline.signals")
-    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
-        async with env.engine.begin() as conn:
-            with pytest.raises(ValueError):
-                await signals.gate_waiting(conn, uuid.uuid4(), "g3", uuid.uuid4())
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env, env.engine.begin() as conn:
+        with pytest.raises(ValueError, match="unknown gate"):
+            await signals.gate_waiting(conn, uuid.uuid4(), "g3", uuid.uuid4())

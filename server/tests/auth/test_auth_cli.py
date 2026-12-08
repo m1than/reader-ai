@@ -10,7 +10,6 @@ READER_SECRETS_ROOT and READER_RUN_DIR; the defaults are the container paths (po
 from __future__ import annotations
 
 import asyncio
-import gc
 import json
 import logging
 import re
@@ -481,7 +480,8 @@ def test_serving_logs_show_third_party_errors_without_stack_or_args(
 
 
 def _unretrieved_task_exception(detail: str) -> None:
-    """asyncio's own record: the task repr, with the exception text, sits in record.msg after a newline."""
+    """asyncio's record for a task nobody retrieved: the loop's exception handler gets the message, the task
+    and the exception, the call Task.__del__ makes (Green note 2026-12-08 in SRV-AUTH)."""
 
     async def boom() -> None:
         raise ValueError(detail)
@@ -491,7 +491,9 @@ def _unretrieved_task_exception(detail: str) -> None:
         task = loop.create_task(boom())
         loop.run_until_complete(asyncio.sleep(0.01))
         assert task.done()
-        del task
-        gc.collect()
+        exc = task.exception()
+        loop.call_exception_handler(
+            {"message": "Task exception was never retrieved", "exception": exc, "task": task}
+        )
     finally:
         loop.close()

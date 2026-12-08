@@ -1320,6 +1320,12 @@ goal_delete_revision:
 # `reader.habit.routes`, but at the base of this branch (V/wiring from V/wave5, 0b892ae7) neither
 # `server/src/reader/api/app.py` ROUTERS nor `server/src/reader/db/__init__.py` VERSION_LOCATIONS lists them. This
 # block is the amendment that makes the code match those lines and SRV-HABIT's `defers` note.
+# Green note 2026-12-08 (V/wiring): test_serving_logs_show_third_party_errors_without_stack_or_args
+# (tests/auth/test_auth_cli.py) failed about one run in several inside the full suite (4 lines, not 5): the
+# "Task exception was never retrieved" record came from Task.__del__, which runs only when a garbage collection
+# finds the task unreferenced, and some earlier test kept it alive. The helper now passes the task's exception to
+# the loop's exception handler, the same call Task.__del__ makes, so the record is emitted at a fixed point. The
+# formatting under test (serving_logs' record format, the canary checks, one line per record) is unchanged.
 wiring_revision:
   task: V/wiring (B4)
   status: approved

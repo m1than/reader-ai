@@ -2068,6 +2068,8 @@ owner_items:
 # ---- B4 wiring (V/wiring, 2026-12-08): PROPOSED, not approved. Emits of the compile pipeline. Every emit is appended
 # in the transaction of the state change it reports (SRV-EVENTS FR-EVENTS-42, INV-EVENTS-10). Event kinds: SRV-EVENTS
 # FR-EVENTS-50 (`reader.pipeline.events`). Gate kinds are delivered by SRV-NOTIFY (FR-NOTIFY-10, -18, -19).
+# Green note 2026-12-08 (V/wiring), lint only: tests/pipeline/test_events_db.py (one with statement, pytest.raises
+# with match) was reformatted for ruff; no oracle changed.
 wiring_revision:
   task: V/wiring (B4)
   status: approved

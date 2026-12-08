@@ -409,6 +409,8 @@ open_points:
 # SRV-NOTIFY (which replaces the `defers` line "Wiring (phase B4)"), moves cue sending into SRV-EVENTS jobs, and
 # registers the routes and migrations through the paired SRV-AUTH amendment (FR-AUTH-51). Paired SRV-OBS change: the
 # habit kinds' `job_args` (SRV-OBS wiring_revision, VEC-OBS-1).
+# Green note 2026-12-08 (V/wiring), lint only: tests/habit/test_cue_jobs_db.py (unused import removed) was
+# reformatted for ruff; no oracle changed.
 wiring_revision:
   task: V/wiring (B4)
   status: approved

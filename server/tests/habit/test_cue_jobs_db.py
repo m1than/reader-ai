@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 from sqlalchemy.exc import OperationalError
 
-from jobs.conftest import effect_kind, jobs_env  # SRV-EVENTS' job harness (Env.work, Env.jobs.enqueue)
+from jobs.conftest import effect_kind  # SRV-EVENTS' job harness (Env.work, Env.jobs.enqueue) via serving_jobs
 from notify.conftest import link_chat
 
 from .conftest import ZONE, client, need, scalar, serving_jobs

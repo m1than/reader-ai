@@ -545,6 +545,8 @@ tests_planned:
 # latency of their delivery. Revises FR-NOTIFY-1 (a channel's default `events`), FR-NOTIFY-11 (the habit cue's window
 # at delivery), FR-NOTIFY-13 and FR-NOTIFY-14
 # (the 2026-12-08 Green note on `event_kinds` is superseded by this block).
+# Green note 2026-12-08 (V/wiring), lint only: tests/notify/test_delivery_db.py (call wrapped) and
+# tests/notify/test_messages.py (RUF001 noqa, compound assert split) were reformatted for ruff; no oracle changed.
 wiring_revision:
   task: V/wiring (B4)
   status: approved

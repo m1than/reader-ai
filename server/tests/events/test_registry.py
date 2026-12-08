@@ -125,7 +125,8 @@ def test_integrated_registry_lists_the_declared_kinds_in_order() -> None:
 
 
 def test_b4_kinds_have_their_notify_flags_and_strict_payloads() -> None:
-    """FR-EVENTS-50: progress kinds do not notify; the gates and the habit cues do; payloads refuse extra fields."""
+    """FR-EVENTS-50: progress kinds do not notify; the gates and the habit cues do; payloads refuse extra
+    fields."""
     events = require_events()
     registry = events.registry()
     flags = {name: registry[name].notify for name in (

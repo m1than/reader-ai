@@ -3599,6 +3599,13 @@ code_hyphen_revision:
 
 # ---- B4 wiring (V/wiring, 2026-12-08): PROPOSED, not approved. Ingestion progress as events (SRV-EVENTS FR-EVENTS-50,
 # `reader.ingest.events`). The emit is appended in the transaction of the uploads write it reports (FR-EVENTS-42).
+# Green note 2026-12-08 (V/wiring): test_an_upload_write_that_rolls_back_appends_no_event
+# (tests/ingest/test_upload_events_db.py) patched `reader.events.append`, but reader.ingest.uploads imports `append`
+# by name (`from reader.events.store import append`), so the patch never reached the emit and the write did not
+# fail. The patch now targets `reader.ingest.uploads.append`, the name the emit calls; the assertions (exit code
+# nonzero, no event, no row change) are unchanged, so the oracle is not weakened.
+# Green note 2026-12-08 (V/wiring), lint only: tests/ingest/test_upload_events_db.py (docstring wrapped) was
+# reformatted for ruff; no oracle changed.
 wiring_revision:
   task: V/wiring (B4)
   status: approved

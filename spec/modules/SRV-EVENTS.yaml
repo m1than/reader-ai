@@ -1317,6 +1317,12 @@ tests_planned:
 # Every kind here is appended in the transaction of the state change it reports (FR-EVENTS-42); SRV-EVENTS adds no
 # emit path of its own. The paired SRV-PIPELINE (FR-PIPELINE-43..45), SRV-INGEST (FR-INGEST-52), SRV-HABIT (FR-HABIT-10,
 # -11), SRV-NOTIFY (FR-NOTIFY-18, -19) and SRV-OBS (job_args of the habit kinds) blocks name these kinds.
+# Green note 2026-12-08 (V/wiring): test_habit_jobs_run_on_the_main_lane_ahead_of_older_priority_zero_jobs
+# (tests/jobs/test_lanes_db.py) registered its habit stub at the stub's default priority 0, so it could not show
+# FR-EVENTS-51's priority 100. The stub now carries priority 100, as the declared habit kinds do; the order
+# assertion (the habit job runs first) is unchanged, so the oracle is not weakened.
+# Green note 2026-12-08 (V/wiring), lint only: tests/events/test_registry.py (docstring wrapped) and
+# tests/jobs/test_lanes_db.py (dataclasses.replace for the priority) were reformatted for ruff; no oracle changed.
 wiring_revision:
   task: V/wiring (B4)
   status: approved

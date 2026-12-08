@@ -449,7 +449,8 @@ async def test_habit_jobs_run_on_the_main_lane_ahead_of_older_priority_zero_jobs
     """FR-EVENTS-51: `habit` jobs (priority 100) are served by the main lane and run before a priority-0 job
     queued earlier; the judge and notify lanes never fetch them."""
     older = judge_stub_kind("test.older", "test")
-    habit = judge_stub_kind("habit.send_cue", "habit")
+    # as the declared habit kinds: priority 100 (FR-EVENTS-51)
+    habit = dataclasses.replace(judge_stub_kind("habit.send_cue", "habit"), priority=100)
     async with jobs_env(pg, kinds=[older, habit]) as env:
         await env.jobs.enqueue("test.older", {"request_id": "older"})
         await env.jobs.enqueue("habit.send_cue", {"request_id": "cue"})

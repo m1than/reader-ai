@@ -32,10 +32,11 @@ def test_the_four_b4_templates_are_the_declared_russian_texts() -> None:
         "reader-ai: разделы курса ждут вашего решения. Откройте курс, чтобы подтвердить или отклонить."
     )
     assert messages["pipeline.g2_waiting"] == (
-        "reader-ai: урок готов к проверке. Откройте отчёт, чтобы решить, публиковать ли его."
+        "reader-ai: урок готов к проверке. Откройте отчёт, чтобы решить, публиковать ли его."  # noqa: RUF001
     )
     for kind in ("habit.daily_cue", "habit.missed_day"):
-        assert "вчера" not in messages[kind] and "сегодня" not in messages[kind], kind
+        assert "вчера" not in messages[kind], kind
+        assert "сегодня" not in messages[kind], kind
 
 
 def test_deadline_fields_name_a_str_field_of_each_cue_kind() -> None:
