@@ -10,9 +10,6 @@ export function ReviewPage({ runId }: { runId: string }) {
   const { http } = useServices();
   if (!http) throw new Error('Services.http is not provided');
   const port = useMemo(() => createAuthoringPort(http), [http]);
-  return (
-    <div className="page">
-      <LessonReview key={runId} runId={runId} port={port} notFound={<NotFound />} />
-    </div>
-  );
+  // LessonReview's states are pages of their own (the not-found view included), as SectorsPage's are.
+  return <LessonReview key={runId} runId={runId} port={port} notFound={<NotFound />} />;
 }

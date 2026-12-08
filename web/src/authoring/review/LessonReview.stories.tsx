@@ -57,6 +57,9 @@ export const EmptyRun: Story = {
   decorators: [withPort(withRun({ state: 'running', steps: [], g2_state: null, g2: null })), themed('light')],
 };
 // The Dark twin of each state above (FR-AUTHORING-14: every state Light and Dark).
+export const EmptyRunDark: Story = {
+  decorators: [withPort(withRun({ state: 'running', steps: [], g2_state: null, g2: null })), themed('dark')],
+};
 export const NotPublishableDark: Story = {
   decorators: [
     withPort(withRun({ g2_state: 'not_publishable', g2: { publishable: false, failing: ['claims.blocking'], blocking_open: 2 } })),

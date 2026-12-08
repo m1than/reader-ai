@@ -24,3 +24,12 @@ export const BudgetExhausted: Story = {
   decorators: [withRun({ state: 'budget_exhausted', refusals: ['budget_exhausted'], g2_state: 'not_publishable', g2: { publishable: false, failing: [], blocking_open: 0 } }), themed('light')],
 };
 export const Cancelled: Story = { decorators: [withRun({ state: 'cancelled', g2_state: null }), themed('light')] };
+// The Dark twins of the states above (FR-AUTHORING-14: every state Light and Dark).
+export const StalledDark: Story = { decorators: [withRun({ state: 'stalled', steps: drafting, g2_state: null }), themed('dark')] };
+export const StageFailedDark: Story = {
+  decorators: [withRun({ state: 'stage_failed', steps: [{ step: 1, stage: 'fact_check', status: 'dead' }], error: 'provider_missing', g2_state: null }), themed('dark')],
+};
+export const BudgetExhaustedDark: Story = {
+  decorators: [withRun({ state: 'budget_exhausted', refusals: ['budget_exhausted'], g2_state: 'not_publishable', g2: { publishable: false, failing: [], blocking_open: 0 } }), themed('dark')],
+};
+export const CancelledDark: Story = { decorators: [withRun({ state: 'cancelled', g2_state: null }), themed('dark')] };

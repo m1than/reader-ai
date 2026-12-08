@@ -62,8 +62,8 @@ export interface AuthoringPort {
   propose(courseId: string): Promise<Proposal>;
   decide(proposalId: string, approve: boolean): Promise<Proposal>;
   run(runId: string): Promise<RunBody>;
-  /** The lesson's newest run, or null when it has none (404). */
-  latestCompile(lessonId: string): Promise<RunBody | null>;
+  /** The lesson's newest run. A 404 is not an authoring route: it rejects as an ApiError (the stale rule shows its error). */
+  latestCompile(lessonId: string): Promise<RunBody>;
   publish(runId: string): Promise<{ published_sha256: string }>;
 }
 
@@ -101,14 +101,7 @@ export const createAuthoringPort = (deps: ApiDeps): AuthoringPort => {
     decide: (proposalId, approve) =>
       call('POST', `/api/sectors/proposals/${seg(proposalId)}/${approve ? 'approve' : 'reject'}`, Proposal),
     run: (runId) => call('GET', `/api/compiles/${seg(runId)}`, Run),
-    latestCompile: async (lessonId) => {
-      try {
-        return await call('GET', `/api/lessons/${seg(lessonId)}/compile`, Run);
-      } catch (e) {
-        if (e instanceof ApiError && e.status === 404) return null;
-        throw e;
-      }
-    },
+    latestCompile: (lessonId) => call('GET', `/api/lessons/${seg(lessonId)}/compile`, Run),
     publish: (runId) => call('POST', `/api/compiles/${seg(runId)}/publish`, Published),
   };
 };

@@ -63,7 +63,8 @@ export const fakePort = (impl: Partial<AuthoringPort> = {}): FakePort => {
     },
     latestCompile: async (lessonId) => {
       calls.push(`latestCompile ${lessonId}`);
-      return impl.latestCompile ? impl.latestCompile(lessonId) : null;
+      // The default newest run is the fixture run itself (run-1): the stale rule reads it as "the same run".
+      return impl.latestCompile ? impl.latestCompile(lessonId) : run({ lesson_id: lessonId });
     },
     publish: async (runId) => {
       calls.push(`publish ${runId}`);

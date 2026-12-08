@@ -113,7 +113,8 @@ describe('G2 states', () => {
 
   it('an empty run (no step yet) shows its status line and no review block', async () => {
     render(<LessonReview runId="run-1" port={fakePort({ run: async () => run({ state: 'running', steps: [], g2_state: null, g2: null }) })} />);
-    expect((await screen.findByRole('status')).textContent).not.toBe('');
+    // describeRun's running copy with an empty stage: "Compiling: " followed by the (absent) stage name.
+    expect((await screen.findByRole('status')).textContent).toBe('Compiling: ');
     expect(screen.queryByRole('button', { name: 'Publish this revision' })).toBeNull();
   });
 

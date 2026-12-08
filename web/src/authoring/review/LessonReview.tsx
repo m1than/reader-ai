@@ -21,7 +21,9 @@ export interface LessonReviewProps {
 export function LessonReview({ runId, port, notFound }: LessonReviewProps) {
   return (
     <CompileProgress runId={runId} port={port} notFound={notFound}>
-      {(run, reload, outdated) => <G2Block run={run} port={port} reload={reload} outdated={outdated} notFound={notFound} />}
+      {(run, reload, outdated, onNotFound) => (
+        <G2Block run={run} port={port} reload={reload} outdated={outdated} onNotFound={onNotFound} />
+      )}
     </CompileProgress>
   );
 }
@@ -31,16 +33,15 @@ interface G2Props {
   port: AuthoringPort;
   reload: () => Promise<void>;
   outdated: boolean;
-  notFound?: ReactNode;
+  onNotFound: () => void;
 }
 
-function G2Block({ run, port, reload, outdated, notFound = null }: G2Props) {
+function G2Block({ run, port, reload, outdated, onNotFound }: G2Props) {
   const t = useT('authoring', en);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [published, setPublished] = useState<string | null>(null);
   const [inactive, setInactive] = useState(false);
-  const [missing, setMissing] = useState(false);
   const [newer, setNewer] = useState<string | 'same' | 'error' | null>(null);
   const [staleRetry, setStaleRetry] = useState(0);
   const control = useRef<HTMLButtonElement>(null);
@@ -51,13 +52,14 @@ function G2Block({ run, port, reload, outdated, notFound = null }: G2Props) {
   const g2 = g2Of(run.g2_state);
 
   // FR-AUTHORING-8, the stale rule: the lesson's newest run decides; the screen never compares shas itself.
+  // Re-read on every run re-read (the run object changes with each read), and on Try again.
   useEffect(() => {
     if (g2 !== 'stale') return;
     let alive = true;
     void port
       .latestCompile(run.lesson_id)
       .then((latest) => {
-        if (alive) setNewer(latest !== null && latest.run_id !== run.run_id ? latest.run_id : 'same');
+        if (alive) setNewer(latest.run_id !== run.run_id ? latest.run_id : 'same');
       })
       .catch(() => {
         if (alive) setNewer('error');
@@ -65,9 +67,8 @@ function G2Block({ run, port, reload, outdated, notFound = null }: G2Props) {
     return () => {
       alive = false;
     };
-  }, [g2, port, run.lesson_id, run.run_id, staleRetry]);
+  }, [g2, port, run, staleRetry]);
 
-  if (missing) return <>{notFound}</>;
   if (!FINISHED.has(run.state)) return null;
 
   const publish = async () => {
@@ -81,7 +82,7 @@ function G2Block({ run, port, reload, outdated, notFound = null }: G2Props) {
       await reload();
     } catch (e) {
       setOpen(false);
-      if (isNotFound(e)) setMissing(true);
+      if (isNotFound(e)) onNotFound();
       else if (codeOf(e) === 'lesson_inactive') setInactive(true);
       else await reload(); // 409 states and network errors: the read decides what is offered again (INV-AUTHORING-4)
     } finally {

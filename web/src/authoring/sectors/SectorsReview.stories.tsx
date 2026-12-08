@@ -74,6 +74,12 @@ export const InFlight: Story = {
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'Approve' }));
   },
 };
+export const ConfirmDialogDark: Story = {
+  decorators: [withPort(ready({ proposals: [proposal()] })), themed('dark')],
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Propose sectors' }));
+  },
+};
 export const InFlightDark: Story = {
   decorators: [withPort(fakePort({ sectors: async () => ({ approved: null, proposals: [proposal()], lessons: MEMBERS }), decide: () => new Promise(() => undefined) })), themed('dark')],
   play: async ({ canvasElement }) => {
