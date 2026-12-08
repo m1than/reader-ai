@@ -1,9 +1,8 @@
 // @trace FR-AUTHORING-15 INV-AUTHORING-6
 // Nothing sensitive leaves the page (WEB-AUTHORING FR-AUTHORING-15): during the G1, G2 and live flows, no title, sector
 // name or event payload reaches console, storage or a beacon.
-import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useLiveWake } from './live';
 import { SectorsReview } from './sectors/SectorsReview';
 import { LessonReview } from './review/LessonReview';
 import { fakePort, member, proposal, run } from './testkit';
@@ -51,19 +50,28 @@ describe('G1 and G2 flows leak no title (FR-AUTHORING-15)', () => {
     expect(leaks(sinks)).toEqual([]);
   });
 
-  it('a live event payload is never rendered, stored or logged', () => {
+  it('a live event payload is never rendered, stored or logged', async () => {
     const { sinks } = spies();
+    const sources: EventTarget[] = [];
     vi.stubGlobal(
       'EventSource',
       class extends EventTarget {
         constructor() {
           super();
+          sources.push(this);
         }
         close() {}
       },
     );
-    const onWake = vi.fn();
-    renderHook(() => useLiveWake(onWake));
+    const port = fakePort({ sectors: async () => ({ approved: null, proposals: [], lessons: [] }) });
+    render(<SectorsReview courseId="c-fixture" port={port} />);
+    await screen.findByText('No proposal yet.');
+    const source = sources[0]!;
+    const payload = JSON.stringify({ id: 1, pos: 1, kind: 'pipeline.stage_done', created_at: '2026-12-08T09:00:00Z', payload: { note: PAYLOAD } });
+    act(() => void source.dispatchEvent(new Event('open')));
+    act(() => void source.dispatchEvent(new MessageEvent('pipeline.stage_done', { data: payload })));
+    // The open and the stage event each re-read the screen: the mount read, then two more.
+    await waitFor(() => expect(port.calls.filter((c) => c.startsWith('sectors'))).toHaveLength(3));
     expect(leaks(sinks)).toEqual([]);
     expect(document.body.textContent).not.toContain(PAYLOAD);
   });

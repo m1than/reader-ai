@@ -2,9 +2,12 @@
 // The live wake-up hook (WEB-AUTHORING FR-AUTHORING-10, -11) against a fake EventSource that dispatches named events:
 // a listed kind triggers one re-read; an unlisted kind and unparseable data trigger none; a CLOSED source reopens with
 // the backoff 3000, 6000 … 60000 ms; every open, the first included, re-reads; no onmessage handler; closed on unmount.
-import { renderHook } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
+import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAuthoringPort } from './api';
 import { useLiveWake, WAKE_KINDS } from './live';
+import { SectorsReview } from './sectors/SectorsReview';
 
 class FakeEventSource extends EventTarget {
   static instances: FakeEventSource[] = [];
@@ -106,11 +109,15 @@ describe('reconnect (FR-AUTHORING-11)', () => {
     expect(current().init).toBeUndefined();
   });
 
-  it('leaves a 401 to the shell: the hook reopens nothing on its own error handling for a route read', () => {
-    const onWake = vi.fn();
-    renderHook(() => useLiveWake(onWake));
-    current().fire('open');
+  it('leaves a 401 to the shell: a route read that answers 401 calls onUnauthorized once, opens no source and closes none', async () => {
+    const onUnauthorized = vi.fn();
+    const fetchFn = vi.fn(async () => new Response(null, { status: 401 }));
+    const port = createAuthoringPort({ fetch: fetchFn as unknown as typeof fetch, onUnauthorized });
+    render(createElement(SectorsReview, { courseId: 'c-fixture', port }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
     expect(FakeEventSource.instances).toHaveLength(1);
-    expect(onWake).toHaveBeenCalledTimes(1);
+    expect(current().closed).toBe(false);
   });
 });
