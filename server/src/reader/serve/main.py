@@ -297,6 +297,8 @@ def _run_mcp(env: Env, bind: str, stdio: bool) -> None:
     digest = mcp_serve.take_digest() if stdio else None
     if stdio and digest is None:
         raise Failure("token_invalid")
+    if stdio and not mcp_serve.stdin_is_pipe():  # FR-MCP-7: the stdio transport needs a pipe or a socket
+        raise Failure("stdin_not_pipe")
     settings = _settings(env)
     target = _target(env)
     host, port = _bind(bind)

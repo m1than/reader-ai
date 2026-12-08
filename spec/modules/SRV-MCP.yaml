@@ -208,6 +208,9 @@ requirements:
       holds the database secret). It checks the token's shape and keeps only `sha256(token)`, then, once the heads are
       ready, verifies that digest (FR-MCP-2; a missing or malformed token → exit 1 with the one line
       `reader-server: token_invalid` on stderr and nothing on stdout; an unknown token → the same exit after the heads),
+      and stdin must be a pipe or a socket (`stat.S_ISFIFO` or `S_ISSOCK` on fd 0; otherwise exit 1 with the one line
+      `reader-server: stdin_not_pipe`, no traceback); the process reads stdin through a dup of fd 0 with its status
+      flags made non-blocking, and restores fd 0's flags and closes the dup when the session ends,
       keeps only the token id, and runs the server over stdio until stdin closes, with `principal` =
       `recheck(token_id)` on every call. stdout carries only MCP messages; log records go to stderr in SRV-AUTH's
       one-line form. SIGTERM or SIGINT ends an idle stdio process with status 0, even while stdin stays open: the
@@ -219,7 +222,8 @@ requirements:
   - id: FR-MCP-8
     text: >-
       **Log.** One INFO record per tool call or resource read on logger `reader.mcp`: `mcp.call tool=<name|resource>
-      token=<uuid|-> outcome=<ok|code> cards=<n>` (cards 0 for brain_map and propose), never the query, an id
+      token=<uuid|-> outcome=<ok|code|internal|cancelled> cards=<n>` (cards 0 for brain_map and propose), never the
+      query, an id
       argument, a URI, a body or a result. The SDK's own loggers (`mcp` and its children) are set to WARNING in the
       mcp process, and every handler catches its own exceptions (a bug answers the tool error `internal` and logs the
       exception type only), so no SDK record carries a resource URI. `find` and `open` create SRV-SEARCH's text-free
@@ -326,4 +330,8 @@ review: "deep-reviewer (Fable), 2026-12-07. Spec round 1 on 0631263d: changes �
   (not a count); test_client_db.py asserts both. Fifth Green pass (2026-12-08, Astra round 2, Opus): FR-MCP-7 — the
   token is read and removed before the heads wait, verified by digest after it, and stdin is read through a
   cancellable pipe, so a stop returns normally (the os._exit of the fourth pass is gone); test_stdio_db.py pins
-  the removal for valid, unknown and malformed tokens."
+  the removal for valid, unknown and malformed tokens. Sixth Green pass (2026-12-08, Astra round 3, Opus): FR-MCP-8 —
+  a tool call cancelled by a stop logs `outcome=cancelled` and re-raises; a cancelled `propose` may or may not have
+  saved its finding, and the log line does not say which. FR-MCP-7 — the stdin check (`stdin_not_pipe`), the
+  fd-0 flag restore and the closed dup; test_stdio_db.py pins the cancelled propose (held on a table lock), the
+  stdin check and the removal."

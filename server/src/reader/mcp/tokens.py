@@ -175,7 +175,8 @@ async def verify(conn: AsyncConnection, token: Any) -> Principal | None:
 
 
 async def verify_digest(conn: AsyncConnection, token_digest: str) -> Principal | None:
-    """The principal of the token whose sha256 is `token_digest` (FR-MCP-7 keeps only the digest at start)."""
+    """The principal of the token whose sha256 is `token_digest`. Callers pass only a digest that this
+    process took from the token itself at startup (FR-MCP-7); a digest from outside must never reach here."""
     row = (await conn.execute(text(_PRINCIPAL + "t.secret_sha256 = :h"), {"h": token_digest})).first()
     return None if row is None else Principal(row[0], row[1], str(row[2]), tuple(row[3]))
 

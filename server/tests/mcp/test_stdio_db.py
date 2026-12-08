@@ -17,8 +17,10 @@ import time
 from pathlib import Path
 from typing import Any
 
+import anyio
 import pytest
 from mcp_support import need, token, world
+from sqlalchemy import text
 
 from kb.conftest import Pg
 
@@ -67,6 +69,18 @@ def _send(proc: Any, message: dict[str, Any]) -> dict[str, Any]:
             if line.strip():
                 return dict(json.loads(line))
     raise AssertionError("no answer on stdout")
+
+
+def _run_with_file_stdin(env: dict[str, str], source: Path) -> subprocess.CompletedProcess[bytes]:
+    with source.open("rb") as stdin_file:
+        return subprocess.run(
+            [sys.executable, "-m", "reader.serve", "--role", "mcp", "--stdio"],
+            env=env,
+            stdin=stdin_file,
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
 
 
 def _spawn(env: dict[str, str], *args: str) -> Any:
@@ -150,6 +164,77 @@ async def test_the_token_leaves_the_environment(
         digest = serve.take_digest()
         assert "READER_MCP_TOKEN" not in os.environ
         assert await serve.start_stdio(w.engine, digest) == expected
+    await w.engine.dispose()
+
+
+async def test_a_stop_cancels_an_in_flight_propose(pg: Pg, tmp_path: Path) -> None:
+    """FR-MCP-8: a stop during a `propose` held on a table lock logs `outcome=cancelled`, exits 0, and
+    leaves the finding either saved or not (propose is not idempotent: the log does not say which)."""
+    w = await world(pg, tmp_path)
+    secret, _ = await token(w, "ivan", ["kb:read", "kb:write"])
+    proc = _spawn(_env(pg, tmp_path, secret), "--stdio")
+    holder = await w.engine.connect()
+    lock = await holder.begin()
+    try:
+        _send(proc, {"jsonrpc": "2.0", "id": 0, "method": "server/discover", "params": dict(ENVELOPE)})
+        await holder.execute(text("LOCK TABLE kb_findings IN ACCESS EXCLUSIVE MODE"))
+        call = {
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {
+                "name": "propose",
+                "arguments": {
+                    "kind": "conclusion",
+                    "body": "Held idea.",
+                    "citations": [w.shareable[0][0]],
+                    "sectors": ["crypto/held"],
+                },
+                **ENVELOPE,
+            },
+        }
+        proc.stdin.write((json.dumps(call) + "\n").encode())
+        proc.stdin.flush()
+        for _ in range(150):  # the propose is in flight when it waits on the lock
+            async with w.engine.connect() as conn:
+                waiting = (
+                    await conn.execute(
+                        text("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
+                    )
+                ).scalar()
+            if waiting:
+                break
+            await anyio.sleep(0.2)
+        assert waiting
+        proc.send_signal(signal.SIGTERM)
+        assert proc.wait(timeout=60) == 0
+        err = proc.stderr.read().decode()
+    finally:
+        proc.kill()
+        proc.wait()
+        await lock.rollback()
+        await holder.close()
+    assert "mcp.call tool=propose token=" in err
+    assert "outcome=cancelled" in err
+    async with w.engine.connect() as conn:
+        saved = (
+            await conn.execute(text("SELECT count(*) FROM kb_findings WHERE body = 'Held idea.'"))
+        ).scalar()
+    assert saved in (0, 1)
+    await w.engine.dispose()
+
+
+async def test_stdin_must_be_a_pipe(pg: Pg, tmp_path: Path) -> None:
+    """FR-MCP-7: a stdin that is a regular file exits 1 with one line and no traceback."""
+    w = await world(pg, tmp_path)
+    secret, _ = await token(w, "ivan", ["kb:read"])
+    source = tmp_path / "stdin.txt"
+    source.write_text("", encoding="utf-8")
+    r = await anyio.to_thread.run_sync(_run_with_file_stdin, _env(pg, tmp_path, secret), source)
+    assert r.returncode == 1
+    assert r.stdout == b""
+    assert r.stderr.decode().strip().splitlines()[-1] == "reader-server: stdin_not_pipe"
+    assert b"Traceback" not in r.stderr
     await w.engine.dispose()
 
 

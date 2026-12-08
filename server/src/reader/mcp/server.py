@@ -9,6 +9,7 @@ own rows.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import urllib.parse
@@ -445,6 +446,9 @@ def build(engine: AsyncEngine, *, principal: PrincipalFn, policy: PolicyFn | Non
                 type(failure).__name__,
             )
             return "internal", None
+        except asyncio.CancelledError:  # FR-MCP-8: a stop cancels the call; log it, then propagate
+            log.info("mcp.call tool=%s token=%s outcome=cancelled cards=0", name, tid)
+            raise
 
     async def list_tools(ctx: Any, params: PaginatedRequestParams | None) -> ListToolsResult:
         return ListToolsResult(

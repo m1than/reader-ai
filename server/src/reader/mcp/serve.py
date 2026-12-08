@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import fcntl
 import os
+import stat
 import uuid
 from typing import Final, cast
 
@@ -54,12 +56,19 @@ class _StdinLines:
         return line.decode("utf-8", errors="replace")
 
 
-async def _stdin_lines() -> _StdinLines:
+def stdin_is_pipe() -> bool:
+    """FR-MCP-7: whether fd 0 is a pipe or a socket (the stdio transport needs one)."""
+    mode = os.fstat(0).st_mode
+    return stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)
+
+
+async def _stdin_lines() -> tuple[_StdinLines, asyncio.ReadTransport]:
+    """A dup of fd 0 read through the loop; the transport owns the dup and closes it when closed."""
     loop = asyncio.get_running_loop()
     reader = asyncio.StreamReader(limit=STDIN_LINE_LIMIT)
     pipe = os.fdopen(os.dup(0), "rb", buffering=0)
-    await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), pipe)
-    return _StdinLines(reader)
+    transport, _ = await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), pipe)
+    return _StdinLines(reader), transport
 
 
 async def run_stdio(engine: AsyncEngine, token_id: uuid.UUID, stop: asyncio.Event) -> None:
@@ -71,7 +80,11 @@ async def run_stdio(engine: AsyncEngine, token_id: uuid.UUID, stop: asyncio.Even
             return await tokens.recheck(conn, token_id)
 
     built = server.build(engine, principal=principal)
-    stdin = cast("anyio.AsyncFile[str]", await _stdin_lines())
+    # The SDK diverts fd 0 only when it claims stdin itself; passing `stdin` explicitly skips that claim.
+    flags = fcntl.fcntl(0, fcntl.F_GETFL)
+    fcntl.fcntl(0, fcntl.F_SETFL, flags | os.O_NONBLOCK)
+    lines, transport = await _stdin_lines()
+    stdin = cast("anyio.AsyncFile[str]", lines)
 
     async def serve() -> None:
         async with stdio_server(stdin=stdin) as (read, write):
@@ -87,6 +100,8 @@ async def run_stdio(engine: AsyncEngine, token_id: uuid.UUID, stop: asyncio.Even
         stopped.cancel()
         serving.cancel()
         await asyncio.gather(stopped, serving, return_exceptions=True)
+        transport.close()
+        fcntl.fcntl(0, fcntl.F_SETFL, flags)
 
 
 async def run_http(
