@@ -643,6 +643,7 @@ requirements:
 #   - OPS-DEPLOY: deploy/reader.example.yaml shows `sharing: { signup: "open" }` with a comment naming `"off"`.
 #   - OPS-DOD: operations `auth.signup` and `auth.approve` (added on this branch with every cell `missing`); their
 #     `routes` are added with the Route entries in Green (T10 refuses a route the registry lacks).
+#     Third Green pass (2026-12-08): tests reformatted for ruff, no behaviour change (test_auth_cli.py).
 #     Green pass (2026-12-08), test correction only: test_auth_api.py's route table lists SRV-KB's revision-2 routes
 #     (FR-KB-12, the `session` kind of every /api/kb route) beside the four G2 routes, fourteen in all; the
 #     registry (api/routes) declares the same fourteen.

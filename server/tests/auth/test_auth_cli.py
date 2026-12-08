@@ -63,8 +63,8 @@ def _closed_db_env(tmp_path: Path, password: str = CANARY, **config: Any) -> dic
 
 
 def test_mcp_role_arguments(tmp_path: Path) -> None:
-    """Paired SRV-MCP FR-MCP-6/-7 (FR-AUTH-2 note): `--stdio` with `--bind`, or with another role, is an argument
-    error (exit 2); `--stdio` without a token exits 1 with one line and an empty stdout."""
+    """Paired SRV-MCP FR-MCP-6/-7 (FR-AUTH-2 note): `--stdio` with `--bind`, or with another role, is
+    an argument error (exit 2); `--stdio` without a token exits 1 with one line and an empty stdout."""
     env = _closed_db_env(tmp_path)
     for args in (("--role", "mcp", "--stdio", "--bind", "127.0.0.1:9"), ("--role", "worker", "--stdio")):
         assert _run(env, *args).returncode == 2, args
