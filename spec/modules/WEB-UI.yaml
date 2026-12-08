@@ -1109,14 +1109,32 @@ data_url_revision:
     no files or image elements, FR-DIAGRAM-10 hidden UI, FR-DIAGRAM-11 shortcuts, FR-DIAGRAM-15 no export, and the
     patch rows `context-menu-copy-svg` and `context-menu-library`). The two probes have fallbacks, so if their path
     ever ran, no feature would break; only a violation would be reported. So no new patch row and no CSP allowance is
-    needed. The run-time proof is WEB-DIAGRAM's paired oracle: none of the chunks that hold an accepted site is ever
-    requested by a diagram page. Considered and not chosen: patch rows that cut the five `import()` edges in the
+    needed. The run-time proof has two oracles in WEB-DIAGRAM FR-DIAGRAM-14 (as paired). (a) The request oracle covers
+    rows 3 to 11: their 9 sites sit in lazy chunks reached only through the package's `import()` edges, and no diagram
+    page requests any of those chunks. (b) Row 12 (`excalidraw-file-data-url`) sits in the Canvas chunk, which every
+    diagram page requests, so the request oracle cannot cover it. Its evidence is the zero-violation oracle: an SVG
+    file's data URL is drawn only as an image element, which `img-src` would report. FR-DIAGRAM-7's `files_refused`
+    and its image-element refusal (`element_type_refused`) keep such a file out of every scene. Considered and not chosen: patch rows that cut the five `import()` edges in the
     pinned targets (index.js: 2 × `import("@excalidraw/mermaid-to-excalidraw")`; chunk-K2UTITRG.js: `import("pica")`,
     `import("image-blob-reduce")`, `import("./subset-shared.chunk.js")`, `import("./subset-worker.chunk.js")`). That
     would remove 9 of the 10 new sites from the build (all but `excalidraw-file-data-url`), but the package's code would then reject at those edges, which
-    the patch would also need to handle. Since the paths are unreachable, the evidence and the pinned table are less code. If a
-    later version makes one of these paths reachable, the table fails first (the pinned versions and counts) and the
-    cut becomes the fix.
+    the patch would also need to handle. Since the paths are unreachable, the evidence and the pinned table are less code. Any
+    version change of a row's package fails the table (the pinned versions and counts), so a new version is reviewed
+    before it ships. A path that opens on the same versions through our own code (a new prop, an enabled tool, a
+    removed guard) does not change the table. Only the request oracle (rows 3 to 11) and the zero-violation oracle
+    (every row) catch it, and the cut or a patch row is then the fix.
+  scope: >-
+    Storybook is outside FR-UI-9's scan: the scan reads the app build (`web/dist`) only. Storybook's own CSP (FR-UI-36, the
+    Caddyfile's @storybook header) allows `data:` fonts (`font-src 'self' data:`), so a font row such as
+    `excalidraw-subset-woff2` would load there without a violation. Its `img-src 'self' blob:` still blocks data:
+    images.
+  bare_scheme_strings: >-
+    Two bare `data:` strings (a quote, `data:`, the same quote) are scheme compares, not URLs: DOMPurify 3.5.1's
+    attribute check (dist/purify.es.mjs, 1; bundled into chunk-DU6HZSFF) and cytoscape 3.35.0's image-URL prefix
+    check (dist/cytoscape.esm.mjs, 1; in cytoscape.esm-*.js). Scan D of FR-UI-9 pins them at exactly 2 in the build,
+    1 per chunk, with each package's version. Blind spot: a data: URL whose prefix and MIME type are joined at run
+    time (`'data:' + type`) is found by no scan, and scan D only counts such prefixes. Its backstop is the
+    zero-violation oracle of FR-DIAGRAM-14 and INV-UI-4: a loaded data: URL is reported under the app CSP.
   # Each row: one allowed literal (the fixed text before any run-time part), the package file that carries it and the
   # count there, the installed version, the build chunk it lands in (named by Rollup after the source; the hash
   # varies, so the test finds the chunk by its source map), the number of sites in the build, the CSP effect and the
@@ -1131,7 +1149,7 @@ data_url_revision:
       path: "In-force FR-UI-9: the library's table sort indicator, a component the app does not render; the minifier writes it twice (mask and -webkit-mask)."
     - id: codemirror-highlight-tab
       literal: "data:image/svg+xml,<svg"
-      source: "@codemirror/view dist/index.js (1)"
+      source: "@codemirror/view 6.43.15 dist/index.js (1)"
       chunk: "the lazy editor chunk (assets/editor-*.js), never initial"
       build_sites: 1
       csp: "img-src blocks it (a background image)"
@@ -1192,7 +1210,11 @@ data_url_revision:
       source: "pica 7.1.1 dist/pica.js (1, `cib_can_use_region`; the payload `/9j/4QBi…` is concatenated there and joined by the minifier)"
       chunk: "lazy pica-*.js"
       build_sites: 1
-      csp: "img-src blocks it; `image.onerror` resolves false, and pica then does not crop with createImageBitmap (a slower path, same result)"
+      csp: >-
+        One of the 4 probe sites of pica and image-blob-reduce (this row and the next three). img-src blocks it;
+        `image.onerror` resolves false, and pica then does not crop with createImageBitmap (a slower path, same
+        result). If pica ever initialised, its MathLib with the `wasm` feature that Excalidraw requests would raise a
+        second violation (WebAssembly compile, no 'wasm-unsafe-eval') and then fall back to its JS resizer.
       path: >-
         A probe in `Pica.prototype.init`. pica is imported only by chunk-K2UTITRG.js's `resizeImageFile`, whose
         callers in index.js are image insertion (`initializeImageElement`, `setImagePreviewCursor`) and the library's
@@ -1204,7 +1226,7 @@ data_url_revision:
       source: "pica 7.1.1 dist/pica.js (1, `worker_offscreen_canvas_support`)"
       chunk: "lazy pica-*.js"
       build_sites: 1
-      csp: "default-src (no worker-src) blocks the worker; its `onerror` resolves false"
+      csp: "One of the 4 probe sites. default-src (no worker-src) blocks the worker; its `onerror` resolves false"
       path: "Runs only when pica's features include 'ww'. Excalidraw builds pica with `features: ['js', 'wasm']`, and the module is unreachable (row above)."
     - id: image-blob-reduce-cib-region-probe
       literal: "data:image/jpeg;base64,"
@@ -1227,13 +1249,12 @@ data_url_revision:
         unpatched file. One survives in the build, `NY=(e,t)=>`data:${t};base64,…``. Patch row `module-img-data`
         rewrites 4 to emitted files. The 2 laser-cursor constants (`Ab`, `Kb`) lose their only use to row
         `laser-cursor`, and tree shaking drops them.
-      chunk: "the lazy Excalidraw chunk (assets/Canvas-*.js)"
+      chunk: "the Excalidraw chunk (assets/Canvas-*.js): lazy for the app, but every diagram page requests it, so FR-DIAGRAM-14's request oracle cannot cover this row"
       build_sites: 1
       csp: "img-src would block the result if it were drawn"
-      path: "Excalidraw's file data-URL builder, called only by `addMissingFiles` for SVG files of image elements. A scene with a non-empty `files` or an image element never reaches the canvas (FR-DIAGRAM-7, -9), and no image enters through insertion, paste or drop (rows above)."
-  # Bare `data:` strings with no MIME type and no run-time type are scheme checks, outside the scans: DOMPurify's
-  # `data:` attribute check (bundled in chunk-DU6HZSFF), cytoscape's image-URL prefix check, and the `data:` prefix
-  # compares of the excalidraw patch's own anchors are not URLs.
+      path: "Excalidraw's file data-URL builder, called only by `addMissingFiles` for SVG files of image elements. A scene with a non-empty `files` or an image element never reaches the canvas (FR-DIAGRAM-7, -9), and no image enters through insertion, paste or drop (rows above). Run-time evidence: FR-DIAGRAM-14's zero-violation oracle (an SVG file's data URL is drawn only as an image element, which img-src would report), and FR-DIAGRAM-7's `files_refused` and image-element refusal (`element_type_refused`)."
+  # Bare `data:` strings with no MIME type and no run-time type are scheme checks, not rows: see
+  # `bare_scheme_strings` (scan D pins them at 2).
   proposed_revisions:
     - id: FR-UI-9
       text: >-
@@ -1250,17 +1271,23 @@ data_url_revision:
         file. Pins, each failing the build check on its own: the installed version of each row's package; the row's
         number of sites in its package file (the same scans and the same literal match);
         the row's number of build sites (13 in all); no row without a site (a table that outgrew the build fails too);
-        no site outside the rows; no site of any row except the library's in an initial chunk. So any new literal, a
+        no site outside the rows; no site of any row except the library's in an initial chunk. Scan (D), a bare
+        `data:` string (a quote, `data:`, the same quote), finds scheme compares, not URLs: exactly 2 in the build,
+        one in the chunk whose source map lists dompurify 3.5.1's dist/purify.es.mjs and one in the chunk that lists
+        cytoscape 3.35.0's dist/cytoscape.esm.mjs, each package at its pinned version. So any new literal, a
         changed dependency version or a moved site fails until a reviewed spec change adds its row with its CSP effect
         and path evidence. Every row's path is unreachable in the product (this revision's `literals` give the
-        evidence per row), and WEB-DIAGRAM FR-DIAGRAM-14 checks it at run time: a diagram page never requests a
-        chunk that holds a site of rows 3 to 12. A change that makes one of these paths reachable must first remove
+        evidence per row). WEB-DIAGRAM FR-DIAGRAM-14 checks this at run time in two ways. A diagram page never
+        requests a chunk that holds a site of rows 3 to 11. Row 12 sits in the Canvas chunk, which every diagram
+        page requests, so its check is the zero-violation oracle together with FR-DIAGRAM-7's refusals. A data: URL
+        joined at run time from its parts is found by no scan; the zero-violation oracles of FR-DIAGRAM-14 and
+        INV-UI-4 are its backstop. A change that makes one of these paths reachable must first remove
         its literal (a WEB-DIAGRAM patch row, or an emitted file or blob: URL) or come with a reviewed CSP change.
         [unit] web/src/app/build.test.ts over the shared production build.
       tests_planned:
-        - "web/src/app/build.test.ts [unit] (replaces the FR-UI-9 case): every site of scans A, B and C in the build maps to exactly one DATA_URL_SITES row by literal and chunk (source map; the library row by the stylesheet), per-row site counts equal `build_sites` (2, 1 × 11; 13 in all), no row has 0 sites, no row other than the library's has a site in an initial chunk, each row's package version equals the installed package.json's, and the same scans find exactly the row's pinned number of its sites in its package file"
+        - "web/src/app/build.test.ts [unit] (replaces the FR-UI-9 case): every site of scans A, B and C in the build maps to exactly one DATA_URL_SITES row by literal and chunk (source map; the library row by the stylesheet), per-row site counts equal `build_sites` (2, 1 × 11; 13 in all), no row has 0 sites, no row other than the library's has a site in an initial chunk, each row's package version equals the installed package.json's, and the same scans find exactly the row's pinned number of its sites in its package file; scan D finds exactly 2 bare `data:` strings, one in the dompurify chunk and one in the cytoscape chunk (source maps), with both versions pinned"
         - "web/src/app/build.test.ts [unit]: the scans' own oracle — a fixture text with one site of each scan kind, a whitespace-split `url( 'data:`, a bare scheme compare (`startsWith('data:')`, no site) and a `data:` inside an identifier (no site) yields exactly the expected positions"
         - "web/src/app/build.test.ts [unit]: tampers that must fail — the table with one row's `build_sites` raised by 1, a row removed, a row's version changed, a site injected into a copy of an initial chunk's text"
   paired:
-    - "WEB-DIAGRAM `data_url_pairing` (proposed): FR-DIAGRAM-14's [browser] oracle gains a request check: on the harness build and on the app's lesson page, after the FR-DIAGRAM-8 to -11 interactions, no request names a build file that holds a site of DATA_URL_SITES rows 3 to 12 (read from web/src/app/data-urls.ts and the build's files, not from hashed names)."
+    - "WEB-DIAGRAM `data_url_pairing` (proposed): FR-DIAGRAM-14's [browser] oracle gains a request check: on the harness build and on the app's lesson page, after the FR-DIAGRAM-8 to -11 interactions, no request names a build file that holds a site of DATA_URL_SITES rows 3 to 11 (read from web/src/app/data-urls.ts and the build's files, not from hashed names). Row 12 sits in the Canvas chunk, which every diagram page requests; its run-time evidence is FR-DIAGRAM-14's zero-violation oracle and FR-DIAGRAM-7's `files_refused` and image-element refusals."
   review: "Not reviewed. CSP is a security area (AGENTS.md: complex work), so deep-reviewer must approve before approval and promotion."
