@@ -91,6 +91,31 @@ async def _job_exists(conn: AsyncConnection, proposal: uuid.UUID) -> bool:
     return found is not None
 
 
+async def withdraw_open(conn: AsyncConnection, proposal: uuid.UUID) -> int:
+    """FR-PIPELINE-39: a POST's replacement withdraws a drafting or proposed row, and only those. Returns the
+    number of rows changed."""
+    result = await conn.execute(
+        text(
+            "UPDATE sector_proposals SET status = 'withdrawn', decided_at = now()"
+            " WHERE id = :p AND status IN ('drafting', 'proposed')"
+        ),
+        {"p": proposal},
+    )
+    return int(result.rowcount)
+
+
+async def set_decision(conn: AsyncConnection, proposal: uuid.UUID, status: str) -> int:
+    """FR-PIPELINE-39: a decision sets `approved` or `rejected`, and only from `proposed`. Returns the number
+    of rows changed."""
+    result = await conn.execute(
+        text(
+            "UPDATE sector_proposals SET status = :s, decided_at = now() WHERE id = :p AND status = 'proposed'"
+        ),
+        {"s": status, "p": proposal},
+    )
+    return int(result.rowcount)
+
+
 async def _enqueue(jobs: Any, proposal: uuid.UUID) -> None:
     """After the committing transaction. A failure is logged; the next read recovers the drafting row."""
     try:
@@ -158,13 +183,7 @@ async def propose(engine: AsyncEngine, jobs: Any, owner: uuid.UUID, course: uuid
             proposal = open_row[0]  # FR-PIPELINE-38 (a): the same proposal, its job re-enqueued below
         else:
             if open_row is not None:
-                await conn.execute(
-                    text(
-                        "UPDATE sector_proposals SET status = 'withdrawn', decided_at = now()"
-                        " WHERE id = :p AND status IN ('drafting', 'proposed')"
-                    ),
-                    {"p": open_row[0]},
-                )
+                await withdraw_open(conn, open_row[0])
             proposal = uuid.uuid4()
             await conn.execute(
                 text(
@@ -271,13 +290,8 @@ async def decide(engine: AsyncEngine, owner: uuid.UUID, proposal: uuid.UUID, app
                 },
             )
         status = "approved" if approve else "rejected"
-        await conn.execute(
-            text(
-                "UPDATE sector_proposals SET status = :s, decided_at = now()"
-                " WHERE id = :p AND status = 'proposed'"
-            ),
-            {"s": status, "p": proposal},
-        )
+        if await set_decision(conn, proposal, status) != 1:  # checked under the row lock above
+            raise PipelineError("proposal_decided")
         action = "sectors.approve" if approve else "sectors.reject"
         await audit.record(conn, owner, action, str(course), {"course_id": str(course)})
         log.info("sectors_decided proposal=%s approve=%s version=%s", proposal, approve, version)

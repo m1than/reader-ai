@@ -62,6 +62,29 @@ async def _insert_proposal(env: Any, course: str, status: str) -> Any:
         return result.scalar()
 
 
+async def _until_blocked_by(env: Any, blocker: int, *, advisory: bool = False) -> None:
+    """Poll `pg_blocking_pids` until a backend waits on a lock the blocker holds; with `advisory`, the wait must
+    be on an advisory lock (pg_locks). Fails after about five seconds."""
+    import asyncio
+
+    for _ in range(500):
+        if advisory:
+            found = await env.scalar(
+                "SELECT count(*) FROM pg_locks l WHERE l.locktype = 'advisory' AND NOT l.granted"
+                " AND CAST(:b AS int) = ANY(pg_blocking_pids(l.pid))",
+                b=blocker,
+            )
+        else:
+            found = await env.scalar(
+                "SELECT count(*) FROM pg_stat_activity WHERE CAST(:b AS int) = ANY(pg_blocking_pids(pid))",
+                b=blocker,
+            )
+        if found:
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("no backend waits on the blocker")
+
+
 async def _sector_jobs(env: Any, proposal: str) -> int:
     return int(
         await env.scalar(
@@ -476,7 +499,6 @@ async def test_publish_that_waits_behind_a_committed_delete_is_404(pg: Pg, tmp_p
 
     from sqlalchemy import text
 
-    courses = need("reader.pipeline.courses")
     async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
         lesson = await env.import_plan()
         env.cli.scripts[:] = scripts_for(CLEAN, "pass")
@@ -484,13 +506,12 @@ async def test_publish_that_waits_behind_a_committed_delete_is_404(pg: Pg, tmp_p
             run = (await c.post(f"/api/lessons/{lesson}/compile", json={})).json()["run_id"]
             for _ in range(3):
                 await env.work()
-            plan = await env.scalar("SELECT plan_course_id FROM course_plans WHERE lesson_id = :l", l=lesson)
             before = await env.scalar("SELECT count(*) FROM audit_log WHERE action = 'lesson.publish'")
-            async with env.engine.begin() as deleting:  # the delete holds the course lock until it commits
-                await courses.lock_course(deleting, env.users["ivan"], str(plan))
+            async with env.engine.begin() as deleting:  # holds the lesson row lock only, until it commits
+                deleter = await deleting.scalar(text("SELECT pg_backend_pid()"))
                 await deleting.execute(text("UPDATE lessons SET deleted_at = now() WHERE id = :l"), {"l": lesson})
                 pending = asyncio.ensure_future(c.post(f"/api/compiles/{run}/publish"))
-                await asyncio.sleep(0.5)  # publish is now waiting on the lock, not yet checking
+                await _until_blocked_by(env, deleter)  # publish waits on the delete, before any check
                 assert not pending.done()
             r = await pending
         assert (r.status_code, r.json()["error"]) == (404, "not_found")
@@ -511,13 +532,15 @@ async def test_propose_that_waits_behind_a_committed_archive_is_409(pg: Pg, tmp_
         async with client(env) as c:
             open_id = await _proposed(env, c, course, OUT_BASICS)
             jobs_before = await env.scalar("SELECT count(*) FROM job_keys WHERE kind = 'pipeline.sectors'")
-            async with env.engine.begin() as archiving:  # the archive holds the course lock until it commits
+            async with env.engine.begin() as archiving:  # the advisory lock and the archive, until it commits
+                archiver = await archiving.scalar(text("SELECT pg_backend_pid()"))
                 await courses.lock_course(archiving, env.users["ivan"], str(plan))
                 await archiving.execute(
                     text("UPDATE courses SET archived_at = now(), position = NULL WHERE id = :c"), {"c": course}
                 )
                 pending = asyncio.ensure_future(c.post(f"/api/courses/{course}/sectors/proposals"))
-                await asyncio.sleep(0.5)  # propose passed its first check and waits on the lock
+                # propose passed its first check and now waits on the course advisory lock
+                await _until_blocked_by(env, archiver, advisory=True)
                 assert not pending.done()
             r = await pending
         assert (r.status_code, r.json()["error"]) == (409, "lesson_inactive")
@@ -590,9 +613,18 @@ async def test_terminal_proposal_states_leave_no_transition(pg: Pg, tmp_path: An
         lesson = await env.import_plan()
         course = await _course(env, lesson)
         owner = env.users["ivan"]
+        gates = need("reader.pipeline.gates")
+        # the predicates of FR-PIPELINE-39, called directly: a proposed row moves, a terminal one never does
+        probe = await _insert_proposal(env, course, "proposed")
+        async with env.engine.begin() as conn:
+            assert await gates.withdraw_open(conn, probe) == 1
         async with client(env) as c:
             for terminal in ("approved", "rejected", "withdrawn", "refused"):
                 pid = str(await _insert_proposal(env, course, terminal))
+                async with env.engine.begin() as conn:
+                    assert await gates.set_decision(conn, uuid.UUID(pid), "approved") == 0, terminal
+                    assert await gates.set_decision(conn, uuid.UUID(pid), "rejected") == 0, terminal
+                    assert await gates.withdraw_open(conn, uuid.UUID(pid)) == 0, terminal
                 # the owner's decisions, through the routes: a decided row answers 409, never moves
                 for action in ("approve", "reject"):
                     r = await c.post(f"/api/sectors/proposals/{pid}/{action}")
