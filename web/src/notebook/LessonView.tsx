@@ -24,7 +24,7 @@ import { Output, type NbOutput } from '../render/outputs';
 import { textLang, useT } from '../ui/i18n';
 import { AskIcon, CopyIcon, MoreIcon, PlayIcon, WarningIcon } from '../ui/icons';
 import en from './messages.en';
-import { AnswerItem } from './answer-controls';
+import { AnswerItem, type GradedItem } from './answer-controls';
 import { DiagramSlot, type SlotCell } from './diagram-slot';
 import { RecallCard } from './RecallCard';
 import { LessonSessionContext, type LessonSessionState } from './session-context';
@@ -193,7 +193,11 @@ function LabBlock({ cell, id, label, run, controller, resetting, loadEditor, con
   const runCell = (src: string) => {
     controller.run(id, src);
     const open = lessonSession.session;
-    if (open !== null) void lessonSession.postEvent(buildEvent('lab_run', { session_id: open.session_id, cell_id: id })).catch(() => undefined);
+    if (open !== null) {
+      void lessonSession.postEvent(buildEvent('lab_run', { session_id: open.session_id, cell_id: id })).catch(() => undefined);
+      // FR-SESSION-5: the lab run is the learner's last lab on the course (the resume pointer).
+      lessonSession.onLabRun?.(id);
+    }
   };
   const latest = useRef({ resetting, run: runCell });
   latest.current = { resetting, run: runCell };
@@ -327,7 +331,6 @@ const questionText = (q: unknown): string | null => {
   return null;
 };
 
-/** FR-NOTEBOOK-10: diagnostic questions as a list, unless the source already holds every one. */
 /** WEB-NOTEBOOK FR-NOTEBOOK-14: the answer control of each graded item of a check cell, in a lesson session. */
 function CheckControls({ cellId, items, session }: { cellId: string; items: RevisionItem[]; session: LessonSessionState }) {
   const open = session.session;
@@ -344,14 +347,37 @@ function CheckControls({ cellId, items, session }: { cellId: string; items: Revi
   );
 }
 
-function Questions({ r, source, lang }: { r: Record<string, unknown>; source: string; lang: string }) {
-  const qs = (Array.isArray(r.questions) ? r.questions : []).map(questionText).filter((q): q is string => !!q);
-  if (qs.length === 0 || qs.every((q) => source.includes(q))) return null;
+/** FR-NOTEBOOK-10 (session revision): a question with `concepts` and `answer` is graded; in a lesson session its entry is
+ * the answer control (FR-NOTEBOOK-14), elsewhere the question text. The list shows unless the source holds every question
+ * and no question is graded in this session. */
+function Questions({ r, source, lang, cellId, session }: { r: Record<string, unknown>; source: string; lang: string; cellId: string; session: LessonSessionState }) {
+  const open = session.session;
+  const questions = (Array.isArray(r.questions) ? r.questions : [])
+    .map((q) => ({ raw: q, text: questionText(q) }))
+    .filter((q): q is { raw: unknown; text: string } => !!q.text);
+  // A graded question is one with its concepts and its answer (the schema's dependentRequired pair).
+  const questionItem = (raw: unknown): GradedItem | null => {
+    if (raw === null || typeof raw !== 'object') return null;
+    const q = raw as { concepts?: unknown; answer?: unknown };
+    return q.concepts === undefined || !q.answer ? null : gradedOf(raw as RevisionItem);
+  };
+  const graded = open === null ? [] : questions.map((q) => questionItem(q.raw));
+  if (questions.length === 0) return null;
+  if (questions.every((q) => source.includes(q.text)) && !graded.some((g) => g !== null)) return null;
   return (
     <ol className="questions" lang={lang}>
-      {qs.map((q, i) => (
-        <li key={i}>{q}</li>
-      ))}
+      {questions.map((q, i) => {
+        const item = graded[i];
+        return (
+          <li key={i}>
+            {open !== null && item ? (
+              <AnswerItem revision={open.revision_sha256 ?? ''} cellId={cellId} session={open} item={item} postEvent={session.postEvent} />
+            ) : (
+              q.text
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -478,7 +504,7 @@ function CellView({ cell, id, label, titles, run, controller, resetting, loadEdi
     body = (
       <>
         <Markdown source={source} lang={contentLang} />
-        {kind === 'diagnostic' && <Questions r={r} source={source} lang={contentLang} />}
+        {kind === 'diagnostic' && <Questions r={r} source={source} lang={contentLang} cellId={id} session={lessonSession} />}
         {kind === 'check' && lessonSession.session !== null ? (
           <CheckControls cellId={id} items={Array.isArray(r.items) ? (r.items as RevisionItem[]) : []} session={lessonSession} />
         ) : null}
@@ -920,6 +946,10 @@ export function LessonView({
                 <kbd>?</kbd>
               </dt>
               <dd>{t('shortcuts.list')}</dd>
+              <dt>
+                <kbd>f</kbd>
+              </dt>
+              <dd>{t('shortcuts.focus')}</dd>
               <dt>
                 <kbd>Shift+Enter</kbd>
               </dt>

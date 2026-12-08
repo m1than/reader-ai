@@ -35,6 +35,8 @@ const flat: Readonly<Record<string, string>> = {
   // served checks (FR-SESSION-18)
   'checks.title': 'Checks for today',
   'checks.bar': 'Unanswered: {count}',
+  // focus mode (FR-SESSION-11)
+  'focus.button': 'Focus mode',
   // session close (FR-SESSION-10)
   'close.button': 'Close',
   'close.summary': 'Session summary',

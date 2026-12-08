@@ -8,6 +8,7 @@ import { useT } from '../ui/i18n';
 import * as sapi from './api';
 import type { CardRow, HabitPlan, SessionBody } from './api';
 import { ServedChecks, checksOf } from './checks';
+import { FocusMode, readFocus } from './focus';
 import { cellsOf, faceOf, type Cell } from './cells';
 import { useCourse } from './course';
 import { useFirstRun } from './firstRun';
@@ -244,7 +245,7 @@ export function SessionHome() {
 
   const stepLesson = step.kind === 'recall' ? step.card.lesson_id : step.kind === 'resume' ? step.lesson_id : null;
   return (
-    <>
+    <FocusMode focused={readFocus()}>
       <EndOtherLesson lessonId={stepLesson} sessions={sessions} onEnded={onSessionEnded} />
       {rated && held !== null ? <ServedChecks key={held.session_id} checks={checksOf(held)} session_id={held.session_id} postEvent={poster.post} revision={sapi.getRevision} /> : null}
       <section aria-label={t('home.region')} className="home-step">
@@ -257,6 +258,6 @@ export function SessionHome() {
         <Link to="/habit">{t('home.link.habit')}</Link>
         <Link to="/lessons">{t('home.link.lessons')}</Link>
       </nav>
-    </>
+    </FocusMode>
   );
 }

@@ -16,6 +16,13 @@ describe('session close (FR-SESSION-10)', () => {
     await waitFor(() => expect(order).toEqual(['flush', 'end']));
   });
 
+  it('calls onClosed once the close starts', async () => {
+    const onClosed = vi.fn();
+    render(<CloseSession sessionId="s1" flush={async () => undefined} endSession={async () => ({ status: 200, body: {} })} counts={{ answers: 0, ratings: 0, accuracy: null, cells: 0, studiedToday: false }} unanswered={[]} onClosed={onClosed} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClosed).toHaveBeenCalledTimes(1);
+  });
+
   it('treats 404 session_unknown as closed', async () => {
     const endSession = vi.fn(async () => ({ status: 404, body: { error: 'session_unknown' } }));
     render(<CloseSession sessionId="s1" flush={async () => undefined} endSession={endSession} counts={{ answers: 0, ratings: 0, accuracy: null, cells: 0, studiedToday: false }} unanswered={[]} />);

@@ -2,6 +2,8 @@
 // progress links, and keeps the cell, its controls, the session bar and the tutor panel. One boolean under
 // `reader.session.focus`; no request and no event.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useT } from '../ui/i18n';
+import en from './messages.en';
 
 export const FOCUS_KEY = 'reader.session.focus';
 
@@ -28,21 +30,28 @@ const isTextField = (el: HTMLElement): boolean => {
   return el.tagName === 'INPUT' && !NON_TEXT_INPUTS.has((el as HTMLInputElement).type);
 };
 
-/** Whether a key event toggles focus mode: `f` with no modifier, not in a text field and not inside a diagram canvas
- * (WEB-NOTEBOOK FR-NOTEBOOK-11's guard, `[data-diagram-canvas]`). */
+/** The menu guard (WEB-NOTEBOOK FR-NOTEBOOK-11): a dialog or a menu has focus, so the key is the dialog's or the menu's. */
+const GUARDED_ROLES = '[role="dialog"], [role="menu"], [role="alertdialog"]';
+
+/** Whether a key event toggles focus mode: `f` with no modifier, not in a text field, not in a dialog or a menu, not
+ * inside a diagram canvas container (WEB-NOTEBOOK FR-NOTEBOOK-11's guard, `[data-diagram-canvas]`), and not already
+ * handled (`defaultPrevented`). */
 export const isFocusKey = (event: KeyboardEvent, target: EventTarget | null): boolean => {
   if (event.code !== 'KeyF' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+  if (event.defaultPrevented) return false;
   if (target instanceof HTMLElement) {
     if (isTextField(target)) return false;
     if (target.closest('[data-diagram-canvas]')) return false;
+    if (target.closest(GUARDED_ROLES)) return false;
   }
   return true;
 };
 
 /** The parts focus mode hides (by the `hidden` attribute, inside the wrapper). */
-const HIDDEN = 'nav[aria-label="Course"], aside[aria-label="Contents"], [data-secondary-row], [data-progress-links]';
+const HIDDEN = 'nav[aria-label="Course"], nav[aria-label="Lesson contents"], aside[aria-label="Contents"], [data-secondary-row], [data-progress-links]';
 
 export function FocusMode({ focused, children }: { focused: boolean; children: ReactNode }) {
+  const t = useT('session', en);
   const [on, setOn] = useState(focused);
   const root = useRef<HTMLDivElement>(null);
 
@@ -65,7 +74,7 @@ export function FocusMode({ focused, children }: { focused: boolean; children: R
   return (
     <div ref={root} data-focus={on ? 'on' : 'off'}>
       <button type="button" aria-pressed={on} onClick={() => setOn((v) => !v)}>
-        Focus mode
+        {t('focus.button')}
       </button>
       {children}
     </div>

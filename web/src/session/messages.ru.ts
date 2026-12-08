@@ -33,6 +33,7 @@ const flat: Readonly<Record<string, string>> = {
   'progress.no_course': 'Пока нет курса с опубликованным уроком.',
   // served checks (FR-SESSION-18)
   'checks.title': 'Проверки на сегодня',
+  'focus.button': 'Режим фокуса',
   'checks.bar': 'Непроверенных: {count}',
   // session close (FR-SESSION-10)
   'close.button': 'Завершить',

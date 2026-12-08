@@ -30,6 +30,8 @@ import * as sapi from '../session/api';
 import type { SessionBody } from '../session/api';
 import { poster } from '../session/post';
 import { useSessionTransport } from '../session/course';
+import { FocusMode, readFocus } from '../session/focus';
+import { writePointer } from '../session/resume';
 
 /** FR-NOTEBOOK-11: Lessons › course › lesson (current page). Titles get lang from their own text (WEB-UI FR-UI-32). */
 function Crumbs({ lesson }: { lesson: LessonSummary }) {
@@ -193,6 +195,12 @@ function Lesson({
     [lessonId, api, notify, navigateAway],
   );
   useEffect(() => () => controller.dispose(), [controller]);
+  // WEB-SESSION FR-SESSION-5: a lab run in the session writes the resume pointer (browser storage, ids only).
+  const me = useQuery(queries(api).me());
+  const labRunPointer = (cellId: string) => {
+    const owner = me.data?.id;
+    if (owner !== undefined) writePointer(owner, { course_id: lesson.course_id, lesson_id: lessonId, cell_id: cellId });
+  };
   // SRV-TUTOR FR-TUTOR-11: the side panel, bound to the revision on screen and the focused cell.
   const aside = tutor
     ? (cellId: string | null, cellLabel: string | null, panel: PanelState) => (
@@ -200,25 +208,27 @@ function Lesson({
       )
     : undefined;
   return (
-    <LessonSessionContext.Provider value={{ session, postEvent: poster.post }}>
-      <div className="page lesson-page">
-        {/* FR-NOTEBOOK-12: the owner's compile state above a published draft whose run is open (the slot's Status
+    <LessonSessionContext.Provider value={{ session, postEvent: poster.post, onLabRun: labRunPointer }}>
+      <FocusMode focused={readFocus()}>
+        <div className="page lesson-page">
+          {/* FR-NOTEBOOK-12: the owner's compile state above a published draft whose run is open (the slot's Status
           renders nothing otherwise, and app.css hides the empty line). */}
-        {Status ? (
-          <div className="compile-line">
-            <Status lesson={lesson} place="page" />
-          </div>
-        ) : null}
-        {session !== null && session.revision_sha256 !== latest ? <p className="muted">{t('session.newer')}</p> : null}
-        {session !== null ? (
-          <ServedChecks key={session.session_id} checks={checksOf(session)} session_id={session.session_id} postEvent={poster.post} revision={sapi.getRevision} bar />
-        ) : null}
-        {manageSlot ? (
-          <ManagedLessonView lessonId={lessonId} lesson={lesson} notebook={notebook} controller={controller} aside={aside} crumbs={<Crumbs lesson={lesson} />} />
-        ) : (
-          <LessonView notebook={notebook} controller={controller} aside={aside} crumbs={<Crumbs lesson={lesson} />} />
-        )}
-      </div>
+          {Status ? (
+            <div className="compile-line">
+              <Status lesson={lesson} place="page" />
+            </div>
+          ) : null}
+          {session !== null && session.revision_sha256 !== latest ? <p className="muted">{t('session.newer')}</p> : null}
+          {session !== null ? (
+            <ServedChecks key={session.session_id} checks={checksOf(session)} session_id={session.session_id} postEvent={poster.post} revision={sapi.getRevision} bar />
+          ) : null}
+          {manageSlot ? (
+            <ManagedLessonView lessonId={lessonId} lesson={lesson} notebook={notebook} controller={controller} aside={aside} crumbs={<Crumbs lesson={lesson} />} />
+          ) : (
+            <LessonView notebook={notebook} controller={controller} aside={aside} crumbs={<Crumbs lesson={lesson} />} />
+          )}
+        </div>
+      </FocusMode>
     </LessonSessionContext.Provider>
   );
 }

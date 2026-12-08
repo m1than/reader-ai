@@ -16,3 +16,6 @@ export const poster: Poster = createPoster({
 
 /** Posts not yet sent (WEB-SESSION FR-SESSION-15: the page warns before unload while any post is unsent). */
 export const unsentPosts = (): number => queue.unsent();
+
+/** Resolves once every post so far has its final result (FR-SESSION-10: Close sends the queue before the end call). */
+export const flushPosts = (): Promise<void> => queue.flush();

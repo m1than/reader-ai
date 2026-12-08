@@ -73,6 +73,31 @@ describe('recall deck (FR-SESSION-7)', () => {
     expect(document.querySelectorAll('input[type="text"]').length).toBe(0);
   });
 
+  it('Close flushes the queue, ends the session once and shows the counted summary', async () => {
+    const api = {
+      due: vi.fn(async () => due([card('r1', 'l1')])),
+      openSession: vi.fn(async () => ({ session_id: 's1', served: [] })),
+      endSession: vi.fn(async () => ({})),
+      postEvent: vi.fn(async () => ({ status: 'inserted' })),
+      flush: vi.fn(async () => undefined),
+    };
+    const { unmount } = render(<RecallDeck courseId="c1" api={api as never} studiedToday />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Good' }));
+    await waitFor(() => expect(api.due).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(await screen.findByRole('heading', { name: 'Session summary' })).toBeTruthy();
+    expect(screen.getByText('1 recall ratings')).toBeTruthy();
+    expect(screen.getByText('Accuracy: 100%')).toBeTruthy();
+    expect(screen.getByText('1 cells studied')).toBeTruthy();
+    expect(screen.getByText('Study is recorded for today.')).toBeTruthy();
+    await waitFor(() => expect(api.endSession).toHaveBeenCalledTimes(1));
+    expect(api.endSession).toHaveBeenCalledWith('s1');
+    expect(api.flush).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(api.endSession).toHaveBeenCalledTimes(1);
+  });
+
   it('leaving the deck ends its session, one still opening included', async () => {
     let resolveOpen: (value: unknown) => void = () => undefined;
     const api = {

@@ -72,6 +72,7 @@ export function ServedChecks({
   postEvent,
   bar = false,
   revision,
+  onAnswered,
 }: {
   checks: Check[];
   session_id: string;
@@ -79,6 +80,8 @@ export function ServedChecks({
   /** The session bar's form: a count of the unanswered checks, linking to the block. */
   bar?: boolean | undefined;
   revision?: RevisionSource | undefined;
+  /** Called with each check's outcome once it is known (Close counts the answers and lists the unanswered). */
+  onAnswered?: ((serveId: string, outcome: Outcome) => void) | undefined;
 }) {
   const t = useT('session', en);
   const [position, setPosition] = useState(0);
@@ -100,7 +103,9 @@ export function ServedChecks({
             postEvent={postEvent}
             revision={revision}
             onOutcome={(next) => {
-              if (next !== 'refused' && next !== 'failed') setAnswered((a) => [...a, current.serve_id]);
+              if (next === 'refused' || next === 'failed') return;
+              setAnswered((a) => [...a, current.serve_id]);
+              onAnswered?.(current.serve_id, next);
             }}
           />
           {answered.includes(current.serve_id) ? (

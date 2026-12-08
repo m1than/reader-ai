@@ -25,9 +25,11 @@ export interface CloseProps {
   endSession: (sessionId: string, init?: { keepalive?: boolean }) => Promise<unknown>;
   counts: SessionCounts;
   unanswered: readonly { serve_id: string; item_id: string }[];
+  /** Called once the close is under way (the owning page stops showing its study controls). */
+  onClosed?: (() => void) | undefined;
 }
 
-export function CloseSession({ sessionId, flush, endSession, counts, unanswered }: CloseProps) {
+export function CloseSession({ sessionId, flush, endSession, counts, unanswered, onClosed }: CloseProps) {
   const t = useT('session', en);
   const [asking, setAsking] = useState(false);
   const [closed, setClosed] = useState(false);
@@ -52,6 +54,7 @@ export function CloseSession({ sessionId, flush, endSession, counts, unanswered 
   const closeNow = () => {
     ended.current = true;
     setClosed(true);
+    onClosed?.();
     void (async () => {
       await flush();
       await endSession(sessionId);

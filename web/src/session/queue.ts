@@ -23,6 +23,8 @@ export interface PostQueue {
   state: (key: string) => PostState | undefined;
   /** Posts that are not sent yet (pending or not sent). */
   unsent: () => number;
+  /** Resolves once every post enqueued so far has its final result (FR-SESSION-10: Close flushes before the end). */
+  flush: () => Promise<void>;
   dispose: () => void;
 }
 
@@ -34,11 +36,13 @@ export const createQueue = ({ send }: { send: (event: QueuedEvent) => Promise<Se
 
   const unsent = (): number => [...states.values()].filter((s) => s !== 'sent').length;
 
+  const inflight = new Set<Promise<SendResult>>();
+
   const enqueue = (event: QueuedEvent): Promise<SendResult> => {
     const key = event.id ?? crypto.randomUUID();
     events.set(key, event);
     states.set(key, 'pending');
-    return new Promise<SendResult>((resolve) => {
+    const posted = new Promise<SendResult>((resolve) => {
       const attempt = (n: number): void => {
         void send(event).then((r) => {
           if (!retryable(r.status)) {
@@ -57,6 +61,13 @@ export const createQueue = ({ send }: { send: (event: QueuedEvent) => Promise<Se
       };
       attempt(0);
     });
+    inflight.add(posted);
+    void posted.then(() => inflight.delete(posted));
+    return posted;
+  };
+
+  const flush = async (): Promise<void> => {
+    while (inflight.size > 0) await Promise.all([...inflight]);
   };
 
   const onBeforeUnload = (event: Event): void => {
@@ -74,6 +85,7 @@ export const createQueue = ({ send }: { send: (event: QueuedEvent) => Promise<Se
     },
     state: (key) => states.get(key),
     unsent,
+    flush,
     dispose: () => window.removeEventListener('beforeunload', onBeforeUnload),
   };
 };

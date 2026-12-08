@@ -79,6 +79,7 @@ const en = {
   'shortcuts.move': 'Next or previous cell',
   'shortcuts.ask': 'Ask the tutor',
   'shortcuts.list': 'This list',
+  'shortcuts.focus': 'Focus mode: hide the navigation and contents',
   'shortcuts.run': 'Run a lab',
   'shortcuts.send': 'Ask the tutor your question',
   'shortcuts.close_panel': 'Close a panel or dialog',

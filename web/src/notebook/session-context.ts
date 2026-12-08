@@ -7,6 +7,8 @@ import type { LearnerEvent, PostReply } from '../session/events';
 export interface LessonSessionState {
   session: SessionBody | null;
   postEvent: (event: LearnerEvent) => Promise<PostReply>;
+  /** A lab run in the session writes the resume pointer to the cell (WEB-SESSION FR-SESSION-5). */
+  onLabRun?: ((cellId: string) => void) | undefined;
 }
 
 export const LessonSessionContext = createContext<LessonSessionState>({

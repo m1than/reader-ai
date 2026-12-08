@@ -75,6 +75,7 @@ const ru: Translation<typeof en> = {
   'shortcuts.move': 'Следующая или предыдущая ячейка',
   'shortcuts.ask': 'Спросить наставника',
   'shortcuts.list': 'Этот список',
+  'shortcuts.focus': 'Режим фокуса: скрыть навигацию и оглавление',
   'shortcuts.run': 'Запустить практикум',
   'shortcuts.send': 'Отправить вопрос наставнику',
   'shortcuts.close_panel': 'Закрыть панель или диалог',

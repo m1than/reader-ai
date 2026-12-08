@@ -1,17 +1,20 @@
 // WEB-SESSION FR-SESSION-7: the recall deck (WEB-UI `/recall`). One card at a time, in the server's order. The deck holds
 // one lesson session at a time: a card of another lesson ends the open session and opens one on its lesson. The counts
 // are the server's. An `item_unknown` card is skipped with its catalogue line and stays due.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useT } from '../ui/i18n';
+import type { Outcome } from '../notebook/answer-controls';
 import * as sapi from './api';
 import { getRevision, type CardRow, type CardsBody, type DueBody, type OpenBody, type SessionBody } from './api';
 import { checksOf, ServedChecks, type RevisionSource } from './checks';
+import { CloseSession, type SessionCounts } from './Close';
 import { faceOf } from './cells';
 import { errorKey } from './codes';
 import { useCourse } from './course';
 import { buildEvent, type LearnerEvent, type PostResult } from './events';
 import en from './messages.en';
-import { poster } from './post';
+import { flushPosts, poster } from './post';
 import { RATINGS, type Rating } from './entry';
 import { createLessonSessions, statused, type LessonSessions } from './session';
 
@@ -23,15 +26,21 @@ const deckApi: DeckApi = {
   endSession: sapi.endSession,
   postEvent: poster.post,
   revision: getRevision,
+  flush: flushPosts,
 };
 
 /** The recall deck at `/recall`, for the course the home studies. */
 export function RecallPage() {
   const t = useT('session', en);
   const course = useCourse();
+  const plan = useQuery({
+    queryKey: ['session', 'plan', course.courseId],
+    queryFn: () => sapi.getHabitPlan(course.courseId!),
+    enabled: course.courseId !== null,
+  });
   if (!course.ready) return <p role="status">{t('home.loading')}</p>;
   if (course.courseId === null) return <p>{t('recall.no_course')}</p>;
-  return <RecallDeck courseId={course.courseId} api={deckApi} />;
+  return <RecallDeck courseId={course.courseId} api={deckApi} studiedToday={plan.data?.studied_today ?? false} />;
 }
 
 /** The calls the deck makes: the route functions of api.ts, or their test doubles. */
@@ -42,6 +51,8 @@ export interface DeckApi {
   endSession: (sessionId: string, init?: { keepalive?: boolean }) => Promise<unknown>;
   postEvent: (event: LearnerEvent) => Promise<PostResult>;
   revision?: RevisionSource;
+  /** Sends the queued posts (FR-SESSION-10: Close flushes before the end call). */
+  flush?: () => Promise<void>;
 }
 
 interface Face {
@@ -49,7 +60,7 @@ interface Face {
   back: string;
 }
 
-export function RecallDeck({ courseId, api }: { courseId: string; api: DeckApi }) {
+export function RecallDeck({ courseId, api, studiedToday = false }: { courseId: string; api: DeckApi; studiedToday?: boolean | undefined }) {
   const t = useT('session', en);
   const [due, setDue] = useState<DueBody | null>(null);
   const [nextDue, setNextDue] = useState<string | null>(null);
@@ -58,16 +69,32 @@ export function RecallDeck({ courseId, api }: { courseId: string; api: DeckApi }
   const [message, setMessage] = useState('');
   const [faces, setFaces] = useState<Readonly<Record<string, Face>>>({});
   const [opened, setOpened] = useState<SessionBody | null>(null);
+  // What Close counts (FR-SESSION-10): this session's ratings, its cells with a rating, and its served checks.
+  const [ratings, setRatings] = useState<readonly Rating[]>([]);
+  const [ratedCells, setRatedCells] = useState<ReadonlySet<string>>(new Set());
+  const [answers, setAnswers] = useState(0);
+  const [answered, setAnswered] = useState<readonly string[]>([]);
+  const [closed, setClosed] = useState(false);
   const firstRating = useRef<HTMLButtonElement>(null);
   const reveal = useRef<HTMLButtonElement>(null);
+  // A session is ended once: the deck's own ends and Close's end share this guard (an ended id is not sent again).
+  const ended = useRef(new Set<string>());
+  const endOnce = useCallback(
+    (sessionId: string, init?: { keepalive?: boolean }): Promise<unknown> => {
+      if (ended.current.has(sessionId)) return Promise.resolve(undefined);
+      ended.current.add(sessionId);
+      return init === undefined ? api.endSession(sessionId) : api.endSession(sessionId, init);
+    },
+    [api],
+  );
 
   const sessions: LessonSessions = useMemo(
     () =>
       createLessonSessions({
-        api: { openSession: statused(api.openSession), endSession: statused(api.endSession) },
+        api: { openSession: statused(api.openSession), endSession: statused(endOnce) },
         newId: () => crypto.randomUUID(),
       }),
-    [api],
+    [api, endOnce],
   );
 
   // FR-SESSION-2: leaving the deck ends its session (an open still in flight is ended once it opens).
@@ -144,6 +171,10 @@ export function RecallDeck({ courseId, api }: { courseId: string; api: DeckApi }
     const result = await api.postEvent(buildEvent('recall_rating', { session_id: open.session_id, cell_id: cell, rating }));
     // A refused card (item_unknown: no longer in the pinned lesson revision) is skipped with its line and stays due.
     if (result.status === 'refused') setMessage(t(errorKey(result.code)));
+    else {
+      setRatings((r) => [...r, rating]);
+      setRatedCells((s) => new Set([...s, cell]));
+    }
     setDone((d) => new Set([...d, cell]));
     setRevealed(false);
     setNextDue(null);
@@ -151,6 +182,13 @@ export function RecallDeck({ courseId, api }: { courseId: string; api: DeckApi }
   };
 
   const face = current ? faces[current.cell_id] : undefined;
+  const counts: SessionCounts = {
+    answers,
+    ratings: ratings.length,
+    accuracy: ratings.length === 0 ? null : ratings.filter((r) => r !== 'again').length / ratings.length,
+    cells: ratedCells.size,
+    studiedToday,
+  };
 
   return (
     <section aria-labelledby="recall-title" className="recall-deck">
@@ -162,12 +200,22 @@ export function RecallDeck({ courseId, api }: { courseId: string; api: DeckApi }
       ) : null}
       {message ? <p role="status">{message}</p> : null}
       {opened !== null ? (
-        <ServedChecks key={opened.session_id} checks={checksOf(opened)} session_id={opened.session_id} postEvent={api.postEvent} revision={api.revision} />
+        <ServedChecks
+          key={opened.session_id}
+          checks={checksOf(opened)}
+          session_id={opened.session_id}
+          postEvent={api.postEvent}
+          revision={api.revision}
+          onAnswered={(serveId, outcome: Outcome) => {
+            setAnswered((a) => [...a, serveId]);
+            if (outcome === 'correct' || outcome === 'wrong') setAnswers((n) => n + 1);
+          }}
+        />
       ) : null}
-      {current === null && due !== null ? (
+      {current === null && due !== null && !closed ? (
         <p>{!serverEmpty ? t('recall.done_for_now') : nextDue === null ? t('recall.empty') : t('recall.next_due', { date: nextDue })}</p>
       ) : null}
-      {current !== null ? (
+      {current !== null && !closed ? (
         <div>
           <p className="recall-front">{face?.front ?? ''}</p>
           {revealed ? (
@@ -187,6 +235,19 @@ export function RecallDeck({ courseId, api }: { courseId: string; api: DeckApi }
             </button>
           )}
         </div>
+      ) : null}
+      {opened !== null ? (
+        <CloseSession
+          key={opened.session_id}
+          sessionId={opened.session_id}
+          flush={api.flush ?? (() => Promise.resolve())}
+          endSession={endOnce}
+          counts={counts}
+          unanswered={checksOf(opened)
+            .filter((c) => !answered.includes(c.serve_id))
+            .map((c) => ({ serve_id: c.serve_id, item_id: c.item_id }))}
+          onClosed={() => setClosed(true)}
+        />
       ) : null}
     </section>
   );

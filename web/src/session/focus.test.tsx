@@ -39,6 +39,34 @@ describe('focus mode (FR-SESSION-11)', () => {
     canvas.remove();
   });
 
+  it('the key f is refused inside a dialog or a menu, and after a key that was already handled', () => {
+    const made: HTMLElement[] = [];
+    for (const role of ['dialog', 'menu', 'alertdialog']) {
+      const box = document.createElement('div');
+      box.setAttribute('role', role);
+      const inside = document.createElement('button');
+      box.append(inside);
+      document.body.append(box);
+      made.push(box);
+      expect(isFocusKey(new KeyboardEvent('keydown', { code: 'KeyF' }), inside), role).toBe(false);
+    }
+    const handled = new KeyboardEvent('keydown', { code: 'KeyF', cancelable: true });
+    handled.preventDefault();
+    expect(isFocusKey(handled, document.body)).toBe(false);
+    for (const box of made) box.remove();
+  });
+
+  it('hides the lesson contents list with the rest of the navigation', () => {
+    render(
+      <FocusMode focused>
+        <nav aria-label="Lesson contents">contents</nav>
+        <main><section data-cell>cell</section></main>
+      </FocusMode>,
+    );
+    expect(screen.queryByRole('navigation', { name: 'Lesson contents' })).toBeNull();
+    expect(screen.getByText('cell')).toBeTruthy();
+  });
+
   it('stores the boolean under reader.session.focus', () => {
     render(<FocusMode focused={false}><main>x</main></FocusMode>);
     fireEvent.click(screen.getByRole('button', { name: 'Focus mode' }));

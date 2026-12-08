@@ -196,3 +196,50 @@ describe('untrusted text stays text (INV-NOTEBOOK-2)', () => {
     expect(screen.getAllByText((t) => t.includes(canary)).length).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe('diagnostic questions in a session (FR-NOTEBOOK-10, session revision)', () => {
+  const diagnostic = {
+    cells: [
+      {
+        cell_type: 'markdown',
+        id: 'diag-1',
+        source: 'Pretest',
+        metadata: {
+          reader: {
+            kind: 'diagnostic',
+            questions: [
+              { id: 'd1', text: 'Which property holds?', concepts: ['quorum'], answer: { type: 'choice', options: ['Safety', 'Liveness'], correct: 0 } },
+              { id: 'd2', text: 'Name one trade-off.' },
+            ],
+            routes: {},
+          },
+        },
+      },
+    ],
+    metadata: {},
+    nbformat: 4,
+    nbformat_minor: 5,
+  };
+
+  it('a graded question shows its answer control in a session; a plain question stays text', async () => {
+    const { LessonSessionContext } = await import('./session-context');
+    const { LessonView } = await load(() => import('./LessonView'));
+    const postEvent = vi.fn(async () => ({ status: 'inserted', outcome: 'correct' }));
+    const session = { session_id: 's1', session_kind: 'lesson', lesson_id: 'l1', revision_sha256: 'a'.repeat(64), diagram_roles: null, rules_version: 2, registry_version: 1, served: [] };
+    render(
+      <LessonSessionContext.Provider value={{ session: session as never, postEvent: postEvent as never }}>
+        <LessonView notebook={diagnostic as never} controller={fakeController() as never} loadEditor={() => new Promise<never>(() => undefined)} />
+      </LessonSessionContext.Provider>,
+    );
+    expect(screen.getByRole('toolbar', { name: 'Which property holds?' })).toBeTruthy();
+    expect(screen.getByText('Name one trade-off.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Liveness' }));
+    await waitFor(() => expect(postEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'answer', session_id: 's1', item_id: 'd1', response: 1 })));
+  });
+
+  it('outside a session the graded question is its text, with no control', async () => {
+    await view(diagnostic as never);
+    expect(screen.getByText('Which property holds?')).toBeTruthy();
+    expect(screen.queryByRole('toolbar', { name: 'Which property holds?' })).toBeNull();
+  });
+});
