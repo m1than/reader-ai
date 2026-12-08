@@ -1,4 +1,4 @@
-"""SRV-LEARNER rules_version 2 for diagrams (FR-LEARNER-1, VEC-LEARNER-1): graph counts, the graph minutes and the
+"""SRV-LEARNER rules_version 2 for diagrams (FR-LEARNER-1, VEC-LEARNER-1): graph counts, graph minutes and the
 diagram roles, and refusals of malformed copies. [unit]
 
 Red until the fixture and `rules.load` carry the v2 keys (ADR-0047 D3, D4, D5).
@@ -55,7 +55,7 @@ CASES = [
 ]
 
 
-@pytest.mark.parametrize("name,mutate", CASES, ids=[c[0] for c in CASES])
+@pytest.mark.parametrize(("name", "mutate"), CASES, ids=[c[0] for c in CASES])
 def test_load_refuses_malformed_v2_copies(tmp_path: Path, name: str, mutate: Any) -> None:
     rules_mod = need("reader.learner.rules")
     raw = raw_fixture()

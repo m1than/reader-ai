@@ -1,4 +1,6 @@
-"""SRV-LEARNER replay with graph answers and diagram events (FR-LEARNER-9, VEC-LEARNER-2, INV-LEARNER-1). [unit]
+"""SRV-LEARNER replay with graph answers and diagram events (FR-LEARNER-9, VEC-LEARNER-2, INV-LEARNER-1).
+
+[unit]
 
 Red until `reader.learner.state.replay` counts graph answers and ignores diagram rows (ADR-0047 D3, D6).
 
@@ -75,7 +77,12 @@ def test_a_correct_graph_answer_moves_the_streak() -> None:
 
 def test_diagram_rows_change_nothing() -> None:
     base = [answer(1, "wrong"), answer(3, "correct")]
-    with_diagrams = [answer(1, "wrong"), diagram(2, "diagram_shown"), answer(3, "correct"), diagram(4, "diagram_drawn")]
+    with_diagrams = [
+        answer(1, "wrong"),
+        diagram(2, "diagram_shown"),
+        answer(3, "correct"),
+        diagram(4, "diagram_drawn"),
+    ]
     assert replay(base) == replay(with_diagrams)
 
 
@@ -96,7 +103,7 @@ ROW_KINDS = st.sampled_from(["diagram_shown", "diagram_drawn"])
 def test_inserting_diagram_rows_anywhere_changes_no_state(
     answers: list[tuple[str, str]], inserts: list[tuple[int, str]]
 ) -> None:
-    """INV-LEARNER-1: a diagram row at any position gives an equal State, the same transitions and statements."""
+    """INV-LEARNER-1: a diagram row at any position gives an equal State and the same transitions."""
     rows = [answer(i + 1, outcome, answer_type=kind) for i, (outcome, kind) in enumerate(answers)]
     with_inserts = list(rows)
     for position, kind in inserts:

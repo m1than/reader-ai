@@ -902,7 +902,9 @@ diagram_revision:
         is kept and its weight taken from the minutes left, even below 0; then every other item, in list order, is
         kept when its weight is at most what is left, and its weight taken; an item that does not fit is skipped and
         the next is tried. The kept items keep list order. FR-LEARNER-13 (the route and its `day_budget` cut) and
-        FR-LEARNER-4 (c) (session open) use it; it replaces the three item-count cuts.
+        FR-LEARNER-4 (c) (session open) use it; it replaces the three item-count cuts. A session open takes the route's
+        list as stored: skipped items are removed from it and the rest keeps its order (no reordering), so the guaranteed
+        item of a session open is the first non-graph item left in that list.
       tests_planned:
         - "test_serve.py [unit]: every VEC-LEARNER-4 `order`, `cut`, `route` and `open` case (ADR-0047 D4's examples); a Hypothesis property: the guaranteed item is always kept, the kept items are a subsequence of the list, and their weight beyond the guaranteed item never exceeds max(0, minutes left − the guaranteed item's weight)"
   proposed_vectors:

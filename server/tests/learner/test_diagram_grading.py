@@ -47,7 +47,8 @@ def test_grade_graph_matches_the_shared_oracle(case: dict[str, Any]) -> None:
     assert result.refused is None
     # the oracle's `incorrect` is this spec's `wrong` (spec shared_vector_mapping)
     assert result.outcome == {"incorrect": "wrong"}.get(case["outcome"], case["outcome"])
-    assert (result.missing, result.reversed, result.extra) == (case["missing"], case["reversed"], case["extra"])
+    want = (case["missing"], case["reversed"], case["extra"])
+    assert (result.missing, result.reversed, result.extra) == want
 
 
 def test_empty_and_null_responses_record_skipped_counters() -> None:
@@ -67,7 +68,8 @@ def test_grade_drawn_matches_the_shared_oracle(case: dict[str, Any]) -> None:
     hidden = [(a, b, rel) for a, b, rel in case["hidden"]]
     drawn = [(a, b) for a, b in case["drawn"]]
     result = grading.grade_drawn(hidden, drawn)
-    assert (result.missing, result.reversed, result.extra) == (case["missing"], case["reversed"], case["extra"])
+    want = (case["missing"], case["reversed"], case["extra"])
+    assert (result.missing, result.reversed, result.extra) == want
 
 
 def test_grade_drawn_is_pure_and_deduplicated() -> None:

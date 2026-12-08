@@ -25,7 +25,8 @@ def ev(kind: str, **fields: Any) -> dict[str, Any]:
 
 
 def drawn(pairs: list[list[str]], **fields: Any) -> dict[str, Any]:
-    raw = {"kind": "diagram_drawn", "session_id": SID, "cell_id": "f01-explain", "diagram_id": DIA, "pairs": pairs}
+    raw = {"kind": "diagram_drawn", "session_id": SID, "cell_id": "f01-explain", "diagram_id": DIA}
+    raw["pairs"] = pairs
     raw.update(fields)
     return raw
 

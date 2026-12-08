@@ -24,7 +24,7 @@ def test_runtime_file_equals_the_fixture() -> None:
 
 def test_load_reads_every_value() -> None:
     r = need("reader.learner.rules").load()
-    assert r.rules_version == 1
+    assert r.rules_version == 2  # FR-LEARNER-1: the fixture moved to rules_version 2 (VEC-LEARNER-1)
     assert r.day_zone == "Asia/Dubai"
     assert r.default_language == "ru"
     assert (r.idle_end_hours, r.idle_sweep_minutes) == (4, 15)
@@ -40,7 +40,7 @@ def test_load_reads_every_value() -> None:
     ) == (1, 2, 64)
     assert r.dispute.revert_after_sessions == 2
     assert (r.review.max_items, r.review.minutes_per_item, r.review.no_free_days) == (10, 1, 2)
-    assert r.counted.answer_types == ("choice", "number", "exact")
+    assert r.counted.answer_types == ("choice", "number", "exact", "graph")
     assert r.counted.day_rule_for_served_as == ("recheck", "dispute")
     assert r.pretest.cell_kind == "diagnostic"
     assert set(r.templates) == {"gap.error_run", "gap.attempts", "mastered.streak", "mastered.revoked"}
@@ -55,7 +55,7 @@ def _mutated(tmp_path: Path, old: str, new: str) -> Path:
 
 
 REFUSALS = [
-    ("unknown key", "rules_version: 1\n", "rules_version: 1\nextra_key: 3\n"),
+    ("unknown key", "rules_version: 2\n", "rules_version: 2\nextra_key: 3\n"),
     ("missing key", "gap_attempts: 10 ", "# gap_attempts removed "),
     ("bad zone", "day_zone: Asia/Dubai", "day_zone: Mars/Olympus"),
     ("sweep not dividing 60", "idle_sweep_minutes: 15", "idle_sweep_minutes: 7"),

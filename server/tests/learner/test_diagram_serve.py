@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -20,10 +21,14 @@ from .conftest import day_date, empty_registry, fixture, need, rules
 
 @dataclass(frozen=True)
 class Fake:
-    """An item for the minutes rule: `answer_type` None is a recall card (no answer type)."""
+    """An item for the minutes rule, shaped as a GradedItem (`item.answer_type`); None is a recall card."""
 
     name: str
-    answer_type: str | None
+    kind: str | None
+
+    @property
+    def item(self) -> SimpleNamespace:
+        return SimpleNamespace(answer_type=self.kind)
 
 
 def items(raw: list[list[Any]]) -> list[Fake]:
@@ -31,7 +36,7 @@ def items(raw: list[list[Any]]) -> list[Fake]:
 
 
 def weight(item: Fake) -> int:
-    return 3 if item.answer_type == "graph" else 1
+    return 3 if item.item.answer_type == "graph" else 1
 
 
 def names(seq: list[Fake]) -> list[str]:
@@ -67,7 +72,7 @@ def test_cut_property_guaranteed_kept_and_subsequence() -> None:
     def prop(raw: list[tuple[str, str | None]], minutes: int) -> None:
         seq = [Fake(f"{i}{name}", kind) for i, (name, kind) in enumerate(raw)]
         kept = serve.cut(seq, minutes, weight)
-        guaranteed = next((x for x in seq if x.answer_type != "graph"), seq[0])
+        guaranteed = next((x for x in seq if x.item.answer_type != "graph"), seq[0])
         assert guaranteed in kept
         it = iter(seq)
         assert all(any(x is y for y in it) for x in kept)  # a subsequence, in list order
@@ -95,7 +100,7 @@ def test_route_minutes_and_optional_flag(case: dict[str, Any]) -> None:
     if case["minutes_per_day"] is None:
         kept = ordered  # no study plan: no cut (FR-LEARNER-13)
     else:
-        # minutes left at the route: minutes_per_day − recheck.cap × minutes_per_item (recheck.cap is 5 here)
+        # minutes left at the route: minutes_per_day minus recheck.cap (5) times minutes_per_item
         kept = serve.cut(ordered, case["minutes_per_day"] - 5, weight)
     assert names(kept) == case["items"]
     assert sum(weight(x) for x in kept) == case["minutes"]
@@ -104,12 +109,13 @@ def test_route_minutes_and_optional_flag(case: dict[str, Any]) -> None:
 @pytest.mark.parametrize("case", VEC["open"], ids=lambda c: c["name"])
 def test_session_open_cut_vec_learner_4(case: dict[str, Any]) -> None:
     serve = need("reader.learner.serve")
+    # the stored route is already in review order; skipping re-checked items keeps the order (FR-LEARNER-27)
     route = [x for x in items(case["route"]) if x.name not in case["skipped"]]
     if case["minutes_per_day"] is None:
-        served = serve.review_order(route)
+        served = route
     else:
         left = case["minutes_per_day"] - (case["rechecks"] + case["disputes"]) * 1
-        served = serve.cut(serve.review_order(route), left, weight)
+        served = serve.cut(route, left, weight)
     assert names(served) == case["served"]
 
 
@@ -135,7 +141,7 @@ def _check_item(lesson: uuid.UUID, index: int, answer_type: str, concept: str) -
 
 
 def test_graph_items_are_never_rechecks_but_stay_in_review_pools() -> None:
-    """FR-LEARNER-23: `recheck` takes machine-graded check items other than graph; `review` keeps graph items."""
+    """FR-LEARNER-23: `recheck` takes machine-graded check items but not graph; `review` keeps graph items."""
     serve = need("reader.learner.serve")
     lesson = uuid.UUID(int=7)
     graph_only = [_check_item(lesson, 1, "graph", "con:a"), _check_item(lesson, 2, "graph", "con:a")]
