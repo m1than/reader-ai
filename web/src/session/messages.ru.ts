@@ -30,6 +30,10 @@ const flat: Readonly<Record<string, string>> = {
   'progress.cards_mature_least': 'Зрелых карточек: не меньше {count}',
   'progress.statements': 'Утверждения',
   'progress.statements_empty': 'Утверждений пока нет.',
+  'progress.days_choice': 'Дней на трекере',
+  'progress.double_misses': 'Двойные пропуски',
+  'progress.longest_run': 'Самая длинная серия (дней)',
+  'progress.concept': 'Понятие: {concept}',
   'progress.no_course': 'Пока нет курса с опубликованным уроком.',
   // served checks (FR-SESSION-18)
   'checks.title': 'Проверки на сегодня',

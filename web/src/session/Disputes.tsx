@@ -36,6 +36,8 @@ export interface Statement {
   text: string;
   concept: string;
   disputed: boolean;
+  /** When the statement was made (SRV-LEARNER diagnoses.created_at); the progress page lists the newest first. */
+  created_at?: string | undefined;
 }
 
 /** A decline (FR-SESSION-9): opens a lesson session on the route's first item's lesson, then posts `decline`. The

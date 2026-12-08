@@ -31,6 +31,10 @@ const flat: Readonly<Record<string, string>> = {
   'progress.cards_mature_least': 'Cards mature: at least {count}',
   'progress.statements': 'Statements',
   'progress.statements_empty': 'No statements yet.',
+  'progress.days_choice': 'Days shown',
+  'progress.double_misses': 'Double misses',
+  'progress.longest_run': 'Longest run (days)',
+  'progress.concept': 'Concept: {concept}',
   'progress.no_course': 'No course has a published lesson yet.',
   // served checks (FR-SESSION-18)
   'checks.title': 'Checks for today',
