@@ -713,6 +713,16 @@ def test_route_table_is_declared_as_data() -> None:
         ("GET", "/api/kb/batches/{batch_id}"): "session",
         ("POST", "/api/kb/batches/{batch_id}/approve"): "session",
         ("POST", "/api/kb/batches/{batch_id}/reject"): "session",
+        ("GET", "/api/kb/sectors"): "session",
+        ("GET", "/api/kb/sector"): "session",
+        ("POST", "/api/kb/sectors"): "session",
+        ("GET", "/api/kb/findings/{finding_id}"): "session",
+        ("POST", "/api/kb/findings"): "session",
+        ("GET", "/api/kb/review"): "session",
+        ("POST", "/api/kb/findings/{finding_id}/accept"): "session",
+        ("POST", "/api/kb/findings/{finding_id}/reject"): "session",
+        ("POST", "/api/kb/links"): "session",
+        ("GET", "/api/kb/turned"): "session",
     }
 
 
