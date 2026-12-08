@@ -695,7 +695,8 @@ async def _restore(
         lesson_map = {uuid.UUID(le["id"]): uuid.UUID(le["id"]) for c in courses for le in c["lessons"]}
         try:
             await import_goals(conn, owner_id, goals, course_map, lesson_map)
-        except (ValueError, RecursionError):  # goal's ImportRefused is a ValueError; a deep line raises the other
+        # goal's ImportRefused is a ValueError; JSON nested too deep raises RecursionError
+        except (ValueError, RecursionError):
             raise ImportRefused("goals_invalid") from None
         for part, files in included.values():
             try:
