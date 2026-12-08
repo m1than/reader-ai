@@ -1,4 +1,4 @@
-// @trace FR-UI-9 NFR-UI-1 FR-UI-11 NFR-NOTEBOOK-1 FR-UI-30 FR-UI-35 FR-GOAL-30
+// @trace FR-UI-9 NFR-UI-1 FR-UI-11 NFR-NOTEBOOK-1 FR-UI-30 FR-UI-35 FR-GOAL-30 FR-UI-38
 // One production build for the build checks, WEB-UI's initial-chunk budget and WEB-NOTEBOOK's editor-chunk budget
 // (design pass review: shared build). `sourcemap: 'hidden'` writes maps without a sourceMappingURL comment, so the
 // measured bytes are the served ones.
@@ -122,6 +122,8 @@ describe('lazy Russian catalogues and management layer (FR-UI-30)', () => {
     expect(sources.filter((s) => /src\/manage\//.test(s) && !/src\/manage\/slot\.tsx$/.test(s))).toEqual([]);
     // FR-UI-35 / SRV-GOAL FR-GOAL-30: no goal module in an initial chunk.
     expect(sources.filter((s) => /src\/goal\//.test(s))).toEqual([]);
+    // WEB-AUTHORING FR-AUTHORING-1 (paired WEB-UI FR-UI-38): the owner's review screens are lazy chunks too.
+    expect(sources.filter((s) => /src\/authoring\//.test(s))).toEqual([]);
     // The English catalogue of the shell is static; the Russian one exists, in a lazy chunk.
     expect(sources.some((s) => /src\/app\/messages\.en\.ts$/.test(s))).toBe(true);
     const assets = readdirSync(join(outDir, 'assets')).filter((f) => f.endsWith('.js')).map((f) => `assets/${f}`);

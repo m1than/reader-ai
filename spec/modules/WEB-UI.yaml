@@ -520,6 +520,25 @@ requirements:
         `stage_failed` run at `fact_check` with the draft's `latest_sha256` set and `error: "provider_missing"`.
         Every other lesson has no run. Because this state is global, web/playwright.config.ts runs with
         `workers: 1`.
+      **Authoring entry (WEB-AUTHORING revision, 2026-12-08; FR-UI-38's entry points).** (1) The client's
+      `CompileStatus` (web/src/app/api.ts) gains `g2_state`, optional and nullable, one of `waiting`, `not_publishable`,
+      `stale`, `published` (SRV-PIPELINE FR-PIPELINE-36; both `GET /api/compiles` and
+      `GET /api/lessons/{lesson_id}/compile` carry it); an absent field or any other value is read as null, so a new
+      server value never makes the whole status `bad_response` (the run's state still shows; only the link is
+      withheld). (2) When the run shown has `g2_state` not null, the control adds a link "Review and publish"
+      (`compile.review` in the `app` catalogue) to `/compiles/<run_id>/review` after its status text. In the list this
+      happens only for a `budget_exhausted` run (the list's answer holds no finished run otherwise). On the lesson page,
+      a `converged` or `open_findings` run, for which `describeRun` gives no text and no action, now shows the link alone
+      on the published page (`latest_sha256` non-null; such a run has always written a revision; WEB-NOTEBOOK
+      FR-NOTEBOOK-12's revision places its line). On the not-published page the link follows the status of a
+      `budget_exhausted` run stopped before any notebook. A learner still gets no control and no request.
+      [unit] web/src/app/compile.test.tsx (the WEB-AUTHORING rows, traced FR-UI-15): the list's budget_exhausted run with
+      g2_state not_publishable shows Review and publish to /compiles/<run_id>/review after its status; a running run shows
+      none; the page source of a lesson with latest_sha256 non-null and a converged run with g2_state waiting, and with an
+      open_findings run with g2_state not_publishable, each shows the link alone; the page source of a lesson with
+      latest_sha256 null and a budget_exhausted run with g2_state not_publishable shows its status and the link; the client
+      reads g2_state null, absent and each of the four values, and a fifth value as null with the status still shown and no
+      link (web/src/app/api.test.ts, traced FR-UI-4, is unchanged).
       [unit] web/src/app/compile.test.tsx: owner and learner, one `GET /api/compiles` and no per-lesson status read
       on the list, every status and refusal mapping with and without `latest_sha256` (`stage_failed` and
       `budget_exhausted` on a linked row keep the chip and their button), the chip only for open runs, the stage of
@@ -651,7 +670,7 @@ requirements:
     text: >-
       **Catalogues and runtime.** Every interface string of the SPA comes from message catalogues declared as data.
       The areas are one list, `I18N_AREAS` in `web/src/ui/i18n.ts`: `app`, `app/observability`, `ui`, `notebook`,
-      `render`, `tutor`, `import`, `import/plan`, `accounts`, `fresh`, `manage`, `kb`, `diagram` (WEB-DIAGRAM); each owns two modules beside its
+      `render`, `tutor`, `import`, `import/plan`, `accounts`, `fresh`, `manage`, `kb`, `diagram` (WEB-DIAGRAM), `authoring` (WEB-AUTHORING); each owns two modules beside its
       code, `web/src/<area>/messages.en.ts` (imported statically) and `web/src/<area>/messages.ru.ts` (reached only
       through `import()`), so each spec still owns its own copy and a copy change pairs with that spec and its tests
       (H2). Messages are whole sentences (no concatenated fragments); placeholders are `{name}`. A plural message is
@@ -686,7 +705,7 @@ requirements:
       `ru` catalogue together with its own chunk (one `Promise.all`) and renders once both are there. If a `ru`
       catalogue fails to load, the app renders English, sets `html lang="en"`, keeps the stored choice, and tries
       again on the next page load. The Settings control (WEB-MANAGE FR-MANAGE-10) switches without a reload, moves no
-      focus, and updates `html[lang]`. [unit] theme.js's resolver run in `node:vm` with the same table as the runtime
+      focus, and updates `html[lang]`. [unit] theme.js's resolver run in `node:vm` with the same table as the runtime; the area list gains `authoring` after `diagram` (web/src/ui/i18n.test.ts, traced FR-UI-30, WEB-AUTHORING)
       (stored `auto`, `en`, `ru`, `RU`, junk, missing × `navigator.languages` `ru-RU`, `en-US`, `uk`, empty) gives the
       runtime's answer in every case; `html[lang]` updates on a switch; [browser] with `reader-ai.locale = ru`:
       `html.lang` is `ru` in the first `requestAnimationFrame`, and a MutationObserver installed with `addInitScript`
@@ -772,6 +791,26 @@ requirements:
       `securitypolicyviolation` events in any frame and no request under `/api/` or to `/mcp` and no WebSocket from
       any frame; the app's `/` keeps `frame-ancestors 'none'`. [live, stage 4] stage-4.sh: `/storybook/` answers 200
       with Storybook.
+  # Paired item (2026-12-08, task B2.web-authoring; WEB-AUTHORING, promoted with its Red tests). FR-UI-38 is the entry
+  # point of the two owner-only review screens; FR-UI-37 is the B3 branch's.
+  - id: FR-UI-38
+    text: >-
+      **Authoring entry points (WEB-AUTHORING FR-AUTHORING-1).** The route table adds `/courses/$courseId/sectors`
+      (the G1 sector review) and `/compiles/$runId/review` (the G2 lesson review), each WEB-AUTHORING's page as a lazy
+      chunk that loads the `authoring` catalogues with it (`withAreas`), for the owner only: a learner gets the not-found
+      view (FR-UI-3) and no `/api/courses/*` or `/api/compiles/*` request. `$courseId` and `$runId` must match the
+      lesson-id pattern of FR-UI-3 (as FR-UI-35's goal route), otherwise the not-found view renders and no request is
+      made. `I18N_AREAS` and the Russian loaders (web/src/ui/ru-loaders.ts) add the area `authoring`
+      (web/src/authoring/messages.en.ts and messages.ru.ts). No `NAV_ITEMS` entry: the G1 screen is reached from the
+      course menu (WEB-MANAGE FR-MANAGE-3) and the G2 screen from FR-UI-15's "Review and publish". FR-UI-30's [build]
+      line also refuses a `web/src/authoring/` module in an initial chunk. The Playwright config matches
+      `e2e/web/authoring/**` in the chromium project. [unit] web/src/authoring/routes.test.tsx: the owner's lazy routes,
+      a learner's and a malformed id's not-found view with no request; the routes' `withAreas` lists `authoring`;
+      i18n.test.ts's area list; build.test.ts's initial-chunk line.
+    tests_planned:
+      - "web/src/authoring/routes.test.tsx [unit]: owner lazy routes; learner and malformed ids not-found with no request; withAreas lists authoring"
+      - "web/src/ui/i18n.test.ts [unit]: the area list gains `authoring` after `diagram`"
+      - "web/src/app/build.test.ts [build]: no web/src/authoring module in an initial chunk"
 
 invariants:
   - id: INV-UI-1
@@ -883,52 +922,3 @@ vectors:
 # routes.tsx; a module with no imports) instead of a uuid only; any other id renders not-found without a request.
 # No requirement or test of this spec changes.
 
-# ---- Authoring revision (B2.web-authoring, 2026-12-08; PROPOSED, paired with WEB-AUTHORING; not approved) ----
-# The entry points of WEB-AUTHORING's two review screens (FR-AUTHORING-1, -13). Reviewed with WEB-AUTHORING; items
-# move into `requirements` only with their Red tests (H2), as FR-UI-35 (goal) and the WEB-DIAGRAM paired change did.
-authoring_revision:
-  task: B2.web-authoring
-  status: proposed
-  approved_by: null
-  paired_with: WEB-AUTHORING
-  proposed_requirements:
-    - id: FR-UI-38  # FR-UI-37 is taken by the B3 branch
-      text: >-
-        **Authoring entry points (WEB-AUTHORING FR-AUTHORING-1).** The route table adds `/courses/$courseId/sectors`
-        (the G1 sector review) and `/compiles/$runId/review` (the G2 lesson review), each WEB-AUTHORING's page as a
-        lazy chunk that loads the `authoring` catalogues with it (`withAreas`), for the owner only: a learner gets the
-        not-found view (FR-UI-3) and no `/api/courses/*` or `/api/compiles/*` request. `$courseId` and `$runId` must
-        match the lesson-id pattern of FR-UI-3 (as FR-UI-35's goal route), otherwise the not-found view renders and no
-        request is made. `I18N_AREAS` and the Russian loaders (web/src/ui/ru-loaders.ts) add the area `authoring`
-        (web/src/authoring/messages.en.ts and messages.ru.ts). No `NAV_ITEMS` entry: the G1 screen is reached from the
-        course menu (WEB-MANAGE FR-MANAGE-3) and the G2 screen from FR-UI-15's "Review and publish". FR-UI-30's [build]
-        line also refuses a `web/src/authoring/` module in an initial chunk. The Playwright config matches
-        `e2e/web/authoring/**` in the chromium project. [unit] web/src/authoring/routes.test.tsx: the owner's lazy
-        routes, a learner's and a malformed id's not-found view with no request; the routes' `withAreas` lists
-        `authoring`; i18n.test.ts's area list; build.test.ts's initial-chunk line.
-      tests_planned:
-        - "web/src/authoring/routes.test.tsx [unit]: owner lazy routes; learner and malformed ids not-found with no request; withAreas lists authoring"
-        - "change web/src/ui/i18n.test.ts [unit]: the area list gains `authoring` after `diagram`"
-        - "change web/src/app/build.test.ts [build]: no web/src/authoring module in an initial chunk"
-  revisions:
-    - id: FR-UI-30
-      text: >-
-        As approved, with `authoring` (WEB-AUTHORING) added to the area list after `diagram`.
-      tests_planned:
-        - "change web/src/ui/i18n.test.ts [unit]: I18N_AREAS equals the approved list followed by `authoring`; the en and ru globs find it"
-    - id: FR-UI-15
-      text: >-
-        As approved, plus: (1) the client's `CompileStatus` (web/src/app/api.ts) gains `g2_state`, optional and
-        nullable, one of `waiting`, `not_publishable`, `stale`, `published` (SRV-PIPELINE FR-PIPELINE-36; both
-        `GET /api/compiles` and `GET /api/lessons/{lesson_id}/compile` carry it); an absent field or any other value is
-        read as null, so a new server value never makes the whole status `bad_response` (the run's state still shows;
-        only the link is withheld). (2) When the run shown has `g2_state` not null, the control adds a link "Review and
-        publish" (`compile.review` in the `app` catalogue) to `/compiles/<run_id>/review` after its status text. In the
-        list this happens only for a `budget_exhausted` run (the list's answer holds no finished run otherwise). On the
-        lesson page, a `converged` or `open_findings` run, for which `describeRun` gives no text and no action, now
-        shows the link alone on the published page (`latest_sha256` non-null; such a run has always written a
-        revision; WEB-NOTEBOOK FR-NOTEBOOK-12's paired change places its line). On the not-published page the link
-        follows the status of a `budget_exhausted` run stopped before any notebook; beside the "Reverted to an earlier revision"
-        text it shows too. A learner still gets no control and no request.
-      tests_planned:
-        - "change web/src/app/compile.test.tsx [unit] (traced FR-UI-15): the list's budget_exhausted run with g2_state not_publishable shows Review and publish to /compiles/<run_id>/review after its status; a running run shows none; the page source of a lesson with latest_sha256 non-null and a converged run with g2_state waiting, and with an open_findings run with g2_state not_publishable, each shows the link alone; the page source of a lesson with latest_sha256 null and a budget_exhausted run with g2_state not_publishable shows its status and the link; the client reads g2_state null, absent and each of the four values, and a fifth value as null with the status still shown and no link (web/src/app/api.test.ts, traced FR-UI-4, is unchanged)"

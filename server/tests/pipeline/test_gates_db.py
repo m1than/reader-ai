@@ -401,6 +401,29 @@ async def test_foreign_deleted_and_archived_courses(pg: Pg, tmp_path: Any) -> No
             assert (await c.get(f"/api/courses/{course}/sectors")).status_code == 404
 
 
+async def test_sectors_read_lists_the_membership_in_ordinal_order(pg: Pg, tmp_path: Any) -> None:
+    """FR-PIPELINE-35 (WEB-AUTHORING revision): the GET's `lessons` is the course's current membership, in ordinal
+    order, with each title; a deleted lesson leaves it; `approved` and `proposals` keep their keys."""
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        expected = await env.rows(
+            "SELECT p.plan_lesson_id, l.id, l.title FROM course_plans p JOIN lessons l ON l.id = p.lesson_id"
+            " WHERE l.course_id = :c AND p.owner_id = :o AND l.deleted_at IS NULL ORDER BY l.ordinal",
+            c=uuid.UUID(course),
+            o=env.users["ivan"],
+        )
+        assert len(expected) >= 2
+        async with client(env) as c:
+            got = (await c.get(f"/api/courses/{course}/sectors")).json()
+            assert got["approved"] is None and got["proposals"] == []
+            assert got["lessons"] == [{"plan_lesson_id": p, "lesson_id": str(i), "title": t} for p, i, t in expected]
+            await _sql(env, "UPDATE lessons SET deleted_at = now() WHERE id = :l", l=lesson)
+            after = (await c.get(f"/api/courses/{course}/sectors")).json()
+        assert [x["lesson_id"] for x in after["lessons"]] == [str(i) for _, i, _ in expected if i != lesson]
+        assert set(after) == {"approved", "proposals", "lessons"}
+
+
 async def test_log_lines_carry_ids_and_counts_only(pg: Pg, tmp_path: Any, caplog: Any) -> None:
     caplog.set_level(logging.INFO, logger="reader.pipeline")
     async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:

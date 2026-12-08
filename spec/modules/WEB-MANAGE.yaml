@@ -231,12 +231,20 @@ requirements:
       When the "Change dates and pace" dialog's preview does not fit, it places SRV-GOAL's `NotNeededLever`
       (FR-GOAL-31) for the course under its unfit line (ADR-0046 D7: the "not needed" lessons offered again on the
       plan view); the dialog reads the course's goal only while it is open.
+      Review sectors (paired with WEB-AUTHORING FR-AUTHORING-1, 2026-12-08): a link item (a library Menu.Item with an
+      `href`, like "Check source freshness") to `/courses/<course_id>/sectors` (WEB-AUTHORING's G1 screen, WEB-UI
+      FR-UI-38), placed after "Goal", on the course group header's menu. The "Archived (n)" list keeps only Unarchive
+      and Delete… (an archived course's sectors cannot change; the G1 screen answers it with its archived state,
+      WEB-AUTHORING FR-AUTHORING-2). Its label is `course.review_sectors` in the `manage` catalogue. A learner has no
+      course actions, so never the item.
       [unit] the menu per course state, each request's method, path and body, Move up hidden on
       the first course and Move down on the last, the freshness menuitem's `href` for `c-fixture`
       (`/materials/up-aaaaaaaaaaaa/freshness`) and its absence for `c-other`; the Goal menuitem's `href` for both
       courses (`/courses/c-fixture/goal`, `/courses/c-other/goal`) and its place after the dates item; the dates
       dialog's lever on an unfit preview with a goal marking two lessons "not needed", none when it fits
-      (web/src/manage/goal.test.tsx); [browser] rename, archive with Undo,
+      (web/src/manage/goal.test.tsx); "Review sectors" (web/src/manage/course.test.tsx, traced FR-MANAGE-3: both owner menu
+      lists gain it after "Goal", with href /courses/<id>/sectors; the Archived list's items are unchanged; no item for a
+      learner); [browser] rename, archive with Undo,
       delete with typed confirmation and Undo, at the three widths (the new item adds no [browser] step: the same
       menu popup is already covered).
   - id: FR-MANAGE-4
@@ -454,23 +462,3 @@ vectors:
 
 owner_notes:
   - "Marking a lesson done or not done is your own progress, not a management action, so it does not appear in Settings → Data → Activity (SRV-EVENTS FR-EVENTS-30: progress is not audited)."
-
-# ---- Authoring revision (B2.web-authoring, 2026-12-08; PROPOSED, paired with WEB-AUTHORING; not approved) ----
-# The G1 screen's entry point (WEB-AUTHORING FR-AUTHORING-1). Reviewed with WEB-AUTHORING; the item replaces
-# FR-MANAGE-3's text only with its Red test (H2), as the goal link (V.goal-web) did.
-authoring_revision:
-  task: B2.web-authoring
-  status: proposed
-  approved_by: null
-  paired_with: WEB-AUTHORING
-  revisions:
-    - id: FR-MANAGE-3
-      text: >-
-        As approved, plus: "Review sectors", a link item (a library Menu.Item with an `href`, like "Check source
-        freshness") to `/courses/<course_id>/sectors` (WEB-AUTHORING's G1 screen, WEB-UI FR-UI-38), placed after
-        "Goal", on the course group header's menu. The "Archived (n)" list keeps only Unarchive and Delete… (an
-        archived course's sectors cannot change; the G1 screen answers it with its archived state, WEB-AUTHORING
-        FR-AUTHORING-2). Its label is `course.review_sectors` in the `manage` catalogue. A learner has no course
-        actions, so never the item.
-      tests_planned:
-        - "change web/src/manage/course.test.tsx [unit] (traced FR-MANAGE-3): both owner menu lists gain 'Review sectors' after 'Goal', with href /courses/<id>/sectors; the Archived list's items are unchanged; no item for a learner"

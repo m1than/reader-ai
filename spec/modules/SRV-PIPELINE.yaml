@@ -804,10 +804,15 @@ requirements:
       bounds.proposals_listed, newest first: {id, state, sectors, cost_usd, outline_cut, created_at, decided_at,
       refused}]}`, where `state` is the stored status, or `failed` for a `drafting` row whose job is dead as
       FR-PIPELINE-34 derives; `cost_usd` is read from `ledger.spent(run_id=id)` for every state and the stored refusal
-      code is returned in `refused`. Log lines carry ids and counts only (INV-PIPELINE-4): `sectors_proposed
+      code is returned in `refused`. The GET also returns `lessons: [{plan_lesson_id, lesson_id, title}]`, the course's
+      current membership (`course_plans` joined to non-deleted lessons, FR-PIPELINE-40) in `lessons.ordinal` order
+      (`ORDER BY l.ordinal`, reader/pipeline/sectors.py:144); its `approved` and `proposals` keys are unchanged, and the
+      server compares no proposal with the membership on this read (WEB-AUTHORING FR-AUTHORING-2 does, with the set
+      comparison that approve makes, gates.py:268-269). Log lines carry ids and counts only (INV-PIPELINE-4): `sectors_proposed
       proposal=<id> sectors=<n>`, `sectors_decided proposal=<id> approve=<bool> version=<n>`; no title.
     tests_planned:
       - "test_gates_db.py: concurrent approve requests for the same proposal yield 200/409 proposal_decided, one version and one audit; race approve versus replacement in controlled lock interleavings (replacement wins → old proposal gets 409 proposal_decided; approval wins → replacement creates next proposal), approve successive proposals for versions 1 and 2; changed membership → 409 proposal_stale with no writes; foreign/deleted course approval and GET → 404; archived course approval/GET → 409 lesson_inactive; reject keeps version; drafting → 409 proposal_not_ready; malformed/foreign proposal → 404; audit rows; GET body/order and stored refusal code; failed remains derived; no title in logs"
+      - "test_gates_db.py [db] (WEB-AUTHORING revision, FR-PIPELINE-35): test_sectors_read_lists_the_membership_in_ordinal_order: GET sectors lists the course's membership ordered by lessons.ordinal without a deleted lesson, with each lesson's title; the approved and proposals keys are unchanged; a foreign course answers 404; an archived course answers 409 lesson_inactive, unchanged"
   - id: FR-PIPELINE-36
     text: >-
       **G2: the wait and the publish route** (ADR-0009 stage 7, no override). The run status (FR-PIPELINE-11, -17, -21)
@@ -2013,26 +2018,3 @@ owner_items:
   - "2. The sector proposal's cost is unmeasured; admission requires its exact worst-case reserve from bounded system and serialized lesson prompts to fit within $1.00 using FR-AGENT-9. A completed call can settle above that reserve limit; its ledger cost is reported."
   - "3. Publishing is yours alone and has no override: only a run whose G2 report is publishable and whose final revision is still the lesson's current one can be published."
 
-# ---- Authoring revision (V.web-authoring, 2026-12-08; PROPOSED, paired with WEB-AUTHORING; not approved) ----
-authoring_revision:
-  task: B2.web-authoring
-  status: proposed
-  approved_by: null
-  paired_with: WEB-AUTHORING
-  revises: [FR-PIPELINE-35]
-  reason: >-
-    WEB-AUTHORING's G1 screen names a proposal's lessons, and a proposal's sectors hold plan_lesson_ids (FR-PIPELINE-34).
-    SRV-LESSON's course lesson list answers 400 unless `state=deleted` is given, so it cannot supply the current
-    membership. The membership is the set FR-PIPELINE-40 counts.
-  revisions:
-    - id: FR-PIPELINE-35
-      text: >-
-        As approved, plus: `GET /api/courses/{course_id}/sectors` also returns `lessons: [{plan_lesson_id, lesson_id,
-        title}]`, the course's current membership (`course_plans` joined to non-deleted lessons, FR-PIPELINE-40)
-        ordered by `lessons.ordinal`, the order the proposal's own lesson list uses (`ORDER BY l.ordinal`,
-        reader/pipeline/sectors.py:144). Its `approved` and `proposals` keys are unchanged. The server does not compare
-        a proposal with the membership on this read; the client does (WEB-AUTHORING FR-AUTHORING-2), with the set
-        comparison approve makes (gates.py:268-269). An archived course keeps its 409 `lesson_inactive`, with no body
-        change.
-      tests_planned:
-        - "test_gates_db.py [db]: GET sectors lists the course's membership ordered by lessons.ordinal without a deleted lesson, with each lesson's title; the approved and proposals keys are unchanged; a foreign course answers 404; an archived course answers 409 lesson_inactive, unchanged"
