@@ -576,6 +576,7 @@ async def history(
                 "cap_usd": derived["cap_usd"],
                 "steps": int(steps),
                 "error": derived["error"],
+                "g2_state": derived["g2_state"],  # FR-PIPELINE-36: the FR-PIPELINE-21 history carries it too
                 "loops": derived["loops"],  # FR-PIPELINE-6 revised: also on the history rows (FR-PIPELINE-21)
                 "stop": derived["stop"],
                 "refused_limit": derived["refused_limit"],

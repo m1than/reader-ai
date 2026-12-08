@@ -497,6 +497,28 @@ async def test_propose_that_waits_behind_a_committed_archive_is_409(pg: Pg, tmp_
         assert await env.scalar("SELECT count(*) FROM job_keys WHERE kind = 'pipeline.sectors'") == jobs_before
 
 
+async def test_history_rows_carry_g2_state(pg: Pg, tmp_path: Any) -> None:
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        env.cli.scripts[:] = scripts_for(CLEAN, "pass")
+        async with client(env) as c:
+            run = (await c.post(f"/api/lessons/{lesson}/compile", json={})).json()["run_id"]
+            for _ in range(3):
+                await env.work()
+
+            def row(body: Any, run_id: str) -> Any:
+                return next(r for r in body["runs"] if r["run_id"] == run_id)
+
+            history = (await c.get(f"/api/lessons/{lesson}/compiles")).json()
+            assert row(history, run)["g2_state"] == "waiting"
+            assert (await c.post(f"/api/compiles/{run}/publish")).status_code == 200
+            history = (await c.get(f"/api/lessons/{lesson}/compiles")).json()
+            assert row(history, run)["g2_state"] == "published"
+            unfinished = (await c.post(f"/api/lessons/{lesson}/compile", json={})).json()["run_id"]
+            history = (await c.get(f"/api/lessons/{lesson}/compiles")).json()
+            assert row(history, unfinished)["g2_state"] is None
+
+
 # ---- FR-37: per-lesson costs ------------------------------------------------------------------------------
 
 
