@@ -737,3 +737,7 @@ answer_controls_revision:
         and the item's ids. Exemption: a `self` item shows its key after "Show the answer" and before the verdict, by
         design (FR-NOTEBOOK-14); before that click the rule holds for it too. [unit: a scan of the rendered markup and an
         event spy; browser: the same scan on the built app]
+
+# Green notes (2026-12-08, task B1 Green). Each records a Red test that is wrong against this spec, with the change made.
+green_notes:
+  - "Green note 2026-12-08 (FR-NOTEBOOK-15, typing and matcher only): web/src/notebook/recall-rating.test.tsx asserts the status text with jest-dom's toHaveTextContent, which this project does not load (no @testing-library/jest-dom). The assertion reads the status element's textContent and expects it to contain 'Hard'; the same check."

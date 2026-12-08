@@ -103,6 +103,8 @@ export const focusHashTarget = (e: MouseEvent<HTMLAnchorElement>) => {
 const GUARDED_ROLES = new Set(['dialog', 'menu', 'alertdialog']);
 const guarded = (node: EventTarget): boolean => {
   if (!(node instanceof Element)) return false;
+  // A WEB-DIAGRAM canvas has focus: its keys are the diagram's (FR-NOTEBOOK-11 (b), CANVAS_ATTR).
+  if (node.hasAttribute('data-diagram-canvas')) return true;
   const tag = node.tagName.toLowerCase();
   if (tag === 'textarea' || tag === 'input' || tag === 'select') return true;
   if ((node as HTMLElement).isContentEditable) return true;

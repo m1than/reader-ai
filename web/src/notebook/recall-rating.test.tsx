@@ -22,7 +22,8 @@ describe('recall rating (FR-NOTEBOOK-15)', () => {
     fireEvent.click(screen.getByText('Show answer'));
     fireEvent.click(await screen.findByRole('button', { name: 'Hard' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith(expect.objectContaining({ kind: 'recall_rating', cell_id: 'recall-a1', item_id: 'recall-a1', rating: 'hard' })));
-    expect(await screen.findByRole('status')).toHaveTextContent('Hard');
+    // Green note 2026-12-08 (WEB-NOTEBOOK FR-NOTEBOOK-15): the status text, read without jest-dom.
+    expect((await screen.findByRole('status')).textContent).toContain('Hard');
   });
 
   it('no rating control without a session', () => {

@@ -98,6 +98,12 @@ const en = {
   'unpublished.next': 'Next: {title}',
   'unpublished.all': 'All lessons of {course}',
   'unpublished.text': 'Lesson {n} of {course} is not published yet.',
+  // lab cells (FR-NOTEBOOK-16)
+  'lab.idle': 'Idle',
+  'lab.running': 'Running',
+  // recall cards (FR-NOTEBOOK-15)
+  'recall.rate': 'Rate this card',
+  'recall.rated': 'Rated {rating}.',
   // graded items in a session (WEB-NOTEBOOK FR-NOTEBOOK-14)
   'answer.check': 'Check',
   'answer.skip': 'Skip',
