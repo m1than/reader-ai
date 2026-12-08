@@ -253,6 +253,19 @@ const openBody = (req) => {
 // WEB-SESSION (paired WEB-UI session_revision change): the session routes answer with the shapes of the real routes
 // (VEC-SESSION-1 and VEC-SESSION-2's bodies, in short). A fresh owner has a resume step, no due card, no offered route.
 const SESSION_DAY = '2026-12-08';
+// The learner's statements (SRV-LEARNER GET /api/learner/diagnoses): one statement from the fixture's rule set, and the
+// statements a `dispute` event has named, so a reload shows the dispute (FR-SESSION-9).
+const STATEMENTS = [
+  {
+    id: '5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a',
+    rule: 'gap.error_run',
+    concept: 'consensus',
+    text: 'Quorum intersection: the last 2 check answers on this concept were wrong (items L1.1, L1.2). A review session is scheduled.',
+    events: ['00000000-0000-4000-8000-0000000000e1'],
+    created_at: '2026-12-07T09:00:00Z',
+  },
+];
+const disputedStatements = new Set();
 const sessionRoute = (method, path, body) => {
   const ok = (value) => [200, value];
   if (method === 'GET' && path === '/api/habit/plan')
@@ -265,7 +278,7 @@ const sessionRoute = (method, path, body) => {
   if (method === 'POST' && path === '/api/habit/entries') return [201, { id: body.id, status: 'inserted' }];
   if (method === 'GET' && path === '/api/learner/routes') return ok({ routes: frictionFx.stubs.route.routes });
   if (method === 'GET' && path === '/api/learner/state') return ok({ concepts: [] });
-  if (method === 'GET' && path === '/api/learner/diagnoses') return ok({ diagnoses: [] });
+  if (method === 'GET' && path === '/api/learner/diagnoses') return ok({ diagnoses: STATEMENTS.map((s) => ({ ...s, disputed: disputedStatements.has(s.id) })) });
   if (method === 'GET' && path === '/api/recall/due') return ok({ day: SESSION_DAY, due_count: 0, reviewed_today: 0, cards: [] });
   if (method === 'GET' && path === '/api/recall/cards') return ok({ day: SESSION_DAY, rated_count: 0, cards: [] });
   if (method === 'POST' && path === '/api/learner/sessions') {
@@ -273,8 +286,10 @@ const sessionRoute = (method, path, body) => {
     return opened === null ? [404, { error: 'route_unknown' }] : [201, opened];
   }
   if (method === 'POST' && /^\/api\/learner\/sessions\/[^/]+\/end$/.test(path)) return ok({ session_id: path.split('/')[4], ended: true });
-  if (method === 'POST' && path === '/api/learner/events')
+  if (method === 'POST' && path === '/api/learner/events') {
+    for (const e of body.events ?? []) if (e.kind === 'dispute' && typeof e.statement_id === 'string') disputedStatements.add(e.statement_id);
     return ok({ results: (body.events ?? []).map((e) => ({ id: e.id ?? null, status: 'inserted', outcome: gradeAnswer(e), attempt: 1 })) });
+  }
   return null;
 };
 

@@ -54,6 +54,14 @@ export const matureCount = (input: { day: string; cards: readonly Pick<CardRow, 
   atLeast: input.rated_count > input.cards.length,
 });
 
+/** One row of GET /api/learner/diagnoses (SRV-LEARNER FR-LEARNER-16). */
+interface DiagnosisRow {
+  id: string;
+  text: string;
+  concept: string;
+  disputed: boolean;
+  created_at?: string | undefined;
+}
 interface TrackerBody {
   days: TrackerDay[];
 }
@@ -87,8 +95,11 @@ export function ProgressPage() {
   // A dispute opens a session on the course's first published lesson (FR-SESSION-9), not the next one to study.
   const firstPublished = [...published].sort((a, b) => a.ordinal - b.ordinal)[0]?.lesson_id;
   const mature = cards.data ? matureCount({ day: cards.data.day, cards: cards.data.cards, rated_count: cards.data.rated_count, mature_days: MATURE_DAYS }) : null;
-  // Newest first; a statement with no date keeps its place at the end.
-  const list = ((statements.data?.diagnoses ?? []) as Statement[]).slice().sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''));
+  // SRV-LEARNER's diagnoses rows name the statement `id`; the dispute event's `statement_id` is that id. Newest first; a
+  // statement with no date keeps its place at the end.
+  const list = ((statements.data?.diagnoses ?? []) as DiagnosisRow[])
+    .map((d): Statement => ({ statement_id: d.id, text: d.text, concept: d.concept, disputed: d.disputed, created_at: d.created_at }))
+    .sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''));
   const dateText = (iso: string | undefined): string | null =>
     iso === undefined || Number.isNaN(Date.parse(iso)) ? null : new Date(iso).toLocaleDateString(formatLocale, { dateStyle: 'medium' });
   const m = metrics.data;

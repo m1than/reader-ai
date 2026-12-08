@@ -86,10 +86,11 @@ export function DisputeDialog({
   // Leaving the progress page with the dialog open ends the dispute's session (an open in flight included).
   useEffect(() => () => void sessions.leave(), [sessions]);
 
-  if (statement.disputed) {
+  // A disputed statement reads as disputed; the dialog this visit opened stays until Not now (its served checks show there).
+  if (statement.disputed && !open) {
     return (
       <p>
-        <span>{statement.text}</span>
+        <span>{statement.text}</span> <span className="muted">{t('dispute.disputed')}</span>
       </p>
     );
   }
@@ -121,6 +122,7 @@ export function DisputeDialog({
 
   const notNow = () => {
     void sessions.end();
+    setOpen(false);
     onClose();
   };
 
