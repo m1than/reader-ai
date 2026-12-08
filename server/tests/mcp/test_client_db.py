@@ -108,6 +108,25 @@ async def test_catalog_tools_and_capabilities(
     await w.engine.dispose()
 
 
+async def test_brain_map_cut_is_logged(
+    pg: Pg, tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FR-MCP-5 (a): a brain_map cut to its bound sets `truncated` and its log line adds truncated=sources."""
+    monkeypatch.setattr(need("reader.mcp.server"), "BRAIN_MAP_TOKENS", 1)
+    caplog.set_level(logging.INFO, logger="reader.mcp")
+    w = await world(pg, tmp_path)
+    who = await principal(w, "ivan", ["kb:read"])
+    async with client(w, who) as c:
+        err, m = await _call(c, "brain_map")
+    assert not err
+    assert m["truncated"] is True
+    assert m["sources"] == []
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("mcp.call tool=brain_map")]
+    assert lines
+    assert all(line.endswith(" truncated=sources") for line in lines), lines
+    await w.engine.dispose()
+
+
 async def test_refusals_budget_and_rate_limit(pg: Pg, tmp_path: Path) -> None:
     w = await world(pg, tmp_path)
     who = await principal(w, "ivan", ["kb:read", "kb:write"])

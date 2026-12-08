@@ -421,7 +421,15 @@ def build(engine: AsyncEngine, *, principal: PrincipalFn, policy: PolicyFn | Non
         try:
             who, payload = await run(name, args, writes=name == "propose")
             tid = str(who.token_id) if who else "-"
-            log.info("mcp.call tool=%s token=%s outcome=ok cards=%d", name, tid, _cards(payload))
+            # FR-MCP-5 (a): a brain_map whose sources were cut says so in the log line
+            cut = name == "brain_map" and bool(payload and payload.get("truncated"))
+            log.info(
+                "mcp.call tool=%s token=%s outcome=ok cards=%d%s",
+                name,
+                tid,
+                _cards(payload),
+                " truncated=sources" if cut else "",
+            )
             return "ok", payload
         except Refused as refused:
             current = await _safe(principal)
