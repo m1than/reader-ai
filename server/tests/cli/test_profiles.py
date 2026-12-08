@@ -24,13 +24,16 @@ observability: {enabled: false}
 # written; test_observability.py turns it on.
 
 
-def _world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, agents_in_model: bool) -> World:
+def _world(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, agents_in_model: bool, ps: bytes | None = None
+) -> World:
     monkeypatch.setenv("READER_TEST_TOKEN", "CANARY-prof-env")
     world = make_world(tmp_path)
     world.keyring.items[("reader-ai-system", "postgres")] = "CANARY-prof-db"
     world.keyring.items[("reader-ai", "claude-oauth-token")] = "CANARY-prof-kc"
     world.runner.on("op", "read", result=b"CANARY-prof-op\n")
-    stack(world, rendered(agents=agents_in_model), volume_exists=True)
+    # mcp_profile_revision: `reader up` and `reader doctor` always activate mcp, so the fake model carries it.
+    stack(world, rendered(agents=agents_in_model, mcp=True), volume_exists=True, ps=ps)
     return world
 
 
@@ -150,8 +153,20 @@ def test_provider_tokens_go_to_agent_proxy_only(tmp_path: Path, monkeypatch: pyt
     assert len(tokens) == 4
     assert {d["service"] for d in tokens} == {"agent-proxy"}
     assert {d["service"] for d in plan if d["name"] == "db-password"} == {
-        "postgres", "api", "worker", "worker-judge"  # FR-CLI-5 amended (ADR-0039 B7b)
+        "postgres", "api", "worker", "worker-judge",  # FR-CLI-5 amended (ADR-0039 B7b)
+        "mcp",  # mcp_profile_revision
     }
+    assert {"service": "mcp", "uid": 10001, "name": "db-password"} in plan  # mcp_profile_revision
+
+
+def test_up_waits_for_the_mcp_healthcheck(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from .conftest import ps_lines
+
+    # mcp_profile_revision: FR-CLI-10's exit 0 waits for mcp's healthcheck too; a starting mcp fails `up`.
+    services = rendered(agents=True, mcp=True)["services"]
+    states = {s: ("running", "starting" if s == "mcp" else "healthy") for s in services}
+    world = _world(tmp_path, monkeypatch, agents_in_model=True, ps=ps_lines(states))
+    assert _up(world, _config(tmp_path)) != 0
 
 
 def test_status_renders_with_the_recorded_profiles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

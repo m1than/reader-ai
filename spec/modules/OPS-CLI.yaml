@@ -209,7 +209,9 @@ requirements:
       - "change server/tests/cli/test_profiles.py [unit] test_withdrawn_agents_profile_removes_agent_proxy (mcp_profile_revision): run/profiles is exactly [mcp] (docker runtime)"
       - "live e2e/live/stage-7.sh (mcp_profile_revision): /mcp without a token answers 401 (the upstream exists) and `find` over /mcp with a token answers"
       - "change server/tests/cli/test_observability.py [unit] (mcp_profile_revision): OPTIONAL_PROFILES contains mcp; choose_profiles is (mcp, observability) when enabled and (mcp,) when disabled; the up argv profiles are kernels, mcp, observability (docker runtime); run/profiles holds mcp and observability"
-      - "change server/tests/cli/test_up.py [unit] (mcp_profile_revision): the build and up argv prefixes carry --profile agents, --profile kernels, --profile mcp before -f (docker runtime; the exact-prefix asserts at the start-order and argv tests)"
+      - "change server/tests/cli/test_up.py [unit] (mcp_profile_revision): the build and up argv prefixes carry --profile agents, --profile kernels, --profile mcp before -f (docker runtime; the exact-prefix asserts at the start-order and argv tests); its fake model carries mcp (rendered(mcp=True))"
+      - "change server/tests/cli/test_profiles.py [unit] (mcp_profile_revision, docker runtime): the fake model carries mcp (rendered(mcp=True)); the provider case's db-password plan names mcp at uid 10001 with postgres, api, worker and worker-judge; up waits for mcp's healthcheck (a starting mcp makes up fail)"
+      - "change server/tests/cli/test_runtime_b.py [unit] (mcp_profile_revision, apple-container): test_up_under_b_order_and_no_kernels_profile: every compose argv carries --profile mcp and no kernels"
   - id: FR-CLI-6
     revised_under_b: *b
     text: >-

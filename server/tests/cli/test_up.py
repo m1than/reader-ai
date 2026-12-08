@@ -60,7 +60,7 @@ def _world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, agents: bool = Tr
     world.keyring.items[("reader-ai", "claude-oauth-token")] = CANARIES["keychain"]
     world.keyring.items[DB] = CANARIES["db"]
     world.runner.on("op", "read", result=(CANARIES["op"] + "\n").encode())
-    stack(world, rendered(agents=agents), volume_exists=True)
+    stack(world, rendered(agents=agents, mcp=True), volume_exists=True)  # mcp_profile_revision: always active
     return world
 
 
