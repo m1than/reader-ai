@@ -21,7 +21,8 @@ describe('progress page (FR-SESSION-13)', () => {
 
   it('mature counts cards whose due is at least mature_days after day; at least when the list is capped', () => {
     const cards = [{ due: '2026-12-08' }, { due: '2026-12-31' }, { due: '2027-01-15' }];
-    expect(matureCount({ day: '2026-12-08', cards, rated_count: 3, mature_days: 21 })).toEqual({ count: 1, atLeast: false });
-    expect(matureCount({ day: '2026-12-08', cards, rated_count: 5, mature_days: 21 })).toEqual({ count: 1, atLeast: true });
+    // Green note 2026-12-08 (WEB-SESSION FR-SESSION-13): 12-31 (23 days) and 01-15 (38 days) are mature: 2.
+    expect(matureCount({ day: '2026-12-08', cards, rated_count: 3, mature_days: 21 })).toEqual({ count: 2, atLeast: false });
+    expect(matureCount({ day: '2026-12-08', cards, rated_count: 5, mature_days: 21 })).toEqual({ count: 2, atLeast: true });
   });
 });

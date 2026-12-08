@@ -4,6 +4,34 @@
 import { ERROR_CODES } from './codes';
 
 const flat: Readonly<Record<string, string>> = {
+  // habit setup (FR-SESSION-12)
+  'habit.cue_time': 'Cue time',
+  'habit.place': 'Place',
+  'habit.stack': 'Stack (optional)',
+  'habit.obstacle': 'Obstacle (optional)',
+  'habit.if_then': 'If … then … (optional)',
+  'habit.save': 'Save',
+  'habit.saved': 'Saved.',
+  'habit.check': 'Check the highlighted fields.',
+  // progress (FR-SESSION-13)
+  'progress.tracker': 'Habit tracker',
+  'progress.tracker_empty': 'No study days yet.',
+  'progress.studied': 'studied',
+  'progress.missed': 'missed',
+  'progress.metrics': 'Habit metrics',
+  'progress.metrics_empty': 'No habit data yet.',
+  'progress.days_studied': 'Days studied',
+  'progress.misses': 'Missed days',
+  'progress.on_time': 'Cue on time',
+  'progress.recall_accuracy': 'Recall accuracy',
+  'progress.long_run': 'Long run',
+  'progress.lessons_published': 'Lessons published: {count}',
+  'progress.cards_rated': 'Cards rated: {count}',
+  'progress.cards_mature': 'Cards mature: {count}',
+  'progress.cards_mature_least': 'Cards mature: at least {count}',
+  'progress.statements': 'Statements',
+  'progress.statements_empty': 'No statements yet.',
+  'progress.no_course': 'No course has a published lesson yet.',
   // served checks (FR-SESSION-18)
   'checks.title': 'Checks for today',
   'checks.bar': '{count} unanswered check',

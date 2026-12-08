@@ -3,6 +3,34 @@
 import { ERROR_CODES } from './codes';
 
 const flat: Readonly<Record<string, string>> = {
+  // habit setup (FR-SESSION-12)
+  'habit.cue_time': 'Время напоминания',
+  'habit.place': 'Место',
+  'habit.stack': 'Привязка (необязательно)',
+  'habit.obstacle': 'Препятствие (необязательно)',
+  'habit.if_then': 'Если … то … (необязательно)',
+  'habit.save': 'Сохранить',
+  'habit.saved': 'Сохранено.',
+  'habit.check': 'Проверьте выделенные поля.',
+  // progress (FR-SESSION-13)
+  'progress.tracker': 'Трекер привычки',
+  'progress.tracker_empty': 'Дней занятий пока нет.',
+  'progress.studied': 'занятие',
+  'progress.missed': 'пропуск',
+  'progress.metrics': 'Показатели привычки',
+  'progress.metrics_empty': 'Данных о привычке пока нет.',
+  'progress.days_studied': 'Дней с занятиями',
+  'progress.misses': 'Пропущенных дней',
+  'progress.on_time': 'Напоминание вовремя',
+  'progress.recall_accuracy': 'Точность повторения',
+  'progress.long_run': 'Долгосрочный прогресс',
+  'progress.lessons_published': 'Опубликовано уроков: {count}',
+  'progress.cards_rated': 'Оценено карточек: {count}',
+  'progress.cards_mature': 'Зрелых карточек: {count}',
+  'progress.cards_mature_least': 'Зрелых карточек: не меньше {count}',
+  'progress.statements': 'Утверждения',
+  'progress.statements_empty': 'Утверждений пока нет.',
+  'progress.no_course': 'Пока нет курса с опубликованным уроком.',
   // served checks (FR-SESSION-18)
   'checks.title': 'Проверки на сегодня',
   'checks.bar': 'Непроверенных: {count}',

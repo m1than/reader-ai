@@ -12,6 +12,13 @@ export const setUnauthorizedHandler = (handler: () => void): void => {
   onUnauthorized = handler;
 };
 
+// The transport: the shell's fetch (WEB-UI's `http`, injected by AppRoot) when the session pages mount; the global fetch
+// otherwise, so a call made without the shell (the module's own tests) reads it at call time.
+let transport: typeof fetch | null = null;
+export const setTransport = (f: typeof fetch | null): void => {
+  transport = f;
+};
+
 type Init = { keepalive?: boolean };
 
 const call = async <T>(method: 'GET' | 'POST', path: string, body?: unknown, init: Init = {}): Promise<T> => {
@@ -23,7 +30,7 @@ const call = async <T>(method: 'GET' | 'POST', path: string, body?: unknown, ini
   if (init.keepalive) request.keepalive = true;
   let res: Response;
   try {
-    res = await fetch(path, request);
+    res = await (transport ?? fetch)(path, request);
   } catch {
     throw new ApiError(0, 'network');
   }

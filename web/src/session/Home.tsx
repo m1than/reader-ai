@@ -2,13 +2,14 @@
 // minutes; the habit, progress, recall and lesson links form a secondary row that is not a step. The course selection
 // (useCourse) is shared with the recall deck, the review route and the progress page.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '../ui/i18n';
 import * as sapi from './api';
 import type { CardRow, HabitPlan, LessonRow } from './api';
 import { cellsOf, faceOf, type Cell } from './cells';
 import { useCourse } from './course';
+import { useFirstRun } from './firstRun';
 import { RecallEntry, type RecallEntryProps } from './entry';
 import en from './messages.en';
 import { nextStep, type MinutesLine, type Step } from './next-step';
@@ -96,7 +97,7 @@ function ReviewStep({ routeId, minutes }: { routeId: string; minutes: MinutesLin
   );
 }
 
-function StepView({ step, courseId, openLesson, onRated }: { step: Step; courseId: string | null; openLesson: RecallEntryProps['openLesson']; onRated: () => void }) {
+export function StepView({ step, courseId, openLesson, onRated }:{ step: Step; courseId: string | null; openLesson: RecallEntryProps['openLesson']; onRated: () => void }) {
   const t = useT('session', en);
   if (step.kind === 'recall') {
     return <RecallStep card={step.card} courseId={step.course_id ?? courseId ?? ''} minutes={step.minutes_line} openLesson={openLesson} onRated={onRated} />;
@@ -137,7 +138,15 @@ export function SessionHome() {
   const t = useT('session', en);
   const course = useCourse();
   const client = useQueryClient();
+  const navigate = useNavigate();
+  const hash = useRouterState({ select: (s) => s.location.hash });
   const { courseId, pointer, lessons: list } = course;
+  // `/#course-<id>` moves to the lesson list's group by a history replace (WEB-UI FR-UI-3, session revision).
+  useEffect(() => {
+    if (hash.startsWith('course-')) void navigate({ to: '/lessons', hash, replace: true });
+  }, [hash, navigate]);
+  // FR-UI-13: the owner's first-run decision comes before the step renders.
+  const deciding = useFirstRun(course.ready ? list : undefined);
   // The home's own lesson session (FR-SESSION-6): the reveal of a recall card opens it; leaving the home ends it.
   const sessions = useMemo(
     () => createLessonSessions({ api: { openSession: statused(sapi.openSession), endSession: statused(sapi.endSession) }, newId: () => crypto.randomUUID() }),
@@ -175,6 +184,7 @@ export function SessionHome() {
     (pointerLesson === undefined || pointerRevision.isSuccess) &&
     (fallbackLesson === null || fallbackRevision.isSuccess);
 
+  if (deciding) return null;
   if (!ready) {
     return (
       <section aria-label={t('home.region')} className="home-step">
@@ -206,8 +216,8 @@ export function SessionHome() {
       </section>
       <nav data-secondary-row aria-label={t('home.secondary')} className="home-secondary">
         <Link to="/recall">{t('home.link.recall')}</Link>
-        <a href="/progress">{t('home.link.progress')}</a>
-        <a href="/habit">{t('home.link.habit')}</a>
+        <Link to="/progress">{t('home.link.progress')}</Link>
+        <Link to="/habit">{t('home.link.habit')}</Link>
         <Link to="/lessons">{t('home.link.lessons')}</Link>
       </nav>
     </>
