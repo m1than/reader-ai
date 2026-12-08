@@ -315,6 +315,7 @@ ROOT: Final = record({
     }), unique_by="id"), required=False),
     "sectors": Field(opaque, required=False),
     "sharing": Field(opaque, required=False),
+    "notifications": Field(opaque, required=False),  # SRV-CONFIG FR-CONFIG-32 (SRV-NOTIFY FR-NOTIFY-1)
     "observability": Field(record({  # FR-CONFIG-17 (paired SRV-OBS change)
         "enabled": Field(boolean, required=False),
         "retention_days": Field(integer(1, 365), required=False),

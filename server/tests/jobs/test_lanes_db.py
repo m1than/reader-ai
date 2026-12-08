@@ -65,6 +65,11 @@ async def _until(predicate: Any, timeout_s: float = 20.0) -> None:
             await asyncio.sleep(0.05)
 
 
+async def _doing(env: Env, key: str) -> bool:
+    rows = await env.rows("SELECT status::text FROM procrastinate_jobs WHERE lock = :k", k=key)
+    return ("doing",) in [tuple(r) for r in rows]
+
+
 async def _outcome(env: Env, key: str) -> Any:
     rows = await env.rows("SELECT outcome, error_code FROM job_keys WHERE key = :k", k=key)
     return tuple(rows[0]) if rows else None
@@ -366,3 +371,75 @@ async def test_a_killed_judge_lane_ends_its_key_dead_without_a_second_run(pg: Pg
             if proc.returncode is None:
                 proc.kill()
                 await proc.wait()
+
+
+# a notify-queue stub under the real kind's name (the catalog here is the stub list)
+NOTIFY = "notify.deliver"
+
+
+def _notify_kinds() -> list[Any]:
+    return [*_kinds(), judge_stub_kind(NOTIFY, "notify")]
+
+
+async def test_a_notify_queue_job_runs_only_on_the_notify_lane(pg: Pg) -> None:
+    """FR-EVENTS-49 (db): a `notify`-queue stub stays `todo` while only main and judge run, and runs on the
+    notify lane; INV-EVENTS-9 holds for the new lane."""
+    require_jobs()
+    async with jobs_env(pg, kinds=_notify_kinds()) as env:
+        await env.jobs.enqueue(NOTIFY, {"request_id": "n1"})
+        async with _lane(env, "main"), _lane(env, "judge"):
+            await asyncio.sleep(1.5)
+            assert await _outcome(env, _key(env, NOTIFY, "n1")) == (None, None)
+            statuses = await env.rows(
+                "SELECT status::text FROM procrastinate_jobs WHERE task_name = :t", t=NOTIFY
+            )
+            assert statuses == [("todo",)]
+        async with _lane(env, "notify"):
+            await _until(lambda: _done(env, _key(env, NOTIFY, "n1")))
+
+
+async def test_the_main_lane_held_by_a_long_job_does_not_delay_the_notify_lane(pg: Pg) -> None:
+    """FR-EVENTS-49 (db): with the main lane held by a long stub job, a notify-queue job still runs at once on
+    the notify lane (its own slot and queue)."""
+    require_jobs()
+    async with jobs_env(pg, kinds=_notify_kinds()) as env:
+        await env.jobs.enqueue(HOLD, {"request_id": "long", "sleep_s": 8})
+        await env.jobs.enqueue(NOTIFY, {"request_id": "n2"})
+        async with _lane(env, "main"), _lane(env, "notify"):
+            await _until(lambda: _doing(env, _key(env, HOLD, "long")), 5)  # main has taken the long job
+            await _until(lambda: _done(env, _key(env, NOTIFY, "n2")), 6)
+            assert await _outcome(env, _key(env, HOLD, "long")) != ("succeeded", None)
+
+
+PERIODIC = "notify.pump"  # the notify queue admits only notify.deliver and notify.pump (FR-EVENTS-49)
+
+
+async def test_a_periodic_kind_on_the_notify_queue_ticks_and_runs_on_the_notify_lane(pg: Pg) -> None:
+    """FR-EVENTS-49 (db): a kind's tick is registered on its `notify` queue; with the main lane held by a long
+    job, the deferrer's tick and the kind's run both happen on the notify lane."""
+    require_jobs()
+    kind = dataclasses.replace(
+        judge_stub_kind(PERIODIC, "notify"),
+        periodic=("* * * * *", lambda when: {"request_id": when.strftime("%Y%m%d%H%M%S")}),
+    )
+    async with jobs_env(pg, kinds=[*_kinds(), kind]) as env:
+        assert env.app.tasks[f"{PERIODIC}.tick"].queue == "notify"
+        await env.jobs.enqueue(HOLD, {"request_id": "held", "sleep_s": 15})
+
+        async def ran_on_notify() -> bool:
+            # the tick and the kind's run, both succeeded on the notify queue (main does not serve it)
+            rows = await env.rows(
+                "SELECT task_name, queue_name, status::text FROM procrastinate_jobs"
+                " WHERE task_name IN (:k, :t)",
+                k=PERIODIC,
+                t=f"{PERIODIC}.tick",
+            )
+            done = {(r[0], r[1], r[2]) for r in rows}
+            return {(PERIODIC, "notify", "succeeded"), (f"{PERIODIC}.tick", "notify", "succeeded")} <= done
+
+        held_key = _key(env, HOLD, "held")
+        async with _lane(env, "main"), _lane(env, "notify"):
+            await _until(lambda: _doing(env, held_key), 5)  # main has taken the long job
+            await _until(ran_on_notify, 30)
+            assert await _doing(env, held_key)  # the main lane is still busy when notify has run
+            assert await _outcome(env, held_key) != ("succeeded", None)

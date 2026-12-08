@@ -4,7 +4,7 @@ Runs the entrypoint as a subprocess (`python -m reader.serve`) with the test hoo
 READER_SECRETS_ROOT and READER_RUN_DIR; the defaults are the container paths (postgres:5432, /run/secrets,
 /tmp).
 
-@trace FR-AUTH-1 FR-AUTH-2 FR-AUTH-4 FR-AUTH-16 INV-AUTH-5
+@trace FR-AUTH-1 FR-AUTH-2 FR-AUTH-4 FR-AUTH-16 INV-AUTH-5 FR-EVENTS-49
 """
 
 from __future__ import annotations
@@ -74,12 +74,32 @@ def test_mcp_role_arguments(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "args", [["--role", "api", "--lane", "judge"], ["--role", "worker", "--lane", "fast"]]
+    "args",
+    [
+        ["--role", "api", "--lane", "judge"],
+        ["--role", "api", "--lane", "notify"],
+        ["--role", "worker", "--lane", "fast"],
+    ],
 )
-def test_lane_only_main_or_judge_and_only_for_the_worker(tmp_path: Path, args: list[str]) -> None:
-    """FR-AUTH-2 (paired SRV-EVENTS FR-EVENTS-9): `--lane main|judge` only with `--role worker`."""
+def test_lane_only_a_lanes_key_and_only_for_the_worker(tmp_path: Path, args: list[str]) -> None:
+    """FR-AUTH-2 (paired SRV-EVENTS FR-EVENTS-9, FR-EVENTS-49): `--lane` takes the keys of `LANES` and only
+    with `--role worker`."""
     r = _run(_closed_db_env(tmp_path), *args)
     assert r.returncode == 2
+
+
+def test_the_worker_lane_choices_are_the_lanes_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    """FR-AUTH-2 (paired SRV-EVENTS FR-EVENTS-49): `--lane` choices are `reader.jobs.lanes.LANES` (main,
+    judge, notify), and each reaches `_run_worker`."""
+    from reader.jobs.lanes import LANES
+    from reader.serve import main
+
+    seen: list[str] = []
+    monkeypatch.setattr(main, "_run_worker", lambda env, lane="main": seen.append(lane))
+    monkeypatch.setattr(main.Env, "read", classmethod(lambda cls, environ: None))
+    for lane in LANES:
+        assert main.run(["--role", "worker", "--lane", lane], {}) == 0
+    assert seen == list(LANES) == ["main", "judge", "notify"]
 
 
 def test_lane_defaults_to_main_and_reaches_the_worker(monkeypatch: pytest.MonkeyPatch) -> None:

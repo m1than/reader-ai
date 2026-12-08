@@ -2065,6 +2065,9 @@ tasks:
         owner note on English sign-in pages; e3e7fe1 merged before promotion (done in ec38b96)." }
 
   # Stage 2 — event backbone and notifications
+  - { id: V.A1-events-notify, stage: V, kind: module, track: engineering, status: in_progress, needs: [],
+      branch: V/events-notify, review_model: "claude-opus (deep-reviewer)",
+      note: "A1 review of V/events-notify (VERDICT changes, 5 blocking): quiet-hours clock test with a control, the serving_secrets positive test and token masking on the httpx/httpcore trees, the notify-lane periodic test, the stream-slot release on a disconnect before the first chunk, the fan-out reading its event through the published event_of(committed=False) (SRV-EVENTS FR-EVENTS-42 amended); non-blocking: duplicate link test removed, hole-test note corrected (cross-table psql check not run), router to ROUTES naming. Spec notes dated 2026-12-08. Review: Opus deep-reviewer, 4 rounds, approve (round 4, 2026-12-08)." }
   - { id: S2.SRV-EVENTS, stage: 2, kind: module, track: engineering, status: todo, needs: [S1.live],
       closure: "V.stage-closure 2026-12-06. Built (jobs half): V.SRV-JOBS-min (main #39 fdb26234), amendments
         FR-EVENTS-17..19 (V.compile-ui, SRV-OBS), -30/-31 audit (V.manage), the judge lane and judge_requests
@@ -2357,7 +2360,25 @@ tasks:
         event, channel); POST /api/notifications/test; a fake webhook adapter proving a channel is one class plus its
         config schema. Consumes events, so it needs S2.SRV-EVENTS' event half. stage-2.sh prints it as a GAP fail;
         the phone message is the owner's step." }
-  - { id: S2.live, stage: 2, kind: live, status: todo, needs: [S2.SRV-OBS, S2.SRV-NOTIFY],
+  - { id: S2.owner.adr-0048, stage: 2, kind: owner, status: blocked,
+      reason: "ADR-0048 (proposed 2026-12-07): which service runs the `notify` lane, its secrets and egress.",
+      ask: "1) Accept E (worker-notify behind an allowlisting proxy to api.telegram.org, recommended) or A (direct
+        route out)? 2) One bot for the agent channel and the product, or a new product bot (recommended)? 3) A
+        restricted Postgres role for worker-notify now or later (recommended later)?" }
+  - { id: S2.notify-deploy, stage: 2, kind: module, track: engineering, status: blocked,
+      needs: [S2.SRV-NOTIFY, S2.owner.adr-0048],
+      reason: "ADR-0048 (proposed, 2026-12-07): the worker has no route out and must not hold the bot token (ADR-0025
+        rules 4, 5), so the `notify` queue needs its own `worker-notify` service. Accepting an ADR is the owner's gate.",
+      ask: "The owner's answers to S2.owner.adr-0048 (its three questions).",
+      what: "ADR-0048 Rework rows 4-5 (Decision E; under A the proxy and notify-proxy go away). OPS-DEPLOY:
+        `worker-notify` (`reader-server --role worker --lane notify`, worker hardening, READER_CONFIG and the
+        reader.yaml bind, on otel, listening on no port) on networks notify-db (postgres + worker-notify), otel and
+        notify-proxy (worker-notify + proxy); `notify-egress-proxy` (pinned CONNECT proxy, api.telegram.org:443 only)
+        alone on notify-egress; isolation tests; memory measured. OPS-CLI: make_plan delivers SRV-NOTIFY
+        secret_refs(config) to worker-notify only; the reader.yaml bind (FR-CLI-4) and the restore/restart writer set
+        (FR-CLI-17, -18) include worker-notify; reader doctor's hostfile check covers the references. SRV-NOTIFY: the
+        adapter's proxy URL set. Needed before S2.live's Telegram step." }
+  - { id: S2.live, stage: 2, kind: live, status: todo, needs: [S2.SRV-OBS, S2.SRV-NOTIFY, S2.notify-deploy],
       closure: "V.stage-closure 2026-12-06: e2e/live/stage-2.sh --config PATH --out DIR [--no-browser]
         [--with-credit]: worker lanes healthy, e2e/live/obs.sh folded in, then 4 GAP fails (SSE ping, Last-Event-ID
         resume, worker kill during a sleep job, Telegram test). Zero credit; refuses to start while the checkout's

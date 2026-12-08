@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import ipaddress
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Final, Literal
+from typing import Any, Final, Literal
 from urllib.parse import urlsplit
 
 from reader.config import ReaderConfig
@@ -108,6 +109,9 @@ class Settings:
     signup: SignupMode = "off"
     # True when the key is absent on a host other than localhost (FR-AUTH-23): the api logs a startup note.
     signup_default_note: bool = False
+    # SRV-NOTIFY FR-NOTIFY-1 (paired change): reader.yaml's `notifications`, opaque here; the
+    # notification routes parse it per request and answer 503 `notifications_invalid` on failure.
+    notifications: Mapping[str, Any] = field(default_factory=dict)
 
 
 def _is_ip(host: str) -> bool:
@@ -179,4 +183,5 @@ def settings_from_config(config: ReaderConfig) -> Settings:
         owner_handle=owners[0].handle,
         signup=mode or "off",
         signup_default_note=absent and rp_id != "localhost",
+        notifications=config.notifications,
     )

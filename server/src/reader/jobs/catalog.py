@@ -11,7 +11,7 @@ import re
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
 from typing import Any, Final
 
-from reader.jobs.lanes import JUDGE_KINDS, JUDGE_QUEUE, LANES, Lane, check_served
+from reader.jobs.lanes import LANES, RESERVED_QUEUES, Lane, check_served
 from reader.jobs.model import (
     NAME_PATTERN,
     RESERVED_TASKS,
@@ -33,6 +33,8 @@ KIND_MODULES: Final[tuple[str, ...]] = (
     "reader.agent.lane",  # SRV-AGENT FR-AGENT-21: judge.find on the judge lane (FR-EVENTS-9 amended)
     "reader.learner.jobs",  # SRV-LEARNER FR-LEARNER-22 paired change (FR-EVENTS-1, FR-EVENTS-35)
     "reader.goal.jobs",  # SRV-GOAL FR-GOAL-9, -18 paired change (FR-EVENTS-1)
+    "reader.jobs.dev",  # SRV-EVENTS FR-EVENTS-46: dev.sleep on the main lane
+    "reader.notify.jobs",  # SRV-NOTIFY paired change (FR-EVENTS-49): notify.deliver, notify.pump on `notify`
 )
 StartHook = Callable[[Any], Awaitable[None]]
 
@@ -57,7 +59,8 @@ class Catalog(Mapping[str, JobKind]):
                 raise JobError("kind_bounds_invalid")
             if kind.key_retention_s is not None and kind.key_retention_s <= 0:
                 raise JobError("kind_bounds_invalid")
-            if kind.queue == JUDGE_QUEUE and kind.name not in JUDGE_KINDS:
+            admitted = RESERVED_QUEUES.get(kind.queue)
+            if admitted is not None and kind.name not in admitted:
                 raise JobError("queue_reserved")
             by_name[kind.name] = kind
         self._kinds = by_name

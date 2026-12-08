@@ -666,6 +666,8 @@ def test_routers_are_a_declared_list() -> None:
         "reader.recall.routes",  # SRV-RECALL FR-RECALL-7 (FR-AUTH-10 note)
         "reader.export.routes",  # SRV-EXPORT FR-EXPORT-1 (FR-AUTH-10 note)
         "reader.mcp.routes",  # SRV-MCP FR-MCP-3 (FR-AUTH-10 note)
+        "reader.events.routes",  # SRV-EVENTS FR-EVENTS-44, -45 paired change (FR-AUTH-10 note)
+        "reader.notify.routes",  # SRV-NOTIFY paired change (FR-AUTH-10 note)
     ]
 
 
@@ -744,6 +746,11 @@ MANAGE_ROUTES = {
 }
 
 
+# SRV-EVENTS FR-EVENTS-44: the SSE stream never ends, so a plain GET would wait forever; its own tests
+# cover it.
+STREAMING = frozenset({("GET", "/api/events")})
+
+
 async def test_get_routes_write_nothing(pg: Pg, tmp_path: Path) -> None:
     from reader.api.app import ROUTES
 
@@ -756,7 +763,7 @@ async def test_get_routes_write_nothing(pg: Pg, tmp_path: Path) -> None:
         await owner_with_passkey(c, engine, settings)
         before = await scalar(engine, count_sql)
         for route in ROUTES:
-            if route.method == "GET":
+            if route.method == "GET" and (route.method, route.path) not in STREAMING:
                 await c.get(route.path)
         await c.get("/api/me", cookies={SESSION: "garbage"})
         assert await scalar(engine, count_sql) == before

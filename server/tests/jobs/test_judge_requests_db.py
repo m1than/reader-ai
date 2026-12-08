@@ -1,7 +1,7 @@
 """SRV-EVENTS: `judge_requests` and its store (FR-EVENTS-33), the collectors (FR-EVENTS-34) and the key
 retention (FR-EVENTS-11 amended), ADR-0039 B7b.
 
-@trace FR-EVENTS-33 FR-EVENTS-34 FR-EVENTS-11
+@trace FR-EVENTS-33 FR-EVENTS-34 FR-EVENTS-11 FR-EVENTS-48
 """
 
 from __future__ import annotations
@@ -328,3 +328,29 @@ async def test_gc_retention_periodic_rows_outputs_and_isolation(pg: Pg, monkeypa
         monkeypatch.undo()
         await env.jobs.judge_gc()
         assert await env.scalar("SELECT count(*) FROM judge_requests") == 0
+
+
+async def test_gc_deletes_old_terminal_jobs_on_every_all_retention_queue(pg: Pg, monkeypatch: Any) -> None:
+    """FR-EVENTS-48: `jobs.judge_gc` deletes terminal jobs older than 24 h on each queue whose kinds all set
+    `key_retention_s` (here `judge` and `notify`), and keeps them on the `test` queue, whose kind has none."""
+    from procrastinate.jobs import Status
+
+    from reader.agent import judges
+
+    async def no_expiry(*_a: Any, **_kw: Any) -> int:
+        return 0
+
+    monkeypatch.setattr(judges, "expire", no_expiry)
+    kinds = [effect_kind(), judge_stub_kind(), judge_stub_kind("notify.deliver", "notify")]
+    async with jobs_env(pg, kinds=kinds) as env:
+        old_notify = await _finished_job(env, "notify.deliver", "notify", Status.SUCCEEDED, 25)
+        young_notify = await _finished_job(env, "notify.deliver", "notify", Status.SUCCEEDED, 1)
+        old_test = await _finished_job(env, KIND_NAME, "test", Status.SUCCEEDED, 25)
+        await env.jobs.judge_gc()
+        ids = {r[0] for r in await env.rows("SELECT id FROM procrastinate_jobs")}
+    assert old_notify not in ids
+    assert young_notify in ids
+    assert old_test in ids
+
+
+KIND_NAME = "test.effect"

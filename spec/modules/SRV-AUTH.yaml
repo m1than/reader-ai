@@ -1290,3 +1290,14 @@ goal_delete_revision:
     - { spec: SRV-TUTOR, change: "goal_tutor_revision FR-TUTOR-23 (g): the tutor job takes the goal lock while holding no users-row lock, the same order as this route (goal lock, then users row)" }
   review: "deep-reviewer (Fable) round 1 on d2c6d535: VERDICT approve, 0 blocking; non-blocking applied in the next commit: the late-violation case with goal rows, the agent_spend condition stated, the rollback raised inside the savepoint and the 409 returned outside it, the lock-order pairing with the tutor job. Approved by agent on that verdict (2026-12-07) with the Red test tests/auth/test_manage_goal_db.py; Green in reader/auth/manage.py (delete_person); the test reformatted for ruff's line length at Green, no oracle changed"
 
+#
+# Green note 2026-12-08, FR-AUTH-10 (tests/auth/test_auth_api.py): `test_get_routes_write_nothing` called every declared GET
+# route, and `GET /api/events` is an endless SSE stream (SRV-EVENTS FR-EVENTS-44), so the test hung. The test now skips a
+# declared set of streaming routes, `{("GET", "/api/events")}`, which SRV-EVENTS' own tests cover; every other GET route is
+# still called. `test_routers_are_a_declared_list` gains the paired `reader.events.routes` and `reader.notify.routes`
+# (after `reader.mcp.routes` on V/wave5, the order `ROUTERS` uses). No behaviour of this module changed.
+# Green note 2026-12-08, FR-AUTH-1 (tests/auth/test_auth_db.py): `test_version_locations_are_a_declared_list` gains the
+# paired `events/migrations` and `notify/migrations` after `mcp/migrations` on V/wave5, the order `VERSION_LOCATIONS` uses, before
+# procrastinate's directory (which the test leaves out). No behaviour of this module changed.
+# Green note 2026-12-08, lint (ruff, tests/auth/test_auth_api.py and test_auth_cli.py; no oracle changed): three over-long
+# lines (a comment and two docstrings) are wrapped at 110 columns.
