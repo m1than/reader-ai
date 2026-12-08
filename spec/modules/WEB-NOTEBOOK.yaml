@@ -572,7 +572,8 @@ authoring_revision:
         796), so its lesson renders this published page (here "published" means `latest_sha256` is non-null; the
         server's `published_sha256` may still be null). The link itself comes from WEB-UI FR-UI-15's revision (the
         control adds it whenever `g2_state` is not null). The not-published page is unchanged; it shows the link only
-        for a `budget_exhausted` run stopped before any notebook (`g2_state` `not_publishable`), through the same
-        control. A learner's page is unchanged.
+        for a `budget_exhausted` run stopped before any notebook on a lesson with no earlier revision (`g2_state`
+        `not_publishable`), through the same control. On a lesson with an earlier revision that run's line is the
+        approved open-run line (chip and status) followed by the link. A learner's page is unchanged.
       tests_planned:
-        - "change web/src/notebook/compile.test.tsx [unit] (traced FR-NOTEBOOK-12): not-published page, a budget_exhausted run stopped before any notebook with g2_state not_publishable shows its status and Review and publish; owner published and converged with g2_state waiting shows the line with only Review and publish (no chip, no button); open_findings with not_publishable the same; converged with g2_state null adds nothing; learner unchanged"
+        - "change web/src/notebook/compile.test.tsx [unit] (traced FR-NOTEBOOK-12): not-published page, a budget_exhausted run stopped before any notebook on a lesson with no earlier revision, g2_state not_publishable, shows its status and Review and publish; published page with an open budget_exhausted run shows the chip, the status and Review and publish; owner published and converged with g2_state waiting shows the line with only Review and publish (no chip, no button); open_findings with not_publishable the same; converged with g2_state null adds nothing; learner unchanged"
