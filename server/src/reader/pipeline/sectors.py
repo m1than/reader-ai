@@ -201,8 +201,8 @@ async def _store(
     model: str,
     cut: int,
 ) -> None:
-    # The spend is read before the lock: a ledger read takes its own pool connection, and that must not happen
-    # while this transaction holds the row lock. This job is the only writer of its run, so the figure is stable.
+    # The spend is read before the lock: a ledger read takes its own pool connection, which must not wait
+    # behind this transaction's row lock. The job is the only writer of its run, so the figure is stable.
     cost = await ledger.spent(engine, run_id=proposal_id)
     async with engine.begin() as conn:
         lock = text("SELECT 1 FROM sector_proposals WHERE id = :p FOR UPDATE")
