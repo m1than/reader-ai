@@ -25,7 +25,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from reader import blobs
-from reader.goal import export as goal_export
+from reader.goal.export import import_goals
 from reader.learner import export as learner_export
 from reader.learner.export import _EXPORTED as EVENT_COLUMNS
 from reader.learner.store import LearnerError
@@ -694,8 +694,8 @@ async def _restore(
         course_map = {uuid.UUID(c["id"]): uuid.UUID(c["id"]) for c in courses}
         lesson_map = {uuid.UUID(le["id"]): uuid.UUID(le["id"]) for c in courses for le in c["lessons"]}
         try:
-            await goal_export.import_goals(conn, owner_id, goals, course_map, lesson_map)
-        except (goal_export.ImportRefused, RecursionError):  # a line nested too deep to parse
+            await import_goals(conn, owner_id, goals, course_map, lesson_map)
+        except (ValueError, RecursionError):  # goal's ImportRefused is a ValueError; a deep line raises the other
             raise ImportRefused("goals_invalid") from None
         for part, files in included.values():
             try:

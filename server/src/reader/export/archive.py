@@ -23,7 +23,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from reader import blobs
-from reader.goal import export as goal_export
+from reader.goal.export import goals_jsonl
 from reader.learner import export as learner_export
 
 from . import counts, params, parts
@@ -267,7 +267,7 @@ async def snapshot(
             if line and _event_is_owned(line, owned_pairs)
         )
         diagnoses = await learner_export.diagnoses_md(conn, o)
-        goals = escape_separators(await goal_export.goals_jsonl(conn, o))
+        goals = escape_separators(await goals_jsonl(conn, o))
         part_files, part_counts = await _part_files(conn, o, available)
         found = {**await counts.core(conn, o), **part_counts}
 
