@@ -74,7 +74,9 @@ async def post_events(ctx: Ctx) -> Response:
         try:
             event = contract.parse(raw)
         except contract.Refused as refused:
-            results.append({"id": echo, "status": "refused", "code": refused.code})
+            # a diagram event has no client id: a shape failure reports null, even when the client sent one
+            diagram = isinstance(raw.get("kind"), str) and raw["kind"] in contract.DIAGRAM_KINDS
+            results.append({"id": None if diagram else echo, "status": "refused", "code": refused.code})
             continue
         try:
             async with ctx.engine.begin() as conn:

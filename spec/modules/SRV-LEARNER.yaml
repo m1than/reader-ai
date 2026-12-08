@@ -108,7 +108,7 @@ bounds:
   events_per_post: 100        # structural: one lesson check is at most 20 items (ADR-0041); margin for recall and labs
   body_bytes: 65536           # structural: SRV-AUTH's MAX_BODY_BYTES; a larger body is a request-level 400
   events_per_session: 2000    # structural: 20 check items and 10 pretest questions, each a few attempts, plus recall and labs, with margin
-  detail_bytes: 4096          # structural: the canonical JSON of `detail`; the contract's own bounds keep every valid detail below it (FR-LEARNER-5)
+  detail_bytes: 4096          # structural: the canonical JSON of `detail`; the contract alone does not bound it (32 pairs of 32-char ids pass parse at about 12.5 KB); the store keeps a valid diagram detail below it, because it refuses pairs naming nodes outside the diagram and node ids match ^[a-z][a-z0-9_-]{0,31}$ (FR-LEARNER-5, FR-LEARNER-26)
   dispute_reason_chars: 500   # structural: one sentence or two
   exact_answer_chars: 200     # structural: the label bound of SRV-KB and of SRV-LESSON's exact values
   choice_max: 9               # structural: FR-LESSON-33 allows 2-10 options, so a choice index is 0..9
@@ -142,7 +142,7 @@ event_contract:
   dispute: { required: [statement_id], optional: [reason], reason: "string of at most bounds.dispute_reason_chars" }
   decline: { required: [route_id] }
   refusal_codes: [event_invalid, session_unknown, session_ended, item_unknown, lesson_unknown, statement_unknown, route_unknown, detail_too_large, session_full]
-  # detail_too_large is a guard: by the bounds above the largest valid detail is under bounds.detail_bytes (FR-LEARNER-5's unit test computes it).
+  # detail_too_large is a guard. A valid diagram detail holds distinct pairs of diagram nodes, so with the node id shape above 32 distinct pairs stay under bounds.detail_bytes (test_detail_bound_unit.py computes it for diagram_drawn and graph answers).
 
 requirements:
   - id: FR-LEARNER-1
@@ -719,7 +719,11 @@ diagram_revision:
     by the weighted rule (FR-LEARNER-27), which the planned test "through schedule" pins in the new file
     tests/learner/test_diagram_schedule_unit.py [unit].
   review_2026_12_08: >-
-    Opus review (2026-12-08, changes, 2 blocking): a refused diagram event now reports its derived id (FR-LEARNER-26;
+    Opus deep-reviewer, 2 rounds, round 2 VERDICT approve (2026-12-08, recorded by the coordinator); round 1 changes,
+    2 blocking, fixed: detail_bytes reworded (the bound holds by the node-id shape and the store's node check; 32
+    pairs of 32-char ids pass parse at about 12.5 KB, and test_detail_bound_unit.py pins the stored size), and a
+    diagram event failing the shape check reports id null (routes.py, test_answer_refusals_db.py). A refused diagram
+    event now reports its derived id (FR-LEARNER-26;
     routes.py), and test_diagram_events_db.py asserts it. Added: tests/learner/test_answer_refusals_db.py [api] (a
     list response on k1-k4 and scalar responses on g1 are event_invalid and write no row, FR-LEARNER-5, -6); a
     schedule unit test that runs all seven VEC-LEARNER-4 open cases through serve.schedule, each with its re-check
