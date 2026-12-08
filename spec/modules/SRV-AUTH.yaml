@@ -1186,3 +1186,12 @@ vectors:
 # hex of sha256(credential_id); neither lets anyone authenticate (the cookie value and the private key never leave
 # the browser and the authenticator). A 16-hex prefix collision within one user's rows answers 409 `ambiguous` and is
 # logged (2^-64 per pair; hypothesis, not measured).
+#
+# Green note 2026-12-08, FR-AUTH-10 (tests/auth/test_auth_api.py): `test_get_routes_write_nothing` called every declared GET
+# route, and `GET /api/events` is an endless SSE stream (SRV-EVENTS FR-EVENTS-44), so the test hung. The test now skips a
+# declared set of streaming routes, `{("GET", "/api/events")}`, which SRV-EVENTS' own tests cover; every other GET route is
+# still called. `test_routers_are_a_declared_list` gains the paired `reader.events.routes` and `reader.notify.routes`
+# (after `reader.goal.routes`, the order `ROUTERS` uses). No behaviour of this module changed.
+# Green note 2026-12-08, FR-AUTH-1 (tests/auth/test_auth_db.py): `test_version_locations_are_a_declared_list` gains the
+# paired `events/migrations` and `notify/migrations` after `goal/migrations`, the order `VERSION_LOCATIONS` uses, before
+# procrastinate's directory (which the test leaves out). No behaviour of this module changed.
