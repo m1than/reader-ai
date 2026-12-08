@@ -114,8 +114,8 @@ async def issue(conn: AsyncConnection, owner_id: uuid.UUID, label: Any, scopes: 
     if total >= ROWS_PER_USER:
         await conn.execute(
             text(
-                "DELETE FROM mcp_tokens WHERE id IN (SELECT id FROM mcp_tokens WHERE owner_id = :o AND revoked_at IS NOT"
-                " NULL ORDER BY created_at, id LIMIT :n)"
+                "DELETE FROM mcp_tokens WHERE id IN (SELECT id FROM mcp_tokens"
+                " WHERE owner_id = :o AND revoked_at IS NOT NULL ORDER BY created_at, id LIMIT :n)"
             ),
             {"o": owner_id, "n": total - ROWS_PER_USER + 1},
         )
@@ -123,8 +123,8 @@ async def issue(conn: AsyncConnection, owner_id: uuid.UUID, label: Any, scopes: 
     row = (
         await conn.execute(
             text(
-                f"INSERT INTO mcp_tokens (owner_id, label, scopes, secret_sha256) VALUES (:o, :l, :s, :h)"  # noqa: S608
-                f" RETURNING {_COLUMNS}"
+                f"INSERT INTO mcp_tokens (owner_id, label, scopes, secret_sha256)"  # noqa: S608
+                f" VALUES (:o, :l, :s, :h) RETURNING {_COLUMNS}"
             ),
             {"o": owner_id, "l": label.strip(), "s": sorted(scopes), "h": digest(token)},
         )
@@ -134,7 +134,10 @@ async def issue(conn: AsyncConnection, owner_id: uuid.UUID, label: Any, scopes: 
 
 async def tokens(conn: AsyncConnection, owner_id: uuid.UUID) -> list[TokenRow]:
     rows = await conn.execute(
-        text(f"SELECT {_COLUMNS} FROM mcp_tokens WHERE owner_id = :o ORDER BY created_at DESC, id"),  # noqa: S608
+        text(
+            f"SELECT {_COLUMNS} FROM mcp_tokens WHERE owner_id = :o"  # noqa: S608
+            " ORDER BY created_at DESC, id"
+        ),
         {"o": owner_id},
     )
     return [_row(r) for r in rows]
@@ -143,7 +146,8 @@ async def tokens(conn: AsyncConnection, owner_id: uuid.UUID) -> list[TokenRow]:
 async def revoke(conn: AsyncConnection, owner_id: uuid.UUID, token_id: uuid.UUID) -> TokenRow:
     await conn.execute(
         text(
-            "UPDATE mcp_tokens SET revoked_at = clock_timestamp() WHERE id = :i AND owner_id = :o AND revoked_at IS NULL"
+            "UPDATE mcp_tokens SET revoked_at = clock_timestamp()"
+            " WHERE id = :i AND owner_id = :o AND revoked_at IS NULL"
         ),
         {"i": token_id, "o": owner_id},
     )

@@ -163,7 +163,8 @@ async def _insert_sectors(
     for sid, title in sorted(items, key=lambda x: x[0].count("/")):
         got = await conn.execute(
             text(
-                "INSERT INTO kb_sectors (owner_id, id, title, origin) VALUES (:o, :i, :t, :g) ON CONFLICT DO NOTHING"
+                "INSERT INTO kb_sectors (owner_id, id, title, origin) VALUES (:o, :i, :t, :g) "
+                "ON CONFLICT DO NOTHING"
             ),
             {"o": owner_id, "i": sid, "t": title, "g": origin},
         )
@@ -238,7 +239,8 @@ async def create_finding(conn: AsyncConnection, owner_id: uuid.UUID, new: NewFin
     finding: uuid.UUID = (
         await conn.execute(
             text(
-                "INSERT INTO kb_findings (owner_id, kind, body, origin, status, verified, credibility, lesson_id, cell_id,"
+                "INSERT INTO kb_findings (owner_id, kind, body, origin, status, verified, credibility,"
+                " lesson_id, cell_id,"
                 " cite_spn, cite_sha, sectors, concepts, decided_at)"
                 " VALUES (:o, :k, :b, :g, :s, :v, :c, :l, :cell, :spn, :sha, :sec, :con,"
                 " CASE WHEN :s = 'reviewed' THEN now() END) RETURNING id"
@@ -274,7 +276,8 @@ async def decide_finding(
     row = (
         await conn.execute(
             text(
-                "SELECT sectors FROM kb_findings WHERE id = :i AND owner_id = :o AND status = 'proposed' FOR UPDATE"
+                "SELECT sectors FROM kb_findings WHERE id = :i AND owner_id = :o "
+                "AND status = 'proposed' FOR UPDATE"
             ),
             {"i": finding_id, "o": owner_id},
         )
@@ -329,7 +332,8 @@ async def link(
     if type_ not in model.LINK_TYPES or not (findings or sectors):
         raise KbError("link_invalid")
     if findings:
-        assert from_finding is not None and to_finding is not None
+        if from_finding is None or to_finding is None:
+            raise KbError("link_invalid")
         if from_finding == to_finding or not await _reviewed(conn, owner_id, [from_finding, to_finding]):
             raise KbError("link_invalid")
         if type_ == "supersedes":
@@ -342,7 +346,8 @@ async def link(
             if dropped:
                 raise KbError("link_invalid")
     else:
-        assert from_sector is not None and to_sector is not None
+        if from_sector is None or to_sector is None:
+            raise KbError("link_invalid")
         if (
             type_ != "depends_on"
             or from_sector == to_sector
@@ -369,7 +374,8 @@ async def link(
     found: uuid.UUID = (
         await conn.execute(
             text(
-                "SELECT id FROM kb_links WHERE owner_id = :o AND type = :t AND from_finding IS NOT DISTINCT FROM :ff"
+                "SELECT id FROM kb_links WHERE owner_id = :o AND type = :t "
+                "AND from_finding IS NOT DISTINCT FROM :ff"
                 " AND to_finding IS NOT DISTINCT FROM :tf AND from_sector IS NOT DISTINCT FROM :fs"
                 " AND to_sector IS NOT DISTINCT FROM :ts"
             ),
@@ -416,7 +422,8 @@ async def _superseded(conn: AsyncConnection, owner_id: uuid.UUID) -> dict[uuid.U
     rows = await conn.execute(
         text(
             "SELECT l.to_finding, l.from_finding FROM kb_links l JOIN kb_findings f ON f.id = l.from_finding"
-            " WHERE l.owner_id = :o AND l.type = 'supersedes' AND f.status = 'reviewed' ORDER BY l.created_at, l.id"
+            " WHERE l.owner_id = :o AND l.type = 'supersedes' AND f.status = 'reviewed'"
+            " ORDER BY l.created_at, l.id"
         ),
         {"o": owner_id},
     )
@@ -557,8 +564,9 @@ async def sector(conn: AsyncConnection, owner_id: uuid.UUID, sid: str) -> Sector
         raise KbError("sector_not_found")
     related = await conn.execute(
         text(
-            "SELECT other FROM (SELECT CASE WHEN from_sector = :i THEN to_sector ELSE from_sector END AS other"
-            " FROM kb_links WHERE owner_id = :o AND type = 'depends_on' AND (from_sector = :i OR to_sector = :i)) x"
+            "SELECT other FROM (SELECT CASE WHEN from_sector = :i THEN to_sector ELSE from_sector END"
+            " AS other FROM kb_links WHERE owner_id = :o AND type = 'depends_on'"
+            " AND (from_sector = :i OR to_sector = :i)) x"
             ' ORDER BY other COLLATE "C"'
         ),
         {"o": owner_id, "i": sid},

@@ -80,7 +80,8 @@ UPGRADE = (
         CONSTRAINT kb_links_ends CHECK (
             (from_finding IS NOT NULL AND to_finding IS NOT NULL AND from_sector IS NULL AND to_sector IS NULL
              AND from_finding <> to_finding)
-            OR (from_sector IS NOT NULL AND to_sector IS NOT NULL AND from_finding IS NULL AND to_finding IS NULL
+            OR (from_sector IS NOT NULL AND to_sector IS NOT NULL
+             AND from_finding IS NULL AND to_finding IS NULL
              AND from_sector <> to_sector AND type = 'depends_on')),
         CONSTRAINT kb_links_from_finding {_FINDING_FK.format("from_finding")},
         CONSTRAINT kb_links_to_finding {_FINDING_FK.format("to_finding")},
@@ -99,10 +100,12 @@ UPGRADE = (
         IF TG_OP = 'INSERT' THEN
             IF (NEW.origin IN ('pipeline', 'mcp')) <> (NEW.status = 'proposed')
                OR (NEW.origin IN ('tutor', 'learner')) <> (NEW.status = 'reviewed') THEN
-                RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'kb_findings: wrong initial status for the origin';
+                RAISE EXCEPTION USING ERRCODE = '23514',
+                    MESSAGE = 'kb_findings: wrong initial status for the origin';
             END IF;
             IF NEW.status = 'reviewed' AND NEW.decided_at IS DISTINCT FROM NEW.created_at THEN
-                RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'kb_findings: a reviewed insert is decided at once';
+                RAISE EXCEPTION USING ERRCODE = '23514',
+                    MESSAGE = 'kb_findings: a reviewed insert is decided at once';
             END IF;
             IF cardinality(NEW.sectors) <> (SELECT count(DISTINCT s) FROM unnest(NEW.sectors) s)
                OR cardinality(NEW.concepts) <> (SELECT count(DISTINCT c) FROM unnest(NEW.concepts) c)
@@ -113,11 +116,13 @@ UPGRADE = (
         END IF;
         IF TG_OP = 'UPDATE' AND OLD.status = 'proposed' AND NEW.status IN ('reviewed', 'rejected')
            AND NEW.decided_at IS NOT NULL
-           AND (NEW.id, NEW.owner_id, NEW.kind, NEW.body, NEW.origin, NEW.verified, NEW.credibility, NEW.lesson_id,
-                NEW.cell_id, NEW.cite_spn, NEW.cite_sha, NEW.sectors, NEW.concepts, NEW.created_at)
+           AND (NEW.id, NEW.owner_id, NEW.kind, NEW.body, NEW.origin, NEW.verified, NEW.credibility,
+                NEW.lesson_id, NEW.cell_id, NEW.cite_spn, NEW.cite_sha, NEW.sectors, NEW.concepts,
+                NEW.created_at)
                IS NOT DISTINCT FROM
-               (OLD.id, OLD.owner_id, OLD.kind, OLD.body, OLD.origin, OLD.verified, OLD.credibility, OLD.lesson_id,
-                OLD.cell_id, OLD.cite_spn, OLD.cite_sha, OLD.sectors, OLD.concepts, OLD.created_at) THEN
+               (OLD.id, OLD.owner_id, OLD.kind, OLD.body, OLD.origin, OLD.verified, OLD.credibility,
+                OLD.lesson_id, OLD.cell_id, OLD.cite_spn, OLD.cite_sha, OLD.sectors, OLD.concepts,
+                OLD.created_at) THEN
             RETURN NEW;
         END IF;
         RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'kb_findings rows are append-only';
@@ -126,7 +131,8 @@ UPGRADE = (
     "CREATE TRIGGER kb_findings_guard BEFORE INSERT OR UPDATE OR DELETE ON kb_findings"
     " FOR EACH ROW EXECUTE FUNCTION kb_findings_guard()",
     *(
-        f"CREATE TRIGGER {t}_guard BEFORE UPDATE OR DELETE ON {t} FOR EACH ROW EXECUTE FUNCTION kb_append_only()"
+        f"CREATE TRIGGER {t}_guard BEFORE UPDATE OR DELETE ON {t} "
+        "FOR EACH ROW EXECUTE FUNCTION kb_append_only()"
         for t in ("kb_sectors", "kb_links")
     ),
     *(

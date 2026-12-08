@@ -21,7 +21,8 @@ UPGRADE = (
         label text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 64),
         scopes text[] NOT NULL CHECK (cardinality(scopes) BETWEEN 1 AND 2
             AND scopes <@ ARRAY['kb:read', 'kb:write']::text[]
-            AND scopes IN (ARRAY['kb:read']::text[], ARRAY['kb:write']::text[], ARRAY['kb:read', 'kb:write']::text[])),
+            AND scopes IN (ARRAY['kb:read']::text[], ARRAY['kb:write']::text[],
+                ARRAY['kb:read', 'kb:write']::text[])),
         secret_sha256 text NOT NULL UNIQUE CHECK (secret_sha256 ~ '^[0-9a-f]{64}$'),
         created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
         revoked_at timestamptz NULL
@@ -31,14 +32,16 @@ UPGRADE = (
     BEGIN
         IF OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL
            AND (NEW.id, NEW.owner_id, NEW.label, NEW.scopes, NEW.secret_sha256, NEW.created_at)
-               IS NOT DISTINCT FROM (OLD.id, OLD.owner_id, OLD.label, OLD.scopes, OLD.secret_sha256, OLD.created_at)
+               IS NOT DISTINCT FROM
+               (OLD.id, OLD.owner_id, OLD.label, OLD.scopes, OLD.secret_sha256, OLD.created_at)
         THEN
             RETURN NEW;
         END IF;
         RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'mcp_tokens: an update only revokes';
     END
     $$""",
-    "CREATE TRIGGER mcp_tokens_guard BEFORE UPDATE ON mcp_tokens FOR EACH ROW EXECUTE FUNCTION mcp_tokens_guard()",
+    "CREATE TRIGGER mcp_tokens_guard BEFORE UPDATE ON mcp_tokens "
+    "FOR EACH ROW EXECUTE FUNCTION mcp_tokens_guard()",
 )
 
 DOWNGRADE = ("DROP TABLE mcp_tokens", "DROP FUNCTION mcp_tokens_guard()")

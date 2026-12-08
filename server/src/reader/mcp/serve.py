@@ -12,7 +12,7 @@ from reader.auth.policy import Settings
 from reader.mcp import http, server, tokens
 from reader.mcp.tokens import Principal
 
-TOKEN_ENV = "READER_MCP_TOKEN"
+TOKEN_ENV = "READER_MCP_TOKEN"  # noqa: S105 - the name of the environment variable, not a secret
 
 
 def take_token() -> str | None:

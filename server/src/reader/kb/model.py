@@ -24,9 +24,15 @@ CELL_CHARS: Final = 128
 KINDS: Final = ("conclusion", "tradeoff", "decision", "measurement", "definition", "erratum", "open_question")
 LINK_TYPES: Final = ("supports", "contradicts", "supersedes", "depends_on")
 ORIGINS: Final = ("pipeline", "tutor", "learner", "mcp")
-INITIAL_STATUS: Final = {"pipeline": "proposed", "mcp": "proposed", "tutor": "reviewed", "learner": "reviewed"}
+INITIAL_STATUS: Final = {
+    "pipeline": "proposed",
+    "mcp": "proposed",
+    "tutor": "reviewed",
+    "learner": "reviewed",
+}
 AUTHOR: Final = {"pipeline": "agent", "mcp": "agent", "tutor": "learner", "learner": "learner"}
-SECTOR_ORIGINS: Final = ("taxonomy", "user")  # what add_sectors accepts; `finding` is written by findings only
+# what add_sectors accepts; `finding` is written by findings only
+SECTOR_ORIGINS: Final = ("taxonomy", "user")
 
 
 def is_sector_id(s: str) -> bool:
@@ -136,8 +142,8 @@ class Turned:
 
 
 def ranges(sections: Sequence[Section], last_page: int) -> list[tuple[int, int] | None]:
-    """Section i with page p covers p..max(p, q - 1), q the page of the next entry with level <= its level and a
-    page >= p; last_page when none. Without a page: None."""
+    """Section i with page p covers p..max(p, q - 1), q the page of the next entry with level <= its
+    level and a page >= p; last_page when none. Without a page: None."""
     out: list[tuple[int, int] | None] = []
     for i, s in enumerate(sections):
         if s.page is None:

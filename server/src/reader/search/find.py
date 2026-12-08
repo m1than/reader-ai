@@ -430,7 +430,8 @@ async def _cascade(
         if "L4" in route.layers and deps.findings is not None:
             pool += [x.card for x in await deps.findings.for_query(caller, channel, request.query)
                      if x.reviewed]
-            pool = _by_score(pool)[: policy.data["candidates_max"]]  # paired SRV-KB FR-KB-20: still at most 50
+            # paired SRV-KB FR-KB-20: still at most 50
+            pool = _by_score(pool)[: policy.data["candidates_max"]]
         pool = [_served(c, policy, channel) for c in pool]
         part.done(candidates=len(found.cards), hits=len(pool),
                   docs=[_doc(card_shape.to_json(c, False)) for c in pool[:DOC_CAP]])

@@ -1,9 +1,10 @@
 """SRV-MCP FR-MCP-4, -5, -8: the brain/v1 tools and resources on the SDK's low-level `Server`.
 
-The catalog is data (`TOOLS`, in name order); arguments are validated by our own JSON Schema check, never by the
-SDK. Every call: principal → scope → arguments → tool. Results are the JSON object as structured content plus the
-same JSON as one text item; refusals are `{"error": code}` with `isError`. Reads go through SRV-SEARCH on channel
-`mcp` and SRV-KB, always for the principal's own rows.
+The catalog is data (`TOOLS`, in name order); arguments are validated by our own JSON Schema
+check, never by the SDK. Every call: principal → scope → arguments → tool. Results are the JSON
+object as structured content plus the same JSON as one text item; refusals are `{"error": code}`
+with `isError`. Reads go through SRV-SEARCH on channel `mcp` and SRV-KB, always for the principal's
+own rows.
 """
 
 from __future__ import annotations
@@ -57,11 +58,13 @@ BRAIN_MAP_TOKENS: Final = 1500
 PROPOSE_PER_DAY: Final = 200
 ROOT: Final = "top:"
 HOW: Final = (
-    "This is the reader-ai knowledge base of one user (brain/v1). Read this map once per session. Call find(query) "
-    "for cards that answer a question, within a token budget. Call open(id) on any id a card or this map gives: src: "
-    "a source, sec: a section of a source, spn: a span of a source you may read, top: a topic sector (top: alone "
-    "lists every top sector), fnd: a reviewed finding, les: a lesson outline. Follow each card's next ids instead of "
-    "planning new queries. Call propose(kind, body, citations, sectors) to suggest a finding; it waits in the "
+    "This is the reader-ai knowledge base of one user (brain/v1). Read this map once per session. "
+    "Call find(query) for cards that answer a question, within a token budget. "
+    "Call open(id) on any id a card or this map gives: "
+    "src: a source, sec: a section of a source, spn: a span of a source you may read, "
+    "top: a topic sector (top: alone lists every top sector), fnd: a reviewed finding, "
+    "les: a lesson outline. Follow each card's next ids instead of planning new queries. "
+    "Call propose(kind, body, citations, sectors) to suggest a finding; it waits in the "
     "owner's review queue and is not returned until accepted."
 )
 _STRINGS: Final = {"type": "array", "items": {"type": "string"}}
@@ -69,7 +72,9 @@ TOOLS: Final[tuple[dict[str, Any], ...]] = (
     {
         "name": "brain_map",
         "scope": "kb:read",
-        "description": "The top of this knowledge base: sources, top sectors, versions and how to search. Read once.",
+        "description": (
+            "The top of this knowledge base: sources, top sectors, versions and how to search. Read once."
+        ),
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
@@ -99,7 +104,9 @@ TOOLS: Final[tuple[dict[str, Any], ...]] = (
     {
         "name": "open",
         "scope": "kb:read",
-        "description": "The card of a typed id (src:, sec:, spn:, top:, fnd:, les:) and its children, within a budget.",
+        "description": (
+            "The card of a typed id (src:, sec:, spn:, top:, fnd:, les:) and its children, within a budget."
+        ),
         "input_schema": {
             "type": "object",
             "additionalProperties": False,
@@ -114,7 +121,9 @@ TOOLS: Final[tuple[dict[str, Any], ...]] = (
     {
         "name": "propose",
         "scope": "kb:write",
-        "description": "Propose a finding (kind, body in your words, cited spn: ids, sectors); the owner reviews it.",
+        "description": (
+            "Propose a finding (kind, body in your words, cited spn: ids, sectors); the owner reviews it."
+        ),
         "input_schema": {
             "type": "object",
             "additionalProperties": False,
@@ -284,7 +293,8 @@ class Brain:
         row = (
             await self.conn.execute(
                 text(
-                    "SELECT l.title, l.ordinal, l.published_sha256, c.title FROM lessons l JOIN courses c ON c.id = l.course_id"
+                    "SELECT l.title, l.ordinal, l.published_sha256, c.title"
+                    " FROM lessons l JOIN courses c ON c.id = l.course_id"
                     " WHERE l.id = :l AND l.owner_id = :o AND c.owner_id = :o AND l.deleted_at IS NULL"
                     " AND c.deleted_at IS NULL"
                 ),
@@ -407,22 +417,22 @@ def build(engine: AsyncEngine, *, principal: PrincipalFn, policy: PolicyFn | Non
             return who, await brain.propose(args)
 
     async def guarded(name: str, args: Any) -> tuple[str, dict[str, Any] | None]:
-        token = "-"
+        tid = "-"
         try:
             who, payload = await run(name, args, writes=name == "propose")
-            token = str(who.token_id) if who else "-"
-            log.info("mcp.call tool=%s token=%s outcome=ok cards=%d", name, token, _cards(payload))
+            tid = str(who.token_id) if who else "-"
+            log.info("mcp.call tool=%s token=%s outcome=ok cards=%d", name, tid, _cards(payload))
             return "ok", payload
         except Refused as refused:
             current = await _safe(principal)
-            token = str(current.token_id) if current else "-"
-            log.info("mcp.call tool=%s token=%s outcome=%s cards=0", name, token, refused.code)
+            tid = str(current.token_id) if current else "-"
+            log.info("mcp.call tool=%s token=%s outcome=%s cards=0", name, tid, refused.code)
             return refused.code, None
         except Exception as failure:  # FR-MCP-8: a bug answers `internal`, logging the type only
             log.warning(
                 "mcp.call tool=%s token=%s outcome=internal cards=0 error=%s",
                 name,
-                token,
+                tid,
                 type(failure).__name__,
             )
             return "internal", None

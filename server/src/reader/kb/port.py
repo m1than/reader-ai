@@ -150,8 +150,9 @@ class KbFindings:
         for cfg, words in lexemes.items():
             got = await self.conn.execute(
                 text(
-                    "SELECT id, ts_rank_cd(to_tsvector(CAST(:c AS regconfig), body), to_tsquery(CAST(:c AS regconfig), :q),"
-                    " 32), tsvector_to_array(to_tsvector(CAST(:c AS regconfig), body)) FROM kb_findings"
+                    "SELECT id, ts_rank_cd(to_tsvector(CAST(:c AS regconfig), body),"
+                    " to_tsquery(CAST(:c AS regconfig), :q), 32),"
+                    " tsvector_to_array(to_tsvector(CAST(:c AS regconfig), body)) FROM kb_findings"
                     " WHERE owner_id = :o AND id = ANY(:i)"
                     " AND to_tsvector(CAST(:c AS regconfig), body) @@ to_tsquery(CAST(:c AS regconfig), :q)"
                 ),

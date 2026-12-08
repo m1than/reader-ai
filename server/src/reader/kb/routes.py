@@ -180,7 +180,9 @@ async def post_sector(ctx: Ctx) -> Response:
             or not isinstance(body["title"], str)):
         raise store.KbError("sector_invalid")
     async with ctx.engine.begin() as conn:
-        added = await findings.add_sectors(conn, ctx.signed_in.id, [(body["id"], body["title"])], origin="user")
+        added = await findings.add_sectors(
+            conn, ctx.signed_in.id, [(body["id"], body["title"])], origin="user"
+        )
     log.info("kb.sector.add n=%d", added)
     return JSONResponse({"id": body["id"]}, status_code=201)
 
@@ -207,8 +209,14 @@ async def post_finding(ctx: Ctx) -> Response:
             or not isinstance(body["kind"], str) or not isinstance(body["body"], str)
             or not all(_strings(body.get(k, [])) for k in ("citations", "sectors", "concepts"))):
         raise store.KbError("finding_invalid")
-    new = model.NewFinding(kind=body["kind"], body=body["body"], origin="learner", citations=body["citations"],
-                           sectors=body["sectors"], concepts=body.get("concepts", []))
+    new = model.NewFinding(
+        kind=body["kind"],
+        body=body["body"],
+        origin="learner",
+        citations=body["citations"],
+        sectors=body["sectors"],
+        concepts=body.get("concepts", []),
+    )
     async with ctx.engine.begin() as conn:
         fid = await findings.create_finding(conn, ctx.signed_in.id, new)
     status = model.INITIAL_STATUS["learner"]
@@ -267,7 +275,8 @@ async def get_turned(ctx: Ctx) -> Response:
     async with ctx.engine.connect() as conn:
         t = await findings.turned(conn, ctx.signed_in.id, material)
     return JSONResponse({"material": t["material"], "registry_version": t["registry_version"], "sections": [
-        {"seq": s.seq, "level": s.level, "title": s.title, "pages": None if s.pages is None else list(s.pages),
+        {"seq": s.seq, "level": s.level, "title": s.title,
+         "pages": None if s.pages is None else list(s.pages),
          "findings": s.findings, "sectors": list(s.sectors), "concepts": list(s.concepts), "mark": s.mark,
          "missing": [{"concept": m.concept, "sectors": list(m.sectors)} for m in s.missing]}
         for s in t["sections"]]})
