@@ -5552,7 +5552,8 @@ tasks:
         `proposed`: the owner accepted the thresholds, not the ADR as a whole; listed for confirmation in the final
         report)" }
   - { id: B1.web-session, stage: V, kind: module, track: product, status: in_progress, needs: [],
-      branch: V/web-session, review: "awaiting Opus code review",
+      branch: V/web-session, review: "Opus code review: rounds 1-5 changes, all fixed; round 5's single blocker (the step-control activation outliving its navigation, Back overcounted) fixed in 758f31a0, awaiting a narrow round-6 re-review",
+      resume_2026_12_09: "Paused overnight by the owner (\"Давай дождёмся сонета. Вольем и полную проверку проведём уже завтра\"). Next, in order: (1) narrow Opus re-review of 758f31a0 (review-B1 round 5 finding: navigated() clears stepActive before measure; resume-back-resume friction path [2]); (2) merge V/web-session into V/wave5 (expect conflicts in WEB-UI.yaml, routes.tsx, web/test-server/server.mjs, build.test.ts with B2/B3); (3) raise NFR-UI-1 to the size measured on V/wave5 (owner decision 2026-12-08), paired with build.test.ts; (4) full tools/ci-local.sh on V/wave5; (5) final report, stop before phase C (one command for the owner: gh auth switch -u m1than and push the branches).",
       what: "WEB-SESSION Green on V/web-session (2026-12-08): the route move (WEB-UI session_revision), the home (next step,
         resume pointer and fallback, the owner's first-run decision), lesson sessions and the post queue, recall deck and the
         home's inline recall, review routes, disputes and declines, session close, served checks, habit setup and progress,
