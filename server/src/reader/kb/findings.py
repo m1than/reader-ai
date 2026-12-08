@@ -400,18 +400,10 @@ async def liveness(
             candidates.append((spn, sha))
     if not candidates:
         return live
-    rows = await conn.execute(
-        text(
-            "SELECT locator, page, quote_sha256, text FROM material_spans WHERE owner_id = :o"
-            " AND ingest_id = ANY(:i) AND locator = ANY(:l)"
-        ),
-        {"o": owner_id, "i": [p.ingest_id for p in heads.values()], "l": sorted({s for s, _ in candidates})},
-    )
-    direct: dict[tuple[str, str], int | None] = {}
-    for loc, page, stored, body in rows:
-        digest = str(stored) if stored is not None else locator.quote_sha256(str(body))
-        parsed_page = locator.parse(str(loc)).page
-        direct[(str(loc), digest)] = parsed_page
+    found = await views.active_span_rows(conn, owner_id, sorted({s for s, _ in candidates}))
+    direct: dict[tuple[str, str], int | None] = {
+        (ref, digest): locator.parse(ref).page for ref, (_, _, digest) in found.items()
+    }
     rest = [c for c in candidates if c not in direct]
     live.update({c: direct[c] for c in candidates if c in direct})
     for c, got in zip(rest, await spanref.resolve(conn, owner_id, rest), strict=True):
