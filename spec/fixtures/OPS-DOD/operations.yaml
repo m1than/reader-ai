@@ -1056,13 +1056,16 @@ operations:
   #   kb.browse: surface [web, api]; specs + WEB-KB; functional + FR-KBUI-5, FR-KBUI-6, FR-KBUI-7, FR-KBUI-9,
   #     FR-KBUI-11, FR-KBUI-12, FR-KBUI-14, VEC-KBUI-2 (its `missing` live run stays); security + INV-KBUI-3,
   #     INV-KBUI-5; privacy + INV-KBUI-4; a11y items [FR-KBUI-13] with pages ["/knowledge",
-  #     "/knowledge/sectors/{sector_id}", "/knowledge/findings/{finding_id}", "/knowledge/book"] and its `missing`
+  #     "/knowledge/sectors/{sector_id}", "/knowledge/findings/{finding_id}", "/knowledge/book",
+  #     "/knowledge/book/{material}"] and its `missing`
   #     narrowed to the live axe.json evidence (WEB-KB defers it, as for /concepts).
   #   kb.review: surface [web, api]; specs + WEB-KB; functional + FR-KBUI-8, FR-KBUI-11, FR-KBUI-12; security +
   #     INV-KBUI-3, INV-KBUI-5; privacy + INV-KBUI-4; a11y items [FR-KBUI-13] with pages ["/knowledge/review"] and the
   #     same live-evidence `missing`.
   #   export.download (below): surface [web, api]; specs + WEB-KB, WEB-MANAGE; a11y items [FR-KBUI-10, FR-KBUI-13]
   #     with pages ["/settings"] in place of its `na` (WEB-MANAGE FR-MANAGE-12 renders the link there).
+  #   search.find (above): surface [web, api]; specs + WEB-KB; a11y items [FR-KBUI-13] with pages
+  #     ["/knowledge/findings/{finding_id}"] in place of its `na` (FR-KBUI-7's "Open passage" calls POST /api/open there).
   #   kb.write keeps its `missing`: revision B3 adds no write control.
   - id: kb.browse
     title: Browse one's knowledge base — the sector map, a sector, a finding, the book turned around

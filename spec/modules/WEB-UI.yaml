@@ -897,10 +897,11 @@ revision_b3:
         `/knowledge/sectors/$` (a splat: the sector id is the raw rest of the path, which may hold `/`),
         `/knowledge/findings/$findingId`, `/knowledge/review`, `/knowledge/book` and `/knowledge/book/$material`. Ids
         travel only as path parameters, never as search parameters: the router keeps TanStack Router's default search
-        parser, which runs `JSON.parse` on each value (`2024` would become a number, `true` a boolean). **Bad ids:** a
-        sector splat that fails SRV-KB FR-KB-13's pattern or 96 characters, a finding id that is not a canonical UUID and a
-        material that is not 64 lower-case hex render the not-found view (FR-UI-3) with no `/api/kb/` request (the check
-        is WEB-KB's exported predicates, a module with no imports, as WEB-FRESH's `isMaterialId`). **Roles:** every
+        parser, which runs `JSON.parse` on each value (`2024` would become a number, `true` a boolean). **Ids belong to
+        the page:** each route passes the raw path string (the splat, `$findingId`, `$material`) to its WEB-KB page
+        unchanged and checks nothing itself; the page validates it and, for a bad id, shows its own text ("This sector
+        could not be found.", "This finding could not be found.", "This book could not be found."; WEB-KB FR-KBUI-6, -7,
+        -9) without any request. The shell's not-found view (FR-UI-3) is not used for a bad knowledge id. **Roles:** every
         signed-in role reaches `/knowledge`, the sector, finding and review routes; `/knowledge/book` and
         `/knowledge/book/$material` render the not-found view for a non-owner (the role from the shell's `GET /api/me`
         query, as `/concepts` does) with no request to `/api/materials` or `/api/kb/turned`. **Loading labels:**
@@ -916,7 +917,8 @@ revision_b3:
         initial size measured on this branch at Green is recorded in docs/progress.yaml beside the last record (120,254 B,
         V/manage-impl). [unit] web/src/app/knowledge-route.test.tsx: each lazy route renders its WEB-KB page for the owner
         and for a learner (book routes: not-found for a learner, with a request log holding neither `/api/materials` nor
-        `/api/kb/turned`); a bad sector, finding and material id renders not-found with no `/api/kb/` request; the sector
+        `/api/kb/turned`); a bad sector, finding and material id reaches its page as the raw string and the page's own not-found text
+        shows (not the shell's FR-UI-3 view) with no `/api/kb/` request; the sector
         ids `2024`, `true` and `1e5` reach the page as strings; each route's `withAreas` lists `kb`; a signed-out visit
         takes the sign-in redirect; the shell's first render sends no `/api/kb/` request; design.test.tsx's `NAV_ITEMS`
         list and the link order for both roles; i18n.test.ts's catalogue parity covers the new keys; build.test.ts's

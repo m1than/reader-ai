@@ -8,8 +8,21 @@
       { "id": "my-notes", "title": "My notes <b>x</b> ‮evil", "origin": "user", "children": 0, "findings": 0 }
     ]
   },
+  "long": {
+    "_note": "FR-KBUI-13's long sector: a 96-character id (SRV-KB's limit, three levels) and a 200-character title (SECTOR_TITLE_CHARS). `parent` of `sector` is the id without its last segment.",
+    "row": { "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccc", "title": "LongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongs", "origin": "user", "children": 0, "findings": 0 },
+    "sector": {
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccc",
+      "title": "LongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongs",
+      "origin": "user",
+      "parent": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "children": [],
+      "related": [],
+      "findings": [],
+      "findings_total": 0
+    }
+  },
   "sectors_children": {
-    "parent": "bitcoin",
     "sectors": [
       { "id": "bitcoin/wallets", "title": "Wallets", "origin": "taxonomy", "children": 1, "findings": 21 },
       { "id": "bitcoin/scripts", "title": "Scripts", "origin": "taxonomy", "children": 0, "findings": 1 }
@@ -48,7 +61,7 @@
         "origin": "learner",
         "author": "learner",
         "status": "reviewed",
-        "state": "superseded",
+        "state": "active",
         "verified": false,
         "credibility": null,
         "lesson_id": null,
@@ -131,7 +144,8 @@
       { "id": "aaaaaaaa-0000-4000-8000-000000000001", "type": "supports", "direction": "in", "other": { "finding": "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d" } }
     ]
   },
-  "finding_long_body_chars": 4000,
+  "finding_body_max": "Усиленная деривация защищает дочерние ключи; Усиленная деривация защищает дочерние ключи; Усиленная деривация защищает дочерние ключи; Усиленная деривация защищает дочерние ключи; Усиленная деривация защищает дочерние ключи; Усиленная дерив",
+  "finding_body_stress_chars": 4000,
   "review": {
     "proposed": [
       {
@@ -202,7 +216,7 @@
       { "seq": 1, "level": 2, "title": "1.1 Seeds", "pages": [3, 3], "findings": 1, "sectors": ["bitcoin/wallets"], "concepts": [], "mark": "no_concepts", "missing": [] },
       { "seq": 2, "level": 2, "title": "1.2 Иерархические кошельки", "pages": [4, 12], "findings": 3, "sectors": ["bitcoin/wallets/hd"], "concepts": ["con:bip-32"], "mark": "skim", "missing": [] },
       { "seq": 3, "level": 3, "title": "1.2.1 Hardened derivation", "pages": [13, 15], "findings": 2, "sectors": ["bitcoin/wallets/hd"], "concepts": ["con:hardened-derivation"], "mark": "prerequisite", "missing": [
-        { "concept": "con:bip-32", "sectors": ["bitcoin/wallets/hd", "cryptography"] },
+        { "concept": "con:extended-keys", "sectors": ["bitcoin/wallets/hd", "cryptography"] },
         { "concept": "con:elliptic-curves", "sectors": [] }
       ] },
       { "seq": 4, "level": 2, "title": "1.3 Scripts", "pages": [16, 20], "findings": 1, "sectors": ["bitcoin/scripts"], "concepts": ["con:script"], "mark": "read", "missing": [] },
