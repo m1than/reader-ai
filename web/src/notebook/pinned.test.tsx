@@ -41,15 +41,19 @@ const mount = async (opts: { latest: string; pinned: string | null; served?: unk
 
 describe('pinned revision in a session (FR-NOTEBOOK-13)', () => {
   it('renders the open body revision, not the latest', async () => {
-    await mount({ latest: PINNED, pinned: PINNED });
+    await mount({ latest: LATEST, pinned: PINNED });
     expect(await screen.findByText('pinned text')).toBeTruthy();
     expect(screen.queryByText('latest text')).toBeNull();
   });
 
   it('the open and the latest load start together; equal shas make one revision request, different shas two', async () => {
-    const { urls } = await mount({ latest: PINNED, pinned: PINNED });
-    await waitFor(() => expect(urls.filter((u) => u.includes('/revisions/'))).toHaveLength(1));
-    expect(urls).toContain('/api/learner/sessions');
+    const same = await mount({ latest: PINNED, pinned: PINNED });
+    await waitFor(() => expect(same.urls.filter((u) => u.includes('/revisions/'))).toHaveLength(1));
+    expect(same.urls).toContain('/api/learner/sessions');
+    cleanup();
+    const different = await mount({ latest: LATEST, pinned: PINNED });
+    await waitFor(() => expect(different.urls.filter((u) => u.includes('/revisions/'))).toHaveLength(2));
+    expect(different.urls).toContain('/api/learner/sessions');
   });
 
   it('shows the newer-version line when the shas differ, and does not refetch latest during the session', async () => {
