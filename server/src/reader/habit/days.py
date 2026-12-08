@@ -21,25 +21,22 @@ class Summary:
 
 
 def summarize(started_on: date, studied: set[date], today: date) -> Summary:
+    """FR-HABIT-4: a day is missed when it lies strictly between the start and today and was not studied."""
     if today < started_on:
         return Summary("normal", False, False, 0, 0, 0, 0, 0)
-    history = [started_on + timedelta(days=i) for i in range((today-started_on).days + 1)]
-    flags = [d in studied for d in history]
-    misses = sum(not x for x in flags)
-    double = sum(not flags[i] and not flags[i-1] for i in range(1, len(flags)))
-    best = run = 0
-    for yes in flags:
-        run = run + 1 if yes else 0
-        best = max(best, run)
-    current = 0
-    for yes in reversed(flags):
-        if not yes:
-            break
-        current += 1
-    missed_yesterday = len(flags) > 1 and not flags[-2]
+    span = [started_on + timedelta(days=i) for i in range((today - started_on).days + 1)]
+    last = len(span) - 1
+    flags = [d in studied for d in span]
+    missed = [0 < i < last and not flags[i] for i in range(len(span))]
+    misses = sum(missed)
+    double = sum(missed[i] and missed[i - 1] for i in range(1, len(span)))
+    # A run is a stretch of days with no two consecutive missed days; a break falls between two missed days.
+    runs = [1]
+    for i in range(1, len(span)):
+        if missed[i] and missed[i - 1]:
+            runs.append(1)
+        else:
+            runs[-1] += 1
+    missed_yesterday = len(span) > 1 and missed[-2]
     return Summary("two_minute" if missed_yesterday else "normal", missed_yesterday, flags[-1], misses,
-                   double, best, current, sum(flags))
-
-
-def studied_days(conn: object, owner_id: object, course_id: object) -> set[date]:
-    raise NotImplementedError
+                   double, max(runs), runs[-1], sum(flags))
