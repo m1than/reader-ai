@@ -334,7 +334,7 @@ async def write_revision(
     if lesson is None or locked is None:
         raise LessonWriteError("unknown_lesson")
     validated = validate(data)
-    if stage != "revert":  # FR-LESSON-4 step 2b: a revert restores the saved bytes (FR-LESSON-30), no normalization
+    if stage != "revert":  # FR-LESSON-4 step 2b; a revert restores the saved bytes (FR-LESSON-30)
         fallbacks = json.dumps(with_fallbacks(validated.notebook), ensure_ascii=False).encode("utf-8")
         candidate = validate(fallbacks)
         if candidate.sha256 != validated.sha256:

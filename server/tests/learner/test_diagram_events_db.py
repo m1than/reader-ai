@@ -1,4 +1,5 @@
-"""SRV-LEARNER diagram events (diagram_revision FR-LEARNER-26) and graph answers (FR-LEARNER-6) over Postgres. [api]
+"""SRV-LEARNER diagram events (diagram_revision FR-LEARNER-26) and graph answers (FR-LEARNER-6), over
+Postgres. [api]
 
 @trace FR-LEARNER-5 FR-LEARNER-6 FR-LEARNER-26
 """
@@ -107,7 +108,9 @@ async def test_a_review_session_refuses_diagram_events(pg: Pg, tmp_path: Path) -
             w, "SELECT id FROM learner_routes WHERE owner_id = :o AND action = 'review'", o=w.users[handle]
         )
         async with client(w, handle) as c:
-            r = await c.post("/api/learner/sessions", json={"session_id": new_id(), "route_id": found[0]["id"]})
+            r = await c.post(
+                "/api/learner/sessions", json={"session_id": new_id(), "route_id": found[0]["id"]}
+            )
             assert r.status_code == 201, r.text
             sid = r.json()["session_id"]
             results = await post(
@@ -163,9 +166,7 @@ async def test_drawn_needs_the_draw_or_completion_role_and_valid_pairs(pg: Pg, t
                 drawn(sid, "f01-explain", "dia:fork", [["a", "a"]]),
             )
             assert _codes(bad) == [("refused", "event_invalid")] * 2
-            (ok,) = await post(
-                c, drawn(sid, "f01-explain", "dia:fork", [["a", "b"], ["c", "a"], ["a", "b"]])
-            )
+            (ok,) = await post(c, drawn(sid, "f01-explain", "dia:fork", [["a", "b"], ["c", "a"], ["a", "b"]]))
         assert ok == {"id": str(derived), "status": "inserted"}
         row = await _row(w, gap, derived)
         assert (row["kind"], row["diagram_role"], row["cell_id"]) == ("diagram_drawn", "draw", "f01-explain")
@@ -195,7 +196,8 @@ async def test_graph_answers_are_graded_from_the_stored_key(pg: Pg, tmp_path: Pa
             )
             assert (right["outcome"], right["attempt"]) == ("correct", 2)
             (skip,) = await post(c, answer(sid, "g1", [], cell_id="f01-check"))
-            assert skip["outcome"] == "skipped" and "attempt" not in skip
+            assert skip["outcome"] == "skipped"
+            assert "attempt" not in skip
             refused = await post(
                 c,
                 answer(sid, "g1", [["x", "nope"]], cell_id="f01-check"),
@@ -208,14 +210,23 @@ async def test_graph_answers_are_graded_from_the_stored_key(pg: Pg, tmp_path: Pa
             " WHERE owner_id = :o AND kind = 'answer' AND item_id = 'g1' ORDER BY seq",
             o=w.users[handle],
         )
-        assert [r["outcome"] for r in graded] == ["wrong", "correct", "skipped"]  # refused pairs wrote nothing
+        assert [r["outcome"] for r in graded] == [
+            "wrong",
+            "correct",
+            "skipped",
+        ]  # refused pairs wrote nothing
         assert [r["attempt"] for r in graded] == [1, 2, None]
         assert {r["answer_type"] for r in graded} == {"graph"}
         first = _jsonb(graded[0]["detail"])
         assert first["response"] == [["x", "y"], ["y", "x"]]
         assert (first["missing"], first["reversed"], first["extra"]) == (1, 0, 0)
         skipped = _jsonb(graded[2]["detail"])
-        assert (skipped["response"], skipped["missing"], skipped["reversed"], skipped["extra"]) == ([], 3, 0, 0)
+        assert (skipped["response"], skipped["missing"], skipped["reversed"], skipped["extra"]) == (
+            [],
+            3,
+            0,
+            0,
+        )
     finally:
         await w.engine.dispose()
 
@@ -233,7 +244,12 @@ async def test_a_diagram_event_counts_as_activity_in_the_idle_sweep(pg: Pg, tmp_
         window = timedelta(hours=rules.idle_end_hours)
         recorded = row["recorded_at"]
         at_window = [s for _, s in await store.idle_sessions(w.engine, recorded + window, rules)]
-        after_window = [s for _, s in await store.idle_sessions(w.engine, recorded + window * 1 + timedelta(minutes=1), rules)]
+        after_window = [
+            s
+            for _, s in await store.idle_sessions(
+                w.engine, recorded + window * 1 + timedelta(minutes=1), rules
+            )
+        ]
         assert uuid.UUID(sid) not in at_window  # the shown event is the last activity
         assert uuid.UUID(sid) in after_window
     finally:

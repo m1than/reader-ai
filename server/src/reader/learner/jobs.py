@@ -233,7 +233,7 @@ async def diagnose(
             )
             route_action = "review" if t.rule.startswith("gap.") else None
             statement = await _persisted_statement(conn, owner_id, t.rule, t.concept, t.events)
-            if statement is None:  # FR-LEARNER-11: a genuinely new transition gets the current rules_version's id
+            if statement is None:  # FR-LEARNER-11: a new transition gets the current rules_version's id
                 statement = _sha([t.rule, t.concept, sorted(str(e) for e in t.events), rules.rules_version])
                 done = await conn.execute(
                     text(

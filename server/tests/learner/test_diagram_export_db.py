@@ -39,9 +39,9 @@ DIAGRAM_KINDS = ("diagram_shown", "diagram_drawn")
 GOOD = [["x", "y"], ["y", "x"], ["y", "z"]]
 BAD = [["x", "y"], ["z", "x"]]
 COLUMNS = (
-    "id, recorded_at, kind, session_id, course_id, lesson_id, revision_sha256, session_kind, serve_id, cell_id,"
-    " item_id, cell_kind, answer_type, concepts, outcome, attempt, served_as, statement_id, route_id, detail,"
-    " diagram_id, diagram_role, diagram_roles, rules_version, registry_version"
+    "id, recorded_at, kind, session_id, course_id, lesson_id, revision_sha256, session_kind, serve_id,"
+    " cell_id, item_id, cell_kind, answer_type, concepts, outcome, attempt, served_as, statement_id,"
+    " route_id, detail, diagram_id, diagram_role, diagram_roles, rules_version, registry_version"
 )
 
 
@@ -61,8 +61,8 @@ async def _export(w: Any, owner: uuid.UUID) -> bytes:
 
 
 async def _log(w: Any, owner: uuid.UUID) -> list[dict[str, Any]]:
-    found = await rows(w, f"SELECT {COLUMNS} FROM learner_events WHERE owner_id = :o ORDER BY seq", o=owner)  # noqa: S608
-    return [dict(r) for r in found]
+    sql = f"SELECT {COLUMNS} FROM learner_events WHERE owner_id = :o ORDER BY seq"  # noqa: S608 - fixed columns
+    return [dict(r) for r in await rows(w, sql, o=owner)]
 
 
 async def _state(w: Any, owner: uuid.UUID, upto: int | None = None) -> Any:
@@ -104,7 +104,8 @@ async def test_export_keeps_the_five_columns_and_import_restores_them(pg: Pg, tm
         lines = [json.loads(line) for line in data.decode("utf-8").splitlines()]
         assert all(set(DIAGRAM_KEYS) <= set(line) for line in lines)  # null where unset
         start = next(line for line in lines if line["kind"] == "session_start")
-        assert start["diagram_roles"] == {"dia:fork": "worked"} and start["rules_version"] == 2
+        assert start["diagram_roles"] == {"dia:fork": "worked"}
+        assert start["rules_version"] == 2
         shown_line = next(line for line in lines if line["kind"] == "diagram_shown")
         assert (shown_line["diagram_id"], shown_line["diagram_role"]) == ("dia:fork", "worked")
         graded = next(line for line in lines if line["kind"] == "answer")
@@ -127,13 +128,17 @@ async def test_import_of_lines_without_the_new_keys_restores_nulls(pg: Pg, tmp_p
     try:
         source = await diagram_learner(w)
         await _diagram_session(w, source)
-        lines = [json.loads(line) for line in (await _export(w, w.users[source])).decode("utf-8").splitlines()]
+        lines = [
+            json.loads(line) for line in (await _export(w, w.users[source])).decode("utf-8").splitlines()
+        ]
         old = [
             {k: v for k, v in line.items() if k not in DIAGRAM_KEYS}
             for line in lines
             if line["kind"] not in DIAGRAM_KINDS and line.get("answer_type") != "graph"
         ]
-        data = "".join(json.dumps(line, sort_keys=True, ensure_ascii=False) + "\n" for line in old).encode("utf-8")
+        data = "".join(json.dumps(line, sort_keys=True, ensure_ascii=False) + "\n" for line in old).encode(
+            "utf-8"
+        )
         target = await _new_learner(w)
         async with w.engine.begin() as conn:
             await export.import_events(conn, target, data)
@@ -143,7 +148,8 @@ async def test_import_of_lines_without_the_new_keys_restores_nulls(pg: Pg, tmp_p
             " FROM learner_events WHERE owner_id = :o",
             o=target,
         )
-        assert restored and all(all(v is None for v in r.values()) for r in restored)
+        assert restored
+        assert all(all(v is None for v in r.values()) for r in restored)
     finally:
         await w.engine.dispose()
 

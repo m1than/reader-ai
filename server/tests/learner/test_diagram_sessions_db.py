@@ -47,7 +47,9 @@ def _two_diagrams() -> bytes:
         {
             "id": "dia:plain",
             "nodes": [{"id": "p", "label": "P"}, {"id": "q", "label": "Q"}],
-            "edges": [{"id": "pq", "from": "p", "to": "q", "rel": "produces", "cite": "spn:" + "0" * 64 + ":p4:0-1"}],
+            "edges": [
+                {"id": "pq", "from": "p", "to": "q", "rel": "produces", "cite": "spn:" + "0" * 64 + ":p4:0-1"}
+            ],
         }
     )
     cells = {c["id"]: c for c in doc["cells"]}
@@ -79,7 +81,9 @@ async def test_open_stores_the_roles_and_versions_and_a_retry_returns_them(pg: P
         handle = await diagram_learner(w)
         sid = new_id()
         async with client(w, handle) as c:
-            r = await c.post("/api/learner/sessions", json={"session_id": sid, "lesson_id": str(w.lessons[handle])})
+            r = await c.post(
+                "/api/learner/sessions", json={"session_id": sid, "lesson_id": str(w.lessons[handle])}
+            )
             assert r.status_code == 201, r.text
             body = r.json()
             assert body["diagram_roles"] == {"dia:fork": "worked"}  # dia:graph is shown by no cell
@@ -87,10 +91,17 @@ async def test_open_stores_the_roles_and_versions_and_a_retry_returns_them(pg: P
             stored = await _start(w, handle, sid)
             assert _jsonb(stored["diagram_roles"]) == body["diagram_roles"]
             assert (stored["rules_version"], stored["registry_version"]) == (2, body["registry_version"])
-            count = await rows(w, "SELECT count(*) AS n FROM learner_events WHERE owner_id = :o", o=w.users[handle])
-            retry = await c.post("/api/learner/sessions", json={"session_id": sid, "lesson_id": str(w.lessons[handle])})
-            assert retry.status_code == 200 and retry.json() == body
-            again = await rows(w, "SELECT count(*) AS n FROM learner_events WHERE owner_id = :o", o=w.users[handle])
+            count = await rows(
+                w, "SELECT count(*) AS n FROM learner_events WHERE owner_id = :o", o=w.users[handle]
+            )
+            retry = await c.post(
+                "/api/learner/sessions", json={"session_id": sid, "lesson_id": str(w.lessons[handle])}
+            )
+            assert retry.status_code == 200
+            assert retry.json() == body
+            again = await rows(
+                w, "SELECT count(*) AS n FROM learner_events WHERE owner_id = :o", o=w.users[handle]
+            )
             assert again == count
     finally:
         await w.engine.dispose()
@@ -104,7 +115,9 @@ async def test_a_retry_returns_the_persisted_registry_version(pg: Pg, tmp_path: 
         handle = await diagram_learner(w)
         sid = new_id()
         async with client(w, handle) as c:
-            opened = await c.post("/api/learner/sessions", json={"session_id": sid, "lesson_id": str(w.lessons[handle])})
+            opened = await c.post(
+                "/api/learner/sessions", json={"session_id": sid, "lesson_id": str(w.lessons[handle])}
+            )
             assert opened.status_code == 201, opened.text
             before = opened.json()["registry_version"]
             async with w.engine.begin() as conn:
@@ -120,7 +133,9 @@ async def test_a_retry_returns_the_persisted_registry_version(pg: Pg, tmp_path: 
             async with w.engine.connect() as conn:
                 current = (await kb.load(conn, w.users[handle])).version
             assert current != before  # the content owner's registry moved on
-            retry = await c.post("/api/learner/sessions", json={"session_id": sid, "lesson_id": str(w.lessons[handle])})
+            retry = await c.post(
+                "/api/learner/sessions", json={"session_id": sid, "lesson_id": str(w.lessons[handle])}
+            )
             assert retry.status_code == 200
             assert retry.json()["registry_version"] == before
             assert retry.json()["diagram_roles"] == {"dia:fork": "worked"}
@@ -136,7 +151,8 @@ async def test_a_session_started_before_learner_0002_opens_with_nulls(pg: Pg, tm
         session = await seed_session(w, handle, [("q2", "correct")], end=False)
         async with client(w, handle) as c:
             r = await c.post(
-                "/api/learner/sessions", json={"session_id": str(session), "lesson_id": str(w.lessons[handle])}
+                "/api/learner/sessions",
+                json={"session_id": str(session), "lesson_id": str(w.lessons[handle])},
             )
         assert r.status_code == 200, r.text
         body = r.json()
@@ -155,7 +171,9 @@ async def test_a_review_session_stores_an_empty_map(pg: Pg, tmp_path: Path) -> N
             w, "SELECT id FROM learner_routes WHERE owner_id = :o AND action = 'review'", o=w.users[handle]
         )
         async with client(w, handle) as c:
-            r = await c.post("/api/learner/sessions", json={"session_id": new_id(), "route_id": found[0]["id"]})
+            r = await c.post(
+                "/api/learner/sessions", json={"session_id": new_id(), "route_id": found[0]["id"]}
+            )
         assert r.status_code == 201, r.text
         assert r.json()["diagram_roles"] == {}
         assert isinstance(r.json()["rules_version"], int)
@@ -170,7 +188,9 @@ async def test_roles_follow_the_concept_state_disputes_and_a_pretest(pg: Pg, tmp
         handle = await _two_learner(w)
         session = await seed_session(w, handle, [("k2", "wrong"), ("k3", "wrong")], days_ago=1)
         await run_diagnose(w, handle, session)
-        statement = (await rows(w, "SELECT id FROM diagnoses WHERE owner_id = :o", o=w.users[handle]))[0]["id"]
+        statement = (await rows(w, "SELECT id FROM diagnoses WHERE owner_id = :o", o=w.users[handle]))[0][
+            "id"
+        ]
         async with client(w, handle) as c:
             first = await open_lesson(c, w.lessons[handle])
             assert first["diagram_roles"] == {"dia:fork": "draw", "dia:plain": "worked"}
@@ -207,7 +227,7 @@ async def test_roles_follow_the_concept_state_disputes_and_a_pretest(pg: Pg, tmp
 
 
 async def test_no_response_holds_a_key_pair_or_a_hidden_edge(pg: Pg, tmp_path: Path) -> None:
-    """FR-LEARNER-24: the graph key (x,y), (y,x), (y,z) and the hidden edges of dia:fork never leave the server."""
+    """FR-LEARNER-24: the graph key (x,y), (y,x), (y,z) and dia:fork's hidden edges never leave the server."""
     w = await make_world(pg, tmp_path)
     try:
         handle = await diagram_learner(w)
@@ -225,14 +245,23 @@ async def test_no_response_holds_a_key_pair_or_a_hidden_edge(pg: Pg, tmp_path: P
             return found
 
         async with client(w, handle) as c:
-            opened = await c.post("/api/learner/sessions", json={"session_id": new_id(), "lesson_id": str(w.lessons[handle])})
+            opened = await c.post(
+                "/api/learner/sessions", json={"session_id": new_id(), "lesson_id": str(w.lessons[handle])}
+            )
             sid = opened.json()["session_id"]
             posted = await c.post(
                 "/api/learner/events",
-                json={"events": [answer(sid, "g1", [["x", "y"]], cell_id="f01-check"), shown(sid, "f01-explain", "dia:fork")]},
+                json={
+                    "events": [
+                        answer(sid, "g1", [["x", "y"]], cell_id="f01-check"),
+                        shown(sid, "f01-explain", "dia:fork"),
+                    ]
+                },
             )
             params = {"course_id": str(w.courses[handle])}
-            responses = [opened, posted] + [await c.get(f"/api/learner/{p}", params=params) for p in ("state", "diagnoses", "routes")]
+            responses = [opened, posted] + [
+                await c.get(f"/api/learner/{p}", params=params) for p in ("state", "diagnoses", "routes")
+            ]
         for response in responses:
             assert response.status_code < 300, response.text
             assert not pairs(response.json(), set()) & hidden

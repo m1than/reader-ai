@@ -602,13 +602,15 @@ async def _diagram(
     course_owner: uuid.UUID,
     event: contract.Event,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """FR-LEARNER-26: the columns a diagram event copies from its session and the item, and its `detail` counts."""
+    """FR-LEARNER-26: the columns a diagram event copies from its session and item, and its detail counts."""
     if start.kind == "review":
         raise contract.Refused("event_invalid")
     if await _lesson_deleted(conn, start.lesson_id):
         raise contract.Refused("lesson_unknown")
     cell, diagram = str(event.get("cell_id")), str(event.get("diagram_id"))
-    revision = await lessons.graded_items_of(conn, blobs_root, course_owner, start.lesson_id, start.revision_sha256)
+    revision = await lessons.graded_items_of(
+        conn, blobs_root, course_owner, start.lesson_id, start.revision_sha256
+    )
     entry = None
     if revision is not None:
         entry = next((d for d in revision.diagrams if (d.cell_id, d.diagram_id) == (cell, diagram)), None)
@@ -621,9 +623,10 @@ async def _diagram(
             {"o": owner, "s": start.id},
         )
     ).first()
-    roles = None if versions is None or versions[0] is None else _jsonb(versions[0])
-    role = None if roles is None else roles.get(diagram)
-    if entry is None or role is None:  # not shown by the pinned revision, or no role (an old session)
+    if versions is None or versions[0] is None:  # no session_start, or an old one with NULL roles
+        raise contract.Refused("item_unknown")
+    role = _jsonb(versions[0]).get(diagram)
+    if entry is None or role is None:  # not shown by the pinned revision, or no role for it
         raise contract.Refused("item_unknown")
     values: dict[str, Any] = {
         "cell_id": cell,
@@ -661,6 +664,7 @@ async def post_event(
     """FR-LEARNER-5: one parsed event under the learner lock; contract.Refused for a per-item refusal."""
     await lock(conn, owner)
     diagram = str(event.get("diagram_id")) if event.kind in contract.DIAGRAM_KINDS else None
+    event_id: uuid.UUID | None
     if diagram is not None:  # FR-LEARNER-26: the tuple finds the stored row, also after an import
         found = await conn.execute(
             text(
@@ -677,12 +681,16 @@ async def post_event(
         event_id = event.id
         stored = (
             await conn.execute(
-                text("SELECT outcome, attempt, served_as FROM learner_events WHERE owner_id = :o AND id = :i"),
+                text(
+                    "SELECT outcome, attempt, served_as FROM learner_events WHERE owner_id = :o AND id = :i"
+                ),
                 {"o": owner, "i": event_id},
             )
         ).first()
         if stored is not None:
-            return _result(str(event_id), "duplicate", outcome=stored[0], attempt=stored[1], served_as=stored[2])
+            return _result(
+                str(event_id), "duplicate", outcome=stored[0], attempt=stored[1], served_as=stored[2]
+            )
     start = await session(conn, owner, event.session_id)
     if start is None:
         raise contract.Refused("session_unknown")
@@ -730,7 +738,8 @@ async def post_event(
             if it.answer_type == "graph":
                 outcome, extra_detail = _graph_outcome(it, event)
             else:
-                outcome = grading.grade(str(it.answer_type), it.answer, event.response, event.get("self_verdict"))
+                verdict = event.get("self_verdict")
+                outcome = grading.grade(str(it.answer_type), it.answer, event.response, verdict)
             values["outcome"] = outcome
             if outcome != "skipped":
                 earlier = (
@@ -772,7 +781,10 @@ async def post_event(
             raise contract.Refused("route_unknown")
         values["route_id"] = event.get("route_id")
     detail = json.dumps(
-        {**contract.detail_of(event), **extra_detail}, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        {**contract.detail_of(event), **extra_detail},
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
     ).encode("utf-8")
     if len(detail) > contract.DETAIL_BYTES:
         raise contract.Refused("detail_too_large")

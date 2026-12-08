@@ -1,5 +1,5 @@
-"""SRV-LEARNER migration learner_0002 (diagram_revision FR-LEARNER-2): the diagram kinds, the graph answer type,
-the diagram columns (FR-LEARNER-25, -26), their CHECKs and the unique tuple of the two diagram kinds.
+"""SRV-LEARNER migration learner_0002 (diagram_revision FR-LEARNER-2): the diagram kinds, the graph answer
+type, the diagram columns (FR-LEARNER-25, -26), their CHECKs and the unique tuple of the two diagram kinds.
 
 Revision ID: learner_0002
 Revises: learner_0001 (the same branch; depends on nothing new).
@@ -31,7 +31,8 @@ UPGRADE = (
     """ALTER TABLE learner_events
         ADD COLUMN diagram_id text NULL CHECK (char_length(diagram_id) BETWEEN 1 AND 64),
         ADD COLUMN diagram_role text NULL CHECK (diagram_role IN ('worked', 'completion', 'draw', 'none')),
-        ADD COLUMN diagram_roles jsonb NULL CHECK (diagram_roles IS NULL OR jsonb_typeof(diagram_roles) = 'object'),
+        ADD COLUMN diagram_roles jsonb NULL
+            CHECK (diagram_roles IS NULL OR jsonb_typeof(diagram_roles) = 'object'),
         ADD COLUMN rules_version integer NULL,
         ADD COLUMN registry_version integer NULL""",
     f"""ALTER TABLE learner_events ADD CONSTRAINT learner_events_diagram_required
@@ -44,16 +45,20 @@ UPGRADE = (
     "ALTER TABLE learner_events ADD CONSTRAINT learner_events_roles_only"
     " CHECK (diagram_roles IS NULL OR kind = 'session_start')",
     f"""ALTER TABLE learner_events ADD CONSTRAINT learner_events_versions_only
-        CHECK ((rules_version IS NULL AND registry_version IS NULL) OR kind = 'session_start' OR {_DIAGRAM})""",
-    f"CREATE UNIQUE INDEX learner_events_diagram_once ON learner_events (owner_id, session_id, diagram_id, kind)"
+        CHECK ((rules_version IS NULL AND registry_version IS NULL)
+            OR kind = 'session_start' OR {_DIAGRAM})""",
+    "CREATE UNIQUE INDEX learner_events_diagram_once"
+    " ON learner_events (owner_id, session_id, diagram_id, kind)"
     f" WHERE {_DIAGRAM}",
 )
 
-# Refused while a diagram row or any graph answer type exists: the old CHECKs would refuse them (FR-LEARNER-2).
+# Refused while a diagram row or any graph answer type exists: the old CHECKs would refuse them
+# (FR-LEARNER-2). Its message is the one the tests match.
 DOWNGRADE = (
-    f"""DO $$
+    """DO $$
     BEGIN
-        IF EXISTS (SELECT 1 FROM learner_events WHERE {_DIAGRAM} OR answer_type = 'graph') THEN
+        IF EXISTS (SELECT 1 FROM learner_events WHERE kind IN ('diagram_shown', 'diagram_drawn')
+                OR answer_type = 'graph') THEN
             RAISE EXCEPTION 'learner_0002 downgrade refused: diagram or graph rows exist';
         END IF;
     END

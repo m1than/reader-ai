@@ -1,5 +1,6 @@
-"""SRV-LESSON diagrams over Postgres (diagram_revision FR-LESSON-2, FR-LESSON-4 step 2b and the revert exception,
-FR-LESSON-34): VEC-LESSON-5's base and cases written through the store, the stored sha256 and the graded reads. [db]
+"""SRV-LESSON diagrams over Postgres (diagram_revision FR-LESSON-2, FR-LESSON-4 step 2b and the revert
+exception, FR-LESSON-34): VEC-LESSON-5's base and cases written through the store, the stored sha256 and
+the graded reads. [db]
 
 @trace FR-LESSON-2 FR-LESSON-4 FR-LESSON-34
 """
@@ -18,7 +19,9 @@ from sqlalchemy import text
 from .conftest import F01, FIXTURES, Pg, apply_ops, course_and_lesson, need, refusal, scalar, world, write
 
 pytestmark = pytest.mark.anyio
-VEC: dict[str, Any] = YAML(typ="safe", pure=True).load((FIXTURES / "diagrams.yaml").read_text(encoding="utf-8"))
+VEC: dict[str, Any] = YAML(typ="safe", pure=True).load(
+    (FIXTURES / "diagrams.yaml").read_text(encoding="utf-8")
+)
 CASES: dict[str, dict[str, Any]] = {c["id"]: c for c in VEC["cases"]}
 EXPLAIN = "f01-explain"
 LAB = "f01-lab"
@@ -75,7 +78,9 @@ async def test_the_stored_bytes_written_again_are_the_same_revision(pg: Pg, tmp_
 
 
 @pytest.mark.parametrize("case", ["stale-block-rewritten", "block-in-a-cell-without-diagram-removed"])
-async def test_a_stale_block_is_rewritten_and_a_stray_block_removed(pg: Pg, tmp_path: Path, case: str) -> None:
+async def test_a_stale_block_is_rewritten_and_a_stray_block_removed(
+    pg: Pg, tmp_path: Path, case: str
+) -> None:
     w = await world(pg, tmp_path)
     try:
         _, lesson = await course_and_lesson(w, "ivan")
@@ -126,7 +131,9 @@ async def test_a_legacy_revision_reverts_to_its_exact_bytes(pg: Pg, tmp_path: Pa
         _, lesson = await course_and_lesson(w, "ivan")
         legacy = json.loads(F01)
         explain = cell(legacy, EXPLAIN)
-        explain["source"] = joined(explain["source"]) + "\n\n" + MARKER  # a stale block in a historical revision
+        explain["source"] = (
+            joined(explain["source"]) + "\n\n" + MARKER
+        )  # a stale block in a historical revision
         validated = schema.validate(json.dumps(legacy, ensure_ascii=False).encode("utf-8"))
         need("reader.blobs").put(w.blobs, validated.canonical)  # the pre-revision write path: no step 2b
         async with w.engine.begin() as conn:
@@ -177,7 +184,11 @@ async def test_graded_items_of_returns_the_diagrams_and_the_graph_keys(pg: Pg, t
         assert revision is not None
         want = VEC["expected"]["cell_diagrams"][0]
         (got,) = revision.diagrams
-        assert (got.diagram_id, got.cell_id, got.concept) == (want["diagram_id"], want["cell_id"], want["concept"])
+        assert (got.diagram_id, got.cell_id, got.concept) == (
+            want["diagram_id"],
+            want["cell_id"],
+            want["concept"],
+        )
         assert (list(got.nodes), [list(e) for e in got.edges], list(got.blank)) == (
             want["nodes"],
             want["edges"],

@@ -1,5 +1,5 @@
-"""SRV-LEARNER observability of diagram events (diagram_revision FR-LEARNER-20): no diagram id, pair, role or count
-in a log record; the `detail` source scan admits grading.py, which builds the graph counts. [api]
+"""SRV-LEARNER observability of diagram events (diagram_revision FR-LEARNER-20): no diagram id, pair, role
+or count in a log record; the `detail` source scan admits grading.py, which builds the graph counts. [api]
 
 @trace FR-LEARNER-20
 """
@@ -63,7 +63,8 @@ async def test_no_canary_or_diagram_content_in_any_log_record(pg: Pg, tmp_path: 
         for secret in SECRETS:
             assert secret not in text, secret
         lines = [r.getMessage() for r in caplog.records if r.name == "reader.learner"]
-        assert lines and all(LINE.match(line) for line in lines)
+        assert lines
+        assert all(LINE.match(line) for line in lines)
     finally:
         await w.engine.dispose()
 

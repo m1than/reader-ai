@@ -935,6 +935,10 @@ diagram_revision:
     Red, database layer (2026-12-08, V/learning-rev): the database tests of this block carry their @trace in the new
     file tests/lessons/test_lessons_diagrams_db.py (FR-LESSON-2, -4, -34), because the in-force files are not changed
     (H2). The requirement texts are unchanged; the tests fail until the Green group for each lands.
+  green_db: >-
+    Green, database layer (2026-12-08): step 2b of FR-LESSON-4 (a new write stores the Mermaid fallback, a revert
+    restores the saved bytes), and graded_items_of's diagrams and graph keys (FR-LESSON-34), pass
+    tests/lessons/test_lessons_diagrams_db.py. Lint of that file: line lengths and the module docstring only.
   promotion: >-
     Promoted from this block (2026-12-08): FR-LESSON-36 joined `requirements` and VEC-LESSON-5 joined `vectors` as
     stubs; their `proposed_requirements` and `proposed_vectors` texts are normative. The revised ids keep their

@@ -1,5 +1,5 @@
-"""SRV-LEARNER migration learner_0002 (diagram_revision FR-LEARNER-2): new kinds, answer type and columns, their
-CHECKs, the unique tuple of the diagram kinds, and the downgrade refusals. [db]
+"""SRV-LEARNER migration learner_0002 (diagram_revision FR-LEARNER-2): new kinds, answer type and columns,
+their CHECKs, the unique tuple of the diagram kinds, and the downgrade refusals. [db]
 
 @trace FR-LEARNER-2
 """
@@ -36,8 +36,19 @@ async def _event(w: Any, handle: str, kind: str, session: uuid.UUID, **extra: An
     return event_id
 
 
+async def _downgrade(w: Any, statements: tuple[str, ...]) -> None:
+    """Runs the migration's DOWNGRADE statements in one transaction, as Alembic does."""
+    from sqlalchemy import text
+
+    async with w.engine.begin() as conn:
+        for statement in statements:
+            await conn.execute(text(statement))
+
+
 async def _columns(w: Any) -> set[str]:
-    found = await rows(w, "SELECT column_name FROM information_schema.columns WHERE table_name = 'learner_events'")
+    found = await rows(
+        w, "SELECT column_name FROM information_schema.columns WHERE table_name = 'learner_events'"
+    )
     return {r["column_name"] for r in found}
 
 
@@ -72,8 +83,17 @@ async def test_upgrade_accepts_the_diagram_kinds_columns_and_graph(pg: Pg, tmp_p
         with pytest.raises(Exception, match=r"unique|duplicate"):
             await _event(w, "anna", "diagram_shown", session, **base, **versions)
         await _event(
-            w, "anna", "answer", session, cell_id="f01-check", item_id="g1", answer_type="graph",
-            outcome="wrong", attempt=1, served_as="in_lesson", concepts=["con:catch-up-probability"],
+            w,
+            "anna",
+            "answer",
+            session,
+            cell_id="f01-check",
+            item_id="g1",
+            answer_type="graph",
+            outcome="wrong",
+            attempt=1,
+            served_as="in_lesson",
+            concepts=["con:catch-up-probability"],
         )
     finally:
         await w.engine.dispose()
@@ -98,7 +118,6 @@ async def test_downgrade_restores_the_old_checks_without_diagram_rows(pg: Pg, tm
 
 
 async def test_downgrade_refuses_a_diagram_row(pg: Pg, tmp_path: Path) -> None:
-    from sqlalchemy import text
 
     migration = need("reader.learner.migrations.learner_0002")
     w = await make_world(pg, tmp_path)
@@ -106,13 +125,18 @@ async def test_downgrade_refuses_a_diagram_row(pg: Pg, tmp_path: Path) -> None:
         session = uuid.uuid4()
         await _event(w, "anna", "session_start", session, session_kind="lesson")
         await _event(
-            w, "anna", "diagram_shown", session, cell_id="f01-explain", diagram_id="dia:a",
-            diagram_role="worked", rules_version=2, registry_version=0,
+            w,
+            "anna",
+            "diagram_shown",
+            session,
+            cell_id="f01-explain",
+            diagram_id="dia:a",
+            diagram_role="worked",
+            rules_version=2,
+            registry_version=0,
         )
-        with pytest.raises(Exception):  # noqa: B017 - the migration's own RAISE, whatever its text
-            async with w.engine.begin() as conn:
-                for statement in migration.DOWNGRADE:
-                    await conn.execute(text(statement))
+        with pytest.raises(Exception, match="downgrade refused"):
+            await _downgrade(w, migration.DOWNGRADE)
         assert set(DIAGRAM_COLUMNS) <= await _columns(w)  # nothing restored
         assert await scalar(w, "SELECT count(*) FROM learner_events WHERE kind = 'diagram_shown'") == 1
     finally:
@@ -122,7 +146,6 @@ async def test_downgrade_refuses_a_diagram_row(pg: Pg, tmp_path: Path) -> None:
 @pytest.mark.parametrize("kind", ["answer", "serve"])
 async def test_downgrade_refuses_a_graph_answer_type(pg: Pg, tmp_path: Path, kind: str) -> None:
     """Two separate refusals: an `answer` row and a `serve` row with answer_type 'graph', no diagram row."""
-    from sqlalchemy import text
 
     migration = need("reader.learner.migrations.learner_0002")
     w = await make_world(pg, tmp_path)
@@ -130,11 +153,11 @@ async def test_downgrade_refuses_a_graph_answer_type(pg: Pg, tmp_path: Path, kin
         session = uuid.uuid4()
         await _event(w, "anna", "session_start", session, session_kind="lesson")
         extra = {"outcome": "wrong", "attempt": 1} if kind == "answer" else {"served_as": "in_lesson"}
-        await _event(w, "anna", kind, session, cell_id="f01-check", item_id="g1", answer_type="graph", **extra)
-        with pytest.raises(Exception):  # noqa: B017 - the migration's own RAISE, whatever its text
-            async with w.engine.begin() as conn:
-                for statement in migration.DOWNGRADE:
-                    await conn.execute(text(statement))
+        await _event(
+            w, "anna", kind, session, cell_id="f01-check", item_id="g1", answer_type="graph", **extra
+        )
+        with pytest.raises(Exception, match="downgrade refused"):
+            await _downgrade(w, migration.DOWNGRADE)
         assert set(DIAGRAM_COLUMNS) <= await _columns(w)  # nothing restored
     finally:
         await w.engine.dispose()

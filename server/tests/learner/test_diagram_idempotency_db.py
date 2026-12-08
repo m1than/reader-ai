@@ -1,5 +1,6 @@
-"""SRV-LEARNER idempotency of diagram events (diagram_revision INV-LEARNER-2): a retry with another body keeps the
-first row, and after export and import into another owner a replay still finds the one row. [db, Hypothesis]
+"""SRV-LEARNER idempotency of diagram events (diagram_revision INV-LEARNER-2): a retry with another body keeps
+the first row, and after export and import into another owner a replay still finds the one row.
+[db, Hypothesis]
 
 @trace INV-LEARNER-2
 """
@@ -86,7 +87,8 @@ async def test_retries_with_other_bodies_keep_the_first_shown_row(pg: Pg, tmp_pa
                 o=w.users[handle],
                 s=uuid.UUID(sid),
             )
-            assert len(stored) == 1 and str(stored[0]["id"]) == first[0]["id"]
+            assert len(stored) == 1
+            assert str(stored[0]["id"]) == first[0]["id"]
             assert _jsonb(stored[0]["detail"]) == {"client": CLIENTS[0]}
     finally:
         await w.engine.dispose()
@@ -110,7 +112,8 @@ async def test_a_drawn_retry_with_other_pairs_keeps_the_first_row(pg: Pg, tmp_pa
             "SELECT detail FROM learner_events WHERE owner_id = :o AND kind = 'diagram_drawn'",
             o=w.users[handle],
         )
-        assert len(stored) == 1 and _jsonb(stored[0]["detail"])["pairs"] == [["a", "b"], ["c", "a"]]
+        assert len(stored) == 1
+        assert _jsonb(stored[0]["detail"])["pairs"] == [["a", "b"], ["c", "a"]]
     finally:
         await w.engine.dispose()
 
@@ -139,7 +142,8 @@ async def test_a_replay_after_import_to_another_owner_finds_the_imported_row(pg:
         after = await rows(
             w, "SELECT id, detail FROM learner_events WHERE owner_id = :o AND kind = 'diagram_shown'", o=uid
         )
-        assert after == before and _jsonb(after[0]["detail"]) == {"client": CLIENTS[0]}
+        assert after == before
+        assert _jsonb(after[0]["detail"]) == {"client": CLIENTS[0]}
         with pytest.raises(Exception, match=r"unique|duplicate"):
             await execute(
                 w,
@@ -153,8 +157,11 @@ async def test_a_replay_after_import_to_another_owner_finds_the_imported_row(pg:
                 l=w.lessons[source],
                 r=w.shas[source],
             )
-        assert await scalar(
-            w, "SELECT count(*) FROM learner_events WHERE owner_id = :o AND kind = 'diagram_shown'", o=uid
-        ) == 1
+        assert (
+            await scalar(
+                w, "SELECT count(*) FROM learner_events WHERE owner_id = :o AND kind = 'diagram_shown'", o=uid
+            )
+            == 1
+        )
     finally:
         await w.engine.dispose()

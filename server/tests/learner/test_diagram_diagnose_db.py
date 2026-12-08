@@ -1,5 +1,5 @@
-"""SRV-LEARNER diagnosis identity across a rules deploy (diagram_revision FR-LEARNER-11) and the review route's
-guaranteed item and minutes cut (FR-LEARNER-13) over Postgres. [db]
+"""SRV-LEARNER diagnosis identity across a rules deploy (diagram_revision FR-LEARNER-11) and the review
+route's guaranteed item and minutes cut (FR-LEARNER-13), over Postgres. [db]
 
 @trace FR-LEARNER-11 FR-LEARNER-13
 """
@@ -9,7 +9,6 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
-import uuid
 from pathlib import Path
 from typing import Any
 
@@ -23,8 +22,8 @@ from .conftest import (
     need,
     new_id,
     open_lesson,
-    rows,
     route_learner,
+    rows,
     run_diagnose,
     seed_session,
 )
@@ -38,17 +37,21 @@ def _jsonb(value: Any) -> Any:
 
 
 def _hash(rule: str, concept: str, events: list[Any], version: int) -> str:
-    """The id formula of FR-LEARNER-11: sha256 of the canonical JSON of [rule, concept, sorted events, version]."""
+    """FR-LEARNER-11's id formula: sha256 of the canonical JSON of [rule, concept, sorted events, version]."""
     text = json.dumps([rule, concept, sorted(str(e) for e in events), version], separators=(",", ":"))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 async def _diagnoses(w: Any, handle: str) -> list[Any]:
-    return await rows(w, "SELECT * FROM diagnoses WHERE owner_id = :o ORDER BY created_at, id", o=w.users[handle])
+    return await rows(
+        w, "SELECT * FROM diagnoses WHERE owner_id = :o ORDER BY created_at, id", o=w.users[handle]
+    )
 
 
 async def _routes(w: Any, handle: str) -> list[Any]:
-    return await rows(w, "SELECT * FROM learner_routes WHERE owner_id = :o ORDER BY created_at, id", o=w.users[handle])
+    return await rows(
+        w, "SELECT * FROM learner_routes WHERE owner_id = :o ORDER BY created_at, id", o=w.users[handle]
+    )
 
 
 async def test_a_rules_deploy_reuses_the_statement_and_its_route(pg: Pg, tmp_path: Path) -> None:
@@ -85,7 +88,11 @@ async def test_a_rejected_route_stays_rejected_across_a_rules_deploy(pg: Pg, tmp
             sid = (await open_lesson(c, w.lessons[handle]))["session_id"]
             declined = await c.post(
                 "/api/learner/events",
-                json={"events": [{"id": new_id(), "kind": "decline", "session_id": sid, "route_id": review["id"]}]},
+                json={
+                    "events": [
+                        {"id": new_id(), "kind": "decline", "session_id": sid, "route_id": review["id"]}
+                    ]
+                },
             )
         assert declined.json()["results"][0]["status"] == "inserted"
         await run_diagnose(w, handle, session)
@@ -121,7 +128,13 @@ async def test_a_new_transition_records_rules_version_2_and_its_hash(pg: Pg, tmp
     ],
 )
 async def test_the_review_route_leads_with_the_guaranteed_item_and_cuts_by_minutes(
-    pg: Pg, tmp_path: Path, minutes: int | None, budget: int | None, items: list[str], total: int, optional: bool
+    pg: Pg,
+    tmp_path: Path,
+    minutes: int | None,
+    budget: int | None,
+    items: list[str],
+    total: int,
+    optional: bool,
 ) -> None:
     """FR-LEARNER-13 over the pool [c1, g, c2] of con:second (a graph item g between two checks)."""
     w = await make_world(pg, tmp_path)

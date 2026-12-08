@@ -487,7 +487,7 @@ GRAPH_ITEM: dict[str, Any] = {
 
 
 def diagram_notebook(fork_concept: str | None = None) -> bytes:
-    """F01 with VEC-LESSON-4's graded ops, dia:fork shown by f01-explain (its concept `fork_concept` when given),
+    """F01 with VEC-LESSON-4's graded ops, dia:fork shown by f01-explain (concept `fork_concept` when given),
     and the graph item g1 of f01-check naming dia:graph (causes; key (x,y), (y,x), (y,z))."""
     doc = json.loads(graded_notebook())
     doc["metadata"]["reader"]["diagrams"] = diagram_specs()
