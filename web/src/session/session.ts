@@ -49,7 +49,10 @@ export const holdRenewal = (session: { session_id: string }, open: (ended: strin
   renewers.set(ended, () => {
     renewing ??= open(ended).then((next) => {
       if (next === null) renewing = null;
-      else holdRenewal(next, open);
+      else {
+        holdRenewal(next, open);
+        renewers.delete(ended);
+      }
       return next;
     });
     return renewing;
@@ -114,7 +117,10 @@ export const createLessonSessions = ({
         if (open?.session_id !== ended.session_id) return null;
         release();
         const next = await sessions.open(lessonId);
-        if (next !== null) onRenewed?.(next);
+        if (next !== null) {
+          onRenewed?.(next);
+          renewers.delete(ended.session_id);
+        }
         return next;
       })().then((next) => {
         if (next === null) renewing = null;
