@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse as parseYaml } from 'yaml';
 import { staleBuilds } from './stale.mjs';
 
 const web = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -79,7 +80,10 @@ const readRun = () => {
   return null;
 };
 const withDraft = (l) => (l.lesson_id === 'w02' && compile.phase !== 'none' ? { ...l, latest_sha256: DRAFT_SHA } : l);
-const lessonsList = () => ({ lessons: fixtures.list.lessons.map(withDraft) });
+// WEB-SESSION (VEC-SESSION-1 to -3): the session lessons (next-step.yaml's base lessons) are listed with the WEB-UI lessons.
+const sessionFx = (name) => parseYaml(readFileSync(join(repo, 'spec/fixtures/WEB-SESSION', name), 'utf8'), { merge: true });
+const nextStepFx = sessionFx('next-step.yaml');
+const lessonsList = () => ({ lessons: [...fixtures.list.lessons.map(withDraft), ...nextStepFx.base.lessons.lessons] });
 
 const compileRoute = (method, path) => {
   if (method === 'GET' && path === '/api/compiles') {
@@ -126,7 +130,7 @@ const api = (method, path) => {
     return [o.status, o.body];
   }
   const rev = /^\/api\/lessons\/([^/]+)\/revisions\/([0-9a-f]{64})$/.exec(path);
-  if (method === 'GET' && rev) return [200, JSON.parse(notebook)];
+  if (method === 'GET' && rev) return [200, sessionRevisions.has(rev[2]) ? sessionNotebook(sessionRevisions.get(rev[2])) : JSON.parse(notebook)];
   if (method === 'POST' && path === '/api/kernel/sessions') return [201, { session_id: 'a'.repeat(32), lesson_id: 'w01' }];
   if (method === 'POST' && (/\/interrupt$/.test(path) || path === '/api/kernel/reset')) return [204, null];
   if (method === 'POST' && path === '/api/auth/signout') return [204, null];
@@ -187,6 +191,65 @@ const uploadRoute = (method, path, firstRun) => {
   return null;
 };
 
+// WEB-SESSION (VEC-SESSION-1 to -3, spec/fixtures/WEB-SESSION/*): the revisions the session lessons render, keyed by their
+// sha256 as the fixtures give them (64 hex digits, served under that sha). Lesson A1's revision also carries WEB-DIAGRAM's
+// graph check (d01-check) and its diagrams, so the answers suite has a graph item to submit. Unknown shas keep WEB-UI's.
+const SESSION_A1 = nextStepFx.ids.lesson_a1;
+const SESSION_A2 = nextStepFx.ids.lesson_a2;
+const A1_SHA = nextStepFx.base.lessons.lessons[0].latest_sha256;
+const frictionFx = sessionFx('friction.yaml');
+const servedFx = sessionFx('served.yaml');
+const graphLesson = JSON.parse(readFileSync(join(repo, 'spec/fixtures/WEB-DIAGRAM/lesson.json'), 'utf8'));
+/** A cell as nbformat: the fixture's reader metadata under metadata.reader; a lab is a code cell. */
+const nbCell = (cell) => {
+  const kind = cell.reader?.kind;
+  const base = { id: cell.cell_id ?? cell.id, source: kind === 'lab' ? '' : `${kind} ${cell.cell_id ?? cell.id}`, metadata: { reader: cell.reader ?? {} } };
+  return kind === 'lab' ? { ...base, cell_type: 'code', outputs: [], execution_count: null } : { ...base, cell_type: 'markdown' };
+};
+const sessionRevisions = new Map([
+  ...Object.entries(frictionFx.revisions).map(([sha, cells]) => [sha, { cells: cells.map(nbCell), diagrams: [] }]),
+  ...Object.entries(servedFx.revisions).map(([sha, rev]) => [sha, { cells: rev.cells.map(nbCell), diagrams: rev.notebook_reader.diagrams }]),
+]);
+sessionRevisions.get(A1_SHA).cells.push(...graphLesson.cells.filter((c) => c.id === 'd01-check'));
+sessionRevisions.get(A1_SHA).diagrams = graphLesson.metadata.reader.diagrams;
+const sessionNotebook = (rev) => ({ cells: rev.cells, metadata: { reader: { diagrams: rev.diagrams } }, nbformat: 4, nbformat_minor: 5 });
+// The outcome an answer gets (learner/grading.py, in short): only a skip (a null response) is `skipped`; choice, number and
+// exact compare with the key; a self item takes the learner's verdict; a graph answer's pairs are `wrong` (the stub keeps
+// no reference diagram of its own).
+const gradeAnswer = (event) => {
+  if (event.kind !== 'answer') return null;
+  if (event.response === null) return 'skipped';
+  for (const rev of sessionRevisions.values()) {
+    const cell = rev.cells.find((c) => c.id === event.cell_id);
+    const item = cell?.metadata?.reader?.items?.find((i) => i.id === event.item_id);
+    if (item === undefined) continue;
+    const answer = item.answer;
+    if (answer.type === 'choice') return event.response === answer.correct ? 'correct' : 'wrong';
+    if (answer.type === 'number') return Number(event.response) === answer.value ? 'correct' : 'wrong';
+    if (answer.type === 'exact') return (answer.values ?? []).includes(String(event.response).trim()) ? 'correct' : 'wrong';
+    if (answer.type === 'self') return event.self_verdict === 'correct' ? 'correct' : 'wrong';
+  }
+  if (Array.isArray(event.response)) return 'wrong';
+  return null;
+};
+
+// The open bodies (SRV-LEARNER `_session_body`): a review session's served items are the route's items, as the schedule
+// serves them; the lesson sessions are VEC-SESSION-3's case bodies (A2 as the case gives it; A1 serves the case's dispute
+// item of its own lesson). The `$session_id` placeholder of the fixtures is the client's session id.
+const withSessionId = (value, sessionId) => JSON.parse(JSON.stringify(value).replaceAll('"$session_id"', JSON.stringify(sessionId)));
+const checksBody = servedFx.cases.find((c) => c.id === 'lesson-session-with-checks').response.body;
+const openBody = (req) => {
+  if (req.route_id !== undefined) {
+    const route = frictionFx.stubs.route.routes.find((r) => r.id === req.route_id);
+    if (route === undefined) return null;
+    const served = route.items.map((item, i) => ({ serve_id: `5e000000-0000-5000-8000-0000000000c${i + 1}`, ...item, served_as: 'review' }));
+    return { session_id: req.session_id, session_kind: 'review', lesson_id: served[0].lesson_id, revision_sha256: served[0].revision_sha256, diagram_roles: {}, rules_version: 2, registry_version: 1, served };
+  }
+  if (req.lesson_id === SESSION_A2) return withSessionId(checksBody, req.session_id);
+  if (req.lesson_id === SESSION_A1) return { ...withSessionId(checksBody, req.session_id), revision_sha256: A1_SHA, served: [checksBody.served[1]] };
+  return { session_id: req.session_id, session_kind: 'lesson', lesson_id: req.lesson_id, revision_sha256: null, diagram_roles: null, rules_version: 1, registry_version: 1, served: [] };
+};
+
 // WEB-SESSION (paired WEB-UI session_revision change): the session routes answer with the shapes of the real routes
 // (VEC-SESSION-1 and VEC-SESSION-2's bodies, in short). A fresh owner has a resume step, no due card, no offered route.
 const SESSION_DAY = '2026-12-08';
@@ -200,16 +263,18 @@ const sessionRoute = (method, path, body) => {
   if (method === 'GET' && path === '/api/habit/intention') return ok({ intention: null, prefill: { obstacle: null, if_then: null } });
   if (method === 'POST' && path === '/api/habit/intention') return ok({ course_id: 'c', cue_time: body.cue_time ?? null });
   if (method === 'POST' && path === '/api/habit/entries') return [201, { id: body.id, status: 'inserted' }];
-  if (method === 'GET' && path === '/api/learner/routes') return ok({ routes: [] });
+  if (method === 'GET' && path === '/api/learner/routes') return ok({ routes: frictionFx.stubs.route.routes });
   if (method === 'GET' && path === '/api/learner/state') return ok({ concepts: [] });
   if (method === 'GET' && path === '/api/learner/diagnoses') return ok({ diagnoses: [] });
   if (method === 'GET' && path === '/api/recall/due') return ok({ day: SESSION_DAY, due_count: 0, reviewed_today: 0, cards: [] });
   if (method === 'GET' && path === '/api/recall/cards') return ok({ day: SESSION_DAY, rated_count: 0, cards: [] });
-  if (method === 'POST' && path === '/api/learner/sessions')
-    return ok({ session_id: body.session_id, session_kind: 'lesson', lesson_id: body.lesson_id, revision_sha256: null, diagram_roles: null, rules_version: 1, registry_version: 1, served: [] });
+  if (method === 'POST' && path === '/api/learner/sessions') {
+    const opened = openBody(body);
+    return opened === null ? [404, { error: 'route_unknown' }] : [201, opened];
+  }
   if (method === 'POST' && /^\/api\/learner\/sessions\/[^/]+\/end$/.test(path)) return ok({ session_id: path.split('/')[4], ended: true });
   if (method === 'POST' && path === '/api/learner/events')
-    return ok({ results: (body.events ?? []).map((e) => ({ id: e.id ?? null, status: 'inserted', outcome: null, attempt: 1 })) });
+    return ok({ results: (body.events ?? []).map((e) => ({ id: e.id ?? null, status: 'inserted', outcome: gradeAnswer(e), attempt: 1 })) });
   return null;
 };
 

@@ -96,7 +96,11 @@ export function ServedChecks({
   return (
     <section aria-labelledby="checks-title" className="served-checks">
       <h2 id="checks-title">{t('checks.title')}</h2>
-      {bar ? <a href="#checks-title">{t('checks.bar', { count: unanswered })}</a> : null}
+      {bar ? (
+        <a href="#checks-title" aria-label={t('checks.bar_name', { count: unanswered })}>
+          {t('checks.bar', { count: unanswered })}
+        </a>
+      ) : null}
       {current !== undefined ? (
         <>
           <CheckItem

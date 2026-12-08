@@ -39,6 +39,7 @@ const flat: Readonly<Record<string, string>> = {
   'checks.title': 'Проверки на сегодня',
   'focus.button': 'Режим фокуса',
   'checks.bar': 'Непроверенных: {count}',
+  'checks.bar_name': 'Проверки на сегодня, непроверенных: {count}',
   // session close (FR-SESSION-10)
   'close.button': 'Завершить',
   'close.summary': 'Итог сессии',
