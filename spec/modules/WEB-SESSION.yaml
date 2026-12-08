@@ -343,8 +343,11 @@ requirements:
       navigation through a step control continues the window it started in. The window also **restarts** (a new start,
       the count back to 0) when the module ends a session (Close, a lesson change in the home or the deck, "Not now",
       FR-SESSION-2's end on leaving; an end caused by a step control's navigation restarts it just before that
-      control's activation, so the activation counts), and when `document.visibilityState` becomes `visible` after being `hidden`. So
-      the home's resume click and the lab's Run share one window; a lesson opened from `/lessons` 40 minutes after an
+      control's activation, so the activation counts), and when `document.visibilityState` becomes `visible` after being `hidden`.
+      Nothing else restarts it: a tab that stays visible while the learner is idle keeps its window, so an entry whose
+      first study action comes after such an idle spell is posted with the long `elapsed_ms` and counted outside the
+      budget by SRV-HABIT's `within_nfr` (intended: the measure is the time from the step being shown to the first study
+      action, and an idle visible tab is part of it). So the home's resume click and the lab's Run share one window; a lesson opened from `/lessons` 40 minutes after an
       earlier session starts its own; a second recall card from another lesson, rated after the home ended the first
       card's session, counts only its own reveal and rating; and a resume after a recall rating in the same home counts
       only the resume and Run (the home ends the card's session when its step moves to another lesson, FR-SESSION-6,
