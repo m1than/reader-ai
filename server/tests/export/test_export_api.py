@@ -312,7 +312,8 @@ async def test_events_with_foreign_course_or_lesson_are_omitted(dbs: Databases, 
         w,
         "INSERT INTO learner_events (id, owner_id, kind, session_id, course_id, lesson_id, revision_sha256,"
         " session_kind)"
-        " SELECT gen_random_uuid(), :anna, 'session_start', gen_random_uuid(), :course, :lesson, :sha, 'lesson'",
+        " SELECT gen_random_uuid(), :anna, 'session_start', gen_random_uuid(), :course, :lesson, :sha,"
+        " 'lesson'",
         anna=w.users["anna"], course=w.seeds["ivan"].courses["main"],
         lesson=w.seeds["ivan"].lessons["l1"], sha=w.seeds["ivan"].shas["v1"],
     )

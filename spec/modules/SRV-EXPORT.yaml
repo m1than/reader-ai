@@ -146,7 +146,7 @@ requirements:
       are read again, one at a time, while streaming, so an export holds its snapshot, at most one notebook (≤ 8 MiB,
       SRV-LESSON's cap) and one chunk.
     tests_planned:
-      - "test_export_api.py [db]: a second user's course, notebook, note, bookmark, tutor question, upload file, learner event (its detail), diagnosis and goal each carry a canary, and so does a note the second user wrote on the first user's lesson (owner_id ≠ user_id); the first user's archive contains no canary byte in any member, the second user's archive does (positive control, the foreign-authored note excepted: it is in neither)"
+      - "test_export_api.py [db]: a second user's course, notebook, note, bookmark, tutor question, upload file, learner event (its detail), diagnosis and goal each carry a canary, and so does a note the second user wrote on the first user's lesson (owner_id ≠ user_id); the first user's archive contains no canary byte in any member, the second user's archive does (positive control, the foreign-authored note excepted: it is in neither); a learner event whose owner is one user but whose course and lesson are another user's is omitted from that owner's events.jsonl, and the owner's own events remain (`test_events_with_foreign_course_or_lesson_are_omitted`)"
   - id: FR-EXPORT-3
     text: >-
       **Streaming.** `reader.export.archive.stream(snapshot, blobs_root)` is an async iterator of byte chunks: a
