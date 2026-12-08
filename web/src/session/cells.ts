@@ -42,6 +42,13 @@ export const itemOf = (body: RevisionBody, cellId: string, itemId: string): Grad
   return raw ? gradedOf(raw) : null;
 };
 
+/** The answer type of one item as its revision holds it (`graph` included), or undefined when the item is not there. */
+export const typeOf = (body: RevisionBody, cellId: string, itemId: string): string | undefined => {
+  const cell = body.cells.find((c) => cellIdOf(c) === cellId);
+  const raw = cell?.metadata?.reader?.items?.find((i) => itemIdOf(i) === itemId);
+  return raw?.answer?.type;
+};
+
 export const cellsOf = (body: RevisionBody): Cell[] =>
   body.cells.map((c) => ({
     cell_id: cellIdOf(c),

@@ -9,7 +9,7 @@ import { itemOf } from './cells';
 import type { LearnerEvent, PostReply } from './events';
 import en from './messages.en';
 
-export type Check = Pick<ServedRow, 'serve_id' | 'lesson_id' | 'revision_sha256' | 'cell_id' | 'item_id' | 'served_as'> & { type?: string | undefined };
+export type Check = Pick<ServedRow, 'serve_id' | 'lesson_id' | 'revision_sha256' | 'cell_id' | 'item_id' | 'served_as'>;
 
 /** The served checks of an open body, in served order (VEC-SESSION-3). */
 export const checksOf = (body: { served?: readonly Check[] } | null | undefined): Check[] =>
@@ -18,12 +18,14 @@ export const checksOf = (body: { served?: readonly Check[] } | null | undefined)
 /** Loads a revision (api.ts getRevision, or a test double); absent, the item renders from its served type alone. */
 export type RevisionSource = (lessonId: string, sha256: string) => Promise<RevisionBody>;
 
-/** One check: its item from its own revision, with its serve id on the answer. */
+/** One check: its item from its own revision, with its serve id on the answer. `type` is the answer type the caller read
+ * from the revision already (it shapes the first render, before the revision loads); absent, the item is `exact` until then. */
 export function CheckItem({
   check,
   session,
   postEvent,
   revision,
+  type,
   autoFocus,
   onOutcome,
 }: {
@@ -31,6 +33,7 @@ export function CheckItem({
   session: { session_id: string } | null;
   postEvent: (event: LearnerEvent) => Promise<PostReply>;
   revision?: RevisionSource | undefined;
+  type?: string | undefined;
   autoFocus?: boolean | undefined;
   onOutcome?: ((outcome: Outcome) => void) | undefined;
 }) {
@@ -48,7 +51,7 @@ export function CheckItem({
       alive = false;
     };
   }, [revision, check.lesson_id, check.revision_sha256, check.cell_id, check.item_id]);
-  const item: GradedItem = loaded ?? { item_id: check.item_id, type: (check.type ?? 'exact') as GradedItem['type'], text: '' };
+  const item: GradedItem = loaded ?? { item_id: check.item_id, type: (type ?? 'exact') as GradedItem['type'], text: '' };
   return (
     <AnswerItem
       revision={check.revision_sha256}

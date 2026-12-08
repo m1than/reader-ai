@@ -104,8 +104,6 @@ export interface ServedRow {
   item_id: string;
   /** recheck, dispute or review (FR-SESSION-18); the module reads only the first two as checks. */
   served_as: string;
-  /** The item's answer type, when the served row carries it. */
-  type?: string | undefined;
 }
 export interface EventResult {
   id: string;

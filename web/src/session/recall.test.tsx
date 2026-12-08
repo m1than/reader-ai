@@ -57,19 +57,25 @@ describe('recall deck (FR-SESSION-7)', () => {
 
   it('shows the session served checks above the card, one check at a time', async () => {
     const served = [
-      { serve_id: 'v5', served_as: 'recheck', lesson_id: 'l1', revision_sha256: 'a'.repeat(64), cell_id: 'c9', item_id: 'q9', type: 'number' },
-      { serve_id: 'v6', served_as: 'dispute', lesson_id: 'l1', revision_sha256: 'a'.repeat(64), cell_id: 'c9', item_id: 'q8', type: 'exact' },
+      { serve_id: 'v5', served_as: 'recheck', lesson_id: 'l1', revision_sha256: 'a'.repeat(64), cell_id: 'c9', item_id: 'q9' },
+      { serve_id: 'v6', served_as: 'dispute', lesson_id: 'l1', revision_sha256: 'a'.repeat(64), cell_id: 'c9', item_id: 'q8' },
     ];
     const api = {
       due: vi.fn(async () => due([card('r1', 'l1')])),
       openSession: vi.fn(async () => ({ session_id: 's1', served })),
       endSession: vi.fn(async () => ({})),
       postEvent: vi.fn(async () => ({ status: 'inserted' })),
-      revision: vi.fn(async () => ({ cells: [] })),
+      // The served rows carry no type: the first check's type (a number) is read from its revision, which loads after the render.
+      revision: vi.fn(async () => ({
+        cells: [{ id: 'c9', metadata: { reader: { kind: 'check', items: [
+          { id: 'q9', text: 'How many?', answer: { type: 'number', value: 2 } },
+          { id: 'q8', text: 'Term?', answer: { type: 'exact', values: ['x'] } },
+        ] } } }],
+      })),
     };
     render(<RecallDeck courseId="c1" api={api as never} />);
     expect(await screen.findByRole('heading', { name: 'Checks for today' })).toBeTruthy();
-    expect(document.querySelectorAll('input[type="number"]').length).toBe(1);
+    await waitFor(() => expect(document.querySelectorAll('input[type="number"]').length).toBe(1));
     expect(document.querySelectorAll('input[type="text"]').length).toBe(0);
   });
 

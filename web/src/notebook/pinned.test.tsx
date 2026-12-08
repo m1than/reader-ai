@@ -64,7 +64,7 @@ describe('pinned revision in a session (FR-NOTEBOOK-13)', () => {
   });
 
   it('renders the checks block above the first cell', async () => {
-    const served = [{ serve_id: 'v1', served_as: 'recheck', cell_id: 'intro', item_id: 'q1', lesson_id: LESSON, revision_sha256: PINNED, type: 'number' }];
+    const served = [{ serve_id: 'v1', served_as: 'recheck', cell_id: 'intro', item_id: 'q1', lesson_id: LESSON, revision_sha256: PINNED }];
     await mount({ latest: PINNED, pinned: PINNED, served, titles: { [PINNED]: 'p' } });
     const block = await screen.findByRole('region', { name: 'Checks for today' });
     expect(block.compareDocumentPosition(await screen.findByText('p')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

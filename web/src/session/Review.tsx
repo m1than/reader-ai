@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../ui/i18n';
 import * as sapi from './api';
 import type { OpenBody, RouteRow, ServedRow, SessionBody } from './api';
+import { typeOf } from './cells';
 import { checksOf, CheckItem, ServedChecks, type RevisionSource } from './checks';
 import { useCourse } from './course';
 import { declineRoute } from './Disputes';
@@ -42,9 +43,17 @@ export const takeHandOff = (routeId: string): Takeover | undefined => {
   return hand;
 };
 
-/** The review items in served order, one at a time. `focusFirst` (the home's in-place start) focuses a number or exact
- * field, so the answer is the second interaction (VEC-SESSION-2). */
-function ReviewItems({ takeover, api, focusFirst, onDone }: { takeover: Takeover; api: ReviewApi; focusFirst: boolean; onDone: () => void }) {
+/** The answer type of a served item, read from its own revision (a served row carries none; FR-SESSION-8). Undefined when
+ * no revision source is given or the item is not in the revision. */
+export const servedType = async (api: ReviewApi, row: ServedRow): Promise<string | undefined> => {
+  if (!api.revision) return undefined;
+  const body = await api.revision(row.lesson_id, row.revision_sha256).catch(() => null);
+  return body ? typeOf(body, row.cell_id, row.item_id) : undefined;
+};
+
+/** The review items in served order, one at a time. `firstType` is the first item's answer type when the home started
+ * the review in place: a number or exact first item takes focus, so the answer is the second interaction (VEC-SESSION-2). */
+function ReviewItems({ takeover, api, firstType, onDone }: { takeover: Takeover; api: ReviewApi; firstType?: string | undefined; onDone: () => void }) {
   const t = useT('session', en);
   const [answered, setAnswered] = useState<readonly string[]>(takeover.answered);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -63,8 +72,9 @@ function ReviewItems({ takeover, api, focusFirst, onDone }: { takeover: Takeover
         session={session}
         postEvent={api.postEvent}
         revision={api.revision}
+        type={first ? firstType : undefined}
         onOutcome={setOutcome}
-        autoFocus={focusFirst && first && (current.type === 'number' || current.type === 'exact')}
+        autoFocus={first && (firstType === 'number' || firstType === 'exact')}
       />
       {outcome !== null ? (
         <button
@@ -87,13 +97,14 @@ export function ReviewRoute({
   api,
   courseId,
   takeOver,
-  focusFirst = false,
+  firstType,
 }: {
   routeId: string;
   api: ReviewApi;
   courseId?: string | undefined;
   takeOver?: Takeover | undefined;
-  focusFirst?: boolean | undefined;
+  /** The first item's answer type, read by the home before it rendered the items in place. */
+  firstType?: string | undefined;
 }) {
   const t = useT('session', en);
   const [route, setRoute] = useState<RouteRow | null | undefined>(undefined);
@@ -179,7 +190,7 @@ export function ReviewRoute({
       <ReviewItems
         takeover={session}
         api={api}
-        focusFirst={focusFirst}
+        firstType={firstType}
         onDone={() => {
           setFinished(true);
           end(false);
@@ -241,8 +252,9 @@ export async function startReview({
   const opened = await api.openSession({ session_id: crypto.randomUUID(), route_id: routeId });
   const takeover: Takeover = { session_id: opened.session_id, served: opened.served, answered: [] };
   const first = opened.served[0];
-  if (inPlace && first !== undefined && first.type !== 'graph') {
-    return <ReviewRoute routeId={routeId} api={api} takeOver={takeover} focusFirst />;
+  const firstType = first === undefined ? undefined : await servedType(api, first);
+  if (inPlace && first !== undefined && firstType !== 'graph') {
+    return <ReviewRoute routeId={routeId} api={api} takeOver={takeover} firstType={firstType} />;
   }
   handOff(routeId, takeover);
   navigate?.(`/review/${routeId}`);

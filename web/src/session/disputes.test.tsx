@@ -41,7 +41,7 @@ describe('disputes and declines (FR-SESSION-9)', () => {
 
   it('shows the served checks after the post, and Not now ends the session without a summary', async () => {
     const api = {
-      openSession: vi.fn(async () => ({ session_id: 's1', served: [{ serve_id: 'v1', served_as: 'dispute', cell_id: 'c1', item_id: 'q1', lesson_id: 'l1', revision_sha256: 'a'.repeat(64), type: 'number' }] })),
+      openSession: vi.fn(async () => ({ session_id: 's1', served: [{ serve_id: 'v1', served_as: 'dispute', cell_id: 'c1', item_id: 'q1', lesson_id: 'l1', revision_sha256: 'a'.repeat(64) }] })),
       postEvent: vi.fn(async () => ({ status: 'inserted' })),
       endSession: vi.fn(async () => ({ session_id: 's1', ended: true })),
     };
