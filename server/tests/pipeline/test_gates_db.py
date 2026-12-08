@@ -147,16 +147,21 @@ async def test_invalid_output_leaves_drafting_and_the_dead_job_derives_failed(pg
 async def test_replacement_during_the_provider_call_keeps_the_withdrawn_row_and_its_cost(
     pg: Pg, tmp_path: Any, monkeypatch: Any
 ) -> None:
+    gates = need("reader.pipeline.gates")
+    signals = need("reader.pipeline.signals")
+    signalled: list[Any] = []
+    monkeypatch.setattr(signals, "gate_waiting", lambda conn, *a: signalled.append(a))
     async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
         lesson = await env.import_plan()
         course = await _course(env, lesson)
         env.cli.scripts[:] = [_sectors_script(OUT_BASICS)]
         real = env.runtime.provider.run
+        replaced: list[Any] = []
 
         async def replaced_mid_call(call: Any) -> Any:
             result = await real(call)  # the paid call completes ...
-            # ... and the owner's replacement commits before the job's lock and recheck
-            await _sql(env, "UPDATE sector_proposals SET status = 'withdrawn' WHERE course_id = :c", c=course)
+            # ... then the owner's replacement, through the production propose, commits before the job's recheck
+            replaced.append(await gates.propose(env.engine, env.jobs, env.users["ivan"], uuid.UUID(course)))
             return result
 
         monkeypatch.setattr(env.runtime.provider, "run", replaced_mid_call)
@@ -166,6 +171,28 @@ async def test_replacement_during_the_provider_call_keeps_the_withdrawn_row_and_
         assert await _status(env, body["id"]) == "withdrawn"
         assert await env.scalar("SELECT sectors FROM sector_proposals WHERE id = :p", p=body["id"]) is None
         assert await env.scalar("SELECT count(*) FROM agent_spend WHERE run_id = :p", p=body["id"]) > 0
+        assert all(s[2] != uuid.UUID(body["id"]) for s in signalled)  # no G1 signal for the withdrawn row
+        assert await _status(env, replaced[0]["id"]) == "drafting"
+
+
+async def test_replacement_after_the_result_is_saved_leaves_one_open_proposal(pg: Pg, tmp_path: Any) -> None:
+    gates = need("reader.pipeline.gates")
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        env.cli.scripts[:] = [_sectors_script(OUT_BASICS)]
+        async with client(env) as c:
+            first = await _propose(c, course)
+            await env.work()
+        assert await _status(env, first["id"]) == "proposed"
+        second = await gates.propose(env.engine, env.jobs, env.users["ivan"], uuid.UUID(course))
+        assert await _status(env, first["id"]) == "withdrawn"
+        assert await _status(env, second["id"]) == "drafting"
+        open_rows = await env.scalar(
+            "SELECT count(*) FROM sector_proposals WHERE course_id = :c AND status IN ('drafting', 'proposed')",
+            c=course,
+        )
+        assert open_rows == 1
 
 
 async def test_input_over_the_bound_is_refused_before_any_provider_call(
