@@ -13,6 +13,25 @@ ELLIPSIS: Final = "…"
 
 MESSAGES: Final[dict[str, str]] = {
     NOTIFY_TEST: "reader-ai: тестовое уведомление. Канал работает.",
+    # FR-NOTIFY-18 (B4 wiring): only payload fields of the kind; no id, title or figure
+    "habit.daily_cue": "reader-ai: пора заниматься. Место: {place}, время: {cue_time}.",
+    "habit.missed_day": (
+        "reader-ai: прошлый день прошёл без занятий. Хватит двух минут: одна карточка. Место: {place}."
+    ),
+    "pipeline.g1_waiting": (
+        "reader-ai: разделы курса ждут вашего решения. Откройте курс, чтобы подтвердить или отклонить."
+    ),
+    "pipeline.g2_waiting": (
+        "reader-ai: урок готов к проверке. Откройте отчёт, чтобы решить, публиковать ли его."  # noqa: RUF001
+    ),
+}
+
+# FR-NOTIFY-11 (B4 wiring): kind -> the payload field holding the ISO 8601 UTC instant after which a
+# delivery is
+# dropped as `past_window`. The cue's window ends at `until` (SRV-HABIT FR-HABIT-10).
+DEADLINE_FIELDS: Final[dict[str, str]] = {
+    "habit.daily_cue": "until",
+    "habit.missed_day": "until",
 }
 
 

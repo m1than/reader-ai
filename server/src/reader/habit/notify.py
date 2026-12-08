@@ -1,8 +1,10 @@
-"""The Notifier port of SRV-HABIT (FR-HABIT-5, ADR-0010 Notifications) and its production binding (FR-HABIT-10).
+"""The Notifier port of SRV-HABIT (FR-HABIT-5, ADR-0010 Notifications) and its production binding
+(FR-HABIT-10).
 
 Port contract, normative for every implementation: `notify` performs no external I/O and writes only through
-`conn`. Production's `EventsNotifier` appends one SRV-EVENTS event and fans it out to SRV-NOTIFY's delivery rows
-on that same connection; the Telegram message follows after the commit, in SRV-NOTIFY's pump. `notify` runs
+`conn`. Production's `EventsNotifier` appends one SRV-EVENTS event and fans it out to SRV-NOTIFY's delivery
+rows on that same connection; the Telegram message follows after the commit, in SRV-NOTIFY's pump.
+`notify` runs
 inside the transaction that records the cue, so a raise rolls the cue back.
 """
 
@@ -53,7 +55,8 @@ NOOP: Final[Notifier] = _Noop()
 
 class EventsNotifier:
     """Production's Notifier (FR-HABIT-10): one `habit.daily_cue` or `habit.missed_day` event on `conn`, then
-    SRV-NOTIFY's fan-out of that event. A raise rolls the cue row, the event and the delivery rows back together."""
+    SRV-NOTIFY's fan-out of that event. A raise rolls the cue row, the event and the delivery rows back
+    together."""
 
     async def notify(self, conn: AsyncConnection, user_id: UUID, cue: Cue) -> None:
         start = datetime.combine(cue.day, time.fromisoformat(cue.cue_time), tzinfo=ZONE)

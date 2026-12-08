@@ -161,8 +161,8 @@ async def test_preferences_take_the_gate_and_cue_kinds_and_refuse_notify_test(pg
     """FR-NOTIFY-13 (B4 wiring, FR-NOTIFY-18): the four notifiable kinds are accepted; notify.test is not."""
     kinds = ["pipeline.g1_waiting", "pipeline.g2_waiting", "habit.daily_cue", "habit.missed_day"]
     async with api_client(pg, tmp_path, config_extra=TELEGRAM_BLOCK) as client:
-        accepted = await client.put(PREFS, json={"events": kinds})
-        refused = await client.put(PREFS, json={"events": ["notify.test"]})
+        accepted = await client.put(PREFS, json={"events": kinds, "quiet_hours": None})
+        refused = await client.put(PREFS, json={"events": ["notify.test"], "quiet_hours": None})
     assert accepted.status_code == 200, accepted.text
     assert accepted.json()["events"] == kinds
     assert refused.status_code == 400

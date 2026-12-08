@@ -188,6 +188,10 @@ async def _mark(engine: AsyncEngine, upload_id: str) -> None:
                  " WHERE id = :i AND state <> 'received'"),
             {"i": upload_id},
         )
+        if done.rowcount == 1:
+            from reader.ingest import uploads  # FR-INGEST-52: the received mark appends its event
+
+            await uploads.emit_state(conn, upload_id)
     if done.rowcount == 0:
         log.info("mark_noop id=%s", upload_id)
 

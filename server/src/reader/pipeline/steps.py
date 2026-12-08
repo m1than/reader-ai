@@ -28,6 +28,7 @@ from reader.agent import ledger
 from reader.agent.errors import AgentError, BudgetRefused, TransientAgentError
 from reader.agent.pricing import resolve_model
 from reader.agent.provider import PlannedCall, StageCall
+from reader.events.store import append as append_event
 from reader.jobs import JobContext
 from reader.kb import store as kb_store
 from reader.lessons.schema import graded_items, lesson_meta
@@ -776,6 +777,13 @@ async def handle(args: Any, conn: AsyncConnection, ctx: JobContext) -> None:
             },
         )
     ).scalar_one()
+    # FR-PIPELINE-43 (B4 wiring): the step's row and its progress event commit together, in this transaction
+    await append_event(
+        conn,
+        "pipeline.stage_done",
+        {"run_id": str(run.id), "lesson_id": str(run.lesson_id), "step": args.step, "stage": stage},
+        owner_id=run.owner_id,
+    )
     steps = [
         *steps,
         StepRow(
@@ -891,15 +899,17 @@ async def _finish(
     prerequisites = next((s for s in reversed(steps) if s.stage in rt.pipeline.passed), None)
     report["prerequisites"] = None if prerequisites is None else prerequisites.report.get("kb")
     report["withdrawn"] = withdrawn
-    await conn.execute(
+    written = await conn.execute(
         text(
             "UPDATE compile_runs SET finished_at = now(), g2 = CAST(:g AS jsonb), final_sha256 = :f,"
-            " last_model_sha256 = :m WHERE id = :r AND cancelled_at IS NULL"  # FR-PIPELINE-20
+            " last_model_sha256 = :m WHERE id = :r AND cancelled_at IS NULL RETURNING id"  # FR-PIPELINE-20
         ),
         {"g": json.dumps(report), "f": final_sha, "m": m, "r": run.id},
     )
-    if report["publishable"]:  # FR-PIPELINE-36: the G2 wait starts in this transaction
-        signals.gate_waiting(conn, run.owner_id, "g2", run.id)
+    # FR-PIPELINE-45 (B4 wiring): the G2 wait starts in this transaction, only for a publishable report whose
+    # guarded UPDATE matched the run's row (a cancelled run neither writes the report nor signals)
+    if report["publishable"] and written.first() is not None:
+        await signals.gate_waiting(conn, run.owner_id, "g2", run.id)
     log.info(
         "compile_finished run=%s publishable=%s blocking_open=%s",
         run.id,

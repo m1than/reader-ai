@@ -32,7 +32,7 @@ from reader.notify.adapters import ADAPTERS
 from reader.notify.config import Channel, Channels, served
 from reader.notify.delivery import DELIVER_KIND
 from reader.notify.events import NOTIFY_LINKED, NOTIFY_TEST
-from reader.notify.messages import MESSAGES, fit_length
+from reader.notify.messages import DEADLINE_FIELDS, MESSAGES, fit_length
 from reader.notify.port import Adapter, DeliveryError, Notifier, Resolve
 from reader.notify.telegram import TelegramNotifier
 
@@ -124,8 +124,8 @@ def _is_int(value: object) -> TypeIs[int]:
 
 
 _LOCK_SQL: Final = text(
-    "SELECT state, not_before > now() AS early, not_before < now() - interval '24 hours' AS expired"
-    " FROM notify_deliveries WHERE owner_id = :o AND event_id = :e AND channel = :c FOR UPDATE"
+    "SELECT state, not_before > now() AS early, not_before < now() - interval '24 hours' AS expired,"
+    " now() AS clock FROM notify_deliveries WHERE owner_id = :o AND event_id = :e AND channel = :c FOR UPDATE"
 )
 _LINK_OF_SQL: Final = text("SELECT address FROM notify_links WHERE owner_id = :o AND channel = :c")
 _SET_SENT_SQL: Final = text(
@@ -174,6 +174,18 @@ async def run_deliver(
         await _set_row(conn, args, "dropped", "expired")
         _log_outcome(args, "dropped", "expired")
         return
+    # the committed event (FR-EVENTS-42), read before the channel checks (FR-NOTIFY-11 B4)
+    event = await event_of(conn, args.event_id)
+    if event is None:
+        await _set_row(conn, args, "dropped", "event_unknown")
+        _log_outcome(args, "dropped", "event_unknown")
+        return
+    deadline = DEADLINE_FIELDS.get(str(event.kind))
+    if deadline is not None and datetime.fromisoformat(str(event.payload[deadline])) <= row.clock:
+        # a cue held past its window is never delivered late
+        await _set_row(conn, args, "dropped", "past_window")
+        _log_outcome(args, "dropped", "past_window")
+        return
     channel = _channel(d, args.channel)
     if channel is None:
         await _set_row(conn, args, "dropped", "channel_undeclared")
@@ -183,11 +195,6 @@ async def run_deliver(
     if link is None:
         await _set_row(conn, args, "dropped", "unlinked")
         _log_outcome(args, "dropped", "unlinked")
-        return
-    event = await event_of(conn, args.event_id)  # the committed event (FR-EVENTS-42)
-    if event is None:
-        await _set_row(conn, args, "dropped", "event_unknown")
-        _log_outcome(args, "dropped", "event_unknown")
         return
     kind = str(event.kind)
     if kind != NOTIFY_TEST and kind not in channel.events:  # the test notification is never filtered

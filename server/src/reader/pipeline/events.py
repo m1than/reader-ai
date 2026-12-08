@@ -1,6 +1,7 @@
 """The event kinds of SRV-PIPELINE (SRV-EVENTS EVENT_MODULES, FR-PIPELINE-43..45, FR-EVENTS-50).
 
-`pipeline.stage_done` feeds the SSE stream only (`notify` false). The two gate kinds are notifiable: SRV-NOTIFY
+`pipeline.stage_done` feeds the SSE stream only (`notify` false). The two gate kinds are notifiable:
+SRV-NOTIFY
 delivers them to the owner's linked channels (FR-NOTIFY-18). Their payloads differ, so a learner can mute one.
 """
 

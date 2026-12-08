@@ -1,8 +1,9 @@
 """Cue timing, selection and the per-candidate send of SRV-HABIT (FR-HABIT-6, FR-HABIT-11, INV-HABIT-2).
 
 `due_cue` is the pure rule over one intention. `list_due` lists the candidates that are due at a moment (the
-`habit.cues` job). `send_one` is one candidate's transaction (the `habit.send_cue` job): it rereads and locks the
-current intention and applies the same rule to that version, so a value read at listing time never sends. The
+`habit.cues` job). `send_one` is one candidate's transaction (the `habit.send_cue` job): it rereads and
+locks the current intention and applies the same rule to that version, so a value read at listing time never
+sends. The
 notifier's writes commit with the cue row or not at all.
 """
 
@@ -78,7 +79,8 @@ async def send_one(
     moment: datetime,
 ) -> bool:
     """One candidate in the caller's transaction: reread and lock the current intention, decide again at
-    `moment`, insert the cue row, then `notifier.notify` on the same connection. True when a cue was produced."""
+    `moment`, insert the cue row, then `notifier.notify` on the same connection.
+    True when a cue was produced."""
     zone = store.ZONE
     current = await store.lock_intention(conn, owner, course)
     if current is None:

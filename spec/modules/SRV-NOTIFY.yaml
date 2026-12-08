@@ -393,7 +393,7 @@ requirements:
       message.
     tests_planned:
       - "change server/tests/notify/test_messages.py [unit]: MESSAGES keys equal the notifiable kinds of the integrated registry (the four plus notify.test); each template's fields are payload fields of its kind; the habit texts hold no 'вчера' or 'сегодня'; every rendered text is at most 4,096 UTF-16 code units; each DEADLINE_FIELDS entry names a str field of its kind's payload"
-      - "change server/tests/notify/test_routes_db.py [db]: GET /api/notifications event_kinds lists the four in registry order (the expectation changes from []); PUT prefs accepts them and refuses notify.test"
+      - "change server/tests/notify/test_routes_db.py [db]: GET /api/notifications event_kinds lists the four in registry order (the expectation changes from []); PUT prefs with the body {events: [the kinds], quiet_hours: null} (both keys present, FR-NOTIFY-8) accepts them and refuses notify.test"
   - id: FR-NOTIFY-19
     text: >-
       **Delivery latency of emitted gates and cues.** An emitter calls `fanout` in its own transaction and never
@@ -574,7 +574,7 @@ wiring_revision:
         (`notify: false`) and have no message.
       tests_planned:
         - "change server/tests/notify/test_messages.py [unit]: MESSAGES keys equal the notifiable kinds of the integrated registry (the four plus notify.test); each template's fields are payload fields of its kind; the habit texts hold no 'вчера' or 'сегодня'; every rendered text is at most 4,096 UTF-16 code units; each DEADLINE_FIELDS entry names a str field of its kind's payload"
-        - "change server/tests/notify/test_routes_db.py [db]: GET /api/notifications event_kinds lists the four in registry order (the expectation changes from []); PUT prefs accepts them and refuses notify.test"
+        - "change server/tests/notify/test_routes_db.py [db]: GET /api/notifications event_kinds lists the four in registry order (the expectation changes from []); PUT prefs with the body {events: [the kinds], quiet_hours: null} (both keys present, FR-NOTIFY-8) accepts them and refuses notify.test"
     - id: FR-NOTIFY-19
       text: >-
         **Delivery latency of emitted gates and cues.** An emitter calls `fanout` in its own transaction and never

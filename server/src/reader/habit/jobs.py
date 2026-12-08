@@ -1,6 +1,7 @@
 """The habit job kinds (SRV-HABIT FR-HABIT-11, SRV-EVENTS FR-EVENTS-51).
 
-`habit.cues` runs every 5 minutes on the main lane: it lists the cues due at the database's now() and enqueues one
+`habit.cues` runs every 5 minutes on the main lane: it lists the cues due at the database's
+now() and enqueues one
 `habit.send_cue` per candidate. `habit.send_cue` is one candidate's transaction (`cues.send_one`) with the
 production notifier. Both kinds are on queue `habit` with priority 100. Logs carry ids, codes and counts only
 (ADR-0032).
@@ -83,11 +84,14 @@ async def run_send(notifier: Notifier, args: SendArgs, conn: AsyncConnection, ct
         log.warning("habit.cue outcome=failed owner=%s course=%s code=%s",
                     args.owner_id, args.course_id, type(error).__name__)
         raise
-    log.info("habit.cue outcome=%s owner=%s course=%s", "sent" if sent else "noop", args.owner_id, args.course_id)
+    log.info(
+        "habit.cue outcome=%s owner=%s course=%s", "sent" if sent else "noop", args.owner_id, args.course_id
+    )
 
 
 def make_kinds(notifier: Notifier = NOOP) -> tuple[JobKind, JobKind]:
-    """The two habit kinds over `notifier` (NOOP is the default of the tests; production binds EventsNotifier)."""
+    """The two habit kinds over `notifier` (NOOP is the default of the tests; production binds
+    EventsNotifier)."""
     return (
         JobKind(
             name=CUES_KIND,
