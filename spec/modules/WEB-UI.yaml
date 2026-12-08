@@ -81,6 +81,9 @@ adr: [ADR-0013, ADR-0020, ADR-0024, ADR-0004, ADR-0012, ADR-0046]
 # e2e/web/ui/header.spec.ts gains the learner's two entries (Lessons, Knowledge) and a Russian run at 390 px (FR-UI-37 [browser]).
 #     The lazy-chunk check reads the settings chunk's declaration (`const SettingsPage = lazy(withAreas(...))`), which is
 #     where withAreas stands; the settings route itself has none.
+# Code review round 1 (2026-12-08, blocking 8): e2e/web/ui/header.spec.ts carries `@trace FR-UI-37`. Its learner case
+# (Lessons and Knowledge, in the drawer at 390 px, no overflow) and its Russian case (the owner's Knowledge entry reads
+# «Знания», at 390 px, no overflow) are the FR-UI-37 [browser] evidence, run as the other header cases are.
 
 paths:
   - web/src/ui/**

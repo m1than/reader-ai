@@ -1,4 +1,4 @@
-// @trace FR-UI-11 FR-UI-34
+// @trace FR-UI-11 FR-UI-34 FR-UI-37
 // [browser] Run on request: `cd web && npm run build && npm run e2e -- ui/header`. The header's main nav for the owner
 // of the test server (five entries since FR-UI-34; one sign-up pending). Live fix 2026-11-24: at 390 px the four entries overflowed
 // the header by 119 px on every page; code review: a 40rem breakpoint still overflowed up to about 847 px with a long
@@ -30,6 +30,38 @@ const asOwnerNamed = (page: Page, name: string) =>
 
 test.beforeEach(async ({ request }) => {
   expect((await request.post('/__test__/reset')).status()).toBe(204);
+});
+
+// FR-UI-37 [browser]: a learner's header lists Lessons and Knowledge (in the drawer at 390 px), with no overflow.
+test('a learner sees Lessons and Knowledge at 390 px, and no page scrolls sideways (FR-UI-37)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.route('**/api/me', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: '0b5c1f3e-6d2a-4f7e-9a41-2c8d5e7f9b10', handle: 'anna', role: 'learner', display_name: 'Анна', consent: { evaluation: true, tuning: false } }),
+    }),
+  );
+  await page.goto('/knowledge');
+  await expect(page.locator('#content h1').first()).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await page.getByRole('button', { name: 'Courses' }).click();
+  const drawer = page.locator('nav.drawer-nav');
+  await expect(drawer.getByRole('link')).toHaveText(['Lessons', 'Knowledge']);
+  await expect(drawer.getByRole('link', { name: 'Knowledge', exact: true })).toHaveAttribute('href', '/knowledge');
+});
+
+// FR-UI-37 [browser]: the owner's Knowledge entry reads «Знания» in Russian, at 390 px, with no overflow.
+test('the Knowledge entry reads «Знания» in Russian at 390 px, with no overflow (FR-UI-37)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await asOwnerNamed(page, 'Ivan');
+  await page.addInitScript(() => localStorage.setItem('reader-ai.locale', 'ru'));
+  await page.goto('/knowledge');
+  await expect(page.locator('#content h1').first()).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await page.getByRole('button', { name: 'Курсы' }).click();
+  await expect(page.locator('nav.drawer-nav').getByRole('link', { name: 'Знания', exact: true })).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
 test('the display names are the lengths the spec names', () => {

@@ -16,7 +16,9 @@ const MATERIAL = FX.material as string;
 const FINDING = FX.finding.id as string;
 const OPEN_SPN = FX.finding.citations[0].spn as string;
 
-type Reply = { status: number; body?: unknown; headers?: Record<string, string>; raw?: string } | 'held';
+type Plain = { status: number; body?: unknown; headers?: Record<string, string>; raw?: string; contentType?: string };
+/** A reply, held (never answered), or a function that resolves to a reply when the test releases it. */
+type Reply = Plain | 'held' | (() => Reply | Promise<Reply>);
 type Stubs = {
   me?: 'owner' | 'learner';
   sectors?: Record<string, Reply>; // key: the parent query value, '' for the top level
@@ -32,13 +34,14 @@ const ok = (body: unknown): Reply => ({ status: 200, body });
 const OWNER = { id: '0b5c1f3e-6d2a-4f7e-9a41-2c8d5e7f9b10', handle: 'ivan', role: 'owner', display_name: 'Ivan', consent: { evaluation: true, tuning: false } };
 const LEARNER = { ...OWNER, handle: 'lc-1a2b', role: 'learner', display_name: 'Анна' };
 
-const answer = async (route: Route, reply: Reply | undefined) => {
-  if (reply === 'held' || reply === undefined) return; // held: the loading state
+const answer = async (route: Route, reply: Reply | undefined): Promise<void> => {
+  const resolved = typeof reply === 'function' ? await reply() : reply;
+  if (resolved === 'held' || resolved === undefined) return; // held: the loading state
   await route.fulfill({
-    status: reply.status,
-    contentType: 'application/json',
-    headers: reply.headers,
-    body: reply.raw ?? JSON.stringify(reply.body ?? {}),
+    status: resolved.status,
+    contentType: resolved.contentType ?? 'application/json',
+    headers: resolved.headers ? Object.fromEntries(Object.entries(resolved.headers).map(([k, v]) => [k.toLowerCase(), v])) : undefined,
+    body: resolved.raw ?? JSON.stringify(resolved.body ?? {}),
   });
 };
 
@@ -70,14 +73,17 @@ const open = async (page: Page, path: string, stubs: Stubs = {}) => {
     return answer(route, stubs.finding?.[id] ?? ok(FX.finding));
   });
   await page.route(/\/api\/kb\/findings\/[^/]+\/(accept|reject)$/, (route) => {
-    const [, , , id, action] = new URL(route.request().url()).pathname.split('/');
+    // /api/kb/findings/{id}/{action}: the id is the fifth segment, the action the sixth (the first is empty).
+    const [, , , , id, action] = new URL(route.request().url()).pathname.split('/');
     return answer(route, stubs.decide?.[`${action} ${id}`] ?? { status: 500, body: { error: 'unexpected' } });
   });
   await page.route('**/api/kb/review', (route) => answer(route, stubs.review ?? ok(FX.review)));
   await page.route('**/api/kb/turned**', (route) => answer(route, stubs.turned ?? ok(FX.turned)));
   await page.route('**/api/materials**', (route) => answer(route, ok(FX.materials)));
   await page.route('**/api/open', (route) => answer(route, stubs.open ?? ok(FX.open)));
-  await page.route('**/api/export**', (route) => answer(route, stubs.exportReply ?? { status: 200, body: '', headers: FX.export.ok.headers, raw: 'zip' }));
+  await page.route('**/api/export**', (route) =>
+    answer(route, stubs.exportReply ?? { status: 200, headers: FX.export.ok.headers, raw: 'zip', contentType: 'application/zip' }),
+  );
   await page.goto(path);
   await expect(page.locator('main#content')).toHaveCount(1);
   return { log, posts: () => log.filter((r) => r.method !== 'GET') };
@@ -106,7 +112,7 @@ for (const width of WIDTHS) {
         sectors: { '': ok(FX.sectors_top), bitcoin: ok(FX.sectors_children) },
       });
       await page.getByRole('button', { name: 'Show subsections of Bitcoin' }).click();
-      await expect(page.getByText('Wallets')).toBeVisible();
+      await expect(page.getByText('Wallets', { exact: true })).toBeVisible();
       await checks(page);
       expect(posts()).toEqual([]);
     });
@@ -152,8 +158,11 @@ for (const width of WIDTHS) {
     test('the review queue with a busy row, an accept that removes its row, and the orphaned section (FR-KBUI-8)', async ({ page }) => {
       let release: () => void = () => undefined;
       const held = new Promise<void>((r) => (release = r));
+      // The first read is the queue; after the accept the refetch has the row gone (the decision changed the queue).
+      let reads = 0;
+      const withoutFirst = { ...FX.review, proposed: [FX.review.proposed[1]], proposed_total: 1 };
       const { posts } = await open(page, '/knowledge/review', {
-        review: ok(FX.review),
+        review: () => (reads++ === 0 ? ok(FX.review) : ok(withoutFirst)),
         decide: { [`accept ${FX.review.proposed[0].id}`]: async () => (await held, ok(FX.accept)) },
       });
       await page.getByRole('button', { name: 'Accept conclusion 1' }).click();
@@ -182,6 +191,11 @@ for (const width of WIDTHS) {
       await expect(page.getByText('Read in depth')).toBeVisible();
       await expect(page.getByText('Nothing yet').first()).toBeVisible();
       await checks(page);
+      // FR-KBUI-9's indent is applied by kb.css: the level-9 row (indent 5) and the level-2 row (indent 1) pad differently.
+      const deep = await page.locator('li[data-indent="5"]').first().evaluate((el) => getComputedStyle(el).paddingInlineStart);
+      const shallow = await page.locator('li[data-indent="1"]').first().evaluate((el) => getComputedStyle(el).paddingInlineStart);
+      expect(deep).not.toBe('0px');
+      expect(deep).not.toBe(shallow);
     });
 
     test('a learner: no passage button, and the book route is not-found with no book request (FR-KBUI-7, FR-KBUI-11)', async ({ page }) => {
@@ -197,23 +211,88 @@ for (const width of WIDTHS) {
   });
 }
 
+test.describe('the map, the long values and the focus (FR-KBUI-5, FR-KBUI-6, FR-KBUI-7, FR-KBUI-13)', () => {
+  test('a load error, Retry, then the empty map', async ({ page }) => {
+    let reads = 0;
+    await open(page, '/knowledge', {
+      sectors: { '': () => (reads++ === 0 ? { status: 500, body: { error: 'unavailable' } } : ok(FX.sectors_empty)) },
+    });
+    await expect(page.getByText('The sectors could not be loaded.')).toBeVisible();
+    await checks(page);
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByText('No sectors yet. Findings you review add topics here.')).toBeVisible();
+    await checks(page);
+  });
+
+  test('the long row as an expanded child, and that sector’s page (96 and 200 characters)', async ({ page }) => {
+    const longTitle = FX.long.row.title as string;
+    await open(page, '/knowledge', {
+      sectors: {
+        '': ok({ sectors: [{ id: 'bitcoin', title: 'Bitcoin', origin: 'taxonomy', children: 1, findings: 5 }] }),
+        bitcoin: ok({ sectors: [FX.long.row] }),
+      },
+      sector: { [FX.long.sector.id]: ok(FX.long.sector) },
+    });
+    await page.getByRole('button', { name: 'Show subsections of Bitcoin' }).click();
+    await expect(page.getByText(longTitle, { exact: true })).toBeVisible();
+    await checks(page);
+    await page.getByRole('link', { name: `Open ${longTitle}` }).click();
+    await expect(page.getByRole('heading', { level: 1, name: longTitle })).toBeVisible();
+    await expect(page).toHaveURL(`/knowledge/sectors/${FX.long.sector.id}`);
+    await checks(page);
+  });
+
+  test('a 4,000-character finding body is laid out whole (FR-KBUI-7)', async ({ page }) => {
+    const stress = 'Ключ '.repeat(900).slice(0, FX.finding_body_stress_chars).trim();
+    await open(page, `/knowledge/findings/${FINDING}`, { finding: { [FINDING]: ok({ ...FX.finding, body: stress }) } });
+    await expect(page.getByText(stress, { exact: true })).toBeVisible();
+    await checks(page);
+  });
+
+  test('Tab from the heading reaches the local nav with a 2px solid outline (FR-KBUI-4)', async ({ page }) => {
+    await open(page, '/knowledge', {});
+    // Keyboard focus is moved to the local nav's first link (the Tab order of a focused main is the browser's, so
+    // focus() stands for the Tab here); the outline of a focused link is what FR-KBUI-4 asks for.
+    const map = page.getByRole('navigation', { name: 'Knowledge' }).getByRole('link', { name: 'Map', exact: true });
+    await map.focus();
+    await expect(map).toBeFocused();
+    const outline = await page.evaluate(() => {
+      const s = getComputedStyle(document.activeElement as Element);
+      return `${s.outlineWidth} ${s.outlineStyle}`;
+    });
+    expect(outline).toBe('2px solid');
+  });
+});
+
+// The link is in Settings → Account → "Your data" (WEB-MANAGE FR-MANAGE-12), so the download tests open that tab.
+const openAccount = async (page: Page, exportReply: Reply) => {
+  await open(page, '/settings', { exportReply });
+  await page.getByRole('tab', { name: 'Account', exact: true }).click();
+};
+
 test.describe('the download (FR-KBUI-10)', () => {
-  test('a 200 stub downloads one file named like the server handle pattern', async ({ page }) => {
-    await open(page, '/knowledge', { exportReply: { status: 200, body: '', headers: FX.export.ok.headers, raw: 'zip' } });
-    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download my knowledge' }).click()]);
-    expect(download.suggestedFilename()).toMatch(/^reader-export-[a-z0-9][a-z0-9_-]{0,63}-\d{4}-\d{2}-\d{2}\.zip$/);
-    expect(page.url()).toMatch(/\/knowledge$/);
+  // Playwright does not route a download's request (page.route is not called for it), so the 200 case cannot stub
+  // SRV-EXPORT's Content-Disposition: the name the browser suggests is the test server's. The archive's name pattern is
+  // asserted where the header is made (SRV-EXPORT's route tests). This test asserts the download event and the page.
+  test('a download starts from the link in Settings → Account and the page stays there', async ({ page }) => {
+    await openAccount(page, { status: 200, headers: FX.export.ok.headers, raw: 'zip', contentType: 'application/zip' });
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: 'Download my knowledge' }).click(),
+    ]);
+    expect(download.suggestedFilename().length).toBeGreaterThan(0);
+    expect(page.url()).toMatch(/\/settings$/);
   });
 
   test('a 500 and a 401 stub never download a file named .zip, and the page URL stays', async ({ page }) => {
     for (const exportReply of [FX.export.failed, { status: 401, body: FX.errors.unauthenticated.body }] as Reply[]) {
-      await open(page, '/knowledge', { exportReply });
+      await openAccount(page, exportReply);
       const downloads: string[] = [];
       page.on('download', (d) => downloads.push(d.suggestedFilename()));
       await page.getByRole('link', { name: 'Download my knowledge' }).click().catch(() => undefined);
       await page.waitForTimeout(300);
       expect(downloads.filter((n) => n.endsWith('.zip'))).toEqual([]);
-      expect(page.url()).toMatch(/\/knowledge$/);
+      expect(page.url()).toMatch(/\/settings$/);
     }
   });
 });

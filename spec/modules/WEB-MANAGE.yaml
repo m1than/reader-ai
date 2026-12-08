@@ -127,6 +127,9 @@ adr: [ADR-0013, ADR-0031, ADR-0017, ADR-0036, ADR-0037, ADR-0011, ADR-0045, ADR-
 # request (nothing under /api/kb or /api/export, no write), the request-log check INV-MANAGE-1 asks for.
 # Blocking 8/9: e2e/web/manage/manage.spec.ts gains the FR-MANAGE-12 [browser] case (Account tab, English and Russian,
 # 390 px, axe, both schemes), which is also the browser evidence for OPS-DOD export.download's /settings a11y item.
+# Code review round 1 (2026-12-08, blocking 8/9): e2e/web/manage/manage.spec.ts carries that case: the "Your data"
+# heading and the download link in the Account tab (English, and Russian through the radio), at 390 px, no overflow,
+# no serious axe violation; the schemes are the auth-dark and auth-light projects.
 paths:
   - web/src/manage/**
   - e2e/web/manage/**

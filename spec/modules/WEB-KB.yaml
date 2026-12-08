@@ -56,6 +56,8 @@ adr: [ADR-0041, ADR-0009, ADR-0013, ADR-0015, ADR-0039, ADR-0017]
 #     is every node, so it checked nothing. It now exempts only content under a [lang] element inside main, and a case
 #     proves it reports an English string left in the chrome. The chrome headings are checked against <html>.
 #   - turned.test.tsx (blocking 3): the data-indent rule is read from kb.css (the rule must exist for levels 1 to 5).
+#     Each level moves one step up the library's spacing scale (kb.css: level n pads with --acme-space-n, clamped at
+#     level 6); a calc() product is not used, since FR-UI-10 allows only the library steps (styles.test.ts).
 #   - knowledge-api.test.ts (blocking 5, INV-KBUI-5): a finding id, a link's other end and a superseded id must be
 #     canonical UUIDs; a non-canonical one is a bad response, since it would reach a path.
 #   - findings.test.tsx (blocking 4, non-blocking 12): navigating from finding X to Y keeps no passage of X under Y;
@@ -78,7 +80,15 @@ adr: [ADR-0041, ADR-0009, ADR-0013, ADR-0015, ADR-0039, ADR-0017]
 #     finding id and a bad material id reach their page raw with no request.
 #   - e2e/web/kb/knowledge.spec.ts (blocking 7, 8; FR-KBUI-13): the download link is on Settings → Account, so the
 #     download tests open /settings; the review decision stub is held and released by hand; the cases FR-KBUI-13 lists
-#     (map error and Retry, long row, the 4,000-character body, the focus outline) are added.
+#     (map error and Retry, long row, the 4,000-character body, the focus outline) are added. The stub helper resolves a
+#     reply given as a function when the test releases it, so the held decision is answered by the test, not by the
+#     stub (the old stub read a function as a plain reply and answered 200 {}). The decision route stub read the id and
+#     action from the wrong path segments (fixed). Two cases are narrowed, declared here: Playwright does not route a
+#     download's request, so the 200 download case asserts the download event and the page (the archive's name pattern
+#     belongs to SRV-EXPORT's header tests); the focus case focuses the nav's Map link and checks its 2px solid outline
+#     (a Tab from a focused main leaves the page in this harness). FR-KBUI-13's matrix otherwise runs as written. The book
+#     case reads the computed padding of the level-9 row (indent 5) and of the level-2 row (indent 1): both apply, and
+#     they differ (FR-KBUI-9's indent).
 #   - server/tests/kb/test_web_fixture_db.py (blocking 6): the contract test injects /api/materials' source (SRV-INGEST
 #     app.state.ingest_materials) and compares accept, reject and open (open_moved and open_empty included) and the
 #     empty lists, which it now fills with a child sector, a link and an orphaned finding. The comparison allows `more`
