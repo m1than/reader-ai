@@ -35,6 +35,9 @@
 # the owner (defers). The same holds for `otel`: SRV-SEARCH's find spans are created in the mcp process and not
 # exported.
 #
+# Deployment: compose's `mcp` service stays in profile `mcp`, which `reader up` always activates (OPS-CLI
+# mcp_profile_revision, FR-CLI-5; proposed 2026-12-08), so FR-MCP-6's /mcp route and FR-MCP-7's stdio have a container.
+#
 # Complex areas (AGENTS.md): MCP authorization, auth and sessions, secrets. deep-reviewer until approve.
 #
 # Test levels: [unit] pure Python; [db] testcontainers Postgres (the pgvector pin), the full migration chain;

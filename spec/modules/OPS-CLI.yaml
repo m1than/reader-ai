@@ -1201,3 +1201,41 @@ kernel_runtime_b_revision:
     - "Any process running as the owner's user can run the helper through sudo (`down stack`, or an `apply stack` with other entries): the same trust level as ADR-0026. The running pf check (FR-CLI-27 e) bounds the effect to about `pf_check_interval_s`; it then deletes every kernel."
     - "A watcher killed without SIGTERM (SIGKILL, a crash) leaves kernel VMs serving without the pf check until the next `reader up` or `reader down`; `reader status` reports the watcher down."
     - "ADR-0042 Forwarder reading: the ADR's 'relays exactly one destination, host.docker.internal:<port>' is read as one fixed destination host with two fixed port pairs (8888 and 8889 of the one kernel), since the same ADR publishes both ports per kernel and names one forwarder per kernel service (OPS-DEPLOY interpretation)."
+
+# ---- Revision: `reader up` always activates the `mcp` profile (V/stage-6-7, 2026-12-08). PROPOSED, not approved.
+# Not in `requirements` until its Red tests land (H2).
+mcp_profile_revision:
+  task: V/stage-6-7
+  status: proposed
+  review: "pending deep-reviewer (one round; small ops change, not a complex area)"
+  why: >-
+    deploy/compose.yaml runs the `mcp` service only in profile `mcp` (OPS-DEPLOY FR-DEPLOY-1), and FR-CLI-5's
+    `choose_profiles` never selects it. Under `reader up`, Caddy's exact path `/mcp` → `mcp:8001` (OPS-DEPLOY
+    FR-DEPLOY-7) has no upstream, and SRV-MCP's HTTP (FR-MCP-6) and stdio (FR-MCP-7, `docker exec` into the mcp
+    container) surfaces are unusable on the owner's stack. MCP is a v1 surface (SRV-MCP, roadmap stage 7), gated by
+    personal access tokens behind Caddy, so it does not depend on configuration (coordinator decision). No ADR or
+    spec makes MCP opt-in: OPS-DEPLOY's header puts `mcp` in its own profile only until SRV-MCP lands (stage 7).
+  revised_ids: [FR-CLI-5]
+  kept_unchanged: >-
+    compose.yaml keeps `profiles: [mcp]` on the `mcp` service (OPS-DEPLOY unchanged). FR-CLI-4's reader.yaml bind on
+    mcp, FR-CLI-5's `db-password` delivery to mcp, the watcher's consumer set and FR-CLI-17/18's WRITERS (which
+    already name mcp and act on it when it is in the rendered model) are unchanged. `kernels`, `agents` and
+    `observability` keep their rules.
+  proposed_revisions:
+    - id: FR-CLI-5
+      text: >-
+        As approved, plus: `reader up` always activates `mcp` (SRV-MCP's service), under either kernel runtime and
+        whatever reader.yaml holds; `choose_profiles` always includes it, so `reader doctor` checks with it too. `mcp`
+        is an optional profile like `agents` and `observability`: it is written to `run/profiles` with the other
+        chosen optional profiles (sorted), `recorded_profiles` keeps it, so status, down, bootstrap, trust, backup
+        and restore render the model with it once a `reader up` has recorded it, and the withdrawal rule applies to
+        it as to the others (it never fires today, since `mcp` is always chosen; a stack recorded before this
+        revision lacks `mcp` in `run/profiles`, so nothing is withdrawn and the next `up` starts it). With `mcp`
+        active, mcp is in the consumer set and receives `db-password` at its rendered uid (10001), and FR-CLI-10's
+        exit 0 waits for its healthcheck too.
+      tests_planned:
+        - "change server/tests/cli/test_profiles.py [unit]: choose_profiles includes mcp with and without a provider and with the agent-proxy image missing; every up argv carries --profile mcp in sorted order (agents, kernels, mcp); run/profiles holds mcp; status renders with a recorded mcp; a failed up leaves the previous record"
+        - "change server/tests/cli/test_observability.py [unit]: OPTIONAL_PROFILES contains mcp; choose_profiles is (mcp, observability) when enabled and (mcp,) when disabled; the up argv profiles are kernels, mcp, observability; run/profiles holds mcp and observability"
+        - "change server/tests/cli/test_up.py [unit]: the build and up argv prefixes carry --profile agents, --profile kernels, --profile mcp before -f (the exact-prefix asserts at the start-order and argv tests)"
+  paired_changes:
+    - { spec: SRV-MCP, change: "header note: compose's `mcp` service stays in profile `mcp`, which `reader up` always activates (this revision); no SRV-MCP requirement or test changes" }
