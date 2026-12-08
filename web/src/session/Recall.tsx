@@ -194,7 +194,7 @@ export function RecallDeck({ courseId, api, studiedToday = false }: { courseId: 
     <section aria-labelledby="recall-title" className="recall-deck">
       <h1 id="recall-title">{t('recall.title')}</h1>
       {due ? (
-        <p role="status" aria-live="polite" className="muted">
+        <p role="status" aria-live="polite" aria-label={t('recall.counts_name')} className="muted">
           {t('recall.counts', { due: due.due_count, reviewed: due.reviewed_today })}
         </p>
       ) : null}

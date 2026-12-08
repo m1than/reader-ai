@@ -266,6 +266,14 @@ const STATEMENTS = [
   },
 ];
 const disputedStatements = new Set();
+// The recall deck's due cards (SRV-RECALL): one per lesson's recall cell; a `recall_rating` event takes its card out of
+// the due list and counts it as reviewed today.
+const RECALL_CARDS = [
+  { lesson_id: 'a1000000-0000-4000-8000-000000000001', cell_id: 'recall-a1', revision_sha256: 'a1'.repeat(32), due: SESSION_DAY },
+  { lesson_id: 'a1000000-0000-4000-8000-000000000002', cell_id: 'recall-a2', revision_sha256: 'a2'.repeat(32), due: SESSION_DAY },
+];
+let dueCards = [...RECALL_CARDS];
+let ratedToday = 0;
 const sessionRoute = (method, path, body) => {
   const ok = (value) => [200, value];
   if (method === 'GET' && path === '/api/habit/plan')
@@ -279,7 +287,7 @@ const sessionRoute = (method, path, body) => {
   if (method === 'GET' && path === '/api/learner/routes') return ok({ routes: frictionFx.stubs.route.routes });
   if (method === 'GET' && path === '/api/learner/state') return ok({ concepts: [] });
   if (method === 'GET' && path === '/api/learner/diagnoses') return ok({ diagnoses: STATEMENTS.map((s) => ({ ...s, disputed: disputedStatements.has(s.id) })) });
-  if (method === 'GET' && path === '/api/recall/due') return ok({ day: SESSION_DAY, due_count: 0, reviewed_today: 0, cards: [] });
+  if (method === 'GET' && path === '/api/recall/due') return ok({ day: SESSION_DAY, due_count: dueCards.length, reviewed_today: ratedToday, cards: dueCards });
   if (method === 'GET' && path === '/api/recall/cards') return ok({ day: SESSION_DAY, rated_count: 0, cards: [] });
   if (method === 'POST' && path === '/api/learner/sessions') {
     const opened = openBody(body);
@@ -287,7 +295,13 @@ const sessionRoute = (method, path, body) => {
   }
   if (method === 'POST' && /^\/api\/learner\/sessions\/[^/]+\/end$/.test(path)) return ok({ session_id: path.split('/')[4], ended: true });
   if (method === 'POST' && path === '/api/learner/events') {
-    for (const e of body.events ?? []) if (e.kind === 'dispute' && typeof e.statement_id === 'string') disputedStatements.add(e.statement_id);
+    for (const e of body.events ?? []) {
+      if (e.kind === 'dispute' && typeof e.statement_id === 'string') disputedStatements.add(e.statement_id);
+      if (e.kind === 'recall_rating') {
+        dueCards = dueCards.filter((c) => c.cell_id !== e.cell_id);
+        ratedToday += 1;
+      }
+    }
     return ok({ results: (body.events ?? []).map((e) => ({ id: e.id ?? null, status: 'inserted', outcome: gradeAnswer(e), attempt: 1 })) });
   }
   return null;

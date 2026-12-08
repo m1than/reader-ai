@@ -79,6 +79,7 @@ const flat: Readonly<Record<string, string>> = {
   'recall.rating.easy': 'Easy',
   'recall.rated': 'Rated {rating}.',
   'recall.counts': 'Due: {due}. Reviewed today: {reviewed}.',
+  'recall.counts_name': 'Due cards and reviewed today',
   'recall.empty': 'No card is due today.',
   'recall.next_due': 'The next card is due on {date}.',
   'recall.done_for_now': 'Nothing more is due this time.',

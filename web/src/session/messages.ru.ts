@@ -77,6 +77,7 @@ const flat: Readonly<Record<string, string>> = {
   'recall.rating.easy': 'Легко',
   'recall.rated': 'Оценка: {rating}.',
   'recall.counts': 'К повторению: {due}. Повторено сегодня: {reviewed}.',
+  'recall.counts_name': 'Карточки к повторению и повторено сегодня',
   'recall.empty': 'Сегодня к повторению ничего нет.',
   'recall.next_due': 'Следующая карточка — {date}.',
   'recall.done_for_now': 'На сейчас больше ничего нет.',
