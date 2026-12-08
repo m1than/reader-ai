@@ -12,17 +12,30 @@ export interface RecallCardProps {
   card: { cell_id: string; kind: string; front: string; back: string };
   session: { session_id: string } | null;
   postEvent: (event: LearnerEvent) => Promise<PostReply>;
+  /** The deck's "Show all" / "Hide all" (FR-NOTEBOOK-10): it sets the disclosure; the learner's own control still works. */
+  open?: boolean | undefined;
+  /** The lesson's content language for the card's front (WEB-UI FR-UI-32). */
+  lang?: string | undefined;
 }
 
-export function RecallCard({ card, session, postEvent }: RecallCardProps) {
+export function RecallCard({ card, session, postEvent, open: shown, lang }: RecallCardProps) {
   const t = useT('notebook', en);
   const ts = useT('session', sessionEn);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(shown ?? false);
   const [rated, setRated] = useState<Rating | null>(null);
   const first = useRef<HTMLButtonElement>(null);
+  // Focus moves to the first rating only after the learner's own click, not when the deck opens the card.
+  const focusRatings = useRef(false);
 
   useEffect(() => {
-    if (open && session !== null) first.current?.focus();
+    if (shown !== undefined) setOpen(shown);
+  }, [shown]);
+
+  useEffect(() => {
+    if (open && session !== null && focusRatings.current) {
+      focusRatings.current = false;
+      first.current?.focus();
+    }
   }, [open, session]);
 
   const rate = (rating: Rating) => {
@@ -33,8 +46,20 @@ export function RecallCard({ card, session, postEvent }: RecallCardProps) {
 
   return (
     <div className="recall-card" data-cell-id={card.cell_id}>
-      <p>{card.front}</p>
-      {open ? <p>{card.back}</p> : <button type="button" onClick={() => setOpen(true)}>{t('recall.show')}</button>}
+      <p lang={lang}>{card.front}</p>
+      {open ? (
+        <p>{card.back}</p>
+      ) : (
+        <button
+          type="button"
+          onClick={() => {
+            focusRatings.current = true;
+            setOpen(true);
+          }}
+        >
+          {t('recall.show')}
+        </button>
+      )}
       {open && session !== null ? (
         <div role="group" aria-label={t('recall.rate')}>
           {RATINGS.map((rating, i) => (

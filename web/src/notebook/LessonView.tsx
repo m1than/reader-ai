@@ -488,13 +488,15 @@ interface CellProps {
   toolbarExtra?: ReactNode;
   /** The notebook's `metadata.reader.diagrams` (WEB-NOTEBOOK FR-NOTEBOOK-17): the specs a cell's diagram id names. */
   diagrams: readonly unknown[];
+  /** A recall card in a deck: the deck's "Show all" disclosure (FR-NOTEBOOK-10), which a session's card follows too. */
+  recallOpen?: boolean | undefined;
 }
 
 /** The open body's served row for a check item of this lesson (WEB-SESSION FR-SESSION-18): its serve id goes on the answer. */
 const serveIdOf = (open: SessionBody, cellId: string, itemId: string): string | undefined =>
   open.served.find((s) => s.lesson_id === open.lesson_id && s.cell_id === cellId && s.item_id === itemId)?.serve_id;
 
-function CellView({ cell, id, label, titles, run, controller, resetting, loadEditor, active, onAsk, className, children, contentLang, toolbarExtra, diagrams }: CellProps) {
+function CellView({ cell, id, label, titles, run, controller, resetting, loadEditor, active, onAsk, className, children, contentLang, toolbarExtra, diagrams, recallOpen }: CellProps) {
   const t = useT('notebook', en);
   const lessonSession = useContext(LessonSessionContext);
   const r = reader(cell);
@@ -552,6 +554,8 @@ function CellView({ cell, id, label, titles, run, controller, resetting, loadEdi
           card={{ cell_id: id, kind: 'recall', front: String(r.front ?? ''), back: String(r.back ?? '') }}
           session={lessonSession.session}
           postEvent={lessonSession.postEvent}
+          open={recallOpen}
+          lang={contentLang}
         />
       ) : (
         children
@@ -613,7 +617,7 @@ function RecallDeck({
   contentLang,
 }: {
   cells: Array<{ cell: NbCell; id: string }>;
-  render: (c: { cell: NbCell; id: string }, card: ReactNode) => ReactNode;
+  render: (c: { cell: NbCell; id: string }, card: ReactNode, shown: boolean) => ReactNode;
   contentLang: string;
 }) {
   const t = useT('notebook', en);
@@ -665,7 +669,7 @@ function RecallDeck({
               )}
             </>
           );
-          return render(c, card);
+          return render(c, card, open.has(c.id));
         })}
       </div>
     </section>
@@ -828,7 +832,7 @@ export function LessonView({
     return () => document.removeEventListener('keydown', onKey);
   }, [aside, tutorOpen, openTutor, closeTutor]);
 
-  const renderCell = (cell: NbCell, id: string, extra: { className?: string; children?: ReactNode } = {}) => (
+  const renderCell = (cell: NbCell, id: string, extra: { className?: string; children?: ReactNode; recallOpen?: boolean } = {}) => (
     <CellView
       key={id}
       cell={cell}
@@ -964,7 +968,7 @@ export function LessonView({
               key={`deck-${b.cells[0]!.id}`}
               cells={b.cells}
               contentLang={lang}
-              render={({ cell, id }, card) => renderCell(cell, id, { className: 'cell recall-card', children: card })}
+              render={({ cell, id }, card, shown) => renderCell(cell, id, { className: 'cell recall-card', children: card, recallOpen: shown })}
             />
           ) : (
             renderCell(b.cell, b.id)

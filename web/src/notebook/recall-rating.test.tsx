@@ -31,4 +31,16 @@ describe('recall rating (FR-NOTEBOOK-15)', () => {
     fireEvent.click(screen.getByText('Show answer'));
     expect(screen.queryByRole('button', { name: 'Good' })).toBeNull();
   });
+
+  it("the deck's open state shows a session card's answer and moves no focus to a rating", () => {
+    render(<RecallCard card={card} session={{ session_id: 's1' }} postEvent={vi.fn()} open />);
+    expect(screen.getByText('A numbered period.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Good' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Good' })).not.toBe(document.activeElement);
+  });
+
+  it("the card's front takes the lesson's language", () => {
+    render(<RecallCard card={card} session={null} postEvent={vi.fn()} lang="ru" />);
+    expect(screen.getByText('What is a term?').getAttribute('lang')).toBe('ru');
+  });
 });
