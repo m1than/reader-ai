@@ -20,16 +20,14 @@ test('a lesson view posts one open with a version-4 session id; a second mount p
   expect(opens[1]!.session_id).not.toBe(opens[0]!.session_id);
 });
 
-test('leaving the lesson posts the end with keepalive', async ({ page }) => {
-  const ends: string[] = [];
-  await page.route('**/api/learner/sessions/*/end', async (route) => {
-    ends.push(route.request().url());
-    await route.continue();
-  });
+test('leaving the lesson posts the end with keepalive', async ({ page, request }) => {
   // The open is in flight until its response: the leave must come after it, or the page unloads before the open returns.
   const opened = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/learner/sessions');
   await page.goto(`/lessons/${LESSON}`);
-  await opened;
+  const sessionId = ((await (await opened).json()) as { session_id: string }).session_id;
   await page.goto('/lessons');
-  await expect.poll(() => ends.length).toBe(1);
+  // The end is sent on pagehide, which the browser test cannot observe; the stub server's log of API requests can.
+  const ends = async () =>
+    ((await (await request.get('/__test__/api-requests')).json()) as string[]).filter((r) => r === `POST /api/learner/sessions/${sessionId}/end`).length;
+  await expect.poll(ends).toBe(1);
 });

@@ -522,6 +522,13 @@ createServer((req, res) => {
     res.writeHead(204).end();
     return;
   }
+  // The API requests the server received since the start (a request sent while a page unloads is not visible to the
+  // browser test: `GET /__test__/api-requests`, "METHOD /path" in arrival order).
+  if (req.method === 'GET' && path === '/__test__/api-requests') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(apiRequests));
+    return;
+  }
   // WEB-UI (paired WEB-SESSION change): `POST /__test__/<name>` sets a named learner state (LEARNER_STATES); an unknown name is 404.
   const switched = /^\/__test__\/([a-z-]+)$/.exec(path);
   if (req.method === 'POST' && switched !== null) {
