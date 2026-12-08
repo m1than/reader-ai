@@ -94,7 +94,7 @@ requirements:
       with their CHECKs and keys. Every `owner_id` references `users (id)` ON DELETE RESTRICT, so SRV-AUTH's
       `owns_data` counts the rows (FR-AUTH-40). Downgrade drops the three tables only.
     tests_planned:
-      - "test_migration_db.py [db]: the tables, CHECKs and keys exist; a cue_time with seconds, an empty or 121-character place, a 501-character if_then, interactions -1 and 1001, elapsed_ms over the bound violate a CHECK; a second entry of one session violates the unique key; an intention for another user's course violates the composite foreign key; deleting an intention cascades to its cues; the catalog holds a foreign key owner_id → users (id) ON DELETE RESTRICT on each of the three tables (what owns_data reads); downgrade drops exactly the three tables"
+      - "test_migration_db.py [db]: the tables, CHECKs and keys exist; a cue_time with seconds (the time 08:00:01, passed as a time value), an empty or 121-character place, a 501-character if_then, interactions -1 and 1001, elapsed_ms over the bound violate a CHECK; a second entry of one session violates the unique key; an intention for another user's course violates the composite foreign key; deleting an intention cascades to its cues; the catalog holds a foreign key owner_id → users (id) ON DELETE RESTRICT on each of the three tables (what owns_data reads); downgrade drops exactly the three tables"
   - id: FR-HABIT-2
     text: >-
       **Implementation intention** (ADR-0010 Obvious row; REF-HABIT-1): "I study <course> at <cue_time> in <place>",
@@ -256,7 +256,7 @@ requirements:
       (ADR-0032); the routes add no span attribute of their own (SRV-OBS's HTTP allow-list applies).
     tests_planned:
       - "test_static.py [unit]: the route table equals the text; STUDY_KINDS equals the text; reader.habit imports nothing from reader.agent, reader.tutor or reader.pipeline, calls no span API (no `set_attribute`, `add_event` or `start_as_current_span` in its source), and writes no table outside the three of `tables` (source scan of INSERT, UPDATE, DELETE)"
-      - "test_entries_api.py [api]: DELETE /api/habit/data removes the caller's rows only and answers 204 twice; after the caller's course is soft-deleted it still removes them while another course's rows remain; a foreign course id and unknown UUID each return 204 and remove no rows; delete_habit_data removes every row of one learner and none of another"
+      - "test_entries_api.py [api]: DELETE /api/habit/data removes the caller's rows only and answers 204 twice; after the caller's course is soft-deleted (deleted_at set and position cleared, as SRV-LESSON's delete does under the courses_position_state CHECK) it still removes them while another course's rows remain; a foreign course id and unknown UUID each return 204 and remove no rows; delete_habit_data removes every row of one learner and none of another"
       - "test_observability.py [api]: with log capture, canary place, stack, obstacle and if_then strings through every route and send_due leave no canary in any log record; the send_due line matches its pattern"
 
 invariants:

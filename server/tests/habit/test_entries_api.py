@@ -33,7 +33,7 @@ async def test_delete_hides_foreign_and_unknown_course_existence(habit_world: An
         still_owned = await c.get("/api/habit/intention", params={"course_id": str(foreign_course)})
     assert still_owned.status_code == 200 and still_owned.json()["intention"] is not None
     async with habit_world.engine.begin() as conn:
-        await conn.execute(text("UPDATE courses SET deleted_at = now() WHERE id = :course"),
+        await conn.execute(text("UPDATE courses SET deleted_at = now(), position = NULL WHERE id = :course"),
                            {"course": foreign_course})
     async with client(habit_world, "anna") as c:
         own_deleted = await c.delete("/api/habit/data", params={"course_id": str(foreign_course)})

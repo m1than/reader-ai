@@ -2,6 +2,7 @@
 
 # @trace FR-HABIT-1
 
+from datetime import time
 from typing import Any
 
 import pytest
@@ -39,9 +40,9 @@ async def test_database_rejects_invalid_intentions_and_cross_owner_course(habit_
     owner = habit_world.users["anna"]
     foreign_course = habit_world.courses["ivan"]
     async with habit_world.engine.begin() as conn:
-        for cue_time, place, course in (("08:00:01", "Desk", habit_world.courses["anna"]),
-                                        ("08:00", "x" * 121, habit_world.courses["anna"]),
-                                        ("08:00", "Desk", foreign_course)):
+        for cue_time, place, course in ((time(8, 0, 1), "Desk", habit_world.courses["anna"]),
+                                        (time(8, 0), "x" * 121, habit_world.courses["anna"]),
+                                        (time(8, 0), "Desk", foreign_course)):
             with pytest.raises(IntegrityError):
                 async with conn.begin_nested():
                     await conn.execute(text("INSERT INTO habit_intentions "
