@@ -136,9 +136,9 @@ async def _reconcile(engine: AsyncEngine, proposal_id: uuid.UUID) -> None:
 
 
 async def membership_rows(conn: AsyncConnection, owner: uuid.UUID, course: uuid.UUID) -> Sequence[Any]:
-    """The course's current membership (FR-PIPELINE-34, -40), in lessons.ordinal order: the one query the gate, the
-    proposal and the sectors read share. Each row: plan lesson id, lesson id, title, pdf_first, pdf_last,
-    material_sha256."""
+    """The course's current membership (FR-PIPELINE-34, -40), in lessons.ordinal order: the one query that the
+    gate, the proposal and the sectors read share. Each row: plan lesson id, lesson id, title, pdf_first,
+    pdf_last, material_sha256."""
     return (
         await conn.execute(
             text(
