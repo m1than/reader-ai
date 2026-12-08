@@ -293,7 +293,9 @@ def _run_mcp(env: Env, bind: str, stdio: bool) -> None:
     """Paired SRV-MCP FR-MCP-6/-7: wait for the heads like the worker, then serve over HTTP or stdio."""
     from reader.mcp import serve as mcp_serve
 
-    if stdio and not mcp_serve.token_present():
+    # FR-MCP-7: the token is read and removed before anything else; only its digest is kept.
+    digest = mcp_serve.take_digest() if stdio else None
+    if stdio and digest is None:
         raise Failure("token_invalid")
     settings = _settings(env)
     target = _target(env)
@@ -309,7 +311,7 @@ def _run_mcp(env: Env, bind: str, stdio: bool) -> None:
             if not await wait_for_heads(engine, stop, on_error=lambda: _line("database_unreachable")):
                 return
             if stdio:
-                token_id = await mcp_serve.start_stdio(engine)
+                token_id = await mcp_serve.start_stdio(engine, digest)
                 if token_id is None:
                     raise Failure("token_invalid")
                 serving_logs()

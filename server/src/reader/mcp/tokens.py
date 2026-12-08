@@ -171,7 +171,12 @@ _PRINCIPAL = (
 async def verify(conn: AsyncConnection, token: Any) -> Principal | None:
     if not shape_ok(token):
         return None
-    row = (await conn.execute(text(_PRINCIPAL + "t.secret_sha256 = :h"), {"h": digest(token)})).first()
+    return await verify_digest(conn, digest(token))
+
+
+async def verify_digest(conn: AsyncConnection, token_digest: str) -> Principal | None:
+    """The principal of the token whose sha256 is `token_digest` (FR-MCP-7 keeps only the digest at start)."""
+    row = (await conn.execute(text(_PRINCIPAL + "t.secret_sha256 = :h"), {"h": token_digest})).first()
     return None if row is None else Principal(row[0], row[1], str(row[2]), tuple(row[3]))
 
 

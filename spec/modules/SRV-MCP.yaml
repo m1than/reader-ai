@@ -203,12 +203,16 @@ requirements:
       **stdio**, for a local agent on the owner's Mac: the agent runs `docker exec -i -e READER_MCP_TOKEN <the mcp
       container> reader-server --role mcp --stdio`, so the process runs inside the `mcp` service, which already holds
       its database secret (OPS-DEPLOY); the token comes from the agent's own environment through `-e` and is never on
-      a command line. The process reads `READER_MCP_TOKEN`, removes it from `os.environ` (its initial environment stays readable
-      in `/proc/<pid>/environ` to the same uid, which already holds the database secret), verifies it once
-      (FR-MCP-2; failure or absence → exit 1 with the one line `reader-server: token_invalid` on stderr and nothing on
-      stdout), keeps only the token id, and runs the server over stdio until stdin closes, with `principal` =
+      a command line. The process reads `READER_MCP_TOKEN` and removes it from `os.environ` before it waits for the
+      database heads (its initial environment stays readable in `/proc/<pid>/environ` to the same uid, which already
+      holds the database secret). It checks the token's shape and keeps only `sha256(token)`, then, once the heads are
+      ready, verifies that digest (FR-MCP-2; a missing or malformed token → exit 1 with the one line
+      `reader-server: token_invalid` on stderr and nothing on stdout; an unknown token → the same exit after the heads),
+      keeps only the token id, and runs the server over stdio until stdin closes, with `principal` =
       `recheck(token_id)` on every call. stdout carries only MCP messages; log records go to stderr in SRV-AUTH's
-      one-line form. `--stdio` with `--bind`, or `--stdio` with another role, is an argument error (exit 2). Threat
+      one-line form. SIGTERM or SIGINT ends an idle stdio process with status 0, even while stdin stays open: the
+      session is cancelled and its cleanup runs. An in-flight `propose` is not idempotent: a stop during that call may
+      leave the finding written without the agent seeing the reply, so the agent must check `fnd:` ids before retrying. `--stdio` with `--bind`, or `--stdio` with another role, is an argument error (exit 2). Threat
       model: whoever can `docker exec` into the container can read the database directly; the token bounds what an
       MCP session does, not what the host can do. The live use (`claude mcp add … -- docker exec …`) is B5's stage-7
       check.
@@ -318,4 +322,8 @@ review: "deep-reviewer (Fable), 2026-12-07. Spec round 1 on 0631263d: changes �
   cannot be cancelled, so the stop exits the process with status 0 rather than waiting for input); test_stdio_db.py
   pins both. FR-MCP-1 — test_tokens_db.py: a PAT alone does not make an account's data (`owns_data` false for a
   fresh account holding only a token) and its deletion succeeds. FR-MCP-5 — a brain_map that cuts sources
-  logs `truncated` with the number of sources cut (test_client_db.py asserts it)."
+  sets `truncated` only when the sources list got shorter, and its log line adds the fixed text `truncated=sources`
+  (not a count); test_client_db.py asserts both. Fifth Green pass (2026-12-08, Astra round 2, Opus): FR-MCP-7 — the
+  token is read and removed before the heads wait, verified by digest after it, and stdin is read through a
+  cancellable pipe, so a stop returns normally (the os._exit of the fourth pass is gone); test_stdio_db.py pins
+  the removal for valid, unknown and malformed tokens."

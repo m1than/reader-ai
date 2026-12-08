@@ -137,6 +137,22 @@ async def test_stop_signal_ends_an_idle_stdio_process(pg: Pg, tmp_path: Path) ->
     await w.engine.dispose()
 
 
+async def test_the_token_leaves_the_environment(
+    pg: Pg, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FR-MCP-7: READER_MCP_TOKEN is removed from os.environ at startup, whether the token is valid,
+    well-formed but unknown, or malformed; only a valid one yields its token id."""
+    w = await world(pg, tmp_path)
+    secret, row = await token(w, "ivan", ["kb:read"])
+    serve = need("reader.mcp.serve")
+    for raw, expected in ((secret, row.id), ("rpat_" + "A" * 43, None), ("not-a-token", None)):
+        monkeypatch.setenv("READER_MCP_TOKEN", raw)
+        digest = serve.take_digest()
+        assert "READER_MCP_TOKEN" not in os.environ
+        assert await serve.start_stdio(w.engine, digest) == expected
+    await w.engine.dispose()
+
+
 def test_run_stdio_takes_no_raw_token() -> None:
     """FR-MCP-7: the stdio session is handed the token's id and the stop event, never the token."""
     params = list(inspect.signature(need("reader.mcp.serve").run_stdio).parameters)
