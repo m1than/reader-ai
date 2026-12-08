@@ -48,7 +48,9 @@ def _expected_route(channel: str, kind: str) -> dict[str, Any]:
     """proposed_bounds routes_initial: L1 everywhere, every filter null, newest_as_of false, rrf false;
     the tutor routes carry l5_boost true (inert)."""
     route: dict[str, Any] = {
-        "layers": ["L1"],
+        "layers": ["L1", "L4"]
+        if channel == "mcp"
+        else ["L1"],  # paired SRV-MCP / SRV-KB change (routes_initial)
         "filters": {"role": None, "form": None, "reliability_min": None, "newest_as_of": False},
         "rrf": False,
     }
@@ -65,10 +67,13 @@ def test_shipped_policy_validates_and_carries_the_initial_values() -> None:
     assert data["routes"] == {f"{c}.{t}": _expected_route(c, t) for c in CHANNELS for t in TYPES}
     assert data["channels"] == {
         "mcp": {"budget_default": 4000, "budget_max": 4000, "card_context": True},  # ADR-0040 stage 1
-        "owner": {"budget_default": 2000, "budget_max": 21000, "card_context": True,
-                  # ADR-0040 stage 2 (kl_owner_judge_first (1)): built, gate off until the confirmation runs
-                  "judge_first": {"gate": {"mode": "never_judge", "margin": None}, "top_k": 10,
-                                  "timeout_s": 2.0}},
+        "owner": {
+            "budget_default": 2000,
+            "budget_max": 21000,
+            "card_context": True,
+            # ADR-0040 stage 2 (kl_owner_judge_first (1)): built, gate off until the confirmation runs
+            "judge_first": {"gate": {"mode": "never_judge", "margin": None}, "top_k": 10, "timeout_s": 2.0},
+        },
         "tutor": {"budget_default": 21000, "budget_max": 21000, "card_context": False},
         "pipeline": {"budget_default": 150000, "budget_max": 150000, "card_context": True},
     }
@@ -99,10 +104,23 @@ def _closed_objects(data: dict[str, Any]) -> list[dict[str, Any]]:
     route = data["routes"]["mcp.exact"]
     first = data["channels"]["owner"]["judge_first"]
     return [
-        data, data["channels"], data["channels"]["mcp"], data["routes"], route, route["filters"],
-        data["question_rules"], data["question_rules"]["current_state"], data["card_budgets"],
-        data["card_budgets"]["L2"], data["objective"], data["gate"], data["judge"], data["thresholds"],
-        data["channels"]["owner"], first, first["gate"],
+        data,
+        data["channels"],
+        data["channels"]["mcp"],
+        data["routes"],
+        route,
+        route["filters"],
+        data["question_rules"],
+        data["question_rules"]["current_state"],
+        data["card_budgets"],
+        data["card_budgets"]["L2"],
+        data["objective"],
+        data["gate"],
+        data["judge"],
+        data["thresholds"],
+        data["channels"]["owner"],
+        first,
+        first["gate"],
     ]
 
 
@@ -165,8 +183,11 @@ def test_judge_first_is_per_channel_and_its_gate_ships_off(tmp_path: Path) -> No
     """ADR-0040 stage 2 (kl_owner_judge_first (1)): owner alone carries judge_first; its gate stays
     never_judge until the confirmation runs; every other channel reads the global gate and timeout."""
     loaded = _policy().load()
-    assert loaded.judge_first("owner") == {"gate": {"mode": "never_judge", "margin": None}, "top_k": 10,
-                                           "timeout_s": 2.0}
+    assert loaded.judge_first("owner") == {
+        "gate": {"mode": "never_judge", "margin": None},
+        "top_k": 10,
+        "timeout_s": 2.0,
+    }
     assert [c for c in CHANNELS if loaded.judge_first(c) is not None] == ["owner"]
     assert all(loaded.gate(c) == {"mode": "never_judge", "margin": None} for c in CHANNELS)
     assert (loaded.judge_timeout_s("owner"), loaded.judge_timeout_s("tutor")) == (2.0, 2.2)
@@ -246,8 +267,16 @@ def test_question_rules_answer_adversarial_input_within_50_ms() -> None:
     patterns = [*rules["identifier"], *(p for ps in rules["current_state"].values() for p in ps)]
     assert patterns
     inputs = [
-        "BIP-" * 250, "OP_" * 333, "0x" + "f" * 998, "a" * 1000, "б" * 1000, "1" * 1000, " -_:" * 250,
-        "rfc" * 333, ("текущ" + " ") * 166, "x" * 999 + "!",
+        "BIP-" * 250,
+        "OP_" * 333,
+        "0x" + "f" * 998,
+        "a" * 1000,
+        "б" * 1000,
+        "1" * 1000,
+        " -_:" * 250,
+        "rfc" * 333,
+        ("текущ" + " ") * 166,
+        "x" * 999 + "!",
     ]
     for pattern in patterns:
         compiled = re.compile(pattern)
@@ -278,11 +307,24 @@ def test_shipped_policy_copy_is_independent() -> None:
 @pytest.mark.parametrize(
     ("pattern", "nested"),
     [
-        ("(a+)+$", True), ("(a*)*", True), ("(?:ab+){2,}", True), ("((x+)y)*", True), ("(a|b+)+", True),
-        ("(a{2})+", True), ("(?=(a+)+)", True),
-        ("a+b*", False), ("(ab)+", False), ("(a+)?", False), (r"\(a+\)+", False), ("[(]a+[)]+", False),
-        (r"[\]+]+", False), ("(a{1})*", False), (r"\bBIP-?\d{1,4}\b", False), ("a{,3}", False),
-        ("x{2}", False), ("(a?)+", False),
+        ("(a+)+$", True),
+        ("(a*)*", True),
+        ("(?:ab+){2,}", True),
+        ("((x+)y)*", True),
+        ("(a|b+)+", True),
+        ("(a{2})+", True),
+        ("(?=(a+)+)", True),
+        ("a+b*", False),
+        ("(ab)+", False),
+        ("(a+)?", False),
+        (r"\(a+\)+", False),
+        ("[(]a+[)]+", False),
+        (r"[\]+]+", False),
+        ("(a{1})*", False),
+        (r"\bBIP-?\d{1,4}\b", False),
+        ("a{,3}", False),
+        ("x{2}", False),
+        ("(a?)+", False),
     ],
 )
 def test_the_star_height_check_scans_the_pattern(pattern: str, nested: bool) -> None:

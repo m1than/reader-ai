@@ -56,6 +56,7 @@ VERSION_LOCATIONS: Final[list[Path]] = [
     _HERE.parent / "learner" / "migrations",  # SRV-LEARNER FR-LEARNER-2 paired change (FR-AUTH-1 note)
     _HERE.parent / "goal" / "migrations",  # SRV-GOAL FR-GOAL-2 paired change (FR-AUTH-1 note)
     _HERE.parent / "recall" / "migrations",  # SRV-RECALL FR-RECALL-9 paired change (FR-AUTH-1 note)
+    _HERE.parent / "mcp" / "migrations",  # SRV-MCP FR-MCP-1 paired change (FR-AUTH-1 note)
     _procrastinate_versions(),
 ]
 # pg_advisory_lock(namespace, key): this namespace is for migrations only ("RDMG"); SRV-EVENTS uses another.

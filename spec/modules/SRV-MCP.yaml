@@ -1,0 +1,344 @@
+# SRV-MCP — the knowledge base for other agents over MCP: the `brain/v1` tools (ADR-0039 B8) over Streamable HTTP
+# at /mcp and over stdio, with personal access tokens scoped kb:read / kb:write (ADR-0015 "Access"), results scoped
+# to the caller's own data (ADR-0045).
+#
+# Task S7.SRV-MCP; plan docs/plans/finish-v1-2026-12.md track A7; roadmap stage 7 SRV-MCP row. Revised after
+# deep-reviewer round 1 (2026-12-07).
+#
+# The tool surface. The plan row and the roadmap's first sentence name ADR-0015's six tools (list_sectors,
+# get_sector, search, get_finding, get_lesson_outline, propose_finding). ADR-0039 (accepted) replaced that table by
+# `brain/v1` (Amends, ADR-0015 row: "The tool table is replaced by `brain/v1` (B8)"; roadmap: "ADR-0039, once
+# accepted: the tool surface is `brain/v1`"), because small models are more sensitive to similar tools. Serving the
+# six tools would contradict an accepted ADR (AGENTS.md "What blocks a task"), so this spec serves brain/v1 and maps
+# each of the six capabilities onto it:
+#   list_sectors → brain_map (top sectors with counts) and open(top:<sector>) (its children; `top:` alone is the
+#     root, listing every top sector);
+#   get_sector → open(top:<sector>) (title, children, related sectors, findings); search → find;
+#   get_finding → open(fnd:<uuid>); get_lesson_outline → open(les:<uuid>) (B8: "`les:` (lesson outline, replacing
+#   `get_lesson_outline`)"); propose_finding → propose.
+# Additions within brain/v1 (B8 "Versioning": adding is allowed, nothing is removed or renamed), to surface to the
+# owner: the typed id `top:` for a topic sector (ADR-0039 B3 F1: sectors are the `topic` facet; B8's `sec:` names a
+# source outline node, SRV-SEARCH FR-SEARCH-31, and gives topics no id), and the card `layer` values `topic` and
+# `lesson` next to L0–L5, plus the optional card field `next_truncated`.
+#
+# Authorization: ADR-0015 "Remote clients use OAuth 2.1 … local agents may use scoped personal access tokens"; the
+# roadmap row: "personal access tokens with scopes kb:read and kb:write (OAuth waits for the VPS)". v1 runs only on
+# the owner's Mac (ADR-0012), so v1 ships tokens only; OAuth is deferred. SRV-AUTH (its SRV-MCP note): any MCP
+# authentication path applies `session_user`'s rule, `state = 'active'` and `disabled_at IS NULL`.
+#
+# Retrieval in the mcp process. The `mcp` service is on the `front` and `core` networks only (deploy/compose.yaml),
+# and ADR-0028 (accepted) fixes the `embed` network as api, worker and embed; OPS-DEPLOY's reachability fixture lists
+# [embed, mcp] as a never pair. So in v1 MCP `find` has no dense step: SRV-SEARCH's store falls back to full text,
+# answers `degraded: true` and logs one WARNING `search degraded: …` per call. On the personal-use pilot this changes
+# nothing served (no L1 card on mcp; L4 matching is full text anyway); for shareable L1 material it is weaker than
+# the owner channel. Adding mcp to the embed network is an ADR-0028 amendment (its revisit_when names this case) for
+# the owner (defers). The same holds for `otel`: SRV-SEARCH's find spans are created in the mcp process and not
+# exported.
+#
+# Complex areas (AGENTS.md): MCP authorization, auth and sessions, secrets. deep-reviewer until approve.
+#
+# Test levels: [unit] pure Python; [db] testcontainers Postgres (the pgvector pin), the full migration chain;
+# [mcp] an in-process MCP client (`mcp.Client(server, mode="2026-07-28")`) against a [db] database, and the
+# Streamable HTTP app driven through httpx's ASGI transport.
+
+id: SRV-MCP
+title: MCP connector — brain/v1 over Streamable HTTP and stdio, personal access tokens, owner-scoped results
+status: approved
+approved_by: agent
+approved_at: 2026-12-07
+layer: server
+track: ai
+adr: [ADR-0039, ADR-0015, ADR-0045, ADR-0040, ADR-0028, ADR-0017, ADR-0012, ADR-0008]
+
+paths:
+  - server/src/reader/mcp/**
+  - server/tests/mcp/**
+  - spec/fixtures/SRV-MCP/**
+
+normative:
+  - id: REF-MCP-1
+    title: Model Context Protocol specification, revision 2026-07-28 (stateless Streamable HTTP; `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name` headers; tools, resources, resource templates; JSON-RPC error codes)
+    url: https://modelcontextprotocol.io/specification/2026-07-28
+  - id: REF-MCP-2
+    title: MCP Python SDK 2.3.0 — the low-level `Server` (on_list_tools, on_call_tool, on_list_resources, on_list_resource_templates, on_read_resource), streamable_http_app(stateless_http, json_response, transport_security, max_request_body_size), TokenVerifier / AccessToken / AuthSettings, get_access_token, Client(mode="2026-07-28"), stdio
+    url: https://py.sdk.modelcontextprotocol.io/
+  - id: REF-MCP-3
+    title: RFC 6750 — Bearer Token Usage (Authorization header, 401 invalid_token, WWW-Authenticate)
+    url: https://www.rfc-editor.org/rfc/rfc6750
+  - id: REF-MCP-4
+    title: ADR-0039 B1 (navigation invariant) and B8 (the brain/v1 tools, invariants and the per-channel personal-use table)
+    url: docs/adr/0039-knowledge-layers-and-amendment-rules.md
+
+bounds:
+  token_prefix: "rpat_"         # structural: a recognisable prefix for secret scanners
+  token_secret_bytes: 32        # structural: 256 bits from `secrets.token_bytes`, base64url without padding (43 characters)
+  token_label_chars: 64         # structural: a short name the user gives the token
+  tokens_per_user: 20           # structural: active (unrevoked) tokens per user; enough for every local agent
+  token_rows_per_user: 200      # structural: rows including revoked ones; an issue beyond it deletes the oldest revoked rows, so an issue-and-revoke loop cannot grow the table without bound
+  scopes: [kb:read, kb:write]   # ADR-0015
+  brain_map_tokens: 1500        # ADR-0039 B8 (initial value)
+  propose_per_day: 200          # chosen (initial value): agent proposals per user per UTC day, so a runaway agent cannot flood the review queue (SRV-KB lists 200)
+  body_bytes: 65536             # structural: SRV-AUTH MAX_BODY_BYTES; the Streamable HTTP app's max_request_body_size
+
+tables:
+  mcp_tokens: { owner_id: true, columns: "id uuid pk, owner_id → users.id ON DELETE RESTRICT, label text (1..64), scopes text[] (non-empty, sorted, distinct subset of bounds.scopes; CHECK), secret_sha256 text unique (64 lowercase hex), created_at, revoked_at null; UPDATE only sets revoked_at from null, every other column unchanged (trigger); DELETE has no trigger: the code deletes only revoked rows (FR-MCP-1's pruning) and SRV-AUTH's account delete removes all (paired FR-AUTH-40/-43: `mcp_tokens` joins OWN_TABLES and the delete statements)" }
+
+errors: [token_invalid, scope_insufficient, arguments_invalid, token_label_invalid, token_scopes_invalid, token_limit, token_not_found, rate_limited, not_found, internal]
+
+requirements:
+  - id: FR-MCP-1
+    text: >-
+      **Tokens.** `issue(conn, owner_id, label, scopes) -> (TokenRow, token)` creates a token whose string is
+      `bounds.token_prefix` + base64url(`secrets.token_bytes(32)`) without padding (48 characters), stores only
+      sha256(token) as lowercase hex and the scopes sorted, and returns the string once. Refusals, writing nothing:
+      `token_label_invalid` (label empty after trimming white space, longer than `bounds.token_label_chars`, or
+      holding a character of Unicode category Cc, Cs or Cn); `token_scopes_invalid` (not a list, empty, a value
+      outside `bounds.scopes`, or repeated); `token_limit` (the user already holds `bounds.tokens_per_user`
+      unrevoked tokens; when the user's rows would exceed `bounds.token_rows_per_user`, the oldest revoked rows
+      are deleted first, in the same transaction), counted after taking the owner's transaction advisory
+      lock (FR-KB-10's form, namespace `reader.mcp.tokens\0` + the owner id) so concurrent issues cannot pass it.
+      `tokens(conn, owner_id)` lists the owner's tokens `{id, label, scopes, created_at, revoked_at}`, newest first,
+      never a secret or its hash. `revoke(conn, owner_id, id)` sets `revoked_at` once and returns the row (a second
+      revoke returns the same row unchanged); `token_not_found` for another owner's or an unknown id.
+  - id: FR-MCP-2
+    text: >-
+      **Verification.** `verify(conn, token) -> Principal | None` returns `Principal(token_id, owner_id, role,
+      scopes)` iff the string is exactly the prefix plus 43 base64url characters, sha256 of it matches an unrevoked
+      row, and the owner's user row has `state = 'active'` and `disabled_at IS NULL` (SRV-AUTH's `session_user` rule);
+      `role` is that row's role. The lookup is by the hash only. `recheck(conn, token_id) -> Principal | None` applies
+      the same row and user conditions by token id. Nothing is cached: HTTP verifies on every request, stdio rechecks
+      on every call (FR-MCP-7), so a revoked token or a disabled or deactivated user stops working on the next
+      request. The token, its hash and the Authorization header never reach a log record (any logger), a trace
+      attribute, an error body or a tool result.
+  - id: FR-MCP-3
+    text: >-
+      **Token routes** (`reader.mcp.routes`, declared as data for SRV-AUTH's ROUTERS; any signed-in user, own tokens
+      only): `POST /api/mcp/tokens` (`recent_session`, as SRV-AUTH's credential routes) body exactly `{label,
+      scopes}` → 201 `{id, label, scopes, created_at, token}` with `Cache-Control: no-store`; `GET /api/mcp/tokens`
+      (`session`) → 200 `{tokens: [...]}` per FR-MCP-1; `POST /api/mcp/tokens/{token_id}/revoke` (`session`:
+      revoking only removes access, so a leaked token is revocable without a new passkey assertion; no body read) →
+      200 the row. Codes: `token_label_invalid` and `token_scopes_invalid` → 400 (a body that is not an object, or
+      has a missing or unknown key → `token_label_invalid`), `token_limit` → 409, `token_not_found` → 404 (also a
+      non-canonical UUID, without a query). FR-AUTH-12's Origin gate applies to both POSTs. Log after the commit, INFO
+      on logger `reader.mcp`: `mcp.token.issue id=<uuid> scopes=<a,b>` and `mcp.token.revoke id=<uuid>` (no label,
+      no secret); a refusal logs nothing.
+  - id: FR-MCP-4
+    text: >-
+      **The server** `reader.mcp.server.build(engine, *, principal) -> Server` is the SDK's low-level `Server`
+      (REF-MCP-2). Its catalog is data: exactly four tools in name order — `brain_map`, `find`, `open`, `propose` —
+      each with a hand-written JSON input schema whose objects set `additionalProperties: false` (`find`: `query`
+      string required, `filters` object with the facet keys `role`, `form`, `as_of` (strings; the facets SRV-SEARCH consumes, values checked by `find`), `k` integer, `budget` integer; `open`: `id` string required,
+      `depth` integer, `budget` integer; `propose`: `kind`, `body` strings, `citations`, `sectors` arrays of strings,
+      required, `concepts` array of strings; `brain_map`: no property); one resource `reader://brain_map`
+      (resources/list) and one template `reader://card/{id}` (resources/templates/list; `id` percent-encoded and
+      decoded once; it returns what `open(id)` returns with the defaults). `principal` is an async zero-argument
+      callable returning the request's Principal or None: over HTTP it reads the SDK's `get_access_token()` (FR-MCP-6);
+      over stdio it is `recheck` of the started token (FR-MCP-7); tests pass a fixed one. For every call, in order:
+      (1) no principal → `token_invalid`; (2) the scope (`kb:read` for the three read tools and both resources,
+      `kb:write` for `propose`) missing → `scope_insufficient`; (3) the arguments validated against the schema by our
+      code (`jsonschema`, Draft 2020-12; the SDK's validation is not used) → `arguments_invalid` on any violation,
+      including an unknown key and a wrong type; (4) the tool. A tool refusal is a tool result with `isError` true
+      and the text content `{"error": "<code>"}` (no other text); a resource refusal is a JSON-RPC error with code
+      -32002 for `not_found` and -32602 for every other code, its message the code alone. Each call opens its own
+      database connection and reads only the principal's own rows (ADR-0045). Results are structured content (the
+      JSON object) plus the same JSON as one text item; B8 invariant 3's budget is over the JSON object, so a client
+      that reads both items receives it twice. A resource URI matching neither `reader://brain_map` nor the
+      template answers `not_found`.
+  - id: FR-MCP-5
+    text: >-
+      **The tools.** `brain_version` and `policy_version` are SRV-SEARCH's (manifest view, `policy.current()`).
+      (a) `brain_map` → `{brain_version, policy_version, sources: [{id: "src:<sha>", role, license, as_of,
+      reliability}], sectors: [{id: "top:<id>", title, findings, children}], sectors_total, root: "top:", how}`:
+      `sources` are every active pack's L0 fields in id order (no title, no span text); `sectors` the top-level
+      sectors in id order with SRV-KB FR-KB-18's counts, cut from the end until the JSON's SRV-SEARCH token estimate
+      is ≤ `bounds.brain_map_tokens` (the rest stay reachable through `root`, the `top:` card); `how` is the fixed
+      English text of spec/fixtures/SRV-MCP/how.txt. Sources are cut only when they alone exceed the bound: at about
+      150 characters each, about 15 fit beside an empty sector list, so the navigation invariant holds for at most
+      that many active packs (ADR-0039's 200-pack bound is a revisit_when); beyond that, sources are cut from the end,
+      `truncated: true` is set and the call's log line adds `truncated=sources`. (b) `find(query, filters?, k?, budget?)` →
+      `reader.search.find.find(Caller(owner_id, (role,), provider=False), "mcp", query, deps=Deps(corpus=StoreCorpus(conn,
+      policy), judge=None, policy=policy, policy_version=…, findings=KbFindings(conn, policy)), filters, k, budget)`;
+      SRV-SEARCH's refusals (`query_invalid`, `budget_invalid`, `k_invalid`, `filter_invalid`) become tool errors
+      with that code. The `mcp` gate is `never_judge` (ADR-0040 stage 3 not run): no judge call, no spend. Filters
+      apply to L1 only (SRV-KB FR-KB-20). (c) `open(id, depth?, budget?)`: `depth` and `budget` follow
+      `reader.search.opening.open_` for every id (depth 1..`open_depth_max` else `depth_invalid`; budget default and
+      maximum of the `mcp` channel, below `budget_min` → `budget_invalid`); the response envelope is `open_`'s
+      `{brain_version, policy_version, budget, cards}`. `fnd:<uuid>` → SRV-KB FR-KB-20's card; `top:` (the root) and
+      `top:<sector>` → `{id, layer: "topic", title (the sector's; "" for the root), text: "", cite: [], source: null,
+      next, judged: false}` with `next` = its child `top:` ids by id, then its `related` sectors' `top:` ids, then the
+      `fnd:` ids of its subtree's active findings newest first (SRV-KB FR-KB-18); `les:<uuid>` → `{id, layer:
+      "lesson", title (the lesson's), text: "<course title> · <ordinal> · <published|draft>", cite: [], source:
+      null, next: the `top:` ids of the sectors its active findings carry, by id, then those findings' `fnd:` ids
+      oldest first, judged: false}` for a lesson of the owner whose lesson and course are not deleted; any other
+      prefix → `open_(conn, caller, "mcp", id, depth=depth, budget=budget)` unchanged. For `fnd:`, `top:` and `les:`
+      the response holds the one card (depth does not add descendants: `next` is the navigation); `next` entries are
+      dropped from the end until the response fits the budget, the card then carries `next_truncated: true`; if the
+      card does not fit with an empty `next`, `cards` is `[]` (open_'s rule). Malformed id → `id_invalid`; unknown,
+      deleted or another owner's id → `not_found`. (d) `propose(kind, body, citations, sectors, concepts?)` → SRV-KB
+      `create_finding` with origin `mcp` (status `proposed`, the review queue) in one transaction that first takes the
+      owner's transaction advisory lock (namespace `reader.mcp.propose\0` + owner id) and counts the owner's `mcp`
+      findings created since the UTC day began: at `bounds.propose_per_day` → `rate_limited`, nothing written. SRV-KB
+      refusals become tool errors with their code; success → `{id: "fnd:<uuid>", status: "proposed"}`. A
+      `finding_invalid` answer reveals whether a guessed locator is an active span of the caller's own packs; the
+      caller owns those packs, so nothing crosses owners, and no text is returned. Reads have no rate limit: on
+      `never_judge` they cost no model credit.
+  - id: FR-MCP-6
+    text: >-
+      **Streamable HTTP.** `reader-server --role mcp --bind <host:port>` waits for the schema heads without migrating,
+      like the worker (paired SRV-AUTH FR-AUTH-2 note), then serves one shared engine and `streamable_http_app(
+      streamable_http_path="/mcp", stateless_http=True, json_response=True, max_request_body_size=bounds.body_bytes,
+      transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_hosts=[<origin
+      host>, <origin host>:*], allowed_origins=[<origin>]), auth=AuthSettings(issuer_url=<origin>,
+      resource_server_url=None, required_scopes=[]), token_verifier=<FR-MCP-2 over the engine>)` with
+      `<origin>` = SRV-AUTH's `settings.origin` (Caddy forwards the client's Host). So a request without a valid
+      token is answered 401 with a `WWW-Authenticate` header starting `Bearer error="invalid_token"` (REF-MCP-3)
+      before any MCP processing, no `resource_metadata` is advertised (no OAuth server exists), and scopes are checked
+      per call (FR-MCP-4). The verifier returns `AccessToken(token="", client_id=<token id>, scopes, subject=<owner
+      id>, claims={"role": role})`: the raw token is not kept. The 2026-07-28 headers are the SDK's to validate
+      (REF-MCP-1). Caddy's existing `handle /mcp` block (OPS-DEPLOY FR-DEPLOY-7, the exact path `/mcp` → `mcp:8001`)
+      is unchanged, and compose's `mcp` service (profile `mcp`) runs this role; its `--healthcheck` is FR-AUTH-2's
+      database and heads check.
+  - id: FR-MCP-7
+    text: >-
+      **stdio**, for a local agent on the owner's Mac: the agent runs `docker exec -i -e READER_MCP_TOKEN <the mcp
+      container> reader-server --role mcp --stdio`, so the process runs inside the `mcp` service, which already holds
+      its database secret (OPS-DEPLOY); the token comes from the agent's own environment through `-e` and is never on
+      a command line. The process reads `READER_MCP_TOKEN` and removes it from `os.environ` before it waits for the
+      database heads (its initial environment stays readable in `/proc/<pid>/environ` to the same uid, which already
+      holds the database secret). It checks the token's shape and keeps only `sha256(token)`, then, once the heads are
+      ready, verifies that digest (FR-MCP-2; a missing or malformed token → exit 1 with the one line
+      `reader-server: token_invalid` on stderr and nothing on stdout; an unknown token → the same exit after the heads),
+      and stdin must be a pipe or a socket (`stat.S_ISFIFO` or `S_ISSOCK` on fd 0; otherwise exit 1 with the one line
+      `reader-server: stdin_not_pipe`, no traceback); the process reads stdin through a dup of fd 0 with its status
+      flags made non-blocking, and restores fd 0's flags and closes the dup when the session ends,
+      keeps only the token id, and runs the server over stdio until stdin closes, with `principal` =
+      `recheck(token_id)` on every call. stdout carries only MCP messages; log records go to stderr in SRV-AUTH's
+      one-line form. SIGTERM or SIGINT ends an idle stdio process with status 0, even while stdin stays open: the
+      session is cancelled and its cleanup runs. An in-flight `propose` is not idempotent: a stop during that call may
+      leave the finding written without the agent seeing the reply, so the agent must check `fnd:` ids before retrying. `--stdio` with `--bind`, or `--stdio` with another role, is an argument error (exit 2). Threat
+      model: whoever can `docker exec` into the container can read the database directly; the token bounds what an
+      MCP session does, not what the host can do. The live use (`claude mcp add … -- docker exec …`) is B5's stage-7
+      check.
+  - id: FR-MCP-8
+    text: >-
+      **Log.** One INFO record per tool call or resource read on logger `reader.mcp`: `mcp.call tool=<name|resource>
+      token=<uuid|-> outcome=<ok|code|internal|cancelled|not_found> cards=<n>` (cards 0 for brain_map and propose).
+      The token is read first, so every outcome carries its id; `-` appears only when there is no valid principal.
+      An unknown tool or resource name logs `tool=-` with outcome `not_found` and never echoes the name. The record
+      never carries a query, an id argument, a URI, a body or a result. The SDK's own loggers (`mcp` and its children)
+      are set to WARNING in the mcp process, and every handler catches its own exceptions (a bug answers the tool
+      error `internal`, logged at WARNING with the exception type only), so no SDK record carries a resource URI. `find` and `open` create SRV-SEARCH's text-free
+      spans with channel `mcp` (not exported in v1, see the header).
+
+invariants:
+  - id: INV-MCP-1
+    text: >-
+      Personal-use text bound ([mcp], ADR-0039 B1 walk): over a fixture with one `personal-use` material (spans
+      longer than 300 characters, a heading span of at most 300 characters) and one `shareable` material, plus
+      findings and sectors citing both: starting at `brain_map` and both resources, calling `find` on queries built
+      from words of the spans, and following every `next` id and every `open` child at the maximum depth, (a) no
+      response contains a substring of 301 characters of any personal-use span's text, and no card of the
+      personal-use material has layer L1; `open` on every `spn:` id a card cites from it and on a guessed locator of
+      it answers `not_found`; (b) every active span of the shareable material is reached (positive half).
+  - id: INV-MCP-2
+    text: >-
+      Owner isolation ([mcp]): with two users each holding a token and data, every tool and resource called with one
+      user's token never returns, counts or links the other user's sectors, findings, lessons, packs or spans, and
+      `open` and the resource on the other user's ids answer `not_found`.
+  - id: INV-MCP-3
+    text: >-
+      Scope and liveness ([mcp], HTTP and stdio): a `kb:read`-only token gets `scope_insufficient` from `propose` and
+      nothing is written; a `kb:write`-only token gets `scope_insufficient` from the three read tools and both
+      resources; over HTTP, a revoked token, a disabled or not-active user's token, a malformed token and no token get
+      401 on `/mcp` before any tool runs; over stdio, revoking the token or disabling the user makes the next call
+      answer `token_invalid`.
+  - id: INV-MCP-4
+    text: >-
+      Secrets: across the suite's captured log records of every logger, error bodies and tool results, no token
+      string and no `secret_sha256` value appears; `mcp_tokens` holds no column from which a token can be read back.
+  - id: INV-MCP-5
+    text: >-
+      Unreviewed findings never leave through MCP (ADR-0039 B8 invariant 4): a finding proposed through `propose`,
+      and any sector only it names, is not returned by `find`, `open`, `brain_map` counts or the resources until the
+      owner accepts it (SRV-KB FR-KB-15), and a rejected one never.
+
+nfr: []
+
+vectors:
+  - id: VEC-MCP-1
+    source: The fixed `how` text of brain_map (English, written here; it names find, open, propose and the typed ids src:, sec:, spn:, top:, fnd:, les:)
+    file: spec/fixtures/SRV-MCP/how.txt
+
+tests_planned:
+  - "add server/tests/mcp/test_tokens_unit.py [unit]: token format (prefix, 43 base64url characters), label and scope validation, the hash; the catalog (four tools in name order, closed schemas) and how.txt equal to the module constant"
+  - "add server/tests/mcp/test_tokens_db.py [db]: issue / list / revoke; token_limit for active tokens and for rows, under 50 concurrent issues; verify and recheck on valid, revoked, disabled user, not-active user, wrong prefix, wrong length, unknown; migration mcp_0001 up/down; the trigger refuses an UPDATE other than revoked_at; account delete removes the user's tokens (paired SRV-AUTH)"
+  - "add server/tests/mcp/test_token_routes_db.py [db] through the ASGI app: 201 with no-store and the token once; list without secrets; revoke; recent_session gate on issue (401 reauth_required on a stale session), session on list and revoke; 403 origin on POST without Origin; 400/404/409 maps; the log lines exactly"
+  - "add server/tests/mcp/test_client_db.py [mcp]: Client(server, mode='2026-07-28') lists the four tools and both resources; calls brain_map, find, open on fnd:, top:, top:<id>, les:, src:, sec:, spn:, propose, and reads both resources; each ADR-0015 capability through its brain/v1 mapping; arguments_invalid for an unknown key and a wrong type per tool; budget and next_truncated; brain_map's cut; the propose rate limit (under concurrency); INV-MCP-1 walk on the mixed fixture, INV-MCP-2, INV-MCP-3 in-process part, INV-MCP-5"
+  - "add server/tests/mcp/test_http_db.py [mcp] through httpx ASGITransport against the HTTP app: 401 with the WWW-Authenticate prefix and no resource_metadata for no, malformed, revoked, disabled and not-active tokens; a tools/call with the 2026-07-28 headers returns the result; a Host outside the allow-list is refused; the call log line; INV-MCP-4 over all captured records"
+  - "add server/tests/mcp/test_stdio_db.py [db]: `reader-server --role mcp --stdio` with READER_MCP_TOKEN answers tools/list and a call over pipes; revoking mid-session makes the next call token_invalid; a missing or bad token exits 1 with the one line and empty stdout; --stdio with --bind exits 2"
+  - "change server/tests/auth/test_auth_cli.py (paired SRV-AUTH FR-AUTH-2 note): test_mcp_role_exits_2 becomes the mcp role's argument checks"
+  - "change server/tests/auth/test_auth_api.py and the declared-list tests (paired FR-AUTH-1, FR-AUTH-10 notes): ROUTERS appends reader.mcp.routes; VERSION_LOCATIONS adds reader/mcp/migrations"
+  - "change server/tests/auth/test_manage_db.py (paired FR-AUTH-40/-43): a user whose only rows are tokens has owns_data false and is deleted with them"
+  - "change server/tests/search/test_policy_unit.py (paired SRV-SEARCH routes_initial note): the mcp routes carry layers [L1, L4]"
+
+paired_changes:
+  - { spec: SRV-AUTH, change: "FR-AUTH-2 note: `--role mcp` runs SRV-MCP (FR-MCP-6, -7) instead of exiting 2; FR-AUTH-1 note: VERSION_LOCATIONS adds `reader/mcp/migrations` after `kb`; FR-AUTH-10 note: ROUTERS appends `reader.mcp.routes`; FR-AUTH-40/-43: `mcp_tokens` joins OWN_TABLES and the account delete (`DELETE FROM mcp_tokens WHERE owner_id = :u` before the user row), so tokens are credentials like sessions and passkeys" }
+  - { spec: SRV-SEARCH, change: "routes_initial: the four `mcp.*` routes carry layers [L1, L4] (L4 from SRV-KB's Findings port, FR-KB-20), so MCP `find` returns findings; policy.json changes those four `layers` values; policy_version moves" }
+  - { spec: OPS-DOD, change: "operations `mcp.tokens` (the three token routes) and `mcp.call` (surface api; MCP over /mcp), with their criteria cells (items or `missing` with a reason, never a waiver)" }
+
+defers:
+  - "OAuth 2.1 authorization server for remote clients (ADR-0015 Access): v1 runs only on the owner's Mac (ADR-0012); tokens only."
+  - "Dense retrieval and span export in the mcp process: the mcp service is not on the `embed` or `otel` network (ADR-0028, ADR-0032); joining them is an ADR-0028 amendment for the owner (its revisit_when names a second embedding consumer)."
+  - "ADR-0040 stage 3: re-measuring 4,000 tokens and judge-first on real MCP over shareable L1 material (paid evaluation, S7.live / phase C), and ADR-0039 B7's per-token daily judge cap; until then `mcp` stays never_judge at 4,000 as policy.json ships, and no judge_ctx is built."
+  - "Lesson sections in `les:` cards (ADR-0015 get_lesson_outline 'Sections'): the mcp service mounts no lesson blobs, and a notebook's text derives from personal-use material; `les:` carries title, status, sectors and findings."
+  - "MLflow TOOL root span per MCP call with caller model and agent (ADR-0039 B9): needs SRV-OBS allow-list entries and the otel network."
+  - "A UI to issue and revoke tokens (WEB-KB or WEB-MANAGE, plan phase B); the routes exist."
+  - "The stage-7 live check's MCP part (B5, e2e/live/stage-7.sh): `claude mcp add --transport http …`, a raw tools/call with the 2026-07-28 headers, and the stdio form; it also measures MCP `find` latency, because how fast the embed call fails in the mcp container (name `embed` unresolvable on front and core; SRV-SEARCH's query timeout is 30 s) is not measured."
+  - "The navigation invariant through brain_map holds for about 15 active packs (FR-MCP-5 a); stage 7 adds sources, and ADR-0039 plans for 200: a paged source list in brain/v1 is the owner's call when the count grows."
+  - "A chapter or root title path longer than 300 characters on an L2 card of personal-use material (SRV-SEARCH FR-SEARCH-30 cuts it at the L2 card budget, not at 300): INV-MCP-1's fixture uses headings of at most 300 characters; the general case is SRV-SEARCH's to close."
+
+review: "deep-reviewer (Fable), 2026-12-07. Spec round 1 on 0631263d: changes — 8 blocking: the mcp service cannot
+  reach embed or otel (stated as v1 full-text behaviour, ADR-0028 defer for the owner); stdio verified once
+  (recheck per call); stdio invocation and its database unstated (docker exec into the mcp container, the token in
+  READER_MCP_TOKEN); `state = 'active'` missing (SRV-AUTH's session_user rule); mcp_tokens would block account
+  delete (joins OWN_TABLES, paired FR-AUTH-40/-43); open's budget, depth and truncation for fnd:/top:/les:
+  undefined; brain_map truncation broke the navigation invariant (sources first, `top:` root, positive walk half
+  on a mixed fixture); the SDK's pydantic validation leaked text and accepted unknown keys (low-level Server, our
+  own jsonschema check, `arguments_invalid`). Round 2 on 9f477806: VERDICT approve (SDK claims probed against mcp
+  2.3.0: 401 with the Bearer header, no well-known route, 421 on a foreign Host, 403 on a foreign Origin, 413 on a
+  70,000-byte body, raw arguments reach on_call_tool, MCPError(-32002) passes through); its non-blocking notes
+  applied: revoked-row pruning, the DELETE convention, `internal` and `not_found` in errors, defers for the
+  15-pack bound, the embed failure latency and the long L2 title, the /proc environ wording, the doubled JSON.
+  Approved by agent with the Red tests (2026-12-07). Green (2026-12-07), test corrections only, no oracle
+  weakened: `build` and `http.app` take an optional `policy` (the policy and its version; default
+  `reader.search.policy.current`, which the mcp role binds at start like the api), and the tests pass the shipped
+  policy with an empty slot map, because `current()` without a bound policy reads READER_CONFIG, which the tests do
+  not set. Second Green pass (2026-12-08), test corrections only: the 2026-07-28 requests of test_http_db.py and
+  test_stdio_db.py carry the per-request `_meta` envelope (protocolVersion, clientCapabilities, clientInfo) that
+  the SDK's modern era requires, a bare `_meta` beside `params` is not one; test_tokens_db.py asserted that anna
+  owns no data, but make_world gives her a course and a lesson (SRV-AUTH FR-AUTH-40), so the assertion now checks
+  that owns_data is true because of those rows, and that mcp_tokens is in OWN_TABLES. The stdio bad-token exit is
+  fixed in serve/main.py (the mcp role's token was a local name in a nested function, UnboundLocalError).
+  Third Green pass (2026-12-08): tests reformatted for ruff, no behaviour change (long lines wrapped, compound
+  asserts split into one assertion each, in tests/mcp/). Fourth Green pass (2026-12-08, Astra review round, A7
+  changes): FR-MCP-7 — the stdio startup verifies READER_MCP_TOKEN into the token's id (`start_stdio`) and
+  the raw token is not handed on: `run_stdio(engine, token_id, stop)` takes no token, and SIGTERM or SIGINT
+  ends an idle session with stdin open (the stop event of the startup is passed in; the SDK's stdin reader
+  cannot be cancelled, so the stop exits the process with status 0 rather than waiting for input); test_stdio_db.py
+  pins both. FR-MCP-1 — test_tokens_db.py: a PAT alone does not make an account's data (`owns_data` false for a
+  fresh account holding only a token) and its deletion succeeds. FR-MCP-5 — a brain_map that cuts sources
+  sets `truncated` only when the sources list got shorter, and its log line adds the fixed text `truncated=sources`
+  (not a count); test_client_db.py asserts both. Fifth Green pass (2026-12-08, Astra round 2, Opus): FR-MCP-7 — the
+  token is read and removed before the heads wait, verified by digest after it, and stdin is read through a
+  cancellable pipe, so a stop returns normally (the os._exit of the fourth pass is gone); test_stdio_db.py pins
+  the removal for valid, unknown and malformed tokens. Sixth Green pass (2026-12-08, Astra round 3, Opus; SUPERSEDED
+  by the Seventh pass below, which says a cancelled propose saves no finding): FR-MCP-8 —
+  a tool call cancelled by a stop logs `outcome=cancelled` and re-raises; a cancelled `propose` may or may not have
+  saved its finding, and the log line does not say which. FR-MCP-7 — the stdin check (`stdin_not_pipe`), the
+  fd-0 flag restore and the closed dup; test_stdio_db.py pins the cancelled propose (held on a table lock), the
+  stdin check and the removal. Seventh Green pass (2026-12-08, Astra round 4, Opus): FR-MCP-8 — the principal is
+  read before the tool, so a cancelled or refused call logs the token id (no second lookup); the cancelled propose
+  test matches the token id, filters pg_stat_activity to the current database, and asserts that nothing was saved
+  (the cancelled insert cannot commit). FR-MCP-8 — unknown tool or resource names log `tool=- outcome=not_found`
+  with the token id (`_token_label`), and internal errors log at WARNING. Review record: Opus deep-reviewer, 5
+  rounds (A7, 2026-12-08), verdict approve on round 5."

@@ -1,0 +1,142 @@
+{
+ "commit": "7ac3484d29dbdbb5535afff8f13152a6fbf3f499",
+ "dirty": false,
+ "A": {
+  "loc": 61,
+  "three": {
+   "overlays_per_rebuild": [
+    1,
+    1,
+    1
+   ],
+   "mean_overlays": 1,
+   "rows_per_rebuild": [
+    26,
+    24,
+    35
+   ],
+   "mean_rows": 28.333333333333332
+  },
+  "eight": {
+   "overlays_per_rebuild": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    0
+   ],
+   "mean_overlays": 0.75,
+   "rows_per_rebuild": [
+    45,
+    38,
+    54,
+    47,
+    24,
+    22,
+    0,
+    0
+   ],
+   "mean_rows": 28.75
+  },
+  "approve_three": {
+   "overlays": 2,
+   "rows": 39
+  },
+  "approve_eight": {
+   "overlays": 5,
+   "rows": 163
+  }
+ },
+ "B": {
+  "loc": 39,
+  "three": {
+   "overlays_per_rebuild": [
+    2,
+    2,
+    2
+   ],
+   "mean_overlays": 2,
+   "rows_per_rebuild": [
+    26,
+    24,
+    35
+   ],
+   "mean_rows": 28.333333333333332
+  },
+  "eight": {
+   "overlays_per_rebuild": [
+    3,
+    3,
+    3,
+    3,
+    1,
+    1,
+    0,
+    0
+   ],
+   "mean_overlays": 1.75,
+   "rows_per_rebuild": [
+    45,
+    38,
+    54,
+    47,
+    24,
+    22,
+    0,
+    0
+   ],
+   "mean_rows": 28.75
+  },
+  "approve_three": {
+   "overlays": 3,
+   "rows": 39
+  },
+  "approve_eight": {
+   "overlays": 11,
+   "rows": 163
+  }
+ },
+ "A_source_order_reported": {
+  "three": {
+   "overlays_per_rebuild": [
+    2,
+    2,
+    1
+   ],
+   "mean_overlays": 1.6666666666666667,
+   "rows_per_rebuild": [
+    65,
+    49,
+    35
+   ],
+   "mean_rows": 49.666666666666664
+  },
+  "eight": {
+   "overlays_per_rebuild": [
+    3,
+    3,
+    2,
+    1,
+    1,
+    1,
+    0,
+    0
+   ],
+   "mean_overlays": 1.375,
+   "rows_per_rebuild": [
+    142,
+    121,
+    112,
+    47,
+    45,
+    22,
+    0,
+    0
+   ],
+   "mean_rows": 61.125
+  }
+ }
+}

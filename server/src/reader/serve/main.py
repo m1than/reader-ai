@@ -280,11 +280,51 @@ def _bootstrap_link(handle: str | None, env: Env) -> None:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="reader-server")
     parser.add_argument("--role", choices=("api", "worker", "mcp"))
-    parser.add_argument("--bind", default="0.0.0.0:8000")
+    parser.add_argument("--bind")
     parser.add_argument("--healthcheck", action="store_true")
     # FR-AUTH-2 (paired SRV-EVENTS FR-EVENTS-9, ADR-0039 B7b): the worker's lane; `judge` is worker-judge.
     parser.add_argument("--lane", choices=("main", "judge"))
+    # FR-AUTH-2 (paired SRV-MCP FR-MCP-7): the mcp role over stdio, the token in READER_MCP_TOKEN.
+    parser.add_argument("--stdio", action="store_true")
     return parser
+
+
+def _run_mcp(env: Env, bind: str, stdio: bool) -> None:
+    """Paired SRV-MCP FR-MCP-6/-7: wait for the heads like the worker, then serve over HTTP or stdio."""
+    from reader.mcp import serve as mcp_serve
+
+    # FR-MCP-7: the token is read and removed before anything else; only its digest is kept.
+    digest = mcp_serve.take_digest() if stdio else None
+    if stdio and digest is None:
+        raise Failure("token_invalid")
+    if stdio and not mcp_serve.stdin_is_pipe():  # FR-MCP-7: the stdio transport needs a pipe or a socket
+        raise Failure("stdin_not_pipe")
+    settings = _settings(env)
+    target = _target(env)
+    host, port = _bind(bind)
+
+    async def run() -> None:
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            loop.add_signal_handler(sig, stop.set)
+        engine = make_engine(target)
+        try:
+            if not await wait_for_heads(engine, stop, on_error=lambda: _line("database_unreachable")):
+                return
+            if stdio:
+                token_id = await mcp_serve.start_stdio(engine, digest)
+                if token_id is None:
+                    raise Failure("token_invalid")
+                serving_logs()
+                await mcp_serve.run_stdio(engine, token_id, stop)
+            else:
+                serving_logs()
+                await mcp_serve.run_http(engine, settings, host, port, stop)
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())
 
 
 def run(argv: list[str], environ: Mapping[str, str]) -> int:
@@ -299,14 +339,16 @@ def run(argv: list[str], environ: Mapping[str, str]) -> int:
         _parser().error("--role is required")
     if args.lane is not None and args.role != "worker":
         _parser().error("--lane is only for --role worker")
-    if args.role == "mcp":
-        _line("mcp role arrives with SRV-MCP")
-        return 2
+    if args.stdio and (args.role != "mcp" or args.bind is not None or args.healthcheck):
+        _parser().error("--stdio is only for --role mcp, without --bind")
     env = Env.read(environ)
+    bind = args.bind or "0.0.0.0:8000"
     if args.healthcheck:
         _healthcheck(args.role, env)
     elif args.role == "api":
-        _serve_api(args.bind, env)
+        _serve_api(bind, env)
+    elif args.role == "mcp":
+        _run_mcp(env, bind, args.stdio)
     else:
         _run_worker(env, args.lane or "main")
     return 0

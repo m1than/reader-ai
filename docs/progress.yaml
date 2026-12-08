@@ -5255,16 +5255,36 @@ tasks:
       what: "friction NFR in Playwright; then 7 days of real study by the owner (owner part)" }
 
   # Stage 7 — knowledge base, export and MCP
-  - { id: S7.spike.pack-links, stage: 7, kind: spike, status: todo, needs: [V.owner.adr-0039, V.kl-live],
+  - { id: S7.spike.pack-links, stage: 7, kind: spike, status: done, needs: [V.owner.adr-0039, V.kl-live],
+      branch: V/kb-mcp,
+      result: "Pick Variant A (runs in an overlay of the later pack): both variants pass the property test (500
+        examples each, independent reference, storage invariants, coverage floors, 7 negative controls); B has fewer
+        lines (39 vs 61) but A rebuilds 50% fewer overlays on a pack rebuild (1.00 vs 2.00 on three sources), over the
+        30% bar. Under the other reading of 'later' (later-added source) A gives 1.67 (17% fewer) and the pick would be
+        B; the pre-registered reading is the later-activated pack. Synthetic stand-in sources and seeded recorded
+        labels ($0, no model call). spikes/pack-links/RESULT.md, results/measure-20261206T201336Z.json",
+      review: "pre-registration: deep-reviewer (Fable) rounds 1-3 changes, round 4 VERDICT approve (c37f05c5)",
       note: "ADR-0039 B10: pair link runs stored per later pack (A) or per pair (B); both must pass the add/remove/rebuild
         property test over recorded model outputs; fewer lines of code wins unless the other rebuilds >= 30% fewer
-        overlays on a pack rebuild; also runs the facet-filter and current-state ablation on three sources" }
+        overlays on a pack rebuild. The facet-filter and current-state ablation of the same B10 row moved to
+        S7.spike.facet-filters (it needs three ingested sources and a paid graded evaluation; spikes/pack-links
+        README deviation 2)" }
+  - { id: S7.spike.facet-filters, stage: 7, kind: spike, status: todo, needs: [S7.spike.pack-links, S7.live],
+      note: "ADR-0039 B10 pack-links row, second half: the facet-filter rules (role, reliability, as_of) and the
+        current-state rule on Bashir plus two openly licensed sources (BIP texts, Bitcoin Optech topics), with the
+        retrieval-ablation method and rule; needs the two sources ingested with profiles on a running stack and a
+        paid graded evaluation (budget check first). Split out of S7.spike.pack-links (2026-12-07)" }
   - { id: S7.SRV-KB, stage: 7, kind: module, track: ai, status: todo, needs: [S5.live, S7.spike.pack-links] }
   - { id: S7.SRV-EXPORT, stage: 7, kind: module, track: product, status: in_progress, needs: [S7.SRV-KB],
       branch: V/export, spec: spec/modules/SRV-EXPORT.yaml,
       note: "plan track A8 (docs/plans/finish-v1-2026-12.md): started before S7.SRV-KB by the plan; the kb and recall
         parts are hooks (FR-EXPORT-9) that SRV-KB (A7) and SRV-RECALL (A5) implement, pending until they land.
         Spec drafted 2026-12-07; deep-reviewer rounds follow (privacy and data ownership: complex area)" }
+  - { id: S7.SRV-KB-pairs, stage: 7, kind: module, track: ai, status: todo, needs: [S7.SRV-KB, S7.spike.facet-filters],
+      note: "ADR-0039 B4 pair link runs between packs, stored as Variant A (spikes/pack-links/RESULT.md), with the
+        SRV-KB pair-run property test of ADR-0039 verified_by (including a profile-overlay switch, RESULT.md deviation
+        3); the same_point Links port of find.py step 3 and the set_cover caller. Needs a second ingested source and
+        the link-type judge (a paid slot; budget check first). Split out of S7.SRV-KB (2026-12-07)" }
   - { id: S7.SRV-MCP, stage: 7, kind: module, track: ai, status: todo, needs: [S7.SRV-KB],
       note: "ADR-0040 stage 3, once accepted: before 4,000 or the judge-first order is the real mcp default, the SRV-MCP
         evaluation re-measures them on real MCP over shareable L1 material (4,000 vs 2,000 never judge; judge first at

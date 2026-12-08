@@ -8,10 +8,10 @@
     "pipeline": {"budget_default": 150000, "budget_max": 150000, "card_context": true}
   },
   "routes": {
-    "mcp.exact": {"layers": ["L1"], "filters": {"role": null, "form": null, "reliability_min": null, "newest_as_of": false}, "rrf": false},
-    "mcp.thematic": {"layers": ["L1"], "filters": {"role": null, "form": null, "reliability_min": null, "newest_as_of": false}, "rrf": false},
-    "mcp.current_state": {"layers": ["L1"], "filters": {"role": null, "form": null, "reliability_min": null, "newest_as_of": false}, "rrf": false},
-    "mcp.fact_check": {"layers": ["L1"], "filters": {"role": null, "form": null, "reliability_min": null, "newest_as_of": false}, "rrf": false},
+    "mcp.exact": {"layers": ["L1", "L4"], "filters": {"role": null, "form": null, "reliability_min": null, "newest_as_of": false}, "rrf": false},
+    "mcp.thematic": {"layers": ["L1", "L4"], "filters": {"role": null, "form": null, "reliability_min": null, "newest_as_of": false}, "rrf": false},
+    "mcp.current_state": {"layers": ["L1", "L4"], "filters": {"role": null, "form": null, "reliability_min": null, "newest_as_of": false}, "rrf": false},
+    "mcp.fact_check": {"layers": ["L1", "L4"], "filters": {"role": null, "form": null, "reliability_min": null, "newest_as_of": false}, "rrf": false},
     "owner.exact": {"layers": ["L1"], "filters": {"role": null, "form": null, "reliability_min": null, "newest_as_of": false}, "rrf": false},
     "owner.thematic": {"layers": ["L1"], "filters": {"role": null, "form": null, "reliability_min": null, "newest_as_of": false}, "rrf": false},
     "owner.current_state": {"layers": ["L1"], "filters": {"role": null, "form": null, "reliability_min": null, "newest_as_of": false}, "rrf": false},

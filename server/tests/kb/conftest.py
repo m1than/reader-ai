@@ -1,5 +1,5 @@
-"""Shared fixtures for the SRV-KB tests: the spec's vector, a migrated database with two owners and a
-lesson each.
+"""Shared fixtures for the SRV-KB tests: the spec's vector, a migrated database with two owners and
+a lesson each.
 
 The module under test (`reader.kb`) is imported only through `need()` inside tests, so in the Red phase
 every test fails on its own with an assertion, not a collection error.
@@ -25,7 +25,8 @@ from ruamel.yaml import YAML
 REPO = Path(__file__).resolve().parents[3]
 FIXTURES = REPO / "spec" / "fixtures" / "SRV-KB"
 PG_IMAGE = (
-    "pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa"
+    "pgvector/pgvector:0.8.7-pg18-trixie"
+    "@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa"
 )
 
 

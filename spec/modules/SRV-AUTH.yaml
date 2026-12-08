@@ -233,8 +233,11 @@ requirements:
       numeric port), `config_env_invalid` (a non-numeric `READER_DB_PORT`), `run_dir_unwritable`, the
       `config_errors` codes and SRV-CONFIG's problem codes. `--role worker` without `--healthcheck` waits until the
       schema is at all heads without migrating, writing `reader-server: database_unreachable` at most once per 30 s
-      while the database cannot be polled, then runs until SIGTERM and exits 0. `--role mcp` exits 2 with "mcp role
-      arrives with SRV-MCP". Logging: the one-shot paths (`--healthcheck`, `bootstrap-link`, startup before
+      while the database cannot be polled, then runs until SIGTERM and exits 0. `--role mcp` (paired SRV-MCP change,
+      2026-12-07, FR-MCP-6 and -7; reviewed with SRV-MCP) waits for the heads like the worker and then serves SRV-MCP's
+      Streamable HTTP app on `--bind`; `--role mcp --stdio` runs SRV-MCP over stdio with the token in
+      `READER_MCP_TOKEN` (absent or invalid: exit 1 with `reader-server: token_invalid`, stdout empty); `--stdio`
+      with `--bind`, or with another role, is an argument error (exit 2). Logging: the one-shot paths (`--healthcheck`, `bootstrap-link`, startup before
       serving) silence library records, so their output stays the one line. Once the api serves (and once the
       worker sees all heads), any logger's WARNING and above reaches stderr as one line with the logger name, the
       level, the first line of the message template (asyncio puts the task repr, with the exception text, on later
@@ -356,7 +359,11 @@ requirements:
       signed-in learner's rows), and the declared-list test takes them. Paired SRV-EXPORT change (2026-12-07,
       S7.SRV-EXPORT, FR-EXPORT-1; reviewed with SRV-EXPORT's code): ROUTERS appends `reader.export.routes` after
       `reader.recall.routes` (one `session` route, `GET /api/export`, reading only the signed-in user's rows and
-      writing nothing), and the declared-list test takes it.
+      writing nothing), and the declared-list test takes it. Paired SRV-MCP change (2026-12-07, S7.SRV-MCP,
+      FR-MCP-3; reviewed with SRV-MCP): ROUTERS appends `reader.mcp.routes` after `reader.export.routes` (`POST /api/mcp/tokens` `recent_session`, `GET
+      /api/mcp/tokens` and the revoke `session`, each acting only on the signed-in user's tokens), and
+      VERSION_LOCATIONS adds `reader/mcp/migrations` (its own branch `mcp`) after recall; both declared-list tests
+      take them.
   - id: FR-AUTH-11
     text: >-
       Failure limit. Every failed ceremony verification or invalid bootstrap token inserts an `auth_failures` row
@@ -645,6 +652,10 @@ requirements:
 #   - OPS-DEPLOY: deploy/reader.example.yaml shows `sharing: { signup: "open" }` with a comment naming `"off"`.
 #   - OPS-DOD: operations `auth.signup` and `auth.approve` (added on this branch with every cell `missing`); their
 #     `routes` are added with the Route entries in Green (T10 refuses a route the registry lacks).
+#     Third Green pass (2026-12-08): tests reformatted for ruff, no behaviour change (test_auth_cli.py).
+#     Green pass (2026-12-08), test correction only: test_auth_api.py's route table lists SRV-KB's revision-2 routes
+#     (FR-KB-12, the `session` kind of every /api/kb route) beside the four G2 routes, fourteen in all; the
+#     registry (api/routes) declares the same fourteen.
 #   - SRV-AGENT: none. A sign-up user has no `users[]` entry, so the proxy has no token for it (`provider_missing`).
 #   - SRV-NOTIFY (stage 2, not written): an event `signup.pending` for a Telegram notice, when that module exists.
 #   - SRV-MCP (stage 7, not written): any MCP authentication path (OAuth, personal access tokens) applies the same
@@ -959,7 +970,7 @@ requirements:
       is computed by one function `owns_data(conn, user_id)` that reads, from the catalog, every foreign-key column
       whose referenced column is `users.id` (the `_REFERENCES` query of lessons/store.py with `users` in place of
       `lessons`), excluding SRV-AUTH's own tables (sessions, webauthn_credentials, auth_challenges,
-      bootstrap_tokens), and is true when any such column holds the user's id — every `owner_id` and
+      bootstrap_tokens) and SRV-MCP's `mcp_tokens` (credentials; paired SRV-MCP change 2026-12-07), and is true when any such column holds the user's id — every `owner_id` and
       every `user_id` (SRV-LESSON's lesson_progress, lesson_notes, lesson_bookmarks included); a table added later
       counts without a change here. SRV-EVENTS `audit_log.actor_id` and `settings_overrides.updated_by` have no
       foreign key, so they never count. Read-only. [db] each field; `owns_data` for a user with only a bookmark;
@@ -985,7 +996,9 @@ requirements:
       compute `owns_data` under that lock (true → 409 `user_has_data`, disable instead); delete every
       `auth_challenges` row whose `user_id` is the user (any kind, consumed or not, so an open register or
       authenticate ceremony cannot complete against a deleted user) and the unconsumed `signup` challenges for its
-      handle (FR-AUTH-29's reject rule), then its sessions, credentials and its user row, inside a savepoint
+      handle (FR-AUTH-29's reject rule), then its sessions, credentials, MCP tokens (`mcp_tokens`, paired SRV-MCP
+      change 2026-12-07: a token is a credential, in OWN_TABLES with sessions and passkeys, so it never makes
+      `owns_data` true) and its user row, inside a savepoint
       (the `invitations` rows it once deleted too left with the table, ADR-0045); a
       foreign-key violation from that DELETE (a row written by a table that `owns_data` read before the lock
       reached it) rolls back to the savepoint and answers 409 `user_has_data`. Writes the `auth user_deleted <id>`

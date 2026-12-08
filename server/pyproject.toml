@@ -20,10 +20,11 @@ dependencies = [
   "anyio>=4.16,<5",            # SRV-LESSON: blob IO in a worker thread (already pulled in by Starlette)
   "websockets==17.4",          # SRV-KERNEL: Uvicorn's WebSocket support for the kernel relay (FR-AUTH-10 note)
   "httpx>=0.28.1,<0.29",       # SRV-AGENT: agent-proxy's upstream client and the worker's agent-proxy client;
-                               # SRV-SEARCH: the api's and worker's client of the embed service (FR-SEARCH-5, -7)
+  # SRV-SEARCH: the api's and worker's client of the embed service (FR-SEARCH-5, -7)
   "opentelemetry-sdk==1.45.2",                    # SRV-OBS FR-OBS-1: tracer provider, batch processor, links
   "opentelemetry-exporter-otlp-proto-http==1.45.2",  # SRV-OBS FR-OBS-1: OTLP/HTTP protobuf to Rotel
   "fsrs==6.3.4",               # SRV-RECALL: FSRS scheduling of recall cards (py-fsrs, REF-RECALL-1)
+  "mcp==2.3.0",
 ]
 
 [project.optional-dependencies]
@@ -108,6 +109,10 @@ known-third-party = ["conftest"]
 # long URL, SQL and @trace lines stay whole; S608 the row digest names tables read from pg_tables.
 "tests/lessons/test_manage_*.py" = ["S101", "PT018", "E501"]
 "tests/lessons/manage_support.py" = ["S101", "E501", "S608"]
+# SRV-MCP FR-MCP-7: the stdio test runs the entrypoint as a subprocess with fixed argv
+"tests/mcp/test_stdio_db.py" = ["S603"]
+# SRV-KB FR-KB-13: the findings test builds SQL from fixed table names and column lists
+"tests/kb/test_findings_db.py" = ["S608"]
 # SRV-INGEST: PT018 compound expectations on one result; S603 the [host] tests run the converter and probes as
 # subprocesses with fixed argv; S108 /tmp appears only as a literal path under test; RUF001 the fixtures are
 # Russian text on purpose (Cyrillic letters that look Latin).
