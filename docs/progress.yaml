@@ -3305,7 +3305,9 @@ tasks:
         lesson cut stays the manifest's or SRV-PLAN's. G2: g2_state (waiting, published, stale, not_publishable) and
         POST /api/compiles/{run}/publish writing lessons.published_sha256 (no override). GET /api/costs?lesson=.
         No events: reader.pipeline.signals is the B4 seam. Paired: OPS-DEPLOY FR-DEPLOY-12 example budgets per D6
-        (8.00 per compile task)" }
+        (8.00 per compile task)",
+      result: "Green: server/tests/pipeline 360 passed, 1 skipped (pre-existing); ruff and mypy src clean. Red then Green: test_sectors.py 31, test_gates_db.py 22 ([db]). Spec: FR-PIPELINE-38..42 close the five review blockers; FR-34..37 reference them. OPS-DOD: three tracked operations for the new routes (cells missing until promotion). trace-check: 11 T4 errors, all @trace to gates-revision IDs (FR-34..42, VEC-PIPELINE-9) that are not yet top-level requirements. $0: no provider call.",
+      next: "deep-reviewer (complex: pricing/cost math; compile verification) must approve the gates revision before promotion; then move FR-PIPELINE-34..42 and VEC-PIPELINE-9 to top-level requirements, set approved_by, and clear the T4 errors. The owner's live check for G1/G2 follows. No review_model yet: no review run under this brief." }
   - { id: V.learner-spec, stage: 6, kind: design, status: done, needs: [V.adr-learner-model],
       branch: "V/learner-model-spec, then V/learner-impl",
       what: "spec/modules/SRV-LEARNER.yaml: ADR-0041 plus ADR-0043 Decision 3 (accepted 2026-12-04, no longer
