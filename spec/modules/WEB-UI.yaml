@@ -892,11 +892,16 @@ session_revision:
   status: proposed
   adr: [ADR-0010, ADR-0041]
   review: "deep-reviewer (Opus) round 1 (with WEB-SESSION): changes, 10 blocking; all applied in d4552f45. This block answers its non-blocking 21 (the `session` area, the formatting locale) and 22 (the paired list: FR-UI-6's Continue block and its oracles, the line-226 [live] oracle, FR-UI-11's aria-current on `/` and the Lessons entry, FR-UI-13's redirect, web/playwright.config.ts, web/test-server/** stubs; no path conflicts: web/src/session/** is WEB-SESSION's alone)."
+  review_round_2: "deep-reviewer (Opus) round 2: changes, 3 blocking; blocking 1 applied here: the move to `/lessons` now pairs every approved test it breaks (FR-UI-15 and web/src/app/compile.test.tsx, e2e/web/ui/compile.spec.ts; WEB-MANAGE's course.test.tsx, lesson.test.tsx and manage.spec.ts; owner.slice.ts's four `/` steps; slice.live.ts's list test and PAGE_TEMPLATES; the DoD index's pages); non-blocking 14: the promotion removes the defers WEB-SESSION delivers."
   promotion: >-
-    Once approved, the revised ids' texts below replace the in-force texts of FR-UI-3, FR-UI-6, FR-UI-11, FR-UI-13
-    and FR-UI-30 only together with their Red tests and WEB-SESSION's first Red unit (one module per unit, T5); the
-    replaced texts stay here verbatim as reviewed.
-  revised_ids: [FR-UI-3, FR-UI-6, FR-UI-11, FR-UI-13, FR-UI-30]
+    Once approved, the revised ids' texts below replace the in-force texts of FR-UI-3, FR-UI-6, FR-UI-11, FR-UI-13,
+    FR-UI-15 and FR-UI-30 only together with their Red tests and WEB-SESSION's first Red unit (one module per unit,
+    T5); the replaced texts stay here verbatim as reviewed. The same promotion edits `defers`: "course progress and
+    lesson status: stage 6" leaves (WEB-SESSION FR-SESSION-13's progress page and the per-lesson done and skipped
+    state of WEB-MANAGE), and "KB, export, habits, recall views: stages 6–7 (…)" becomes "KB and export views:
+    stages 6–7 (sharing and cohorts left the product, ADR-0045)" (habit setup, the habit tracker and the recall deck
+    are WEB-SESSION's FR-SESSION-12, -13 and -7).
+  revised_ids: [FR-UI-3, FR-UI-6, FR-UI-11, FR-UI-13, FR-UI-15, FR-UI-30]
   proposed_revisions:
     - id: FR-UI-3
       text: >-
@@ -946,6 +951,16 @@ session_revision:
       tests: >-
         Unchanged oracles (owner with nothing, owner with a material, non-owner, an error) on `/`; added: the home
         renders no step before the owner's redirect decision.
+    - id: FR-UI-15
+      text: >-
+        As in force, with the lesson list at `/lessons` (FR-UI-6 as revised): the owner's compile control, the run-state
+        read (`GET /api/compiles`), the draft chip and the polling run on the list there; on `/` (WEB-SESSION's home)
+        no compile control renders and no `GET /api/compiles` is made. The lesson page's control is unchanged.
+      tests: >-
+        Changed: web/src/app/compile.test.tsx mounts the list at `/lessons` instead of `/` (its five `mount('/', …)`
+        calls at lines 113, 123, 133, 144 and 152, and the cases built on them); e2e/web/ui/compile.spec.ts opens
+        `/lessons` instead of `/` (lines 56 and 100). Oracles otherwise unchanged; added: `/` makes no
+        `GET /api/compiles` request.
     - id: FR-UI-30
       text: >-
         As in force, with `session` (WEB-SESSION, web/src/session/messages.en.ts and messages.ru.ts) appended to
@@ -963,3 +978,19 @@ session_revision:
     `/api/learner/routes`, `/api/learner/diagnoses`, `/api/recall/due`, `/api/recall/cards`), records the posted
     events and entries for the [browser] oracles, answers with no added latency, and `POST /__test__/reset` restores
     them. No `web/src/session/**` file is WEB-UI's, and no WEB-UI path is WEB-SESSION's.
+  paired_tests: >-
+    Every approved test that reads the lesson list at `/` changes with this revision (H2), listed by owner.
+    **WEB-MANAGE** (paired note in WEB-MANAGE.yaml `session_pairing`): web/src/manage/course.test.tsx and
+    web/src/manage/lesson.test.tsx, whose `mount(server, path = '/')` default (line 12 and line 19) becomes
+    `/lessons`; e2e/web/manage/manage.spec.ts, whose `page.goto('/')` at lines 51, 90 and 226 becomes
+    `page.goto('/lessons')`. Oracles unchanged. **WEB-UI's live steps** (e2e/web/live/owner.slice.ts, the `ui` and
+    owner steps): the four steps that read the list at `/` (lines 451, 932, 967 and 1035: `page.goto('/')` and
+    `lp.goto('/')`) go to `/lessons`; the `ui` step also measures `/` (the home) for overflow and axe. **SRV-AUTH's
+    learner suite** (e2e/web/live/slice.live.ts): the test "lesson list shows the fixture lesson" (line 233) opens
+    `/lessons`, and `PAGE_TEMPLATES` (line 51) gains `[/^\/lessons$/, '/lessons']` beside `/`, so its axe evidence maps
+    to the index's page. **The DoD index** (spec/fixtures/OPS-DOD/operations.yaml; tightening only, no waiver and no
+    `not_user_facing` change, OPS-DOD FR-DOD-12): `lesson.list`'s a11y `pages: ["/"]` becomes `["/lessons"]`; the
+    a11y cells `na: "no web surface yet (WEB-SESSION …)"` get pages: `learner.session` `["/", "/lessons/{lesson_id}"]`,
+    `learner.answer` `["/lessons/{lesson_id}", "/review/{route_id}"]`, `learner.dispute` `["/progress"]`,
+    `recall.review` `["/recall"]`, `habit.intention` `["/habit"]`, `habit.track` `["/progress"]`, each with its
+    WEB-SESSION or WEB-NOTEBOOK items, made in the commit that promotes this revision.

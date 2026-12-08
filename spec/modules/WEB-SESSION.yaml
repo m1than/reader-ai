@@ -31,7 +31,7 @@ title: Study session — home with one next step, one-click resume, two-minute e
 status: draft
 approved_by: null
 approved_at: null
-review: "deep-reviewer (Opus) round 1: changes, 10 blocking; all applied in d4552f45. Needs deep-reviewer VERDICT approve before approval (AGENTS.md: approving any spec is complex work)."
+review: "deep-reviewer (Opus) round 1: changes, 10 blocking; all applied in d4552f45. Round 2: changes, 3 blocking (9 of the 10 round-1 fixes held): (1) the move of the lesson list to `/lessons` now pairs every approved test it breaks with an H2 entry in WEB-UI's session_revision (WEB-MANAGE, owner.slice.ts, slice.live.ts, compile.test.tsx, FR-UI-15, the DoD index), and the courses come from GET /api/lessons' course_position, not GET /api/courses; (2) FR-SESSION-14's window restarts when the module ends a session and on visibilitychange to visible, with two new VEC-SESSION-2 paths; (3) NFR-SESSION-2's live leg compares metric deltas and drops recall. Non-blocking applied: the blocked progress task, open points 3 and 4, the a1 revision without a lab, the a2 revision bodies, the route view taking over the home's session, code points and the isspace trim, key_rules, WEB-NOTEBOOK's wording, role toolbar and parallel load, WEB-UI's defers at promotion. Needs deep-reviewer VERDICT approve before approval (AGENTS.md: approving any spec is complex work)."
 layer: web
 track: product
 adr: [ADR-0004, ADR-0010, ADR-0041, ADR-0043, ADR-0047]
@@ -93,7 +93,8 @@ requirements:
       `GET /api/habit/plan?course_id=`, `GET /api/habit/tracker?course_id=&days=`, `GET /api/habit/metrics?course_id=`,
       `GET /api/habit/intention?course_id=`, `POST /api/habit/intention`, `POST /api/habit/entries` (SRV-HABIT
       FR-HABIT-2, -4, -7, -8). Recall: `GET /api/recall/due?course_id=` and `GET /api/recall/cards?course_id=`
-      (SRV-RECALL FR-RECALL-6). Courses and lessons (read only): `GET /api/courses`, `GET /api/lessons`,
+      (SRV-RECALL FR-RECALL-6). Lessons (read only; the courses and their order come from the lesson list's
+      `course_id`, `course_title` and `course_position`, so `GET /api/courses` is not called): `GET /api/lessons`,
       `GET /api/lessons/{lesson_id}` and `GET /api/lessons/{lesson_id}/revisions/{sha256}` (SRV-LESSON FR-LESSON-7,
       -8, -9; the revision bytes are cached per sha256, since a revision is immutable). Identity: `GET /api/me` (WEB-UI).
       Every read sends its `course_id`. For a course that is not the learner's, the learner and recall reads answer
@@ -150,8 +151,10 @@ requirements:
       computed by the pure function `nextStep(input)` in `web/src/session/next-step.ts` from the chosen course's habit
       plan (`GET /api/habit/plan`), its offered review routes (`GET /api/learner/routes`), the resume pointer
       (FR-SESSION-5) and, for the fallback, the cell list of one revision. The course is the pointer's course when a
-      pointer exists and that course still has a published lesson; else the first course of `GET /api/courses` order
-      that has a published lesson (`latest_sha256` not null in `GET /api/lessons`). Due cards of another course do not
+      pointer exists and that course still has a published lesson; else, among the courses of `GET /api/lessons` with a
+      published lesson (`latest_sha256` not null), the one with the lowest `course_position`, ties by `course_id` (the
+      list holds active courses only, `course_position` being `courses.position`, lessons/manage.py `LESSON_ROW`, the
+      order of `_STATE_SQL` active). Due cards of another course do not
       show while the pointer names a course (stated: the home serves one course). Rules, first match wins:
       (1) `plan.entry.kind` is `recall`: step `recall` with that card (FR-SESSION-6); (2) one or more offered review
       routes: step `review` with the first route in the server's order (`created_at`, oldest first; not
@@ -235,7 +238,11 @@ requirements:
       `schedule`). Start opens a review session with `{session_id, route_id}` (FR-SESSION-2). **On the home** the
       step's primary control is that Start: one click opens the review session and renders its first served item in
       place on the home, with a choice item's options ready and a number or exact field focused (`autofocus`), so the
-      answer is the second interaction (VEC-SESSION-2). The served list gives the items in order, each with its
+      answer is the second interaction (VEC-SESSION-2). When the learner goes on from the home to the route view
+      (its "Continue the review" link, or Start's navigation for a graph first item), the route view **takes over** the
+      home's open review session: the home hands its session id, open body and answered serve ids to the view, does not
+      end the session on that navigation, and the view opens no new one (FR-SESSION-2's one session per view holds;
+      the session moves with the learner). The served list gives the items in order, each with its
       `lesson_id`, `revision_sha256`, `cell_id`, `item_id` and `served_as`; each is rendered from its own revision
       (FR-SESSION-1) with WEB-NOTEBOOK's answer control, one item at a time, with a Next control after its outcome;
       focus moves to the outcome after an answer and to the next item's first control after Next; the outcome sits in
@@ -244,14 +251,14 @@ requirements:
       view instead. When `GET /api/learner/routes` no longer lists the route, the view says it is done and shows no
       count of its own. An optional route can be declined before Start (FR-SESSION-9).
     tests_planned:
-      - "web/src/session/review.test.tsx [unit]: items render in served order from their own revisions; an answer carries serve_id; the home's Start renders item 1 in place with the field focused; a graph first item navigates; a route no longer listed shows the done state; focus after answer and Next"
+      - "web/src/session/review.test.tsx [unit]: items render in served order from their own revisions; an answer carries serve_id; the home's Start renders item 1 in place with the field focused; a graph first item navigates; the route view takes over the home's session (no end, no second open, answered items not shown again); a route no longer listed shows the done state; focus after answer and Next"
       - "e2e/web/session/review.spec.ts [browser]: start a review from the home, answer the first item by choosing an option, see Next; axe on /review/<route_id> reports no serious or critical issue"
   - id: FR-SESSION-9
     text: >-
       **Statements, disputes and declines.** The progress page (FR-SESSION-13) lists the course's statements from
       `GET /api/learner/diagnoses?course_id=`, newest first, each with its text, its concept label (FR-SESSION-1) and,
       unless `disputed` is true, a Dispute control. Dispute opens a dialog with an optional reason of at most 500
-      characters and posts `dispute` with `statement_id`. Decline, in the route view before Start, posts `decline` with
+      code points (Python `len`, learner/contract.py `REASON_CHARS`) and posts `dispute` with `statement_id`. Decline, in the route view before Start, posts `decline` with
       the route's `route_id`. SRV-LEARNER requires an open session for both (FR-LEARNER-5) and does not check either kind
       against the session's course, so each opens a lesson session at its click: Decline on the route's own
       `items[0].lesson_id`; Dispute on the course's first published lesson in ordinal order. After the post the dialog
@@ -298,14 +305,17 @@ requirements:
       when there is one, else `obstacle` and `if_then` from its `prefill`. Submit posts `POST /api/habit/intention` with
       `course_id`, `cue_time` and the four texts, and no other key. Every optional field is sent as null when empty,
       because the route is a full replace (an omitted key clears the stored value). The client applies SRV-HABIT's text
-      rules before sending (habit/intention.py `checked`): NFC, white space trimmed at both ends, the length bound, and
+      rules before sending (habit/intention.py `checked`): NFC; then trimmed at both ends of exactly the characters
+      for which Python's `str.isspace()` is true (U+0009–U+000D, U+001C–U+001F, U+0020, U+0085, U+00A0, U+1680,
+      U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000), not with JavaScript's `trim()` (which also strips U+FEFF
+      and keeps U+001C–U+001F); the length bound counted in Unicode code points (Python `len`, not UTF-16 units); and
       no character whose Unicode General_Category is one of exactly `Cc`, `Cf`, `Cs`, `Co`, `Zl` or `Zp`
       (REF-SESSION-9); `Zs` is allowed, so a place with an inner space is valid. It shows the 400 `body_invalid`
       catalogue text when the server refuses and 404 `course_unknown` as the course's empty state. The saved cue time
       and `started_on` show on the progress page. Dates and times are formatted with WEB-UI FR-UI-30's formatting
       locale.
     tests_planned:
-      - "web/src/session/habit-setup.test.tsx [unit]: prefill from the intention, else from prefill; empty optional fields posted as null; the text rules mirror the server's six refused categories (121 characters, U+2028, U+200B, U+0007, U+E000, 07:60 refused; 'Kitchen table' with a space accepted)"
+      - "web/src/session/habit-setup.test.tsx [unit]: prefill from the intention, else from prefill; empty optional fields posted as null; the text rules mirror the server's six refused categories (121 characters, U+2028, U+200B, U+0007, U+E000, 07:60 refused; 'Kitchen table' with a space accepted; 120 astral code points accepted and 121 refused; a leading U+001F trimmed, a leading U+FEFF kept and refused as Cf)"
       - "web/src/session/HabitSetup.stories.tsx [story]: empty, prefilled, invalid time, saved"
       - "e2e/web/session/habit.spec.ts [browser]: save a cue time; a later save without stack clears it; axe on /habit reports no serious or critical issue"
   - id: FR-SESSION-13
@@ -329,17 +339,26 @@ requirements:
       **First-action measurement.** The module measures the friction path of NFR-SESSION-1 and NFR-SESSION-2 over a
       **window**: it starts at the later of the page load (`performance.now()` 0) and the start of the last in-app
       navigation that was not made through a step control (FR-SESSION-4's primary control or FR-SESSION-5's resume); a
-      navigation through a step control continues the window it started in. So the home's resume click and the lab's
-      Run share one window, and a lesson opened from `/lessons` 40 minutes after an earlier session starts its own.
+      navigation through a step control continues the window it started in. The window also **restarts** (a new start,
+      the count back to 0) when the module ends a session (Close, a lesson change in the home or the deck, "Not now",
+      FR-SESSION-2's end on leaving; an end caused by a step control's navigation restarts it just before that
+      control's activation, so the activation counts), and when `document.visibilityState` becomes `visible` after being `hidden`. So
+      the home's resume click and the lab's Run share one window; a lesson opened from `/lessons` 40 minutes after an
+      earlier session starts its own; a second recall card from another lesson, rated after the home ended the first
+      card's session, counts only its own reveal and rating; and a resume after a recall rating in the same home counts
+      only the resume and Run (the home ends the card's session when its step moves to another lesson, FR-SESSION-6,
+      or at the resume navigation when the lesson is the same).
       `interactions` counts, inside the window, pointer clicks and key presses, except Shift, Control, Alt, Meta and
-      Tab, and except printable characters typed into a text field (content, not a command). `elapsed_ms` is
+      Tab, and except printable characters typed into a text field (content, not a command). A text field is a
+      `textarea`, an `input` that takes typed text (the number answer field included), or a contenteditable element;
+      Backspace and Delete are commands and count, inside a text field too (VEC-SESSION-2 `key_rules`). `elapsed_ms` is
       `performance.now()` at the first study action minus the window's start, rounded to an integer. The first study
       action of a session (an answer with outcome not `skipped`, a `recall_rating`, or a `lab_run`, SRV-HABIT
       FR-HABIT-3) posts once per session `POST /api/habit/entries` with `{id, course_id, session_id, interactions,
       elapsed_ms}`, `id` a version-4 uuid. 201 and 200 are success; 409 `entry_conflict` and 404 `session_unknown` are
       not shown. Values above SRV-HABIT's `elapsed_ms_max` or `interactions_max` are not posted.
     tests_planned:
-      - "web/src/session/measure.test.ts [unit]: the counted and uncounted keys; the typed characters; one post per session; the window starts at page load, restarts on a navigation from the lesson list, continues through the resume navigation; a second session 40 minutes later in the same page measures from its own window"
+      - "web/src/session/measure.test.ts [unit]: the counted and uncounted keys; the typed characters; one post per session; the window starts at page load, restarts on a navigation from the lesson list, continues through the resume navigation; it restarts when the module ends a session and on visibilitychange to visible; a second session 40 minutes later in the same page measures from its own window; VEC-SESSION-2's second-card-other-lesson and recall-then-resume give 2 each"
       - "e2e/web/session/friction.spec.ts [browser]: the posted entry equals the counted values; the api stub sees one post per session"
   - id: FR-SESSION-15
     text: >-
@@ -400,7 +419,7 @@ requirements:
 invariants:
   - id: INV-SESSION-1
     text: >-
-      For any combination of plan, offered routes, resume pointer, courses, lessons and revision cells, `nextStep`
+      For any combination of plan, offered routes, resume pointer, lessons and revision cells, `nextStep`
       returns exactly one step of the four kinds, never throws, and returns a `recall` step only with the card of
       `plan.entry`, a `review` step only with the first route the server listed, a `resume` step only on the chosen
       course with a cell of that lesson's current revision or no cell, and a `none` step with a link only for the owner.
@@ -434,7 +453,8 @@ nfr:
     metric: >-
       pointer clicks and counted key presses (FR-SESSION-14) in the window up to the first study action, on the paths of
       VEC-SESSION-2 marked `budget: true` (recall, lab resume with a pointer, first-time lab, first-time choice, review
-      route with a choice, a number and an exact item). The `self` review path is measured and listed with its count
+      route with a choice, a number and an exact item, a second card from another lesson, recall then resume). The
+      `self` review path is measured and listed with its count
       (3) but is outside the budget (open point 3). Source: ADR-0010 (proposed) Easy row only; implementation of this
       NFR waits for the owner's decision on ADR-0010 (open point 1).
     threshold: 2
@@ -442,10 +462,12 @@ nfr:
   - id: NFR-SESSION-2
     metric: >-
       milliseconds in the window up to the first study action on the same paths, against the stub API with no added
-      latency (the [browser] test), and, on the running stack, the share recorded by SRV-HABIT: `e2e/live/session.sh`
-      against `reader up` drives the recall and lab paths in a browser and reads `first_action.within_nfr` and
-      `first_action.count` from `GET /api/habit/metrics`, expecting them equal. Source: ADR-0010 (proposed) Easy row
-      only (open point 1).
+      latency (the [browser] test, which covers every path, recall included), and, on the running stack, the share
+      recorded by SRV-HABIT: `e2e/live/session.sh` against `reader up` reads `GET /api/habit/metrics` for the course
+      before the run, drives the lab resume path in a browser (a lesson with a lab; the recall path is not in the live
+      leg, since a fresh stack has no due card and the script would have to rate and wait a day to get one), reads the
+      metrics again, and expects the deltas `first_action.count` +1 and `first_action.within_nfr` +1 (the totals carry
+      earlier entries, so only the deltas are compared). Source: ADR-0010 (proposed) Easy row only (open point 1).
     threshold: 10000
     verified_by: test
 
@@ -454,8 +476,8 @@ vectors:
     source: >-
       Hand-written next-step cases from ADR-0010's Obvious and Easy rows over bodies shaped as the real routes return
       them: `GET /api/habit/plan` (habit/routes.py read_plan; `entry.card` from recall/routes.py card_json),
-      `GET /api/learner/routes` (learner/routes.py read_routes), `GET /api/courses` (lessons/manage.py _course_json),
-      `GET /api/lessons` (lessons/manage.py lesson_json), plus the cell list of a revision: a due card wins; no card
+      `GET /api/learner/routes` (learner/routes.py read_routes), `GET /api/lessons` (lessons/manage.py lesson_json,
+      whose `course_position` orders the courses), plus the cell list of a revision: a due card wins; no card
       with offered routes gives `review` with the server's first route; a pointer gives `resume`; a stale pointer and a
       first-time learner fall back past done and skipped lessons to the first lab, else the first choice item, else no
       cell; a missed yesterday gives the two-minute version; null minutes give no line; no published lesson gives
@@ -468,7 +490,8 @@ vectors:
       event result of learner/routes.py post_events, the habit entry of habit/routes.py write_entry): recall (reveal,
       rate: 2); lab resume with a pointer (resume, Run: 2); first-time lab (resume, Run: 2); first-time choice (resume,
       option: 2); review choice (Start, option: 2); review number and exact (Start, type, Enter: 2; typed characters
-      count 0); review self (Start, Show the answer, I was right: 3, outside the budget)
+      count 0); review self (Start, Show the answer, I was right: 3, outside the budget); a second recall card from
+      another lesson after the first card's session ended (reveal, rate: 2); recall then resume (resume, Run: 2)
     file: spec/fixtures/WEB-SESSION/friction.yaml
   - id: VEC-SESSION-3
     source: >-
@@ -486,8 +509,8 @@ defers:
   - "Tutor panel behaviour: SRV-TUTOR FR-TUTOR-11 and WEB-NOTEBOOK FR-NOTEBOOK-11 own it; focus mode keeps the panel and changes nothing in it"
 
 open_points:
-  - "1. ADR-0010 is still proposed and is the only source of NFR-SESSION-1 and -2's thresholds (2 interactions, 10 s); its verified_by names this spec. The spec can be approved; the implementation of the ADR-0010-dependent parts (FR-SESSION-14, NFR-SESSION-1, -2, INV-SESSION-5, e2e/live/session.sh) is flagged for the owner, who accepts or amends ADR-0010 first."
+  - "1. ADR-0010 is still proposed and is the only source of NFR-SESSION-1 and -2's thresholds (2 interactions, 10 s); its verified_by names this spec. The spec can be approved; the implementation of the ADR-0010-dependent parts (FR-SESSION-14, NFR-SESSION-1, -2, INV-SESSION-5, e2e/live/session.sh) is flagged for the owner, who accepts or amends ADR-0010 first; docs/progress.yaml task V.web-session-friction is `blocked` on it. The requirements stay in this spec."
   - "2. The home's course is the pointer's course, else the first course with a published lesson. No server read says which course the learner studied last. Assumption, to confirm."
-  - "3. A review route whose first served item is `self` takes 3 interactions from the home (Start, Show the answer, I was right): the reveal is part of the item. Either the owner accepts the path outside the budget (as written), or ADR-0010's budget is amended for self-graded items."
-  - "4. For SRV-HABIT, not changed here: FR-HABIT-7's `cue.sessions` counts every `session_start`, so sessions this module opens for a recall rating, a dispute or a decline count as sessions. Proposal: count only sessions with a study action. Owner or SRV-HABIT's next revision decides."
+  - "3. A review route whose first served item is `self` takes 3 interactions from the home (Start, Show the answer, I was right): the reveal is part of the item. The owner's call, three options: (a) accept the path outside the budget (as written); (b) amend ADR-0010's budget for self-graded items; (c) the reviewer's in-budget alternative: the home renders in place the first served item whose type is choice, number or exact (passing self and graph items, which the route view then serves in their order), so every home review path is 2. Whatever is chosen, the served order puts the session's due re-checks and dispute items first (learner/serve.py `schedule`), and those may be of any type, including self and graph; so live `first_action` data (SRV-HABIT FR-HABIT-7) may exceed the budget on review paths even where the [browser] paths of VEC-SESSION-2 hold."
+  - "4. For SRV-HABIT and SRV-LEARNER, not changed here: FR-HABIT-7's `cue.sessions` counts every `session_start`, so the short sessions this module opens for a recall rating on the home, a deck lesson change, a dispute or a decline count as sessions. Proposal: count only sessions with a study action. The same short sessions matter for disputes (SRV-LEARNER FR-LEARNER-14): each one opened on a day the dispute item is due serves it (`served_as` dispute) and so qualifies, and when it ends without that item answered it counts toward `dispute.revert_after_sessions: 2`; two such sessions (say a home rating and a deck lesson change, the learner skipping the shown check each time) revert the dispute the same day. FR-SESSION-18 shows the check in each, so the learner always sees it first; whether short sessions should qualify is for the owner or SRV-LEARNER's next revision."
   - "5. The 21-day mature threshold (bounds.mature_days) is chosen and unmeasured (ADR-0039 A5)."

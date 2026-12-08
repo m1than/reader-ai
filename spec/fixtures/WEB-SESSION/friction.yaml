@@ -13,8 +13,15 @@
 # is under NFR-SESSION-1 (<= 2) and NFR-SESSION-2 (<= 10000 ms, measured, not fixed here).
 
 key_rules:  # FR-SESSION-14: what counts inside the window
-  counted: [pointer click, Enter, Space, Escape, ArrowDown, ArrowUp, Home, End, a letter key outside a text field]
+  counted: [pointer click, Enter, Space, Escape, ArrowDown, ArrowUp, Home, End, Backspace, Delete, a letter key outside a text field]
   not_counted: [Shift, Control, Alt, Meta, Tab, a printable character typed into a text field]
+  text_field: >-
+    a `textarea`, an `input` whose type takes typed text (text, search, number, and the like; so the number answer
+    field is a text field and the digits, sign and decimal separator typed into it count 0), or an element with
+    `isContentEditable`. Backspace and Delete are commands, not content: they count 1 each, inside a text field too.
+  window_restarts: >-
+    when the module ends a session (an end caused by a step control's navigation restarts the window just before that
+    control's activation) and on visibilitychange to visible (FR-SESSION-14)
 
 revisions:  # metadata.reader of the cells the paths render (SRV-LESSON cell.schema.json graded_item and answer)
   a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1:
@@ -28,6 +35,18 @@ revisions:  # metadata.reader of the cells the paths render (SRV-LESSON cell.sch
           - {id: q4, text: "Explain why two quorums of five always share a node.", concepts: [quorum], answer: {type: self, key: "Two sets of three among five must overlap."}}
     - cell_id: lab-a1
       reader: {kind: lab}
+    - cell_id: recall-a1
+      reader: {kind: recall, front: "What is a term in Raft?", back: "A numbered period with at most one leader."}
+  # A1's current revision in the first-time-choice path: the same check cell, no lab (VEC-SESSION-1 first-time-choice)
+  c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1:
+    - cell_id: intro-a1
+      reader: {kind: explain}
+    - cell_id: check-a1
+      reader:
+        kind: check
+        items:
+          - {id: q1, text: "How many nodes form a majority of five?", concepts: [quorum], answer: {type: number, value: 3, tolerance: 0}}
+          - {id: q2, text: "Which property does a quorum intersection give?", concepts: [consensus], answer: {type: choice, options: [Safety, Liveness, Throughput], correct: 0}}
   a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2:
     - cell_id: recall-a2
       reader: {kind: recall, front: "What does a quorum guarantee?", back: "Any two quorums intersect."}
@@ -90,10 +109,11 @@ paths:
   - id: first-time-choice
     start: /
     pointer: null
-    home_step: resume (VEC-SESSION-1 first-time-choice; A1 without its lab cell)
+    home_step: resume (VEC-SESSION-1 first-time-choice; A1's latest_sha256 is the c1c1… revision, which has no lab)
+    lesson_a1_latest_sha256: "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1"
     window: page load; the resume navigation continues it
     steps:
-      - {action: click "Resume", counted: true, navigates: "/lessons/a1000000-0000-4000-8000-000000000001#cell-check-a1", request: "POST /api/learner/sessions {session_id: $session_id, lesson_id: a1000000-0000-4000-8000-000000000001}", response: *open_lesson_a1}
+      - {action: click "Resume", counted: true, navigates: "/lessons/a1000000-0000-4000-8000-000000000001#cell-check-a1", request: "POST /api/learner/sessions {session_id: $session_id, lesson_id: a1000000-0000-4000-8000-000000000001}", response: {status: 201, body: {session_id: $session_id, session_kind: lesson, lesson_id: a1000000-0000-4000-8000-000000000001, revision_sha256: "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1", diagram_roles: {}, rules_version: 2, registry_version: 1, served: []}}}
       - {action: click option "Safety" of q2, counted: true, request: "POST /api/learner/events {events: [{id: $event_id, kind: answer, session_id: $session_id, cell_id: check-a1, item_id: q2, response: 0}]}", response: {status: 200, body: {results: [{id: $event_id, status: inserted, outcome: correct, attempt: 1, served_as: in_lesson}]}}}
     first_action: answer
     expect: {interactions: 2}
@@ -151,3 +171,32 @@ paths:
     first_action: answer
     expect: {interactions: 3}
     budget: false  # WEB-SESSION open point 3
+
+  - id: second-card-other-lesson
+    start: /
+    home_step: recall, card recall-a2 (lesson A2), then card recall-a1 (lesson A1) after the home reads its inputs again
+    window: page load; restarts when the home ends the A2 session as its step moves to the A1 card (FR-SESSION-6, -14)
+    steps:
+      - {action: click "Show answer", counted: true, request: "POST /api/learner/sessions {session_id: $session_id, lesson_id: a1000000-0000-4000-8000-000000000002}", response: *open_lesson_a2}
+      - {action: click "Good", counted: true, request: "POST /api/learner/events {events: [{id: $event_id, kind: recall_rating, session_id: $session_id, cell_id: recall-a2, item_id: recall-a2, rating: good}]}", response: *inserted, entry: "interactions 2 for the A2 session"}
+      - {action: home step moves to recall-a1; the home ends the A2 session, counted: false, request: "POST /api/learner/sessions/$session_id/end", response: {status: 200, body: {session_id: $session_id, ended: true}}, window: restarts}
+      - {action: click "Show answer", counted: true, request: "POST /api/learner/sessions {session_id: $session_id_2, lesson_id: a1000000-0000-4000-8000-000000000001}", response: {status: 201, body: {session_id: $session_id_2, session_kind: lesson, lesson_id: a1000000-0000-4000-8000-000000000001, revision_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", diagram_roles: {}, rules_version: 2, registry_version: 1, served: []}}}
+      - {action: click "Good", counted: true, request: "POST /api/learner/events {events: [{id: $event_id_2, kind: recall_rating, session_id: $session_id_2, cell_id: recall-a1, item_id: recall-a1, rating: good}]}", response: *inserted}
+    first_action: recall_rating (of the second session)
+    expect: {interactions: 2, entries: 2, note: "each session posts its own habit entry with interactions 2"}
+    budget: true
+
+  - id: recall-then-resume
+    start: /
+    pointer: {course_id: 11111111-1111-4111-8111-111111111111, lesson_id: a1000000-0000-4000-8000-000000000001, cell_id: lab-a1}
+    home_step: recall, card recall-a2 (lesson A2); then resume to lab-a1 (lesson A1) after the plan has no due card
+    window: page load; restarts when the home ends the A2 session as its step moves to the A1 resume; the resume navigation continues it
+    steps:
+      - {action: click "Show answer", counted: true, request: "POST /api/learner/sessions {session_id: $session_id, lesson_id: a1000000-0000-4000-8000-000000000002}", response: *open_lesson_a2}
+      - {action: click "Good", counted: true, request: "POST /api/learner/events {events: [{id: $event_id, kind: recall_rating, session_id: $session_id, cell_id: recall-a2, item_id: recall-a2, rating: good}]}", response: *inserted, entry: "interactions 2 for the A2 session"}
+      - {action: home step moves to resume lab-a1; the home ends the A2 session, counted: false, request: "POST /api/learner/sessions/$session_id/end", response: {status: 200, body: {session_id: $session_id, ended: true}}, window: restarts}
+      - {action: click "Resume", counted: true, navigates: "/lessons/a1000000-0000-4000-8000-000000000001#cell-lab-a1", request: "POST /api/learner/sessions {session_id: $session_id_2, lesson_id: a1000000-0000-4000-8000-000000000001}", response: {status: 201, body: {session_id: $session_id_2, session_kind: lesson, lesson_id: a1000000-0000-4000-8000-000000000001, revision_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", diagram_roles: {}, rules_version: 2, registry_version: 1, served: []}}}
+      - {action: click "Run" of lab-a1, counted: true, request: "POST /api/learner/events {events: [{id: $event_id_2, kind: lab_run, session_id: $session_id_2, cell_id: lab-a1}]}", response: *inserted}
+    first_action: lab_run (of the second session)
+    expect: {interactions: 2, entries: 2, note: "the recall session's entry and the lab session's entry, 2 each"}
+    budget: true

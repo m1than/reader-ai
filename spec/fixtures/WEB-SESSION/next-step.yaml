@@ -3,8 +3,8 @@
 # Bodies are shaped as the routes return them (server/src/reader on V/web-session):
 #   plan     GET /api/habit/plan        habit/routes.py read_plan; entry.card is recall/routes.py card_json
 #   routes   GET /api/learner/routes    learner/routes.py read_routes (server order: created_at, oldest first)
-#   courses  GET /api/courses           lessons/manage_routes.py list_courses over lessons/manage.py _course_json
-#   lessons  GET /api/lessons           lessons/routes.py list_lessons over lessons/manage.py lesson_json
+#   lessons  GET /api/lessons           lessons/routes.py list_lessons over lessons/manage.py lesson_json; the courses
+#            and their order come from it (`course_position`, ties by `course_id`); GET /api/courses is not read
 #   pointer  localStorage reader.session.resume.<owner_id> (FR-SESSION-5), or null
 #   revision_cells  per sha256, the cells of that revision as the client reads them from
 #                   GET /api/lessons/{lesson_id}/revisions/{sha256}: cell id, metadata.reader.kind, graded items
@@ -31,10 +31,6 @@ base:
     minutes: 30
     entry: {kind: resume}
   routes: &no_routes {routes: []}
-  courses: &courses
-    courses:
-      - &course_a {course_id: 11111111-1111-4111-8111-111111111111, title: Course A, description: null, position: 0, state: active, archived_at: null, deleted_at: null, version: 1, lesson_count: 3, material_id: null, plan: {total_weeks: 4, minutes_per_day: 30, start_date: "2026-12-01", finish_by: "2026-12-28"}}
-      - &course_b {course_id: 22222222-2222-4222-8222-222222222222, title: Course B, description: null, position: 1, state: active, archived_at: null, deleted_at: null, version: 1, lesson_count: 1, material_id: null, plan: null}
   lessons: &lessons
     lessons:
       - &a1 {lesson_id: a1000000-0000-4000-8000-000000000001, course_id: 11111111-1111-4111-8111-111111111111, course_title: Course A, ordinal: 1, title: A1, updated_at: "2026-12-01T10:00:00+00:00", latest_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", skipped: false, done: false, course_position: 0, version: 1}
@@ -42,6 +38,7 @@ base:
       - &a3 {lesson_id: a1000000-0000-4000-8000-000000000003, course_id: 11111111-1111-4111-8111-111111111111, course_title: Course A, ordinal: 3, title: A3, updated_at: "2026-12-03T10:00:00+00:00", latest_sha256: null, skipped: false, done: false, course_position: 0, version: 1}
       - &b1 {lesson_id: b1000000-0000-4000-8000-000000000001, course_id: 22222222-2222-4222-8222-222222222222, course_title: Course B, ordinal: 1, title: B1, updated_at: "2026-12-01T10:00:00+00:00", latest_sha256: "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1", skipped: false, done: false, course_position: 1, version: 1}
   pointer: null
+  # the plan is read for the chosen course; one body serves every case that does not override it
   revision_cells: &cells
     a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1:
       - {cell_id: intro-a1, kind: explain, items: []}
@@ -150,21 +147,30 @@ cases:
       minutes_line: null
 
   - id: pointer-course-unpublished
-    note: the pointer names course B, which has no published lesson any more; the first course in GET /api/courses order with a published lesson is chosen (B is listed first)
-    courses:
-      courses:
-        - {<<: *course_b, position: 0}
-        - {<<: *course_a, position: 1}
+    note: the pointer names course B, which has no published lesson any more; among the courses with a published lesson the lowest course_position wins (B has the lowest position but no published lesson, so A)
     lessons:
       lessons:
-        - *a1
-        - *a2
-        - *a3
-        - {<<: *b1, latest_sha256: null}
+        - {<<: *a1, course_position: 1}
+        - {<<: *a2, course_position: 1}
+        - {<<: *a3, course_position: 1}
+        - {<<: *b1, latest_sha256: null, course_position: 0}
     pointer: {course_id: 22222222-2222-4222-8222-222222222222, lesson_id: b1000000-0000-4000-8000-000000000001, cell_id: intro-b1}
     expect:
       course_id: 11111111-1111-4111-8111-111111111111
       step: {kind: resume, source: fallback, lesson_id: a1000000-0000-4000-8000-000000000001, cell_id: lab-a1, target: lab}
+      minutes_line: {minutes: 30, two_minute: false}
+
+  - id: course-position-order
+    note: no pointer; B has the lowest course_position and a published lesson, so B is chosen although A is listed first; B1 has neither a lab nor a choice item
+    lessons:
+      lessons:
+        - {<<: *a1, course_position: 1}
+        - {<<: *a2, course_position: 1}
+        - {<<: *a3, course_position: 1}
+        - {<<: *b1, course_position: 0}
+    expect:
+      course_id: 22222222-2222-4222-8222-222222222222
+      step: {kind: resume, source: fallback, lesson_id: b1000000-0000-4000-8000-000000000001, cell_id: null, target: none}
       minutes_line: {minutes: 30, two_minute: false}
 
   - id: none-learner

@@ -5537,6 +5537,13 @@ tasks:
         fixture-sha upload and four run copies, all soft-deleted). Runs against one stack must be serial. Not a
         live-check defect but worth a look: the dashboard's full-text search without a time range would hold
         MLflow's single SQLite worker for minutes" }
+  - { id: V.web-session-friction, stage: V, kind: module, track: product, status: blocked, needs: [],
+      branch: V/web-session,
+      what: "WEB-SESSION's ADR-0010-dependent measurement parts: FR-SESSION-14 (first-action measurement), NFR-SESSION-1
+        and -2 (<= 2 interactions, <= 10 s), INV-SESSION-5 and e2e/live/session.sh. The requirements stay in the spec
+        (spec/modules/WEB-SESSION.yaml open point 1); the rest of track B1 does not wait for this task.",
+      reason: "ADR-0010 proposed; thresholds are the owner's",
+      ask: "accept ADR-0010's friction thresholds?" }
 
   # Stage 9 — pilot rollout and load measurement
   - { id: S9.rolling-compile, stage: 9, kind: setup, status: todo, needs: [S6.live],

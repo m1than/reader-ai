@@ -452,5 +452,17 @@ vectors:
 # goal.test.tsx's learner case waits for the lesson title with findAllByText (the sidebar shows it too); no oracle
 # changed.
 
+# Proposed paired change (2026-12-08, V/web-session, task B1; WEB-UI `session_revision`, reviewed with WEB-SESSION in
+# deep-reviewer (Opus) rounds 1 and 2). Status proposed: nothing here is in force until WEB-UI's revision is promoted.
+session_pairing:
+  status: proposed
+  change: >-
+    WEB-UI moves the lesson list from `/` to `/lessons` (`/` becomes WEB-SESSION's home). No requirement of this spec
+    changes: its course headers, rows, list footer and the `/#course-<id>` links of FR-MANAGE-5 keep working (WEB-UI
+    forwards `/#course-<id>` to `/lessons#course-<id>`). Tests that change with it (H2), oracles unchanged:
+    web/src/manage/course.test.tsx (line 12) and web/src/manage/lesson.test.tsx (line 19), the `mount` helper's
+    default path `'/'` becomes `'/lessons'`; e2e/web/manage/manage.spec.ts, `page.goto('/')` at lines 51, 90 and 226
+    becomes `page.goto('/lessons')`.
+
 owner_notes:
   - "Marking a lesson done or not done is your own progress, not a management action, so it does not appear in Settings → Data → Activity (SRV-EVENTS FR-EVENTS-30: progress is not audited)."

@@ -7,6 +7,36 @@
 # as served checks, in order, each answered with its own serve_id from its own revision; `expect.items` the review
 # view's own items after them.
 
+# The revisions the cases render (cells' metadata.reader, SRV-LESSON server/src/reader/lessons/cell.schema.json:
+# graded_item and answer; a cell's `diagram` names a `diagram/v1` spec of the notebook's metadata.reader.diagrams,
+# ids `^dia:`). A1's revision a1a1… is VEC-SESSION-2's (friction.yaml `revisions`, check-a1 with q1..q4).
+revisions:
+  a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2:
+    notebook_reader:
+      diagrams:
+        - id: "dia:fork"
+          concept: consensus
+          nodes:
+            - {id: leader, label: Leader}
+            - {id: follower, label: Follower}
+            - {id: log, label: Replicated log}
+          edges:
+            - {id: e1, from: leader, to: log, rel: produces, cite: "spn:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:p3:0-40"}
+            - {id: e2, from: log, to: follower, rel: flows_to, cite: "spn:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:p3:41-90"}
+          blank: [e2]
+    cells:
+      - cell_id: explain-a2
+        reader: {kind: explain, diagram: "dia:fork", claims: [{id: c1, text: "The leader appends entries to the log.", citations: [{span: "spn:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:p3:0-40"}]}]}
+      - cell_id: check-a2
+        reader:
+          kind: check
+          items:
+            - {id: q1, text: "How many terms can one leader serve at once?", concepts: [raft], answer: {type: number, value: 1, tolerance: 0}}
+      - cell_id: recall-a2
+        reader: {kind: recall, front: "What does a quorum guarantee?", back: "Any two quorums intersect."}
+      - cell_id: lab-a2
+        reader: {kind: lab}
+
 cases:
   - id: lesson-session-with-checks
     note: a lesson session on A2 serves a due re-check and a dispute item from A1; the lesson view shows both in "Checks for today" above its first cell
@@ -18,7 +48,7 @@ cases:
         session_kind: lesson
         lesson_id: a1000000-0000-4000-8000-000000000002
         revision_sha256: "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
-        diagram_roles: {dia-fork: completion}
+        diagram_roles: {"dia:fork": completion}
         rules_version: 2
         registry_version: 1
         served:
@@ -31,7 +61,7 @@ cases:
       items: []
       session_bar_unanswered: 2
       rendered_revision: "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
-      diagram_role: {dia-fork: completion, any-other: worked}
+      diagram_role: {"dia:fork": completion, any-other: worked}
       answer_event: "POST /api/learner/events {events: [{id: $event_id, kind: answer, session_id: $session_id, cell_id: check-a1, item_id: q2, serve_id: 5e000000-0000-5000-8000-0000000000a2, response: 0}]}"
       answer_result: {status: 200, body: {results: [{id: $event_id, status: inserted, outcome: correct, attempt: 1, served_as: dispute}]}}
 
