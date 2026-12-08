@@ -5384,7 +5384,9 @@ tasks:
       review: "fresh-context Luna: VERDICT approve (2026-12-07), superseded as the approval gate by the owner's stronger-review policy. Fresh-context GPT-6.2 Astra review required for the final spec/tests/DoD draft before approval; include tests for outages beyond the two-hour cue window and dropping the old cue from the two-day scan." }
   - { id: S6.WEB-SESSION, stage: 6, kind: module, track: product, status: todo, needs: [S6.SRV-TUTOR, S6.SRV-RECALL, S6.SRV-HABIT] }
   - { id: S6.live, stage: 6, kind: live, status: todo, needs: [S6.WEB-SESSION],
-      what: "friction NFR in Playwright; then 7 days of real study by the owner (owner part)" }
+      what: "friction NFR in Playwright; then 7 days of real study by the owner (owner part)",
+      review_model: "claude-opus (deep-reviewer)",
+      review: "B5 (V/stage-6-7, live scripts e2e/live/stage-6.sh and stage-7.sh): scripts reviewed by deep-reviewer over 2 rounds; round 2 VERDICT changes. Blocking: the stage-7 stdio check closed stdin before the answer, so the SDK cancelled the call (fixed e9943173: stdin held until one line arrives; bash -n and shellcheck -x clean). Non-blocking: stage-6 settings check accepts the non-default state, the newest-revision wording, the stage-7 'does not start it yet' wording, and the rejected-probe row that can appear in exports (663ef027). FR-CLI-5 mcp_profile_revision spec: deep-reviewer (Opus) 2 rounds, approve; promoted with its tests in eb5b4640; Green 04e80941; fake models carry mcp, mcp db-password and healthcheck, apple-container case in faba0276. Spend: none (no live run)." }
 
   # Stage 7 — knowledge base, export and MCP
   - { id: S7.spike.pack-links, stage: 7, kind: spike, status: done, needs: [V.owner.adr-0039, V.kl-live],
