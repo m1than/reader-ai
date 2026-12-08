@@ -341,15 +341,17 @@ operations:
 
   - id: search.find
     title: Find and open cards of the owner's materials (owner channel)
-    surface: [api]
-    specs: [SRV-SEARCH]
+    surface: [web, api]
+    specs: [SRV-SEARCH, WEB-KB]
     routes: ["POST /api/find", "POST /api/open"]
     gate: tracked
     criteria:
       functional: { items: [FR-SEARCH-22, FR-SEARCH-31, FR-SEARCH-8, FR-SEARCH-20, INV-SEARCH-9] }
       security: { items: [INV-SEARCH-1, INV-SEARCH-12, INV-SEARCH-13] }
       privacy: { items: [INV-SEARCH-14, FR-SEARCH-33] }
-      a11y: { na: "no web find surface in the slice (api for the owner, the tutor and the pipeline)" }
+      a11y:
+        items: [FR-KBUI-13]
+        pages: ["/knowledge/findings/{finding_id}"]
       latency: { missing: "NFR-SEARCH-7 (find p95 ≤ 2,500 ms on the live stack) is a paid bench, still proposed" }
       cost: { missing: "per request capped by owner_judge_run_cap_usd (FR-SEARCH-28); no daily judge budget for the mcp line until SRV-MCP (kl_open_points 5)" }
       observability: { items: [FR-SEARCH-33] }
@@ -1050,36 +1052,26 @@ operations:
       recovery: { items: [FR-KB-8, FR-KB-9, FR-KB-10, INV-KB-5] }
 
   # SRV-KB revision 2 (S7.SRV-KB, 2026-12-07): sectors, findings, links, the review queue, the book turned around.
-  # Paired note (WEB-KB revision_b3, Opus deep-review round 1, 2026-12-08; proposed). T10 accepts only declared item
-  # ids, so these cells change when WEB-KB's block is promoted with its Red tests (items are only added; no waiver,
-  # no not_user_facing entry):
-  #   kb.browse: surface [web, api]; specs + WEB-KB; functional + FR-KBUI-5, FR-KBUI-6, FR-KBUI-7, FR-KBUI-9,
-  #     FR-KBUI-11, FR-KBUI-12, FR-KBUI-14, VEC-KBUI-2 (its `missing` live run stays); security + INV-KBUI-3,
-  #     INV-KBUI-5; privacy + INV-KBUI-4; a11y items [FR-KBUI-13] with pages ["/knowledge",
-  #     "/knowledge/sectors/{sector_id}", "/knowledge/findings/{finding_id}", "/knowledge/book",
-  #     "/knowledge/book/{material}"] and its `missing`
-  #     narrowed to the live axe.json evidence (WEB-KB defers it, as for /concepts).
-  #   kb.review: surface [web, api]; specs + WEB-KB; functional + FR-KBUI-8, FR-KBUI-11, FR-KBUI-12; security +
-  #     INV-KBUI-3, INV-KBUI-5; privacy + INV-KBUI-4; a11y items [FR-KBUI-13] with pages ["/knowledge/review"] and the
-  #     same live-evidence `missing`.
-  #   export.download (below): surface [web, api]; specs + WEB-KB, WEB-MANAGE; a11y items [FR-KBUI-10, FR-KBUI-13]
-  #     with pages ["/settings"] in place of its `na` (WEB-MANAGE FR-MANAGE-12 renders the link there).
-  #   search.find (above): surface [web, api]; specs + WEB-KB; a11y items [FR-KBUI-13] with pages
-  #     ["/knowledge/findings/{finding_id}"] in place of its `na` (FR-KBUI-7's "Open passage" calls POST /api/open there).
-  #   kb.write keeps its `missing`: revision B3 adds no write control.
+  # WEB-KB revision B3 promoted 2026-12-08 (its cells below are its items; items are only added, `missing` narrowed;
+  # no waiver, no not_user_facing entry). The live axe.json evidence for these pages is WEB-KB's defers.
   - id: kb.browse
     title: Browse one's knowledge base — the sector map, a sector, a finding, the book turned around
-    surface: [api]
-    specs: [SRV-KB]
+    surface: [web, api]
+    specs: [SRV-KB, WEB-KB]
     routes: ["GET /api/kb/sectors", "GET /api/kb/sector", "GET /api/kb/findings/{finding_id}", "GET /api/kb/turned"]
     gate: tracked
     criteria:
       functional:
-        items: [FR-KB-17, FR-KB-18, FR-KB-19, FR-KB-22, VEC-KB-2]
+        items: [FR-KB-17, FR-KB-18, FR-KB-19, FR-KB-22, VEC-KB-2, FR-KBUI-5, FR-KBUI-6, FR-KBUI-7, FR-KBUI-9,
+                FR-KBUI-11, FR-KBUI-12, FR-KBUI-14, VEC-KBUI-2]
         missing: "no live run yet (WEB-KB's screens and stage 7's live check, plan tracks B3 and B5)"
-      security: { items: [FR-KB-22, INV-KB-6] }
-      privacy: { items: [FR-KB-22, INV-KB-7] }
-      a11y: { missing: "no page yet: WEB-KB revision_b3's /knowledge, sector, finding and book pages (FR-KBUI-13's axe matrix) are specified, not built; live axe.json evidence follows" }
+      security: { items: [FR-KB-22, INV-KB-6, INV-KBUI-3, INV-KBUI-5] }
+      privacy: { items: [FR-KB-22, INV-KB-7, INV-KBUI-4] }
+      a11y:
+        items: [FR-KBUI-13]
+        pages: ["/knowledge", "/knowledge/sectors/{sector_id}", "/knowledge/findings/{finding_id}", "/knowledge/book",
+                "/knowledge/book/{material}"]
+        missing: "live axe.json evidence for these pages follows (WEB-KB defers it, as for /concepts)"
       latency: { missing: "no sourced budget; the read cost of liveness is to be recorded (SRV-KB defers_r2)" }
       cost: { na: no provider call }
       observability: { missing: "reads log nothing in this revision; the writes' log lines are kb.write's and kb.review's" }
@@ -1105,18 +1097,21 @@ operations:
 
   - id: kb.review
     title: Review proposed findings — accept or reject; see orphaned findings
-    surface: [api]
-    specs: [SRV-KB]
+    surface: [web, api]
+    specs: [SRV-KB, WEB-KB]
     routes: ["GET /api/kb/review", "POST /api/kb/findings/{finding_id}/accept",
              "POST /api/kb/findings/{finding_id}/reject"]
     gate: tracked
     criteria:
       functional:
-        items: [FR-KB-15, FR-KB-17, FR-KB-22]
+        items: [FR-KB-15, FR-KB-17, FR-KB-22, FR-KBUI-8, FR-KBUI-11, FR-KBUI-12]
         missing: "no live run yet (stage 7's live check, plan track B5)"
-      security: { items: [FR-KB-15, FR-KB-22, INV-KB-6] }
-      privacy: { items: [FR-KB-22, INV-KB-7] }
-      a11y: { missing: "no page yet: WEB-KB revision_b3's /knowledge/review (FR-KBUI-8, FR-KBUI-13's axe matrix) is specified, not built; live axe.json evidence follows" }
+      security: { items: [FR-KB-15, FR-KB-22, INV-KB-6, INV-KBUI-3, INV-KBUI-5] }
+      privacy: { items: [FR-KB-22, INV-KB-7, INV-KBUI-4] }
+      a11y:
+        items: [FR-KBUI-13]
+        pages: ["/knowledge/review"]
+        missing: "live axe.json evidence for this page follows (WEB-KB defers it, as for /concepts)"
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
       observability: { items: [FR-KB-22] }
@@ -1388,12 +1383,13 @@ operations:
       recovery: { items: [FR-HABIT-5, FR-HABIT-6, FR-HABIT-8, FR-HABIT-9, INV-HABIT-2] }
 
   # SRV-EXPORT (S7.SRV-EXPORT, 2026-12-07; plan track A8): approved with its Red tests; the route joins this
-  # operation with Green. The "Download my knowledge" control is WEB-KB's (track B3); the live check is stage-7.sh's
-  # export part (track B5). The import command (`python -m reader.export import`) is not in reader.cli's registry.
+  # operation with Green. The "Download my knowledge" control is WEB-KB's (track B3, FR-KBUI-10, shown by WEB-MANAGE's
+  # FR-MANAGE-12); the live check is stage-7.sh's export part (track B5). The import command (`python -m reader.export
+  # import`) is not in reader.cli's registry.
   - id: export.download
     title: Download all my own data as the open archive (zip with a sha256 manifest) and re-import it elsewhere
-    surface: [api]
-    specs: [SRV-EXPORT]
+    surface: [web, api]
+    specs: [SRV-EXPORT, WEB-KB, WEB-MANAGE]
     routes: ["GET /api/export"]
     gate: tracked
     criteria:
@@ -1402,7 +1398,9 @@ operations:
         missing: "no live run yet (e2e/live/stage-7.sh, export part)"
       security: { items: [FR-EXPORT-2, FR-EXPORT-7, INV-EXPORT-1, INV-EXPORT-3] }
       privacy: { items: [FR-EXPORT-14, INV-EXPORT-1, INV-EXPORT-2] }
-      a11y: { na: no web surface yet (the download control is WEB-KB's) }
+      a11y:
+        items: [FR-KBUI-10, FR-KBUI-13]
+        pages: ["/settings"]
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
       observability: { items: [FR-EXPORT-14] }
