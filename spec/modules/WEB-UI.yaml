@@ -89,6 +89,8 @@ adr: [ADR-0013, ADR-0020, ADR-0024, ADR-0004, ADR-0012, ADR-0046]
 # `Content-Disposition: attachment; filename="reader-export-owner-2026-12-08.zip"` (a stand-in archive body), 500 JSON
 # `{error: blob_unavailable}`, or 401 JSON `{error: unauthenticated}`. `POST /__test__/export?status=200|500|401` chooses
 # the answer (any other status is 200); `POST /__test__/reset` restores 200. No other route, role or fixture changes.
+# Code review round 3 (2026-12-08): the export requests are not added to `apiRequests` (the test server's request log of
+# /api/ calls); that log is unchanged by the archive link, and the export route answers before the /api/ branch.
 
 paths:
   - web/src/ui/**

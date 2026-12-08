@@ -3320,8 +3320,10 @@ tasks:
     e2e_review_round2: "Opus code review round 2 (changes; 3 blocking in the browser tests and their notes, 4 non-blocking).
       Playwright on chromium only (the two projects are Chromium, auth-dark and auth-light; no other browser runs in
       this repository): kb/knowledge 82 passed (the FR-KBUI-10 cases run in full against the test server's GET
-      /api/export: 200 with reader-export-<handle>-<date>.zip, 500 and 401 never a .zip; the focus case Tabs from the top
-      to the nav's Map link and checks its 2px solid outline); ui/header 10 passed; manage/manage 26 passed (Your data,
+      /api/export: 200 with reader-export-<handle>-<date>.zip; 500 and 401 download export.json, never a .zip; the focus
+      case presses Tab from the page's top until the nav's Map link is focused (a single Tab from a focused main#content
+      leaves the page in this Chromium, measured in round 3), and checks its 2px solid outline);
+      ui/header 10 passed; manage/manage 26 passed (Your data,
       English and Russian, light and dark, 390 px, axe). The earlier narrowing is withdrawn (WEB-KB note). Unit: 1225
       passed, 2 failed (the two size assertions only).
       Contract test: sector.related filled; materials[0].courses left empty and named; the optional-key allowance limited

@@ -2,8 +2,9 @@
 // [browser] WEB-KB's knowledge pages (/knowledge and its pages) in the built SPA behind WEB-UI's test server (production
 // CSP; the owner's /api/me, or a learner's where a test names it), in the auth-dark and auth-light projects at 1280, 1024
 // and 390 px: each state with axe, overflow, CSP and main#content checks, the request log (GETs, and the one POST a click
-// sends), the download tests and one Russian run. Every /api/kb/*, /api/open, /api/materials and /api/export request is
-// answered per test with page.route from spec/fixtures/WEB-KB/knowledge.json (VEC-KBUI-2; synthetic, no book text).
+// sends), the download tests and one Russian run. Every /api/kb/*, /api/open and /api/materials request is answered per
+// test with page.route from spec/fixtures/WEB-KB/knowledge.json (VEC-KBUI-2; synthetic, no book text). The archive
+// (GET /api/export) is the WEB-UI test server's, answered by POST /__test__/export?status= (not routed by page.route).
 // Run on request: `cd web && npm run build && npm run build-storybook && npm run e2e -- kb/knowledge`.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Route } from '@playwright/test';
@@ -28,7 +29,6 @@ type Stubs = {
   decide?: Record<string, Reply>; // key: "accept <id>" or "reject <id>"
   turned?: Reply;
   open?: Reply;
-  exportReply?: Reply;
 };
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const OWNER = { id: '0b5c1f3e-6d2a-4f7e-9a41-2c8d5e7f9b10', handle: 'ivan', role: 'owner', display_name: 'Ivan', consent: { evaluation: true, tuning: false } };
@@ -81,9 +81,6 @@ const open = async (page: Page, path: string, stubs: Stubs = {}) => {
   await page.route('**/api/kb/turned**', (route) => answer(route, stubs.turned ?? ok(FX.turned)));
   await page.route('**/api/materials**', (route) => answer(route, ok(FX.materials)));
   await page.route('**/api/open', (route) => answer(route, stubs.open ?? ok(FX.open)));
-  await page.route('**/api/export**', (route) =>
-    answer(route, stubs.exportReply ?? { status: 200, headers: FX.export.ok.headers, raw: 'zip', contentType: 'application/zip' }),
-  );
   await page.goto(path);
   await expect(page.locator('main#content')).toHaveCount(1);
   return { log, posts: () => log.filter((r) => r.method !== 'GET') };
@@ -251,8 +248,8 @@ test.describe('the map, the long values and the focus (FR-KBUI-5, FR-KBUI-6, FR-
 
   test('Tab reaches the local nav’s Map link, which shows a 2px solid outline (FR-KBUI-4)', async ({ page }) => {
     await open(page, '/knowledge', {});
-    // Tab from the top of the document (Chrome does not move a Tab from a focused main into its own content: focus
-    // leaves to the body), counted until the local nav's Map link is focused (FR-KBUI-4). The header's controls come first.
+    // Tab from the top of the page until the local nav's Map link is focused (at most 40 presses). A single Tab from a
+    // focused main#content leaves the page in this Playwright Chromium (focus goes to body), so the start is the page's.
     const map = page.getByRole('navigation', { name: 'Knowledge' }).getByRole('link', { name: 'Map', exact: true });
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     let reached = false;
@@ -300,13 +297,12 @@ test.describe('the download (FR-KBUI-10)', () => {
     test(`a ${status} answer never downloads a file named .zip, and the page URL stays`, async ({ page }) => {
       await exportAs(page, status);
       await openAccount(page);
-      const got = page
-        .waitForEvent('download', { timeout: 3000 })
-        .then((d) => d.suggestedFilename())
-        .catch(() => undefined);
-      await page.getByRole('link', { name: 'Download my knowledge' }).click();
-      const name = await got;
-      expect(name === undefined || !name.endsWith('.zip')).toBe(true);
+      // A JSON failure has no Content-Disposition: the browser saves it under the URL's name, never as a .zip.
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('link', { name: 'Download my knowledge' }).click(),
+      ]);
+      expect(download.suggestedFilename()).toBe('export.json');
       expect(page.url()).toMatch(/\/settings$/);
     });
 });

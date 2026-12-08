@@ -92,8 +92,13 @@ adr: [ADR-0041, ADR-0009, ADR-0013, ADR-0015, ADR-0039, ADR-0017]
 # which answered 404 JSON. The three FR-KBUI-10 cases now run in full against the WEB-UI test server's GET /api/export
 # (paired WEB-UI change, a `POST /__test__/export?status=` switch): 200 with SRV-EXPORT's Content-Disposition, which
 # the 200 case checks against the reader-export-…\.zip pattern; 500 and 401, which never download a .zip and keep the
-# page's URL. The focus case moves focus to main#content, presses Tab, and asserts that the Map link is focused and
-# has a 2px solid outline (FR-KBUI-4), with no narrowing. Every test that changed has its own line above or below.
+# page's URL. The focus case asserts that the nav's Map link is focused and has a 2px solid outline (FR-KBUI-4). Code
+# review round 3 asked for one Tab from a focused main#content; in this repository's Playwright Chromium that Tab leaves
+# the page (focus goes to body; measured on 2026-12-08), so the case presses Tab from the top of the page, at most 40
+# times, until the Map link is focused. This narrows the check to the Tab order from the page's start, and is recorded here. Code review round 3 (2026-12-08): the 500 and 401 cases assert that a download happens and that
+# its suggested name is `export.json` (the server's name for a JSON body, no Content-Disposition), which is not a .zip;
+# the knowledge spec's header comment lists the routed requests accurately, and the unused exportReply option and the
+# dead /api/export route in open() are removed. Every test that changed has its own line above or below.
 #   - review.test.tsx (non-blocking 6): a case holds row 1's POST and asserts that row 2's buttons are disabled too (no
 #     second POST while one runs, INV-KBUI-3), and that the role=status element exists, empty, once the queue has loaded.
 #   - server/tests/kb/test_web_fixture_db.py (non-blocking 5): `sector.related` is filled (a depends_on sector link from

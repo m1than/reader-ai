@@ -131,7 +131,8 @@ adr: [ADR-0013, ADR-0031, ADR-0017, ADR-0036, ADR-0037, ADR-0011, ADR-0045, ADR-
 # heading and the download link in the Account tab (English, and Russian through the radio), at 390 px, no overflow,
 # no serious axe violation. Code review round 2 (2026-12-08, blocking 3): the case loops over both colour schemes with
 # page.emulateMedia({ colorScheme }), as the appearance cases do (the projects' own scheme is not relied on), so each
-# scheme is run in both locales at 390 px with axe.
+# scheme is run in both locales at 390 px with axe. Code review round 3 (2026-12-08): the inner locale loop is indented
+# under the scheme loop (layout only; the cases are unchanged).
 paths:
   - web/src/manage/**
   - e2e/web/manage/**
