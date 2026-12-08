@@ -11,6 +11,8 @@ const api = (cards: (typeof card)[], nextCards: { due: string }[] = []): DeckApi
   openSession: async () => ({ session_id: 's1', session_kind: 'lesson', lesson_id: card.lesson_id, revision_sha256: null, diagram_roles: null, rules_version: 1, registry_version: 1, served: [] }),
   endSession: noop,
   postEvent: async () => ({ status: 'inserted' }),
+  // The card's revision, given to the story: no network call.
+  revision: async () => ({ cells: [{ id: card.cell_id, metadata: { reader: { kind: 'recall', front: 'What does a quorum guarantee?', back: 'Any two quorums share a node.' } } }] }),
 });
 
 const meta = {

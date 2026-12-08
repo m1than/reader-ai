@@ -7,6 +7,7 @@ import { createSignupsApi } from '../accounts/api';
 import { createApi } from '../app/api';
 import { ServicesContext } from '../app/context';
 import type { KernelController, KernelState } from '../notebook/kernel';
+import { setTransport } from '../session/api';
 
 export const themed =
   (mode: 'light' | 'dark'): Decorator =>
@@ -50,8 +51,12 @@ export const withServices =
     const api = createApi(deps);
     const signups = createSignupsApi(deps);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // The story's fetch is also the session module's transport (its calls go through one, FR-SESSION-1; views that do not
+    // mount the shell's hook, like the home's step view, read it directly), so a story's session, plan and revision calls
+    // are answered by the stub, never by the network.
+    setTransport(fetchFn);
     return (
-      <ServicesContext.Provider value={{ api, signups, notify: () => undefined, navigateAway: () => undefined }}>
+      <ServicesContext.Provider value={{ api, signups, http: deps, notify: () => undefined, navigateAway: () => undefined }}>
         <QueryClientProvider client={client}>
           <Story />
         </QueryClientProvider>

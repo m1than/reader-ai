@@ -133,7 +133,7 @@ export function RecallDeck({ courseId, api, studiedToday = false }: { courseId: 
   useEffect(() => {
     if (!current || faces[current.cell_id]) return;
     let alive = true;
-    getRevision(current.lesson_id, current.revision_sha256)
+    (api.revision ?? getRevision)(current.lesson_id, current.revision_sha256)
       .then((body) => {
         const face = faceOf(body, current.cell_id);
         if (face && alive) setFaces((f) => ({ ...f, [current.cell_id]: face }));
@@ -142,7 +142,7 @@ export function RecallDeck({ courseId, api, studiedToday = false }: { courseId: 
     return () => {
       alive = false;
     };
-  }, [current, faces]);
+  }, [api, current, faces]);
 
   useEffect(() => {
     if (revealed) firstRating.current?.focus();
