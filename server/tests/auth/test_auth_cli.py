@@ -497,7 +497,7 @@ def _unretrieved_task_exception(detail: str) -> None:
         assert task.done()
         exc = task.exception()
         loop.call_exception_handler(
-            {"message": "Task exception was never retrieved", "exception": exc, "task": task}
+            {"message": "Task exception was never retrieved", "exception": exc, "future": task}
         )
     finally:
         loop.close()

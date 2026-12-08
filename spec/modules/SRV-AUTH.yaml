@@ -1327,9 +1327,12 @@ goal_delete_revision:
 # the loop's exception handler, the same call Task.__del__ makes, so the record is emitted at a fixed point. The
 # formatting under test (serving_logs' record format, the canary checks, one line per record) is unchanged.
 # Second Green note 2026-12-08: the full suite still failed with one extra stderr line, a "Task exception was never
-# retrieved" record from an earlier test's task, collected by the garbage collector during this test's capture. The
-# test now collects garbage and drains stderr before its own records, so only its own lines are counted. Its
-# expected records and canary checks are unchanged.
+# retrieved" record, collected by the garbage collector during this test's capture. The test now collects garbage
+# and drains stderr before its own records, so only its own lines are counted: this is isolation against any earlier
+# test's unretrieved task (the failing record was not named; the reviewer's run found none). Its expected records and
+# canary checks are unchanged.
+# Green note 2026-12-08 (code review round 1): the helper's context key is `future`, not `task`: CPython 3.14's
+# Task.__del__ passes the future under that key, and the helper mirrors it (the record's value is the task).
 wiring_revision:
   task: V/wiring (B4)
   status: approved
