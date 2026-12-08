@@ -192,12 +192,14 @@ def test_serving_secrets_resolves_and_keeps_the_channels_for_default_deps(tmp_pa
 
     child = logging.getLogger("httpcore.http11")
     capture = Capture(level=logging.DEBUG)
+    saved_level = child.level
     child.addHandler(capture)
     child.setLevel(logging.DEBUG)
     try:
         child.debug("request to /bot%s/getUpdates", BOT_TOKEN)
     finally:
         child.removeHandler(capture)
+        child.setLevel(saved_level)
     assert seen == ["request to /bot<token>/getUpdates"]
 
 

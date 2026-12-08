@@ -501,5 +501,9 @@ tests_planned:
 #   `_http_loggers` imports httpx and httpcore before it enumerates the logger tree, so `httpcore.http11` and the like exist
 #   and get the filter. The test attaches a handler directly to `httpcore.http11` and reads the masked message.
 # - Item 3, FR-NOTIFY-10 (tests/notify/test_delivery_db.py): after the sleep loop the test asserts clock_timestamp() >= start.
+# A1 round 3 (V/events-notify, 2026-12-08, deep-reviewer, changes): item 3 (tests/notify/test_config.py): the test saves
+# the `httpcore.http11` logger level and restores it in the finally. Item 4 (src reader/notify/telegram.py docstring): the
+# mask filter covers the loggers that exist when `guard_tokens` runs (notify start-up, via serving_secrets); a logger created
+# later is not walked. No behaviour change.
 # - Item 6 (tests/notify/test_config.py): the `_served_reset` fixture also clears telegram's token set and removes the mask
 #   filter from the root handlers and the HTTP logger trees, so no state leaks into later tests.

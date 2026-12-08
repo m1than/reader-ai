@@ -399,8 +399,7 @@ async def test_a_normal_close_releases_once_while_the_other_stream_keeps_its_slo
 ) -> None:
     """FR-EVENTS-44 (A1 round 2, blocker 1): a normal close runs both release paths (the body's finally and
     `_Stream.__call__`'s); the idempotent guard makes that one release. With a second stream still open, the
-    count
-    is 1 and the listener, held by that stream, stays open."""
+    count is 1 and the listener, held by that stream, stays open."""
     from types import SimpleNamespace
 
     from starlette.requests import Request

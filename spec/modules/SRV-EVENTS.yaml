@@ -1244,4 +1244,11 @@ tests_planned:
 # - Item 5, FR-EVENTS-42 (tests/events/test_append_db.py): `event_of(committed=False)` is tested directly: on the same
 #   uncommitted connection it returns the row with `pos` None; the default read there, and both reads on another
 #   connection, return None.
+#
+# A1 round 3 (V/events-notify, 2026-12-08, deep-reviewer, changes): blocking 1, FR-EVENTS-49 (tests/jobs/test_lanes_db.py):
+# the two notify-lane tests asserted that HOLD was `doing` after notify had already run, which raced: the notify tick
+# finished before main took the long job (3 of 4 runs failed). Each test now first waits until HOLD is `doing`, then waits
+# for the notify-lane predicate, then asserts HOLD is still `doing`. The `_doing` helper reads procrastinate's status by lock.
+# Item 5 (SRV-EVENTS FR-EVENTS-44 docstring in tests/events/test_sse_db.py): stray line breaks in the normal-close docstring
+# are rewrapped; no behaviour changes.
 

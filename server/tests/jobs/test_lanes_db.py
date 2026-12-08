@@ -65,6 +65,11 @@ async def _until(predicate: Any, timeout_s: float = 20.0) -> None:
             await asyncio.sleep(0.05)
 
 
+async def _doing(env: Env, key: str) -> bool:
+    rows = await env.rows("SELECT status::text FROM procrastinate_jobs WHERE lock = :k", k=key)
+    return ("doing",) in [tuple(r) for r in rows]
+
+
 async def _outcome(env: Env, key: str) -> Any:
     rows = await env.rows("SELECT outcome, error_code FROM job_keys WHERE key = :k", k=key)
     return tuple(rows[0]) if rows else None
@@ -401,6 +406,7 @@ async def test_the_main_lane_held_by_a_long_job_does_not_delay_the_notify_lane(p
         await env.jobs.enqueue(HOLD, {"request_id": "long", "sleep_s": 8})
         await env.jobs.enqueue(NOTIFY, {"request_id": "n2"})
         async with _lane(env, "main"), _lane(env, "notify"):
+            await _until(lambda: _doing(env, _key(env, HOLD, "long")), 5)  # main has taken the long job
             await _until(lambda: _done(env, _key(env, NOTIFY, "n2")), 6)
             assert await _outcome(env, _key(env, HOLD, "long")) != ("succeeded", None)
 
@@ -431,9 +437,9 @@ async def test_a_periodic_kind_on_the_notify_queue_ticks_and_runs_on_the_notify_
             done = {(r[0], r[1], r[2]) for r in rows}
             return {(PERIODIC, "notify", "succeeded"), (f"{PERIODIC}.tick", "notify", "succeeded")} <= done
 
+        held_key = _key(env, HOLD, "held")
         async with _lane(env, "main"), _lane(env, "notify"):
+            await _until(lambda: _doing(env, held_key), 5)  # main has taken the long job
             await _until(ran_on_notify, 30)
-            held_key = _key(env, HOLD, "held")
-            held = await env.rows("SELECT status::text FROM procrastinate_jobs WHERE lock = :k", k=held_key)
-            assert ("doing",) in held  # the main lane is still busy with the long job when notify has run
-            assert await _outcome(env, _key(env, HOLD, "held")) != ("succeeded", None)
+            assert await _doing(env, held_key)  # the main lane is still busy when notify has run
+            assert await _outcome(env, held_key) != ("succeeded", None)
