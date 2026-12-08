@@ -3578,7 +3578,7 @@ wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
-  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (in SRV-HABIT); non-blocking here applied in <sha2> (page-progress volume accepted for v1, the expiry's rowcount check)"
+  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (in SRV-HABIT); non-blocking here applied in 3e05d657 (page-progress volume accepted for v1, the expiry's rowcount check)"
   requirements:
     - id: FR-INGEST-52
       text: >-

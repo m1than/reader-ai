@@ -2020,7 +2020,7 @@ wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
-  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (in SRV-HABIT); non-blocking here applied in <sha2> (an emit failure rolls back the gated write)"
+  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (in SRV-HABIT); non-blocking here applied in 3e05d657 (an emit failure rolls back the gated write)"
   revised_ids: [FR-PIPELINE-34, FR-PIPELINE-36]
   requirements:
     - id: FR-PIPELINE-43

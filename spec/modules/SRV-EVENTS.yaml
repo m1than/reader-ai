@@ -1271,7 +1271,7 @@ wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
-  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (in SRV-HABIT); non-blocking here applied in <sha2> (payload size with ensure_ascii, FR-EVENTS-1 and -48 revised)"
+  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (in SRV-HABIT); non-blocking here applied in 3e05d657 (payload size with ensure_ascii, FR-EVENTS-1 and -48 revised)"
   revised_ids: [FR-EVENTS-1, FR-EVENTS-40, FR-EVENTS-48]
   requirements:
     - id: FR-EVENTS-50
