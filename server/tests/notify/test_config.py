@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import copy
 import inspect
+import logging
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -141,6 +143,43 @@ def test_serving_secrets_refuses_a_missing_secret_with_its_code_and_no_value(tmp
         cfg.serving_secrets(tmp_path / "reader.yaml", tmp_path)
     assert info.value.code == "secret_missing"
     assert BOT_TOKEN not in str(info.value)
+
+
+@pytest.fixture
+def _served_reset() -> Iterator[None]:
+    """serving_secrets keeps its result in a module global; each test starts and ends without it."""
+    cfg = need("reader.notify.config")
+    cfg._served = None
+    yield
+    cfg._served = None
+
+
+@pytest.mark.usefixtures("_served_reset")
+def test_serving_secrets_resolves_and_keeps_the_channels_for_default_deps(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    from reader.config import SecretRef
+    from reader.config.refs import secret_file_name
+
+    cfg = need("reader.notify.config")
+    jobs_mod = need("reader.notify.jobs")
+    (tmp_path / "reader.yaml").write_text(
+        f"version: 1\nnotifications:\n  channels:\n    - {{ kind: telegram, bot_token: {CHANNEL_REF},"
+        " bot_username: reader_test_bot }\n",
+        encoding="utf-8",
+    )
+    (tmp_path / secret_file_name(CHANNEL_REF)).write_text(BOT_TOKEN, encoding="utf-8")
+    resolved = cfg.serving_secrets(tmp_path / "reader.yaml", tmp_path)
+    ref = SecretRef.parse(CHANNEL_REF)
+    assert {str(key): value.reveal() for key, value in resolved.items()} == {CHANNEL_REF: BOT_TOKEN}
+    deps = jobs_mod.default_deps()
+    assert [channel.kind for channel in deps.channels] == ["telegram"]
+    assert deps.resolve(ref).reveal() == BOT_TOKEN
+    # FR-NOTIFY-3: the token is masked from here on, in every logger of the HTTP trees (children too)
+    caplog.set_level(logging.DEBUG)
+    logging.getLogger("httpcore.http11").debug("request to /bot%s/getUpdates", BOT_TOKEN)
+    assert BOT_TOKEN not in caplog.text
+    assert "<token>" in caplog.text
 
 
 def test_the_port_declares_the_error_and_the_adapter_record() -> None:

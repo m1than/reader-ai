@@ -208,7 +208,7 @@ requirements:
       [db]
   - id: FR-NOTIFY-5
     text: >-
-      **Link token.** `POST /api/notifications/{channel}/link` (`session`; module `reader.notify.routes`, `router`): a channel that is not declared →
+      **Link token.** `POST /api/notifications/{channel}/link` (`session`; module `reader.notify.routes`, `ROUTES`): a channel that is not declared →
       404 `channel_unknown`; an adapter without `link_url` → 409 `not_linkable`. Otherwise, in one transaction, it
       deletes the caller's unconsumed tokens for that channel, inserts a new one (sha256 of a 32-character
       `secrets.token_urlsafe(24)` value, `expires_at` = now + 600 s) and answers 201 `{url, expires_at}` with the
@@ -269,7 +269,8 @@ requirements:
       **Fan-out in the emitting transaction.** Module `reader.notify.delivery` holds `fanout`, `dispatch` and the
       `Delivery` record. `reader.notify.delivery.fanout(conn, *, event_id, bypass=False) ->
       list[Delivery]` runs on the caller's open transaction (after its `append`, SRV-EVENTS FR-EVENTS-42) and never
-      commits. Its first statements read the event's owner and kind (SRV-EVENTS `event_of`; none → `NotifyError
+      commits. Its first statements read the event's owner and kind (SRV-EVENTS `event_of(conn, event_id,
+      committed=False)`, the caller's own uncommitted row included, FR-EVENTS-42 amended 2026-12-08; none → `NotifyError
       ("event_unknown")`) and the database's `clock_timestamp()`, so a delivery's owner is always its event's owner
       and its time is the instant of the fanout (interpretation x); a `Delivery` carries `(owner_id, event_id, channel, not_before,
       due)`, `due` = `not_before ≤ now`. For a kind with `notify: false` it does
@@ -472,3 +473,25 @@ tests_planned:
 # modules that take it as a parameter (pytest registers it from tests/notify/conftest.py; F811); long lines are wrapped at
 # 110 columns, imports are sorted, and the tests' helper strings are split. The conftest keeps `pg` for its own
 # `serving_env` and `notify_env` parameters (F811 noqa on those two lines).
+#
+# A1 review (V/events-notify, 2026-12-08, deep-reviewer, changes; blocking items applied with dated notes):
+# - Item 1, FR-NOTIFY-10 interpretation (x) (tests/notify/test_delivery_db.py): the clock_timestamp() quiet-hours test
+#   rarely tested anything: a whole-minute window could start in the same minute as the fan-out. It now sets the window
+#   start to the next whole minute inside the transaction (from now()), sleeps with pg_sleep until clock_timestamp() has
+#   passed it (at most 60 s), and asserts due is False. The control runs the same setup without the sleep (the clock is
+#   before the window), so due is True: no source seam was added.
+# - Item 2, FR-NOTIFY-17 (tests/notify/test_config.py): the positive serving_secrets test writes the hostfile secret under
+#   tmp_path (the name from secret_file_name), declares a telegram channel, asserts the returned {SecretRef: Secret}, then
+#   default_deps().channels and default_deps().resolve(ref). The config's `_served` is reset in a fixture teardown.
+# - Item 10, FR-NOTIFY-3 (src reader/notify/telegram.py, config.py): serving_secrets calls `guard_tokens`, which adds the
+#   resolved values to the masked set and installs the filter on the root handlers and on the httpx and httpcore logger
+#   trees (the existing loggers and their children; httpcore logs from `httpcore.http11`). The test checks a record from
+#   `httpcore.http11` carrying the token is masked after serving_secrets.
+# - Item 5, FR-NOTIFY-10 and FR-NOTIFY-11 (amended text above): the fan-out reads its event through SRV-EVENTS
+#   `event_of(conn, event_id, committed=False)`; the delivery handler through `event_of(conn, event_id)` (committed).
+#   src reader/notify/delivery.py and reader/notify/jobs.py no longer query `events`.
+# - Item 7 (tests/notify/test_link_db.py): the test added in the earlier Green note as
+#   `test_a_start_dated_before_expiry_links_when_pulled_after_it` duplicated
+#   `test_a_start_dated_before_expiry_but_pulled_after_it_still_links`; the duplicate is removed (the surviving test pins
+#   the same FR-NOTIFY-6 rule).
+# - Item 12: `router` → `ROUTES` in FR-NOTIFY-5 (the module declares `ROUTES`).

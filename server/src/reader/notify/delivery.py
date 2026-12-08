@@ -39,7 +39,6 @@ class Delivery:
     due: bool  # not_before <= the fan-out's clock: dispatch enqueues it now, else the pump does later
 
 
-_EVENT_SQL: Final = text("SELECT owner_id, kind FROM events WHERE id = :e")
 _PREFS_SQL: Final = text(
     "SELECT events, quiet_start, quiet_end, timezone FROM notify_prefs WHERE owner_id = :o"
 )
@@ -56,7 +55,8 @@ async def fanout(conn: AsyncConnection, *, event_id: int, bypass: bool = False) 
     The owner and the kind come from the event itself, so a caller names no owner. `bypass` (the test
     notification, FR-NOTIFY-12) ignores the owner's event filter and quiet hours. Never commits.
     """
-    event = (await conn.execute(_EVENT_SQL, {"e": event_id})).first()
+    # FR-EVENTS-42 (amended): the published read, this transaction's own row included
+    event = await events_package.event_of(conn, event_id, committed=False)
     if event is None:
         raise NotifyError("event_unknown")
     now: datetime = (await conn.execute(text("SELECT clock_timestamp()"))).scalar_one()

@@ -168,26 +168,40 @@ async def test_bypass_ignores_quiet_hours_and_the_filter(pg: Pg) -> None:
         assert abs((row.not_before - now).total_seconds()) < 120
 
 
-async def test_a_transaction_sleeping_across_quiet_start_takes_the_windows_end(pg: Pg) -> None:
+@pytest.mark.parametrize("sleeps", [True, False], ids=["sleeps across the window start", "control: no sleep"])
+async def test_a_transaction_across_quiet_start_takes_the_windows_end(pg: Pg, sleeps: bool) -> None:
     # interpretation (x): fanout reads clock_timestamp() after the sleep, so the window has begun by then.
+    # The window starts at the next whole minute, read inside the transaction (now()); the sleep runs until
+    # clock_timestamp() has passed that start (at most 60 s). The control never sleeps: its clock is earlier.
     delivery = need("reader.notify.delivery")
     async with notify_env(pg) as env:
         owner = await make_user(env.engine)
         await link_chat(env.engine, owner)
-        now = now_utc()
-        await set_prefs(
-            env.engine,
-            owner,
-            quiet_start=hhmm(now + timedelta(seconds=2)),
-            quiet_end=hhmm(now + timedelta(hours=1)),
-            timezone="UTC",
-        )
         event_id = await append_test_event(env.engine, owner)
         async with env.engine.begin() as conn:
-            await conn.execute(text("SELECT pg_sleep(3)"))
+            start = (
+                await conn.execute(text("SELECT date_trunc('minute', now()) + interval '1 minute'"))
+            ).scalar_one()
+            await conn.execute(
+                text(
+                    "INSERT INTO notify_prefs"
+                    " (owner_id, events, quiet_start, quiet_end, timezone, updated_at)"
+                    " VALUES (:o, NULL, :s, :n, 'UTC', now())"
+                ),
+                {"o": owner, "s": start.time(), "n": (start + timedelta(hours=1)).time()},
+            )
+            if sleeps:
+                for _ in range(120):  # 120 x 0.5 s: at most 60 s
+                    passed = text("SELECT clock_timestamp() >= :t")
+                    if (await conn.execute(passed, {"t": start})).scalar_one():
+                        break
+                    await conn.execute(text("SELECT pg_sleep(0.5)"))
             ((row),) = await delivery.fanout(conn, event_id=event_id)
-        assert row.due is False
-        assert row.not_before > now + timedelta(minutes=30)
+        if sleeps:
+            assert row.due is False
+            assert abs((row.not_before - (start + timedelta(hours=1))).total_seconds()) < 5
+        else:
+            assert row.due is True
 
 
 async def test_dispatch_enqueues_only_the_rows_that_are_due(pg: Pg) -> None:

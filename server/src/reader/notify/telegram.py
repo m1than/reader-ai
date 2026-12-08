@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Annotated, Any, Final
 
 import httpx
@@ -55,15 +55,31 @@ class _MaskTokens(logging.Filter):
 _MASK_FILTER: Final = _MaskTokens()
 
 
+def _http_loggers() -> list[logging.Logger]:
+    """The httpx and httpcore loggers that exist now, with their children (httpcore logs from
+    `httpcore.http11` and the like, which a filter on `httpcore` alone does not see)."""
+    loggers = [logging.getLogger(name) for name in ("httpx", "httpcore")]
+    for name, logger in list(logging.Logger.manager.loggerDict.items()):
+        if isinstance(logger, logging.Logger) and name.split(".", 1)[0] in {"httpx", "httpcore"}:
+            loggers.append(logger)
+    return loggers
+
+
 def _install_filter() -> None:
-    """Idempotent: on every root handler present now, and on the HTTP loggers that log the request URL."""
+    """Idempotent: on every root handler present now, and on the HTTP logger trees (they log the URL)."""
     for handler in logging.getLogger().handlers:
         if _MASK_FILTER not in handler.filters:
             handler.addFilter(_MASK_FILTER)
-    for name in ("httpx", "httpcore"):
-        logger = logging.getLogger(name)
+    for logger in _http_loggers():
         if _MASK_FILTER not in logger.filters:
             logger.addFilter(_MASK_FILTER)
+
+
+def guard_tokens(values: Iterable[str]) -> None:
+    """Adds the resolved bot tokens to the masked set and installs the filter (FR-NOTIFY-3, INV-NOTIFY-2).
+    `serving_secrets` calls it at the start of the notify process, before any request is made."""
+    _TOKENS.update(v for v in values if v)
+    _install_filter()
 
 
 class TelegramConfig(BaseModel):

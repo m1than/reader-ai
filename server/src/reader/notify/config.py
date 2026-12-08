@@ -21,6 +21,7 @@ from reader.config.secrets import resolve as resolve_reference
 from reader.events import registry as event_registry
 from reader.notify.adapters import ADAPTERS
 from reader.notify.port import RESERVED_KINDS, Adapter
+from reader.notify.telegram import guard_tokens
 
 ROOT: Final = "notifications"
 
@@ -151,6 +152,7 @@ def serving_secrets(config_path: Path, root: Path) -> dict[SecretRef, Secret]:
     notifications = _notifications_of(config_path)
     channels = parse_channels(notifications)
     secrets = resolve_secrets(notifications, container_registry(root))
+    guard_tokens(secret.reveal() for secret in secrets.values())  # FR-NOTIFY-3: masked before any request
     _served = _Served(channels=channels, secrets=secrets)
     return secrets
 

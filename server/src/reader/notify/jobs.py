@@ -26,7 +26,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 import reader.jobs as jobs_package
-from reader.events.store import append
+from reader.events.store import append, event_of
 from reader.jobs.model import JobContext, JobKind
 from reader.notify.adapters import ADAPTERS
 from reader.notify.config import Channel, Channels, served
@@ -128,7 +128,6 @@ _LOCK_SQL: Final = text(
     " FROM notify_deliveries WHERE owner_id = :o AND event_id = :e AND channel = :c FOR UPDATE"
 )
 _LINK_OF_SQL: Final = text("SELECT address FROM notify_links WHERE owner_id = :o AND channel = :c")
-_EVENT_SQL: Final = text("SELECT kind, payload FROM events WHERE id = :e")
 _SET_SENT_SQL: Final = text(
     "UPDATE notify_deliveries SET state = 'sent', sent_at = now(), error_code = NULL"
     " WHERE owner_id = :o AND event_id = :e AND channel = :c AND state = 'pending'"
@@ -185,7 +184,7 @@ async def run_deliver(
         await _set_row(conn, args, "dropped", "unlinked")
         _log_outcome(args, "dropped", "unlinked")
         return
-    event = (await conn.execute(_EVENT_SQL, {"e": args.event_id})).first()
+    event = await event_of(conn, args.event_id)  # the committed event (FR-EVENTS-42)
     if event is None:
         await _set_row(conn, args, "dropped", "event_unknown")
         _log_outcome(args, "dropped", "event_unknown")
