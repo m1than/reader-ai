@@ -707,8 +707,12 @@ requirements:
       the run's outcome write, its last statement, then commits behind FR-EVENTS-43's lock wait, so INV-EVENTS-7's
       "one statement plus a commit" bound for a waiter on that key row includes that wait.
       **Published reads** (as FR-EVENTS-17 for `job_keys`; no other module queries `events`):
-      `event_of(conn, event_id) -> EventRow | None` and `newest_of(conn, owner_id, kind) -> EventRow | None`, where
-      `EventRow = (id, pos, owner_id, kind, payload, created_at)`.
+      `event_of(conn, event_id, *, committed=True) -> EventRow | None` and `newest_of(conn, owner_id, kind) -> EventRow | None`,
+      where `EventRow = (id, pos, owner_id, kind, payload, created_at)`. Amendment 2026-12-08 (A1 review, blocking 5;
+      V/events-notify): `event_of` with `committed=False` reads the caller's own transaction, uncommitted rows included,
+      so SRV-NOTIFY's fan-out (FR-NOTIFY-10, FR-NOTIFY-11) reads its event through the published read rather than
+      querying `events`; such a row has `pos = None` (`EventRow.pos` is `int | None`). The default `committed=True`
+      is FR-EVENTS-42's published read as before: a committed row only, `pos` set. No other behaviour changes.
   - id: FR-EVENTS-43
     text: >-
       **Position at commit.** A constraint trigger `events_commit AFTER INSERT ON events DEFERRABLE INITIALLY
@@ -730,7 +734,7 @@ requirements:
       `pos`.
   - id: FR-EVENTS-44
     text: >-
-      **SSE stream.** `GET /api/events` (`session`), in `reader.events.routes` (SRV-AUTH ROUTERS, paired; `router`, and the
+      **SSE stream.** `GET /api/events` (`session`), in `reader.events.routes` (SRV-AUTH ROUTERS, paired; `ROUTES`, and the
       session re-check interval `SESSION_RECHECK_S` = 60 s, a module constant the tests may lower), answers
       `200 text/event-stream; charset=utf-8` with `Cache-Control: no-store` and `X-Accel-Buffering: no`, first
       writes `retry: 3000`, then `id: <start>` and a blank line (an SSE message with no data: it fires no event but
@@ -1185,8 +1189,14 @@ tests_planned:
 # connection (`begin() as conn`); oracle unchanged.
 # Same date, test_order_db.py's commit-time-failure test: its deferred failure sat on t_state, and PostgreSQL ran it before
 # events_commit, so no position was drawn and no hole was left (the sequence never advanced). The failure is now a deferred
-# trigger on `events` named after events_commit (same-event triggers on one relation fire in name order), and the test
-# checks `is_called` (last_value stays 1 on the first draw). Oracle: a hole, a zero-row commit, unchanged.
+# trigger on `events` named after events_commit, and the test checks `is_called` (last_value stays 1 on the first draw).
+# Oracle: a hole, a zero-row commit, unchanged. Correction 2026-12-08 (A1 review, item 6): the first version of this note
+# said the failure on t_state ran before events_commit and that same-relation triggers fire in name order. What was
+# observed: with the state table's trigger queued after events' (the insert order), no position was drawn, so PostgreSQL
+# did not run events_commit first across the two relations; the same-relation rule (alphabetical trigger name, PostgreSQL
+# CREATE TRIGGER documentation) is what the hole test relies on, and the test run confirms it (events_commit draws, the
+# zz trigger fails). The psql check of the cross-table order the reviewer asked for could not be run in this session
+# (docker exec was refused by the permission layer), so the cross-table order is not claimed here.
 # Green note 2026-12-08 (test_registry.py, FR-EVENTS-40, the `secret field` case): the fake payload model could not be built,
 # because pydantic has no schema for `Secret`; `arbitrary_types_allowed` lets the model hold the field, so the refusal
 # (`secret_in_payload`) is what the case reaches. Oracle unchanged.
@@ -1210,4 +1220,18 @@ tests_planned:
 # the non-ASCII digit string is spelled as an escape, and the rest of the ruff findings in these files are resolved as
 # written in the code. Also a comment-only change in tests/events/test_order_db.py's header: its interpretation now
 # names the trigger on `events` used by the hole test.
+#
+# A1 review (V/events-notify, 2026-12-08, deep-reviewer, changes; blocking items applied with dated notes):
+# - Item 3, FR-EVENTS-49 [db] (tests/jobs/test_lanes_db.py): a periodic stub kind on queue `notify` checks that its tick task
+#   is registered on `notify` (`env.app.tasks["<kind>.tick"].queue`), and that with the main lane held by a long stub the
+#   periodic deferrer's one tick runs on the notify lane. Test added; no src change.
+# - Item 4, FR-EVENTS-44 (src reader/events/routes.py): the stream slot was taken in `events()` and released only by the
+#   body generator's finally, so a disconnect before the first chunk (the body never starts) leaked it. The response is now
+#   a `StreamingResponse` subclass whose `__call__` releases the slot in a finally; the release is idempotent and the
+#   generator's finally calls it too. Test (tests/events/test_sse_db.py): a response that fails its first send leaves
+#   `streams[key]` at 0 and the key absent.
+# - Item 5, FR-EVENTS-42 (amended in the requirement text above): `event_of(conn, event_id, *, committed=True)`; the
+#   fan-out and the delivery handler read their event through it (src reader/notify/delivery.py, reader/notify/jobs.py);
+#   `EventRow.pos` is `int | None`.
+# - Item 12: `router` → `ROUTES` in FR-EVENTS-44 (and FR-NOTIFY-5, see SRV-NOTIFY).
 

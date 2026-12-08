@@ -26,7 +26,7 @@ from reader.obs.propagation import current_traceparent
 @dataclass(frozen=True)
 class EventRow:
     id: int
-    pos: int
+    pos: int | None  # None only for a row read through `event_of(..., committed=False)` before its commit
     owner_id: uuid.UUID
     kind: str
     payload: dict[str, Any]
@@ -103,7 +103,7 @@ async def append(
 def _row(row: Any) -> EventRow:
     return EventRow(
         id=int(row.id),
-        pos=int(row.pos),
+        pos=None if row.pos is None else int(row.pos),
         owner_id=uuid.UUID(str(row.owner_id)),
         kind=str(row.kind),
         payload=dict(row.payload),
@@ -114,15 +114,21 @@ def _row(row: Any) -> EventRow:
 _EVENT_OF_SQL: Final = text(
     "SELECT id, pos, owner_id, kind, payload, created_at FROM events WHERE id = :i AND pos IS NOT NULL"
 )
+# The caller's own transaction: its row is visible before the commit, its `pos` still NULL (FR-EVENTS-43).
+_EVENT_OF_UNCOMMITTED_SQL: Final = text(
+    "SELECT id, pos, owner_id, kind, payload, created_at FROM events WHERE id = :i"
+)
 _NEWEST_OF_SQL: Final = text(
     "SELECT id, pos, owner_id, kind, payload, created_at FROM events"
     " WHERE owner_id = CAST(:o AS uuid) AND kind = :k AND pos IS NOT NULL ORDER BY pos DESC LIMIT 1"
 )
 
 
-async def event_of(conn: AsyncConnection, event_id: int) -> EventRow | None:
-    """A committed event by id (published read, FR-EVENTS-42)."""
-    result = await conn.execute(_EVENT_OF_SQL, {"i": event_id})
+async def event_of(conn: AsyncConnection, event_id: int, *, committed: bool = True) -> EventRow | None:
+    """An event by id (published read, FR-EVENTS-42). Default: a committed event only. `committed=False`: the
+    caller's own transaction too, so the row of an `append` made on `conn` reads back with `pos` None."""
+    sql = _EVENT_OF_SQL if committed else _EVENT_OF_UNCOMMITTED_SQL
+    result = await conn.execute(sql, {"i": event_id})
     row = result.first()
     return None if row is None else _row(row)
 

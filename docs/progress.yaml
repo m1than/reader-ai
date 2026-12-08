@@ -2061,6 +2061,9 @@ tasks:
         owner note on English sign-in pages; e3e7fe1 merged before promotion (done in ec38b96)." }
 
   # Stage 2 — event backbone and notifications
+  - { id: V.A1-events-notify, stage: V, kind: module, track: engineering, status: in_progress, needs: [],
+      branch: V/events-notify, review_model: "claude-opus (deep-reviewer)",
+      note: "A1 review of V/events-notify (VERDICT changes, 5 blocking): quiet-hours clock test with a control, the serving_secrets positive test and token masking on the httpx/httpcore trees, the notify-lane periodic test, the stream-slot release on a disconnect before the first chunk, the fan-out reading its event through the published event_of(committed=False) (SRV-EVENTS FR-EVENTS-42 amended); non-blocking: duplicate link test removed, hole-test note corrected (cross-table psql check not run), router to ROUTES naming. Spec notes dated 2026-12-08." }
   - { id: S2.SRV-EVENTS, stage: 2, kind: module, track: engineering, status: todo, needs: [S1.live],
       closure: "V.stage-closure 2026-12-06. Built (jobs half): V.SRV-JOBS-min (main #39 fdb26234), amendments
         FR-EVENTS-17..19 (V.compile-ui, SRV-OBS), -30/-31 audit (V.manage), the judge lane and judge_requests

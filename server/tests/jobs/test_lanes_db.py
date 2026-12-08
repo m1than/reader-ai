@@ -403,3 +403,34 @@ async def test_the_main_lane_held_by_a_long_job_does_not_delay_the_notify_lane(p
         async with _lane(env, "main"), _lane(env, "notify"):
             await _until(lambda: _done(env, _key(env, NOTIFY, "n2")), 6)
             assert await _outcome(env, _key(env, HOLD, "long")) != ("succeeded", None)
+
+
+PERIODIC = "notify.pump"  # the notify queue admits only notify.deliver and notify.pump (FR-EVENTS-49)
+
+
+async def test_a_periodic_kind_on_the_notify_queue_ticks_and_runs_on_the_notify_lane(pg: Pg) -> None:
+    """FR-EVENTS-49 (db): a kind's tick is registered on its `notify` queue; with the main lane held by a long
+    job, the deferrer's tick and the kind's run both happen on the notify lane."""
+    require_jobs()
+    kind = dataclasses.replace(
+        judge_stub_kind(PERIODIC, "notify"),
+        periodic=("* * * * *", lambda when: {"request_id": when.strftime("%Y%m%d%H%M%S")}),
+    )
+    async with jobs_env(pg, kinds=[*_kinds(), kind]) as env:
+        assert env.app.tasks[f"{PERIODIC}.tick"].queue == "notify"
+        await env.jobs.enqueue(HOLD, {"request_id": "held", "sleep_s": 8})
+
+        async def ran_on_notify() -> bool:
+            # the tick and the kind's run, both succeeded on the notify queue (main does not serve it)
+            rows = await env.rows(
+                "SELECT task_name, queue_name, status::text FROM procrastinate_jobs"
+                " WHERE task_name IN (:k, :t)",
+                k=PERIODIC,
+                t=f"{PERIODIC}.tick",
+            )
+            done = {(r[0], r[1], r[2]) for r in rows}
+            return {(PERIODIC, "notify", "succeeded"), (f"{PERIODIC}.tick", "notify", "succeeded")} <= done
+
+        async with _lane(env, "main"), _lane(env, "notify"):
+            await _until(ran_on_notify, 30)
+            assert await _outcome(env, _key(env, HOLD, "held")) != ("succeeded", None)

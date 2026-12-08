@@ -13,7 +13,7 @@ import logging
 import re
 import secrets
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any, Final
 from uuid import UUID
@@ -112,8 +112,46 @@ async def _wait(flag: asyncio.Event, seconds: float) -> bool:
     return True
 
 
+Release = Callable[[], Awaitable[None]]
+
+
+def _slot_release(hub: Hub, owner: UUID) -> Release:
+    """Gives back one of `owner`'s stream slots; idempotent, so the response and the body may both call it."""
+    released = False
+
+    async def release() -> None:
+        nonlocal released
+        if released:
+            return
+        released = True
+        key = str(owner)
+        hub.streams[key] -= 1
+        if hub.streams[key] <= 0:
+            del hub.streams[key]
+        if not hub.streams:
+            with contextlib.suppress(BaseException):
+                await hub.listener.close()
+
+    return release
+
+
+class _Stream(StreamingResponse):
+    """A stream response that gives its slot back when the response ends, even when the body never starts
+    (a disconnect before the first chunk, FR-EVENTS-44): the body's finally cannot run then."""
+
+    def __init__(self, content: AsyncIterator[bytes], release: Release, **kwargs: Any) -> None:
+        super().__init__(content, **kwargs)
+        self._release = release
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            await self._release()
+
+
 async def _stream(
-    ctx: Ctx, hub: Hub, owner: UUID, cookie: str | None, requested: int | None
+    ctx: Ctx, hub: Hub, owner: UUID, cookie: str | None, requested: int | None, release: Release
 ) -> AsyncIterator[bytes]:
     """The body of one stream (FR-EVENTS-44): listener, wake flag, head, then read/wait until closed."""
     sent = 0
@@ -156,13 +194,8 @@ async def _stream(
     except (SQLAlchemyError, OSError):
         reason = "database"
     finally:
-        hub.streams[str(owner)] -= 1
-        if hub.streams[str(owner)] <= 0:
-            del hub.streams[str(owner)]
         log.info("events stream close user=%s sent=%d reason=%s", owner, sent, reason)
-        if not hub.streams:
-            with contextlib.suppress(BaseException):
-                await hub.listener.close()
+        await release()
 
 
 async def events(ctx: Ctx) -> Response:
@@ -176,8 +209,10 @@ async def events(ctx: Ctx) -> Response:
     if hub.streams[key] >= MAX_STREAMS:
         return error(429, "too_many_streams")
     hub.streams[key] += 1
-    return StreamingResponse(
-        _stream(ctx, hub, user.id, ctx.session, requested),
+    release = _slot_release(hub, user.id)
+    return _Stream(
+        _stream(ctx, hub, user.id, ctx.session, requested, release),
+        release,
         media_type="text/event-stream; charset=utf-8",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )

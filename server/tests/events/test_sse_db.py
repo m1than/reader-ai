@@ -352,3 +352,43 @@ async def test_a_latency_print_over_two_hundred_events(pg: Pg, tmp_path: Path) -
     p50 = latencies[len(latencies) // 2]
     p95 = latencies[int(len(latencies) * 0.95) - 1]
     print(f"NFR-EVENTS-1 p50={p50:.1f} ms p95={p95:.1f} ms over {len(latencies)} events")
+
+
+async def test_a_disconnect_before_the_first_chunk_leaves_the_slot_count_unchanged(pg: Pg) -> None:
+    """FR-EVENTS-44 (A1 item 4): the response fails its first send (the client is gone before the body),
+    so the body never runs; the stream's slot is still given back."""
+    from types import SimpleNamespace
+
+    from starlette.requests import Request
+
+    from reader.api.http import Ctx
+    from reader.events.routes import events as events_route
+
+    require_events()
+    async with migrated_engine(pg) as engine:
+        owner = await make_user(engine)
+        app = SimpleNamespace(state=SimpleNamespace())
+        scope: dict[str, Any] = {
+            "type": "http",
+            "method": "GET",
+            "path": "/api/events",
+            "query_string": b"",
+            "headers": [],
+            "app": app,
+        }
+        ctx = Ctx(request=Request(scope), settings=None, engine=engine, user=SimpleNamespace(id=owner))
+        response = await events_route(ctx)
+        hub = app.state.events_hub
+        key = str(owner)
+        assert hub.streams[key] == 1
+
+        async def receive() -> dict[str, str]:
+            return {"type": "http.disconnect"}
+
+        async def send(message: Any) -> None:
+            raise OSError("client gone before the first chunk")
+
+        with pytest.raises(OSError, match="client gone"):
+            await response(scope, receive, send)
+        assert hub.streams[key] == 0
+        assert key not in hub.streams
