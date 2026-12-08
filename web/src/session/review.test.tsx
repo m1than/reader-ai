@@ -2,7 +2,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../app/api';
+import { createPoster, type LearnerEvent } from './events';
+import { withRenewal } from './renew';
 import { ReviewRoute, startReview } from './Review';
+import { renewSession } from './session';
 
 // Red: review routes (FR-SESSION-8). The served list renders in order from each item's own revision; the route view takes over the home's session.
 const ROUTE = '0d'.repeat(32);
@@ -108,6 +111,45 @@ describe('review routes (FR-SESSION-8)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Not now' }));
     await waitFor(() => expect(api.endSession).toHaveBeenCalledWith('s9'));
     expect(await screen.findByText(/done/i)).toBeTruthy();
+  });
+
+  // FR-SESSION-3: the route view's session is renewed like a lesson session's, with the same one-renewal bound.
+  it('a post refused session_ended opens one new session for the route, ends the new one on leaving, and renews no further', async () => {
+    const routeRow = { id: ROUTE, action: 'review', concepts: [], items: [], minutes: 1, optional: false, statement_id: 's', offered_from: '2026-12-08' };
+    const bodies = [
+      { session_id: 's1', served: [served('check-a1', 'q2', 'v2')] },
+      { session_id: 's2', served: [served('check-a1', 'q2', 'v2b')] },
+    ];
+    const sent: { session_id: string; serve_id?: unknown }[] = [];
+    const backend = createPoster({
+      api: {
+        postEvents: async ({ events }) => {
+          sent.push(events[0] as { session_id: string });
+          // Every post is refused session_ended: the ended session's, and the renewed session's too.
+          return { status: 200, body: { results: [{ id: null, status: 'refused', code: 'session_ended' }] } };
+        },
+      },
+    });
+    const postEvent = withRenewal(backend, renewSession).post;
+    const api = {
+      routes: vi.fn(async () => ({ routes: [routeRow] })),
+      openSession: vi.fn(async () => bodies.shift()),
+      endSession: vi.fn(async () => ({})),
+      postEvent: vi.fn((event: LearnerEvent) => postEvent(event) as never),
+      revision: vi.fn(async () => REVISION),
+    };
+    const { unmount } = render(<ReviewRoute routeId={ROUTE} api={api as never} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start review' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Safety' }));
+    await waitFor(() => expect(api.openSession).toHaveBeenCalledTimes(2));
+    expect(api.openSession).toHaveBeenLastCalledWith(expect.objectContaining({ route_id: ROUTE }));
+    // a later post of the learner's own goes into the new session, with its serve id, and is refused again: no third open
+    await postEvent({ kind: 'answer', id: 'act-1', session_id: 's1', cell_id: 'check-a1', item_id: 'q2', serve_id: 'v2', response: 0 });
+    expect(sent.at(-1)).toMatchObject({ session_id: 's2', serve_id: 'v2b' });
+    expect(api.openSession).toHaveBeenCalledTimes(2);
+    unmount();
+    await waitFor(() => expect(api.endSession).toHaveBeenCalledWith('s2', { keepalive: true }));
+    expect(api.endSession).not.toHaveBeenCalledWith('s1', expect.anything());
   });
 
   it('a refused open shows the refusal text and enables Start again', async () => {

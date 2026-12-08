@@ -16,6 +16,7 @@ import type { LearnerEvent, PostReply } from './events';
 import en from './messages.en';
 import { usePageHide } from './leave';
 import { poster } from './post';
+import { dropRenewal, holdRenewal } from './session';
 import type { Outcome } from '../notebook/answer-controls';
 
 export interface ReviewApi {
@@ -120,9 +121,28 @@ export function ReviewRoute({
   const mounted = useRef(false);
   const endTimer = useRef<number | undefined>(undefined);
 
+  // FR-SESSION-3: a post refused `session_ended` opens a new session for the same route, once however many posts ask (the
+  // one-renewal bound is withRenewal's); the view then holds, and at its end ends, the new one.
+  const hold = (id: string) =>
+    holdRenewal({ session_id: id }, async (ended) => {
+      if (held.current !== ended || !api.openSession) return null;
+      try {
+        const next = await api.openSession({ session_id: crypto.randomUUID(), route_id: routeId });
+        if (held.current !== ended) {
+          // The view let go of the ended session while the open was in flight: the new one is ended at once.
+          void api.endSession?.(next.session_id, { keepalive: true });
+          return null;
+        }
+        held.current = next.session_id;
+        return next;
+      } catch {
+        return null;
+      }
+    });
   const end = (keepalive: boolean) => {
     const id = held.current;
     held.current = null;
+    if (id !== null) dropRenewal(id);
     if (id === null || !api.endSession) return;
     if (keepalive) void api.endSession(id, { keepalive: true });
     else void api.endSession(id);
@@ -132,6 +152,7 @@ export function ReviewRoute({
   useEffect(() => {
     mounted.current = true;
     window.clearTimeout(endTimer.current);
+    if (held.current !== null) hold(held.current);
     return () => {
       mounted.current = false;
       endTimer.current = window.setTimeout(() => end(true), 0);
@@ -168,6 +189,7 @@ export function ReviewRoute({
     try {
       const opened = await api.openSession({ session_id: crypto.randomUUID(), route_id: routeId });
       held.current = opened.session_id;
+      hold(opened.session_id);
       // Left while the open was in flight: the session is ended at once.
       if (!mounted.current) end(true);
       setSession({ session_id: opened.session_id, served: opened.served, answered: [] });

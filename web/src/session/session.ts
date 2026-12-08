@@ -37,6 +37,28 @@ const renewers = new Map<string, () => Promise<SessionBody | null>>();
 /** Opens a new session in place of the ended one `sessionId`, for the view that holds it; null when no view does. */
 export const renewSession = (sessionId: string): Promise<SessionBody | null> => renewers.get(sessionId)?.() ?? Promise.resolve(null);
 
+/**
+ * A view that opens its session itself (the route view, which opens by route id) holds a renewal for it: when a post is
+ * refused `session_ended`, `open` gives the new session (null when the view no longer holds the ended one, or the open is
+ * refused), once however many posts ask, and the new session is held the same way. The one-renewal bound (a fresh session
+ * refused again is not renewed) is withRenewal's. The view drops the renewal of its session when it ends it (dropRenewal).
+ */
+export const holdRenewal = (session: { session_id: string }, open: (ended: string) => Promise<SessionBody | null>): void => {
+  const ended = session.session_id;
+  let renewing: Promise<SessionBody | null> | null = null;
+  renewers.set(ended, () => {
+    renewing ??= open(ended).then((next) => {
+      if (next === null) renewing = null;
+      else holdRenewal(next, open);
+      return next;
+    });
+    return renewing;
+  });
+};
+
+/** The view ended or let go of its session: a late refusal of one of its posts renews nothing. */
+export const dropRenewal = (sessionId: string): void => void renewers.delete(sessionId);
+
 export interface LessonSessions {
   /** Opens the view's lesson session (no-op while one is held or opening); resolves to its body, or null. */
   open: (lessonId: string) => Promise<SessionBody | null>;
