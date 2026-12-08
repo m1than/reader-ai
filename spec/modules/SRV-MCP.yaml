@@ -127,7 +127,7 @@ requirements:
       **The server** `reader.mcp.server.build(engine, *, principal) -> Server` is the SDK's low-level `Server`
       (REF-MCP-2). Its catalog is data: exactly four tools in name order — `brain_map`, `find`, `open`, `propose` —
       each with a hand-written JSON input schema whose objects set `additionalProperties: false` (`find`: `query`
-      string required, `filters` object of strings, `k` integer, `budget` integer; `open`: `id` string required,
+      string required, `filters` object with the facet keys `role`, `form`, `as_of` (strings; the facets SRV-SEARCH consumes, values checked by `find`), `k` integer, `budget` integer; `open`: `id` string required,
       `depth` integer, `budget` integer; `propose`: `kind`, `body` strings, `citations`, `sectors` arrays of strings,
       required, `concepts` array of strings; `brain_map`: no property); one resource `reader://brain_map`
       (resources/list) and one template `reader://card/{id}` (resources/templates/list; `id` percent-encoded and

@@ -82,7 +82,15 @@ TOOLS: Final[tuple[dict[str, Any], ...]] = (
             "required": ["query"],
             "properties": {
                 "query": {"type": "string"},
-                "filters": {"type": "object", "additionalProperties": {"type": "string"}, "properties": {}},
+                "filters": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "properties": {
+                        "role": {"type": "string"},
+                        "form": {"type": "string"},
+                        "as_of": {"type": "string"},
+                    },
+                },
                 "k": {"type": "integer"},
                 "budget": {"type": "integer"},
             },
