@@ -146,6 +146,8 @@ def test_kind_modules_are_a_declared_list() -> None:
         "reader.agent.lane",  # FR-EVENTS-9 amended (ADR-0039 B7b)
         "reader.learner.jobs",  # SRV-LEARNER FR-LEARNER-22 paired change (FR-EVENTS-1 note)
         "reader.goal.jobs",  # SRV-GOAL FR-GOAL-9, -18 paired change (FR-EVENTS-1 note)
+        "reader.jobs.dev",  # SRV-EVENTS FR-EVENTS-46 (the stage-2 live check's dev.sleep)
+        "reader.notify.jobs",  # SRV-NOTIFY FR-NOTIFY-11 paired change (FR-EVENTS-1 note)
     )
     assert list(jobs.load_kinds()) == [
         "ingest.import",
@@ -162,6 +164,8 @@ def test_kind_modules_are_a_declared_list() -> None:
         "judge.find",
         "learner.diagnose", "learner.idle",  # SRV-LEARNER FR-LEARNER-22 (paired)
         "goal.turn", "goal.sweep",  # SRV-GOAL FR-GOAL-9, -18 (paired)
+        "dev.sleep",  # SRV-EVENTS FR-EVENTS-46
+        "notify.deliver", "notify.pump",  # SRV-NOTIFY FR-NOTIFY-11
     ]
     assert jobs.load_kinds()["judge.find"].key_retention_s == 86_400
 

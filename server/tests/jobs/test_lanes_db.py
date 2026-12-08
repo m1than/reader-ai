@@ -366,3 +366,37 @@ async def test_a_killed_judge_lane_ends_its_key_dead_without_a_second_run(pg: Pg
             if proc.returncode is None:
                 proc.kill()
                 await proc.wait()
+
+
+NOTIFY = "notify.deliver"  # a notify-queue stub under the real kind's name (the catalog here is the stub list)
+
+
+def _notify_kinds() -> list[Any]:
+    return [*_kinds(), judge_stub_kind(NOTIFY, "notify")]
+
+
+async def test_a_notify_queue_job_runs_only_on_the_notify_lane(pg: Pg) -> None:
+    """FR-EVENTS-49 (db): a `notify`-queue stub stays `todo` while only main and judge run, and runs on the notify
+    lane; INV-EVENTS-9 holds for the new lane."""
+    require_jobs()
+    async with jobs_env(pg, kinds=_notify_kinds()) as env:
+        await env.jobs.enqueue(NOTIFY, {"request_id": "n1"})
+        async with _lane(env, "main"), _lane(env, "judge"):
+            await asyncio.sleep(1.5)
+            assert await _outcome(env, _key(env, NOTIFY, "n1")) == (None, None)
+            statuses = await env.rows("SELECT status::text FROM procrastinate_jobs WHERE task_name = :t", t=NOTIFY)
+            assert statuses == [("todo",)]
+        async with _lane(env, "notify"):
+            await _until(lambda: _done(env, _key(env, NOTIFY, "n1")))
+
+
+async def test_the_main_lane_held_by_a_long_job_does_not_delay_the_notify_lane(pg: Pg) -> None:
+    """FR-EVENTS-49 (db): with the main lane held by a long stub job, a notify-queue job still runs at once on the
+    notify lane (its own slot and queue)."""
+    require_jobs()
+    async with jobs_env(pg, kinds=_notify_kinds()) as env:
+        await env.jobs.enqueue(HOLD, {"request_id": "long", "sleep_s": 8})
+        await env.jobs.enqueue(NOTIFY, {"request_id": "n2"})
+        async with _lane(env, "main"), _lane(env, "notify"):
+            await _until(lambda: _done(env, _key(env, NOTIFY, "n2")), 6)
+            assert await _outcome(env, _key(env, HOLD, "long")) != ("succeeded", None)
