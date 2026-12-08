@@ -112,10 +112,16 @@ async def test_brain_map_cut_is_logged(
     pg: Pg, tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """FR-MCP-5 (a): a brain_map cut to its bound sets `truncated` and its log line adds truncated=sources."""
-    monkeypatch.setattr(need("reader.mcp.server"), "BRAIN_MAP_TOKENS", 1)
     caplog.set_level(logging.INFO, logger="reader.mcp")
     w = await world(pg, tmp_path)
     who = await principal(w, "ivan", ["kb:read"])
+    async with client(w, who) as c:
+        err, uncut = await _call(c, "brain_map")
+        assert not err
+        assert uncut["sources"], "the uncut map must list sources for the cut to mean anything"
+        assert "truncated" not in uncut
+    caplog.clear()
+    monkeypatch.setattr(need("reader.mcp.server"), "BRAIN_MAP_TOKENS", 1)
     async with client(w, who) as c:
         err, m = await _call(c, "brain_map")
     assert not err

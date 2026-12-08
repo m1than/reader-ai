@@ -213,9 +213,10 @@ class Brain:
         while out["sectors"] and not _fits(out, BRAIN_MAP_TOKENS):
             out["sectors"] = out["sectors"][:-1]
         if not _fits(out, BRAIN_MAP_TOKENS):
-            out["truncated"] = True
             while out["sources"] and not _fits(out, BRAIN_MAP_TOKENS):
                 out["sources"] = out["sources"][:-1]
+        if len(out["sources"]) < len(sources):
+            out["truncated"] = True
         return out
 
     async def find(self, args: Mapping[str, Any]) -> dict[str, Any]:
