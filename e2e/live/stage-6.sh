@@ -124,7 +124,8 @@ check "card list has the counts and cards (GET /api/recall/cards, FR-RECALL-6)" 
   expect 200 '(.rated_count | type == "number") and (.new_count | type == "number") and (.cards | type == "array")' \
   GET "/api/recall/cards?course_id=$COURSE"
 check "settings are 90 while still the default (GET /api/recall/settings, FR-RECALL-5)" \
-  expect 200 '(.is_default and .retention_percent == 90) or (.is_default | not)' \
+  expect 200 '(.is_default | type == "boolean") and (.retention_percent | type == "number")
+    and ((.is_default and .retention_percent == 90) or (.is_default | not))' \
   GET "/api/recall/settings?course_id=$COURSE"
 check "a course_id that is not a uuid is 400 course_invalid" \
   expect_code 400 course_invalid GET "/api/recall/due?course_id=not-a-uuid"

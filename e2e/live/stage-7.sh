@@ -168,11 +168,12 @@ mcp_stdio_tools() {
   ctr="$(mcp_container)"
   [[ -n "$ctr" && -n "$READ_TOKEN" ]] || return 1
   req="$(jq -cn --argjson m "$MCP_META" '{jsonrpc: "2.0", id: 1, method: "tools/list", params: {_meta: $m}}')"
-  # stdin stays open for 20 s so the handler can answer: closing it at once cancels the call (CONNECTION_CLOSED).
+  # stdin is held open for a fixed 20 s (not until the answer arrives): closing it at once cancels the call
+  # (CONNECTION_CLOSED). The answer is the first line; the pipe then closes.
   out="$(export READER_MCP_TOKEN="$READ_TOKEN"
     { printf '%s\n' "$req"; sleep 20; } \
       | docker exec -i -e READER_MCP_TOKEN "$ctr" reader-server --role mcp --stdio | head -n 1)" || return 1
-  jq -e -s '.[0].result.tools | any(.name == "find")' <<<"$out" >/dev/null
+  jq -e -s 'map(select(.id == 1)) | .[0].result.tools | any(.name == "find")' <<<"$out" >/dev/null
 }
 
 section "MCP (SRV-MCP; tools/call over HTTP /mcp, tools/list over stdio)"
