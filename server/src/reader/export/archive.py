@@ -38,11 +38,6 @@ class ExportFailed(Exception):
         self.code = code
 
 
-def _event_is_owned(line: bytes, owned: set[tuple[str, str]]) -> bool:
-    row = json.loads(line)
-    return isinstance(row, dict) and (row.get("course_id"), row.get("lesson_id")) in owned
-
-
 @dataclass(frozen=True)
 class Blob:
     """A notebook read from the blob store when its turn comes."""
@@ -251,21 +246,8 @@ async def snapshot(
         uploads = await _rows(
             conn, "SELECT sha256, filename, size FROM uploads WHERE owner_id = :o ORDER BY sha256", o
         )
-        events = escape_separators(await learner_export.events_jsonl(conn, o))
-        # Defensive owner boundary: legacy/corrupt learner rows may point at rows owned by
-        # another account. Such events cannot be included in a portable archive.
-        owned = await conn.execute(
-            text("SELECT c.id AS course_id, l.id AS lesson_id FROM courses c"
-                 " JOIN lessons l ON l.course_id = c.id AND l.owner_id = c.owner_id"
-                 " WHERE c.owner_id = :o"),
-            {"o": o},
-        )
-        owned_pairs = {(str(r["course_id"]), str(r["lesson_id"])) for r in owned.mappings().all()}
-        events = b"".join(
-            line + b"\n"
-            for line in events.splitlines()
-            if line and _event_is_owned(line, owned_pairs)
-        )
+        # Legacy or corrupt learner rows may name another account's course or lesson; those are not exported.
+        events = escape_separators(await learner_export.events_jsonl(conn, o, boundary=counts.OWNED_EVENTS))
         diagnoses = await learner_export.diagnoses_md(conn, o)
         goals = escape_separators(await goals_jsonl(conn, o))
         part_files, part_counts = await _part_files(conn, o, available)
