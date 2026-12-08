@@ -1834,13 +1834,14 @@ gates_revision:
       text: >-
         **G1 sector proposal** (ADR-0015, ADR-0009 stage 2). `POST /api/courses/{course_id}/sectors/proposals`
         (owner only, others 404; body ignored) for a course of the owner that has `course_plans` rows, is not
-        deleted or archived (404 / 409 `lesson_inactive` as FR-PIPELINE-22), takes the course lock (FR-PIPELINE-14),
-        withdraws the course's open proposal (`drafting` or `proposed` → `withdrawn`), inserts a `sector_proposals`
-        row (`drafting`) and commits that transaction before enqueueing job kind `pipeline.sectors` {proposal_id}
+        deleted or archived (404 / 409 `lesson_inactive` as FR-PIPELINE-22), takes the course lock (FR-PIPELINE-14). Under that lock, a POST first looks for a `drafting` proposal whose job
+        key is absent (FR-PIPELINE-38); if one exists, it re-enqueues that same proposal id and returns it without
+        withdrawing or inserting. Otherwise it withdraws the course's open proposal (`drafting` or `proposed` →
+        `withdrawn`), inserts a `sector_proposals` row (`drafting`) and commits that transaction before enqueueing
+        job kind `pipeline.sectors` {proposal_id}
         (SRV-EVENTS `enqueue`, idempotency key proposal_id; max_attempts 3; timeout `stage_job_timeout_s`; transient
-        set as `pipeline.stage`); 202 with the proposal body. A course without plan rows is 409 `no_plan`. Every POST
-        and GET that observes a `drafting` row with no job record re-enqueues the same key; an existing job in any
-        state is not re-enqueued, recovering a crash or enqueue failure after commit without another proposal.
+        set as `pipeline.stage`); 202 with the proposal body, also when the enqueue call raises (the committed row is
+        recovered by FR-PIPELINE-38). A course without plan rows is 409 `no_plan`.
         **The job** reads the proposal (absent or not `drafting` → returns without effect), the course's lessons in
         plan order (`course_plans` joined to `lessons`, not deleted: plan lesson id, title, pages) and the
         material's outline through SRV-INGEST's view (`views.active_pack`, `views.pack_outline`: level, title,
@@ -1863,8 +1864,10 @@ gates_revision:
         `output_invalid` (transient, a retry), consistent with SRV-KB's rejection of U+0000 and non-UTF-8-encodable
         strings. Before provider invocation and after each call/settlement, reconcile
         `cost_usd` from `ledger.spent(run_id=proposal_id)` for every proposal state, including `refused` and
-        `withdrawn`; the ledger is the source of truth if a crash precedes the row update. After a provider call,
-        lock and recheck the proposal: only if it remains `drafting` may the worker store output and transition it to
+        `withdrawn`; the ledger is the source of truth if a crash precedes the row update. Every worker transition
+        (`refused` for input-size or budget refusal, and `proposed` after success) is conditional on the proposal
+        still being `drafting` under its row lock (FR-PIPELINE-39); a withdrawn/replaced row keeps its state while
+        cost is reconciled. After a provider call, lock and recheck the proposal: only if it remains `drafting` may the worker store output and transition it to
         `proposed`; if replaced/withdrawn while the call ran, it stores no output/state transition and emits no signal,
         but still reconciles cost. On success, in one transaction: the row becomes `proposed` with `sectors`, `model`,
         `cost_usd`, `outline_cut`, and `signals.gate_waiting(conn, owner, "g1", proposal_id)` (Q5). An FR-AGENT-9
@@ -1882,14 +1885,14 @@ gates_revision:
         course row with `SELECT … FOR UPDATE`, then lock the proposal row with `SELECT … FOR UPDATE` (same lock
         order as proposal/replacement). Only a `proposed` row is decided (`drafting` → 409 `proposal_not_ready`;
         decided or withdrawn → 409 `proposal_decided`). Under these locks validate
-        the course still belongs to this owner, is active and not deleted, and the proposal's lesson-id union equals
-        current `course_plans` membership; a missing/foreign/deleted course is 404, an archived course is 409
-        `lesson_inactive`, and changed membership is 409 `proposal_stale` (no decision, version or audit write).
-        Recheck that the proposal remains `proposed` after acquiring locks. While holding the course row lock, read
-        the latest `course_sectors.version` and insert the next version (1 if none, otherwise previous + 1).
-        Approval sets `approved`, `decided_at`,
-        and inserts `course_sectors` (owner_id, course_id, version, sectors jsonb as proposed, proposal_id,
-        approved_at), in one transaction; rejection sets `rejected`, `decided_at`. Both write one audit row (`sectors.approve` /
+        the course still belongs to this owner and is not deleted (a missing, foreign or deleted course is 404; an
+        archived course is 409 `lesson_inactive`); recheck that the proposal remains `proposed`; and compare its
+        lesson-id union with current membership (FR-PIPELINE-40: `course_plans` joined to non-deleted lessons). A
+        changed membership is 409 `proposal_stale` (no decision, version or audit write).
+        Approval sets `approved`, `decided_at` and inserts `course_sectors` (owner_id, course_id, version, sectors
+        jsonb as proposed, proposal_id, approved_at) in one transaction, under the course row lock; the version is
+        the next one under FR-PIPELINE-41. Rejection sets `rejected`, `decided_at` and allocates no version
+        (FR-PIPELINE-41). Both write one audit row (`sectors.approve` /
         `sectors.reject`, detail `{course_id}`) and answer 200 with the proposal body. `GET
         /api/courses/{course_id}/sectors` (foreign/deleted course → 404, archived → 409 `lesson_inactive`) →
         `{approved: {version, sectors, approved_at} | null, proposals: [the
@@ -1910,7 +1913,8 @@ gates_revision:
         run's `final_sha256`; otherwise `waiting`. The findings step that writes a publishable G2 report calls
         `signals.gate_waiting(conn, owner, "g2", run_id)` in its transaction (Q5). `POST
         /api/compiles/{run_id}/publish` (owner only, 404 otherwise; body ignored), on the run's lesson row FOR
-        UPDATE and the lesson gate of FR-PIPELINE-22 (409 `lesson_inactive`): a run that is not `waiting` answers
+        UPDATE and the lesson gate of FR-PIPELINE-22 (404 for a deleted lesson, 409 `lesson_inactive` for a skipped lesson or
+        an archived course; FR-PIPELINE-40): a run that is not `waiting` answers
         409 with its `g2_state` as the error (`not_publishable`, `stale`; `not_finished` for null), except
         `published`, which answers 200 again (idempotent); `waiting` sets `lessons.published_sha256` to the run's
         `final_sha256`, writes one audit row `lesson.publish` (detail `{lesson_id}`), calls
@@ -1924,15 +1928,74 @@ gates_revision:
       text: >-
         **Per-lesson cost.** `GET /api/costs?lesson=<lesson_id>` (owner only; a learner, a malformed or foreign
         id, a deleted lesson → 404) → `{lesson_id, spent_usd, by_task: {task: usd}, runs: [{run_id, created_at,
-        spent_usd, by_task}]}` over every compile run of the lesson, newest first, each run's figures from SRV-AGENT
-        `ledger.spent(run_id=…)` and `ledger.spent(run_id=…, task=…)` (settled rows plus open reserves, FR-AGENT-9's
-        one rule), summed for the lesson; decimal strings with 6 places using `ROUND_HALF_UP` like SRV-AGENT's
+        spent_usd, by_task}]}` over every compile run of the lesson, newest first, each run's figures from
+        SRV-AGENT's ledger rows, read in one snapshot (FR-PIPELINE-42) that covers all returned run ids, settled rows
+        and open reserves per FR-AGENT-9; derive each run total from its task amounts and the lesson total from those
+        same amounts; decimal strings with 6 places using `ROUND_HALF_UP` like SRV-AGENT's
         `pricing.micro`; tasks are those with a non-zero figure.
         It also returns `sector_proposals: [{proposal_id, state, created_at, spent_usd}]` for proposals of the lesson's
         course, with each `spent_usd` taken directly from `ledger.spent(run_id=proposal_id)` for every state. These are
         related course-level costs and are not added to per-lesson `spent_usd` or `by_task` totals.
       tests_planned:
         - "test_gates_db.py: two runs of one lesson give ledger per-run sums, total and task split; a reserve without settle counts at reserve; proposals appear in sector_proposals for approved/refused/withdrawn states and match ledger cost, including paid invalid JSON then refusal; another owner's lesson and learner → 404; body holds no title"
+    - id: FR-PIPELINE-38
+      text: >-
+        **Enqueue recovery** (blocker 1). A `drafting` row is committed before its job is enqueued (FR-PIPELINE-34), so
+        a process death, or an enqueue call that raises, after that commit leaves a `drafting` row with no job record
+        for its key (the proposal id). Only these outcomes exist: (a) a POST (FR-PIPELINE-34) or GET (FR-PIPELINE-35)
+        that observes a `drafting` row with no job record for its key enqueues that same key once, with the same
+        idempotency key and the same `max_attempts` and timeout, and creates no proposal; (b) a key with a job in any
+        state (queued, running, succeeded, failed or dead) is never re-enqueued by these routes; a POST then withdraws
+        the row as FR-PIPELINE-34 says; (c) an enqueue that raises after the commit does not undo the row, and the POST
+        still answers 202 with the drafting body; (d) a death before the proposal commit leaves no row, and the client
+        retries the POST. A job that exhausts `max_attempts` leaves `drafting`, which the read shows as `failed`.
+      tests_planned:
+        - "test_gates_db.py [db]: a committed drafting row with no job, read by GET, enqueues exactly one job under the proposal id key and stays drafting; a second GET adds no job; a fake enqueue that raises makes the POST answer 202 with the drafting body, then the next POST enqueues the same key and returns the same proposal id; a drafting row whose job is dead is withdrawn by a POST and not re-enqueued"
+    - id: FR-PIPELINE-39
+      text: >-
+        **Terminal proposal states** (blocker 2). `sector_proposals.status` values `approved`, `rejected`, `withdrawn` and
+        `refused` are terminal; `drafting` and `proposed` are not. `failed` is a derived read (FR-PIPELINE-35), not a
+        stored state, and is not terminal: a failed `drafting` row leaves only by withdrawal (FR-PIPELINE-34). The only
+        stored transitions are `drafting` → `proposed` (worker success), `drafting` → `refused` (worker refusal),
+        `drafting` or `proposed` → `withdrawn` (a POST's replacement), and `proposed` → `approved` or `rejected` (owner
+        decision). Every worker or decision update is a guarded `UPDATE … WHERE id = :id AND status = :expected` under
+        the row lock, and it writes nothing when no row matches; so no statement leaves a terminal state. A decision on
+        a non-`proposed` row answers 409 (FR-PIPELINE-35); a worker update that matches no `drafting` row still
+        reconciles cost (FR-PIPELINE-34).
+      tests_planned:
+        - "test_gates_db.py [db]: for each terminal status, every guarded worker and decision update (drafting → proposed, drafting → refused, drafting|proposed → withdrawn, proposed → approved, proposed → rejected) matches zero rows and leaves the row unchanged; approve and reject of a withdrawn, approved, rejected or refused row answer 409; a worker result for a withdrawn row stores no output and leaves its state while its cost is reconciled"
+    - id: FR-PIPELINE-40
+      text: >-
+        **Tombstoned lessons and plan rows** (blocker 3). A lesson with `deleted_at` set is refused by every compile and
+        publish route: `POST /api/lessons/{lesson_id}/compile`, `/api/compiles/{run_id}/resume` and `POST
+        /api/compiles/{run_id}/publish` answer 404 (FR-PIPELINE-22, FR-PIPELINE-36), and writes nothing. The publish
+        transaction checks `deleted_at IS NULL` under the lesson row lock, so a delete that commits first makes the
+        publish answer 404 and leaves `published_sha256` unchanged. Membership for sector proposals and their decisions
+        (FR-PIPELINE-34, -35) counts only `course_plans` rows whose lesson has `deleted_at` null; a lesson deleted after a
+        proposal was made therefore makes its approval 409 `proposal_stale`. Deleted plan rows are not membership and
+        are not compile candidates (FR-PIPELINE-15).
+      tests_planned:
+        - "test_gates_db.py [db]: publish of a deleted lesson's run answers 404, with lessons.published_sha256 unchanged and no audit row; compile and resume of a deleted lesson answer 404 with no run row; a proposal made before a lesson is deleted is refused at approval with 409 proposal_stale and no version; the proposal's lesson set excludes the deleted lesson"
+    - id: FR-PIPELINE-41
+      text: >-
+        **Versions and rejection** (blocker 4). `course_sectors.version` numbers approved taxonomies only: a course's first
+        approval is version 1, and each later approval is the latest approved version plus 1, never reused. A rejected
+        proposal allocates no version and writes no `course_sectors` row; it keeps its id, its `rejected` state and its
+        `sectors` as proposed, and the course's `approved` view is the same before and after the rejection. A new attempt
+        is a new POST and a new proposal id (never a reuse of the rejected row), and its approval takes the next version.
+        Approve p1, reject p2 and approve p3 gives versions 1 and 2 with no gap in `course_sectors`.
+      tests_planned:
+        - "test_gates_db.py [db]: approve p1, reject p2, approve p3 gives course_sectors versions 1 and 2 and the approved view shows 2 with p3; rejecting p2 leaves course_sectors and the approved view unchanged; a rejected proposal's GET body has its state rejected and no version field"
+    - id: FR-PIPELINE-42
+      text: >-
+        **Consistent cost snapshot** (blocker 5). `GET /api/costs?lesson=` (FR-PIPELINE-37) reads every ledger figure of
+        one response inside one database snapshot: the lesson's run ids and its course's proposal ids are read and summed
+        either in one statement or in a transaction set to `REPEATABLE READ` before its first ledger read. No settlement
+        committed during the request appears in some runs or proposals and not in others. The lesson `spent_usd` is the
+        sum of the run `spent_usd` values, and each `by_task` entry is the sum of the runs' task amounts, all from the
+        same rows.
+      tests_planned:
+        - "test_gates_db.py [db]: a settlement committed on a second connection after the first ledger read of the request does not appear in that response (a test seam, `reader.pipeline.costs.after_first_ledger_read`, is called once and holds the second connection's commit); the response's lesson total equals the sum of its run totals and its by_task equals the per-task sums; the next request shows the settlement"
   tables:
     sector_proposals: { owner_id: true, columns: "id uuid pk, owner_id → users.id, course_id uuid → courses (id) ON DELETE RESTRICT, status text CHECK (drafting|proposed|approved|rejected|withdrawn|refused), sectors jsonb null, model text null, cost_usd numeric(12,6) null, refused text null, outline_cut int NOT NULL DEFAULT 0, created_at, decided_at null; at most one row per course in drafting|proposed (unique partial index); migration pipeline_0007" }
     course_sectors: { owner_id: true, columns: "owner_id → users.id, course_id → courses (id) ON DELETE RESTRICT, version int ≥ 1, sectors jsonb, proposal_id → sector_proposals, approved_at; pk (course_id, version); append-only (no UPDATE or DELETE, trigger); migration pipeline_0007" }
