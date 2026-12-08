@@ -5,14 +5,15 @@ log line (FR-NOTIFY-15) and the idempotency invariant (INV-NOTIFY-1). The Bot AP
 Interpretation (x): a transaction opened before the quiet window that sleeps across its start gets
 `not_before` = the window's end, because `fanout` reads `clock_timestamp()` after the sleep.
 
-@trace FR-NOTIFY-2 FR-NOTIFY-10 FR-NOTIFY-11 FR-NOTIFY-12 FR-NOTIFY-15 INV-NOTIFY-1 INV-NOTIFY-3
+@trace FR-NOTIFY-2 FR-NOTIFY-10 FR-NOTIFY-11 FR-NOTIFY-12 FR-NOTIFY-15 INV-NOTIFY-1 INV-NOTIFY-3 FR-NOTIFY-19
 """
 
 from __future__ import annotations
 
 import inspect
 import logging
-from datetime import datetime, time, timedelta
+import uuid
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
 
 import pytest
@@ -444,6 +445,80 @@ async def test_the_pump_expires_old_rows_before_it_relays(pg: Pg) -> None:
         await insert_pending(env.engine, owner, event_id, now_utc() - timedelta(hours=25))
         await run_pump(env)
         assert await only_row(env.engine, owner) == ("telegram", "dropped", "expired")
+
+
+def cue_payload(until: datetime) -> dict[str, Any]:
+    """A `habit.daily_cue` payload (SRV-EVENTS FR-EVENTS-50) whose window ends at `until`."""
+    return {
+        "course_id": str(uuid.uuid4()), "day": "2026-12-08", "plan": "normal", "minutes": None,
+        "cue_time": "08:00", "place": "Desk", "stack": None, "until": until.astimezone(UTC).isoformat(),
+    }
+
+
+async def test_a_habit_cue_whose_window_has_passed_is_dropped_past_window(pg: Pg) -> None:
+    """FR-NOTIFY-11 (B4 wiring): the deadline check runs before the send; nothing is sent."""
+    bot = BotApi()
+    async with notify_env(pg, bot) as env:
+        owner = await make_user(env.engine)
+        await link_chat(env.engine, owner)
+        async with env.engine.begin() as conn:
+            event_id = await require_events().append(conn, "habit.daily_cue", cue_payload(now_utc() - timedelta(minutes=1)),
+                                                     owner_id=owner)
+        await publish(env, event_id)
+        await env.work()
+        assert await only_row(env.engine, owner) == ("telegram", "dropped", "past_window")
+        assert bot.calls == []
+
+
+async def test_a_habit_cue_whose_window_is_ahead_is_sent(pg: Pg) -> None:
+    bot = BotApi()
+    async with notify_env(pg, bot) as env:
+        owner = await make_user(env.engine)
+        await link_chat(env.engine, owner)
+        async with env.engine.begin() as conn:
+            event_id = await require_events().append(conn, "habit.daily_cue", cue_payload(now_utc() + timedelta(hours=1)),
+                                                     owner_id=owner)
+        await publish(env, event_id)
+        await env.work()
+        assert await only_row(env.engine, owner) == ("telegram", "sent", None)
+        assert len(bot.calls) == 1
+
+
+async def test_a_g2_waiting_row_of_the_same_age_is_sent_without_a_deadline(pg: Pg) -> None:
+    bot = BotApi()
+    async with notify_env(pg, bot) as env:
+        owner = await make_user(env.engine)
+        await link_chat(env.engine, owner)
+        async with env.engine.begin() as conn:
+            event_id = await require_events().append(
+                conn, "pipeline.g2_waiting",
+                {"course_id": str(uuid.uuid4()), "lesson_id": str(uuid.uuid4()), "run_id": str(uuid.uuid4())},
+                owner_id=owner,
+            )
+        await publish(env, event_id)
+        await env.work()
+        assert await only_row(env.engine, owner) == ("telegram", "sent", None)
+
+
+async def test_an_emitted_gate_is_relayed_by_the_pump_and_sent_once(pg: Pg) -> None:
+    """FR-NOTIFY-19 (B4 wiring): the emitter fans out without dispatch; the pump relays; one send in total."""
+    bot = BotApi()
+    async with notify_env(pg, bot) as env:
+        owner = await make_user(env.engine)
+        await link_chat(env.engine, owner)
+        async with env.engine.begin() as conn:
+            event_id = await require_events().append(
+                conn, "pipeline.g2_waiting",
+                {"course_id": str(uuid.uuid4()), "lesson_id": str(uuid.uuid4()), "run_id": str(uuid.uuid4())},
+                owner_id=owner,
+            )
+            await need("reader.notify.delivery").fanout(conn, event_id=event_id)
+        await run_pump(env)
+        await env.work()
+        await run_pump(env, slot=slot_now() + 1)
+        await env.work()
+        assert len(bot.calls) == 1
+        assert await only_row(env.engine, owner) == ("telegram", "sent", None)
 
 
 async def test_the_pump_relays_due_pending_rows(pg: Pg) -> None:

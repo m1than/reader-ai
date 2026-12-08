@@ -2018,6 +2018,7 @@ vectors:
   - id: VEC-OBS-1
     source: "Hand-derived from FR-OBS-3, -5, -6 and the route, kind and error catalogs: span name patterns, attribute keys with types, value rules and span kinds, and job_args per kind. ADR-0039 amendment (V.kl-obs-spans, 2026-11-26): spec/fixtures/SRV-OBS/attributes.yaml gains: the span names `find`, `find.route`, `find.retrieve`, `find.preselect`, `find.judge_wait`, `find.select`, `pack.build`, `link.run`; every key of FR-OBS-36 and -37 with its rule and its spans in `keys_by_span`; `key_families` (`reader.doc.<i>.{uri, sha256, tokens, judged}`, i 0..24; uri pattern `^reader://(spn:[0-9a-f]{64}:p[0-9]{1,5}:[0-9]{1,7}-[0-9]{1,7}(#[0-9]{1,4})?|(fnd|les):<uuid>|h/[0-9a-f]{64})$`); `reader.find.filter.concept_uri` with the `reader://h/<64 hex>` pattern only (no clear concept key); the catalogs `find_routes`, `facet_values.<facet>`, `topic_paths` and `judge_slots`; `reader.policy_version` on job roots and `reader.eval_id` on `obs.eval` roots; `job_args` for `judge.find` {input_sha256: reader.judge.input_sha256}, `obs.eval` {eval_id: reader.eval_id}, `obs.eval_run`, `obs.eval_sample`, `obs.judge_score` and `obs.align` {} and the pack-build kinds SRV-INGEST declares ({} unless that spec lists an id). The resource is unchanged: `worker-judge` runs `reader-server --role worker` with a queue restriction (kl_open_points 2), so its spans carry `service.name: reader-worker`. Paired SRV-INGEST change (V.kl-ingest-packs, 2026-11-27): `job_args` lists SRV-INGEST's pack kinds `ingest.seqmap`, `ingest.reanchor`, `ingest.gc`, `ingest.gc_pack`, `ingest.gc_overlay`, `ingest.purge` and `ingest.reconcile`, each {} (SRV-INGEST lists no id; no argument, and no text, reaches a span). Paired SRV-INGEST change (V.kl-prefixes, 2026-11-30, FR-INGEST-47): `job_args` lists `ingest.prefix` {} (its args are ids and numbers; none is copied to a span). Paired SRV-LEARNER change (S6.SRV-LEARNER, 2026-12-05, FR-LEARNER-20): `job_args` lists `learner.diagnose` and `learner.idle`, each {} (a learner's ids are learner data and never reach a span). Paired SRV-GOAL change (S6.SRV-GOAL, 2026-12-06, FR-GOAL-21): `job_args` lists `goal.turn` and `goal.sweep`, each {} (their args are a call id and a slot number; none reaches a span, and no goal text is ever an argument). Integration note 2026-12-08 (wave5 merge of A1): `job_args` lists `dev.sleep` (SRV-EVENTS FR-EVENTS-46), `notify.deliver` and `notify.pump` (SRV-NOTIFY FR-NOTIFY-6, -11), each {}: their args are ids, a nonce and a bound, and none is copied to a span."
     file: spec/fixtures/SRV-OBS/attributes.yaml
+    b4_wiring: "2026-12-08: job_args also lists habit.cues and habit.send_cue as {} (SRV-HABIT FR-HABIT-11, SRV-EVENTS FR-EVENTS-51); reader.obs.attributes.JOB_ARGS gains the same two entries after notify.pump; habit.cues is traced false, listed for the catalogue's completeness as obs.health is. No attribute key, span name or rule changes."
   - id: VEC-OBS-2
     source: "spikes/cli-otel-content/results/20261124T002020/report.json, mode agent-env: the bundled CLI 2.1.330's span names, attribute keys and resource keys under FR-OBS-6's environment (stub upstream, fake credential); the WebSearch run's tool spans from spikes/web-search-otel/results/20261124T122933/report.json, mode content-off"
     file: spec/fixtures/SRV-OBS/cli-span-keys.yaml
@@ -2853,8 +2854,10 @@ owner_notes:
 # FR-EVENTS-51: the two habit job kinds join the catalogue, so VEC-OBS-1's `job_args` and `JOB_ARGS` list them.
 wiring_revision:
   task: V/wiring (B4)
-  status: proposed
-  approved_by: null
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-08
+  promotion: "Promoted 2026-12-08 on V/wiring: VEC-OBS-1 edited in place (habit.cues and habit.send_cue job_args). Agent-approved."
   review: "deep-reviewer (Opus) 4 rounds, round 4 approve. Round 1: changes, 7 blocking (finding 5 is this block); all applied in 5123ab6a"
   revised_ids: [VEC-OBS-1]
   proposed_revisions:

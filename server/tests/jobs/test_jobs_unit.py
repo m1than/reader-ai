@@ -1,6 +1,6 @@
 """SRV-EVENTS [unit]: kinds, keys, lock ids, payload checks, the state machine, the status map, the logs.
 
-@trace FR-EVENTS-1 FR-EVENTS-2 FR-EVENTS-10 FR-EVENTS-12 FR-EVENTS-13 FR-EVENTS-14 FR-EVENTS-16
+@trace FR-EVENTS-1 FR-EVENTS-2 FR-EVENTS-10 FR-EVENTS-12 FR-EVENTS-13 FR-EVENTS-14 FR-EVENTS-16 FR-EVENTS-51
 @trace INV-EVENTS-5 INV-EVENTS-6 VEC-EVENTS-1 VEC-EVENTS-2 VEC-EVENTS-3
 """
 
@@ -148,6 +148,7 @@ def test_kind_modules_are_a_declared_list() -> None:
         "reader.goal.jobs",  # SRV-GOAL FR-GOAL-9, -18 paired change (FR-EVENTS-1 note)
         "reader.jobs.dev",  # SRV-EVENTS FR-EVENTS-46 (the stage-2 live check's dev.sleep)
         "reader.notify.jobs",  # SRV-NOTIFY FR-NOTIFY-11 paired change (FR-EVENTS-1 note)
+        "reader.habit.jobs",  # SRV-HABIT FR-HABIT-11 (B4 wiring, FR-EVENTS-51): after reader.notify.jobs
     )
     assert list(jobs.load_kinds()) == [
         "ingest.import",
@@ -168,8 +169,12 @@ def test_kind_modules_are_a_declared_list() -> None:
         "goal.turn", "goal.sweep",  # SRV-GOAL FR-GOAL-9, -18 (paired)
         "dev.sleep",  # SRV-EVENTS FR-EVENTS-46
         "notify.deliver", "notify.pump",  # SRV-NOTIFY FR-NOTIFY-11
+        "habit.cues", "habit.send_cue",  # SRV-HABIT FR-HABIT-11 (B4 wiring, FR-EVENTS-51)
     ]
     assert jobs.load_kinds()["judge.find"].key_retention_s == 86_400
+    for name in ("habit.cues", "habit.send_cue"):
+        kind = jobs.load_kinds()[name]
+        assert (kind.priority, kind.key_retention_s, kind.queue) == (100, 86_400, "habit"), name
 
 
 def test_start_hooks_are_the_declared_modules_on_worker_start() -> None:

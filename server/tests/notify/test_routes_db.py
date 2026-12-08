@@ -2,7 +2,7 @@
 FR-NOTIFY-12 test notification, FR-NOTIFY-13 the settings view). The api is the real app (`api_client`), with
 a `notifications:` block in reader.yaml; the Bot API is never reached from these routes.
 
-@trace FR-NOTIFY-5 FR-NOTIFY-7 FR-NOTIFY-8 FR-NOTIFY-12 FR-NOTIFY-13
+@trace FR-NOTIFY-5 FR-NOTIFY-7 FR-NOTIFY-8 FR-NOTIFY-12 FR-NOTIFY-13 FR-NOTIFY-18
 """
 
 from __future__ import annotations
@@ -157,6 +157,17 @@ async def test_invalid_preferences_are_refused_with_their_code(
     assert code in response.text
 
 
+async def test_preferences_take_the_gate_and_cue_kinds_and_refuse_notify_test(pg: Pg, tmp_path: Path) -> None:
+    """FR-NOTIFY-13 (B4 wiring, FR-NOTIFY-18): the four notifiable kinds are accepted; notify.test is not."""
+    kinds = ["pipeline.g1_waiting", "pipeline.g2_waiting", "habit.daily_cue", "habit.missed_day"]
+    async with api_client(pg, tmp_path, config_extra=TELEGRAM_BLOCK) as client:
+        accepted = await client.put(PREFS, json={"events": kinds})
+        refused = await client.put(PREFS, json={"events": ["notify.test"]})
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["events"] == kinds
+    assert refused.status_code == 400
+
+
 async def test_valid_preferences_are_stored_and_echoed(pg: Pg, tmp_path: Path) -> None:
     quiet = {"start": "22:00", "end": "07:00", "timezone": "Europe/Moscow"}
     async with api_client(pg, tmp_path, config_extra=TELEGRAM_BLOCK) as client:
@@ -179,8 +190,10 @@ async def test_the_settings_view_lists_channels_prefs_and_kinds_without_the_chat
     assert body["channels"][0]["linked"] is True
     assert body["channels"][0]["last"] is None
     assert body["prefs"] == {"events": None, "quiet_hours": None}
-    # FR-NOTIFY-13: the notifiable kinds except notify.test, which is the only one
-    assert body["event_kinds"] == []
+    # FR-NOTIFY-13 (B4 wiring, FR-NOTIFY-18): the four notifiable gate and cue kinds, in registry order
+    assert body["event_kinds"] == [
+        "pipeline.g1_waiting", "pipeline.g2_waiting", "habit.daily_cue", "habit.missed_day",
+    ]
     assert str(CHAT_ID) not in response.text
 
 

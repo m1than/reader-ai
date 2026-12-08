@@ -261,6 +261,9 @@ job_args:
   dev.sleep: {}
   notify.deliver: {}
   notify.pump: {}
+  # SRV-HABIT FR-HABIT-11 (B4 wiring, paired with SRV-EVENTS FR-EVENTS-51): a slot, ids and a day; none is copied to a span.
+  habit.cues: {}
+  habit.send_cue: {}
 
 resource: { keys: [service.name, service.version], service.name: { enum: [reader-api, reader-worker] } }
 instrumentation_scope: { name: reader, version: null }

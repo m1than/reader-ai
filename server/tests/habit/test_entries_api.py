@@ -19,7 +19,7 @@ def test_entry_and_delete_routes_are_declared() -> None:
 
 @pytest.mark.anyio
 async def test_delete_hides_foreign_and_unknown_course_existence(habit_world: Any) -> None:
-    # The local app fixture keeps this test independent of the A6-owned production ROUTERS registry.
+    # The declared app serves this test: SRV-AUTH FR-AUTH-51 registers Habit's routes in ROUTERS (FR-HABIT-12).
     foreign_course = habit_world.courses["anna"]
     async with client(habit_world, "anna") as c:
         created = await c.post("/api/habit/intention", json={"course_id": str(foreign_course), "cue_time": "08:00",

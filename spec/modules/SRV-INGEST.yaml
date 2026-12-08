@@ -2343,6 +2343,31 @@ requirements:
       FR-OBS-4's request line holds the route and the status). No record holds a material id, a file name, a
       title, an outline title or span text. [db] test_material_reads_obs_db.py: each line once per read, with its
       values.
+  - id: FR-INGEST-52
+    text: >-
+      **Upload progress event.** Every transaction that updates or inserts an `uploads` row and changes its
+      `state`, `pages_done` or `pages_total` appends `ingest.upload_state` {upload_id, state, pages_done,
+      pages_total} for the upload's owner in that same transaction, with the values the row holds after the write
+      (`state` one of FR-INGEST-19's `queued`, `claimed`, `converting`, `sending`, `received`, `failed`; the page
+      fields null before the first progress line). These writes are (FR-INGEST-19, -20, -23): the upload route's
+      insert (`queued`); the claim of `next --claim` (`claimed`); `progress` (first page `converting`, the counts,
+      `sending`); `fail` (`failed`); receive (`received`); a lease expiry applied by any reader or command (`queued`
+      with attempts + 1, or `failed` `host_lost`); the owner's Retry that reconverts (`failed` or `received` →
+      `queued`); and the import-key check that sets a row `received`. A write that changes none of the three values
+      (a lease renewal, an idempotent `received`) appends nothing; a guarded UPDATE appends only when it changed the
+      row, which the lease expiry (uploads.py `_apply_expiry`, its `UPDATE … WHERE id = :i AND state IN ('claimed',
+      'converting', 'sending') AND lease_until < now()`) checks through the result's `rowcount == 1`, so a
+      concurrent expiry that lost the race appends nothing (its log line follows the same check). **Volume,
+      accepted for v1:** page progress is not throttled; each `progress` write that changes the counts is one event, up
+      to about 500 events for a 500-page upload, each a payload of about 150 bytes. **Cancel and Discard delete the row**
+      (FR-INGEST-19 has no cancelled state) and append nothing: the client that issued the request refetches the
+      upload list on its answer, and every other client refetches it on its next SSE event, reconnect or poll.
+      `notify` is false (SSE only, SRV-EVENTS FR-EVENTS-44). After `received` the row no longer changes:
+      `importing`, `indexing`, `ready` and a dead `ingest.import` or `search.embed` key are derived (FR-INGEST-23,
+      VEC-INGEST-6) and emit nothing in v1; the web polls the upload view while it is not terminal (on every SSE
+      event, on every reconnect and every 15–30 s; WEB track B2's contract).
+    tests_planned:
+      - "server/tests/ingest/test_upload_events_db.py [db]: an upload's insert, claim, converting, page progress, sending and received append one ingest.upload_state each, in order, with the row's state and page values; a progress write with unchanged pages and a lease renewal append nothing; a lease expiry appends queued with the row's page values, two readers applying the same expiry append one event, and a third expiry appends failed; fail appends failed; a Retry of a failed upload appends queued; a rolled-back progress write appends none; a cancel of a queued upload and a Discard of a failed upload delete the row and append nothing; events are the owner's only"
 
 invariants:
   - id: INV-INGEST-1
@@ -3576,8 +3601,10 @@ code_hyphen_revision:
 # `reader.ingest.events`). The emit is appended in the transaction of the uploads write it reports (FR-EVENTS-42).
 wiring_revision:
   task: V/wiring (B4)
-  status: proposed
-  approved_by: null
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-08
+  promotion: "Promoted 2026-12-08 on V/wiring: FR-INGEST-52 added to requirements. Agent-approved."
   review: "deep-reviewer (Opus) 4 rounds, round 4 approve. Round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (in SRV-HABIT); non-blocking here applied in 3e05d657 (page-progress volume accepted for v1, the expiry's rowcount check)"
   requirements:
     - id: FR-INGEST-52

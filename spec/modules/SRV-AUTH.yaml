@@ -1091,6 +1091,19 @@ requirements:
       refuses connections answers 503 `{"status": "unhealthy"}`. [live, stage 4] e2e/web/live/slice.live.ts:
       after the learner's first cell run, `/api/health` reports `kernel: "ok"`, and a request without the
       session cookie answers exactly `{"status": "ok"}`.
+  - id: FR-AUTH-51
+    text: >-
+      **Habit registration.** `VERSION_LOCATIONS` (FR-AUTH-1) gains `_HERE.parent / "habit" / "migrations"`
+      (SRV-HABIT's branch `habit`) immediately after the `recall` entry, before `mcp`. `ROUTERS` (FR-AUTH-10) gains
+      `"reader.habit.routes"` immediately after `"reader.recall.routes"`, before `"reader.export.routes"`, each with
+      the comment naming SRV-HABIT FR-HABIT-9. Both declared-list tests (`test_routers_are_a_declared_list`,
+      `test_version_locations_are_a_declared_list`) gain the same entries in the same positions. Migration heads
+      after this change are the approved chain's heads plus `habit`'s head (`habit_0001`, branch `habit`,
+      `depends_on = "lessons_0001"`). The public-route set and the session guard are unchanged: the habit routes are
+      `session` routes (SRV-HABIT FR-HABIT-1 to -9). No other behaviour of this module changes.
+    tests_planned:
+      - "change server/tests/auth/test_auth_db.py [db]: the declared VERSION_LOCATIONS list with habit after recall; the migration-heads check includes habit's head"
+      - "change server/tests/auth/test_auth_api.py [api]: the declared ROUTERS list with reader.habit.routes after reader.recall.routes; FR-AUTH-10's session-guard test covers every habit route (401 without a session)"
 
 invariants:
   - id: INV-AUTH-1
@@ -1309,8 +1322,10 @@ goal_delete_revision:
 # block is the amendment that makes the code match those lines and SRV-HABIT's `defers` note.
 wiring_revision:
   task: V/wiring (B4)
-  status: proposed
-  approved_by: null
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-08
+  promotion: "Promoted 2026-12-08 on V/wiring: FR-AUTH-51 added to requirements (VERSION_LOCATIONS and ROUTERS entries). Agent-approved."
   review: "deep-reviewer (Opus) 4 rounds, round 4 approve. Round 1: changes, 7 blocking; all applied in 5123ab6a. FR-AUTH-51 judged correct and minimal (no finding on this block); kept as a requirement because it also settles FR-AUTH-10's ordering"
   requirements:
     - id: FR-AUTH-51

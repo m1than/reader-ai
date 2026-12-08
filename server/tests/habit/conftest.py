@@ -50,15 +50,8 @@ def instant(offset: int, hhmm: str) -> datetime:
 
 
 @pytest.fixture
-async def habit_world(pg: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:  # noqa: F811
-    """Mount Habit locally while A6 owns production route/migration registries."""
-    migration_registry = importlib.import_module("reader.db")
-    app_registry = importlib.import_module("reader.api.app")
-    habit_migrations = REPO / "server" / "src" / "reader" / "habit" / "migrations"
-    monkeypatch.setattr(migration_registry, "VERSION_LOCATIONS",
-                        [*migration_registry.VERSION_LOCATIONS, habit_migrations])
-    habit_routes = need("reader.habit.routes").ROUTES
-    monkeypatch.setattr(app_registry, "ROUTES", (*app_registry.ROUTES, *habit_routes))
+async def habit_world(pg: Any, tmp_path: Path) -> Any:  # noqa: F811
+    """The learner world with the declared app and migrations (SRV-AUTH FR-AUTH-51 registers Habit)."""
     world = await make_world(pg, tmp_path)
     try:
         yield world

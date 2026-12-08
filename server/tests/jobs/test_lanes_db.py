@@ -2,7 +2,7 @@
 connections (FR-EVENTS-1 c), the reserved periodic tasks (FR-EVENTS-15 amended), the judge lane's reaper
 (FR-EVENTS-34) and lane separation (INV-EVENTS-9). Real `worker.run` tasks in process, plus a killed lane.
 
-@trace FR-EVENTS-9 FR-EVENTS-1 FR-EVENTS-15 FR-EVENTS-34 INV-EVENTS-9
+@trace FR-EVENTS-9 FR-EVENTS-1 FR-EVENTS-15 FR-EVENTS-34 INV-EVENTS-9 FR-EVENTS-51
 """
 
 from __future__ import annotations
@@ -443,3 +443,17 @@ async def test_a_periodic_kind_on_the_notify_queue_ticks_and_runs_on_the_notify_
             await _until(ran_on_notify, 30)
             assert await _doing(env, held_key)  # the main lane is still busy when notify has run
             assert await _outcome(env, held_key) != ("succeeded", None)
+
+
+async def test_habit_jobs_run_on_the_main_lane_ahead_of_older_priority_zero_jobs(pg: Pg) -> None:
+    """FR-EVENTS-51: `habit` jobs (priority 100) are served by the main lane and run before a priority-0 job
+    queued earlier; the judge and notify lanes never fetch them."""
+    older = judge_stub_kind("test.older", "test")
+    habit = judge_stub_kind("habit.send_cue", "habit")
+    async with jobs_env(pg, kinds=[older, habit]) as env:
+        await env.jobs.enqueue("test.older", {"request_id": "older"})
+        await env.jobs.enqueue("habit.send_cue", {"request_id": "cue"})
+        async with _lane(env, "main"):
+            await _until(lambda: _done(env, _key(env, "habit.send_cue", "cue")), 30)
+            await _until(lambda: _done(env, _key(env, "test.older", "older")), 30)
+        assert JUDGE_RUNS == ["cue", "older"]

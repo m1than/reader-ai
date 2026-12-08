@@ -57,7 +57,9 @@ def test_no_notifications_section_means_no_channels() -> None:
 def test_a_declared_telegram_channel_parses_with_its_events_defaulting_to_every_notifiable_kind() -> None:
     channels = parse(CHANNELS_DICT)
     assert [channel.kind for channel in channels] == ["telegram"]
-    assert tuple(channels[0].events) == ("notify.test",)
+    assert tuple(channels[0].events) == (
+        "notify.test", "pipeline.g1_waiting", "pipeline.g2_waiting", "habit.daily_cue", "habit.missed_day",
+    )  # FR-NOTIFY-1 (B4 wiring): every notifiable kind, in registry order
     assert channels[0].config.bot_username == "reader_test_bot"
 
 

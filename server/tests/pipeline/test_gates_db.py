@@ -35,6 +35,15 @@ CLEAN = [
 ]
 
 
+def _recording(store: list[tuple[Any, ...]]) -> Any:
+    """An async stand-in for `signals.gate_waiting` (FR-PIPELINE-44: the seam is awaited)."""
+
+    async def stand_in(conn: Any, *args: Any) -> None:
+        store.append(args)
+
+    return stand_in
+
+
 def _sectors_script(text: str, cost: float = 0.2) -> Script:
     return Script(text=text, cost=cost)
 
@@ -107,7 +116,7 @@ async def _propose(c: Any, course: str) -> dict[str, Any]:
 async def test_proposal_is_proposed_by_the_job_and_signals_once(pg: Pg, tmp_path: Any, monkeypatch: Any) -> None:
     signals = need("reader.pipeline.signals")
     signalled: list[tuple[Any, ...]] = []
-    monkeypatch.setattr(signals, "gate_waiting", lambda conn, *a: signalled.append(a))
+    monkeypatch.setattr(signals, "gate_waiting", _recording(signalled))
     async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
         lesson = await env.import_plan()
         course = await _course(env, lesson)
@@ -173,7 +182,7 @@ async def test_replacement_during_the_provider_call_keeps_the_withdrawn_row_and_
     gates = need("reader.pipeline.gates")
     signals = need("reader.pipeline.signals")
     signalled: list[Any] = []
-    monkeypatch.setattr(signals, "gate_waiting", lambda conn, *a: signalled.append(a))
+    monkeypatch.setattr(signals, "gate_waiting", _recording(signalled))
     async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
         lesson = await env.import_plan()
         course = await _course(env, lesson)
@@ -422,7 +431,7 @@ async def test_publish_a_publishable_run_and_its_idempotent_second_call(pg: Pg, 
     signals = need("reader.pipeline.signals")
     gated: list[tuple[Any, ...]] = []
     published: list[tuple[Any, ...]] = []
-    monkeypatch.setattr(signals, "gate_waiting", lambda conn, *a: gated.append(a))
+    monkeypatch.setattr(signals, "gate_waiting", _recording(gated))
     monkeypatch.setattr(signals, "published", lambda conn, *a: published.append(a))
     async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
         lesson = await env.import_plan()
@@ -664,7 +673,7 @@ async def test_terminal_proposal_states_leave_no_transition(pg: Pg, tmp_path: An
     sectors = need("reader.pipeline.sectors")
     signals = need("reader.pipeline.signals")
     signalled: list[Any] = []
-    monkeypatch.setattr(signals, "gate_waiting", lambda conn, *a: signalled.append(a))
+    monkeypatch.setattr(signals, "gate_waiting", _recording(signalled))
     async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
         lesson = await env.import_plan()
         course = await _course(env, lesson)
