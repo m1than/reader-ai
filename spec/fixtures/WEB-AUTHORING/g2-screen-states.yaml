@@ -1,0 +1,45 @@
+# VEC-AUTHORING-1: the run states (SRV-PIPELINE FR-PIPELINE-6, runs.py header) and g2_state (FR-PIPELINE-36, runs.py
+# g2_state) crossed with the screen each row shows. Rows with a g2_state read the run body; rows with state running,
+# stalled, stage_failed or budget_exhausted show FR-UI-15's CompileControl status and its Retry or Compile buttons.
+
+rows:
+  - run_state: running
+    g2_state: null
+    g2: null
+    screen: CompileControl status "Compiling: <stage label>"; progress polling (FR-AUTHORING-9); no decision control
+  - run_state: stalled
+    g2_state: null
+    g2: null
+    screen: CompileControl status "Compiling: <stage label>"; progress polling; no decision control
+  - run_state: stage_failed
+    g2_state: null
+    g2: null
+    screen: CompileControl status "Compile stopped at <stage label>" with Retry (FR-UI-15)
+  - run_state: budget_exhausted
+    g2_state: null
+    g2: null
+    screen: CompileControl status "Compile stopped:" and the refusal's text, then Compile (FR-UI-15)
+  - run_state: cancelled
+    g2_state: null
+    g2: null
+    screen: "This compile was cancelled."; no control
+  - run_state: converged
+    g2_state: waiting
+    g2: { publishable: true }
+    screen: Publish this revision enabled (FR-AUTHORING-8); confirm dialog first
+  - run_state: converged
+    g2_state: stale
+    g2: { publishable: true }
+    screen: stale rule of FR-AUTHORING-8 (link to the newer run, or compile-again text with Compile)
+  - run_state: converged
+    g2_state: published
+    g2: { publishable: true }
+    screen: "Published" (sha from the publish answer only); no control
+  - run_state: open_findings
+    g2_state: not_publishable
+    g2: { publishable: false, failing: [claims.blocking], blocking_open: 2 }
+    screen: each failing code through the catalogue; "2 blocking findings are open"; Open the lesson link; Publish disabled with its reason
+  - run_state: converged
+    g2_state: null
+    g2: null
+    screen: "This run has no review report." (defensive: runs.py's g2_state is null only while a run is unfinished or cancelled, so a finished run with null g2 should not occur)

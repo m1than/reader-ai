@@ -2012,3 +2012,22 @@ owner_items:
   - "1. G1 does not stop a compile: until the review screen exists (WEB-AUTHORING), you approve a course's sector taxonomy through the route; lessons compile either way."
   - "2. The sector proposal's cost is unmeasured; admission requires its exact worst-case reserve from bounded system and serialized lesson prompts to fit within $1.00 using FR-AGENT-9. A completed call can settle above that reserve limit; its ledger cost is reported."
   - "3. Publishing is yours alone and has no override: only a run whose G2 report is publishable and whose final revision is still the lesson's current one can be published."
+
+# ---- Authoring revision (V.web-authoring, 2026-12-08; PROPOSED, paired with WEB-AUTHORING; not approved) ----
+authoring_revision:
+  task: B2.web-authoring
+  status: proposed
+  approved_by: null
+  paired_with: WEB-AUTHORING
+  revises: [FR-PIPELINE-35]
+  reason: >-
+    WEB-AUTHORING's G1 screen names a proposal's lessons, and a proposal's sectors hold plan_lesson_ids (FR-PIPELINE-34).
+    SRV-LESSON's course lesson list answers 400 unless `state=deleted` is given, so it cannot supply the current
+    membership. The membership is the set FR-PIPELINE-40 counts.
+  text: >-
+    FR-PIPELINE-35's `GET /api/courses/{course_id}/sectors` also returns `lessons: [{plan_lesson_id, lesson_id, title}]`:
+    the course's current membership (`course_plans` joined to non-deleted lessons, FR-PIPELINE-40) in plan order. Its
+    `approved` and `proposals` keys are unchanged. The server does not compare a proposal with the membership; the client
+    does (WEB-AUTHORING FR-AUTHORING-2). An archived course keeps its 409 `lesson_inactive`.
+  tests_planned:
+    - "test_gates_db.py [db]: GET sectors lists the course's membership in plan order without a deleted lesson, with each lesson's title; the approved and proposals keys are unchanged; a foreign course answers 404"
