@@ -1915,6 +1915,10 @@ invariants:
       test_allowlist.py import each other at module level as modules, not inside a @given body: a first import there
       declared the other file's @given tests inside a running one and failed Hypothesis' nested_given health check
       when either property test ran alone. Strategies, example counts and assertions are unchanged.
+      Green note 2026-12-08 (code review round 2): test_hostile_inputs_derive_only_valid_keys (tests/obs/test_analytics.py)
+      has `deadline=None`, as test_align_guard.py already has. It failed once in one run of tools/ci-local.sh under the
+      parallel suite (the failure text was not captured) and passed on rerun, alone and in the obs set. The flake
+      predates the B4 wiring; the deadline removal is the fix for a timing-based failure, not a proven cause. Strategies, example count and assertions are unchanged.
   - id: INV-OBS-2
     text: >-
       Canary. With book-text, question, answer, system-prompt, run_token and secret canaries placed in a request path
