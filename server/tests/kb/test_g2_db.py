@@ -131,7 +131,7 @@ async def test_kb_0002_downgrade_restores_the_check(pg: Pg) -> None:
     async with world(pg) as w:
         async with w.engine.connect() as conn:
             heads = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalars().all()
-        assert "kb_0002" in heads
+        assert "kb_0003" in heads  # kb_0002 is applied; kb_0003 (revision 2) sits on top of it
         migration = importlib.import_module("reader.kb.migrations.kb_0002")
         async with w.engine.begin() as conn:
             for statement in migration.DOWNGRADE:

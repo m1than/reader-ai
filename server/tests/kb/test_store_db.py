@@ -461,5 +461,14 @@ async def test_migration_constraints_and_append_only(pg: Pg) -> None:
                     )
                 )
             ).one()
-        assert sorted(fks) == ["kb_aliases", "kb_batches", "kb_concepts", "kb_edges", "kb_registries"]
+        assert sorted(fks) == [
+            "kb_aliases",
+            "kb_batches",
+            "kb_concepts",
+            "kb_edges",
+            "kb_findings",
+            "kb_links",
+            "kb_registries",
+            "kb_sectors",
+        ]
         assert tuple(lesson_fk) == ("r", False)

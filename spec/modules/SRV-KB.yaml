@@ -533,7 +533,10 @@ review: "deep-reviewer (Fable), 2026-12-04. Round 1 on a887e3e1: changes — 6 b
 # Green (2026-12-07), test corrections only, no oracle weakened: test_findings_db.py awaited a subscripted
 # coroutine (`await rows(...)[0]`, now `(await rows(...))[0]`); test_port_db.py read the policy through
 # `policy.current()`, which needs a reader.yaml, and now loads the shipped file (`policy.load()`), as the other
-# SRV-SEARCH unit tests do; kbworld's materials carry a config id (the column is NOT NULL).
+# SRV-SEARCH unit tests do; kbworld's materials carry a config id (the column is NOT NULL). Second Green pass
+# (2026-12-08), test corrections only: test_g2_db.py expected kb_0002 as the alembic head, now kb_0003 sits on
+# it (kb_0003 is in the revision-2 tables above); test_store_db.py's list of users-referencing kb_% tables gains
+# kb_findings, kb_links and kb_sectors (kb_0003, owner_id RESTRICT).
 #
 # Decisions taken here (each traced):
 #   - One knowledge base per user, every row keyed by `owner_id` = the signed-in user (ADR-0045: owner isolation;
