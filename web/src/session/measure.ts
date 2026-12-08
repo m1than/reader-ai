@@ -72,8 +72,8 @@ export const createMeasure = ({ now, post }: MeasureDeps): Measure => {
       interactions += 1;
     },
     navigate({ viaStepControl }) {
+      // The activation stays open (stepControl(false) closes it): the home's unmount ends its session after this navigation.
       if (!viaStepControl) restart(0);
-      activation = false;
     },
     stepControl(active) {
       activation = active;

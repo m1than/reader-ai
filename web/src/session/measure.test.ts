@@ -72,7 +72,11 @@ describe('first-action measurement (FR-SESSION-14)', () => {
     now = 120;
     m.endSession();
     expect(m.snapshot()).toEqual({ interactions: 1, windowStart: 120 });
-    m.navigate({ viaStepControl: true }); // the navigation ends the activation and continues the window
+    m.navigate({ viaStepControl: true }); // the navigation continues the window; the activation stays open
+    now = 150;
+    m.endSession(); // the home's unmount ends its session after the navigation: the activation still counts
+    expect(m.snapshot()).toEqual({ interactions: 1, windowStart: 150 });
+    m.stepControl(false);
     now = 200;
     m.endSession();
     expect(m.snapshot()).toEqual({ interactions: 0, windowStart: 200 });

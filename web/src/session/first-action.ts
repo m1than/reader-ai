@@ -31,11 +31,10 @@ export const stepControl = (): void => {
   }, ACTIVATION_MS);
 };
 
-/** The router resolved an in-app navigation to another path (not the first load). */
+/** An in-app navigation to another path started (not the first load). The activation stays open until its timer: a session
+ * the navigation ends (the home's unmount) restarts the window with the activation counted. */
 export const navigated = (): void => {
-  clearTimeout(activationTimer);
   firstAction.navigate({ viaStepControl: stepActive });
-  stepActive = false;
 };
 
 /** Listens to pointer clicks, keys and visibility on the document. A click made by the keyboard (`detail` 0) is the key's. */

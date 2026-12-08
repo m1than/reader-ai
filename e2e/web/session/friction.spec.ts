@@ -40,6 +40,16 @@ const PATHS: Path[] = [
   { id: 'review-exact', state: 'review-exact', steps: [{ click: 'Start review' }, { focused: 'Your answer' }, { type: 'Raft' }, { press: 'Enter' }], interactions: 2, entries: 1, budget: true },
   { id: 'review-self', state: 'review-self', steps: [{ click: 'Start review' }, { click: 'Show the answer' }, { click: 'I was right' }], interactions: 3, entries: 1, budget: false },
   { id: 'second-card-other-lesson', state: 'recall-a2-then-a1', steps: [{ click: 'Show answer' }, { click: 'Good' }, { click: 'Show answer' }, { click: 'Good' }], interactions: 2, entries: 2, budget: true },
+  // The card and the resume are one lesson: the home ends the card's session at the resume navigation (FR-SESSION-14).
+  {
+    id: 'recall-then-resume-same-lesson',
+    state: 'recall-a2-first',
+    pointer: { lesson_id: A2, cell_id: 'lab-a2' },
+    steps: [{ click: 'Show answer' }, { click: 'Good' }, resume, { click: 'Run' }],
+    interactions: 2,
+    entries: 2,
+    budget: true,
+  },
   {
     id: 'recall-then-resume',
     state: 'recall-a2-first',
