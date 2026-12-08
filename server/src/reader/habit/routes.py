@@ -16,7 +16,7 @@ from starlette.responses import JSONResponse, Response
 
 from reader import blobs
 from reader.api.http import Ctx, Route, error
-from reader.goal import store as goal_store
+from reader.goal.store import current_goal
 from reader.habit import days, intention, store
 from reader.habit.metrics import on_time_counts
 from reader.learner.ids import canonical_uuid
@@ -68,7 +68,7 @@ async def read_intention(ctx: Ctx) -> Response:
         if not await store.own_course(conn, owner, course):
             return error(404, "course_unknown")
         row = await store.intention(conn, owner, course)
-        goal = await goal_store.current_goal(conn, owner, course)
+        goal = await current_goal(conn, owner, course)
     prefill = None if goal is None else {
         "obstacle": intention.prefilled(goal.obstacle),
         "if_then": intention.prefilled(goal.if_then),

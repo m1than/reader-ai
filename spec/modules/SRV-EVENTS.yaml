@@ -127,6 +127,8 @@ requirements:
       2026-12-05, appends `reader.learner.jobs` last, with `learner.diagnose` and `learner.idle` on queue `learner`,
       served by the main lane; SRV-GOAL, paired change 2026-12-06 (S6.SRV-GOAL, FR-GOAL-9, -18), appends
       `reader.goal.jobs` last, with `goal.turn` and `goal.sweep` on queue `goal`, served by the main lane).
+      Integration note 2026-12-08 (wave5 merge of A2/A5/A6/A7/A8): the declared catalog also holds SRV-PIPELINE's
+      `pipeline.sectors` (FR-PIPELINE-34, queue `pipeline`, after `pipeline.verify`); the declared-list test takes it.
       Paired SRV-AGENT/SRV-PIPELINE amendment:
       a handler may
       (a) append spend rows through SRV-AGENT's ledger, which opens its own connection and commits at once (append-only,
@@ -816,6 +818,12 @@ audit_actions:
     material.restore: { kind: material, id: "a material id", detail: [courses] }
     material.purge_pack: { kind: material, id: "a material id", detail: [pack_id] }
     compile.cancel: { kind: run, id: uuid, detail: [lesson_id] }
+    # Integration note 2026-12-08 (wave5 merge of A2/A5/A6/A7/A8): the three rows below are SRV-PIPELINE's
+    # (FR-PIPELINE-35 `sectors.approve` / `sectors.reject`, FR-PIPELINE-36 `lesson.publish`); they were in the code
+    # table but not in this spec table, so the table-equality test failed after the merge.
+    lesson.publish: { kind: lesson, id: uuid, detail: [lesson_id] }
+    sectors.approve: { kind: course, id: uuid, detail: [course_id] }
+    sectors.reject: { kind: course, id: uuid, detail: [course_id] }
     tutor.clear: { kind: lesson, id: uuid, detail: [count] }
     user.sessions_revoke: { kind: user, id: uuid, detail: [count] }
     user.credential_remove: { kind: user, id: uuid, detail: [pid] }

@@ -105,6 +105,8 @@ ALLOWED_IMPORTS = {
     ("reader.goal.reads", "goal_relevant_set"), ("reader.goal.export", "goals_jsonl"),
     ("reader.goal.export", "import_goals"), ("reader.goal.store", "lock"), ("reader.goal.store", "delete_goal_data"),
     ("reader.goal.jobs", "JOB_KINDS"), ("reader.goal.routes", "ROUTES"),
+    # SRV-HABIT's intention prefill (FR-GOAL-13's published read; integration note 2026-12-08, wave5)
+    ("reader.goal.store", "current_goal"),
 }
 
 

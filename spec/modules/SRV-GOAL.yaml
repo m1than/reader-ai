@@ -507,7 +507,7 @@ requirements:
       goal. `reader.goal.store.current_goal(conn, owner_id, course_id) -> Goal
       | None` reads it and validates lesson ids at read time: `focus_lessons` and `skip_lessons` keep only ids of
       lessons of that course whose `deleted_at` is null, in stored order; a dropped id is never returned
-      (`dropped` counts them). A course whose `deleted_at` is set has no current goal (interpretation vii). Every
+      (`dropped` counts them). A course whose `deleted_at` is set has no current goal (interpretation vii). Integration note 2026-12-08 (wave5 merge of A2/A5/A6/A7/A8): `current_goal` is one of this module's published names, read by SRV-HABIT's intention prefill (ADR-0046 row 11, FR-HABIT-2); the import-scan test's published list takes it. Every
       function in this module that returns lesson ids goes through this read. `GET /api/goal?course_id=&language=`
       (session; `language` `ru` or `en`, default `ru`) → `{course_id, current: Version | null (every version field of
       FR-GOAL-14's body with validated lesson ids, plus `version`, `source`, `approved_at` and `dropped`), draft: {intake_id,

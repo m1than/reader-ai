@@ -153,7 +153,9 @@ def test_kind_modules_are_a_declared_list() -> None:
         "ingest.seqmap", "ingest.reanchor", "ingest.gc", "ingest.gc_pack", "ingest.gc_overlay",
         "ingest.purge", "ingest.reconcile",
         "ingest.prefix",  # SRV-INGEST FR-INGEST-47 (FR-EVENTS-1's paired note, V.kl-prefixes)
-        "search.embed", "pipeline.stage", "pipeline.verify", "tutor.answer",
+        "search.embed", "pipeline.stage", "pipeline.verify",
+        "pipeline.sectors",  # SRV-PIPELINE FR-PIPELINE-34 (integration note 2026-12-08, FR-EVENTS-1)
+        "tutor.answer",
         "obs.feedback", "obs.prompts", "obs.retention",  # SRV-OBS FR-OBS-14, -15 (V.obs-analytics)
         "obs.setup", "obs.runs", "obs.bench", "obs.label", "obs.health",  # SRV-OBS phase 2 (FR-EVENTS-32)
         # SRV-OBS ADR-0039 (FR-EVENTS-32's paired note, V.kl-obs-spans)

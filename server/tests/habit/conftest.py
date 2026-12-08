@@ -19,8 +19,6 @@ from learner.conftest import (  # noqa: F401 - shared Postgres/world fixtures
     seed_session,
 )
 
-pytest_plugins = ("learner.conftest",)
-
 REPO = Path(__file__).resolve().parents[3]
 FIXTURES = REPO / "spec" / "fixtures" / "SRV-HABIT"
 ZONE = ZoneInfo("Asia/Dubai")
