@@ -31,6 +31,31 @@ describe('habit setup (FR-SESSION-12)', () => {
     expect(checkedHabitText('﻿place', 120, 'place')).toBeNull();
   });
 
+  it('refuses an invalid optional field locally: nothing is sent, so a stored value is not wiped', async () => {
+    const api = { getIntention: vi.fn(async () => ({ intention: { cue_time: '07:30', place: 'Desk', stack: 'Coffee', obstacle: null, if_then: null } })), putIntention: vi.fn(async () => ({ status: 200 })) };
+    render(<HabitSetup courseId="c1" api={api as never} />);
+    expect(await screen.findByDisplayValue('Coffee')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Stack/), { target: { value: 'a'.repeat(121) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(api.putIntention).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Stack/), { target: { value: 'Coffee' } });
+    fireEvent.change(screen.getByLabelText(/Obstacle/), { target: { value: '﻿' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+    expect(api.putIntention).not.toHaveBeenCalled();
+  });
+
+  it('a field that is empty after the server trim (U+2028 alone) is posted as null', async () => {
+    const api = { getIntention: vi.fn(async () => ({ intention: null, prefill: {} })), putIntention: vi.fn(async () => ({ status: 200 })) };
+    render(<HabitSetup courseId="c1" api={api as never} />);
+    await screen.findByLabelText(/Place/);
+    fireEvent.change(screen.getByLabelText(/Place/), { target: { value: 'Desk' } });
+    fireEvent.change(screen.getByLabelText(/Stack/), { target: { value: ' ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.putIntention).toHaveBeenCalledWith(expect.objectContaining({ place: 'Desk', stack: null })));
+  });
+
   it('the server refusal body_invalid shows its catalogue text; course_unknown is the course empty state', async () => {
     const api = { getIntention: vi.fn(async () => { throw Object.assign(new Error('x'), { status: 404, code: 'course_unknown' }); }), putIntention: vi.fn() };
     render(<HabitSetup courseId="nope" api={api as never} />);

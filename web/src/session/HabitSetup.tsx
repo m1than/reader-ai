@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useT } from '../ui/i18n';
 import * as sapi from './api';
 import { useCourse } from './course';
-import { isCueTime, checkedHabitText } from './habit-text';
+import { checkedHabitText, isCueTime, isEmptyHabitText, trimPy } from './habit-text';
 import { errorKey } from './codes';
 import en from './messages.en';
 
@@ -82,9 +82,17 @@ export function HabitSetup({ courseId, api }: { courseId: string; api: Intention
       setMissing(true);
       return;
     }
-    const optional = (value: string, max: number): string | null => (value.trim() === '' ? null : checkedHabitText(value, max, 'optional'));
-    const cue = fields.cue_time.trim();
-    if (cue !== '' && !isCueTime(cue)) {
+    // An optional field is null when empty after the server's trim, its cleaned text when valid, and refused (not sent)
+    // when too long or holding a refused character: the route is a full replace, so a refused field is never sent as null.
+    const optional = (value: string, max: number): string | null | undefined => {
+      if (isEmptyHabitText(value)) return null;
+      return checkedHabitText(value, max, 'optional') ?? undefined;
+    };
+    const cue = trimPy(fields.cue_time);
+    const stack = optional(fields.stack, 120);
+    const obstacle = optional(fields.obstacle, 500);
+    const ifThen = optional(fields.if_then, 500);
+    if ((cue !== '' && !isCueTime(cue)) || stack === undefined || obstacle === undefined || ifThen === undefined) {
       setMissing(true);
       return;
     }
@@ -93,9 +101,9 @@ export function HabitSetup({ courseId, api }: { courseId: string; api: Intention
         course_id: courseId,
         cue_time: cue === '' ? null : cue,
         place,
-        stack: optional(fields.stack, 120),
-        obstacle: optional(fields.obstacle, 500),
-        if_then: optional(fields.if_then, 500),
+        stack,
+        obstacle,
+        if_then: ifThen,
       });
       setMessage(t('habit.saved'));
     } catch (e) {

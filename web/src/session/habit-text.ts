@@ -12,7 +12,8 @@ const PY_SPACE = new Set<number>([
   8232, 8233, 8239, 8287, 12288,
 ]);
 
-const trimPy = (s: string): string => {
+/** The text as the server keeps it after its trim (NFC, then Python's isspace at both ends). */
+export const trimPy = (s: string): string => {
   const cps = [...s];
   let a = 0;
   let b = cps.length;
@@ -30,6 +31,9 @@ export const checkedHabitText = (text: string, max: number, _field: string): str
   if (cleaned === '' || REFUSED.test(cleaned)) return null;
   return [...cleaned].length <= max ? cleaned : null;
 };
+
+/** Whether an optional field is empty: nothing is left after the server's trim (U+FEFF is not a space, so it is not). */
+export const isEmptyHabitText = (text: string): boolean => trimPy(text.normalize('NFC')) === '';
 
 /** SRV-HABIT's cue time: 24-hour HH:MM (FR-HABIT-2). */
 export const isCueTime = (value: string): boolean => /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value);
