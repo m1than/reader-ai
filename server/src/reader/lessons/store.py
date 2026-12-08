@@ -33,6 +33,7 @@ from reader.lessons.schema import (
     notes_ids,
     span_refs,
     validate,
+    with_fallbacks,
 )
 from reader.lessons.schema import graded_items as notebook_items
 
@@ -333,6 +334,11 @@ async def write_revision(
     if lesson is None or locked is None:
         raise LessonWriteError("unknown_lesson")
     validated = validate(data)
+    if stage != "revert":  # FR-LESSON-4 step 2b: a revert restores the saved bytes (FR-LESSON-30), no normalization
+        fallbacks = json.dumps(with_fallbacks(validated.notebook), ensure_ascii=False).encode("utf-8")
+        candidate = validate(fallbacks)
+        if candidate.sha256 != validated.sha256:
+            validated = candidate
     stage_json = _provenance_json(stage, provenance)
     current = await current_sha256(conn, lesson)
     if current is not None and current != validated.sha256:
