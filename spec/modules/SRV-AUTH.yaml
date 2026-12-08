@@ -353,7 +353,10 @@ requirements:
       takes it. Paired SRV-RECALL and SRV-HABIT changes (2026-12-07, S6.SRV-RECALL FR-RECALL-7, S6.SRV-HABIT
       FR-HABIT-9; reviewed with their code): ROUTERS appends `reader.recall.routes` after `reader.goal.routes` and
       `reader.habit.routes` after it (`session` routes under `/api/recall/` and `/api/habit/`, each acting only on the
-      signed-in learner's rows), and the declared-list test takes them.
+      signed-in learner's rows), and the declared-list test takes them. Paired SRV-EXPORT change (2026-12-07,
+      S7.SRV-EXPORT, FR-EXPORT-1; reviewed with SRV-EXPORT's code): ROUTERS appends `reader.export.routes` after
+      `reader.recall.routes` (one `session` route, `GET /api/export`, reading only the signed-in user's rows and
+      writing nothing), and the declared-list test takes it.
   - id: FR-AUTH-11
     text: >-
       Failure limit. Every failed ceremony verification or invalid bootstrap token inserts an `auth_failures` row

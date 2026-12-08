@@ -461,8 +461,9 @@ requirements:
       - "test_reads_db.py [api]: each read and its fields; done, declined, not-yet-offered, left-gap and recall routes absent; a route whose session served no route item is not done; a second user, and the instance owner, get empty results for the first user's course; a bad course_id 400"
   - id: FR-LEARNER-17
     text: >-
-      **Export.** `reader.learner.export.events_jsonl(conn, owner_id) -> bytes`: every `learner_events` row of the
-      learner in `seq` order as JSON Lines (REF-LEARNER-3), one object per row with every column except `owner_id`
+      **Export.** `reader.learner.export.events_jsonl(conn, owner_id, *, boundary) -> bytes`: every `learner_events` row of the
+      learner that the SQL predicate `boundary` (over `learner_events`, binding `:o`; default every row of the
+      owner; the archive passes SRV-EXPORT's owner boundary, FR-EXPORT-8's `OWNED_EVENTS`) selects, in `seq` order as JSON Lines (REF-LEARNER-3), one object per row with every column except `owner_id`
       and `seq` (uuids as strings, `recorded_at` in ISO 8601 with its offset), keys sorted, UTF-8, no ASCII
       escaping, LF after each line. `diagnoses_md(conn, owner_id) -> bytes`: one Markdown section per statement,
       newest first, with rule, concept, text and cited event ids, where every ASCII punctuation character of the

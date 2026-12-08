@@ -664,6 +664,7 @@ def test_routers_are_a_declared_list() -> None:
         "reader.learner.routes",  # SRV-LEARNER FR-LEARNER-24 (FR-AUTH-10 note)
         "reader.goal.routes",  # SRV-GOAL (FR-AUTH-10 note)
         "reader.recall.routes",  # SRV-RECALL FR-RECALL-7 (FR-AUTH-10 note)
+        "reader.export.routes",  # SRV-EXPORT FR-EXPORT-1 (FR-AUTH-10 note)
     ]
 
 

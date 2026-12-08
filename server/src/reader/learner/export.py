@@ -48,9 +48,13 @@ def _plain(value: Any) -> Any:
     return value
 
 
-async def events_jsonl(conn: AsyncConnection, owner_id: uuid.UUID) -> bytes:
+async def events_jsonl(
+    conn: AsyncConnection, owner_id: uuid.UUID, *, boundary: str = "owner_id = :o"
+) -> bytes:
+    """Every event of the learner in `seq` order. `boundary` is a SQL predicate over learner_events that binds
+    `:o`; the archive passes its own owner boundary (SRV-EXPORT FR-EXPORT-2), the default is every row."""
     rows = await conn.execute(
-        text(f"SELECT {', '.join(_EXPORTED)} FROM learner_events WHERE owner_id = :o ORDER BY seq"),  # noqa: S608
+        text(f"SELECT {', '.join(_EXPORTED)} FROM learner_events WHERE {boundary} ORDER BY seq"),  # noqa: S608
         {"o": owner_id},
     )
     lines = [

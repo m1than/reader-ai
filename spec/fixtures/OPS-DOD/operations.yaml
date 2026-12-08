@@ -1277,3 +1277,24 @@ operations:
       cost: { na: no provider call }
       observability: { items: [FR-HABIT-6, FR-HABIT-9] }
       recovery: { items: [FR-HABIT-5, FR-HABIT-6, FR-HABIT-8, FR-HABIT-9, INV-HABIT-2] }
+
+  # SRV-EXPORT (S7.SRV-EXPORT, 2026-12-07; plan track A8): approved with its Red tests; the route joins this
+  # operation with Green. The "Download my knowledge" control is WEB-KB's (track B3); the live check is stage-7.sh's
+  # export part (track B5). The import command (`python -m reader.export import`) is not in reader.cli's registry.
+  - id: export.download
+    title: Download all my own data as the open archive (zip with a sha256 manifest) and re-import it elsewhere
+    surface: [api]
+    specs: [SRV-EXPORT]
+    routes: ["GET /api/export"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-EXPORT-1, FR-EXPORT-3, FR-EXPORT-4, FR-EXPORT-5, FR-EXPORT-6, FR-EXPORT-12, FR-EXPORT-13, INV-EXPORT-4]
+        missing: "no live run yet (e2e/live/stage-7.sh, export part)"
+      security: { items: [FR-EXPORT-2, FR-EXPORT-7, INV-EXPORT-1, INV-EXPORT-3] }
+      privacy: { items: [FR-EXPORT-14, INV-EXPORT-1, INV-EXPORT-2] }
+      a11y: { na: no web surface yet (the download control is WEB-KB's) }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-EXPORT-14] }
+      recovery: { items: [FR-EXPORT-3, FR-EXPORT-7, FR-EXPORT-12] }
