@@ -427,6 +427,8 @@ open_points:
 # one-learner-failure test: one habit.cues tick enqueues both learners' sends; Anna's notifier raises a transient
 # OperationalError on every attempt, so her key ends dead; Ben's cue row exists, the notifier recorded only Ben, and
 # habit_cues holds exactly one row. The recording notifier gained `fail_for` and records the learners it notified.
+# Green note 2026-12-08 (code review round 2), FR-HABIT-11 (tests/habit/test_cue_jobs_db.py): the moved-cue-time test also
+# checks that the 20:00 tick's cue carries the moved cue_time and kind daily_cue.
 # Green note 2026-12-08 (code review round 1), FR-HABIT-5, -6 and -10 (tests/habit/test_cues_db.py): the event's `until`
 # equals the window's end in UTC exactly; prefs whose events exclude habit.daily_cue write the event and no delivery row;
 # a deleted intention or a deleted course makes send_one a no-op; one learner's failing notifier does not stop another

@@ -148,6 +148,8 @@ async def test_moved_cue_time_makes_the_queued_send_a_noop(habit_world: Any, pg:
         await env.jobs.enqueue("habit.cues", {"slot": 21})
         await env.work()
         assert [cue.day for cue in recording.calls] == [now.astimezone(ZONE).date()]
+        assert [cue.cue_time for cue in recording.calls] == [(now.astimezone(ZONE) - timedelta(minutes=1)).strftime("%H:%M")]
+        assert [cue.kind for cue in recording.calls] == ["daily_cue"]
         assert await env.scalar("SELECT count(*) FROM habit_cues") == 1
 
 
