@@ -143,7 +143,8 @@ async def propose(engine: AsyncEngine, jobs: Any, owner: uuid.UUID, course: uuid
         if plan is None:
             raise PipelineError("no_plan")
         await lock_course(conn, owner, plan)
-        await _course_gate(conn, owner, course, active=True, lock=True)  # again, under the lock (FR-PIPELINE-34)
+        # again, under the lock (FR-PIPELINE-34): an archive that committed while we waited
+        await _course_gate(conn, owner, course, active=True, lock=True)
         open_row = (
             await conn.execute(
                 text(
@@ -293,7 +294,7 @@ async def publish(engine: AsyncEngine, owner: uuid.UUID, run_id: uuid.UUID) -> d
         )
         if lesson is None:
             raise PipelineError("not_found")
-        # the locks first, then every check: a delete or archive that commits meanwhile is seen (FR-PIPELINE-40)
+        # the locks first, then every check: a delete that commits meanwhile is seen (FR-PIPELINE-40)
         course = await conn.scalar(text("SELECT course_id FROM lessons WHERE id = :l"), {"l": lesson})
         plan = await _plan_course(conn, owner, course)
         if plan is not None:

@@ -2008,6 +2008,7 @@ gates_revision:
     - id: FR-PIPELINE-11
       text: "As approved, plus `g2_state` in the run body (FR-PIPELINE-36) and the publish route."
   paired:
+    - "tests/pipeline/test_cancel_db.py::test_run_history (FR-PIPELINE-21's history row key set): each row gains `g2_state` (FR-PIPELINE-36, the revised FR-PIPELINE-21 body); the test's expected key set adds it."
     - "tests/pipeline/test_migration_converge_db.py (the FR-PIPELINE-20 revision's pipeline_0005 convergence test): its rewind to `pipeline_0004` also drops `course_sectors`, its trigger function and `sector_proposals` (pipeline_0007, FR-PIPELINE-34..41), and moves the version of both later heads (`pipeline_0006`, `pipeline_0007`) back; without it `at_heads` stays true after the rewind."
     - "OPS-DEPLOY FR-DEPLOY-12 (and server/tests/deploy/test_example_config.py): the example's compile task budgets follow SRV-PIPELINE D6, each equal to the $8 run cap (draft 8.0, fact_check 8.0, review 8.0, judge.find 8.0); replace the old draft 4.0/fact_check 2.0/review 4.0 values and the two-worst-case-calls comment. FR-PIPELINE-13's arithmetic is the source (draft carries five calls, $7.85 at L02). The paired config test asserts all four values. Owner item 2 of graded_revision is closed by it."
     - "SRV-AUTH: none (ROUTERS already holds reader.pipeline.routes). SRV-EVENTS: KIND_MODULES already holds reader.pipeline.jobs; the new kind is declared there."
