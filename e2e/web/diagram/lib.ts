@@ -1,6 +1,40 @@
 // WEB-DIAGRAM [browser] support: the harness at /__diagram__/ (WEB-UI's test server, production CSP), the violation
 // and network capture, the stubbed learner-event route, and pointer helpers over the canvases' handles.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Page, Request } from '@playwright/test';
+import { matchesLiteral, sites } from '../../../web/src/app/data-url-scan';
+import { UNREQUESTED_ROWS } from '../../../web/src/app/data-urls';
+
+const webDir = join(__dirname, '..', '..', '..', 'web');
+/** The builds the request check runs over: the harness build and the app's. */
+export const BUILD_DIRS = { harness: join(webDir, 'patch/harness/dist'), app: join(webDir, 'dist') };
+
+const jsFiles = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? jsFiles(join(dir, d.name)) : d.name.endsWith('.js') ? [join(dir, d.name)] : []));
+
+/**
+ * The names of the build files that hold a site of DATA_URL_SITES rows 3 to 11 (WEB-DIAGRAM FR-DIAGRAM-14), found by
+ * FR-UI-9's scans over the build directory with the rows from data-urls.ts, never by hashed names. These builds have
+ * no source maps, so a file is attributed by its literal; rows that share a literal need that many files, so an empty
+ * or short set cannot pass. Row 12 (the Canvas chunk, requested by every diagram page) is not among the rows.
+ */
+export const rowFiles = (dir: string): Set<string> => {
+  const byLiteral = new Map<string, Set<string>>();
+  for (const f of jsFiles(dir)) {
+    const text = readFileSync(f, 'utf8');
+    for (const s of sites(text))
+      for (const r of UNREQUESTED_ROWS) if (matchesLiteral(s, r.literal)) byLiteral.set(r.literal, (byLiteral.get(r.literal) ?? new Set()).add(f));
+  }
+  for (const literal of new Set(UNREQUESTED_ROWS.map((r) => r.literal))) {
+    const need = UNREQUESTED_ROWS.filter((r) => r.literal === literal).length;
+    if ((byLiteral.get(literal)?.size ?? 0) < need) throw new Error(`${dir}: ${byLiteral.get(literal)?.size ?? 0} files hold ${literal}, rows 3 to 11 need ${need}`);
+  }
+  return new Set([...byLiteral.values()].flatMap((s) => [...s]).map((f) => f.slice(f.lastIndexOf('/') + 1)));
+};
+
+/** The names of the build files among the requests made so far, as `name` of `/…/assets/name`. */
+export const requestedFiles = (urls: string[], names: Set<string>): string[] => urls.map((u) => new URL(u).pathname.split('/').pop() ?? '').filter((n) => names.has(n));
 
 /** The test server's origin (web/playwright.config.ts: 4173; another port when a parallel run holds it). */
 export const ORIGIN = process.env.DIAGRAM_E2E_ORIGIN ?? 'http://127.0.0.1:4173';
@@ -10,6 +44,8 @@ export interface Capture {
   violations: () => Promise<string[]>;
   /** Requests and WebSockets to any other origin. */
   foreign: string[];
+  /** Every request URL, as made (FR-DIAGRAM-14's request check). */
+  urls: string[];
   /** Every same-origin request with its status and content type. */
   requests: { url: string; status: number; type: string }[];
   /** Bodies posted to /api/learner/events. */
@@ -21,6 +57,7 @@ export const openCase = async (page: Page, name: string, opts: { ui?: 'en' | 'ru
   const cap: Capture = {
     violations: async () => page.evaluate(() => (window as unknown as { __csp: string[] }).__csp ?? []),
     foreign: [],
+    urls: [],
     requests: [],
     events: [],
   };
@@ -30,6 +67,7 @@ export const openCase = async (page: Page, name: string, opts: { ui?: 'en' | 'ru
     document.addEventListener('securitypolicyviolation', (e) => w.__csp.push(`${e.effectiveDirective} ${e.blockedURI}`), true);
   });
   const track = (r: Request) => {
+    cap.urls.push(r.url());
     if (!r.url().startsWith(ORIGIN) && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) cap.foreign.push(r.url());
   };
   page.on('request', track);

@@ -259,6 +259,36 @@ requirements:
       app CSP's `img-src 'self' blob:` would block it anyway. The test pins the distinct `data:` URLs at exactly these
       2 — the library's (in the CSS) and CodeMirror's (in the chunk whose source map lists `@codemirror/view`, never
       an initial chunk) — so any new literal fails the build check until it is reviewed.
+      **Data-URL revision (promoted 2026-12-08 with its Red tests; WEB-UI `data_url_revision`; ADR-0047, ADR-0013).**
+      It replaces the pin of 2 distinct literals above. A *site* is a position of `data:` in a `.css`, `.js` or
+      `.html` file of the build that is (A) after `url(` (optional whitespace and quote), (B) after a quote or backtick
+      and followed by a MIME type `type/subtype` of any type, or (C) after a backtick and followed by `${` (a run-time
+      type). Every site belongs to exactly one row of `DATA_URL_SITES` (data, web/src/app/data-urls.ts), which holds the
+      12 rows of the revision's `literals`, each with its literal, package name, version, package file, number of sites
+      in that file and number of build sites. A site belongs to a row when the text from its `data:` starts with the
+      row's literal (whitespace removed, every quote or backtick read as `"`) and its file is the row's chunk: for the
+      library row, the app stylesheet; for every other row, a JS chunk whose source map lists the row's package file.
+      Pins, each failing the build check on its own: the installed version of each row's package; the row's number of
+      sites in its package file (the same scans and the same literal match); the row's number of build sites (13 in
+      all); no row without a site (a table that outgrew the build fails too); no site outside the rows; no site of any
+      row except the library's in an initial chunk. Scan (D), a bare `data:` string (a quote, `data:`, the same quote),
+      finds scheme compares, not URLs: exactly 2 in the build, one in the chunk whose source map lists dompurify
+      3.5.1's dist/purify.es.mjs and one in the chunk that lists cytoscape 3.35.0's dist/cytoscape.esm.mjs, each
+      package at its pinned version. So any new literal, a changed dependency version or a moved site fails until a
+      reviewed spec change adds its row with its CSP effect and path evidence. Every row's path is unreachable in the
+      product (the revision's `literals` give the evidence per row). WEB-DIAGRAM FR-DIAGRAM-14 checks this at run time
+      in two ways. A diagram page never requests a chunk that holds a site of rows 3 to 11. Row 12 sits in the Canvas
+      chunk, which every diagram page requests, so its check is the zero-violation oracle together with FR-DIAGRAM-7's
+      refusals. A data: URL joined at run time from its parts is found by no scan; the zero-violation oracles of
+      FR-DIAGRAM-14 and INV-UI-4 are its backstop. A change that makes one of these paths reachable must first remove
+      its literal (a WEB-DIAGRAM patch row, or an emitted file or blob: URL) or come with a reviewed CSP change.
+      [unit] web/src/app/build.test.ts over the shared production build: every site of scans A, B and C maps to
+      exactly one row by literal and chunk; per-row site counts equal `build_sites`; no row has 0 sites; no row other
+      than the library's has a site in an initial chunk; each row's package version equals the installed package.json's
+      and the same scans find the row's pinned number of sites in its package file; scan D finds exactly 2 bare
+      strings, one per pinned package chunk; the scans' own fixture oracle and the tampers that must fail. The one
+      measured difference from the revision's table: the installed @acme/ui package.json says `0.0.0` (the vendored
+      tarball is release v0.1.0), so row 1 pins `0.0.0` and the release is caught by the pinned site counts.
   - id: FR-UI-10
     text: >-
       Layout and type (WEB polish, from the live screenshots of 2026-11-23; design pass, from the audit of the same
@@ -1077,14 +1107,20 @@ green_notes:
   - "Green note 2026-12-08 (code review round 3, finding 12; FR-UI-8): the stories' `withServices` decorator (web/src/ui/story.tsx) set the session module's transport, a module global, to the story's stub fetch and never reset it, so app/scan.test.tsx, which renders every story, left the last story's stub behind for the tests after it. The decorator now sets the transport in a wrapper component (before the story's own effects run) and clears it when the story unmounts. New unit file web/src/ui/story.test.tsx (@trace FR-UI-8): a session call reads through the story's stub while the story is mounted and through the global fetch after it unmounts. No existing test or story changed."
   - "Green note 2026-12-08 (code review round 2, finding 9; web/src/ui/test-setup.ts, the shared test setup): four jsdom tests that mount AppRoot at /lessons/... (lesson.test.tsx 'loads metadata…', compile.test.tsx 'a learner sees the text…', design.test.tsx 'shows the title…', manage/notes.test.tsx 'toggles a bookmark…') timed out at about 1.4 s in `npm test` runs under load and passed alone, because the lesson page now waits for its session's open before it renders (LessonPage.tsx). The setup sets testing-library's asyncUtilTimeout to 3000 ms (default 1000). No test, assertion or expected value changed. The earlier statement in docs/progress.yaml that the timing failures did not recur was wrong: they recurred in the first of two passes."
   - "Green note 2026-12-08 (code review round 1, finding 12; FR-UI-3): web/src/app/session-route.test.tsx's `/#course-<id>` case asserts that the forward is a history replace (the history length is unchanged, read before the render) and restores the location to `/` in a finally block, so the next case starts from a clean location."
+  - "Green note 2026-12-08 (FR-UI-9, `data_url_revision` promoted; web/src/app/build.test.ts changes with this spec): the case 'emits fonts and images as files and inlines no data: URL' is replaced by the revision's checks: the sites of scans A, B and C map to exactly one DATA_URL_SITES row (web/src/app/data-urls.ts) with per-row build and package-file counts, versions and the initial-chunk rule; scan D pins the 2 bare strings; a fixture oracle for the scans (web/src/app/data-url-scan.ts) and the tampers that must fail. The old test's pin of 2 distinct literals is superseded, not loosened: the table's two library and CodeMirror rows keep their counts and chunk rules, and every other site is a row with its evidence. The installed @acme/ui package.json says `0.0.0` for the v0.1.0 tarball, so row 1 pins `0.0.0` (the revision's table said 0.1.0)."
 
-# ---- Proposed revision (2026-12-08, V/web-session, task B1): FR-UI-9 for the diagram-era data: URLs. Status proposed:
-# nothing here is in force, and web/src/app/build.test.ts keeps failing on the new sites until this is approved and
-# promoted with its Red test. Paired with WEB-DIAGRAM's `data_url_pairing` (FR-DIAGRAM-14's request oracle).
+# ---- Revision (2026-12-08, V/web-session, task B1): FR-UI-9 for the diagram-era data: URLs. Promoted with its Red
+# tests (see `promoted`). Paired with WEB-DIAGRAM's `data_url_pairing` (FR-DIAGRAM-14's request oracle).
 data_url_revision:
   task: V.web-session
   branch: V/web-session
-  status: proposed
+  status: promoted
+  promoted_at: 2026-12-08
+  promoted: >-
+    With its Red tests (H2), FR-UI-9's revised text is in its own `text` after the lead "Data-URL revision (promoted
+    2026-12-08 ...)" (the OPS-SANDBOX pattern); the `literals` table stays here as the evidence per row, and
+    web/src/app/data-urls.ts carries it as data. Paired with WEB-DIAGRAM `data_url_pairing`, promoted in the same
+    commit.
   adr: [ADR-0047, ADR-0013]
   revised_ids: [FR-UI-9]
   cause: >-
@@ -1293,4 +1329,4 @@ data_url_revision:
         - "web/src/app/build.test.ts [unit]: tampers that must fail — the table with one row's `build_sites` raised by 1, a row removed, a row's version changed, a site injected into a copy of an initial chunk's text, a bare `data:` string injected (scan D counts 3, which fails)"
   paired:
     - "WEB-DIAGRAM `data_url_pairing` (proposed): FR-DIAGRAM-14's [browser] oracle gains a request check: on the harness build and on the app's lesson page, after the FR-DIAGRAM-8 to -11 interactions, no request names a build file that holds a site of DATA_URL_SITES rows 3 to 11 (read from web/src/app/data-urls.ts and the build's files, not from hashed names). Row 12 sits in the Canvas chunk, which every diagram page requests; its run-time evidence is FR-DIAGRAM-14's zero-violation oracle and FR-DIAGRAM-7's `files_refused` and image-element refusals."
-  review: "deep-reviewer (Opus) 2 rounds, round 2 approve. Round 1: changes; 1 blocking item (row 12 sits in the requested Canvas chunk: the request oracle is limited to rows 3 to 11, and row 12 gets its own evidence) and 7 non-blocking items, all applied (98b97546). Round 2: approve; its text fixes 5 to 8 are applied here (the scan D fixture and tamper, the passive row-12 wording, the WEB-DIAGRAM scenario sentence, the narrowed blind spot). Not promoted: the promotion comes with the Red tests."
+  review: "deep-reviewer (Opus) 2 rounds, round 2 approve. Round 1: changes; 1 blocking item (row 12 sits in the requested Canvas chunk: the request oracle is limited to rows 3 to 11, and row 12 gets its own evidence) and 7 non-blocking items, all applied (98b97546). Round 2: approve; its text fixes 5 to 8 are applied here (the scan D fixture and tamper, the passive row-12 wording, the WEB-DIAGRAM scenario sentence, the narrowed blind spot). Promoted 2026-12-08 with the Red tests."

@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { bareStrings, matchesLiteral, sites, type Site } from './data-url-scan';
+import { BARE_SCHEME_COMPARES, DATA_URL_SITES, type DataUrlRow } from './data-urls';
 import { readYaml, webRoot } from './testing/fixtures';
 
 let outDir = '';
@@ -35,32 +37,121 @@ afterAll(() => rmSync(outDir, { recursive: true, force: true }));
 const files = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? files(join(dir, d.name)) : [join(dir, d.name)]));
 
-describe('build (FR-UI-9)', () => {
-  it('emits fonts and images as files and inlines no data: URL', () => {
-    const all = files(outDir);
-    expect(all.some((f) => /\.woff2$/.test(f))).toBe(true);
-    const text = all.filter((f) => /\.(css|js|html)$/.test(f)).map((f) => readFileSync(f, 'utf8'));
-    // The vendored library's stylesheet carries data: URLs as literals of its own (FR-UI-9 note); nothing else may.
-    const dataUrls = (s: string) => [...s.matchAll(/url\(\s*["']?(data:[^"')]*)/g)].map((m) => m[1]!.replace(/\s+/g, ''));
-    const library = new Set(dataUrls(readFileSync(`${webRoot}node_modules/@acme/ui/dist/styles.css`, 'utf8')));
-    // Exactly one library literal (the table sort mask at v0.1.0): a new one fails here until it is reviewed.
-    expect(library.size).toBe(1);
-    // Design pass (FR-UI-9): CodeMirror's `.cm-highlightTab` literal, reviewed; only in the lazy editor chunk.
-    const codemirror = new Set(dataUrls(readFileSync(`${webRoot}node_modules/@codemirror/view/dist/index.js`, 'utf8')));
-    expect(codemirror.size).toBe(1);
-    const allowed = new Set([...library, ...codemirror]);
-    // Distinct URLs: the minifier may repeat the library literal for a vendor-prefixed property (-webkit-mask).
-    expect(new Set(text.flatMap(dataUrls)).size).toBe(2);
-    expect(text.flatMap(dataUrls).filter((u) => !allowed.has(u))).toEqual([]);
-    const initial = new Set(initialChunks());
-    for (const f of all.filter((x) => x.endsWith('.js'))) {
+// WEB-UI FR-UI-9 (as revised): a build file with its text, the sources of its source map and whether index.html loads it.
+interface Chunk {
+  asset: string;
+  text: string;
+  sources: string[];
+  initial: boolean;
+}
+const buildChunks = (): Chunk[] => {
+  const initial = new Set(initialChunks());
+  return files(outDir)
+    .filter((f) => /\.(css|js|html)$/.test(f))
+    .map((f) => {
       const asset = f.slice(outDir.length + 1);
-      if (!dataUrls(readFileSync(f, 'utf8')).some((u) => codemirror.has(u))) continue;
-      expect(initial.has(asset), asset).toBe(false);
-      expect(sourcesOf(asset).some((s) => /node_modules\/@codemirror\/view\//.test(s)), asset).toBe(true);
+      return { asset, text: readFileSync(f, 'utf8'), sources: sourcesOf(asset), initial: initial.has(asset) };
+    });
+};
+const inPackage = (c: Chunk, pkg: string, file: string) => c.sources.some((s) => s.endsWith(`node_modules/${pkg}/${file}`));
+// The rows a site belongs to: its literal matches and its file is the row's chunk (the stylesheet for a .css package file).
+const ownersOf = (rows: readonly DataUrlRow[], c: Chunk, s: Site) =>
+  rows.filter((r) => matchesLiteral(s, r.literal) && (r.file.endsWith('.css') ? c.asset.endsWith('.css') : c.asset.endsWith('.js') && inPackage(c, r.package, r.file)));
+const siteFindings = (rows: readonly DataUrlRow[], chunks: Chunk[]): string[] => {
+  const found: string[] = [];
+  const counts = new Map<string, number>();
+  for (const c of chunks)
+    for (const s of sites(c.text)) {
+      const own = ownersOf(rows, c, s);
+      if (own.length !== 1) {
+        found.push(`${own.length === 0 ? 'site outside the rows' : 'site in two rows'}: ${c.asset} ${s.text.slice(0, 40)}`);
+        continue;
+      }
+      counts.set(own[0]!.id, (counts.get(own[0]!.id) ?? 0) + 1);
+      if (c.initial && !own[0]!.file.endsWith('.css')) found.push(`row ${own[0]!.id} site in an initial chunk: ${c.asset}`);
     }
-    const withoutAllowed = text.map((t) => [...allowed].reduce((s, u) => s.split(u).join(''), t.replace(/\s+/g, '')));
-    expect(withoutAllowed.flatMap((t) => t.match(/["'`]data:(image|font)\/[^"'`]{0,40}/g) ?? [])).toEqual([]);
+  for (const r of rows) {
+    const n = counts.get(r.id) ?? 0;
+    if (n === 0) found.push(`row ${r.id} has no site`);
+    else if (n !== r.buildSites) found.push(`row ${r.id}: ${n} sites, pinned ${r.buildSites}`);
+  }
+  return found;
+};
+const installed = (pkg: string) => JSON.parse(readFileSync(`${webRoot}node_modules/${pkg}/package.json`, 'utf8')) as { version: string };
+const pinFindings = (rows: readonly DataUrlRow[]): string[] => {
+  const found: string[] = [];
+  for (const r of rows) {
+    if (installed(r.package).version !== r.version) found.push(`${r.package}: installed ${installed(r.package).version}, pinned ${r.version}`);
+    const n = sites(readFileSync(`${webRoot}node_modules/${r.package}/${r.file}`, 'utf8')).filter((s) => matchesLiteral(s, r.literal)).length;
+    if (n !== r.fileSites) found.push(`${r.package}: ${n} sites in ${r.file}, pinned ${r.fileSites}`);
+  }
+  for (const b of BARE_SCHEME_COMPARES) if (installed(b.package).version !== b.version) found.push(`${b.package}: installed ${installed(b.package).version}, pinned ${b.version}`);
+  return found;
+};
+const bareFindings = (chunks: Chunk[]): string[] => {
+  const found: string[] = [];
+  const total = chunks.reduce((n, c) => n + bareStrings(c.text), 0);
+  if (total !== BARE_SCHEME_COMPARES.length) found.push(`${total} bare data: strings, pinned ${BARE_SCHEME_COMPARES.length}`);
+  for (const b of BARE_SCHEME_COMPARES) {
+    const n = chunks.filter((c) => inPackage(c, b.package, b.file)).reduce((m, c) => m + bareStrings(c.text), 0);
+    if (n !== 1) found.push(`${b.package}: ${n} bare strings in its chunk, pinned 1`);
+  }
+  return found;
+};
+
+describe('build (FR-UI-9)', () => {
+  it('emits fonts and images as files and inlines no data: URL outside the DATA_URL_SITES rows', () => {
+    expect(files(outDir).some((f) => /\.woff2$/.test(f))).toBe(true);
+    expect(DATA_URL_SITES).toHaveLength(12);
+    expect(DATA_URL_SITES.reduce((n, r) => n + r.buildSites, 0)).toBe(13);
+    // every site maps to exactly one row, per-row counts, no row without a site, no site of a lazy row in an initial chunk
+    expect(siteFindings(DATA_URL_SITES, buildChunks())).toEqual([]);
+    // each row's package: the installed version and the sites in its package file
+    expect(pinFindings(DATA_URL_SITES)).toEqual([]);
+  });
+
+  it('holds exactly 2 bare data: scheme compares, in the dompurify and cytoscape chunks', () => {
+    expect(bareFindings(buildChunks())).toEqual([]);
+    expect(BARE_SCHEME_COMPARES.map((b) => [b.package, b.version])).toEqual([['dompurify', '3.5.1'], ['cytoscape', '3.35.0']]);
+  });
+
+  // The scans' own oracle (WEB-UI FR-UI-9): a fixture with one site of each scan kind and the shapes that are none.
+  it('finds exactly the sites of a fixture, and the bare strings of scan D', () => {
+    const fixture = [
+      'a{mask:url("data:image/svg+xml,%3Csvg")}', // A
+      'x="data:text/plain;base64,AA"', // B
+      'y=`data:${t};base64`', // C
+      "b{background:url( \n 'data:image/png,x')}", // A, whitespace-split
+      'ok=u.startsWith("data:")', // a bare scheme compare: no site
+      'const mydata:image/png = 1', // `data:` inside an identifier: no site
+    ].join('\n');
+    expect(sites(fixture).map((s) => s.at)).toEqual(
+      ['data:image/svg+xml,%3Csvg', 'data:text/plain;base64,AA', 'data:${t};base64', 'data:image/png,x'].map((t) => fixture.indexOf(t)),
+    );
+    expect(sites(fixture).map((s) => s.text.slice(0, 14))).toEqual(['data:image/svg', 'data:text/plai', 'data:${t};base', 'data:image/png']);
+    expect([`'data:'`, '"data:"', '`data:`'].map(bareStrings)).toEqual([1, 1, 1]);
+    expect(bareStrings(`'data:"`)).toBe(0);
+    expect(bareStrings(fixture)).toBe(1);
+  });
+
+  // Tampers that must fail: a change of the table or of a chunk is found by its own check.
+  it('fails each tamper of the table or of a chunk', () => {
+    const chunks = buildChunks();
+    const rows = [...DATA_URL_SITES];
+    const raised = rows.map((r, i) => (i === 3 ? { ...r, buildSites: r.buildSites + 1 } : r));
+    expect(siteFindings(raised, chunks).join('\n')).toContain(`row ${rows[3]!.id}: 1 sites, pinned 2`);
+    expect(siteFindings(rows.filter((_, i) => i !== 5), chunks).join('\n')).toContain('site outside the rows');
+    expect(pinFindings(rows.map((r, i) => (i === 7 ? { ...r, version: '0.0.1' } : r))).join('\n')).toContain(`${rows[7]!.package}: installed`);
+    expect(pinFindings(rows.map((r, i) => (i === 11 ? { ...r, fileSites: 6 } : r))).join('\n')).toContain('sites in dist/prod/chunk-K2UTITRG.js');
+    const initial = chunks.find((c) => c.initial && c.asset.endsWith('.js'))!;
+    const injected = (c: Chunk, extra: string, sources: string[] = c.sources) => chunks.map((x) => (x === c ? { ...c, text: `${c.text};${extra}`, sources } : x));
+    expect(siteFindings(rows, injected(initial, 'var u="data:image/png;base64,AAAA"')).join('\n')).toContain(`site outside the rows: ${initial.asset}`);
+    // a literal of a lazy row in an initial chunk whose map lists that row's package
+    expect(siteFindings(rows, injected(initial, 'var u="data:font/woff2;base64,AAAA"', [...initial.sources, 'x/node_modules/@excalidraw/excalidraw/dist/prod/chunk-EIO257PC.js'])).join('\n')).toContain(
+      `row ${rows[5]!.id} site in an initial chunk`,
+    );
+    const dompurify = chunks.find((c) => c.sources.some((s) => s.endsWith('node_modules/dompurify/dist/purify.es.mjs')))!;
+    expect(bareFindings(injected(dompurify, `var s="data:"`)).join('\n')).toContain('3 bare data: strings, pinned 2');
   });
 
   it('keeps markdown, math, highlighting and the lesson view out of the initial chunks', () => {

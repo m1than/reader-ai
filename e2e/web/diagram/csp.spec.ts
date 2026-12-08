@@ -3,10 +3,62 @@
 // securitypolicyviolation and reach no other origin while they load, while each view is completed or drawn, while the
 // graph item is answered by canvas and by keyboard, and during the paste, drop, shortcut and menu interactions; a
 // positive control (one injected data: image) raises exactly one violation. The app's lesson page: Rework row 6.
-import { expect, test } from '@playwright/test';
-import { addByKeyboard, box, drawArrow, elements, openCase, ORIGIN, ready } from './lib';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { addByKeyboard, box, BUILD_DIRS, drawArrow, elements, openCase, ORIGIN, ready, requestedFiles, rowFiles } from './lib';
 
 const KEYS = ['d01-cache', 'd01-water', 'd01-sets', 'graph'];
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+// FR-DIAGRAM-14's request check (WEB-UI FR-UI-9 as revised): no request names a build file that holds a site of
+// DATA_URL_SITES rows 3 to 11 (rowFiles reads them from the build directory under test; an empty set throws).
+const noRowFileRequested = (urls: string[], build: keyof typeof BUILD_DIRS) => expect(requestedFiles(urls, rowFiles(BUILD_DIRS[build]))).toEqual([]);
+
+// The entry points of the accepted data: sites, each tried on a canvas: a Mermaid flowchart text pasted, HTML that
+// holds an <img> pasted, the context menu's Paste, a `9` press, a PNG dropped, and the command-palette shortcut with
+// its "Mermaid to Excalidraw" entry if the palette opens.
+const entryPoints = async (page: Page, target: Locator) => {
+  const paste = (type: string, data: string) =>
+    target.evaluate((el, p) => {
+      const dt = new DataTransfer();
+      dt.setData(p.type, p.data);
+      (el as HTMLElement).focus();
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    }, { type, data });
+  await target.focus();
+  await paste('text/plain', 'flowchart TD\n  A[Start] --> B{Choice}\n  B --> C[End]');
+  await paste('text/html', '<p>text</p><img src="https://example.invalid/x.png">');
+  await target.scrollIntoViewIfNeeded();
+  const rect = (await target.boundingBox())!;
+  await page.mouse.click(rect.x + rect.width - 60, rect.y + rect.height - 100);
+  await page.mouse.click(rect.x + rect.width - 60, rect.y + rect.height - 100, { button: 'right' });
+  const item = page.locator('.context-menu').getByText('Paste', { exact: true });
+  if (await item.first().isVisible()) await item.first().click();
+  await page.keyboard.press('Escape');
+  await target.focus();
+  await page.keyboard.press('9');
+  await target.evaluate((el, png) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], 'x.png', { type: 'image/png' }));
+    const r = el.getBoundingClientRect();
+    const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true, dataTransfer: dt };
+    el.dispatchEvent(new DragEvent('dragover', at));
+    el.dispatchEvent(new DragEvent('drop', at));
+  }, PNG);
+  const palette = page.locator('.command-palette-dialog');
+  for (const key of ['ControlOrMeta+/', 'ControlOrMeta+Shift+p', 'ControlOrMeta+k']) {
+    await target.focus();
+    await page.keyboard.press(key);
+    if (await palette.isVisible()) {
+      await page.keyboard.type('Mermaid');
+      const entry = palette.getByText('Mermaid to Excalidraw');
+      if (await entry.count()) await entry.first().click();
+      await page.keyboard.press('Escape');
+    }
+  }
+  // let any lazy import the entry points started settle before the request log is read
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(1000);
+};
 
 test('the harness with every role and the graph item raises no violation and no foreign request', async ({ page }) => {
   const cap = await openCase(page, 'all');
@@ -48,6 +100,7 @@ test('the harness with every role and the graph item raises no violation and no 
 
   expect(await cap.violations()).toEqual([]);
   expect(cap.foreign).toEqual([]);
+  noRowFileRequested(cap.urls, 'harness');
   // the events posted carry ids and pairs only
   const kinds = cap.events.flatMap((b) => (b as { events: { kind: string }[] }).events.map((e) => e.kind));
   expect(kinds.filter((k) => k === 'diagram_shown')).toHaveLength(4);
@@ -84,6 +137,8 @@ test("the app's lesson page with VEC-DIAGRAM-4: a diagram viewed, completed and 
   page.on('websocket', (ws) => {
     if (!ws.url().startsWith(ORIGIN.replace('http', 'ws'))) foreign.push(ws.url());
   });
+  const urls: string[] = [];
+  page.on('request', (r) => urls.push(r.url()));
   const kinds: string[] = [];
   page.on('request', (r) => {
     if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/learner/events') kinds.push((r.postDataJSON() as { kind: string; events?: { kind: string }[] }).events?.[0]?.kind ?? '');
@@ -136,7 +191,35 @@ test("the app's lesson page with VEC-DIAGRAM-4: a diagram viewed, completed and 
 
   expect(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)).toEqual([]);
   expect(foreign).toEqual([]);
+  noRowFileRequested(urls, 'app');
   // the diagram events of the viewed views and the graph answer reached the poster
   expect(kinds.filter((k) => k === 'diagram_shown').length).toBeGreaterThanOrEqual(4);
   expect(kinds).toContain('answer');
+});
+
+// FR-DIAGRAM-14's request check over the entry points of the accepted data: sites (WEB-UI FR-UI-9 as revised).
+test('the entry points raise no violation and request no file that holds a DATA_URL_SITES row 3-11 site: harness', async ({ page }) => {
+  const cap = await openCase(page, 'draw');
+  await ready(page, ['d01-sets']);
+  await entryPoints(page, box(page, 'd01-sets').locator('.excalidraw').first());
+  expect(await cap.violations()).toEqual([]);
+  expect(cap.foreign).toEqual([]);
+  noRowFileRequested(cap.urls, 'harness');
+});
+
+test("the entry points raise no violation and request no file that holds a DATA_URL_SITES row 3-11 site: the app's lesson page", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __csp: string[] };
+    w.__csp = [];
+    document.addEventListener('securitypolicyviolation', (e) => w.__csp.push(`${e.effectiveDirective} ${e.blockedURI}`), true);
+  });
+  const urls: string[] = [];
+  page.on('request', (r) => urls.push(r.url()));
+  await page.goto(`/lessons/${LESSON}`);
+  const canvas = page.locator('[data-cell-id="d01-sets"] [data-diagram-canvas]').first();
+  await expect(canvas).toBeVisible({ timeout: 20_000 });
+  await entryPoints(page, canvas.locator('.excalidraw').first());
+  expect(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)).toEqual([]);
+  expect(urls.filter((u) => !u.startsWith(ORIGIN) && !u.startsWith('data:') && !u.startsWith('blob:'))).toEqual([]);
+  noRowFileRequested(urls, 'app');
 });
