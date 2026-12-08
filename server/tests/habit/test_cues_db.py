@@ -290,3 +290,18 @@ async def test_a_retry_after_the_cue_window_is_dropped(habit_world: Any) -> None
         assert await cues.send_one(conn, recording, anna, course, now.astimezone(ZONE).date(), later) is False
     assert recording.calls == []
     assert await scalar(habit_world, "SELECT count(*) FROM habit_cues") == 0
+
+
+@pytest.mark.anyio
+async def test_insert_cue_is_true_once_and_leaves_one_row(habit_world: Any) -> None:
+    store = need("reader.habit.store")
+    now = await scalar(habit_world, "SELECT now()")
+    await _save_intention(habit_world, (now.astimezone(ZONE) - timedelta(minutes=1)).strftime("%H:%M"))
+    owner, course = habit_world.users["anna"], habit_world.courses["anna"]
+    day = now.astimezone(ZONE).date()
+    async with habit_world.engine.begin() as conn:
+        first = await store.insert_cue(conn, owner, course, day, "daily_cue", "normal")
+    async with habit_world.engine.begin() as conn:
+        second = await store.insert_cue(conn, owner, course, day, "daily_cue", "normal")
+    assert (first, second) == (True, False)
+    assert await scalar(habit_world, "SELECT count(*) FROM habit_cues") == 1
