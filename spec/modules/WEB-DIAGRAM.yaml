@@ -604,3 +604,30 @@ green_notes:
   - "Green note 2026-12-08 (code review round 2, finding 2; FR-DIAGRAM-2, -3, -4): e2e/web/diagram/fonts.spec.ts's manifest test said the app build is `used: false` until ADR-0047 Rework row 6. Row 6 is V.web-session's mount of DiagramView in the lesson and review views, so the app build now uses the patch. The test asserts the app's manifest (dist/.vite/excalidraw-patch.json) like Storybook's and the harness's: used true, the 9 rows, the 7 fonts, the three pinned files. Its oracle is stricter than before for the app (it said nothing positive); no threshold or count changed."
 
 review: "Drafted and reviewed inside ADR-0047's deep-reviewer rounds 1-8 (round 8 approve). As a module spec (V.web-diagram, 2026-12-06): deep-reviewer (Fable) round 1 on 11fe79b9: changes, 2 blocking — (1) the `used: false` mode was ambiguous and fail-open for a second package root: `used` is now decided at buildEnd by the package marker in any module id or any target load, version, walk and output check run in every build, the walk before the row check, and an unused build refuses `EXCALIDRAW_ASSET_PATH` in its JS; (2) the canvas chrome (a 14 px island shadow, the transparent-swatch backgrounds) would fail WEB-UI INV-UI-3's story walk: diagram.css brings it within INV-UI-3, asserted by ui.spec.ts. Non-blocking applied: the slice's scope stated (row 2 minus INV-UI-4's lesson clause and FR-UI-9), the harness served by WEB-UI's test server, cases as data, event bodies and the `post` prop, a lang table in spec.ts, langCode by interface language, the NFR re-measure at row 6, the used:false manifest's shape, the Storybook-builder claim measured at Green, WEB-UI's INV-UI-4 test list. Round 2 on 9b31e2da: VERDICT approve, 0 blocking; its non-blocking items applied (FR-UI-10's stylesheet scan and the package's portal nodes named in FR-DIAGRAM-10; the build-diagram command in the refusal message; the follow-ups recorded in docs/progress.yaml). Approved by agent. Amended at Green with measured facts (each stated where it applies): given nodes unlocked outside the worked view (0.18.1 binds a drawn arrow only to an unlocked shape); the plugin's CSS data: check scoped to the package's rules and its own data: URLs (the app's stylesheet carries the library's FR-UI-9 literal); the guard's baseline a deep copy (the package mutates elements in place); `onCanvas`; NFR-DIAGRAM-1 re-measured. Code review (deep-reviewer, Fable): round 1 changes, 4 blocking — the label editor dropped a given node's label entry and bound a second label (guard now holds exactly the baseline label), the completion view leaked a blanked label and edge through the form and the field name (blank nodes '?', fields named by shown edges), validateScene missing before updates and reports (commit/report, give-up withdraws the host's controls), the plugin's output hooks ran before Vite's CSS with cssCodeSplit false (order post); round 2 changes, 2 blocking — `code` alternatives let Latin letters of other layouts through (code only for non-Latin keys), a load-order-dependent manifest (sorted); the pencil hidden; round 3 VERDICT approve, 0 blocking (its timing note on boundaries.test.tsx applied: explicit 10 s waits)."
+
+# ---- Proposed pairing (2026-12-08, V/web-session, task B1), with WEB-UI `data_url_revision` (FR-UI-9 for the
+# diagram-era data: URLs). Status proposed: nothing here is in force. No new patch row: every accepted site's path is
+# unreachable (the evidence per site is in WEB-UI's `literals`), so this spec adds only the run-time oracle for that claim.
+data_url_pairing:
+  task: V.web-session
+  branch: V/web-session
+  status: proposed
+  revised_ids: [FR-DIAGRAM-14]
+  proposed_revisions:
+    - id: FR-DIAGRAM-14
+      text: >-
+        As in force, plus: **the accepted data: sites stay unloaded.** WEB-UI FR-UI-9 (as revised) accepts 10
+        data: sites in lazy chunks that the diagram code reaches only through `import()` edges of the package:
+        mermaid and @excalidraw/mermaid-to-excalidraw (text-to-diagram, Mermaid paste), the font-subset chunks (SVG
+        export), and pica and image-blob-reduce (image resize). The accepted rows are 3 to 12 of web/src/app/data-urls.ts's
+        `DATA_URL_SITES`. On the harness build and on the app's lesson page, from load through every scenario of
+        this requirement (each view completed or drawn, the graph item answered by canvas and by keyboard, the
+        FR-DIAGRAM-8 to FR-DIAGRAM-11 interactions, among them paste of a Mermaid flowchart text, a `9` press and a
+        drop of a PNG file), no request names a build file that holds a site of those rows. The files are found by
+        running FR-UI-9's scans over the build under test with the rows from data-urls.ts, never by hashed names.
+        There must be at least one such file per row, so an empty set cannot pass. If one of these files is ever
+        requested, an entry point thought unreachable has opened. Then WEB-UI's acceptance of that row no longer
+        holds: the fix is a patch row that cuts the edge or replaces the literal, never a CSP allowance.
+      tests_planned:
+        - "e2e/web/diagram/csp.spec.ts [browser]: the request log of each scenario above, on the harness build and the app's lesson page, names none of the files that hold a DATA_URL_SITES row 3-12 site (the set computed from the build directory, at least one file per row); the Mermaid-text paste, the `9` press and the PNG drop are among the scenarios; the existing 0-violation and positive-control oracles are unchanged"
+  review: "Not reviewed. Reviewed with WEB-UI `data_url_revision` (CSP: a complex area, deep-reviewer approval required)."

@@ -1076,3 +1076,191 @@ green_notes:
   - "Green note 2026-12-08 (code review round 2, finding 1; FR-UI-9, web/vite.config.ts): the build-time rewrite plugin that hid `data:` literals from the build check (the earlier note of this date) is removed; it switched the check off for the diagram helpers' prefixes. web/src/app/build.test.ts is unchanged (expected count 2). The excalidraw patch (WEB-DIAGRAM) already replaces the package's own data: images (row module-img-data, 4 sites; css-data-urls, 7); the patch cannot reach the remaining literals, which sit in files it does not pin (the pinned targets are chunk-K2UTITRG.js, index.js and index.css) or in other packages. The built output (measured 2026-12-08) holds these 7 more sites, and the FR-UI-9 test fails on them until a spec decision: (1) lazy chunk chunk-DU6HZSFF (mermaid): the sanitizer's text test `includes(`url(data:`)`, a string compared with diagram source, never loaded as a URL, no CSP effect; (2) chunk-EIO257PC (@excalidraw/excalidraw dist/prod, the font subsetter): `data:font/woff2;base64,${btoa(...)}`, built at run time from subset bytes; font-src falls to default-src 'self', so the app CSP blocks it if the subset path runs; (3) dist-BhMoWkOF (@excalidraw/mermaid-to-excalidraw graphImage): `data:image/svg+xml;base64,${btoa(svg)}` built at run time; img-src 'self' blob: blocks it if the image is loaded; (4) pica-*.js and (5) image-blob-reduce.esm-*.js: a constant `data:image/jpeg;base64,/9j/4QBi...` set as an Image src to probe createImageBitmap support; img-src blocks it, the probe then reports unsupported. The two literals FR-UI-9 allows (the library's stylesheet, CodeMirror's chunk) are unchanged. Decision needed from the spec author with review: amend FR-UI-9 (named allowed literals with this CSP analysis), or extend the patch with new pinned targets. Not decided here."
   - "Green note 2026-12-08 (code review round 2, finding 9; web/src/ui/test-setup.ts, the shared test setup): four jsdom tests that mount AppRoot at /lessons/... (lesson.test.tsx 'loads metadata…', compile.test.tsx 'a learner sees the text…', design.test.tsx 'shows the title…', manage/notes.test.tsx 'toggles a bookmark…') timed out at about 1.4 s in `npm test` runs under load and passed alone, because the lesson page now waits for its session's open before it renders (LessonPage.tsx). The setup sets testing-library's asyncUtilTimeout to 3000 ms (default 1000). No test, assertion or expected value changed. The earlier statement in docs/progress.yaml that the timing failures did not recur was wrong: they recurred in the first of two passes."
   - "Green note 2026-12-08 (code review round 1, finding 12; FR-UI-3): web/src/app/session-route.test.tsx's `/#course-<id>` case asserts that the forward is a history replace (the history length is unchanged, read before the render) and restores the location to `/` in a finally block, so the next case starts from a clean location."
+
+# ---- Proposed revision (2026-12-08, V/web-session, task B1): FR-UI-9 for the diagram-era data: URLs. Status proposed:
+# nothing here is in force, and web/src/app/build.test.ts keeps failing on the new sites until this is approved and
+# promoted with its Red test. Paired with WEB-DIAGRAM's `data_url_pairing` (FR-DIAGRAM-14's request oracle).
+data_url_revision:
+  task: V.web-session
+  branch: V/web-session
+  status: proposed
+  adr: [ADR-0047, ADR-0013]
+  revised_ids: [FR-UI-9]
+  cause: >-
+    ADR-0047 Rework row 6 (Track B1) mounts DiagramView in the lesson and review views, so the app build now holds
+    @excalidraw/excalidraw 0.18.1 (patched by WEB-DIAGRAM FR-DIAGRAM-2) and the lazy chunks it reaches through
+    `import()`: mermaid 11.17.2, @excalidraw/mermaid-to-excalidraw 2.2.2, pica 7.1.1, image-blob-reduce 3.0.1 and the
+    package's own font-subset chunks. The in-force FR-UI-9 pins 2 distinct data: URLs; the build now holds 13
+    data: sites in 8 files (measured 2026-12-08 on `web/dist` of c0b6bdf1 with the three scans below): the 3 sites
+    of the 2 in-force literals and 10 new ones. The in-force test flags 5 of the new ones; the widened scans find
+    the other 5 (non-image MIME types, a run-time type).
+    Raising the pinned count was refused (code review round 2, finding 1); each site is listed below with its origin,
+    the CSP effect and the evidence for its path.
+  csp: >-
+    The app CSP (deploy/Caddyfile line 20, OPS-DEPLOY FR-DEPLOY-7): `default-src 'self'; img-src 'self' blob:;
+    connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self';
+    frame-ancestors 'none'`. With no `font-src`, `worker-src` or `script-src`, fonts, workers and scripts fall back to
+    `default-src 'self'`; so a `data:` image, font, frame or worker is blocked and raises a
+    `securitypolicyviolation`. With no `'wasm-unsafe-eval'`, `WebAssembly.instantiate` is blocked too. A string
+    that is only compared with input (a sanitizer test or a scheme check) loads nothing, so CSP has no effect on it.
+  decision: >-
+    Every new site is accepted by evidence. No path that would load one of these URLs runs in the product: each sits
+    behind an entry point that WEB-DIAGRAM removes, hides or blocks (FR-DIAGRAM-8 paste and drop, FR-DIAGRAM-7 and -9
+    no files or image elements, FR-DIAGRAM-10 hidden UI, FR-DIAGRAM-11 shortcuts, FR-DIAGRAM-15 no export, and the
+    patch rows `context-menu-copy-svg` and `context-menu-library`). The two probes have fallbacks, so if their path
+    ever ran, no feature would break; only a violation would be reported. So no new patch row and no CSP allowance is
+    needed. The run-time proof is WEB-DIAGRAM's paired oracle: none of the chunks that hold an accepted site is ever
+    requested by a diagram page. Considered and not chosen: patch rows that cut the five `import()` edges in the
+    pinned targets (index.js: 2 × `import("@excalidraw/mermaid-to-excalidraw")`; chunk-K2UTITRG.js: `import("pica")`,
+    `import("image-blob-reduce")`, `import("./subset-shared.chunk.js")`, `import("./subset-worker.chunk.js")`). That
+    would remove 9 of the 10 new sites from the build (all but `excalidraw-file-data-url`), but the package's code would then reject at those edges, which
+    the patch would also need to handle. Since the paths are unreachable, the evidence and the pinned table are less code. If a
+    later version makes one of these paths reachable, the table fails first (the pinned versions and counts) and the
+    cut becomes the fix.
+  # Each row: one allowed literal (the fixed text before any run-time part), the package file that carries it and the
+  # count there, the installed version, the build chunk it lands in (named by Rollup after the source; the hash
+  # varies, so the test finds the chunk by its source map), the number of sites in the build, the CSP effect and the
+  # path evidence. Rows 1 and 2 are the in-force FR-UI-9 literals, unchanged.
+  literals:
+    - id: library-sort-mask
+      literal: "data:image/svg+xml,%3Csvg"
+      source: "@acme/ui 0.1.0 dist/styles.css (1 distinct)"
+      chunk: "the app stylesheet assets/index-*.css (initial)"
+      build_sites: 2
+      csp: "img-src blocks it (a CSS mask image)"
+      path: "In-force FR-UI-9: the library's table sort indicator, a component the app does not render; the minifier writes it twice (mask and -webkit-mask)."
+    - id: codemirror-highlight-tab
+      literal: "data:image/svg+xml,<svg"
+      source: "@codemirror/view dist/index.js (1)"
+      chunk: "the lazy editor chunk (assets/editor-*.js), never initial"
+      build_sites: 1
+      csp: "img-src blocks it (a background image)"
+      path: "In-force FR-UI-9: `.cm-highlightTab`, set only by `highlightWhitespace()`, which the lab editor does not load (WEB-NOTEBOOK FR-NOTEBOOK-9)."
+    - id: mermaid-config-sanitizer
+      literal: "data:\""
+      source: "mermaid 11.17.2 dist/chunks/mermaid.core/chunk-DU6HZSFF.mjs (1, line 4948: the string `url(data:`, a scan A site closed by its quote)"
+      chunk: "lazy chunk-DU6HZSFF-*.js"
+      build_sites: 1
+      csp: "none: a string compare"
+      path: "mermaid's config sanitizer deletes any string option that `includes('url(data:')`. It loads nothing. Mermaid itself is reached only through @excalidraw/mermaid-to-excalidraw (next rows); no web/src module imports mermaid (the lesson view only skips the `mermaid reader-diagram` fence by its info string)."
+    - id: mermaid-to-excalidraw-graph-image
+      literal: "data:image/svg+xml;base64,"
+      source: "@excalidraw/mermaid-to-excalidraw 2.2.2 dist/parseMermaid.js (1, `convertSvgToGraphImage`)"
+      chunk: "lazy dist-*.js (mermaid.core with mermaid-to-excalidraw)"
+      build_sites: 1
+      csp: "img-src would block the image if it were drawn"
+      path: >-
+        `parseMermaid` falls back to a graphImage for any type other than flowchart, sequence, class, ER and state, or
+        when the type's parser throws. The package is imported only by Excalidraw's index.js in 2 places: the
+        text-to-diagram dialog (no TTD or Mermaid dialog and no more-tools trigger, FR-DIAGRAM-10) and the paste
+        handler's Mermaid branch, which runs after `if (await this.props.onPaste(...) === false) return` (Canvas.tsx
+        line 211 passes `onPaste={() => false}`; the window capture listener of FR-DIAGRAM-8 stops the paste before
+        that). Even then, a graphImage becomes an image element with a file, which FR-DIAGRAM-7 and -9 refuse
+        (`element_type_refused`, `files_refused`). Our code never calls `parseMermaid`, and the product accepts no
+        Mermaid input: lesson diagrams are diagram/v1 specs (FR-DIAGRAM-1).
+    - id: mermaid-sandbox-iframe
+      literal: "data:text/html;charset=UTF-8;base64,"
+      source: "mermaid 11.17.2 dist/mermaid.core.mjs (1, `putIntoIFrame`)"
+      chunk: "lazy dist-*.js"
+      build_sites: 1
+      csp: "frame-src 'none' blocks it"
+      path: "Used only when `securityLevel` is 'sandbox' (mermaid.core.mjs line 1358). mermaid-to-excalidraw's MERMAID_CONFIG sets none (mermaid's default is 'strict'), and the whole module is unreachable (row above)."
+    - id: excalidraw-subset-woff2
+      literal: "data:font/woff2;base64,"
+      source: "@excalidraw/excalidraw 0.18.1 dist/prod/chunk-EIO257PC.js (1, `toBase64`)"
+      chunk: "lazy chunk-EIO257PC-*.js"
+      build_sites: 1
+      csp: "default-src (no font-src) blocks it if a page loads it; the subsetter's WebAssembly is blocked first (no 'wasm-unsafe-eval'), and the package then falls back to the whole font, still as a data: URL"
+      path: >-
+        The chunk is imported only by subset-shared.chunk.js and subset-worker.chunk.js, which chunk-K2UTITRG.js
+        reaches only through `FontFace.getContent` ← `toCSS` ← `Fonts.fontFacesStylesGenerator` ←
+        `generateFontFaceDeclarations`. Its one caller is the SVG exporter's font inlining, guarded by
+        `skipInliningFonts`. Every SVG export entry point is off in the product: the export and save-as-image actions
+        and the export dialog (FR-DIAGRAM-10, Ctrl+Shift+E blocked by FR-DIAGRAM-11), "Copy to clipboard as SVG"
+        (patch row `context-menu-copy-svg`), the library (hidden, and its previews pass `skipInliningFonts: true`),
+        and web/src/diagram imports no export function (FR-DIAGRAM-15). The canvas loads its fonts as the emitted
+        files of FR-DIAGRAM-4, not through this chunk.
+    - id: excalidraw-subset-wasm-prefix
+      literal: "data:application/octet-stream;base64,"
+      source: "@excalidraw/excalidraw 0.18.1 dist/prod/chunk-EIO257PC.js (1)"
+      chunk: "lazy chunk-EIO257PC-*.js"
+      build_sites: 1
+      csp: "none: emscripten's `isDataURI` prefix compare"
+      path: "Same chunk and same unreachable path as the row above."
+    - id: pica-cib-region-probe
+      literal: "data:image/jpeg;base64,"
+      source: "pica 7.1.1 dist/pica.js (1, `cib_can_use_region`; the payload `/9j/4QBi…` is concatenated there and joined by the minifier)"
+      chunk: "lazy pica-*.js"
+      build_sites: 1
+      csp: "img-src blocks it; `image.onerror` resolves false, and pica then does not crop with createImageBitmap (a slower path, same result)"
+      path: >-
+        A probe in `Pica.prototype.init`. pica is imported only by chunk-K2UTITRG.js's `resizeImageFile`, whose
+        callers in index.js are image insertion (`initializeImageElement`, `setImagePreviewCursor`) and the library's
+        publish preview. The image tool is off (`UIOptions.tools.image: false`, key `9` blocked by FR-DIAGRAM-11),
+        image paste and drop are stopped (FR-DIAGRAM-8), image elements are refused (FR-DIAGRAM-7, -9), and the
+        library is hidden (FR-DIAGRAM-10, patch row `context-menu-library`).
+    - id: pica-offscreen-worker-probe
+      literal: "data:text/javascript;base64,"
+      source: "pica 7.1.1 dist/pica.js (1, `worker_offscreen_canvas_support`)"
+      chunk: "lazy pica-*.js"
+      build_sites: 1
+      csp: "default-src (no worker-src) blocks the worker; its `onerror` resolves false"
+      path: "Runs only when pica's features include 'ww'. Excalidraw builds pica with `features: ['js', 'wasm']`, and the module is unreachable (row above)."
+    - id: image-blob-reduce-cib-region-probe
+      literal: "data:image/jpeg;base64,"
+      source: "image-blob-reduce 3.0.1 dist/image-blob-reduce.esm.mjs (1, its bundled copy of pica's `cib_can_use_region`)"
+      chunk: "lazy image-blob-reduce.esm-*.js"
+      build_sites: 1
+      csp: "as pica's row"
+      path: "The bundled pica is built only when no `pica` option is given (`this.pica = options.pica || pica({})`). Excalidraw passes its own instance, and the module is reachable only through `resizeImageFile` (pica's row)."
+    - id: image-blob-reduce-offscreen-worker-probe
+      literal: "data:text/javascript;base64,"
+      source: "image-blob-reduce 3.0.1 dist/image-blob-reduce.esm.mjs (1)"
+      chunk: "lazy image-blob-reduce.esm-*.js"
+      build_sites: 1
+      csp: "as pica's worker row"
+      path: "As the two rows above."
+    - id: excalidraw-file-data-url
+      literal: "data:${"
+      source: >-
+        @excalidraw/excalidraw 0.18.1 dist/prod/chunk-K2UTITRG.js, whose sha256 FR-DIAGRAM-2 pins: 7 sites in the
+        unpatched file. One survives in the build, `NY=(e,t)=>`data:${t};base64,…``. Patch row `module-img-data`
+        rewrites 4 to emitted files. The 2 laser-cursor constants (`Ab`, `Kb`) lose their only use to row
+        `laser-cursor`, and tree shaking drops them.
+      chunk: "the lazy Excalidraw chunk (assets/Canvas-*.js)"
+      build_sites: 1
+      csp: "img-src would block the result if it were drawn"
+      path: "Excalidraw's file data-URL builder, called only by `addMissingFiles` for SVG files of image elements. A scene with a non-empty `files` or an image element never reaches the canvas (FR-DIAGRAM-7, -9), and no image enters through insertion, paste or drop (rows above)."
+  # Bare `data:` strings with no MIME type and no run-time type are scheme checks, outside the scans: DOMPurify's
+  # `data:` attribute check (bundled in chunk-DU6HZSFF), cytoscape's image-URL prefix check, and the `data:` prefix
+  # compares of the excalidraw patch's own anchors are not URLs.
+  proposed_revisions:
+    - id: FR-UI-9
+      text: >-
+        Build: Vite with `build.assetsInlineLimit: 0`, so fonts and images are emitted as files and never inlined as
+        `data:` URLs (the app CSP allows none); markdown, math, code highlighting and the lesson view are lazy chunks.
+        **Allowed data: literals.** A *site* is a position of `data:` in a `.css`, `.js` or `.html` file of the
+        build that is (A) after `url(` (optional whitespace and quote), (B) after a quote or backtick and followed by
+        a MIME type `type/subtype` of any type, or (C) after a backtick and followed by `${` (a run-time type). Every
+        site belongs to exactly one row of `DATA_URL_SITES` (data, web/src/app/data-urls.ts), which holds the 12 rows
+        of this revision's `literals`, each with its literal, package name, version, package file, number of sites in
+        that file and number of build sites. A site belongs to a row when the text from its `data:` starts with the
+        row's literal (whitespace removed, every quote or backtick read as `"`) and its file is the row's chunk: for
+        the library row, the app stylesheet; for every other row, a JS chunk whose source map lists the row's package
+        file. Pins, each failing the build check on its own: the installed version of each row's package; the row's
+        number of sites in its package file (the same scans and the same literal match);
+        the row's number of build sites (13 in all); no row without a site (a table that outgrew the build fails too);
+        no site outside the rows; no site of any row except the library's in an initial chunk. So any new literal, a
+        changed dependency version or a moved site fails until a reviewed spec change adds its row with its CSP effect
+        and path evidence. Every row's path is unreachable in the product (this revision's `literals` give the
+        evidence per row), and WEB-DIAGRAM FR-DIAGRAM-14 checks it at run time: a diagram page never requests a
+        chunk that holds a site of rows 3 to 12. A change that makes one of these paths reachable must first remove
+        its literal (a WEB-DIAGRAM patch row, or an emitted file or blob: URL) or come with a reviewed CSP change.
+        [unit] web/src/app/build.test.ts over the shared production build.
+      tests_planned:
+        - "web/src/app/build.test.ts [unit] (replaces the FR-UI-9 case): every site of scans A, B and C in the build maps to exactly one DATA_URL_SITES row by literal and chunk (source map; the library row by the stylesheet), per-row site counts equal `build_sites` (2, 1 × 11; 13 in all), no row has 0 sites, no row other than the library's has a site in an initial chunk, each row's package version equals the installed package.json's, and the same scans find exactly the row's pinned number of its sites in its package file"
+        - "web/src/app/build.test.ts [unit]: the scans' own oracle — a fixture text with one site of each scan kind, a whitespace-split `url( 'data:`, a bare scheme compare (`startsWith('data:')`, no site) and a `data:` inside an identifier (no site) yields exactly the expected positions"
+        - "web/src/app/build.test.ts [unit]: tampers that must fail — the table with one row's `build_sites` raised by 1, a row removed, a row's version changed, a site injected into a copy of an initial chunk's text"
+  paired:
+    - "WEB-DIAGRAM `data_url_pairing` (proposed): FR-DIAGRAM-14's [browser] oracle gains a request check: on the harness build and on the app's lesson page, after the FR-DIAGRAM-8 to -11 interactions, no request names a build file that holds a site of DATA_URL_SITES rows 3 to 12 (read from web/src/app/data-urls.ts and the build's files, not from hashed names)."
+  review: "Not reviewed. CSP is a security area (AGENTS.md: complex work), so deep-reviewer must approve before approval and promotion."
