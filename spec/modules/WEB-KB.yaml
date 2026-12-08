@@ -150,7 +150,7 @@ defers:
 # questions, all applied below; the open questions are gone, their answers are spec text (see `decisions`).
 revision_b3:
   status: proposed
-  review: "deep-reviewer (Opus) round 1: changes, 6 blocking; all applied in da14b41f. The 12 non-blocking findings and the answers to the 8 open questions are applied as spec text in the same commit, with the paired WEB-UI (FR-UI-37), WEB-MANAGE (FR-MANAGE-12) and OPS-DOD notes and VEC-KBUI-2 (spec/fixtures/WEB-KB/knowledge.json). deep-reviewer (Opus) round 2: changes, 2 blocking (all six round-1 fixes hold; the OPS-DOD edit loosens nothing); applied in the commit 'spec(web-kb): apply Opus review round 2': FR-UI-37 passes the raw id to the page, which shows its own not-found text with no request (coordinator decision); FR-KBUI-7 declares that a reanchored live citation cannot be opened (coordinator option b), with a unit case and a `proposed_defers` line for the SRV-KB change. Non-blocking applied: fixture `sectors_children` without `parent`, sector-page rows active, a real 240-character body beside the 4,000-character stress case, a non-mastered `missing` concept, `overflow-wrap: anywhere` on ids and titles with a 96-character id and 200-character title row, /knowledge/book/{material} and search.find in the OPS-DOD note, the export 401 declared, FR-KBUI-5's row message wins for a child-expansion 404. Not approved: round 3 next."
+  review: "deep-reviewer (Opus) round 1: changes, 6 blocking; all applied in da14b41f. The 12 non-blocking findings and the answers to the 8 open questions are applied as spec text in the same commit, with the paired WEB-UI (FR-UI-37), WEB-MANAGE (FR-MANAGE-12) and OPS-DOD notes and VEC-KBUI-2 (spec/fixtures/WEB-KB/knowledge.json). deep-reviewer (Opus) round 2: changes, 2 blocking (all six round-1 fixes hold; the OPS-DOD edit loosens nothing); applied in the commit 'spec(web-kb): apply Opus review round 2': FR-UI-37 passes the raw id to the page, which shows its own not-found text with no request (coordinator decision); FR-KBUI-7 declares that a reanchored live citation cannot be opened (coordinator option b), with a unit case and a `proposed_defers` line for the SRV-KB change. Non-blocking applied: fixture `sectors_children` without `parent`, sector-page rows active, a real 240-character body beside the 4,000-character stress case, a non-mastered `missing` concept, `overflow-wrap: anywhere` on ids and titles with a 96-character id and 200-character title row, /knowledge/book/{material} and search.find in the OPS-DOD note, the export 401 declared, FR-KBUI-5's row message wins for a child-expansion 404. deep-reviewer (Opus) round 3: changes, 1 blocking (the bad-id fix holds; non-blocking 3-11 verified; the DoD is not loosened); applied in the commit 'spec(web-kb): apply Opus review round 3': FR-KBUI-7 also requires `cards[0].cite` to hold `{spn: <sent locator>, quote_sha256: <the citation's>}`, so a different span at an old locator is never shown; the limitation covers both the 404 and the hash mismatch, with a unit case and VEC-KBUI-2's `open_moved`. Non-blocking applied: the WEB-UI paired line, VEC-KBUI-2 names its non-body entries and how the contract test treats them, the `long` row as an expanded child in FR-KBUI-13, the route layer owns the book routes' role check, FR-UI-37 pins `/knowledge/sectors/a/`. Not approved: round 4 next."
   adr: [ADR-0015, ADR-0039, ADR-0041, ADR-0017]
   adr_note: >-
     ADR-0015 (the book turned around) and ADR-0017 (data ownership and the export) are `proposed`, not accepted. This
@@ -234,17 +234,22 @@ revision_b3:
         nothing else, once per click. **The passage** is read from SRV-SEARCH's open response `{brain_version,
         policy_version, budget, cards: [{id, layer, title, text, cite, source, next, judged, more?, context?}]}`
         (server/src/reader/search/opening.py `open_`, cards.py `to_json`): it is `cards[0].text`, used only when `cards[0].id`
-        equals the locator that was sent and `cards[0].layer` is `L1`; it is shown in a `blockquote` with `lang` from
+        equals the locator that was sent, `cards[0].layer` is `L1`, and `cards[0].cite` contains an entry `{spn: <the sent
+        locator>, quote_sha256: <the citation's quote_sha256 from the finding route>}` (an L1 card cites its own span with
+        its quote hash, opening.py `span_card`; the finding route returns each citation's `quote_sha256`, kb/routes.py
+        `get_finding`), so the text shown is the text the finding cited; it is shown in a `blockquote` with `lang` from
         WEB-UI FR-UI-32's `textLang`; when `cards[0].more` is true the note "Shortened" follows it; `context`, the other
-        cards and the other fields are ignored. An empty `cards`, an empty `text`, another id or layer, a 404 `not_found`
-        or any failed request shows "The passage could not be opened." in that citation's row. **Declared limitation:**
-        a citation is `live` also when its stored locator no longer names a span of the active pack but its quote was
-        found again elsewhere in it (server/src/reader/kb/findings.py `liveness` counts spanref's `reanchored` as live),
-        while the finding route returns only the stored `spn`; `POST /api/open` with that `spn` answers 404 `not_found`
-        (server/src/reader/ingest/spanref.py `resolve` finds the moved span; `open_` looks up the stored id only). The
-        page cannot tell such a citation from a directly live one, so it shows "Open passage", and the click ends in
-        "The passage could not be opened." with the button enabled and no second request (SRV-KB defers returning the
-        resolved locator; see `proposed_defers`). A learner sees no "Open
+        cards and the other fields are ignored. An empty `cards`, an empty `text`, another id or layer, no matching
+        `cite` entry, a 404 `not_found` or any failed request shows "The passage could not be opened." in that citation's
+        row. **Declared limitation:** a citation is `live` also when its stored locator no longer names its quoted span in
+        the active pack but the quote was found again elsewhere in it (server/src/reader/kb/findings.py `liveness` counts
+        spanref's `reanchored` as live), while the finding route returns only the stored `spn`. Opening that `spn` then
+        either answers 404 `not_found` (no span at the old locator; `open_` looks up the stored id only, while
+        server/src/reader/ingest/spanref.py `resolve` finds the moved span), or answers 200 with a different span at the
+        old locator, whose `cite` carries another `quote_sha256`, which the hash check refuses. The page cannot tell such
+        a citation from a directly live one, so it shows "Open passage", and in both cases the click ends in "The passage
+        could not be opened." with the button enabled and no second request; it never shows another span's text (SRV-KB
+        defers returning the resolved locator; see `proposed_defers`). A learner sees no "Open
         passage" button, and the page sends no `/api/open` request for a learner (the route answers a non-owner 404). The
         `h2` "Links": "Supports", "Contradicts", "Supersedes" and "Depends on" for direction `out`; "Supported by",
         "Contradicted by" and "Required by" for direction `in`. The route's `other` is always `{finding: <id>}`
@@ -253,7 +258,9 @@ revision_b3:
         finding could not be found.". [unit] vitest: one GET on load; for the owner one POST per passage click with the
         body `{id}` only; the passage from `cards[0].text`, the "Shortened" note on `more: true`, and the failure text for
         an empty `cards`, an empty `text`, a mismatched id and a 404; a `live: true` citation whose open answers 404
-        (the reanchored case) shows the failure text, keeps the button enabled and sends exactly one POST; for a learner no "Open passage" button and a request
+        (the reanchored case) shows the failure text, keeps the button enabled and sends exactly one POST; a 200 with the
+        same id and layer `L1` but a `cite[0].quote_sha256` other than the citation's shows the failure text, not the
+        card's text; for a learner no "Open passage" button and a request
         log with no `/api/open`; each state's words; no decided line when `decided_at` is null; "Superseded by" once with
         a superseded finding whose links hold the same `supersedes`/`in` link; live and not-live rows; the link wording
         for both directions; a non-canonical id (upper-case, no hyphens, braces) sends no request. [story] Storybook:
@@ -309,13 +316,15 @@ revision_b3:
         in the order received, or "<concept id> needs: not in your map yet" when its `sectors` is empty. The page computes
         no mark, page range or order of its own. An empty `sections` list shows "This book has no outline." A 404
         `not_found` shows "This book has no active pack." Loading and error as FR-KBUI-5, with "The book could not be
-        loaded.". A learner gets WEB-UI FR-UI-3's not-found view on both routes, and the page sends no request to
-        `/api/materials` or `/api/kb/turned` for a learner (the materials route answers a non-owner 403 `owner_only`).
+        loaded.". A learner gets WEB-UI FR-UI-3's not-found view on both routes, and no request goes to `/api/materials`
+        or `/api/kb/turned` for a learner (the materials route answers a non-owner 403 `owner_only`). The route layer
+        (WEB-UI FR-UI-37) owns this role check and does not mount the page for a non-owner; the page relies on it and
+        does not check the role again.
         [unit] vitest: the picker's request and its filter (an entry not `imported` is not listed), a null `page_count`,
         the empty picker; the request URL with a 64-hex material and no request for upper-case hex, 63 or 65 characters
         and a numeric-looking value such as `1e5`; one GET per load; the five mark words; the three page forms; `missing`
-        with its links in order and with empty `sectors`; the indent of levels 1, 2 and 9; the empty and 404 texts; a
-        learner on both routes: the not-found view and a request log with neither route. [story] Storybook: a book with
+        with its links in order and with empty `sectors`; the indent of levels 1, 2 and 9; the empty and 404 texts (the
+        learner on both routes is WEB-UI FR-UI-37's route test). [story] Storybook: a book with
         all five marks, the picker, and an empty outline.
     - id: FR-KBUI-10
       text: >-
@@ -361,10 +370,11 @@ revision_b3:
         knowledge base in any role (FR-KB-22), so the map, sector, finding and review pages serve every signed-in
         account; but `POST /api/open` and `GET /api/materials` refuse a non-owner. For a non-owner, therefore: FR-KBUI-7
         shows no "Open passage" and sends no `/api/open` request; `/knowledge/book` and `/knowledge/book/$material` show
-        WEB-UI FR-UI-3's not-found view and send no request to `/api/materials` or `/api/kb/turned`; the local nav shows
-        neither "Book" nor "Concepts to review". A signed-out visitor takes the shell's sign-in redirect (WEB-UI FR-UI-5).
-        [unit] vitest (web/src/kb/*.test.tsx): each page rendered for a learner with its request log (the finding page
-        without `/api/open`; both book routes with neither `/api/materials` nor `/api/kb/turned`); the local nav's links
+        WEB-UI FR-UI-3's not-found view and send no request to `/api/materials` or `/api/kb/turned` (that role check is
+        the route layer's, WEB-UI FR-UI-37; the book page relies on it); the local nav shows neither "Book" nor "Concepts
+        to review". A signed-out visitor takes the shell's sign-in redirect (WEB-UI FR-UI-5). [unit] vitest
+        (web/src/kb/*.test.tsx): each page FR-UI-37 mounts for a learner, rendered with its request log (the finding page
+        without `/api/open`); the local nav's links
         for the owner and for a learner and its `aria-current`. The lazy routes themselves, the header entry and the
         shell's request log are WEB-UI FR-UI-37's tests. [browser] FR-KBUI-13.
     - id: FR-KBUI-12
@@ -393,8 +403,8 @@ revision_b3:
         state has no serious or critical axe-core violation, no horizontal overflow (`scrollWidth - clientWidth <= 0`), no
         `securitypolicyviolation` event and one `main#content`: the sector map loading, its load error then Retry, empty,
         and with a nested sector open; a sector page with 200 findings of 230 and the "Showing" line (built from the
-        fixture's `many`); the sector map and a sector page with a 96-character sector id and a 200-character title
-        (the fixture's `long` sector); a finding with eight citations, one not live, and a 240-character body (the real
+        fixture's `many`); the sector map with the fixture's `long.row` (a 96-character sector id and a 200-character
+        title) shown as an expanded child, nested under its parent's row, and that sector's page (`long.sector`); a finding with eight citations, one not live, and a 240-character body (the real
         maximum, SRV-KB `FINDING_CHARS`), then the 4,000-character stress body; a passage opened
         (with the "Shortened" note); a finding 404; the review queue with two rows, one busy, an accept that removes its
         row ("Accepted." in the status line, focus on the next Accept button); a 409 on reject; the orphaned section; the
@@ -460,12 +470,19 @@ revision_b3:
         Synthetic bodies of the routes these pages read (no book text, no real person), shaped from the route code: SRV-KB
         `GET /api/kb/sectors` (top and children), `GET /api/kb/sector`, `GET /api/kb/findings/{finding_id}`, `GET
         /api/kb/review`, the accept and reject answers, `GET /api/kb/turned` (all five marks, a `missing` with and without
-        sectors, a level-9 section), SRV-INGEST `GET /api/materials`, SRV-SEARCH `POST /api/open` (with `more`), SRV-EXPORT's
-        200 headers and 500 body, and the error bodies `{error: <code>}`. `many` says how the tests build the 200-of-230
-        sector page from one row. A server [db] contract test (server/tests/kb/test_web_fixture_db.py, paired with SRV-KB)
-        builds a world through the routes and asserts, for each route entry, that the fixture holds exactly the keys of
-        the route's real body at every level with the same JSON types (values are synthetic), as VEC-MANAGE-2 does for the
-        settings view; web/src/kb/contract.test.ts parses every entry with the client's valibot schemas.
+        sectors, a level-9 section), SRV-INGEST `GET /api/materials`, SRV-SEARCH `POST /api/open` (`open` with `more` and
+        a `cite` entry matching the finding's first citation; `open_moved`, the same id and layer with another
+        `quote_sha256`; `open_empty`), SRV-EXPORT's 200 headers and 500 body, and the error bodies `{error: <code>}`.
+        Entries that are not route bodies: `many` says how the tests build the 200-of-230 sector page from one row;
+        `long` holds `long.row` (a sector row) and `long.sector` (a sector body) with a 96-character id and a
+        200-character title; `finding_body_max` is a 240-character body (SRV-KB `FINDING_CHARS`) and
+        `finding_body_stress_chars` the length of the stress body the tests build. A server [db] contract test
+        (server/tests/kb/test_web_fixture_db.py, paired with SRV-KB) builds a world through the routes and asserts, for
+        each route entry, that the fixture holds exactly the keys of the route's real body at every level with the same
+        JSON types (values are synthetic), as VEC-MANAGE-2 does for the settings view; it checks `long.row` against the
+        sectors body's row and `long.sector` against the sector body, and skips `many`, `finding_body_max` and
+        `finding_body_stress_chars`; web/src/kb/contract.test.ts parses every route entry with the client's valibot
+        schemas.
       file: spec/fixtures/WEB-KB/knowledge.json
 
   tests_planned:
@@ -495,7 +512,8 @@ revision_b3:
     - spec: WEB-UI
       change: >-
         FR-UI-37 (written as WEB-UI's `revision_b3` block, proposed): the six lazy routes in path form with `withAreas` for
-        `kb`; the not-found view for a bad id with no request; the learner rule for the book routes; the loading labels;
+        `kb`; the raw id passed to the page, which shows its own not-found text; the learner rule for the book routes
+        (owned by the route layer); the loading labels;
         the "Knowledge" header entry for every role (`nav.Knowledge` in both languages) with header.spec.ts re-run; the
         fallback-nav list; the [build] line (no web/src/kb/ module in an initial chunk) and the size recorded at Green.
     - spec: WEB-MANAGE

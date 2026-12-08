@@ -299,6 +299,23 @@
       }
     ]
   },
+  "open_moved": {
+    "brain_version": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+    "policy_version": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+    "budget": 2000,
+    "cards": [
+      {
+        "id": "spn:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b:p12:0-240",
+        "layer": "L1",
+        "title": "1.2 Иерархические кошельки",
+        "text": "Another synthetic span now sits at the old locator; the page must not show it.",
+        "cite": [{ "spn": "spn:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b:p12:0-240", "quote_sha256": "0909090909090909090909090909090909090909090909090909090909090909" }],
+        "source": { "id": "src:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b", "role": null, "as_of": null, "reliability": null, "license": "personal-use" },
+        "next": [],
+        "judged": false
+      }
+    ]
+  },
   "open_empty": {
     "brain_version": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
     "policy_version": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
