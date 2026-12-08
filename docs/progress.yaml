@@ -5537,8 +5537,9 @@ tasks:
         fixture-sha upload and four run copies, all soft-deleted). Runs against one stack must be serial. Not a
         live-check defect but worth a look: the dashboard's full-text search without a time range would hold
         MLflow's single SQLite worker for minutes" }
-  - { id: V.web-session-friction, stage: V, kind: module, track: product, status: todo, needs: [],
+  - { id: V.web-session-friction, stage: V, kind: module, track: product, status: done, needs: [],
       branch: V/web-session,
+      done_2026_12_08: "FR-SESSION-14, NFR-SESSION-1, -2 and INV-SESSION-5 implemented on V/web-session: web/src/session/measure.ts (the window, counted keys, marks, bounds), first-action.ts (document listeners, installed by main.tsx; router onResolved in routes.tsx), study-action.ts (the first study action of a session posts its habit entry; api.ts observes session opens and ends), the home's resume link and review navigation as step controls. measure.test.ts and e2e/web/session/friction.spec.ts un-skipped (12 browser cases over the paths of VEC-SESSION-2, the test server gained six learner states); e2e/live/session.sh written with its precondition checks, run by the `session` step of owner.slice.ts, NOT run live. Measured: +576 B gzip in the initial chunk (121,901 to 122,477). The spec notes are in WEB-SESSION, WEB-UI.",
       what: "WEB-SESSION's ADR-0010-dependent measurement parts: FR-SESSION-14 (first-action measurement), NFR-SESSION-1
         and -2 (<= 2 interactions, <= 10 s), INV-SESSION-5 and e2e/live/session.sh. The requirements stay in the spec
         (spec/modules/WEB-SESSION.yaml open point 1); the rest of track B1 does not wait for this task.",

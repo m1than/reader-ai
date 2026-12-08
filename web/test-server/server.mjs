@@ -83,7 +83,13 @@ const withDraft = (l) => (l.lesson_id === 'w02' && compile.phase !== 'none' ? { 
 // WEB-SESSION (VEC-SESSION-1 to -3): the session lessons (next-step.yaml's base lessons) are listed with the WEB-UI lessons.
 const sessionFx = (name) => parseYaml(readFileSync(join(repo, 'spec/fixtures/WEB-SESSION', name), 'utf8'), { merge: true });
 const nextStepFx = sessionFx('next-step.yaml');
-const lessonsList = () => ({ lessons: [...fixtures.list.lessons.map(withDraft), ...nextStepFx.base.lessons.lessons] });
+// `learnerState.a1Sha` (the friction path first-time-choice) replaces lesson A1's latest revision in the list.
+const lessonsList = () => ({
+  lessons: [
+    ...fixtures.list.lessons.map(withDraft),
+    ...nextStepFx.base.lessons.lessons.map((l) => (learnerState.a1Sha !== null && l.lesson_id === nextStepFx.ids.lesson_a1 ? { ...l, latest_sha256: learnerState.a1Sha } : l)),
+  ],
+});
 
 const compileRoute = (method, path) => {
   if (method === 'GET' && path === '/api/compiles') {
@@ -241,13 +247,13 @@ const withSessionId = (value, sessionId) => JSON.parse(JSON.stringify(value).rep
 const checksBody = servedFx.cases.find((c) => c.id === 'lesson-session-with-checks').response.body;
 const openBody = (req) => {
   if (req.route_id !== undefined) {
-    const route = frictionFx.stubs.route.routes.find((r) => r.id === req.route_id);
+    const route = [...frictionFx.stubs.route.routes, ...learnerState.offeredRoutes].find((r) => r.id === req.route_id);
     if (route === undefined) return null;
     const served = route.items.map((item, i) => ({ serve_id: `5e000000-0000-5000-8000-0000000000c${i + 1}`, ...item, served_as: 'review' }));
     return { session_id: req.session_id, session_kind: 'review', lesson_id: served[0].lesson_id, revision_sha256: served[0].revision_sha256, diagram_roles: {}, rules_version: 2, registry_version: 1, served };
   }
   if (req.lesson_id === SESSION_A2) return withSessionId(checksBody, req.session_id);
-  if (req.lesson_id === SESSION_A1) return { ...withSessionId(checksBody, req.session_id), revision_sha256: A1_SHA, diagram_roles: graphLesson._roles, served: [checksBody.served[1]] };
+  if (req.lesson_id === SESSION_A1) return { ...withSessionId(checksBody, req.session_id), revision_sha256: learnerState.a1Sha ?? A1_SHA, diagram_roles: graphLesson._roles, served: [checksBody.served[1]] };
   return { session_id: req.session_id, session_kind: 'lesson', lesson_id: req.lesson_id, revision_sha256: null, diagram_roles: null, rules_version: 1, registry_version: 1, served: [] };
 };
 
@@ -280,11 +286,30 @@ let ratedToday = 0;
 // no route (the resume tests); `POST /__test__/recall-first` offers no route and makes the plan's entry the first due
 // recall card (the home's rating test: rule 1 is the card, and the rating takes it out). `POST /__test__/reset` restores
 // the default and the due list.
-const LEARNER_DEFAULT = { offeredRoutes: frictionFx.stubs.route.routes, recallFirst: false };
+// The friction paths of VEC-SESSION-2 (WEB-SESSION FR-SESSION-14, INV-SESSION-5; e2e/web/session/friction.spec.ts) need three
+// more states: `first-choice` (lesson A1's latest revision is the one without a lab: first-time-choice), `review-number`
+// (the offered route's first served item is the number item q1) and `recall-a2-first` (only A2's card is due, then the
+// plan's entry is the resume: recall-then-resume). `onlyDue` limits the due cards to those cell ids.
+const FRICTION = frictionFx.paths.find((p) => p.id === 'first-time-choice');
+// A route whose first (only) served item is the check item `itemId`; the id is made from the item, 64 hex digits.
+const routeOfItem = (itemId) => ({
+  ...frictionFx.stubs.route.routes[0],
+  id: Buffer.from(itemId).toString('hex').padStart(64, 'e'),
+  items: [{ ...frictionFx.stubs.route.routes[0].items[0], item_id: itemId }],
+});
+const LEARNER_DEFAULT = { offeredRoutes: frictionFx.stubs.route.routes, recallFirst: false, onlyDue: null, a1Sha: null };
 const LEARNER_STATES = {
   'no-route': { offeredRoutes: [], recallFirst: false },
   'recall-first': { offeredRoutes: [], recallFirst: true },
+  'first-choice': { offeredRoutes: [], recallFirst: false, a1Sha: FRICTION.lesson_a1_latest_sha256 },
+  'review-number': { offeredRoutes: [routeOfItem('q1')], recallFirst: false },
+  'review-exact': { offeredRoutes: [routeOfItem('q3')], recallFirst: false },
+  'review-self': { offeredRoutes: [routeOfItem('q4')], recallFirst: false },
+  'recall-a2-first': { offeredRoutes: [], recallFirst: true, onlyDue: ['recall-a2'] },
+  'recall-a2-then-a1': { offeredRoutes: [], recallFirst: true, onlyDue: ['recall-a2', 'recall-a1'] },
 };
+// The due cards in `onlyDue` order when it is set (the cards a test names), else all of them.
+const dueNow = () => (learnerState.onlyDue === null ? dueCards : learnerState.onlyDue.map((id) => dueCards.find((c) => c.cell_id === id)).filter((c) => c !== undefined));
 const learnerState = { ...LEARNER_DEFAULT };
 const sessionRoute = (method, path, body) => {
   const ok = (value) => [200, value];
@@ -296,7 +321,7 @@ const sessionRoute = (method, path, body) => {
       missed_yesterday: false,
       plan: 'normal',
       minutes: 30,
-      entry: learnerState.recallFirst && dueCards.length > 0 ? { kind: 'recall', card: dueCards[0] } : { kind: 'resume' },
+      entry: learnerState.recallFirst && dueNow().length > 0 ? { kind: 'recall', card: dueNow()[0] } : { kind: 'resume' },
     });
   if (method === 'GET' && path === '/api/habit/tracker') return ok({ day: SESSION_DAY, days: [] });
   if (method === 'GET' && path === '/api/habit/metrics')
@@ -307,7 +332,7 @@ const sessionRoute = (method, path, body) => {
   if (method === 'GET' && path === '/api/learner/routes') return ok({ routes: learnerState.offeredRoutes });
   if (method === 'GET' && path === '/api/learner/state') return ok({ concepts: [] });
   if (method === 'GET' && path === '/api/learner/diagnoses') return ok({ diagnoses: STATEMENTS.map((s) => ({ ...s, disputed: disputedStatements.has(s.id) })) });
-  if (method === 'GET' && path === '/api/recall/due') return ok({ day: SESSION_DAY, due_count: dueCards.length, reviewed_today: ratedToday, cards: dueCards });
+  if (method === 'GET' && path === '/api/recall/due') return ok({ day: SESSION_DAY, due_count: dueNow().length, reviewed_today: ratedToday, cards: dueNow() });
   if (method === 'GET' && path === '/api/recall/cards') return ok({ day: SESSION_DAY, rated_count: 0, cards: [] });
   if (method === 'POST' && path === '/api/learner/sessions') {
     const opened = openBody(body);
@@ -531,13 +556,13 @@ createServer((req, res) => {
     return;
   }
   // WEB-UI (paired WEB-SESSION change): `POST /__test__/<name>` sets a named learner state (LEARNER_STATES); an unknown name is 404.
-  const switched = /^\/__test__\/([a-z-]+)$/.exec(path);
+  const switched = /^\/__test__\/([a-z0-9-]+)$/.exec(path);
   if (req.method === 'POST' && switched !== null) {
     if (!Object.hasOwn(LEARNER_STATES, switched[1])) {
       res.writeHead(404).end();
       return;
     }
-    Object.assign(learnerState, LEARNER_STATES[switched[1]]);
+    Object.assign(learnerState, LEARNER_DEFAULT, LEARNER_STATES[switched[1]]);
     res.writeHead(204).end();
     return;
   }

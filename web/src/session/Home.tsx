@@ -11,6 +11,7 @@ import * as sapi from './api';
 import type { CardRow, HabitPlan, SessionBody } from './api';
 import { ServedChecks, checksOf } from './checks';
 import { FocusMode, readFocus } from './focus';
+import { stepControl } from './first-action';
 import { cellsOf, faceOf, type Cell } from './cells';
 import { useCourse } from './course';
 import { useFirstRun } from './firstRun';
@@ -94,7 +95,7 @@ function ReviewStep({ routeId, minutes }: { routeId: string; minutes: MinutesLin
     setStarting(true);
     setMessage('');
     try {
-      const node = await startReview({ routeId, api: reviewApi, inPlace: true, navigate: (to) => void navigate({ to }), alive: () => alive.current });
+      const node = await startReview({ routeId, api: reviewApi, inPlace: true, navigate: (to) => { stepControl(); void navigate({ to }); }, alive: () => alive.current });
       if (alive.current) setInline(node);
     } catch (e) {
       if (alive.current) setMessage(t(errorKey(e instanceof ApiError ? e.code : 'generic')));
@@ -155,6 +156,7 @@ export function StepView({ step, courseId, openLesson, onRated }:{ step: Step; c
           params={{ lessonId: step.lesson_id }}
           {...(step.cell_id === null ? {} : { hash: `cell-${step.cell_id}` })}
           className="button"
+          onClick={stepControl}
         >
           {t('home.button.resume')}
         </Link>

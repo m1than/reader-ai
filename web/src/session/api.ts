@@ -50,8 +50,24 @@ const segment = (value: string): string => encodeURIComponent(value);
 
 // Learner and session (SRV-LEARNER FR-LEARNER-3, -5, -7, -16).
 export type OpenBody = { session_id: string; lesson_id: string } | { session_id: string; route_id: string };
-export const openSession = (body: OpenBody) => call<SessionBody>('POST', '/api/learner/sessions', body);
-export const endSession = (sessionId: string, init?: Init) => call<unknown>('POST', `/api/learner/sessions/${segment(sessionId)}/end`, undefined, init);
+/** What the module learns of its sessions (FR-SESSION-14's measure): a session opened, a session about to end. */
+export interface SessionObserver {
+  opened?: (body: SessionBody) => void;
+  ending?: (sessionId: string) => void;
+}
+let observer: SessionObserver = {};
+export const observeSessions = (next: SessionObserver): void => {
+  observer = next;
+};
+export const openSession = async (body: OpenBody) => {
+  const opened = await call<SessionBody>('POST', '/api/learner/sessions', body);
+  observer.opened?.(opened);
+  return opened;
+};
+export const endSession = (sessionId: string, init?: Init) => {
+  observer.ending?.(sessionId);
+  return call<unknown>('POST', `/api/learner/sessions/${segment(sessionId)}/end`, undefined, init);
+};
 export const postEvents = (body: { events: unknown[] }) => call<{ results: EventResult[] }>('POST', '/api/learner/events', body);
 export const getState = (courseId: string) => call<StateBody>('GET', '/api/learner/state' + courseQuery(courseId));
 export const getRoutes = (courseId: string) => call<{ routes: RouteRow[] }>('GET', '/api/learner/routes' + courseQuery(courseId));

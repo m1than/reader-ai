@@ -20,6 +20,7 @@ import { CourseSidebar } from './CourseSidebar';
 import { Header } from './Header';
 import { LessonList } from './LessonList';
 import { queries } from './queries';
+import { navigated } from '../session/first-action';
 import { ShellContext } from './shell';
 
 const LESSON_ID = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/;
@@ -377,8 +378,14 @@ const routeTree = rootRoute.addChildren([
   goalRoute,
 ]);
 
-export const createAppRouter = (history: RouterHistory) =>
-  createRouter({ routeTree, history, defaultNotFoundComponent: NotFound });
+export const createAppRouter = (history: RouterHistory) => {
+  const router = createRouter({ routeTree, history, defaultNotFoundComponent: NotFound });
+  // WEB-SESSION FR-SESSION-14: an in-app navigation to another path (not the first load) restarts the first-action window.
+  router.subscribe('onResolved', (e) => {
+    if (e.fromLocation !== undefined && e.pathChanged) navigated();
+  });
+  return router;
+};
 
 /** True when a raw path addresses the lesson route with an id outside the pattern (checked before routing, since a
  * router may normalise `..`). */

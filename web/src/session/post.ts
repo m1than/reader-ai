@@ -6,16 +6,20 @@ import { createPoster, type Poster } from './events';
 import { createQueue, type QueuedEvent } from './queue';
 import { withRenewal } from './renew';
 import { renewSession, statused } from './session';
+import { withStudyAction } from './study-action';
 
 const queue = createQueue({ send: (event) => statused(postEvents)({ events: [event] }) });
 
 // A post refused session_ended opens a new session for the view that held it (FR-SESSION-3); the posts after go into it.
+// The first study action of a session posts its habit entry (FR-SESSION-14), from the session the post was accepted into.
 export const poster: Poster = withRenewal(
-  createPoster({
-    api: {
-      postEvents: (body) => queue.enqueue(body.events[0] as QueuedEvent),
-    },
-  }),
+  withStudyAction(
+    createPoster({
+      api: {
+        postEvents: (body) => queue.enqueue(body.events[0] as QueuedEvent),
+      },
+    }),
+  ),
   renewSession,
 );
 

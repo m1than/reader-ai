@@ -23,7 +23,8 @@ export const readFocus = (): boolean => {
 
 const NON_TEXT_INPUTS = new Set(['button', 'checkbox', 'radio', 'submit', 'reset', 'range', 'color', 'file', 'image']);
 
-const isTextField = (el: HTMLElement): boolean => {
+/** A `textarea`, an `input` that takes typed text, or a contenteditable element (WEB-SESSION FR-SESSION-14's text field). */
+export const isTextField = (el: HTMLElement): boolean => {
   if (el.tagName === 'TEXTAREA' || el.isContentEditable) return true;
   return el.tagName === 'INPUT' && !NON_TEXT_INPUTS.has((el as HTMLInputElement).type);
 };

@@ -36,6 +36,10 @@
 //            READER_LIVE_OUT/manage-created.json first, and web_live.py removes exactly that course's rows by plan
 //            id afterwards (the audit rows stay: SRV-EVENTS keeps them append-only, ids only). Needs the pilot
 //            material imported. Spends nothing.
+//   session  WEB-SESSION NFR-SESSION-2 [live]: the home's step must be `resume` (else `precondition: due card` or
+//            `precondition: offered route`, nothing driven); then Resume and Run in the browser, and the deltas of
+//            GET /api/habit/metrics `first_action.count` and `first_action.within_nfr` are +1 each. Run it alone with
+//            e2e/live/session.sh. Spends nothing.
 //   tutor-bench  SRV-TUTOR's bench (VEC-TUTOR-7): questions-v2 with v03 → t01 (40) over the HTTP API; ≈ $1.9, the
 //            driver stops before a question that could take the recorded spend over $12 (40 × question_cap_usd).
 //            READER_TUTOR_BENCH_DRY=1: only the predictor (POST /api/find) for the 40, no question asked, $0.
@@ -1041,6 +1045,50 @@ test('manage: the scratch course is deleted again for the cleanup', async () => 
   onlyScratch();
   await softDeleteScratch();
   expect(await stateOf(scratch.courseId)).toBe('deleted');
+});
+
+// WEB-SESSION NFR-SESSION-2 [live] (FR-SESSION-14, INV-SESSION-5; e2e/live/session.sh runs this step alone): the lab resume
+// path on the running stack. The chosen course is the home's (WEB-SESSION open point 2): the first course, by
+// `course_position`, with a published lesson. Precondition, checked first and driving nothing: the home's step is `resume`,
+// that is `GET /api/habit/plan` has `entry.kind` `resume` (no due card) and `GET /api/learner/routes` lists no route;
+// otherwise the step fails with the named reason `precondition: due card` or `precondition: offered route`. Then
+// `GET /api/habit/metrics`, the click on Resume and on Run in the browser, and the metrics again: the deltas of
+// `first_action.count` and `first_action.within_nfr` are each +1 (the totals carry earlier entries). Spends nothing.
+test('session: the lab resume path records one first action within the budget', async () => {
+  only('session');
+  test.setTimeout(120_000);
+  type Metrics = { first_action: { count: number; within_nfr: number } };
+  const rows = ((await (await api.get('/api/lessons')).json()) as { lessons: { course_id: string; latest_sha256: string | null; course_position?: number | null }[] }).lessons;
+  const published = rows.filter((l) => l.latest_sha256 !== null).sort((a, b) => (a.course_position ?? Infinity) - (b.course_position ?? Infinity));
+  expect(published.length, 'a published lesson to study').toBeGreaterThan(0);
+  const course = published[0]!.course_id;
+  const q = `?course_id=${encodeURIComponent(course)}`;
+  const fail = (reason: string): never => {
+    results.session = { ...(results.session as object), precondition_failed: reason };
+    throw new Error(reason);
+  };
+  const plan = (await (await api.get(`/api/habit/plan${q}`)).json()) as { entry: { kind: string } };
+  const routes = ((await (await api.get(`/api/learner/routes${q}`)).json()) as { routes: unknown[] }).routes;
+  results.session = { course_id: course, plan_entry: plan.entry.kind, offered_routes: routes.length };
+  if (plan.entry.kind === 'recall') fail('precondition: due card');
+  if (plan.entry.kind === 'review' || routes.length > 0) fail('precondition: offered route');
+  if (plan.entry.kind !== 'resume') fail(`precondition: the home's step is ${plan.entry.kind}, not resume`);
+  const metrics = async () => ((await (await api.get(`/api/habit/metrics${q}`)).json()) as Metrics).first_action;
+  const before = await metrics();
+
+  const t0 = now();
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Resume' }).click();
+  await expect(page).toHaveURL(/\/lessons\/[^/]+#cell-/);
+  await page.getByRole('button', { name: 'Run' }).first().click();
+  let after = before;
+  for (let i = 0; i < 40 && after.count === before.count; i += 1) {
+    await sleep(500);
+    after = await metrics();
+  }
+  const delta = { count: after.count - before.count, within_nfr: after.within_nfr - before.within_nfr };
+  results.session = { ...(results.session as object), before, after, delta, wall_ms: Math.round(now() - t0) };
+  expect(delta, 'first_action deltas after one lab resume').toEqual({ count: 1, within_nfr: 1 });
 });
 
 // SRV-TUTOR NFR-TUTOR-1..3 over the HTTP API (VEC-TUTOR-7): questions-v2 with v03 → t01 (40 independent questions),

@@ -1,59 +1,128 @@
 // @trace FR-SESSION-6 FR-SESSION-14 NFR-SESSION-1 NFR-SESSION-2 INV-SESSION-5 VEC-SESSION-2
-// [browser] Red (V.web-session). The friction paths of VEC-SESSION-2 (spec/fixtures/WEB-SESSION/friction.yaml), each
-// against the stub API with no added latency. All tests here are skipped: blocked on the owner's ADR-0010 decision.
-// blocked: V.web-session-friction (ADR-0010 thresholds await the owner)
-import { expect, test } from '@playwright/test';
+// [browser] The friction paths of VEC-SESSION-2 (spec/fixtures/WEB-SESSION/friction.yaml), each against the test server's
+// stub API with no added latency: the first study action posts one habit entry whose `interactions` is the path's count
+// and whose `elapsed_ms` is within NFR-SESSION-2; every `budget: true` path is within NFR-SESSION-1. The thresholds are
+// read from the spec (ADR-0010's Easy row, accepted by the owner 2026-12-08).
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parse } from 'yaml';
 
-const REASON = 'blocked: V.web-session-friction (ADR-0010 thresholds await the owner)';
+const spec = parse(readFileSync(join(__dirname, '..', '..', '..', 'spec/modules/WEB-SESSION.yaml'), 'utf8')) as { nfr: { id: string; threshold: number }[] };
+const MAX_INTERACTIONS = spec.nfr.find((n) => n.id === 'NFR-SESSION-1')!.threshold;
+const MAX_ELAPSED_MS = spec.nfr.find((n) => n.id === 'NFR-SESSION-2')!.threshold;
 
-type Step = { click: string } | { type: string } | { press: string };
-// The budget paths of VEC-SESSION-2 (`budget: true`), with the interactions they expect. `start` is the page the path begins on.
-const PATHS: { id: string; start: string; steps: Step[]; interactions: number }[] = [
-  { id: 'recall', start: '/', steps: [{ click: 'Show answer' }, { click: 'Good' }], interactions: 2 },
-  { id: 'lab-resume-pointer', start: '/', steps: [{ click: 'Resume' }, { click: 'Run' }], interactions: 2 },
-  { id: 'first-time-lab', start: '/', steps: [{ click: 'Resume' }, { click: 'Run' }], interactions: 2 },
-  { id: 'first-time-choice', start: '/', steps: [{ click: 'Resume' }, { click: 'Safety' }], interactions: 2 },
-  { id: 'review-choice', start: '/', steps: [{ click: 'Start review' }, { click: 'Safety' }], interactions: 2 },
-  { id: 'review-number', start: '/', steps: [{ click: 'Start review' }, { type: '3' }, { press: 'Enter' }], interactions: 2 },
-  { id: 'recall-then-resume', start: '/', steps: [{ click: 'Show answer' }, { click: 'Good' }, { click: 'Resume' }, { click: 'Run' }], interactions: 2 },
+const COURSE = '11111111-1111-4111-8111-111111111111';
+const A1 = 'a1000000-0000-4000-8000-000000000001';
+const A2 = 'a1000000-0000-4000-8000-000000000002';
+
+// `focused`: the item renders in place with its field focused (VEC-SESSION-2), so typing waits for that field.
+type Step = { click: string; role?: 'link' | 'button' } | { focused: string } | { type: string } | { press: string };
+interface Path {
+  id: string;
+  /** The test server's named learner state (`POST /__test__/<state>`), `reset` for its default. */
+  state: string;
+  pointer?: { lesson_id: string; cell_id: string };
+  steps: Step[];
+  interactions: number;
+  /** One habit entry per session that has a study action. */
+  entries: number;
+  budget: boolean;
+}
+const resume: Step = { click: 'Resume', role: 'link' };
+const PATHS: Path[] = [
+  { id: 'recall', state: 'recall-first', steps: [{ click: 'Show answer' }, { click: 'Good' }], interactions: 2, entries: 1, budget: true },
+  { id: 'lab-resume-pointer', state: 'no-route', pointer: { lesson_id: A2, cell_id: 'lab-a2' }, steps: [resume, { click: 'Run' }], interactions: 2, entries: 1, budget: true },
+  { id: 'first-time-lab', state: 'no-route', steps: [resume, { click: 'Run' }], interactions: 2, entries: 1, budget: true },
+  { id: 'first-time-choice', state: 'first-choice', steps: [resume, { click: 'Safety' }], interactions: 2, entries: 1, budget: true },
+  { id: 'review-choice', state: 'reset', steps: [{ click: 'Start review' }, { click: 'Safety' }], interactions: 2, entries: 1, budget: true },
+  { id: 'review-number', state: 'review-number', steps: [{ click: 'Start review' }, { focused: 'Your number' }, { type: '3' }, { press: 'Enter' }], interactions: 2, entries: 1, budget: true },
+  { id: 'review-exact', state: 'review-exact', steps: [{ click: 'Start review' }, { focused: 'Your answer' }, { type: 'Raft' }, { press: 'Enter' }], interactions: 2, entries: 1, budget: true },
+  { id: 'review-self', state: 'review-self', steps: [{ click: 'Start review' }, { click: 'Show the answer' }, { click: 'I was right' }], interactions: 3, entries: 1, budget: false },
+  { id: 'second-card-other-lesson', state: 'recall-a2-then-a1', steps: [{ click: 'Show answer' }, { click: 'Good' }, { click: 'Show answer' }, { click: 'Good' }], interactions: 2, entries: 2, budget: true },
+  {
+    id: 'recall-then-resume',
+    state: 'recall-a2-first',
+    pointer: { lesson_id: A1, cell_id: 'lab-a1' },
+    steps: [{ click: 'Show answer' }, { click: 'Good' }, resume, { click: 'Run' }],
+    interactions: 2,
+    entries: 2,
+    budget: true,
+  },
 ];
 
+interface Entry {
+  id: string;
+  course_id: string;
+  session_id: string;
+  interactions: number;
+  elapsed_ms: number;
+}
+
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** Sets the path's state and pointer, loads `/`, runs the steps and returns the habit entries posted. */
+const run = async (page: Page, request: APIRequestContext, path: Path): Promise<Entry[]> => {
+  await request.post('/__test__/reset');
+  if (path.state !== 'reset') await request.post(`/__test__/${path.state}`);
+  await page.goto('/');
+  if (path.pointer !== undefined) {
+    const me = (await (await request.get('/api/me')).json()) as { id: string };
+    await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [`reader.session.resume.${me.id}`, JSON.stringify({ course_id: COURSE, ...path.pointer })]);
+  }
+  // The window starts at the page load: load again so the setup above is not in it.
+  const entries: Entry[] = [];
+  await page.route('**/api/habit/entries', async (route) => {
+    entries.push(route.request().postDataJSON() as Entry);
+    await route.continue();
+  });
+  await page.reload();
+  for (const step of path.steps) {
+    if ('click' in step) await page.getByRole(step.role ?? 'button', { name: step.click }).first().click();
+    else if ('focused' in step) await expect(page.getByLabel(step.focused)).toBeFocused();
+    else if ('type' in step) await page.keyboard.type(step.type);
+    else await page.keyboard.press(step.press);
+  }
+  await expect.poll(() => entries.length).toBe(path.entries);
+  // no further entry for the same sessions
+  await page.waitForTimeout(500);
+  expect(entries).toHaveLength(path.entries);
+  return entries;
+};
+
+test.afterEach(async ({ request }) => {
+  await request.post('/__test__/reset');
+});
+
+test('the thresholds are ADR-0010 Easy row: 2 interactions and 10 000 ms', () => {
+  expect([MAX_INTERACTIONS, MAX_ELAPSED_MS]).toEqual([2, 10_000]);
+});
+
 for (const path of PATHS) {
-  test.skip(`VEC-SESSION-2 ${path.id}: the first study action posts interactions ${path.interactions} (FR-SESSION-14, INV-SESSION-5) (${REASON})`, async ({ page }) => {
-    const entries: { interactions: number; elapsed_ms: number }[] = [];
-    await page.route('**/api/habit/entries', async (route) => {
-      entries.push(route.request().postDataJSON() as { interactions: number; elapsed_ms: number });
-      await route.continue();
-    });
-    await page.goto(path.start);
-    for (const step of path.steps) {
-      if ('click' in step) await page.getByRole('button', { name: step.click }).first().click();
-      else if ('type' in step) await page.keyboard.type(step.type);
-      else await page.keyboard.press(step.press);
+  test(`VEC-SESSION-2 ${path.id}: the first study action posts interactions ${path.interactions}${path.budget ? ' within the budget' : ' (outside the budget)'} (FR-SESSION-14, INV-SESSION-5, NFR-SESSION-1, NFR-SESSION-2)`, async ({ page, request }) => {
+    const entries = await run(page, request, path);
+    // the last entry is the last session's (the recall paths with two sessions post one entry each)
+    const last = entries[entries.length - 1]!;
+    expect(last.interactions).toBe(path.interactions);
+    if (path.budget) expect(last.interactions).toBeLessThanOrEqual(MAX_INTERACTIONS);
+    else expect(last.interactions).toBeGreaterThan(MAX_INTERACTIONS);
+    for (const e of entries) {
+      expect(e.elapsed_ms).toBeGreaterThanOrEqual(0);
+      expect(e.elapsed_ms).toBeLessThanOrEqual(MAX_ELAPSED_MS);
     }
-    await expect.poll(() => entries.length).toBe(1);
-    expect(entries[0]!.interactions).toBe(path.interactions);
+    if (path.entries === 2) expect(entries[0]!.interactions).toBe(2);
   });
 }
 
-test.skip(`FR-SESSION-14: the posted entry equals the counted values; the api stub sees one post per session (${REASON})`, async ({ page }) => {
-  const entries: unknown[] = [];
-  await page.route('**/api/habit/entries', async (route) => {
-    entries.push(route.request().postDataJSON());
-    await route.continue();
-  });
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Show answer' }).click();
-  await page.getByRole('button', { name: 'Good' }).click();
-  await expect.poll(() => entries.length).toBe(1);
-});
-
-test.skip(`NFR-SESSION-1: counted pointer clicks and key presses stay at 2 or fewer on every budget path (${REASON})`, async () => {
-  expect(PATHS.every((p) => p.interactions <= 2)).toBe(true);
-});
-
-test.skip(`NFR-SESSION-2: the first study action lands within 10 000 ms of the window start on the stub API (${REASON})`, async ({ page }) => {
-  await page.goto('/');
-  const elapsed = await page.evaluate(() => performance.now());
-  expect(elapsed).toBeLessThan(10_000);
+test('FR-SESSION-14: the posted entry equals the counted values; the api stub sees one post per session', async ({ page, request }) => {
+  const entries = await run(page, request, PATHS[0]!);
+  const [entry] = entries as [Entry];
+  expect(Object.keys(entry).sort()).toEqual(['course_id', 'elapsed_ms', 'id', 'interactions', 'session_id']);
+  expect(entry.id).toMatch(UUID_V4);
+  expect(entry.session_id).toMatch(UUID_V4);
+  expect(entry.course_id).toBe(COURSE);
+  expect(entry.interactions).toBe(2);
+  expect(Number.isInteger(entry.elapsed_ms)).toBe(true);
+  // `run` waited for the one expected entry and then 500 ms more: the stub saw one post for the one session.
+  expect(entries).toHaveLength(1);
 });
