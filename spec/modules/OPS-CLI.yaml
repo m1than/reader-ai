@@ -360,7 +360,7 @@ requirements:
       `course_sectors` and SRV-RECALL's `recall_settings`; the classification test lists them, its comment cites this line.
       Integration note 2026-12-08 (wave5 merge of A1): SRV-EVENTS' `events` and SRV-NOTIFY's `notify_links`, `notify_prefs`,
       `notify_link_tokens` and `notify_deliveries` are owner data (`owner_id: true`, the data class); SRV-NOTIFY's
-      `notify_telegram_state` is `system: true` (the system class, like SRV-EVENTS' job tables).
+      `notify_telegram_state` is `system: true` (the system class, like SRV-EVENTS' job tables); the test's comment lists them.
       Why both: the row check is the safety rule (a
       restore never discards data), and `--clean --if-exists` lets the archive replace the empty schema that migrations
       created at first start instead of failing on existing objects. The `-Fc` archive holds one database and no roles or

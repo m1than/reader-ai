@@ -51,7 +51,7 @@ DATA_TABLES = (
     "webauthn_credentials",
     # owner data: SRV-PIPELINE (sector_proposals, course_sectors), SRV-RECALL (recall_settings)
     "course_sectors", "recall_settings", "sector_proposals",
-    # owner data: SRV-EVENTS (events), SRV-NOTIFY (notify_links, notify_prefs, notify_link_tokens, notify_deliveries)
+    # owner data: SRV-EVENTS (events); SRV-NOTIFY (notify_links, notify_prefs, notify_link_tokens, deliveries)
     "events", "notify_links", "notify_prefs", "notify_link_tokens", "notify_deliveries",
 )  # fmt: skip
 
