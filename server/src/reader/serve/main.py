@@ -300,7 +300,7 @@ def _run_mcp(env: Env, bind: str, stdio: bool) -> None:
     target = _target(env)
     host, port = _bind(bind)
 
-    async def run() -> None:
+    async def run(bearer: str | None) -> None:
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGTERM, signal.SIGINT):
@@ -310,9 +310,7 @@ def _run_mcp(env: Env, bind: str, stdio: bool) -> None:
             if not await wait_for_heads(engine, stop, on_error=lambda: _line("database_unreachable")):
                 return
             if stdio:
-                bearer, token = token, None
                 token_id = await mcp_serve.start_principal(engine, bearer)
-                bearer = None
                 if token_id is None:
                     raise Failure("token_invalid")
                 serving_logs()
@@ -323,7 +321,7 @@ def _run_mcp(env: Env, bind: str, stdio: bool) -> None:
         finally:
             await engine.dispose()
 
-    asyncio.run(run())
+    asyncio.run(run(token))
 
 
 def run(argv: list[str], environ: Mapping[str, str]) -> int:
