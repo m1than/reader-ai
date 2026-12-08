@@ -216,7 +216,6 @@ export function AnswerItem(props: AnswerItemProps) {
       </button>
       {refusal && outcome === null ? <p role="alert">{refusal}</p> : null}
       {/* Rendered once the attempt has an outcome: an empty status is zero-size and hides the first answer's line. */}
-      {/* Rendered once the attempt has an outcome: an empty status is zero-size and hides the first answer's line. */}
       {outcome !== null ? (
         <p role="status" tabIndex={-1} ref={outcomeLine}>
           {line}

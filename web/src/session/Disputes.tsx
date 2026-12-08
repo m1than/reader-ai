@@ -107,19 +107,26 @@ export function DisputeDialog({
     });
   };
 
+  // Send is disabled while its post runs: a second click posted a second dispute.
+  const [posting, setPosting] = useState(false);
   const send = async () => {
-    if (codePoints(reason) > REASON_MAX || firstLesson === undefined) return;
-    const body = await sessions.open(firstLesson);
-    if (body === null) return;
-    const event = buildEvent('dispute', {
-      session_id: body.session_id,
-      statement_id: statement.statement_id,
-      ...(reason.trim() === '' ? {} : { reason }),
-    });
-    await api.postEvent(event);
-    setSessionId(body.session_id);
-    setServed(body.served);
-    onDisputed?.({ ...statement, disputed: true });
+    if (posting || codePoints(reason) > REASON_MAX || firstLesson === undefined) return;
+    setPosting(true);
+    try {
+      const body = await sessions.open(firstLesson);
+      if (body === null) return;
+      const event = buildEvent('dispute', {
+        session_id: body.session_id,
+        statement_id: statement.statement_id,
+        ...(reason.trim() === '' ? {} : { reason }),
+      });
+      await api.postEvent(event);
+      setSessionId(body.session_id);
+      setServed(body.served);
+      onDisputed?.({ ...statement, disputed: true });
+    } finally {
+      setPosting(false);
+    }
   };
 
   const notNow = () => {
@@ -142,7 +149,7 @@ export function DisputeDialog({
             {t('dispute.reason')}
             <textarea value={reason} onChange={(e) => setReason(e.target.value)} />
           </label>
-          <button type="button" onClick={() => void send()} disabled={codePoints(reason) > REASON_MAX}>
+          <button type="button" onClick={() => void send()} disabled={posting || codePoints(reason) > REASON_MAX}>
             {t('dispute.send')}
           </button>
           <button type="button" onClick={notNow}>

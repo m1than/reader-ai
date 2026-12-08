@@ -37,7 +37,8 @@ export function HabitSetup({ courseId, api }: { courseId: string; api: Intention
   const t = useT('session', en);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [loaded, setLoaded] = useState(false);
-  const [missing, setMissing] = useState(false);
+  // What the last Save refused: the place or the cue time, or an optional field that is too long or holds a refused character.
+  const [missing, setMissing] = useState<false | 'required' | 'optional'>(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -79,7 +80,7 @@ export function HabitSetup({ courseId, api }: { courseId: string; api: Intention
     setMissing(false);
     const place = checkedHabitText(fields.place, 120, 'place');
     if (place === null) {
-      setMissing(true);
+      setMissing('required');
       return;
     }
     // An optional field is null when empty after the server's trim, its cleaned text when valid, and refused (not sent)
@@ -92,8 +93,12 @@ export function HabitSetup({ courseId, api }: { courseId: string; api: Intention
     const stack = optional(fields.stack, 120);
     const obstacle = optional(fields.obstacle, 500);
     const ifThen = optional(fields.if_then, 500);
-    if ((cue !== '' && !isCueTime(cue)) || stack === undefined || obstacle === undefined || ifThen === undefined) {
-      setMissing(true);
+    if (cue !== '' && !isCueTime(cue)) {
+      setMissing('required');
+      return;
+    }
+    if (stack === undefined || obstacle === undefined || ifThen === undefined) {
+      setMissing('optional');
       return;
     }
     try {
@@ -138,7 +143,7 @@ export function HabitSetup({ courseId, api }: { courseId: string; api: Intention
             {t('habit.if_then')}
             <input type="text" value={fields.if_then} onChange={set('if_then')} />
           </label>
-          {missing ? <p role="alert">{t('habit.check')}</p> : null}
+          {missing === false ? null : <p role="alert">{t(missing === 'optional' ? 'habit.check_optional' : 'habit.check')}</p>}
           <button type="submit">{t('habit.save')}</button>
         </form>
       ) : null}

@@ -12,7 +12,8 @@ const flat: Readonly<Record<string, string>> = {
   'habit.if_then': 'If … then … (optional)',
   'habit.save': 'Save',
   'habit.saved': 'Saved.',
-  'habit.check': 'Check the highlighted fields.',
+  'habit.check': 'Check the place and the cue time (24-hour HH:MM).',
+  'habit.check_optional': 'An optional field is too long or holds a character that is not allowed. Shorten it or clear it.',
   // progress (FR-SESSION-13)
   'progress.tracker': 'Habit tracker',
   'progress.tracker_empty': 'No study days yet.',

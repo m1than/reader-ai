@@ -153,22 +153,34 @@ export function ReviewRoute({
     };
   }, [routeId, courseId, takeOver, api]);
 
+  // Start and Decline each open a session: while one runs, both buttons are disabled (a second click opened a second session).
+  const [running, setRunning] = useState(false);
   const start = async () => {
-    const opened = await api.openSession({ session_id: crypto.randomUUID(), route_id: routeId });
-    held.current = opened.session_id;
-    // Left while the open was in flight: the session is ended at once.
-    if (!mounted.current) end(true);
-    setSession({ session_id: opened.session_id, served: opened.served, answered: [] });
+    setRunning(true);
+    try {
+      const opened = await api.openSession({ session_id: crypto.randomUUID(), route_id: routeId });
+      held.current = opened.session_id;
+      // Left while the open was in flight: the session is ended at once.
+      if (!mounted.current) end(true);
+      setSession({ session_id: opened.session_id, served: opened.served, answered: [] });
+    } finally {
+      if (mounted.current) setRunning(false);
+    }
   };
 
   // Decline (FR-SESSION-9): the decline's session shows its served checks, and "Not now" ends it.
   const decline = async () => {
     if (!route) return;
-    const opened = await declineRoute({ route: { route_id: route.id, items: route.items }, api });
-    if (opened === null) return setDeclined(true);
-    held.current = opened.session_id;
-    if (!mounted.current) end(true);
-    setDeclining(opened);
+    setRunning(true);
+    try {
+      const opened = await declineRoute({ route: { route_id: route.id, items: route.items }, api });
+      if (opened === null) return setDeclined(true);
+      held.current = opened.session_id;
+      if (!mounted.current) end(true);
+      setDeclining(opened);
+    } finally {
+      if (mounted.current) setRunning(false);
+    }
   };
 
   if (declining !== null) {
@@ -208,11 +220,11 @@ export function ReviewRoute({
     <section aria-label={t('review.region')}>
       <p>{t('review.minutes', { minutes: route.minutes })}</p>
       {route.optional ? <p className="muted">{t('review.optional')}</p> : null}
-      <button type="button" onClick={() => void start()}>
+      <button type="button" onClick={() => void start()} disabled={running}>
         {t('review.start')}
       </button>
       {route.optional ? (
-        <button type="button" onClick={() => void decline()}>
+        <button type="button" onClick={() => void decline()} disabled={running}>
           {t('review.decline')}
         </button>
       ) : null}

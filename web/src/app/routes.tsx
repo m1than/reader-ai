@@ -203,7 +203,9 @@ const lessonRoute = createRoute({
           </div>
         }
       >
-        <LessonPage lessonId={lessonId} />
+        {/* Keyed by the lesson: the router keeps the component across a param change, and a session, the pinned revision and
+            the counts belong to one lesson (code review round 2, finding 10). */}
+        <LessonPage key={lessonId} lessonId={lessonId} />
       </Suspense>
     );
   },

@@ -11,7 +11,8 @@ const flat: Readonly<Record<string, string>> = {
   'habit.if_then': 'Если … то … (необязательно)',
   'habit.save': 'Сохранить',
   'habit.saved': 'Сохранено.',
-  'habit.check': 'Проверьте выделенные поля.',
+  'habit.check': 'Проверьте место и время подсказки (24 часа, ЧЧ:ММ).',
+  'habit.check_optional': 'Необязательное поле слишком длинное или содержит недопустимый символ. Сократите его или очистите.',
   // progress (FR-SESSION-13)
   'progress.tracker': 'Трекер привычки',
   'progress.tracker_empty': 'Дней занятий пока нет.',
