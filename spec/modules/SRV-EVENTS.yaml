@@ -1173,4 +1173,36 @@ tests_planned:
 # (test_dev_db.py's refusal oracle is unchanged). test_append_db.py's downgrade test called `alembic_config` with an engine
 # and `command.downgrade` outside a connection; it now calls `reader.db.downgrade(engine, "events")`, which is the
 # library's own path; the oracle (the downgrade drops only the event objects) is unchanged.
+# Green note 2026-12-08 (test_lane_start.py, SRV-EVENTS FR-EVENTS-49): `_run_worker` was called with env=None, which the
+# notify lane's `_lane_secrets` dereferences (`env.config`), so the tests failed before the worker start they assert. Each
+# test now passes a minimal `Env.read({READER_CONFIG, READER_SECRETS_ROOT})` built in a tmp directory, as the serve tests
+# build one; the config file is never read (`_settings` is patched). Assertions unchanged. The fake `serving_secrets` returned
+# a tuple of values; SRV-NOTIFY's returns a mapping of reference to `Secret` (FR-NOTIFY-17), so the fake now does too.
+# Green note 2026-12-08 (test_order_db.py, FR-EVENTS-43/44, REF-EVENTS-8): the NOTIFY test's listener ran `LISTEN` inside an
+# ordinary transaction, where a notification is held until that transaction ends (the production listener is AUTOCOMMIT,
+# listener.py); the test now opens its listener in AUTOCOMMIT as the production one does. Oracle unchanged.
+# Same date, test_order_db.py's RDEV-lock test: `append` took the SQLAlchemy transaction object where it takes the
+# connection (`begin() as conn`); oracle unchanged.
+# Same date, test_order_db.py's commit-time-failure test: its deferred failure sat on t_state, and PostgreSQL ran it before
+# events_commit, so no position was drawn and no hole was left (the sequence never advanced). The failure is now a deferred
+# trigger on `events` named after events_commit (same-event triggers on one relation fire in name order), and the test
+# checks `is_called` (last_value stays 1 on the first draw). Oracle: a hole, a zero-row commit, unchanged.
+# Green note 2026-12-08 (test_registry.py, FR-EVENTS-40, the `secret field` case): the fake payload model could not be built,
+# because pydantic has no schema for `Secret`; `arbitrary_types_allowed` lets the model hold the field, so the refusal
+# (`secret_in_payload`) is what the case reaches. Oracle unchanged.
+# Same file, the import-order case: `reader.events` re-exports a function named `registry`, so `reader.events.registry`
+# in the subprocess resolved to that function, not the module; the subprocess now imports `load_registry` from the module.
+# Oracle unchanged.
+# Green note 2026-12-08 (test_sse_db.py, FR-EVENTS-44's Last-Event-ID refusals, the non-ASCII digit case): httpx refuses to
+# send a non-ASCII header str; the value now goes as its UTF-8 bytes, the bytes a client sends. The server still answers
+# 400 `last_event_id_invalid`. Oracle unchanged.
+# Same file: the served-app client (`_client`) carried no session cookie, so every stream answered 401 before its
+# assertions (FR-EVENTS-44: a session is required). `_client(api)` now takes the api client's cookies. Oracle unchanged.
+# And the reader helper `_read` folded the `retry: 3000` field into the start message; FR-EVENTS-44 writes `retry` before
+# `id` in the start message's block, so the helper now skips the `retry` field. The start message is `{id}` as the oracle says.
+# Same file, the ninth-stream test: its "slot freed" request was a plain `client.get` on the endless SSE route, which waits
+# for a body that never ends (ReadTimeout). It is now a streamed request that reads the 200 status and closes. Oracle unchanged.
+# Same file, INV-EVENTS-11's random-reconnect test: each cut was a count of events for one connection, so the cuts summed
+# past 200 and the last connection waited for events that never came. A cut is now an absolute position in the reader's
+# stream (the docstring's "reconnects at 10 random points"); the connection reads up to it. Oracle unchanged.
 

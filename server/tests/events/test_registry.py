@@ -28,7 +28,8 @@ def _module(*kinds: Any) -> types.ModuleType:
 def _payload(forbid: bool = True, **fields: Any) -> Any:
     from pydantic import ConfigDict, create_model
 
-    config = ConfigDict(extra="forbid") if forbid else ConfigDict()
+    # arbitrary_types_allowed: the `Secret` refusal case needs a model that holds a Secret field to be built at all.
+    config = ConfigDict(extra="forbid" if forbid else "ignore", arbitrary_types_allowed=True)
     return create_model("P", __config__=config, **fields)
 
 
@@ -125,8 +126,8 @@ def test_importing_the_package_imports_no_kind_module_and_kind_modules_do_not_cy
         "kinds = ('reader.events.dev', 'reader.notify.events')\n"
         "print('loaded-early', [m for m in kinds if m in sys.modules])\n"
         "import reader.notify.events\n"
-        "import reader.events.registry\n"
-        "print('cycle-free', reader.events.registry.load_registry() is not None)\n"
+        "from reader.events.registry import load_registry\n"  # not `reader.events.registry.x`: the package re-exports a function of that name
+        "print('cycle-free', load_registry() is not None)\n"
     )
     result = subprocess.run(  # noqa: S603 (this interpreter, a fixed argv)
         [sys.executable, "-c", code], capture_output=True, text=True, check=False, timeout=120

@@ -11,11 +11,21 @@ monkeypatch it there), with the same arguments the lane has: the config path and
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from .conftest import require_events
+
+
+def _env(tmp_path: Path) -> Any:
+    """A minimal serve Env, built as the serve tests build one (`Env.read` over the environment's paths). Its
+    config is never read: `_settings` is patched in every test here."""
+    from reader.serve import main
+
+    environ = {"READER_CONFIG": str(tmp_path / "reader.yaml"), "READER_SECRETS_ROOT": str(tmp_path / "none")}
+    return main.Env.read(environ)
 
 
 def _patch_worker(monkeypatch: pytest.MonkeyPatch, order: list[str], received: dict[str, Any]) -> None:
@@ -47,7 +57,7 @@ def _patch_worker(monkeypatch: pytest.MonkeyPatch, order: list[str], received: d
 
 
 def test_the_notify_lane_resolves_its_secrets_once_after_the_logs_and_passes_them(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     require_events()
     from reader.notify import config as notify_config
@@ -57,12 +67,15 @@ def test_the_notify_lane_resolves_its_secrets_once_after_the_logs_and_passes_the
     received: dict[str, Any] = {}
     _patch_worker(monkeypatch, order, received)
 
-    def serving_secrets(*_a: Any, **_kw: Any) -> tuple[str, ...]:
+    def serving_secrets(*_a: Any, **_kw: Any) -> dict[str, Any]:
+        """SRV-NOTIFY's `serving_secrets`: each reference maps to its resolved `Secret`."""
+        from reader.config import Secret
+
         order.append("secrets")
-        return ("bot-token-canary",)
+        return {"secret://hostfile/telegram-bot-token": Secret("bot-token-canary")}
 
     monkeypatch.setattr(notify_config, "serving_secrets", serving_secrets)
-    main._run_worker(None, "notify")  # type: ignore[arg-type]
+    main._run_worker(_env(tmp_path), "notify")
     assert order.count("secrets") == 1
     assert order.index("logs") < order.index("secrets") < order.index("run")
     assert received["lane"] == "notify"
@@ -71,7 +84,7 @@ def test_the_notify_lane_resolves_its_secrets_once_after_the_logs_and_passes_the
 
 
 def test_a_notify_config_error_exits_non_zero_with_one_line_and_no_value(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     require_events()
     from reader.notify import config as notify_config
@@ -86,7 +99,7 @@ def test_a_notify_config_error_exits_non_zero_with_one_line_and_no_value(
 
     monkeypatch.setattr(notify_config, "serving_secrets", failing)
     with pytest.raises(SystemExit) as caught:
-        main._run_worker(None, "notify")  # type: ignore[arg-type]
+        main._run_worker(_env(tmp_path), "notify")
     assert caught.value.code not in (0, None)
     assert "run" not in order
     captured = capsys.readouterr()
@@ -98,7 +111,7 @@ def test_a_notify_config_error_exits_non_zero_with_one_line_and_no_value(
 
 @pytest.mark.parametrize("lane", ["main", "judge"])
 def test_the_main_and_judge_lanes_never_resolve_notification_secrets(
-    monkeypatch: pytest.MonkeyPatch, lane: str
+    monkeypatch: pytest.MonkeyPatch, lane: str, tmp_path: Path
 ) -> None:
     require_events()
     from reader.notify import config as notify_config
@@ -109,7 +122,7 @@ def test_the_main_and_judge_lanes_never_resolve_notification_secrets(
     _patch_worker(monkeypatch, order, received)
     calls: list[str] = []
     monkeypatch.setattr(notify_config, "serving_secrets", lambda *a, **k: calls.append("called") or ())
-    main._run_worker(None, lane)  # type: ignore[arg-type]
+    main._run_worker(_env(tmp_path), lane)
     assert calls == []
     assert received["lane"] == lane
 

@@ -82,6 +82,8 @@ async def test_notify_carries_the_owner_after_commit_only(pg: Pg) -> None:
         owner = await make_user(engine)
         heard: list[str] = []
         async with engine.connect() as listener:
+            # AUTOCOMMIT as the production listener (listener.py): a notification is held until a transaction ends.
+            await listener.execution_options(isolation_level="AUTOCOMMIT")
             raw = await listener.get_raw_connection()
             await raw.driver_connection.add_listener("reader_events", lambda *a: heard.append(a[-1]))
             await listener.exec_driver_sql("SELECT 1")
@@ -107,8 +109,8 @@ async def test_an_appender_waits_for_the_rdev_lock_and_its_event_is_invisible_be
         appender = await engine.connect()
 
         async def commit_one() -> int:
-            async with appender.begin() as tx:
-                return await events.append(tx, "dev.ping", {"nonce": "held"}, owner_id=owner)
+            async with appender.begin():  # the transaction is the connection's; append takes the connection
+                return await events.append(appender, "dev.ping", {"nonce": "held"}, owner_id=owner)
 
         task = asyncio.create_task(commit_one())
         await asyncio.sleep(0.5)
@@ -137,15 +139,29 @@ async def test_a_commit_time_failure_after_the_position_leaves_a_hole(pg: Pg) ->
     events = require_events()
     async with migrated_engine(pg) as engine:
         owner = await make_user(engine)
-        await _state_table(engine)
-        before = await scalar(engine, "SELECT last_value FROM events_pos_seq")
+        async with engine.begin() as conn:
+            # Named after events_commit: PostgreSQL fires same-event triggers on one relation in name order, so the
+            # position is drawn first and this deferred failure comes after it at commit.
+            await conn.execute(
+                text(
+                    "CREATE FUNCTION zz_events_fail_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN"
+                    " RAISE EXCEPTION 'deferred failure'; END $$"
+                )
+            )
+            await conn.execute(
+                text(
+                    "CREATE CONSTRAINT TRIGGER zz_events_fail AFTER INSERT ON events DEFERRABLE INITIALLY DEFERRED"
+                    " FOR EACH ROW EXECUTE FUNCTION zz_events_fail_fn()"
+                )
+            )
+        assert await scalar(engine, "SELECT is_called FROM events_pos_seq") is False
         with pytest.raises(DBAPIError):
             async with engine.begin() as conn:
                 await events.append(conn, "dev.ping", {"nonce": "hole"}, owner_id=owner)
-                await conn.execute(text("INSERT INTO t_state (fail) VALUES (true)"))
         assert await scalar(engine, "SELECT count(*) FROM events") == 0
-        assert await scalar(engine, "SELECT last_value FROM events_pos_seq") > before  # the path ran: a hole
+        assert await scalar(engine, "SELECT is_called FROM events_pos_seq") is True  # the path ran: a hole
         async with engine.begin() as conn:
+            await conn.execute(text("DROP TRIGGER zz_events_fail ON events"))
             await events.append(conn, "dev.ping", {"nonce": "after"}, owner_id=owner)
         assert await scalar(engine, "SELECT count(*) FROM events WHERE pos IS NULL") == 0
 
