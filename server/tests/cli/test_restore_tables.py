@@ -53,6 +53,8 @@ DATA_TABLES = (
     "course_sectors", "recall_settings", "sector_proposals",
     # owner data: SRV-EVENTS (events); SRV-NOTIFY (notify_links, notify_prefs, notify_link_tokens, deliveries)
     "events", "notify_links", "notify_prefs", "notify_link_tokens", "notify_deliveries",
+    # owner data: SRV-HABIT (habit_intentions, habit_cues, habit_entries; owner_id: true)
+    "habit_cues", "habit_entries", "habit_intentions",
 )  # fmt: skip
 
 
