@@ -45,11 +45,14 @@ const ObservabilityPage = lazy(
 const FreshnessPage = lazy(withAreas(() => import('../fresh/FreshnessPage').then((m) => ({ default: m.FreshnessPage })), ['fresh']));
 // WEB-MANAGE FR-MANAGE-6: /settings, a lazy chunk with its own catalogues.
 const SettingsPage = lazy(withAreas(() => import('../manage/SettingsPage').then((m) => ({ default: m.SettingsPage })), ['manage', 'accounts']));
+// WEB-SESSION FR-SESSION-4: the home at `/`, a lazy chunk with the `session` catalogues (WEB-UI session_revision).
+const SessionHome = lazy(withAreas(() => import('../session/Home').then((m) => ({ default: m.SessionHome })), ['session']));
 // FR-UI-34: WEB-KB's G2 concept review, a lazy chunk with its own catalogues, for the owner only.
 const ConceptsPage = lazy(withAreas(() => import('../kb/ConceptsPage').then((m) => ({ default: m.ConceptsPage })), ['kb']));
 
 /** FR-UI-13 first run: an owner with no lessons and no material at all lands on /import (history replace). */
-function useFirstRun(lessons: LessonSummary[] | undefined) {
+/** Returns true while the owner's first-run decision is open (WEB-SESSION FR-SESSION-4: the home renders no step before it). */
+function useFirstRun(lessons: LessonSummary[] | undefined): boolean {
   const { api, plan } = useServices();
   const me = useQuery(queries(api).me());
   const navigate = useNavigate();
@@ -63,6 +66,11 @@ function useFirstRun(lessons: LessonSummary[] | undefined) {
   useEffect(() => {
     if (empty) void navigate({ to: '/import', replace: true });
   }, [empty, navigate]);
+  if (me.isPending) return true;
+  if (!owner) return false;
+  if (lessons === undefined) return true;
+  if (lessons.length > 0) return false;
+  return materials.isPending;
 }
 
 const useAppT = () => useT('app', en);
@@ -159,12 +167,24 @@ function Shell() {
   );
 }
 
-/** The home at `/` (WEB-SESSION FR-SESSION-4). Until its session module lands, the owner's first-run decision runs here. */
+/** The home at `/` (WEB-SESSION FR-SESSION-4, a lazy chunk with the `session` catalogues); the owner's first-run decision
+ * (FR-UI-13) runs before it renders. */
 function HomeRoute() {
   const { api } = useServices();
   const q = useQuery(queries(api).lessons());
-  useFirstRun(q.data?.lessons);
-  return <div className="page" />;
+  const deciding = useFirstRun(q.data?.lessons);
+  if (deciding) return null;
+  return (
+    <Suspense
+      fallback={
+        <div className="page">
+          <Loading label="loading.lessons" />
+        </div>
+      }
+    >
+      <SessionHome />
+    </Suspense>
+  );
 }
 
 function ListPage() {

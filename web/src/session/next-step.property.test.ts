@@ -11,7 +11,7 @@ const lesson = fc.record({
   course_title: fc.string({ maxLength: 8 }),
   ordinal: fc.integer({ min: 1, max: 9 }),
   course_position: fc.integer({ min: 0, max: 3 }),
-  latest_sha256: fc.option(fc.hexaString({ minLength: 64, maxLength: 64 }), { nil: null }),
+  latest_sha256: fc.option(fc.stringMatching(/^[0-9a-f]{64}$/), { nil: null }),
   done: fc.boolean(),
   skipped: fc.boolean(),
 });
@@ -26,7 +26,7 @@ describe('next step invariant (INV-SESSION-1)', () => {
             plan: fc.constantFrom('normal', 'two_minute'),
             entry: fc.constantFrom({ kind: 'resume' }, { kind: 'recall', card: null }),
           }),
-          routes: fc.array(fc.record({ id: fc.hexaString({ minLength: 64, maxLength: 64 }), concepts: fc.array(fc.string()) }), { maxLength: 3 }),
+          routes: fc.array(fc.record({ id: fc.stringMatching(/^[0-9a-f]{64}$/), concepts: fc.array(fc.string()) }), { maxLength: 3 }),
           lessons: fc.array(lesson, { maxLength: 6 }),
           pointer: fc.option(fc.record({ course_id: id, lesson_id: fc.uuid(), cell_id: fc.string() }), { nil: null }),
           role: fc.constantFrom('owner', 'learner'),

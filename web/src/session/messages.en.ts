@@ -4,6 +4,25 @@
 import { ERROR_CODES } from './codes';
 
 const flat: Readonly<Record<string, string>> = {
+  // home (FR-SESSION-4, FR-SESSION-5)
+  'home.region': 'Next step',
+  'home.loading': 'Loading your next step',
+  'home.step.recall': 'A recall card is due.',
+  'home.step.review': 'Review: {title}',
+  'home.step.resume': 'Pick up where you left off',
+  'home.step.none': 'No lesson is published yet.',
+  'home.step.none.owner': 'Import a material to make the first lesson.',
+  'home.button.recall': 'Start recall',
+  'home.button.review': 'Start review',
+  'home.button.resume': 'Resume',
+  'home.button.import': 'Go to import',
+  'home.minutes': '{minutes} minutes',
+  'home.two_minute': 'Two-minute version, {minutes} minutes',
+  'home.secondary': 'Other study pages',
+  'home.link.recall': 'Recall',
+  'home.link.progress': 'Progress',
+  'home.link.habit': 'Habit',
+  'home.link.lessons': 'Lessons',
   'error.session_unknown': 'This study session has ended or is unknown. Start again from the lesson.',
   'error.session_ended': 'This session has ended. Your next answer starts a new one.',
   'error.session_full': 'This session has too many actions. Close it and start a new one.',
