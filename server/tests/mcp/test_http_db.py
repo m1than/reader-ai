@@ -16,22 +16,27 @@ from typing import Any
 
 import httpx
 import pytest
-from kb.conftest import Pg
+from mcp_support import need, shipped_policy, token, world
 from sqlalchemy import text
 
-from mcp_support import need, token, world
+from kb.conftest import Pg
 
 pytestmark = pytest.mark.anyio
 ORIGIN = "https://localhost"
-HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json",
-           "MCP-Protocol-Version": "2026-07-28"}
+HEADERS = {
+    "Accept": "application/json, text/event-stream",
+    "Content-Type": "application/json",
+    "MCP-Protocol-Version": "2026-07-28",
+}
 
 
 @asynccontextmanager
 async def http(w: Any) -> AsyncIterator[httpx.AsyncClient]:
-    app = need("reader.mcp.http").app(w.engine, w.settings)
-    async with app.router.lifespan_context(app), httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as c:
+    app = need("reader.mcp.http").app(w.engine, w.settings, policy=shipped_policy)
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as c,
+    ):
         yield c
 
 
@@ -65,8 +70,9 @@ async def test_http_auth_and_call(pg: Pg, tmp_path: Path, caplog: pytest.LogCapt
         h2, b2 = _call("find", {"query": "Hash functions"})
         r = await c.post("/mcp", headers={**h2, "Authorization": f"Bearer {good}"}, json=b2)
         assert r.status_code == 200 and not r.json()["result"].get("isError")
-        r = await c.post("/mcp", headers={**headers, "Authorization": f"Bearer {good}", "Host": "evil.example"},
-                         json=body)
+        r = await c.post(
+            "/mcp", headers={**headers, "Authorization": f"Bearer {good}", "Host": "evil.example"}, json=body
+        )
         assert r.status_code in (400, 421)
         assert (await c.get("/.well-known/oauth-protected-resource/mcp")).status_code == 404
     async with w.engine.begin() as conn:
@@ -77,7 +83,9 @@ async def test_http_auth_and_call(pg: Pg, tmp_path: Path, caplog: pytest.LogCapt
     every = "\n".join(f"{r.name} {r.getMessage()}" for r in caplog.records)
     for secret in (good, revoked, anna_secret, tokens.digest(good)):
         assert secret not in every
-    assert any(r.name == "reader.mcp" and r.getMessage().startswith("mcp.call tool=brain_map token=")
-               for r in caplog.records)
+    assert any(
+        r.name == "reader.mcp" and r.getMessage().startswith("mcp.call tool=brain_map token=")
+        for r in caplog.records
+    )
     assert row.id
     await w.engine.dispose()

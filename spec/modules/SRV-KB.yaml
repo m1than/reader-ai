@@ -530,6 +530,10 @@ review: "deep-reviewer (Fable), 2026-12-04. Round 1 on a887e3e1: changes — 6 b
 # tests: FR-KB-13..22 in `requirements`, INV-KB-6..9 in `invariants`, VEC-KB-2 in `vectors`; the revision's
 # bounds, tables and errors are `bounds_r2`, `tables_r2` and `errors_r2` below (a requirement's `bounds.<name>`
 # reads either map; the names do not overlap), its defers `defers_r2`.
+# Green (2026-12-07), test corrections only, no oracle weakened: test_findings_db.py awaited a subscripted
+# coroutine (`await rows(...)[0]`, now `(await rows(...))[0]`); test_port_db.py read the policy through
+# `policy.current()`, which needs a reader.yaml, and now loads the shipped file (`policy.load()`), as the other
+# SRV-SEARCH unit tests do; kbworld's materials carry a config id (the column is NOT NULL).
 #
 # Decisions taken here (each traced):
 #   - One knowledge base per user, every row keyed by `owner_id` = the signed-in user (ADR-0045: owner isolation;

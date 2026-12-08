@@ -120,8 +120,12 @@ async def snapshot(w: World) -> list[Any]:
 
 
 def drop_json(d: Any) -> dict[str, Any]:
-    return {"version": d.version, "kind": d.kind, "item": d.item if isinstance(d.item, str) else list(d.item),
-            "reason": d.reason}
+    return {
+        "version": d.version,
+        "kind": d.kind,
+        "item": d.item if isinstance(d.item, str) else list(d.item),
+        "reason": d.reason,
+    }
 
 
 async def test_a_learner_and_a_stranger_are_refused(pg: Pg, tmp_path: Path) -> None:
@@ -159,7 +163,9 @@ async def test_list_detail_and_decisions(pg: Pg, tmp_path: Path, caplog: Any) ->
     w = await make_world(pg, tmp_path)
     try:
         first = await propose(
-            w, "ivan", False,
+            w,
+            "ivan",
+            False,
             concepts=[("con:a", "A <b>x</b>"), ("con:b", "B")],
             aliases=[("Альфа", "con:a")],
             edges=[("con:a", "con:b", "BIP-32 § 2"), ("con:b", "con:a", None)],

@@ -17,6 +17,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+
 from kb.conftest import Pg
 from kb.kbworld import SHA_A, SHA_B, add_material, new, sectors
 from kb.test_routes_db import make_world
@@ -50,18 +51,32 @@ async def world(pg: Pg, tmp: Path) -> World:
     w = await make_world(pg, tmp)
     ivan, anna = w.users["ivan"], w.users["anna"]
     personal = await add_material(w.engine, ivan, SHA_A, PERSONAL, outline=[(1, "Часть", 1), (2, "Глава", 2)])
-    shareable = await add_material(w.engine, ivan, SHA_B, SHAREABLE, outline=[(1, "Open part", 1)],
-                                   license_="shareable")
+    shareable = await add_material(
+        w.engine, ivan, SHA_B, SHAREABLE, outline=[(1, "Open part", 1)], license_="shareable"
+    )
     await sectors(w.engine, ivan, ("crypto", "Crypto"))
     found = {
-        "hash": await new(w.engine, ivan, body="Hash functions are one-way.", citations=[personal[0][0]],
-                          sectors=["crypto/hash"], lesson_id=w.lessons["ivan"]),
-        "sig": await new(w.engine, ivan, body="Schnorr signatures aggregate.", citations=[shareable[1][0]],
-                         sectors=["crypto/sig"]),
+        "hash": await new(
+            w.engine,
+            ivan,
+            body="Hash functions are one-way.",
+            citations=[personal[0][0]],
+            sectors=["crypto/hash"],
+            lesson_id=w.lessons["ivan"],
+        ),
+        "sig": await new(
+            w.engine,
+            ivan,
+            body="Schnorr signatures aggregate.",
+            citations=[shareable[1][0]],
+            sectors=["crypto/sig"],
+        ),
     }
     other = await add_material(w.engine, anna, "c" * 64, SHAREABLE, license_="shareable")
     await sectors(w.engine, anna, ("secret", "Secret"))
-    found["anna"] = await new(w.engine, anna, body="Anna hash note.", citations=[other[0][0]], sectors=["secret"])
+    found["anna"] = await new(
+        w.engine, anna, body="Anna hash note.", citations=[other[0][0]], sectors=["secret"]
+    )
     return World(w.engine, w.settings, w.users, w.lessons, personal, shareable, found)
 
 
@@ -79,6 +94,14 @@ async def principal(w: World, handle: str, scopes: list[str]) -> Any:
         return await tokens.verify(conn, secret)
 
 
+def shipped_policy() -> tuple[Any, str]:
+    """The shipped retrieval policy and its version with no judge slots (no reader.yaml in the test process)."""
+    from reader.search import policy as policy_mod
+
+    loaded = policy_mod.load()
+    return loaded, policy_mod.policy_version(loaded, slots={})
+
+
 @asynccontextmanager
 async def client(w: World, who: Any) -> AsyncIterator[Any]:
     """An in-process MCP client (protocol 2026-07-28) for a fixed principal (or None)."""
@@ -89,7 +112,9 @@ async def client(w: World, who: Any) -> AsyncIterator[Any]:
     async def current() -> Any:
         return who
 
-    async with Client(server.build(w.engine, principal=current), mode="2026-07-28") as c:
+    async with Client(
+        server.build(w.engine, principal=current, policy=shipped_policy), mode="2026-07-28"
+    ) as c:
         yield c
 
 

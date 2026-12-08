@@ -300,4 +300,8 @@ review: "deep-reviewer (Fable), 2026-12-07. Spec round 1 on 0631263d: changes â€
   70,000-byte body, raw arguments reach on_call_tool, MCPError(-32002) passes through); its non-blocking notes
   applied: revoked-row pruning, the DELETE convention, `internal` and `not_found` in errors, defers for the
   15-pack bound, the embed failure latency and the long L2 title, the /proc environ wording, the doubled JSON.
-  Approved by agent with the Red tests (2026-12-07)."
+  Approved by agent with the Red tests (2026-12-07). Green (2026-12-07), test corrections only, no oracle
+  weakened: `build` and `http.app` take an optional `policy` (the policy and its version; default
+  `reader.search.policy.current`, which the mcp role binds at start like the api), and the tests pass the shipped
+  policy with an empty slot map, because `current()` without a bound policy reads READER_CONFIG, which the tests do
+  not set."

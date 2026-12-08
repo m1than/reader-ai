@@ -12,12 +12,12 @@ from typing import Any
 
 import anyio
 import pytest
-from kb.conftest import Pg
-from kb.test_routes_db import make_world
+from mcp_support import need
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from mcp_support import need
+from kb.conftest import Pg
+from kb.test_routes_db import make_world
 
 pytestmark = pytest.mark.anyio
 
@@ -58,8 +58,11 @@ async def test_issue_list_revoke_verify(pg: Pg, tmp_path: Path) -> None:
     assert first.revoked_at is not None and again == first
     async with w.engine.connect() as conn:
         assert await t.verify(conn, secret) is None and await t.recheck(conn, row.id) is None
-    for label, scopes, code in [("", ["kb:read"], "token_label_invalid"), ("x", [], "token_scopes_invalid"),
-                                ("x", ["kb:root"], "token_scopes_invalid")]:
+    for label, scopes, code in [
+        ("", ["kb:read"], "token_label_invalid"),
+        ("x", [], "token_scopes_invalid"),
+        ("x", ["kb:root"], "token_scopes_invalid"),
+    ]:
         with pytest.raises(store_error) as e:
             async with w.engine.begin() as conn:
                 await t.issue(conn, ivan, label, scopes)
@@ -77,7 +80,9 @@ async def test_user_state_and_disable_stop_tokens(pg: Pg, tmp_path: Path) -> Non
     async with w.engine.connect() as conn:
         assert await t.verify(conn, secret) is None and await t.recheck(conn, row.id) is None
     async with w.engine.begin() as conn:
-        await conn.execute(text("UPDATE users SET disabled_at = NULL, state = 'pending' WHERE id = :u"), {"u": anna})
+        await conn.execute(
+            text("UPDATE users SET disabled_at = NULL, state = 'pending' WHERE id = :u"), {"u": anna}
+        )
     async with w.engine.connect() as conn:
         assert await t.verify(conn, secret) is None and await t.recheck(conn, row.id) is None
     await w.engine.dispose()
@@ -111,7 +116,9 @@ async def test_limits_pruning_and_concurrency(pg: Pg, tmp_path: Path) -> None:
         for _ in range(20):
             await _issue(w.engine, ivan)
     async with w.engine.connect() as conn:
-        count = (await conn.execute(text("SELECT count(*) FROM mcp_tokens WHERE owner_id = :o"), {"o": ivan})).scalar()
+        count = (
+            await conn.execute(text("SELECT count(*) FROM mcp_tokens WHERE owner_id = :o"), {"o": ivan})
+        ).scalar()
     assert count == 200
     async with w.engine.begin() as conn:
         for row in await t.tokens(conn, ivan):
@@ -119,7 +126,9 @@ async def test_limits_pruning_and_concurrency(pg: Pg, tmp_path: Path) -> None:
                 await t.revoke(conn, ivan, row.id)
     await _issue(w.engine, ivan)
     async with w.engine.connect() as conn:
-        count = (await conn.execute(text("SELECT count(*) FROM mcp_tokens WHERE owner_id = :o"), {"o": ivan})).scalar()
+        count = (
+            await conn.execute(text("SELECT count(*) FROM mcp_tokens WHERE owner_id = :o"), {"o": ivan})
+        ).scalar()
     assert count == 200  # the oldest revoked row was pruned
     await w.engine.dispose()
 
@@ -128,8 +137,11 @@ async def test_trigger_and_account_delete(pg: Pg, tmp_path: Path) -> None:
     w = await make_world(pg, tmp_path)
     anna = w.users["anna"]
     row, _ = await _issue(w.engine, anna)
-    for sql in ("UPDATE mcp_tokens SET label = 'x'", "UPDATE mcp_tokens SET scopes = ARRAY['kb:write']",
-                "UPDATE mcp_tokens SET secret_sha256 = repeat('0', 64)"):
+    for sql in (
+        "UPDATE mcp_tokens SET label = 'x'",
+        "UPDATE mcp_tokens SET scopes = ARRAY['kb:write']",
+        "UPDATE mcp_tokens SET secret_sha256 = repeat('0', 64)",
+    ):
         with pytest.raises(DBAPIError):
             async with w.engine.begin() as conn:
                 await conn.execute(text(sql))

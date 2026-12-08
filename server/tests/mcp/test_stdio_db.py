@@ -16,9 +16,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from kb.conftest import Pg
-
 from mcp_support import need, token, world
+
+from kb.conftest import Pg
 
 pytestmark = pytest.mark.anyio
 
@@ -30,9 +30,17 @@ def _env(pg: Pg, tmp: Path, secret: str | None) -> dict[str, str]:
     (secrets / "db-password").write_text(pg.password, encoding="utf-8")
     run = tmp / "run"
     run.mkdir(exist_ok=True)
-    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(run), "READER_CONFIG": str(tmp / "reader.yaml"),
-           "READER_SECRETS_ROOT": str(secrets), "READER_RUN_DIR": str(run), "READER_DB_HOST": pg.host,
-           "READER_DB_PORT": str(pg.port), "READER_DB_USER": pg.user, "READER_DB_NAME": pg.database}
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": str(run),
+        "READER_CONFIG": str(tmp / "reader.yaml"),
+        "READER_SECRETS_ROOT": str(secrets),
+        "READER_RUN_DIR": str(run),
+        "READER_DB_HOST": pg.host,
+        "READER_DB_PORT": str(pg.port),
+        "READER_DB_USER": pg.user,
+        "READER_DB_NAME": pg.database,
+    }
     if secret is not None:
         env["READER_MCP_TOKEN"] = secret
     return env
@@ -52,8 +60,13 @@ def _send(proc: Any, message: dict[str, Any]) -> dict[str, Any]:
 
 
 def _spawn(env: dict[str, str], *args: str) -> Any:
-    return subprocess.Popen([sys.executable, "-m", "reader.serve", "--role", "mcp", *args], env=env,  # noqa: S603
-                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return subprocess.Popen(
+        [sys.executable, "-m", "reader.serve", "--role", "mcp", *args],
+        env=env,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
 
 
 async def test_stdio_round_trip_and_revocation(pg: Pg, tmp_path: Path) -> None:
@@ -63,11 +76,15 @@ async def test_stdio_round_trip_and_revocation(pg: Pg, tmp_path: Path) -> None:
     try:
         disc = _send(proc, {"jsonrpc": "2.0", "id": 0, "method": "server/discover", "params": {}})
         assert "result" in disc or "error" in disc
-        listed = _send(proc, {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {},
-                              "_meta": {}})
+        listed = _send(proc, {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}, "_meta": {}})
         names = [t["name"] for t in listed["result"]["tools"]]
         assert names == ["brain_map", "find", "open", "propose"]
-        call = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "brain_map", "arguments": {}}}
+        call = {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": "brain_map", "arguments": {}},
+        }
         ok = _send(proc, call)
         assert not ok["result"].get("isError")
         tokens = need("reader.mcp.tokens")
@@ -75,7 +92,8 @@ async def test_stdio_round_trip_and_revocation(pg: Pg, tmp_path: Path) -> None:
             await tokens.revoke(conn, w.users["ivan"], row.id)
         refused = _send(proc, {**call, "id": 3})
         assert refused["result"]["isError"] and json.loads(refused["result"]["content"][0]["text"]) == {
-            "error": "token_invalid"}
+            "error": "token_invalid"
+        }
     finally:
         proc.kill()
         proc.wait()
@@ -95,9 +113,19 @@ async def test_stdio_bad_token(pg: Pg, tmp_path: Path, secret: str | None) -> No
 def test_stdio_argument_errors(tmp_path: Path) -> None:
     env = dict(os.environ)
     for args in (("--stdio", "--bind", "127.0.0.1:9"),):
-        r = subprocess.run([sys.executable, "-m", "reader.serve", "--role", "mcp", *args],  # noqa: S603
-                           env=env, capture_output=True, timeout=60, check=False)
+        r = subprocess.run(
+            [sys.executable, "-m", "reader.serve", "--role", "mcp", *args],
+            env=env,
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
         assert r.returncode == 2
-    r = subprocess.run([sys.executable, "-m", "reader.serve", "--role", "worker", "--stdio"],  # noqa: S603
-                       env=env, capture_output=True, timeout=60, check=False)
+    r = subprocess.run(
+        [sys.executable, "-m", "reader.serve", "--role", "worker", "--stdio"],
+        env=env,
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
     assert r.returncode == 2

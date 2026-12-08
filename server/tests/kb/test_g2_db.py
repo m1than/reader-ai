@@ -247,7 +247,11 @@ async def test_pending_lists_the_owners_proposed_batches_oldest_first(pg: Pg) ->
         async with w.engine.begin() as conn:  # one transaction, one now(): equal times order by id
             ivan = w.users["ivan"]
             own = await store().propose(
-                conn, ivan, lesson_id=None, concepts=[("con:own", "Own")], aliases=[("свой", "con:own")],
+                conn,
+                ivan,
+                lesson_id=None,
+                concepts=[("con:own", "Own")],
+                aliases=[("свой", "con:own")],
                 edges=[],
             )
             mine = await store().propose(conn, ivan, lesson_id=w.lessons["ivan"], **BASE)

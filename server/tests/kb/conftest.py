@@ -24,9 +24,7 @@ from ruamel.yaml import YAML
 
 REPO = Path(__file__).resolve().parents[3]
 FIXTURES = REPO / "spec" / "fixtures" / "SRV-KB"
-PG_IMAGE = (
-    "pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa"
-)
+PG_IMAGE = "pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa"
 
 
 def fixture(name: str) -> Any:

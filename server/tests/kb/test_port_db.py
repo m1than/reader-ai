@@ -18,8 +18,12 @@ from .conftest import Pg, need
 from .kbworld import SHA_A, SHA_B, add_material, deactivate, kb, new, sectors
 from .test_routes_db import make_world
 
-SPANS = [(1, "Hash functions map data to digests."), (2, "Signatures prove key ownership."),
-         (3, "Merkle trees commit to many leaves."), (4, "Scripts lock outputs.")]
+SPANS = [
+    (1, "Hash functions map data to digests."),
+    (2, "Signatures prove key ownership."),
+    (3, "Merkle trees commit to many leaves."),
+    (4, "Scripts lock outputs."),
+]
 
 
 def _port() -> Any:
@@ -41,16 +45,25 @@ async def test_for_query_and_card(pg: Pg, tmp_path: Path) -> None:
     a = await add_material(w.engine, ivan, SHA_A, SPANS)
     b = await add_material(w.engine, ivan, SHA_B, SPANS, license_="shareable")
     await sectors(w.engine, ivan, ("crypto", "Crypto"))
-    hash_f = await new(w.engine, ivan, body="Hash functions are one-way compression.", citations=[a[0][0]],
-                       sectors=["crypto/hash"])
+    hash_f = await new(
+        w.engine,
+        ivan,
+        body="Hash functions are one-way compression.",
+        citations=[a[0][0]],
+        sectors=["crypto/hash"],
+    )
     sig = await new(w.engine, ivan, body="Schnorr signatures aggregate keys.", citations=[a[1][0]])
     # two materials, the first later removed: live citations come first, source and pack from the live one
-    mixed = await new(w.engine, ivan, body="Hash trees and signatures together.",
-                      citations=[a[2][0], a[3][0], b[0][0], b[1][0]])
+    mixed = await new(
+        w.engine,
+        ivan,
+        body="Hash trees and signatures together.",
+        citations=[a[2][0], a[3][0], b[0][0], b[1][0]],
+    )
     await new(w.engine, ivan, origin="mcp", body="Hash proposals stay hidden.", citations=[a[0][0]])
     async with w.engine.begin() as conn:
         await kb().link(conn, ivan, "supports", from_finding=sig, to_finding=hash_f)
-    policy, _ = policy_mod.current()
+    policy = policy_mod.load()
     async with w.engine.connect() as conn:
         port = _port().KbFindings(conn, policy)
         got = await port.for_query(_caller(ivan), "mcp", "hash signatures unrelatedword")
@@ -92,14 +105,27 @@ def test_pool_recap_after_the_port(monkeypatch: pytest.MonkeyPatch) -> None:
     policy = policy_mod.Policy(data, "f" * 64)
 
     def card(i: str, score: float, layer: str) -> Any:
-        return cards.Card(id=i, layer=layer, title="", text="t", cite=(),
-                          source=cards.Source(id="src:" + "c" * 64, role=None, as_of=None, reliability=None,
-                                              license="shareable"), score=score)
+        return cards.Card(
+            id=i,
+            layer=layer,
+            title="",
+            text="t",
+            cite=(),
+            source=cards.Source(
+                id="src:" + "c" * 64, role=None, as_of=None, reliability=None, license="shareable"
+            ),
+            score=score,
+        )
 
     class Corpus:
         async def candidates(self, *a: Any) -> Any:
-            return find.Candidates([card(f"l{i:02}", 0.9 - i / 1000, "L1") for i in range(50)], False, "b" * 64,
-                                   frozenset(), frozenset({"L1"}))
+            return find.Candidates(
+                [card(f"l{i:02}", 0.9 - i / 1000, "L1") for i in range(50)],
+                False,
+                "b" * 64,
+                frozenset(),
+                frozenset({"L1"}),
+            )
 
         async def neighbours(self, *a: Any) -> Mapping[str, Sequence[Any]]:
             return {}

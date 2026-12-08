@@ -440,14 +440,18 @@ async def test_migration_constraints_and_append_only(pg: Pg) -> None:
                     await conn.execute(text(sql), {"b2": b2, "bare": bare})
         async with w.engine.connect() as conn:
             fks = (
-                await conn.execute(
-                    text(
-                        "SELECT c.conrelid::regclass::text FROM pg_constraint c"
-                        " WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass AND c.confdeltype = 'r'"
-                        " AND c.conrelid::regclass::text LIKE 'kb_%'"
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT c.conrelid::regclass::text FROM pg_constraint c"
+                            " WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass AND c.confdeltype = 'r'"
+                            " AND c.conrelid::regclass::text LIKE 'kb_%'"
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             lesson_fk = (
                 await conn.execute(
                     text(

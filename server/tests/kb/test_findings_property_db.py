@@ -24,8 +24,11 @@ from .test_routes_db import make_world
 
 PATHS = ["t", "t/a", "t/a/x", "t/b", "u", "u/c"]
 step = st.one_of(
-    st.tuples(st.just("create"), st.sampled_from(["learner", "mcp", "pipeline", "tutor"]),
-              st.lists(st.sampled_from(PATHS), min_size=1, max_size=2, unique=True)),
+    st.tuples(
+        st.just("create"),
+        st.sampled_from(["learner", "mcp", "pipeline", "tutor"]),
+        st.lists(st.sampled_from(PATHS), min_size=1, max_size=2, unique=True),
+    ),
     st.tuples(st.just("decide"), st.integers(0, 20), st.booleans()),
     st.tuples(st.just("sector"), st.sampled_from(["t", "u"]), st.just([])),
 )
@@ -33,10 +36,15 @@ step = st.one_of(
 
 async def _user(engine: Any) -> uuid.UUID:
     async with engine.begin() as conn:
-        uid: uuid.UUID = (await conn.execute(text(
-            "INSERT INTO users (handle, role, webauthn_user_id, display_name, consent_evaluation, handle_skeleton)"
-            " VALUES (:h, 'learner', :w, :h, false, :h) RETURNING id"),
-            {"h": "u" + secrets.token_hex(6), "w": secrets.token_bytes(64)})).scalar_one()
+        uid: uuid.UUID = (
+            await conn.execute(
+                text(
+                    "INSERT INTO users (handle, role, webauthn_user_id, display_name, consent_evaluation, handle_skeleton)"
+                    " VALUES (:h, 'learner', :w, :h, false, :h) RETURNING id"
+                ),
+                {"h": "u" + secrets.token_hex(6), "w": secrets.token_bytes(64)},
+            )
+        ).scalar_one()
     return uid
 
 
@@ -51,8 +59,19 @@ async def _example(engine: Any, plan: list[tuple[Any, ...]]) -> None:
                 if op == "sector":
                     await kb().add_sectors(conn, owner, [(a, a.upper())], origin="user")
                 elif op == "create":
-                    made.append(await kb().create_finding(conn, owner, model().NewFinding(
-                        kind="conclusion", body="b", origin=a, citations=[spans[0][0]], sectors=list(b))))
+                    made.append(
+                        await kb().create_finding(
+                            conn,
+                            owner,
+                            model().NewFinding(
+                                kind="conclusion",
+                                body="b",
+                                origin=a,
+                                citations=[spans[0][0]],
+                                sectors=list(b),
+                            ),
+                        )
+                    )
                 elif made:
                     await kb().decide_finding(conn, owner, made[a % len(made)], accept=b)
         except store.KbError:
@@ -68,8 +87,13 @@ async def _example(engine: Any, plan: list[tuple[Any, ...]]) -> None:
     stored = dict(await rows(engine, "SELECT id, origin FROM kb_sectors WHERE owner_id = :o", o=owner))
     for sid in stored:  # INV-KB-9: a tree, depth <= 3, parents present
         assert sid.count("/") <= 2 and (model().parent(sid) is None or model().parent(sid) in stored)
-    named = [s for i, in_ in await rows(engine, "SELECT id, sectors FROM kb_findings WHERE owner_id = :o AND"
-                                         " status = 'reviewed'", o=owner) for s in in_]
+    named = [
+        s
+        for i, in_ in await rows(
+            engine, "SELECT id, sectors FROM kb_findings WHERE owner_id = :o AND status = 'reviewed'", o=owner
+        )
+        for s in in_
+    ]
     assert all(s in stored for s in named)  # every sector of a reviewed finding is stored
     for sid, origin in stored.items():  # INV-KB-7: no finding-origin sector without a reviewed finding below
         if origin == "finding":
@@ -91,8 +115,13 @@ def test_properties(pg: Pg, tmp_path: Path, unused: int) -> None:
         finally:
             await w.engine.dispose()
 
-    @settings(max_examples=25, deadline=None, derandomize=True, database=None,
-              suppress_health_check=[HealthCheck.function_scoped_fixture, HealthCheck.too_slow])
+    @settings(
+        max_examples=25,
+        deadline=None,
+        derandomize=True,
+        database=None,
+        suppress_health_check=[HealthCheck.function_scoped_fixture, HealthCheck.too_slow],
+    )
     @given(plan=st.lists(step, min_size=1, max_size=12))
     def run(plan: list[tuple[Any, ...]]) -> None:
         asyncio.run(one(plan))

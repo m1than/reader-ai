@@ -15,11 +15,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from kb.conftest import Pg
-from kb.kbworld import SHA_A, SHA_B
+from mcp_support import PERSONAL, client, need, payload, principal, world
 from sqlalchemy import text
 
-from mcp_support import PERSONAL, client, need, payload, principal, world
+from kb.conftest import Pg
+from kb.kbworld import SHA_A, SHA_B
 
 pytestmark = pytest.mark.anyio
 TOP = "top:"
@@ -30,7 +30,9 @@ async def _call(c: Any, tool: str, args: dict[str, Any] | None = None) -> tuple[
     return bool(result.is_error), payload(result)
 
 
-async def test_catalog_tools_and_capabilities(pg: Pg, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+async def test_catalog_tools_and_capabilities(
+    pg: Pg, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     caplog.set_level(logging.INFO, logger="reader.mcp")
     w = await world(pg, tmp_path)
     who = await principal(w, "ivan", ["kb:read", "kb:write"])
@@ -39,11 +41,16 @@ async def test_catalog_tools_and_capabilities(pg: Pg, tmp_path: Path, caplog: py
         assert [t.name for t in tools] == ["brain_map", "find", "open", "propose"]
         assert [r.uri for r in (await c.list_resources()).resources] == ["reader://brain_map"]
         assert [t.uri_template for t in (await c.list_resource_templates()).resource_templates] == [
-            "reader://card/{id}"]
+            "reader://card/{id}"
+        ]
         # list_sectors -> brain_map
         err, m = await _call(c, "brain_map")
-        assert not err and m["root"] == TOP and m["sectors"] == [
-            {"id": "top:crypto", "title": "Crypto", "findings": 2, "children": 2}] and m["sectors_total"] == 1
+        assert (
+            not err
+            and m["root"] == TOP
+            and m["sectors"] == [{"id": "top:crypto", "title": "Crypto", "findings": 2, "children": 2}]
+            and m["sectors_total"] == 1
+        )
         assert {s["id"] for s in m["sources"]} == {f"src:{SHA_A}", f"src:{SHA_B}"}
         assert m["how"].startswith("This is the reader-ai knowledge base")
         # get_sector -> open(top:<id>); the root lists every top sector
@@ -56,7 +63,11 @@ async def test_catalog_tools_and_capabilities(pg: Pg, tmp_path: Path, caplog: py
         assert set(card["next"][2:]) == {f"fnd:{w.findings['hash']}", f"fnd:{w.findings['sig']}"}
         # get_finding -> open(fnd:)
         err, f = await _call(c, "open", {"id": f"fnd:{w.findings['hash']}"})
-        assert not err and f["cards"][0]["layer"] == "L4" and f["cards"][0]["text"] == "Hash functions are one-way."
+        assert (
+            not err
+            and f["cards"][0]["layer"] == "L4"
+            and f["cards"][0]["text"] == "Hash functions are one-way."
+        )
         # get_lesson_outline -> open(les:)
         err, les = await _call(c, "open", {"id": f"les:{w.lessons['ivan']}"})
         lc = les["cards"][0]
@@ -67,8 +78,16 @@ async def test_catalog_tools_and_capabilities(pg: Pg, tmp_path: Path, caplog: py
         assert not err and f"fnd:{w.findings['hash']}" in [x["id"] for x in found["cards"]]
         assert found["budget"] == 4000 and found["judge_ran"] is False
         # propose_finding -> propose
-        err, p = await _call(c, "propose", {"kind": "conclusion", "body": "Agent idea.",
-                                            "citations": [w.shareable[0][0]], "sectors": ["crypto/agent"]})
+        err, p = await _call(
+            c,
+            "propose",
+            {
+                "kind": "conclusion",
+                "body": "Agent idea.",
+                "citations": [w.shareable[0][0]],
+                "sectors": ["crypto/agent"],
+            },
+        )
         assert not err and p["status"] == "proposed" and p["id"].startswith("fnd:")
         # other typed ids pass through to SRV-SEARCH's open on channel mcp
         for cid in (f"src:{SHA_B}", w.shareable[0][0]):
@@ -87,15 +106,25 @@ async def test_refusals_budget_and_rate_limit(pg: Pg, tmp_path: Path) -> None:
     w = await world(pg, tmp_path)
     who = await principal(w, "ivan", ["kb:read", "kb:write"])
     async with client(w, who) as c:
-        for tool, args in [("find", {"query": "x", "extra": 1}), ("find", {"query": 5}), ("find", {}),
-                           ("open", {"id": "fnd:x", "depth": "2"}), ("brain_map", {"x": 1}),
-                           ("propose", {"kind": "conclusion", "body": "b", "citations": "x", "sectors": []})]:
+        for tool, args in [
+            ("find", {"query": "x", "extra": 1}),
+            ("find", {"query": 5}),
+            ("find", {}),
+            ("open", {"id": "fnd:x", "depth": "2"}),
+            ("brain_map", {"x": 1}),
+            ("propose", {"kind": "conclusion", "body": "b", "citations": "x", "sectors": []}),
+        ]:
             err, body = await _call(c, tool, args)
             assert err and body == {"error": "arguments_invalid"}, (tool, args)
-        for args, code in [({"id": "nope"}, "id_invalid"), ({"id": "top:Bad"}, "id_invalid"),
-                           ({"id": "top:missing"}, "not_found"), ({"id": "fnd:" + "0" * 8}, "id_invalid"),
-                           ({"id": f"les:{w.lessons['anna']}"}, "not_found"),
-                           ({"id": TOP, "depth": 0}, "depth_invalid"), ({"id": TOP, "budget": 10}, "budget_invalid")]:
+        for args, code in [
+            ({"id": "nope"}, "id_invalid"),
+            ({"id": "top:Bad"}, "id_invalid"),
+            ({"id": "top:missing"}, "not_found"),
+            ({"id": "fnd:" + "0" * 8}, "id_invalid"),
+            ({"id": f"les:{w.lessons['anna']}"}, "not_found"),
+            ({"id": TOP, "depth": 0}, "depth_invalid"),
+            ({"id": TOP, "budget": 10}, "budget_invalid"),
+        ]:
             err, body = await _call(c, "open", args)
             assert err and body == {"error": code}, args
         err, body = await _call(c, "find", {"query": "   "})
@@ -107,10 +136,14 @@ async def test_refusals_budget_and_rate_limit(pg: Pg, tmp_path: Path) -> None:
         if small["cards"]:
             assert small["cards"][0].get("next_truncated") in (None, True)
     async with w.engine.begin() as conn:  # 199 mcp findings today: one more is allowed, then rate_limited
-        await conn.execute(text(
-            "INSERT INTO kb_findings (owner_id, kind, body, origin, status, cite_spn, cite_sha, sectors)"
-            " SELECT :o, 'conclusion', 'b' || g, 'mcp', 'proposed', ARRAY[:s], ARRAY[:h], ARRAY['crypto']"
-            " FROM generate_series(1, 198) g"), {"o": w.users["ivan"], "s": w.shareable[0][0], "h": w.shareable[0][1]})
+        await conn.execute(
+            text(
+                "INSERT INTO kb_findings (owner_id, kind, body, origin, status, cite_spn, cite_sha, sectors)"
+                " SELECT :o, 'conclusion', 'b' || g, 'mcp', 'proposed', ARRAY[:s], ARRAY[:h], ARRAY['crypto']"
+                " FROM generate_series(1, 198) g"
+            ),
+            {"o": w.users["ivan"], "s": w.shareable[0][0], "h": w.shareable[0][1]},
+        )
     args = {"kind": "conclusion", "body": "b", "citations": [w.shareable[1][0]], "sectors": ["crypto"]}
     async with client(w, who) as c:
         assert not (await _call(c, "propose", args))[0]
@@ -128,8 +161,11 @@ async def test_scope_isolation_and_unreviewed(pg: Pg, tmp_path: Path) -> None:
     async with client(w, None) as c:
         assert await _call(c, "brain_map") == (True, {"error": "token_invalid"})
     async with client(w, reader_) as c:
-        err, body = await _call(c, "propose", {"kind": "conclusion", "body": "b",
-                                               "citations": [w.shareable[0][0]], "sectors": ["crypto"]})
+        err, body = await _call(
+            c,
+            "propose",
+            {"kind": "conclusion", "body": "b", "citations": [w.shareable[0][0]], "sectors": ["crypto"]},
+        )
         assert err and body == {"error": "scope_insufficient"}
     async with client(w, writer) as c:
         for tool, args in [("brain_map", {}), ("find", {"query": "hash"}), ("open", {"id": TOP})]:
@@ -138,8 +174,16 @@ async def test_scope_isolation_and_unreviewed(pg: Pg, tmp_path: Path) -> None:
 
         with pytest.raises(MCPError):
             await c.read_resource("reader://brain_map")
-        err, p = await _call(c, "propose", {"kind": "conclusion", "body": "Hidden hash idea.",
-                                            "citations": [w.shareable[0][0]], "sectors": ["crypto/hidden"]})
+        err, p = await _call(
+            c,
+            "propose",
+            {
+                "kind": "conclusion",
+                "body": "Hidden hash idea.",
+                "citations": [w.shareable[0][0]],
+                "sectors": ["crypto/hidden"],
+            },
+        )
         assert not err
     hidden = p["id"]
     async with client(w, reader_) as c:  # INV-MCP-5: not served until accepted
@@ -158,8 +202,13 @@ async def test_scope_isolation_and_unreviewed(pg: Pg, tmp_path: Path) -> None:
         _, m = await _call(c, "brain_map")
         assert [s["id"] for s in m["sectors"]] == ["top:secret"]
         assert {s["id"] for s in m["sources"]} == {"src:" + "c" * 64}
-        for cid in (f"fnd:{w.findings['hash']}", "top:crypto", f"les:{w.lessons['ivan']}", f"src:{SHA_A}",
-                    w.shareable[0][0]):
+        for cid in (
+            f"fnd:{w.findings['hash']}",
+            "top:crypto",
+            f"les:{w.lessons['ivan']}",
+            f"src:{SHA_A}",
+            w.shareable[0][0],
+        ):
             assert await _call(c, "open", {"id": cid}) == (True, {"error": "not_found"}), cid
         _, found = await _call(c, "find", {"query": "Hash functions"})
         assert all(x["id"] != f"fnd:{w.findings['hash']}" for x in found["cards"])
@@ -208,6 +257,6 @@ async def test_walk_personal_use_bound_and_shareable_reach(pg: Pg, tmp_path: Pat
     blob = "\n".join(out)
     for t in personal_texts:
         for i in range(0, max(1, len(t) - 300)):
-            assert t[i:i + 301] not in blob
+            assert t[i : i + 301] not in blob
     assert {loc for loc, _ in w.shareable} <= reached_spans
     await w.engine.dispose()

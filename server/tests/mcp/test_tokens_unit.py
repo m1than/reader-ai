@@ -23,8 +23,15 @@ def test_token_format_and_hash() -> None:
         assert re.fullmatch(r"rpat_[A-Za-z0-9_-]{43}", token) and t.shape_ok(token)
         assert t.digest(token) == hashlib.sha256(token.encode("ascii")).hexdigest()
     good = next(iter(seen))
-    for bad in ("", good[:-1], good + "A", "xpat_" + good[5:], good.replace("_", "+", 1)[:5] + good[5:],
-                good[:10] + "=" + good[11:], good[:10] + "é" + good[11:]):
+    for bad in (
+        "",
+        good[:-1],
+        good + "A",
+        "xpat_" + good[5:],
+        good.replace("_", "+", 1)[:5] + good[5:],
+        good[:10] + "=" + good[11:],
+        good[:10] + "é" + good[11:],
+    ):
         assert not t.shape_ok(bad), bad
 
 
@@ -43,7 +50,11 @@ def test_catalog_is_data_in_name_order_with_closed_schemas() -> None:
     names = [tool["name"] for tool in s.TOOLS]
     assert names == ["brain_map", "find", "open", "propose"]
     assert {tool["name"]: tool["scope"] for tool in s.TOOLS} == {
-        "brain_map": "kb:read", "find": "kb:read", "open": "kb:read", "propose": "kb:write"}
+        "brain_map": "kb:read",
+        "find": "kb:read",
+        "open": "kb:read",
+        "propose": "kb:write",
+    }
 
     def closed(schema: dict) -> bool:  # type: ignore[type-arg]
         if schema.get("type") == "object" and schema.get("additionalProperties") is not False:
@@ -56,10 +67,14 @@ def test_catalog_is_data_in_name_order_with_closed_schemas() -> None:
     for tool in s.TOOLS:
         assert closed(tool["input_schema"]), tool["name"]
     required = {tool["name"]: sorted(tool["input_schema"].get("required", [])) for tool in s.TOOLS}
-    assert required == {"brain_map": [], "find": ["query"], "open": ["id"],
-                        "propose": ["body", "citations", "kind", "sectors"]}
+    assert required == {
+        "brain_map": [],
+        "find": ["query"],
+        "open": ["id"],
+        "propose": ["body", "citations", "kind", "sectors"],
+    }
 
 
 def test_how_text_is_the_fixture() -> None:
     s = need("reader.mcp.server")
-    assert s.HOW == (REPO / "spec/fixtures/SRV-MCP/how.txt").read_text(encoding="utf-8").strip()
+    assert (REPO / "spec/fixtures/SRV-MCP/how.txt").read_text(encoding="utf-8").strip() == s.HOW
