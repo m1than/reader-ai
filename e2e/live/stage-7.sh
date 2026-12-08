@@ -163,12 +163,14 @@ mcp_call() {
 # mcp_stdio_tools: tools/list over stdio (SRV-MCP FR-MCP-7): `docker exec -i` into the mcp service, the read token in
 # the environment of docker and never on a command line. It runs before the read token is revoked.
 mcp_stdio_tools() {
-  local ctr out
+  local ctr out req
   ctr="$(mcp_container)"
   [[ -n "$ctr" && -n "$READ_TOKEN" ]] || return 1
+  req="$(jq -cn --argjson m "$MCP_META" '{jsonrpc: "2.0", id: 1, method: "tools/list", params: {_meta: $m}}')"
+  # stdin stays open for 20 s so the handler can answer: closing it at once cancels the call (CONNECTION_CLOSED).
   out="$(export READER_MCP_TOKEN="$READ_TOKEN"
-    jq -cn --argjson m "$MCP_META" '{jsonrpc: "2.0", id: 1, method: "tools/list", params: {_meta: $m}}' \
-      | docker exec -i -e READER_MCP_TOKEN "$ctr" reader-server --role mcp --stdio)" || return 1
+    { printf '%s\n' "$req"; sleep 20; } \
+      | docker exec -i -e READER_MCP_TOKEN "$ctr" reader-server --role mcp --stdio | head -n 1)" || return 1
   jq -e -s '.[0].result.tools | any(.name == "find")' <<<"$out" >/dev/null
 }
 
