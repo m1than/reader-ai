@@ -5555,6 +5555,7 @@ tasks:
         lesson sessions). pinned.test.tsx moved to the AppRoot harness (WEB-NOTEBOOK green note). Final checks: typecheck,
         npm test, build-storybook and the trace checks pass; the one failing assertion is build.test NFR-UI-1.
         Measured initial JS: 121,241 B gzip against the 121,153 B budget (+88 B).",
+      review_round1_b: "Code review round 1, part B (findings 4, 5, 9, 14, 15), commits 82015191, 9dbf264f, 4b7980de, 5b8046e6, 8a36ca3b. Browser run (`npm run e2e -- session notebook/answers`, the session and answers files on chromium; 36 tests, the friction specs stay skipped as blocked): the last complete run had 13 passed, 13 failed; after the answer grading and the bar name, answers (choice, graph, axe, CSP) and the checks spec pass. Still failing: notebook/answers 'a number answered by Enter' (the test reads the first status on the page, which is the served check's empty line), session close, disputes, focus (no complementary tutor landmark), home after a rating, open 'leaving posts the end', recall 'rate two cards', resume (three cases). Not fixed in this round. Unit: typecheck and build-storybook pass; the full npm test shows NFR-UI-1 plus timing failures under the parallel run that pass when their files run alone. Trace checks and guard-tests pass.",
       needs_owner: "NFR-UI-1 initial-chunk budget (measured 121,241 B vs 121,153 B; shared with B3's overage) and the ADR-0010 friction thresholds (V.web-session-friction)" }
 
   # Stage 9 — pilot rollout and load measurement
