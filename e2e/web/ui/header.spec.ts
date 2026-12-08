@@ -16,7 +16,7 @@ const NAMES = [
 const WIDTHS = [390, 641, 768, 1024, 1199, 1200, 1280];
 const PAGES = ['/', '/lessons/w01', '/no-such-page', '/import'];
 // FR-UI-34 (2026-12-04): a fifth owner entry, "Concepts" (WEB-KB).
-const ENTRIES = ['Lessons', 'Import', 'Sign-ups 1 waiting', 'Observability', 'Concepts'];
+const ENTRIES = ['Lessons', 'Import', 'Sign-ups 1 waiting', 'Observability', 'Concepts', 'Knowledge'];
 
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const asOwnerNamed = (page: Page, name: string) =>

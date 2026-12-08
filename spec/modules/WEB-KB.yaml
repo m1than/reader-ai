@@ -34,6 +34,18 @@ layer: web
 track: product
 adr: [ADR-0041, ADR-0009, ADR-0013, ADR-0015, ADR-0039, ADR-0017]
 
+# Green note 2026-12-08 (V.kb-b3, coordinator decision 1). Test oracles corrected in the same commit; no requirement, invariant,
+# vector or threshold changes, and no assertion is weakened.
+#   - web/src/kb/knowledge-i18n.test.tsx: the kind 'trade-off' was a wrong oracle. The server sends 'tradeoff'
+#     (server/src/reader/kb/model.py KINDS); the case now uses 'tradeoff' and still expects the word "Trade-off".
+#     The client still refuses any other kind (FR-KBUI-12).
+#   - the two `closest('[lang]')` checks read `<html lang>`, which the test setup sets, so they could never be null. They
+#     now read the element's own `lang` attribute: a Cyrillic body carries lang="ru", the chrome heading carries none,
+#     the English title's bdi carries lang="en", the Russian chrome heading carries none (FR-KBUI-14).
+#   - web/src/kb/turned.test.tsx: '1 finding' occurs in two fixture sections (1.1 Seeds and 1.3 Scripts). The check
+#     is scoped to the 1.1 Seeds section, which is what FR-KBUI-9's count of its own section asserts.
+#   - server/tests/kb/test_web_fixture_db.py: /api/materials reads READER_CONFIG (SRV-INGEST); the test sets it to the
+#     world's reader.yaml, as tests/ingest does with its own config. The fixture is not changed.
 paths:
   - web/src/kb/**
   - spec/fixtures/WEB-KB/**

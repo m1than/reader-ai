@@ -77,7 +77,7 @@ describe('the Russian pages (FR-KBUI-14)', () => {
 
   it.each([
     ['conclusion', 'Вывод'],
-    ['trade-off', 'Компромисс'],
+    ['tradeoff', 'Компромисс'],
     ['decision', 'Решение'],
     ['measurement', 'Измерение'],
     ['definition', 'Определение'],
@@ -157,15 +157,15 @@ describe('the language of text (FR-KBUI-14)', () => {
   it('marks a Cyrillic body in an English interface lang="ru", and leaves the chrome without a lang', async () => {
     await mount(await findingPage(), { findingId: FINDING }, findingRoute(fx().finding));
     const body = await screen.findByText(fx().finding.body);
-    expect(body.closest('[lang]')?.getAttribute('lang')).toBe('ru');
-    expect(screen.getByRole('heading', { level: 1, name: 'Definition' }).closest('[lang]')).toBeNull();
+    expect(body.getAttribute('lang')).toBe('ru');
+    expect(screen.getByRole('heading', { level: 1, name: 'Definition' }).getAttribute('lang')).toBeNull();
   });
 
   it('marks an English title in a Russian interface lang="en", and the Russian chrome around it without a lang', async () => {
     await mount(await sectorsPage(), {}, { 'GET /api/kb/sectors': () => json(200, fx().sectors_top) }, 'owner', { ru: true });
     const title = await screen.findByText('Bitcoin');
-    expect(title.getAttribute('lang') ?? title.closest('[lang]')?.getAttribute('lang')).toBe('en');
-    expect(screen.getByRole('heading', { level: 1, name: 'Ваша карта знаний' }).closest('[lang]')).toBeNull();
+    expect(title.getAttribute('lang')).toBe('en');
+    expect(screen.getByRole('heading', { level: 1, name: 'Ваша карта знаний' }).getAttribute('lang')).toBeNull();
   });
 
   it('puts a title with U+202E inside a bdi where it sits in a sentence (the Open link)', async () => {

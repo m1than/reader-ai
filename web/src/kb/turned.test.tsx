@@ -65,7 +65,9 @@ describe('a book turned around (FR-KBUI-9)', () => {
   it('counts findings with the plural form', async () => {
     await mount(await bookPage(), { material: MATERIAL }, turnedRoute());
     expect(await screen.findByText('3 findings')).toBeTruthy();
-    expect(screen.getByText('1 finding')).toBeTruthy();
+    // Two sections hold one finding (1.1 Seeds and 1.3 Scripts): the count is checked in the section it belongs to.
+    const seeds = screen.getByText('1.1 Seeds').closest('li') as HTMLElement;
+    expect(within(seeds).getByText('1 finding')).toBeTruthy();
   });
 
   it('shows each missing concept with its linked sectors in order, or "not in your map yet" when it has none', async () => {

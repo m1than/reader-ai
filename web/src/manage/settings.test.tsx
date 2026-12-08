@@ -207,7 +207,8 @@ describe('Your data (FR-MANAGE-12)', () => {
     localStorage.setItem('reader-ai.locale', 'ru');
     const server = fakeServer();
     await mount(server);
-    const panel = await tab('Account');
+    // The Russian label of the Account tab is the catalogue's 'tab.account' ("Учётная запись").
+    const panel = await tab('Учётная запись');
     expect(await within(panel).findByRole('heading', { level: 2, name: 'Ваши данные' })).toBeTruthy();
     expect(within(panel).getByRole('link', { name: 'Скачать мои знания' }).getAttribute('href')).toBe('/api/export');
   });

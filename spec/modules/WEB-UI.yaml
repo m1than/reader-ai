@@ -65,6 +65,17 @@ layer: web
 track: product
 adr: [ADR-0013, ADR-0020, ADR-0024, ADR-0004, ADR-0012, ADR-0046]
 
+# Green note 2026-12-08 (V.kb-b3, coordinator decision 1). Test oracles corrected in the same commit; the requirements
+# are unchanged and no assertion is weakened.
+#   - web/src/app/design.test.tsx and e2e/web/ui/header.spec.ts: the Knowledge entry FR-UI-37 adds to NAV_ITEMS (after
+#     Concepts, for every role) is in the owner's expected list and the learner's (Lessons, Knowledge); the test's index
+#     of its own appended entry moves from 5 to 6.
+#   - web/src/app/knowledge-route.test.tsx: the trailing-slash case asserted both possible behaviours with a page-wide
+#     text match, which matched the h1 and the breadcrumb. It now asserts the one behaviour observed at Green: the path
+#     /knowledge/sectors/my-notes/ requests /api/kb/sector?id=my-notes and renders its h1 (the router strips the slash).
+#     The lazy-chunk check reads the settings chunk's declaration (`const SettingsPage = lazy(withAreas(...))`), which is
+#     where withAreas stands; the settings route itself has none.
+
 paths:
   - web/src/ui/**
   - web/src/app/**

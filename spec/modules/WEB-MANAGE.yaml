@@ -120,6 +120,9 @@ layer: web
 track: product
 adr: [ADR-0013, ADR-0031, ADR-0017, ADR-0036, ADR-0037, ADR-0011, ADR-0045, ADR-0046]
 
+# Green note 2026-12-08 (V.kb-b3, coordinator decision 1). The Russian Account tab is labelled by the real catalogue string
+# ('tab.account' in Russian is "Учётная запись"); the Red test asked for the English label in Russian mode, a wrong oracle.
+# The test now reads the Russian label. No requirement or assertion of FR-MANAGE-6..12 is weakened.
 paths:
   - web/src/manage/**
   - e2e/web/manage/**

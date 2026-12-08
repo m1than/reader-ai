@@ -87,13 +87,13 @@ describe('the six lazy routes (FR-UI-37)', () => {
     }
   });
 
-  it('answers /knowledge/sectors/a/ in exactly one of the two behaviours (pinned at Green)', async () => {
+  it('renders /knowledge/sectors/my-notes/ as sector my-notes (the router strips the trailing slash; pinned at Green)', async () => {
     const f = await fixture();
     const page = await mount('/knowledge/sectors/my-notes/', { '/api/kb/sector?id=my-notes': () => json(200, f.sector_empty) });
-    await screen.findByText(/My notes|This sector could not be found\./);
-    const opened = page.urls.includes('/api/kb/sector?id=my-notes');
-    const refused = screen.queryByText('This sector could not be found.') !== null;
-    expect(opened !== refused).toBe(true);
+    // The heading of the page is the sector's title; the not-found text is not shown.
+    expect(await screen.findByRole('heading', { level: 1, name: 'My notes' })).toBeTruthy();
+    expect(screen.queryByText('This sector could not be found.')).toBeNull();
+    expect(page.urls.filter((u) => u.startsWith('/api/kb/sector'))).toEqual(['/api/kb/sector?id=my-notes']);
   });
 
   it('loads each route as a lazy chunk with the kb catalogues', () => {
@@ -101,7 +101,8 @@ describe('the six lazy routes (FR-UI-37)', () => {
     for (const chunk of ['SectorsPage', 'SectorPage', 'FindingPage', 'ReviewPage', 'BookPages']) {
       expect(routes).toMatch(new RegExp(`withAreas\\(\\s*\\(\\) => import\\('\\.\\./kb/${chunk}'\\)[^)]*\\)[^\\]]*\\['kb'\\]`));
     }
-    const settings = routes.match(/settingsRoute[\s\S]*?withAreas\([\s\S]*?\)/);
+    // The settings page's lazy declaration carries the catalogues, the settings route renders it.
+    const settings = routes.match(/const SettingsPage = lazy\(withAreas\([\s\S]*?\)\);/);
     expect(settings?.[0]).toMatch(/'kb'/);
   });
 });

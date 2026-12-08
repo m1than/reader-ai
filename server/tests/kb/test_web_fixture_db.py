@@ -43,9 +43,12 @@ def same(real: Any, fixture: Any, where: str) -> None:
         assert type(real) is type(fixture), f"{where}: {type(real).__name__} is not {type(fixture).__name__}"
 
 
-async def test_route_bodies_match_the_fixture(pg: Pg, tmp_path: Path) -> None:
+async def test_route_bodies_match_the_fixture(pg: Pg, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fx = json.loads(FIXTURE.read_text(encoding="utf-8"))
     w = await make_world(pg, tmp_path)
+    # GET /api/materials reads the instance's reader.yaml (SRV-INGEST, as tests/ingest does with the world's file). The
+    # world has no config materials, so the list is empty and its entries' keys are not compared.
+    monkeypatch.setenv("READER_CONFIG", str(tmp_path / "reader.yaml"))
     spans = await add_material(w.engine, w.users["ivan"], SHA_A, SPANS, outline=[(1, "Part", 1)])
     async with client(w, "ivan") as c:
         assert (await c.post("/api/kb/sectors", json={"id": "crypto", "title": "Crypto"})).status_code in (200, 201)
