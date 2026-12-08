@@ -25,7 +25,7 @@ from reader.jobs.model import JobContext, JobKind
 from reader.kb import store as kb_store
 from reader.learner import store
 from reader.learner.rules import Rules, item_label, render
-from reader.learner.serve import cut, guaranteed_item, pool, review_order
+from reader.learner.serve import cut, guaranteed_item, minutes_of, pool, review_order
 from reader.learner.state import day_of, replay
 from reader.lessons import store as lessons
 from reader.lessons.store import GradedItem, RevisionItems
@@ -117,8 +117,8 @@ async def _routes(
 ) -> int:
     review, recheck = rules.review, rules.recheck
 
-    def weight(item: GradedItem) -> int:  # FR-LEARNER-27: the answer type's minutes, else minutes_per_item
-        return review.minutes_by_type.get(item.item.answer_type or "", review.minutes_per_item)
+    def weight(item: GradedItem) -> int:
+        return minutes_of(rules, item)
 
     items = await lessons.graded_items(conn, blobs_root, course_owner, course)
     ordered = review_order(pool(items, await store.answered(conn, owner), registry, concept, "review"))

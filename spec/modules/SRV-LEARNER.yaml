@@ -715,6 +715,9 @@ diagram_revision:
     rules_version, and the review list is ordered and cut by FR-LEARNER-13; its test seeds a second gap on a concept
     with two counted items. Groups 6 (the canary needed no code: the observability test passes once the events do)
     and 7 are done in lessons. Lint: ruff format and line lengths of the diagram test files; no assertion changed.
+    The open of a review session (FR-LEARNER-4 c) cut the stored route by item count in serve.schedule; it now cuts
+    by the weighted rule (FR-LEARNER-27), which the planned test "through schedule" pins in the new file
+    tests/learner/test_diagram_schedule_unit.py [unit].
   promotion: >-
     Promoted from this block (2026-12-08): FR-LEARNER-25, FR-LEARNER-26, FR-LEARNER-27 and VEC-LEARNER-4 joined
     `requirements` and `vectors` as stubs; their `proposed_requirements` and `proposed_vectors` texts are normative.

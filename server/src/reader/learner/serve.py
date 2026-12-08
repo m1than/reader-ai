@@ -43,6 +43,12 @@ def guaranteed_item[T: GradedItem](items: Sequence[T]) -> T:
     return next((x for x in items if x.item.answer_type != "graph"), items[0])
 
 
+def minutes_of(rules: Rules, item: GradedItem) -> int:
+    """FR-LEARNER-27: an item's weight, review.minutes_by_type of its answer type, else minutes_per_item (a
+    recall card has no answer type and weighs minutes_per_item)."""
+    return rules.review.minutes_by_type.get(item.item.answer_type or "", rules.review.minutes_per_item)
+
+
 def cut[T: GradedItem](items: Sequence[T], minutes_left: int, weight: Callable[[T], int]) -> list[T]:
     """FR-LEARNER-27 (pure, total): keep the guaranteed item whatever the minutes left. Then each other item,
     in list order, is kept when its weight fits what is left; kept items keep list order."""
@@ -134,15 +140,10 @@ def schedule(
         if items and key_of(items[0]) not in taken:
             plan.append((items[0], "dispute"))
             taken.add(key_of(items[0]))
-    if route_items is not None:
-        limit = len(route_items)
+    if route_items is not None:  # FR-LEARNER-4 (c): the route's list as stored, cut by the minutes left
+        review_items = [g for g in route_items if key_of(g) not in taken]
         if minutes_per_day is not None:
-            limit = max(1, minutes_per_day // rules.review.minutes_per_item - len(plan))
-        for g in route_items:
-            if limit <= 0:
-                break
-            if key_of(g) not in taken:
-                plan.append((g, "review"))
-                taken.add(key_of(g))
-                limit -= 1
+            left = minutes_per_day - len(plan) * rules.review.minutes_per_item
+            review_items = cut(review_items, left, lambda g: minutes_of(rules, g))
+        plan.extend((g, "review") for g in review_items)
     return plan
