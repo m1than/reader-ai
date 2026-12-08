@@ -25,7 +25,7 @@ import httpx
 import pytest
 from sqlalchemy import text
 
-from .conftest import ORIGIN, Pg, api_client, make_user, migrated_engine, pg, require_events, served, scalar
+from .conftest import ORIGIN, Pg, api_client, make_user, migrated_engine, require_events, served, scalar
 
 pytestmark = pytest.mark.anyio
 

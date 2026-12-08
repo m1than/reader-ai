@@ -17,7 +17,7 @@ import pytest
 from sqlalchemy import event as sa_event
 from sqlalchemy.exc import DBAPIError
 
-from .conftest import Pg, jobs_env, make_user, migrated_engine, pg, require_events, rows, scalar
+from .conftest import Pg, jobs_env, make_user, migrated_engine, require_events, rows, scalar
 
 pytestmark = pytest.mark.anyio
 

@@ -16,7 +16,7 @@ from typing import Any
 import anyio
 import pytest
 
-from .conftest import Pg, api_client, jobs_env, make_user, migrated_engine, pg, require_events, rows, scalar, target
+from .conftest import Pg, api_client, jobs_env, migrated_engine, require_events, rows, target
 
 pytestmark = pytest.mark.anyio
 ENQUEUE_TIMEOUT_S = 20

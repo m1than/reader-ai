@@ -67,7 +67,8 @@ def require_events() -> ModuleType:
 
 @pytest.fixture(autouse=True)
 def _clear_secret_values() -> Iterator[None]:
-    """FR-EVENTS-42: the process-wide secret set is cleared after each test (tests clear it themselves too)."""
+    """FR-EVENTS-42: the process-wide secret set is cleared after each test (tests clear it themselves
+    too)."""
     yield
     try:
         payload = importlib.import_module("reader.events.payload")
@@ -77,7 +78,7 @@ def _clear_secret_values() -> Iterator[None]:
 
 
 @asynccontextmanager
-async def migrated_engine(pg: Pg) -> AsyncIterator[Any]:
+async def migrated_engine(pg: Pg) -> AsyncIterator[Any]:  # noqa: F811
     """An engine on a fresh database, migrated to all heads (`reader.db.migrate`, as the api does)."""
     from reader.db import make_engine, migrate
 
@@ -90,7 +91,8 @@ async def migrated_engine(pg: Pg) -> AsyncIterator[Any]:
 
 
 async def make_user(engine: Any, handle: str = "ivan", role: str = "owner") -> uuid.UUID:
-    """A committed user row (SRV-AUTH's users); the webauthn id is derived from the handle, so it is unique."""
+    """A committed user row (SRV-AUTH's users); the webauthn id is derived from the handle, so it is
+    unique."""
     from sqlalchemy import text
 
     async with engine.begin() as conn:
@@ -130,10 +132,11 @@ async def execute(engine: Any, sql: str, **params: Any) -> None:
 
 @asynccontextmanager
 async def api_client(
-    pg: Pg, tmp: Path, handle: str = "ivan", jobs: Any = None, config_extra: str = "", url: str = ORIGIN
+    pg: Pg,  # noqa: F811 tmp: Path, handle: str = "ivan", jobs: Any = None, config_extra: str = "", url: str = ORIGIN
 ) -> AsyncIterator[Any]:
     """The api app (`reader.api.app.create_app`) over a migrated database, with `handle`'s session cookie.
-    `config_extra` is appended to reader.yaml (a `notifications:` block, for SRV-NOTIFY); `url` is the instance
+    `config_extra` is appended to reader.yaml (a `notifications:` block, for SRV-NOTIFY); `url` is the
+    instance
     URL (a non-localhost one for the dev-route refusal, SRV-EVENTS FR-EVENTS-45)."""
     import httpx
     from sqlalchemy import text
@@ -143,14 +146,15 @@ async def api_client(
     from reader.auth.store import _start_session, prepare
     from reader.config import load_config
 
-    tmp.mkdir(parents=True, exist_ok=True)
+    tmp.mkdir(parents=True, exist_ok=True)  # noqa: ASYNC240
     text_config = CONFIG.replace("https://localhost", url) + config_extra
     (tmp / "reader.yaml").write_text(text_config, encoding="utf-8")
     settings = settings_from_config(load_config(tmp / "reader.yaml"))
     async with migrated_engine(pg) as engine:
         await prepare(engine, settings)
         async with engine.begin() as conn:
-            user = (await conn.execute(text("SELECT id FROM users WHERE handle = :h"), {"h": handle})).scalar_one()
+            query = text("SELECT id FROM users WHERE handle = :h")
+            user = (await conn.execute(query, {"h": handle})).scalar_one()
             cookie = await _start_session(conn, user, None)
         app = create_app(settings, engine, run_cleanup_task=False, jobs=jobs)
         async with httpx.AsyncClient(
@@ -170,18 +174,23 @@ def free_port() -> int:
 
 @asynccontextmanager
 async def served(app: Any, timeout_graceful_shutdown: float = 5) -> AsyncIterator[str]:
-    """`app` on 127.0.0.1 in a uvicorn server task of this event loop (the engine's connections belong to it), with
-    SRV-AUTH's `timeout_graceful_shutdown`. Yields the base URL; on exit sets should_exit and awaits the server."""
+    """`app` on 127.0.0.1 in a uvicorn server task of this event loop (the engine's connections belong to
+    it), with SRV-AUTH's `timeout_graceful_shutdown`. Yields the base URL; on exit sets should_exit and
+    awaits the server."""
     import uvicorn
 
     port = free_port()
     config = uvicorn.Config(
-        app, host="127.0.0.1", port=port, timeout_graceful_shutdown=timeout_graceful_shutdown, log_level="warning"
+        app,
+        host="127.0.0.1",
+        port=port,
+        timeout_graceful_shutdown=timeout_graceful_shutdown,
+        log_level="warning",
     )
     server = uvicorn.Server(config)
     task = asyncio.create_task(server.serve())
     deadline = time.monotonic() + 10
-    while not server.started and time.monotonic() < deadline:
+    while not server.started and time.monotonic() < deadline:  # noqa: ASYNC110
         await asyncio.sleep(0.05)
     try:
         yield f"http://127.0.0.1:{port}"

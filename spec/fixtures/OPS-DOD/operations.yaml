@@ -1161,3 +1161,36 @@ operations:
       cost: { na: no provider call }
       observability: { items: [FR-LEARNER-20] }
       recovery: { items: [FR-LEARNER-18, FR-LEARNER-21] }
+
+  # Added 2026-12-08 (SRV-NOTIFY, SRV-EVENTS event half): the settings page's test notification and the live event stream.
+  - id: notify.test
+    title: Send myself a test notification on my linked channel
+    surface: [web]
+    specs: [SRV-NOTIFY, SRV-EVENTS]
+    routes: ["POST /api/notifications/test"]
+    gate: tracked
+    criteria:
+      functional: { items: [FR-NOTIFY-12], missing: "no live run yet (the stage-2 Telegram step)" }
+      security: { missing: "no security item traced to the test notification yet" }
+      privacy: { missing: "no privacy item traced to the test notification yet" }
+      a11y: { missing: "the settings page is WEB-NOTIFY's, not yet specified" }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { missing: "no observability item traced to the test notification yet" }
+      recovery: { items: [FR-NOTIFY-11], missing: "retry and exhaustion are traced by the pump tests only" }
+
+  - id: events.stream
+    title: Receive my events live over the event stream
+    surface: [web]
+    specs: [SRV-EVENTS]
+    routes: ["GET /api/events"]
+    gate: tracked
+    criteria:
+      functional: { items: [FR-EVENTS-44, FR-EVENTS-43], missing: "no live run yet (the stage-2 live check)" }
+      security: { items: [FR-EVENTS-44], missing: "no security item of its own yet" }
+      privacy: { items: [FR-EVENTS-44], missing: "no privacy item of its own yet" }
+      a11y: { missing: "the live update is consumed by the settings page, not yet specified" }
+      latency: { missing: "NFR-EVENTS-1 is measured by its own spike, not yet sourced as a budget" }
+      cost: { na: no provider call }
+      observability: { missing: "no observability item traced to the stream yet" }
+      recovery: { items: [FR-EVENTS-44], missing: "the reconnect path is traced by the SSE tests only" }

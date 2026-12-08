@@ -1,7 +1,7 @@
 """SRV-EVENTS: `judge_requests` and its store (FR-EVENTS-33), the collectors (FR-EVENTS-34) and the key
 retention (FR-EVENTS-11 amended), ADR-0039 B7b.
 
-@trace FR-EVENTS-33 FR-EVENTS-34 FR-EVENTS-11
+@trace FR-EVENTS-33 FR-EVENTS-34 FR-EVENTS-11 FR-EVENTS-48
 """
 
 from __future__ import annotations

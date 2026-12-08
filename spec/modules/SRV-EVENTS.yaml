@@ -649,7 +649,8 @@ requirements:
     text: >-
       **Event registry, as data.** An `EventKind` record has `name` (`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$`, at most
       64 characters), `payload` (a Pydantic model with `extra="forbid"`) and `notify` (bool, default false: whether
-      SRV-NOTIFY may deliver it). `reader.events.registry.EVENT_MODULES` is the declared list of modules that export
+      SRV-NOTIFY may deliver it). `reader.events.registry.EVENT_MODULES` (module `reader.events.registry`; `load_registry`, `registry()`, `EventKind`
+      and `EventError` are its names, `EventKind` also importable from `reader.events`) is the declared list of modules that export
       `EVENT_KINDS: tuple[EventKind, ...]`; this revision lists `reader.events.dev` (`dev.ping` {nonce: str},
       `dev.slept` {nonce: str, attempts: int}) and `reader.notify.events` (SRV-NOTIFY FR-NOTIFY-16). The modules are
       imported inside `load_registry`, never at import time of `reader.events`, so a kind module may import
@@ -729,7 +730,8 @@ requirements:
       `pos`.
   - id: FR-EVENTS-44
     text: >-
-      **SSE stream.** `GET /api/events` (`session`), in `reader.events.routes` (SRV-AUTH ROUTERS, paired), answers
+      **SSE stream.** `GET /api/events` (`session`), in `reader.events.routes` (SRV-AUTH ROUTERS, paired; `router`, and the
+      session re-check interval `SESSION_RECHECK_S` = 60 s, a module constant the tests may lower), answers
       `200 text/event-stream; charset=utf-8` with `Cache-Control: no-store` and `X-Accel-Buffering: no`, first
       writes `retry: 3000`, then `id: <start>` and a blank line (an SSE message with no data: it fires no event but
       sets the client's last event id, REF-EVENTS-9, so a reconnect before the first event resumes from the start
@@ -791,7 +793,9 @@ requirements:
       FR-EVENTS-45's gated route enqueues it. [db]
   - id: FR-EVENTS-47
     text: >-
-      **TypeScript event types, generated.** `python -m reader.events.typegen --write` (run from `server/`) writes
+      **TypeScript event types, generated.** `python -m reader.events.typegen --write` (module `reader.events.typegen`; `main(argv)` returns the exit code and
+      `generate(registry=None)` renders the integrated registry when `registry` is None, else the given one, the
+      keyword the mapping tests use; run from `server/`) writes
       `web/src/events/types.ts` from the registry; `--check` exits 1 when the file differs, and `generate()` returns
       the text. The file starts with a header naming the generator and "do not edit"; then, in registry order, one
       `export interface <Pascal(name)>Payload` per kind (`Pascal` splits the name on `.` and `_` and capitalizes
@@ -811,7 +815,8 @@ requirements:
       catalog decides: today `judge` and SRV-NOTIFY's `notify`), instead of on `judge` only. The 24 h is fixed,
       independent of each kind's `key_retention_s`. `jobs.judge_gc` stays registered only when the catalog holds
       `judge.find` (FR-EVENTS-34; the integrated catalog does). FR-EVENTS-34's text is edited to match on
-      promotion. [db]
+      promotion. [db] Its test: server/tests/jobs/test_judge_requests_db.py,
+      `test_gc_deletes_old_terminal_jobs_on_every_all_retention_queue`.
   - id: FR-EVENTS-49
     text: >-
       **The `notify` lane** (amends FR-EVENTS-9 and INV-EVENTS-9). Reason: ADR-0025 (accepted) rules 4 and 5 forbid

@@ -22,7 +22,7 @@ from hypothesis import strategies as st
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from .conftest import Pg, make_user, migrated_engine, pg, pg_container, require_events, scalar
+from .conftest import Pg, make_user, migrated_engine, require_events, scalar
 
 pytestmark = pytest.mark.anyio
 RDEV_LOCK = "pg_advisory_xact_lock(1380205910, 1)"
