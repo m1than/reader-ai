@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as api from './api';
 
 // Red (V.web-session): the typed functions of web/src/session/api.ts over WEB-UI's API client.
-const sent: { url: string; init?: RequestInit }[] = [];
+// Green note 2026-12-08 (WEB-SESSION FR-SESSION-1): a bodiless call records init as undefined.
+const sent: { url: string; init?: RequestInit | undefined }[] = [];
 const respond = (body: unknown, status = 200) =>
   vi.fn(async (url: string, init?: RequestInit) => {
     sent.push({ url, init });

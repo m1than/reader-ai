@@ -47,6 +47,11 @@ const FreshnessPage = lazy(withAreas(() => import('../fresh/FreshnessPage').then
 const SettingsPage = lazy(withAreas(() => import('../manage/SettingsPage').then((m) => ({ default: m.SettingsPage })), ['manage', 'accounts']));
 // WEB-SESSION FR-SESSION-4: the home at `/`, a lazy chunk with the `session` catalogues (WEB-UI session_revision).
 const SessionHome = lazy(withAreas(() => import('../session/Home').then((m) => ({ default: m.SessionHome })), ['session']));
+// WEB-SESSION FR-SESSION-7 and FR-SESSION-8: the recall deck and the review route (the same lazy chunk, `session`).
+const RecallPage = lazy(withAreas(() => import('../session/Recall').then((m) => ({ default: m.RecallPage })), ['session']));
+const ReviewPage = lazy(withAreas(() => import('../session/Review').then((m) => ({ default: m.ReviewPage })), ['session']));
+// A review route id is SRV-LEARNER's 64 lowercase hex digits; any other id renders not-found with no request.
+const ROUTE_ID = /^[0-9a-f]{64}$/;
 // FR-UI-34: WEB-KB's G2 concept review, a lazy chunk with its own catalogues, for the owner only.
 const ConceptsPage = lazy(withAreas(() => import('../kb/ConceptsPage').then((m) => ({ default: m.ConceptsPage })), ['kb']));
 
@@ -234,6 +239,46 @@ const indexRoute = createRoute({
 
 const lessonsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/lessons', component: ListPage });
 
+// WEB-SESSION FR-SESSION-7: the recall deck, for every signed-in user.
+const recallRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/recall',
+  component: function RecallRoute() {
+    return (
+      <Suspense
+        fallback={
+          <div className="page">
+            <Loading label="loading.lessons" />
+          </div>
+        }
+      >
+        <RecallPage />
+      </Suspense>
+    );
+  },
+});
+
+// WEB-SESSION FR-SESSION-8: the review route; a route id outside the pattern renders not-found with no /api/learner/ request.
+const reviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/review/$routeId',
+  component: function ReviewRoute() {
+    const { routeId } = reviewRoute.useParams();
+    if (!ROUTE_ID.test(routeId)) return <NotFound />;
+    return (
+      <Suspense
+        fallback={
+          <div className="page">
+            <Loading label="loading.lessons" />
+          </div>
+        }
+      >
+        <ReviewPage routeId={routeId} />
+      </Suspense>
+    );
+  },
+});
+
 const lessonRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/lessons/$lessonId',
@@ -406,6 +451,8 @@ const goalRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   lessonsRoute,
+  recallRoute,
+  reviewRoute,
   lessonRoute,
   importRoute,
   signupsRoute,

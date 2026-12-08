@@ -10,8 +10,9 @@ afterEach(() => vi.useRealTimers());
 describe('queue and errors (FR-SESSION-15)', () => {
   it('retries after 1, 2 and 4 s with the same event id, then reports Not sent', async () => {
     expect(RETRY_DELAYS_S).toEqual([1, 2, 4]);
-    const bodies: string[] = [];
-    const send = vi.fn(async (body: { id: string }) => {
+    const bodies: (string | undefined)[] = [];
+    // Green note 2026-12-08 (WEB-SESSION FR-SESSION-15, typing only): the queue's event shape.
+    const send = vi.fn(async (body: { id?: string; kind?: string }) => {
       bodies.push(body.id);
       return { status: 503 };
     });

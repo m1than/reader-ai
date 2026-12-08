@@ -5,6 +5,10 @@ import { ReviewRoute, startReview } from './Review';
 
 // Red: review routes (FR-SESSION-8). The served list renders in order from each item's own revision; the route view takes over the home's session.
 const ROUTE = '0d'.repeat(32);
+// The revision of the served items: check-a1 with q2 a choice (its options as the notebook holds them).
+const REVISION = {
+  cells: [{ id: 'check-a1', metadata: { reader: { kind: 'check', items: [{ id: 'q2', text: 'Which property?', answer: { type: 'choice', options: ['Safety', 'Liveness', 'Throughput'], correct: 0 } }] } } }],
+};
 const served = (cellId: string, itemId: string, type: string, serveId: string) => ({
   serve_id: serveId, lesson_id: 'a1000000-0000-4000-8000-000000000001', revision_sha256: 'a1'.repeat(32), cell_id: cellId, item_id: itemId, served_as: 'review', type,
 });
@@ -13,11 +17,15 @@ afterEach(cleanup);
 
 describe('review routes (FR-SESSION-8)', () => {
   it('renders the served items in order, each from its own revision, with its serve_id on the answer', async () => {
+    // Green note 2026-12-08 (WEB-SESSION FR-SESSION-8): the route is listed, Start opens the session, the item loads from its revision.
     const api = {
+      routes: vi.fn(async () => ({ routes: [{ id: ROUTE, action: 'review', concepts: ['quorum'], items: [], minutes: 1, optional: false, statement_id: 's', offered_from: '2026-12-08' }] })),
       openSession: vi.fn(async () => ({ session_id: 's1', served: [served('check-a1', 'q2', 'choice', 'v2')], revision_sha256: 'a1'.repeat(32) })),
       postEvent: vi.fn(async () => ({ status: 'inserted', outcome: 'correct' })),
+      revision: vi.fn(async () => REVISION),
     };
     render(<ReviewRoute routeId={ROUTE} api={api as never} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start review' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Safety' }));
     await waitFor(() => expect(api.postEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'answer', serve_id: 'v2', item_id: 'q2' })));
   });
@@ -36,12 +44,13 @@ describe('review routes (FR-SESSION-8)', () => {
   });
 
   it('the route view takes over the home session: no end, no second open, answered items not shown again', async () => {
-    const api = { openSession: vi.fn(), endSession: vi.fn() };
+    // Green note 2026-12-08 (WEB-SESSION FR-SESSION-8): the option comes from the item's revision, which loads after the render.
+    const api = { openSession: vi.fn(), endSession: vi.fn(), revision: vi.fn(async () => REVISION) };
     render(<ReviewRoute routeId={ROUTE} api={api as never} takeOver={{ session_id: 's1', answered: ['v1'], served: [served('check-a1', 'q1', 'number', 'v1'), served('check-a1', 'q2', 'choice', 'v2')] }} />);
     expect(api.openSession).not.toHaveBeenCalled();
     expect(api.endSession).not.toHaveBeenCalled();
     expect(screen.queryByRole('spinbutton')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Safety' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Safety' })).toBeTruthy();
   });
 
   it('a route no longer listed shows the done state without a count', async () => {

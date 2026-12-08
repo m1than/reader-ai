@@ -4,6 +4,35 @@
 import { ERROR_CODES } from './codes';
 
 const flat: Readonly<Record<string, string>> = {
+  // served checks (FR-SESSION-18)
+  'checks.title': 'Checks for today',
+  'checks.bar': '{count} unanswered check',
+  // session close (FR-SESSION-10)
+  'close.button': 'Close',
+  'close.summary': 'Session summary',
+  'close.answers': '{answers} answers counted',
+  'close.ratings': '{ratings} recall ratings',
+  'close.accuracy': 'Accuracy: {percent}%',
+  'close.cells': '{cells} cells studied',
+  'close.studied_today': 'Study is recorded for today.',
+  'close.unanswered': 'Checks not answered yet',
+  'close.answer_now': 'Answer now',
+  'close.anyway': 'Close anyway',
+  // statements and disputes (FR-SESSION-9)
+  'dispute.open': 'Dispute',
+  'dispute.reason': 'Why? (optional)',
+  'dispute.send': 'Send',
+  'dispute.not_now': 'Not now',
+  'dispute.disputed': 'Disputed',
+  // review (FR-SESSION-8)
+  'review.region': 'Review',
+  'review.start': 'Start review',
+  'review.decline': 'Not for today',
+  'review.minutes': '{minutes} minutes',
+  'review.optional': 'Optional: it runs over the planned minutes.',
+  'review.done': 'This review is done.',
+  'review.next': 'Next',
+  'review.go_on': 'Continue the review',
   // recall (FR-SESSION-6, FR-SESSION-7)
   'recall.title': 'Recall',
   'recall.region': 'Recall card',
@@ -22,7 +51,10 @@ const flat: Readonly<Record<string, string>> = {
   'home.region': 'Next step',
   'home.loading': 'Loading your next step',
   'home.step.recall': 'A recall card is due.',
-  'home.step.review': 'Review: {title}',
+  'home.step.review': 'A review is ready.',
+  'recall.no_course': 'No course has a published lesson yet.',
+  'progress.title': 'Progress',
+  'habit.title': 'Habit',
   'home.step.resume': 'Pick up where you left off',
   'home.step.none': 'No lesson is published yet.',
   'home.step.none.owner': 'Import a material to make the first lesson.',

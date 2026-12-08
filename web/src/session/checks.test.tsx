@@ -8,13 +8,15 @@ import { ServedChecks, checksOf } from './checks';
 // Red: served checks first (FR-SESSION-18), from VEC-SESSION-3's open bodies (spec/fixtures/WEB-SESSION/served.yaml).
 afterEach(cleanup);
 
-const fixture = parse(readText('spec/fixtures/WEB-SESSION/served.yaml'), { merge: true }) as { cases: { id: string; body: Record<string, unknown>; expect: { first_checks: string[]; review_entries_are_checks: boolean } }[] };
+const fixture = parse(readText('spec/fixtures/WEB-SESSION/served.yaml'), { merge: true }) as { cases: { id: string; response: { body: { served: unknown[] } }; expect: { checks: { serve_id: string }[] } }[] };
 
 describe('served checks (FR-SESSION-18)', () => {
   it('lists recheck and dispute entries first in served order, and review entries are not checks', () => {
     for (const c of fixture.cases) {
-      const checks = checksOf(c.body as never);
-      expect(checks.map((x) => x.serve_id)).toEqual(c.expect.first_checks);
+      // Green note 2026-12-08 (WEB-SESSION FR-SESSION-18): the open body is the case's response.body.
+      const checks = checksOf(c.response.body as never);
+      // Green note 2026-12-08 (WEB-SESSION FR-SESSION-18): VEC-SESSION-3's expect.checks is the list of checks.
+      expect(checks.map((x) => x.serve_id)).toEqual(c.expect.checks.map((x) => x.serve_id));
     }
   });
 

@@ -7,7 +7,8 @@ const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{
 
 describe('learner events (FR-SESSION-3)', () => {
   it('sends one event per request, as {events: [event]}, and maps each result to its caller', async () => {
-    const api = { postEvents: vi.fn(async () => ({ status: 200, body: { results: [{ id: 'x', status: 'inserted' }] } })) };
+    // Green note 2026-12-08 (WEB-SESSION FR-SESSION-3, typing only): the mock takes its call argument.
+    const api = { postEvents: vi.fn(async (_body: { events: unknown[] }) => ({ status: 200, body: { results: [{ id: 'x', status: 'inserted' }] } })) };
     const poster = createPoster({ api });
     await poster.post(buildEvent('recall_rating', { session_id: 's1', cell_id: 'r1', rating: 'good' }));
     expect(api.postEvents).toHaveBeenCalledTimes(1);

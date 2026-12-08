@@ -3,14 +3,14 @@
 // lesson view's answer controls and lab runs, and WEB-DIAGRAM's diagram events.
 import { postEvents, type EventResult } from './api';
 import { createPoster, type Poster } from './events';
-import { createQueue } from './queue';
-import { statused, type Result } from './session';
+import { createQueue, type QueuedEvent } from './queue';
+import { statused } from './session';
 
 const queue = createQueue({ send: (event) => statused(postEvents)({ events: [event] }) });
 
 export const poster: Poster = createPoster({
   api: {
-    postEvents: (body) => queue.enqueue(body.events[0] as { id?: string }) as Promise<Result<{ results: EventResult[] }>>,
+    postEvents: (body) => queue.enqueue(body.events[0] as QueuedEvent),
   },
 });
 

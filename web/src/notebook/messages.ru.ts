@@ -92,7 +92,22 @@ const ru: Translation<typeof en> = {
   'unpublished.previous': 'Предыдущий: {title}',
   'unpublished.next': 'Следующий: {title}',
   'unpublished.all': 'Все уроки курса «{course}»',
-  'unpublished.text': 'Урок {n} курса «{course}» ещё не опубликован.',
+  'answer.check': 'Проверить',
+  'answer.skip': 'Пропустить',
+  'answer.show': 'Показать ответ',
+  'answer.right': 'Я был прав',
+  'answer.wrong': 'Я ошибся',
+  'answer.self_field': 'Ваш ответ',
+  'answer.number_field': 'Ваше число',
+  'answer.exact_field': 'Ваш ответ',
+  'answer.blank': 'Сначала введите ответ.',
+  'answer.too_long': 'Не больше 200 символов.',
+  'answer.outcome.correct': 'Верно.',
+  'answer.outcome.wrong': 'Не совсем.',
+  'answer.outcome.skipped': 'Пропущено.',
+  'answer.outcome.failed': 'Пока не отправлено. Отправим, когда появится связь.',
+  'answer.key_label': 'Ответ:',
+  'unpublished.text':'Урок {n} курса «{course}» ещё не опубликован.',
 };
 
 export default ru;

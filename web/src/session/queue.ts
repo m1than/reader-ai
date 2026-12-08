@@ -11,10 +11,13 @@ export interface SendResult {
 
 export type PostState = 'pending' | 'sent' | 'not_sent';
 
+/** A queued event: its body (the id keys the post when present; a diagram event has none). */
+export type QueuedEvent = { id?: string; kind?: string };
+
 export interface PostQueue {
   /** Sends the event now and retries on 503 or a network failure; resolves with the final result. A post is keyed by
    * its event id; a diagram event (no id) gets a key of its own. */
-  enqueue: (event: { id?: string }) => Promise<SendResult>;
+  enqueue: (event: QueuedEvent) => Promise<SendResult>;
   /** Sends a not-sent event again, with the same body. */
   retry: (key: string) => Promise<SendResult> | null;
   state: (key: string) => PostState | undefined;
@@ -25,13 +28,13 @@ export interface PostQueue {
 
 const retryable = (status: number): boolean => status === 503 || status === 0;
 
-export const createQueue = ({ send }: { send: (event: { id?: string }) => Promise<SendResult> }): PostQueue => {
-  const events = new Map<string, { id?: string }>();
+export const createQueue = ({ send }: { send: (event: QueuedEvent) => Promise<SendResult> }): PostQueue => {
+  const events = new Map<string, QueuedEvent>();
   const states = new Map<string, PostState>();
 
   const unsent = (): number => [...states.values()].filter((s) => s !== 'sent').length;
 
-  const enqueue = (event: { id?: string }): Promise<SendResult> => {
+  const enqueue = (event: QueuedEvent): Promise<SendResult> => {
     const key = event.id ?? crypto.randomUUID();
     events.set(key, event);
     states.set(key, 'pending');

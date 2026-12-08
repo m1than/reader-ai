@@ -3,7 +3,7 @@
 // body arrives is posted once it arrives.
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../ui/i18n';
-import { buildEvent, type LearnerEvent, type PostResult } from './events';
+import { buildEvent, type LearnerEvent, type PostReply } from './events';
 import en from './messages.en';
 
 export const RATINGS = ['again', 'hard', 'good', 'easy'] as const;
@@ -21,9 +21,9 @@ export interface RecallEntryProps {
   /** The course the card belongs to (the home's course). */
   courseId: string;
   openLesson: (lessonId: string) => Promise<{ session_id: string }>;
-  postEvent: (event: LearnerEvent) => Promise<PostResult>;
+  postEvent: (event: LearnerEvent) => Promise<PostReply>;
   /** Called after a rating is posted, so the home reads its inputs again (FR-SESSION-6). */
-  onRated?: (result: PostResult) => void;
+  onRated?: (result: PostReply) => void;
 }
 
 export function RecallEntry(props: RecallEntryProps) {

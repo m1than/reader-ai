@@ -81,7 +81,7 @@ export const getMe = () => call<{ id: string; role: string; display_name: string
 // The bodies the module reads. Fields the module does not use are not declared.
 export interface SessionBody {
   session_id: string;
-  session_kind: 'lesson' | 'review';
+  session_kind: string;
   lesson_id: string;
   revision_sha256: string | null;
   diagram_roles: Record<string, string> | null;
@@ -95,8 +95,10 @@ export interface ServedRow {
   revision_sha256: string;
   cell_id: string;
   item_id: string;
-  served_as: 'recheck' | 'dispute' | 'review';
-  type?: string;
+  /** recheck, dispute or review (FR-SESSION-18); the module reads only the first two as checks. */
+  served_as: string;
+  /** The item's answer type, when the served row carries it. */
+  type?: string | undefined;
 }
 export interface EventResult {
   id: string;
@@ -150,19 +152,26 @@ export interface CardsBody {
 export interface LessonRow {
   lesson_id: string;
   course_id: string;
-  course_title: string;
+  course_title?: string;
   ordinal: number;
-  title: string;
+  title?: string;
   latest_sha256: string | null;
   skipped?: boolean;
   done?: boolean;
   course_position?: number | null;
 }
-/** A revision is a notebook; the module reads its cells' ids and `metadata.reader` (the notebook's own fields are WEB-NOTEBOOK's). */
+/** A revision is a notebook; the module reads its cells' ids and `metadata.reader` (the notebook's own fields are WEB-NOTEBOOK's).
+ * A graded item carries its answer under `answer` (SRV-LESSON cell.schema.json: graded_item and answer). */
+export interface RevisionItem {
+  id?: string;
+  item_id?: string;
+  text?: string;
+  answer?: { type?: string; options?: string[]; correct?: number; key?: string; values?: string[]; value?: number };
+}
 export interface RevisionBody {
   cells: {
     id?: string;
     cell_id?: string;
-    metadata?: { reader?: { kind?: string; items?: { id?: string; item_id?: string; type?: string }[] } & Record<string, unknown> };
+    metadata?: { reader?: { kind?: string; items?: RevisionItem[] } & Record<string, unknown> };
   }[];
 }

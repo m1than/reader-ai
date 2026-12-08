@@ -11,7 +11,7 @@ export interface Result<T = unknown> {
 }
 
 export interface SessionCalls {
-  openSession: (body: { session_id: string; lesson_id: string } | { session_id: string; route_id: string }) => Promise<Result<SessionBody>>;
+  openSession: (body: { session_id: string; lesson_id: string } | { session_id: string; route_id: string }) => Promise<Result<unknown>>;
   endSession: (sessionId: string, init?: { keepalive?: boolean }) => Promise<Result>;
 }
 
@@ -27,7 +27,7 @@ export const statused =
     }
   };
 
-export const isOk = (r: Result): boolean => r.status >= 200 && r.status < 300;
+export const isOk = (r: { status: number }): boolean => r.status >= 200 && r.status < 300;
 
 export interface LessonSessions {
   /** Opens the view's lesson session (no-op while one is open). */

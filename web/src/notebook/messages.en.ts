@@ -98,6 +98,22 @@ const en = {
   'unpublished.next': 'Next: {title}',
   'unpublished.all': 'All lessons of {course}',
   'unpublished.text': 'Lesson {n} of {course} is not published yet.',
+  // graded items in a session (WEB-NOTEBOOK FR-NOTEBOOK-14)
+  'answer.check': 'Check',
+  'answer.skip': 'Skip',
+  'answer.show': 'Show the answer',
+  'answer.right': 'I was right',
+  'answer.wrong': 'I was wrong',
+  'answer.self_field': 'Your answer',
+  'answer.number_field': 'Your number',
+  'answer.exact_field': 'Your answer',
+  'answer.blank': 'Type an answer first.',
+  'answer.too_long': 'Use at most 200 characters.',
+  'answer.outcome.correct': 'Correct.',
+  'answer.outcome.wrong': 'Not quite.',
+  'answer.outcome.skipped': 'Skipped.',
+  'answer.outcome.failed': 'Not sent yet. It will be sent when the connection is back.',
+  'answer.key_label': 'The answer:',
 } as const;
 
 export default en;

@@ -3,13 +3,34 @@
 // are the server's. An `item_unknown` card is skipped with its catalogue line and stays due.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../ui/i18n';
+import * as sapi from './api';
 import { getRevision, type CardRow, type CardsBody, type DueBody, type OpenBody, type SessionBody } from './api';
 import { faceOf } from './cells';
 import { errorKey } from './codes';
+import { useCourse } from './course';
 import { buildEvent, type LearnerEvent, type PostResult } from './events';
 import en from './messages.en';
+import { poster } from './post';
 import { RATINGS, type Rating } from './entry';
 import { createLessonSessions, statused, type LessonSessions } from './session';
+
+/** The deck's calls: api.ts, with the module's poster. */
+const deckApi: DeckApi = {
+  due: sapi.getDue,
+  cards: sapi.getCards,
+  openSession: sapi.openSession,
+  endSession: sapi.endSession,
+  postEvent: poster.post,
+};
+
+/** The recall deck at `/recall`, for the course the home studies. */
+export function RecallPage() {
+  const t = useT('session', en);
+  const course = useCourse();
+  if (!course.ready) return <p role="status">{t('home.loading')}</p>;
+  if (course.courseId === null) return <p>{t('recall.no_course')}</p>;
+  return <RecallDeck courseId={course.courseId} api={deckApi} />;
+}
 
 /** The calls the deck makes: the route functions of api.ts, or their test doubles. */
 export interface DeckApi {

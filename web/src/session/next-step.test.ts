@@ -13,7 +13,8 @@ describe('next step (FR-SESSION-4, VEC-SESSION-1)', () => {
   for (const c of fixture.cases) {
     it(`case ${c.id}`, () => {
       const { id: _id, note: _note, expect: want, ...overrides } = c;
-      const step = nextStep({ ...fixture.base, ...overrides } as Parameters<typeof nextStep>[0]);
+      // Green note 2026-12-08 (WEB-SESSION FR-SESSION-4, typing only): the fixture's keys are the routes' bodies.
+      const step = nextStep({ ...fixture.base, ...overrides } as never);
       expect(step.kind).toBe(want.step.kind);
       expect(step).toMatchObject(want.step);
       if (want.course_id !== undefined) expect(step.course_id).toBe(want.course_id);

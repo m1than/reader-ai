@@ -3,7 +3,7 @@
 // listed ones and nothing else (server-derived keys are never sent).
 import { errorText } from './errors';
 import type { EventResult } from './api';
-import { isOk, type Result } from './session';
+import { isOk } from './session';
 
 export const CLIENT_ID_KINDS = ['answer', 'recall_rating', 'lab_run', 'dispute', 'decline'] as const;
 export const DIAGRAM_KINDS = ['diagram_shown', 'diagram_drawn'] as const;
@@ -41,8 +41,16 @@ export type PostResult =
   | { status: 'refused'; code: string; text: string }
   | { status: 'failed'; code?: string | undefined };
 
+/** What a view needs of a post's reply: its status and, for a machine-graded answer, its outcome. */
+export interface PostReply {
+  status: string;
+  outcome?: string | undefined;
+  code?: string | undefined;
+}
+
 export interface PosterApi {
-  postEvents: (body: { events: unknown[] }) => Promise<Result<{ results: EventResult[] }>>;
+  /** The route's status and body (an error body carries `error`); the poster reads `results[0]`. */
+  postEvents: (body: { events: LearnerEvent[] }) => Promise<{ status: number; body?: unknown }>;
 }
 
 export interface Poster {
@@ -54,10 +62,10 @@ export const createPoster = ({ api }: { api: PosterApi }): Poster => ({
   async post(event) {
     const r = await api.postEvents({ events: [event] });
     if (!isOk(r)) {
-      const error = (r.body as { error?: string }).error;
+      const error = (r.body as { error?: string } | undefined)?.error;
       return error === undefined ? { status: 'failed' } : { status: 'failed', code: error };
     }
-    const result = (r.body as { results?: EventResult[] }).results?.[0];
+    const result = (r.body as { results?: EventResult[] } | undefined)?.results?.[0];
     if (!result) return { status: 'failed' };
     if (result.status === 'refused') {
       const code = result.code ?? 'generic';

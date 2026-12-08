@@ -3,6 +3,35 @@
 import { ERROR_CODES } from './codes';
 
 const flat: Readonly<Record<string, string>> = {
+  // served checks (FR-SESSION-18)
+  'checks.title': 'Проверки на сегодня',
+  'checks.bar': 'Непроверенных: {count}',
+  // session close (FR-SESSION-10)
+  'close.button': 'Завершить',
+  'close.summary': 'Итог сессии',
+  'close.answers': 'Засчитано ответов: {answers}',
+  'close.ratings': 'Оценок повторения: {ratings}',
+  'close.accuracy': 'Точность: {percent}%',
+  'close.cells': 'Изучено разделов: {cells}',
+  'close.studied_today': 'Занятие за сегодня записано.',
+  'close.unanswered': 'Проверки без ответа',
+  'close.answer_now': 'Ответить сейчас',
+  'close.anyway': 'Завершить всё равно',
+  // statements and disputes (FR-SESSION-9)
+  'dispute.open': 'Оспорить',
+  'dispute.reason': 'Почему? (необязательно)',
+  'dispute.send': 'Отправить',
+  'dispute.not_now': 'Не сейчас',
+  'dispute.disputed': 'Оспорено',
+  // review (FR-SESSION-8)
+  'review.region': 'Повторение темы',
+  'review.start': 'Начать повторение',
+  'review.decline': 'Не сегодня',
+  'review.minutes': '{minutes} мин',
+  'review.optional': 'Необязательно: занимает больше запланированного времени.',
+  'review.done': 'Это повторение пройдено.',
+  'review.next': 'Дальше',
+  'review.go_on': 'Продолжить повторение',
   // recall (FR-SESSION-6, FR-SESSION-7)
   'recall.title': 'Повторение',
   'recall.region': 'Карточка повторения',
@@ -21,7 +50,10 @@ const flat: Readonly<Record<string, string>> = {
   'home.region': 'Следующий шаг',
   'home.loading': 'Загружаем следующий шаг',
   'home.step.recall': 'Пора повторить карточку.',
-  'home.step.review': 'Повторение темы: {title}',
+  'home.step.review': 'Повторение темы готово.',
+  'recall.no_course': 'Пока нет курса с опубликованным уроком.',
+  'progress.title': 'Прогресс',
+  'habit.title': 'Привычка',
   'home.step.resume': 'Продолжить с места остановки',
   'home.step.none': 'Ни один урок пока не опубликован.',
   'home.step.none.owner': 'Импортируйте материал, чтобы создать первый урок.',

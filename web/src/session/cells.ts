@@ -1,5 +1,7 @@
-// WEB-SESSION: the cells of one revision as the module reads them (kind and graded items), from a revision's notebook.
-import type { RevisionBody } from './api';
+// WEB-SESSION: the cells of one revision as the module reads them (kind, graded items, a recall cell's face), from a
+// revision's notebook.
+import type { GradedItem } from '../notebook/answer-controls';
+import type { RevisionBody, RevisionItem } from './api';
 
 export interface Cell {
   cell_id: string;
@@ -7,16 +9,38 @@ export interface Cell {
   items: { item_id: string; type: string }[];
 }
 
+const cellIdOf = (c: RevisionBody['cells'][number]): string => c.cell_id ?? c.id ?? '';
+const itemIdOf = (i: RevisionItem): string => i.item_id ?? i.id ?? '';
+
 /** A recall cell's front and back (WEB-NOTEBOOK FR-NOTEBOOK-10 reads them from the cell's `metadata.reader`). */
 export const faceOf = (body: RevisionBody, cellId: string): { front: string; back: string } | null => {
-  const cell = body.cells.find((c) => (c.cell_id ?? c.id) === cellId);
+  const cell = body.cells.find((c) => cellIdOf(c) === cellId);
   const reader = cell?.metadata?.reader as { front?: unknown; back?: unknown } | undefined;
   return typeof reader?.front === 'string' && typeof reader.back === 'string' ? { front: reader.front, back: reader.back } : null;
 };
 
+/** One graded item as the answer control renders it (its answer's type, options and key; the key stays in the control
+ * until the attempt, INV-NOTEBOOK-4). */
+export const itemOf = (body: RevisionBody, cellId: string, itemId: string): GradedItem | null => {
+  const cell = body.cells.find((c) => cellIdOf(c) === cellId);
+  const raw = cell?.metadata?.reader?.items?.find((i) => itemIdOf(i) === itemId);
+  const type = raw?.answer?.type;
+  if (!raw || (type !== 'choice' && type !== 'number' && type !== 'exact' && type !== 'self')) return null;
+  const answer = raw.answer ?? {};
+  const key = answer.key ?? answer.values?.[0];
+  return {
+    item_id: itemId,
+    type,
+    text: raw.text ?? '',
+    ...(answer.options ? { options: answer.options } : {}),
+    ...(answer.correct !== undefined ? { correct: answer.correct } : {}),
+    ...(key !== undefined ? { key } : {}),
+  };
+};
+
 export const cellsOf = (body: RevisionBody): Cell[] =>
   body.cells.map((c) => ({
-    cell_id: c.cell_id ?? c.id ?? '',
+    cell_id: cellIdOf(c),
     kind: c.metadata?.reader?.kind ?? '',
-    items: (c.metadata?.reader?.items ?? []).map((i) => ({ item_id: i.item_id ?? i.id ?? '', type: i.type ?? '' })),
+    items: (c.metadata?.reader?.items ?? []).map((i) => ({ item_id: itemIdOf(i), type: i.answer?.type ?? '' })),
   }));
