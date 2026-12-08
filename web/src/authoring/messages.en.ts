@@ -7,6 +7,7 @@ const en = {
   'g1.error.body': 'Check the connection, then try again.',
   'g1.approved': 'Approved sectors',
   'g1.approved.version': 'Version {version}',
+  'g1.approved.at': 'Approved {date}',
   'g1.approved.none': 'No approved sectors yet',
   'g1.proposed': 'Proposed sectors',
   'g1.proposal.none': 'No proposal yet.',

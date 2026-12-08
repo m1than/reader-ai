@@ -1,10 +1,11 @@
-// @trace FR-AUTHORING-5 FR-AUTHORING-4
+// @trace FR-AUTHORING-5 FR-AUTHORING-4 FR-AUTHORING-9
 // Propose sectors (WEB-AUTHORING FR-AUTHORING-5): one POST per confirmed click with an empty body; the confirm dialog
-// before any request when a proposal exists; Cancel and Escape post nothing; 202 shows the drafting proposal.
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+// before any request when a proposal exists; Cancel and Escape post nothing; 202 shows the drafting proposal. The drafting
+// read repeats every 5000 ms, not in a hidden tab, and Refresh follows the 30-minute window (FR-AUTHORING-9).
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAuthoringPort } from '../api';
-import { proposal } from '../testkit';
+import { fakePort, proposal } from '../testkit';
 import { SectorsReview } from './SectorsReview';
 
 afterEach(cleanup);
@@ -74,5 +75,56 @@ describe('Propose sectors (FR-AUTHORING-5)', () => {
     mount(s);
     fireEvent.click(await screen.findByRole('button', { name: 'Propose sectors' }));
     expect(await screen.findByText('This course has no plan yet.')).toBeTruthy();
+  });
+});
+
+describe('the drafting poll (FR-AUTHORING-9)', () => {
+  const setVisibility = (value: 'visible' | 'hidden') => {
+    Object.defineProperty(document, 'visibilityState', { value, configurable: true });
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+  };
+  const tick = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+  afterEach(() => {
+    vi.useRealTimers();
+    setVisibility('visible');
+  });
+
+  it('re-reads a drafting proposal every 5000 ms, not in a hidden tab, and stops once it is proposed', async () => {
+    vi.useFakeTimers();
+    let state: 'drafting' | 'proposed' = 'drafting';
+    const port = fakePort({ sectors: async () => ({ approved: null, proposals: [proposal({ state })], lessons: [] }) });
+    render(<SectorsReview courseId="c-fixture" port={port} />);
+    const reads = () => port.calls.filter((c) => c.startsWith('sectors')).length;
+    await tick(0);
+    expect(reads()).toBe(1);
+    await tick(5000);
+    expect(reads()).toBe(2);
+    setVisibility('hidden');
+    await tick(15000);
+    expect(reads()).toBe(2);
+    setVisibility('visible');
+    await tick(0);
+    expect(reads()).toBe(3);
+    state = 'proposed';
+    await tick(5000);
+    const settled = reads();
+    await tick(20000);
+    expect(reads()).toBe(settled);
+  });
+
+  it('after 30 minutes the polling stops and Refresh re-reads once', async () => {
+    vi.useFakeTimers();
+    const port = fakePort({ sectors: async () => ({ approved: null, proposals: [proposal({ state: 'drafting' })], lessons: [] }) });
+    render(<SectorsReview courseId="c-fixture" port={port} />);
+    const reads = () => port.calls.filter((c) => c.startsWith('sectors')).length;
+    await tick(0);
+    // Step through the window one poll at a time: a React commit runs between the timers.
+    for (let elapsed = 0; elapsed < 30 * 60 * 1000; elapsed += 5000) await tick(5000);
+    expect(reads()).toBe(361); // the mount read and one read per 5000 ms of the 30-minute window
+    await tick(10000);
+    expect(reads()).toBe(361);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await tick(0);
+    expect(reads()).toBe(362);
   });
 });

@@ -2,9 +2,9 @@
 // behind a confirm, and the stale rule. Server state is the truth: "Published" comes only from a read or the 200 answer.
 import { Button } from '@acme/ui/button';
 import { Dialog } from '@acme/ui/dialog';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../../ui/i18n';
-import { codeOf, g2Of, useReturnFocus } from '../common';
+import { codeOf, g2Of, isNotFound, useReturnFocus } from '../common';
 import type { AuthoringPort, RunBody } from '../api';
 import { CompileProgress } from '../progress/CompileProgress';
 import en from '../messages.en';
@@ -15,10 +15,15 @@ const FINISHED = new Set(['converged', 'open_findings', 'budget_exhausted']);
 export interface LessonReviewProps {
   runId: string;
   port: AuthoringPort;
+  notFound?: ReactNode;
 }
 
-export function LessonReview({ runId, port }: LessonReviewProps) {
-  return <CompileProgress runId={runId} port={port}>{(run, reload, outdated) => <G2Block run={run} port={port} reload={reload} outdated={outdated} />}</CompileProgress>;
+export function LessonReview({ runId, port, notFound }: LessonReviewProps) {
+  return (
+    <CompileProgress runId={runId} port={port} notFound={notFound}>
+      {(run, reload, outdated) => <G2Block run={run} port={port} reload={reload} outdated={outdated} notFound={notFound} />}
+    </CompileProgress>
+  );
 }
 
 interface G2Props {
@@ -26,14 +31,16 @@ interface G2Props {
   port: AuthoringPort;
   reload: () => Promise<void>;
   outdated: boolean;
+  notFound?: ReactNode;
 }
 
-function G2Block({ run, port, reload, outdated }: G2Props) {
+function G2Block({ run, port, reload, outdated, notFound = null }: G2Props) {
   const t = useT('authoring', en);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [published, setPublished] = useState<string | null>(null);
   const [inactive, setInactive] = useState(false);
+  const [missing, setMissing] = useState(false);
   const [newer, setNewer] = useState<string | 'same' | null>(null);
   const control = useRef<HTMLButtonElement>(null);
   const inFlight = useRef(false);
@@ -59,6 +66,7 @@ function G2Block({ run, port, reload, outdated }: G2Props) {
     };
   }, [g2, port, run.lesson_id, run.run_id]);
 
+  if (missing) return <>{notFound}</>;
   if (!FINISHED.has(run.state)) return null;
 
   const publish = async () => {
@@ -72,7 +80,8 @@ function G2Block({ run, port, reload, outdated }: G2Props) {
       await reload();
     } catch (e) {
       setOpen(false);
-      if (codeOf(e) === 'lesson_inactive') setInactive(true);
+      if (isNotFound(e)) setMissing(true);
+      else if (codeOf(e) === 'lesson_inactive') setInactive(true);
       else await reload(); // 409 states and network errors: the read decides what is offered again (INV-AUTHORING-4)
     } finally {
       inFlight.current = false;

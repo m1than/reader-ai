@@ -3,15 +3,15 @@
 // the errors of each route. Server state is the truth; a live wake-up only re-reads (FR-AUTHORING-10).
 import { Button } from '@acme/ui/button';
 import { Dialog } from '@acme/ui/dialog';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { COMPILE_POLL_MAX_MS, COMPILE_POLL_MS } from '../../app/compile/model';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useT, textLang } from '../../ui/i18n';
-import { codeOf, isStale, useReturnFocus, usd } from '../common';
+import { codeOf, dateText, isNotFound, isStale, useReturnFocus, usd } from '../common';
 import type { AuthoringPort, Member, Proposal, ProposalState, Sectors, SectorView } from '../api';
 import { useLiveWake } from '../live';
+import { usePoll } from '../poll';
 import en from '../messages.en';
 
-type Read = { kind: 'loading' } | { kind: 'error' } | { kind: 'archived' } | { kind: 'ready'; data: Sectors; outdated: boolean };
+type Read = { kind: 'loading' } | { kind: 'error' } | { kind: 'archived' } | { kind: 'notfound' } | { kind: 'ready'; data: Sectors; outdated: boolean };
 
 const STATE_KEY = {
   drafting: 'state.drafting',
@@ -36,9 +36,11 @@ const sectorLessons = (sector: SectorView, members: readonly Member[]): { key: s
 export interface SectorsReviewProps {
   courseId: string;
   port: AuthoringPort;
+  /** The shell's not-found view, rendered for every 404 (FR-AUTHORING-4). */
+  notFound?: ReactNode;
 }
 
-export function SectorsReview({ courseId, port }: SectorsReviewProps) {
+export function SectorsReview({ courseId, port, notFound = null }: SectorsReviewProps) {
   const t = useT('authoring', en);
   const [read, setRead] = useState<Read>({ kind: 'loading' });
   const [busy, setBusy] = useState<string | null>(null); // 'propose' or the proposal id whose decision is in flight
@@ -55,6 +57,7 @@ export function SectorsReview({ courseId, port }: SectorsReviewProps) {
       setRead({ kind: 'ready', data, outdated: false });
     } catch (e) {
       if (codeOf(e) === 'lesson_inactive') setRead({ kind: 'archived' });
+      else if (isNotFound(e)) setRead({ kind: 'notfound' });
       else setRead((prev) => (prev.kind === 'ready' ? { ...prev, outdated: true } : { kind: 'error' }));
     }
   }, [port, courseId]);
@@ -64,18 +67,11 @@ export function SectorsReview({ courseId, port }: SectorsReviewProps) {
   }, [load]);
   useLiveWake(() => void load());
 
-  // FR-AUTHORING-5: a drafting proposal is read again every COMPILE_POLL_MS for at most COMPILE_POLL_MAX_MS.
+  // FR-AUTHORING-5, -9: a drafting proposal is read again every COMPILE_POLL_MS for at most COMPILE_POLL_MAX_MS, then Refresh.
   const drafting = read.kind === 'ready' && read.data.proposals[0]?.state === 'drafting';
-  const draftingSince = useRef<number | null>(null);
-  if (!drafting) draftingSince.current = null;
-  else if (draftingSince.current === null) draftingSince.current = Date.now();
-  useEffect(() => {
-    if (!drafting || draftingSince.current === null) return undefined;
-    if (Date.now() - draftingSince.current >= COMPILE_POLL_MAX_MS) return undefined;
-    const timer = setTimeout(() => void load(), COMPILE_POLL_MS);
-    return () => clearTimeout(timer);
-  }, [drafting, read, load]);
+  const draft = usePoll(drafting, read, load);
 
+  if (read.kind === 'notfound') return <>{notFound}</>;
   if (read.kind === 'loading') return <p role="status">{t('g1.loading')}</p>;
   if (read.kind === 'error')
     return (
@@ -105,6 +101,7 @@ export function SectorsReview({ courseId, port }: SectorsReviewProps) {
     } catch (e) {
       const code = codeOf(e);
       if (code === 'lesson_inactive') setRead({ kind: 'archived' });
+      else if (isNotFound(e)) setRead({ kind: 'notfound' });
       else if (code === 'proposal_stale') {
         setNotice(t('g1.stale'));
         await load();
@@ -135,6 +132,7 @@ export function SectorsReview({ courseId, port }: SectorsReviewProps) {
     } catch (e) {
       const code = codeOf(e);
       if (code === 'lesson_inactive') setRead({ kind: 'archived' });
+      else if (isNotFound(e)) setRead({ kind: 'notfound' });
       else if (code === 'no_plan') setNotice(t('g1.no_plan'));
       else setNotice(t('g1.decide.network'));
     } finally {
@@ -160,9 +158,10 @@ export function SectorsReview({ courseId, port }: SectorsReviewProps) {
         ) : (
           <>
             <p>{t('g1.approved.version', { version: data.approved.version })}</p>
+            <p>{t('g1.approved.at', { date: dateText(data.approved.approved_at, locale) })}</p>
             {data.approved.sectors.map((sector) => (
               <div key={sector.id}>
-                <h3>{sector.title}</h3>
+                <h3 lang={textLang(sector.title)}>{sector.title}</h3>
                 <ul>
                   {sectorLessons(sector, data.lessons).map(({ key, member }) => (
                     <li key={key} lang={member ? textLang(member.title) : undefined}>
@@ -188,11 +187,16 @@ export function SectorsReview({ courseId, port }: SectorsReviewProps) {
             </p>
             <p>{t('g1.proposal.cost', { cost: usd(newest.cost_usd, locale) })}</p>
             {newest.state === 'drafting' && <p role="status">{t('g1.drafting')}</p>}
+            {newest.state === 'drafting' && draft.expired && (
+              <Button variant="outline" color="neutral" onClick={draft.restart}>
+                {t('progress.refresh')}
+              </Button>
+            )}
             {newest.state === 'refused' && <p>{t.maybe(`code.${newest.refused ?? ''}`, undefined, t('g1.refused.unknown'))}</p>}
             {newest.state === 'failed' && <p>{t('g1.failed')}</p>}
             {newest.sectors.map((sector) => (
               <div key={sector.id}>
-                <h3>{sector.title}</h3>
+                <h3 lang={textLang(sector.title)}>{sector.title}</h3>
                 <ul>
                   {sectorLessons(sector, data.lessons).map(({ key, member }) => (
                     <li key={key} lang={member ? textLang(member.title) : undefined}>

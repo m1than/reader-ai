@@ -5,6 +5,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { apiError, fakePort, run, settle } from '../testkit';
+import type { AuthoringPort } from '../api';
 import { LessonReview } from './LessonReview';
 
 afterEach(cleanup);
@@ -12,8 +13,8 @@ afterEach(cleanup);
 const SHA = 'a'.repeat(64);
 const waiting = () => run({ run_id: 'run-1', state: 'converged', g2_state: 'waiting' });
 
-// Green note 2026-12-08 in WEB-AUTHORING.yaml, fix 2: the optional parameter of fakePort, without its undefined.
-const mountWaiting = (publish: NonNullable<Parameters<typeof fakePort>[0]>['publish']) => {
+// Green note 2026-12-08 (code review round 1) in WEB-AUTHORING.yaml: the publish override is typed as the port's method.
+const mountWaiting = (publish: AuthoringPort['publish']) => {
   const port = fakePort({ run: async () => waiting(), publish });
   render(<LessonReview runId="run-1" port={port} />);
   return port;

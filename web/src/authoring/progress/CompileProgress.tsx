@@ -1,41 +1,43 @@
 // The run's own read and its progress (WEB-AUTHORING FR-AUTHORING-9): one read of GET /api/compiles/{run_id}, repeated
 // every COMPILE_POLL_MS only while the run is running or stalled and the tab is visible, for at most COMPILE_POLL_MAX_MS
-// from the last start or Refresh. The status line is FR-UI-15's copy (describeRun) and names the stage only. A failed
-// read keeps the last progress, marked as possibly out of date. Live wake-ups re-read it (FR-AUTHORING-10).
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { describeRun, COMPILE_POLL_MAX_MS, COMPILE_POLL_MS } from '../../app/compile/model';
+// from the last start or Refresh (usePoll). The status line is FR-UI-15's copy (describeRun) and names the stage only. A
+// failed read keeps the last progress, marked as possibly out of date. A 404 renders the shell's not-found view (FR-AUTHORING-4).
+// Live wake-ups re-read it (FR-AUTHORING-10).
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { describeRun } from '../../app/compile/model';
 import appEn from '../../app/messages.en';
 import { useT } from '../../ui/i18n';
-import { codeOf } from '../common';
+import { codeOf, isNotFound } from '../common';
 import type { AuthoringPort, RunBody } from '../api';
 import { useLiveWake } from '../live';
+import { usePoll } from '../poll';
 import en from '../messages.en';
 
-type Read = { kind: 'loading' } | { kind: 'ready'; run: RunBody; outdated: boolean } | { kind: 'error'; code: string };
+type Read = { kind: 'loading' } | { kind: 'ready'; run: RunBody; outdated: boolean } | { kind: 'error'; code: string } | { kind: 'notfound' };
 
 export interface CompileProgressProps {
   runId: string;
   port: AuthoringPort;
+  /** The shell's not-found view, rendered for every 404 (FR-AUTHORING-4). */
+  notFound?: ReactNode;
   /** The screen's content for the run; `reload` re-reads it, `outdated` is true after a failed read (INV-AUTHORING-2). */
   children?: (run: RunBody, reload: () => Promise<void>, outdated: boolean) => ReactNode;
 }
 
 const POLLING = new Set(['running', 'stalled']);
 
-export function CompileProgress({ runId, port, children }: CompileProgressProps) {
+export function CompileProgress({ runId, port, notFound = null, children }: CompileProgressProps) {
   const t = useT('authoring', en);
   const at = useT('app', appEn);
   const [read, setRead] = useState<Read>({ kind: 'loading' });
-  const [, setTick] = useState(0);
-  // The start of the polling window: the query's start, restarted by Refresh.
-  const windowStart = useRef(Date.now());
 
   const reload = useCallback(async () => {
     try {
       const run = await port.run(runId);
       setRead({ kind: 'ready', run, outdated: false });
     } catch (e) {
-      setRead((prev) => (prev.kind === 'ready' ? { ...prev, outdated: true } : { kind: 'error', code: codeOf(e) }));
+      if (isNotFound(e)) setRead({ kind: 'notfound' });
+      else setRead((prev) => (prev.kind === 'ready' ? { ...prev, outdated: true } : { kind: 'error', code: codeOf(e) }));
     }
   }, [port, runId]);
 
@@ -45,14 +47,9 @@ export function CompileProgress({ runId, port, children }: CompileProgressProps)
   useLiveWake(() => void reload());
 
   const polling = read.kind === 'ready' && POLLING.has(read.run.state);
-  const expired = polling && Date.now() - windowStart.current >= COMPILE_POLL_MAX_MS;
+  const { expired, restart } = usePoll(polling, read, reload);
 
-  useEffect(() => {
-    if (!polling || expired || document.visibilityState === 'hidden') return undefined;
-    const timer = setTimeout(() => void reload(), COMPILE_POLL_MS);
-    return () => clearTimeout(timer);
-  }, [polling, expired, read, reload]);
-
+  if (read.kind === 'notfound') return <>{notFound}</>;
   if (read.kind === 'loading') return <p role="status">{t('g2.loading')}</p>;
   if (read.kind === 'error')
     return (
@@ -78,14 +75,7 @@ export function CompileProgress({ runId, port, children }: CompileProgressProps)
       )}
       {outdated && <p className="muted">{t('progress.outdated')}</p>}
       {expired && (
-        <button
-          type="button"
-          onClick={() => {
-            windowStart.current = Date.now();
-            setTick((n) => n + 1);
-            void reload();
-          }}
-        >
+        <button type="button" onClick={restart}>
           {t('progress.refresh')}
         </button>
       )}

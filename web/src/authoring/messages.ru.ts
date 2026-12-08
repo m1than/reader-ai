@@ -8,6 +8,7 @@ const ru: Translation<typeof en> = {
   'g1.error.body': 'Проверьте соединение и попробуйте снова.',
   'g1.approved': 'Утверждённые разделы',
   'g1.approved.version': 'Версия {version}',
+  'g1.approved.at': 'Утверждено {date}',
   'g1.approved.none': 'Утверждённых разделов пока нет',
   'g1.proposed': 'Предложенные разделы',
   'g1.proposal.none': 'Предложения пока нет.',

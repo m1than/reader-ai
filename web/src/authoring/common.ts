@@ -7,6 +7,9 @@ import type { Member, Proposal } from './api';
 /** The error code of a failed request: the server's `error`, `network` for no answer, `unknown` otherwise. */
 export const codeOf = (e: unknown): string => (e instanceof ApiError ? e.code : 'unknown');
 
+/** Any 404 on an authoring route: one behaviour, the shell's not-found view (FR-AUTHORING-4). */
+export const isNotFound = (e: unknown): boolean => e instanceof ApiError && e.status === 404;
+
 /** SRV-PIPELINE FR-PIPELINE-36's `g2_state` values the screen maps; any other value (or none) is read as null. */
 export const G2_STATES = ['waiting', 'not_publishable', 'stale', 'published'] as const;
 export type G2State = (typeof G2_STATES)[number];
@@ -27,6 +30,12 @@ export const isStale = (p: Proposal, members: readonly Member[]): boolean => {
 export const usd = (cost: string, locale: string): string => {
   const n = Number(cost);
   return new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(Number.isFinite(n) ? n : 0);
+};
+
+/** An ISO date-time in the page locale (FR-AUTHORING-13: Intl). An unparseable value is shown as it came. */
+export const dateText = (iso: string, locale: string): string => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(d);
 };
 
 /** WCAG 2.4.3: when a confirm dialog closes, focus returns to the control that opened it. */

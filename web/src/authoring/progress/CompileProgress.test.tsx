@@ -17,6 +17,10 @@ afterEach(() => {
 });
 
 const tick = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+const setVisibility = (value: 'visible' | 'hidden') => {
+  Object.defineProperty(document, 'visibilityState', { value, configurable: true });
+  act(() => void document.dispatchEvent(new Event('visibilitychange')));
+};
 const reads = (port: { calls: string[] }) => port.calls.filter((c) => c.startsWith('run ')).length;
 
 describe('when the screen reads the run (FR-AUTHORING-9)', () => {
@@ -60,17 +64,32 @@ describe('when the screen reads the run (FR-AUTHORING-9)', () => {
     expect(reads(port)).toBe(1);
   });
 
+  it('a tab hidden then visible again reads at once, then polls every 5000 ms', async () => {
+    const port = fakePort({ run: async () => run({ state: 'running', steps: [{ step: 1, stage: 'draft', status: 'running' }], g2_state: null }) });
+    render(<CompileProgress runId="run-1" port={port} />);
+    await tick(0);
+    setVisibility('hidden');
+    await tick(15000);
+    expect(reads(port)).toBe(1);
+    setVisibility('visible');
+    await tick(0);
+    expect(reads(port)).toBe(2);
+    await tick(5000);
+    expect(reads(port)).toBe(3);
+  });
+
   it('after 30 minutes polling stops and the Refresh button reads once more', async () => {
     const port = fakePort({ run: async () => run({ state: 'running', steps: [{ step: 1, stage: 'draft', status: 'running' }], g2_state: null }) });
     render(<CompileProgress runId="run-1" port={port} />);
     await tick(0);
-    await tick(30 * 60 * 1000);
-    const before = reads(port);
+    // Step through the window one poll at a time: a React commit runs between the timers.
+    for (let elapsed = 0; elapsed < 30 * 60 * 1000; elapsed += 5000) await tick(5000);
+    expect(reads(port)).toBe(361); // the mount read and one read per 5000 ms of the 30-minute window
     await tick(10000);
-    expect(reads(port)).toBe(before);
+    expect(reads(port)).toBe(361);
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await tick(0);
-    expect(reads(port)).toBe(before + 1);
+    expect(reads(port)).toBe(362);
   });
 
   it('a failed read after progress marks the last progress "may be out of date"', async () => {

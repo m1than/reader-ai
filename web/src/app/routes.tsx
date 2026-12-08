@@ -6,12 +6,13 @@
 import { Button } from '@acme/ui/button';
 import { Skeleton } from '@acme/ui/skeleton';
 import { useQuery } from '@tanstack/react-query';
-import { createRootRoute, createRoute, createRouter, Link, Outlet, useNavigate, useRouterState, type RouterHistory } from '@tanstack/react-router';
+import { createRootRoute, createRoute, createRouter, Outlet, useNavigate, useRouterState, type RouterHistory } from '@tanstack/react-router';
 import { lazy, Suspense, useContext, useEffect, useState } from 'react';
 import { useLocale, useT, withAreas } from '../ui/i18n';
-import { SearchOffIcon, WarningIcon } from '../ui/icons';
+import { WarningIcon } from '../ui/icons';
 import en from './messages.en';
 import { StateBlock } from '../ui/StateBlock';
+import { NotFound } from './NotFound';
 import { isMaterialId } from '../fresh/entry';
 import type { LessonSummary } from './api';
 import { useServices } from './context';
@@ -69,26 +70,6 @@ function useFirstRun(lessons: LessonSummary[] | undefined) {
 }
 
 const useAppT = () => useT('app', en);
-
-// Pages render inside the shell's single `main#content` (FR-UI-11).
-function NotFound() {
-  const t = useAppT();
-  return (
-    <div className="page">
-      <StateBlock
-        icon={<SearchOffIcon size={20} />}
-        title={t('shell.not_found.title')}
-        actions={
-          <Link to="/" className="state-link">
-            {t('shell.not_found.back')}
-          </Link>
-        }
-      >
-        <p className="muted">{t('shell.not_found.body')}</p>
-      </StateBlock>
-    </div>
-  );
-}
 
 type LoadingKey = 'loading.lessons' | 'loading.lesson' | 'loading.import' | 'loading.signups' | 'loading.freshness' | 'loading.observability' | 'loading.settings' | 'loading.concepts' | 'loading.goal' | 'loading.authoring';
 
