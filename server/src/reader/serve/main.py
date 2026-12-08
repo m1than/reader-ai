@@ -232,7 +232,8 @@ def _lane_secrets(env: Env, lane: str) -> tuple[str, ...]:
     # Loaded by name: SRV-NOTIFY owns the module, and this lane is the only one that needs it.
     notify_config: Any = importlib.import_module("reader.notify.config")
     try:
-        return tuple(notify_config.serving_secrets(env.config, env.secrets_root))
+        resolved = notify_config.serving_secrets(env.config, env.secrets_root)
+        return tuple(secret.reveal() for secret in resolved.values())  # the values, never the references
     except notify_config.NotifyConfigError as error:
         _line(error.code)
         raise SystemExit(1) from None
