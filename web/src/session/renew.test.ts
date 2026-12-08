@@ -83,6 +83,20 @@ describe('the poster after a session_ended refusal (FR-SESSION-3)', () => {
     expect(sent[2]).toMatchObject({ session_id: 'other', serve_id: 'v9' });
   });
 
+  it('does not renew a renewed session again until a post is accepted into it', async () => {
+    const results: PostResult[] = [ended, ended, inserted, ended];
+    const base: Poster = { post: async () => results.shift()! };
+    const renew = vi.fn(async (id: string) => body(id === 's1' ? 's2' : 's3'));
+    const poster = withRenewal(base, renew);
+    await poster.post(answer('s1')); // refused: s2 opens
+    await poster.post(answer('s1')); // into s2, refused again: s2 is unproven, nothing opens
+    expect(renew).toHaveBeenCalledTimes(1);
+    await poster.post(answer('s1')); // into s2, accepted: s2 is proven
+    await poster.post(answer('s1')); // into s2, refused: s2 ended after all, s3 opens
+    expect(renew).toHaveBeenCalledTimes(2);
+    expect(renew).toHaveBeenLastCalledWith('s2');
+  });
+
   it('keeps the old session when nothing renews it', async () => {
     const sent: LearnerEvent[] = [];
     const base: Poster = { post: async (e) => (sent.push(e), ended) };

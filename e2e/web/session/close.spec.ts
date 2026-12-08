@@ -13,7 +13,8 @@ test('close after two answers shows the counted summary', async ({ page }) => {
 test('a later post is refused session_ended and is not retried', async ({ page }) => {
   let posts = 0;
   await page.route('**/api/learner/events', async (route) => {
-    posts += 1;
+    // The answers only: the diagram views post `diagram_shown` when they show, and those are refused too.
+    if ((route.request().postDataJSON() as { events: { kind: string }[] }).events[0]?.kind === 'answer') posts += 1;
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results: [{ id: 'x', status: 'refused', code: 'session_ended' }] }) });
   });
   await page.goto('/lessons/a1000000-0000-4000-8000-000000000001');

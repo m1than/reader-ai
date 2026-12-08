@@ -14,7 +14,8 @@ test('a choice answered in one click from a resumed lesson', async ({ page }) =>
 test('a choice group traversed with the arrow keys posts nothing until Enter', async ({ page }) => {
   let posts = 0;
   await page.route('**/api/learner/events', async (route) => {
-    posts += 1;
+    // The answers only: the diagram views post `diagram_shown` when they show (WEB-NOTEBOOK FR-NOTEBOOK-17).
+    if ((route.request().postDataJSON() as { events: { kind: string }[] }).events[0]?.kind === 'answer') posts += 1;
     await route.continue();
   });
   await page.goto(`/lessons/${LESSON}`);

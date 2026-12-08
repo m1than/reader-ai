@@ -19,14 +19,19 @@ export const rebind = (event: LearnerEvent, body: SessionBody): LearnerEvent => 
  * event of the ended session, or of any session since renewed, is rebound to the newest one. */
 export const withRenewal = (base: Poster, renew: (sessionId: string) => Promise<SessionBody | null>): Poster => {
   const successor = new Map<string, SessionBody>();
+  // Sessions opened by a renewal that no post has yet been accepted into. One of them refused session_ended is not
+  // renewed again: a server that refuses a fresh session would otherwise be asked for a new one without end.
+  const unproven = new Set<string>();
   return {
     async post(event) {
       const next = successor.get(event.session_id);
       const sent = next === undefined ? event : rebind(event, next);
       const result = await base.post(sent);
-      if (result.status === 'refused' && result.code === 'session_ended') {
+      if (result.status === 'inserted' || result.status === 'duplicate') unproven.delete(sent.session_id);
+      if (result.status === 'refused' && result.code === 'session_ended' && !unproven.has(sent.session_id)) {
         const body = await renew(sent.session_id);
         if (body !== null) {
+          unproven.add(body.session_id);
           successor.set(event.session_id, body);
           successor.set(sent.session_id, body);
         }
