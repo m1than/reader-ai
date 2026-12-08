@@ -289,9 +289,13 @@ async def jobs_env(
     secret_values: tuple[str, ...] = (),
     max_attempts: int = 3,
     timeout_s: float = 30.0,
+    lane: str = "main",
 ) -> AsyncIterator[Env]:
+    """`lane` selects the queues the env's `work()` drains (SRV-EVENTS FR-EVENTS-9 amended; `notify` serves
+    only the notify queue)."""
     jobs = require_jobs()
     from reader.db import make_engine, migrate
+    from reader.jobs.lanes import LANES
     from reader.jobs.queue import Jobs
     from reader.jobs.worker import make_app
 
@@ -302,7 +306,9 @@ async def jobs_env(
     await env_app.open_async()
     try:
         catalog = jobs.Catalog(kinds if kinds is not None else [kind])
-        runtime = Jobs(engine, env_app, catalog, secret_values, retry_delay=lambda _attempts: 0)
+        runtime = Jobs(
+            engine, env_app, catalog, secret_values, retry_delay=lambda _attempts: 0, lane=LANES[lane]
+        )
         env = Env(pg, engine, env_app, runtime, kind)
         await env.execute("CREATE TABLE IF NOT EXISTS t_effects (key text NOT NULL, job_id bigint NOT NULL)")
         yield env

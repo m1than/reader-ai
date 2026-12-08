@@ -125,9 +125,29 @@ def notify_kinds(bot: BotApi | None = None, channels: dict[str, Any] | None = No
 
 
 @asynccontextmanager
+async def serving_env(pg: Pg, kinds: list[Any]) -> AsyncIterator[Any]:
+    """`jobs_env` (a migrated database and a real `Jobs` on the `notify` lane, FR-EVENTS-49) with `kinds`. `running()`
+    returns the env's `Jobs` while the env is open, as it does while a worker serves (FR-EVENTS-1): the handlers
+    enqueue follow-up jobs through it (deps.jobs is None)."""
+    import procrastinate.periodic as periodic
+
+    import reader.jobs.worker as worker
+
+    async with jobs_env(pg, kinds=kinds, lane="notify") as env:
+        # No periodic tick in these envs: each pump is run by `run_pump`. The tick a worker starts would enqueue the
+        # current minute's pump, which relays rows of the test's own run and takes that minute's slot key.
+        env.app.periodic_registry = periodic.PeriodicRegistry()
+        worker._RUNNING[0] = env.jobs
+        try:
+            yield env
+        finally:
+            worker._RUNNING[0] = None
+
+
+@asynccontextmanager
 async def notify_env(pg: Pg, bot: BotApi | None = None, channels: dict[str, Any] | None = None) -> AsyncIterator[Any]:
-    """`jobs_env` (a migrated database and a real `Jobs` on the `notify` queue) with SRV-NOTIFY's two kinds."""
-    async with jobs_env(pg, kinds=list(notify_kinds(bot, channels))) as env:
+    """`serving_env` with SRV-NOTIFY's two kinds."""
+    async with serving_env(pg, list(notify_kinds(bot, channels))) as env:
         yield env
 
 
@@ -164,7 +184,7 @@ def slot_now() -> int:
 
 
 async def run_pump(env: Any, slot: int | None = None) -> None:
-    """Enqueue `notify.pump` for a slot (what the periodic tick does) and run the lane until it is empty."""
+    """Enqueue `notify.pump` for a slot and run the lane until it is empty (the env has no periodic tick)."""
     await env.jobs.enqueue("notify.pump", {"slot": slot_now() if slot is None else slot})
     await env.work()
 

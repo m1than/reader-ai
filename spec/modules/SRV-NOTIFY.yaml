@@ -438,3 +438,33 @@ tests_planned:
   - "server/tests/notify/test_link_db.py [db]: the pull links, consumes, appends notify.linked and stores the offset; a /start dated before expiry but pulled after it links; expired, consumed, unknown, non-private and malformed updates ignored; no pull without a waiting token; a stale offset (updated_at > 24 h) is omitted; an empty pull writes nothing; one getUpdates per pump (a 150-update backlog takes two pumps, the second with offset = the first batch's last id + 1); a failing getUpdates writes nothing; a database failure in the pull rolls back only its savepoint; a hanging confirmation send does not undo the link; INV-NOTIFY-3"
   - "server/tests/notify/test_canary_db.py [db]: INV-NOTIFY-2 over send, pull and each failure class, every logger at DEBUG; tables and job args scanned"
   - "server/tests/notify/test_migration_db.py [db]: constraints of FR-NOTIFY-4; downgrade drops only notify tables; deleting a user removes its rows"
+
+# Green note 2026-12-08 (V/events-notify; coordinator-confirmed test defects, no oracle changed). tests/notify/conftest.py
+# `notify_env` built its `jobs_env` on the default main lane, which serves no `notify` queue, so relays and pump runs
+# never executed; it now builds the env on the `notify` lane (`jobs_env(..., lane="notify")`, FR-EVENTS-49; tests/jobs/
+# conftest.py's `jobs_env` gains that `lane` argument, default main) and sets `reader.jobs.worker`'s running `Jobs` while
+# open, as a serving worker does (FR-EVENTS-1), because the handlers enqueue through `running()` (FR-NOTIFY-11). Found
+# while running: test_delivery_db.py's `set_prefs` bound "HH:MM" strings to a `time` parameter, which asyncpg refuses;
+# it now binds `datetime.time` values (`clock()`), so the quiet-hours oracles run. The same lane and `running()` setup is
+# `serving_env(pg, kinds)` in tests/notify/conftest.py, which notify_env and the webhook adapter test
+# (test_delivery_db.py, a custom Deps) both use: that test ran on the main lane with no running() and drained nothing.
+# Also: a worker run starts procrastinate's periodic deferrer, which enqueues `notify.pump.tick` (the current minute's
+# pump, key `[slot]`). That tick's pump relayed rows the tests expected to stay pending (the stale-slot test, the
+# failing-enqueue test) and took the minute's key, so the test's own pump was a no-op (the orphaned test). `serving_env`
+# therefore gives the env an empty periodic registry (`app.periodic_registry`): no tick runs, and each pump is run by
+# `run_pump`, as the tests already assumed. FR-NOTIFY-11 b's rules and oracles are unchanged.
+# Green note 2026-12-08, FR-NOTIFY-13 and FR-NOTIFY-8 (test_routes_db.py): `event_kinds` excluded `notify.test` in the
+# spec but the code listed it, and PUT /api/notifications/prefs validated `events` against the same list, so it accepted
+# `notify.test`. The code now takes `event_kinds` (and the PUT's allowed list) as the notifiable kinds without
+# `notify.test` (`routes._event_kinds`). The test that expected `["notify.test"]` now expects `[]` (the registry has no
+# other notifiable kind), and the valid-preferences test stores `events: []`, since `notify.test` is no longer a valid
+# `events` value (FR-NOTIFY-8). The channel default in config (`events` null = every notifiable kind, FR-NOTIFY-11's
+# "never for notify.test") is unchanged.
+# Green note 2026-12-08, FR-NOTIFY-8 (src only, no test changed): PUT /api/notifications/prefs bound the quiet hours as
+# "HH:MM" strings into `CAST(:s AS time)`, which asyncpg refuses, so a valid PUT answered 503 `unavailable`. The route
+# now binds `datetime.time` values (`time.fromisoformat` after the pattern check).
+# Green note 2026-12-08, FR-NOTIFY-6 (test_link_db.py): the expired-token update of
+# test_expired_consumed_unknown_group_and_malformed_updates_are_ignored was dated 10 minutes before its token expired, which
+# FR-NOTIFY-6 links ("dated before its token's expiry"); the test expected it ignored. The update is now dated after the
+# expiry (ignored), and test_a_start_dated_before_expiry_links_when_pulled_after_it pins the link. The code already
+# follows FR-NOTIFY-6 (`date` not after `expires_at` links, `jobs._consume`), so no src change.

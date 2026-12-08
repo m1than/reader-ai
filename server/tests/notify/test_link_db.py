@@ -102,6 +102,21 @@ async def test_a_start_dated_after_expiry_is_ignored(pg: Pg) -> None:
         assert await link_of(env.engine, owner) == []
 
 
+async def test_a_start_dated_before_expiry_links_when_pulled_after_it(pg: Pg) -> None:
+    """FR-NOTIFY-6: the `/start`'s own `date` decides, not the pull time: a /start sent before its token expired
+    links, even though the token has expired by the pull."""
+    bot = BotApi()
+    async with notify_env(pg, bot) as env:
+        owner = await make_user(env.engine)
+        token = await issue(env.engine, owner, expires_at_offset=-timedelta(minutes=1))
+        bot.by_method["getUpdates"] = (
+            200,
+            {"ok": True, "result": [update_for(1, start(token), date=now_utc() - timedelta(minutes=10))]},
+        )
+        await run_pump(env)
+        assert await link_of(env.engine, owner) == [(str(CHAT_ID),)]
+
+
 async def test_expired_consumed_unknown_group_and_malformed_updates_are_ignored(pg: Pg) -> None:
     bot = BotApi()
     async with notify_env(pg, bot) as env:
@@ -122,7 +137,7 @@ async def test_expired_consumed_unknown_group_and_malformed_updates_are_ignored(
             {
                 "ok": True,
                 "result": [
-                    update_for(1, start(expired), date=now - timedelta(minutes=10)),
+                    update_for(1, start(expired), date=now),
                     update_for(2, start(used), date=now),
                     update_for(3, start(unknown), date=now),
                     update_for(4, start(live), date=now, chat_type="group"),

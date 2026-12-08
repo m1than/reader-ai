@@ -12,7 +12,7 @@ import hashlib
 import re
 import secrets
 import zoneinfo
-from datetime import datetime
+from datetime import datetime, time
 from typing import Any, Final
 
 from sqlalchemy import text
@@ -111,7 +111,7 @@ async def get_settings(ctx: Ctx) -> Response:
         {
             "channels": entries,
             "prefs": {"events": events, "quiet_hours": quiet},
-            "event_kinds": list(notifiable_kinds()),
+            "event_kinds": _event_kinds(),
         }
     )
 
@@ -178,8 +178,13 @@ async def unlink(ctx: Ctx) -> Response:
     return Response(status_code=204)
 
 
+def _event_kinds() -> list[str]:
+    """FR-NOTIFY-13's `event_kinds`: the notifiable kinds except `notify.test` (no filter affects it)."""
+    return [kind for kind in notifiable_kinds() if kind != NOTIFY_TEST]
+
+
 def _valid_events(value: Any) -> bool:
-    kinds = notifiable_kinds()
+    kinds = _event_kinds()
     return isinstance(value, list) and all(isinstance(kind, str) and kind in kinds for kind in value)
 
 
@@ -224,8 +229,9 @@ async def put_prefs(ctx: Ctx) -> Response:
             {
                 "o": owner,
                 "e": events,
-                "s": None if quiet is None else quiet["start"],
-                "n": None if quiet is None else quiet["end"],
+                # asyncpg binds a `time` parameter only as a time object; the pattern check above holds the format.
+                "s": None if quiet is None else time.fromisoformat(quiet["start"]),
+                "n": None if quiet is None else time.fromisoformat(quiet["end"]),
                 "z": None if quiet is None else quiet["timezone"],
             },
         )

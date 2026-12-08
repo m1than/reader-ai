@@ -148,9 +148,9 @@ async def test_invalid_preferences_are_refused_with_their_code(pg: Pg, tmp_path:
 async def test_valid_preferences_are_stored_and_echoed(pg: Pg, tmp_path: Path) -> None:
     quiet = {"start": "22:00", "end": "07:00", "timezone": "Europe/Moscow"}
     async with api_client(pg, tmp_path, config_extra=TELEGRAM_BLOCK) as client:
-        response = await client.put(PREFS, json={"events": ["notify.test"], "quiet_hours": quiet})
+        response = await client.put(PREFS, json={"events": [], "quiet_hours": quiet})
     assert response.status_code == 200
-    assert response.json() == {"events": ["notify.test"], "quiet_hours": quiet}
+    assert response.json() == {"events": [], "quiet_hours": quiet}
 
 
 async def test_the_settings_view_lists_channels_prefs_and_kinds_without_the_chat_id(pg: Pg, tmp_path: Path) -> None:
@@ -165,7 +165,7 @@ async def test_the_settings_view_lists_channels_prefs_and_kinds_without_the_chat
     assert body["channels"][0]["linked"] is True
     assert body["channels"][0]["last"] is None
     assert body["prefs"] == {"events": None, "quiet_hours": None}
-    assert body["event_kinds"] == ["notify.test"]
+    assert body["event_kinds"] == []  # FR-NOTIFY-13: the notifiable kinds except notify.test, which is the only one
     assert str(CHAT_ID) not in response.text
 
 

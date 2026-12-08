@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import inspect
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from typing import Any
 
 import pytest
@@ -27,7 +27,6 @@ from .conftest import (
     anyio_backend,  # noqa: F401
     append_test_event,
     execute,
-    jobs_env,
     link_chat,
     make_user,
     need,
@@ -38,6 +37,7 @@ from .conftest import (
     require_events,
     rows,
     run_pump,
+    serving_env,
     scalar,
     slot_now,
 )
@@ -51,6 +51,11 @@ def hhmm(moment: datetime) -> str:
     return moment.strftime("%H:%M")
 
 
+def clock(value: str | None) -> time | None:
+    """An "HH:MM" string as the `time` asyncpg binds (a str is refused for a `time` parameter)."""
+    return None if value is None else time.fromisoformat(value)
+
+
 async def set_prefs(engine: Any, owner: Any, **columns: Any) -> None:
     await execute(
         engine,
@@ -58,8 +63,8 @@ async def set_prefs(engine: Any, owner: Any, **columns: Any) -> None:
         " VALUES (:o, :e, CAST(:s AS time), CAST(:n AS time), :z, now())",
         o=owner,
         e=columns.get("events"),
-        s=columns.get("quiet_start"),
-        n=columns.get("quiet_end"),
+        s=clock(columns.get("quiet_start")),
+        n=clock(columns.get("quiet_end")),
         z=columns.get("timezone"),
     )
 
@@ -343,7 +348,7 @@ async def test_a_fake_webhook_adapter_is_configured_linked_by_row_and_delivered(
     parsed = config_mod.parse_channels(channels, adapters=(webhook,))
     assert [channel.kind for channel in parsed] == ["webhook"]
     deps = deps_mod.Deps(channels=parsed, resolve=lambda _ref: None, adapters=(webhook,), transport=None, jobs=None)
-    async with jobs_env(pg, kinds=list(deps_mod.make_kinds(deps))) as env:
+    async with serving_env(pg, list(deps_mod.make_kinds(deps))) as env:
         owner = await make_user(env.engine)
         await execute(
             env.engine,
