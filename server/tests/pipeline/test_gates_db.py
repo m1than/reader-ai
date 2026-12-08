@@ -585,28 +585,41 @@ async def test_history_rows_carry_g2_state(pg: Pg, tmp_path: Any) -> None:
 async def test_proposal_and_approval_succeed_on_a_one_connection_pool(pg: Pg, tmp_path: Any) -> None:
     """Regression: a response that holds a connection and checks out another (the ledger read, the job status)
     deadlocks on a full pool and times out. Every request here must finish on one connection."""
+    from sqlalchemy import text
     from sqlalchemy.engine import URL
     from sqlalchemy.ext.asyncio import create_async_engine
 
     async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
         lesson = await env.import_plan()
         course = await _course(env, lesson)
-        env.cli.scripts[:] = [_sectors_script(OUT_BASICS)]
+        # a proposed row, written before the constrained engine: approval needs no worker run
+        async with env.engine.begin() as conn:  # committed: scalar() would roll it back
+            proposal = (
+                await conn.execute(
+                    text(
+                        "INSERT INTO sector_proposals (id, owner_id, course_id, status, sectors, outline_cut, created_at)"
+                        " VALUES (gen_random_uuid(), :o, :c, 'proposed', CAST(:s AS jsonb), 0, now()) RETURNING id"
+                    ),
+                    {"o": env.users["ivan"], "c": course, "s": json.dumps(json.loads(OUT_BASICS)["sectors"])},
+                )
+            ).scalar()
         url = URL.create("postgresql+asyncpg", username=pg.user, host=pg.host, port=pg.port, database=pg.database)
         small = create_async_engine(
             url, connect_args={"password": pg.password}, pool_size=1, max_overflow=0, pool_timeout=3
         )
-        env.engine = small  # the app's engine: one connection in all
+        # the app's engine and the jobs' engine are both the one connection: a request that holds its connection
+        # while it reads a job's status (or enqueues) waits on itself and times out
+        env.engine = small
+        env.jobs.engine = small  # the same Jobs object the app's routes use (conftest's pipeline_env)
         try:
             async with client(env) as c:
-                r = await c.post(f"/api/courses/{course}/sectors/proposals")
-                assert r.status_code == 202, r.text
-                pid = r.json()["id"]
-                await env.work()  # the worker runs on its own engine
-                r = await c.post(f"/api/sectors/proposals/{pid}/approve")
+                r = await c.post(f"/api/sectors/proposals/{proposal}/approve")
                 assert r.status_code == 200, r.text
                 assert r.json()["state"] == "approved"
-                r = await c.get(f"/api/courses/{course}/sectors")
+                r = await c.post(f"/api/courses/{course}/sectors/proposals")  # drafting: reads the job status
+                assert r.status_code == 202, r.text
+                assert r.json()["state"] == "drafting"
+                r = await c.get(f"/api/courses/{course}/sectors")  # reads each proposal's job status
                 assert r.status_code == 200, r.text
                 assert r.json()["approved"]["version"] == 1
         finally:
