@@ -159,7 +159,8 @@ async def propose(engine: AsyncEngine, jobs: Any, owner: uuid.UUID, course: uuid
             if open_row is not None:
                 await conn.execute(
                     text(
-                        "UPDATE sector_proposals SET status = 'withdrawn', decided_at = now() WHERE id = :p"
+                        "UPDATE sector_proposals SET status = 'withdrawn', decided_at = now()"
+                        " WHERE id = :p AND status IN ('drafting', 'proposed')"
                     ),
                     {"p": open_row[0]},
                 )
@@ -270,7 +271,10 @@ async def decide(engine: AsyncEngine, owner: uuid.UUID, proposal: uuid.UUID, app
             )
         status = "approved" if approve else "rejected"
         await conn.execute(
-            text("UPDATE sector_proposals SET status = :s, decided_at = now() WHERE id = :p"),
+            text(
+                "UPDATE sector_proposals SET status = :s, decided_at = now()"
+                " WHERE id = :p AND status = 'proposed'"
+            ),
             {"s": status, "p": proposal},
         )
         action = "sectors.approve" if approve else "sectors.reject"

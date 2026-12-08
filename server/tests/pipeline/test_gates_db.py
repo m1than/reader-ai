@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
+import uuid
 from decimal import Decimal
 from typing import Any
 
@@ -553,28 +554,30 @@ async def test_costs_per_lesson_sums_runs_tasks_and_proposals(pg: Pg, tmp_path: 
 # ---- FR-38 to FR-42 ---------------------------------------------------------------------------------------
 
 
-async def test_terminal_proposal_states_leave_no_transition(pg: Pg, tmp_path: Any) -> None:
+async def test_terminal_proposal_states_leave_no_transition(pg: Pg, tmp_path: Any, monkeypatch: Any) -> None:
+    sectors = need("reader.pipeline.sectors")
+    signals = need("reader.pipeline.signals")
+    signalled: list[Any] = []
+    monkeypatch.setattr(signals, "gate_waiting", lambda conn, *a: signalled.append(a))
     async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
         lesson = await env.import_plan()
         course = await _course(env, lesson)
+        owner = env.users["ivan"]
         async with client(env) as c:
-            p1 = await _proposed(env, c, course, OUT_BASICS)
-            await c.post(f"/api/sectors/proposals/{p1}/approve")
-        for terminal in ("approved", "rejected", "withdrawn", "refused"):
-            pid = await _insert_proposal(env, course, terminal)
-            for guarded in (
-                "UPDATE sector_proposals SET status = 'proposed' WHERE id = :p AND status = 'drafting'",
-                "UPDATE sector_proposals SET status = 'refused' WHERE id = :p AND status = 'drafting'",
-                "UPDATE sector_proposals SET status = 'withdrawn' WHERE id = :p AND status IN ('drafting', 'proposed')",
-                "UPDATE sector_proposals SET status = 'approved' WHERE id = :p AND status = 'proposed'",
-                "UPDATE sector_proposals SET status = 'rejected' WHERE id = :p AND status = 'proposed'",
-            ):
-                from sqlalchemy import text
-
-                async with env.engine.begin() as conn:
-                    moved = (await conn.execute(text(guarded), {"p": pid})).rowcount
-                assert moved == 0, (terminal, guarded)
-            assert await _status(env, str(pid)) == terminal
+            for terminal in ("approved", "rejected", "withdrawn", "refused"):
+                pid = str(await _insert_proposal(env, course, terminal))
+                # the owner's decisions, through the routes: a decided row answers 409, never moves
+                for action in ("approve", "reject"):
+                    r = await c.post(f"/api/sectors/proposals/{pid}/{action}")
+                    assert (r.status_code, r.json()["error"]) == (409, "proposal_decided"), (terminal, action)
+                # a replacement POST withdraws only drafting or proposed rows
+                await _propose(c, course)
+                assert await _status(env, pid) == terminal
+                # the worker's transitions, through the production functions
+                await sectors._store(env.engine, uuid.UUID(pid), owner, [{"id": "a"}], "m", 0)
+                await sectors._refused(env.engine, uuid.UUID(pid), "budget_exhausted", 0)
+                assert await _status(env, pid) == terminal
+        assert signalled == []  # no worker write on a terminal row signals (FR-PIPELINE-34)
 
 
 async def test_publish_and_compile_of_a_tombstoned_lesson_are_refused(pg: Pg, tmp_path: Any) -> None:
