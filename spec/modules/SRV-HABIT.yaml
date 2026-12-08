@@ -308,4 +308,56 @@ open_points:
   - "The Notifier call shape is this spec's reading of ADR-0010 (send(user, event)), with the connection added for a transactional outbox. If SRV-NOTIFY (track A1) declares another call, phase B4 adapts with a thin adapter; nothing here changes but the adapter."
   - "The day the intention is set is never missed (it may be set late in the day); the first day that can be missed is the next one."
 
+# ---- B4 wiring (V/wiring, 2026-12-08): PROPOSED, not approved. Wires the Notifier port of FR-HABIT-5 to SRV-EVENTS and
+# SRV-NOTIFY (which replaces the `defers` line "Wiring (phase B4)"), moves cue sending into SRV-EVENTS jobs, and
+# registers the routes and migrations through the paired SRV-AUTH amendment (FR-AUTH-51).
+wiring_revision:
+  task: V/wiring (B4)
+  status: proposed
+  approved_by: null
+  requirements:
+    - id: FR-HABIT-10
+      text: >-
+        **Production notifier.** `reader.habit.notify.EventsNotifier` implements FR-HABIT-5's `Notifier`. Its
+        `notify(conn, user_id, cue)` appends one event on `conn` (SRV-EVENTS FR-EVENTS-42, `owner_id=user_id`): kind
+        `habit.daily_cue` for `daily_cue`, `habit.missed_day` for `missed_day`, payload {course_id, day (ISO 8601),
+        plan, minutes, cue_time, place, stack} copied from the cue, then calls SRV-NOTIFY `fanout(conn, event_id=…)`
+        (FR-NOTIFY-10). It makes no network call and writes only through `conn`, so FR-HABIT-5's port contract holds
+        and a raise rolls back the cue row, the event and the delivery rows together. `event_id` of FR-HABIT-5 stays a
+        log and test key only; the delivery idempotency key is the event row (INV-NOTIFY-1), and one cue writes one
+        event because the `habit_cues` primary key admits one row per (course, day). The Telegram message follows
+        through SRV-NOTIFY's pump (about one minute), never by a dispatch from the job. `NOOP` stays the default of
+        the tests.
+      tests_planned:
+        - "server/tests/habit/test_cues_db.py [db]: a cue commits with its habit.daily_cue event, its fanout rows and its habit_cues row; a cue whose intention prefers no such kind (prefs events exclude it) writes the event and no delivery row; a raise after the append rolls back the event, the delivery rows and the cue row; the event's payload validates under SRV-EVENTS (no secret, under 4,096 bytes)"
+    - id: FR-HABIT-11
+      text: >-
+        **Cue jobs replace the engine seam of `send_due`.** `reader.habit.jobs` declares two kinds on queue `habit`
+        (no lane claims it, so the main lane serves it; SRV-EVENTS FR-EVENTS-51). (a) `habit.cues`, args {slot} (epoch
+        minutes // 5), key [slot], max_attempts 1, timeout_s 60, `traced: false`, periodic every 5 minutes
+        (`habit.cues.tick`): its handler reads the candidates that `due_cue` (FR-HABIT-6, the pure rule) makes due at
+        the handler's `now()` and enqueues `habit.send_cue` {owner_id, course_id, day} for each through
+        `reader.jobs.running()`, a `dead` or `already_done` answer enqueues nothing further, and it writes no row.
+        (b) `habit.send_cue`, args {owner_id, course_id, day}, key all three, max_attempts 3, timeout_s 30, transient
+        `DatabaseError` and the notifier's transient errors. Its run transaction is FR-HABIT-6's per-candidate
+        transaction (the lock and reread of the intention, the recomputed due check, the `habit_cues` insert with
+        ON CONFLICT DO NOTHING, then `notifier.notify` with the run's connection). A candidate no longer due or
+        without an intention is a NOOP. A run that exhausts its attempts ends `dead` and is not sent again (the key
+        keeps its outcome); the cue is then visible only in `job_keys`. `send_due(engine, …)` leaves the production
+        path; the logic is the two handlers over `make_kinds(notifier=…)`, with `NOOP` the default. The log line of
+        FR-HABIT-6 becomes one line per `habit.send_cue` outcome (`habit.cue outcome=… owner=… course=…`, ids and
+        codes only, ADR-0032).
+      tests_planned:
+        - "server/tests/habit/test_cue_jobs_db.py [db]: habit.cues enqueues one habit.send_cue per due candidate and nothing for a cue already in habit_cues; a second tick enqueues nothing new; a send_cue whose intention moved out of the window is a NOOP; a notifier that raises twice then succeeds sends on the third attempt; a notifier that always raises ends the key dead with one habit_cues row absent"
+        - "server/tests/habit/test_cues.py [unit]: VEC-HABIT-2 unchanged through due_cue (FR-HABIT-6); the periodic entry's name is habit.cues.tick and its queue is habit"
+    - id: FR-HABIT-12
+      text: >-
+        **Routes and migrations.** This spec's routes and its migration reach the application through SRV-AUTH
+        FR-AUTH-51 (ROUTERS and VERSION_LOCATIONS). Until that amendment is merged, the route tests of FR-HABIT-1 to -9
+        keep their route-local app fixture and migration location in the test database fixture; after it is merged
+        the fixtures are removed and the tests use the declared app. The DoD route assignments of the two habit
+        operations (`habit.intention`, `habit.track`, OPS-DOD) are an assignment only; no `waived` cell is added.
+      tests_planned:
+        - "server/tests/habit/test_registration_db.py [db]: after FR-AUTH-51, the app built from ROUTERS serves the habit routes with the session guard, and the migration heads include the habit head; the route-local fixture is no longer referenced under server/tests/habit/"
+
 review: "gpt-6.2-astra, 2026-12-08. Round 1 on ebf3028c: VERDICT approve, 0 blocking. Non-blocking: keep the notifier rollback test's cue time in a fixed daytime window; implementation tests must cover notifier writes commit/rollback, concurrent cue and entry posts, and populated metrics (already specified by FR-HABIT-5 through -8)."

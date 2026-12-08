@@ -3571,3 +3571,25 @@ code_hyphen_revision:
   open_points:
     - "1. Holding versus bumping now: the bump needs a multi-GB venv setup and a re-conversion by the owner, so it is a separate task; the cost of the hold is at most about 3 changed sites in the pilot's r3 pack (unmeasured inside Docling's boxes), plus any other r3 upload with hyphenated code lines."
   round_1: "deep-reviewer (Fable) on fc3bba87: changes, 3 blocking, applied: B1 the pilot count (31 'likely code' sites refuted: all 45 monospace sites are inline code on mixed lines; at most 3 sites touch a code-metric line), r4 grounded on FR-INGEST-10 over all inputs; B2 the line-final U+00AD case stated, with FR-INGEST-6's exception and a test; B3 the wiring pinned through _code_text under r3 and r4, the generator's copy moved to V.converter-r4 with a recorded hyphen box. Non-blocking applied: the wider r3 loss (hyphen dropped with no fallback), a lone `\\r` unit case, the box edge fixed numerically with the stray-glyph known limit, the lone-`\\r` pointer, V.converter-r4's VEC-INGEST-2 line and re-anchoring note. Kept: the deny-list predicate (minimal; r4 may prefer a PARSE_CONFIGS key); pyproject's `pypdfium2>=5` (the [host] case covers the converter's pin)."
+
+# ---- B4 wiring (V/wiring, 2026-12-08): PROPOSED, not approved. Ingestion progress as events (SRV-EVENTS FR-EVENTS-50,
+# `reader.ingest.events`). The emit is appended in the transaction of the uploads write it reports (FR-EVENTS-42).
+wiring_revision:
+  task: V/wiring (B4)
+  status: proposed
+  approved_by: null
+  requirements:
+    - id: FR-INGEST-52
+      text: >-
+        **Upload progress event.** Every transaction that writes `uploads.state`, `uploads.pages_done` or
+        `uploads.pages_total` (the upload route's insert, the claim, `progress`, `fetch`, `fail`, `receive`, cancel and
+        retry, FR-INGEST-19 and FR-INGEST-20) appends `ingest.upload_state` {upload_id, state, pages_done, pages_total}
+        for the upload's owner in that same transaction, with the values it wrote (`state` one of FR-INGEST-19's
+        `queued`, `claimed`, `converting`, `sending`, `received`, `failed`; the page fields null before the first
+        progress line). A write that changes none of the three values appends nothing. `notify` is false (SSE only,
+        SRV-EVENTS FR-EVENTS-44). Rate: a progress write is at most one per 30 s heartbeat or per finished batch
+        (FR-INGEST-23), so one upload emits about two events a minute at most. A failure written by SRV-EVENTS itself
+        (a dead `ingest.import` key, no upload transaction) is not emitted: the web reads it from the job status
+        (open question 2).
+      tests_planned:
+        - "server/tests/ingest/test_upload_events_db.py [db]: a claimed, converting, sending and received upload append one ingest.upload_state each, in order, with the written state and page values; a progress write with unchanged pages appends nothing; a rolled-back progress write appends none; a cancel appends failed or the cancel state FR-INGEST-20 writes, owner's events only"

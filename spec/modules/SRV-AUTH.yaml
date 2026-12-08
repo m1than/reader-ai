@@ -1301,3 +1301,27 @@ goal_delete_revision:
 # procrastinate's directory (which the test leaves out). No behaviour of this module changed.
 # Green note 2026-12-08, lint (ruff, tests/auth/test_auth_api.py and test_auth_cli.py; no oracle changed): three over-long
 # lines (a comment and two docstrings) are wrapped at 110 columns.
+
+# ---- B4 wiring (V/wiring, 2026-12-08): PROPOSED, not approved. Registration of SRV-HABIT's routes and migrations.
+# The 2026-12-07 paired lines of FR-AUTH-1 and FR-AUTH-10 above already name `reader/habit/migrations` and
+# `reader.habit.routes`, but at the base of this branch (V/wiring from V/wave5, 0b892ae7) neither
+# `server/src/reader/api/app.py` ROUTERS nor `server/src/reader/db/__init__.py` VERSION_LOCATIONS lists them. This
+# block is the amendment that makes the code match those lines and SRV-HABIT's `defers` note.
+wiring_revision:
+  task: V/wiring (B4)
+  status: proposed
+  approved_by: null
+  requirements:
+    - id: FR-AUTH-51
+      text: >-
+        **Habit registration.** `VERSION_LOCATIONS` (FR-AUTH-1) gains `_HERE.parent / "habit" / "migrations"`
+        (SRV-HABIT's branch `habit`) immediately after the `recall` entry, before `mcp`. `ROUTERS` (FR-AUTH-10) gains
+        `"reader.habit.routes"` immediately after `"reader.recall.routes"`, before `"reader.export.routes"`, each with
+        the comment naming SRV-HABIT FR-HABIT-9. Both declared-list tests (`test_routers_are_a_declared_list`,
+        `test_version_locations_are_a_declared_list`) gain the same entries in the same positions. Migration heads
+        after this change are the approved chain's heads plus `habit`'s head. The public-route set and the session
+        guard are unchanged: the habit routes are `session` routes (SRV-HABIT FR-HABIT-1 to -9). No other behaviour of
+        this module changes.
+      tests_planned:
+        - "change server/tests/auth/test_auth_db.py [db]: the declared VERSION_LOCATIONS list with habit after recall; the migration-heads check includes habit's head"
+        - "change server/tests/auth/test_auth_api.py [api]: the declared ROUTERS list with reader.habit.routes after reader.recall.routes; FR-AUTH-10's session-guard test covers every habit route (401 without a session)"

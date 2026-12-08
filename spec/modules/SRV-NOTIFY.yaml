@@ -507,3 +507,37 @@ tests_planned:
 # the `httpcore.http11` logger level and restores it in the finally. Item 4 (server/src/reader/notify/telegram.py docstring):
 # the mask filter covers the loggers that exist when `guard_tokens` runs (notify start-up, via serving_secrets); a logger
 # created later is not walked. No behaviour change.
+
+# ---- B4 wiring (V/wiring, 2026-12-08): PROPOSED, not approved. Which emitted kinds notify, their messages and the
+# latency of their delivery. Revises FR-NOTIFY-13 and FR-NOTIFY-14 (their text as approved; the 2026-12-08 Green note on
+# `event_kinds` is superseded by this block).
+wiring_revision:
+  task: V/wiring (B4)
+  status: proposed
+  approved_by: null
+  requirements:
+    - id: FR-NOTIFY-18
+      text: >-
+        **Notifiable kinds and their messages.** The notifiable kinds of the integrated registry (FR-NOTIFY-13's
+        `event_kinds`, FR-NOTIFY-8's allowed `events`) are `habit.daily_cue`, `habit.missed_day`, `pipeline.g1_waiting`
+        and `pipeline.g2_waiting` (SRV-EVENTS FR-EVENTS-50), besides `notify.test`, which is never in `event_kinds`.
+        `MESSAGES` (FR-NOTIFY-14) gains one Russian template for each of the four, and only the payload fields of the
+        kind may appear in it: `habit.daily_cue`: "reader-ai: пора заниматься. Место: {place}, время: {cue_time}."
+        `habit.missed_day`: "reader-ai: вчера занятий не было. Сегодня хватит двух минут: одна карточка. Место: {place}."
+        `pipeline.g1_waiting`: "reader-ai: разделы курса ждут вашего решения. Откройте курс, чтобы подтвердить или
+        отклонить." `pipeline.g2_waiting`: "reader-ai: урок готов к проверке. Откройте отчёт, чтобы решить, публиковать
+        ли его." No text carries an id, a title or a figure. The `events` of a channel (FR-NOTIFY-1) defaults to these
+        four; a channel's list may name any of them. Progress kinds (`ingest.upload_state`, `pipeline.stage_done`) are
+        not notifiable (`notify: false`) and have no message.
+      tests_planned:
+        - "change server/tests/notify/test_messages.py [unit]: MESSAGES keys equal the notifiable kinds of the integrated registry (the four plus notify.test); each template's fields are payload fields of its kind; every rendered text is at most 4,096 UTF-16 code units; GET /api/notifications event_kinds lists the four in registry order (test_routes_db.py's expectation changes from []; PUT prefs accepts them and refuses notify.test)"
+    - id: FR-NOTIFY-19
+      text: >-
+        **Delivery latency of emitted gates and cues.** An emitter calls `fanout` in its own transaction and never
+        `dispatch` (FR-NOTIFY-10): its rows are relayed by the pump, so a gate or a cue reaches Telegram within one
+        pump period (one minute, FR-NOTIFY-11 b) plus the delivery's own time after its transaction commits. A delivery
+        for a pending row whose `not_before` is in a quiet window waits for the window's end (FR-NOTIFY-9); a cue
+        written in quiet hours is therefore delivered at the window's end, and an entry older than 24 h is dropped
+        (FR-NOTIFY-11 b (2)). Emitters do not wait for delivery.
+      tests_planned:
+        - "server/tests/notify/test_delivery_db.py [db]: a job handler that appends pipeline.g2_waiting and fans out (no dispatch) commits; the next notify.pump run relays its row and a notify.deliver run sends it to a linked fake chat once; a second pump run sends nothing more (INV-NOTIFY-1)"

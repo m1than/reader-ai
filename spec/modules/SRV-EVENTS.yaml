@@ -1263,3 +1263,41 @@ tests_planned:
 # A1 round 4 (V/events-notify, 2026-12-08, deep-reviewer, VERDICT approve): the periodic notify-lane test holds the main
 # lane with HOLD sleep_s 15 (was 8), so the held job outlasts the notify run with margin. No other behaviour change.
 
+# ---- B4 wiring (V/wiring, 2026-12-08): PROPOSED, not approved. Event kinds of the emitters and the habit cue job kinds.
+# Every kind here is appended in the transaction of the state change it reports (FR-EVENTS-42); SRV-EVENTS adds no
+# emit path of its own. The paired SRV-PIPELINE (FR-PIPELINE-43..45), SRV-INGEST (FR-INGEST-52), SRV-HABIT (FR-HABIT-10,
+# -11) and SRV-NOTIFY (FR-NOTIFY-18, -19) blocks name these kinds.
+wiring_revision:
+  task: V/wiring (B4)
+  status: proposed
+  approved_by: null
+  requirements:
+    - id: FR-EVENTS-50
+      text: >-
+        **Event kinds of the emitters.** `EVENT_MODULES` (FR-EVENTS-40) appends, after `reader.notify.events`, the modules
+        `reader.ingest.events`, `reader.pipeline.events` and `reader.habit.events`, each exporting `EVENT_KINDS` in this
+        order. Every payload field is in the generator's set (FR-EVENTS-40, -47); none is a float or a nested model.
+        `ingest.upload_state` (notify false): {upload_id: UUID, state: Literal["queued", "claimed", "converting",
+        "sending", "received", "failed"], pages_done: int | None, pages_total: int | None}.
+        `pipeline.stage_done` (notify false): {run_id: UUID, lesson_id: UUID, step: int, stage: str}.
+        `pipeline.g1_waiting` (notify true): {course_id: UUID, proposal_id: UUID}.
+        `pipeline.g2_waiting` (notify true): {course_id: UUID, lesson_id: UUID, run_id: UUID}.
+        `habit.daily_cue` and `habit.missed_day` (notify true), the same shape: {course_id: UUID, day: str (ISO 8601),
+        plan: Literal["normal", "two_minute"], minutes: int | None, cue_time: str, place: str, stack: str | None}.
+        Names follow the dotted rule of FR-EVENTS-40; ADR-0010's illustrative `daily_cue`, `missed_day` and
+        `gate_waiting` become the names above (open question 3). The integrated registry lists, in order: dev.ping,
+        dev.slept, notify.test, notify.linked, ingest.upload_state, pipeline.stage_done, pipeline.g1_waiting,
+        pipeline.g2_waiting, habit.daily_cue, habit.missed_day.
+      tests_planned:
+        - "change server/tests/events/test_registry.py [unit]: the integrated registry's names in the order above; each new kind's notify flag; the payload of each validates in strict mode and refuses an extra field and a float; the Pascal names are distinct (FR-EVENTS-40's collision rule); FR-EVENTS-47's typegen output for the new kinds equals the committed web/src/events/types.ts after regeneration"
+    - id: FR-EVENTS-51
+      text: >-
+        **Habit cue jobs.** `KIND_MODULES` (FR-EVENTS-1) appends `reader.habit.jobs` after `reader.notify.jobs`. Its kinds
+        are `habit.cues` (periodic every 5 minutes, task `habit.cues.tick`, queue `habit`) and `habit.send_cue` (queue
+        `habit`), specified in SRV-HABIT FR-HABIT-11. `habit` is not a claimed queue: the main lane serves it (FR-EVENTS-49),
+        so a cue waits behind the main lane's running job, up to that job's timeout (open question 1). `habit.cues.tick`
+        is a reserved periodic name (FR-EVENTS-15) and is never cancelled by the sweep.
+      tests_planned:
+        - "change server/tests/jobs/test_jobs_unit.py [unit]: the declared kind list gains habit.cues and habit.send_cue after the notify kinds; the start-hook list is unchanged (habit has no on_worker_start); habit.cues.tick is reserved"
+        - "add to server/tests/jobs/test_lanes_db.py [db]: a main-lane worker runs one habit.cues tick and the habit.send_cue jobs it enqueues; a habit job is not fetched by the judge or notify lane"
+

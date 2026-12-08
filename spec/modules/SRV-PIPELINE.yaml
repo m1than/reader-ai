@@ -2012,3 +2012,41 @@ owner_items:
   - "1. G1 does not stop a compile: until the review screen exists (WEB-AUTHORING), you approve a course's sector taxonomy through the route; lessons compile either way."
   - "2. The sector proposal's cost is unmeasured; admission requires its exact worst-case reserve from bounded system and serialized lesson prompts to fit within $1.00 using FR-AGENT-9. A completed call can settle above that reserve limit; its ledger cost is reported."
   - "3. Publishing is yours alone and has no override: only a run whose G2 report is publishable and whose final revision is still the lesson's current one can be published."
+
+# ---- B4 wiring (V/wiring, 2026-12-08): PROPOSED, not approved. Emits of the compile pipeline. Every emit is appended
+# in the transaction of the state change it reports (SRV-EVENTS FR-EVENTS-42, INV-EVENTS-10). Event kinds: SRV-EVENTS
+# FR-EVENTS-50 (`reader.pipeline.events`). Gate kinds are delivered by SRV-NOTIFY (FR-NOTIFY-10, -18, -19).
+wiring_revision:
+  task: V/wiring (B4)
+  status: proposed
+  approved_by: null
+  requirements:
+    - id: FR-PIPELINE-43
+      text: >-
+        **Stage progress.** Each step that writes a `compile_steps` row (a `pipeline.stage` or `pipeline.verify` step
+        of the run's order) appends `pipeline.stage_done` {run_id, lesson_id, step, stage} for the run's owner in the
+        same transaction that writes that row, so the event commits with the step or not at all (the run's job
+        transaction, SRV-EVENTS FR-EVENTS-4). `stage` is the stages.yaml name of the step. A replayed step (its row
+        already present), a refused step and a cancelled run append nothing. `notify` is false: the event feeds the
+        SSE stream (SRV-EVENTS FR-EVENTS-44) only. A run that ends `stage_failed` appends nothing here: that status
+        is derived from `job_keys` (FR-PIPELINE-11) and no handler writes it (open question 2).
+      tests_planned:
+        - "server/tests/pipeline/test_events_db.py [db]: a converged run appends one pipeline.stage_done per completed step, in step order, with run_id, lesson_id, step and stage; a step whose job raises after its row write leaves no event and no row; a replayed step appends nothing; the event row and the step row commit together (a second connection sees neither before the commit)"
+    - id: FR-PIPELINE-44
+      text: >-
+        **G1 waiting.** The transaction in which the `pipeline.sectors` run moves the proposal from `drafting` to
+        `proposed` (FR-PIPELINE-34, -38) appends `pipeline.g1_waiting` {course_id, proposal_id} for the course owner
+        and calls SRV-NOTIFY `fanout` on that event in the same transaction (FR-NOTIFY-10). It never calls `dispatch`
+        (a job handler's rows are relayed by the pump, FR-NOTIFY-11 b). A proposal that is withdrawn, replaced or
+        decided appends nothing. `notify` is true.
+      tests_planned:
+        - "server/tests/pipeline/test_events_db.py [db]: a sectors run that reaches proposed appends one pipeline.g1_waiting for the owner and one notify delivery row per linked channel (fake Bot API); a sectors run that fails before proposed appends none; a withdrawn proposal's rerun does not append a second event for the same proposal"
+    - id: FR-PIPELINE-45
+      text: >-
+        **G2 waiting.** The transaction that stores a run's G2 report for the first time (FR-PIPELINE-8,
+        VEC-PIPELINE-3) appends `pipeline.g2_waiting` {course_id, lesson_id, run_id} for the owner, calls SRV-NOTIFY
+        `fanout` on it in the same transaction, and never dispatches. The append happens only when the report column
+        was null before that write, so a re-read, a status poll or a later step that rewrites the report appends
+        nothing (one event per run and gate, INV-NOTIFY-1). `notify` is true.
+      tests_planned:
+        - "server/tests/pipeline/test_events_db.py [db]: the step that stores the G2 report appends exactly one pipeline.g2_waiting with the run's ids; re-running the status read and rewriting an identical report append nothing more; a rolled-back G2 write appends none"
