@@ -7,6 +7,7 @@ import { Dialog } from '@acme/ui/dialog';
 import { Menu } from '@acme/ui/menu';
 import {
   useCallback,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -23,6 +24,13 @@ import { Output, type NbOutput } from '../render/outputs';
 import { textLang, useT } from '../ui/i18n';
 import { AskIcon, CopyIcon, MoreIcon, PlayIcon, WarningIcon } from '../ui/icons';
 import en from './messages.en';
+import { AnswerItem } from './answer-controls';
+import { DiagramSlot, type SlotCell } from './diagram-slot';
+import { RecallCard } from './RecallCard';
+import { LessonSessionContext, type LessonSessionState } from './session-context';
+import type { RevisionItem } from '../session/api';
+import { gradedOf } from '../session/cells';
+import { buildEvent } from '../session/events';
 import { collectCitations, lessonTitles, type Reference, type Titles } from './citations';
 import { cellLabels, contentsEntries, isUnansweredOpen, type ContentsCell } from './contents';
 import type { EditorHandle, EditorOptions } from './editor';
@@ -180,8 +188,15 @@ function LabBlock({ cell, id, label, run, controller, resetting, loadEditor, con
   const area = useRef<HTMLTextAreaElement>(null);
   const hadFocus = useRef(false);
   const handle = useRef<EditorHandle | null>(null);
-  const latest = useRef({ resetting, run: (src: string) => controller.run(id, src) });
-  latest.current = { resetting, run: (src: string) => controller.run(id, src) };
+  // WEB-NOTEBOOK FR-NOTEBOOK-16: a Run in a lesson session posts lab_run beside the execute request, which never waits for it.
+  const lessonSession = useContext(LessonSessionContext);
+  const runCell = (src: string) => {
+    controller.run(id, src);
+    const open = lessonSession.session;
+    if (open !== null) void lessonSession.postEvent(buildEvent('lab_run', { session_id: open.session_id, cell_id: id })).catch(() => undefined);
+  };
+  const latest = useRef({ resetting, run: runCell });
+  latest.current = { resetting, run: runCell };
   const { state: copyState, copy } = useCopy();
   const codeLabel = t('lab.code', { label });
   const hint = t('editor.hint');
@@ -233,7 +248,7 @@ function LabBlock({ cell, id, label, run, controller, resetting, loadEditor, con
       el.setSelectionRange(s + 4, s + 4);
     } else if (e.key === 'Enter' && e.shiftKey) {
       e.preventDefault();
-      if (!resetting) controller.run(id, e.currentTarget.value);
+      if (!resetting) runCell(e.currentTarget.value);
     }
   };
   const revert = () => {
@@ -266,7 +281,7 @@ function LabBlock({ cell, id, label, run, controller, resetting, loadEditor, con
               {t('lab.interrupt')}
             </Button>
           )}
-          <Button size="sm" disabled={resetting} title={t('lab.run_title')} onClick={() => controller.run(id, code)}>
+          <Button size="sm" disabled={resetting} title={t('lab.run_title')} onClick={() => runCell(code)}>
             <PlayIcon />
             {t('lab.run')}
           </Button>
@@ -313,6 +328,22 @@ const questionText = (q: unknown): string | null => {
 };
 
 /** FR-NOTEBOOK-10: diagnostic questions as a list, unless the source already holds every one. */
+/** WEB-NOTEBOOK FR-NOTEBOOK-14: the answer control of each graded item of a check cell, in a lesson session. */
+function CheckControls({ cellId, items, session }: { cellId: string; items: RevisionItem[]; session: LessonSessionState }) {
+  const open = session.session;
+  if (open === null) return null;
+  return (
+    <>
+      {items.map((raw, i) => {
+        const item = gradedOf(raw);
+        return item === null ? null : (
+          <AnswerItem key={`${cellId}-${i}`} revision={open.revision_sha256 ?? ''} cellId={cellId} session={open} item={item} postEvent={session.postEvent} />
+        );
+      })}
+    </>
+  );
+}
+
 function Questions({ r, source, lang }: { r: Record<string, unknown>; source: string; lang: string }) {
   const qs = (Array.isArray(r.questions) ? r.questions : []).map(questionText).filter((q): q is string => !!q);
   if (qs.length === 0 || qs.every((q) => source.includes(q))) return null;
@@ -384,6 +415,7 @@ interface CellProps {
 
 function CellView({ cell, id, label, titles, run, controller, resetting, loadEditor, active, onAsk, className, children, contentLang, toolbarExtra }: CellProps) {
   const t = useT('notebook', en);
+  const lessonSession = useContext(LessonSessionContext);
   const r = reader(cell);
   const kind = kindOf(cell);
   const source = text(cell.source);
@@ -430,7 +462,16 @@ function CellView({ cell, id, label, titles, run, controller, resetting, loadEdi
       </div>
     );
   } else if (kind === 'recall') {
-    body = children;
+    body =
+      lessonSession.session !== null ? (
+        <RecallCard
+          card={{ cell_id: id, kind: 'recall', front: String(r.front ?? ''), back: String(r.back ?? '') }}
+          session={lessonSession.session}
+          postEvent={lessonSession.postEvent}
+        />
+      ) : (
+        children
+      );
   } else if (kind === 'notes' && !nonEmpty(source)) {
     body = <p className="muted">{t('notes.unsaved')}</p>;
   } else {
@@ -438,9 +479,24 @@ function CellView({ cell, id, label, titles, run, controller, resetting, loadEdi
       <>
         <Markdown source={source} lang={contentLang} />
         {kind === 'diagnostic' && <Questions r={r} source={source} lang={contentLang} />}
+        {kind === 'check' && lessonSession.session !== null ? (
+          <CheckControls cellId={id} items={Array.isArray(r.items) ? (r.items as RevisionItem[]) : []} session={lessonSession} />
+        ) : null}
       </>
     );
   }
+  // WEB-NOTEBOOK FR-NOTEBOOK-17: the diagram slot after an explain or tradeoff cell that names a diagram.
+  const slot =
+    lessonSession.session === null ? (
+      <DiagramSlot cell={cell as unknown as SlotCell} roles={null} sessionId={null} post={() => undefined} />
+    ) : (
+      <DiagramSlot
+        cell={cell as unknown as SlotCell}
+        roles={lessonSession.session.diagram_roles}
+        sessionId={lessonSession.session.session_id}
+        post={(event) => void lessonSession.postEvent(event)}
+      />
+    );
   return (
     <article className={className ?? 'cell'} data-cell-id={id} data-kind={kind} id={`cell-${id}`} tabIndex={-1}>
       {kind !== 'lab' ? (
@@ -448,6 +504,7 @@ function CellView({ cell, id, label, titles, run, controller, resetting, loadEdi
       ) : null}
       {kindLabel && <p className="cell-kind">{kindLabel}</p>}
       {body}
+      {kind === 'explain' || kind === 'tradeoff' ? slot : null}
       {kind === 'erratum' && typeof r.correction === 'string' && (
         <p className="correction">
           {t('erratum.correction')} <span lang={contentLang}>{r.correction}</span>

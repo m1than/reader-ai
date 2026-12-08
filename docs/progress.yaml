@@ -5549,11 +5549,13 @@ tasks:
       what: "WEB-SESSION Green on V/web-session (2026-12-08): the route move (WEB-UI session_revision), the home (next step,
         resume pointer and fallback, the owner's first-run decision), lesson sessions and the post queue, recall deck and the
         home's inline recall, review routes, disputes and declines, session close, served checks, habit setup and progress,
-        the answer controls (WEB-NOTEBOOK answer_controls_revision: AnswerItem, LabCell, RecallCard, DiagramSlot). Open:
-        the lesson view's session wiring (open, pinned revision, checks block, controls, lab and diagram events) and
-        pinned.test.tsx (its harness renders LessonPage without providers); build.test NFR-UI-1 initial JS 121,248 B gzip
-        against 121,153 B (+95 B); the final checks ran as listed in the B1 report.",
-      needs_owner: "NFR-UI-1 initial-chunk budget (+95 B) and the ADR-0010 friction thresholds (V.web-session-friction)" }
+        the answer controls (WEB-NOTEBOOK answer_controls_revision: AnswerItem, LabCell, RecallCard, DiagramSlot), and the
+        lesson view wired to sessions (LessonPage opens the session in parallel with the latest revision, pins the open
+        body's revision, the newer-version line, the checks block; check items, lab_run, diagram slots and recall cards in
+        lesson sessions). pinned.test.tsx moved to the AppRoot harness (WEB-NOTEBOOK green note). Final checks: typecheck,
+        npm test, build-storybook and the trace checks pass; the one failing assertion is build.test NFR-UI-1.
+        Measured initial JS: 121,241 B gzip against the 121,153 B budget (+88 B).",
+      needs_owner: "NFR-UI-1 initial-chunk budget (measured 121,241 B vs 121,153 B; shared with B3's overage) and the ADR-0010 friction thresholds (V.web-session-friction)" }
 
   # Stage 9 — pilot rollout and load measurement
   - { id: S9.rolling-compile, stage: 9, kind: setup, status: todo, needs: [S6.live],

@@ -21,21 +21,25 @@ export const faceOf = (body: RevisionBody, cellId: string): { front: string; bac
 
 /** One graded item as the answer control renders it (its answer's type, options and key; the key stays in the control
  * until the attempt, INV-NOTEBOOK-4). */
-export const itemOf = (body: RevisionBody, cellId: string, itemId: string): GradedItem | null => {
-  const cell = body.cells.find((c) => cellIdOf(c) === cellId);
-  const raw = cell?.metadata?.reader?.items?.find((i) => itemIdOf(i) === itemId);
-  const type = raw?.answer?.type;
-  if (!raw || (type !== 'choice' && type !== 'number' && type !== 'exact' && type !== 'self')) return null;
+export const gradedOf = (raw: RevisionItem): GradedItem | null => {
+  const type = raw.answer?.type;
+  if (type !== 'choice' && type !== 'number' && type !== 'exact' && type !== 'self') return null;
   const answer = raw.answer ?? {};
   const key = answer.key ?? answer.values?.[0];
   return {
-    item_id: itemId,
+    item_id: itemIdOf(raw),
     type,
     text: raw.text ?? '',
     ...(answer.options ? { options: answer.options } : {}),
     ...(answer.correct !== undefined ? { correct: answer.correct } : {}),
     ...(key !== undefined ? { key } : {}),
   };
+};
+
+export const itemOf = (body: RevisionBody, cellId: string, itemId: string): GradedItem | null => {
+  const cell = body.cells.find((c) => cellIdOf(c) === cellId);
+  const raw = cell?.metadata?.reader?.items?.find((i) => itemIdOf(i) === itemId);
+  return raw ? gradedOf(raw) : null;
 };
 
 export const cellsOf = (body: RevisionBody): Cell[] =>

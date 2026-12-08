@@ -139,7 +139,8 @@ export const fakeServer = (opts: { role?: 'owner' | 'learner'; overrides?: Recor
   return {
     fetch: fetchFn,
     log,
-    writes: () => log.filter((r) => r.method !== 'GET'),
+    // Green note 2026-12-08 (WEB-MANAGE, B1 group 6): the lesson session's own requests (WEB-SESSION) are not manage writes.
+    writes: () => log.filter((r) => r.method !== 'GET' && !r.path.startsWith('/api/learner/')),
     to: (...prefixes) => log.filter((r) => prefixes.some((p) => r.path.startsWith(p))),
   };
 };

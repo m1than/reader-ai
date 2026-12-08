@@ -7,6 +7,16 @@ import * as sapi from './api';
 import type { LessonRow } from './api';
 import { courseOf } from './next-step';
 import { readPointer, type Pointer } from './resume';
+import { setTransport, setUnauthorizedHandler } from './api';
+
+/** The module's calls go through the shell's fetch and sign-in hook (WEB-UI `http`), as every other client of the app. */
+export function useSessionTransport(): void {
+  const { http } = useServices();
+  if (http) {
+    setTransport(http.fetch);
+    setUnauthorizedHandler(http.onUnauthorized);
+  }
+}
 
 export interface CourseState {
   /** False while the lessons or the signed-in user are loading. */

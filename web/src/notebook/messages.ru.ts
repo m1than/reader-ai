@@ -92,6 +92,7 @@ const ru: Translation<typeof en> = {
   'unpublished.previous': 'Предыдущий: {title}',
   'unpublished.next': 'Следующий: {title}',
   'unpublished.all': 'Все уроки курса «{course}»',
+  'session.newer': 'Новая версия применится со следующей сессии.',
   'lab.idle': 'Ожидает',
   'lab.running': 'Выполняется',
   'recall.rate': 'Оцените карточку',

@@ -98,6 +98,8 @@ const en = {
   'unpublished.next': 'Next: {title}',
   'unpublished.all': 'All lessons of {course}',
   'unpublished.text': 'Lesson {n} of {course} is not published yet.',
+  // the session's pinned revision (FR-NOTEBOOK-13)
+  'session.newer': 'A newer version applies from the next session.',
   // lab cells (FR-NOTEBOOK-16)
   'lab.idle': 'Idle',
   'lab.running': 'Running',
