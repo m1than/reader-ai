@@ -322,8 +322,15 @@ function useLessonSession(lessonId: string, enabled: boolean): { done: boolean; 
       const usable = body !== null && typeof body.session_id === 'string' && typeof body.revision_sha256 === 'string';
       if (live) setState({ done: true, session: usable ? body : null });
     });
+    // FR-SESSION-2: a page that is left ends the session with the keepalive end call, as a route change does. beforeunload
+    // runs while the page is still attached, so the call is observable (pagehide is the fallback; the second call is a no-op).
+    const onPageLeave = () => void sessions.leave();
+    window.addEventListener('beforeunload', onPageLeave);
+    window.addEventListener('pagehide', onPageLeave);
     return () => {
       live = false;
+      window.removeEventListener('beforeunload', onPageLeave);
+      window.removeEventListener('pagehide', onPageLeave);
       void sessions.leave();
     };
   }, [lessonId, enabled]);
