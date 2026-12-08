@@ -3301,9 +3301,22 @@ tasks:
       without_app_catalogue_keys_B: 121307
       trailing_slash: "/knowledge/sectors/my-notes/ renders sector my-notes (the splat has no trailing slash; the h1 is
         'My notes', the not-found text is not shown; FR-UI-37 and the route test assert this)"
-    tests: "web vitest: all but the 2 size tests pass (npm test run recorded in the commit); typecheck clean;
-      build-storybook passes; server contract test passes (READER_CONFIG set to the world's reader.yaml); trace-check
-      0 errors; guard-tests P7/P8 pass; tools/dod 107 pass. Not run: e2e/web/kb/knowledge.spec.ts and header.spec.ts."
+    tests: "web vitest 1224 passed, 2 failed (the size assertions only); typecheck clean; build-storybook passes;
+      server contract test passes; trace-check 0 errors; guard-tests P7/P8 pass; tools/dod 107 pass."
+    e2e_review_round1: "Playwright (npm run e2e, after npm run build, build-storybook, build-diagram; 2 projects each):
+      kb/knowledge 80 passed across auth-dark and auth-light (the matrix and the Russian run included); ui/header 10 passed
+      (learner's Lessons and Knowledge in the drawer at 390 px; the Russian «Знания» at 390 px); manage/manage 24 passed
+      (Your data in English and Russian at 390 px, axe). Narrowed and declared (WEB-KB green note): the 200 download
+      asserts the download event, not SRV-EXPORT's name (Playwright does not route a download's request); the focus case
+      focuses the nav's Map link and checks its 2px solid outline instead of a Tab from a focused main."
+    review_round1: "Opus code review round 1 (changes; 9 blocking, 10 non-blocking) addressed in 19e336e0, 776c6731,
+      c9b1d684, aaf887d3. Blocking: 1 walk exempts only [lang] inside main, with a negative case; 2 kb.css imported by
+      knowledge-parts; 3 indent rules (spacing scale) plus a rule test and a computed-padding e2e; 4 passage state keyed by
+      finding, X→Y case; 5 canonical-UUID ids, one case; 6 contract test covers materials, accept, reject, open,
+      open_empty and non-empty lists; 7 download on Settings → Account, review stub released by hand, FR-KBUI-13 cases;
+      8 six-route learner cases, bad-id cases, FR-KBUI-12 page cases, stories, header and manage browser cases; 9 the
+      manage case is the /settings a11y evidence. Non-blocking 10-19 applied as listed in the WEB-KB green note.
+      Size gate excluded (owner's decision)."
   - { id: V.adr-learner-rules, stage: V, kind: design, status: done, needs: [V.spike.learner-rules],
       branch: V/learner-model-spec,
       owner_decision: "2026-12-04, confirm round 3: ADR-0043 accepted; the 1-day rule uses Asia/Dubai; re-check
