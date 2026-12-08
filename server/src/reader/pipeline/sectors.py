@@ -149,19 +149,46 @@ async def _lessons(conn: AsyncConnection, owner: uuid.UUID, course: uuid.UUID) -
     return [{"id": r[0], "title": r[1], "pages": [r[2], r[3]], "material": r[4]} for r in rows]
 
 
+async def refuse_drafting(conn: AsyncConnection, proposal_id: uuid.UUID, code: str, cut: int) -> int:
+    """FR-PIPELINE-39: a refusal sets `refused`, and only from `drafting`. Returns the rows changed."""
+    result = await conn.execute(
+        text(
+            "UPDATE sector_proposals SET status = 'refused', refused = :code, outline_cut = :cut"
+            " WHERE id = :p AND status = 'drafting'"
+        ),
+        {"code": code, "cut": cut, "p": proposal_id},
+    )
+    return int(result.rowcount)
+
+
+async def store_drafting(
+    conn: AsyncConnection,
+    proposal_id: uuid.UUID,
+    sectors: list[dict[str, Any]],
+    model: str,
+    cost: Decimal,
+    cut: int,
+) -> int:
+    """FR-PIPELINE-39: the output sets `proposed`, and only from `drafting`. Returns the rows changed."""
+    result = await conn.execute(
+        text(
+            "UPDATE sector_proposals SET status = 'proposed', sectors = CAST(:s AS jsonb),"
+            " model = :m, cost_usd = :c, outline_cut = :cut WHERE id = :p AND status = 'drafting'"
+        ),
+        {
+            "s": json.dumps(sectors, ensure_ascii=False),
+            "m": model,
+            "c": cost,
+            "cut": cut,
+            "p": proposal_id,
+        },
+    )
+    return int(result.rowcount)
+
+
 async def _refused(engine: AsyncEngine, proposal_id: uuid.UUID, code: str, cut: int) -> None:
     async with engine.begin() as conn:
-        status = await conn.scalar(
-            text("SELECT status FROM sector_proposals WHERE id = :p FOR UPDATE"), {"p": proposal_id}
-        )
-        if status == "drafting":
-            await conn.execute(
-                text(
-                    "UPDATE sector_proposals SET status = 'refused', refused = :code, outline_cut = :cut"
-                    " WHERE id = :p AND status = 'drafting'"
-                ),
-                {"code": code, "cut": cut, "p": proposal_id},
-            )
+        await refuse_drafting(conn, proposal_id, code, cut)  # a no-op unless the row is drafting
     log.info("sectors_refused proposal=%s code=%s", proposal_id, code)
     await _reconcile(engine, proposal_id)
 
@@ -175,24 +202,10 @@ async def _store(
     cut: int,
 ) -> None:
     async with engine.begin() as conn:
-        status = await conn.scalar(
-            text("SELECT status FROM sector_proposals WHERE id = :p FOR UPDATE"), {"p": proposal_id}
-        )
-        if status == "drafting":  # FR-PIPELINE-39: the transition is conditional on the row lock
-            cost = await ledger.spent(engine, run_id=proposal_id)
-            await conn.execute(
-                text(
-                    "UPDATE sector_proposals SET status = 'proposed', sectors = CAST(:s AS jsonb),"
-                    " model = :m, cost_usd = :c, outline_cut = :cut WHERE id = :p AND status = 'drafting'"
-                ),
-                {
-                    "s": json.dumps(sectors, ensure_ascii=False),
-                    "m": model,
-                    "c": cost,
-                    "cut": cut,
-                    "p": proposal_id,
-                },
-            )
+        lock = text("SELECT 1 FROM sector_proposals WHERE id = :p FOR UPDATE")
+        await conn.execute(lock, {"p": proposal_id})
+        cost = await ledger.spent(engine, run_id=proposal_id)
+        if await store_drafting(conn, proposal_id, sectors, model, cost, cut) == 1:
             signals.gate_waiting(conn, owner, "g1", proposal_id)
             log.info("sectors_proposed proposal=%s sectors=%d", proposal_id, len(sectors))
             return

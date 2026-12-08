@@ -614,10 +614,16 @@ async def test_terminal_proposal_states_leave_no_transition(pg: Pg, tmp_path: An
         course = await _course(env, lesson)
         owner = env.users["ivan"]
         gates = need("reader.pipeline.gates")
-        # the predicates of FR-PIPELINE-39, called directly: a proposed row moves, a terminal one never does
-        probe = await _insert_proposal(env, course, "proposed")
+        # FR-PIPELINE-39's predicates, called directly. Drafting probes first: each one moves once, then is terminal.
+        probe = uuid.UUID(str(await _insert_proposal(env, course, "drafting")))
         async with env.engine.begin() as conn:
-            assert await gates.withdraw_open(conn, probe) == 1
+            assert await gates.set_decision(conn, probe, "approved") == 0  # a drafting row is not decided
+            assert await gates.set_decision(conn, probe, "rejected") == 0
+            assert await sectors.store_drafting(conn, probe, [{"id": "a"}], "m", Decimal(0), 0) == 1
+            assert await gates.withdraw_open(conn, probe) == 1  # proposed is open: withdrawn
+        probe = uuid.UUID(str(await _insert_proposal(env, course, "drafting")))
+        async with env.engine.begin() as conn:
+            assert await sectors.refuse_drafting(conn, probe, "budget_exhausted", 0) == 1
         async with client(env) as c:
             for terminal in ("approved", "rejected", "withdrawn", "refused"):
                 pid = str(await _insert_proposal(env, course, terminal))
@@ -625,6 +631,9 @@ async def test_terminal_proposal_states_leave_no_transition(pg: Pg, tmp_path: An
                     assert await gates.set_decision(conn, uuid.UUID(pid), "approved") == 0, terminal
                     assert await gates.set_decision(conn, uuid.UUID(pid), "rejected") == 0, terminal
                     assert await gates.withdraw_open(conn, uuid.UUID(pid)) == 0, terminal
+                    assert await sectors.refuse_drafting(conn, uuid.UUID(pid), "x", 0) == 0, terminal
+                    assert await sectors.store_drafting(conn, uuid.UUID(pid), [{"id": "a"}], "m", Decimal(0), 0) == 0
+                assert await _status(env, pid) == terminal
                 # the owner's decisions, through the routes: a decided row answers 409, never moves
                 for action in ("approve", "reject"):
                     r = await c.post(f"/api/sectors/proposals/{pid}/{action}")
