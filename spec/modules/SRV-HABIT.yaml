@@ -411,6 +411,12 @@ open_points:
 # habit kinds' `job_args` (SRV-OBS wiring_revision, VEC-OBS-1).
 # Green note 2026-12-08 (V/wiring), lint only: tests/habit/test_cue_jobs_db.py (unused import removed) was
 # reformatted for ruff; no oracle changed.
+# Green note 2026-12-08 (code review round 1), FR-HABIT-11 and INV-HABIT-2 (tests/habit/test_cue_jobs_db.py): the moved
+# cue time's 20:00 tick sends one cue with the day's payload; an intention created after the send was queued is sent by
+# the next tick; a notifier that always fails ends its slot dead, the next tick inside the window enqueues a new key,
+# and after the window nothing is enqueued; the tick task is `habit.cues.tick`; JOB_KINDS' notifier is an EventsNotifier;
+# two connections sending one cue at once (asyncio.gather) write one row and notify once (the intention's row lock
+# serializes them; the second finds the cue row sent).
 wiring_revision:
   task: V/wiring (B4)
   status: approved

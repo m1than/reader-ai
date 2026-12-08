@@ -10,6 +10,7 @@ starts its own worker. In the Red phase these fail on the `need()` calls (the jo
 # @trace FR-HABIT-11
 # @trace INV-HABIT-2
 
+import asyncio
 import dataclasses
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -132,6 +133,33 @@ async def test_moved_cue_time_makes_the_queued_send_a_noop(habit_world: Any, pg:
         await env.work()
         assert recording.calls == []
         assert await env.scalar("SELECT count(*) FROM habit_cues") == 0
+        # the tick that finds the cue due at the moved time sends it once, with the day's payload
+        await env.execute("UPDATE habit_intentions SET cue_time = :t WHERE owner_id = :o",
+                          t=(now.astimezone(ZONE) - timedelta(minutes=1)).time().replace(second=0, microsecond=0),
+                          o=owner)
+        await env.jobs.enqueue("habit.cues", {"slot": 21})
+        await env.work()
+        assert [cue.day for cue in recording.calls] == [now.astimezone(ZONE).date()]
+        assert await env.scalar("SELECT count(*) FROM habit_cues") == 1
+
+
+@pytest.mark.anyio
+async def test_an_intention_created_after_the_send_was_queued_is_sent_by_the_next_tick(habit_world: Any,
+                                                                                       pg: Any) -> None:
+    now, cue_time = await _cue_time_before_now(habit_world, 1)
+    owner, course = habit_world.users["anna"], habit_world.courses["anna"]
+    recording = _Recording()
+    async with _env(habit_world, pg, recording) as env:
+        # the send for today is queued before the learner has an intention: it finds none and is a NOOP
+        await env.jobs.enqueue("habit.send_cue", {"owner_id": str(owner), "course_id": str(course),
+                                                  "day": now.astimezone(ZONE).date().isoformat(), "slot": 22})
+        await env.work()
+        assert recording.calls == []
+        await _save_intention(habit_world, cue_time)
+        await env.jobs.enqueue("habit.cues", {"slot": 23})
+        await env.work()
+        assert [cue.day for cue in recording.calls] == [now.astimezone(ZONE).date()]
+        assert await env.scalar("SELECT count(*) FROM habit_cues") == 1
 
 
 @pytest.mark.anyio
@@ -175,12 +203,28 @@ async def test_a_notifier_that_always_fails_ends_the_slot_dead_and_the_window_dr
                                                                                          pg: Any) -> None:
     _, cue_time = await _cue_time_before_now(habit_world, 1)
     await _save_intention(habit_world, cue_time)
-    async with _env(habit_world, pg, _Recording(fail_first=99)) as env:
+    recording = _Recording(fail_first=99)
+    async with _env(habit_world, pg, recording) as env:
         await env.jobs.enqueue("habit.cues", {"slot": 60})
         await env.work()
         assert await env.scalar("SELECT count(*) FROM job_keys WHERE kind = 'habit.send_cue' "
                                 "AND outcome = 'dead'") == 1
         assert await env.scalar("SELECT count(*) FROM habit_cues") == 0
+        # the next tick inside the window enqueues a new key (the dead key blocks only its own slot)
+        await env.jobs.enqueue("habit.cues", {"slot": 61})
+        await env.work()
+        assert await _send_keys(env, 61) == 1
+        assert await env.scalar("SELECT count(*) FROM habit_cues") == 0
+        # past the window: the cue is no longer due, so no tick enqueues it again
+        now = await scalar(habit_world, "SELECT now()")
+        await env.execute("UPDATE habit_intentions SET cue_time = :t WHERE owner_id = :o",
+                          t=(now.astimezone(ZONE) - timedelta(hours=3)).time().replace(second=0, microsecond=0),
+                          o=habit_world.users["anna"])
+        calls = len(recording.calls)
+        await env.jobs.enqueue("habit.cues", {"slot": 62})
+        await env.work()
+        assert await _send_keys(env, 62) == 0
+        assert len(recording.calls) == calls
 
 
 @pytest.mark.anyio
@@ -194,7 +238,7 @@ async def test_a_tick_whose_slot_is_old_still_enqueues_the_cues_due_now(habit_wo
 
 
 @pytest.mark.anyio
-async def test_the_declared_kinds_have_priority_retention_and_the_habit_queue(habit_world: Any) -> None:
+async def test_the_declared_kinds_have_priority_retention_and_the_habit_queue(habit_world: Any, pg: Any) -> None:
     cues = _kind("habit.cues")
     send = _kind("habit.send_cue")
     for kind in (cues, send):
@@ -203,6 +247,10 @@ async def test_the_declared_kinds_have_priority_retention_and_the_habit_queue(ha
         assert kind.queue == "habit"
     assert cues.periodic is not None and cues.periodic[0] == "*/5 * * * *"  # every 5 minutes (FR-HABIT-11 (a))
     assert send.periodic is None
+    # the production binding: the send handler is bound to an EventsNotifier, never NOOP (FR-HABIT-11)
+    assert isinstance(send.handler.args[0], need("reader.habit.notify").EventsNotifier)
+    async with serving_jobs(pg, list(need("reader.habit.jobs").JOB_KINDS)) as env:
+        assert "habit.cues.tick" in env.app.tasks  # the periodic entry's tick task (FR-HABIT-11 (a))
 
 
 @pytest.mark.anyio
@@ -246,4 +294,24 @@ async def test_concurrent_send_cue_runs_of_two_slots_write_one_row_and_one_event
         await env.work()
         assert await env.scalar("SELECT count(*) FROM habit_cues") == 1
         assert len(recording.calls) == 1
+    assert await scalar(habit_world, "SELECT count(*) FROM habit_cues") == 1
+
+
+@pytest.mark.anyio
+async def test_two_connections_sending_one_cue_at_once_write_one_row_and_notify_once(habit_world: Any) -> None:
+    cues = need("reader.habit.cues")
+    now, cue_time = await _cue_time_before_now(habit_world, 1)
+    await _save_intention(habit_world, cue_time)
+    owner, course = habit_world.users["anna"], habit_world.courses["anna"]
+    day = now.astimezone(ZONE).date()
+    recording = _Recording()
+
+    async def send() -> bool:
+        async with habit_world.engine.begin() as conn:
+            return bool(await cues.send_one(conn, recording, owner, course, day, now))
+
+    # the intention's row lock serializes the two transactions; the second finds the cue row and produces nothing
+    results = await asyncio.gather(send(), send())
+    assert sorted(results) == [False, True]
+    assert len(recording.calls) == 1
     assert await scalar(habit_world, "SELECT count(*) FROM habit_cues") == 1
