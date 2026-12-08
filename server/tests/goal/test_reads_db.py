@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import text
 
 from .conftest import REPO, Pg, approve, client, execute, i1_to_summary, need, world
 
@@ -47,6 +48,10 @@ async def test_tutor_and_compile_inputs_follow_their_flags(pg: Pg, tmp_path: Pat
             t = await reads.tutor_input(conn, owner, course)
             assert (t.statement, t.use_where, t.use_how, t.version) == ("Я хочу проверять подписи сам.", "на работе",
                                                                          "аудит", 2)
+            current = await conn.execute(text(
+                "SELECT id FROM learner_goals WHERE owner_id = :o AND course_id = :c AND version = 2"),
+                {"o": owner, "c": course})
+            assert t.goal_id == current.scalar_one()  # FR-GOAL-15: the current version's row id
             assert await reads.compile_input(conn, owner, course) is None
         await edit(c, w, 2, consent={"tutor": False, "compile": True})
         async with w.engine.connect() as conn:

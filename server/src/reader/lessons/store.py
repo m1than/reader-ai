@@ -25,12 +25,15 @@ from reader.ingest import views
 from reader.lessons.access import lesson_uuid
 from reader.lessons.schema import (
     STAGES,
+    CellDiagram,
     Item,
     LessonWriteError,
+    cell_diagrams,
     lesson_meta,
     notes_ids,
     span_refs,
     validate,
+    with_fallbacks,
 )
 from reader.lessons.schema import graded_items as notebook_items
 
@@ -331,6 +334,11 @@ async def write_revision(
     if lesson is None or locked is None:
         raise LessonWriteError("unknown_lesson")
     validated = validate(data)
+    if stage != "revert":  # FR-LESSON-4 step 2b; a revert restores the saved bytes (FR-LESSON-30)
+        fallbacks = json.dumps(with_fallbacks(validated.notebook), ensure_ascii=False).encode("utf-8")
+        candidate = validate(fallbacks)
+        if candidate.sha256 != validated.sha256:
+            validated = candidate
     stage_json = _provenance_json(stage, provenance)
     current = await current_sha256(conn, lesson)
     if current is not None and current != validated.sha256:
@@ -402,6 +410,7 @@ class RevisionItems:
     teaches: tuple[str, ...]
     language: str | None
     items: tuple[Item, ...]
+    diagrams: tuple[CellDiagram, ...] = ()  # FR-LESSON-34: the diagrams the cells show, in cell order
 
 
 async def _notebook(blobs_root: Path, sha256: str) -> dict[str, Any]:
@@ -455,4 +464,12 @@ async def graded_items_of(
         return None
     notebook = await _notebook(blobs_root, sha256)
     teaches, language = lesson_meta(notebook)
-    return RevisionItems(lesson, ordinal, sha256, teaches, language, tuple(notebook_items(notebook)))
+    return RevisionItems(
+        lesson,
+        ordinal,
+        sha256,
+        teaches,
+        language,
+        tuple(notebook_items(notebook)),
+        tuple(cell_diagrams(notebook)),
+    )

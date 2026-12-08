@@ -63,7 +63,7 @@ def test_word_check(tmp_path: Path, old: str, new: str, refused: bool) -> None:
         with pytest.raises(mod.RulesError):
             mod.load(path)
     else:
-        assert mod.load(path).rules_version == 1
+        assert mod.load(path).rules_version == 2
 
 
 def test_shipped_templates_pass_their_word_check() -> None:

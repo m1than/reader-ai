@@ -21,6 +21,11 @@ def session_end_id(owner: uuid.UUID, session: uuid.UUID) -> uuid.UUID:
     return uuid.uuid5(NAMESPACE, f"session_end:{owner}:{session}")
 
 
+def diagram_event_id(owner: uuid.UUID, session: uuid.UUID, kind: str, diagram: str) -> uuid.UUID:
+    """FR-LEARNER-26: a diagram event's id, from its kind, learner, session and diagram id."""
+    return uuid.uuid5(NAMESPACE, f"{kind}:{owner}:{session}:{diagram}")
+
+
 def canonical_uuid(value: object) -> uuid.UUID | None:
     """A lowercase canonical uuid string as a UUID, else None."""
     if not isinstance(value, str) or not _CANONICAL.fullmatch(value):

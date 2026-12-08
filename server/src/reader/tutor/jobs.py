@@ -29,6 +29,8 @@ from reader.agent.errors import AgentError
 from reader.agent.pricing import resolve_model
 from reader.agent.provider import Provider, StageCall
 from reader.config import ReaderConfig, load_config
+from reader.goal.reads import tutor_input
+from reader.goal.store import lock as goal_lock
 from reader.ingest import locator, views
 from reader.jobs.model import JobContext, JobKind, idempotency_key
 from reader.lessons.access import can_open
@@ -40,7 +42,7 @@ from reader.search.corpus import StoreCorpus
 from reader.search.find import Caller, Judge
 from reader.search.find import Deps as FindDeps
 from reader.search.policy import Policy
-from reader.tutor import params, store
+from reader.tutor import goal, params, store
 from reader.tutor.answer import (
     Span,
     build_prompt,
@@ -160,6 +162,11 @@ async def _agent_provider(engine: AsyncEngine) -> AsyncIterator[Provider]:
         await proxy.aclose()
 
 
+def _framed(q: store.Question) -> bool:
+    """FR-TUTOR-23 (b): the switch and the arm allow a goal and the question's lesson has a course."""
+    return q.course_id is not None and goal.framed(q.id)
+
+
 def default_deps() -> Deps:
     return Deps(provider=_agent_provider, blobs_root=blobs.DEFAULT_ROOT, config=_config)
 
@@ -200,13 +207,24 @@ async def _retrieve(deps: Deps, conn: AsyncConnection, q: store.Question) -> tup
 async def _answer(deps: Deps, conn: AsyncConnection, q: store.Question, ctx: JobContext) -> dict[str, Any]:
     """Retrieval, prompt, one call, check: the fields of the `answered` row. Raises on every other outcome."""
     engine = conn.engine
-    spans, degraded = await _retrieve(deps, conn, q)
     cell = None
     if q.cell_id is not None:
         cells = await asyncio.to_thread(store.revision_cells, deps.blobs_root, q.revision_sha256)
         cell = cells.get(q.cell_id)
-    prompt = build_prompt(q.question, cell, spans)
-    system, prompt_sha256 = system_prompt()
+    # FR-TUTOR-23 (b): the goal only under the switch and the arm, outside graded and principle cells, and
+    # only when SRV-GOAL's consent-gated read gives one (consent read now, at call time).
+    read = None
+    if _framed(q) and goal.cell_allows_goal(None if cell is None else cell.kind) and q.course_id is not None:
+        read = await tutor_input(conn, q.owner_id, q.course_id)
+    spans, degraded = await _retrieve(deps, conn, q)
+    key = None if read is None else goal.GoalKey(read.statement, read.use_where, read.use_how)
+    prompt = build_prompt(q.question, cell, spans, key)
+    if prompt.goal_sent:
+        system, prompt_sha256 = goal.system_prompt()
+    else:
+        system, prompt_sha256 = system_prompt()
+        if _framed(q):  # FR-TUTOR-3 (revised): a no-goal answer links answer-v2 by its registered version
+            annotate_job({"reader.prompt.version": await prompts.version_of("reader.tutor")})
     task = deps.config().tasks.get(params.TASK)
     if task is None:
         raise TutorError("tutor_failed")
@@ -238,9 +256,13 @@ async def _answer(deps: Deps, conn: AsyncConnection, q: store.Question, ctx: Job
     if result.stop_reason == "max_tokens":
         raise TutorError("output_truncated")
     with child_span("tutor.citations") as cited:  # FR-OBS-13: blocks checked, blocks supported
-        checked = check(parse(result.text), prompt.sources)
+        parsed = parse(result.text, allow_closing=prompt.goal_sent)
+        checked = check(parsed, prompt.sources)
         total, valid = len(checked.blocks), sum(1 for b in checked.blocks if b.supported)
         cited.set({"reader.citations.total": total, "reader.citations.valid": valid})
+    closing = None  # FR-TUTOR-24
+    if prompt.goal_sent:
+        closing = goal.closing_question(parsed.get("closing_question"), checked, prompt.sources)
     # SRV-OBS FR-OBS-14: deterministic outcomes as code assessments; `record` never raises.
     counts = {"total": min(total, 1000), "valid": min(valid, 1000)}
     await feedback.record(ctx, "tutor.citations_valid", total > 0 and valid == total, counts)
@@ -264,10 +286,14 @@ async def _answer(deps: Deps, conn: AsyncConnection, q: store.Question, ctx: Job
             "retrieval": "degraded" if degraded else "ok",
             "prompt_sha256": prompt_sha256,
             "model": result.model,
+            # FR-TUTOR-9 (revised): the goal version read (an id-like integer), or null when none was sent
+            "goal_version": read.version if prompt.goal_sent and read is not None else None,
+            **({"closing_question": closing} if closing is not None else {}),
         },
         "grounded": checked.grounded,
         "model": result.model,
         "sources": len(prompt.sources),
+        "goal": (read.version, read.goal_id) if prompt.goal_sent and read is not None else None,
     }
 
 
@@ -278,9 +304,11 @@ async def answer_question(deps: Deps, args: AnswerArgs, conn: AsyncConnection, c
         log.info("tutor_skip question=%s state=%s", args.question_id, q.state if q else None)
         return
     # SRV-OBS FR-OBS-5 (e), FR-OBS-12 (e), FR-OBS-18: ids on the root, the lesson as the trace's session.
-    annotate_job({"reader.lesson.id": str(q.lesson_id),
-                  "reader.course.id": str(q.course_id) if q.course_id else None,
-                  "reader.prompt.version": await prompts.version_of("reader.tutor")})
+    root: dict[str, Any] = {"reader.lesson.id": str(q.lesson_id),
+                            "reader.course.id": str(q.course_id) if q.course_id else None}
+    if not _framed(q):  # FR-TUTOR-3 (revised): set up front whenever no goal can be sent
+        root["reader.prompt.version"] = await prompts.version_of("reader.tutor")
+    annotate_job(root)
     session_marker("reader.lesson.id", str(q.lesson_id))
     # FR-TUTOR-4: before any reservation. FR-TUTOR-21: a lesson deleted meanwhile (SRV-LESSON's `can_open`
     # hides tombstones) ends the question `expired` without a model call.
@@ -321,17 +349,25 @@ async def answer_question(deps: Deps, args: AnswerArgs, conn: AsyncConnection, c
             q.id, ctx.attempts + 1, state, stored, written, spent, seconds,
         )
         return
+    answer = fields["answer"]
+    if fields["goal"] is not None:
+        # FR-TUTOR-23 (g): under SRV-GOAL's lock (never held during the call; this transaction holds no lock
+        # on the learner's users row), the goal is read again; a closing question stays only for that goal.
+        await goal_lock(conn, q.owner_id)
+        again = await tutor_input(conn, q.owner_id, q.course_id) if q.course_id is not None else None
+        if again is None or (again.version, again.goal_id) != fields["goal"]:
+            answer = {k: v for k, v in answer.items() if k != "closing_question"}
     # False when the row left `queued` during the call (expired or finalised by a read): not overwritten.
     written = await store.finish(
-        conn, q.id, "answered", answer=fields["answer"], grounded=fields["grounded"], model=fields["model"]
+        conn, q.id, "answered", answer=answer, grounded=fields["grounded"], model=fields["model"]
     )
     annotate_job({"reader.tutor.state": "answered"})
     log.info(
         "tutor_answer question=%s attempt=%s state=answered written=%s model=%s sources=%s blocks=%s"
-        " grounded=%s outcome=%s gaps=%s retrieval=%s spent=%s seconds=%.1f",
-        q.id, ctx.attempts + 1, written, fields["model"], fields["sources"], len(fields["answer"]["blocks"]),
-        fields["grounded"], fields["answer"]["outcome"], len(fields["answer"]["gaps"]),
-        fields["answer"]["retrieval"], spent, seconds,
+        " grounded=%s outcome=%s gaps=%s retrieval=%s goal=%d spent=%s seconds=%.1f",
+        q.id, ctx.attempts + 1, written, fields["model"], fields["sources"], len(answer["blocks"]),
+        fields["grounded"], answer["outcome"], len(answer["gaps"]),
+        answer["retrieval"], fields["goal"] is not None, spent, seconds,
     )
 
 

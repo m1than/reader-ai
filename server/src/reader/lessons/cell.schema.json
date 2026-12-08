@@ -83,6 +83,7 @@
       "then": {
         "required": ["claims"],
         "properties": {
+          "diagram": { "$ref": "#/$defs/diagram_id" },
           "claims": {
             "type": "array",
             "maxItems": 100,
@@ -129,6 +130,7 @@
       "then": {
         "required": ["options", "rejected_because"],
         "properties": {
+          "diagram": { "$ref": "#/$defs/diagram_id" },
           "options": {
             "type": "array",
             "minItems": 2,
@@ -221,6 +223,68 @@
       "not": { "pattern": "\\n" }
     },
     "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$", "$ref": "#/$defs/single_line" },
+    "diagram_id": { "type": "string", "maxLength": 64, "pattern": "^dia:[a-z0-9][a-z0-9_.-]*$", "$ref": "#/$defs/single_line" },
+    "diagram_element_id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$", "$ref": "#/$defs/single_line" },
+    "diagram_rel": { "enum": ["causes", "part_of", "produces", "flows_to", "contrasts"] },
+    "diagram_node_label": {
+      "description": "A node label: 1-60 code points, not blank, none of the characters WEB-DIAGRAM FR-DIAGRAM-5 refuses (controls, bidi and zero-width marks, a backtick) and no `%%`.",
+      "type": "string", "minLength": 1, "maxLength": 60,
+      "pattern": "^(?=.*\\S)(?!.*%%)[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u200b-\\u200d\\u2060\\ufeff\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069`]+$",
+      "$ref": "#/$defs/single_line"
+    },
+    "diagram_edge_label": {
+      "description": "An edge label: 1-40 code points, with the same character rules as a node label.",
+      "type": "string", "minLength": 1, "maxLength": 40,
+      "pattern": "^(?=.*\\S)(?!.*%%)[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u200b-\\u200d\\u2060\\ufeff\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069`]+$",
+      "$ref": "#/$defs/single_line"
+    },
+    "diagram_cite": {
+      "description": "A diagram's cite: the `spn:` locator form of span_ref with no quote_sha256 (ADR-0047 D2; step 7b parses it).",
+      "type": "string",
+      "pattern": "^spn:[0-9a-f]{64}:p[1-9][0-9]{0,4}:(0|[1-9][0-9]{0,9})-(0|[1-9][0-9]{0,9})(#(0|[1-9][0-9]{0,5}))?$",
+      "$ref": "#/$defs/single_line"
+    },
+    "diagram_node": {
+      "type": "object", "required": ["id", "label"], "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/diagram_element_id" },
+        "label": { "$ref": "#/$defs/diagram_node_label" },
+        "concept": { "$ref": "#/$defs/concept" },
+        "cite": { "$ref": "#/$defs/diagram_cite" }
+      }
+    },
+    "diagram_edge": {
+      "type": "object", "required": ["id", "from", "to", "rel", "cite"], "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/diagram_element_id" },
+        "from": { "$ref": "#/$defs/diagram_element_id" },
+        "to": { "$ref": "#/$defs/diagram_element_id" },
+        "rel": { "$ref": "#/$defs/diagram_rel" },
+        "label": { "$ref": "#/$defs/diagram_edge_label" },
+        "cite": { "$ref": "#/$defs/diagram_cite" }
+      }
+    },
+    "diagram": {
+      "description": "A `diagram/v1` spec (ADR-0047 D2): 2-12 nodes, 1-16 edges, at most 28 blank entries. Checks across the notebook are FR-LESSON-1 step 7d.",
+      "type": "object", "required": ["id", "nodes", "edges"], "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/diagram_id" },
+        "concept": { "$ref": "#/$defs/concept" },
+        "nodes": { "type": "array", "minItems": 2, "maxItems": 12, "items": { "$ref": "#/$defs/diagram_node" } },
+        "edges": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "$ref": "#/$defs/diagram_edge" } },
+        "blank": { "type": "array", "maxItems": 28, "uniqueItems": true, "items": { "$ref": "#/$defs/diagram_element_id" } }
+      }
+    },
+    "graph_answer": {
+      "description": "A `check` item's graph key (ADR-0047 D3): the diagram it names and the relation whose edges form the key; machine-graded by SRV-LEARNER.",
+      "type": "object", "required": ["type", "diagram", "rel"], "additionalProperties": false,
+      "properties": {
+        "type": { "const": "graph" },
+        "diagram": { "$ref": "#/$defs/diagram_id" },
+        "rel": { "enum": ["causes", "part_of", "produces", "flows_to"] }
+      }
+    },
+    "check_answer": { "oneOf": [{ "$ref": "#/$defs/answer" }, { "$ref": "#/$defs/graph_answer" }] },
     "text": { "type": "string", "minLength": 1, "maxLength": 20000 },
     "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "$ref": "#/$defs/single_line" },
     "date": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "$ref": "#/$defs/single_line" },
@@ -365,7 +429,7 @@
         "id": { "$ref": "#/$defs/slug" },
         "text": { "$ref": "#/$defs/text" },
         "concepts": { "$ref": "#/$defs/item_concepts" },
-        "answer": { "$ref": "#/$defs/answer" }
+        "answer": { "$ref": "#/$defs/check_answer" }
       }
     },
     "notebook_reader": {
@@ -373,7 +437,8 @@
       "type": "object",
       "properties": {
         "teaches": { "type": "array", "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": { "$ref": "#/$defs/concept" } },
-        "language": { "enum": ["ru", "en"] }
+        "language": { "enum": ["ru", "en"] },
+        "diagrams": { "type": "array", "maxItems": 3, "items": { "$ref": "#/$defs/diagram" } }
       }
     },
     "provenance": {

@@ -4,13 +4,13 @@ re-checks first (cap, order, reserved mastered slots), then dispute items, then 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
 from typing import Final
 
 from reader.kb.registry import Registry
 from reader.learner.rules import Rules
-from reader.learner.state import CardDue, State, canonical, due_date
+from reader.learner.state import CardDue, ConceptState, State, canonical, due_date
 from reader.lessons.store import GradedItem
 
 MACHINE_GRADED: Final = frozenset({"choice", "number", "exact"})  # SRV-LESSON's machine-graded answer types
@@ -22,8 +22,59 @@ def key_of(g: GradedItem) -> ItemKey:
 
 
 def _eligible(g: GradedItem, purpose: str) -> bool:
+    """FR-LEARNER-23: a re-check takes machine-graded check items but not graph; review keeps graph items."""
     machine = g.item.cell_kind == "check" and g.item.answer_type in MACHINE_GRADED
-    return machine or (purpose == "review" and g.item.cell_kind == "recall")
+    if purpose == "recheck":
+        return machine
+    graph = g.item.cell_kind == "check" and g.item.answer_type == "graph"
+    return machine or graph or g.item.cell_kind == "recall"
+
+
+def review_order[T: GradedItem](items: Sequence[T]) -> list[T]:
+    """FR-LEARNER-13: the first non-graph item (else the first item) leads, then the rest in pool order."""
+    if not items:
+        return []
+    guaranteed = guaranteed_item(items)
+    return [guaranteed, *(x for x in items if x is not guaranteed)]
+
+
+def guaranteed_item[T: GradedItem](items: Sequence[T]) -> T:
+    """FR-LEARNER-27: the first non-graph item of a list, else its first item."""
+    return next((x for x in items if x.item.answer_type != "graph"), items[0])
+
+
+def minutes_of(rules: Rules, item: GradedItem) -> int:
+    """FR-LEARNER-27: an item's weight, review.minutes_by_type of its answer type, else minutes_per_item (a
+    recall card has no answer type and weighs minutes_per_item)."""
+    return rules.review.minutes_by_type.get(item.item.answer_type or "", rules.review.minutes_per_item)
+
+
+def cut[T: GradedItem](items: Sequence[T], minutes_left: int, weight: Callable[[T], int]) -> list[T]:
+    """FR-LEARNER-27 (pure, total): keep the guaranteed item whatever the minutes left. Then each other item,
+    in list order, is kept when its weight fits what is left; kept items keep list order."""
+    if not items:
+        return []
+    guaranteed = guaranteed_item(items)
+    left = minutes_left - weight(guaranteed)
+    keep = [x is guaranteed for x in items]
+    for index, x in enumerate(items):
+        if x is guaranteed:
+            continue
+        if weight(x) <= left:
+            keep[index] = True
+            left -= weight(x)
+    return [x for x, kept in zip(items, keep, strict=True) if kept]
+
+
+def role(state: ConceptState, concept_present: bool, blank_present: bool, rules: Rules) -> str:
+    """FR-LEARNER-25 (pure): the role of a diagram from its concept's replayed state."""
+    if not concept_present:
+        return "worked"
+    key = "disputed" if state.disputed is not None else state.state
+    value = rules.diagram_roles[key]
+    if value == "completion" and not blank_present:
+        return "worked"
+    return value
 
 
 def pool(
@@ -89,15 +140,10 @@ def schedule(
         if items and key_of(items[0]) not in taken:
             plan.append((items[0], "dispute"))
             taken.add(key_of(items[0]))
-    if route_items is not None:
-        limit = len(route_items)
+    if route_items is not None:  # FR-LEARNER-4 (c): the route's list as stored, cut by the minutes left
+        review_items = [g for g in route_items if key_of(g) not in taken]
         if minutes_per_day is not None:
-            limit = max(1, minutes_per_day // rules.review.minutes_per_item - len(plan))
-        for g in route_items:
-            if limit <= 0:
-                break
-            if key_of(g) not in taken:
-                plan.append((g, "review"))
-                taken.add(key_of(g))
-                limit -= 1
+            left = minutes_per_day - len(plan) * rules.review.minutes_per_item
+            review_items = cut(review_items, left, lambda g: minutes_of(rules, g))
+        plan.extend((g, "review") for g in review_items)
     return plan

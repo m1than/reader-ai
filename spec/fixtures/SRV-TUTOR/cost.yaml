@@ -12,7 +12,8 @@ inputs:
   model: claude-sonnet-5-5
   price_per_mtok: {input: 2.00, output: 10.00, cache_write_1h: 4.00, cache_read: 0.10}
   cli_overhead_tokens: 1000      # spikes/tutor-call: ≈ 410 measured; 2.4× margin
-  system_bytes_max: 2000         # answer-v1 1,440 bytes (2026-11-23); answer-v2 1,868; answer-v3 1,975 (tutor_partial_v3) (REF-TUTOR-9 budget)
+  system_bytes_max: 2500         # answer-v1 1,440 bytes (2026-11-23); answer-v2 1,868; answer-v3 1,975 (tutor_partial_v3);
+                                 # answer-v4 2,412 (goal_tutor_revision: 2000 → 2500)
   prompt_bytes_max: 29000        # 2026-11-23: whole chunks (spikes/tutor-chunks), the largest under the cap
   max_output_tokens: 2000        # spikes/tutor-call: 92–310 measured
   attempts_max: 2
@@ -28,10 +29,16 @@ inputs:
     output_tokens: 400           # measured 92–310 on short sources; rounded up for 8 whole chunks
                                  # every new question writes its whole prompt to the 1-hour cache (measured: the first
                                  # call of each question read nothing from the cache)
+  typical_goal:                  # goal_tutor_revision: a question sent with a goal at its caps (FR-TUTOR-23)
+    prompt_tokens: 10400         # typical + a 500-character Cyrillic statement and one use context (120 + 200
+                                 # characters), about 1,640 bytes at 1.9 bytes/token ≈ 860, rounded up to 900
+    fixed_tokens: 1100           # answer-v4.md at its bound (2,500 bytes × 0.25 ≈ 625) + ≈ 410 overhead, rounded up
+    output_tokens: 700           # typical + a 300-character Cyrillic closing question (≈ 300 tokens)
 derived_by_test:                 # USD, for readers
-  reserve_per_attempt: 0.148     # (1000 + 2000 + 29000) × 4.00e-6 + 2000 × 10.00e-6 = 0.128 + 0.020
-  question_cap_min: 0.296        # 2 × reserve ≤ bounds.question_cap_usd 0.30 (kept)
+  reserve_per_attempt: 0.150     # (1000 + 2500 + 29000) × 4.00e-6 + 2000 × 10.00e-6 = 0.130 + 0.020 (0.148 at 2000)
+  question_cap_min: 0.300        # 2 × reserve ≤ bounds.question_cap_usd 0.30 (kept; equality, no slack)
   typical: 0.046                 # (9500 + 1000) × 4.00e-6 + 400 × 10.00e-6 — about $0.046
+  typical_goal: 0.053            # (10400 + 1100) × 4.00e-6 + 700 × 10.00e-6
   daily_cap_questions: {at_reserve: 20, typical: 65}   # floor(3.00 / value)
 measured:                        # spikes/tutor-call, 2026-11-22, short synthetic sources (not L02-shaped)
   calls: 10

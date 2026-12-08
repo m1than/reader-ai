@@ -16,7 +16,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Protocol
 
 from reader.agent.pricing import micro, rates
 from reader.tutor import params
@@ -33,6 +33,8 @@ _GAPS_KEY: Final = "gaps"  # tutor_partial_v2: optional, so an answer-v1 reply (
 # A gap names a missing topic only (tutor_partial_v2, round 2): an alias token as sent (case-sensitive) or a
 # span locator in it is a citation; a sentence terminator followed by whitespace makes it more than a topic.
 _ALIAS_TOKEN: Final = re.compile(r"(?<!\w)s[0-9]+(?!\w)")
+ALIAS_TOKEN: Final = _ALIAS_TOKEN  # shared with the closing question's citation test (FR-TUTOR-24)
+_CLOSING_KEY: Final = "closing_question"  # goal_tutor_revision: allowed only for a question sent with a goal
 _TERMINATOR: Final = re.compile(r"[.!?…]\s")
 GROUNDED: Final = "grounded"
 GROUNDED_PARTIAL: Final = "grounded_partial"
@@ -96,6 +98,18 @@ class Cell:
 class Prompt:
     text: str
     sources: tuple[Source, ...]
+    goal_sent: bool = False  # FR-TUTOR-23: the document carries the `goal` key
+
+
+class GoalText(Protocol):
+    """The goal text a prompt may carry (reader.tutor.goal.GoalKey)."""
+
+    @property
+    def statement(self) -> str: ...
+    @property
+    def use_where(self) -> str: ...
+    @property
+    def use_how(self) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -145,12 +159,32 @@ def _size(doc: Mapping[str, Any]) -> int:
     return len(json.dumps(doc, ensure_ascii=False).encode("utf-8"))
 
 
-def _doc(question: str, cell: Cell | None, sources: Sequence[Source]) -> dict[str, Any]:
-    return {
+def _doc(
+    question: str, cell: Cell | None, sources: Sequence[Source], goal: list[str] | None = None
+) -> dict[str, Any]:
+    doc: dict[str, Any] = {
         "question": question,
         "cell": None if cell is None else {"id": cell.id, "kind": cell.kind, "text": cell.text},
-        "sources": [{"id": s.alias, "page": s.page, "text": s.text} for s in sources],
     }
+    if goal is not None:  # FR-TUTOR-23 (c): [statement, where, how]; `use` null when both are empty
+        statement, where, how = goal
+        doc["goal"] = {"statement": statement, "use": {"where": where, "how": how} if where or how else None}
+    doc["sources"] = [{"id": s.alias, "page": s.page, "text": s.text} for s in sources]
+    return doc
+
+
+def _fit(parts: list[str], field: int, question: str, cell: Cell | None) -> str:
+    """FR-TUTOR-23 (d): the longest prefix of one goal field with which the document fits (escaped bytes);
+    empty when none does. A binary search, since escaping makes bytes per character uneven."""
+    text, low, high = parts[field], 0, len(parts[field])
+    while low < high:
+        mid = (low + high + 1) // 2
+        trial = [*parts[:field], text[:mid], *parts[field + 1 :]]
+        if _size(_doc(question, cell, [], trial)) <= _QUESTION_CELL_BYTES:
+            low = mid
+        else:
+            high = mid - 1
+    return text[:low].rstrip() if low < len(text) else text[:low]
 
 
 def _shrink(text: str, excess: int) -> str:
@@ -183,27 +217,38 @@ def sources_bytes(items: Sequence[Span | Sequence[Span]]) -> int:
     return len(json.dumps(_doc("", None, sent)["sources"], ensure_ascii=False).encode("utf-8"))
 
 
-def build_prompt(question: str, cell: Cell | None, spans: Sequence[Span | Sequence[Span]]) -> Prompt:
+def build_prompt(
+    question: str, cell: Cell | None, spans: Sequence[Span | Sequence[Span]], goal: GoalText | None = None
+) -> Prompt:
     """FR-TUTOR-6: the user prompt as one JSON document, sized after escaping, lowest ranks dropped first.
-    Each item is one source: a span, or a passage of spans (kl_revision_wide)."""
+    Each item is one source: a span, or a passage of spans (kl_revision_wide). With a goal (FR-TUTOR-23),
+    the goal's how, where and statement are cut first, then the cell, then the question; a statement cut to
+    nothing sends no goal, and the prompt is built again from the uncut question and cell."""
     sources = [source(f"s{i + 1}", item) for i, item in enumerate(spans[: params.SOURCES_MAX])]
     if not sources:
         raise TutorError("sources_unavailable")
+    original_question, original_cell = question, cell
     question = cut_bytes(question, params.QUESTION_BYTES_MAX)
     if cell is not None:
         cell = Cell(cell.id, cell.kind, cut_bytes(cell.text, params.CELL_BYTES_MAX))
-    while (excess := _size(_doc(question, cell, [])) - _QUESTION_CELL_BYTES) > 0:
-        if cell is not None and cell.text:
+    parts = None if goal is None else [goal.statement, goal.use_where, goal.use_how]
+    while (excess := _size(_doc(question, cell, [], parts)) - _QUESTION_CELL_BYTES) > 0:
+        if parts is not None and (field := next((i for i in (2, 1, 0) if parts[i]), None)) is not None:
+            parts[field] = _fit(parts, field, question, cell)
+        elif cell is not None and cell.text:
             cell = Cell(cell.id, cell.kind, _shrink(cell.text, excess))
         elif question:
             question = _shrink(question, excess)
         else:  # only the cell id and kind are left; they are short structural strings
             break
-    while sources and _size(_doc(question, cell, sources)) > params.PROMPT_BYTES_MAX:
+    if parts is not None and not parts[0]:  # a statement cut to nothing: no goal is sent
+        return build_prompt(original_question, original_cell, spans)
+    while sources and _size(_doc(question, cell, sources, parts)) > params.PROMPT_BYTES_MAX:
         sources.pop()
     if not sources:
         raise TutorError("sources_unavailable")
-    return Prompt(json.dumps(_doc(question, cell, sources), ensure_ascii=False), tuple(sources))
+    text = json.dumps(_doc(question, cell, sources, parts), ensure_ascii=False)
+    return Prompt(text, tuple(sources), parts is not None)
 
 
 def _invalid() -> TutorTransient:
@@ -223,8 +268,10 @@ def _block(raw: Any) -> dict[str, Any]:
     return {"text": text, "spans": list(spans), "quote": quote}
 
 
-def parse(text: str) -> dict[str, Any]:
-    """FR-TUTOR-8: one JSON object of the answer shape, maybe in one ```json fence; else `output_invalid`."""
+def parse(text: str, allow_closing: bool = False) -> dict[str, Any]:
+    """FR-TUTOR-8: one JSON object of the answer shape, maybe in one ```json fence; else `output_invalid`.
+    With `allow_closing` (a question sent with a goal, FR-TUTOR-24) the object may also carry
+    `closing_question`, returned as found (any JSON value; FR-TUTOR-24's check keeps or drops it)."""
     body = text.strip()
     fenced = _FENCE.match(body)
     if fenced:
@@ -233,7 +280,8 @@ def parse(text: str) -> dict[str, Any]:
         raw = json.loads(body)
     except ValueError, RecursionError:
         raise _invalid() from None
-    if not isinstance(raw, dict) or set(raw) - {_GAPS_KEY} != _TOP_KEYS:
+    optional = {_GAPS_KEY, _CLOSING_KEY} if allow_closing else {_GAPS_KEY}
+    if not isinstance(raw, dict) or set(raw) - optional != _TOP_KEYS:
         raise _invalid()
     if type(raw["insufficient"]) is not bool:
         raise _invalid()
@@ -245,7 +293,10 @@ def parse(text: str) -> dict[str, Any]:
         raise _invalid()
     if not all(isinstance(g, str) and len(g) <= params.GAP_RAW_CHARS_MAX for g in gaps):
         raise _invalid()
-    return {"blocks": [_block(b) for b in blocks], "gaps": list(gaps), "insufficient": raw["insufficient"]}
+    parsed = {"blocks": [_block(b) for b in blocks], "gaps": list(gaps), "insufficient": raw["insufficient"]}
+    if allow_closing:
+        parsed[_CLOSING_KEY] = raw.get(_CLOSING_KEY)
+    return parsed
 
 
 def normalize(text: str) -> str:

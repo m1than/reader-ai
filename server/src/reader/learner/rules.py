@@ -50,6 +50,7 @@ TOP_KEYS: Final = frozenset(
         "recheck",
         "dispute",
         "review",
+        "diagram_roles",
         "state_alias",
         "transitions",
         "forbidden_words",
@@ -102,6 +103,7 @@ class Review:
     max_items: int
     minutes_per_item: int
     no_free_days: int
+    minutes_by_type: Mapping[str, int]  # ADR-0047 D4: a type's weight; absent types weigh minutes_per_item
 
 
 @dataclass(frozen=True)
@@ -125,6 +127,7 @@ class Rules:
     recheck: Recheck
     dispute: Dispute
     review: Review
+    diagram_roles: Mapping[str, str]  # ADR-0047 D5: concept state (and "disputed") to the diagram role
     state_alias: Mapping[str, str]
     transitions: Mapping[tuple[str, str], tuple[str, ...]]
     forbidden_words: Mapping[str, tuple[str, ...]]
@@ -201,6 +204,24 @@ def _transitions(raw: Any) -> dict[tuple[str, str], tuple[str, ...]]:
     return table
 
 
+ANSWER_TYPES_WEIGHTED: Final = frozenset({"choice", "number", "exact", "self", "graph"})
+DIAGRAM_ROLES: Final = ("worked", "completion", "draw", "none")
+
+
+def _minutes_by_type(raw: Any) -> dict[str, int]:
+    if not isinstance(raw, dict) or not set(raw) <= ANSWER_TYPES_WEIGHTED:
+        raise RulesError("review.minutes_by_type: keys")
+    return {k: _int(v, f"review.minutes_by_type.{k}") for k, v in raw.items()}
+
+
+def _diagram_roles(raw: Any) -> dict[str, str]:
+    found = _map(raw, frozenset({*STATES, "disputed"}), "diagram_roles")
+    for state, role in found.items():
+        if role not in DIAGRAM_ROLES:
+            raise RulesError(f"diagram_roles.{state}: not a role")
+    return dict(found)
+
+
 def load(path: Path | None = None) -> Rules:
     data = YAML(typ="safe", pure=True).load((path or RULES_FILE).read_text(encoding="utf-8"))
     data = _map(data, TOP_KEYS, "rules")
@@ -243,6 +264,9 @@ def load(path: Path | None = None) -> Rules:
     alias = data["state_alias"]
     if alias != {"new": "learning"}:
         raise RulesError("state_alias")
+    review = _map(
+        data["review"], {"max_items", "minutes_per_item", "no_free_days", "minutes_by_type"}, "review"
+    )
     words = _map(data["forbidden_words"], frozenset(LANGUAGES), "forbidden_words")
     stems = _map(data["forbidden_stems"], frozenset(LANGUAGES), "forbidden_stems")
     rules = Rules(
@@ -279,13 +303,12 @@ def load(path: Path | None = None) -> Rules:
             )
         ),
         review=Review(
-            **{
-                k: _int(v, f"review.{k}")
-                for k, v in _map(
-                    data["review"], {"max_items", "minutes_per_item", "no_free_days"}, "review"
-                ).items()
-            }
+            max_items=_int(review["max_items"], "review.max_items"),
+            minutes_per_item=_int(review["minutes_per_item"], "review.minutes_per_item"),
+            no_free_days=_int(review["no_free_days"], "review.no_free_days"),
+            minutes_by_type=_minutes_by_type(review["minutes_by_type"]),
         ),
+        diagram_roles=_diagram_roles(data["diagram_roles"]),
         state_alias=dict(alias),
         transitions=_transitions(data["transitions"]),
         forbidden_words={k: _strs(v, "forbidden_words") for k, v in words.items()},

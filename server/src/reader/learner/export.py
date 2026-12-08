@@ -35,6 +35,11 @@ _EXPORTED: Final = (
     "statement_id",
     "route_id",
     "detail",
+    "diagram_id",  # FR-LEARNER-17: every column, the five diagram columns included (null where unset)
+    "diagram_role",
+    "diagram_roles",
+    "rules_version",
+    "registry_version",
 )
 _UUIDS: Final = frozenset({"id", "session_id", "course_id", "lesson_id", "serve_id"})
 _PUNCTUATION: Final = frozenset(string.punctuation)
@@ -100,6 +105,8 @@ async def import_events(conn: AsyncConnection, owner_id: uuid.UUID, data: bytes)
     params = ", ".join(
         "CAST(:detail AS jsonb)"
         if c == "detail"
+        else "CAST(:diagram_roles AS jsonb)"
+        if c == "diagram_roles"
         else "CAST(:concepts AS text[])"
         if c == "concepts"
         else "CAST(:recorded_at AS timestamptz)"
@@ -112,9 +119,11 @@ async def import_events(conn: AsyncConnection, owner_id: uuid.UUID, data: bytes)
         if not line:
             continue
         row = json.loads(line)
-        values = {c: row.get(c) for c in _EXPORTED}
+        values = {c: row.get(c) for c in _EXPORTED}  # a line from before learner_0002 restores NULL
         for c in _UUIDS:
             values[c] = None if values[c] is None else uuid.UUID(values[c])
         values["recorded_at"] = datetime.fromisoformat(row["recorded_at"])
         values["detail"] = json.dumps(row.get("detail") or {}, ensure_ascii=False)
+        if values["diagram_roles"] is not None:
+            values["diagram_roles"] = json.dumps(values["diagram_roles"], ensure_ascii=False)
         await conn.execute(sql, {"owner": owner_id, **values})

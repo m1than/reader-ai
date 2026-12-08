@@ -542,7 +542,8 @@ requirements:
   - id: FR-GOAL-15
     text: >-
       **Consent-gated reads (the only goal text other modules receive).** `reader.goal.reads.tutor_input(conn,
-      owner_id, course_id) -> TutorGoal | None` returns `{statement, use_where, use_how, version}` (the first use
+      owner_id, course_id) -> TutorGoal | None` returns `{statement, use_where, use_how, version, goal_id}` (`goal_id`
+      the current version's row id, an id and no text, added for SRV-TUTOR FR-TUTOR-23 (g)'s identity check; the first use
       context, empty strings when none) only when the current goal's `consent_tutor` is true; `compile_input(conn,
       owner_id, course_id) -> CompileGoal | None` returns `{outcome, use_contexts, version, content_sha256}` (sha256 of
       the UTF-8 of `json.dumps([outcome, use_contexts], ensure_ascii=False, sort_keys=True, separators=(",", ":"))`,
@@ -614,8 +615,9 @@ requirements:
       learner lock, sets `reader.goal_delete` locally and deletes the learner's goal rows of that course (or of every
       course and every material draft when `course_id` is None), with their intakes, turns, calls and re-asks, then
       calls each entry of `reader.goal.store.GOAL_TEXT_HOLDERS` with the same arguments. `GOAL_TEXT_HOLDERS` is a
-      declared tuple of `"module:function"` names; in this revision it is empty; SRV-TUTOR's revision (ADR-0046 Rework
-      row 5) adds the function that clears the course's stored `closing_question` values. A caller that also locks
+      declared tuple of `"module:function"` names; it holds `"reader.tutor.store:clear_closing_questions"`, the
+      function SRV-TUTOR's revision (goal_tutor_revision, ADR-0046 Rework row 5, FR-TUTOR-25) adds to clear the
+      course's stored `closing_question` values. A caller that also locks
       the learner's `users` row (SRV-AUTH FR-AUTH-43) must take this lock first, through `lock`, because every goal
       write takes the goal lock and then a key-share lock on that row through its foreign key. **The learner's
       goal-page request:** `DELETE /api/goal?course_id=` with `{confirm}` (`recent_session`, as SRV-AUTH's self routes;

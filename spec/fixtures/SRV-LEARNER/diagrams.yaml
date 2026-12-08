@@ -1,0 +1,61 @@
+# VEC-LEARNER-4 — the review minutes rule and the diagram roles (SRV-LEARNER diagram_revision: FR-LEARNER-13,
+# FR-LEARNER-4 (c), FR-LEARNER-25, FR-LEARNER-27; ADR-0047 D4, D5). Written by hand from the ADR's text, with its
+# worked examples. Weights are rules.yaml's at rules_version 2: graph 3, every other item 1 (review.minutes_per_item).
+# An item is `[name, answer_type]`; `recall` stands for a recall card (no answer type, weight 1).
+
+# order: FR-LEARNER-13's list from a review pool in pool order (before review.max_items truncates it).
+order:
+  - { name: "graph first in the pool", pool: [[g, graph], [c1, choice], [c2, number]], list: [c1, g, c2] }
+  - { name: "already starts with a non-graph item", pool: [[c1, choice], [g, graph], [c2, exact]], list: [c1, g, c2] }
+  - { name: "a recall card is non-graph", pool: [[g, graph], [r, recall], [c1, choice]], list: [r, g, c1] }
+  - { name: "only graph items (a fixture revision)", pool: [[g1, graph], [g2, graph]], list: [g1, g2] }
+  - { name: "empty pool", pool: [], list: [] }
+
+# cut: FR-LEARNER-27's rule over a list and the minutes left.
+cut:
+  - { name: "route with 10 minutes", list: [[c1, choice], [g, graph], [c2, number]], minutes: 10, kept: [c1, g, c2] }
+  - { name: "session open, 3 minutes", list: [[c1, choice], [g, graph], [c2, number]], minutes: 3, kept: [c1, c2] }
+  - { name: "session open, 4 minutes", list: [[c1, choice], [g, graph], [c2, number]], minutes: 4, kept: [c1, g] }
+  - { name: "session open, 0 minutes", list: [[c1, choice], [g, graph], [c2, number]], minutes: 0, kept: [c1] }
+  - { name: "day_budget 3", list: [[c1, choice], [g, graph], [c2, number]], minutes: 3, kept: [c1, c2] }
+  - { name: "c1 served as recheck and skipped, 3 minutes", list: [[g, graph], [c2, number]], minutes: 3, kept: [c2] }
+  - { name: "c1 served as recheck and skipped, 4 minutes", list: [[g, graph], [c2, number]], minutes: 4, kept: [g, c2] }
+  - { name: "c1's lesson deleted, only g left", list: [[g, graph]], minutes: 0, kept: [g] }
+  - { name: "negative minutes keep the guaranteed item", list: [[c1, choice], [c2, choice]], minutes: -2, kept: [c1] }
+  - { name: "two graph items, 4 minutes", list: [[g1, graph], [g2, graph]], minutes: 4, kept: [g1] }
+  - { name: "an item that does not fit is skipped, a later one is kept", list: [[c1, choice], [g, graph], [c2, choice], [c3, choice]], minutes: 3, kept: [c1, c2, c3] }
+  - { name: "empty list", list: [], minutes: 5, kept: [] }
+
+# route: FR-LEARNER-13 end to end over the pool [g, c1, c2] (ADR-0047 D4's examples): minutes left at the route are
+# minutes_per_day − recheck.cap × minutes_per_item; `day_budget` gives the free minutes of the first of the
+# review.no_free_days days whose free minutes are at least the guaranteed item's weight (null: none such day).
+route:
+  - { name: "minutes_per_day 15, no day budget", minutes_per_day: 15, day_budget: [null, null], items: [c1, g, c2], minutes: 5, optional: true }
+  - { name: "minutes_per_day 15, day budget 3", minutes_per_day: 15, day_budget: [3, null], items: [c1, c2], minutes: 2, optional: false }
+  - { name: "minutes_per_day 15, first day 0, second day 4", minutes_per_day: 15, day_budget: [0, 4], items: [c1, g], minutes: 4, optional: false }
+  - { name: "minutes_per_day 6 (1 left)", minutes_per_day: 6, day_budget: [null, null], items: [c1], minutes: 1, optional: true }
+  - { name: "no study plan", minutes_per_day: null, day_budget: [null, null], items: [c1, g, c2], minutes: 5, optional: true }
+
+# open: FR-LEARNER-4 (c) at the open of a review session. `rechecks` and `disputes` are |a| and |b| (FR-LEARNER-4 a, b;
+# each counts review.minutes_per_item); `skipped` are route items already scheduled in the session (as a re-check)
+# or whose lesson or course is deleted. Minutes left = minutes_per_day − (|a| + |b|) × 1; null minutes_per_day: no
+# study plan, so no cut. `served` are the review items served, in order.
+open:
+  - { name: "3 minutes left", minutes_per_day: 8, rechecks: 5, disputes: 0, route: [[c1, choice], [g, graph], [c2, number]], skipped: [], served: [c1, c2] }
+  - { name: "4 minutes left", minutes_per_day: 9, rechecks: 5, disputes: 0, route: [[c1, choice], [g, graph], [c2, number]], skipped: [], served: [c1, g] }
+  - { name: "0 minutes left", minutes_per_day: 5, rechecks: 4, disputes: 1, route: [[c1, choice], [g, graph], [c2, number]], skipped: [], served: [c1] }
+  - { name: "c1 is the re-check item, 3 minutes left", minutes_per_day: 8, rechecks: 5, disputes: 0, route: [[c1, choice], [g, graph], [c2, number]], skipped: [c1], served: [c2] }
+  - { name: "c1 is the re-check item, 4 minutes left", minutes_per_day: 9, rechecks: 5, disputes: 0, route: [[c1, choice], [g, graph], [c2, number]], skipped: [c1], served: [g, c2] }
+  - { name: "c1's lesson deleted, 0 minutes left", minutes_per_day: 5, rechecks: 5, disputes: 0, route: [[c1, choice], [g, graph]], skipped: [c1], served: [g] }
+  - { name: "no study plan", minutes_per_day: null, rechecks: 5, disputes: 0, route: [[c1, choice], [g, graph], [c2, number]], skipped: [], served: [c1, g, c2] }
+
+# roles: FR-LEARNER-25's role function. `state` is the concept's replayed state (`new` when the replay holds no state for it);
+# `disputed` true when the concept has an open dispute; `concept` false for a diagram with no concept.
+roles:
+  - { name: new, state: new, disputed: false, concept: true, blank: true, role: worked }
+  - { name: learning with a blank, state: learning, disputed: false, concept: true, blank: true, role: completion }
+  - { name: learning with an empty blank, state: learning, disputed: false, concept: true, blank: false, role: worked }
+  - { name: gap, state: gap, disputed: false, concept: true, blank: false, role: draw }
+  - { name: mastered, state: mastered, disputed: false, concept: true, blank: true, role: none }
+  - { name: gap but disputed, state: gap, disputed: true, concept: true, blank: true, role: worked }
+  - { name: no concept, state: gap, disputed: false, concept: false, blank: true, role: worked }

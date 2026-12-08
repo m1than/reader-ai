@@ -73,10 +73,23 @@ async def post_events(ctx: Ctx) -> Response:
         echo = given if fits else None
         try:
             event = contract.parse(raw)
+        except contract.Refused as refused:
+            # a diagram event has no client id: a shape failure reports null, even when the client sent one
+            diagram = isinstance(raw.get("kind"), str) and raw["kind"] in contract.DIAGRAM_KINDS
+            results.append({"id": None if diagram else echo, "status": "refused", "code": refused.code})
+            continue
+        try:
             async with ctx.engine.begin() as conn:
                 results.append(await store.post_event(conn, _blobs_root(ctx), ctx.signed_in.id, event))
         except contract.Refused as refused:
-            results.append({"id": echo, "status": "refused", "code": refused.code})
+            derived = None  # FR-LEARNER-26: a refused diagram event still reports its derived id
+            if event.kind in contract.DIAGRAM_KINDS:
+                derived = str(
+                    ids.diagram_event_id(
+                        ctx.signed_in.id, event.session_id, event.kind, str(event.get("diagram_id"))
+                    )
+                )
+            results.append({"id": derived or echo, "status": "refused", "code": refused.code})
     return JSONResponse({"results": results})
 
 

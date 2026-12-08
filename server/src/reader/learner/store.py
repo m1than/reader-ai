@@ -21,7 +21,8 @@ from reader.kb.registry import Registry
 from reader.learner import contract, grading, ids
 from reader.learner.rules import Rules, load
 from reader.learner.serve import ItemKey, schedule
-from reader.learner.state import Row, State, as_row, canonical, concept_state, day_of, replay
+from reader.learner.serve import role as diagram_role
+from reader.learner.state import NEW, Row, State, as_row, canonical, concept_state, day_of, replay
 from reader.lessons import store as lessons
 from reader.lessons.access import can_open
 from reader.lessons.schema import Item
@@ -55,6 +56,11 @@ _COLUMNS: Final = (
     "statement_id",
     "route_id",
     "detail",
+    "diagram_id",
+    "diagram_role",
+    "diagram_roles",
+    "rules_version",
+    "registry_version",
 )
 _ROW_SQL: Final = (
     "SELECT id, seq, recorded_at, kind, session_id, session_kind, cell_kind, answer_type, concepts, outcome,"
@@ -106,10 +112,14 @@ async def insert(conn: AsyncConnection, owner: uuid.UUID, values: Mapping[str, A
     row = {c: values.get(c) for c in _COLUMNS}
     row["concepts"] = list(values.get("concepts") or ())
     row["detail"] = values.get("detail") or "{}"
+    if values.get("diagram_roles") is not None:
+        row["diagram_roles"] = json.dumps(values["diagram_roles"], sort_keys=True, separators=(",", ":"))
     names = ", ".join(_COLUMNS)
     params = ", ".join(
         "CAST(:detail AS jsonb)"
         if c == "detail"
+        else "CAST(:diagram_roles AS jsonb)"
+        if c == "diagram_roles"
         else "CAST(:concepts AS text[])"
         if c == "concepts"
         else f":{c}"
@@ -317,6 +327,15 @@ def _served_json(row: Any) -> dict[str, Any]:
 
 
 async def _session_body(conn: AsyncConnection, owner: uuid.UUID, start: Session) -> dict[str, Any]:
+    stored = (
+        await conn.execute(
+            text(
+                "SELECT diagram_roles, rules_version, registry_version FROM learner_events"
+                " WHERE owner_id = :o AND session_id = :s AND kind = 'session_start'"
+            ),
+            {"o": owner, "s": start.id},
+        )
+    ).first()
     served = (
         (
             await conn.execute(
@@ -335,8 +354,33 @@ async def _session_body(conn: AsyncConnection, owner: uuid.UUID, start: Session)
         "session_kind": start.kind,
         "lesson_id": str(start.lesson_id),
         "revision_sha256": start.revision_sha256,
+        "diagram_roles": None if stored is None or stored[0] is None else _jsonb(stored[0]),  # FR-LEARNER-3
+        "rules_version": None if stored is None else stored[1],
+        "registry_version": None if stored is None else stored[2],
         "served": [_served_json(r) for r in served],
     }
+
+
+async def _diagram_roles(
+    conn: AsyncConnection,
+    blobs_root: Path,
+    course_owner: uuid.UUID,
+    lesson: uuid.UUID,
+    sha256: str,
+    state: State,
+    registry: Registry,
+    rules: Rules,
+) -> dict[str, str]:
+    """FR-LEARNER-25: the role of each diagram the pinned revision shows, from the replay at this open."""
+    revision = await lessons.graded_items_of(conn, blobs_root, course_owner, lesson, sha256)
+    if revision is None:
+        return {}
+    roles: dict[str, str] = {}
+    for shown in revision.diagrams:
+        concept = None if shown.concept is None else canonical(registry, shown.concept)
+        cs = NEW if concept is None else concept_state(state, concept)
+        roles[shown.diagram_id] = diagram_role(cs, concept is not None, bool(shown.blank), rules)
+    return roles
 
 
 async def _route_items(
@@ -420,6 +464,13 @@ async def open_session(
         route_items,
         await minutes_per_day(conn, course) if route_items is not None else None,
     )
+    roles = (
+        {}
+        if route_items is not None
+        else await _diagram_roles(
+            conn, blobs_root, course_owner, start_lesson, start_sha, state, registry, rules
+        )
+    )
     await insert(
         conn,
         owner,
@@ -432,6 +483,9 @@ async def open_session(
             "revision_sha256": start_sha,
             "session_kind": kind,
             "route_id": route_id,
+            "diagram_roles": roles,
+            "rules_version": rules.rules_version,
+            "registry_version": registry.version,
         },
     )
     for g, served_as in plan:
@@ -520,19 +574,123 @@ def _result(event_id: object, status: str, **extra: Any) -> dict[str, Any]:
     return {"id": event_id, "status": status, **{k: v for k, v in extra.items() if v is not None}}
 
 
+def _graph_outcome(item: Item, event: contract.Event) -> tuple[str, dict[str, Any]]:
+    """FR-LEARNER-6: a graph answer against the item's key; the response and its counts for `detail`."""
+    if item.graph is None or event.get("self_verdict") is not None:
+        raise contract.Refused("event_invalid")
+    if event.response is not None and not isinstance(event.response, list):
+        raise contract.Refused("event_invalid")
+    nodes, key = item.graph
+    graded = grading.grade_graph(key, nodes, event.response)
+    if graded.refused is not None or graded.outcome is None:
+        raise contract.Refused("event_invalid")
+    response = sorted({(a, b) for a, b in event.response or []})
+    detail = {
+        "response": [list(p) for p in response],
+        "missing": graded.missing,
+        "reversed": graded.reversed,
+        "extra": graded.extra,
+    }
+    return graded.outcome, detail
+
+
+async def _diagram(
+    conn: AsyncConnection,
+    blobs_root: Path,
+    owner: uuid.UUID,
+    start: Session,
+    course_owner: uuid.UUID,
+    event: contract.Event,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """FR-LEARNER-26: the columns a diagram event copies from its session and item, and its detail counts."""
+    if start.kind == "review":
+        raise contract.Refused("event_invalid")
+    if await _lesson_deleted(conn, start.lesson_id):
+        raise contract.Refused("lesson_unknown")
+    cell, diagram = str(event.get("cell_id")), str(event.get("diagram_id"))
+    revision = await lessons.graded_items_of(
+        conn, blobs_root, course_owner, start.lesson_id, start.revision_sha256
+    )
+    entry = None
+    if revision is not None:
+        entry = next((d for d in revision.diagrams if (d.cell_id, d.diagram_id) == (cell, diagram)), None)
+    versions = (
+        await conn.execute(
+            text(
+                "SELECT diagram_roles, rules_version, registry_version FROM learner_events"
+                " WHERE owner_id = :o AND session_id = :s AND kind = 'session_start'"
+            ),
+            {"o": owner, "s": start.id},
+        )
+    ).first()
+    if versions is None or versions[0] is None:  # no session_start, or an old one with NULL roles
+        raise contract.Refused("item_unknown")
+    role = _jsonb(versions[0]).get(diagram)
+    if entry is None or role is None:  # not shown by the pinned revision, or no role for it
+        raise contract.Refused("item_unknown")
+    values: dict[str, Any] = {
+        "cell_id": cell,
+        "concepts": (entry.concept,) if entry.concept else (),
+        "diagram_id": diagram,
+        "diagram_role": role,
+        "rules_version": versions[1],
+        "registry_version": versions[2],
+    }
+    if event.kind == "diagram_shown":
+        return values, {}
+    if role not in ("completion", "draw"):
+        raise contract.Refused("event_invalid")
+    nodes = set(entry.nodes)
+    pairs = {(a, b) for a, b in event.get("pairs")}
+    if any(a not in nodes or b not in nodes or a == b for a, b in pairs):
+        raise contract.Refused("event_invalid")
+    hidden = [(src, dst, rel) for edge, src, dst, rel in entry.edges if role == "draw" or edge in entry.blank]
+    counts = grading.grade_drawn(hidden, sorted(pairs))
+    return values, {
+        "pairs": [list(p) for p in sorted(pairs)],
+        "missing": counts.missing,
+        "reversed": counts.reversed,
+        "extra": counts.extra,
+    }
+
+
+def _jsonb(value: Any) -> Any:
+    return json.loads(value) if isinstance(value, str) else value
+
+
 async def post_event(
     conn: AsyncConnection, blobs_root: Path, owner: uuid.UUID, event: contract.Event
 ) -> dict[str, Any]:
     """FR-LEARNER-5: one parsed event under the learner lock; contract.Refused for a per-item refusal."""
     await lock(conn, owner)
-    stored = (
-        await conn.execute(
-            text("SELECT outcome, attempt, served_as FROM learner_events WHERE owner_id = :o AND id = :i"),
-            {"o": owner, "i": event.id},
+    diagram = str(event.get("diagram_id")) if event.kind in contract.DIAGRAM_KINDS else None
+    event_id: uuid.UUID | None
+    if diagram is not None:  # FR-LEARNER-26: the tuple finds the stored row, also after an import
+        found = await conn.execute(
+            text(
+                "SELECT id FROM learner_events WHERE owner_id = :o AND session_id = :s AND kind = :k"
+                " AND diagram_id = :d"
+            ),
+            {"o": owner, "s": event.session_id, "k": event.kind, "d": diagram},
         )
-    ).first()
-    if stored is not None:
-        return _result(str(event.id), "duplicate", outcome=stored[0], attempt=stored[1], served_as=stored[2])
+        row_id = found.scalar()
+        if row_id is not None:
+            return _result(str(row_id), "duplicate")
+        event_id = ids.diagram_event_id(owner, event.session_id, event.kind, diagram)
+    else:
+        event_id = event.id
+        stored = (
+            await conn.execute(
+                text(
+                    "SELECT outcome, attempt, served_as FROM learner_events WHERE owner_id = :o AND id = :i"
+                ),
+                {"o": owner, "i": event_id},
+            )
+        ).first()
+        if stored is not None:
+            return _result(
+                str(event_id), "duplicate", outcome=stored[0], attempt=stored[1], served_as=stored[2]
+            )
     start = await session(conn, owner, event.session_id)
     if start is None:
         raise contract.Refused("session_unknown")
@@ -547,8 +705,9 @@ async def post_event(
     if count >= EVENTS_PER_SESSION:
         raise contract.Refused("session_full")
     course_owner = await content_owner(conn, start.course_id)
+    extra_detail: dict[str, Any] = {}
     values: dict[str, Any] = {
-        "id": event.id,
+        "id": event_id,
         "kind": event.kind,
         "session_id": start.id,
         "course_id": start.course_id,
@@ -576,7 +735,11 @@ async def post_event(
             serve_id=None if event.get("serve_id") is None else uuid.UUID(event.get("serve_id")),
         )
         if event.kind == "answer":
-            outcome = grading.grade(str(it.answer_type), it.answer, event.response, event.get("self_verdict"))
+            if it.answer_type == "graph":
+                outcome, extra_detail = _graph_outcome(it, event)
+            else:
+                verdict = event.get("self_verdict")
+                outcome = grading.grade(str(it.answer_type), it.answer, event.response, verdict)
             values["outcome"] = outcome
             if outcome != "skipped":
                 earlier = (
@@ -604,6 +767,9 @@ async def post_event(
         if concept is None:
             raise contract.Refused("statement_unknown")
         values.update(statement_id=event.get("statement_id"), concepts=(concept,))
+    elif event.kind in contract.DIAGRAM_KINDS:
+        copied, extra_detail = await _diagram(conn, blobs_root, owner, start, course_owner, event)
+        values.update(copied)
     else:
         route = (
             await conn.execute(
@@ -614,13 +780,18 @@ async def post_event(
         if route is None:
             raise contract.Refused("route_unknown")
         values["route_id"] = event.get("route_id")
-    detail = contract.detail_bytes(event)
+    detail = json.dumps(
+        {**contract.detail_of(event), **extra_detail},
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).encode("utf-8")
     if len(detail) > contract.DETAIL_BYTES:
         raise contract.Refused("detail_too_large")
     values["detail"] = detail.decode("utf-8")
     await insert(conn, owner, values)
     return _result(
-        str(event.id),
+        str(event_id),
         "inserted",
         outcome=values.get("outcome"),
         attempt=values.get("attempt"),

@@ -25,10 +25,10 @@ from reader.jobs.model import JobContext, JobKind
 from reader.kb import store as kb_store
 from reader.learner import store
 from reader.learner.rules import Rules, item_label, render
-from reader.learner.serve import pool
+from reader.learner.serve import cut, guaranteed_item, minutes_of, pool, review_order
 from reader.learner.state import day_of, replay
 from reader.lessons import store as lessons
-from reader.lessons.store import RevisionItems
+from reader.lessons.store import GradedItem, RevisionItems
 
 log = logging.getLogger("reader.learner")
 DIAGNOSE_MAX_ATTEMPTS: Final = 3
@@ -86,6 +86,22 @@ def _label(revision: RevisionItems | None, cell: str, item: str) -> str:
     return item_label(revision.ordinal, index)
 
 
+async def _persisted_statement(
+    conn: AsyncConnection, owner: uuid.UUID, rule: str, concept: str, events: Any
+) -> str | None:
+    """FR-LEARNER-11: the id of an existing diagnosis of the same learner, rule, concept and sorted event ids,
+    whatever its rules_version (so a rules deploy reuses it and its routes); None for a new transition."""
+    wanted = sorted(str(e) for e in events)
+    found = await conn.execute(
+        text("SELECT id, events FROM diagnoses WHERE owner_id = :o AND rule = :r AND concept = :k"),
+        {"o": owner, "r": rule, "k": concept},
+    )
+    for statement, stored in found.all():
+        if sorted(str(e) for e in stored) == wanted:
+            return str(statement)
+    return None
+
+
 async def _routes(
     conn: AsyncConnection,
     blobs_root: Path,
@@ -100,21 +116,27 @@ async def _routes(
     day_budget: DayBudget,
 ) -> int:
     review, recheck = rules.review, rules.recheck
+
+    def weight(item: GradedItem) -> int:
+        return minutes_of(rules, item)
+
     items = await lessons.graded_items(conn, blobs_root, course_owner, course)
-    chosen = pool(items, await store.answered(conn, owner), registry, concept, "review")[: review.max_items]
+    ordered = review_order(pool(items, await store.answered(conn, owner), registry, concept, "review"))
+    chosen = ordered[: review.max_items]  # FR-LEARNER-13: the guaranteed item leads, then max_items truncates
     per_day = await store.minutes_per_day(conn, course)
-    cap = review.max_items if per_day is None else max(1, per_day // review.minutes_per_item - recheck.cap)
-    count = min(len(chosen), cap)
+    if per_day is not None:  # the review list is cut by the minutes left after the re-checks (FR-LEARNER-27)
+        chosen = cut(chosen, per_day - recheck.cap * review.minutes_per_item, weight)
     optional = True
-    for offset in range(1, review.no_free_days + 1):
-        free = day_budget(course, statement_day + timedelta(days=offset))
-        if free is not None and free >= review.minutes_per_item:
-            count, optional = max(1, min(count, free // review.minutes_per_item)), False
-            break
+    if chosen:
+        for offset in range(1, review.no_free_days + 1):
+            free = day_budget(course, statement_day + timedelta(days=offset))
+            if free is not None and free >= weight(guaranteed_item(chosen)):
+                chosen, optional = cut(chosen, free, weight), False
+                break
     offered_from = statement_day + timedelta(days=recheck.min_days)
     rows: list[tuple[str, str, int | None, bool]] = []
     if chosen:
-        rows.append(("review", store.items_json(chosen[:count]), count * review.minutes_per_item, optional))
+        rows.append(("review", store.items_json(chosen), sum(weight(g) for g in chosen), optional))
     rows.append(("recall", "[]", None, False))
     written = 0
     for action, items_value, minutes, opt in rows:
@@ -209,31 +231,33 @@ async def diagnose(
                 language,
                 {k: v for k, v in values.items() if k in rules.templates[t.rule].placeholders},
             )
-            statement = _sha([t.rule, t.concept, sorted(str(e) for e in t.events), rules.rules_version])
             route_action = "review" if t.rule.startswith("gap.") else None
-            done = await conn.execute(
-                text(
-                    "INSERT INTO diagnoses (owner_id, id, session_id, course_id, rule, concept, events,"
-                    " rules_version, registry_version, route_action, language, text)"
-                    " VALUES (:o, :i, :s, :c, :r, :k, CAST(:e AS uuid[]), :v, :g, :a, :l, :t)"
-                    " ON CONFLICT (owner_id, id) DO NOTHING"
-                ),
-                {
-                    "o": owner_id,
-                    "i": statement,
-                    "s": session_id,
-                    "c": cause["course_id"],
-                    "r": t.rule,
-                    "k": t.concept,
-                    "e": list(t.events),
-                    "v": rules.rules_version,
-                    "g": registry.version,
-                    "a": route_action,
-                    "l": language,
-                    "t": body,
-                },
-            )
-            statements += done.rowcount
+            statement = await _persisted_statement(conn, owner_id, t.rule, t.concept, t.events)
+            if statement is None:  # FR-LEARNER-11: a new transition gets the current rules_version's id
+                statement = _sha([t.rule, t.concept, sorted(str(e) for e in t.events), rules.rules_version])
+                done = await conn.execute(
+                    text(
+                        "INSERT INTO diagnoses (owner_id, id, session_id, course_id, rule, concept, events,"
+                        " rules_version, registry_version, route_action, language, text)"
+                        " VALUES (:o, :i, :s, :c, :r, :k, CAST(:e AS uuid[]), :v, :g, :a, :l, :t)"
+                        " ON CONFLICT (owner_id, id) DO NOTHING"
+                    ),
+                    {
+                        "o": owner_id,
+                        "i": statement,
+                        "s": session_id,
+                        "c": cause["course_id"],
+                        "r": t.rule,
+                        "k": t.concept,
+                        "e": list(t.events),
+                        "v": rules.rules_version,
+                        "g": registry.version,
+                        "a": route_action,
+                        "l": language,
+                        "t": body,
+                    },
+                )
+                statements += done.rowcount
             if route_action == "review":
                 routes += await _routes(
                     conn,
