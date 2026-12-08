@@ -194,6 +194,11 @@ async def test_replacement_during_the_provider_call_keeps_the_withdrawn_row_and_
         assert await _status(env, body["id"]) == "withdrawn"
         assert await env.scalar("SELECT sectors FROM sector_proposals WHERE id = :p", p=body["id"]) is None
         assert await env.scalar("SELECT count(*) FROM agent_spend WHERE run_id = :p", p=body["id"]) > 0
+        # the job completed (not dead, so not `failed`) and reconciled the spend onto the withdrawn row
+        assert await env.scalar("SELECT cost_usd FROM sector_proposals WHERE id = :p", p=body["id"]) > 0
+        async with client(env) as c:
+            state = (await c.get(f"/api/courses/{course}/sectors")).json()["proposals"]
+        assert [p["state"] for p in state if p["id"] == body["id"]] == ["withdrawn"]
         assert all(s[2] != uuid.UUID(body["id"]) for s in signalled)  # no G1 signal for the withdrawn row
         assert await _status(env, replaced[0]["id"]) == "drafting"
 
@@ -620,6 +625,9 @@ async def test_terminal_proposal_states_leave_no_transition(pg: Pg, tmp_path: An
             assert await gates.set_decision(conn, probe, "approved") == 0  # a drafting row is not decided
             assert await gates.set_decision(conn, probe, "rejected") == 0
             assert await sectors.store_drafting(conn, probe, [{"id": "a"}], "m", Decimal(0), 0) == 1
+            # on the proposed row, the worker's writes are no-ops
+            assert await sectors.refuse_drafting(conn, probe, "x", 0) == 0
+            assert await sectors.store_drafting(conn, probe, [{"id": "a"}], "m", Decimal(0), 0) == 0
             assert await gates.withdraw_open(conn, probe) == 1  # proposed is open: withdrawn
         probe = uuid.UUID(str(await _insert_proposal(env, course, "drafting")))
         async with env.engine.begin() as conn:
