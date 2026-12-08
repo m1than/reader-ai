@@ -292,7 +292,7 @@ JOB_ARGS: Final[Mapping[str, Mapping[str, str]]] = {
     "goal.turn": {},  # SRV-GOAL FR-GOAL-21 (paired): a call id, never a span attribute
     "goal.sweep": {},
     "pipeline.sectors": {},  # SRV-PIPELINE FR-PIPELINE-34 (integration note 2026-12-08): no proposal-id key
-    # SRV-EVENTS FR-EVENTS-46, SRV-NOTIFY FR-NOTIFY-6, -11 (integration note 2026-12-08, wave5): no argument copied
+    # SRV-EVENTS FR-EVENTS-46, SRV-NOTIFY FR-NOTIFY-6, -11 (integration note 2026-12-08): no argument copied
     "dev.sleep": {},
     "notify.deliver": {},
     "notify.pump": {},
