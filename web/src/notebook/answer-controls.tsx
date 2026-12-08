@@ -215,9 +215,12 @@ export function AnswerItem(props: AnswerItemProps) {
         {t('answer.skip')}
       </button>
       {refusal && outcome === null ? <p role="alert">{refusal}</p> : null}
-      <p role="status" tabIndex={-1} ref={outcomeLine}>
-        {line}
-      </p>
+      {/* Rendered once the attempt has an outcome: an empty status is zero-size and hides the first answer's line. */}
+      {outcome !== null ? (
+        <p role="status" tabIndex={-1} ref={outcomeLine}>
+          {line}
+        </p>
+      ) : null}
       {showKey && item.type !== 'self' ? (
         <p>
           {t('answer.key_label')} <span className="answer-key">{machineKey}</span>
