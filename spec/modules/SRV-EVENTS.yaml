@@ -1271,7 +1271,7 @@ wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
-  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (in SRV-HABIT); non-blocking here applied in 3e05d657 (payload size with ensure_ascii, FR-EVENTS-1 and -48 revised)"
+  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (in SRV-HABIT); non-blocking here applied in 3e05d657 (payload size with ensure_ascii, FR-EVENTS-1 and -48 revised). Round 3: changes, 2 blocking (in SRV-NOTIFY and SRV-HABIT); FR-EVENTS-51's wait bound restated as the running job plus one tick period in <sha3>"
   revised_ids: [FR-EVENTS-1, FR-EVENTS-40, FR-EVENTS-48]
   requirements:
     - id: FR-EVENTS-50
@@ -1311,9 +1311,10 @@ wiring_revision:
         FR-EVENTS-48's "today" list becomes `judge`, `notify` and `habit`) and FR-EVENTS-11 their `job_keys` rows
         (about 288 `habit.cues` keys a day). `habit` is not a claimed queue: the main lane serves it (FR-EVENTS-49),
         and it is not a reserved queue; the `notify` lane stays reserved for `notify.*`. **Wait bound:** procrastinate
-        fetches by priority, then id, so a habit job waits behind the main lane's running job (at most 3,600 s today:
-        `search.embed` and `pipeline.verify`) and behind priority-100 jobs queued before it, never behind queued
-        priority-0 jobs (compile stages, embeds); that is under SRV-HABIT's 120-minute cue window. `habit.cues.tick`
+        fetches by priority, then id, so a due cue is sent within the main lane's running job (at most 3,600 s today:
+        `search.embed` and `pipeline.verify`) plus one tick period (5 minutes), and behind priority-100 jobs queued
+        before it, never behind queued priority-0 jobs (compile stages, embeds); that is under SRV-HABIT's
+        120-minute cue window. The tick's queueing lock keeps at most one `habit.cues.tick` queued. `habit.cues.tick`
         is a reserved periodic name (FR-EVENTS-15) and is never cancelled by the sweep.
       tests_planned:
         - "change server/tests/jobs/test_jobs_unit.py [unit]: the declared kind list gains habit.cues and habit.send_cue after the notify kinds, each with priority 100 and key_retention_s 86400; the start-hook list is unchanged (habit has no on_worker_start); habit.cues.tick is reserved and on the sweep queue"
