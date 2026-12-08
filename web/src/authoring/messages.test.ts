@@ -10,6 +10,10 @@ import ru from './messages.ru';
 type Code = { code: string };
 const CODES = readYaml<{ codes: Code[] }>('spec/fixtures/WEB-AUTHORING/codes.yaml').codes.map((c) => c.code);
 
+// The same objects, viewed with string keys (Green note 2026-12-08 in WEB-AUTHORING.yaml, fix 1).
+const enAt: Readonly<Record<string, unknown>> = en;
+const ruAt: Readonly<Record<string, unknown>> = ru;
+
 describe('the en and ru catalogues', () => {
   it('have the same keys', () => {
     expect(Object.keys(ru).sort()).toEqual(Object.keys(en).sort());
@@ -29,8 +33,8 @@ describe('the en and ru catalogues', () => {
   it('carry a message in both languages for every VEC-AUTHORING-2 code', () => {
     for (const code of CODES) {
       const key = `code.${code}`;
-      expect(typeof en[key], key).toBe('string');
-      expect(typeof ru[key], key).toBe('string');
+      expect(typeof enAt[key], key).toBe('string');
+      expect(typeof ruAt[key], key).toBe('string');
     }
   });
 });

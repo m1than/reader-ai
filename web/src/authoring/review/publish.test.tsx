@@ -12,7 +12,8 @@ afterEach(cleanup);
 const SHA = 'a'.repeat(64);
 const waiting = () => run({ run_id: 'run-1', state: 'converged', g2_state: 'waiting' });
 
-const mountWaiting = (publish: Parameters<typeof fakePort>[0]['publish']) => {
+// Green note 2026-12-08 in WEB-AUTHORING.yaml, fix 2: the optional parameter of fakePort, without its undefined.
+const mountWaiting = (publish: NonNullable<Parameters<typeof fakePort>[0]>['publish']) => {
   const port = fakePort({ run: async () => waiting(), publish });
   render(<LessonReview runId="run-1" port={port} />);
   return port;

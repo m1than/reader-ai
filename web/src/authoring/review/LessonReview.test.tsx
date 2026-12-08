@@ -38,7 +38,9 @@ describe('every row of VEC-AUTHORING-1', () => {
     else if (row.g2_state === 'not_publishable') {
       expect(publish?.disabled).toBe(true);
       expect(screen.getByText('The review did not pass, so this revision cannot be published.')).toBeTruthy();
-      expect(within(screen.getByRole('main')).getByRole('link', { name: 'Open the lesson' }).getAttribute('href')).toBe('/lessons/w02');
+      // Green note 2026-12-08 in WEB-AUTHORING.yaml, fix 3: the screen's own region, not the shell's main landmark.
+      const region = screen.getByRole('region', { name: 'The review did not pass, so this revision cannot be published.' });
+      expect(within(region).getByRole('link', { name: 'Open the lesson' }).getAttribute('href')).toBe('/lessons/w02');
     } else expect(publish).toBeNull();
     if (row.g2_state === 'published') expect(screen.getByText('Published')).toBeTruthy();
     else expect(screen.queryByText('Published')).toBeNull();
