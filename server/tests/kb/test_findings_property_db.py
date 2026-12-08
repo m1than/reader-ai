@@ -1,4 +1,5 @@
-"""SRV-KB INV-KB-7 and INV-KB-9 as properties over random creations, decisions and sector additions. [db]
+"""SRV-KB INV-KB-7 and INV-KB-9 as properties over random creations, decisions and sector additions.
+[db]
 
 Each example runs for a fresh user in one migrated database (bounded examples, derandomized).
 
@@ -39,7 +40,8 @@ async def _user(engine: Any) -> uuid.UUID:
         uid: uuid.UUID = (
             await conn.execute(
                 text(
-                    "INSERT INTO users (handle, role, webauthn_user_id, display_name, consent_evaluation, handle_skeleton)"
+                    "INSERT INTO users (handle, role, webauthn_user_id, display_name,"
+                    " consent_evaluation, handle_skeleton)"
                     " VALUES (:h, 'learner', :w, :h, false, :h) RETURNING id"
                 ),
                 {"h": "u" + secrets.token_hex(6), "w": secrets.token_bytes(64)},
@@ -86,7 +88,8 @@ async def _example(engine: Any, plan: list[tuple[Any, ...]]) -> None:
         assert listed <= reviewed  # INV-KB-7: nothing unreviewed is listed
     stored = dict(await rows(engine, "SELECT id, origin FROM kb_sectors WHERE owner_id = :o", o=owner))
     for sid in stored:  # INV-KB-9: a tree, depth <= 3, parents present
-        assert sid.count("/") <= 2 and (model().parent(sid) is None or model().parent(sid) in stored)
+        assert sid.count("/") <= 2
+        assert model().parent(sid) is None or model().parent(sid) in stored
     named = [
         s
         for i, in_ in await rows(

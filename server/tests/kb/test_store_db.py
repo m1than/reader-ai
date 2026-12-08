@@ -1,4 +1,5 @@
-"""SRV-KB store: propose, the owner's G2 decision, versions, load and review, the migration. [db]
+"""SRV-KB store: propose, the owner's G2 decision, versions, load and review, the migration.
+[db]
 
 @trace FR-KB-5 FR-KB-6 FR-KB-7 FR-KB-8 FR-KB-9 INV-KB-2
 """
@@ -444,7 +445,8 @@ async def test_migration_constraints_and_append_only(pg: Pg) -> None:
                     await conn.execute(
                         text(
                             "SELECT c.conrelid::regclass::text FROM pg_constraint c"
-                            " WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass AND c.confdeltype = 'r'"
+                            " WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass"
+                            " AND c.confdeltype = 'r'"
                             " AND c.conrelid::regclass::text LIKE 'kb_%'"
                         )
                     )

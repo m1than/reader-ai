@@ -1,5 +1,5 @@
-"""SRV-KB revision 2 store: sectors, findings, review, links, derived state, reads, the book turned around, the
-migration and its triggers, owner isolation. [db]
+"""SRV-KB revision 2 store: sectors, findings, review, links, derived state, reads, the book turned
+around, the migration and its triggers, owner isolation. [db]
 
 @trace FR-KB-13 FR-KB-14 FR-KB-15 FR-KB-16 FR-KB-17 FR-KB-18 FR-KB-19 FR-KB-21 INV-KB-6 INV-KB-8 INV-KB-9
 """
@@ -37,7 +37,7 @@ async def _refused(engine: Any, code: str, coro: Any) -> None:
 
 
 async def _count(engine: Any, table: str) -> int:
-    got = await rows(engine, "SELECT count(*) FROM " + table)  # noqa: S608 - a fixed name
+    got = await rows(engine, "SELECT count(*) FROM " + table)
     return int(got[0][0])
 
 
@@ -192,7 +192,9 @@ async def test_review_queue_and_race(pg: Pg, tmp_path: Path) -> None:
     b = await new(w.engine, ivan, origin="mcp", citations=[loc[1]], sectors=["crypto/b"], body="second")
     async with w.engine.connect() as conn:
         q = await kb().queue(conn, ivan)
-    assert [r.id for r in q.proposed] == [a, b] and q.proposed_total == 2 and q.orphaned == []
+    assert [r.id for r in q.proposed] == [a, b]
+    assert q.proposed_total == 2
+    assert q.orphaned == []
     row = q.proposed[0]
     assert (row.kind, row.body, row.origin, row.author, row.status, row.state, row.sectors) == (
         "conclusion",
@@ -303,9 +305,11 @@ async def test_liveness_orphaned_and_reanchor(pg: Pg, tmp_path: Path) -> None:
     await deactivate(w.engine, ivan, SHA_A)
     async with w.engine.connect() as conn:
         view = await kb().finding(conn, ivan, f)
-        assert view.state == "orphaned" and [c.live for c in view.citations] == [False, False]
+        assert view.state == "orphaned"
+        assert [c.live for c in view.citations] == [False, False]
         q = await kb().queue(conn, ivan)
-        assert [r.id for r in q.orphaned] == [f] and q.orphaned_total == 1
+        assert [r.id for r in q.orphaned] == [f]
+        assert q.orphaned_total == 1
         assert (await kb().sectors(conn, ivan))[0].findings == 0
     await reactivate(w.engine, ivan, SHA_A)
     async with w.engine.connect() as conn:
@@ -355,8 +359,10 @@ async def test_reads_and_lesson_findings(pg: Pg, tmp_path: Path) -> None:
         top = await kb().sectors(conn, ivan)
         assert [(s.id, s.children, s.findings) for s in top] == [("chain", 0, 1), ("crypto", 1, 2)]
         view = await kb().sector(conn, ivan, "crypto")
-        assert [c.id for c in view.children] == ["crypto/hash"] and view.related == ("chain",)
-        assert [r.id for r in view.findings] == [f2, f1] and view.findings_total == 2
+        assert [c.id for c in view.children] == ["crypto/hash"]
+        assert view.related == ("chain",)
+        assert [r.id for r in view.findings] == [f2, f1]
+        assert view.findings_total == 2
         assert [r.id for r in await kb().lesson_findings(conn, ivan, w.lessons["ivan"])] == [f2]
         store = need("reader.kb.store")
         for call in (lambda: kb().sectors(conn, ivan, "nowhere"), lambda: kb().sector(conn, ivan, "nowhere")):
@@ -395,7 +401,8 @@ async def test_turned_loader(pg: Pg, tmp_path: Path) -> None:
         await store.decide(conn, ivan, b2, approve=True)
     async with w.engine.connect() as conn:
         got = await kb().turned(conn, ivan, SHA_A)
-        assert got["material"] == SHA_A and got["registry_version"] == 2
+        assert got["material"] == SHA_A
+        assert got["registry_version"] == 2
         assert [(s.seq, s.pages, s.concepts, s.mark) for s in got["sections"]] == [
             (0, (1, 2), ("con:a",), "read"),
             (1, (3, 4), ("con:a",), "read"),
@@ -423,14 +430,18 @@ async def test_migration_triggers_and_isolation(pg: Pg, tmp_path: Path) -> None:
         "UPDATE kb_sectors SET title = 'x'",
         "DELETE FROM kb_sectors WHERE id = 'crypto'",
         f"INSERT INTO kb_findings (owner_id, kind, body, origin, status, cite_spn, cite_sha, sectors)"
-        f" VALUES (:o, 'conclusion', 'b', 'mcp', 'reviewed', ARRAY['spn:x'], ARRAY['{sha}'], ARRAY['crypto'])",
-        f"INSERT INTO kb_findings (owner_id, kind, body, origin, status, cite_spn, cite_sha, sectors)"
-        f" VALUES (:o, 'conclusion', 'b', 'learner', 'proposed', ARRAY['spn:x'], ARRAY['{sha}'], ARRAY['crypto'])",
-        f"INSERT INTO kb_findings (owner_id, kind, body, origin, status, cite_spn, cite_sha, sectors)"
-        f" VALUES (:o, 'conclusion', 'b', 'mcp', 'proposed', ARRAY['spn:x', 'spn:x'], ARRAY['{sha}', '{sha}'],"
+        f" VALUES (:o, 'conclusion', 'b', 'mcp', 'reviewed', ARRAY['spn:x'], ARRAY['{sha}'],"
         " ARRAY['crypto'])",
-        f"INSERT INTO kb_findings (owner_id, kind, body, origin, status, verified, cite_spn, cite_sha, sectors)"
-        f" VALUES (:o, 'conclusion', 'b', 'mcp', 'proposed', true, ARRAY['spn:x'], ARRAY['{sha}'], ARRAY['crypto'])",
+        f"INSERT INTO kb_findings (owner_id, kind, body, origin, status, cite_spn, cite_sha, sectors)"
+        f" VALUES (:o, 'conclusion', 'b', 'learner', 'proposed', ARRAY['spn:x'], ARRAY['{sha}'],"
+        " ARRAY['crypto'])",
+        f"INSERT INTO kb_findings (owner_id, kind, body, origin, status, cite_spn, cite_sha, sectors)"
+        f" VALUES (:o, 'conclusion', 'b', 'mcp', 'proposed', ARRAY['spn:x', 'spn:x'],"
+        f" ARRAY['{sha}', '{sha}'], ARRAY['crypto'])",
+        f"INSERT INTO kb_findings"
+        f" (owner_id, kind, body, origin, status, verified, cite_spn, cite_sha, sectors)"
+        f" VALUES (:o, 'conclusion', 'b', 'mcp', 'proposed', true, ARRAY['spn:x'], ARRAY['{sha}'],"
+        f" ARRAY['crypto'])",
     ]:
         with pytest.raises(DBAPIError):
             async with w.engine.begin() as conn:
@@ -443,7 +454,8 @@ async def test_migration_triggers_and_isolation(pg: Pg, tmp_path: Path) -> None:
         for call in (lambda: kb().finding(conn, anna, f), lambda: kb().sector(conn, anna, "crypto")):
             with pytest.raises(store.KbError):
                 await call()
-        assert await kb().sectors(conn, anna) == [] and (await kb().queue(conn, anna)).proposed == []
+        assert await kb().sectors(conn, anna) == []
+        assert (await kb().queue(conn, anna)).proposed == []
     from reader.kb.migrations import kb_0003
 
     assert kb_0003.down_revision == "kb_0002"

@@ -1,5 +1,5 @@
-"""SRV-KB revision 2, pure part: sector ids (FR-KB-13), finding shapes (FR-KB-14) and the book turned around
-(FR-KB-19, VEC-KB-2). [unit]
+"""SRV-KB revision 2, pure part: sector ids (FR-KB-13), finding shapes (FR-KB-14) and the book turned
+around (FR-KB-19, VEC-KB-2). [unit]
 
 @trace FR-KB-13 FR-KB-14 FR-KB-19 VEC-KB-2
 """
@@ -35,7 +35,9 @@ def test_sector_ids() -> None:
     ):
         assert not m.is_sector_id(bad), bad
     assert m.is_sector_id("a" * 96)
-    assert m.parent("a") is None and m.parent("a/b") == "a" and m.parent("a/b/c") == "a/b"
+    assert m.parent("a") is None
+    assert m.parent("a/b") == "a"
+    assert m.parent("a/b/c") == "a/b"
     assert m.lineage("a/b/c") == ["a", "a/b", "a/b/c"]
 
 

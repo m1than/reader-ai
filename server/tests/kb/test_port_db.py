@@ -1,5 +1,5 @@
-"""SRV-KB FR-KB-20: the Findings port for SRV-SEARCH's find, the L4 card and `card(fnd:)`, and the pool re-cap
-after the port (the paired find.py line). [db], except the re-cap case [unit].
+"""SRV-KB FR-KB-20: the Findings port for SRV-SEARCH's find, the L4 card and `card(fnd:)`, and the
+pool re-cap after the port (the paired find.py line). [db], except the re-cap case [unit].
 
 @trace FR-KB-20 INV-KB-7
 """
@@ -72,18 +72,26 @@ async def test_for_query_and_card(pg: Pg, tmp_path: Path) -> None:
         assert all(f.reviewed and f.card.layer == "L4" and 0 <= f.card.score < 1 for f in got)
         assert [f.card.score for f in got] == sorted((f.card.score for f in got), reverse=True)
         h = next(f.card for f in got if f.card.id == f"fnd:{hash_f}")
-        assert h.title == "conclusion · crypto/hash" and h.text == "Hash functions are one-way compression."
-        assert "l:hash" in h.covers and h.source.id == f"src:{SHA_A}" and h.source.license == "personal-use"
-        assert h.cite[0].spn == a[0][0] and h.cite[0].quote is None
-        assert h.next == (f"fnd:{sig}",) and h.entitled
+        assert h.title == "conclusion · crypto/hash"
+        assert h.text == "Hash functions are one-way compression."
+        assert "l:hash" in h.covers
+        assert h.source.id == f"src:{SHA_A}"
+        assert h.source.license == "personal-use"
+        assert h.cite[0].spn == a[0][0]
+        assert h.cite[0].quote is None
+        assert h.next == (f"fnd:{sig}",)
+        assert h.entitled
         body = cards.to_json(h, False)
-        assert body["id"] == f"fnd:{hash_f}" and "quote" not in body["cite"][0]
+        assert body["id"] == f"fnd:{hash_f}"
+        assert "quote" not in body["cite"][0]
         assert len(await port.for_query(_caller(w.users["anna"]), "mcp", "hash")) == 0
     await deactivate(w.engine, ivan, SHA_A)
     async with w.engine.connect() as conn:
         card = await _port().card(conn, ivan, f"fnd:{mixed}")
         assert [c.spn for c in card.cite] == [b[0][0], b[1][0], a[2][0]]  # live first, then dead, at most 3
-        assert card.source.id == f"src:{SHA_B}" and card.source.license == "shareable" and card.pack_id
+        assert card.source.id == f"src:{SHA_B}"
+        assert card.source.license == "shareable"
+        assert card.pack_id
         store = need("reader.kb.store")
         for bad in (f"fnd:{hash_f}", "fnd:nope", f"fnd:{uuid.uuid4()}", f"top:{hash_f}"):
             with pytest.raises(store.KbError) as e:
@@ -144,5 +152,6 @@ def test_pool_recap_after_the_port(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(find.greedy, "budgeted", spy)
     deps = find.Deps(corpus=Corpus(), policy=policy, policy_version=lambda: "p" * 64, findings=Findings())
     out = asyncio.run(find.find(find.Caller(uuid.uuid4(), ("owner",), False), "mcp", "q", deps=deps))
-    assert seen and max(seen) <= 50
+    assert seen
+    assert max(seen) <= 50
     assert any(c["id"].startswith("fnd:") for c in out["cards"])

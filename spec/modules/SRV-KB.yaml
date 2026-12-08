@@ -536,7 +536,8 @@ review: "deep-reviewer (Fable), 2026-12-04. Round 1 on a887e3e1: changes — 6 b
 # SRV-SEARCH unit tests do; kbworld's materials carry a config id (the column is NOT NULL). Second Green pass
 # (2026-12-08), test corrections only: test_g2_db.py expected kb_0002 as the alembic head, now kb_0003 sits on
 # it (kb_0003 is in the revision-2 tables above); test_store_db.py's list of users-referencing kb_% tables gains
-# kb_findings, kb_links and kb_sectors (kb_0003, owner_id RESTRICT).
+# kb_findings, kb_links and kb_sectors (kb_0003, owner_id RESTRICT). Third Green pass (2026-12-08): tests
+# reformatted for ruff, no behaviour change (tests/kb/: long lines wrapped, compound asserts split).
 #
 # Decisions taken here (each traced):
 #   - One knowledge base per user, every row keyed by `owner_id` = the signed-in user (ADR-0045: owner isolation;

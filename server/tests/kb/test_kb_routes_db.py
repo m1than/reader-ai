@@ -1,5 +1,5 @@
-"""SRV-KB FR-KB-22: the knowledge-base routes through the ASGI app, their status map and log lines, and owner
-isolation through them. [db]
+"""SRV-KB FR-KB-22: the knowledge-base routes through the ASGI app, their status map and log lines,
+and owner isolation through them. [db]
 
 @trace FR-KB-22 INV-KB-6
 """
@@ -51,7 +51,8 @@ async def test_routes(pg: Pg, tmp_path: Path, caplog: pytest.LogCaptureFixture) 
                 "sectors": ["crypto/hash"],
             },
         )
-        assert r.status_code == 201 and r.json()["status"] == "reviewed"
+        assert r.status_code == 201
+        assert r.json()["status"] == "reviewed"
         fid = r.json()["id"]
         r = await c.get("/api/kb/sectors")
         assert r.json() == {
@@ -60,7 +61,8 @@ async def test_routes(pg: Pg, tmp_path: Path, caplog: pytest.LogCaptureFixture) 
             ]
         }
         view = (await c.get("/api/kb/sector", params={"id": "crypto"})).json()
-        assert view["id"] == "crypto" and [f["id"] for f in view["findings"]] == [fid]
+        assert view["id"] == "crypto"
+        assert [f["id"] for f in view["findings"]] == [fid]
         assert set(view) == {
             "id",
             "title",
@@ -73,10 +75,12 @@ async def test_routes(pg: Pg, tmp_path: Path, caplog: pytest.LogCaptureFixture) 
         }
         finding = (await c.get(f"/api/kb/findings/{fid}")).json()
         assert finding["citations"] == [{"spn": spans[0][0], "quote_sha256": spans[0][1], "live": True}]
-        assert finding["author"] == "learner" and finding["state"] == "active"
+        assert finding["author"] == "learner"
+        assert finding["state"] == "active"
         other = await new(w.engine, ivan, origin="mcp", citations=[spans[1][0]], sectors=["crypto"])
         q = (await c.get("/api/kb/review")).json()
-        assert [f["id"] for f in q["proposed"]] == [str(other)] and q["proposed_total"] == 1
+        assert [f["id"] for f in q["proposed"]] == [str(other)]
+        assert q["proposed_total"] == 1
         assert (await c.post(f"/api/kb/findings/{other}/accept")).json() == {"status": "reviewed"}
         assert (await c.post(f"/api/kb/findings/{other}/reject")).status_code == 409
         r = await c.post(
@@ -88,8 +92,10 @@ async def test_routes(pg: Pg, tmp_path: Path, caplog: pytest.LogCaptureFixture) 
         )
         assert (r.status_code, r.json()) == (400, {"error": "link_invalid"})
         t = (await c.get("/api/kb/turned", params={"material": SHA_A})).json()
-        assert t["material"] == SHA_A and t["sections"][0]["mark"] == "no_concepts"
-        assert t["sections"][0]["pages"] == [1, 2] and t["sections"][0]["title"] == "Part"
+        assert t["material"] == SHA_A
+        assert t["sections"][0]["mark"] == "no_concepts"
+        assert t["sections"][0]["pages"] == [1, 2]
+        assert t["sections"][0]["title"] == "Part"
         before = await rows(w.engine, "SELECT count(*) FROM kb_findings")
         for method, url, body, status, code in [
             (
@@ -127,7 +133,8 @@ async def test_routes(pg: Pg, tmp_path: Path, caplog: pytest.LogCaptureFixture) 
     async with client(w, "ivan", origin=False) as c:
         assert (await c.post("/api/kb/sectors", json={"id": "x", "title": "x"})).status_code == 403
     texts = [r.getMessage() for r in caplog.records if r.name == "reader.kb"]
-    assert texts and all(any(p.fullmatch(t) for p in LOGS) for t in texts), texts
+    assert texts, texts
+    assert all(any(p.fullmatch(t) for p in LOGS) for t in texts), texts
     joined = "\n".join(texts)
     for secret in ("Секрет", "Мой", "crypto", "hash"):
         assert secret not in joined

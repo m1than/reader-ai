@@ -1,6 +1,7 @@
-"""Helpers for the SRV-KB revision 2 [db] tests: a migrated world (users ivan, owner, and anna, learner, with a
-lesson each, through test_routes_db.make_world), materials sealed as active packs (tests/ingest/packseed.py), and
-the store and port modules through `need()` so a Red run fails per test."""
+"""Helpers for the SRV-KB revision 2 [db] tests: a migrated world (users ivan, owner, and anna,
+learner, with a lesson each, through test_routes_db.make_world), materials sealed as active packs
+(tests/ingest/packseed.py), and the store and port modules through `need()` so a Red run fails per
+test."""
 
 from __future__ import annotations
 
@@ -40,7 +41,8 @@ async def add_material(
         material = (
             await conn.execute(
                 text(
-                    "INSERT INTO materials (owner_id, sha256, config_id, page_count) VALUES (:o, :s, :c, :n) RETURNING id"
+                    "INSERT INTO materials (owner_id, sha256, config_id, page_count)"
+                    " VALUES (:o, :s, :c, :n) RETURNING id"
                 ),
                 {"o": owner, "s": sha, "c": "m-" + sha[:12], "n": pages or max(p for p, _ in spans)},
             )
@@ -48,8 +50,9 @@ async def add_material(
         ingest = (
             await conn.execute(
                 text(
-                    "INSERT INTO ingests (owner_id, material_id, converter_version, artifact_id, span_count, outline_count,"
-                    " outline_source, pages_without_text) VALUES (:o, :m, 'test-1', :a, :n, 0, 'headings', '{}')"
+                    "INSERT INTO ingests (owner_id, material_id, converter_version, artifact_id,"
+                    " span_count, outline_count, outline_source, pages_without_text)"
+                    " VALUES (:o, :m, 'test-1', :a, :n, 0, 'headings', '{}')"
                     " RETURNING id"
                 ),
                 {"o": owner, "m": material, "a": "0" * 64, "n": len(spans)},
@@ -108,7 +111,8 @@ async def reactivate(engine: Any, owner: uuid.UUID, sha: str) -> None:
         pid = (
             await conn.execute(
                 text(
-                    "SELECT pack_id FROM base_packs WHERE owner_id = :o AND material_sha256 = :s ORDER BY sealed_at DESC"
+                    "SELECT pack_id FROM base_packs WHERE owner_id = :o AND material_sha256 = :s"
+                    " ORDER BY sealed_at DESC"
                     " LIMIT 1"
                 ),
                 {"o": owner, "s": sha},
