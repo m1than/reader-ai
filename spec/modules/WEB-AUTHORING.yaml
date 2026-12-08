@@ -3,8 +3,8 @@
 #
 # Scope. Reads and decisions only: every request this spec makes is an existing route of SRV-PIPELINE, SRV-LESSON or
 # SRV-EVENTS. The compile and gate event kinds are NOT yet in the generated registry (`web/src/events/types.ts` lists
-# dev.* and notify.* only; SRV-PIPELINE Q5 is a no-op seam until phase B4). So live updates are wake-ups that are
-# normally empty (WAKE_KINDS, FR-AUTHORING-10) and progress is carried by polling until B4 declares the kinds.
+# dev.* and notify.* only; SRV-PIPELINE Q5 is a no-op seam until phase B4). B4 (V/wiring) adds them; until B4 is merged
+# the wake-ups are empty (WAKE_KINDS, FR-AUTHORING-10) and progress is carried by polling (FR-AUTHORING-9).
 #
 # Authoring state is server truth. A live message never changes what the screen shows; it only triggers a re-read.
 #
@@ -12,7 +12,7 @@
 # stories Light and Dark (WEB-UI FR-UI-8); [browser] e2e/web/authoring/authoring.spec.ts under Playwright with routes
 # stubbed by page.route (the WEB-UI convention), and one run against `reader up` in phase C.
 #
-# Open questions (for the coordinator and the owner) are listed at the end of the file under `open_questions`.
+# Paired changes to other specs and the owner's assumptions are listed at the end of the file (`paired_changes`, `assumptions`).
 
 id: WEB-AUTHORING
 title: Authoring in the browser — the G1 sector review, the G2 lesson review and publish, and compile progress over the live channel
@@ -25,6 +25,7 @@ adr: [ADR-0009, ADR-0013, ADR-0015]
 
 paths:
   - web/src/authoring/**
+  - e2e/web/authoring/**
 
 normative:
   - id: REF-AUTHORING-1
@@ -51,8 +52,8 @@ requirements:
       **Access and routes.** The two review screens are owner-only. `/courses/$courseId/sectors` is the G1 screen and
       `/compiles/$runId/review` the G2 screen; each is a lazy chunk under `web/src/authoring/`, rendered inside the
       shell's `main#content`. A learner, or an owner whose session fails, sees the app's not-found view and sends no
-      authoring request (INV-AUTHORING-5). The route table is WEB-UI's file: these two entries need a paired WEB-UI
-      amendment, which this spec does not claim (open question 2). [unit] the lazy route for an owner, the not-found
+      authoring request (INV-AUTHORING-5). The route table is WEB-UI's file: these two entries are a paired WEB-UI change
+      (`paired_changes`), written in the same branch at Green. [unit] the lazy route for an owner, the not-found
       view for a learner with no `/api/courses` or `/api/compiles` request on the spy; [browser] both routes as a learner
       give not-found.
     tests_planned:
@@ -137,12 +138,15 @@ requirements:
       "Published" with `published_sha256` and re-reads the run. `409 not_publishable`, `stale` or `not_finished` re-reads
       and shows the state the server now reports. `404` says "This lesson was deleted or is not yours." (FR-PIPELINE-40)
       and shows the not-found view. A network error re-reads before anything else (INV-AUTHORING-4). Publishing is an
-      explicit owner action: the button text names the revision ("Publish this revision"), with no confirm dialog
-      (the revision is immutable and a later compile does not change it, FR-PIPELINE-36). [unit] the post's path and
-      empty body, the repeat-200, each 409 and the 404 text, the network-error re-read; [browser] publish on a stubbed
-      waiting run shows Published.
+      explicit owner action: the button text names the revision ("Publish this revision"). Publishing replaces the
+      lesson's live revision (`lessons.published_sha256`, FR-PIPELINE-36), so the button opens a confirm dialog first
+      (assumption A1 in `assumptions`): the dialog names the lesson and states that the learner's view changes; "Publish"
+      in the dialog posts, "Cancel" closes it and posts nothing, and Escape cancels. The dialog traps focus and returns
+      it to the Publish button on close (WCAG 2.4.3). [unit] the post's path and empty body, the dialog opens before any
+      request, Cancel and Escape send nothing, the repeat-200, each 409 and the 404 text, the network-error re-read;
+      [browser] publish on a stubbed waiting run, confirm, shows Published.
     tests_planned:
-      - "web/src/authoring/review/publish.test.tsx [unit]: one POST per click; disabled in flight; 200 and repeat-200 show Published; 409 codes re-read; network error re-reads before any second POST"
+      - "web/src/authoring/review/publish.test.tsx [unit]: the confirm dialog opens before any request; Cancel and Escape post nothing; one POST per confirm; disabled in flight; 200 and repeat-200 show Published; 409 codes re-read; network error re-reads before any second POST; focus returns to Publish on close"
       - "e2e/web/authoring/authoring.spec.ts [browser]: a stubbed waiting run, Publish, the stub answers 200, the page shows Published with the sha prefix"
   - id: FR-AUTHORING-9
     text: >-
@@ -162,11 +166,14 @@ requirements:
       cookie, no query string; SRV-EVENTS FR-EVENTS-44) while an authoring screen is mounted, and closes it on unmount.
       Each message is parsed as the generated `ReaderEvent` (`web/src/events/types.ts`, FR-EVENTS-47); a message that
       does not parse is ignored and never throws. A message whose `kind` is in `WAKE_KINDS` triggers a re-read of the
-      screen's routes; every other message is ignored. `WAKE_KINDS` is a `readonly EventKind[]` and is empty in this
-      revision (no compile or gate kind is registered yet). Its entries are added only with the event kinds that SRV-PIPELINE
-      and SRV-EVENTS declare (phase B4). A message's payload is never rendered, stored or logged (INV-AUTHORING-6).
-      [unit] a fake EventSource: an unknown or malformed message does nothing; a `WAKE_KINDS` kind triggers one re-read;
-      the source closes on unmount; a test that every `WAKE_KINDS` entry is in `EVENT_KINDS`.
+      screen's routes; every other message is ignored. `WAKE_KINDS` is a `readonly EventKind[]` with these entries,
+      provided by B4 wiring (V/wiring; final names may change): `compile.progress`, `compile.waiting`,
+      `gate.g1.waiting`, `gate.g2.waiting`. Until B4 is merged the registry lacks them, so the list is compiled with them
+      absent and the polling of FR-AUTHORING-9 carries the screens alone. Polling stays as the fallback after B4 too.
+      A message's payload is never rendered, stored or logged (INV-AUTHORING-6). [unit] a fake EventSource: an unknown or
+      malformed message does nothing; a `WAKE_KINDS` kind triggers one re-read; the source closes on unmount; a test that
+      every `WAKE_KINDS` entry is in `EVENT_KINDS` (run after B4 is merged; before that the test is skipped with its name
+      printed).
     tests_planned:
       - "web/src/authoring/live.test.ts [unit]: fake EventSource; malformed JSON and an unlisted kind trigger no read; a listed kind triggers one read; close on unmount; every WAKE_KINDS entry is in EVENT_KINDS"
   - id: FR-AUTHORING-11
@@ -201,7 +208,7 @@ requirements:
       **Copy and catalogues.** Every interface string is in `web/src/authoring/messages.en.ts` and `messages.ru.ts`
       (WEB-UI FR-UI-30..32; the same pattern as WEB-PLAN). The server's codes map through these catalogues. No HTML
       string is built from data and no string is concatenated from a server value. The area list `I18N_AREAS` of
-      WEB-UI gains `authoring` by a paired WEB-UI change (open question 3). [unit] the two catalogues have the same keys;
+      WEB-UI gains `authoring` by a paired WEB-UI change (`paired_changes`). [unit] the two catalogues have the same keys;
       every code of VEC-AUTHORING-2 has a message in both; a source scan finds no `dangerouslySetInnerHTML` in
       `web/src/authoring/`.
     tests_planned:
@@ -253,20 +260,23 @@ vectors:
 defers:
   - "Editing the taxonomy by hand (SRV-PIPELINE approves the proposal as proposed; a manual edit is a later change of SRV-PIPELINE)."
   - "Lesson-level G1 for an imported material (the G1 screen is per course; SRV-PLAN's plan confirm stays on /import)."
-  - "The compile and gate event kinds and their WAKE_KINDS entries (phase B4, SRV-PIPELINE Q5)."
+  - "Registering the compile and gate event kinds is B4's (V/wiring, SRV-PIPELINE Q5); this spec only names them in WAKE_KINDS."
   - "Per-lesson cost on this screen (SRV-PIPELINE FR-PIPELINE-37 has the route; the cost card belongs to WEB-NOTEBOOK or a later revision)."
 
 owner_notes:
   - "Publish is the owner's act only; the screen offers it with no override, as ADR-0009 stage 7 requires."
 
-review: "Draft written by the coordinator's B2 run (2026-12-08) on V/web-authoring from V/wave5 0b892ae7. Not reviewed. Approving any spec is complex work (AGENTS.md): deep-reviewer must return VERDICT approve before status approved. Not approved."
+paired_changes:
+  - "WEB-UI (route table, web/src/app/routes.tsx): adds `/courses/$courseId/sectors` (G1) and `/compiles/$runId/review` (G2) as lazy routes, owner-only (FR-AUTHORING-1). Written in this branch at Green."
+  - "WEB-UI (I18N_AREAS, web/src/ui/i18n.ts): adds the area `authoring` for web/src/authoring/messages.*.ts (FR-AUTHORING-13). Written in this branch at Green."
+  - "B4 wiring (V/wiring, SRV-EVENTS registry and SRV-PIPELINE Q5 seam): registers `compile.progress`, `compile.waiting`, `gate.g1.waiting`, `gate.g2.waiting` (names may change; WAKE_KINDS follows them, FR-AUTHORING-10)."
+
+assumptions:
+  - "A1. Publish replaces the lesson's live revision, so Publish opens a confirm dialog (FR-AUTHORING-8). The owner can reverse this by removing the dialog; the rest of the spec does not depend on it."
+
+review: "Draft written by the coordinator's B2 run (2026-12-08) on V/web-authoring from V/wave5 0b892ae7; coordinator decisions applied (2026-12-08). Not reviewed. Approving any spec is complex work (AGENTS.md): deep-reviewer must return VERDICT approve before status approved. Not approved."
 
 open_questions:
-  - "1. Event kinds: the registry has no compile or gate kind (phase B4). Until then WAKE_KINDS is empty and progress is polled. Should B2 wait for B4, or ship on polling and let B4 add the kinds? (FR-AUTHORING-10)"
-  - "2. Routes: `/courses/$courseId/sectors` and `/compiles/$runId/review` need entries in WEB-UI's route table (web/src/app/routes.tsx), a paired WEB-UI amendment. Confirm the paths or name others. (FR-AUTHORING-1)"
-  - "3. I18N_AREAS in web/src/ui/i18n.ts needs an `authoring` area (paired WEB-UI change). (FR-AUTHORING-13)"
-  - "4. Paths: the brief names web/src/authoring/** only; the Playwright spec sits in e2e/web/authoring/, which the paths list does not claim (WEB-PLAN claims its e2e path). Add e2e/web/authoring/** to paths?"
-  - "5. G2 publish has no confirm dialog (FR-AUTHORING-8). Owner to confirm, since publish has no override and cannot be undone for the learner view."
-  - "6. The G2 report body shape (blocking counts, open findings list) is taken from FR-PIPELINE-8 and the run body; the exact field names must be read from SRV-PIPELINE's approved revision before the Red tests are written."
-  - "7. The G1 screen reads lesson titles from GET /api/courses/{course_id}/lessons (SRV-LESSON). Confirm that route is the one the web client may use (it is listed in SRV-LESSON's routes)."
-  - "8. ADR-0009 and ADR-0015 are proposed; this spec cites them as SRV-PIPELINE already does. No ADR status is changed here."
+  - "1. The G2 report body shape (blocking counts, open findings list) is taken from FR-PIPELINE-8 and the run body; the exact field names must be read from SRV-PIPELINE's approved revision before the Red tests are written."
+  - "2. The G1 screen reads lesson titles from GET /api/courses/{course_id}/lessons (SRV-LESSON). Confirm that route is the one the web client may use (it is listed in SRV-LESSON's routes)."
+  - "3. ADR-0009 and ADR-0015 are proposed; this spec cites them as SRV-PIPELINE already does. No ADR status is changed here."
