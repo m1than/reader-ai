@@ -3,8 +3,10 @@
 // opens the review session, and the served items come one at a time, each from its own revision, with Next after its
 // outcome. The route view takes over the home's open session when the learner goes on from the home.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ApiError } from '../app/api';
 import { useT } from '../ui/i18n';
 import * as sapi from './api';
+import { errorKey } from './codes';
 import type { OpenBody, RouteRow, ServedRow, SessionBody } from './api';
 import { typeOf } from './cells';
 import { checksOf, CheckItem, ServedChecks, type RevisionSource } from './checks';
@@ -155,14 +157,22 @@ export function ReviewRoute({
 
   // Start and Decline each open a session: while one runs, both buttons are disabled (a second click opened a second session).
   const [running, setRunning] = useState(false);
+  // A refused open or decline shows the refusal's catalogue text (as the home's Start does) and enables the buttons again.
+  const [message, setMessage] = useState('');
+  const refused = (e: unknown) => {
+    if (mounted.current) setMessage(t(errorKey(e instanceof ApiError ? e.code : 'generic')));
+  };
   const start = async () => {
     setRunning(true);
+    setMessage('');
     try {
       const opened = await api.openSession({ session_id: crypto.randomUUID(), route_id: routeId });
       held.current = opened.session_id;
       // Left while the open was in flight: the session is ended at once.
       if (!mounted.current) end(true);
       setSession({ session_id: opened.session_id, served: opened.served, answered: [] });
+    } catch (e) {
+      refused(e);
     } finally {
       if (mounted.current) setRunning(false);
     }
@@ -172,12 +182,15 @@ export function ReviewRoute({
   const decline = async () => {
     if (!route) return;
     setRunning(true);
+    setMessage('');
     try {
       const opened = await declineRoute({ route: { route_id: route.id, items: route.items }, api });
       if (opened === null) return setDeclined(true);
       held.current = opened.session_id;
       if (!mounted.current) end(true);
       setDeclining(opened);
+    } catch (e) {
+      refused(e);
     } finally {
       if (mounted.current) setRunning(false);
     }
@@ -220,6 +233,7 @@ export function ReviewRoute({
     <section aria-label={t('review.region')}>
       <p>{t('review.minutes', { minutes: route.minutes })}</p>
       {route.optional ? <p className="muted">{t('review.optional')}</p> : null}
+      {message === '' ? null : <p role="status">{message}</p>}
       <button type="button" onClick={() => void start()} disabled={running}>
         {t('review.start')}
       </button>

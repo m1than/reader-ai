@@ -39,4 +39,20 @@ describe('a served graph item (FR-SESSION-8, FR-SESSION-18)', () => {
     );
     await waitFor(() => expect(onOutcome).toHaveBeenCalledWith('wrong'));
   });
+
+  it('reports a refused answer to its caller as refused, as an answer item does', async () => {
+    const postEvent = vi.fn(async () => ({ status: 'refused', code: 'session_ended' }));
+    const onOutcome = vi.fn();
+    const { container } = render(
+      <CheckItem check={check} session={{ session_id: 's1' }} postEvent={postEvent as never} revision={async () => revision} type="graph" onOutcome={onOutcome} />,
+    );
+    await waitFor(() => expect(fakes.find((f) => f.props.role === 'draw')).toBeDefined(), { timeout: 10_000 });
+    const [a, b] = within(container).getAllByRole('combobox');
+    fireEvent.change(a!, { target: { value: 'sun' } });
+    fireEvent.change(b!, { target: { value: 'heat' } });
+    fireEvent.click(within(container).getByRole('button', { name: 'Add arrow' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    await waitFor(() => expect(onOutcome).toHaveBeenCalledWith('refused'));
+    expect(onOutcome).not.toHaveBeenCalledWith('wrong');
+  });
 });

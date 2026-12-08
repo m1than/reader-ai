@@ -77,7 +77,11 @@ export function CheckItem({
       const reply = await postEvent(
         buildEvent('answer', { session_id: session.session_id, cell_id: graph.item.cell_id, item_id: graph.item.item_id, response: pairs, serve_id: check.serve_id }),
       );
-      if (reply.status !== 'inserted' && reply.status !== 'duplicate') throw new Error(reply.status);
+      if (reply.status !== 'inserted' && reply.status !== 'duplicate') {
+        // As AnswerItem reports it: a refused or a not-sent answer is an outcome of the attempt, not an answer.
+        onOutcome?.(reply.status === 'refused' ? 'refused' : 'failed');
+        throw new Error(reply.status);
+      }
       const server = (reply.outcome ?? 'skipped') as 'correct' | 'wrong' | 'skipped';
       onOutcome?.(server);
       return graphOutcome(server);

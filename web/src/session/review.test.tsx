@@ -1,6 +1,7 @@
 // @trace FR-SESSION-8
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../app/api';
 import { ReviewRoute, startReview } from './Review';
 
 // Red: review routes (FR-SESSION-8). The served list renders in order from each item's own revision; the route view takes over the home's session.
@@ -107,5 +108,21 @@ describe('review routes (FR-SESSION-8)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Not now' }));
     await waitFor(() => expect(api.endSession).toHaveBeenCalledWith('s9'));
     expect(await screen.findByText(/done/i)).toBeTruthy();
+  });
+
+  it('a refused open shows the refusal text and enables Start again', async () => {
+    const api = {
+      routes: vi.fn(async () => ({ routes: [{ id: ROUTE, action: 'review', concepts: ['quorum'], items: [], minutes: 1, optional: false, statement_id: 's', offered_from: '2026-12-08' }] })),
+      openSession: vi.fn(async () => {
+        throw new ApiError(409, 'session_full');
+      }),
+      postEvent: vi.fn(),
+      revision: vi.fn(async () => REVISION),
+    };
+    render(<ReviewRoute routeId={ROUTE} api={api as never} />);
+    const start = await screen.findByRole('button', { name: 'Start review' });
+    fireEvent.click(start);
+    expect(await screen.findByText('This session has too many actions. Close it and start a new one.')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Start review' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
