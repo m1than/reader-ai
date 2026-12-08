@@ -1179,6 +1179,25 @@ operations:
       observability: { missing: "no observability item traced to the test notification yet" }
       recovery: { items: [FR-NOTIFY-11], missing: "retry and exhaustion are traced by the pump tests only" }
 
+  # Added 2026-12-08 (SRV-NOTIFY paired OPS-DOD change): reading the notification settings, linking and unlinking
+  # a chat, and the preferences. The test notification is notify.test above.
+  - id: notify.channels
+    title: See, link, unlink and set my notification channels, quiet hours and event filter
+    surface: [web]
+    specs: [SRV-NOTIFY]
+    routes: ["GET /api/notifications", "POST /api/notifications/{channel}/link",
+             "DELETE /api/notifications/{channel}", "PUT /api/notifications/prefs"]
+    gate: tracked
+    criteria:
+      functional: { items: [FR-NOTIFY-5, FR-NOTIFY-7, FR-NOTIFY-8, FR-NOTIFY-13], missing: "no live run yet (the stage-2 Telegram step)" }
+      security: { missing: "no security item traced to the channel routes yet" }
+      privacy: { items: [FR-NOTIFY-15], missing: "the chat id and the link token are kept out of the settings body by tests only" }
+      a11y: { missing: "the settings page is WEB-NOTIFY's, not yet specified" }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { missing: "no observability item traced to the channel routes yet" }
+      recovery: { missing: "the link-expiry and unlink paths are traced by the database tests, not yet by a live run" }
+
   - id: events.stream
     title: Receive my events live over the event stream
     surface: [web]
