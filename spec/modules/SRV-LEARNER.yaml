@@ -575,6 +575,18 @@ requirements:
     tests_planned:
       - "test_static.py [unit]: the route table equals the text"
       - "test_sessions_db.py [api]: no response of the open, post or read routes contains a key value of the served items (choice `correct`, number `value`, exact `values`)"
+  - id: FR-LEARNER-25
+    text: >-
+      **Diagram roles** (ADR-0047 D5). Promoted from `diagram_revision` (2026-12-08): its `proposed_requirements` text
+      of this id is normative. test_diagram_serve.py [unit], test_diagram_sessions_db.py [api].
+  - id: FR-LEARNER-26
+    text: >-
+      **Diagram events** (ADR-0047 D6). Promoted from `diagram_revision` (2026-12-08): its `proposed_requirements` text
+      of this id is normative. test_diagram_grading.py [unit], test_diagram_events_db.py [api].
+  - id: FR-LEARNER-27
+    text: >-
+      **The minutes rule** (ADR-0047 D4). Promoted from `diagram_revision` (2026-12-08): its `proposed_requirements` text
+      of this id is normative. test_diagram_serve.py [unit].
 
 invariants:
   - id: INV-LEARNER-1
@@ -633,6 +645,9 @@ vectors:
   - id: VEC-LEARNER-3
     source: Hand-built statements, one per rule, with the expected ru and en texts from rules.yaml's templates
     file: spec/fixtures/SRV-LEARNER/statements.yaml
+  - id: VEC-LEARNER-4
+    source: "diagram_revision (2026-12-08): ADR-0047 D4's worked examples and D5's role table, written by hand from the ADR's text"
+    file: spec/fixtures/SRV-LEARNER/diagrams.yaml
 
 nfr: []
 
@@ -666,8 +681,20 @@ review: "deep-reviewer (Fable) round 1 on 90a82547: changes — 13 blocking, all
 diagram_revision:
   task: V.diagram-server
   branch: V/learning-rev
-  status: draft
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-08
   review_model: gpt-6.2-astra  # fresh-context complex-spec re-review after changes-required findings
+  review: >-
+    GPT-6.2 Astra (fresh-context complex-spec review), 2 rounds: round 1 returned changes, three blocking (the
+    imported-event retry, the historical-session NULL oracle, the diagnosis id formula) and one more on the downgrade
+    refusal test plan, all fixed (9af06ba4, b0b60e8c); round 2 at b0b60e8c returned VERDICT approve, with one
+    non-blocking wording fix (INV-LEARNER-2, 3e38fe2a). Approved by agent (2026-12-08) with the Red tests. The
+    coordinator records the review in docs/progress.yaml V.diagram-server.
+  promotion: >-
+    Promoted from this block (2026-12-08): FR-LEARNER-25, FR-LEARNER-26, FR-LEARNER-27 and VEC-LEARNER-4 joined
+    `requirements` and `vectors` as stubs; their `proposed_requirements` and `proposed_vectors` texts are normative.
+    The revised ids keep their in-force entries; this block's texts replace them.
   adr: [ADR-0047, ADR-0041, ADR-0043, ADR-0046]
   revised_ids: [FR-LEARNER-1, FR-LEARNER-2, FR-LEARNER-3, FR-LEARNER-4, FR-LEARNER-5, FR-LEARNER-6, FR-LEARNER-9,
     FR-LEARNER-11, FR-LEARNER-12, FR-LEARNER-13, FR-LEARNER-17, FR-LEARNER-20, FR-LEARNER-23, FR-LEARNER-24, INV-LEARNER-1,
