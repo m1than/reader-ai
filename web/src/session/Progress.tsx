@@ -6,8 +6,7 @@ import { useT } from '../ui/i18n';
 import * as sapi from './api';
 import type { CardRow } from './api';
 import { useCourse } from './course';
-import { DisputeDialog, type Statement } from './Disputes';
-import { reviewApi } from './Review';
+import { DisputeDialog, disputeApi, type Statement } from './Disputes';
 import en from './messages.en';
 import { pickLesson } from './resume';
 
@@ -116,7 +115,7 @@ export function ProgressPage() {
         <h2 id="progress-statements">{t('progress.statements')}</h2>
         {list.length === 0 ? <p>{t('progress.statements_empty')}</p> : null}
         {list.map((s) => (
-          <DisputeDialog key={s.statement_id} statement={s} api={reviewApi} firstLesson={first?.lesson_id} onClose={() => undefined} />
+          <DisputeDialog key={s.statement_id} statement={s} api={disputeApi} firstLesson={first?.lesson_id} onClose={() => undefined} />
         ))}
       </section>
     </div>

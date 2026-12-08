@@ -37,8 +37,19 @@ describe('disputes and declines (FR-SESSION-9)', () => {
     render(<DisputeDialog statement={STATEMENT} api={api as never} firstLesson="l1" onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Dispute' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Not now' }));
-    expect(api.endSession).toHaveBeenCalledWith('s1');
+    await waitFor(() => expect(api.endSession).toHaveBeenCalledWith('s1'));
     expect(screen.queryByText(/summary/i)).toBeNull();
+  });
+
+  it('leaving the dialog ends the dispute session, one still opening included', async () => {
+    let resolveOpen: (value: unknown) => void = () => undefined;
+    const api = { openSession: vi.fn(() => new Promise((resolve) => (resolveOpen = resolve))), postEvent: vi.fn(), endSession: vi.fn(async () => ({})) };
+    const { unmount } = render(<DisputeDialog statement={STATEMENT} api={api as never} firstLesson="l1" onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Dispute' }));
+    await waitFor(() => expect(api.openSession).toHaveBeenCalledTimes(1));
+    unmount();
+    resolveOpen({ session_id: 's5', served: [] });
+    await waitFor(() => expect(api.endSession).toHaveBeenCalledWith('s5', { keepalive: true }));
   });
 
   it('after a dispute, focus returns to the statement, which now reads as disputed', async () => {

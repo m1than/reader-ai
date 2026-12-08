@@ -66,6 +66,9 @@ export function RecallDeck({ courseId, api }: { courseId: string; api: DeckApi }
     [api],
   );
 
+  // FR-SESSION-2: leaving the deck ends its session (an open still in flight is ended once it opens).
+  useEffect(() => () => void sessions.leave(), [sessions]);
+
   useEffect(() => {
     let alive = true;
     void api.due(courseId).then((d) => {
@@ -85,7 +88,7 @@ export function RecallDeck({ courseId, api }: { courseId: string; api: DeckApi }
     if (currentLesson === null) return;
     const open = sessions.current();
     if (open && open.lesson_id === currentLesson) return;
-    if (open) void sessions.end();
+    void sessions.endUnless(currentLesson);
     void sessions.open(currentLesson);
   }, [sessions, currentLesson]);
 

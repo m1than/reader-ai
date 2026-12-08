@@ -54,4 +54,19 @@ describe('recall deck (FR-SESSION-7)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Good' }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show answer' })));
   });
+
+  it('leaving the deck ends its session, one still opening included', async () => {
+    let resolveOpen: (value: unknown) => void = () => undefined;
+    const api = {
+      due: vi.fn(async () => due([card('r1', 'l1')])),
+      openSession: vi.fn(() => new Promise((resolve) => (resolveOpen = resolve))),
+      endSession: vi.fn(async () => ({ session_id: 's1', ended: true })),
+      postEvent: vi.fn(async () => ({ status: 'inserted' })),
+    };
+    const { unmount } = render(<RecallDeck courseId="c1" api={api as never} />);
+    await waitFor(() => expect(api.openSession).toHaveBeenCalledTimes(1));
+    unmount();
+    resolveOpen({ session_id: 's1', served: [] });
+    await waitFor(() => expect(api.endSession).toHaveBeenCalledWith('s1', { keepalive: true }));
+  });
 });

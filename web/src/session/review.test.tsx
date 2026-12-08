@@ -57,4 +57,48 @@ describe('review routes (FR-SESSION-8)', () => {
     render(<ReviewRoute routeId={ROUTE} api={{ routes: async () => ({ routes: [] }) } as never} />);
     expect(await screen.findByText(/done/i)).toBeTruthy();
   });
+
+  it('leaving the route view ends the session it holds, with keepalive', async () => {
+    const api = { openSession: vi.fn(), endSession: vi.fn(async () => ({})), revision: vi.fn(async () => REVISION) };
+    const { unmount } = render(<ReviewRoute routeId={ROUTE} api={api as never} takeOver={{ session_id: 's1', answered: [], served: [served('check-a1', 'q2', 'choice', 'v2')] }} />);
+    unmount();
+    await waitFor(() => expect(api.endSession).toHaveBeenCalledWith('s1', { keepalive: true }));
+  });
+
+  it('leaving while Start is still opening ends the session once it opens', async () => {
+    let resolveOpen: (value: unknown) => void = () => undefined;
+    const api = {
+      routes: vi.fn(async () => ({ routes: [{ id: ROUTE, action: 'review', concepts: [], items: [], minutes: 1, optional: false, statement_id: 's', offered_from: '2026-12-08' }] })),
+      openSession: vi.fn(() => new Promise((resolve) => (resolveOpen = resolve))),
+      endSession: vi.fn(async () => ({})),
+      postEvent: vi.fn(),
+    };
+    const { unmount } = render(<ReviewRoute routeId={ROUTE} api={api as never} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start review' }));
+    unmount();
+    resolveOpen({ session_id: 's2', served: [served('check-a1', 'q2', 'choice', 'v2')] });
+    await waitFor(() => expect(api.endSession).toHaveBeenCalledWith('s2', { keepalive: true }));
+  });
+
+  it('answering the last served item ends the session', async () => {
+    const api = { openSession: vi.fn(), endSession: vi.fn(async () => ({})), postEvent: vi.fn(async () => ({ status: 'inserted', outcome: 'correct' })), revision: vi.fn(async () => REVISION) };
+    render(<ReviewRoute routeId={ROUTE} api={api as never} takeOver={{ session_id: 's3', answered: ['v2'], served: [served('check-a1', 'q2', 'choice', 'v2')] }} />);
+    await waitFor(() => expect(api.endSession).toHaveBeenCalledWith('s3'));
+  });
+
+  it('Decline shows the decline session served checks, and Not now ends that session', async () => {
+    const api = {
+      routes: vi.fn(async () => ({ routes: [{ id: ROUTE, action: 'review', concepts: [], items: [{ lesson_id: 'a1000000-0000-4000-8000-000000000001' }], minutes: 1, optional: true, statement_id: 's', offered_from: '2026-12-08' }] })),
+      openSession: vi.fn(async () => ({ session_id: 's9', served: [{ ...served('check-a1', 'q2', 'choice', 'v9'), served_as: 'dispute' }] })),
+      endSession: vi.fn(async () => ({})),
+      postEvent: vi.fn(async () => ({ status: 'inserted' })),
+      revision: vi.fn(async () => REVISION),
+    };
+    render(<ReviewRoute routeId={ROUTE} api={api as never} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Not for today' }));
+    await waitFor(() => expect(api.postEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'decline', session_id: 's9' })));
+    fireEvent.click(await screen.findByRole('button', { name: 'Not now' }));
+    await waitFor(() => expect(api.endSession).toHaveBeenCalledWith('s9'));
+    expect(await screen.findByText(/done/i)).toBeTruthy();
+  });
 });

@@ -1,6 +1,6 @@
 // @trace FR-SESSION-2
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createLessonSessions } from './session';
+import { createLessonSessions, type Result } from './session';
 
 // Red: createLessonSessions({ api, newId }) owns one view's lesson session (open, end, served list).
 const LESSON = 'a1000000-0000-4000-8000-000000000001';
@@ -55,5 +55,60 @@ describe('lesson sessions (FR-SESSION-2)', () => {
     expect(api.endSession).toHaveBeenCalledWith('s4', { keepalive: true });
     await sessions.open(LESSON);
     expect(sessions.current()?.session_id).toBe('s5');
+  });
+
+  it('unmounting while the open is in flight ends the session once it opens (the StrictMode remount)', async () => {
+    let resolveOpen: (value: Result) => void = () => undefined;
+    const api = {
+      openSession: vi.fn(() => new Promise<Result>((resolve) => (resolveOpen = resolve))),
+      endSession: vi.fn(async () => ({ status: 200, body: {} })),
+    };
+    const sessions = createLessonSessions({ api, newId: () => 's6' });
+    const opening = sessions.open(LESSON);
+    const left = sessions.leave();
+    expect(api.endSession).not.toHaveBeenCalled();
+    resolveOpen({ status: 201, body: openBody('s6') });
+    await Promise.all([opening, left]);
+    expect(api.endSession).toHaveBeenCalledTimes(1);
+    expect(api.endSession).toHaveBeenCalledWith('s6', { keepalive: true });
+    expect(sessions.current()).toBeNull();
+  });
+
+  it('a view that opens again after leaving while an open is in flight gets a session of its own', async () => {
+    let resolveFirst: (value: unknown) => void = () => undefined;
+    const api = {
+      openSession: vi
+        .fn()
+        .mockImplementationOnce(() => new Promise((resolve) => (resolveFirst = resolve)))
+        .mockImplementationOnce(async ({ session_id }: { session_id: string }) => ({ status: 201, body: openBody(session_id) })),
+      endSession: vi.fn(async () => ({ status: 200, body: {} })),
+    };
+    const ids = ['s8', 's9'];
+    const sessions = createLessonSessions({ api, newId: () => ids.shift()! });
+    const first = sessions.open(LESSON);
+    const left = sessions.leave();
+    const second = await sessions.open(LESSON);
+    resolveFirst({ status: 201, body: openBody('s8') });
+    await Promise.all([first, left]);
+    expect(second?.session_id).toBe('s9');
+    expect(sessions.current()?.session_id).toBe('s9');
+    expect(api.endSession).toHaveBeenCalledWith('s8', { keepalive: true });
+    expect(api.endSession).not.toHaveBeenCalledWith('s9', expect.anything());
+  });
+
+  it('end waits for an open in flight, and endUnless keeps a session on the same lesson', async () => {
+    const api = {
+      openSession: vi.fn(async ({ session_id }: { session_id: string }) => ({ status: 201, body: openBody(session_id) })),
+      endSession: vi.fn(async () => ({ status: 200, body: {} })),
+    };
+    const sessions = createLessonSessions({ api, newId: () => 's10' });
+    const opening = sessions.open(LESSON);
+    await sessions.endUnless(LESSON);
+    expect(api.endSession).not.toHaveBeenCalled();
+    await opening;
+    await sessions.endUnless('a1000000-0000-4000-8000-0000000000ff');
+    expect(api.endSession).toHaveBeenCalledWith('s10');
+    await sessions.end();
+    expect(api.endSession).toHaveBeenCalledTimes(1);
   });
 });

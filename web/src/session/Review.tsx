@@ -2,11 +2,11 @@
 // a graph item, else the learner goes to the route view); the route view at `/review/<route_id>` shows the route, Start
 // opens the review session, and the served items come one at a time, each from its own revision, with Next after its
 // outcome. The route view takes over the home's open session when the learner goes on from the home.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../ui/i18n';
 import * as sapi from './api';
 import type { OpenBody, RouteRow, ServedRow, SessionBody } from './api';
-import { CheckItem, type RevisionSource } from './checks';
+import { checksOf, CheckItem, ServedChecks, type RevisionSource } from './checks';
 import { useCourse } from './course';
 import { declineRoute } from './Disputes';
 import type { LearnerEvent, PostReply } from './events';
@@ -19,6 +19,8 @@ export interface ReviewApi {
   openSession: (body: OpenBody) => Promise<SessionBody>;
   postEvent: (event: LearnerEvent) => Promise<PostReply>;
   revision?: RevisionSource;
+  /** Ends a session the view holds (FR-SESSION-2, FR-SESSION-10). */
+  endSession?: (sessionId: string, init?: { keepalive?: boolean }) => Promise<unknown>;
 }
 
 /** The open session a review view takes over (the home's, or a started one), with the items already answered. */
@@ -97,7 +99,32 @@ export function ReviewRoute({
   const [route, setRoute] = useState<RouteRow | null | undefined>(undefined);
   const [session, setSession] = useState<Takeover | null>(takeOver ?? null);
   const [finished, setFinished] = useState(false);
+  const [declining, setDeclining] = useState<SessionBody | null>(null);
   const [declined, setDeclined] = useState(false);
+  // The session this view holds until it is ended (FR-SESSION-2): a take-over view holds the home's.
+  const held = useRef<string | null>(takeOver?.session_id ?? null);
+  const mounted = useRef(false);
+  const endTimer = useRef<number | undefined>(undefined);
+
+  const end = (keepalive: boolean) => {
+    const id = held.current;
+    held.current = null;
+    if (id === null || !api.endSession) return;
+    if (keepalive) void api.endSession(id, { keepalive: true });
+    else void api.endSession(id);
+  };
+
+  // The end on leaving waits one turn, so a StrictMode remount (the same view set up again at once) keeps its session.
+  useEffect(() => {
+    mounted.current = true;
+    window.clearTimeout(endTimer.current);
+    return () => {
+      mounted.current = false;
+      endTimer.current = window.setTimeout(() => end(true), 0);
+    };
+    // The view's calls are fixed for its life (the api object and the session it holds are read through refs).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // The route is read once per view; a take-over view has its session already and reads nothing.
   useEffect(() => {
@@ -113,16 +140,53 @@ export function ReviewRoute({
 
   const start = async () => {
     const opened = await api.openSession({ session_id: crypto.randomUUID(), route_id: routeId });
+    held.current = opened.session_id;
+    // Left while the open was in flight: the session is ended at once.
+    if (!mounted.current) end(true);
     setSession({ session_id: opened.session_id, served: opened.served, answered: [] });
   };
 
+  // Decline (FR-SESSION-9): the decline's session shows its served checks, and "Not now" ends it.
   const decline = async () => {
-    if (route) await declineRoute({ route: { route_id: route.id, items: route.items }, api });
-    setDeclined(true);
+    if (!route) return;
+    const opened = await declineRoute({ route: { route_id: route.id, items: route.items }, api });
+    if (opened === null) return setDeclined(true);
+    held.current = opened.session_id;
+    if (!mounted.current) end(true);
+    setDeclining(opened);
   };
 
+  if (declining !== null) {
+    return (
+      <section aria-label={t('review.region')}>
+        <ServedChecks checks={checksOf(declining)} session_id={declining.session_id} postEvent={api.postEvent} revision={api.revision} />
+        <button
+          type="button"
+          onClick={() => {
+            end(false);
+            setDeclining(null);
+            setDeclined(true);
+          }}
+        >
+          {t('dispute.not_now')}
+        </button>
+      </section>
+    );
+  }
   if (finished || declined) return <p>{t('review.done')}</p>;
-  if (session !== null) return <ReviewItems takeover={session} api={api} focusFirst={focusFirst} onDone={() => setFinished(true)} />;
+  if (session !== null) {
+    return (
+      <ReviewItems
+        takeover={session}
+        api={api}
+        focusFirst={focusFirst}
+        onDone={() => {
+          setFinished(true);
+          end(false);
+        }}
+      />
+    );
+  }
   if (route === undefined) return null;
   if (route === null) return <p>{t('review.done')}</p>;
   return (
@@ -147,6 +211,7 @@ export const reviewApi: ReviewApi = {
   openSession: sapi.openSession,
   postEvent: poster.post,
   revision: sapi.getRevision,
+  endSession: sapi.endSession,
 };
 
 /** The route view at `/review/<route_id>`: the course is the home's course; a session the home handed over is taken over. */

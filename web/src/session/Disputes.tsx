@@ -1,12 +1,16 @@
 // WEB-SESSION FR-SESSION-9: statements, disputes and declines. Each opens its own lesson session at the click (SRV-LEARNER
 // requires an open session for both kinds): a dispute on the course's first published lesson, a decline on the route's
-// first item's lesson. After the post the session's served checks show, with "Not now", which ends the session.
-import { useRef, useState } from 'react';
+// first item's lesson. After the post the session's served checks show, with "Not now", which ends the session. The
+// dispute's session is ended when the dialog unmounts too (FR-SESSION-2).
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../ui/i18n';
+import * as sapi from './api';
 import type { OpenBody, ServedRow, SessionBody } from './api';
 import { checksOf, ServedChecks, type RevisionSource } from './checks';
 import { buildEvent, type LearnerEvent, type PostReply } from './events';
 import en from './messages.en';
+import { poster } from './post';
+import { createLessonSessions, statused } from './session';
 
 export const REASON_MAX = 500;
 /** Text length as the server counts it: Unicode code points. */
@@ -15,9 +19,17 @@ const codePoints = (s: string): number => [...s].length;
 export interface DisputeApi {
   openSession: (body: OpenBody) => Promise<SessionBody>;
   postEvent: (event: LearnerEvent) => Promise<PostReply>;
-  endSession?: (sessionId: string) => Promise<unknown>;
+  endSession: (sessionId: string, init?: { keepalive?: boolean }) => Promise<unknown>;
   revision?: RevisionSource;
 }
+
+/** The progress page's and the route view's calls: api.ts with the module's poster. */
+export const disputeApi: DisputeApi = {
+  openSession: sapi.openSession,
+  postEvent: poster.post,
+  endSession: sapi.endSession,
+  revision: sapi.getRevision,
+};
 
 export interface Statement {
   statement_id: string;
@@ -26,7 +38,8 @@ export interface Statement {
   disputed: boolean;
 }
 
-/** A decline (FR-SESSION-9): opens a lesson session on the route's first item's lesson, then posts `decline`. */
+/** A decline (FR-SESSION-9): opens a lesson session on the route's first item's lesson, then posts `decline`. The
+ * caller shows the session's served checks and ends the session (the route view does). */
 export const declineRoute = async ({
   route,
   api,
@@ -59,7 +72,17 @@ export function DisputeDialog({
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [served, setServed] = useState<ServedRow[] | null>(null);
-  const session = useRef<{ id: string | null; opened: Promise<SessionBody> | null }>({ id: null, opened: null });
+  const [sessionId, setSessionId] = useState('');
+  const sessions = useMemo(
+    () =>
+      createLessonSessions({
+        api: { openSession: statused(api.openSession), endSession: statused(api.endSession) },
+        newId: () => crypto.randomUUID(),
+      }),
+    [api],
+  );
+  // Leaving the progress page with the dialog open ends the dispute's session (an open in flight included).
+  useEffect(() => () => void sessions.leave(), [sessions]);
 
   if (statement.disputed) {
     return (
@@ -71,34 +94,31 @@ export function DisputeDialog({
 
   const startDispute = () => {
     setOpen(true);
-    if (firstLesson !== undefined && session.current.opened === null) {
-      const opened = api.openSession({ session_id: crypto.randomUUID(), lesson_id: firstLesson });
-      session.current.opened = opened;
-      void opened.then((body) => {
-        session.current.id = body.session_id;
-        setServed(body.served);
-      });
-    }
+    if (firstLesson === undefined) return;
+    void sessions.open(firstLesson).then((body) => {
+      if (body === null) return;
+      setSessionId(body.session_id);
+      setServed(body.served);
+    });
   };
 
   const send = async () => {
-    const opened = session.current.opened;
-    if (codePoints(reason) > REASON_MAX || opened === null) return;
-    const body = await opened;
+    if (codePoints(reason) > REASON_MAX || firstLesson === undefined) return;
+    const body = await sessions.open(firstLesson);
+    if (body === null) return;
     const event = buildEvent('dispute', {
       session_id: body.session_id,
       statement_id: statement.statement_id,
       ...(reason.trim() === '' ? {} : { reason }),
     });
     await api.postEvent(event);
+    setSessionId(body.session_id);
     setServed(body.served);
     onDisputed?.({ ...statement, disputed: true });
   };
 
   const notNow = () => {
-    const id = session.current.id;
-    if (id !== null) void api.endSession?.(id);
-    else void session.current.opened?.then((body) => api.endSession?.(body.session_id));
+    void sessions.end();
     onClose();
   };
 
@@ -122,7 +142,7 @@ export function DisputeDialog({
           <button type="button" onClick={notNow}>
             {t('dispute.not_now')}
           </button>
-          {served !== null ? <ServedChecks checks={checksOf({ served })} session_id={session.current.id ?? ''} postEvent={api.postEvent} revision={api.revision} /> : null}
+          {served !== null ? <ServedChecks checks={checksOf({ served })} session_id={sessionId} postEvent={api.postEvent} revision={api.revision} /> : null}
         </div>
       ) : null}
     </section>
