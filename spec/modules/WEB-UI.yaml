@@ -882,3 +882,84 @@ vectors:
 # route accepts the material ids the lists carry (WEB-FRESH's `isMaterialId` in web/src/fresh/entry.ts, imported by
 # routes.tsx; a module with no imports) instead of a uuid only; any other id renders not-found without a request.
 # No requirement or test of this spec changes.
+
+# ---- Proposed revision (2026-12-08, V/web-session, task B1; paired with WEB-SESSION and WEB-NOTEBOOK's
+# answer_controls_revision). Status proposed: nothing here is in force. The home of ADR-0010's Obvious row takes `/`;
+# the lesson list moves to `/lessons`. Reviewed with WEB-SESSION (deep-reviewer round 1, non-blocking 21 and 22).
+session_revision:
+  task: V.web-session
+  branch: V/web-session
+  status: proposed
+  adr: [ADR-0010, ADR-0041]
+  review: "deep-reviewer (Opus) round 1 (with WEB-SESSION): changes, 10 blocking; all applied in <sha>. This block answers its non-blocking 21 (the `session` area, the formatting locale) and 22 (the paired list: FR-UI-6's Continue block and its oracles, the line-226 [live] oracle, FR-UI-11's aria-current on `/` and the Lessons entry, FR-UI-13's redirect, web/playwright.config.ts, web/test-server/** stubs; no path conflicts: web/src/session/** is WEB-SESSION's alone)."
+  promotion: >-
+    Once approved, the revised ids' texts below replace the in-force texts of FR-UI-3, FR-UI-6, FR-UI-11, FR-UI-13
+    and FR-UI-30 only together with their Red tests and WEB-SESSION's first Red unit (one module per unit, T5); the
+    replaced texts stay here verbatim as reviewed.
+  revised_ids: [FR-UI-3, FR-UI-6, FR-UI-11, FR-UI-13, FR-UI-30]
+  proposed_revisions:
+    - id: FR-UI-3
+      text: >-
+        As in force, with the route table changed: `/` is WEB-SESSION's home (FR-SESSION-4), a lazy chunk that loads the
+        `session` catalogues with it (FR-UI-31's `withAreas`); the lesson list moves to `/lessons`; new lazy routes of
+        the same chunk: `/progress` (FR-SESSION-13), `/habit` (FR-SESSION-12), `/recall` (FR-SESSION-7) and
+        `/review/$routeId` (FR-SESSION-8), where `$routeId` must match `^[0-9a-f]{64}$` (SRV-LEARNER's route id),
+        otherwise the not-found view renders and no `/api/learner/` request is made. Every signed-in user reaches them.
+        A `/` URL whose hash is `#course-<course_id>` replaces the location with `/lessons#course-<course_id>` (history
+        `replace`), so the existing course links (WEB-NOTEBOOK FR-NOTEBOOK-1 and -11, WEB-MANAGE FR-MANAGE-5's
+        material list) keep working. The not-found view's link ("Back to lessons") goes to `/lessons`. Links elsewhere that go
+        to `/` (WEB-PLAN's done line, SRV-GOAL's goal page) now reach the home, whose secondary row links to
+        `/lessons`; they are not changed.
+      tests: >-
+        Changed: web/src/app/app.test.tsx and web/src/app/design.test.tsx mount the list at `/lessons` instead of `/`;
+        a new web/src/app/session-route.test.tsx: `/` renders WEB-SESSION's home through its lazy route with
+        `withAreas` listing `session`, the four new routes, a bad route id renders not-found with no `/api/learner/`
+        request, `/#course-<id>` lands on `/lessons#course-<id>`, the not-found link targets `/lessons`.
+    - id: FR-UI-6
+      text: >-
+        As in force, at `/lessons` instead of `/`: the list, the Continue block (unchanged: published lessons of every
+        course, most recent first, at most 5), the course groups, rows and compile slot. Opening
+        `/lessons#course-<course_id>` expands that group and scrolls it into view. The [live] oracle reads: on
+        `/lessons` every published lesson of `GET /api/lessons` has a visible `a[href="/lessons/<id>"]` before any click,
+        and each group of more than 12 lessons starts collapsed with exactly its published rows shown.
+      tests: >-
+        Changed: the unit cases of FR-UI-6 (Continue block, summary, 12-row rule, toggle, hash expand, compile slot)
+        mount `/lessons`; e2e/web/live/owner.slice.ts's `ui` step reads the list at `/lessons`; e2e/web/ui/*.spec.ts
+        cases that open the list open `/lessons`. Oracles otherwise unchanged.
+    - id: FR-UI-11
+      text: >-
+        As in force, with the header changed: `NAV_ITEMS`' "Lessons" entry has `to: '/lessons'` and is current
+        (`aria-current="page"`) on `/lessons` and `/lessons/*`; on `/` and on the session pages (`/progress`, `/habit`,
+        `/recall`, `/review/*`) no `NAV_ITEMS` entry is current, and the brand link to `/` carries
+        `aria-current="page"` on `/` only. No entry is added, so the header's overflow matrix (FR-UI-11, FR-UI-34) is
+        unchanged. The skip link, the single `main#content` and the state blocks hold on the new pages too.
+      tests: >-
+        Changed: the `aria-current` cases (on `/` now the brand; on `/lessons` and `/lessons/w01` "Lessons"), the
+        `NAV_ITEMS` list in design.test.tsx and the fallback-nav list in lazy.test.tsx (`/lessons`); the single
+        `main#content` case gains `/progress`; e2e/web/ui/header.spec.ts's pages gain `/lessons` beside `/`.
+    - id: FR-UI-13
+      text: >-
+        As in force; the first-run redirect stays on `/`, which is now the home: for the owner, the shell reads
+        `GET /api/lessons` and, when it is empty, `GET /api/materials` before the home renders its step, and the
+        redirect to `/import` wins over WEB-SESSION's `none` step. A non-owner never calls `/api/materials` and sees the
+        `none` step without an `/import` link (WEB-SESSION FR-SESSION-4).
+      tests: >-
+        Unchanged oracles (owner with nothing, owner with a material, non-owner, an error) on `/`; added: the home
+        renders no step before the owner's redirect decision.
+    - id: FR-UI-30
+      text: >-
+        As in force, with `session` (WEB-SESSION, web/src/session/messages.en.ts and messages.ru.ts) appended to
+        `I18N_AREAS` and to the Russian loaders (web/src/ui/ru-loaders.ts). Its dates and times use the formatting
+        locale of this requirement. The [build] line also refuses a `web/src/session/` module in an initial chunk
+        (the home is lazy, so NFR-UI-1's 121,153 B gate is unchanged).
+      tests: >-
+        Changed: web/src/ui/i18n.test.ts's area list gains `session`; web/src/app/build.test.ts's initial-chunk line
+        names `web/src/session/`.
+  paired_files: >-
+    web/playwright.config.ts adds `session/**/*.spec.ts` to the top-level `testMatch` and to the `chromium` project.
+    web/test-server/** stubs the routes WEB-SESSION calls from its fixtures (VEC-SESSION-1 to -3:
+    `/api/habit/plan`, `/api/habit/tracker`, `/api/habit/metrics`, `/api/habit/intention`, `/api/habit/entries`,
+    `/api/learner/sessions`, `/api/learner/sessions/{id}/end`, `/api/learner/events`, `/api/learner/state`,
+    `/api/learner/routes`, `/api/learner/diagnoses`, `/api/recall/due`, `/api/recall/cards`), records the posted
+    events and entries for the [browser] oracles, answers with no added latency, and `POST /__test__/reset` restores
+    them. No `web/src/session/**` file is WEB-UI's, and no WEB-UI path is WEB-SESSION's.

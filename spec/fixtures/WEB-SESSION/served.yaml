@@ -1,0 +1,72 @@
+# VEC-SESSION-3 (WEB-SESSION FR-SESSION-18, FR-SESSION-8; WEB-NOTEBOOK FR-NOTEBOOK-13): open bodies whose `served`
+# lists hold re-checks, dispute items and review items from two lessons, and the served checks each view shows first.
+# Source: the open body of server/src/reader/learner/store.py `_session_body` (`served` from `_served_json`, in serve
+# `seq` order) and the order of learner/serve.py `schedule` (recheck, then dispute, then the route's review items cut
+# by the minutes left). Synthetic ids (VEC-SESSION-1's courses and lessons); serve ids are synthetic UUIDv5 values.
+# `$session_id` stands for the client's version-4 session id. `expect.checks` are the entries FR-SESSION-18 shows
+# as served checks, in order, each answered with its own serve_id from its own revision; `expect.items` the review
+# view's own items after them.
+
+cases:
+  - id: lesson-session-with-checks
+    note: a lesson session on A2 serves a due re-check and a dispute item from A1; the lesson view shows both in "Checks for today" above its first cell
+    request: {session_id: $session_id, lesson_id: a1000000-0000-4000-8000-000000000002}
+    response:
+      status: 201
+      body:
+        session_id: $session_id
+        session_kind: lesson
+        lesson_id: a1000000-0000-4000-8000-000000000002
+        revision_sha256: "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
+        diagram_roles: {dia-fork: completion}
+        rules_version: 2
+        registry_version: 1
+        served:
+          - {serve_id: 5e000000-0000-5000-8000-0000000000a1, lesson_id: a1000000-0000-4000-8000-000000000001, revision_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", cell_id: check-a1, item_id: q1, served_as: recheck}
+          - {serve_id: 5e000000-0000-5000-8000-0000000000a2, lesson_id: a1000000-0000-4000-8000-000000000001, revision_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", cell_id: check-a1, item_id: q2, served_as: dispute}
+    expect:
+      checks:
+        - {serve_id: 5e000000-0000-5000-8000-0000000000a1, revision_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", cell_id: check-a1, item_id: q1, served_as: recheck}
+        - {serve_id: 5e000000-0000-5000-8000-0000000000a2, revision_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", cell_id: check-a1, item_id: q2, served_as: dispute}
+      items: []
+      session_bar_unanswered: 2
+      rendered_revision: "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
+      diagram_role: {dia-fork: completion, any-other: worked}
+      answer_event: "POST /api/learner/events {events: [{id: $event_id, kind: answer, session_id: $session_id, cell_id: check-a1, item_id: q2, serve_id: 5e000000-0000-5000-8000-0000000000a2, response: 0}]}"
+      answer_result: {status: 200, body: {results: [{id: $event_id, status: inserted, outcome: correct, attempt: 1, served_as: dispute}]}}
+
+  - id: review-session-checks-then-items
+    note: a review session serves the re-check first, then the route's review items; the checks are its first items and no item count was shown before Start
+    request: {session_id: $session_id, route_id: "0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d"}
+    response:
+      status: 201
+      body:
+        session_id: $session_id
+        session_kind: review
+        lesson_id: a1000000-0000-4000-8000-000000000001
+        revision_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        diagram_roles: {}
+        rules_version: 2
+        registry_version: 1
+        served:
+          - {serve_id: 5e000000-0000-5000-8000-0000000000b1, lesson_id: a1000000-0000-4000-8000-000000000002, revision_sha256: "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2", cell_id: check-a2, item_id: q1, served_as: recheck}
+          - {serve_id: 5e000000-0000-5000-8000-0000000000b2, lesson_id: a1000000-0000-4000-8000-000000000001, revision_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", cell_id: check-a1, item_id: q2, served_as: review}
+    expect:
+      checks:
+        - {serve_id: 5e000000-0000-5000-8000-0000000000b1, revision_sha256: "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2", cell_id: check-a2, item_id: q1, served_as: recheck}
+      items:
+        - {serve_id: 5e000000-0000-5000-8000-0000000000b2, revision_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", cell_id: check-a1, item_id: q2, served_as: review}
+      diagram_events: none  # SRV-LEARNER refuses diagram kinds in a review session (learner/store.py _diagram)
+      diagram_role: {any: worked}
+
+  - id: lesson-session-nothing-served
+    note: a session with an empty served list shows no checks block and no count
+    request: {session_id: $session_id, lesson_id: a1000000-0000-4000-8000-000000000001}
+    response:
+      status: 200
+      body: {session_id: $session_id, session_kind: lesson, lesson_id: a1000000-0000-4000-8000-000000000001, revision_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", diagram_roles: null, rules_version: 1, registry_version: 1, served: []}
+    expect:
+      checks: []
+      items: []
+      session_bar_unanswered: 0
+      diagram_role: {any: worked}  # diagram_roles null: a session opened before roles were served

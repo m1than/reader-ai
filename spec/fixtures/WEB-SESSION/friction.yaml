@@ -1,0 +1,153 @@
+# VEC-SESSION-2 (WEB-SESSION FR-SESSION-5, -6, -8, -14; NFR-SESSION-1, -2; INV-SESSION-5): the friction paths with
+# their expected interaction counts and the stub bodies they need. Source: written from those requirements; ADR-0010
+# (proposed) Easy row for the budget. Synthetic ids, no source material.
+# Bodies are shaped as the routes return them (server/src/reader on V/web-session):
+#   open     POST /api/learner/sessions          learner/store.py _session_body (_served_json per served entry)
+#   event    POST /api/learner/events            learner/routes.py post_events: {results: [{id, status, outcome?, attempt?, served_as?}]}
+#   end      POST /api/learner/sessions/{id}/end learner/routes.py end_session: {session_id, ended: true}
+#   entry    POST /api/habit/entries             habit/routes.py write_entry: 201 {id}
+# Ids come from VEC-SESSION-1 (next-step.yaml `ids`). `$session_id`, `$event_id` and `$entry_id` stand for the
+# version-4 uuids the client creates; the stub echoes them. Serve ids are server UUIDv5 values (synthetic here).
+# `window` is where FR-SESSION-14's window starts. `steps` are the user's actions in order; `counted` is whether the
+# action is an interaction. `expect.interactions` is the count posted in the habit entry; `budget` whether the path
+# is under NFR-SESSION-1 (<= 2) and NFR-SESSION-2 (<= 10000 ms, measured, not fixed here).
+
+key_rules:  # FR-SESSION-14: what counts inside the window
+  counted: [pointer click, Enter, Space, Escape, ArrowDown, ArrowUp, Home, End, a letter key outside a text field]
+  not_counted: [Shift, Control, Alt, Meta, Tab, a printable character typed into a text field]
+
+revisions:  # metadata.reader of the cells the paths render (SRV-LESSON cell.schema.json graded_item and answer)
+  a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1:
+    - cell_id: check-a1
+      reader:
+        kind: check
+        items:
+          - {id: q1, text: "How many nodes form a majority of five?", concepts: [quorum], answer: {type: number, value: 3, tolerance: 0}}
+          - {id: q2, text: "Which property does a quorum intersection give?", concepts: [consensus], answer: {type: choice, options: [Safety, Liveness, Throughput], correct: 0}}
+          - {id: q3, text: "Name the protocol with leader election by terms.", concepts: [raft], answer: {type: exact, values: [Raft, raft]}}
+          - {id: q4, text: "Explain why two quorums of five always share a node.", concepts: [quorum], answer: {type: self, key: "Two sets of three among five must overlap."}}
+    - cell_id: lab-a1
+      reader: {kind: lab}
+  a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2:
+    - cell_id: recall-a2
+      reader: {kind: recall, front: "What does a quorum guarantee?", back: "Any two quorums intersect."}
+    - cell_id: lab-a2
+      reader: {kind: lab}
+
+stubs:
+  open_lesson_a1: &open_lesson_a1
+    status: 201
+    body: {session_id: $session_id, session_kind: lesson, lesson_id: a1000000-0000-4000-8000-000000000001, revision_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", diagram_roles: {}, rules_version: 2, registry_version: 1, served: []}
+  open_lesson_a2: &open_lesson_a2
+    status: 201
+    body: {session_id: $session_id, session_kind: lesson, lesson_id: a1000000-0000-4000-8000-000000000002, revision_sha256: "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2", diagram_roles: {}, rules_version: 2, registry_version: 1, served: []}
+  route: &route
+    routes:
+      - {id: "0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d", action: review, concepts: [consensus], items: [{lesson_id: a1000000-0000-4000-8000-000000000001, revision_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", cell_id: check-a1, item_id: q2}], minutes: 1, optional: false, statement_id: "5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b", offered_from: "2026-12-07"}
+  inserted: &inserted
+    status: 200
+    body: {results: [{id: $event_id, status: inserted}]}
+  entry_created: &entry_created
+    status: 201
+    body: {id: $entry_id}
+
+paths:
+  - id: recall
+    start: /
+    home_step: recall (VEC-SESSION-1 due-card-wins)
+    window: page load
+    steps:
+      - {action: click "Show answer", counted: true, request: "POST /api/learner/sessions {session_id: $session_id, lesson_id: a1000000-0000-4000-8000-000000000002}", response: *open_lesson_a2}
+      - {action: click "Good", counted: true, request: "POST /api/learner/events {events: [{id: $event_id, kind: recall_rating, session_id: $session_id, cell_id: recall-a2, item_id: recall-a2, rating: good}]}", response: *inserted}
+    first_action: recall_rating
+    expect: {interactions: 2, entry: "POST /api/habit/entries {id: $entry_id, course_id: 11111111-1111-4111-8111-111111111111, session_id: $session_id, interactions: 2, elapsed_ms: <measured>}", entry_response: *entry_created}
+    budget: true
+
+  - id: lab-resume-pointer
+    start: /
+    pointer: {course_id: 11111111-1111-4111-8111-111111111111, lesson_id: a1000000-0000-4000-8000-000000000002, cell_id: lab-a2}
+    home_step: resume (VEC-SESSION-1 resume-pointer)
+    window: page load; the resume navigation continues it
+    steps:
+      - {action: click "Resume", counted: true, navigates: "/lessons/a1000000-0000-4000-8000-000000000002#cell-lab-a2", request: "POST /api/learner/sessions {session_id: $session_id, lesson_id: a1000000-0000-4000-8000-000000000002}", response: *open_lesson_a2}
+      - {action: click "Run" of lab-a2, counted: true, request: "POST /api/learner/events {events: [{id: $event_id, kind: lab_run, session_id: $session_id, cell_id: lab-a2}]}", response: *inserted}
+    first_action: lab_run
+    expect: {interactions: 2}
+    budget: true
+
+  - id: first-time-lab
+    start: /
+    pointer: null
+    home_step: resume (VEC-SESSION-1 first-time-lab; the home read A1's revision before enabling the control)
+    window: page load; the resume navigation continues it
+    steps:
+      - {action: click "Resume", counted: true, navigates: "/lessons/a1000000-0000-4000-8000-000000000001#cell-lab-a1", request: "POST /api/learner/sessions {session_id: $session_id, lesson_id: a1000000-0000-4000-8000-000000000001}", response: *open_lesson_a1}
+      - {action: click "Run" of lab-a1, counted: true, request: "POST /api/learner/events {events: [{id: $event_id, kind: lab_run, session_id: $session_id, cell_id: lab-a1}]}", response: *inserted}
+    first_action: lab_run
+    expect: {interactions: 2}
+    budget: true
+
+  - id: first-time-choice
+    start: /
+    pointer: null
+    home_step: resume (VEC-SESSION-1 first-time-choice; A1 without its lab cell)
+    window: page load; the resume navigation continues it
+    steps:
+      - {action: click "Resume", counted: true, navigates: "/lessons/a1000000-0000-4000-8000-000000000001#cell-check-a1", request: "POST /api/learner/sessions {session_id: $session_id, lesson_id: a1000000-0000-4000-8000-000000000001}", response: *open_lesson_a1}
+      - {action: click option "Safety" of q2, counted: true, request: "POST /api/learner/events {events: [{id: $event_id, kind: answer, session_id: $session_id, cell_id: check-a1, item_id: q2, response: 0}]}", response: {status: 200, body: {results: [{id: $event_id, status: inserted, outcome: correct, attempt: 1, served_as: in_lesson}]}}}
+    first_action: answer
+    expect: {interactions: 2}
+    budget: true
+
+  - id: review-choice
+    start: /
+    home_step: review (VEC-SESSION-1 review-server-order)
+    routes: *route
+    window: page load
+    steps:
+      - action: click "Start review"
+        counted: true
+        request: "POST /api/learner/sessions {session_id: $session_id, route_id: 0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d}"
+        response: {status: 201, body: {session_id: $session_id, session_kind: review, lesson_id: a1000000-0000-4000-8000-000000000001, revision_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", diagram_roles: {}, rules_version: 2, registry_version: 1, served: [{serve_id: 5e000000-0000-5000-8000-000000000002, lesson_id: a1000000-0000-4000-8000-000000000001, revision_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", cell_id: check-a1, item_id: q2, served_as: review}]}}
+        renders: q2 in place on the home, its options ready
+      - {action: click option "Safety", counted: true, request: "POST /api/learner/events {events: [{id: $event_id, kind: answer, session_id: $session_id, cell_id: check-a1, item_id: q2, serve_id: 5e000000-0000-5000-8000-000000000002, response: 0}]}", response: {status: 200, body: {results: [{id: $event_id, status: inserted, outcome: correct, attempt: 1, served_as: review}]}}}
+    first_action: answer
+    expect: {interactions: 2}
+    budget: true
+
+  - id: review-number
+    start: /
+    home_step: review whose first served item is q1 (number)
+    window: page load
+    steps:
+      - {action: click "Start review", counted: true, served_first: {serve_id: 5e000000-0000-5000-8000-000000000001, cell_id: check-a1, item_id: q1, served_as: review}, renders: q1 in place with its field focused}
+      - {action: type "3", counted: false}
+      - {action: press Enter, counted: true, request: "POST /api/learner/events {events: [{id: $event_id, kind: answer, session_id: $session_id, cell_id: check-a1, item_id: q1, serve_id: 5e000000-0000-5000-8000-000000000001, response: 3}]}", response: *inserted}
+    first_action: answer
+    expect: {interactions: 2}
+    budget: true
+
+  - id: review-exact
+    start: /
+    home_step: review whose first served item is q3 (exact)
+    window: page load
+    steps:
+      - {action: click "Start review", counted: true, served_first: {serve_id: 5e000000-0000-5000-8000-000000000003, cell_id: check-a1, item_id: q3, served_as: review}, renders: q3 in place with its field focused}
+      - {action: type "Raft", counted: false}
+      - {action: press Enter, counted: true, request: "POST /api/learner/events {events: [{id: $event_id, kind: answer, session_id: $session_id, cell_id: check-a1, item_id: q3, serve_id: 5e000000-0000-5000-8000-000000000003, response: Raft}]}", response: *inserted}
+    first_action: answer
+    expect: {interactions: 2}
+    budget: true
+
+  - id: review-self
+    start: /
+    home_step: review whose first served item is q4 (self)
+    window: page load
+    steps:
+      - {action: click "Start review", counted: true, served_first: {serve_id: 5e000000-0000-5000-8000-000000000004, cell_id: check-a1, item_id: q4, served_as: review}, renders: q4 in place with "Show the answer"}
+      - {action: click "Show the answer", counted: true}
+      - {action: click "I was right", counted: true, request: "POST /api/learner/events {events: [{id: $event_id, kind: answer, session_id: $session_id, cell_id: check-a1, item_id: q4, serve_id: 5e000000-0000-5000-8000-000000000004, response: '', self_verdict: correct}]}", response: *inserted}
+    note: the optional "Your answer" field left empty sends the empty string; a null response with a verdict is event_invalid (learner/grading.py grade)
+    first_action: answer
+    expect: {interactions: 3}
+    budget: false  # WEB-SESSION open point 3
