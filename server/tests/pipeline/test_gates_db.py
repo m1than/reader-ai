@@ -46,6 +46,21 @@ async def _status(env: Any, proposal: str) -> str:
     return str(await env.scalar("SELECT status FROM sector_proposals WHERE id = :p", p=proposal))
 
 
+async def _insert_proposal(env: Any, course: str, status: str) -> Any:
+    """A committed proposal row written directly (a crash after its commit, or a terminal state)."""
+    from sqlalchemy import text
+
+    async with env.engine.begin() as conn:
+        result = await conn.execute(
+            text(
+                "INSERT INTO sector_proposals (id, owner_id, course_id, status, outline_cut, created_at)"
+                " VALUES (gen_random_uuid(), :o, :c, :s, 0, now()) RETURNING id"
+            ),
+            {"o": env.users["ivan"], "c": course, "s": status},
+        )
+        return result.scalar()
+
+
 async def _sector_jobs(env: Any, proposal: str) -> int:
     return int(
         await env.scalar(
@@ -86,7 +101,7 @@ async def test_proposal_is_proposed_by_the_job_and_signals_once(pg: Pg, tmp_path
         assert got["approved"] is None
         assert got["proposals"][0]["sectors"][0]["lessons"] == ["L01", "L02"]
         assert float(got["proposals"][0]["cost_usd"]) > 0  # the ledger is the source of the cost
-        assert len(signalled) == 1 and signalled[0][-2:] == ("g1", body["id"])
+        assert len(signalled) == 1 and signalled[0][1] == "g1" and str(signalled[0][2]) == body["id"]
         # the provider was called on the sectors stage's own run (run_id = proposal id, no lesson)
         row = await env.rows("SELECT lesson_id, stage, task FROM agent_spend WHERE run_id = :p", p=body["id"])
         assert row and row[0][1] == "sectors" and row[0][2] == "draft" and row[0][0] is None
@@ -199,12 +214,7 @@ async def test_enqueue_recovery_reenqueues_the_same_key_once(pg: Pg, tmp_path: A
         env.cli.scripts[:] = [_sectors_script(OUT_BASICS)]
         async with client(env) as c:
             # a committed drafting row whose enqueue never happened (process death after the commit)
-            pid = await env.scalar(
-                "INSERT INTO sector_proposals (id, owner_id, course_id, status, outline_cut, created_at)"
-                " VALUES (gen_random_uuid(), :o, :c, 'drafting', 0, now()) RETURNING id",
-                o=env.users["ivan"],
-                c=course,
-            )
+            pid = await _insert_proposal(env, course, "drafting")
             assert await _sector_jobs(env, str(pid)) == 0
             await c.get(f"/api/courses/{course}/sectors")
             assert await _sector_jobs(env, str(pid)) == 1
@@ -275,7 +285,7 @@ async def test_approve_versions_reject_keeps_the_version_and_drafting_is_not_rea
             fresh = await _propose(c, course)  # drafting: a decision is not ready
             assert (await c.post(f"/api/sectors/proposals/{fresh['id']}/approve")).json()["error"] == "proposal_not_ready"
             assert (await c.post(f"/api/sectors/proposals/{p1}/reject")).json()["error"] == "proposal_decided"
-            assert (await c.post(f"/api/sectors/proposals/not-a-uuid/approve")).status_code == 404
+            assert (await c.post("/api/sectors/proposals/not-a-uuid/approve")).status_code == 404
         versions = await env.rows("SELECT version FROM course_sectors ORDER BY version")
         assert [v[0] for v in versions] == [1, 2]
         audit = await env.scalar("SELECT count(*) FROM audit_log WHERE action IN ('sectors.approve', 'sectors.reject')")
@@ -321,10 +331,10 @@ async def test_foreign_deleted_and_archived_courses(pg: Pg, tmp_path: Any) -> No
             assert (await c.post(f"/api/sectors/proposals/{p1}/approve")).status_code == 404
             assert (await c.get(f"/api/courses/{course}/sectors")).status_code == 404
         async with client(env) as c:
-            await _sql(env, "UPDATE courses SET archived_at = now() WHERE id = :c", c=course)
+            await _sql(env, "UPDATE courses SET archived_at = now(), position = NULL WHERE id = :c", c=course)
             assert (await c.get(f"/api/courses/{course}/sectors")).json()["error"] == "lesson_inactive"
             assert (await c.post(f"/api/sectors/proposals/{p1}/approve")).json()["error"] == "lesson_inactive"
-            await _sql(env, "UPDATE courses SET archived_at = NULL, deleted_at = now() WHERE id = :c", c=course)
+            await _sql(env, "UPDATE courses SET archived_at = NULL, deleted_at = now(), position = NULL WHERE id = :c", c=course)
             assert (await c.get(f"/api/courses/{course}/sectors")).status_code == 404
 
 
@@ -459,7 +469,7 @@ async def test_costs_per_lesson_sums_runs_tasks_and_proposals(pg: Pg, tmp_path: 
             assert all(len(v.split(".")[1]) == 6 for v in [body["spent_usd"]])  # six decimal places
             assert [p["state"] for p in body["sector_proposals"]] == ["proposed"]
             assert "title" not in json.dumps(body).lower()
-            assert (await c.get(f"/api/costs?lesson=not-a-uuid")).status_code == 404
+            assert (await c.get("/api/costs?lesson=not-a-uuid")).status_code == 404
         async with client(env, "anna") as c:
             assert (await c.get(f"/api/costs?lesson={lesson}")).status_code == 404
 
@@ -475,11 +485,7 @@ async def test_terminal_proposal_states_leave_no_transition(pg: Pg, tmp_path: An
             p1 = await _proposed(env, c, course, OUT_BASICS)
             await c.post(f"/api/sectors/proposals/{p1}/approve")
         for terminal in ("approved", "rejected", "withdrawn", "refused"):
-            pid = await env.scalar(
-                "INSERT INTO sector_proposals (id, owner_id, course_id, status, outline_cut, created_at)"
-                " VALUES (gen_random_uuid(), :o, :c, :s, 0, now()) RETURNING id",
-                o=env.users["ivan"], c=course, s=terminal,
-            )
+            pid = await _insert_proposal(env, course, terminal)
             for guarded in (
                 "UPDATE sector_proposals SET status = 'proposed' WHERE id = :p AND status = 'drafting'",
                 "UPDATE sector_proposals SET status = 'refused' WHERE id = :p AND status = 'drafting'",
@@ -533,22 +539,24 @@ async def test_costs_read_is_one_snapshot(pg: Pg, tmp_path: Any, monkeypatch: An
             run = (await c.post(f"/api/lessons/{lesson}/compile", json={})).json()["run_id"]
             for _ in range(3):
                 await env.work()
-            before = (await c.get(f"/api/costs?lesson={lesson}")).json()
+            r = await c.get(f"/api/costs?lesson={lesson}")
+            assert r.status_code == 200, r.text
+            before = r.json()
 
-            async def settle_elsewhere() -> None:
+            async def reserve_elsewhere() -> None:  # a committed open reserve of 0.5 on the same run and task
                 await _sql(
                     env,
-                    "INSERT INTO agent_spend (owner_id, run_id, lesson_id, stage, task, attempt, kind, usd,"
-                    " settled_usd, created_at, model, reservation_id, line)"
-                    " SELECT owner_id, run_id, lesson_id, stage, task, 9, 'settle', 0, 5.0, now(), model,"
-                    " id, line FROM agent_spend WHERE run_id = :r AND kind = 'reserve' LIMIT 1",
+                    "INSERT INTO agent_spend (owner_id, run_id, lesson_id, stage, task, attempt, kind, model, usd)"
+                    " SELECT owner_id, run_id, lesson_id, stage, task, 9, 'reserve', model, 0.5"
+                    " FROM agent_spend WHERE run_id = :r AND kind = 'reserve' LIMIT 1",
                     r=run,
                 )
 
-            monkeypatch.setattr(gates, "after_first_ledger_read", settle_elsewhere)
+            monkeypatch.setattr(gates, "after_first_ledger_read", reserve_elsewhere)
             during = (await c.get(f"/api/costs?lesson={lesson}")).json()
             monkeypatch.setattr(gates, "after_first_ledger_read", None)
             after = (await c.get(f"/api/costs?lesson={lesson}")).json()
+            assert "spent_usd" in during and "spent_usd" in after, during
         assert during["spent_usd"] == before["spent_usd"]  # the settlement committed mid-request is not in it
         assert after["spent_usd"] != before["spent_usd"]  # and the next request reads it
         assert float(during["spent_usd"]) == pytest.approx(sum(float(r["spent_usd"]) for r in during["runs"]), abs=1e-9)

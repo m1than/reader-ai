@@ -73,11 +73,15 @@ def test_lesson_list_serializes_compactly_without_escaping() -> None:
 
 def test_reserve_of_bounded_prompts_fits_the_sector_cap() -> None:
     sectors = need("reader.pipeline.sectors")
+    ledger = need("reader.agent.ledger")
     system = "x" * sectors.OUTLINE_MAX_CHARS
     user = "y" * sectors.LESSON_LIST_MAX_CHARS
-    reserve = sectors.reserve_usd(system, user)
+    # FR-AGENT-9's reserve for the draft task at the worst bounded prompt: system + user characters
+    reserve = ledger.reserve_for(
+        "claude-sonnet-5-5", len(system) + len(user), sectors.MAX_OUTPUT_TOKENS, Decimal("0"), custom_system=True
+    )
     assert isinstance(reserve, Decimal) and reserve <= sectors.CAP_USD
-    assert sectors.CAP_USD == Decimal("1.00")
+    assert Decimal("1.00") == sectors.CAP_USD
 
 
 def test_lesson_list_at_the_bound_is_accepted_and_one_over_is_refused() -> None:

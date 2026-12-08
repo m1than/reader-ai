@@ -48,8 +48,15 @@ async def test_pipeline_0005_converges_from_either_pipeline_0004(pg: Pg, pre_sta
         await conn.execute(text(PRE_STATES[pre_state]))
         # rewind the later head too (pipeline_0006, FR-PIPELINE-20 revised: order_version) to the pre-state
         await conn.execute(text("ALTER TABLE compile_runs DROP COLUMN order_version"))
+        # and the sector tables of pipeline_0007 (SRV-PIPELINE gates revision, paired note)
+        await conn.execute(text("DROP TABLE IF EXISTS course_sectors"))
+        await conn.execute(text("DROP FUNCTION IF EXISTS course_sectors_append_only()"))
+        await conn.execute(text("DROP TABLE IF EXISTS sector_proposals"))
         await conn.execute(
-            text("UPDATE alembic_version SET version_num = 'pipeline_0004' WHERE version_num = 'pipeline_0006'")
+            text(
+                "UPDATE alembic_version SET version_num = 'pipeline_0004'"
+                " WHERE version_num IN ('pipeline_0006', 'pipeline_0007')"
+            )
         )
         left = (await conn.execute(text(COLUMNS))).all()
     assert len(left) == 1
