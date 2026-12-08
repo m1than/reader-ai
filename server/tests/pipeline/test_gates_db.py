@@ -404,10 +404,39 @@ async def test_foreign_deleted_and_archived_courses(pg: Pg, tmp_path: Any) -> No
             assert (await c.get(f"/api/courses/{course}/sectors")).status_code == 404
         async with client(env) as c:
             await _sql(env, "UPDATE courses SET archived_at = now(), position = NULL WHERE id = :c", c=course)
-            assert (await c.get(f"/api/courses/{course}/sectors")).json()["error"] == "lesson_inactive"
-            assert (await c.post(f"/api/sectors/proposals/{p1}/approve")).json()["error"] == "lesson_inactive"
+            got = await c.get(f"/api/courses/{course}/sectors")
+            assert (got.status_code, got.json()["error"]) == (409, "lesson_inactive")
+            r = await c.post(f"/api/sectors/proposals/{p1}/approve")
+            assert (r.status_code, r.json()["error"]) == (409, "lesson_inactive")
             await _sql(env, "UPDATE courses SET archived_at = NULL, deleted_at = now(), position = NULL WHERE id = :c", c=course)
             assert (await c.get(f"/api/courses/{course}/sectors")).status_code == 404
+
+
+async def test_sectors_read_lists_the_membership_in_ordinal_order(pg: Pg, tmp_path: Any) -> None:
+    """FR-PIPELINE-35 (WEB-AUTHORING revision): the GET's `lessons` is the course's current membership, in ordinal
+    order, with each title; a deleted lesson leaves it; `approved` and `proposals` keep their keys."""
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        expected = await env.rows(
+            "SELECT p.plan_lesson_id, l.id, l.title FROM course_plans p JOIN lessons l ON l.id = p.lesson_id"
+            " WHERE l.course_id = :c AND p.owner_id = :o AND l.deleted_at IS NULL ORDER BY l.ordinal",
+            c=uuid.UUID(course),
+            o=env.users["ivan"],
+        )
+        assert len(expected) >= 2
+        # The rows above are in insertion (ordinal) order. Reverse the ordinals, so the order the GET must return is
+        # the literal reversal of that insertion order, not the same ORDER BY the server runs.
+        await _sql(env, "UPDATE lessons SET ordinal = 1000 - ordinal WHERE course_id = :c", c=uuid.UUID(course))
+        reversed_rows = list(reversed(expected))
+        async with client(env) as c:
+            got = (await c.get(f"/api/courses/{course}/sectors")).json()
+            assert got["approved"] is None and got["proposals"] == []
+            assert got["lessons"] == [{"plan_lesson_id": p, "lesson_id": str(i), "title": t} for p, i, t in reversed_rows]
+            await _sql(env, "UPDATE lessons SET deleted_at = now() WHERE id = :l", l=lesson)
+            after = (await c.get(f"/api/courses/{course}/sectors")).json()
+        assert [x["lesson_id"] for x in after["lessons"]] == [str(i) for _, i, _ in reversed_rows if i != lesson]
+        assert set(after) == {"approved", "proposals", "lessons"}
 
 
 async def test_log_lines_carry_ids_and_counts_only(pg: Pg, tmp_path: Any, caplog: Any) -> None:

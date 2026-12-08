@@ -552,3 +552,42 @@ describe('retry and the link', () => {
     expect(within(rowOf('Lesson w02')).getByRole('link', { name: 'Lesson w02' })).toBeTruthy();
   }, 15_000);
 });
+
+// WEB-AUTHORING revision of FR-UI-15 (traced): the "Review and publish" link after a run's status, when g2_state is set.
+describe('Review and publish in the list (FR-UI-15, WEB-AUTHORING revision)', () => {
+  const REVIEW = 'Review and publish';
+  const STATUS = 'Compile stopped: it reached its $8.00 cap. Spent $7.95.';
+  const exhausted = (g2State: unknown) => run('budget_exhausted', [done(1, 'draft'), done(2, 'fact_check')], { refusals: ['budget_exhausted'], spent_usd: '7.95', g2_state: g2State });
+
+  it('a budget_exhausted run with g2_state not_publishable: the link follows its status, to the G2 screen', async () => {
+    await mount('/', ownerList(w02List(), runs(exhausted('not_publishable'))));
+    const link = await waitFor(() => within(rowOf('Lesson w02')).getByRole('link', { name: REVIEW }));
+    expect(link.getAttribute('href')).toBe('/compiles/run-1/review');
+    const status = within(rowOf('Lesson w02')).getByText(STATUS);
+    expect(status.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('a running run shows no Review and publish link', async () => {
+    await mount('/', ownerList(w02List(), runs(run('running', [pending(1, 'draft', 'running')], { g2_state: 'waiting' }))));
+    await waitFor(() => expect(within(rowOf('Lesson w02')).getByText('Compiling: drafting')).toBeTruthy());
+    expect(within(rowOf('Lesson w02')).queryByRole('link', { name: REVIEW })).toBeNull();
+  });
+
+  it('reads g2_state: null, absent and an unknown value give no link (the status still shows); the four values give it', async () => {
+    const cases: [unknown, boolean][] = [
+      [null, false],
+      [undefined, false],
+      ['waiting', true],
+      ['not_publishable', true],
+      ['stale', true],
+      ['published', true],
+      ['sealed', false],
+    ];
+    for (const [value, linked] of cases) {
+      await mount('/', ownerList(w02List(), runs(exhausted(value))));
+      await waitFor(() => expect(within(rowOf('Lesson w02')).getByText(STATUS)).toBeTruthy());
+      expect(within(rowOf('Lesson w02')).queryByRole('link', { name: REVIEW }) !== null, String(value)).toBe(linked);
+      cleanup();
+    }
+  });
+});

@@ -73,14 +73,7 @@ async def _plan_course(conn: AsyncConnection, owner: uuid.UUID, course: uuid.UUI
 
 async def _membership(conn: AsyncConnection, owner: uuid.UUID, course: uuid.UUID) -> set[str]:
     """FR-PIPELINE-40: the plan lessons whose lesson is not deleted."""
-    rows = await conn.execute(
-        text(
-            "SELECT p.plan_lesson_id FROM course_plans p JOIN lessons l ON l.id = p.lesson_id"
-            " WHERE l.course_id = :c AND p.owner_id = :o AND l.deleted_at IS NULL"
-        ),
-        {"c": course, "o": owner},
-    )
-    return {str(r[0]) for r in rows}
+    return {str(r[0]) for r in await sectors.membership_rows(conn, owner, course)}
 
 
 async def _job_exists(conn: AsyncConnection, proposal: uuid.UUID) -> bool:
@@ -228,6 +221,8 @@ async def sectors_view(engine: AsyncEngine, jobs: Any, owner: uuid.UUID, course:
                 {"c": course, "o": owner, "n": PROPOSALS_LISTED},
             )
         ]
+        # WEB-AUTHORING revision of FR-PIPELINE-35: the current membership, in lessons.ordinal order.
+        members = await sectors.membership_rows(conn, owner, course)
     if reenqueue is not None:
         await _enqueue(jobs, reenqueue)
     proposals = [await _body(engine, jobs, owner, pid) for pid in ids]
@@ -236,6 +231,7 @@ async def sectors_view(engine: AsyncEngine, jobs: Any, owner: uuid.UUID, course:
         if approved is None
         else {"version": int(approved[0]), "sectors": approved[1], "approved_at": _iso(approved[2])},
         "proposals": proposals,
+        "lessons": [{"plan_lesson_id": m[0], "lesson_id": str(m[1]), "title": m[2]} for m in members],
     }
 
 

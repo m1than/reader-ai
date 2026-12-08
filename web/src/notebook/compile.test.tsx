@@ -154,3 +154,58 @@ describe('published page with an unfinished compile (FR-NOTEBOOK-12, amended)', 
     expect(calls.filter((c) => /\/compile$|\/compiles|\/estimate$/.test(c.url))).toEqual([]);
   });
 });
+
+// WEB-AUTHORING's revision of FR-NOTEBOOK-12 (paired with WEB-UI FR-UI-15's link): the way into G2 from the lesson page.
+describe('Review and publish on the lesson page (FR-NOTEBOOK-12, WEB-AUTHORING revision)', () => {
+  const finishedSteps = [{ step: 1, stage: 'draft', model: 'm', cost_usd: '0.6', duration_s: 1, reused: false }];
+  const page = (latest: string | null, status: () => Response) => (url: string) => {
+    if (url === '/api/me') return json(200, owner);
+    if (url === '/api/lessons/w02')
+      return json(200, {
+        lesson: { ...base(), latest_sha256: latest },
+        revisions: latest === null ? [] : [{ sha256: SHA, byte_size: 1, cell_count: 1, created_at: '2026-11-23T09:00:00Z', stages: ['draft'] }],
+      });
+    if (url === '/api/lessons/w02/compile') return status();
+    if (url === `/api/lessons/w02/revisions/${SHA}`) return json(200, notebook());
+    return json(404, { error: 'not_found' });
+  };
+
+  it('a published lesson with a converged run whose g2_state is waiting: the line holds only the link', async () => {
+    await mount(page(SHA, () => json(200, run('converged', { latest_sha256: SHA, g2_state: 'waiting', steps: finishedSteps }))));
+    const link = await waitFor(() => within(main()).getByRole('link', { name: 'Review and publish' }));
+    expect(link.getAttribute('href')).toBe('/compiles/run-1/review');
+    expect(screen.queryByText('draft, compile not finished')).toBeNull();
+    expect(within(main()).queryByRole('button', { name: /^(Compile|Retry)$/ })).toBeNull();
+  });
+
+  it('a published lesson with an open_findings run whose g2_state is not_publishable: the link alone', async () => {
+    await mount(page(SHA, () => json(200, run('open_findings', { latest_sha256: SHA, g2_state: 'not_publishable', steps: finishedSteps }))));
+    const link = await waitFor(() => within(main()).getByRole('link', { name: 'Review and publish' }));
+    expect(link.getAttribute('href')).toBe('/compiles/run-1/review');
+  });
+
+  it('a finished run whose g2_state is null adds nothing', async () => {
+    await mount(page(SHA, () => json(200, run('converged', { latest_sha256: SHA, g2_state: null, steps: finishedSteps }))));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Digests' })).toBeTruthy());
+    expect(within(main()).queryByRole('link', { name: 'Review and publish' })).toBeNull();
+  });
+
+  it('a not-published lesson whose budget_exhausted run stopped before any notebook shows its status and the link', async () => {
+    await mount(
+      page(null, () =>
+        json(200, run('budget_exhausted', { g2_state: 'not_publishable', g2: { publishable: false, failing: [], blocking_open: 0 }, refusals: ['budget_exhausted'], steps: finishedSteps })),
+      ),
+    );
+    await waitFor(() => expect(screen.getByText(/^Compile stopped/)).toBeTruthy());
+    expect(within(main()).getByRole('link', { name: 'Review and publish' }).getAttribute('href')).toBe('/compiles/run-1/review');
+  });
+
+  it('a published lesson with an open budget_exhausted run shows the chip, the status and the link', async () => {
+    await mount(
+      page(SHA, () => json(200, run('budget_exhausted', { latest_sha256: SHA, g2_state: 'not_publishable', g2: { publishable: false, failing: [], blocking_open: 0 }, refusals: ['budget_exhausted'], steps: finishedSteps }))),
+    );
+    await waitFor(() => expect(screen.getByText('draft, compile not finished')).toBeTruthy());
+    expect(screen.getByText(/^Compile stopped/)).toBeTruthy();
+    expect(within(main()).getByRole('link', { name: 'Review and publish' })).toBeTruthy();
+  });
+});

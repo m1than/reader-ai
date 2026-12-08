@@ -135,18 +135,25 @@ async def _reconcile(engine: AsyncEngine, proposal_id: uuid.UUID) -> None:
         )
 
 
-async def _lessons(conn: AsyncConnection, owner: uuid.UUID, course: uuid.UUID) -> list[dict[str, Any]]:
-    rows = (
+async def membership_rows(conn: AsyncConnection, owner: uuid.UUID, course: uuid.UUID) -> Sequence[Any]:
+    """The course's current membership (FR-PIPELINE-34, -40), in lessons.ordinal order: the one query that the
+    gate, the proposal and the sectors read share. Each row: plan lesson id, lesson id, title, pdf_first,
+    pdf_last, material_sha256."""
+    return (
         await conn.execute(
             text(
-                "SELECT p.plan_lesson_id, l.title, p.pdf_first, p.pdf_last, p.material_sha256"
+                "SELECT p.plan_lesson_id, l.id, l.title, p.pdf_first, p.pdf_last, p.material_sha256"
                 " FROM course_plans p JOIN lessons l ON l.id = p.lesson_id"
                 " WHERE l.course_id = :c AND p.owner_id = :o AND l.deleted_at IS NULL ORDER BY l.ordinal"
             ),
             {"c": course, "o": owner},
         )
     ).all()
-    return [{"id": r[0], "title": r[1], "pages": [r[2], r[3]], "material": r[4]} for r in rows]
+
+
+async def _lessons(conn: AsyncConnection, owner: uuid.UUID, course: uuid.UUID) -> list[dict[str, Any]]:
+    rows = await membership_rows(conn, owner, course)
+    return [{"id": r[0], "title": r[2], "pages": [r[3], r[4]], "material": r[5]} for r in rows]
 
 
 async def refuse_drafting(conn: AsyncConnection, proposal_id: uuid.UUID, code: str, cut: int) -> int:

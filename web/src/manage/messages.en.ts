@@ -54,6 +54,7 @@ const en = {
   'course.describe': 'Edit description…',
   'course.dates': 'Change dates and pace…',
   'course.freshness': 'Check source freshness',
+  'course.review_sectors': 'Review sectors',
   'course.goal': 'Goal',
   'course.archive': 'Archive',
   'course.title_label': 'Course title',

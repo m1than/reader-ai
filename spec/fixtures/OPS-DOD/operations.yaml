@@ -1271,8 +1271,8 @@ operations:
 
   - id: course.sector_proposal
     title: Propose, read and decide the sector taxonomy of a course (G1)
-    surface: [api]
-    specs: [SRV-PIPELINE]
+    surface: [web, api]
+    specs: [SRV-PIPELINE, WEB-AUTHORING]
     routes:
       - "POST /api/courses/{course_id}/sectors/proposals"
       - "GET /api/courses/{course_id}/sectors"
@@ -1284,7 +1284,7 @@ operations:
         missing: "SRV-PIPELINE gates revision (FR-PIPELINE-34, -35, -41) is proposed, not yet promoted; no live check (the G1 screen is WEB-AUTHORING's)"
       security: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-35) is proposed, not yet promoted" }
       privacy: { items: [INV-PIPELINE-4] }
-      a11y: { na: no web surface in this slice (owner routes) }
+      a11y: { missing: "the G1 screen (WEB-AUTHORING FR-AUTHORING-14) has no axe.json pages evidence yet" }
       latency: { missing: "no sourced budget" }
       cost:
         missing: "the sector proposal's cost is unmeasured (FR-PIPELINE-34 and its defers: a measurement)"
@@ -1293,8 +1293,8 @@ operations:
 
   - id: lesson.publish
     title: Publish a waiting G2 run as the lesson's revision (owner only, no override)
-    surface: [api]
-    specs: [SRV-PIPELINE, SRV-LESSON]
+    surface: [web, api]
+    specs: [SRV-PIPELINE, SRV-LESSON, WEB-AUTHORING]
     routes: ["POST /api/compiles/{run_id}/publish"]
     gate: tracked
     criteria:
@@ -1302,7 +1302,7 @@ operations:
         missing: "SRV-PIPELINE gates revision (FR-PIPELINE-36, -40) is proposed, not yet promoted; no live check (the G2 screen is WEB-AUTHORING's)"
       security: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-36) is proposed, not yet promoted" }
       privacy: { items: [INV-PIPELINE-4] }
-      a11y: { na: no web surface in this slice (owner route) }
+      a11y: { missing: "the G2 screen (WEB-AUTHORING FR-AUTHORING-14) has no axe.json pages evidence yet" }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
       observability: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-36) is proposed, not yet promoted" }
