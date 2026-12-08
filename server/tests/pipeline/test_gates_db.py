@@ -194,8 +194,15 @@ async def test_replacement_during_the_provider_call_keeps_the_withdrawn_row_and_
         assert await _status(env, body["id"]) == "withdrawn"
         assert await env.scalar("SELECT sectors FROM sector_proposals WHERE id = :p", p=body["id"]) is None
         assert await env.scalar("SELECT count(*) FROM agent_spend WHERE run_id = :p", p=body["id"]) > 0
-        # the job completed (not dead, so not `failed`) and reconciled the spend onto the withdrawn row
-        assert await env.scalar("SELECT cost_usd FROM sector_proposals WHERE id = :p", p=body["id"]) > 0
+        # the original job succeeded (not dead, so not `failed`) and the row's cost is the ledger's, exactly
+        from reader.jobs import idempotency_key
+
+        key = idempotency_key(env.jobs.catalog["pipeline.sectors"], {"proposal_id": body["id"]})
+        assert await env.jobs.job_status("pipeline.sectors", key) == "succeeded"
+        ledger = need("reader.agent.ledger")
+        spent = await ledger.spent(env.engine, run_id=uuid.UUID(body["id"]))
+        stored = await env.scalar("SELECT cost_usd FROM sector_proposals WHERE id = :p", p=body["id"])
+        assert spent > 0 and Decimal(str(stored)) == spent
         async with client(env) as c:
             state = (await c.get(f"/api/courses/{course}/sectors")).json()["proposals"]
         assert [p["state"] for p in state if p["id"] == body["id"]] == ["withdrawn"]
