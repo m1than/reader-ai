@@ -305,6 +305,10 @@ async def test_library_revision_event_and_goal_refusals(dbs: Databases, tmp_path
         tmp_path / "goal.zip",
     )
     assert await refused(b, "ivan", path) == "goals_invalid"
+    # A goals line nested too deep for the JSON parser: RecursionError, refused as goals_invalid.
+    deep_line = b'{"a": ' + b"[" * 100000 + b"]" * 100000 + b"}\n"
+    path = rezip(relist({**files, "learner/goals.jsonl": deep_line}), tmp_path / "deep_goal.zip")
+    assert await refused(b, "ivan", path) == "goals_invalid"
 
 
 async def test_target_conflict_and_count_refusals(

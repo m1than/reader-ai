@@ -33,6 +33,7 @@ from .conftest import (
     members,
     need,
     note_by_another,
+    restore,
     rows,
     seed_canary,
     seed_full,
@@ -317,10 +318,16 @@ async def test_events_with_foreign_course_or_lesson_are_omitted(dbs: Databases, 
         anna=w.users["anna"], course=w.seeds["ivan"].courses["main"],
         lesson=w.seeds["ivan"].lessons["l1"], sha=w.seeds["ivan"].shas["v1"],
     )
-    files = members(await export(w, "anna"))
-    rows = [json.loads(line) for line in files["learner/events.jsonl"].splitlines()]
+    data = await export(w, "anna")
+    rows = [json.loads(line) for line in members(data)["learner/events.jsonl"].splitlines()]
     assert all(row["course_id"] != str(w.seeds["ivan"].courses["main"]) for row in rows)
     assert rows, "Anna's own events must still be exported (positive control)"
+    # The manifest counts the events the archive holds, so the clean export restores into a scratch account.
+    assert manifest(data)["counts"]["learner_events"] == len(rows)
+    archive = tmp_path / "anna.zip"
+    archive.write_bytes(data)
+    scratch = await make_world(dbs.new(), tmp_path / "b")
+    assert (await restore(scratch, "ivan", archive))["learner_events"] == len(rows)
 
 
 async def test_a_missing_blob_answers_500_before_any_byte(dbs: Databases, tmp_path: Path) -> None:

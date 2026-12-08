@@ -695,7 +695,7 @@ async def _restore(
         lesson_map = {uuid.UUID(le["id"]): uuid.UUID(le["id"]) for c in courses for le in c["lessons"]}
         try:
             await goal_export.import_goals(conn, owner_id, goals, course_map, lesson_map)
-        except goal_export.ImportRefused:
+        except (goal_export.ImportRefused, RecursionError):  # a line nested too deep to parse
             raise ImportRefused("goals_invalid") from None
         for part, files in included.values():
             try:
