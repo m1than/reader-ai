@@ -18,12 +18,11 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from reader.events.store import append
+from reader.habit.events import DAILY_CUE, MISSED_DAY
 from reader.habit.store import ZONE
 from reader.notify.delivery import fanout
 
 WINDOW: Final = timedelta(minutes=120)  # bounds.cue_window_minutes: the end of a cue's window (FR-HABIT-6)
-DAILY_CUE_KIND: Final = "habit.daily_cue"
-MISSED_DAY_KIND: Final = "habit.missed_day"
 
 
 @dataclass(frozen=True)
@@ -70,6 +69,6 @@ class EventsNotifier:
             "stack": cue.stack,
             "until": (start + WINDOW).astimezone(UTC).isoformat(),
         }
-        kind = DAILY_CUE_KIND if cue.kind == "daily_cue" else MISSED_DAY_KIND
+        kind = DAILY_CUE if cue.kind == "daily_cue" else MISSED_DAY
         event_id = await append(conn, kind, payload, owner_id=user_id)
         await fanout(conn, event_id=event_id)

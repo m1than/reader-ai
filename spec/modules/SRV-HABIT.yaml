@@ -331,7 +331,7 @@ requirements:
       the notifier of the declared kinds. **Clock:** both handlers read the database `now()` and `make_kinds` takes
       no clock; the time-dependent job tests place `cue_time` (and `started_on`, study events) relative to the
       database clock read at the test's start, never a fixed wall time. Log lines (logger `reader.habit`, ids, codes and counts only, ADR-0032):
-      one per `habit.cues` run, `habit.cues enqueued=<n> duration_ms=<n>`, and one per `habit.send_cue` outcome,
+      one per `habit.cues` run, `habit.cues enqueued=<n> duration_ms=<n>` (`enqueued` counts every enqueue answer except `dead` and `already_done`, so `already_queued` counts as queued), one `habit.cue enqueue=<kind>` per candidate whose answer is `dead` or `already_done`, and one per `habit.send_cue` outcome,
       `habit.cue outcome=sent|noop|failed owner=<id> course=<id>` (`failed` with the exception's class name as
       `code=`, never its message).
     tests_planned:
@@ -503,7 +503,7 @@ wiring_revision:
         the notifier of the declared kinds. **Clock:** both handlers read the database `now()` and `make_kinds` takes
         no clock; the time-dependent job tests place `cue_time` (and `started_on`, study events) relative to the
         database clock read at the test's start, never a fixed wall time. Log lines (logger `reader.habit`, ids, codes and counts only, ADR-0032):
-        one per `habit.cues` run, `habit.cues enqueued=<n> duration_ms=<n>`, and one per `habit.send_cue` outcome,
+        one per `habit.cues` run, `habit.cues enqueued=<n> duration_ms=<n>` (`enqueued` counts every enqueue answer except `dead` and `already_done`, so `already_queued` counts as queued), one `habit.cue enqueue=<kind>` per candidate whose answer is `dead` or `already_done`, and one per `habit.send_cue` outcome,
         `habit.cue outcome=sent|noop|failed owner=<id> course=<id>` (`failed` with the exception's class name as
         `code=`, never its message).
       tests_planned:

@@ -191,6 +191,7 @@ async def test_a_sectors_run_that_reaches_proposed_appends_one_g1_event(pg: Pg, 
     async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
         lesson = await env.import_plan()
         course = await _course(env, lesson)
+        await _link_telegram(env)
         env.cli.scripts[:] = [_sectors_script(OUT_BASICS)]
         async with client(env) as c:
             body = (await c.post(f"/api/courses/{course}/sectors/proposals")).json()
@@ -201,7 +202,7 @@ async def test_a_sectors_run_that_reaches_proposed_appends_one_g1_event(pg: Pg, 
         deliveries = await env.scalar(
             "SELECT count(*) FROM notify_deliveries d JOIN events e ON e.id = d.event_id "
             "WHERE e.kind = 'pipeline.g1_waiting'")
-        assert deliveries == await env.scalar("SELECT count(*) FROM notify_links")
+        assert deliveries == 1  # one linked chat, one delivery row
 
 
 async def test_a_sectors_run_that_does_not_reach_proposed_appends_no_g1_event(pg: Pg, tmp_path: Any) -> None:

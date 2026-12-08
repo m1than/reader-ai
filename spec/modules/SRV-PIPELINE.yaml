@@ -902,7 +902,7 @@ requirements:
 # event; a second connection sees neither the step row nor its event before the commit; a run cancelled during its
 # findings step (cancel in the same transaction, before the guarded UPDATE) and a budget-refused run append no
 # pipeline.g2_waiting and write no publishable report; a g2 event has its delivery row for a linked chat; status
-# reads append nothing.
+# reads append nothing. The G1 test links a chat and asserts exactly one delivery row for pipeline.g1_waiting.
   - id: FR-PIPELINE-43
     text: >-
       **Stage progress.** Each step that writes a `compile_steps` row (a `pipeline.stage` or `pipeline.verify` step
