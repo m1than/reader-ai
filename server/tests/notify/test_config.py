@@ -147,17 +147,24 @@ def test_serving_secrets_refuses_a_missing_secret_with_its_code_and_no_value(tmp
 
 @pytest.fixture
 def _served_reset() -> Iterator[None]:
-    """serving_secrets keeps its result in a module global; each test starts and ends without it."""
+    """serving_secrets keeps its result in a module global, and installs the token mask and its token set;
+    each test starts and ends without any of them."""
     cfg = need("reader.notify.config")
+    telegram = need("reader.notify.telegram")
     cfg._served = None
     yield
     cfg._served = None
+    telegram._TOKENS.clear()
+    for handler in logging.getLogger().handlers:
+        if telegram._MASK_FILTER in handler.filters:
+            handler.removeFilter(telegram._MASK_FILTER)
+    for logger in telegram._http_loggers():
+        if telegram._MASK_FILTER in logger.filters:
+            logger.removeFilter(telegram._MASK_FILTER)
 
 
 @pytest.mark.usefixtures("_served_reset")
-def test_serving_secrets_resolves_and_keeps_the_channels_for_default_deps(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
+def test_serving_secrets_resolves_and_keeps_the_channels_for_default_deps(tmp_path: Path) -> None:
     from reader.config import SecretRef
     from reader.config.refs import secret_file_name
 
@@ -176,10 +183,22 @@ def test_serving_secrets_resolves_and_keeps_the_channels_for_default_deps(
     assert [channel.kind for channel in deps.channels] == ["telegram"]
     assert deps.resolve(ref).reveal() == BOT_TOKEN
     # FR-NOTIFY-3: the token is masked from here on, in every logger of the HTTP trees (children too)
-    caplog.set_level(logging.DEBUG)
-    logging.getLogger("httpcore.http11").debug("request to /bot%s/getUpdates", BOT_TOKEN)
-    assert BOT_TOKEN not in caplog.text
-    assert "<token>" in caplog.text
+    # a handler on httpcore's child logger itself, not caplog: the mask must sit on that logger's tree
+    seen: list[str] = []
+
+    class Capture(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            seen.append(record.getMessage())
+
+    child = logging.getLogger("httpcore.http11")
+    capture = Capture(level=logging.DEBUG)
+    child.addHandler(capture)
+    child.setLevel(logging.DEBUG)
+    try:
+        child.debug("request to /bot%s/getUpdates", BOT_TOKEN)
+    finally:
+        child.removeHandler(capture)
+    assert seen == ["request to /bot<token>/getUpdates"]
 
 
 def test_the_port_declares_the_error_and_the_adapter_record() -> None:

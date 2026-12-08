@@ -392,3 +392,65 @@ async def test_a_disconnect_before_the_first_chunk_leaves_the_slot_count_unchang
             await response(scope, receive, send)
         assert hub.streams[key] == 0
         assert key not in hub.streams
+
+
+async def test_a_normal_close_releases_once_while_the_other_stream_keeps_its_slot(
+    pg: Pg, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FR-EVENTS-44 (A1 round 2, blocker 1): a normal close runs both release paths (the body's finally and
+    `_Stream.__call__`'s); the idempotent guard makes that one release. With a second stream still open, the
+    count
+    is 1 and the listener, held by that stream, stays open."""
+    from types import SimpleNamespace
+
+    from starlette.requests import Request
+
+    from reader.api.http import Ctx
+    from reader.events import routes
+    from reader.events.routes import events as events_route
+
+    require_events()
+    monkeypatch.setattr(routes, "KEEPALIVE_S", 0.05)  # the body reaches its session re-check quickly
+    monkeypatch.setattr(routes, "SESSION_RECHECK_S", 0.0)
+    async with migrated_engine(pg) as engine:
+        owner = await make_user(engine)
+        app = SimpleNamespace(state=SimpleNamespace())
+
+        def scope_for_stream() -> dict[str, Any]:
+            return {
+                "type": "http",
+                "method": "GET",
+                "path": "/api/events",
+                "query_string": b"",
+                "headers": [],
+                "app": app,
+            }
+
+        def ctx_for(scope: dict[str, Any]) -> Ctx:
+            # no session cookie: the re-check finds no session and the body ends normally (session_ended)
+            return Ctx(request=Request(scope), settings=None, engine=engine, user=SimpleNamespace(id=owner))
+
+        first_scope = scope_for_stream()
+        first = await events_route(ctx_for(first_scope))
+        second = await events_route(ctx_for(scope_for_stream()))
+        hub = app.state.events_hub
+        key = str(owner)
+        assert hub.streams[key] == 2
+
+        messages: list[dict[str, Any]] = []
+
+        async def receive() -> dict[str, Any]:
+            await asyncio.Event().wait()  # the request stays open; the response cancels this when it ends
+            raise AssertionError("unreachable")
+
+        async def send(message: dict[str, Any]) -> None:
+            messages.append(message)
+
+        async with asyncio.timeout(15):
+            await first(first_scope, receive, send)  # the body ends by itself: a normal close
+        ended = [m for m in messages if m.get("type") == "http.response.body" and m.get("more_body") is False]
+        assert ended
+        assert hub.streams[key] == 1  # one slot released, once
+        assert hub.listener.alive()  # the other stream still holds the listener
+        assert second.status_code == 200
+        await hub.listener.close()  # the second stream is never served here; close what it would have held

@@ -1234,4 +1234,14 @@ tests_planned:
 #   fan-out and the delivery handler read their event through it (src reader/notify/delivery.py, reader/notify/jobs.py);
 #   `EventRow.pos` is `int | None`.
 # - Item 12: `router` → `ROUTES` in FR-EVENTS-44 (and FR-NOTIFY-5, see SRV-NOTIFY).
+#
+# A1 round 2 (V/events-notify, 2026-12-08, deep-reviewer, changes; one blocker and five non-blocking items applied):
+# - Blocking 1, FR-EVENTS-44 (tests/events/test_sse_db.py): no test covered the slot's `released` guard. A [db] test opens
+#   two streams for one owner, ends one normally (session re-check with the cookie gone, both release paths run: the body's
+#   finally and `_Stream.__call__`'s), and asserts `streams[key] == 1` and that the listener is still open.
+# - Item 4, FR-EVENTS-49 (tests/jobs/test_lanes_db.py): the periodic test asserts that the held HOLD job is `doing` at the
+#   moment the notify-lane predicate first holds (the main lane is still busy, not finished).
+# - Item 5, FR-EVENTS-42 (tests/events/test_append_db.py): `event_of(committed=False)` is tested directly: on the same
+#   uncommitted connection it returns the row with `pos` None; the default read there, and both reads on another
+#   connection, return None.
 

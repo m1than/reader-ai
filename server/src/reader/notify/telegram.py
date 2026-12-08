@@ -58,6 +58,8 @@ _MASK_FILTER: Final = _MaskTokens()
 def _http_loggers() -> list[logging.Logger]:
     """The httpx and httpcore loggers that exist now, with their children (httpcore logs from
     `httpcore.http11` and the like, which a filter on `httpcore` alone does not see)."""
+    import httpcore  # noqa: F401 (imported so its modules create their loggers before the walk below)
+
     loggers = [logging.getLogger(name) for name in ("httpx", "httpcore")]
     for name, logger in list(logging.Logger.manager.loggerDict.items()):
         if isinstance(logger, logging.Logger) and name.split(".", 1)[0] in {"httpx", "httpcore"}:

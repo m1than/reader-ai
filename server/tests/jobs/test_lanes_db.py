@@ -433,4 +433,7 @@ async def test_a_periodic_kind_on_the_notify_queue_ticks_and_runs_on_the_notify_
 
         async with _lane(env, "main"), _lane(env, "notify"):
             await _until(ran_on_notify, 30)
+            held_key = _key(env, HOLD, "held")
+            held = await env.rows("SELECT status::text FROM procrastinate_jobs WHERE lock = :k", k=held_key)
+            assert ("doing",) in held  # the main lane is still busy with the long job when notify has run
             assert await _outcome(env, _key(env, HOLD, "held")) != ("succeeded", None)

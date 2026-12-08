@@ -495,3 +495,11 @@ tests_planned:
 #   `test_a_start_dated_before_expiry_but_pulled_after_it_still_links`; the duplicate is removed (the surviving test pins
 #   the same FR-NOTIFY-6 rule).
 # - Item 12: `router` → `ROUTES` in FR-NOTIFY-5 (the module declares `ROUTES`).
+#
+# A1 round 2 (V/events-notify, 2026-12-08, deep-reviewer, changes):
+# - Item 2, FR-NOTIFY-3 (src reader/notify/telegram.py): the masking filter reaches the httpcore child loggers in production:
+#   `_http_loggers` imports httpx and httpcore before it enumerates the logger tree, so `httpcore.http11` and the like exist
+#   and get the filter. The test attaches a handler directly to `httpcore.http11` and reads the masked message.
+# - Item 3, FR-NOTIFY-10 (tests/notify/test_delivery_db.py): after the sleep loop the test asserts clock_timestamp() >= start.
+# - Item 6 (tests/notify/test_config.py): the `_served_reset` fixture also clears telegram's token set and removes the mask
+#   filter from the root handlers and the HTTP logger trees, so no state leaks into later tests.

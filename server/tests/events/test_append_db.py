@@ -224,6 +224,27 @@ async def test_event_of_and_newest_of(pg: Pg) -> None:
         assert await _published(engine, "newest_of", owner, "dev.slept") is None
 
 
+async def test_event_of_uncommitted_reads_only_on_the_callers_own_connection(pg: Pg) -> None:
+    """FR-EVENTS-42 (A1 round 2, item 5): `committed=False` reads the caller's own uncommitted row (pos None);
+    the committed default and any other connection do not see it."""
+    events = require_events()
+    async with migrated_engine(pg) as engine:
+        owner = await make_user(engine)
+        async with engine.begin() as conn:
+            event_id = await events.append(conn, "dev.ping", {"nonce": "own"}, owner_id=owner)
+            own = await events.event_of(conn, event_id, committed=False)
+            assert own is not None
+            assert own.pos is None
+            assert own.kind == "dev.ping"
+            assert await events.event_of(conn, event_id) is None  # the default reads committed rows only
+            async with engine.connect() as other:
+                assert await events.event_of(other, event_id, committed=False) is None
+                assert await events.event_of(other, event_id) is None
+        committed = await _published(engine, "event_of", event_id)
+        assert committed is not None
+        assert committed.pos is not None
+
+
 async def _published(engine: Any, name: str, *args: Any) -> Any:
     events = require_events()
     async with engine.connect() as conn:

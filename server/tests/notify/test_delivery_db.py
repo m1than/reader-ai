@@ -196,6 +196,7 @@ async def test_a_transaction_across_quiet_start_takes_the_windows_end(pg: Pg, sl
                     if (await conn.execute(passed, {"t": start})).scalar_one():
                         break
                     await conn.execute(text("SELECT pg_sleep(0.5)"))
+                assert (await conn.execute(text("SELECT clock_timestamp() >= :t"), {"t": start})).scalar_one()
             ((row),) = await delivery.fanout(conn, event_id=event_id)
         if sleeps:
             assert row.due is False
