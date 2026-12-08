@@ -3273,6 +3273,40 @@ tasks:
       result: "e2e/web/kb/concepts.spec.ts 60 passed (10 states x 3 widths x 2 schemes); the full [browser] suite 563
         passed on 5e98f3b6; web vitest 764 passed, typecheck clean; trace-check 0 errors; guard-tests P7/P8 pass;
         tools/dod 105 pass. $0 spent" }
+  - id: V.kb-b3
+    stage: 6
+    kind: module
+    status: blocked
+    needs: [V.kb-g2-browser]
+    branch: V/web-kb
+    what: "WEB-KB revision B3 (knowledge pages, FR-KBUI-5..14, INV-KBUI-3..5, VEC-KBUI-2) with WEB-UI FR-UI-37 and WEB-MANAGE
+      FR-MANAGE-12. Promoted from revision_b3 (Opus deep-review approve, 4 rounds) in db100279 with its Red tests; Green in
+      the commits after it: web/src/kb pages, client and stories; the six lazy routes, the Knowledge header entry; the
+      Settings → Account 'Your data' section; OPS-DOD kb.browse, kb.review, export.download and search.find cells
+      (items added, a11y missing narrowed). Not pushed."
+    reason: "Green is not reached. (1) Initial JS gzip 121,364 B against NFR-UI-1's 121,153 B (+211 B; build.test.ts fails
+      twice). A refactor of the six route definitions into one helper did not move it (121,355 → 121,364 B); the spec
+      text fixes the five loading labels and the nav entry. (2) Seven
+      Red oracles cannot pass as written, and a committed test cannot be edited under H2 without a spec change: knowledge-
+      i18n 'trade-off' (the server kind is 'tradeoff'); knowledge-i18n two `closest('[lang]')` null checks (html has
+      lang); turned.test '1 finding' (two fixture sections have one finding); knowledge-route trailing-slash `findByText`
+      (the h1 and the breadcrumb both hold the title) and the regex for settingsRoute's withAreas (it sits on the lazy
+      declaration); settings.test the Russian tab name 'Account' (it is 'Учётная запись' in Russian). (3) design.test.tsx
+      NAV_ITEMS (FR-UI-11) and e2e header.spec.ts ENTRIES are not updated for the new Knowledge entry, which FR-UI-37 asks
+      for; H2 blocks both edits. (4) server/tests/kb/test_web_fixture_db.py: /api/materials reads READER_CONFIG, which the
+      test does not set (config_unavailable); the other route bodies match. Not run: e2e/web/kb/knowledge.spec.ts."
+    ask: "Owner: (a) the NFR-UI-1 threshold for the knowledge routes (raise it by a spec change, or accept the knowledge
+      pages' weight another way); (b) approve a spec-first amendment that fixes the Red oracles above (or let the agent
+      amend the tests with the spec in the same commit); (c) confirm the trailing-slash behaviour observed: a/ opens sector a
+      (the router strips the slash; the h1 renders the title)."
+    measured:
+      initial_js_gzip_B: 121364
+      gate_B: 121153
+      trailing_slash: "/knowledge/sectors/my-notes/ renders sector my-notes (the splat has no trailing slash; the page's
+        not-found text is not shown)"
+    tests: "web vitest 1205 passed, 10 failed (build size x2, design NAV_ITEMS, 7 Red oracles listed in reason);
+      typecheck clean; build-storybook passes; trace-check 0 errors; guard-tests P7/P8 pass; tools/dod 107 pass;
+      server contract test fails at /api/materials (config), other route bodies match."
   - { id: V.adr-learner-rules, stage: V, kind: design, status: done, needs: [V.spike.learner-rules],
       branch: V/learner-model-spec,
       owner_decision: "2026-12-04, confirm round 3: ADR-0043 accepted; the 1-day rule uses Asia/Dubai; re-check
