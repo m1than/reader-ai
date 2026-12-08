@@ -744,6 +744,16 @@ export function LessonView({
   const [focused, setFocused] = useState<string | null>(null);
   const [contentsOpen, setContentsOpen] = useState(false);
   const [tutorOpen, setTutorOpen] = useState(false);
+  // WEB-NOTEBOOK FR-NOTEBOOK-16 and WEB-SESSION FR-SESSION-5: each lab that Run all starts is a lab run of the session.
+  const runSession = useContext(LessonSessionContext);
+  const runAllLabs = (labs: { id: string; code: string }[]) => {
+    controller.runAll(labs);
+    const open = runSession.session;
+    if (open === null) return;
+    for (const lab of labs) void runSession.postEvent(buildEvent('lab_run', { session_id: open.session_id, cell_id: lab.id })).catch(() => undefined);
+    const last = labs.at(-1);
+    if (last !== undefined) runSession.onLabRun?.(last.id);
+  };
   // WEB-SESSION FR-SESSION-11: focus mode keeps the tutor panel on screen.
   const focusOn = useFocusOn();
   const panelOpen = tutorOpen || focusOn;
@@ -897,7 +907,7 @@ export function LessonView({
                 variant="ghost"
                 color="neutral"
                 disabled={state.resetting}
-                onClick={() => controller.runAll(labs.map(({ c, id }) => ({ id, code: text(c.source) })))}
+                onClick={() => runAllLabs(labs.map(({ c, id }) => ({ id, code: text(c.source) })))}
               >
                 <PlayIcon />
                 {t('toolbar.run_all')}
