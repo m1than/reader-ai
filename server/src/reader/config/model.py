@@ -167,6 +167,8 @@ class ReaderConfig(BaseModel):
     materials: tuple[Material, ...] = ()
     sectors: Opaque = Field(default_factory=_empty)
     sharing: Opaque = Field(default_factory=_empty)
+    # SRV-CONFIG FR-CONFIG-32 (its schema is SRV-NOTIFY FR-NOTIFY-1)
+    notifications: Opaque = Field(default_factory=_empty)
     observability: Observability = Field(default_factory=Observability)
 
     @model_validator(mode="after")

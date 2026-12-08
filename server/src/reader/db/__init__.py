@@ -56,6 +56,7 @@ VERSION_LOCATIONS: Final[list[Path]] = [
     _HERE.parent / "learner" / "migrations",  # SRV-LEARNER FR-LEARNER-2 paired change (FR-AUTH-1 note)
     _HERE.parent / "goal" / "migrations",  # SRV-GOAL FR-GOAL-2 paired change (FR-AUTH-1 note)
     _HERE.parent / "events" / "migrations",  # SRV-EVENTS FR-EVENTS-41 paired change (FR-AUTH-1 note)
+    _HERE.parent / "notify" / "migrations",  # SRV-NOTIFY FR-NOTIFY-4 paired change (FR-AUTH-1 note)
     _procrastinate_versions(),
 ]
 # pg_advisory_lock(namespace, key): this namespace is for migrations only ("RDMG"); SRV-EVENTS uses another.
@@ -115,6 +116,18 @@ def _upgrade(connection: Connection) -> None:
     config = alembic_config()
     config.attributes["connection"] = connection
     command.upgrade(config, "heads")
+
+
+def _downgrade_branch(connection: Connection, branch: str) -> None:
+    config = alembic_config()
+    config.attributes["connection"] = connection
+    command.downgrade(config, f"{branch}@base")
+
+
+async def downgrade(engine: AsyncEngine, branch: str) -> None:
+    """Downgrade one branch of the history to its base (SRV-NOTIFY FR-NOTIFY-4: only its tables go)."""
+    async with engine.begin() as conn:
+        await conn.run_sync(_downgrade_branch, branch)
 
 
 def _heads_reached(connection: Connection) -> bool:
