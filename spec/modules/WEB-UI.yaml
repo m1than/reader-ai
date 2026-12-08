@@ -891,7 +891,7 @@ session_revision:
   branch: V/web-session
   status: proposed
   adr: [ADR-0010, ADR-0041]
-  review: "deep-reviewer (Opus) round 1 (with WEB-SESSION): changes, 10 blocking; all applied in d4552f45. This block answers its non-blocking 21 (the `session` area, the formatting locale) and 22 (the paired list: FR-UI-6's Continue block and its oracles, the line-226 [live] oracle, FR-UI-11's aria-current on `/` and the Lessons entry, FR-UI-13's redirect, web/playwright.config.ts, web/test-server/** stubs; no path conflicts: web/src/session/** is WEB-SESSION's alone)."
+  review: "deep-reviewer (Opus) 5 rounds, round 5 approve (non-blocking 3 to 5 applied: the SRV-GOAL heading with page.test.tsx:169, also in FR-UI-3's tests; the promotion names PlanSection.tsx:346, GoalPage.tsx:166 and page.test.tsx:169; the owning-spec rule for P7). Not promoted here. Round 1 (with WEB-SESSION): changes, 10 blocking; all applied in d4552f45. This block answers its non-blocking 21 (the `session` area, the formatting locale) and 22 (the paired list: FR-UI-6's Continue block and its oracles, the line-226 [live] oracle, FR-UI-11's aria-current on `/` and the Lessons entry, FR-UI-13's redirect, web/playwright.config.ts, web/test-server/** stubs; no path conflicts: web/src/session/** is WEB-SESSION's alone)."
   review_round_2: "deep-reviewer (Opus) round 2: changes, 3 blocking; blocking 1 applied here: the move to `/lessons` now pairs every approved test it breaks (FR-UI-15 and web/src/app/compile.test.tsx, e2e/web/ui/compile.spec.ts; WEB-MANAGE's course.test.tsx, lesson.test.tsx and manage.spec.ts; owner.slice.ts's four `/` steps; slice.live.ts's list test and PAGE_TEMPLATES; the DoD index's pages); non-blocking 14: the promotion removes the defers WEB-SESSION delivers."
   review_round_3: "deep-reviewer (Opus) round 3: changes, 1 blocking: the broken-test list was incomplete; `paired_tests` now names every approved test that opens `/` expecting the list (goal.test.tsx:16, slot.test.tsx:31, course.test.tsx:136, lang-split.test.tsx:110, signups-link.test.tsx:61-62, csp.spec.ts:22 and :44, i18n.spec.ts:32 and :46, polish.test.tsx:28-102, lazy.test.tsx:26, all of compile.test.tsx), from a repo grep, plus the checked-and-unchanged ones; FR-UI-31 and FR-UI-32 join revised_ids as path only. Non-blocking applied: slice.live.ts's axe scans and PAGE_TEMPLATES rows for the five session pages; AppRoot.stories.tsx:8 in paired_files."
   review_round_4: "deep-reviewer (Opus) round 4: changes, 1 blocking (the round-3 list verified by an independent grep): the lessons links that still pointed at `/` now pair as path-only changes, WEB-PLAN FR-IMPORT-6's done link (PlanSection.tsx:346; WEB-PLAN has no href test) and SRV-GOAL FR-GOAL-27's link (GoalPage.tsx:166; page.test.tsx:169 under H2), with a note in each spec; FR-UI-3's 'not changed' sentence replaced. Non-blocking applied: signups-link.test.tsx lines 36, 53 and 56 in the checked list; the DoD row auth.signout ('Sign out', operations.yaml:111) named, its a11y evidence from the home's new axe scan."
@@ -902,7 +902,11 @@ session_revision:
     lesson status: stage 6" leaves (WEB-SESSION FR-SESSION-13's progress page and the per-lesson done and skipped
     state of WEB-MANAGE), and "KB, export, habits, recall views: stages 6–7 (…)" becomes "KB and export views:
     stages 6–7 (sharing and cohorts left the product, ADR-0045)" (habit setup, the habit tracker and the recall deck
-    are WEB-SESSION's FR-SESSION-12, -13 and -7).
+    are WEB-SESSION's FR-SESSION-12, -13 and -7). The promoting commit also changes the paired lesson-list links and
+    their test: web/src/import/plan/PlanSection.tsx line 346 (WEB-PLAN FR-IMPORT-6), web/src/goal/GoalPage.tsx line
+    166 and web/src/goal/page.test.tsx line 169 (SRV-GOAL FR-GOAL-27), each to `/lessons`.
+    The PR that edits a paired test also touches that test's owning spec file (WEB-UI, WEB-MANAGE, WEB-NOTEBOOK,
+    SRV-GOAL), since P7 runs per spec file.
   revised_ids: [FR-UI-3, FR-UI-6, FR-UI-11, FR-UI-13, FR-UI-15, FR-UI-30, FR-UI-31, FR-UI-32]
   proposed_revisions:
     - id: FR-UI-3
@@ -924,7 +928,9 @@ session_revision:
         Changed: web/src/app/app.test.tsx and web/src/app/design.test.tsx mount the list at `/lessons` instead of `/`;
         a new web/src/app/session-route.test.tsx: `/` renders WEB-SESSION's home through its lazy route with
         `withAreas` listing `session`, the four new routes, a bad route id renders not-found with no `/api/learner/`
-        request, `/#course-<id>` lands on `/lessons#course-<id>`, the not-found link targets `/lessons`.
+        request, `/#course-<id>` lands on `/lessons#course-<id>`, the not-found link targets `/lessons`. Paired, path
+        only (SRV-GOAL FR-GOAL-27): web/src/goal/page.test.tsx line 169 expects the "Back to the lessons" href
+        `/lessons` instead of `/`.
     - id: FR-UI-6
       text: >-
         As in force, at `/lessons` instead of `/`: the list, the Continue block (unchanged: published lessons of every
@@ -1015,6 +1021,9 @@ session_revision:
     English), FR-UI-31; web/src/notebook/lang-split.test.tsx line 110 (AppRoot at `/`, then the course heading),
     FR-UI-32 (a WEB-UI requirement; the file sits in WEB-NOTEBOOK's paths). FR-UI-31 and FR-UI-32 join `revised_ids`
     as path only, oracle unchanged.
+    **SRV-GOAL** (paired note at the end of SRV-GOAL.yaml): web/src/goal/page.test.tsx line 169 ("shows not-found and
+    errors": the "Back to the lessons" href `/` becomes `/lessons`), FR-GOAL-27. WEB-PLAN has no test of its done
+    link's href (paired note at the end of WEB-PLAN.yaml).
     **WEB-MANAGE** (paired note in WEB-MANAGE.yaml `session_pairing`): web/src/manage/course.test.tsx line 12 (the
     `mount` helper's default `path = '/'`) and line 136 (a direct AppRoot render at `/`); web/src/manage/lesson.test.tsx
     line 19 (the helper's default); web/src/manage/goal.test.tsx line 16 and web/src/manage/slot.test.tsx line 31
