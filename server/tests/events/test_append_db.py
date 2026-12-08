@@ -1,10 +1,10 @@
-"""SRV-EVENTS [db]: the `events` table (FR-EVENTS-41), `append` on the caller's transaction (FR-EVENTS-42), the
-payload bound (FR-EVENTS-40) and the refusals that execute no statement (INV-EVENTS-12).
+"""SRV-EVENTS [db]: the `events` table (FR-EVENTS-41), `append` on the caller's transaction (FR-EVENTS-42),
+the payload bound (FR-EVENTS-40) and the refusals that execute no statement (INV-EVENTS-12).
 
-Interpretation: "a registered secret value" is registered through a `Jobs` built with `secret_values` (the jobs
-test fixture `jobs_env`), as FR-EVENTS-42 says every `Jobs` adds its values to the process set. The strict-mode
-UUID case needs a kind with a UUID field, which the integrated registry lacks: that case swaps the registry that
-`append` reads through `monkeypatch.setattr(reader.events, "registry", ...)`.
+Interpretation: "a registered secret value" is registered through a `Jobs` built with `secret_values` (the
+jobs test fixture `jobs_env`), as FR-EVENTS-42 says every `Jobs` adds its values to the process set. The
+strict-mode UUID case needs a kind with a UUID field, which the integrated registry lacks: that case swaps the
+registry that `append` reads through `monkeypatch.setattr(reader.events, "registry", ...)`.
 
 @trace FR-EVENTS-40 FR-EVENTS-41 FR-EVENTS-42 INV-EVENTS-12
 """
@@ -36,10 +36,13 @@ async def test_a_rolled_back_caller_takes_its_event(pg: Pg) -> None:
     events = require_events()
     async with migrated_engine(pg) as engine:
         owner = await make_user(engine)
-        with pytest.raises(RuntimeError):
+        async def failing_caller() -> None:
             async with engine.begin() as conn:
                 await events.append(conn, "dev.ping", {"nonce": "n2"}, owner_id=owner)
                 raise RuntimeError("the caller's state change fails")
+
+        with pytest.raises(RuntimeError):
+            await failing_caller()
         assert await scalar(engine, "SELECT count(*) FROM events") == 0
 
 
@@ -49,7 +52,8 @@ async def test_stored_payload_is_the_full_model_dump_with_defaults(pg: Pg) -> No
         owner = await make_user(engine)
         async with engine.begin() as conn:
             event_id = await events.append(conn, "dev.ping", {"nonce": "abc"}, owner_id=owner)
-        assert await scalar(engine, "SELECT payload FROM events WHERE id = :i", i=event_id) == {"nonce": "abc"}
+        payload = await scalar(engine, "SELECT payload FROM events WHERE id = :i", i=event_id)
+        assert payload == {"nonce": "abc"}
 
 
 async def test_a_trace_is_recorded_inside_a_span_and_null_outside(pg: Pg) -> None:
@@ -140,7 +144,8 @@ async def test_a_uuid_given_as_a_string_is_accepted_and_strict_mode_refuses_nume
         count: int
 
     module = ModuleType("fake_uuid_kind")
-    module.EVENT_KINDS = (events.EventKind(name="test.with_uuid", payload=WithUuid, notify=False),)  # type: ignore[attr-defined]
+    kind = events.EventKind(name="test.with_uuid", payload=WithUuid, notify=False)
+    module.EVENT_KINDS = (kind,)  # type: ignore[attr-defined]
     monkeypatch.setattr(events, "registry", lambda: events.load_registry(modules=[module]))
     async with migrated_engine(pg) as engine:
         owner = await make_user(engine)
@@ -159,10 +164,13 @@ async def test_a_savepoint_rolled_back_by_a_handler_keeps_the_outer_append(pg: P
         owner = await make_user(engine)
         async with engine.begin() as conn:
             outer = await events.append(conn, "dev.ping", {"nonce": "outer"}, owner_id=owner)
-            with pytest.raises(RuntimeError):
+            async def inner_failure() -> None:
                 async with conn.begin_nested():
                     await events.append(conn, "dev.ping", {"nonce": "inner"}, owner_id=owner)
                     raise RuntimeError("handler savepoint rolled back")
+
+            with pytest.raises(RuntimeError):
+                await inner_failure()
         assert await scalar(engine, "SELECT count(*) FROM events WHERE id = :i", i=outer) == 1
         assert await scalar(engine, "SELECT count(*) FROM events") == 1
 
@@ -209,7 +217,9 @@ async def test_event_of_and_newest_of(pg: Pg) -> None:
             first = await events.append(conn, "dev.ping", {"nonce": "a"}, owner_id=owner)
             second = await events.append(conn, "dev.ping", {"nonce": "b"}, owner_id=owner)
         row = await _published(engine, "event_of", first)
-        assert row.id == first and row.kind == "dev.ping" and row.payload == {"nonce": "a"}
+        assert row.id == first
+        assert row.kind == "dev.ping"
+        assert row.payload == {"nonce": "a"}
         assert (await _published(engine, "newest_of", owner, "dev.ping")).id == second
         assert await _published(engine, "newest_of", owner, "dev.slept") is None
 

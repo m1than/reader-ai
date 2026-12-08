@@ -468,3 +468,7 @@ tests_planned:
 # FR-NOTIFY-6 links ("dated before its token's expiry"); the test expected it ignored. The update is now dated after the
 # expiry (ignored), and test_a_start_dated_before_expiry_links_when_pulled_after_it pins the link. The code already
 # follows FR-NOTIFY-6 (`date` not after `expires_at` links, `jobs._consume`), so no src change.
+# Green note 2026-12-08, lint (ruff, tests/notify only; no oracle changed): the `pg` fixture is no longer imported by the test
+# modules that take it as a parameter (pytest registers it from tests/notify/conftest.py; F811); long lines are wrapped at
+# 110 columns, imports are sorted, and the tests' helper strings are split. The conftest keeps `pg` for its own
+# `serving_env` and `notify_env` parameters (F811 noqa on those two lines).

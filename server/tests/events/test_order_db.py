@@ -1,10 +1,13 @@
-"""SRV-EVENTS [db]: position at commit (FR-EVENTS-43, FR-EVENTS-41's sequence and trigger), NOTIFY after commit, the
-lock-held case of INV-EVENTS-11, and the atomicity of a state change with its events (INV-EVENTS-10).
+"""SRV-EVENTS [db]: position at commit (FR-EVENTS-43, FR-EVENTS-41's sequence and trigger), NOTIFY after
+commit, the lock-held case of INV-EVENTS-11, and the atomicity of a state change with its events
+(INV-EVENTS-10).
 
-Interpretation: the commit-time failure of INV-EVENTS-10 is a deferred constraint trigger on a test state table,
-queued after the events are appended, so `events_commit` has drawn the position when it fails (FR-EVENTS-43: a
-deferred failure after the position leaves a hole in `pos`). The hypothesis case runs each example on its own
-database, since function-scoped fixtures do not reset between examples.
+Interpretation: the commit-time failure of INV-EVENTS-10 is a deferred constraint trigger on a test state
+table (the hypothesis case), or on `events` itself named after `events_commit` (the hole test), so
+`events_commit`
+has drawn the position when it fails (FR-EVENTS-43: a deferred failure after the position leaves a hole in
+`pos`). The hypothesis case runs each example on its own database, since function-scoped fixtures do not reset
+between examples.
 
 @trace FR-EVENTS-41 FR-EVENTS-43 INV-EVENTS-10 INV-EVENTS-11
 """
@@ -60,7 +63,9 @@ async def test_positions_follow_commit_order_not_insert_order(pg: Pg) -> None:
 async def test_the_sequence_is_cache_one(pg: Pg) -> None:
     require_events()
     async with migrated_engine(pg) as engine:
-        cache = await scalar(engine, "SELECT cache_size FROM pg_sequences WHERE sequencename = 'events_pos_seq'")
+        cache = await scalar(
+            engine, "SELECT cache_size FROM pg_sequences WHERE sequencename = 'events_pos_seq'"
+        )
         assert cache == 1
 
 
@@ -82,7 +87,8 @@ async def test_notify_carries_the_owner_after_commit_only(pg: Pg) -> None:
         owner = await make_user(engine)
         heard: list[str] = []
         async with engine.connect() as listener:
-            # AUTOCOMMIT as the production listener (listener.py): a notification is held until a transaction ends.
+            # AUTOCOMMIT as the production listener (listener.py): a notification is held until a
+            # transaction ends.
             await listener.execution_options(isolation_level="AUTOCOMMIT")
             raw = await listener.get_raw_connection()
             await raw.driver_connection.add_listener("reader_events", lambda *a: heard.append(a[-1]))
@@ -140,8 +146,8 @@ async def test_a_commit_time_failure_after_the_position_leaves_a_hole(pg: Pg) ->
     async with migrated_engine(pg) as engine:
         owner = await make_user(engine)
         async with engine.begin() as conn:
-            # Named after events_commit: PostgreSQL fires same-event triggers on one relation in name order, so the
-            # position is drawn first and this deferred failure comes after it at commit.
+            # Named after events_commit: PostgreSQL fires same-event triggers on one relation in name order,
+            # so the position is drawn first and this deferred failure comes after it at commit.
             await conn.execute(
                 text(
                     "CREATE FUNCTION zz_events_fail_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN"
@@ -150,8 +156,8 @@ async def test_a_commit_time_failure_after_the_position_leaves_a_hole(pg: Pg) ->
             )
             await conn.execute(
                 text(
-                    "CREATE CONSTRAINT TRIGGER zz_events_fail AFTER INSERT ON events DEFERRABLE INITIALLY DEFERRED"
-                    " FOR EACH ROW EXECUTE FUNCTION zz_events_fail_fn()"
+                    "CREATE CONSTRAINT TRIGGER zz_events_fail AFTER INSERT ON events"
+                    " DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION zz_events_fail_fn()"
                 )
             )
         assert await scalar(engine, "SELECT is_called FROM events_pos_seq") is False
@@ -179,7 +185,8 @@ def test_committed_events_are_exactly_those_of_committed_state_rows(
     pg_container: tuple[Pg, Any], steps: list[tuple[str, int]]
 ) -> None:
     """INV-EVENTS-10 (hypothesis): each transaction appends 0..3 events and writes a state row, with a failure
-    injected before the append, after it, or at commit; the committed events are those of the committed rows."""
+    injected before the append, after it, or at commit; the committed events are those of the committed
+    rows."""
     server, container = pg_container
     name = "h_" + secrets.token_hex(6)
     code, out = container.exec(["psql", "-U", "postgres", "-c", f"CREATE DATABASE {name}"])

@@ -1,6 +1,6 @@
-"""SRV-NOTIFY [unit]: the Telegram adapter (FR-NOTIFY-3) against a fake HTTP transport: VEC-NOTIFY-2 (spec/fixtures/
-SRV-NOTIFY/bot-api.yaml), the request shapes, the deadline, the link URL, a missing token, and the token canary
-(INV-NOTIFY-2) over httpx and httpcore at DEBUG.
+"""SRV-NOTIFY [unit]: the Telegram adapter (FR-NOTIFY-3) against a fake HTTP transport: VEC-NOTIFY-2
+(spec/fixtures/SRV-NOTIFY/bot-api.yaml), the request shapes, the deadline, the link URL, a missing token, and
+the token canary (INV-NOTIFY-2) over httpx and httpcore at DEBUG.
 
 @trace FR-NOTIFY-3 FR-NOTIFY-6 VEC-NOTIFY-2 INV-NOTIFY-2
 """
@@ -81,7 +81,8 @@ async def test_send_message_sends_the_chat_id_as_a_json_integer() -> None:
 async def test_get_updates_asks_for_messages_only_with_a_timeout_of_zero() -> None:
     bot = BotApi(answers=[(200, {"ok": True, "result": []})])
     async with notifier(bot) as client:
-        assert await client.call("getUpdates", {"limit": 100, "timeout": 0, "allowed_updates": ["message"]}) == []
+        pull = {"limit": 100, "timeout": 0, "allowed_updates": ["message"]}
+        assert await client.call("getUpdates", pull) == []
     body = bot.calls[0][1]
     assert body == {"limit": 100, "timeout": 0, "allowed_updates": ["message"]}
     assert "offset" not in body
@@ -148,7 +149,8 @@ async def test_the_token_never_appears_in_a_log_record_or_an_error(caplog: pytes
     caplog.set_level(logging.DEBUG)
     for name in ("httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.DEBUG)
-    bot = BotApi(answers=[(502, {"ok": False, "error_code": 502, "description": BOT_TOKEN}), httpx.ConnectError("x")])
+    failing = (502, {"ok": False, "error_code": 502, "description": BOT_TOKEN})
+    bot = BotApi(answers=[failing, httpx.ConnectError("x")])
     error = need("reader.notify.port").DeliveryError
     telegram = need("reader.notify.telegram")
     for _ in range(2):

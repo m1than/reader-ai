@@ -1,8 +1,9 @@
-"""SRV-EVENTS [db]: the dev routes of the stage-2 live check (FR-EVENTS-45) and the `dev.sleep` job kind (FR-EVENTS-46).
+"""SRV-EVENTS [db]: the dev routes of the stage-2 live check (FR-EVENTS-45) and the `dev.sleep` job kind
+(FR-EVENTS-46).
 
-Interpretation: the integrated catalog (`reader.jobs.catalog.load_kinds()`) is the Jobs catalog of every test here;
-the worker runs with `reader.jobs.worker.run(..., lane="main")` as in the lanes tests. The rp_id refusal is
-tested with an instance URL other than localhost (the api_client fixture's `url`).
+Interpretation: the integrated catalog (`reader.jobs.catalog.load_kinds()`) is the Jobs catalog of every test
+here; the worker runs with `reader.jobs.worker.run(..., lane="main")` as in the lanes tests. The rp_id
+refusal is tested with an instance URL other than localhost (the api_client fixture's `url`).
 
 @trace FR-EVENTS-45 FR-EVENTS-46
 """
@@ -43,13 +44,16 @@ async def _run_main(env: Any, until: Any, timeout_s: float = 60) -> None:
             await task
 
 
-async def test_dev_routes_answer_404_for_a_learner_and_for_a_non_localhost_instance(pg: Pg, tmp_path: Path) -> None:
+async def test_dev_routes_answer_404_for_a_learner_and_for_a_non_localhost_instance(
+    pg: Pg, tmp_path: Path
+) -> None:
     require_events()
     async with api_client(pg, tmp_path, handle="anna") as learner:
         response = await learner.post("/api/dev/ping", json={})
         assert response.status_code == 404
         assert response.json()["error"] == "not_found"
-    async with api_client(pg, tmp_path / "remote", handle="ivan", url="https://reader.example.test") as remote:
+    remote_url = "https://reader.example.test"
+    async with api_client(pg, tmp_path / "remote", handle="ivan", url=remote_url) as remote:
         response = await remote.post("/api/dev/ping", json={})
         assert response.status_code == 404
         assert response.json()["error"] == "not_found"
@@ -102,32 +106,42 @@ async def test_sleep_answers_202_and_enqueues_dev_sleep(pg: Pg, tmp_path: Path) 
         assert queued == [("dev.sleep", "dev")]
 
 
-async def test_a_worker_run_writes_the_one_dev_slept_and_the_status_route_reports_it(pg: Pg, tmp_path: Path) -> None:
+async def test_a_worker_run_writes_the_one_dev_slept_and_the_status_route_reports_it(
+    pg: Pg, tmp_path: Path
+) -> None:
     require_events()
-    async with jobs_env(pg, kinds=_catalog()) as env:
-        async with api_client(pg, tmp_path, jobs=env.jobs) as client:
-            await client.post("/api/dev/sleep", json={"seconds": 1, "nonce": "run-1"})
-            await _run_main(env, lambda: _slept(env, "run-1"))
-            status = await client.get("/api/dev/sleep/run-1")
+    async with (
+        jobs_env(pg, kinds=_catalog()) as env,
+        api_client(pg, tmp_path, jobs=env.jobs) as client,
+    ):
+        await client.post("/api/dev/sleep", json={"seconds": 1, "nonce": "run-1"})
+        await _run_main(env, lambda: _slept(env, "run-1"))
+        status = await client.get("/api/dev/sleep/run-1")
     assert status.status_code == 200
     assert status.json() == {"status": "succeeded", "slept": 1}
 
 
 async def _slept(env: Any, nonce: str) -> bool:
-    count = await env.scalar("SELECT count(*) FROM events WHERE kind = 'dev.slept' AND payload->>'nonce' = :n", n=nonce)
+    count = await env.scalar(
+        "SELECT count(*) FROM events WHERE kind = 'dev.slept' AND payload->>'nonce' = :n", n=nonce
+    )
     return bool(count)
 
 
-async def test_a_run_killed_mid_sleep_is_re_enqueued_and_writes_one_dev_slept(pg: Pg, tmp_path: Path) -> None:
+async def test_a_run_killed_mid_sleep_is_re_enqueued_and_writes_one_dev_slept(
+    pg: Pg, tmp_path: Path
+) -> None:
     require_events()
-    async with jobs_env(pg, kinds=_catalog()) as env:
-        async with api_client(pg, tmp_path, jobs=env.jobs) as client:
-            await client.post("/api/dev/sleep", json={"seconds": 2, "nonce": "kill-1"})
-            stalled = await env.stall_next()
-            assert stalled is not None
-            await env.jobs.sweep(stalled_after_s=0)
-            await _run_main(env, lambda: _slept(env, "kill-1"))
-            status = await client.get("/api/dev/sleep/kill-1")
+    async with (
+        jobs_env(pg, kinds=_catalog()) as env,
+        api_client(pg, tmp_path, jobs=env.jobs) as client,
+    ):
+        await client.post("/api/dev/sleep", json={"seconds": 2, "nonce": "kill-1"})
+        stalled = await env.stall_next()
+        assert stalled is not None
+        await env.jobs.sweep(stalled_after_s=0)
+        await _run_main(env, lambda: _slept(env, "kill-1"))
+        status = await client.get("/api/dev/sleep/kill-1")
     assert status.json()["slept"] == 1
     assert status.json()["status"] == "succeeded"
 

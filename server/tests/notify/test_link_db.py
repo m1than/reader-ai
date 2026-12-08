@@ -1,6 +1,6 @@
-"""SRV-NOTIFY [db]: linking a Telegram chat by the one-time `/start <token>` deep link, pulled with getUpdates by the
-pump (FR-NOTIFY-6), with a fake Bot API. Covers the pull's rules, the offset, the confirmation send and INV-NOTIFY-3
-(a link token links at most one chat, once, from a message dated before it expired).
+"""SRV-NOTIFY [db]: linking a Telegram chat by the one-time `/start <token>` deep link, pulled with getUpdates
+by the pump (FR-NOTIFY-6), with a fake Bot API. Covers the pull's rules, the offset, the confirmation send and
+INV-NOTIFY-3 (a link token links at most one chat, once, from a message dated before it expired).
 
 @trace FR-NOTIFY-6 INV-NOTIFY-3
 """
@@ -25,7 +25,6 @@ from .conftest import (
     make_user,
     notify_env,
     now_utc,
-    pg,  # noqa: F401
     rows,
     run_pump,
     scalar,
@@ -39,7 +38,8 @@ CONFIRMATION = "Готово: этот чат будет получать уве
 
 
 async def issue(engine: Any, owner: Any, *, expires_at_offset: timedelta = timedelta(minutes=10)) -> str:
-    """A `telegram` link token as FR-NOTIFY-5 stores it: the sha256 of the plain value, expiring at now + offset."""
+    """A `telegram` link token as FR-NOTIFY-5 stores it: the sha256 of the plain value, expiring at now plus
+    the offset."""
     token = secrets.token_urlsafe(24)
     digest = hashlib.sha256(token.encode()).digest()
     await execute(
@@ -58,11 +58,15 @@ def start(token: str) -> str:
 
 
 async def link_of(engine: Any, owner: Any) -> list[Any]:
-    return await rows(engine, "SELECT address FROM notify_links WHERE owner_id = :o AND channel = 'telegram'", o=owner)
+    return await rows(
+        engine, "SELECT address FROM notify_links WHERE owner_id = :o AND channel = 'telegram'", o=owner
+    )
 
 
 async def linked_events(engine: Any, owner: Any) -> list[Any]:
-    return await rows(engine, "SELECT payload FROM events WHERE owner_id = :o AND kind = 'notify.linked'", o=owner)
+    return await rows(
+        engine, "SELECT payload FROM events WHERE owner_id = :o AND kind = 'notify.linked'", o=owner
+    )
 
 
 async def test_a_pull_links_consumes_appends_and_stores_the_offset(pg: Pg) -> None:
@@ -70,13 +74,15 @@ async def test_a_pull_links_consumes_appends_and_stores_the_offset(pg: Pg) -> No
     async with notify_env(pg, bot) as env:
         owner = await make_user(env.engine)
         token = await issue(env.engine, owner)
-        bot.by_method["getUpdates"] = (200, {"ok": True, "result": [update_for(10, start(token), date=now_utc())]})
+        update = update_for(10, start(token), date=now_utc())
+        bot.by_method["getUpdates"] = (200, {"ok": True, "result": [update]})
         await run_pump(env)
         assert await link_of(env.engine, owner) == [(str(CHAT_ID),)]
         assert await linked_events(env.engine, owner) == [({"channel": "telegram"},)]
         assert await scalar(env.engine, "SELECT update_offset FROM notify_telegram_state WHERE id = 1") == 11
         assert bot.sent_texts() == [CONFIRMATION]
-        assert await scalar(env.engine, "SELECT count(*) FROM notify_link_tokens WHERE consumed_at IS NULL") == 0
+        unconsumed = "SELECT count(*) FROM notify_link_tokens WHERE consumed_at IS NULL"
+        assert await scalar(env.engine, unconsumed) == 0
 
 
 async def test_a_start_dated_before_expiry_but_pulled_after_it_still_links(pg: Pg) -> None:
@@ -97,14 +103,15 @@ async def test_a_start_dated_after_expiry_is_ignored(pg: Pg) -> None:
     async with notify_env(pg, bot) as env:
         owner = await make_user(env.engine)
         token = await issue(env.engine, owner, expires_at_offset=-timedelta(seconds=60))
-        bot.by_method["getUpdates"] = (200, {"ok": True, "result": [update_for(5, start(token), date=now_utc())]})
+        update = update_for(5, start(token), date=now_utc())
+        bot.by_method["getUpdates"] = (200, {"ok": True, "result": [update]})
         await run_pump(env)
         assert await link_of(env.engine, owner) == []
 
 
 async def test_a_start_dated_before_expiry_links_when_pulled_after_it(pg: Pg) -> None:
-    """FR-NOTIFY-6: the `/start`'s own `date` decides, not the pull time: a /start sent before its token expired
-    links, even though the token has expired by the pull."""
+    """FR-NOTIFY-6: the `/start`'s own `date` decides, not the pull time: a /start sent before its token
+    expired links, even though the token has expired by the pull."""
     bot = BotApi()
     async with notify_env(pg, bot) as env:
         owner = await make_user(env.engine)
@@ -166,7 +173,8 @@ async def test_a_stale_offset_is_omitted_from_the_pull(pg: Pg) -> None:
         await issue(env.engine, owner)
         await execute(
             env.engine,
-            "INSERT INTO notify_telegram_state (id, update_offset, updated_at) VALUES (1, 500, now() - interval '25 hours')",
+            "INSERT INTO notify_telegram_state (id, update_offset, updated_at)"
+            " VALUES (1, 500, now() - interval '25 hours')",
         )
         await run_pump(env)
     (body,) = [body for method, body in bot.calls if method == "getUpdates"]
@@ -185,7 +193,8 @@ async def test_an_empty_pull_writes_nothing(pg: Pg) -> None:
 async def test_one_get_updates_per_pump_drains_a_backlog_over_pumps(pg: Pg) -> None:
     def batch(body: dict[str, Any]) -> Any:
         start_id = int(body.get("offset", 1))
-        return (200, {"ok": True, "result": [update_for(i, "noise", date=now_utc()) for i in range(start_id, start_id + 100)]})
+        updates = [update_for(i, "noise", date=now_utc()) for i in range(start_id, start_id + 100)]
+        return (200, {"ok": True, "result": updates})
 
     bot = BotApi(by_method={"getUpdates": batch})
     async with notify_env(pg, bot) as env:
@@ -228,7 +237,8 @@ async def test_a_hanging_confirmation_send_does_not_undo_the_link(pg: Pg) -> Non
     async with notify_env(pg, bot) as env:
         owner = await make_user(env.engine)
         token = await issue(env.engine, owner)
-        bot.by_method["getUpdates"] = (200, {"ok": True, "result": [update_for(9, start(token), date=now_utc())]})
+        update = update_for(9, start(token), date=now_utc())
+        bot.by_method["getUpdates"] = (200, {"ok": True, "result": [update]})
         await run_pump(env)
         assert await link_of(env.engine, owner) == [(str(CHAT_ID),)]
 

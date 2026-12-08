@@ -1,6 +1,7 @@
-"""SRV-NOTIFY [db]: the bot-token canary (INV-NOTIFY-2). The token and a link token must not appear in any log record
-of any logger at DEBUG (httpx, httpcore and procrastinate included), in any notify, event or job table, in job
-arguments, or in an HTTP response, across a successful send, a pull and each VEC-NOTIFY-2 failure class.
+"""SRV-NOTIFY [db]: the bot-token canary (INV-NOTIFY-2). The token and a link token must not appear in any log
+record of any logger at DEBUG (httpx, httpcore and procrastinate included), in any notify, event or job
+table, in job arguments, or in an HTTP response, across a successful send, a pull and each VEC-NOTIFY-2
+failure class.
 
 @trace INV-NOTIFY-2 FR-NOTIFY-3 FR-NOTIFY-15
 """
@@ -28,7 +29,6 @@ from .conftest import (
     migrated_engine,
     notify_env,
     now_utc,
-    pg,  # noqa: F401
     publish,
     rows,
     run_pump,
@@ -49,7 +49,15 @@ TABLES = (
 )
 FAILURES: list[Any] = [
     (500, {"ok": False, "error_code": 500, "description": f"echo {BOT_TOKEN}"}),
-    (429, {"ok": False, "error_code": 429, "description": "Too Many Requests", "parameters": {"retry_after": 1}}),
+    (
+        429,
+        {
+            "ok": False,
+            "error_code": 429,
+            "description": "Too Many Requests",
+            "parameters": {"retry_after": 1},
+        },
+    ),
     (403, {"ok": False, "error_code": 403, "description": "Forbidden: bot was blocked by the user"}),
     ("raw", "<html>unavailable</html>"),
     httpx.ConnectError(f"connect failed for bot{BOT_TOKEN}"),
@@ -58,17 +66,17 @@ FAILURES: list[Any] = [
 
 
 @pytest.fixture(autouse=True)
-def _debug_everywhere(caplog: pytest.LogCaptureFixture) -> Any:
+def _debug_everywhere(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.DEBUG)
     for name in ("", "httpx", "httpcore", "procrastinate", "reader", "reader.notify"):
         logging.getLogger(name).setLevel(logging.DEBUG)
-    yield
 
 
 async def dump_tables(engine: Any) -> str:
     parts = []
     for table in TABLES:
-        for row in await rows(engine, f"SELECT row_to_json(t)::text FROM {table} t"):
+        # the table names are this module's TABLES constant, never input
+        for row in await rows(engine, f"SELECT row_to_json(t)::text FROM {table} t"):  # noqa: S608
             parts.append(str(row[0]))
     return "\n".join(parts)
 

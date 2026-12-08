@@ -732,7 +732,8 @@ MANAGE_ROUTES = {
 }
 
 
-# SRV-EVENTS FR-EVENTS-44: the SSE stream never ends, so a plain GET would wait forever; its own tests cover it.
+# SRV-EVENTS FR-EVENTS-44: the SSE stream never ends, so a plain GET would wait forever; its own tests
+# cover it.
 STREAMING = frozenset({("GET", "/api/events")})
 
 

@@ -1,11 +1,12 @@
-"""SRV-EVENTS [db, in-process uvicorn]: `GET /api/events` (FR-EVENTS-44): authentication, Last-Event-ID validation,
-the start message and resume, owner isolation, keepalive, the session re-check, the per-user stream bound, the
-listener's restart, shutdown with an open stream (`timeout_graceful_shutdown`), the log lines, the exactly-once
-reader of INV-EVENTS-11, and the latency print of NFR-EVENTS-1.
+"""SRV-EVENTS [db, in-process uvicorn]: `GET /api/events` (FR-EVENTS-44): authentication, Last-Event-ID
+validation, the start message and resume, owner isolation, keepalive, the session re-check, the per-user
+stream bound, the listener's restart, shutdown with an open stream (`timeout_graceful_shutdown`), the log
+lines, the exactly-once reader of INV-EVENTS-11, and the latency print of NFR-EVENTS-1.
 
 Interpretation: the session re-check interval is `reader.events.routes.SESSION_RECHECK_S` (spec: 60 s); the
-revocation test monkeypatches it to 1 s. Revocation deletes the user's rows of SRV-AUTH's `sessions` table. The
-stream is read with httpx over a uvicorn server task of this event loop (the engine's connections belong to it).
+revocation test monkeypatches it to 1 s. Revocation deletes the user's rows of SRV-AUTH's `sessions` table.
+The stream is read with httpx over a uvicorn server task of this event loop (the engine's connections belong
+to it).
 A start message is an SSE message with only `id` (no `data`): the reader's helper returns it as `{"id": ...}`.
 
 @trace FR-EVENTS-44 INV-EVENTS-11 NFR-EVENTS-1
@@ -25,7 +26,7 @@ import httpx
 import pytest
 from sqlalchemy import text
 
-from .conftest import ORIGIN, Pg, api_client, make_user, migrated_engine, require_events, served, scalar
+from .conftest import ORIGIN, Pg, api_client, make_user, migrated_engine, require_events, scalar, served
 
 pytestmark = pytest.mark.anyio
 
@@ -35,9 +36,10 @@ async def _read(
     base: str,
     headers: dict[str, str] | None = None,
     count: int = 1,
-    timeout: float = 20.0,
+    timeout: float = 20.0,  # noqa: ASYNC109 (the reader's own deadline)
 ) -> list[dict[str, str]]:
-    """The first `count` SSE messages (a message ends at a blank line; comments are skipped). Checks the headers."""
+    """The first `count` SSE messages (a message ends at a blank line; comments are skipped). Checks the
+    headers."""
     messages: list[dict[str, str]] = []
     current: dict[str, str] = {}
     async with asyncio.timeout(timeout):
@@ -56,14 +58,14 @@ async def _read(
                 if line.startswith(":"):
                     continue
                 key, _, value = line.partition(": ")
-                if key == "retry":  # the connection's reconnect hint (FR-EVENTS-44), not a field of the message
+                if key == "retry":  # the reconnect hint (FR-EVENTS-44), not a field of the message
                     continue
                 current[key] = value
     return messages
 
 
 def _client(api: httpx.AsyncClient) -> httpx.AsyncClient:
-    """A client for the served app that carries `api`'s session cookie (the stream needs a session, FR-EVENTS-44)."""
+    """A client for the served app that carries `api`'s session cookie (the stream needs a session)."""
     return httpx.AsyncClient(timeout=30, headers={"Origin": ORIGIN}, cookies=api.cookies)
 
 
@@ -76,8 +78,10 @@ async def test_without_a_session_the_stream_answers_401(pg: Pg, tmp_path: Path) 
     assert response.json()["error"] == "unauthenticated"
 
 
-@pytest.mark.parametrize("value", ["+5", "1_0", "١", "1" * 20, str(2**63)])
-async def test_last_event_id_refusals_answer_400_before_the_stream(pg: Pg, tmp_path: Path, value: str) -> None:
+@pytest.mark.parametrize("value", ["+5", "1_0", "\N{ARABIC-INDIC DIGIT ONE}", "1" * 20, str(2**63)])
+async def test_last_event_id_refusals_answer_400_before_the_stream(
+    pg: Pg, tmp_path: Path, value: str
+) -> None:
     require_events()
     async with api_client(pg, tmp_path) as client:
         # httpx sends header values as ASCII text only: the value goes as the UTF-8 bytes a client would send.
@@ -92,13 +96,16 @@ async def test_the_start_message_then_events_after_the_head(pg: Pg, tmp_path: Pa
         owner = await make_user(engine)
         async with engine.begin() as conn:
             old = await events.append(conn, "dev.ping", {"nonce": "old"}, owner_id=owner)
-        async with api_client(pg, tmp_path, handle="ivan") as api:
-            async with served(api._transport.app) as base, _client(api) as client:
-                stream = asyncio.create_task(_read(client, base, count=2))
-                await asyncio.sleep(1.0)
-                async with engine.begin() as conn:
-                    new = await events.append(conn, "dev.ping", {"nonce": "new"}, owner_id=owner)
-                got = await stream
+        async with (
+            api_client(pg, tmp_path, handle="ivan") as api,
+            served(api._transport.app) as base,
+            _client(api) as client,
+        ):
+            stream = asyncio.create_task(_read(client, base, count=2))
+            await asyncio.sleep(1.0)
+            async with engine.begin() as conn:
+                new = await events.append(conn, "dev.ping", {"nonce": "new"}, owner_id=owner)
+            got = await stream
     assert got[0] == {"id": str(old)}  # the start message: at the head, no data
     assert got[1]["id"] == str(new)
     assert got[1]["event"] == "dev.ping"
@@ -112,10 +119,13 @@ async def test_resume_after_n_and_above_the_head(pg: Pg, tmp_path: Path) -> None
         async with engine.begin() as conn:
             for n in range(3):
                 ids.append(await events.append(conn, "dev.ping", {"nonce": f"r{n}"}, owner_id=owner))
-    async with api_client(pg, tmp_path) as api:
-        async with served(api._transport.app) as base, _client(api) as client:
-            resumed = await _read(client, base, {"Last-Event-ID": str(ids[0])}, count=3)
-            above = await _read(client, base, {"Last-Event-ID": str(10**12)}, count=1)
+    async with (
+        api_client(pg, tmp_path) as api,
+        served(api._transport.app) as base,
+        _client(api) as client,
+    ):
+        resumed = await _read(client, base, {"Last-Event-ID": str(ids[0])}, count=3)
+        above = await _read(client, base, {"Last-Event-ID": str(10**12)}, count=1)
     assert [m["id"] for m in resumed[1:]] == [str(ids[1]), str(ids[2])]
     assert above == [{"id": str(ids[-1])}]  # resumes at the head, not beyond it
 
@@ -127,28 +137,34 @@ async def test_a_stream_carries_only_the_callers_events(pg: Pg, tmp_path: Path) 
         anna = await make_user(engine, handle="anna", role="learner")
         async with engine.begin() as conn:
             await events.append(conn, "dev.ping", {"nonce": "anna-only"}, owner_id=anna)
-        async with api_client(pg, tmp_path, handle="ivan") as api:
-            async with served(api._transport.app) as base, _client(api) as client:
-                stream = asyncio.create_task(_read(client, base, {"Last-Event-ID": "0"}, count=2, timeout=8))
-                await asyncio.sleep(0.5)
-                async with engine.begin() as conn:
-                    mine = await events.append(conn, "dev.ping", {"nonce": "ivan-own"}, owner_id=ivan)
-                got = await stream
+        async with (
+            api_client(pg, tmp_path, handle="ivan") as api,
+            served(api._transport.app) as base,
+            _client(api) as client,
+        ):
+            stream = asyncio.create_task(_read(client, base, {"Last-Event-ID": "0"}, count=2, timeout=8))
+            await asyncio.sleep(0.5)
+            async with engine.begin() as conn:
+                mine = await events.append(conn, "dev.ping", {"nonce": "ivan-own"}, owner_id=ivan)
+            got = await stream
     assert [m.get("id") for m in got[1:]] == [str(mine)]
 
 
 async def test_a_keepalive_comment_arrives_every_fifteen_seconds(pg: Pg, tmp_path: Path) -> None:
     require_events()
-    async with api_client(pg, tmp_path) as api:
-        async with served(api._transport.app) as base, _client(api) as client:
-            async with client.stream("GET", f"{base}/api/events") as response:
-                async with asyncio.timeout(25):
-                    async for line in response.aiter_lines():
-                        if line.startswith(":"):
-                            assert line == ": keepalive"
-                            break
-                    else:
-                        pytest.fail("no keepalive comment")
+    async with (
+        api_client(pg, tmp_path) as api,
+        served(api._transport.app) as base,
+        _client(api) as client,
+        client.stream("GET", f"{base}/api/events") as response,
+        asyncio.timeout(25),
+    ):
+        async for line in response.aiter_lines():
+            if line.startswith(":"):
+                assert line == ": keepalive"
+                break
+        else:
+            pytest.fail("no keepalive comment")
 
 
 async def test_a_revoked_session_ends_the_stream_within_the_recheck(
@@ -158,14 +174,17 @@ async def test_a_revoked_session_ends_the_stream_within_the_recheck(
     from reader.events import routes
 
     monkeypatch.setattr(routes, "SESSION_RECHECK_S", 1.0)
-    async with api_client(pg, tmp_path, handle="ivan") as api:
-        async with served(api._transport.app) as base, _client(api) as client:
-            started = time.monotonic()
-            stream = asyncio.create_task(_read(client, base, count=99, timeout=20))
-            await asyncio.sleep(0.5)
-            async with migrated_engine(pg) as engine:
-                await execute_revoke(engine)
-            messages = await stream
+    async with (
+        api_client(pg, tmp_path, handle="ivan") as api,
+        served(api._transport.app) as base,
+        _client(api) as client,
+    ):
+        started = time.monotonic()
+        stream = asyncio.create_task(_read(client, base, count=99, timeout=20))
+        await asyncio.sleep(0.5)
+        async with migrated_engine(pg) as engine:
+            await execute_revoke(engine)
+        messages = await stream
     assert time.monotonic() - started < 20
     assert len(messages) >= 1  # the start message arrived before the session ended
 
@@ -179,39 +198,46 @@ async def test_the_ninth_stream_of_one_user_answers_429_and_a_closed_one_frees_i
     pg: Pg, tmp_path: Path
 ) -> None:
     require_events()
-    async with api_client(pg, tmp_path) as api:
-        async with served(api._transport.app) as base, _client(api) as client:
-            holders = [asyncio.create_task(_read(client, base, count=99, timeout=10)) for _ in range(8)]
-            await asyncio.sleep(1.0)
-            ninth = await client.get(f"{base}/api/events")
-            assert ninth.status_code == 429
-            assert ninth.json()["error"] == "too_many_streams"
-            holders[0].cancel()
-            await asyncio.sleep(1.0)
-            # a stream answers 200 at once but never ends: read the status and close, do not wait for the body
-            async with client.stream("GET", f"{base}/api/events", timeout=5) as again:
-                assert again.status_code == 200
-            for task in holders[1:]:
-                task.cancel()
+    async with (
+        api_client(pg, tmp_path) as api,
+        served(api._transport.app) as base,
+        _client(api) as client,
+    ):
+        holders = [asyncio.create_task(_read(client, base, count=99, timeout=10)) for _ in range(8)]
+        await asyncio.sleep(1.0)
+        ninth = await client.get(f"{base}/api/events")
+        assert ninth.status_code == 429
+        assert ninth.json()["error"] == "too_many_streams"
+        holders[0].cancel()
+        await asyncio.sleep(1.0)
+        # a stream answers 200 at once but never ends: read the status and close, do not wait for the body
+        async with client.stream("GET", f"{base}/api/events", timeout=5) as again:
+            assert again.status_code == 200
+        for task in holders[1:]:
+            task.cancel()
 
 
 async def test_the_listener_is_restarted_and_events_still_arrive(pg: Pg, tmp_path: Path) -> None:
     events = require_events()
     async with migrated_engine(pg) as engine:
         owner = await make_user(engine)
-        async with api_client(pg, tmp_path) as api:
-            async with served(api._transport.app) as base, _client(api) as client:
-                stream = asyncio.create_task(_read(client, base, {"Last-Event-ID": "0"}, count=2, timeout=40))
-                await asyncio.sleep(1.0)
-                pid = await scalar(
-                    engine, "SELECT pid FROM pg_stat_activity WHERE query LIKE 'LISTEN reader_events%' LIMIT 1"
+        async with (
+            api_client(pg, tmp_path) as api,
+            served(api._transport.app) as base,
+            _client(api) as client,
+        ):
+            stream = asyncio.create_task(_read(client, base, {"Last-Event-ID": "0"}, count=2, timeout=40))
+            await asyncio.sleep(1.0)
+            listening = "SELECT pid FROM pg_stat_activity WHERE query LIKE 'LISTEN reader_events%' LIMIT 1"
+            pid = await scalar(engine, listening)
+            async with engine.begin() as conn:
+                await conn.execute(text("SELECT pg_terminate_backend(:p)"), {"p": pid})
+            async with engine.begin() as conn:
+                event_id = await events.append(
+                    conn, "dev.ping", {"nonce": "after-kill"}, owner_id=owner
                 )
-                async with engine.begin() as conn:
-                    await conn.execute(text("SELECT pg_terminate_backend(:p)"), {"p": pid})
-                async with engine.begin() as conn:
-                    event_id = await events.append(conn, "dev.ping", {"nonce": "after-kill"}, owner_id=owner)
-                started = time.monotonic()
-                got = await stream
+            started = time.monotonic()
+            got = await stream
     assert got[1]["id"] == str(event_id)
     assert time.monotonic() - started < 15
 
@@ -242,9 +268,12 @@ async def test_logs_name_the_user_and_never_a_payload(
         async with engine.begin() as conn:
             await events.append(conn, "dev.ping", {"nonce": "PAYLOAD-CANARY-31"}, owner_id=owner)
     caplog.set_level(logging.DEBUG)
-    async with api_client(pg, tmp_path) as api:
-        async with served(api._transport.app) as base, _client(api) as client:
-            await _read(client, base, {"Last-Event-ID": "0"}, count=2)
+    async with (
+        api_client(pg, tmp_path) as api,
+        served(api._transport.app) as base,
+        _client(api) as client,
+    ):
+        await _read(client, base, {"Last-Event-ID": "0"}, count=2)
     logged = "\n".join(r.getMessage() for r in caplog.records)
     assert "PAYLOAD-CANARY-31" not in logged
     assert str(owner) in logged
@@ -253,37 +282,42 @@ async def test_logs_name_the_user_and_never_a_payload(
 async def test_two_appenders_and_random_reconnects_deliver_each_event_once_in_order(
     pg: Pg, tmp_path: Path
 ) -> None:
-    """INV-EVENTS-11: 4 appenders x 100 events over 2 owners; the reader (ivan) reconnects at 10 random points.
-    Ivan's events are the appenders' even-numbered ones, 200 in all."""
+    """INV-EVENTS-11: 4 appenders x 100 events over 2 owners; the reader (ivan) reconnects at 10 random
+    points. Ivan's events are the appenders' even-numbered ones, 200 in all."""
     events = require_events()
-    rng = random.Random(11)
+    rng = random.Random(11)  # noqa: S311 (a seeded test schedule, not a secret)
     async with migrated_engine(pg) as engine:
         ivan = await make_user(engine, handle="ivan")
         anna = await make_user(engine, handle="anna", role="learner")
         owners = [ivan, anna]
 
         async def appender(seed: int) -> None:
-            local = random.Random(seed)
+            local = random.Random(seed)  # noqa: S311 (a seeded test schedule, not a secret)
             for n in range(100):
                 async with engine.begin() as conn:
-                    await events.append(conn, "dev.ping", {"nonce": f"a{seed}-{n}"}, owner_id=owners[seed % 2])
+                    await events.append(
+                        conn, "dev.ping", {"nonce": f"a{seed}-{n}"}, owner_id=owners[seed % 2]
+                    )
                 await asyncio.sleep(local.random() * 0.01)
 
-        async with api_client(pg, tmp_path, handle="ivan") as api:
-            async with served(api._transport.app) as base, _client(api) as client:
-                writers = [asyncio.create_task(appender(s)) for s in range(4)]
-                cuts = sorted(rng.sample(range(1, 200), 10))
-                received: list[int] = []
-                last = "0"
-                while len(received) < 200:
-                    # each cut is an absolute position in the reader's stream: a connection reads up to it
-                    cut = cuts.pop(0) if cuts else 200
-                    take = (cut - len(received)) + 1  # + the start message
-                    for message in await _read(client, base, {"Last-Event-ID": last}, count=take, timeout=60):
-                        if "data" in message:
-                            received.append(int(message["id"]))
-                            last = message["id"]
-                await asyncio.gather(*writers)
+        async with (
+            api_client(pg, tmp_path, handle="ivan") as api,
+            served(api._transport.app) as base,
+            _client(api) as client,
+        ):
+            writers = [asyncio.create_task(appender(s)) for s in range(4)]
+            cuts = sorted(rng.sample(range(1, 200), 10))
+            received: list[int] = []
+            last = "0"
+            while len(received) < 200:
+                # each cut is an absolute position in the reader's stream: a connection reads up to it
+                cut = cuts.pop(0) if cuts else 200
+                take = (cut - len(received)) + 1  # + the start message
+                for message in await _read(client, base, {"Last-Event-ID": last}, count=take, timeout=60):
+                    if "data" in message:
+                        received.append(int(message["id"]))
+                        last = message["id"]
+            await asyncio.gather(*writers)
         expected = await scalar(engine, "SELECT count(*) FROM events WHERE owner_id = :o", o=ivan)
     assert expected == 200
     assert received == sorted(received)
@@ -291,22 +325,29 @@ async def test_two_appenders_and_random_reconnects_deliver_each_event_once_in_or
 
 
 async def test_a_latency_print_over_two_hundred_events(pg: Pg, tmp_path: Path) -> None:
-    """NFR-EVENTS-1: p50 and p95 from an append's commit to the SSE client receiving it, printed; the threshold is
-    checked on the owner's Mac at the stage-2 live check."""
+    """NFR-EVENTS-1: p50 and p95 from an append's commit to the SSE client receiving it, printed; the
+    threshold is checked on the owner's Mac at the stage-2 live check."""
     events = require_events()
     async with migrated_engine(pg) as engine:
         owner = await make_user(engine)
         committed: dict[str, float] = {}
-        async with api_client(pg, tmp_path) as api:
-            async with served(api._transport.app) as base, _client(api) as client:
-                reader = asyncio.create_task(_read(client, base, {"Last-Event-ID": "0"}, count=201, timeout=120))
-                await asyncio.sleep(1.0)
-                for n in range(200):
-                    async with engine.begin() as conn:
-                        event_id = await events.append(conn, "dev.ping", {"nonce": f"l{n}"}, owner_id=owner)
-                    committed[str(event_id)] = time.monotonic()
-                messages = await reader
-    latencies = sorted((time.monotonic() - committed[m["id"]]) * 1000 for m in messages[1:] if m["id"] in committed)
+        async with (
+            api_client(pg, tmp_path) as api,
+            served(api._transport.app) as base,
+            _client(api) as client,
+        ):
+            reader = asyncio.create_task(
+                _read(client, base, {"Last-Event-ID": "0"}, count=201, timeout=120)
+            )
+            await asyncio.sleep(1.0)
+            for n in range(200):
+                async with engine.begin() as conn:
+                    event_id = await events.append(conn, "dev.ping", {"nonce": f"l{n}"}, owner_id=owner)
+                committed[str(event_id)] = time.monotonic()
+            messages = await reader
+    latencies = sorted(
+        (time.monotonic() - committed[m["id"]]) * 1000 for m in messages[1:] if m["id"] in committed
+    )
     assert len(latencies) == 200
     p50 = latencies[len(latencies) // 2]
     p95 = latencies[int(len(latencies) * 0.95) - 1]

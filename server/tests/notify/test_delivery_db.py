@@ -1,9 +1,9 @@
 """SRV-NOTIFY [db]: fan-out in the emitting transaction (FR-NOTIFY-10), the delivery handler and the pump
-(FR-NOTIFY-11), the test notification's bypass (FR-NOTIFY-12), the fake webhook adapter (FR-NOTIFY-2), the log line
-(FR-NOTIFY-15) and the idempotency invariant (INV-NOTIFY-1). The Bot API is a fake transport.
+(FR-NOTIFY-11), the test notification's bypass (FR-NOTIFY-12), the fake webhook adapter (FR-NOTIFY-2), the
+log line (FR-NOTIFY-15) and the idempotency invariant (INV-NOTIFY-1). The Bot API is a fake transport.
 
-Interpretation (x): a transaction opened before the quiet window that sleeps across its start gets `not_before` =
-the window's end, because `fanout` reads `clock_timestamp()` after the sleep.
+Interpretation (x): a transaction opened before the quiet window that sleeps across its start gets
+`not_before` = the window's end, because `fanout` reads `clock_timestamp()` after the sleep.
 
 @trace FR-NOTIFY-2 FR-NOTIFY-10 FR-NOTIFY-11 FR-NOTIFY-12 FR-NOTIFY-15 INV-NOTIFY-1 INV-NOTIFY-3
 """
@@ -20,8 +20,8 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from .conftest import (
-    CHAT_ID,
     CHANNELS_DICT,
+    CHAT_ID,
     BotApi,
     Pg,
     anyio_backend,  # noqa: F401
@@ -32,13 +32,12 @@ from .conftest import (
     need,
     notify_env,
     now_utc,
-    pg,  # noqa: F401
     publish,
     require_events,
     rows,
     run_pump,
-    serving_env,
     scalar,
+    serving_env,
     slot_now,
 )
 
@@ -197,7 +196,9 @@ async def test_dispatch_enqueues_only_the_rows_that_are_due(pg: Pg) -> None:
         owner = await make_user(env.engine)
         event_id = await append_test_event(env.engine, owner)
         now = now_utc()
-        due = delivery.Delivery(owner_id=owner, event_id=event_id, channel="telegram", not_before=now, due=True)
+        due = delivery.Delivery(
+            owner_id=owner, event_id=event_id, channel="telegram", not_before=now, due=True
+        )
         later = delivery.Delivery(
             owner_id=owner, event_id=event_id, channel="other", not_before=now + timedelta(hours=1), due=False
         )
@@ -220,7 +221,10 @@ async def test_a_due_row_is_sent_once_and_marked_sent(pg: Pg) -> None:
         assert (channel, state, error_code) == ("telegram", "sent", None)
         assert sent_at is not None
         assert bot.calls == [
-            ("sendMessage", {"chat_id": CHAT_ID, "text": SENT_TEXT, "link_preview_options": {"is_disabled": True}})
+            (
+                "sendMessage",
+                {"chat_id": CHAT_ID, "text": SENT_TEXT, "link_preview_options": {"is_disabled": True}},
+            )
         ]
 
 
@@ -298,7 +302,15 @@ async def test_a_permanent_refusal_fails_the_row_once(pg: Pg) -> None:
 async def test_a_transient_error_is_retried_and_then_sent(pg: Pg) -> None:
     bot = BotApi(
         answers=[
-            (429, {"ok": False, "error_code": 429, "description": "Too Many Requests", "parameters": {"retry_after": 1}}),
+            (
+                429,
+                {
+                    "ok": False,
+                    "error_code": 429,
+                    "description": "Too Many Requests",
+                    "parameters": {"retry_after": 1},
+                },
+            ),
             (200, {"ok": True, "result": {"message_id": 3}}),
         ]
     )
@@ -323,7 +335,8 @@ async def test_repeated_fanout_dispatch_and_handler_runs_send_once(pg: Pg) -> No
         await publish(env, event_id)
         await run_deliver(env, owner, event_id)
         await run_deliver(env, owner, event_id)
-        assert await scalar(env.engine, "SELECT count(*) FROM notify_deliveries WHERE owner_id = :o", o=owner) == 1
+        count = "SELECT count(*) FROM notify_deliveries WHERE owner_id = :o"
+        assert await scalar(env.engine, count, o=owner) == 1
         assert len(bot.sent_texts()) == 1
 
 
@@ -347,12 +360,15 @@ async def test_a_fake_webhook_adapter_is_configured_linked_by_row_and_delivered(
     channels = {"channels": [{"kind": "webhook", "url": "https://example.invalid/hook"}]}
     parsed = config_mod.parse_channels(channels, adapters=(webhook,))
     assert [channel.kind for channel in parsed] == ["webhook"]
-    deps = deps_mod.Deps(channels=parsed, resolve=lambda _ref: None, adapters=(webhook,), transport=None, jobs=None)
+    deps = deps_mod.Deps(
+        channels=parsed, resolve=lambda _ref: None, adapters=(webhook,), transport=None, jobs=None
+    )
     async with serving_env(pg, list(deps_mod.make_kinds(deps))) as env:
         owner = await make_user(env.engine)
         await execute(
             env.engine,
-            "INSERT INTO notify_links (owner_id, channel, address, linked_at) VALUES (:o, 'webhook', 'inbox-1', now())",
+            "INSERT INTO notify_links (owner_id, channel, address, linked_at)"
+            " VALUES (:o, 'webhook', 'inbox-1', now())",
             o=owner,
         )
         event_id = await append_test_event(env.engine, owner)
@@ -389,7 +405,8 @@ async def test_a_delivery_is_never_written_for_another_users_event(pg: Pg) -> No
         await link_chat(env.engine, bob)
         event_id = await append_test_event(env.engine, alice)
         assert await publish(env, event_id, bypass=True) == []
-        assert await scalar(env.engine, "SELECT count(*) FROM notify_deliveries WHERE owner_id = :o", o=bob) == 0
+        count = "SELECT count(*) FROM notify_deliveries WHERE owner_id = :o"
+        assert await scalar(env.engine, count, o=bob) == 0
 
 
 async def test_a_pump_slot_older_than_five_minutes_returns_at_once(pg: Pg) -> None:
@@ -458,14 +475,17 @@ async def test_consumed_or_expired_link_tokens_older_than_a_day_are_deleted(pg: 
         owner = await make_user(env.engine)
         await execute(
             env.engine,
-            "INSERT INTO notify_link_tokens (token_sha256, owner_id, channel, created_at, expires_at, consumed_at)"
+            "INSERT INTO notify_link_tokens"
+            " (token_sha256, owner_id, channel, created_at, expires_at, consumed_at)"
             " VALUES (decode(repeat('aa', 32), 'hex'), :o, 'telegram', now() - interval '3 days',"
             " now() - interval '3 days' + interval '10 minutes', now() - interval '2 days'),"
             " (decode(repeat('bb', 32), 'hex'), :o, 'telegram', now(), now() + interval '10 minutes', NULL)",
             o=owner,
         )
         await run_pump(env)
-        remaining = await scalar(env.engine, "SELECT count(*) FROM notify_link_tokens WHERE owner_id = :o", o=owner)
+        remaining = await scalar(
+            env.engine, "SELECT count(*) FROM notify_link_tokens WHERE owner_id = :o", o=owner
+        )
         assert remaining == 1
 
 
@@ -511,9 +531,16 @@ async def test_the_pump_runs_at_priority_100_and_a_delivery_at_0(pg: Pg) -> None
         await env.jobs.enqueue("notify.pump", {"slot": slot_now()})
         await delivery.dispatch(
             env.jobs,
-            [delivery.Delivery(owner_id=owner, event_id=event_id, channel="telegram", not_before=now_utc(), due=True)],
+            [
+                delivery.Delivery(
+                    owner_id=owner, event_id=event_id, channel="telegram", not_before=now_utc(), due=True
+                )
+            ],
         )
         priorities = dict(
-            await rows(env.engine, "SELECT task_name, priority FROM procrastinate_jobs WHERE task_name LIKE 'notify.%'")
+            await rows(
+                env.engine,
+                "SELECT task_name, priority FROM procrastinate_jobs WHERE task_name LIKE 'notify.%'",
+            )
         )
         assert priorities == {"notify.pump": 100, "notify.deliver": 0}

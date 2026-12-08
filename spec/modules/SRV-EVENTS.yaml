@@ -1205,4 +1205,9 @@ tests_planned:
 # Same file, INV-EVENTS-11's random-reconnect test: each cut was a count of events for one connection, so the cuts summed
 # past 200 and the last connection waited for events that never came. A cut is now an absolute position in the reader's
 # stream (the docstring's "reconnects at 10 random points"); the connection reads up to it. Oracle unchanged.
+# Green note 2026-12-08, lint (ruff, tests/events, tests/jobs/test_lanes*.py, test_judge_requests_db.py; no oracle changed):
+# long lines wrapped at 110 columns, imports sorted, nested `with` statements combined, a fixture without teardown returns,
+# the non-ASCII digit string is spelled as an escape, and the rest of the ruff findings in these files are resolved as
+# written in the code. Also a comment-only change in tests/events/test_order_db.py's header: its interpretation now
+# names the trigger on `events` used by the hole test.
 

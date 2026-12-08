@@ -341,7 +341,8 @@ async def test_gc_deletes_old_terminal_jobs_on_every_all_retention_queue(pg: Pg,
         return 0
 
     monkeypatch.setattr(judges, "expire", no_expiry)
-    async with jobs_env(pg, kinds=[effect_kind(), judge_stub_kind(), judge_stub_kind("notify.deliver", "notify")]) as env:
+    kinds = [effect_kind(), judge_stub_kind(), judge_stub_kind("notify.deliver", "notify")]
+    async with jobs_env(pg, kinds=kinds) as env:
         old_notify = await _finished_job(env, "notify.deliver", "notify", Status.SUCCEEDED, 25)
         young_notify = await _finished_job(env, "notify.deliver", "notify", Status.SUCCEEDED, 1)
         old_test = await _finished_job(env, KIND_NAME, "test", Status.SUCCEEDED, 25)

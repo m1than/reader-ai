@@ -1195,3 +1195,5 @@ vectors:
 # Green note 2026-12-08, FR-AUTH-1 (tests/auth/test_auth_db.py): `test_version_locations_are_a_declared_list` gains the
 # paired `events/migrations` and `notify/migrations` after `goal/migrations`, the order `VERSION_LOCATIONS` uses, before
 # procrastinate's directory (which the test leaves out). No behaviour of this module changed.
+# Green note 2026-12-08, lint (ruff, tests/auth/test_auth_api.py and test_auth_cli.py; no oracle changed): three over-long
+# lines (a comment and two docstrings) are wrapped at 110 columns.

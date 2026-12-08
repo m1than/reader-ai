@@ -1,7 +1,8 @@
 """SRV-EVENTS [unit]: the TypeScript event types are generated from the registry (FR-EVENTS-47).
 
-Interpretation: `generate()` takes no argument and renders the integrated registry. The type-mapping cases render a
-test-only registry through its documented keyword `generate(registry=...)`, so each mapping has its own case.
+Interpretation: `generate()` takes no argument and renders the integrated registry. The type-mapping cases
+render a test-only registry through its documented keyword `generate(registry=...)`, so each mapping has its
+own case.
 
 @trace FR-EVENTS-47
 """
@@ -25,7 +26,8 @@ def _registry(annotation: Any, name: str = "test.field") -> Any:
     events = require_events()
     payload = create_model("P", __config__=ConfigDict(extra="forbid"), value=(annotation, ...))
     module = types.ModuleType("typegen_fake")
-    module.EVENT_KINDS = (events.EventKind(name=name, payload=payload, notify=False),)  # type: ignore[attr-defined]
+    kind = events.EventKind(name=name, payload=payload, notify=False)
+    module.EVENT_KINDS = (kind,)  # type: ignore[attr-defined]
     return events.load_registry(modules=[module])
 
 
@@ -75,7 +77,8 @@ def test_the_empty_payload_is_record_of_never() -> None:
     events = require_events()
     empty = create_model("E", __config__=ConfigDict(extra="forbid"))
     module = types.ModuleType("typegen_empty")
-    module.EVENT_KINDS = (events.EventKind(name="test.empty", payload=empty, notify=False),)  # type: ignore[attr-defined]
+    kind = events.EventKind(name="test.empty", payload=empty, notify=False)
+    module.EVENT_KINDS = (kind,)  # type: ignore[attr-defined]
     text = typegen.generate(registry=events.load_registry(modules=[module]))
     assert "Record<string, never>" in text
 

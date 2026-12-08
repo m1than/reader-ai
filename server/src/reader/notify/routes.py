@@ -229,7 +229,7 @@ async def put_prefs(ctx: Ctx) -> Response:
             {
                 "o": owner,
                 "e": events,
-                # asyncpg binds a `time` parameter only as a time object; the pattern check above holds the format.
+                # asyncpg binds a `time` only as a time object; the pattern check above holds the format.
                 "s": None if quiet is None else time.fromisoformat(quiet["start"]),
                 "n": None if quiet is None else time.fromisoformat(quiet["end"]),
                 "z": None if quiet is None else quiet["timezone"],

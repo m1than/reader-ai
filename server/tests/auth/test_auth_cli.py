@@ -77,15 +77,15 @@ def test_mcp_role_exits_2(tmp_path: Path) -> None:
     ],
 )
 def test_lane_only_a_lanes_key_and_only_for_the_worker(tmp_path: Path, args: list[str]) -> None:
-    """FR-AUTH-2 (paired SRV-EVENTS FR-EVENTS-9, FR-EVENTS-49): `--lane` takes the keys of `LANES` and only with
-    `--role worker`."""
+    """FR-AUTH-2 (paired SRV-EVENTS FR-EVENTS-9, FR-EVENTS-49): `--lane` takes the keys of `LANES` and only
+    with `--role worker`."""
     r = _run(_closed_db_env(tmp_path), *args)
     assert r.returncode == 2
 
 
 def test_the_worker_lane_choices_are_the_lanes_keys(monkeypatch: pytest.MonkeyPatch) -> None:
-    """FR-AUTH-2 (paired SRV-EVENTS FR-EVENTS-49): `--lane` choices are `reader.jobs.lanes.LANES` (main, judge,
-    notify), and each reaches `_run_worker`."""
+    """FR-AUTH-2 (paired SRV-EVENTS FR-EVENTS-49): `--lane` choices are `reader.jobs.lanes.LANES` (main,
+    judge, notify), and each reaches `_run_worker`."""
     from reader.jobs.lanes import LANES
     from reader.serve import main
 

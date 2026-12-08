@@ -1,7 +1,8 @@
-"""SRV-EVENTS [unit]: the worker's start for the `notify` lane (FR-EVENTS-49; SRV-AUTH's paired line in `_run_worker`,
-and SRV-NOTIFY FR-NOTIFY-17). The lane's serving secrets are resolved once, after `serving_logs()`, and handed to
-`worker.run` with the database password; a `NotifyConfigError` fails the start with one line that holds the code
-and no reference value; `main` and `judge` never resolve notification secrets (ADR-0025 rule 4).
+"""SRV-EVENTS [unit]: the worker's start for the `notify` lane (FR-EVENTS-49; SRV-AUTH's paired line in
+`_run_worker`, and SRV-NOTIFY FR-NOTIFY-17). The lane's serving secrets are resolved once, after
+`serving_logs()`, and handed to `worker.run` with the database password; a `NotifyConfigError` fails the start
+with one line that holds the code and no reference value; `main` and `judge` never resolve notification
+secrets (ADR-0025 rule 4).
 
 Interpretation: `_run_worker` calls `reader.notify.config.serving_secrets` through the module attribute (tests
 monkeypatch it there), with the same arguments the lane has: the config path and root come from `_settings`.
@@ -52,7 +53,8 @@ def _patch_worker(monkeypatch: pytest.MonkeyPatch, order: list[str], received: d
     monkeypatch.setattr(main, "start_obs", lambda role, env: None)
     monkeypatch.setattr(main, "serving_logs", lambda: order.append("logs"))
     monkeypatch.setattr(main, "_settings", lambda env: None)
-    monkeypatch.setattr(main, "_target", lambda env: DbTarget("h", 5432, "u", "d", Secret("db-password-canary")))
+    target = DbTarget("h", 5432, "u", "d", Secret("db-password-canary"))
+    monkeypatch.setattr(main, "_target", lambda env: target)
     monkeypatch.setattr(main, "make_engine", lambda target: Engine())
 
 

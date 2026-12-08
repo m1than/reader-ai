@@ -1,5 +1,5 @@
-"""SRV-NOTIFY [unit]: the Russian messages as data (FR-NOTIFY-14), the notifiable event kinds (FR-NOTIFY-16) and the
-UTF-16 length cut of a Telegram message (REF-NOTIFY-2's 4,096 limit, counted as Telegram counts).
+"""SRV-NOTIFY [unit]: the Russian messages as data (FR-NOTIFY-14), the notifiable event kinds (FR-NOTIFY-16)
+and the UTF-16 length cut of a Telegram message (REF-NOTIFY-2's 4,096 limit, counted as Telegram counts).
 
 @trace FR-NOTIFY-14 FR-NOTIFY-16
 """

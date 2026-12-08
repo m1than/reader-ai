@@ -1,5 +1,5 @@
-"""SRV-NOTIFY [unit]: the channel declarations of reader.yaml (FR-NOTIFY-1), the port's adapter registry refusals
-(FR-NOTIFY-2) and the secrets of the serving process (FR-NOTIFY-17).
+"""SRV-NOTIFY [unit]: the channel declarations of reader.yaml (FR-NOTIFY-1), the port's adapter registry
+refusals (FR-NOTIFY-2) and the secrets of the serving process (FR-NOTIFY-17).
 
 @trace FR-NOTIFY-1 FR-NOTIFY-2 FR-NOTIFY-17
 """
@@ -36,7 +36,8 @@ def with_channel(**changes: Any) -> dict[str, Any]:
 
 
 def registry_holding(values: dict[str, str]) -> Any:
-    """SRV-CONFIG's real ResolverRegistry with one `hostfile` resolver that holds `values` and fails otherwise."""
+    """SRV-CONFIG's real ResolverRegistry with one `hostfile` resolver that holds `values` and fails
+    otherwise."""
     from reader.config.secrets import ResolverRegistry, Secret, SecretResolutionError
 
     def hostfile(ref: Any) -> Any:

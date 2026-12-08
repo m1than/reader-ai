@@ -26,7 +26,8 @@ def test_lanes_declare_queues_concurrency_pools_and_hooks() -> None:
         SWEEP_TASK,
     ]
     assert lane_queues(judge, catalog.queues) == ["judge"]
-    assert lane_queues(notify, catalog.queues) == ["notify"]  # FR-EVENTS-49: exactly the notify queue, no sweep
+    # FR-EVENTS-49: exactly the notify queue, no sweep
+    assert lane_queues(notify, catalog.queues) == ["notify"]
     assert (main.concurrency, judge.concurrency, notify.concurrency) == (1, 4, 1)
     assert (main.pool_size, judge.pool_size, notify.pool_size) == (5, 8, 5)
     assert (main.sweep, judge.sweep, notify.sweep) == (True, False, False)
@@ -36,8 +37,8 @@ def test_lanes_declare_queues_concurrency_pools_and_hooks() -> None:
 
 
 def test_the_notify_queue_admits_only_its_two_kinds_and_its_ticks_follow_the_lane() -> None:
-    """FR-EVENTS-49: `RESERVED_QUEUES` generalizes the judge reservation; a periodic tick sits on its kind's queue
-    when a lane other than main claims that queue, else on the sweep queue (FR-EVENTS-32 as amended)."""
+    """FR-EVENTS-49: `RESERVED_QUEUES` generalizes the judge reservation; a periodic tick sits on its kind's
+    queue when a lane other than main claims that queue, else on the sweep queue (FR-EVENTS-32 as amended)."""
     jobs = require_jobs()
     import dataclasses
 

@@ -1,8 +1,9 @@
-"""SRV-EVENTS [unit]: the event registry as data (FR-EVENTS-40). Each refusal, the integrated list, and the import
-order: `reader.events` imports no kind module, and a kind module may import `EventKind` without a cycle.
+"""SRV-EVENTS [unit]: the event registry as data (FR-EVENTS-40). Each refusal, the integrated list, and the
+import order: `reader.events` imports no kind module, and a kind module may import `EventKind` without a
+cycle.
 
-Interpretation: a field typed `Secret` is refused at top level only (the spec's "at any depth" is tested with a
-nested model, which is refused as a type before its fields are inspected).
+Interpretation: a field typed `Secret` is refused at top level only (the spec's "at any depth" is tested with
+a nested model, which is refused as a type before its fields are inspected).
 
 @trace FR-EVENTS-40
 """
@@ -28,7 +29,7 @@ def _module(*kinds: Any) -> types.ModuleType:
 def _payload(forbid: bool = True, **fields: Any) -> Any:
     from pydantic import ConfigDict, create_model
 
-    # arbitrary_types_allowed: the `Secret` refusal case needs a model that holds a Secret field to be built at all.
+    # arbitrary_types_allowed: the `Secret` refusal case needs a model that holds a Secret field to be built.
     config = ConfigDict(extra="forbid" if forbid else "ignore", arbitrary_types_allowed=True)
     return create_model("P", __config__=config, **fields)
 
@@ -126,7 +127,8 @@ def test_importing_the_package_imports_no_kind_module_and_kind_modules_do_not_cy
         "kinds = ('reader.events.dev', 'reader.notify.events')\n"
         "print('loaded-early', [m for m in kinds if m in sys.modules])\n"
         "import reader.notify.events\n"
-        "from reader.events.registry import load_registry\n"  # not `reader.events.registry.x`: the package re-exports a function of that name
+        # not `reader.events.registry.x`: the package re-exports a function of that name
+        "from reader.events.registry import load_registry\n"
         "print('cycle-free', load_registry() is not None)\n"
     )
     result = subprocess.run(  # noqa: S603 (this interpreter, a fixed argv)

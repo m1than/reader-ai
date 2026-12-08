@@ -1,6 +1,6 @@
 """SRV-NOTIFY [db]: the notification routes (FR-NOTIFY-5 link, FR-NOTIFY-7 unlink, FR-NOTIFY-8 preferences,
-FR-NOTIFY-12 test notification, FR-NOTIFY-13 the settings view). The api is the real app (`api_client`), with a
-`notifications:` block in reader.yaml; the Bot API is never reached from these routes.
+FR-NOTIFY-12 test notification, FR-NOTIFY-13 the settings view). The api is the real app (`api_client`), with
+a `notifications:` block in reader.yaml; the Bot API is never reached from these routes.
 
 @trace FR-NOTIFY-5 FR-NOTIFY-7 FR-NOTIFY-8 FR-NOTIFY-12 FR-NOTIFY-13
 """
@@ -26,7 +26,6 @@ from .conftest import (
     migrated_engine,
     need,
     notify_kinds,
-    pg,  # noqa: F401
     scalar,
 )
 
@@ -66,7 +65,9 @@ async def test_linking_returns_the_deep_link_and_stores_only_its_hash(pg: Pg, tm
         token = body["url"].split("start=", 1)[1]
         assert len(token) == 32
         stored = await scalar(
-            engine, "SELECT token_sha256 FROM notify_link_tokens WHERE owner_id = :o", o=await owner_id(engine)
+            engine,
+            "SELECT token_sha256 FROM notify_link_tokens WHERE owner_id = :o",
+            o=await owner_id(engine),
         )
         assert bytes(stored) == hashlib.sha256(token.encode()).digest()
         assert token.encode() not in bytes(stored)
@@ -78,13 +79,16 @@ async def test_a_second_link_replaces_the_first(pg: Pg, tmp_path: Path) -> None:
         await client.post(LINK)
         count = await scalar(
             engine,
-            "SELECT count(*) FROM notify_link_tokens WHERE owner_id = :o AND consumed_at IS NULL AND channel = 'telegram'",
+            "SELECT count(*) FROM notify_link_tokens"
+            " WHERE owner_id = :o AND consumed_at IS NULL AND channel = 'telegram'",
             o=await owner_id(engine),
         )
         assert count == 1
 
 
-async def test_linking_a_channel_without_a_link_url_is_409(pg: Pg, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_linking_a_channel_without_a_link_url_is_409(
+    pg: Pg, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     adapters_mod = need("reader.notify.adapters")
     unlinkable = tuple(dataclasses.replace(a, link_url=None) for a in adapters_mod.ADAPTERS)
     monkeypatch.setattr(adapters_mod, "ADAPTERS", unlinkable)
@@ -134,11 +138,19 @@ async def test_unlinking_an_undeclared_channel_is_404(pg: Pg, tmp_path: Path) ->
         ({"events": None, "quiet_hours": None, "extra": 1}, "body_invalid"),
         ({"events": None}, "body_invalid"),
         ({"events": ["dev.ping"], "quiet_hours": None}, "event_unknown"),
-        ({"events": None, "quiet_hours": {"start": "22:00", "end": "22:00", "timezone": "Europe/Moscow"}}, "quiet_hours_invalid"),
-        ({"events": None, "quiet_hours": {"start": "22:00", "end": "07:00", "timezone": "Mars/Olympus"}}, "timezone_invalid"),
+        (
+            {"events": None, "quiet_hours": {"start": "22:00", "end": "22:00", "timezone": "Europe/Moscow"}},
+            "quiet_hours_invalid",
+        ),
+        (
+            {"events": None, "quiet_hours": {"start": "22:00", "end": "07:00", "timezone": "Mars/Olympus"}},
+            "timezone_invalid",
+        ),
     ],
 )
-async def test_invalid_preferences_are_refused_with_their_code(pg: Pg, tmp_path: Path, body: Any, code: str) -> None:
+async def test_invalid_preferences_are_refused_with_their_code(
+    pg: Pg, tmp_path: Path, body: Any, code: str
+) -> None:
     async with api_client(pg, tmp_path, config_extra=TELEGRAM_BLOCK) as client:
         response = await client.put(PREFS, json=body)
     assert response.status_code == 400
@@ -153,7 +165,9 @@ async def test_valid_preferences_are_stored_and_echoed(pg: Pg, tmp_path: Path) -
     assert response.json() == {"events": [], "quiet_hours": quiet}
 
 
-async def test_the_settings_view_lists_channels_prefs_and_kinds_without_the_chat_id(pg: Pg, tmp_path: Path) -> None:
+async def test_the_settings_view_lists_channels_prefs_and_kinds_without_the_chat_id(
+    pg: Pg, tmp_path: Path
+) -> None:
     async with api_client(pg, tmp_path, config_extra=TELEGRAM_BLOCK) as client, migrated_engine(pg) as engine:
         owner = await owner_id(engine)
         await insert_link(engine, owner)
@@ -165,7 +179,8 @@ async def test_the_settings_view_lists_channels_prefs_and_kinds_without_the_chat
     assert body["channels"][0]["linked"] is True
     assert body["channels"][0]["last"] is None
     assert body["prefs"] == {"events": None, "quiet_hours": None}
-    assert body["event_kinds"] == []  # FR-NOTIFY-13: the notifiable kinds except notify.test, which is the only one
+    # FR-NOTIFY-13: the notifiable kinds except notify.test, which is the only one
+    assert body["event_kinds"] == []
     assert str(CHAT_ID) not in response.text
 
 
@@ -176,7 +191,8 @@ async def test_the_settings_view_shows_the_last_delivery_state_of_a_channel(pg: 
         event_id = await append_test_event(engine, owner)
         await execute(
             engine,
-            "INSERT INTO notify_deliveries (owner_id, event_id, channel, state, error_code, not_before, created_at)"
+            "INSERT INTO notify_deliveries"
+            " (owner_id, event_id, channel, state, error_code, not_before, created_at)"
             " VALUES (:o, :e, 'telegram', 'failed', 'telegram_403', now(), now())",
             o=owner,
             e=event_id,
@@ -194,22 +210,27 @@ async def test_the_test_notification_needs_a_linked_channel(pg: Pg, tmp_path: Pa
 
 
 async def test_the_test_notification_is_202_and_enqueues_a_delivery(pg: Pg, tmp_path: Path) -> None:
-    async with jobs_env(pg, kinds=list(notify_kinds())) as env:
-        async with api_client(pg, tmp_path, jobs=env.jobs, config_extra=TELEGRAM_BLOCK) as client:
-            await insert_link(env.engine, await owner_id(env.engine))
-            response = await client.post("/api/notifications/test")
-            assert response.status_code == 202
-            body = response.json()
-            assert body["channels"] == ["telegram"]
-            assert "event_id" in body
-            assert await env.scalar("SELECT count(*) FROM procrastinate_jobs WHERE task_name = 'notify.deliver'") == 1
+    async with (
+        jobs_env(pg, kinds=list(notify_kinds())) as env,
+        api_client(pg, tmp_path, jobs=env.jobs, config_extra=TELEGRAM_BLOCK) as client,
+    ):
+        await insert_link(env.engine, await owner_id(env.engine))
+        response = await client.post("/api/notifications/test")
+        assert response.status_code == 202
+        body = response.json()
+        assert body["channels"] == ["telegram"]
+        assert "event_id" in body
+        queued = "SELECT count(*) FROM procrastinate_jobs WHERE task_name = 'notify.deliver'"
+        assert await env.scalar(queued) == 1
 
 
 async def test_a_second_test_notification_within_ten_seconds_is_429(pg: Pg, tmp_path: Path) -> None:
-    async with jobs_env(pg, kinds=list(notify_kinds())) as env:
-        async with api_client(pg, tmp_path, jobs=env.jobs, config_extra=TELEGRAM_BLOCK) as client:
-            await insert_link(env.engine, await owner_id(env.engine))
-            assert (await client.post("/api/notifications/test")).status_code == 202
-            response = await client.post("/api/notifications/test")
+    async with (
+        jobs_env(pg, kinds=list(notify_kinds())) as env,
+        api_client(pg, tmp_path, jobs=env.jobs, config_extra=TELEGRAM_BLOCK) as client,
+    ):
+        await insert_link(env.engine, await owner_id(env.engine))
+        assert (await client.post("/api/notifications/test")).status_code == 202
+        response = await client.post("/api/notifications/test")
     assert response.status_code == 429
     assert "too_soon" in response.text
