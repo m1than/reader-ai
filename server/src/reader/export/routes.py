@@ -3,10 +3,11 @@ user's archive, streamed. No role, plan, quota or consent check, and no write (I
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import re
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Final
 
@@ -26,20 +27,21 @@ def _blobs_root(ctx: Ctx) -> Path:
     return root
 
 
-async def body(snap: archive.Snapshot, blobs_root: Path, owner_id: uuid.UUID) -> AsyncIterator[bytes]:
+async def body(snap: archive.Snapshot, blobs_root: Path, owner_id: uuid.UUID) -> AsyncGenerator[bytes]:
     """The response body: the archive's chunks, with FR-EXPORT-14's one line at the end."""
     sent, code = 0, "aborted"
     try:
-        async for chunk in archive.stream(snap, blobs_root):
-            sent += len(chunk)
-            yield chunk
+        async with contextlib.aclosing(archive.stream(snap, blobs_root)) as chunks:
+            async for chunk in chunks:
+                sent += len(chunk)
+                yield chunk
         code = ""
     except archive.ExportFailed as failed:
         code = failed.code
         raise
     except Exception:
         code = "internal"
-        raise
+        raise archive.ExportFailed("internal") from None  # the server's own log line carries no detail
     finally:
         if code:
             log.warning("export failed owner=%s code=%s", owner_id, code)

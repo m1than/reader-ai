@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import secrets
 import struct
 import uuid
 from collections.abc import Callable
@@ -21,14 +22,20 @@ from .conftest import (
     World,
     counts,
     course,
+    events,
+    execute,
     export,
+    lesson,
     make_world,
     members,
     need,
+    notebook,
     refused,
     relist,
     rezip,
+    scalar,
     seed_full,
+    write,
 )
 
 pytestmark = pytest.mark.anyio
@@ -174,6 +181,64 @@ async def test_archive_level_refusals(
     monkeypatch.setattr(params, "MATERIAL_MAX_BYTES", 10)
     assert await refused(b, "ivan", whole) == "member_too_large"
     monkeypatch.undo()
+    data_size = sum(e["size"] for n, e in listed["files"].items() if not n.startswith("materials/"))
+    monkeypatch.setattr(params, "DATA_TOTAL_MAX_BYTES", data_size - 1)
+    assert await refused(b, "ivan", whole) == "member_too_large"
+    monkeypatch.undo()
+    # library.json above the parse bound, with the manifest under it.
+    assert len(files["data/library.json"]) > len(files["manifest.json"])
+    monkeypatch.setattr(params, "MEMBER_READ_MAX_BYTES", len(files["manifest.json"]))
+    assert await refused(b, "ivan", whole) == "member_too_large"
+    monkeypatch.undo()
+    _no_blob(b)
+
+
+def _end(data: bytes) -> int:
+    at = data.rfind(b"PK\x05\x06")
+    assert at != -1
+    return at
+
+
+async def test_the_end_record_is_checked_before_the_directory(
+    dbs: Databases, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    params = need("reader.export.params")
+    _, b, files = await _base(dbs, tmp_path)
+    honest = rezip(files, tmp_path / "honest.zip").read_bytes()
+    count = len(files)
+    # The classic record's entry count above the bound; the members themselves are under it.
+    raw = bytearray(honest)
+    at = _end(honest)
+    struct.pack_into("<HH", raw, at + 8, count + 5, count + 5)
+    (tmp_path / "count.zip").write_bytes(bytes(raw))
+    monkeypatch.setattr(params, "MEMBERS_MAX", count + 1)
+    assert await refused(b, "ivan", tmp_path / "count.zip") == "archive_invalid"
+    monkeypatch.undo()
+    # A Zip64 record and locator (zipfile reads them whenever the locator is there) declaring more entries
+    # than the bound, beside a classic record with small, non-sentinel fields.
+    at = _end(honest)
+    directory, offset = struct.unpack_from("<II", honest, at + 12)
+    record_at = at
+    record = struct.pack(
+        "<4sQ2H2L4Q",
+        b"PK\x06\x06",
+        44,
+        45,
+        45,
+        0,
+        0,
+        params.MEMBERS_MAX + 1,
+        params.MEMBERS_MAX + 1,
+        directory,
+        offset,
+    )
+    locator = struct.pack("<4sLQL", b"PK\x06\x07", 0, record_at, 1)
+    (tmp_path / "zip64.zip").write_bytes(honest[:at] + record + locator + honest[at:])
+    assert await refused(b, "ivan", tmp_path / "zip64.zip") == "archive_invalid"
+    # A member name holding NUL: zipfile cuts `filename` at it.
+    named = rezip(relist({**files, "notes/aXb.md": b"x"}), tmp_path / "nul.zip").read_bytes()
+    (tmp_path / "nul.zip").write_bytes(named.replace(b"notes/aXb.md", b"notes/a\x00b.md"))
+    assert await refused(b, "ivan", tmp_path / "nul.zip") == "member_name"
     _no_blob(b)
 
 
@@ -196,6 +261,7 @@ async def test_library_revision_event_and_goal_refusals(dbs: Databases, tmp_path
         _course(lib, "Archived course")["title"] = "Main course: hashes"
 
     library_cases: list[Callable[[dict[str, Any]], None]] = [
+        lambda lib: _first_stage_lesson(lib)["stages"][0].update(stage=[]),
         lambda lib: lib["courses"][0].update(extra=1),
         lambda lib: lib["courses"][0].update(id="not-a-uuid"),
         lambda lib: lib["courses"][0].update(created_at="yesterday"),
@@ -211,9 +277,10 @@ async def test_library_revision_event_and_goal_refusals(dbs: Databases, tmp_path
     for n, change in enumerate(library_cases):
         path = rezip(_library(files, change), tmp_path / f"lib{n}.zip")
         assert await refused(b, "ivan", path) == "library_invalid", n
+    deep = b'{"courses": ' + b"[" * 100000 + b"]" * 100000 + b"}"
+    path = rezip(relist({**files, "data/library.json": deep}), tmp_path / "deep.zip")
+    assert await refused(b, "ivan", path) == "library_invalid"
     # A revisions/ member that is a valid notebook of another sha.
-    from .conftest import notebook
-
     name = next(n for n in files if n.startswith("revisions/"))
     path = rezip(relist({**files, name: notebook("another")}), tmp_path / "rev.zip")
     assert await refused(b, "ivan", path) == "revision_invalid"
@@ -227,6 +294,7 @@ async def test_library_revision_event_and_goal_refusals(dbs: Databases, tmp_path
         lambda lines: lines[0].update(recorded_at="noon"),
         lambda lines: lines.append(dict(lines[0])),
         dup_start,
+        lambda lines: lines[0].update(revision_sha256=["x"]),
     ]
     for n, edit in enumerate(event_cases):
         path = rezip(_lines(files, "learner/events.jsonl", edit), tmp_path / f"ev{n}.zip")
@@ -257,12 +325,36 @@ async def test_target_conflict_and_count_refusals(
     assert lines == [f"import refused owner={b.users['ivan']} code=counts_mismatch"]
     for seeded in ("Main course", "Хеш-функции", "Note on a cell"):
         assert seeded not in caplog.text
-    # A target that already owns a course.
-    await course(b, "ivan", "Existing")
+    # Targets holding only a learner event (on another account's lesson), only a draft goal, or a course.
     restore = need("reader.export.restore")
-    before = await counts(b, "ivan")
-    with pytest.raises(restore.ImportRefused) as caught:
-        async with b.engine.begin() as conn:
-            await restore.restore(conn, b.blobs, b.users["ivan"], whole)
-    assert caught.value.code == "not_empty"
-    assert await counts(b, "ivan") == before
+
+    async def not_empty(handle: str) -> None:
+        before = await counts(b, handle)
+        with pytest.raises(restore.ImportRefused) as caught:
+            async with b.engine.begin() as conn:
+                await restore.restore(conn, b.blobs, b.users[handle], whole)
+        assert caught.value.code == "not_empty"
+        assert await counts(b, handle) == before
+
+    for handle in ("evonly", "goalonly"):
+        b.users[handle] = await scalar(
+            b,
+            "INSERT INTO users (handle, role, webauthn_user_id, display_name, consent_evaluation,"
+            " handle_skeleton) VALUES (:h, 'learner', :webauthn, :h, false, :h) RETURNING id",
+            h=handle,
+            webauthn=secrets.token_bytes(64),
+        )
+    theirs = await course(b, "anna", "Anna's course")
+    their_lesson = await lesson(b, "anna", theirs, 1, "Anna's lesson")
+    sha = await write(b, "anna", their_lesson, notebook("anna"))
+    await events(b, "evonly", theirs, their_lesson, sha)
+    await not_empty("evonly")
+    await execute(
+        b,
+        "INSERT INTO learner_goals (owner_id, material_id, state, source)"
+        " VALUES (:o, 'mat-x', 'draft', 'intake')",
+        o=b.users["goalonly"],
+    )
+    await not_empty("goalonly")
+    await course(b, "ivan", "Existing")
+    await not_empty("ivan")

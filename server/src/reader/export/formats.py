@@ -113,13 +113,16 @@ def check_kb(files: Mapping[str, bytes]) -> list[Problem]:
         if not _fields(meta):
             problems.append(("field", path))
             continue
-        if meta.get("kind") not in KINDS:
+        kind = meta.get("kind")
+        if not isinstance(kind, str) or kind not in KINDS:
             problems.append(("kind", path))
         if not isinstance(meta.get("verified"), bool):
             problems.append(("verified", path))
         for link in meta["links"]:
             if (
                 set(link) != {"type", "target"}
+                or not isinstance(link["type"], str)
+                or not isinstance(link["target"], str)
                 or link["type"] not in LINK_TYPES
                 or link["target"] not in stems
             ):

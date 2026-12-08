@@ -467,11 +467,46 @@ async def seed_canary(w: World, handle: str) -> Seed:
         c=f"{CANARY}-cell",
     )
     await events(w, handle, s.courses["c"], s.lessons["l"], s.shas["v"])
+    await execute(  # the canary in an event's detail (the log is append-only) and in a diagnosis
+        w,
+        "INSERT INTO learner_events (id, owner_id, kind, session_id, course_id, lesson_id, revision_sha256,"
+        " cell_id, item_id, cell_kind, answer_type, concepts, outcome, attempt, served_as, detail)"
+        " SELECT gen_random_uuid(), owner_id, 'answer', session_id, course_id, lesson_id, revision_sha256,"
+        " 'f01-check', 'k3', 'check', 'exact', ARRAY['con:catch-up-probability'], 'wrong', 1, 'in_lesson',"
+        " CAST(:d AS jsonb) FROM learner_events WHERE owner_id = :o AND kind = 'session_start'",
+        o=u,
+        d=json.dumps({"response": f"{CANARY} response"}),
+    )
+    await execute(
+        w,
+        "INSERT INTO diagnoses (owner_id, id, session_id, course_id, rule, concept, events, rules_version,"
+        " registry_version, language, text) SELECT owner_id, :id, session_id, course_id, 'gap.error_run',"
+        " 'con:longest-chain', ARRAY[id], 1, 1, 'en', :t FROM learner_events"
+        " WHERE owner_id = :o AND kind = 'answer' LIMIT 1",
+        o=u,
+        id="c" * 64,
+        t=f"{CANARY} diagnosis",
+    )
     await goal(w, handle, s.courses["c"], f"{CANARY} goal", [])
     await tutor(w, handle, s.lessons["l"], s.shas["v"], f"{CANARY} question", f"{CANARY} answer")
     s.upload_with_file = await upload(w, handle, f"%PDF {CANARY} file".encode(), f"{CANARY}.pdf")
     w.seeds[handle] = s
     return s
+
+
+async def note_by_another(w: World, lesson_owner: str, author: str) -> None:
+    """A note on `lesson_owner`'s lesson written by `author` (owner_id differs from user_id), carrying CANARY:
+    FR-EXPORT-2's `user_id` filter keeps it out of the lesson owner's archive."""
+    lesson_id = w.seeds[lesson_owner].lessons["l1"]
+    await execute(
+        w,
+        "INSERT INTO lesson_notes (owner_id, user_id, lesson_id, cell_id, body)"
+        " VALUES (:o, :a, :l, NULL, :b)",
+        o=w.users[lesson_owner],
+        a=w.users[author],
+        l=lesson_id,
+        b=f"{CANARY} foreign note",
+    )
 
 
 # ---- app and archives --------------------------------------------------------------------------------------

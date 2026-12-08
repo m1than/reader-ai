@@ -12,7 +12,7 @@ import stat
 import uuid
 import zipfile
 from collections import defaultdict
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -36,6 +36,11 @@ class ExportFailed(Exception):
     def __init__(self, code: str) -> None:
         super().__init__(code)
         self.code = code
+
+
+def _event_is_owned(line: bytes, owned: set[tuple[str, str]]) -> bool:
+    row = json.loads(line)
+    return isinstance(row, dict) and (row.get("course_id"), row.get("lesson_id")) in owned
 
 
 @dataclass(frozen=True)
@@ -190,7 +195,11 @@ async def _part_files(
             raise ExportFailed("part_invalid")
         if not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in numbers.values()):
             raise ExportFailed("part_invalid")
-        if parts.CHECKS[name](produced):
+        try:
+            problems = parts.CHECKS[name](produced)
+        except Exception:
+            raise ExportFailed("part_invalid") from None
+        if problems:
             raise ExportFailed("part_invalid")
         files.update(produced)
         found.update({f"{name}.{k}": v for k, v in numbers.items()})
@@ -243,6 +252,20 @@ async def snapshot(
             conn, "SELECT sha256, filename, size FROM uploads WHERE owner_id = :o ORDER BY sha256", o
         )
         events = escape_separators(await learner_export.events_jsonl(conn, o))
+        # Defensive owner boundary: legacy/corrupt learner rows may point at rows owned by
+        # another account. Such events cannot be included in a portable archive.
+        owned = await conn.execute(
+            text("SELECT c.id AS course_id, l.id AS lesson_id FROM courses c"
+                 " JOIN lessons l ON l.course_id = c.id AND l.owner_id = c.owner_id"
+                 " WHERE c.owner_id = :o"),
+            {"o": o},
+        )
+        owned_pairs = {(str(r["course_id"]), str(r["lesson_id"])) for r in owned.mappings().all()}
+        events = b"".join(
+            line + b"\n"
+            for line in events.splitlines()
+            if line and _event_is_owned(line, owned_pairs)
+        )
         diagnoses = await learner_export.diagnoses_md(conn, o)
         goals = escape_separators(await goal_export.goals_jsonl(conn, o))
         part_files, part_counts = await _part_files(conn, o, available)
@@ -387,7 +410,7 @@ def _open_material(path: Path) -> BinaryIO:
     return os.fdopen(fd, "rb")
 
 
-async def _pieces(source: Source, root: Path) -> AsyncIterator[bytes]:
+async def _pieces(source: Source, root: Path) -> AsyncGenerator[bytes]:
     step = params.CHUNK_BYTES
     if isinstance(source, File):
         handle = await anyio.to_thread.run_sync(_open_material, source.path)
@@ -421,7 +444,7 @@ def manifest_bytes(snap: Snapshot, files: Mapping[str, Mapping[str, Any]]) -> by
     return json.dumps(doc, sort_keys=True, ensure_ascii=False, indent=2).encode("utf-8")
 
 
-async def stream(snap: Snapshot, blobs_root: Path) -> AsyncIterator[bytes]:
+async def stream(snap: Snapshot, blobs_root: Path) -> AsyncGenerator[bytes]:
     """FR-EXPORT-3: members sorted by path, manifest last; a chunk is yielded after every piece."""
     sink = _Sink()
     archive = zipfile.ZipFile(sink, "w", zipfile.ZIP_DEFLATED)  # type: ignore[call-overload]
@@ -435,12 +458,14 @@ async def stream(snap: Snapshot, blobs_root: Path) -> AsyncIterator[bytes]:
             opened = await anyio.to_thread.run_sync(opener)
             writer = opened
             digest, size = hashlib.sha256(), 0
-            async for piece in _pieces(data, blobs_root):
-                digest.update(piece)
-                size += len(piece)
-                await anyio.to_thread.run_sync(opened.write, piece)
-                if chunk := sink.take():
-                    yield chunk
+            # aclosing: a cancelled stream closes the material's file at once, not at finalization.
+            async with contextlib.aclosing(_pieces(data, blobs_root)) as pieces:
+                async for piece in pieces:
+                    digest.update(piece)
+                    size += len(piece)
+                    await anyio.to_thread.run_sync(opened.write, piece)
+                    if chunk := sink.take():
+                        yield chunk
             if isinstance(data, File) and (digest.hexdigest() != data.sha256 or size != data.size):
                 raise ExportFailed("material_corrupt")
             await anyio.to_thread.run_sync(opened.close)
@@ -452,9 +477,10 @@ async def stream(snap: Snapshot, blobs_root: Path) -> AsyncIterator[bytes]:
     except BaseException:
         # A stopped stream: finish the zip into the sink, which is dropped, so nothing is left to garbage
         # collection (no await here: the generator may be closing).
-        with contextlib.suppress(Exception):
-            if writer is not None:
+        if writer is not None:
+            with contextlib.suppress(Exception):
                 writer.close()
+        with contextlib.suppress(Exception):
             archive.close()
         raise
     yield sink.take()

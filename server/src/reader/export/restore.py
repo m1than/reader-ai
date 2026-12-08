@@ -117,25 +117,35 @@ class Archive:
 
 def _end_record(path: Path) -> None:
     """The end-of-central-directory record must declare at most MEMBERS_MAX entries and a central directory of
-    at most CENTRAL_DIRECTORY_MAX_BYTES, read before zipfile parses the directory."""
+    at most CENTRAL_DIRECTORY_MAX_BYTES, read before zipfile parses the directory. As zipfile does, a Zip64
+    locator right before the end record makes the Zip64 record (right before the locator) authoritative,
+    whatever the classic fields say."""
     try:
         with path.open("rb") as f:
             size = f.seek(0, 2)
-            f.seek(max(0, size - _TAIL))
+            start = max(0, size - _TAIL)
+            f.seek(start)
             tail = f.read()
             at = tail.rfind(_EOCD)
             if at == -1 or len(tail) < at + 22:
                 raise ImportRefused("archive_invalid")
             entries, directory = struct.unpack_from("<HI", tail, at + 10)
-            if entries == 0xFFFF or directory == 0xFFFFFFFF:
-                if at < 20 or tail[at - 20 : at - 16] != _LOCATOR:
+            located = start + at - 20
+            if located >= 0:
+                f.seek(located)
+                locator = f.read(20)
+            else:
+                locator = b""
+            if locator[:4] == _LOCATOR:
+                if located < 56:
                     raise ImportRefused("archive_invalid")
-                (offset,) = struct.unpack_from("<Q", tail, at - 12)
-                f.seek(offset)
+                f.seek(located - 56)
                 record = f.read(56)
-                if len(record) < 56 or record[:4] != _EOCD64:
+                if record[:4] != _EOCD64:
                     raise ImportRefused("archive_invalid")
                 entries, directory = struct.unpack_from("<QQ", record, 32)
+            elif entries == 0xFFFF or directory == 0xFFFFFFFF:
+                raise ImportRefused("archive_invalid")
     except OSError:
         raise ImportRefused("archive_invalid") from None
     if entries > params.MEMBERS_MAX or directory > params.CENTRAL_DIRECTORY_MAX_BYTES:
@@ -159,7 +169,7 @@ def _manifest(raw: Any) -> dict[str, Any]:
         or isinstance(raw["version"], bool)
     ):
         raise ImportRefused("archive_invalid")
-    if not isinstance(raw["exported_at"], str):
+    if _time(raw["exported_at"]) is None:
         raise ImportRefused("archive_invalid")
     numbers, declared, materials, files = raw["counts"], raw["parts"], raw["materials"], raw["files"]
     if not isinstance(numbers, dict) or not all(isinstance(k, str) and _count(v) for k, v in numbers.items()):
@@ -171,7 +181,13 @@ def _manifest(raw: Any) -> dict[str, Any]:
     if not all(v in ("included", "pending") for v in declared.values()):
         raise ImportRefused("archive_invalid")
     if not isinstance(materials, list) or not all(
-        isinstance(m, dict) and set(m) == _MATERIAL_KEYS for m in materials
+        isinstance(m, dict)
+        and set(m) == _MATERIAL_KEYS
+        and _hex64(m["sha256"])
+        and isinstance(m["filename"], str)
+        and _count(m["size"])
+        and isinstance(m["included"], bool)
+        for m in materials
     ):
         raise ImportRefused("archive_invalid")
     if not isinstance(files, dict) or not all(
@@ -215,17 +231,19 @@ def read(path: Path) -> Archive:
             if len(infos) > params.MEMBERS_MAX:
                 raise ImportRefused("archive_invalid")
             names = [i.filename for i in infos]
-            if len(set(names)) != len(names) or not all(valid_name(n) and _known(n) for n in names):
+            # orig_filename: zipfile cuts `filename` at a NUL, which FR-EXPORT-7 refuses.
+            if len(set(names)) != len(names) or not all(
+                i.orig_filename == i.filename and valid_name(i.filename) and _known(i.filename) for i in infos
+            ):
                 raise ImportRefused("member_name")
             by_name = {i.filename: i for i in infos}
-            if (
-                "manifest.json" not in by_name
-                or by_name["manifest.json"].file_size > params.MEMBER_READ_MAX_BYTES
-            ):
+            if "manifest.json" not in by_name:
                 raise ImportRefused("archive_invalid")
+            if by_name["manifest.json"].file_size > params.MEMBER_READ_MAX_BYTES:
+                raise ImportRefused("member_too_large")
             try:
                 manifest = _manifest(json.loads(z.read("manifest.json")))
-            except ValueError:
+            except ValueError, RecursionError:
                 raise ImportRefused("archive_invalid") from None
             listed: dict[str, Any] = manifest["files"]
             if any(n not in listed for n in names if n != "manifest.json"):
@@ -352,10 +370,14 @@ def _lesson(le: Any, ids: set[uuid.UUID]) -> None:
     shas = [r["sha256"] for r in revisions]
     _check(all(_hex64(s) for s in shas) and len(set(shas)) == len(shas))
     _check(all(_time(r["created_at"]) is not None for r in revisions))
-    _check(le["published_sha256"] is None or le["published_sha256"] in shas)
+    _check(
+        le["published_sha256"] is None
+        or (isinstance(le["published_sha256"], str) and le["published_sha256"] in shas)
+    )
     for s in stages:
         _check(isinstance(s, dict) and set(s) == {"sha256", "stage", "provenance", "created_at"})
-        _check(s["sha256"] in shas and s["stage"] in schema.STAGES and _provenance(s["provenance"]))
+        _check(isinstance(s["sha256"], str) and s["sha256"] in shas)
+        _check(isinstance(s["stage"], str) and s["stage"] in schema.STAGES and _provenance(s["provenance"]))
         _check(_time(s["created_at"]) is not None)
     for n in notes:
         _check(isinstance(n, dict) and set(n) == _NOTE_KEYS)
@@ -370,11 +392,17 @@ def _lesson(le: Any, ids: set[uuid.UUID]) -> None:
 
 
 def library(raw: bytes) -> list[dict[str, Any]]:
-    """FR-EXPORT-12 step 3: data/library.json against FR-EXPORT-6's shape and the tables' rules."""
+    """FR-EXPORT-12 step 3: data/library.json against FR-EXPORT-6's shape and the tables' rules. Any other
+    error on this untrusted document (a value of an unexpected type, deep nesting) is `library_invalid`
+    too."""
     try:
-        doc = json.loads(raw.decode("utf-8"))
-    except ValueError:
+        return _library(raw)
+    except ValueError, TypeError, KeyError, AttributeError, RecursionError:
         raise ImportRefused("library_invalid") from None
+
+
+def _library(raw: bytes) -> list[dict[str, Any]]:
+    doc = json.loads(raw.decode("utf-8"))
     _check(isinstance(doc, dict) and set(doc) == {"courses"} and isinstance(doc["courses"], list))
     _check(_no_nul(doc))
     ids: set[uuid.UUID] = set()
@@ -410,15 +438,19 @@ def library(raw: bytes) -> list[dict[str, Any]]:
 
 
 def _events(raw: bytes, courses: list[dict[str, Any]]) -> None:
-    """FR-EXPORT-12 step 5: every line references only the archive's own courses, lessons and revisions."""
+    """FR-EXPORT-12 step 5: every line references only the archive's own courses, lessons and revisions. Any
+    other error on these untrusted lines is `events_invalid` too."""
+    try:
+        _event_lines(raw, courses)
+    except ValueError, TypeError, KeyError, AttributeError, RecursionError:
+        raise ImportRefused("events_invalid") from None
 
+
+def _event_lines(raw: bytes, courses: list[dict[str, Any]]) -> None:
     def refuse() -> ImportRefused:
         return ImportRefused("events_invalid")
 
-    try:
-        decoded = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        raise refuse() from None
+    decoded = raw.decode("utf-8")
     if any(ch in decoded for ch in _SEPARATORS):
         raise refuse()
     lesson_of = {
@@ -429,10 +461,7 @@ def _events(raw: bytes, courses: list[dict[str, Any]]) -> None:
     for line in decoded.split("\n"):
         if not line:
             continue
-        try:
-            row = json.loads(line)
-        except ValueError:
-            raise refuse() from None
+        row = json.loads(line)
         if not isinstance(row, dict) or set(row) != set(EVENT_COLUMNS):
             raise refuse()
         if any(row[k] is not None and _uuid(row[k]) is None for k in _EVENT_UUIDS):
@@ -446,7 +475,11 @@ def _events(raw: bytes, courses: list[dict[str, Any]]) -> None:
             raise refuse()
         seen.add(row["id"])
         found = lesson_of.get(row["lesson_id"])
-        if found is None or found[0] != row["course_id"] or row["revision_sha256"] not in found[1]:
+        if found is None or found[0] != row["course_id"]:
+            raise refuse()
+        if not isinstance(row["revision_sha256"], str) or row["revision_sha256"] not in found[1]:
+            raise refuse()
+        if not isinstance(row["kind"], str):
             raise refuse()
         if row["kind"] in ("session_start", "session_end"):
             starts[(row["kind"], row["session_id"])] += 1
@@ -481,8 +514,7 @@ async def _insert_library(
     archive: Archive,
     courses: list[dict[str, Any]],
 ) -> None:
-    o = owner_id
-    await lesson_store.lock_positions(conn, o)
+    o = owner_id  # the caller holds the position lock (FR-LESSON-20)
     for c in courses:
         await conn.execute(
             text(
@@ -613,10 +645,16 @@ async def _restore(
         if name in pending:
             raise ImportRefused("part_unavailable")
         files = {n: await anyio.to_thread.run_sync(load, archive, n) for n in own}
-        if parts.CHECKS[name](files):
+        try:
+            problems = parts.CHECKS[name](files)
+        except Exception:
+            raise ImportRefused("part_invalid") from None
+        if problems:
             raise ImportRefused("part_invalid")
         included[name] = (available[name], files)
-    # Step 2: an account with no data.
+    # Step 2: an account with no data, checked under the position lock the inserts need (FR-LESSON-20), so no
+    # course of the target can appear in between.
+    await lesson_store.lock_positions(conn, owner_id)
     if await _rows_present(conn, owner_id):
         raise ImportRefused("not_empty")
     for part, _ in included.values():
@@ -624,11 +662,12 @@ async def _restore(
             raise ImportRefused("not_empty")
     # Steps 3-5: validate everything before any write.
     courses = library(await anyio.to_thread.run_sync(load, archive, "data/library.json"))
+    present = set(archive.names)
     for c in courses:
         for le in c["lessons"]:
             for r in le["revisions"]:
                 name = f"revisions/{r['sha256']}.ipynb"
-                if name not in archive.names:
+                if name not in present:
                     raise ImportRefused("revision_invalid")
                 data = await anyio.to_thread.run_sync(load, archive, name)
                 try:
@@ -668,8 +707,9 @@ async def _restore(
         raise ImportRefused("id_conflict" if state == "23505" else "rows_invalid") from None
     # Step 7: the counts.
     found = await counts.of(conn, owner_id, {name: part for name, (part, _) in included.items()})
-    keys = [*RESTORED, *(k for k in manifest["counts"] if k.split(".", 1)[0] in included)]
-    if any(found.get(k) != manifest["counts"][k] for k in keys):
+    part_keys = {k for k in [*manifest["counts"], *found] if k.split(".", 1)[0] in included}
+    keys = [*RESTORED, *sorted(part_keys)]
+    if any(found.get(k) != manifest["counts"].get(k) for k in keys):
         raise ImportRefused("counts_mismatch")
     return {k: found[k] for k in keys}
 

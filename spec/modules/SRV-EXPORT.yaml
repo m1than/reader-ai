@@ -140,12 +140,13 @@ requirements:
       learner_events, diagnoses and learner_goals; `owner_id = :u AND user_id = :u` on lesson_notes,
       lesson_bookmarks and lesson_progress. In that phase every revision's blob is read once and its hash checked
       (`reader.blobs.get`), and the bytes are dropped; each inbox file is checked to be a regular file (not a link)
-      of a size. The snapshot keeps the rows and the members built from them (`data/library.json`, the `learner/`
+      of a size. A learner event is included only when its course and lesson both belong to the exporting account;
+      an event with a dangling or foreign reference is omitted. The snapshot keeps the rows and the members built from them (`data/library.json`, the `learner/`
       members, `notes/`, `transcripts/`, the parts' files) whole in memory; notebooks and materials are not kept and
       are read again, one at a time, while streaming, so an export holds its snapshot, at most one notebook (≤ 8 MiB,
       SRV-LESSON's cap) and one chunk.
     tests_planned:
-      - "test_export_api.py [db]: a second user's course, notebook, note, bookmark, tutor question, upload file, learner event and goal each carry a canary; the first user's archive contains no canary byte in any member, the second user's archive does (positive control)"
+      - "test_export_api.py [db]: a second user's course, notebook, note, bookmark, tutor question, upload file, learner event (its detail), diagnosis and goal each carry a canary, and so does a note the second user wrote on the first user's lesson (owner_id ≠ user_id); the first user's archive contains no canary byte in any member, the second user's archive does (positive control, the foreign-authored note excepted: it is in neither)"
   - id: FR-EXPORT-3
     text: >-
       **Streaming.** `reader.export.archive.stream(snapshot, blobs_root)` is an async iterator of byte chunks: a
@@ -257,7 +258,7 @@ requirements:
       `member_too_large`). A zip error while reading (bad CRC, truncated data, an encrypted member, an unsupported
       method) is `archive_invalid`.
     tests_planned:
-      - "test_import_refusals_db.py [db]: each of a non-zip file, an end record declaring members_max + 1 entries, an end record declaring a central directory above central_directory_max_bytes, a `foo/x` member, a `../x` member, a `/abs` member, an `a\\b` member, a member with a C0 control, a directory entry, a duplicate member, an unlisted member, a listed but absent member, a changed byte (sha256_mismatch), a header size larger than the listed size, a header size smaller than the actual deflate stream (archive_invalid or sha256_mismatch, never a longer read), a materials/ member listed above material_max_bytes, version 2, parts naming an unknown part, and a missing manifest is refused with its code and writes no row and no blob"
+      - "test_import_refusals_db.py [db]: each of a non-zip file, a classic end record whose entry count is patched above members_max (the members themselves under it), a Zip64 record and locator declaring members_max + 1 entries beside a classic record with small, non-sentinel fields, an end record declaring a central directory above central_directory_max_bytes, non-material listed sizes above data_total_max_bytes, library.json above member_read_max_bytes (the manifest under it), a member name holding NUL (zipfile cuts `filename` there; `orig_filename` is checked), a `foo/x` member, a `../x` member, a `/abs` member, an `a\\b` member, a member with a C0 control, a directory entry, a duplicate member, an unlisted member, a listed but absent member, a changed byte (sha256_mismatch), a header size larger than the listed size, a header size smaller than the actual deflate stream (archive_invalid or sha256_mismatch, never a longer read), a materials/ member listed above material_max_bytes, version 2, parts naming an unknown part, and a missing manifest is refused with its code and writes no row and no blob"
   - id: FR-EXPORT-8
     text: >-
       **Counts.** `reader.export.counts.of(conn, owner_id)` returns, with FR-EXPORT-2's filters: `courses`,
@@ -305,7 +306,8 @@ requirements:
       mapping (YAML 1.2 safe load) ended by a line `---`, then the body. The front matter has at least `id`
       (string), `kind` (one of `conclusion`, `tradeoff`, `decision`, `measurement`, `definition`, `erratum`,
       `open_question`), `sectors` (list of strings), `citations` (list), `verified` (boolean), `created_at` and
-      `updated_at` (RFC 3339 strings), and `links` (list of mappings `{type, target}`, `type` one of `supports`,
+      `updated_at` (RFC 3339 strings, quoted in the YAML: an unquoted timestamp loads as a date-time, not a string,
+      and is a `field` problem), and `links` (list of mappings `{type, target}`, `type` one of `supports`,
       `contradicts`, `supersedes`, `depends_on`, `target` a finding stem in the archive: the typed links of
       ADR-0015). Every `[[target]]` or `[[target|label]]` in the body names a finding stem in the archive.
       `sectors.json` is present whenever a finding is, and parses as JSON. Members under `kb/` are the part's own
@@ -325,7 +327,8 @@ requirements:
       `reviewed_at` and `rating`; every record has as many fields as its header; no other file is under the part.
       `reader.export.formats.check_recall(files)` returns `(code, path)` problems with code `missing` (either file
       absent), `path` (another file), `encoding`, `header` (a required column absent, or no header row) or `record`
-      (a field count that differs from the header's, or a CSV parse error).
+      (a field count that differs from the header's, or a CSV parse error — Python's csv module also refuses a
+      field over its default 131,072 characters, so SRV-RECALL keeps card fields under that).
     tests_planned:
       - "test_formats.py [unit]: VEC-EXPORT-1's recall cases — valid files pass; a missing column, a short record, a missing reviews.csv and an extra file each give their problem"
   - id: FR-EXPORT-12
@@ -368,10 +371,14 @@ requirements:
       difference is refused `counts_mismatch`. A refusal raises `ImportRefused(code)` whose message is the code
       alone, and the caller's transaction rolls back, so no row is written; blobs already put stay (content-addressed,
       unreferenced, ADR-0007). Not restored: tutor transcripts, diagnoses and routes (SRV-LEARNER FR-LEARNER-17),
-      materials and their ingests, compile runs, plans, search indexes.
+      materials and their ingests, compile runs, plans, search indexes, or `revision_packs` (lessons_0003, a
+      revision's link to the material packs it was compiled against). Those historical links are absent after
+      import; restoring a course does not recreate the original material associations. Any other error while validating the
+      untrusted `library.json` or event lines (a value of an unexpected type, nesting deep enough to exhaust the
+      parser) is `library_invalid` or `events_invalid`, never an unhandled exception.
     tests_planned:
       - "test_round_trip_db.py [db]: the seed on database A — an archived course, a tombstoned course, two unsourced courses with the same title (one tombstoned), a skipped lesson, a tombstoned lesson, two revisions with a revert (the older sha recorded again as the newest stage), one lesson with published_sha256 set by SQL, notes with and without a cell, bookmarks, progress, learner events (one on the tombstoned lesson), a goal with focus_lessons and U+2028 and U+0085 in its statement, an answer event whose detail holds U+2028, U+2029 and U+0085, an answered and a cleared tutor question, an upload with its file and one without; export through the route; zipfile.testzip and `unzip -t` when present; every manifest sha256 matches; restore into a new user on a freshly migrated database B (the scratch instance) gives counts equal to A's for every RESTORED key, equal library.json, current_sha256 equal per lesson, byte-equal lessons/ notebooks, an equal learner State (SRV-LEARNER replay, empty registry on both), the same current goal per course, and a learner session opens on B for the current revision"
-      - "test_import_refusals_db.py [db]: a target with a course is refused not_empty; library.json with an extra key, a bad uuid, a bad time, a 201-character title, a duplicate ordinal, a position on an archived course, a stage sha outside the revisions and a bad provenance key each refused library_invalid; a duplicate note id, a revision sha listed twice in a lesson and an archived unsourced course sharing a title with a live one each refused library_invalid; a revisions/ member whose bytes are a valid notebook with another sha refused revision_invalid; an events line naming a course outside library.json, a line with a bad recorded_at, two lines with one id and two session_start lines for one session each refused events_invalid; a goals line with state draft refused goals_invalid; importing on database A into a second user (same ids) refused id_conflict; a manifest whose courses count is off by one refused counts_mismatch; after each, the target has no rows and every count is zero"
+      - "test_import_refusals_db.py [db]: a target with a course, a target with only a learner event, and a target with only a draft goal are each refused not_empty; library.json nested 100,000 deep, and a stage whose name is a list, each refused library_invalid; an events line whose revision_sha256 is a list refused events_invalid; library.json with an extra key, a bad uuid, a bad time, a 201-character title, a duplicate ordinal, a position on an archived course, a stage sha outside the revisions and a bad provenance key each refused library_invalid; a duplicate note id, a revision sha listed twice in a lesson and an archived unsourced course sharing a title with a live one each refused library_invalid; a revisions/ member whose bytes are a valid notebook with another sha refused revision_invalid; an events line naming a course outside library.json, a line with a bad recorded_at, two lines with one id and two session_start lines for one session each refused events_invalid; a goals line with state draft refused goals_invalid; importing on database A into a second user (same ids) refused id_conflict; a manifest whose courses count is off by one refused counts_mismatch; after each, the target has no rows and every count is zero"
   - id: FR-EXPORT-13
     text: >-
       **The import command.** `python -m reader.export import --handle <handle> [--blobs <dir>] <archive>` runs in an

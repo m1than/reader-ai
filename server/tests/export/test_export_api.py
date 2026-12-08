@@ -32,12 +32,16 @@ from .conftest import (
     manifest,
     members,
     need,
+    note_by_another,
     rows,
     seed_canary,
     seed_full,
 )
 
 pytestmark = pytest.mark.anyio
+
+# The canary's alphanumeric head: diagnoses.md backslash-escapes the punctuation of CANARY (FR-LEARNER-17).
+MARK = CANARY.split("-")[0].encode()
 
 
 def _iso(value: Any) -> Any:
@@ -238,6 +242,7 @@ async def test_owner_isolation_and_no_secret(dbs: Databases, tmp_path: Path) -> 
     w = await _world(dbs, tmp_path)
     await seed_full(w, "ivan")
     await seed_canary(w, "anna")
+    await note_by_another(w, "ivan", "anna")  # on ivan's lesson, by anna: in neither archive
     credential = secrets.token_bytes(32)
     await execute(
         w,
@@ -258,7 +263,7 @@ async def test_owner_isolation_and_no_secret(dbs: Databases, tmp_path: Path) -> 
     raw = bytes(r.content)
     files = members(raw)
     for name, body in files.items():
-        assert CANARY.encode() not in body, name
+        assert MARK not in body, name
         for secret in (
             token.encode(),
             credential,
@@ -291,8 +296,30 @@ async def test_owner_isolation_and_no_secret(dbs: Databases, tmp_path: Path) -> 
     assert carried <= own
     # Positive control: anna's archive does carry her canary, in each kind of member.
     theirs = members(await export(w, "anna"))
-    found = {name.split("/")[0] for name, body in theirs.items() if CANARY.encode() in body}
+    found = {name.split("/")[0] for name, body in theirs.items() if MARK in body}
     assert {"data", "revisions", "lessons", "notes", "transcripts", "learner", "materials"} <= found
+    for name in ("learner/events.jsonl", "learner/diagnoses.md", "learner/goals.jsonl"):
+        assert MARK in theirs[name], name
+    assert all(b"foreign note" not in body for body in theirs.values())
+
+
+async def test_events_with_foreign_course_or_lesson_are_omitted(dbs: Databases, tmp_path: Path) -> None:
+    w = await _world(dbs, tmp_path)
+    await seed_full(w, "ivan")
+    await seed_full(w, "anna")
+    # A legacy/corrupt row owned by Anna but referencing Ivan's lesson must not enter her archive.
+    await execute(
+        w,
+        "INSERT INTO learner_events (id, owner_id, kind, session_id, course_id, lesson_id, revision_sha256,"
+        " session_kind)"
+        " SELECT gen_random_uuid(), :anna, 'session_start', gen_random_uuid(), :course, :lesson, :sha, 'lesson'",
+        anna=w.users["anna"], course=w.seeds["ivan"].courses["main"],
+        lesson=w.seeds["ivan"].lessons["l1"], sha=w.seeds["ivan"].shas["v1"],
+    )
+    files = members(await export(w, "anna"))
+    rows = [json.loads(line) for line in files["learner/events.jsonl"].splitlines()]
+    assert all(row["course_id"] != str(w.seeds["ivan"].courses["main"]) for row in rows)
+    assert rows, "Anna's own events must still be exported (positive control)"
 
 
 async def test_a_missing_blob_answers_500_before_any_byte(dbs: Databases, tmp_path: Path) -> None:
