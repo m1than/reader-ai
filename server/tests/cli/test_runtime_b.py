@@ -228,7 +228,11 @@ def test_up_under_b_order_and_no_kernels_profile(tmp_path: Path, monkeypatch: py
     assert order == sorted(order)
     assert _at(j, "run", "container", "ls") < _at(j, "spawn")      # the default-network guard (FR-CLI-26 e)
     for argv in world.runner.argvs("docker", "compose"):
+        if "-f" not in argv:  # project-scoped calls (rm -sf) take no profile
+            continue
         assert "kernels" not in argv
+        # mcp_profile_revision, apple-container: mcp is still an active profile on the compose argv
+        assert [argv[i + 1] for i, a in enumerate(argv) if a == "--profile"] == ["agents", "mcp"]
     assert (world.ctx.run_dir / "kernel-runtime").read_text() == "apple-container\n"
     spawned = world.spawner.spawned[0]["argv"]
     kernels = json.loads(spawned[spawned.index("--kernels") + 1])

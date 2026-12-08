@@ -30,10 +30,12 @@ def test_optional_profiles_and_choice(tmp_path: Path, monkeypatch: pytest.Monkey
     from reader.config import load_config
 
     assert "observability" in OPTIONAL_PROFILES
+    assert "mcp" in OPTIONAL_PROFILES  # mcp_profile_revision
     world = _world(tmp_path, monkeypatch, agents_in_model=False)
-    assert choose_profiles(world.ctx, load_config(_cfg(tmp_path, None))) == ("observability",)  # default on
-    assert choose_profiles(world.ctx, load_config(_cfg(tmp_path, True))) == ("observability",)
-    assert choose_profiles(world.ctx, load_config(_cfg(tmp_path, False))) == ()
+    on = ("mcp", "observability")
+    assert choose_profiles(world.ctx, load_config(_cfg(tmp_path, None))) == on  # default on
+    assert choose_profiles(world.ctx, load_config(_cfg(tmp_path, True))) == on
+    assert choose_profiles(world.ctx, load_config(_cfg(tmp_path, False))) == ("mcp",)
 
 
 def test_override_publishes_8443_only_with_the_profile(tmp_path: Path) -> None:
@@ -53,10 +55,11 @@ def test_up_with_the_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     world = _world(tmp_path, monkeypatch, agents_in_model=False)
     assert _up(world, _cfg(tmp_path, True)) == 0
     for argv in _compose_calls(world).values():
-        assert _profiles(argv) == ["kernels", "observability"]
+        # mcp_profile_revision (docker runtime): mcp is always active.
+        assert _profiles(argv) == ["kernels", "mcp", "observability"]
     assert "traces: https://localhost:8443/" in world.out
     assert "jaeger: https://localhost:8444/" in world.out
-    assert (world.ctx.run_dir / "profiles").read_text().split() == ["observability"]
+    assert (world.ctx.run_dir / "profiles").read_text().split() == ["mcp", "observability"]
 
 
 def test_up_without_the_profile_prints_no_traces_line(
