@@ -2020,7 +2020,7 @@ wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
-  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a"
+  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (in SRV-HABIT); non-blocking here applied in <sha2> (an emit failure rolls back the gated write)"
   revised_ids: [FR-PIPELINE-34, FR-PIPELINE-36]
   requirements:
     - id: FR-PIPELINE-43
@@ -2047,7 +2047,10 @@ wiring_revision:
         appends `pipeline.g1_waiting` {course_id, proposal_id} or `pipeline.g2_waiting` {course_id, lesson_id, run_id}
         for `owner_id` (SRV-EVENTS FR-EVENTS-42) and calls SRV-NOTIFY `fanout(conn, event_id=…)` on it in the same
         transaction (FR-NOTIFY-10). It never calls `dispatch` (a job handler's rows are relayed by the pump,
-        FR-NOTIFY-11 b). Any other `gate` value raises `ValueError`. `notify` is true for both kinds.
+        FR-NOTIFY-11 b). Any other `gate` value raises `ValueError`. `notify` is true for both kinds. The emit is part
+        of the gated transaction: a failure in it (a database error, an `EventError`) rolls back the proposal's move to
+        `proposed` or the findings step's report with it, so the job's retry may repeat its model call (and its
+        spend); a G1 or G2 state is never committed without its event.
         **G1.** The call site is unchanged (FR-PIPELINE-34, sectors.py `_store`): it calls the seam only when
         `store_drafting` moved the proposal from `drafting` to `proposed` (one row changed), in that transaction. A
         proposal that is withdrawn, replaced or decided, and a run that fails or is superseded before `proposed`,

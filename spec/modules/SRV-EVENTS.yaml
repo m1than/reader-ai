@@ -1271,8 +1271,8 @@ wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
-  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a"
-  revised_ids: [FR-EVENTS-40]
+  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (in SRV-HABIT); non-blocking here applied in <sha2> (payload size with ensure_ascii, FR-EVENTS-1 and -48 revised)"
+  revised_ids: [FR-EVENTS-1, FR-EVENTS-40, FR-EVENTS-48]
   requirements:
     - id: FR-EVENTS-50
       text: >-
@@ -1326,7 +1326,21 @@ wiring_revision:
         counts, codes and short strings; the habit cue kinds carry the owner's own cue texts `place` and `stack`
         (each at most 120 characters, SRV-HABIT FR-HABIT-2), which SRV-NOTIFY renders into the owner's own message
         without a parse mode. The `bounds` note on the payload size says the same on promotion. A payload stays under
-        4,096 bytes (a habit payload at the maximum stays under 1,500 bytes: 960 bytes of 4-byte characters in place and stack).
+        4,096 bytes: a habit payload at the maximum is about 3.1 KB, because `_json_text` uses `json.dumps` with
+        `ensure_ascii` (its default), so a character outside the BMP is a surrogate pair of two `\uXXXX` escapes, 12
+        bytes; 240 such characters in place and stack take 2,880 bytes.
       tests_planned:
         - "server/tests/events/test_registry.py [unit] (unchanged except FR-EVENTS-50's change)"
+    - id: FR-EVENTS-1
+      text: >-
+        As approved, with `KIND_MODULES` gaining `reader.habit.jobs` after `reader.notify.jobs` (FR-EVENTS-51); the
+        catalog's rules are unchanged.
+      tests_planned:
+        - "change server/tests/jobs/test_jobs_unit.py [unit] (FR-EVENTS-51's change)"
+    - id: FR-EVENTS-48
+      text: >-
+        As approved, with the catalog's "today" list reading `judge`, `notify` and `habit` (FR-EVENTS-51: both habit
+        kinds set `key_retention_s`); the rule (every queue whose kinds all set it) is unchanged.
+      tests_planned:
+        - "change server/tests/jobs/test_judge_requests_db.py [db] (FR-EVENTS-51's change)"
 
