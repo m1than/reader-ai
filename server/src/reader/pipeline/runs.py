@@ -24,6 +24,7 @@ from reader.agent.pricing import resolve_model
 from reader.config.effective import effective_settings
 from reader.jobs import audit, idempotency_key
 from reader.jobs.queue import dead_error_code_of
+from reader.lessons import store as lessons_store
 from reader.lessons.store import current_sha256
 from reader.pipeline import runtime as runtime_mod
 from reader.pipeline.courses import lock_course
@@ -323,6 +324,24 @@ def _str(value: Decimal) -> str:
     return str(value)
 
 
+async def g2_state(conn: AsyncConnection, run: RunRow) -> str | None:
+    """FR-PIPELINE-36: the G2 wait. None while unfinished or cancelled; `not_publishable` without a
+    publishable report; `published` once the lesson's `published_sha256` is this run's final revision; `stale`
+    when the lesson's current revision is another one; else `waiting`."""
+    if run.cancelled_at is not None or run.finished_at is None:
+        return None
+    if not (run.g2 or {}).get("publishable"):
+        return "not_publishable"
+    published = await conn.scalar(
+        text("SELECT published_sha256 FROM lessons WHERE id = :l"), {"l": run.lesson_id}
+    )
+    if published == run.final_sha256:
+        return "published"
+    if await lessons_store.current_sha256(conn, run.lesson_id) != run.final_sha256:
+        return "stale"
+    return "waiting"
+
+
 async def derive(engine: AsyncEngine, jobs: Any, owner_id: uuid.UUID, run_id: uuid.UUID) -> dict[str, Any]:
     rt = runtime_mod.get(engine)
     async with engine.connect() as conn:
@@ -372,6 +391,8 @@ async def derive(engine: AsyncEngine, jobs: Any, owner_id: uuid.UUID, run_id: uu
                     "reused": False,
                     "args": args,
                 }
+    async with engine.connect() as conn:
+        g2_state_now = await g2_state(conn, run)
     spent = await ledger.spent(engine, run_id=run_id)
     rows = [
         {
@@ -390,6 +411,7 @@ async def derive(engine: AsyncEngine, jobs: Any, owner_id: uuid.UUID, run_id: uu
         "run_id": str(run.id),
         "lesson_id": str(run.lesson_id),
         "state": state,
+        "g2_state": g2_state_now,  # FR-PIPELINE-36
         "cap_usd": _str(run.cap_usd),
         "steps": rows,
         "spent_usd": _str(spent),
