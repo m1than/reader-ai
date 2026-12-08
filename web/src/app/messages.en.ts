@@ -16,6 +16,7 @@ const en = {
   'loading.settings': 'Loading the settings',
   'loading.concepts': 'Loading concepts',
   'loading.goal': 'Loading your goal',
+  'loading.authoring': 'Loading the review',
   // header (FR-UI-11)
   'header.courses': 'Courses',
   'header.main_nav': 'Main',
@@ -102,6 +103,8 @@ const en = {
   'compile.longer': 'This lesson is {ratio}× longer than the measured one; the real cost may differ from this range.',
   'compile.draft_chip': 'draft, compile not finished',
   'compile.reverted': 'Reverted to an earlier revision',
+  // WEB-AUTHORING FR-AUTHORING-1 (FR-UI-15's link to the G2 screen)
+  'compile.review': 'Review and publish',
   'compile.stops_at': 'Stops at ${cap}.',
   'compile.estimating': 'Estimating…',
   'compile.no_estimate': 'No estimate for this lesson.',

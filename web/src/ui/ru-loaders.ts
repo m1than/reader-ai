@@ -17,6 +17,7 @@ export const RU_LOADERS: RuLoaders = {
   kb: () => import('../kb/messages.ru'),
   goal: () => import('../goal/messages.ru'),
   diagram: () => import('../diagram/messages.ru'),
+  authoring: () => import('../authoring/messages.ru'),
 };
 
 registerRuLoaders(RU_LOADERS);

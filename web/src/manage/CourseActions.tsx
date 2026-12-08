@@ -73,6 +73,8 @@ export function CourseActions({ courseId, title }: { courseId: string; title: st
     { label: t('course.dates'), onSelect: () => setMode('dates'), hidden: !course?.plan },
     // FR-MANAGE-3 (ADR-0046): the course's goal page, which also offers the intake when the course has no goal.
     { label: t('course.goal'), href: `/courses/${encodeURIComponent(courseId)}/goal` },
+    // WEB-MANAGE FR-MANAGE-3 (WEB-AUTHORING FR-AUTHORING-1): the G1 sector review of the course.
+    { label: t('course.review_sectors'), href: `/courses/${encodeURIComponent(courseId)}/sectors` },
     // WEB-FRESH FR-FRESHUI-8: a link to the freshness card of the course's source, when its id is inside the rule.
     { label: t('course.freshness'), href: fresh ?? '', hidden: fresh === null },
     { label: t('move_up'), onSelect: () => void move(-1), hidden: !course || index === 0 },

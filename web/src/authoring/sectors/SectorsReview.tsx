@@ -1,0 +1,268 @@
+// The G1 screen's content (WEB-AUTHORING FR-AUTHORING-2..6): the approved taxonomy, the newest proposal, Approve and
+// Reject with their stale and in-flight rules, Propose sectors behind a confirm when a proposal would be replaced, and
+// the errors of each route. Server state is the truth; a live wake-up only re-reads (FR-AUTHORING-10).
+import { Button } from '@acme/ui/button';
+import { Dialog } from '@acme/ui/dialog';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { COMPILE_POLL_MAX_MS, COMPILE_POLL_MS } from '../../app/compile/model';
+import { useT, textLang } from '../../ui/i18n';
+import { codeOf, isStale, useReturnFocus, usd } from '../common';
+import type { AuthoringPort, Member, Proposal, ProposalState, Sectors, SectorView } from '../api';
+import { useLiveWake } from '../live';
+import en from '../messages.en';
+
+type Read = { kind: 'loading' } | { kind: 'error' } | { kind: 'archived' } | { kind: 'ready'; data: Sectors; outdated: boolean };
+
+const STATE_KEY = {
+  drafting: 'state.drafting',
+  proposed: 'state.proposed',
+  approved: 'state.approved',
+  rejected: 'state.rejected',
+  withdrawn: 'state.withdrawn',
+  refused: 'state.refused',
+  failed: 'state.failed',
+} as const satisfies Record<ProposalState, keyof typeof en>;
+
+/** The approved view's lessons: the membership's titles in membership order; an id with no membership entry is named
+ * "A lesson no longer in this course" (no id, no title), after the named ones. */
+const sectorLessons = (sector: SectorView, members: readonly Member[]): { key: string; member: Member | null }[] => {
+  const wanted = new Set(sector.lessons);
+  const named = members.filter((m) => wanted.has(m.plan_lesson_id)).map((m) => ({ key: m.plan_lesson_id, member: m }));
+  const known = new Set(members.map((m) => m.plan_lesson_id));
+  const missing = sector.lessons.filter((id) => !known.has(id)).map((id) => ({ key: id, member: null }));
+  return [...named, ...missing];
+};
+
+export interface SectorsReviewProps {
+  courseId: string;
+  port: AuthoringPort;
+}
+
+export function SectorsReview({ courseId, port }: SectorsReviewProps) {
+  const t = useT('authoring', en);
+  const [read, setRead] = useState<Read>({ kind: 'loading' });
+  const [busy, setBusy] = useState<string | null>(null); // 'propose' or the proposal id whose decision is in flight
+  const [notice, setNotice] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const inFlight = useRef(false);
+  const proposeControl = useRef<HTMLButtonElement>(null);
+  const reasonId = useId();
+  useReturnFocus(confirm, proposeControl);
+
+  const load = useCallback(async () => {
+    try {
+      const data = await port.sectors(courseId);
+      setRead({ kind: 'ready', data, outdated: false });
+    } catch (e) {
+      if (codeOf(e) === 'lesson_inactive') setRead({ kind: 'archived' });
+      else setRead((prev) => (prev.kind === 'ready' ? { ...prev, outdated: true } : { kind: 'error' }));
+    }
+  }, [port, courseId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+  useLiveWake(() => void load());
+
+  // FR-AUTHORING-5: a drafting proposal is read again every COMPILE_POLL_MS for at most COMPILE_POLL_MAX_MS.
+  const drafting = read.kind === 'ready' && read.data.proposals[0]?.state === 'drafting';
+  const draftingSince = useRef<number | null>(null);
+  if (!drafting) draftingSince.current = null;
+  else if (draftingSince.current === null) draftingSince.current = Date.now();
+  useEffect(() => {
+    if (!drafting || draftingSince.current === null) return undefined;
+    if (Date.now() - draftingSince.current >= COMPILE_POLL_MAX_MS) return undefined;
+    const timer = setTimeout(() => void load(), COMPILE_POLL_MS);
+    return () => clearTimeout(timer);
+  }, [drafting, read, load]);
+
+  if (read.kind === 'loading') return <p role="status">{t('g1.loading')}</p>;
+  if (read.kind === 'error')
+    return (
+      <div role="alert">
+        <h2>{t('g1.error.title')}</h2>
+        <p>{t('g1.error.body')}</p>
+        <Button variant="outline" color="neutral" onClick={() => void load()}>
+          {t('progress.try_again')}
+        </Button>
+      </div>
+    );
+  if (read.kind === 'archived') return <p>{t('g1.archived')}</p>;
+
+  const { data, outdated } = read;
+  const newest = data.proposals[0] ?? null;
+  const stale = newest !== null && isStale(newest, data.lessons);
+  const locale = t.locale;
+
+  const decide = async (p: Proposal, approve: boolean) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(p.id);
+    setNotice(null);
+    try {
+      await port.decide(p.id, approve);
+      await load();
+    } catch (e) {
+      const code = codeOf(e);
+      if (code === 'lesson_inactive') setRead({ kind: 'archived' });
+      else if (code === 'proposal_stale') {
+        setNotice(t('g1.stale'));
+        await load();
+      } else if (code === 'proposal_decided') {
+        setNotice(t('g1.decided'));
+        await load();
+      } else if (code === 'proposal_not_ready') await load();
+      else {
+        setNotice(t('g1.decide.network'));
+        await load(); // a network error or a 5xx: re-read first; the decision is offered again only if the read allows it
+      }
+    } finally {
+      inFlight.current = false;
+      setBusy(null);
+    }
+  };
+
+  const propose = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy('propose');
+    setNotice(null);
+    try {
+      const p = await port.propose(courseId);
+      setRead((prev) =>
+        prev.kind === 'ready' ? { ...prev, data: { ...prev.data, proposals: [p, ...prev.data.proposals.filter((x) => x.id !== p.id)] } } : prev,
+      );
+    } catch (e) {
+      const code = codeOf(e);
+      if (code === 'lesson_inactive') setRead({ kind: 'archived' });
+      else if (code === 'no_plan') setNotice(t('g1.no_plan'));
+      else setNotice(t('g1.decide.network'));
+    } finally {
+      inFlight.current = false;
+      setBusy(null);
+    }
+  };
+
+  const proposeClick = () => {
+    if (newest !== null && (newest.state === 'drafting' || newest.state === 'proposed')) setConfirm(true);
+    else void propose();
+  };
+
+  const decisionReason = stale ? t('g1.stale') : outdated ? t('progress.outdated') : busy !== null ? t('g1.in_flight') : null;
+  const decisionOff = busy !== null || outdated || stale;
+
+  return (
+    <div className="page">
+      <section aria-label={t('g1.approved')}>
+        <h2>{t('g1.approved')}</h2>
+        {data.approved === null ? (
+          <p>{t('g1.approved.none')}</p>
+        ) : (
+          <>
+            <p>{t('g1.approved.version', { version: data.approved.version })}</p>
+            {data.approved.sectors.map((sector) => (
+              <div key={sector.id}>
+                <h3>{sector.title}</h3>
+                <ul>
+                  {sectorLessons(sector, data.lessons).map(({ key, member }) => (
+                    <li key={key} lang={member ? textLang(member.title) : undefined}>
+                      {member ? member.title : t('g1.lesson_missing')}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </>
+        )}
+      </section>
+
+      <section aria-label={t('g1.proposed')}>
+        <h2>{t('g1.proposed')}</h2>
+        {newest === null ? (
+          <p>{t('g1.proposal.none')}</p>
+        ) : (
+          <>
+            <p>
+              <span>{t('g1.state')}: </span>
+              {t(STATE_KEY[newest.state])}
+            </p>
+            <p>{t('g1.proposal.cost', { cost: usd(newest.cost_usd, locale) })}</p>
+            {newest.state === 'drafting' && <p role="status">{t('g1.drafting')}</p>}
+            {newest.state === 'refused' && <p>{t.maybe(`code.${newest.refused ?? ''}`, undefined, t('g1.refused.unknown'))}</p>}
+            {newest.state === 'failed' && <p>{t('g1.failed')}</p>}
+            {newest.sectors.map((sector) => (
+              <div key={sector.id}>
+                <h3>{sector.title}</h3>
+                <ul>
+                  {sectorLessons(sector, data.lessons).map(({ key, member }) => (
+                    <li key={key} lang={member ? textLang(member.title) : undefined}>
+                      {member ? member.title : t('g1.lesson_missing')}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            {newest.state === 'proposed' && (
+              <div>
+                <Button
+                  disabled={decisionOff}
+                  aria-describedby={decisionReason ? reasonId : undefined}
+                  onClick={() => void decide(newest, true)}
+                >
+                  {t('g1.approve')}
+                </Button>{' '}
+                <Button
+                  variant="outline"
+                  color="neutral"
+                  disabled={decisionOff}
+                  aria-describedby={decisionReason ? reasonId : undefined}
+                  onClick={() => void decide(newest, false)}
+                >
+                  {t('g1.reject')}
+                </Button>
+                {decisionReason && (
+                  <p id={reasonId} className="muted">
+                    {decisionReason}
+                  </p>
+                )}
+              </div>
+            )}
+          </>
+        )}
+        {notice && <p role="status">{notice}</p>}
+        <Button
+          ref={proposeControl}
+          variant="outline"
+          color="neutral"
+          disabled={busy !== null}
+          onClick={proposeClick}
+        >
+          {t('g1.propose')}
+        </Button>
+      </section>
+
+      <Dialog.Root open={confirm} onOpenChange={setConfirm}>
+        <Dialog.Portal>
+          <Dialog.Backdrop />
+          <Dialog.Popup>
+            <Dialog.Title>{t('g1.propose.title')}</Dialog.Title>
+            <Dialog.Description>{t('g1.propose.again', { cost: usd(newest?.cost_usd ?? '0', locale) })}</Dialog.Description>
+            <div className="dialog-actions">
+              <Dialog.Close>{t('cancel')}</Dialog.Close>
+              <Button
+                onClick={() => {
+                  setConfirm(false);
+                  void propose();
+                }}
+              >
+                {t('g1.propose')}
+              </Button>
+            </div>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </div>
+  );
+}
+
+export type { Sectors };

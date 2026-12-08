@@ -47,6 +47,9 @@ const FreshnessPage = lazy(withAreas(() => import('../fresh/FreshnessPage').then
 const SettingsPage = lazy(withAreas(() => import('../manage/SettingsPage').then((m) => ({ default: m.SettingsPage })), ['manage', 'accounts']));
 // FR-UI-34: WEB-KB's G2 concept review, a lazy chunk with its own catalogues, for the owner only.
 const ConceptsPage = lazy(withAreas(() => import('../kb/ConceptsPage').then((m) => ({ default: m.ConceptsPage })), ['kb']));
+// WEB-AUTHORING FR-AUTHORING-1 (WEB-UI FR-UI-38): the owner's G1 sector review and G2 lesson review, lazy chunks.
+const SectorsPage = lazy(withAreas(() => import('../authoring/sectors/SectorsPage').then((m) => ({ default: m.SectorsPage })), ['authoring']));
+const ReviewPage = lazy(withAreas(() => import('../authoring/review/ReviewPage').then((m) => ({ default: m.ReviewPage })), ['authoring']));
 
 /** FR-UI-13 first run: an owner with no lessons and no material at all lands on /import (history replace). */
 function useFirstRun(lessons: LessonSummary[] | undefined) {
@@ -87,7 +90,7 @@ function NotFound() {
   );
 }
 
-type LoadingKey = 'loading.lessons' | 'loading.lesson' | 'loading.import' | 'loading.signups' | 'loading.freshness' | 'loading.observability' | 'loading.settings' | 'loading.concepts' | 'loading.goal';
+type LoadingKey = 'loading.lessons' | 'loading.lesson' | 'loading.import' | 'loading.signups' | 'loading.freshness' | 'loading.observability' | 'loading.settings' | 'loading.concepts' | 'loading.goal' | 'loading.authoring';
 
 function Loading({ label }: { label: LoadingKey }) {
   const t = useAppT();
@@ -365,6 +368,53 @@ const goalRoute = createRoute({
   },
 });
 
+// WEB-AUTHORING FR-AUTHORING-1: the G1 sector review; a learner, or a course id outside the lesson-id pattern, gets
+// not-found with no /api/courses request.
+const sectorsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/courses/$courseId/sectors',
+  component: function SectorsRoute() {
+    const { courseId } = sectorsRoute.useParams();
+    const { api } = useServices();
+    const me = useQuery(queries(api).me());
+    if (me.data?.role !== 'owner' || !isLessonId(courseId)) return <NotFound />;
+    return (
+      <Suspense
+        fallback={
+          <div className="page">
+            <Loading label="loading.authoring" />
+          </div>
+        }
+      >
+        <SectorsPage key={courseId} courseId={courseId} />
+      </Suspense>
+    );
+  },
+});
+
+// WEB-AUTHORING FR-AUTHORING-1: the G2 lesson review; the same owner-only and id rules, for a compile run's id.
+const reviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/compiles/$runId/review',
+  component: function ReviewRoute() {
+    const { runId } = reviewRoute.useParams();
+    const { api } = useServices();
+    const me = useQuery(queries(api).me());
+    if (me.data?.role !== 'owner' || !isLessonId(runId)) return <NotFound />;
+    return (
+      <Suspense
+        fallback={
+          <div className="page">
+            <Loading label="loading.authoring" />
+          </div>
+        }
+      >
+        <ReviewPage key={runId} runId={runId} />
+      </Suspense>
+    );
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   lessonRoute,
@@ -375,6 +425,8 @@ const routeTree = rootRoute.addChildren([
   settingsRoute,
   conceptsRoute,
   goalRoute,
+  sectorsRoute,
+  reviewRoute,
 ]);
 
 export const createAppRouter = (history: RouterHistory) =>
