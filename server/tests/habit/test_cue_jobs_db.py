@@ -10,6 +10,7 @@ starts its own worker. In the Red phase these fail on the `need()` calls (the jo
 # @trace FR-HABIT-11
 # @trace INV-HABIT-2
 
+import dataclasses
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -21,7 +22,7 @@ from sqlalchemy.exc import OperationalError
 from jobs.conftest import effect_kind, jobs_env  # SRV-EVENTS' job harness (Env.work, Env.jobs.enqueue)
 from notify.conftest import link_chat
 
-from .conftest import ZONE, client, need, scalar
+from .conftest import ZONE, client, need, scalar, serving_jobs
 
 
 async def _save_intention(world: Any, cue_time: str) -> None:
@@ -37,7 +38,11 @@ async def _cue_time_before_now(world: Any, minutes: int) -> tuple[Any, str]:
 
 
 def _kinds(notifier: Any) -> list[Any]:
-    return list(need("reader.habit.jobs").make_kinds(notifier=notifier))
+    """The declared shape with the periodic entry removed: these tests enqueue each tick themselves, so the
+    harness' own tick (a second slot, the same candidates) does not add to the counts. The entry is tested in
+    test_jobs_unit.py and test_the_declared_kinds_have_priority_retention_and_the_habit_queue."""
+    cues, send = need("reader.habit.jobs").make_kinds(notifier=notifier)
+    return [dataclasses.replace(cues, periodic=None), send]
 
 
 def _kind(name: str) -> Any:
@@ -63,12 +68,15 @@ class _Recording:
 
 @asynccontextmanager
 async def _env(habit_world: Any, pg: Any, notifier: Any) -> AsyncIterator[Any]:
-    async with jobs_env(pg, kinds=_kinds(notifier)) as env:
+    async with serving_jobs(pg, _kinds(notifier)) as env:
         yield env
 
 
-async def _send_keys(env: Any) -> int:
-    return int(await env.scalar("SELECT count(*) FROM job_keys WHERE kind = 'habit.send_cue'"))
+async def _send_keys(env: Any, slot: int) -> int:
+    """The `habit.send_cue` keys of one tick's slot. The harness' own periodic tick also runs, under its own
+    slot: duplicates across slots are the habit_cues primary key's job, not the job key's (FR-HABIT-11)."""
+    return int(await env.scalar(
+        "SELECT count(*) FROM job_keys WHERE kind = 'habit.send_cue' AND (args->>'slot')::int = :s", s=slot))
 
 
 @pytest.mark.anyio
@@ -78,7 +86,7 @@ async def test_tick_enqueues_one_send_per_due_candidate(habit_world: Any, pg: An
     async with _env(habit_world, pg, _Recording()) as env:
         await env.jobs.enqueue("habit.cues", {"slot": 1})
         await env.work()
-        assert await _send_keys(env) == 1
+        assert await _send_keys(env, 1) == 1
         assert await env.scalar("SELECT count(*) FROM habit_cues") == 1
 
 
@@ -91,7 +99,7 @@ async def test_second_run_of_the_same_slot_enqueues_nothing_new(habit_world: Any
         await env.work()
         again = await env.jobs.enqueue("habit.cues", {"slot": 2})
         assert again.kind in {"already_queued", "already_done"}
-        assert await _send_keys(env) == 1
+        assert await _send_keys(env, 2) == 1
 
 
 @pytest.mark.anyio
@@ -103,7 +111,8 @@ async def test_a_later_tick_reenqueues_a_due_cue_whose_send_failed(habit_world: 
         await env.work()
         await env.jobs.enqueue("habit.cues", {"slot": 11})
         await env.work()
-        assert await _send_keys(env) == 2
+        assert await _send_keys(env, 10) == 1
+        assert await _send_keys(env, 11) == 1  # a new key: the first failure ended its own slot's key dead
         assert await env.scalar("SELECT count(*) FROM habit_cues") == 0
 
 
@@ -118,7 +127,8 @@ async def test_moved_cue_time_makes_the_queued_send_a_noop(habit_world: Any, pg:
         await env.jobs.enqueue("habit.send_cue", {"owner_id": str(owner), "course_id": str(course),
                                                   "day": now.astimezone(ZONE).date().isoformat(), "slot": 20})
         await env.execute("UPDATE habit_intentions SET cue_time = :t WHERE owner_id = :o",
-                          t=(now.astimezone(ZONE) + timedelta(hours=12)).strftime("%H:%M"), o=owner)
+                          t=(now.astimezone(ZONE) + timedelta(hours=12)).time().replace(second=0, microsecond=0),
+                          o=owner)
         await env.work()
         assert recording.calls == []
         assert await env.scalar("SELECT count(*) FROM habit_cues") == 0
@@ -180,7 +190,7 @@ async def test_a_tick_whose_slot_is_old_still_enqueues_the_cues_due_now(habit_wo
     async with _env(habit_world, pg, _Recording()) as env:
         await env.jobs.enqueue("habit.cues", {"slot": 1_000})  # a slot ten or more minutes behind the clock
         await env.work()
-        assert await _send_keys(env) == 1
+        assert await _send_keys(env, 1_000) == 1
 
 
 @pytest.mark.anyio
@@ -191,7 +201,8 @@ async def test_the_declared_kinds_have_priority_retention_and_the_habit_queue(ha
         assert kind.priority == 100
         assert kind.key_retention_s == 86_400
         assert kind.queue == "habit"
-    assert cues.periodic_task == "habit.cues.tick"
+    assert cues.periodic is not None and cues.periodic[0] == "*/5 * * * *"  # every 5 minutes (FR-HABIT-11 (a))
+    assert send.periodic is None
 
 
 @pytest.mark.anyio
@@ -200,7 +211,7 @@ async def test_the_production_send_cue_commits_event_delivery_and_cue_row(habit_
     _, cue_time = await _cue_time_before_now(habit_world, 1)
     await _save_intention(habit_world, cue_time)
     await link_chat(habit_world.engine, owner)
-    async with jobs_env(pg, kinds=list(need("reader.habit.jobs").JOB_KINDS)) as env:
+    async with serving_jobs(pg, list(need("reader.habit.jobs").JOB_KINDS)) as env:
         await env.jobs.enqueue("habit.cues", {"slot": 70})
         await env.work()
         assert await env.scalar("SELECT count(*) FROM habit_cues") == 1
@@ -212,12 +223,15 @@ async def test_the_production_send_cue_commits_event_delivery_and_cue_row(habit_
 async def test_habit_jobs_run_before_older_priority_zero_jobs(habit_world: Any, pg: Any) -> None:
     _, cue_time = await _cue_time_before_now(habit_world, 1)
     await _save_intention(habit_world, cue_time)
-    async with jobs_env(pg, kinds=[*_kinds(_Recording()), effect_kind()]) as env:
+    async with serving_jobs(pg, [*_kinds(_Recording()), effect_kind()]) as env:
         await env.jobs.enqueue("test.effect", {"name": "older", "mode": "ok"})  # priority 0, queued first
         await env.jobs.enqueue("habit.cues", {"slot": 80})
         await env.work()
-        first = await env.scalar("SELECT kind FROM procrastinate_jobs ORDER BY id LIMIT 1")
-        assert first == "habit.cues"
+        first = await env.scalar(
+            "SELECT j.task_name FROM procrastinate_events e JOIN procrastinate_jobs j ON j.id = e.job_id"
+            " WHERE e.type = 'succeeded' AND j.task_name IN ('habit.cues', 'test.effect')"
+            " ORDER BY e.at, e.id LIMIT 1")
+        assert first == "habit.cues"  # the priority-100 tick ran before the priority-0 job queued earlier
 
 
 @pytest.mark.anyio

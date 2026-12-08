@@ -296,6 +296,9 @@ JOB_ARGS: Final[Mapping[str, Mapping[str, str]]] = {
     "dev.sleep": {},
     "notify.deliver": {},
     "notify.pump": {},
+    # SRV-HABIT FR-HABIT-11 (B4 wiring, paired): a slot, ids and a day; none is copied to a span
+    "habit.cues": {},
+    "habit.send_cue": {},
 }
 
 # The declared error catalogues: the `errors` lists of SRV-AGENT, SRV-TUTOR and SRV-PIPELINE (a test compares

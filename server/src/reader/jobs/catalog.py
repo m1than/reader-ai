@@ -35,6 +35,7 @@ KIND_MODULES: Final[tuple[str, ...]] = (
     "reader.goal.jobs",  # SRV-GOAL FR-GOAL-9, -18 paired change (FR-EVENTS-1)
     "reader.jobs.dev",  # SRV-EVENTS FR-EVENTS-46: dev.sleep on the main lane
     "reader.notify.jobs",  # SRV-NOTIFY paired change (FR-EVENTS-49): notify.deliver, notify.pump on `notify`
+    "reader.habit.jobs",  # SRV-HABIT FR-HABIT-11 (B4 wiring, FR-EVENTS-51): habit.cues, habit.send_cue
 )
 StartHook = Callable[[Any], Awaitable[None]]
 

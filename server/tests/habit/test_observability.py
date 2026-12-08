@@ -22,7 +22,7 @@ def test_observability_contract_is_declared() -> None:
 @pytest.mark.anyio
 async def test_cue_job_runs_leave_no_user_text_and_match_their_log_patterns(habit_world: Any, pg: Any,
                                                                              caplog: pytest.LogCaptureFixture) -> None:
-    from jobs.conftest import jobs_env  # SRV-EVENTS' job harness runs the declared habit kinds
+    from .conftest import serving_jobs  # SRV-EVENTS' job harness runs the declared habit kinds
 
     course = habit_world.courses["anna"]
     now = await scalar(habit_world, "SELECT now()")
@@ -33,7 +33,7 @@ async def test_cue_job_runs_leave_no_user_text_and_match_their_log_patterns(habi
                                                             "place": canaries[0], "stack": canaries[1]})
     assert saved.status_code == 200, saved.text
     caplog.set_level("INFO", logger="reader")
-    async with jobs_env(pg, kinds=list(need("reader.habit.jobs").JOB_KINDS)) as env:
+    async with serving_jobs(pg, list(need("reader.habit.jobs").JOB_KINDS)) as env:
         await env.jobs.enqueue("habit.cues", {"slot": 1})
         await env.work()
     lines = [record.getMessage() for record in caplog.records if record.name == "reader.habit"]

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, time
 from pathlib import Path
 from types import ModuleType
@@ -57,3 +59,18 @@ async def habit_world(pg: Any, tmp_path: Path) -> Any:  # noqa: F811
         yield world
     finally:
         await world.engine.dispose()
+
+
+@asynccontextmanager
+async def serving_jobs(pg: Any, kinds: list[Any]) -> AsyncIterator[Any]:
+    """SRV-EVENTS' job harness with `reader.jobs.running()` set, as a worker sets it while it serves: the
+    habit handlers enqueue `habit.send_cue` through it (FR-HABIT-11)."""
+    from jobs.conftest import jobs_env
+
+    worker = need("reader.jobs.worker")
+    async with jobs_env(pg, kinds=kinds) as env:
+        worker._RUNNING[0] = env.jobs
+        try:
+            yield env
+        finally:
+            worker._RUNNING[0] = None
