@@ -109,6 +109,7 @@ describe('G2 states', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Publish this revision' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Publish this revision' }));
     expect(await screen.findByText(NOT_FOUND_TEXT)).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('an empty run (no step yet) shows its status line and no review block', async () => {
