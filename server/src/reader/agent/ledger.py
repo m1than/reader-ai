@@ -255,6 +255,12 @@ async def spent(
         )
 
 
+async def spent_on(conn: AsyncConnection, *, run_id: uuid.UUID) -> Decimal:
+    """`spent(run_id=…)` on the caller's connection, for a request that already holds one: a second checkout
+    under a full pool waits for the first, so the caller must not take it."""
+    return await _spent(conn, run_id=run_id)
+
+
 async def reserve(engine: AsyncEngine, scope: Scope, model: str, usd: Decimal, caps: Caps) -> int:
     """Append a `reserve` row, or refuse before writing anything."""
     async with engine.begin() as conn:

@@ -582,6 +582,37 @@ async def test_history_rows_carry_g2_state(pg: Pg, tmp_path: Any) -> None:
             assert row(history, unfinished)["g2_state"] is None
 
 
+async def test_proposal_and_approval_succeed_on_a_one_connection_pool(pg: Pg, tmp_path: Any) -> None:
+    """Regression: a response that holds a connection and checks out another (the ledger read, the job status)
+    deadlocks on a full pool and times out. Every request here must finish on one connection."""
+    from sqlalchemy.engine import URL
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    async with pipeline_env(pg, tmp_path, floors=BY_NAME_HINT) as env:
+        lesson = await env.import_plan()
+        course = await _course(env, lesson)
+        env.cli.scripts[:] = [_sectors_script(OUT_BASICS)]
+        url = URL.create("postgresql+asyncpg", username=pg.user, host=pg.host, port=pg.port, database=pg.database)
+        small = create_async_engine(
+            url, connect_args={"password": pg.password}, pool_size=1, max_overflow=0, pool_timeout=3
+        )
+        env.engine = small  # the app's engine: one connection in all
+        try:
+            async with client(env) as c:
+                r = await c.post(f"/api/courses/{course}/sectors/proposals")
+                assert r.status_code == 202, r.text
+                pid = r.json()["id"]
+                await env.work()  # the worker runs on its own engine
+                r = await c.post(f"/api/sectors/proposals/{pid}/approve")
+                assert r.status_code == 200, r.text
+                assert r.json()["state"] == "approved"
+                r = await c.get(f"/api/courses/{course}/sectors")
+                assert r.status_code == 200, r.text
+                assert r.json()["approved"]["version"] == 1
+        finally:
+            await small.dispose()
+
+
 # ---- FR-37: per-lesson costs ------------------------------------------------------------------------------
 
 

@@ -125,32 +125,34 @@ async def _enqueue(jobs: Any, proposal: uuid.UUID) -> None:
         log.warning("sectors_enqueue_failed proposal=%s", proposal)
 
 
-async def _state(conn: AsyncConnection, jobs: Any, status: str, proposal: uuid.UUID) -> str:
-    """FR-PIPELINE-35: `failed` for a drafting row whose job is dead."""
+async def _state(jobs: Any, status: str, proposal: uuid.UUID) -> str:
+    """FR-PIPELINE-35: `failed` for a drafting row whose job is dead. Called with no connection held: the job
+    status read checks out its own."""
     if status != "drafting" or jobs is None:
         return status
     key = idempotency_key(jobs.catalog[JOB], {"proposal_id": str(proposal)})
     return "failed" if await jobs.job_status(JOB, key) == "dead" else status
 
 
-async def _body(
-    engine: AsyncEngine, conn: AsyncConnection, jobs: Any, owner: uuid.UUID, proposal: uuid.UUID
-) -> dict[str, Any]:
-    row = (
-        await conn.execute(
-            text(
-                "SELECT status, sectors, outline_cut, created_at, decided_at, refused FROM sector_proposals"
-                " WHERE id = :p AND owner_id = :o"
-            ),
-            {"p": proposal, "o": owner},
-        )
-    ).first()
-    if row is None:
-        raise PipelineError("not_found")
-    cost = await ledger.spent(engine, run_id=proposal)
+async def _body(engine: AsyncEngine, jobs: Any, owner: uuid.UUID, proposal: uuid.UUID) -> dict[str, Any]:
+    """The proposal's response body: the row and its spend on one connection, released before the job status
+    is read (a request never holds two connections)."""
+    async with engine.connect() as conn:
+        row = (
+            await conn.execute(
+                text(
+                    "SELECT status, sectors, outline_cut, created_at, decided_at, refused"
+                    " FROM sector_proposals WHERE id = :p AND owner_id = :o"
+                ),
+                {"p": proposal, "o": owner},
+            )
+        ).first()
+        if row is None:
+            raise PipelineError("not_found")
+        cost = await ledger.spent_on(conn, run_id=proposal)
     return {
         "id": str(proposal),
-        "state": await _state(conn, jobs, row[0], proposal),
+        "state": await _state(jobs, row[0], proposal),
         "sectors": row[1],
         "cost_usd": sectors.money(cost),
         "outline_cut": int(row[2]),
@@ -194,8 +196,7 @@ async def propose(engine: AsyncEngine, jobs: Any, owner: uuid.UUID, course: uuid
                 {"p": proposal, "o": owner, "c": course},
             )
     await _enqueue(jobs, proposal)  # after the commit (FR-PIPELINE-34)
-    async with engine.connect() as conn:
-        return await _body(engine, conn, jobs, owner, proposal)
+    return await _body(engine, jobs, owner, proposal)
 
 
 async def sectors_view(engine: AsyncEngine, jobs: Any, owner: uuid.UUID, course: uuid.UUID) -> dict[str, Any]:
@@ -229,8 +230,7 @@ async def sectors_view(engine: AsyncEngine, jobs: Any, owner: uuid.UUID, course:
         ]
     if reenqueue is not None:
         await _enqueue(jobs, reenqueue)
-    async with engine.connect() as conn:
-        proposals = [await _body(engine, conn, jobs, owner, pid) for pid in ids]
+    proposals = [await _body(engine, jobs, owner, pid) for pid in ids]
     return {
         "approved": None
         if approved is None
@@ -296,8 +296,7 @@ async def decide(engine: AsyncEngine, owner: uuid.UUID, proposal: uuid.UUID, app
         action = "sectors.approve" if approve else "sectors.reject"
         await audit.record(conn, owner, action, str(course), {"course_id": str(course)})
         log.info("sectors_decided proposal=%s approve=%s version=%s", proposal, approve, version)
-    async with engine.connect() as conn:
-        return await _body(engine, conn, None, owner, proposal)
+    return await _body(engine, None, owner, proposal)
 
 
 async def publish(engine: AsyncEngine, owner: uuid.UUID, run_id: uuid.UUID) -> dict[str, Any]:
