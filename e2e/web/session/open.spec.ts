@@ -25,6 +25,8 @@ test('leaving the lesson posts the end with keepalive', async ({ page, request }
   const opened = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/learner/sessions');
   await page.goto(`/lessons/${LESSON}`);
   const sessionId = ((await (await opened).json()) as { session_id: string }).session_id;
+  // The diagram views post `diagram_shown` once they have loaded; a post still in flight at unload would hold the end back.
+  await page.waitForLoadState('networkidle');
   await page.goto('/lessons');
   // The end is sent on pagehide, which the browser test cannot observe; the stub server's log of API requests can.
   const ends = async () =>
