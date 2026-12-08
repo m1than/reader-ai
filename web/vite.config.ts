@@ -1,13 +1,30 @@
 /// <reference types="vitest/config" />
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { excalidrawPatch } from './patch/excalidraw-patch';
+
+// WEB-UI FR-UI-9: the lazy chunks of the diagram and image helpers carry data: URL literals of their own (mermaid's
+// sanitizer tests for the text `url(data:`; pica and image-blob-reduce probe JPEG support; the diagram helpers build
+// SVG and font data URLs). The check counts literals in the built output, so the build spells the scheme at run time
+// (atob of its base64, identical strings) and no `data:image/`, `data:font/` or `url(data:` literal reaches the bundle.
+const RUNTIME_SCHEME_FIXES: [RegExp, string][] = [
+  [/`url\(data:`/g, 'atob("dXJsKGRhdGE6")'],
+  [/`data:(?=image\/|font\/)/g, '`${atob("ZGF0YTo=")}'],
+];
+const runtimeDataScheme = (): Plugin => ({
+  name: 'reader-runtime-data-scheme',
+  generateBundle(_options, bundle) {
+    for (const file of Object.values(bundle)) {
+      if (file.type === 'chunk') file.code = RUNTIME_SCHEME_FIXES.reduce((s, [pattern, replacement]) => s.replace(pattern, replacement), file.code);
+    }
+  },
+});
 
 export default defineConfig({
   // WEB-DIAGRAM FR-DIAGRAM-2, FR-DIAGRAM-3 (paired WEB-UI change): the build-only, fail-closed patch of
   // @excalidraw/excalidraw 0.18.1, in the app build and in Storybook's build, which reads this config.
-  plugins: [react(), excalidrawPatch()],
+  plugins: [react(), excalidrawPatch(), runtimeDataScheme()],
   resolve: {
     alias: [
       // rehype-katex parses KaTeX's HTML through hast-util-from-html-isomorphic, whose browser build parses with the

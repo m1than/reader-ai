@@ -2,18 +2,25 @@
 // [browser] Red (V.web-session). The resume pointer: a lab run stores ids; the home's resume opens that cell in one click.
 import { expect, test } from '@playwright/test';
 
-test('run a lab, reload, and the home resume opens that cell in one click', async ({ page }) => {
+// The test server's learner offers the fixture route by default (review.spec); the resume cases need none offered.
+test.afterEach(async ({ request }) => {
+  await request.post('/__test__/reset');
+});
+
+test('run a lab, reload, and the home resume opens that cell in one click', async ({ page, request }) => {
+  await request.post('/__test__/no-route');
   await page.goto('/lessons/a1000000-0000-4000-8000-000000000002');
   await page.getByRole('button', { name: 'Run' }).first().click();
   await page.reload();
   await page.goto('/');
-  await page.getByRole('button', { name: 'Resume' }).click();
+  await page.getByRole('link', { name: 'Resume' }).click();
   await expect(page).toHaveURL(/#cell-lab-a2$/);
 });
 
-test('a first-time learner resume opens the first lab in one click', async ({ page }) => {
+test('a first-time learner resume opens the first lab in one click', async ({ page, request }) => {
+  await request.post('/__test__/no-route');
   await page.goto('/');
-  await page.getByRole('button', { name: 'Resume' }).click();
+  await page.getByRole('link', { name: 'Resume' }).click();
   await expect(page).toHaveURL(/#cell-lab-a1$/);
 });
 

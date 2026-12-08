@@ -274,17 +274,36 @@ const RECALL_CARDS = [
 ];
 let dueCards = [...RECALL_CARDS];
 let ratedToday = 0;
+// WEB-UI (paired WEB-SESSION change): the learner's offered routes and plan entry, switched per test. The default
+// offers the fixture's route (review.spec's Start review) and the plan's resume entry. `POST /__test__/no-route` offers
+// no route (the resume tests); `POST /__test__/recall-first` offers no route and makes the plan's entry the first due
+// recall card (the home's rating test: rule 1 is the card, and the rating takes it out). `POST /__test__/reset` restores
+// the default and the due list.
+const LEARNER_DEFAULT = { offeredRoutes: frictionFx.stubs.route.routes, recallFirst: false };
+const LEARNER_STATES = {
+  'no-route': { offeredRoutes: [], recallFirst: false },
+  'recall-first': { offeredRoutes: [], recallFirst: true },
+};
+const learnerState = { ...LEARNER_DEFAULT };
 const sessionRoute = (method, path, body) => {
   const ok = (value) => [200, value];
   if (method === 'GET' && path === '/api/habit/plan')
-    return ok({ day: SESSION_DAY, intention: null, studied_today: false, missed_yesterday: false, plan: 'normal', minutes: 30, entry: { kind: 'resume' } });
+    return ok({
+      day: SESSION_DAY,
+      intention: null,
+      studied_today: false,
+      missed_yesterday: false,
+      plan: 'normal',
+      minutes: 30,
+      entry: learnerState.recallFirst && dueCards.length > 0 ? { kind: 'recall', card: dueCards[0] } : { kind: 'resume' },
+    });
   if (method === 'GET' && path === '/api/habit/tracker') return ok({ day: SESSION_DAY, days: [] });
   if (method === 'GET' && path === '/api/habit/metrics')
     return ok({ days_studied: 0, misses: 0, double_misses: 0, longest_run_days: 0, cue: { sessions: 0, on_time: 0 }, first_action: { count: 0, within_nfr: 0, median_ms: null }, recall_accuracy: null });
   if (method === 'GET' && path === '/api/habit/intention') return ok({ intention: null, prefill: { obstacle: null, if_then: null } });
   if (method === 'POST' && path === '/api/habit/intention') return ok({ course_id: 'c', cue_time: body.cue_time ?? null });
   if (method === 'POST' && path === '/api/habit/entries') return [201, { id: body.id, status: 'inserted' }];
-  if (method === 'GET' && path === '/api/learner/routes') return ok({ routes: frictionFx.stubs.route.routes });
+  if (method === 'GET' && path === '/api/learner/routes') return ok({ routes: learnerState.offeredRoutes });
   if (method === 'GET' && path === '/api/learner/state') return ok({ concepts: [] });
   if (method === 'GET' && path === '/api/learner/diagnoses') return ok({ diagnoses: STATEMENTS.map((s) => ({ ...s, disputed: disputedStatements.has(s.id) })) });
   if (method === 'GET' && path === '/api/recall/due') return ok({ day: SESSION_DAY, due_count: dueCards.length, reviewed_today: ratedToday, cards: dueCards });
@@ -497,6 +516,20 @@ createServer((req, res) => {
     resetCompile(url.searchParams.get('w02'));
     session.role = url.searchParams.get('role') === 'learner' ? 'learner' : 'owner';
     Object.assign(goal, { at: -1, step: 1, consent: null });
+    Object.assign(learnerState, LEARNER_DEFAULT);
+    dueCards = [...RECALL_CARDS];
+    ratedToday = 0;
+    res.writeHead(204).end();
+    return;
+  }
+  // WEB-UI (paired WEB-SESSION change): `POST /__test__/<name>` sets a named learner state (LEARNER_STATES); an unknown name is 404.
+  const switched = /^\/__test__\/([a-z-]+)$/.exec(path);
+  if (req.method === 'POST' && switched !== null) {
+    if (!Object.hasOwn(LEARNER_STATES, switched[1])) {
+      res.writeHead(404).end();
+      return;
+    }
+    Object.assign(learnerState, LEARNER_STATES[switched[1]]);
     res.writeHead(204).end();
     return;
   }

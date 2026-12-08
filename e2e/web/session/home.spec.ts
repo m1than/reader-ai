@@ -9,7 +9,12 @@ test('the home shows one primary study control', async ({ page }) => {
   await expect(primary).toHaveCount(1);
 });
 
-test('after a rating the step moves on', async ({ page }) => {
+test.afterEach(async ({ request }) => {
+  await request.post('/__test__/reset');
+});
+
+test('after a rating the step moves on', async ({ page, request }) => {
+  await request.post('/__test__/recall-first');
   await page.goto('/');
   await page.getByRole('button', { name: 'Show answer' }).click();
   await page.getByRole('button', { name: 'Good' }).click();

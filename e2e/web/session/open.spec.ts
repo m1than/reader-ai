@@ -26,7 +26,10 @@ test('leaving the lesson posts the end with keepalive', async ({ page }) => {
     ends.push(route.request().url());
     await route.continue();
   });
+  // The open is in flight until its response: the leave must come after it, or the page unloads before the open returns.
+  const opened = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/learner/sessions');
   await page.goto(`/lessons/${LESSON}`);
+  await opened;
   await page.goto('/lessons');
   await expect.poll(() => ends.length).toBe(1);
 });
