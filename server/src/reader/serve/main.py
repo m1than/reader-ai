@@ -293,14 +293,13 @@ def _run_mcp(env: Env, bind: str, stdio: bool) -> None:
     """Paired SRV-MCP FR-MCP-6/-7: wait for the heads like the worker, then serve over HTTP or stdio."""
     from reader.mcp import serve as mcp_serve
 
-    token = mcp_serve.take_token() if stdio else None
-    if stdio and token is None:
+    if stdio and not mcp_serve.token_present():
         raise Failure("token_invalid")
     settings = _settings(env)
     target = _target(env)
     host, port = _bind(bind)
 
-    async def run(bearer: str | None) -> None:
+    async def run() -> None:
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGTERM, signal.SIGINT):
@@ -310,18 +309,18 @@ def _run_mcp(env: Env, bind: str, stdio: bool) -> None:
             if not await wait_for_heads(engine, stop, on_error=lambda: _line("database_unreachable")):
                 return
             if stdio:
-                token_id = await mcp_serve.start_principal(engine, bearer)
+                token_id = await mcp_serve.start_stdio(engine)
                 if token_id is None:
                     raise Failure("token_invalid")
                 serving_logs()
-                await mcp_serve.run_stdio(engine, token_id)
+                await mcp_serve.run_stdio(engine, token_id, stop)
             else:
                 serving_logs()
                 await mcp_serve.run_http(engine, settings, host, port, stop)
         finally:
             await engine.dispose()
 
-    asyncio.run(run(token))
+    asyncio.run(run())
 
 
 def run(argv: list[str], environ: Mapping[str, str]) -> int:

@@ -1,15 +1,16 @@
 """SRV-MCP FR-MCP-7: `reader-server --role mcp --stdio` with READER_MCP_TOKEN, over pipes; a revoked
-token stops
-the next call; bad tokens and argument errors. [db]
+token stops the next call; bad tokens and argument errors; a stop signal ends an idle process. [db]
 
 @trace FR-MCP-7 INV-MCP-3
 """
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import select
+import signal
 import subprocess
 import sys
 import time
@@ -119,6 +120,27 @@ async def test_stdio_bad_token(pg: Pg, tmp_path: Path, secret: str | None) -> No
     assert out == b""
     assert err.decode().strip().splitlines()[-1] == "reader-server: token_invalid"
     await w.engine.dispose()
+
+
+async def test_stop_signal_ends_an_idle_stdio_process(pg: Pg, tmp_path: Path) -> None:
+    """FR-MCP-7: SIGTERM ends the session even while stdin stays open and nothing is sent."""
+    w = await world(pg, tmp_path)
+    secret, _ = await token(w, "ivan", ["kb:read"])
+    proc = _spawn(_env(pg, tmp_path, secret), "--stdio")
+    try:
+        _send(proc, {"jsonrpc": "2.0", "id": 0, "method": "server/discover", "params": dict(ENVELOPE)})
+        proc.send_signal(signal.SIGTERM)
+        assert proc.wait(timeout=60) == 0
+    finally:
+        proc.kill()
+        proc.wait()
+    await w.engine.dispose()
+
+
+def test_run_stdio_takes_no_raw_token() -> None:
+    """FR-MCP-7: the stdio session is handed the token's id and the stop event, never the token."""
+    params = list(inspect.signature(need("reader.mcp.serve").run_stdio).parameters)
+    assert params == ["engine", "token_id", "stop"]
 
 
 def test_stdio_argument_errors(tmp_path: Path) -> None:

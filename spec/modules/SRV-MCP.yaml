@@ -311,4 +311,11 @@ review: "deep-reviewer (Fable), 2026-12-07. Spec round 1 on 0631263d: changes �
   that owns_data is true because of those rows, and that mcp_tokens is in OWN_TABLES. The stdio bad-token exit is
   fixed in serve/main.py (the mcp role's token was a local name in a nested function, UnboundLocalError).
   Third Green pass (2026-12-08): tests reformatted for ruff, no behaviour change (long lines wrapped, compound
-  asserts split into one assertion each, in tests/mcp/)."
+  asserts split into one assertion each, in tests/mcp/). Fourth Green pass (2026-12-08, Astra review round, A7
+  changes): FR-MCP-7 — the stdio startup verifies READER_MCP_TOKEN into the token's id (`start_stdio`) and
+  the raw token is not handed on: `run_stdio(engine, token_id, stop)` takes no token, and SIGTERM or SIGINT
+  ends an idle session with stdin open (the stop event of the startup is passed in; the SDK's stdin reader
+  cannot be cancelled, so the stop exits the process with status 0 rather than waiting for input); test_stdio_db.py
+  pins both. FR-MCP-1 — test_tokens_db.py: a PAT alone does not make an account's data (`owns_data` false for a
+  fresh account holding only a token) and its deletion succeeds. FR-MCP-5 — a brain_map that cuts sources
+  logs `truncated` with the number of sources cut (test_client_db.py asserts it)."
