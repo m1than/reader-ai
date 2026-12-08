@@ -1,0 +1,380 @@
+# WEB-SESSION — the study session in the web app (ADR-0010 Obvious, Easy and Satisfying rows; ADR-0041 Rework row 8;
+# ADR-0047 D5 through WEB-DIAGRAM): the home with exactly one next step, one-click resume, the two-minute entry, focus
+# mode, session close with its summary, habit setup, the progress page with the habit tracker and the long run, the
+# recall deck, review routes, statements and disputes, and the friction budget (<= 2 interactions, <= 10 s).
+#
+# Status: draft (task B1, branch V/web-session, track B1 of docs/plans/finish-v1-2026-12.md). Not reviewed. Approving
+# any spec is complex work (AGENTS.md): deep-reviewer must return VERDICT approve before status becomes approved.
+#
+# Server routes used (each exists in server/src/reader on V/web-session; the route table names the module):
+#   SRV-LEARNER (sessions, events, reads), SRV-RECALL (due, cards), SRV-HABIT (plan, tracker, metrics, intention,
+#   entries), SRV-LESSON (courses, lessons, revisions; read only), WEB-UI (`/api/me`, sign-in), WEB-DIAGRAM (the
+#   package's DiagramView and GraphAnswer, and its diagram events). Answer controls inside a cell are WEB-NOTEBOOK's
+#   (its answer_controls_revision block); this module supplies the session they post into.
+#
+# Gaps the draft does not paper over are listed in `open_points`: dispute and decline need an open session (a learner
+# on the progress page has none), the resume position is kept in the browser only (no read of a learner's last cell
+# exists), and the route response does not say which lesson an item belongs to.
+
+id: WEB-SESSION
+title: Study session — home with one next step, one-click resume, two-minute entry, focus mode, session close, habit setup, progress and the long run, recall deck, review routes, disputes, and the two-interaction friction budget
+status: draft
+approved_by: null
+approved_at: null
+review: "draft by B1 (V/web-session), not reviewed. Needs deep-reviewer VERDICT approve before approval (AGENTS.md: approving any spec is complex work)."
+layer: web
+track: product
+adr: [ADR-0004, ADR-0010, ADR-0041, ADR-0043, ADR-0047]
+
+paths:
+  - web/src/session/**
+  - e2e/web/session/**
+  - spec/fixtures/WEB-SESSION/**
+
+normative:
+  - id: REF-SESSION-1
+    title: "ADR-0010 (proposed) — learning loop: the Obvious row (one next step), the Easy row (one-click resume, two-minute entry, focus mode, <= 2 interactions and <= 10 s), the Satisfying row (session close, habit tracker, never miss twice), the long run"
+    url: docs/adr/0010-learning-loop.md
+  - id: REF-SESSION-2
+    title: "ADR-0041 (accepted) — learner model: Decision 2 (event kinds, client ids, session), Decision 6 (route actions, optional review sessions), Rework row 8 (WEB-SESSION's answer and dispute UI and route view)"
+    url: docs/adr/0041-learner-model-telemetry-diagnosis-adaptive-route.md
+  - id: REF-SESSION-3
+    title: ADR-0047 (accepted) — Decision 5 (diagram roles as a view), Decision 6 (diagram events), Rework rows 4 and 6
+    url: docs/adr/0047-visual-diagrams-excalidraw.md
+  - id: REF-SESSION-4
+    title: "ADR-0043 (accepted) — Decision 3 (what a session serves: serve rows, served_as, review sessions as their own sessions)"
+    url: docs/adr/0043-learner-rules-criteria-amendment.md
+  - id: REF-SESSION-5
+    title: RFC 9562 — UUID version 4 (client ids; SRV-LEARNER refuses version 5 from clients)
+    url: https://www.rfc-editor.org/rfc/rfc9562
+  - id: REF-SESSION-6
+    title: WHATWG HTML — Web Storage (localStorage, the keys of FR-SESSION-5 and FR-SESSION-11 only)
+    url: https://html.spec.whatwg.org/multipage/webstorage.html
+  - id: REF-SESSION-7
+    title: WAI-ARIA Authoring Practices — toolbar, radio group and disclosure patterns for the answer and rating controls
+    url: https://www.w3.org/WAI/ARIA/apg/patterns/
+
+# *chosen* values (ADR-0039 A5). Server bounds (SRV-HABIT, SRV-RECALL, SRV-LEARNER) are cited where they apply.
+bounds:
+  retry_delays_s: [1, 2, 4]          # chosen: as WEB-NOTEBOOK's reconnect (FR-NOTEBOOK-8)
+  mature_days: 21                    # chosen, unmeasured: a card due at least this many days ahead counts as mature
+  progress_days_choices: [28, 91, 366]  # chosen: SRV-HABIT's tracker default and its maximum
+  habit_text_chars: 120              # SRV-HABIT FR-HABIT-2: place and stack
+  woop_text_chars: 500               # SRV-HABIT FR-HABIT-2: obstacle and if_then
+  dispute_reason_chars: 500          # SRV-LEARNER bounds.dispute_reason_chars
+  nfr_interactions: 2                # ADR-0010 Easy row; SRV-HABIT bounds.nfr_interactions
+  nfr_elapsed_ms: 10000              # ADR-0010 Easy row; SRV-HABIT bounds.nfr_elapsed_ms
+
+requirements:
+  - id: FR-SESSION-1
+    text: >-
+      **Route surface.** The module calls only these routes, each through one typed function in
+      `web/src/session/api.ts` over WEB-UI's API client (no other `/api/` string appears in web/src/session/**,
+      INV-SESSION-3). Learner and session: `POST /api/learner/sessions`, `POST /api/learner/sessions/{session_id}/end`,
+      `POST /api/learner/events`, `GET /api/learner/routes?course_id=`, `GET /api/learner/diagnoses?course_id=`
+      (SRV-LEARNER FR-LEARNER-3, -5, -7, -16). Habit: `GET /api/habit/plan?course_id=`,
+      `GET /api/habit/tracker?course_id=&days=`, `GET /api/habit/metrics?course_id=`,
+      `GET /api/habit/intention?course_id=`, `POST /api/habit/intention`, `POST /api/habit/entries` (SRV-HABIT
+      FR-HABIT-2, -4, -7, -8). Recall: `GET /api/recall/due?course_id=` and `GET /api/recall/cards?course_id=`
+      (SRV-RECALL FR-RECALL-6). Courses and lessons (read only): `GET /api/courses`, `GET /api/lessons`,
+      `GET /api/lessons/{lesson_id}` and `GET /api/lessons/{lesson_id}/revisions/{sha256}` (SRV-LESSON FR-LESSON-7,
+      -8, -9; the revision bytes are cached per sha256, since a revision is immutable). Identity: `GET /api/me` (WEB-UI).
+      Every read sends its `course_id`; a course that is not the learner's gives empty results from the server, which
+      the module shows as its empty state.
+    tests_planned:
+      - "web/src/session/api.test.ts [unit]: each function builds its path, query and body as listed; a 401 is passed to WEB-UI's sign-in navigation"
+      - "web/src/session/surface.test.ts [unit]: INV-SESSION-3's static scan"
+  - id: FR-SESSION-2
+    text: >-
+      **Opening and holding a session.** A lesson session opens when a lesson view mounts for a lesson that has a
+      current revision: `POST /api/learner/sessions` with `{session_id, lesson_id}`, where `session_id` is
+      `crypto.randomUUID()` (version 4, lowercase, REF-SESSION-5), created once per mount. A review session opens from a
+      route id with `{session_id, route_id}` (FR-SESSION-8). The open body (201 new, 200 when the same request was
+      sent before) is stored for the session: its `revision_sha256` is the revision the lesson view renders while the
+      session is open (WEB-NOTEBOOK FR-NOTEBOOK-13) and its `served` list gives the serve id of every item the session
+      may answer (FR-SESSION-3). A 409 `session_ended` opens one new session for the same view; a 404 `lesson_unknown`
+      or `route_unknown`, or any other error, shows its catalogue text and keeps no session. A session ends only by
+      Close (FR-SESSION-10). A session left without Close is ended by SRV-LEARNER's idle sweep (SRV-LEARNER
+      FR-LEARNER-8, four hours); the module does nothing more.
+    tests_planned:
+      - "web/src/session/session.test.ts [unit]: the open body is stored once, a retried open reuses it, session_ended opens one new session, lesson_unknown keeps none, the served list maps (cell_id, item_id) to serve_id"
+      - "e2e/web/session/open.spec.ts [browser]: a lesson view posts one open with a version-4 session id; a second mount posts another open; the rendered revision is the open body's revision_sha256"
+  - id: FR-SESSION-3
+    text: >-
+      **Posting events.** One poster serves every learner event of the session (this module, WEB-NOTEBOOK's answer
+      controls and lab runs, WEB-DIAGRAM's diagram events under FR-SESSION-16). It sends one event per request,
+      `POST /api/learner/events` with `{events: [event]}`, so each per-item result maps to its caller. The event `id`
+      is `crypto.randomUUID()`, created once per user action; a retry of the same action reuses it (SRV-LEARNER
+      FR-LEARNER-5, insert-or-ignore). Keys follow SRV-LEARNER's `event_contract` for the kind and nothing else:
+      `answer` (`cell_id`, `item_id`, `serve_id` when the open body lists the item, `response` as the item's type
+      needs, or null to skip, `self_verdict` as `correct` or `wrong`), `recall_rating` (`cell_id`, `rating` as `again`,
+      `hard`, `good` or `easy`, `item_id` equal to `cell_id`, `serve_id` when listed), `lab_run` (`cell_id`), `dispute`
+      (`statement_id`, `reason` up to 500 characters when the learner wrote one), `decline` (`route_id`). Server-derived
+      keys (`seq`, `recorded_at`, `attempt`, `outcome`, `served_as`, `session_kind`, `concepts`, `lesson_id`,
+      `revision_sha256`, `course_id`, `cell_kind`, `answer_type`) are never sent. A result of `inserted` or `duplicate`
+      is success. A `refused` result shows its code's catalogue text (FR-SESSION-15); `session_ended` opens a new
+      session before the next post (FR-SESSION-2).
+    tests_planned:
+      - "web/src/session/events.test.ts [unit]: one event per request; each kind's keys; serve_id present only when listed; a retry reuses the id and the body; a refused code maps to its catalogue text"
+      - "web/src/session/events.property.test.ts [unit, fast-check]: INV-SESSION-2 over random action sequences"
+  - id: FR-SESSION-4
+    text: >-
+      **Home: exactly one next step.** The home page (WEB-UI route `/`, open point 8) shows one next step, computed by
+      the pure function `nextStep(input)` in `web/src/session/next-step.ts` from the chosen course's habit plan
+      (`GET /api/habit/plan`), its offered review routes (`GET /api/learner/routes`) and the resume pointer (FR-SESSION-5).
+      The course is the pointer's course when a pointer exists and that course still has a published lesson; else the
+      first course of `GET /api/courses` order that has a published lesson (`latest_sha256` not null in
+      `GET /api/lessons`). Rules, first match wins: (1) `plan.entry.kind` is `recall`: step `recall` with that card
+      (FR-SESSION-6); (2) one or more offered review routes: step `review` with the oldest (`offered_from` first);
+      (3) otherwise step `resume` with the pointer, or the fallback of FR-SESSION-5; (4) no course has a published
+      lesson: step `none`, which shows a state block linking to `/import`. The home shows the step's one primary
+      control, its label, and the minutes: `plan.minutes`, with the words "two-minute version" when `plan.plan` is
+      `two_minute` (SRV-HABIT FR-HABIT-4), and no minutes line when `plan.minutes` is null. Without an intention the
+      plan is `normal` (SRV-HABIT). After each rating or route action the home reads its inputs again, so the step moves
+      on. The home has no other study control; habit setup, the progress page and the recall deck are links in a
+      secondary row that is not a step.
+    tests_planned:
+      - "web/src/session/next-step.test.ts [unit]: VEC-SESSION-1 every case; the four rules in order; the minutes line rules"
+      - "web/src/session/next-step.property.test.ts [unit, fast-check]: INV-SESSION-1"
+      - "web/src/session/Home.stories.tsx [story]: recall step, review step, resume step, two-minute version, none"
+      - "e2e/web/session/home.spec.ts [browser]: one primary study control on the home; the step moves after a rating"
+  - id: FR-SESSION-5
+    text: >-
+      **One-click resume and the resume pointer.** The pointer is the learner's last study target on a course, written
+      to `localStorage` under the key `reader.session.resume.<owner_id>` as `{course_id, lesson_id, cell_id, kind}`
+      with `kind` `lab` (when a lab cell is run in a session, FR-NOTEBOOK-16) or `recall` (when a recall card is
+      rated). Only ids and the enum are stored (INV-SESSION-4). The resume control is one click: a `lab` pointer opens
+      the lesson at `#cell-<cell_id>` with its session (FR-SESSION-2), where Run is the next interaction; a `recall`
+      pointer opens the recall deck at that card. Fallback when the chosen course has no pointer, or the pointer's
+      lesson or cell is not in the lesson's current revision: the first lab cell of the course's first published lesson
+      in ordinal order, read from its revision; when that lesson has no lab, the first published lesson. The fallback
+      is not a one-click study action (open point 5).
+    tests_planned:
+      - "web/src/session/resume.test.ts [unit]: the pointer's shape and keys; a stale cell falls back; the fallback order (first lab, then first lesson); no pointer for a course without a published lesson"
+      - "e2e/web/session/resume.spec.ts [browser]: run a lab, reload, the home's resume opens that cell in one click; the stored value holds ids and the enum only"
+  - id: FR-SESSION-6
+    text: >-
+      **Two-minute entry.** Every session begins with the two-minute entry (ADR-0010 Easy row), which the home shows as
+      its step when the plan gives one (FR-SESSION-4 rules 1 and 3). A `recall` step shows the card's front inline on
+      the home; its reveal control (one click) shows the back and the four rating buttons, and the rating is the first
+      study action (`recall_rating`, FR-SESSION-3). A `resume` step to a lab opens the lab cell, whose Run is the first
+      study action (`lab_run`). A step opens no page of its own before that action, except the resume navigation.
+      The card's front and back come from its own revision (FR-SESSION-7). The step labels and the rating words come
+      from the message catalogue (FR-SESSION-17).
+    tests_planned:
+      - "web/src/session/entry.test.tsx [unit]: the reveal shows the back and the four ratings; a rating posts recall_rating with cell_id equal to item_id"
+      - "e2e/web/session/friction.spec.ts [browser]: the recall and lab entries reach their first study action within NFR-SESSION-1 and NFR-SESSION-2"
+  - id: FR-SESSION-7
+    text: >-
+      **Recall review.** The recall deck (WEB-UI route `/recall`, open point 8) lists the course's due cards from
+      `GET /api/recall/due?course_id=` in the server's order and shows one card at a time. A card's front and back come
+      from its own revision (`GET /api/lessons/{lesson_id}/revisions/{revision_sha256}`), the `recall` cell whose id is
+      the card's `cell_id`, read as WEB-NOTEBOOK FR-NOTEBOOK-10 reads a recall cell. Before its first rating in the
+      deck, the module opens one lesson session per lesson of the deck (`lesson_id` of the card, FR-SESSION-2) and ends
+      them with Close (FR-SESSION-10). A rating posts `recall_rating` (FR-SESSION-3). After a rating the deck reads
+      `GET /api/recall/due` again, and the counts shown (`due_count`, `reviewed_today`) are the server's, never the
+      client's. A card whose revision no longer holds its cell gets `item_unknown`: the card is skipped with its
+      catalogue line and stays due. An empty deck shows the server's `day` and the next due day from
+      `GET /api/recall/cards` (the earliest `due` of the rated cards).
+    tests_planned:
+      - "web/src/session/recall.test.tsx [unit]: one session per lesson in the deck; the counts come from the response; item_unknown skips the card; an empty deck names the next due day"
+      - "web/src/session/Recall.stories.tsx [story]: a card hidden, revealed, rated, the deck empty"
+      - "e2e/web/session/recall.spec.ts [browser]: rate two cards; reviewed_today and due_count follow the server"
+  - id: FR-SESSION-8
+    text: >-
+      **Review routes.** A review route is offered on the home (FR-SESSION-4 rule 2) and in the route view at
+      `/review/<route_id>` (WEB-UI route, open point 8). The route view shows the route's concept labels, its item count
+      and minutes, and whether it is optional (over the planned minutes, SRV-LEARNER FR-LEARNER-13). Start opens a review
+      session with `{session_id, route_id}` (FR-SESSION-2). The served list gives the items in order, each with its
+      `lesson_id`, `revision_sha256`, `cell_id`, `item_id` and `served_as`; each is rendered from its own revision
+      (FR-SESSION-1) with WEB-NOTEBOOK's answer control, one item at a time, with a Next control after its outcome. An
+      answer posts with the item's `serve_id`. When `GET /api/learner/routes` no longer lists the route, the view says
+      it is done and shows no count of its own. An optional route can be declined (FR-SESSION-9).
+    tests_planned:
+      - "web/src/session/review.test.tsx [unit]: items render in served order from their own revisions; an answer carries serve_id; a route no longer listed shows the done state"
+      - "e2e/web/session/review.spec.ts [browser]: start a review, answer the first item by choosing an option, see Next"
+  - id: FR-SESSION-9
+    text: >-
+      **Statements, disputes and declines.** The progress page (FR-SESSION-13) lists the course's statements from
+      `GET /api/learner/diagnoses?course_id=`, newest first, each with its text, its concept label and, unless
+      `disputed` is true, a Dispute control. Dispute posts `dispute` with `statement_id` and an optional reason of at
+      most 500 characters. Decline posts `decline` with the route's `route_id` from the route view. SRV-LEARNER requires
+      an open session for both (FR-LEARNER-5), and the module has none on those pages; so each posts inside a lesson
+      session opened on the course's first published lesson, and ends that session with Close (FR-SESSION-10). This is
+      the workaround of open point 1. Refusals show their catalogue texts (`statement_unknown`, `route_unknown`).
+    tests_planned:
+      - "web/src/session/disputes.test.tsx [unit]: the Dispute control is absent when disputed; the post carries statement_id and the reason cap; decline opens and closes its session"
+      - "e2e/web/session/disputes.spec.ts [browser]: dispute a statement; it shows as disputed after a reload"
+  - id: FR-SESSION-10
+    text: >-
+      **Session close and its summary.** Close sends every queued post first (FR-SESSION-15), then calls
+      `POST /api/learner/sessions/{session_id}/end`. Both 200 and 404 `session_unknown` close the session in the UI;
+      a post after the end is refused `session_ended` and is not retried. The summary shows only values the client
+      counted from its own post results and the home's last read: answers counted (`outcome` correct or wrong, on
+      attempt 1), recall ratings and accuracy (ratings other than `again` over all ratings of the session), cells with a
+      study action, and whether today's study is recorded (`plan.studied_today`). It shows no statement, no finding
+      count and no number the browser computes from history: diagnoses run after the session ends (SRV-LEARNER
+      FR-LEARNER-11, 60 to 120 s later) and appear on the progress page.
+    tests_planned:
+      - "web/src/session/close.test.tsx [unit]: the queue is flushed before end; 404 session_unknown closes; the summary counts only attempt 1 and excludes skips; accuracy excludes again"
+      - "e2e/web/session/close.spec.ts [browser]: close after two answers shows the counted summary; a later post is refused and not retried"
+  - id: FR-SESSION-11
+    text: >-
+      **Focus mode.** Focus mode hides everything but the notebook and the tutor panel (ADR-0010 Easy row): the course
+      navigation of the header, the lesson contents list, the home's secondary row and the progress links. It keeps the
+      cell, its controls, the session bar and the tutor panel. Toggled by a button and by the key `f` (`event.code`
+      `KeyF`, no modifier, outside text fields, the guard of WEB-NOTEBOOK FR-NOTEBOOK-11). The state is one boolean under
+      the key `reader.session.focus` in `localStorage`. Focus mode sends no request and posts no event.
+    tests_planned:
+      - "web/src/session/focus.test.tsx [unit]: the hidden set and the kept set; the key ignored in a text field and with a modifier; the stored boolean"
+      - "e2e/web/session/focus.spec.ts [browser]: the contents list and the course navigation are hidden, the cell and the tutor panel remain"
+  - id: FR-SESSION-12
+    text: >-
+      **Habit setup.** A form at `/habit` (WEB-UI route, open point 8) sets the course's implementation intention. Its
+      fields are `cue_time` (`HH:MM`, 24-hour, the pattern of SRV-HABIT FR-HABIT-2), `place` (required, 1 to 120
+      characters), and `stack`, `obstacle` and `if_then` (optional; `obstacle` and `if_then` up to 500 characters). The
+      initial values are the stored intention (`GET /api/habit/intention`) when there is one, else `obstacle` and
+      `if_then` from its `prefill`. Submit posts `POST /api/habit/intention` with `course_id` and the four texts and
+      `cue_time`, and no other key. Every optional field is sent as null when empty, because the route is a full replace
+      (an omitted key clears the stored value). The client applies SRV-HABIT's text rules before sending (NFC, trim, no
+      control, format, separator or private-use character) and shows the 400 `body_invalid` catalogue text when the
+      server refuses. The saved cue time and `started_on` show on the progress page.
+    tests_planned:
+      - "web/src/session/habit-setup.test.tsx [unit]: prefill from the intention, else from prefill; empty optional fields posted as null; the text rules mirror the server's refusals (121 characters, U+2028, 07:60)"
+      - "web/src/session/HabitSetup.stories.tsx [story]: empty, prefilled, invalid time, saved"
+      - "e2e/web/session/habit.spec.ts [browser]: save a cue time; a later save without stack clears it"
+  - id: FR-SESSION-13
+    text: >-
+      **Progress and the long run.** The progress page (WEB-UI route `/progress`, open point 8) shows, for the chosen
+      course: (a) the habit tracker, `GET /api/habit/tracker?course_id=&days=` with `days` one of the progress choices
+      (default 28), as a calendar of studied and missed days, each day marked in text as well as colour; (b) the habit
+      metrics, `GET /api/habit/metrics`, with `days_studied`, `misses`, `double_misses`, `longest_run_days`, the on-time
+      share (`cue.on_time` over `cue.sessions`, left to the client), the first-action medians and `within_nfr`, and the
+      recall accuracy, where a null reads "not yet"; (c) the long run: lessons published (the course's lessons from
+      `GET /api/lessons` with `latest_sha256` not null), cards rated (`rated_count` of `GET /api/recall/cards`), and
+      cards mature (listed cards whose `due` is at least `mature_days` after today; when `rated_count` exceeds the listed
+      cards the figure reads "at least"); (d) the statements of FR-SESSION-9. Findings filed are not shown (defers). Each
+      section has its own empty state from the catalogue.
+    tests_planned:
+      - "web/src/session/progress.test.tsx [unit]: the tracker's day marks carry text; null metrics read not yet; mature counts by due day; at least when the list is capped"
+      - "web/src/session/Progress.stories.tsx [story]: a fresh learner, a learner with a missed day, a long run"
+  - id: FR-SESSION-14
+    text: >-
+      **First-action measurement.** The module measures the friction path of NFR-SESSION-1 and NFR-SESSION-2 from the
+      page load (`performance.timeOrigin`). `interactions` counts pointer clicks and key presses, except Shift, Control,
+      Alt, Meta and Tab, and printable characters typed into a text field (content, not a command). `elapsed_ms` is the
+      time from the page load to the first study action of the session, rounded to an integer. The first study action
+      of a session (an answer with outcome not `skipped`, a `recall_rating`, or a `lab_run`, SRV-HABIT FR-HABIT-3) posts
+      once per session `POST /api/habit/entries` with `{id, course_id, session_id, interactions, elapsed_ms}`, `id` a
+      version-4 uuid. 201 and 200 are success; 409 `entry_conflict` is not shown. A session whose first action came
+      before the page load (a reload) is not measured. Values above SRV-HABIT's `elapsed_ms_max` or `interactions_max`
+      are not posted.
+    tests_planned:
+      - "web/src/session/measure.test.ts [unit]: the counted and uncounted keys; the typed characters; one post per session; the reload case"
+      - "e2e/web/session/friction.spec.ts [browser]: the posted entry equals the counted values; the api stub sees one post per session"
+  - id: FR-SESSION-15
+    text: >-
+      **Errors, sign-in and the queue.** A 401 from any call navigates to `/api/auth/signin` (WEB-UI). A 503 or a network
+      failure on a post is retried with the same event id after 1, 2 and 4 s (`bounds.retry_delays_s`); after the third
+      failure the post shows "Not sent" with a Retry control. Queued posts live in memory only; a reload drops them, and
+      the page warns before unload while any post is unsent. Refused codes show their catalogue texts: `session_ended`,
+      `session_full`, `item_unknown`, `lesson_unknown`, `route_unknown`, `statement_unknown`, `detail_too_large`,
+      `event_invalid`, `body_invalid`. Each text is from the catalogue of FR-SESSION-17.
+    tests_planned:
+      - "web/src/session/queue.test.ts [unit]: the retry delays with fake timers; the same id on each retry; the Not sent state; the unload warning while a post is unsent"
+  - id: FR-SESSION-16
+    text: >-
+      **Diagram events in a session (client side).** Inside an open lesson or review session, WEB-DIAGRAM's diagram
+      events (its FR-DIAGRAM-13) use this module's session id and poster, and only for a diagram of an item or cell the
+      open body's revision holds. `diagram_shown` and `diagram_drawn` are posted only when the constant
+      `DIAGRAM_EVENTS_ENABLED` (in `web/src/session/config.ts`) is true; it stays false until SRV-LEARNER serves the
+      diagram kinds (ADR-0047 Rework row 4). Until roles are served every diagram is in role `worked` (WEB-DIAGRAM).
+      Graph items are not a first study action (defers).
+    tests_planned:
+      - "web/src/session/diagram-events.test.ts [unit]: nothing is posted while the constant is false; with it true the poster sends the diagram kinds with the session id and no server-derived key"
+  - id: FR-SESSION-17
+    text: >-
+      **Copy.** Every string of the module is in `web/src/session/messages.en.ts` (static) and `messages.ru.ts`
+      (behind `import()`), following WEB-UI FR-UI-30 and FR-UI-32 for the interface language. The rating words, the step
+      labels, the refusal texts and the empty states come from these catalogues. No string is built from learner or
+      server text except a card's own front, back and statement text, which render as text (WEB-NOTEBOOK INV-NOTEBOOK-2).
+    tests_planned:
+      - "web/src/session/messages.test.ts [unit]: both catalogues have the same keys; every refusal code of FR-SESSION-15 has an entry"
+
+invariants:
+  - id: INV-SESSION-1
+    text: >-
+      For any combination of plan, offered routes, resume pointer, courses and lessons, `nextStep` returns exactly one
+      step of the four kinds, never throws, and returns a `recall` step only with the card of `plan.entry`, a `review`
+      step only with a route the server offered, and a `resume` step only on the chosen course. [unit, property-based
+      with fast-check: over generated inputs including empty lists, null fields and a pointer for a course that has no
+      published lesson]
+  - id: INV-SESSION-2
+    text: >-
+      For any sequence of user actions, retries and failures, every event the module sends has a version-4 `id` and the
+      `session_id` of the open session, carries no server-derived key, and a retry sends the same `id` and body. One
+      action sends at most one event before its retries. [unit, property-based with fast-check over action sequences and
+      injected failures of the post]
+  - id: INV-SESSION-3
+    text: >-
+      The `/api/` paths written in web/src/session/** are exactly the routes of FR-SESSION-1, each called through its
+      function in `api.ts`. [unit, a static scan of the source, which fails on a new route or on a literal outside api.ts]
+  - id: INV-SESSION-4
+    text: >-
+      `localStorage` holds, from this module, only the keys `reader.session.resume.<owner_id>` (ids and the `kind` enum)
+      and `reader.session.focus` (a boolean). No answer, rating, statement, card or notebook text is stored there or in
+      `sessionStorage`. [unit over the storage writes of every flow, and a browser check that reads the storage after
+      an answer]
+  - id: INV-SESSION-5
+    text: >-
+      Each path of VEC-SESSION-2 reaches its first study action with the interaction count listed there, in a Playwright
+      run against the stub API. [browser, e2e/web/session/friction.spec.ts]
+
+nfr:
+  - id: NFR-SESSION-1
+    metric: >-
+      pointer clicks and counted key presses (FR-SESSION-14) from the page load to the first study action, on the three
+      paths of VEC-SESSION-2 (recall, lab resume, review route with a choice item)
+    threshold: 2
+    verified_by: test
+  - id: NFR-SESSION-2
+    metric: >-
+      milliseconds from the page load to the first study action on the same three paths, with the stub API answering
+      every request after 300 ms
+    threshold: 10000
+    verified_by: test
+
+vectors:
+  - id: VEC-SESSION-1
+    source: >-
+      Hand-written next-step cases from ADR-0010's Obvious and Easy rows, SRV-HABIT FR-HABIT-4 (the plan's `entry` and
+      `plan`) and SRV-LEARNER FR-LEARNER-16 (offered routes): a due card wins; no card with an offered route gives
+      `review`; neither gives `resume`; a missed yesterday gives the two-minute version; no published lesson gives `none`
+    file: spec/fixtures/WEB-SESSION/next-step.yaml
+  - id: VEC-SESSION-2
+    source: >-
+      The friction paths written from FR-SESSION-6 and FR-SESSION-14 with their expected counts: recall (open the home,
+      reveal, rate: 2); lab resume (resume, Run: 2); review route with a choice item (Start, choose an option: 2); a
+      number item (click the field, type, Enter: 2). Typed characters count 0 (FR-SESSION-14)
+    file: spec/fixtures/WEB-SESSION/friction.yaml
+
+defers:
+  - "Findings filed in the session summary and in the long run: no route gives a learner's finding count per course or session; WEB-KB (track B3) owns the knowledge views (ADR-0010 long-run row; FR-SESSION-10, FR-SESSION-13)"
+  - "Graph items as the first study action: a drawn answer takes more than two interactions, so the home never offers one (FR-SESSION-4 names the four kinds only)"
+  - "Resume across devices and browsers: the pointer is browser storage (FR-SESSION-5); a server read of a learner's last cell needs a new route, not in this spec"
+  - "Diagram events and roles on the server: SRV-LEARNER's diagram revision (ADR-0047 Rework row 4, A6); until it lands DIAGRAM_EVENTS_ENABLED stays false (FR-SESSION-16)"
+  - "Cues and Telegram delivery of the habit cue: SRV-NOTIFY and the wiring of B4; the home shows the cue time only"
+  - "A pending-event queue that survives a reload (FR-SESSION-15): in memory only in v1"
+  - "Tutor panel behaviour: SRV-TUTOR FR-TUTOR-11 and WEB-NOTEBOOK FR-NOTEBOOK-11 own it; focus mode keeps the panel and changes nothing in it"
+
+open_points:
+  - "1. Dispute and decline need an open session (SRV-LEARNER FR-LEARNER-5). The progress page and the route view have no lesson to open one on, and the diagnoses read carries no lesson id. The draft opens a lesson session on the course's first published lesson (FR-SESSION-9). Recommendation for SRV-LEARNER: accept dispute and decline without a session, or return the lesson id of each statement and route item. Owner or reviewer decision."
+  - "2. The route response's `items` shape is not written in SRV-LEARNER FR-LEARNER-16. The draft assumes each item names its `lesson_id` and `cell_id`, and that the view can read the count and minutes from the response. Confirm with SRV-LEARNER before approval."
+  - "3. The home's course is the pointer's course, else the first course with a published lesson. No server read says which course the learner studied last. Assumption, to confirm."
+  - "4. Priority: a due recall card comes before an offered review route (rule 1 before rule 2), because ADR-0010 says each session starts with a two-minute entry. A learner with a gap may therefore see the review only after the due cards. Confirm the order."
+  - "5. The fallback resume (no pointer) reads a revision and opens a lab; the first study action then takes more than two interactions. The friction budget holds only once a pointer exists. A server read of the last lab would close this."
+  - "6. ADR-0010 is still proposed. NFR-SESSION-1 and -2 implement its Easy row, and its verified_by names this spec. The owner accepts or amends ADR-0010 before this spec is implemented."
+  - "7. paths: web/src/session/** is the owned implementation path; e2e/web/session/** and spec/fixtures/WEB-SESSION/** are added with the tests and fixtures, following WEB-NOTEBOOK's pattern. Confirm."
+  - "8. Routes: `/` becomes the home (WEB-UI's route table lists `/` as the lesson list today, which moves to `/lessons`), and `/progress`, `/habit`, `/recall` and `/review/<route_id>` are new. WEB-UI needs a paired change to its route table before implementation."
+  - "9. The 21-day mature threshold (bounds.mature_days) is chosen and unmeasured (ADR-0039 A5)."
+  - "10. Habit cues depend on SRV-HABIT's cue rule, the cue time shown on the home here (not a notification)."
