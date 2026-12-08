@@ -718,6 +718,16 @@ diagram_revision:
     The open of a review session (FR-LEARNER-4 c) cut the stored route by item count in serve.schedule; it now cuts
     by the weighted rule (FR-LEARNER-27), which the planned test "through schedule" pins in the new file
     tests/learner/test_diagram_schedule_unit.py [unit].
+  review_2026_12_08: >-
+    Opus review (2026-12-08, changes, 2 blocking): a refused diagram event now reports its derived id (FR-LEARNER-26;
+    routes.py), and test_diagram_events_db.py asserts it. Added: tests/learner/test_answer_refusals_db.py [api] (a
+    list response on k1-k4 and scalar responses on g1 are event_invalid and write no row, FR-LEARNER-5, -6); a
+    schedule unit test that runs all seven VEC-LEARNER-4 open cases through serve.schedule, each with its re-check
+    and dispute items in the state and its skipped items (test_diagram_schedule_unit.py);
+    a detail-size assertion for the largest drawn and graph events the dia:fork and dia:graph diagrams allow (six
+    ordered pairs each, since the diagrams have three nodes; 32 pairs cannot occur there, so the 32-pair bound
+    stays with the pure contract tests). _diagram keeps the entry's concept uncanonicalized, as FR-LEARNER-26 says
+    ("the entry's concept") and as answer events store item concepts.
   promotion: >-
     Promoted from this block (2026-12-08): FR-LEARNER-25, FR-LEARNER-26, FR-LEARNER-27 and VEC-LEARNER-4 joined
     `requirements` and `vectors` as stubs; their `proposed_requirements` and `proposed_vectors` texts are normative.

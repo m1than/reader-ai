@@ -119,6 +119,11 @@ async def test_a_review_session_refuses_diagram_events(pg: Pg, tmp_path: Path) -
                 drawn(sid, "f01-explain", "dia:fork", [["a", "b"]]),
             )
         assert _codes(results) == [("refused", "event_invalid")] * 2
+        # FR-LEARNER-26: a refused diagram event still reports the id it would have had
+        assert [r["id"] for r in results] == [
+            str(await _derived(w, handle, sid, "dia:fork")),
+            str(await _derived(w, handle, sid, "dia:fork", "diagram_drawn")),
+        ]
     finally:
         await w.engine.dispose()
 
@@ -138,9 +143,14 @@ async def test_unknown_cell_or_diagram_is_item_unknown_and_a_deleted_lesson_is_l
                 shown(sid, "f01-explain", "dia:nope"),
             )
             assert _codes(results) == [("refused", "item_unknown")] * 3
+            assert [r["id"] for r in results] == [
+                str(await _derived(w, handle, sid, diagram))
+                for diagram in ("dia:fork", "dia:graph", "dia:nope")
+            ]
             await execute(w, "UPDATE lessons SET deleted_at = now() WHERE id = :l", l=w.lessons[handle])
             (gone,) = await post(c, shown(sid, "f01-explain", "dia:fork"))
         assert _codes([gone]) == [("refused", "lesson_unknown")]
+        assert gone["id"] == str(await _derived(w, handle, sid, "dia:fork"))
     finally:
         await w.engine.dispose()
 
@@ -153,6 +163,7 @@ async def test_drawn_needs_the_draw_or_completion_role_and_valid_pairs(pg: Pg, t
             sid = (await open_lesson(c, w.lessons[worked]))["session_id"]
             (refused,) = await post(c, drawn(sid, "f01-explain", "dia:fork", [["a", "b"]]))
         assert _codes([refused]) == [("refused", "event_invalid")]  # role worked: nothing to draw
+        assert refused["id"] == str(await _derived(w, worked, sid, "dia:fork", "diagram_drawn"))
 
         gap = await diagram_learner(w, "g", fork_concept="con:catch-up-probability")
         session = await seed_session(w, gap, [("k2", "wrong"), ("k3", "wrong")], days_ago=1)
@@ -166,6 +177,9 @@ async def test_drawn_needs_the_draw_or_completion_role_and_valid_pairs(pg: Pg, t
                 drawn(sid, "f01-explain", "dia:fork", [["a", "a"]]),
             )
             assert _codes(bad) == [("refused", "event_invalid")] * 2
+            assert [r["id"] for r in bad] == [
+                str(await _derived(w, gap, sid, "dia:fork", "diagram_drawn"))
+            ] * 2
             (ok,) = await post(c, drawn(sid, "f01-explain", "dia:fork", [["a", "b"], ["c", "a"], ["a", "b"]]))
         assert ok == {"id": str(derived), "status": "inserted"}
         row = await _row(w, gap, derived)
@@ -252,5 +266,39 @@ async def test_a_diagram_event_counts_as_activity_in_the_idle_sweep(pg: Pg, tmp_
         ]
         assert uuid.UUID(sid) not in at_window  # the shown event is the last activity
         assert uuid.UUID(sid) in after_window
+    finally:
+        await w.engine.dispose()
+
+
+async def test_the_largest_drawn_and_graph_details_fit_the_detail_bound(pg: Pg, tmp_path: Path) -> None:
+    """Three nodes allow six ordered pairs, so six is the largest response these diagrams take: its stored
+    detail is canonical JSON under contract.DETAIL_BYTES, with every pair kept."""
+    contract = need("reader.learner.contract")
+    w = await make_world(pg, tmp_path)
+    try:
+        gap = await diagram_learner(w, "m", fork_concept="con:catch-up-probability")
+        session = await seed_session(w, gap, [("k2", "wrong"), ("k3", "wrong")], days_ago=1)
+        await run_diagnose(w, gap, session)
+        fork_pairs = [[a, b] for a in "abc" for b in "abc" if a != b]
+        graph_pairs = [[a, b] for a in "xyz" for b in "xyz" if a != b]
+        async with client(w, gap) as c:
+            sid = (await open_lesson(c, w.lessons[gap]))["session_id"]
+            (shown_drawn,) = await post(c, drawn(sid, "f01-explain", "dia:fork", fork_pairs))
+            (graded,) = await post(c, answer(sid, "g1", graph_pairs, cell_id="f01-check"))
+        drawn_row = await _row(w, gap, uuid.UUID(shown_drawn["id"]))
+        graph_row = (
+            await rows(
+                w,
+                "SELECT detail FROM learner_events WHERE owner_id = :o AND kind = 'answer'"
+                " AND item_id = 'g1'",
+                o=w.users[gap],
+            )
+        )[0]
+        for detail in (_jsonb(drawn_row["detail"]), _jsonb(graph_row["detail"])):
+            size = len(json.dumps(detail, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode())
+            assert size <= contract.DETAIL_BYTES
+        assert len(_jsonb(drawn_row["detail"])["pairs"]) == 6
+        assert len(_jsonb(graph_row["detail"])["response"]) == 6
+        assert graded["outcome"] == "wrong"
     finally:
         await w.engine.dispose()
