@@ -253,6 +253,9 @@ job_args:
   # SRV-GOAL (S6.SRV-GOAL, FR-GOAL-21): a call id and a slot number only; no argument reaches the span.
   goal.turn: {}
   goal.sweep: {}
+  # Integration note 2026-12-08 (wave5 merge of A2): SRV-PIPELINE FR-PIPELINE-34's `pipeline.sectors` {proposal_id};
+  # no attribute key carries a proposal id, so no argument reaches the span.
+  pipeline.sectors: {}
 
 resource: { keys: [service.name, service.version], service.name: { enum: [reader-api, reader-worker] } }
 instrumentation_scope: { name: reader, version: null }

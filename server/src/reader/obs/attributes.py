@@ -291,6 +291,7 @@ JOB_ARGS: Final[Mapping[str, Mapping[str, str]]] = {
     "learner.idle": {},
     "goal.turn": {},  # SRV-GOAL FR-GOAL-21 (paired): a call id, never a span attribute
     "goal.sweep": {},
+    "pipeline.sectors": {},  # SRV-PIPELINE FR-PIPELINE-34 (integration note 2026-12-08): no key for a proposal id
 }
 
 # The declared error catalogues: the `errors` lists of SRV-AGENT, SRV-TUTOR and SRV-PIPELINE (a test compares
@@ -316,6 +317,9 @@ SPEC_CODES: Final = frozenset({
     "judge_window_too_long", "lane_saturated", "line_invalid", "replay_miss",
     # SRV-PIPELINE's ADR-0039 revision (paired, V/kl-pipeline-checks): the loop rule's refusal codes.
     "loop_cap_month", "loop_cap_run", "loop_cap_task",
+    # SRV-PIPELINE's gates (V.pipeline-gates, FR-PIPELINE-34..36; integration note 2026-12-08, wave5 merge of A2).
+    "no_plan", "proposal_input_too_large", "proposal_not_ready", "proposal_decided", "proposal_stale",
+    "not_publishable", "stale", "not_finished",
     # SRV-AGENT FR-AGENT-3's client identity (V.kl-deploy-judge-lane): agent-proxy's own codes.
     "client_quota", "client_unknown",
 })
