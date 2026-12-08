@@ -467,7 +467,7 @@ authoring_revision:
     - id: FR-MANAGE-3
       text: >-
         As approved, plus: "Review sectors", a link item (a library Menu.Item with an `href`, like "Check source
-        freshness") to `/courses/<course_id>/sectors` (WEB-AUTHORING's G1 screen, WEB-UI FR-UI-37), placed after
+        freshness") to `/courses/<course_id>/sectors` (WEB-AUTHORING's G1 screen, WEB-UI FR-UI-38), placed after
         "Goal", on the course group header's menu. The "Archived (n)" list keeps only Unarchive and Delete… (an
         archived course's sectors cannot change; the G1 screen answers it with its archived state, WEB-AUTHORING
         FR-AUTHORING-2). Its label is `course.review_sectors` in the `manage` catalogue. A learner has no course

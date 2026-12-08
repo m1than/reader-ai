@@ -892,7 +892,7 @@ authoring_revision:
   approved_by: null
   paired_with: WEB-AUTHORING
   proposed_requirements:
-    - id: FR-UI-37
+    - id: FR-UI-38  # FR-UI-37 is taken by the B3 branch
       text: >-
         **Authoring entry points (WEB-AUTHORING FR-AUTHORING-1).** The route table adds `/courses/$courseId/sectors`
         (the G1 sector review) and `/compiles/$runId/review` (the G2 lesson review), each WEB-AUTHORING's page as a
@@ -920,12 +920,15 @@ authoring_revision:
       text: >-
         As approved, plus: (1) the client's `CompileStatus` (web/src/app/api.ts) gains `g2_state`, optional and
         nullable, one of `waiting`, `not_publishable`, `stale`, `published` (SRV-PIPELINE FR-PIPELINE-36; both
-        `GET /api/compiles` and `GET /api/lessons/{lesson_id}/compile` carry it; absent is read as null); any other
-        value is `bad_response`. (2) When the run shown has `g2_state` not null, the control adds a link "Review and
+        `GET /api/compiles` and `GET /api/lessons/{lesson_id}/compile` carry it); an absent field or any other value is
+        read as null, so a new server value never makes the whole status `bad_response` (the run's state still shows;
+        only the link is withheld). (2) When the run shown has `g2_state` not null, the control adds a link "Review and
         publish" (`compile.review` in the `app` catalogue) to `/compiles/<run_id>/review` after its status text. In the
         list this happens only for a `budget_exhausted` run (the list's answer holds no finished run otherwise). On the
-        lesson page, a `converged` or `open_findings` run, for which the control showed nothing, now shows the link
-        alone (WEB-NOTEBOOK FR-NOTEBOOK-12's paired change places it); beside the "Reverted to an earlier revision"
+        lesson page, a `converged` or `open_findings` run, for which `describeRun` gives no text and no action, now
+        shows the link alone: on the not-published page (the main way into G2: a never-published lesson whose run is
+        `converged` with `g2_state` `waiting`, or `open_findings` with `not_publishable`) and on the published page
+        (WEB-NOTEBOOK FR-NOTEBOOK-12's paired change places its line); beside the "Reverted to an earlier revision"
         text it shows too. A learner still gets no control and no request.
       tests_planned:
-        - "change web/src/app/compile.test.tsx [unit] (traced FR-UI-15): the list's budget_exhausted run with g2_state not_publishable shows Review and publish to /compiles/<run_id>/review after its status; a running run shows none; the client parses g2_state null, absent and each of the four values, and a fifth value is bad_response (web/src/app/api.test.ts, traced FR-UI-4, is unchanged)"
+        - "change web/src/app/compile.test.tsx [unit] (traced FR-UI-15): the list's budget_exhausted run with g2_state not_publishable shows Review and publish to /compiles/<run_id>/review after its status; a running run shows none; the page source of a not-published lesson with a converged run and g2_state waiting, and with an open_findings run and g2_state not_publishable, each shows the link; the client reads g2_state null, absent and each of the four values, and a fifth value as null with the status still shown and no link (web/src/app/api.test.ts, traced FR-UI-4, is unchanged)"

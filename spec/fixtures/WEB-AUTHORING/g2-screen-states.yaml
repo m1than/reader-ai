@@ -9,7 +9,10 @@
 #   refused for budget before any notebook (steps.py:838); otherwise the six keys of steps.py:890-893 over g2.py
 #   report(). `prerequisites` is FR-PIPELINE-33's kb object or null; the rows use null (the screen does not read it).
 #   Runs finished before SRV-PIPELINE's graded revision lack `prerequisites` and `withdrawn`.
-# Precedence: rows with run_state stage_failed or budget_exhausted show FR-UI-15's CompileControl status first; a
+# Run status line: the screen renders the reviewed run's own read through describeRun (web/src/app/compile/model.ts,
+# FR-UI-15's copy) and never mounts CompileControl; a retry or compile action is the link "Open the lesson to
+# compile" to /lessons/<lesson_id> (FR-AUTHORING-7).
+# Precedence: rows with run_state stage_failed or budget_exhausted show the run status line first; a
 # budget_exhausted row then shows the G2 block of its g2_state below it. "<n> blocking findings are open" is shown only
 # when blocking_open is above 0.
 
@@ -18,16 +21,17 @@ rows:
     g2_state: null
     g2: null
     screen: >-
-      CompileControl status "Compiling: <stage label>"; progress polling (FR-AUTHORING-9); no decision control
+      run status line "Compiling: <stage label>"; progress polling (FR-AUTHORING-9); no decision control
   - run_state: stalled
     g2_state: null
     g2: null
     screen: >-
-      CompileControl status "Compiling: <stage label>"; progress polling; no decision control
+      run status line "Compiling: <stage label>"; progress polling; no decision control
   - run_state: stage_failed
     g2_state: null
     g2: null
-    screen: CompileControl status "Compile stopped at <stage label>" with Retry (FR-UI-15); no G2 block
+    screen: >-
+      run status line "Compile stopped at <stage label>" with the lesson link in place of Retry; no G2 block
   - run_state: cancelled
     g2_state: null
     g2: null
@@ -37,14 +41,14 @@ rows:
     g2_state: not_publishable
     g2: { publishable: false, failing: [], blocking_open: 0 }
     screen: >-
-      CompileControl status "Compile stopped:" and the refusal's text, then Compile (FR-UI-15); below it the G2 block:
+      run status line "Compile stopped:" and the refusal's text, then the lesson link; below it the G2 block:
       no failing code, no blocking line (0), Open the lesson link, Publish disabled with the not_publishable reason
       (stopped before any notebook, steps.py:838)
   - run_state: budget_exhausted
     g2_state: not_publishable
     g2: { publishable: false, failing: [stages.missing_fact_check, stages.missing_adversarial_review], labs_sha256: "<64 hex>", blocking_open: 0, prerequisites: null, withdrawn: 0 }
     screen: >-
-      CompileControl status "Compile stopped:" and the refusal's text, then Compile; below it the G2 block: each failing
+      run status line "Compile stopped:" and the refusal's text, then the lesson link; below it the G2 block: each failing
       code through the catalogue, no blocking line, Open the lesson link, Publish disabled with its reason
   - run_state: converged
     g2_state: waiting
@@ -53,7 +57,7 @@ rows:
   - run_state: converged
     g2_state: stale
     g2: { publishable: true, failing: [], labs_sha256: "<64 hex>", blocking_open: 0, prerequisites: null, withdrawn: 0 }
-    screen: stale rule of FR-AUTHORING-8 (link to the newer run, or compile-again text with Compile)
+    screen: stale rule of FR-AUTHORING-8 (link to the newer run, or compile-again text with the lesson link)
   - run_state: converged
     g2_state: published
     g2: { publishable: true, failing: [], labs_sha256: "<64 hex>", blocking_open: 0, prerequisites: null, withdrawn: 0 }

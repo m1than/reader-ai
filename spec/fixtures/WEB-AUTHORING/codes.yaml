@@ -12,27 +12,27 @@ codes:
   - code: budget_exhausted
     kind: refusal
     stored_as: compile_runs.budget_refused (run state budget_exhausted) and sector_proposals.refused (the proposal's own run cap)
-    source: server/src/reader/pipeline/runs.py:60 (run); server/src/reader/pipeline/sectors.py:262 with server/src/reader/agent/ledger.py:64 (the proposal's $1 run cap, Caps.run_code)
-    screen: G2 and CompileControl (FR-AUTHORING-9; copy of FR-UI-15); G1 refused (FR-AUTHORING-6)
+    source: server/src/reader/pipeline/steps.py:823-827 (the run's budget_refused written; runs.py:60 maps it to its limit); server/src/reader/pipeline/sectors.py:262 with server/src/reader/agent/ledger.py:64 (the proposal's $1 run cap, Caps.run_code)
+    screen: G2 run status line (FR-AUTHORING-7, -9; describeRun, the copy of FR-UI-15); G1 refused (FR-AUTHORING-6)
     text_en: "it reached its $<cap_usd> cap"
     text_en_g1: "The proposal reached its cost limit."  # the proposal body carries no cap, so the G1 text names none
   - code: task_budget_exhausted
     kind: refusal
     stored_as: compile_runs.budget_refused and sector_proposals.refused
     source: server/src/reader/agent/errors.py:28
-    screen: G1 (refused) and CompileControl (FR-UI-15)
+    screen: G1 (refused) and the G2 run status line (describeRun, FR-UI-15's copy)
     text_en: "a stage reached its own budget"
   - code: monthly_budget_exhausted
     kind: refusal
     stored_as: compile_runs.budget_refused and sector_proposals.refused
     source: server/src/reader/agent/errors.py:29
-    screen: G1 (refused) and CompileControl (FR-UI-15)
+    screen: G1 (refused) and the G2 run status line (describeRun, FR-UI-15's copy)
     text_en: "the monthly budget is used up"
   - code: daily_budget_exhausted
     kind: refusal
     stored_as: compile_runs.budget_refused and sector_proposals.refused
     source: server/src/reader/agent/errors.py:30
-    screen: G1 (refused) and CompileControl (FR-UI-15)
+    screen: G1 (refused) and the G2 run status line (describeRun, FR-UI-15's copy)
     text_en: "the daily budget is used up"
   - code: no_plan
     kind: error_409

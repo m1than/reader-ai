@@ -567,7 +567,11 @@ authoring_revision:
         nothing is added": a `converged` or `open_findings` run whose `g2_state` is not null (WEB-UI FR-UI-15's
         revised `CompileStatus`) adds the same line above the lesson view, without the chip "draft, compile not
         finished", holding only the control's "Review and publish" link to `/compiles/<run_id>/review` (WEB-AUTHORING's
-        G2 screen). No run, a run whose `g2_state` is null, or a failed read still adds nothing. The not-published page
-        is unchanged (its control already shows every run). A learner's page is unchanged.
+        G2 screen). No run, a run whose `g2_state` is null, or a failed read still adds nothing. On the not-published
+        page the slot's control is already always mounted, but for a `converged` or `open_findings` run it renders no
+        text and no action today (`describeRun`'s default, web/src/app/compile/model.ts); the "Review and publish" link
+        arrives there through WEB-UI FR-UI-15's revision (the control adds it whenever `g2_state` is not null), with no
+        change to this page's layout. This is the main way into G2: a lesson never published whose run is
+        `converged` or `open_findings` with `g2_state` `waiting` or `not_publishable`. A learner's page is unchanged.
       tests_planned:
-        - "change web/src/notebook/compile.test.tsx [unit] (traced FR-NOTEBOOK-12): owner published and converged with g2_state waiting shows the line with only Review and publish (no chip, no button); open_findings with not_publishable the same; converged with g2_state null adds nothing; learner unchanged"
+        - "change web/src/notebook/compile.test.tsx [unit] (traced FR-NOTEBOOK-12): not-published page, converged with g2_state waiting shows Review and publish to /compiles/<run_id>/review; not-published page, open_findings with g2_state not_publishable shows the same; owner published and converged with g2_state waiting shows the line with only Review and publish (no chip, no button); open_findings with not_publishable the same; converged with g2_state null adds nothing; learner unchanged"
