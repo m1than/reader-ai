@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import importlib
 import logging
 import os
 import signal
@@ -27,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from reader.auth.policy import Settings, StartupError, settings_from_config
 from reader.config import ConfigError, SecretResolutionError, container_registry, load_config, resolve
 from reader.db import DbTarget, at_heads, make_engine, migrate, wait_for_heads
+from reader.jobs.lanes import LANES
 
 DEFAULT_CONFIG: Final = "/etc/reader/reader.yaml"
 DEFAULT_SECRETS_ROOT: Final = "/run/secrets"
@@ -221,6 +223,21 @@ def _serve_api(bind: str, env: Env) -> None:
     asyncio.run(run())
 
 
+def _lane_secrets(env: Env, lane: str) -> tuple[str, ...]:
+    """The secrets only the notify lane holds (SRV-EVENTS FR-EVENTS-49, SRV-NOTIFY FR-NOTIFY-17), resolved
+    once at start. A config error fails the start with its code on one line and no reference or value
+    (ADR-0025 rule 4: main and judge never resolve notification secrets)."""
+    if lane != "notify":
+        return ()
+    # Loaded by name: SRV-NOTIFY owns the module, and this lane is the only one that needs it.
+    notify_config: Any = importlib.import_module("reader.notify.config")
+    try:
+        return tuple(notify_config.serving_secrets(env.config, env.secrets_root))
+    except notify_config.NotifyConfigError as error:
+        _line(error.code)
+        raise SystemExit(1) from None
+
+
 def _run_worker(env: Env, lane: str = "main") -> None:
     _settings(env)
     target = _target(env)
@@ -243,8 +260,10 @@ def _run_worker(env: Env, lane: str = "main") -> None:
                 serving_logs()
                 from reader.jobs.worker import run as run_jobs  # SRV-EVENTS FR-EVENTS-9
 
-                # Every resolved secret this process holds: the worker role holds only the database password.
-                held = (target.password.reveal(),)
+                lane_secrets = _lane_secrets(env, lane)
+                # Every resolved secret this process holds: the worker role holds only the database password,
+                # and the notify lane also its channel secrets (SRV-EVENTS FR-EVENTS-49; FR-NOTIFY-17).
+                held = (target.password.reveal(), *lane_secrets)
                 obs: Any = None
                 try:
                     obs = start_obs("worker", env)  # FR-AUTH-33 (SRV-OBS FR-OBS-1), inside the try
@@ -283,7 +302,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--bind", default="0.0.0.0:8000")
     parser.add_argument("--healthcheck", action="store_true")
     # FR-AUTH-2 (paired SRV-EVENTS FR-EVENTS-9, ADR-0039 B7b): the worker's lane; `judge` is worker-judge.
-    parser.add_argument("--lane", choices=("main", "judge"))
+    parser.add_argument("--lane", choices=tuple(LANES))  # SRV-EVENTS FR-EVENTS-49: main, judge, notify
     return parser
 
 
