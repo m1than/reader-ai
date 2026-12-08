@@ -2016,9 +2016,9 @@ paired:
 owner_items:
   - "1. G1 does not stop a compile: until the review screen exists (WEB-AUTHORING), you approve a course's sector taxonomy through the route; lessons compile either way."
   - "2. The sector proposal's cost is unmeasured; admission requires its exact worst-case reserve from bounded system and serialized lesson prompts to fit within $1.00 using FR-AGENT-9. A completed call can settle above that reserve limit; its ledger cost is reported."
-  - "3. Publishing is yours alone and has no override: only a run whose G2 report is publishable and whose final revision is still the lesson's current one can be published.
+  - "3. Publishing is yours alone and has no override: only a run whose G2 report is publishable and whose final revision is still the lesson's current one can be published."
 # Green note 2026-12-08 (code review round 1, WEB-AUTHORING B2): test_sectors_read_lists_the_membership_in_ordinal_order
 # (FR-PIPELINE-35) reverses the lessons' ordinals (1000 - ordinal) before its first read and compares the GET against a
 # literal reversal of the insertion order, not against the same ORDER BY it tests. test_foreign_deleted_and_archived_courses
-# (FR-PIPELINE-35, -36) now asserts the status code 409 with each archived-course answer, next to its error code."
+# (FR-PIPELINE-35, -36) now asserts the status code 409 with each archived-course answer, next to its error code.
 
