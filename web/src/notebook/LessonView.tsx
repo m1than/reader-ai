@@ -25,12 +25,15 @@ import { textLang, useT } from '../ui/i18n';
 import { AskIcon, CopyIcon, MoreIcon, PlayIcon, WarningIcon } from '../ui/icons';
 import en from './messages.en';
 import { AnswerItem, type GradedItem } from './answer-controls';
-import { DiagramSlot, type SlotCell } from './diagram-slot';
+import { DiagramSlot, diagramLang, graphOutcome, sourceWithoutDiagramFences, specOf, type SlotCell } from './diagram-slot';
 import { RecallCard } from './RecallCard';
 import { LessonSessionContext, type LessonSessionState } from './session-context';
-import type { RevisionItem } from '../session/api';
+import type { RevisionItem, SessionBody } from '../session/api';
 import { gradedOf } from '../session/cells';
-import { buildEvent } from '../session/events';
+import { buildEvent, type LearnerEvent, type PostReply } from '../session/events';
+import { GraphAnswer, type GraphItem } from '../diagram/GraphAnswer';
+import type { Outcome } from '../diagram/diff';
+import type { Pair } from '../diagram/spec';
 import { collectCitations, lessonTitles, type Reference, type Titles } from './citations';
 import { cellLabels, contentsEntries, isUnansweredOpen, type ContentsCell } from './contents';
 import type { EditorHandle, EditorOptions } from './editor';
@@ -332,15 +335,61 @@ const questionText = (q: unknown): string | null => {
 };
 
 /** WEB-NOTEBOOK FR-NOTEBOOK-14: the answer control of each graded item of a check cell, in a lesson session. */
-function CheckControls({ cellId, items, session }: { cellId: string; items: RevisionItem[]; session: LessonSessionState }) {
+/** A check cell's items in the lesson session (FR-NOTEBOOK-14, FR-NOTEBOOK-17): graded items through AnswerItem, a graph
+ * item through GraphAnswer, whose submit posts the pairs and resolves with the server's outcome. */
+function CheckControls({
+  cellId,
+  items,
+  session,
+  diagrams,
+  lang,
+}: {
+  cellId: string;
+  items: RevisionItem[];
+  session: LessonSessionState;
+  diagrams: readonly unknown[];
+  lang: string;
+}) {
   const open = session.session;
   if (open === null) return null;
   return (
     <>
       {items.map((raw, i) => {
+        const serveId = serveIdOf(open, cellId, raw.item_id ?? raw.id ?? '');
+        if (raw.answer?.type === 'graph') {
+          const graph: GraphItem = {
+            cell_id: cellId,
+            item_id: raw.item_id ?? raw.id ?? '',
+            answer: { type: 'graph', diagram: raw.answer.diagram as string, rel: raw.answer.rel as GraphItem['answer']['rel'] },
+          };
+          const submit = async (pairs: Pair[]): Promise<Outcome> => {
+            const reply = await session.postEvent(
+              buildEvent('answer', { session_id: open.session_id, cell_id: cellId, item_id: graph.item_id, response: pairs, serve_id: serveId }),
+            );
+            if (reply.status !== 'inserted' && reply.status !== 'duplicate') throw new Error(reply.status);
+            return graphOutcome((reply.outcome ?? 'skipped') as 'correct' | 'wrong' | 'skipped');
+          };
+          return (
+            <GraphAnswer
+              key={`${cellId}-${i}`}
+              item={graph}
+              spec={specOf(diagrams, graph.answer.diagram)}
+              lang={diagramLang(lang)}
+              submit={submit}
+            />
+          );
+        }
         const item = gradedOf(raw);
         return item === null ? null : (
-          <AnswerItem key={`${cellId}-${i}`} revision={open.revision_sha256 ?? ''} cellId={cellId} session={open} item={item} postEvent={session.postEvent} />
+          <AnswerItem
+            key={`${cellId}-${i}`}
+            revision={open.revision_sha256 ?? ''}
+            cellId={cellId}
+            serveId={serveId}
+            session={open}
+            item={item}
+            postEvent={session.postEvent}
+          />
         );
       })}
     </>
@@ -437,14 +486,23 @@ interface CellProps {
   contentLang: string;
   /** WEB-MANAGE FR-MANAGE-9: the bookmark toggle in the cell's toolbar. */
   toolbarExtra?: ReactNode;
+  /** The notebook's `metadata.reader.diagrams` (WEB-NOTEBOOK FR-NOTEBOOK-17): the specs a cell's diagram id names. */
+  diagrams: readonly unknown[];
 }
 
-function CellView({ cell, id, label, titles, run, controller, resetting, loadEditor, active, onAsk, className, children, contentLang, toolbarExtra }: CellProps) {
+/** The open body's served row for a check item of this lesson (WEB-SESSION FR-SESSION-18): its serve id goes on the answer. */
+const serveIdOf = (open: SessionBody, cellId: string, itemId: string): string | undefined =>
+  open.served.find((s) => s.lesson_id === open.lesson_id && s.cell_id === cellId && s.item_id === itemId)?.serve_id;
+
+function CellView({ cell, id, label, titles, run, controller, resetting, loadEditor, active, onAsk, className, children, contentLang, toolbarExtra, diagrams }: CellProps) {
   const t = useT('notebook', en);
   const lessonSession = useContext(LessonSessionContext);
   const r = reader(cell);
   const kind = kindOf(cell);
   const source = text(cell.source);
+  // FR-NOTEBOOK-1 (b): the mermaid reader-diagram fence is not rendered here when the slot renders the diagram.
+  const diagramId = typeof r.diagram === 'string' ? r.diagram : undefined;
+  const shownSource = (kind === 'explain' || kind === 'tradeoff') && diagramId !== undefined ? sourceWithoutDiagramFences(source) : source;
   const kindLabel = kind && QUIET_KINDS.has(kind) ? t.enum('kind', kind) : undefined;
   const refs = kind && ['explain', 'changed', 'erratum', 'route'].includes(kind) ? collectCitations(r, titles, t) : [];
   const finding = r.finding && typeof r.finding === 'object' ? (r.finding as Record<string, unknown>) : {};
@@ -503,26 +561,33 @@ function CellView({ cell, id, label, titles, run, controller, resetting, loadEdi
   } else {
     body = (
       <>
-        <Markdown source={source} lang={contentLang} />
+        <Markdown source={shownSource} lang={contentLang} />
         {kind === 'diagnostic' && <Questions r={r} source={source} lang={contentLang} cellId={id} session={lessonSession} />}
         {kind === 'check' && lessonSession.session !== null ? (
-          <CheckControls cellId={id} items={Array.isArray(r.items) ? (r.items as RevisionItem[]) : []} session={lessonSession} />
+          <CheckControls
+            cellId={id}
+            items={Array.isArray(r.items) ? (r.items as RevisionItem[]) : []}
+            session={lessonSession}
+            diagrams={diagrams}
+            lang={contentLang}
+          />
         ) : null}
       </>
     );
   }
-  // WEB-NOTEBOOK FR-NOTEBOOK-17: the diagram slot after an explain or tradeoff cell that names a diagram.
-  const slot =
-    lessonSession.session === null ? (
-      <DiagramSlot cell={cell as unknown as SlotCell} roles={null} sessionId={null} post={() => undefined} />
-    ) : (
-      <DiagramSlot
-        cell={cell as unknown as SlotCell}
-        roles={lessonSession.session.diagram_roles}
-        sessionId={lessonSession.session.session_id}
-        post={(event) => void lessonSession.postEvent(event)}
-      />
-    );
+  // WEB-NOTEBOOK FR-NOTEBOOK-17: the diagram slot after an explain or tradeoff cell that names a diagram; its role and
+  // events come from the lesson session (none outside one).
+  const slot = (
+    <DiagramSlot
+      cellId={id}
+      cell={{ kind: kind ?? '', diagram: diagramId }}
+      specs={diagrams}
+      lang={diagramLang(contentLang)}
+      roles={lessonSession.session?.diagram_roles ?? null}
+      sessionId={lessonSession.session?.session_id ?? null}
+      post={lessonSession.postEvent}
+    />
+  );
   return (
     <article className={className ?? 'cell'} data-cell-id={id} data-kind={kind} id={`cell-${id}`} tabIndex={-1}>
       {kind !== 'lab' ? (
@@ -694,6 +759,10 @@ export function LessonView({
   const titles = useMemo(() => lessonTitles(notebook.cells), [notebook]);
   const lang = useMemo(() => lessonLang(notebook), [notebook]);
   const blocks = useMemo(() => blocksOf(notebook.cells), [notebook]);
+  const diagrams = useMemo<readonly unknown[]>(() => {
+    const d = notebook.metadata?.reader && typeof notebook.metadata.reader === 'object' ? (notebook.metadata.reader as { diagrams?: unknown }).diagrams : undefined;
+    return Array.isArray(d) ? d : [];
+  }, [notebook]);
   const entries = contentsEntries(contentsCells, labels, aside !== undefined, t);
   // WEB-UI FR-UI-32: an entry named by a cell's heading is lesson text; the others (labs, decks, tutor) are chrome.
   const headingEntry = (href: string, label: string): boolean => {
@@ -774,6 +843,7 @@ export function LessonView({
       onAsk={aside ? askAbout : undefined}
       contentLang={lang}
       toolbarExtra={extras?.cell?.(id)}
+      diagrams={diagrams}
       {...extra}
     />
   );

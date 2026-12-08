@@ -243,3 +243,61 @@ describe('diagnostic questions in a session (FR-NOTEBOOK-10, session revision)',
     expect(screen.queryByRole('toolbar', { name: 'Which property holds?' })).toBeNull();
   });
 });
+
+describe('graph check items and diagram slots (FR-NOTEBOOK-14, FR-NOTEBOOK-17)', () => {
+  const DIAGRAM = 'dia:synthetic-max';
+  const diagrams = readJson<{ metadata: { reader: { diagrams: unknown[] } } }>('spec/fixtures/WEB-DIAGRAM/lesson.json').metadata.reader.diagrams;
+  const SHA = 'a'.repeat(64);
+  const graphCheck = {
+    cells: [
+      {
+        cell_type: 'markdown',
+        id: 'check-g',
+        source: 'Check',
+        metadata: { reader: { kind: 'check', items: [{ item_id: 'g1', text: 'Link them', answer: { type: 'graph', diagram: DIAGRAM, rel: 'causes' } }] } },
+      },
+    ],
+    metadata: { reader: { diagrams } },
+    nbformat: 4,
+    nbformat_minor: 5,
+  };
+
+  it('a graph check item renders GraphAnswer; its submit posts the answer with the served serve_id and shows a wrong as incorrect', async () => {
+    const { LessonSessionContext } = await import('./session-context');
+    const { LessonView } = await load(() => import('./LessonView'));
+    const postEvent = vi.fn(async () => ({ status: 'inserted', outcome: 'wrong' }));
+    const served = [{ serve_id: 'v-g', lesson_id: 'l1', revision_sha256: SHA, cell_id: 'check-g', item_id: 'g1', served_as: 'recheck' }];
+    const session = { session_id: 's2', session_kind: 'lesson', lesson_id: 'l1', revision_sha256: SHA, diagram_roles: null, rules_version: 2, registry_version: 1, served };
+    render(
+      <LessonSessionContext.Provider value={{ session: session as never, postEvent: postEvent as never }}>
+        <LessonView notebook={graphCheck as never} controller={fakeController() as never} loadEditor={() => new Promise<never>(() => undefined)} />
+      </LessonSessionContext.Provider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Submit' }));
+    await waitFor(() =>
+      expect(postEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'answer', session_id: 's2', cell_id: 'check-g', item_id: 'g1', response: [], serve_id: 'v-g' })),
+    );
+    expect(await screen.findByText('Not quite. Compare with the reference.')).toBeTruthy();
+  });
+
+  it('an explain cell that names a diagram renders the diagram after its text, and its mermaid reader-diagram fence is not rendered twice', async () => {
+    const { LessonView } = await load(() => import('./LessonView'));
+    const explain = {
+      cells: [
+        {
+          cell_type: 'markdown',
+          id: 'explain-1',
+          source: 'Intro sentence.\n\n```mermaid reader-diagram\ngraph TD\nA-->B\n```\n',
+          metadata: { reader: { kind: 'explain', diagram: DIAGRAM, claims: [] } },
+        },
+      ],
+      metadata: { reader: { diagrams } },
+      nbformat: 4,
+      nbformat_minor: 5,
+    };
+    const { container } = render(<LessonView notebook={explain as never} controller={fakeController() as never} loadEditor={() => new Promise<never>(() => undefined)} />);
+    expect(screen.getByText('Intro sentence.')).toBeTruthy();
+    expect(container.querySelector('[data-cell-id="explain-1"] .diagram')).not.toBeNull();
+    expect(container.querySelector('[data-cell-id="explain-1"]')?.textContent ?? '').not.toContain('A-->B');
+  });
+});

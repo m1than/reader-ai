@@ -171,7 +171,7 @@ export interface RevisionItem {
   id?: string;
   item_id?: string;
   text?: string;
-  answer?: { type?: string; options?: string[]; correct?: number; key?: string; values?: string[]; value?: number };
+  answer?: { type?: string; options?: string[]; correct?: number; key?: string; values?: string[]; value?: number; diagram?: string; rel?: string };
 }
 export interface RevisionBody {
   cells: {
