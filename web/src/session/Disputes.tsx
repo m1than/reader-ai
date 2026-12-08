@@ -9,6 +9,7 @@ import type { OpenBody, ServedRow, SessionBody } from './api';
 import { checksOf, ServedChecks, type RevisionSource } from './checks';
 import { buildEvent, type LearnerEvent, type PostReply } from './events';
 import en from './messages.en';
+import { usePageHideLeave } from './leave';
 import { poster } from './post';
 import { createLessonSessions, statused } from './session';
 
@@ -85,6 +86,7 @@ export function DisputeDialog({
   );
   // Leaving the progress page with the dialog open ends the dispute's session (an open in flight included).
   useEffect(() => () => void sessions.leave(), [sessions]);
+  usePageHideLeave(sessions);
 
   // A disputed statement reads as disputed; the dialog this visit opened stays until Not now (its served checks show there).
   if (statement.disputed && !open) {

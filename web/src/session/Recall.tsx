@@ -14,6 +14,7 @@ import { errorKey } from './codes';
 import { useCourse } from './course';
 import { buildEvent, type LearnerEvent, type PostResult } from './events';
 import en from './messages.en';
+import { usePageHideLeave } from './leave';
 import { flushPosts, poster } from './post';
 import { RATINGS, type Rating } from './entry';
 import { createLessonSessions, statused, type LessonSessions } from './session';
@@ -99,6 +100,7 @@ export function RecallDeck({ courseId, api, studiedToday = false }: { courseId: 
 
   // FR-SESSION-2: leaving the deck ends its session (an open still in flight is ended once it opens).
   useEffect(() => () => void sessions.leave(), [sessions]);
+  usePageHideLeave(sessions);
 
   useEffect(() => {
     let alive = true;

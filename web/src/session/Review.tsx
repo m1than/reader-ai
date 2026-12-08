@@ -12,6 +12,7 @@ import { useCourse } from './course';
 import { declineRoute } from './Disputes';
 import type { LearnerEvent, PostReply } from './events';
 import en from './messages.en';
+import { usePageHide } from './leave';
 import { poster } from './post';
 import type { Outcome } from '../notebook/answer-controls';
 
@@ -137,6 +138,9 @@ export function ReviewRoute({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // A reload or a closed tab never runs the unmount timer: pagehide ends the held session (FR-SESSION-2), after the posts.
+  usePageHide(() => end(true));
+
   // The route is read once per view; a take-over view has its session already and reads nothing.
   useEffect(() => {
     if (takeOver || !api.routes) return;
@@ -243,16 +247,24 @@ export async function startReview({
   api,
   inPlace,
   navigate,
+  alive,
 }: {
   routeId: string;
   api: ReviewApi;
   inPlace: boolean;
   navigate?: ((to: string) => void) | undefined;
+  /** False once the caller's view was left while the open was in flight: the opened session is ended (FR-SESSION-2), and
+   * nothing is handed over or navigated. */
+  alive?: (() => boolean) | undefined;
 }): Promise<ReactNode> {
   const opened = await api.openSession({ session_id: crypto.randomUUID(), route_id: routeId });
   const takeover: Takeover = { session_id: opened.session_id, served: opened.served, answered: [] };
   const first = opened.served[0];
   const firstType = first === undefined ? undefined : await servedType(api, first);
+  if (alive && !alive()) {
+    void api.endSession?.(opened.session_id, { keepalive: true });
+    return null;
+  }
   if (inPlace && first !== undefined && firstType !== 'graph') {
     return <ReviewRoute routeId={routeId} api={api} takeOver={takeover} firstType={firstType} />;
   }

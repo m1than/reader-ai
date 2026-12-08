@@ -3,7 +3,9 @@
 // (useCourse) is shared with the recall deck, the review route and the progress page.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ApiError } from '../app/api';
+import { errorKey } from './codes';
 import { useT } from '../ui/i18n';
 import * as sapi from './api';
 import type { CardRow, HabitPlan, SessionBody } from './api';
@@ -15,6 +17,7 @@ import { useFirstRun } from './firstRun';
 import { RecallEntry, type RecallEntryProps } from './entry';
 import en from './messages.en';
 import { nextStep, type MinutesLine, type Step } from './next-step';
+import { usePageHideLeave } from './leave';
 import { poster } from './post';
 import { pickLesson } from './resume';
 import { createLessonSessions, statused, type LessonSessions } from './session';
@@ -78,15 +81,31 @@ function ReviewStep({ routeId, minutes }: { routeId: string; minutes: MinutesLin
   const navigate = useNavigate();
   const [inline, setInline] = useState<ReactNode>(null);
   const [starting, setStarting] = useState(false);
+  const [message, setMessage] = useState('');
+  // A home left while Start is in flight: startReview ends the session it opened, and nothing is set or navigated.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const start = async () => {
     setStarting(true);
-    const node = await startReview({ routeId, api: reviewApi, inPlace: true, navigate: (to) => void navigate({ to }) });
-    setInline(node);
-    setStarting(false);
+    setMessage('');
+    try {
+      const node = await startReview({ routeId, api: reviewApi, inPlace: true, navigate: (to) => void navigate({ to }), alive: () => alive.current });
+      if (alive.current) setInline(node);
+    } catch (e) {
+      if (alive.current) setMessage(t(errorKey(e instanceof ApiError ? e.code : 'generic')));
+    } finally {
+      if (alive.current) setStarting(false);
+    }
   };
   return (
     <>
       <p>{t('home.step.review')}</p>
+      {message === '' ? null : <p role="status">{message}</p>}
       {inline === null ? (
         <button type="button" onClick={() => void start()} disabled={starting}>
           {t('home.button.review')}
@@ -177,6 +196,7 @@ export function SessionHome() {
     [],
   );
   useEffect(() => () => void sessions.leave(), [sessions]);
+  usePageHideLeave(sessions);
   // The home's served checks (FR-SESSION-6, FR-SESSION-18): shown after the rating, until the session ends.
   const [held, setHeld] = useState<SessionBody | null>(null);
   const [rated, setRated] = useState(false);
