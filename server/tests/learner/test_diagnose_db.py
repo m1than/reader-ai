@@ -33,7 +33,7 @@ async def _snapshot(w: Any) -> list[Any]:
     return out
 
 
-def _sid(rule: str, concept: str, events: list[Any], version: int = 1) -> str:
+def _sid(rule: str, concept: str, events: list[Any], version: int = 2) -> str:
     body = json.dumps(
         [rule, concept, sorted(str(e) for e in events), version],
         sort_keys=True,
@@ -75,7 +75,7 @@ async def test_gap_mastery_and_revocation_statements(pg: Pg, tmp_path: Path) -> 
         assert mastered["events"] == [a1[0]["id"], a1[1]["id"], a1[2]["id"]]
         assert gap["id"] == _sid("gap.error_run", "con:catch-up-probability", gap["events"])
         assert (gap["route_action"], mastered["route_action"]) == ("review", None)
-        assert (gap["language"], gap["rules_version"], gap["registry_version"]) == ("en", 1, 0)
+        assert (gap["language"], gap["rules_version"], gap["registry_version"]) == ("en", 2, 0)
         assert gap["text"] == (
             "con:catch-up-probability: the last 2 check answers on this concept were wrong"
             " (items L1.4, L1.5). A review session is scheduled."

@@ -691,6 +691,12 @@ diagram_revision:
     refusal test plan, all fixed (9af06ba4, b0b60e8c); round 2 at b0b60e8c returned VERDICT approve, with one
     non-blocking wording fix (INV-LEARNER-2, 3e38fe2a). Approved by agent (2026-12-08) with the Red tests. The
     coordinator records the review in docs/progress.yaml V.diagram-server.
+  green: >-
+    Green, pure layer (2026-12-08): grade_graph and grade_drawn (FR-LEARNER-6, -26), the minutes cut, review order and
+    roles (FR-LEARNER-25, -27, -13, -23), the rules_version 2 fixture and its loader (FR-LEARNER-1), and the contract's
+    diagram kinds (FR-LEARNER-5), in server/src/reader/learner. The in-force database tests that pinned rules_version 1
+    now follow the fixture (test_reads_db.py, test_diagnose_db.py: the rules version and the diagnosis id's version are
+    2). The database layer (migration learner_0002, events, sessions, export, diagnose's route, observability) follows.
   promotion: >-
     Promoted from this block (2026-12-08): FR-LEARNER-25, FR-LEARNER-26, FR-LEARNER-27 and VEC-LEARNER-4 joined
     `requirements` and `vectors` as stubs; their `proposed_requirements` and `proposed_vectors` texts are normative.

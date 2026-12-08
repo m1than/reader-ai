@@ -43,7 +43,7 @@ async def test_reads_and_their_fields(pg: Pg, tmp_path: Path) -> None:
         course = str(w.courses["anna"])
         async with client(w, "anna") as c:
             state = (await c.get("/api/learner/state", params={"course_id": course})).json()
-            assert (state["rules_version"], state["registry_version"]) == (1, 0)
+            assert (state["rules_version"], state["registry_version"]) == (2, 0)
             by = {x["concept"]: x for x in state["concepts"]}
             assert list(by) == ["con:catch-up-probability", "con:longest-chain"]
             assert by["con:catch-up-probability"] == {
