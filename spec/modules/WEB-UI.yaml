@@ -893,15 +893,16 @@ session_revision:
   adr: [ADR-0010, ADR-0041]
   review: "deep-reviewer (Opus) round 1 (with WEB-SESSION): changes, 10 blocking; all applied in d4552f45. This block answers its non-blocking 21 (the `session` area, the formatting locale) and 22 (the paired list: FR-UI-6's Continue block and its oracles, the line-226 [live] oracle, FR-UI-11's aria-current on `/` and the Lessons entry, FR-UI-13's redirect, web/playwright.config.ts, web/test-server/** stubs; no path conflicts: web/src/session/** is WEB-SESSION's alone)."
   review_round_2: "deep-reviewer (Opus) round 2: changes, 3 blocking; blocking 1 applied here: the move to `/lessons` now pairs every approved test it breaks (FR-UI-15 and web/src/app/compile.test.tsx, e2e/web/ui/compile.spec.ts; WEB-MANAGE's course.test.tsx, lesson.test.tsx and manage.spec.ts; owner.slice.ts's four `/` steps; slice.live.ts's list test and PAGE_TEMPLATES; the DoD index's pages); non-blocking 14: the promotion removes the defers WEB-SESSION delivers."
+  review_round_3: "deep-reviewer (Opus) round 3: changes, 1 blocking: the broken-test list was incomplete; `paired_tests` now names every approved test that opens `/` expecting the list (goal.test.tsx:16, slot.test.tsx:31, course.test.tsx:136, lang-split.test.tsx:110, signups-link.test.tsx:61-62, csp.spec.ts:22 and :44, i18n.spec.ts:32 and :46, polish.test.tsx:28-102, lazy.test.tsx:26, all of compile.test.tsx), from a repo grep, plus the checked-and-unchanged ones; FR-UI-31 and FR-UI-32 join revised_ids as path only. Non-blocking applied: slice.live.ts's axe scans and PAGE_TEMPLATES rows for the five session pages; AppRoot.stories.tsx:8 in paired_files."
   promotion: >-
     Once approved, the revised ids' texts below replace the in-force texts of FR-UI-3, FR-UI-6, FR-UI-11, FR-UI-13,
-    FR-UI-15 and FR-UI-30 only together with their Red tests and WEB-SESSION's first Red unit (one module per unit,
+    FR-UI-15, FR-UI-30, FR-UI-31 and FR-UI-32 only together with their Red tests and WEB-SESSION's first Red unit (one module per unit,
     T5); the replaced texts stay here verbatim as reviewed. The same promotion edits `defers`: "course progress and
     lesson status: stage 6" leaves (WEB-SESSION FR-SESSION-13's progress page and the per-lesson done and skipped
     state of WEB-MANAGE), and "KB, export, habits, recall views: stages 6–7 (…)" becomes "KB and export views:
     stages 6–7 (sharing and cohorts left the product, ADR-0045)" (habit setup, the habit tracker and the recall deck
     are WEB-SESSION's FR-SESSION-12, -13 and -7).
-  revised_ids: [FR-UI-3, FR-UI-6, FR-UI-11, FR-UI-13, FR-UI-15, FR-UI-30]
+  revised_ids: [FR-UI-3, FR-UI-6, FR-UI-11, FR-UI-13, FR-UI-15, FR-UI-30, FR-UI-31, FR-UI-32]
   proposed_revisions:
     - id: FR-UI-3
       text: >-
@@ -957,8 +958,8 @@ session_revision:
         read (`GET /api/compiles`), the draft chip and the polling run on the list there; on `/` (WEB-SESSION's home)
         no compile control renders and no `GET /api/compiles` is made. The lesson page's control is unchanged.
       tests: >-
-        Changed: web/src/app/compile.test.tsx mounts the list at `/lessons` instead of `/` (its five `mount('/', …)`
-        calls at lines 113, 123, 133, 144 and 152, and the cases built on them); e2e/web/ui/compile.spec.ts opens
+        Changed: web/src/app/compile.test.tsx mounts the list at `/lessons` instead of `/`: every `mount('/', …)` in
+        the file (22 on this branch; round 3 counted 26; every one); e2e/web/ui/compile.spec.ts opens
         `/lessons` instead of `/` (lines 56 and 100). Oracles otherwise unchanged; added: `/` makes no
         `GET /api/compiles` request.
     - id: FR-UI-30
@@ -970,6 +971,18 @@ session_revision:
       tests: >-
         Changed: web/src/ui/i18n.test.ts's area list gains `session`; web/src/app/build.test.ts's initial-chunk line
         names `web/src/session/`.
+    - id: FR-UI-31
+      text: >-
+        As in force; path only, oracle unchanged: the [browser] checks that read the list's `h1` "Lessons" in both
+        languages open `/lessons` instead of `/`.
+      tests: >-
+        Changed (path only): e2e/web/ui/i18n.spec.ts lines 32 and 46; web/src/manage/slot.test.tsx line 31.
+    - id: FR-UI-32
+      text: >-
+        As in force; path only, oracle unchanged: the four-combination check that renders the list's course title
+        mounts `/lessons` instead of `/`.
+      tests: >-
+        Changed (path only): web/src/notebook/lang-split.test.tsx line 110.
   paired_files: >-
     web/playwright.config.ts adds `session/**/*.spec.ts` to the top-level `testMatch` and to the `chromium` project.
     web/test-server/** stubs the routes WEB-SESSION calls from its fixtures (VEC-SESSION-1 to -3:
@@ -978,17 +991,48 @@ session_revision:
     `/api/learner/routes`, `/api/learner/diagnoses`, `/api/recall/due`, `/api/recall/cards`), records the posted
     events and entries for the [browser] oracles, answers with no added latency, and `POST /__test__/reset` restores
     them. No `web/src/session/**` file is WEB-UI's, and no WEB-UI path is WEB-SESSION's.
+    web/src/app/AppRoot.stories.tsx (line 8, `initialPath: '/'` with only `/api/me` and `/api/lessons` stubbed): its
+    `initialPath` becomes `/lessons`, so the story keeps showing the list (FR-UI-8's Light and Dark stories); the home
+    has its own stories in web/src/session/Home.stories.tsx.
   paired_tests: >-
-    Every approved test that reads the lesson list at `/` changes with this revision (H2), listed by owner.
-    **WEB-MANAGE** (paired note in WEB-MANAGE.yaml `session_pairing`): web/src/manage/course.test.tsx and
-    web/src/manage/lesson.test.tsx, whose `mount(server, path = '/')` default (line 12 and line 19) becomes
-    `/lessons`; e2e/web/manage/manage.spec.ts, whose `page.goto('/')` at lines 51, 90 and 226 becomes
-    `page.goto('/lessons')`. Oracles unchanged. **WEB-UI's live steps** (e2e/web/live/owner.slice.ts, the `ui` and
-    owner steps): the four steps that read the list at `/` (lines 451, 932, 967 and 1035: `page.goto('/')` and
-    `lp.goto('/')`) go to `/lessons`; the `ui` step also measures `/` (the home) for overflow and axe. **SRV-AUTH's
-    learner suite** (e2e/web/live/slice.live.ts): the test "lesson list shows the fixture lesson" (line 233) opens
-    `/lessons`, and `PAGE_TEMPLATES` (line 51) gains `[/^\/lessons$/, '/lessons']` beside `/`, so its axe evidence maps
-    to the index's page. **The DoD index** (spec/fixtures/OPS-DOD/operations.yaml; tightening only, no waiver and no
+    Every approved test that opens `/` and expects the lesson list changes with this revision (H2: P7 checks per
+    spec file, so this list is the safeguard), listed by owner, each with "path only, oracle unchanged" unless said
+    otherwise. Found by grepping web/src and e2e for `initialPath="/"`, `initialPath: '/'`, `mount('/'`,
+    `path = '/'` and `goto('/')` on V/web-session.
+    **WEB-UI** (this spec): web/src/app/app.test.tsx (lines 57, 63, 85, 110, 115) and web/src/app/design.test.tsx
+    (every `mount('/'…)`, lines 95 to 574, and the direct AppRoot render at line 378), FR-UI-3 and FR-UI-6;
+    web/src/app/compile.test.tsx: every `mount('/', …)` in the file (22 on this branch by `grep -o "mount('/'"`;
+    round 3 counted 26: the rule is every one), FR-UI-15; e2e/web/ui/compile.spec.ts lines 56 and 100, FR-UI-15;
+    web/src/app/polish.test.tsx lines 28 to 102 (its six `mount('/', …)` calls at 28, 55, 82, 89, 95 and 102), FR-UI-6
+    and FR-UI-11; web/src/app/lazy.test.tsx line 26 (the AppRoot render whose page shows the h1 "Lessons"), FR-UI-11;
+    web/src/app/signups-link.test.tsx lines 61 and 62 (`mount('/', …)`, then the h1 "Lessons"), FR-UI-14;
+    e2e/web/ui/csp.spec.ts lines 22 and 44 (`page.goto('/')`, then `#course-c-fixture` and "Digests"), INV-UI-4;
+    e2e/web/ui/i18n.spec.ts lines 32 and 46 (`page.goto('/')`, then the `#content h1` "Lessons" in Russian and in
+    English), FR-UI-31; web/src/notebook/lang-split.test.tsx line 110 (AppRoot at `/`, then the course heading),
+    FR-UI-32 (a WEB-UI requirement; the file sits in WEB-NOTEBOOK's paths). FR-UI-31 and FR-UI-32 join `revised_ids`
+    as path only, oracle unchanged.
+    **WEB-MANAGE** (paired note in WEB-MANAGE.yaml `session_pairing`): web/src/manage/course.test.tsx line 12 (the
+    `mount` helper's default `path = '/'`) and line 136 (a direct AppRoot render at `/`); web/src/manage/lesson.test.tsx
+    line 19 (the helper's default); web/src/manage/goal.test.tsx line 16 and web/src/manage/slot.test.tsx line 31
+    (direct AppRoot renders at `/`; slot.test.tsx also traces FR-UI-31); e2e/web/manage/manage.spec.ts lines 51, 90
+    and 226 (`page.goto('/')`).
+    **Checked and unchanged** (they open `/` only to reach the header, the account menu or the first-run redirect,
+    which the home keeps): web/src/app/firstrun.test.tsx line 27 (FR-UI-13; its "keeps the empty list" cases assert
+    only the materials call and no Import heading, which hold on the home); web/src/manage/settings.test.tsx line 50;
+    e2e/web/ui/header.spec.ts line 55; e2e/web/import/plan/import.spec.ts line 32; e2e/web/import/upload.spec.ts
+    line 70; e2e/web/live/slice.live.ts line 218 and owner.slice.ts lines 144, 661 and 722 (sign-out and sign-in
+    sequences).
+    **WEB-UI's live steps** (e2e/web/live/owner.slice.ts, the `ui` and owner steps): the four steps that read the list
+    at `/` (lines 451, 932, 967 and 1035: `page.goto('/')` and `lp.goto('/')`) go to `/lessons`; the `ui` step also
+    measures `/` (the home) for overflow and axe.
+    **SRV-AUTH's learner suite** (e2e/web/live/slice.live.ts, the source of the DoD index's axe evidence): the test
+    "lesson list shows the fixture lesson" (line 233, its `page.goto('/')` at line 235 and `scan('list')` at line 240)
+    opens `/lessons`; `PAGE_TEMPLATES` (line 50) gains the rows `[/^\/lessons$/, '/lessons']`,
+    `[/^\/progress$/, '/progress']`, `[/^\/habit$/, '/habit']`, `[/^\/recall$/, '/recall']` and
+    `[/^\/review\/[0-9a-f]{64}$/, '/review/{route_id}']` beside `/`; and new axe scans (its `scan` helper) run on `/`
+    (the home), `/progress`, `/habit`, `/recall` and, when the stack offers a route, `/review/<route_id>`, so each DoD
+    cell below has an evidence source.
+    **The DoD index** (spec/fixtures/OPS-DOD/operations.yaml; tightening only, no waiver and no
     `not_user_facing` change, OPS-DOD FR-DOD-12): `lesson.list`'s a11y `pages: ["/"]` becomes `["/lessons"]`; the
     a11y cells `na: "no web surface yet (WEB-SESSION …)"` get pages: `learner.session` `["/", "/lessons/{lesson_id}"]`,
     `learner.answer` `["/lessons/{lesson_id}", "/review/{route_id}"]`, `learner.dispute` `["/progress"]`,

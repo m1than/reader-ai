@@ -459,10 +459,13 @@ session_pairing:
   change: >-
     WEB-UI moves the lesson list from `/` to `/lessons` (`/` becomes WEB-SESSION's home). No requirement of this spec
     changes: its course headers, rows, list footer and the `/#course-<id>` links of FR-MANAGE-5 keep working (WEB-UI
-    forwards `/#course-<id>` to `/lessons#course-<id>`). Tests that change with it (H2), oracles unchanged:
-    web/src/manage/course.test.tsx (line 12) and web/src/manage/lesson.test.tsx (line 19), the `mount` helper's
-    default path `'/'` becomes `'/lessons'`; e2e/web/manage/manage.spec.ts, `page.goto('/')` at lines 51, 90 and 226
-    becomes `page.goto('/lessons')`.
+    forwards `/#course-<id>` to `/lessons#course-<id>`). Tests that change with it (H2), path only, oracles
+    unchanged: web/src/manage/course.test.tsx line 12 (the `mount` helper's default `path = '/'`) and line 136 (a
+    direct `<AppRoot initialPath="/">` render); web/src/manage/lesson.test.tsx line 19 (the helper's default);
+    web/src/manage/goal.test.tsx line 16 and web/src/manage/slot.test.tsx line 31 (direct AppRoot renders at `/`);
+    e2e/web/manage/manage.spec.ts lines 51, 90 and 226 (`page.goto('/')`); each `/` becomes `/lessons`.
+    web/src/manage/settings.test.tsx line 50 also renders AppRoot at `/` but only opens the account menu, which the
+    home keeps: unchanged. Round 3 (deep-reviewer, Opus): the list above is complete by a grep of web/src and e2e.
 
 owner_notes:
   - "Marking a lesson done or not done is your own progress, not a management action, so it does not appear in Settings → Data → Activity (SRV-EVENTS FR-EVENTS-30: progress is not audited)."

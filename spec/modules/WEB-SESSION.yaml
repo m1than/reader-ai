@@ -31,7 +31,7 @@ title: Study session — home with one next step, one-click resume, two-minute e
 status: draft
 approved_by: null
 approved_at: null
-review: "deep-reviewer (Opus) round 1: changes, 10 blocking; all applied in d4552f45. Round 2: changes, 3 blocking (9 of the 10 round-1 fixes held): (1) the move of the lesson list to `/lessons` now pairs every approved test it breaks with an H2 entry in WEB-UI's session_revision (WEB-MANAGE, owner.slice.ts, slice.live.ts, compile.test.tsx, FR-UI-15, the DoD index), and the courses come from GET /api/lessons' course_position, not GET /api/courses; (2) FR-SESSION-14's window restarts when the module ends a session and on visibilitychange to visible, with two new VEC-SESSION-2 paths; (3) NFR-SESSION-2's live leg compares metric deltas and drops recall. Non-blocking applied: the blocked progress task, open points 3 and 4, the a1 revision without a lab, the a2 revision bodies, the route view taking over the home's session, code points and the isspace trim, key_rules, WEB-NOTEBOOK's wording, role toolbar and parallel load, WEB-UI's defers at promotion. Needs deep-reviewer VERDICT approve before approval (AGENTS.md: approving any spec is complex work)."
+review: "deep-reviewer (Opus) round 1: changes, 10 blocking; all applied in d4552f45. Round 2: changes, 3 blocking (9 of the 10 round-1 fixes held): (1) the move of the lesson list to `/lessons` now pairs every approved test it breaks with an H2 entry in WEB-UI's session_revision (WEB-MANAGE, owner.slice.ts, slice.live.ts, compile.test.tsx, FR-UI-15, the DoD index), and the courses come from GET /api/lessons' course_position, not GET /api/courses; (2) FR-SESSION-14's window restarts when the module ends a session and on visibilitychange to visible, with two new VEC-SESSION-2 paths; (3) NFR-SESSION-2's live leg compares metric deltas and drops recall. Non-blocking applied: the blocked progress task, open points 3 and 4, the a1 revision without a lab, the a2 revision bodies, the route view taking over the home's session, code points and the isspace trim, key_rules, WEB-NOTEBOOK's wording, role toolbar and parallel load, WEB-UI's defers at promotion. Round 3: changes, 1 blocking (fixes 2 and 3 and the course order held): the broken-test list now names every approved test that opens `/` expecting the list, from a repo grep, in WEB-UI `paired_tests` and WEB-MANAGE `session_pairing`, with FR-UI-31 and FR-UI-32 as path-only revisions. Non-blocking applied: slice.live.ts axe scans and PAGE_TEMPLATES rows for the session pages, NFR-SESSION-2's live precondition (no due card, no offered route, named failure), `list_lessons` cited for active courses, AppRoot.stories.tsx in paired_files, the visible idle tab in FR-SESSION-14. Needs deep-reviewer VERDICT approve before approval (AGENTS.md: approving any spec is complex work)."
 layer: web
 track: product
 adr: [ADR-0004, ADR-0010, ADR-0041, ADR-0043, ADR-0047]
@@ -153,8 +153,9 @@ requirements:
       (FR-SESSION-5) and, for the fallback, the cell list of one revision. The course is the pointer's course when a
       pointer exists and that course still has a published lesson; else, among the courses of `GET /api/lessons` with a
       published lesson (`latest_sha256` not null), the one with the lowest `course_position`, ties by `course_id` (the
-      list holds active courses only, `course_position` being `courses.position`, lessons/manage.py `LESSON_ROW`, the
-      order of `_STATE_SQL` active). Due cards of another course do not
+      list holds active courses only: lessons/routes.py `list_lessons` adds `c.archived_at IS NULL` unless
+      `?archived=1`, which the module never sends; `course_position` is `courses.position`, lessons/manage.py
+      `LESSON_ROW`, the order of `_STATE_SQL` active). Due cards of another course do not
       show while the pointer names a course (stated: the home serves one course). Rules, first match wins:
       (1) `plan.entry.kind` is `recall`: step `recall` with that card (FR-SESSION-6); (2) one or more offered review
       routes: step `review` with the first route in the server's order (`created_at`, oldest first; not
@@ -358,7 +359,7 @@ requirements:
       elapsed_ms}`, `id` a version-4 uuid. 201 and 200 are success; 409 `entry_conflict` and 404 `session_unknown` are
       not shown. Values above SRV-HABIT's `elapsed_ms_max` or `interactions_max` are not posted.
     tests_planned:
-      - "web/src/session/measure.test.ts [unit]: the counted and uncounted keys; the typed characters; one post per session; the window starts at page load, restarts on a navigation from the lesson list, continues through the resume navigation; it restarts when the module ends a session and on visibilitychange to visible; a second session 40 minutes later in the same page measures from its own window; VEC-SESSION-2's second-card-other-lesson and recall-then-resume give 2 each"
+      - "web/src/session/measure.test.ts [unit]: the counted and uncounted keys; the typed characters; one post per session; the window starts at page load, restarts on a navigation from the lesson list, continues through the resume navigation; it restarts when the module ends a session and on visibilitychange to visible; a second session 40 minutes later in the same page measures from its own window; VEC-SESSION-2's second-card-other-lesson and recall-then-resume give 2 each; a visible idle tab keeps its window and its late entry is posted with the long elapsed_ms"
       - "e2e/web/session/friction.spec.ts [browser]: the posted entry equals the counted values; the api stub sees one post per session"
   - id: FR-SESSION-15
     text: >-
@@ -463,7 +464,10 @@ nfr:
     metric: >-
       milliseconds in the window up to the first study action on the same paths, against the stub API with no added
       latency (the [browser] test, which covers every path, recall included), and, on the running stack, the share
-      recorded by SRV-HABIT: `e2e/live/session.sh` against `reader up` reads `GET /api/habit/metrics` for the course
+      recorded by SRV-HABIT: `e2e/live/session.sh` against `reader up` first checks its precondition on the chosen
+      course, that the home's step is `resume`: `GET /api/habit/plan` has `entry.kind` `resume` (no due card) and
+      `GET /api/learner/routes` lists no route; otherwise it fails with the named reason `precondition: due card` or
+      `precondition: offered route`, without driving anything. It then reads `GET /api/habit/metrics` for the course
       before the run, drives the lab resume path in a browser (a lesson with a lab; the recall path is not in the live
       leg, since a fresh stack has no due card and the script would have to rate and wait a day to get one), reads the
       metrics again, and expects the deltas `first_action.count` +1 and `first_action.within_nfr` +1 (the totals carry
