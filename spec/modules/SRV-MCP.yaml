@@ -304,4 +304,9 @@ review: "deep-reviewer (Fable), 2026-12-07. Spec round 1 on 0631263d: changes â€
   weakened: `build` and `http.app` take an optional `policy` (the policy and its version; default
   `reader.search.policy.current`, which the mcp role binds at start like the api), and the tests pass the shipped
   policy with an empty slot map, because `current()` without a bound policy reads READER_CONFIG, which the tests do
-  not set."
+  not set. Second Green pass (2026-12-08), test corrections only: the 2026-07-28 requests of test_http_db.py and
+  test_stdio_db.py carry the per-request `_meta` envelope (protocolVersion, clientCapabilities, clientInfo) that
+  the SDK's modern era requires, a bare `_meta` beside `params` is not one; test_tokens_db.py asserted that anna
+  owns no data, but make_world gives her a course and a lesson (SRV-AUTH FR-AUTH-40), so the assertion now checks
+  that owns_data is true because of those rows, and that mcp_tokens is in OWN_TABLES. The stdio bad-token exit is
+  fixed in serve/main.py (the mcp role's token was a local name in a nested function, UnboundLocalError)."

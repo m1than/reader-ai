@@ -21,6 +21,14 @@ from mcp_support import need, token, world
 from kb.conftest import Pg
 
 pytestmark = pytest.mark.anyio
+# The 2026-07-28 per-request envelope in params._meta (the SDK's modern era; its keys are the SDK's constants)
+ENVELOPE = {
+    "_meta": {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": {"name": "reader-tests", "version": "0"},
+    }
+}
 
 
 def _env(pg: Pg, tmp: Path, secret: str | None) -> dict[str, str]:
@@ -74,16 +82,16 @@ async def test_stdio_round_trip_and_revocation(pg: Pg, tmp_path: Path) -> None:
     secret, row = await token(w, "ivan", ["kb:read"])
     proc = _spawn(_env(pg, tmp_path, secret), "--stdio")
     try:
-        disc = _send(proc, {"jsonrpc": "2.0", "id": 0, "method": "server/discover", "params": {}})
+        disc = _send(proc, {"jsonrpc": "2.0", "id": 0, "method": "server/discover", "params": dict(ENVELOPE)})
         assert "result" in disc or "error" in disc
-        listed = _send(proc, {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}, "_meta": {}})
+        listed = _send(proc, {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": dict(ENVELOPE)})
         names = [t["name"] for t in listed["result"]["tools"]]
         assert names == ["brain_map", "find", "open", "propose"]
         call = {
             "jsonrpc": "2.0",
             "id": 2,
             "method": "tools/call",
-            "params": {"name": "brain_map", "arguments": {}},
+            "params": {"name": "brain_map", "arguments": {}, **ENVELOPE},
         }
         ok = _send(proc, call)
         assert not ok["result"].get("isError")

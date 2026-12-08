@@ -28,6 +28,14 @@ HEADERS = {
     "Content-Type": "application/json",
     "MCP-Protocol-Version": "2026-07-28",
 }
+# The 2026-07-28 per-request envelope in params._meta (the SDK's modern era; its keys are the SDK's constants)
+ENVELOPE = {
+    "_meta": {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": {"name": "reader-tests", "version": "0"},
+    }
+}
 
 
 @asynccontextmanager
@@ -42,7 +50,7 @@ async def http(w: Any) -> AsyncIterator[httpx.AsyncClient]:
 
 def _call(tool: str, args: dict[str, Any]) -> tuple[dict[str, str], dict[str, Any]]:
     headers = {**HEADERS, "Mcp-Method": "tools/call", "Mcp-Name": tool}
-    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}}
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args, **ENVELOPE}}
     return headers, body
 
 

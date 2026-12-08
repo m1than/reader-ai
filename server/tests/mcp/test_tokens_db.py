@@ -149,7 +149,7 @@ async def test_trigger_and_account_delete(pg: Pg, tmp_path: Path) -> None:
 
     assert "mcp_tokens" in OWN_TABLES
     async with w.engine.connect() as conn:
-        assert not await owns_data(conn, anna)  # a token is a credential, not data
+        assert await owns_data(conn, anna)  # her course and lesson; the token is a credential, listed in OWN_TABLES
     from reader.auth.manage import _DELETE_ACCOUNT
 
     assert any("mcp_tokens" in str(s) for s in _DELETE_ACCOUNT)
