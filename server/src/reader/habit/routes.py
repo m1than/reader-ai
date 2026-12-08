@@ -1,6 +1,6 @@
 """The habit routes as data for SRV-AUTH's ROUTERS (SRV-HABIT FR-HABIT-2 to -9). Every query filters on the
-signed-in learner's rows (INV-HABIT-3); the response of an unknown or foreign course is the same 404 as a deleted
-one. Logs carry counts and codes only (ADR-0032); no route adds a span attribute."""
+signed-in learner's rows (INV-HABIT-3); an unknown or foreign course gets the same 404 as a deleted one. Logs
+carry counts and codes only (ADR-0032); no route adds a span attribute."""
 
 from __future__ import annotations
 
@@ -225,7 +225,7 @@ def _entry(body: object) -> dict[str, Any] | None:
 
 
 def _same_entry(row: Any, values: dict[str, Any]) -> bool:
-    return (
+    return bool(
         row.course_id == values["course_id"]
         and row.session_id == values["session_id"]
         and row.interactions == values["interactions"]

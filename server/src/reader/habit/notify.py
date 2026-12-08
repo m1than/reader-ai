@@ -1,8 +1,9 @@
 """The Notifier port of SRV-HABIT (FR-HABIT-5, ADR-0010 Notifications).
 
-Port contract, normative for every implementation: `notify` performs no external I/O and writes only through `conn`
-(an outbox row or a job key carrying `event_id` as the delivery idempotency key). Delivery happens after the commit,
-in SRV-NOTIFY's jobs. `notify` runs inside the transaction that records the cue, so a raise rolls the cue back.
+Port contract, normative for every implementation: `notify` performs no external I/O and writes only through
+`conn` (an outbox row or a job key carrying `event_id` as the delivery idempotency key). Delivery happens
+after the commit, in SRV-NOTIFY's jobs. `notify` runs inside the transaction that records the cue, so a raise
+rolls the cue back.
 """
 
 from __future__ import annotations

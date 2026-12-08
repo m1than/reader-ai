@@ -1,6 +1,6 @@
-"""SRV-HABIT persistence: reads over SRV-LEARNER's log (read only), the three habit tables, and the course check.
-
-Every query filters on the learner (INV-HABIT-3). The only tables written are the three of FR-HABIT-1."""
+"""SRV-HABIT persistence: reads over SRV-LEARNER's log (read only), the three habit tables, and the
+course check. Every query filters on the learner (INV-HABIT-3). The only tables written are the three of
+FR-HABIT-1."""
 
 from __future__ import annotations
 
@@ -17,10 +17,6 @@ from reader.habit.days import STUDY_KINDS
 from reader.learner.rules import load as load_rules
 
 ZONE: Final = ZoneInfo(load_rules().day_zone)
-_INTENTION_COLUMNS: Final = "owner_id, course_id, cue_time, place, stack, obstacle, if_then, started_on"
-_JOINED_COLUMNS: Final = (
-    "i.owner_id, i.course_id, i.cue_time, i.place, i.stack, i.obstacle, i.if_then, i.started_on"
-)
 
 
 def day_bounds(first: date, last: date) -> tuple[datetime, datetime]:
@@ -91,7 +87,10 @@ async def session_started(conn: AsyncConnection, owner_id: UUID, course_id: UUID
 
 async def intention(conn: AsyncConnection, owner_id: UUID, course_id: UUID) -> Row[Any] | None:
     found = await conn.execute(
-        text(f"SELECT {_INTENTION_COLUMNS} FROM habit_intentions WHERE owner_id = :o AND course_id = :c"),
+        text(
+            "SELECT owner_id, course_id, cue_time, place, stack, obstacle, if_then, started_on"
+            " FROM habit_intentions WHERE owner_id = :o AND course_id = :c"
+        ),
         {"o": owner_id, "c": course_id},
     )
     return found.first()
@@ -108,7 +107,7 @@ async def upsert_intention(
             " ON CONFLICT (owner_id, course_id) DO UPDATE SET cue_time = EXCLUDED.cue_time,"
             " place = EXCLUDED.place, stack = EXCLUDED.stack, obstacle = EXCLUDED.obstacle,"
             " if_then = EXCLUDED.if_then, updated_at = clock_timestamp()"
-            f" RETURNING {_INTENTION_COLUMNS}"
+            " RETURNING owner_id, course_id, cue_time, place, stack, obstacle, if_then, started_on"
         ),
         {"o": owner_id, "c": course_id, "today": today, **values},
     )
@@ -119,8 +118,9 @@ async def active_intentions(conn: AsyncConnection) -> list[Row[Any]]:
     """Every intention of a live course, every learner (the cue runner's candidate list, FR-HABIT-6)."""
     rows = await conn.execute(
         text(
-            f"SELECT {_JOINED_COLUMNS} FROM habit_intentions i"
-            " JOIN courses c ON c.id = i.course_id AND c.owner_id = i.owner_id"
+            "SELECT i.owner_id, i.course_id, i.cue_time, i.place, i.stack,"
+            " i.obstacle, i.if_then, i.started_on"
+            " FROM habit_intentions i JOIN courses c ON c.id = i.course_id AND c.owner_id = i.owner_id"
             " WHERE c.deleted_at IS NULL ORDER BY i.owner_id, i.course_id"
         )
     )
@@ -131,8 +131,9 @@ async def lock_intention(conn: AsyncConnection, owner_id: UUID, course_id: UUID)
     """The current intention of a live course, row-locked for the rest of the transaction."""
     found = await conn.execute(
         text(
-            f"SELECT {_JOINED_COLUMNS} FROM habit_intentions i"
-            " JOIN courses c ON c.id = i.course_id AND c.owner_id = i.owner_id"
+            "SELECT i.owner_id, i.course_id, i.cue_time, i.place, i.stack,"
+            " i.obstacle, i.if_then, i.started_on"
+            " FROM habit_intentions i JOIN courses c ON c.id = i.course_id AND c.owner_id = i.owner_id"
             " WHERE i.owner_id = :o AND i.course_id = :c AND c.deleted_at IS NULL FOR UPDATE"
         ),
         {"o": owner_id, "c": course_id},
@@ -140,7 +141,9 @@ async def lock_intention(conn: AsyncConnection, owner_id: UUID, course_id: UUID)
     return found.first()
 
 
-async def sent_days(conn: AsyncConnection, owner_id: UUID, course_id: UUID, start: date, end: date) -> set[date]:
+async def sent_days(
+    conn: AsyncConnection, owner_id: UUID, course_id: UUID, start: date, end: date
+) -> set[date]:
     rows = await conn.execute(
         text(
             "SELECT day FROM habit_cues WHERE owner_id = :o AND course_id = :c AND day BETWEEN :s AND :e"
@@ -209,7 +212,7 @@ async def entry_measures(conn: AsyncConnection, owner_id: UUID, course_id: UUID)
 
 
 async def delete_course_habit(conn: AsyncConnection, owner_id: UUID, course_id: UUID) -> None:
-    """The learner's intention (its cues by cascade) and entries of one course, deleted or not (FR-HABIT-9)."""
+    """The intention (its cues by cascade) and the entries of one course, deleted or not (FR-HABIT-9)."""
     await conn.execute(
         text("DELETE FROM habit_intentions WHERE owner_id = :o AND course_id = :c"),
         {"o": owner_id, "c": course_id},

@@ -21,6 +21,7 @@ _REQUIRED: Final = frozenset({"course_id", "cue_time", "place"})
 
 def checked(value: object, limit: int) -> str | None:
     """NFC and white space stripped at both ends; None when not 1..limit characters or a refused category."""
+
     if not isinstance(value, str):
         return None
     text = unicodedata.normalize("NFC", value).strip()
@@ -30,7 +31,7 @@ def checked(value: object, limit: int) -> str | None:
 
 
 def prefilled(value: str | None) -> str | None:
-    """A goal's text for the form: refused characters removed, cut to the cap, stripped again; None if empty."""
+    """A goal's text for the form: refused characters removed, cut to the cap, stripped; None if empty."""
     if value is None:
         return None
     text = unicodedata.normalize("NFC", value).strip()
@@ -39,8 +40,8 @@ def prefilled(value: str | None) -> str | None:
 
 
 def parse(body: object) -> dict[str, Any] | None:
-    """The validated intention: course_id (UUID), cue_time (time), place, stack, obstacle, if_then (text or None).
-    None when the body is not exactly these keys with valid values."""
+    """The validated intention: course_id (UUID), cue_time (time), place, stack, obstacle and if_then (text or
+    None). None when the body is not exactly these keys with valid values."""
     if not isinstance(body, dict) or not _REQUIRED <= set(body) <= _KEYS:
         return None
     course: UUID | None = canonical_uuid(body["course_id"])

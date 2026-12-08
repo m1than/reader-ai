@@ -1,8 +1,9 @@
 """Cue timing, selection and the cue runner of SRV-HABIT (FR-HABIT-6, INV-HABIT-2).
 
-`due_cue` is the pure rule over one intention. `send_due` lists the candidates, then for each one rereads and locks
-the current intention in its own transaction and applies the same rule to that version, so a listing-time value
-never enqueues (the stale-candidate test). The notifier's writes commit with the cue row or not at all."""
+`due_cue` is the pure rule over one intention. `send_due` lists the candidates, then for each one rereads and
+locks the current intention in its own transaction and applies the same rule to that version, so a value read
+at listing time never enqueues. The notifier's writes commit with the cue row or not at all.
+"""
 
 from __future__ import annotations
 
@@ -54,7 +55,13 @@ def due_cue(
 
 
 async def _enqueue(
-    engine: AsyncEngine, owner: UUID, course: UUID, day: date, moment: datetime, notifier: Notifier, zone: ZoneInfo
+    engine: AsyncEngine,
+    owner: UUID,
+    course: UUID,
+    day: date,
+    moment: datetime,
+    notifier: Notifier,
+    zone: ZoneInfo,
 ) -> bool:
     """One candidate in its own transaction: reread and lock the current intention, then decide again."""
     async with engine.begin() as conn:
