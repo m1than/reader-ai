@@ -119,8 +119,11 @@ describe('the finding (FR-KBUI-7)', () => {
   });
 
   it('shows the 404 text for an unknown finding', async () => {
-    await mount(await pageFor(), { findingId: FINDING }, { [`GET /api/kb/findings/${FINDING}`]: () => json(404, { error: 'finding_not_found' }) });
-    expect(await screen.findByText('This finding could not be found.')).toBeTruthy();
+    for (const error of ['finding_not_found', 'not_found']) {
+      await mount(await pageFor(), { findingId: FINDING }, { [`GET /api/kb/findings/${FINDING}`]: () => json(404, { error }) });
+      expect(await screen.findByText('This finding could not be found.')).toBeTruthy();
+      cleanup();
+    }
   });
 });
 

@@ -3317,6 +3317,15 @@ tasks:
       8 six-route learner cases, bad-id cases, FR-KBUI-12 page cases, stories, header and manage browser cases; 9 the
       manage case is the /settings a11y evidence. Non-blocking 10-19 applied as listed in the WEB-KB green note.
       Size gate excluded (owner's decision)."
+    e2e_review_round2: "Opus code review round 2 (changes; 3 blocking in the browser tests and their notes, 4 non-blocking).
+      Playwright on chromium only (the two projects are Chromium, auth-dark and auth-light; no other browser runs in
+      this repository): kb/knowledge 82 passed (the FR-KBUI-10 cases run in full against the test server's GET
+      /api/export: 200 with reader-export-<handle>-<date>.zip, 500 and 401 never a .zip; the focus case Tabs from the top
+      to the nav's Map link and checks its 2px solid outline); ui/header 10 passed; manage/manage 26 passed (Your data,
+      English and Russian, light and dark, 390 px, axe). The earlier narrowing is withdrawn (WEB-KB note). Unit: 1225
+      passed, 2 failed (the two size assertions only).
+      Contract test: sector.related filled; materials[0].courses left empty and named; the optional-key allowance limited
+      to open cards."
   - { id: V.adr-learner-rules, stage: V, kind: design, status: done, needs: [V.spike.learner-rules],
       branch: V/learner-model-spec,
       owner_decision: "2026-12-04, confirm round 3: ADR-0043 accepted; the 1-day rule uses Asia/Dubai; re-check

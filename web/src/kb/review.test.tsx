@@ -124,6 +124,20 @@ describe('a decision (FR-KBUI-8, INV-KBUI-3)', () => {
     gate.resolve(json(200, fx().accept));
   });
 
+  it('holds row 1’s POST: row 2’s buttons are disabled too (no second POST), and the status line exists, empty, after load', async () => {
+    const gate = deferred();
+    await mount(await pageFor(), {}, reviewRoute(() => gate.promise));
+    await screen.findByRole('button', { name: 'Accept conclusion 1' });
+    // Once loaded, the loading status is gone and the queue's own live region is the only status: present and empty.
+    const live = screen.getAllByRole('status', { hidden: true });
+    expect(live).toHaveLength(1);
+    expect(live[0]!.textContent).toBe('');
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept conclusion 1' }));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Accept open question 2' }) as HTMLButtonElement).disabled).toBe(true));
+    expect((screen.getByRole('button', { name: 'Reject open question 2' }) as HTMLButtonElement).disabled).toBe(true);
+    gate.resolve(json(200, fx().accept));
+  });
+
   it('invalidates the knowledge-base queries, so a sector, a finding and a book view are refetched on their next view', async () => {
     const page = await mount(await pageFor(), {}, reviewRoute(() => json(200, fx().accept)));
     page.client.setQueryData(['kb', 'knowledge', 'sector', 'bitcoin'], { id: 'bitcoin' });

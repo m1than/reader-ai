@@ -48,9 +48,11 @@ def same(real: Any, fixture: Any, where: str) -> None:
     if isinstance(fixture, dict):
         assert isinstance(real, dict), f"{where}: not an object"
         # `more` and `context` are optional in an open card (cards.py to_json omits them when absent).
+        # Only an open card may lack these keys: every other object must hold exactly the fixture's keys.
+        optional = OPTIONAL_CARD_KEYS if where.startswith("open.cards") else set()
         differ = set(real) ^ set(fixture)
-        assert differ <= OPTIONAL_CARD_KEYS, f"{where}: keys differ by {sorted(differ)}"
-        fixture = {k: v for k, v in fixture.items() if k in real or k not in OPTIONAL_CARD_KEYS}
+        assert differ <= optional, f"{where}: keys differ by {sorted(differ)}"
+        fixture = {k: v for k, v in fixture.items() if k in real or k not in optional}
         for key in fixture:
             same(real[key], fixture[key], f"{where}.{key}")
     elif isinstance(fixture, list):
@@ -116,6 +118,9 @@ async def test_route_bodies_match_the_fixture(
         link_body = {"type": "supports", "from": f"fnd:{a}", "to": f"fnd:{b}"}
         link = await c.post("/api/kb/links", json=link_body)
         assert link.status_code == 201
+        # A sector link (depends_on, SRV-KB FR-KB-22 (b)): crypto's `related` lists crypto/hash.
+        sector_link = {"type": "depends_on", "from": "top:crypto", "to": "top:crypto/hash"}
+        assert (await c.post("/api/kb/links", json=sector_link)).status_code == 201
         # A finding on the second book, which is deactivated below: it becomes orphaned (FR-KB-15).
         orphan_body = {"kind": "measurement", "body": "Измерение.", "citations": [spans_b[0][0]]}
         orphan = await c.post("/api/kb/findings", json={**orphan_body, "sectors": ["crypto"]})
@@ -138,6 +143,7 @@ async def test_route_bodies_match_the_fixture(
         same(sector, fx["long"]["sector"], "long.sector")
         assert sector["children"]
         assert sector["findings"]
+        assert sector["related"] == ["crypto/hash"]
         finding = (await c.get(f"/api/kb/findings/{a}")).json()
         same(finding, fx["finding"], "finding")
         assert finding["links"]

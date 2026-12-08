@@ -217,9 +217,11 @@ for (const locale of ['en', 'ru'])
   });
 
 // WEB-MANAGE FR-MANAGE-12 [browser]: the "Your data" section in the Account tab, in English and Russian, at 390 px.
-for (const locale of ['en', 'ru'] as const)
-  test(`Your data: the download link in the Account tab at 390 px (${locale})`, async ({ page }) => {
+for (const colorScheme of ['light', 'dark'] as const)
+  for (const locale of ['en', 'ru'] as const)
+  test(`Your data: the download link in the Account tab at 390 px (${locale}, ${colorScheme})`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 900 });
+    await page.emulateMedia({ colorScheme });
     await page.goto('/settings');
     if (locale === 'ru') await page.getByRole('radio', { name: 'Русский' }).click();
     await page.getByRole('tab', { name: locale === 'ru' ? 'Учётная запись' : 'Account', exact: true }).click();

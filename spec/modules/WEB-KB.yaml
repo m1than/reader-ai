@@ -83,12 +83,26 @@ adr: [ADR-0041, ADR-0009, ADR-0013, ADR-0015, ADR-0039, ADR-0017]
 #     (map error and Retry, long row, the 4,000-character body, the focus outline) are added. The stub helper resolves a
 #     reply given as a function when the test releases it, so the held decision is answered by the test, not by the
 #     stub (the old stub read a function as a plain reply and answered 200 {}). The decision route stub read the id and
-#     action from the wrong path segments (fixed). Two cases are narrowed, declared here: Playwright does not route a
-#     download's request, so the 200 download case asserts the download event and the page (the archive's name pattern
-#     belongs to SRV-EXPORT's header tests); the focus case focuses the nav's Map link and checks its 2px solid outline
-#     (a Tab from a focused main leaves the page in this harness). FR-KBUI-13's matrix otherwise runs as written. The book
-#     case reads the computed padding of the level-9 row (indent 5) and of the level-2 row (indent 1): both apply, and
-#     they differ (FR-KBUI-9's indent).
+#     action from the wrong path segments (fixed). The book case reads the computed padding of the level-9 row (indent 5)
+#     and of the level-2 row (indent 1): both apply, and they differ (FR-KBUI-9's indent).
+#
+# Green note 2026-12-08 (code review round 2, Opus: 3 blocking in the browser tests and their notes; 4 non-blocking). The
+# earlier narrowing of the download and focus cases is withdrawn: its premise was false. The download stub was never
+# reached, not because Playwright does not route a download's request, but because the download went to the test server,
+# which answered 404 JSON. The three FR-KBUI-10 cases now run in full against the WEB-UI test server's GET /api/export
+# (paired WEB-UI change, a `POST /__test__/export?status=` switch): 200 with SRV-EXPORT's Content-Disposition, which
+# the 200 case checks against the reader-export-…\.zip pattern; 500 and 401, which never download a .zip and keep the
+# page's URL. The focus case moves focus to main#content, presses Tab, and asserts that the Map link is focused and
+# has a 2px solid outline (FR-KBUI-4), with no narrowing. Every test that changed has its own line above or below.
+#   - review.test.tsx (non-blocking 6): a case holds row 1's POST and asserts that row 2's buttons are disabled too (no
+#     second POST while one runs, INV-KBUI-3), and that the role=status element exists, empty, once the queue has loaded.
+#   - server/tests/kb/test_web_fixture_db.py (non-blocking 5): `sector.related` is filled (a depends_on sector link from
+#     crypto to crypto/hash), and the test asserts it. `materials[0].courses` stays empty: only a course built on the
+#     material fills it, and the contract world has no course; the list is named here, not compared. The optional-key
+#     allowance (`more`, `context`) now applies to the open cards only; every other object must hold the fixture's keys.
+#   - findings.test.tsx (non-blocking 7): the not-found case covers a 404 `not_found` as well as `finding_not_found`.
+#   - FindingPage (non-blocking 7, FR-KBUI-12): a 404 `not_found` on the finding GET shows the not-found text, as a 404
+#     `finding_not_found` does (the page's not-found rule covers both codes).
 #   - server/tests/kb/test_web_fixture_db.py (blocking 6): the contract test injects /api/materials' source (SRV-INGEST
 #     app.state.ingest_materials) and compares accept, reject and open (open_moved and open_empty included) and the
 #     empty lists, which it now fills with a child sector, a link and an orphaned finding. The comparison allows `more`

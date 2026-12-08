@@ -84,6 +84,11 @@ adr: [ADR-0013, ADR-0020, ADR-0024, ADR-0004, ADR-0012, ADR-0046]
 # Code review round 1 (2026-12-08, blocking 8): e2e/web/ui/header.spec.ts carries `@trace FR-UI-37`. Its learner case
 # (Lessons and Knowledge, in the drawer at 390 px, no overflow) and its Russian case (the owner's Knowledge entry reads
 # «Знания», at 390 px, no overflow) are the FR-UI-37 [browser] evidence, run as the other header cases are.
+# Green note 2026-12-08 (code review round 2, blocking 1; paired with WEB-KB FR-KBUI-10). The test server answers GET
+# /api/export, the Settings → Account archive link's target, with SRV-EXPORT's declared answers: 200 with
+# `Content-Disposition: attachment; filename="reader-export-owner-2026-12-08.zip"` (a stand-in archive body), 500 JSON
+# `{error: blob_unavailable}`, or 401 JSON `{error: unauthenticated}`. `POST /__test__/export?status=200|500|401` chooses
+# the answer (any other status is 200); `POST /__test__/reset` restores 200. No other route, role or fixture changes.
 
 paths:
   - web/src/ui/**

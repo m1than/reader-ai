@@ -249,12 +249,18 @@ test.describe('the map, the long values and the focus (FR-KBUI-5, FR-KBUI-6, FR-
     await checks(page);
   });
 
-  test('Tab from the heading reaches the local nav with a 2px solid outline (FR-KBUI-4)', async ({ page }) => {
+  test('Tab reaches the local nav’s Map link, which shows a 2px solid outline (FR-KBUI-4)', async ({ page }) => {
     await open(page, '/knowledge', {});
-    // Keyboard focus is moved to the local nav's first link (the Tab order of a focused main is the browser's, so
-    // focus() stands for the Tab here); the outline of a focused link is what FR-KBUI-4 asks for.
+    // Tab from the top of the document (Chrome does not move a Tab from a focused main into its own content: focus
+    // leaves to the body), counted until the local nav's Map link is focused (FR-KBUI-4). The header's controls come first.
     const map = page.getByRole('navigation', { name: 'Knowledge' }).getByRole('link', { name: 'Map', exact: true });
-    await map.focus();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    let reached = false;
+    for (let i = 0; i < 40 && !reached; i++) {
+      await page.keyboard.press('Tab');
+      reached = await map.evaluate((el) => el === document.activeElement);
+    }
+    expect(reached).toBe(true);
     await expect(map).toBeFocused();
     const outline = await page.evaluate(() => {
       const s = getComputedStyle(document.activeElement as Element);
@@ -265,36 +271,44 @@ test.describe('the map, the long values and the focus (FR-KBUI-5, FR-KBUI-6, FR-
 });
 
 // The link is in Settings → Account → "Your data" (WEB-MANAGE FR-MANAGE-12), so the download tests open that tab.
-const openAccount = async (page: Page, exportReply: Reply) => {
-  await open(page, '/settings', { exportReply });
+// The archive is the WEB-UI test server's GET /api/export (paired change): Playwright's download request is not routed,
+// so the answer's status is chosen with POST /__test__/export?status= (200 with SRV-EXPORT's Content-Disposition; 500
+// and 401 with their JSON bodies). Every download test restores 200 afterwards.
+const exportAs = (page: Page, status: 200 | 500 | 401) => page.request.post(`/__test__/export?status=${status}`);
+const openAccount = async (page: Page) => {
+  await open(page, '/settings');
   await page.getByRole('tab', { name: 'Account', exact: true }).click();
 };
 
 test.describe('the download (FR-KBUI-10)', () => {
-  // Playwright does not route a download's request (page.route is not called for it), so the 200 case cannot stub
-  // SRV-EXPORT's Content-Disposition: the name the browser suggests is the test server's. The archive's name pattern is
-  // asserted where the header is made (SRV-EXPORT's route tests). This test asserts the download event and the page.
-  test('a download starts from the link in Settings → Account and the page stays there', async ({ page }) => {
-    await openAccount(page, { status: 200, headers: FX.export.ok.headers, raw: 'zip', contentType: 'application/zip' });
+  test.afterEach(async ({ page }) => {
+    await exportAs(page, 200);
+  });
+
+  test('a 200 answer downloads reader-export-<handle>-<date>.zip, and the page stays on Settings', async ({ page }) => {
+    await exportAs(page, 200);
+    await openAccount(page);
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       page.getByRole('link', { name: 'Download my knowledge' }).click(),
     ]);
-    expect(download.suggestedFilename().length).toBeGreaterThan(0);
+    expect(download.suggestedFilename()).toMatch(/^reader-export-[a-z0-9][a-z0-9_-]{0,63}-\d{4}-\d{2}-\d{2}\.zip$/);
     expect(page.url()).toMatch(/\/settings$/);
   });
 
-  test('a 500 and a 401 stub never download a file named .zip, and the page URL stays', async ({ page }) => {
-    for (const exportReply of [FX.export.failed, { status: 401, body: FX.errors.unauthenticated.body }] as Reply[]) {
-      await openAccount(page, exportReply);
-      const downloads: string[] = [];
-      page.on('download', (d) => downloads.push(d.suggestedFilename()));
-      await page.getByRole('link', { name: 'Download my knowledge' }).click().catch(() => undefined);
-      await page.waitForTimeout(300);
-      expect(downloads.filter((n) => n.endsWith('.zip'))).toEqual([]);
+  for (const status of [500, 401] as const)
+    test(`a ${status} answer never downloads a file named .zip, and the page URL stays`, async ({ page }) => {
+      await exportAs(page, status);
+      await openAccount(page);
+      const got = page
+        .waitForEvent('download', { timeout: 3000 })
+        .then((d) => d.suggestedFilename())
+        .catch(() => undefined);
+      await page.getByRole('link', { name: 'Download my knowledge' }).click();
+      const name = await got;
+      expect(name === undefined || !name.endsWith('.zip')).toBe(true);
       expect(page.url()).toMatch(/\/settings$/);
-    }
-  });
+    });
 });
 
 test.describe('Russian (FR-KBUI-13, FR-KBUI-14)', () => {

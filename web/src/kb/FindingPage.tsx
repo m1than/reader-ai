@@ -45,7 +45,7 @@ export function FindingPage({ findingId }: { findingId: string }) {
     <section className="kb knowledge">
       {q.isPending ? <Loading label={t('finding.loading')} /> : null}
       {q.isError ? (
-        q.error instanceof ApiError && q.error.code === 'finding_not_found' ? (
+        q.error instanceof ApiError && q.error.status === 404 ? (
           <h1>{t('finding.notfound')}</h1>
         ) : (
           <div>
