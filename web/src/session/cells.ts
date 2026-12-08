@@ -37,9 +37,20 @@ export const gradedOf = (raw: RevisionItem): GradedItem | null => {
 };
 
 export const itemOf = (body: RevisionBody, cellId: string, itemId: string): GradedItem | null => {
-  const cell = body.cells.find((c) => cellIdOf(c) === cellId);
-  const raw = cell?.metadata?.reader?.items?.find((i) => itemIdOf(i) === itemId);
+  const raw = rawItemOf(body, cellId, itemId);
   return raw ? gradedOf(raw) : null;
+};
+
+/** The item as the revision holds it (a graph item is not a GradedItem). */
+export const rawItemOf = (body: RevisionBody, cellId: string, itemId: string): RevisionItem | undefined => {
+  const cell = body.cells.find((c) => cellIdOf(c) === cellId);
+  return cell?.metadata?.reader?.items?.find((i) => itemIdOf(i) === itemId);
+};
+
+/** The notebook's `metadata.reader.diagrams` (WEB-NOTEBOOK FR-NOTEBOOK-17): the specs a graph item names. */
+export const diagramsOf = (body: RevisionBody): readonly unknown[] => {
+  const d = body.metadata?.reader?.diagrams;
+  return Array.isArray(d) ? d : [];
 };
 
 /** The answer type of one item as its revision holds it (`graph` included), or undefined when the item is not there. */

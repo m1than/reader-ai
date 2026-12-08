@@ -174,6 +174,7 @@ export interface RevisionItem {
   answer?: { type?: string; options?: string[]; correct?: number; key?: string; values?: string[]; value?: number; diagram?: string; rel?: string };
 }
 export interface RevisionBody {
+  metadata?: { reader?: { diagrams?: unknown } };
   cells: {
     id?: string;
     cell_id?: string;

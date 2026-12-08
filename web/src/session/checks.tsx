@@ -5,8 +5,13 @@ import { useEffect, useState } from 'react';
 import { AnswerItem, type GradedItem, type Outcome } from '../notebook/answer-controls';
 import { useT } from '../ui/i18n';
 import type { RevisionBody, ServedRow } from './api';
-import { itemOf } from './cells';
-import type { LearnerEvent, PostReply } from './events';
+import { diagramsOf, itemOf, rawItemOf } from './cells';
+import type { Outcome as GraphOutcome } from '../diagram/diff';
+import { GraphAnswer, type GraphItem } from '../diagram/GraphAnswer';
+import type { Pair } from '../diagram/spec';
+import { lessonLang } from '../notebook/lang';
+import { diagramLang, graphOutcome, specOf } from '../notebook/diagram-slot';
+import { buildEvent, type LearnerEvent, type PostReply } from './events';
 import en from './messages.en';
 
 export type Check = Pick<ServedRow, 'serve_id' | 'lesson_id' | 'revision_sha256' | 'cell_id' | 'item_id' | 'served_as'>;
@@ -38,19 +43,47 @@ export function CheckItem({
   onOutcome?: ((outcome: Outcome) => void) | undefined;
 }) {
   const [loaded, setLoaded] = useState<GradedItem | null>(null);
+  // A graph item (WEB-NOTEBOOK FR-NOTEBOOK-17) is read from its revision with the notebook's diagram specs; AnswerItem has no graph branch.
+  const [graph, setGraph] = useState<{ item: GraphItem; spec: unknown; lang: 'en' | 'ru' } | null>(null);
   useEffect(() => {
     if (!revision) return;
     let alive = true;
     revision(check.lesson_id, check.revision_sha256)
       .then((body) => {
+        if (!alive) return;
+        const raw = rawItemOf(body, check.cell_id, check.item_id);
+        if (raw?.answer?.type === 'graph') {
+          const item: GraphItem = {
+            cell_id: check.cell_id,
+            item_id: check.item_id,
+            answer: { type: 'graph', diagram: raw.answer.diagram as string, rel: raw.answer.rel as GraphItem['answer']['rel'] },
+          };
+          setGraph({ item, spec: specOf(diagramsOf(body), item.answer.diagram), lang: diagramLang(lessonLang(body as unknown as Parameters<typeof lessonLang>[0])) });
+          return;
+        }
         const item = itemOf(body, check.cell_id, check.item_id);
-        if (item && alive) setLoaded(item);
+        if (item) setLoaded(item);
       })
       .catch(() => undefined);
     return () => {
       alive = false;
     };
   }, [revision, check.lesson_id, check.revision_sha256, check.cell_id, check.item_id]);
+  if (graph !== null || (type === 'graph' && loaded === null)) {
+    // The graph control posts the pairs as the answer's response and reads the server's outcome; before the revision loads
+    // there is nothing to render (the item's type is already known to be graph).
+    if (graph === null || session === null) return null;
+    const submit = async (pairs: Pair[]): Promise<GraphOutcome> => {
+      const reply = await postEvent(
+        buildEvent('answer', { session_id: session.session_id, cell_id: graph.item.cell_id, item_id: graph.item.item_id, response: pairs, serve_id: check.serve_id }),
+      );
+      if (reply.status !== 'inserted' && reply.status !== 'duplicate') throw new Error(reply.status);
+      const server = (reply.outcome ?? 'skipped') as 'correct' | 'wrong' | 'skipped';
+      onOutcome?.(server);
+      return graphOutcome(server);
+    };
+    return <GraphAnswer item={graph.item} spec={graph.spec} lang={graph.lang} submit={submit} />;
+  }
   const item: GradedItem = loaded ?? { item_id: check.item_id, type: (type ?? 'exact') as GradedItem['type'], text: '' };
   return (
     <AnswerItem
