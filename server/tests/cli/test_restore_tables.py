@@ -49,6 +49,8 @@ DATA_TABLES = (
     "search_embeds", "search_span_vectors", "seq_maps", "sessions", "settings_overrides", "signup_attempts",
     "span_prefixes", "span_seq_map", "span_tags", "study_plans", "tutor_questions", "uploads",
     "webauthn_credentials",
+    # owner data of SRV-PIPELINE (sector_proposals, course_sectors) and SRV-RECALL (recall_settings); OPS-CLI FR-CLI-18
+    "course_sectors", "recall_settings", "sector_proposals",
 )  # fmt: skip
 
 

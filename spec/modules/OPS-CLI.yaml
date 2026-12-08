@@ -355,6 +355,9 @@ requirements:
       `docker run --rm -i --entrypoint "" --network none --read-only --cap-drop ALL --user <uid> -v <volume>:/v <server image> sh -c 'find /v -mindepth 1 -delete && tar -C /v -xf -'`,
       which empties the volume and untars into it; then it starts the services again.
       caddy_config may be non-empty (Caddy autosaves its configuration at start) and is replaced; it holds no user data.
+      Integration note 2026-12-08 (wave5 merge of A2 and A5): the application tables of the test's classification are
+      the owner-data tables with `owner_id: true` in their module specs, including SRV-PIPELINE's `sector_proposals` and
+      `course_sectors` and SRV-RECALL's `recall_settings`; the classification test lists them.
       Why both: the row check is the safety rule (a
       restore never discards data), and `--clean --if-exists` lets the archive replace the empty schema that migrations
       created at first start instead of failing on existing objects. The `-Fc` archive holds one database and no roles or
