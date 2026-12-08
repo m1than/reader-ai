@@ -2,6 +2,8 @@
 // WEB-KB's book pages (FR-KBUI-9): the picker of imported books, and a book turned around with its marks, page forms,
 // missing concepts and indent. The role check is the route layer's (WEB-UI FR-UI-37), so these tests run as the owner.
 import { cleanup, screen, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fx, json, mount, pageOf, type Reply } from './knowledge-testkit';
 
@@ -76,6 +78,13 @@ describe('a book turned around (FR-KBUI-9)', () => {
     const links = within(needs.closest('li') as HTMLElement).getAllByRole('link');
     expect(links.map((a) => a.textContent)).toEqual(['bitcoin/wallets/hd', 'cryptography']);
     expect(screen.getByText('con:elliptic-curves needs: not in your map yet')).toBeTruthy();
+  });
+
+  it('has a kb.css rule that pads each indent level 1 to 5 by a spacing step (the attribute alone indents nothing)', () => {
+    const css = readFileSync(join(process.cwd(), 'src/kb/kb.css'), 'utf8');
+    for (const level of [1, 2, 3, 4, 5]) {
+      expect(css).toMatch(new RegExp(`\\.kb-row\\[data-indent=['"]${level}['"]\\]\\s*\\{[^}]*padding-inline-start`));
+    }
   });
 
   it('indents each level by one step, clamped at five (level 9 as level 6)', async () => {

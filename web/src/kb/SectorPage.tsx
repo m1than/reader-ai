@@ -55,8 +55,8 @@ export function SectorPage({ id }: { id: string }) {
   if (!valid) {
     return (
       <section className="kb knowledge">
-        <p>{t('sector.notfound')}</p>
-        <KnowledgeNav current="map" />
+        <h1>{t('sector.notfound')}</h1>
+        <KnowledgeNav />
       </section>
     );
   }
@@ -65,13 +65,13 @@ export function SectorPage({ id }: { id: string }) {
       {q.isPending ? <Loading label={t('sector.loading')} /> : null}
       {q.isError ? <SectorError error={q.error} t={t} onRetry={() => void q.refetch()} /> : null}
       {q.data ? <SectorBody sector={q.data} t={t} /> : null}
-      <KnowledgeNav current="map" />
+      <KnowledgeNav />
     </section>
   );
 }
 
 function SectorError({ error, t, onRetry }: { error: unknown; t: KnowledgeT; onRetry: () => void }) {
-  if (error instanceof ApiError && error.code === 'sector_not_found') return <p>{t('sector.notfound')}</p>;
+  if (error instanceof ApiError && error.code === 'sector_not_found') return <h1>{t('sector.notfound')}</h1>;
   const text = error instanceof ApiError ? generic(t, error.status) : t('problem.unreachable');
   return (
     <div>
@@ -145,7 +145,7 @@ function SectorBody({ sector, t }: { sector: KbSector; t: KnowledgeT }) {
       <h2>{t('sector.findings')}</h2>
       {sector.findings.length === 0 ? <p>{t('sector.empty')}</p> : <FindingRows findings={sector.findings} t={t} />}
       {sector.findings_total > sector.findings.length ? (
-        <p>{t('sector.showing', { shown: sector.findings.length, total: sector.findings_total })}</p>
+        <p>{t('sector.showing', { shown: sector.findings.length, total: sector.findings_total, count: sector.findings_total })}</p>
       ) : null}
     </>
   );

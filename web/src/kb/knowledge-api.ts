@@ -22,9 +22,12 @@ const SectorRow = v.object({
 });
 const Sectors = v.object({ sectors: v.array(SectorRow) });
 
+/** A finding id as a path segment: canonical only (INV-KBUI-5, server/src/reader/kb/routes.py `_canonical_uuid`). */
+const FindingId = v.pipe(v.string(), v.regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/));
+
 /** A finding row (SRV-KB `_row`): the review queue's rows and a sector's findings. */
 const FindingRow = v.object({
-  id: v.string(),
+  id: FindingId,
   kind: v.picklist(KIND),
   body: v.string(),
   origin: v.string(),
@@ -54,14 +57,14 @@ const Sector = v.object({
 
 const Finding = v.object({
   ...FindingRow.entries,
-  superseded_by: v.array(v.string()),
+  superseded_by: v.array(FindingId),
   citations: v.array(v.object({ spn: v.string(), quote_sha256: v.string(), live: v.boolean() })),
   links: v.array(
     v.object({
       id: v.string(),
       type: v.picklist(LINK_TYPE),
       direction: v.picklist(['out', 'in']),
-      other: v.object({ finding: v.string() }),
+      other: v.object({ finding: FindingId }),
     }),
   ),
 });

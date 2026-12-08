@@ -154,6 +154,32 @@ describe('the owner’s passage (FR-KBUI-7, INV-KBUI-3)', () => {
     expect(screen.queryByText(fx().open_moved.cards[0].text)).toBeNull();
   });
 
+  it('keeps X’s passage off Y when the route changes to another finding (FR-KBUI-7)', async () => {
+    const Y = '2c3d4e5f-6071-4b8c-9d0e-1f2a3b4c5d6e';
+    const page = await mount(await pageFor(), { findingId: FINDING }, { ...findingRoute(), ...findingRoute(fx().finding_superseded, Y), 'POST /api/open': () => json(200, fx().open) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Open passage 1' }));
+    expect(await screen.findByText(fx().open.cards[0].text)).toBeTruthy();
+    page.setProps({ findingId: Y });
+    await screen.findByRole('heading', { level: 1, name: 'Trade-off' });
+    expect(screen.queryByText(fx().open.cards[0].text)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open passage 1' })).toBeTruthy();
+  });
+
+  it('refuses a card whose cite carries the citation’s quote hash under another span', async () => {
+    const hash = fx().finding.citations[0].quote_sha256 as string;
+    await mount(await pageFor(), { findingId: FINDING }, { ...findingRoute(), 'POST /api/open': () => json(200, openCard({ cite: [{ spn: 'spn:other:p1:0-1', quote_sha256: hash }] })) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Open passage 1' }));
+    expect(await within(citationRow(1)).findByText('The passage could not be opened.')).toBeTruthy();
+    expect(screen.queryByText(fx().open.cards[0].text)).toBeNull();
+  });
+
+  it('ignores an extra `quote` key in a cite entry: the matching spn and hash still show the passage', async () => {
+    const entry = fx().open.cards[0].cite[0];
+    await mount(await pageFor(), { findingId: FINDING }, { ...findingRoute(), 'POST /api/open': () => json(200, openCard({ cite: [{ ...entry, quote: 'extra text' }] })) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Open passage 1' }));
+    expect(await screen.findByText(fx().open.cards[0].text)).toBeTruthy();
+  });
+
   it('for a learner there is no passage button and no /api/open request on load or click', async () => {
     const page = await mount(await pageFor(), { findingId: FINDING }, findingRoute(), 'learner');
     await screen.findByRole('heading', { level: 1, name: 'Definition' });

@@ -12,6 +12,8 @@ import { relativeTime } from '../accounts/SignupsPage';
 import { interleave, textLang, useLocale, useT, type T } from '../ui/i18n';
 import { createKnowledgeApi, type KbFindingRow } from './knowledge-api';
 import en from './messages.en';
+// Loaded with every knowledge page (not only the map): FR-KBUI-6, -7, -8, -9 need the wrapping rules too.
+import './kb.css';
 
 export type KnowledgeT = T<typeof en>;
 
@@ -38,7 +40,7 @@ export const useRole = (): 'owner' | 'learner' | undefined => {
 export type NavKey = 'map' | 'review' | 'book' | 'concepts';
 
 /** The local nav of the knowledge pages (FR-KBUI-11): Book and Concepts to review for the owner only. */
-export function KnowledgeNav({ current }: { current: NavKey }) {
+export function KnowledgeNav({ current }: { current?: NavKey }) {
   const t = useT('kb', en);
   const role = useRole();
   const items: { key: NavKey; to: string; label: string }[] = [
@@ -56,7 +58,7 @@ export function KnowledgeNav({ current }: { current: NavKey }) {
       <ul role="list" className="kb-nav-list">
         {items.map((item) => (
           <li key={item.key}>
-            <Link to={item.to} aria-current={item.key === current ? 'page' : undefined}>
+            <Link to={item.to} aria-current={current !== undefined && item.key === current ? 'page' : undefined}>
               {item.label}
             </Link>
           </li>

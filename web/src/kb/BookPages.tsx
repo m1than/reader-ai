@@ -64,7 +64,7 @@ export function BookPage({ material }: { material: string }) {
   if (!valid) {
     return (
       <section className="kb knowledge">
-        <p>{t('book.notfound')}</p>
+        <h1>{t('book.notfound')}</h1>
         <KnowledgeNav current="book" />
       </section>
     );
@@ -80,7 +80,7 @@ export function BookPage({ material }: { material: string }) {
 }
 
 function BookError({ error, t, onRetry }: { error: unknown; t: KnowledgeT; onRetry: () => void }) {
-  if (error instanceof ApiError && error.status === 404) return <p>{t('book.nopack')}</p>;
+  if (error instanceof ApiError && error.status === 404) return <h1>{t('book.nopack')}</h1>;
   const text = error instanceof ApiError ? generic(t, error.status) : t('problem.unreachable');
   return (
     <div>
@@ -129,7 +129,7 @@ function Turned({ body, t }: { body: KbTurned; t: KnowledgeT }) {
               ) : null}
               {/* Each missing concept is one presentational item: the sections are the list's only listitems. */}
               {s.missing.length > 0 ? (
-                <ul role="list" className="kb-list">
+                <ul role="none" className="kb-list">
                   {s.missing.map((m) => (
                     <li key={m.concept} role="none">
                       {m.sectors.length > 0 ? (

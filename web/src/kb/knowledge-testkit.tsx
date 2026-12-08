@@ -3,7 +3,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, render } from '@testing-library/react';
-import { Fragment, type ComponentType, type ReactNode } from 'react';
+import { Fragment, useState, type ComponentType, type ReactNode } from 'react';
 import { expect, vi } from 'vitest';
 import { ServicesContext } from '../app/context';
 import { readJson } from '../app/testing/fixtures';
@@ -70,11 +70,18 @@ export const mount = async (
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
   const services = { api: {} as never, notify: vi.fn(), navigateAway, http: { fetch: f.fetch as unknown as typeof fetch, onUnauthorized } };
   const Component = Page as ComponentType<Record<string, unknown>>;
+  // The page's props can change in place (a route param changes without a remount): `setProps` re-renders it so.
+  const holder: { set?: (next: Record<string, unknown>) => void } = {};
+  const Holder = () => {
+    const [current, setCurrent] = useState(props);
+    holder.set = setCurrent;
+    return <Component {...current} />;
+  };
   const router = createRouter({
     routeTree: createRootRoute({
       component: () => (
         <main id="content" tabIndex={-1}>
-          <Component {...props} />
+          <Holder />
         </main>
       ),
     }),
@@ -91,7 +98,8 @@ export const mount = async (
       </Provider>,
     );
   });
-  return { ...f, client, onUnauthorized, navigateAway };
+  const setProps = (next: Record<string, unknown>) => act(() => holder.set?.(next));
+  return { ...f, client, onUnauthorized, navigateAway, setProps };
 };
 
 /** A page module's export, loaded inside a test body (undefined while the module does not exist yet). */

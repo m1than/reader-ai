@@ -8,7 +8,6 @@ import { KNOWLEDGE_KEY, type KbSectorRow, type KnowledgeApi } from './knowledge-
 import { KnowledgeNav, Lang, Loading, sentence, useKnowledgeApi, type KnowledgeT } from './knowledge-parts';
 import { useT } from '../ui/i18n';
 import en from './messages.en';
-import './kb.css';
 
 const sectorHref = (id: string) => `/knowledge/sectors/${id}`;
 

@@ -15,6 +15,13 @@
   min-width: 0;
 }
 
+/* WEB-KB FR-KBUI-9: a book section's indent, one spacing step per level below the first, clamped at five steps. */
+.kb-row[data-indent='1'] { padding-inline-start: calc(1 * var(--acme-space-3)); }
+.kb-row[data-indent='2'] { padding-inline-start: calc(2 * var(--acme-space-3)); }
+.kb-row[data-indent='3'] { padding-inline-start: calc(3 * var(--acme-space-3)); }
+.kb-row[data-indent='4'] { padding-inline-start: calc(4 * var(--acme-space-3)); }
+.kb-row[data-indent='5'] { padding-inline-start: calc(5 * var(--acme-space-3)); }
+
 .kb-title {
   font-weight: 600;
 }

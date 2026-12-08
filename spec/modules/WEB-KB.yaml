@@ -46,6 +46,39 @@ adr: [ADR-0041, ADR-0009, ADR-0013, ADR-0015, ADR-0039, ADR-0017]
 #     is scoped to the 1.1 Seeds section, which is what FR-KBUI-9's count of its own section asserts.
 #   - server/tests/kb/test_web_fixture_db.py: /api/materials reads READER_CONFIG (SRV-INGEST); the test sets it to the
 #     world's reader.yaml, as tests/ingest does with its own config. The fixture is not changed.
+
+# Green note 2026-12-08 (code review round 1, Opus: changes; 9 blocking, 10 non-blocking; the size gate is the owner's and
+# is not addressed here). Each traced test below changed with this note in the same commit; no requirement, invariant,
+# vector or threshold changed, and no assertion was weakened.
+#   - knowledge-i18n.test.tsx (non-blocking 14): the link groups' headings are h3 under the Links h2, so the mapped-link
+#     oracle asks for level 3. Its text does not change.
+#   - knowledge-i18n.test.tsx (blocking 1, non-blocking 10): the text walk exempted any node under <html lang>, which
+#     is every node, so it checked nothing. It now exempts only content under a [lang] element inside main, and a case
+#     proves it reports an English string left in the chrome. The chrome headings are checked against <html>.
+#   - turned.test.tsx (blocking 3): the data-indent rule is read from kb.css (the rule must exist for levels 1 to 5).
+#   - knowledge-api.test.ts (blocking 5, INV-KBUI-5): a finding id, a link's other end and a superseded id must be
+#     canonical UUIDs; a non-canonical one is a bad response, since it would reach a path.
+#   - findings.test.tsx (blocking 4, non-blocking 12): navigating from finding X to Y keeps no passage of X under Y;
+#     a matching quote hash with another span is refused; an extra `quote` key in a cite entry is ignored.
+#   - review.test.tsx (non-blocking 11, 13, 19): the sector map key and the children key are invalidated; 409 and 404 on
+#     both POSTs are covered. The queue's role=status line exists once the queue has loaded (empty until a decision,
+#     hidden by .kb-announce:empty). While a decision runs, every row's buttons are disabled, not only the busy row's:
+#     stricter than FR-KBUI-8's row sentence, so no second POST can start on another row either (INV-KBUI-3).
+#   - findings.test.tsx (non-blocking 12): see the passage cases; the mount helper re-renders the page in place when a
+#     route param changes.
+#   - FindingPage (non-blocking 14, 16): the local nav renders on a valid finding page without a current item, the
+#     not-found states are h1 headings, and only a finding_not_found 404 is the not-found text; Verified and Credibility
+#     are dl entries. The sector and finding pages have no current nav item (no Map on them).
+#   - sector.showing and review.showing are plural messages (non-blocking 17); review.showing's forms are identical,
+#     since its sentence has no noun.
+#   - knowledge-route.test.tsx (WEB-UI FR-UI-37, blocking 8): each of the six routes for the owner and a learner; a bad
+#     finding id and a bad material id reach their page raw with no request.
+#   - e2e/web/kb/knowledge.spec.ts (blocking 7, 8; FR-KBUI-13): the download link is on Settings → Account, so the
+#     download tests open /settings; the review decision stub is held and released by hand; the cases FR-KBUI-13 lists
+#     (map error and Retry, long row, the 4,000-character body, the focus outline) are added.
+#   - server/tests/kb/test_web_fixture_db.py (blocking 6): the contract test injects /api/materials' source (SRV-INGEST
+#     app.state.ingest_materials) and compares accept, reject and open (open_moved and open_empty included) and the
+#     empty lists, which it now fills with a child sector, a link and an orphaned finding.
 paths:
   - web/src/kb/**
   - spec/fixtures/WEB-KB/**

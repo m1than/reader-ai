@@ -36,8 +36,8 @@ export function FindingPage({ findingId }: { findingId: string }) {
   if (!valid) {
     return (
       <section className="kb knowledge">
-        <p>{t('finding.notfound')}</p>
-        <KnowledgeNav current="map" />
+        <h1>{t('finding.notfound')}</h1>
+        <KnowledgeNav />
       </section>
     );
   }
@@ -45,8 +45,8 @@ export function FindingPage({ findingId }: { findingId: string }) {
     <section className="kb knowledge">
       {q.isPending ? <Loading label={t('finding.loading')} /> : null}
       {q.isError ? (
-        q.error instanceof ApiError && q.error.status === 404 ? (
-          <p>{t('finding.notfound')}</p>
+        q.error instanceof ApiError && q.error.code === 'finding_not_found' ? (
+          <h1>{t('finding.notfound')}</h1>
         ) : (
           <div>
             {q.error instanceof ApiError && generic(t, q.error.status) ? <p>{generic(t, q.error.status)}</p> : null}
@@ -69,6 +69,18 @@ export function FindingPage({ findingId }: { findingId: string }) {
               <dt>{t('label.author')}</dt>
               <dd>{t.enum('author', q.data.author)}</dd>
             </div>
+            {q.data.verified ? (
+              <div>
+                <dt>{t('label.verification')}</dt>
+                <dd>{t('finding.verified')}</dd>
+              </div>
+            ) : null}
+            {q.data.credibility !== null ? (
+              <div>
+                <dt>{t('label.credibility')}</dt>
+                <dd>{t('finding.credibility', { n: q.data.credibility })}</dd>
+              </div>
+            ) : null}
             <div>
               <dt>{t('label.sectors')}</dt>
               <dd>
@@ -112,10 +124,10 @@ export function FindingPage({ findingId }: { findingId: string }) {
               </div>
             ) : null}
           </dl>
-          {q.data.verified ? <p>{t('finding.verified')}</p> : null}
-          {q.data.credibility !== null ? <p>{t('finding.credibility', { n: q.data.credibility })}</p> : null}
-          <Citations finding={q.data} api={api} owner={role === 'owner'} t={t} />
+          {/* Keyed by the finding: a passage opened on one finding never shows under another (FR-KBUI-7). */}
+          <Citations key={q.data.id} finding={q.data} api={api} owner={role === 'owner'} t={t} />
           <Links finding={q.data} t={t} />
+          <KnowledgeNav />
         </>
       ) : null}
     </section>
@@ -147,8 +159,7 @@ function Citations({ finding, api, owner, t }: { finding: KbFinding; api: Knowle
           const passage = passages[i];
           return (
             <li key={c.spn} className="kb-row">
-              <code className="kb-id">{c.spn}</code>{' '}
-              <span>{c.live ? t('finding.live') : t('finding.notlive')}</span>
+              <code className="kb-id">{c.spn}</code> <span>{c.live ? t('finding.live') : t('finding.notlive')}</span>
               {owner && c.live ? (
                 <Button
                   variant="outline"
@@ -188,7 +199,7 @@ function Links({ finding, t }: { finding: KbFinding; t: KnowledgeT }) {
       <h2>{t('finding.links')}</h2>
       {[...groups].map(([key, links]) => (
         <div key={key}>
-          <h2>{t(`link.${key}` as 'link.out.supports')}</h2>
+          <h3>{t(`link.${key}` as 'link.out.supports')}</h3>
           <ul role="list" className="kb-list">
             {links.map((link) => (
               <li key={link.id}>

@@ -115,6 +115,22 @@ describe('the validation and the codes (FR-KBUI-12)', () => {
     await expect(third.api?.finding(FINDING)).rejects.toMatchObject({ code: 'bad_response' });
   });
 
+  it('refuses a finding id that is not a canonical UUID, wherever it appears (INV-KBUI-5)', async () => {
+    const f = fx();
+    const upper = structuredClone(f.review);
+    upper.proposed[0].id = FINDING.toUpperCase();
+    const first = await client(() => json(200, upper));
+    await expect(first.api?.review()).rejects.toMatchObject({ code: 'bad_response' });
+    const link = structuredClone(f.finding);
+    link.links[0].other.finding = 'not-an-id/../x';
+    const second = await client(() => json(200, link));
+    await expect(second.api?.finding(FINDING)).rejects.toMatchObject({ code: 'bad_response' });
+    const superseded = structuredClone(f.finding);
+    superseded.superseded_by = ['{' + FINDING + '}'];
+    const third = await client(() => json(200, superseded));
+    await expect(third.api?.finding(FINDING)).rejects.toMatchObject({ code: 'bad_response' });
+  });
+
   it('maps the error bodies to their codes, a 401 to the shell hook, and a network failure to status 0', async () => {
     const f = fx();
     const notFound = await client(() => json(404, f.errors.sector_not_found.body));

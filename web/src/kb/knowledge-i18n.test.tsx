@@ -29,7 +29,7 @@ const withState = (state: string) => ({ ...fx().finding, state });
 const untranslated = (root: HTMLElement): string[] => {
   const exceptions = [
     /^[\p{P}\p{S}\s\d]+$/u, // numbers, punctuation and symbols
-    /^[a-z0-9][a-z0-9:._/…-]*$/, // ids, locators, codes (fixed text as received)
+    /^[a-z0-9][a-z0-9:._/#…-]*$/, // ids, locators (with their `#n` ordinal), codes (fixed text as received)
     /^[0-9a-f]{8}-[0-9a-f-]+…?$/, // uuid, shortened
   ];
   const out: string[] = [];
@@ -37,7 +37,8 @@ const untranslated = (root: HTMLElement): string[] => {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const text = (node.textContent ?? '').trim();
     if (!/\p{L}/u.test(text) || CYRILLIC.test(text)) continue;
-    if (node.parentElement?.closest('[lang]')) continue;
+    // Only content with its own language inside the page is exempt; <html lang> is the shell's and exempts nothing.
+    if (node.parentElement?.closest('main [lang]')) continue;
     if (exceptions.some((r) => r.test(text))) continue;
     out.push(text);
   }
@@ -139,7 +140,7 @@ describe('the Russian pages (FR-KBUI-14)', () => {
   ])('maps the link %s with direction %s to one heading', async (type, direction, heading) => {
     const body = { ...fx().finding, links: [{ id: 'aaaaaaaa-0000-4000-8000-000000000009', type, direction, other: { finding: '2c3d4e5f-6071-4b8c-9d0e-1f2a3b4c5d6e' } }] };
     await mount(await findingPage(), { findingId: FINDING }, findingRoute(body), 'owner', { ru: true });
-    expect(await screen.findByRole('heading', { level: 2, name: heading })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 3, name: heading })).toBeTruthy();
   });
 
   it('pluralises nothing else and walks clean: no node without a Cyrillic letter but the declared exceptions', async () => {
@@ -153,19 +154,30 @@ describe('the Russian pages (FR-KBUI-14)', () => {
   });
 });
 
+describe('the walk itself (FR-KBUI-14)', () => {
+  it('reports an English string left in the Russian chrome, and exempts only content with its own lang inside main', () => {
+    const page = document.createElement('main');
+    page.id = 'content';
+    page.innerHTML = '<p>Loading sectors</p><p lang="en">Bitcoin</p>';
+    document.body.appendChild(page);
+    expect(untranslated(page)).toEqual(['Loading sectors']);
+    page.remove();
+  });
+});
+
 describe('the language of text (FR-KBUI-14)', () => {
   it('marks a Cyrillic body in an English interface lang="ru", and leaves the chrome without a lang', async () => {
     await mount(await findingPage(), { findingId: FINDING }, findingRoute(fx().finding));
     const body = await screen.findByText(fx().finding.body);
     expect(body.getAttribute('lang')).toBe('ru');
-    expect(screen.getByRole('heading', { level: 1, name: 'Definition' }).getAttribute('lang')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Definition' }).closest('[lang]')).toBe(document.documentElement);
   });
 
   it('marks an English title in a Russian interface lang="en", and the Russian chrome around it without a lang', async () => {
     await mount(await sectorsPage(), {}, { 'GET /api/kb/sectors': () => json(200, fx().sectors_top) }, 'owner', { ru: true });
     const title = await screen.findByText('Bitcoin');
     expect(title.getAttribute('lang')).toBe('en');
-    expect(screen.getByRole('heading', { level: 1, name: 'Ваша карта знаний' }).getAttribute('lang')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Ваша карта знаний' }).closest('[lang]')).toBe(document.documentElement);
   });
 
   it('puts a title with U+202E inside a bdi where it sits in a sentence (the Open link)', async () => {

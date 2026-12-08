@@ -87,11 +87,12 @@ export function ReviewPage() {
           onDecide={act}
         />
       ) : null}
-      {announcement ? (
+      {/* The live region exists before its text changes (a CSS `:empty` rule hides it), once the queue has loaded. */}
+      {q.isPending ? null : (
         <p role="status" className="kb-announce">
           {announcement}
         </p>
-      ) : null}
+      )}
     </section>
   );
 }
@@ -122,7 +123,8 @@ function Queue({
       <ul role="list" aria-label={t('review.waiting')} className="kb-list" ref={listRef}>
         {body.proposed.map((row, index) => {
           const n = index + 1;
-          const rowBusy = busy?.id === row.id;
+          // While any decision runs, no row's buttons send another (INV-KBUI-3): the busy row and the others are disabled.
+          const rowBusy = busy !== undefined;
           return (
             <li key={row.id} className="kb-row">
               <FindingFacts finding={row} t={t} />
@@ -151,7 +153,7 @@ function Queue({
         })}
       </ul>
       {body.proposed_total > body.proposed.length ? (
-        <p>{t('review.showing', { shown: body.proposed.length, total: body.proposed_total })}</p>
+        <p>{t('review.showing', { shown: body.proposed.length, total: body.proposed_total, count: body.proposed_total })}</p>
       ) : null}
       {body.orphaned_total > 0 ? (
         <section aria-label={t('review.orphaned')}>
@@ -165,7 +167,7 @@ function Queue({
             ))}
           </ul>
           {body.orphaned_total > body.orphaned.length ? (
-            <p>{t('review.showing', { shown: body.orphaned.length, total: body.orphaned_total })}</p>
+            <p>{t('review.showing', { shown: body.orphaned.length, total: body.orphaned_total, count: body.orphaned_total })}</p>
           ) : null}
         </section>
       ) : null}

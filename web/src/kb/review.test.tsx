@@ -129,9 +129,17 @@ describe('a decision (FR-KBUI-8, INV-KBUI-3)', () => {
     page.client.setQueryData(['kb', 'knowledge', 'sector', 'bitcoin'], { id: 'bitcoin' });
     page.client.setQueryData(['kb', 'knowledge', 'finding', QUESTION], { id: QUESTION });
     page.client.setQueryData(['kb', 'knowledge', 'turned', 'm'], { sections: [] });
+    page.client.setQueryData(['kb', 'knowledge', 'sectors', null], { sectors: [] });
+    page.client.setQueryData(['kb', 'knowledge', 'sectors', 'bitcoin'], { sectors: [] });
     fireEvent.click(await screen.findByRole('button', { name: 'Accept conclusion 1' }));
     await screen.findByText('Accepted.');
-    for (const key of [['kb', 'knowledge', 'sector', 'bitcoin'], ['kb', 'knowledge', 'finding', QUESTION], ['kb', 'knowledge', 'turned', 'm']]) {
+    for (const key of [
+      ['kb', 'knowledge', 'sector', 'bitcoin'],
+      ['kb', 'knowledge', 'finding', QUESTION],
+      ['kb', 'knowledge', 'turned', 'm'],
+      ['kb', 'knowledge', 'sectors', null],
+      ['kb', 'knowledge', 'sectors', 'bitcoin'],
+    ]) {
       expect(page.client.getQueryState(key)?.isInvalidated).toBe(true);
     }
   });
@@ -149,6 +157,18 @@ describe('a decision (FR-KBUI-8, INV-KBUI-3)', () => {
     expect(await screen.findByText('This finding is no longer waiting.')).toBeTruthy();
     expect(screen.queryByText('This finding could not be found.')).toBeNull();
     await waitFor(() => expect(page.gets()).toHaveLength(2));
+  });
+
+  it('says the same for a 404 on an accept and a 409 on a reject (both POSTs of FR-KBUI-8)', async () => {
+    const page = await mount(await pageFor(), {}, reviewRoute(() => json(404, { error: 'finding_not_found' })));
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept conclusion 1' }));
+    expect(await screen.findByText('This finding is no longer waiting.')).toBeTruthy();
+    await waitFor(() => expect(page.gets()).toHaveLength(2));
+    cleanup();
+    const second = await mount(await pageFor(), {}, reviewRoute(() => json(409, { error: 'finding_decided' })));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reject conclusion 1' }));
+    expect(await screen.findByText('This finding is no longer waiting.')).toBeTruthy();
+    await waitFor(() => expect(second.gets()).toHaveLength(2));
   });
 
   it('shows "Could not reach reader-ai. Try again." in the row on a 503, with the buttons enabled', async () => {
