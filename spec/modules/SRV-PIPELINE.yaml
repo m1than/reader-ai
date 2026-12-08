@@ -2020,7 +2020,7 @@ wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
-  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in <sha>"
+  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a"
   revised_ids: [FR-PIPELINE-34, FR-PIPELINE-36]
   requirements:
     - id: FR-PIPELINE-43

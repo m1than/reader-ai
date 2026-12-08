@@ -1271,7 +1271,7 @@ wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
-  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in <sha>"
+  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a"
   revised_ids: [FR-EVENTS-40]
   requirements:
     - id: FR-EVENTS-50

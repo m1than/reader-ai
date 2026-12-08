@@ -515,7 +515,7 @@ wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
-  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in <sha>"
+  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a"
   revised_ids: [FR-NOTIFY-11, FR-NOTIFY-13, FR-NOTIFY-14]
   deferred: >-
     SRV-AGENT's budget warnings (ADR-0010 lists `budget_warning`) are not wired in B4: no event kind, no message and

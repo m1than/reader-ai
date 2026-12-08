@@ -316,7 +316,7 @@ wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
-  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in <sha>"
+  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a"
   revised_ids: [FR-HABIT-2, FR-HABIT-5, FR-HABIT-6, INV-HABIT-2, INV-HABIT-3]
   kept_unchanged: >-
     The pure rule `due_cue` and VEC-HABIT-2, the per-candidate transaction (lock and reread of the intention, the

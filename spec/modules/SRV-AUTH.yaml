@@ -1311,7 +1311,7 @@ wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
-  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in <sha>. FR-AUTH-51 judged correct and minimal (no finding on this block); kept as a requirement because it also settles FR-AUTH-10's ordering"
+  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a. FR-AUTH-51 judged correct and minimal (no finding on this block); kept as a requirement because it also settles FR-AUTH-10's ordering"
   requirements:
     - id: FR-AUTH-51
       text: >-
