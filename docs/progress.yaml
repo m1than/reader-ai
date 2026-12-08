@@ -5544,6 +5544,16 @@ tasks:
         (spec/modules/WEB-SESSION.yaml open point 1); the rest of track B1 does not wait for this task.",
       reason: "ADR-0010 proposed; thresholds are the owner's",
       ask: "accept ADR-0010's friction thresholds?" }
+  - { id: B1.web-session, stage: V, kind: module, track: product, status: in_progress, needs: [],
+      branch: V/web-session, review: "awaiting Opus code review",
+      what: "WEB-SESSION Green on V/web-session (2026-12-08): the route move (WEB-UI session_revision), the home (next step,
+        resume pointer and fallback, the owner's first-run decision), lesson sessions and the post queue, recall deck and the
+        home's inline recall, review routes, disputes and declines, session close, served checks, habit setup and progress,
+        the answer controls (WEB-NOTEBOOK answer_controls_revision: AnswerItem, LabCell, RecallCard, DiagramSlot). Open:
+        the lesson view's session wiring (open, pinned revision, checks block, controls, lab and diagram events) and
+        pinned.test.tsx (its harness renders LessonPage without providers); build.test NFR-UI-1 initial JS 121,248 B gzip
+        against 121,153 B (+95 B); the final checks ran as listed in the B1 report.",
+      needs_owner: "NFR-UI-1 initial-chunk budget (+95 B) and the ADR-0010 friction thresholds (V.web-session-friction)" }
 
   # Stage 9 — pilot rollout and load measurement
   - { id: S9.rolling-compile, stage: 9, kind: setup, status: todo, needs: [S6.live],
