@@ -14,10 +14,14 @@ from pydantic import BaseModel, ConfigDict
 
 from reader.agent.errors import TransientAgentError
 from reader.jobs import JobKind
+from reader.pipeline import sectors
 from reader.pipeline.errors import TransientPipelineError
 from reader.pipeline.runs import KIND_STAGE, KIND_VERIFY, cancel_legacy, ensure_all
 from reader.pipeline.runtime import Runtime, configure
+from reader.pipeline.sectors import SectorArgs
 from reader.pipeline.steps import handle
+
+SECTOR_KEY: Final = sectors.KEY
 
 STAGE_JOB_TIMEOUT_S: Final = 1200.0  # bounds.stage_job_timeout_s
 VERIFY_JOB_TIMEOUT_S: Final = 3600.0  # bounds.verify_job_timeout_s
@@ -74,6 +78,11 @@ JOB_KINDS: Final = (
     JobKind(
         KIND_VERIFY, "pipeline", StageArgs, KEY, handle, STAGE_MAX_ATTEMPTS, TRANSIENT, VERIFY_JOB_TIMEOUT_S,
         after_end=after_end,
+    ),
+    # SRV-PIPELINE FR-PIPELINE-34: the G1 sector proposal, keyed by its proposal id.
+    JobKind(
+        "pipeline.sectors", "pipeline", SectorArgs, SECTOR_KEY, sectors.handle, STAGE_MAX_ATTEMPTS,
+        TRANSIENT, STAGE_JOB_TIMEOUT_S,
     ),
 )
 
