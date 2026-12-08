@@ -154,8 +154,10 @@ async def test_a_run_cancelled_during_its_findings_step_appends_no_g2_and_writes
 
     steps_mod = need("reader.pipeline.steps")
     real_finish = steps_mod._finish
+    called: list[str] = []
 
     async def cancel_then_finish(conn: Any, rt: Any, run: Any, steps: Any, final: Any, final_sha: str, *rest: Any) -> None:
+        called.append("_finish")
         # the cancel is in this transaction, before _finish's guarded UPDATE (which then matches no row)
         await conn.execute(text("UPDATE compile_runs SET cancelled_at = now() WHERE id = :r"), {"r": run.id})
         await real_finish(conn, rt, run, steps, final, final_sha, *rest)
@@ -166,6 +168,7 @@ async def test_a_run_cancelled_during_its_findings_step_appends_no_g2_and_writes
         await _link_telegram(env)
         async with client(env) as c:
             run = await _converge(env, c, lesson, CLEAN)
+        assert called == ["_finish"]  # the wrapper ran, so the checks below cover the cancelled path
         assert await _events(env, "pipeline.g2_waiting") == []
         assert await env.scalar(G2_DELIVERIES) == 0
         assert await env.rows("SELECT g2, finished_at FROM compile_runs WHERE id = :r", r=run) == [(None, None)]

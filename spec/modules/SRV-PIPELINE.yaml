@@ -903,6 +903,8 @@ requirements:
 # findings step (cancel in the same transaction, before the guarded UPDATE) and a budget-refused run append no
 # pipeline.g2_waiting and write no publishable report; a g2 event has its delivery row for a linked chat; status
 # reads append nothing. The G1 test links a chat and asserts exactly one delivery row for pipeline.g1_waiting.
+# Green note 2026-12-08 (code review round 2), FR-PIPELINE-45 (tests/pipeline/test_events_db.py): the cancelled-findings test
+# records that its wrapper around _finish ran, so the assertions after it prove the guarded path was reached.
   - id: FR-PIPELINE-43
     text: >-
       **Stage progress.** Each step that writes a `compile_steps` row (a `pipeline.stage` or `pipeline.verify` step
