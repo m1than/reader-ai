@@ -2855,7 +2855,7 @@ wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
-  review: "deep-reviewer (Opus) round 1: changes, 7 blocking (finding 5 is this block); all applied in 5123ab6a"
+  review: "deep-reviewer (Opus) 4 rounds, round 4 approve. Round 1: changes, 7 blocking (finding 5 is this block); all applied in 5123ab6a"
   revised_ids: [VEC-OBS-1]
   proposed_revisions:
     - id: VEC-OBS-1

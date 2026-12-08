@@ -316,7 +316,7 @@ wiring_revision:
   task: V/wiring (B4)
   status: proposed
   approved_by: null
-  review: "deep-reviewer (Opus) round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (production bound to EventsNotifier; FR-HABIT-9 revised); applied in 3e05d657. Round 3: changes, 2 blocking (the notify channel default in SRV-NOTIFY; the stale-slot return removed, wait bound restated); applied in 9e0075b0"
+  review: "deep-reviewer (Opus) 4 rounds, round 4 approve (its three non-blocking items applied). Round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (production bound to EventsNotifier; FR-HABIT-9 revised); applied in 3e05d657. Round 3: changes, 2 blocking (the notify channel default in SRV-NOTIFY; the stale-slot return removed, wait bound restated); applied in 9e0075b0"
   revised_ids: [FR-HABIT-2, FR-HABIT-5, FR-HABIT-6, FR-HABIT-9, INV-HABIT-2, INV-HABIT-3]
   kept_unchanged: >-
     The pure rule `due_cue` and VEC-HABIT-2, the per-candidate transaction (lock and reread of the intention, the
@@ -418,7 +418,7 @@ wiring_revision:
         - "server/tests/habit/test_registration_db.py [db]: the app built from ROUTERS serves the habit routes with the session guard, and the migration heads include the habit head; no monkeypatch of ROUTES or VERSION_LOCATIONS under server/tests/habit/ (source scan)"
         - "change server/tests/habit/conftest.py: habit_world is make_world without the ROUTES and VERSION_LOCATIONS monkeypatches"
         - "change server/tests/habit/test_entries_api.py [api]: the comment at line 22 names the declared app (FR-AUTH-51); no assertion changes"
-        - "change spec/fixtures/OPS-DOD/operations.yaml (at Green): the two route-registry `missing` notes of habit.intention and habit.track removed"
+        - "change spec/fixtures/OPS-DOD/operations.yaml (at Green, in the same commit as FR-AUTH-51's ROUTERS change): habit.intention gains `routes: [\"GET /api/habit/intention\", \"POST /api/habit/intention\"]` and habit.track gains `routes: [\"GET /api/habit/plan\", \"GET /api/habit/tracker\", \"GET /api/habit/metrics\", \"POST /api/habit/entries\", \"DELETE /api/habit/data\"]` (the 7 habit routes); the two route-registry `missing` notes of habit.intention and habit.track removed"
   proposed_revisions:
     - id: FR-HABIT-2
       text: >-
