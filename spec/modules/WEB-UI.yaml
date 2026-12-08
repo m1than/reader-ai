@@ -882,3 +882,50 @@ vectors:
 # route accepts the material ids the lists carry (WEB-FRESH's `isMaterialId` in web/src/fresh/entry.ts, imported by
 # routes.tsx; a module with no imports) instead of a uuid only; any other id renders not-found without a request.
 # No requirement or test of this spec changes.
+
+# ---- Authoring revision (B2.web-authoring, 2026-12-08; PROPOSED, paired with WEB-AUTHORING; not approved) ----
+# The entry points of WEB-AUTHORING's two review screens (FR-AUTHORING-1, -13). Reviewed with WEB-AUTHORING; items
+# move into `requirements` only with their Red tests (H2), as FR-UI-35 (goal) and the WEB-DIAGRAM paired change did.
+authoring_revision:
+  task: B2.web-authoring
+  status: proposed
+  approved_by: null
+  paired_with: WEB-AUTHORING
+  proposed_requirements:
+    - id: FR-UI-37
+      text: >-
+        **Authoring entry points (WEB-AUTHORING FR-AUTHORING-1).** The route table adds `/courses/$courseId/sectors`
+        (the G1 sector review) and `/compiles/$runId/review` (the G2 lesson review), each WEB-AUTHORING's page as a
+        lazy chunk that loads the `authoring` catalogues with it (`withAreas`), for the owner only: a learner gets the
+        not-found view (FR-UI-3) and no `/api/courses/*` or `/api/compiles/*` request. `$courseId` and `$runId` must
+        match the lesson-id pattern of FR-UI-3 (as FR-UI-35's goal route), otherwise the not-found view renders and no
+        request is made. `I18N_AREAS` and the Russian loaders (web/src/ui/ru-loaders.ts) add the area `authoring`
+        (web/src/authoring/messages.en.ts and messages.ru.ts). No `NAV_ITEMS` entry: the G1 screen is reached from the
+        course menu (WEB-MANAGE FR-MANAGE-3) and the G2 screen from FR-UI-15's "Review and publish". FR-UI-30's [build]
+        line also refuses a `web/src/authoring/` module in an initial chunk. The Playwright config matches
+        `e2e/web/authoring/**` in the chromium project. [unit] web/src/authoring/routes.test.tsx: the owner's lazy
+        routes, a learner's and a malformed id's not-found view with no request; the routes' `withAreas` lists
+        `authoring`; i18n.test.ts's area list; build.test.ts's initial-chunk line.
+      tests_planned:
+        - "web/src/authoring/routes.test.tsx [unit]: owner lazy routes; learner and malformed ids not-found with no request; withAreas lists authoring"
+        - "change web/src/ui/i18n.test.ts [unit]: the area list gains `authoring` after `diagram`"
+        - "change web/src/app/build.test.ts [build]: no web/src/authoring module in an initial chunk"
+  revisions:
+    - id: FR-UI-30
+      text: >-
+        As approved, with `authoring` (WEB-AUTHORING) added to the area list after `diagram`.
+      tests_planned:
+        - "change web/src/ui/i18n.test.ts [unit]: I18N_AREAS equals the approved list followed by `authoring`; the en and ru globs find it"
+    - id: FR-UI-15
+      text: >-
+        As approved, plus: (1) the client's `CompileStatus` (web/src/app/api.ts) gains `g2_state`, optional and
+        nullable, one of `waiting`, `not_publishable`, `stale`, `published` (SRV-PIPELINE FR-PIPELINE-36; both
+        `GET /api/compiles` and `GET /api/lessons/{lesson_id}/compile` carry it; absent is read as null); any other
+        value is `bad_response`. (2) When the run shown has `g2_state` not null, the control adds a link "Review and
+        publish" (`compile.review` in the `app` catalogue) to `/compiles/<run_id>/review` after its status text. In the
+        list this happens only for a `budget_exhausted` run (the list's answer holds no finished run otherwise). On the
+        lesson page, a `converged` or `open_findings` run, for which the control showed nothing, now shows the link
+        alone (WEB-NOTEBOOK FR-NOTEBOOK-12's paired change places it); beside the "Reverted to an earlier revision"
+        text it shows too. A learner still gets no control and no request.
+      tests_planned:
+        - "change web/src/app/compile.test.tsx [unit] (traced FR-UI-15): the list's budget_exhausted run with g2_state not_publishable shows Review and publish to /compiles/<run_id>/review after its status; a running run shows none; the client parses g2_state null, absent and each of the four values, and a fifth value is bad_response (web/src/app/api.test.ts, traced FR-UI-4, is unchanged)"

@@ -550,3 +550,24 @@ r3_gates_revision:  # the review record of V/kl-r3-gates' revision, the same blo
     `CONVERTER_VERSION` stays `docling-2.151.1+r2` until gate (g) (V.kl-tutor-find, SRV-TUTOR FR-TUTOR-8) is Green
     on V/slice-integration too.
   code_review_round_1: "deep-reviewer (Fable) on cb82561: VERDICT approve, no blocking. Non-blocking, applied: (1) FR-LESSON-1 step 7b and FR-LESSON-32's span_refs walked free-key maps (a tradeoff's rejected_because): the walk now visits only the schema's span holders (claims[].citations, citations, source_ref, source_refs, the lab reference); VEC-LESSON-3 case rejected-because-span-key (valid, no span ref); (2) test_citing_packs_db.py pins FR-INGEST-49's sealed and purged filters with an unsealed and a purged pack holding the same (locator, hash); (3) test_source_and_reports.py: a model-supplied quote_sha256 on a lab reference is overwritten for a known alias and dropped with the span for an unknown one (FR-PIPELINE-7); (4) the redundant check: kept for readability; (5) SRV-FRESH Picked.ref raises AssertionError explicitly (survives python -O); (6) the recorded deviations: accepted."
+
+# ---- Authoring revision (B2.web-authoring, 2026-12-08; PROPOSED, paired with WEB-AUTHORING; not approved) ----
+# The G2 screen's entry point for a finished run (WEB-AUTHORING FR-AUTHORING-1): `GET /api/compiles` lists no
+# `converged` or `open_findings` run (SRV-PIPELINE FR-PIPELINE-17), so the lesson page's own read is the only place an
+# owner sees one. Reviewed with WEB-AUTHORING; replaces FR-NOTEBOOK-12's text only with its Red test (H2).
+authoring_revision:
+  task: B2.web-authoring
+  status: proposed
+  approved_by: null
+  paired_with: WEB-AUTHORING
+  revisions:
+    - id: FR-NOTEBOOK-12
+      text: >-
+        As approved, except the published case's "for no run, `converged` or `open_findings`, or a failed read,
+        nothing is added": a `converged` or `open_findings` run whose `g2_state` is not null (WEB-UI FR-UI-15's
+        revised `CompileStatus`) adds the same line above the lesson view, without the chip "draft, compile not
+        finished", holding only the control's "Review and publish" link to `/compiles/<run_id>/review` (WEB-AUTHORING's
+        G2 screen). No run, a run whose `g2_state` is null, or a failed read still adds nothing. The not-published page
+        is unchanged (its control already shows every run). A learner's page is unchanged.
+      tests_planned:
+        - "change web/src/notebook/compile.test.tsx [unit] (traced FR-NOTEBOOK-12): owner published and converged with g2_state waiting shows the line with only Review and publish (no chip, no button); open_findings with not_publishable the same; converged with g2_state null adds nothing; learner unchanged"

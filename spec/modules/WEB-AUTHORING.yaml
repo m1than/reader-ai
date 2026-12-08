@@ -51,32 +51,44 @@ requirements:
     text: >-
       **Access and routes.** The two review screens are owner-only. `/courses/$courseId/sectors` is the G1 screen and
       `/compiles/$runId/review` the G2 screen; each is a lazy chunk under `web/src/authoring/`, rendered inside the
-      shell's `main#content`. A learner, or an owner whose session fails, sees the app's not-found view and sends no
-      authoring request (INV-AUTHORING-5). **Entry points** (paired changes, `paired_changes`): WEB-MANAGE's course
-      actions gain "Review sectors" (to the G1 route), and WEB-UI FR-UI-15's CompileControl gains "Review and publish"
-      (to the G2 route) whenever the run status's `g2_state` is not null. The route table is WEB-UI's file; its two
-      entries are written in the same branch at Green. [unit] the lazy route for an owner, the not-found view for a
-      learner with no `/api/courses` or `/api/compiles` request on the spy; [unit] both entry-point links exist (the
-      "Review sectors" item in an owner's course actions, absent for a learner; the "Review and publish" link when
-      `g2_state` is not null, absent when it is null); [browser] both links navigate to their screens.
+      shell's `main#content`. `$courseId` and `$runId` must match FR-UI-3's lesson-id pattern (as the goal route,
+      WEB-UI FR-UI-35); a malformed id renders the not-found view and sends no request. A learner sees the app's
+      not-found view and sends no authoring request (INV-AUTHORING-5); an owner whose session has ended gets FR-UI-5's
+      sign-in redirect from the first 401. **Entry points** (paired proposed changes, `paired_changes`): WEB-MANAGE's
+      course actions gain "Review sectors" (to the G1 route); WEB-UI FR-UI-15's CompileControl gains "Review and
+      publish" (to the G2 route) whenever the run's `g2_state` is not null. A finished run (`converged`,
+      `open_findings`) is never in `GET /api/compiles` (FR-PIPELINE-17 lists only unfinished or budget-stopped runs),
+      so for those the link is reached from the lesson page, whose source is `latestCompile`
+      (`GET /api/lessons/{lesson_id}/compile`, WEB-NOTEBOOK FR-NOTEBOOK-12); the list shows it only for a
+      `budget_exhausted` run. The client's `CompileStatus` gains `g2_state` (WEB-UI). The route table is WEB-UI's
+      file; its two entries are written in the same branch at Green. [unit] the lazy route for an owner, the not-found
+      view for a learner and for a malformed id, with no `/api/courses` or `/api/compiles` request on the spy; [unit]
+      the "Review sectors" item in an owner's course actions, absent for a learner; the "Review and publish" link on
+      the lesson page's control when the page's run has `g2_state` not null (a `converged` and an `open_findings`
+      run), absent when it is null; [browser] both links navigate to their screens.
     tests_planned:
-      - "web/src/authoring/routes.test.tsx [unit]: owner gets the lazy chunk for each path; learner gets not-found with zero fetch calls"
-      - "web/src/manage/course-actions.test.tsx [unit]: the Review sectors link to /courses/<id>/sectors for an owner; none for a learner"
-      - "web/src/app/compile/CompileControl.test.tsx [unit]: Review and publish links to /compiles/<run_id>/review when g2_state is not null; absent when null"
-      - "e2e/web/authoring/authoring.spec.ts [browser]: learner opening both paths sees not-found, and the stubbed routes receive no request; the owner reaches both screens from the two links"
+      - "web/src/authoring/routes.test.tsx [unit]: owner gets the lazy chunk for each path; learner and a malformed $courseId or $runId get not-found with zero fetch calls"
+      - "web/src/manage/course.test.tsx [unit] (paired WEB-MANAGE change): the owner's course menu lists gain Review sectors, linking to /courses/<id>/sectors; none for a learner"
+      - "web/src/notebook/compile.test.tsx [unit] (paired WEB-NOTEBOOK change): a published lesson whose latestCompile run is converged or open_findings with g2_state not null shows the line with Review and publish to /compiles/<run_id>/review; none when g2_state is null"
+      - "web/src/app/compile.test.tsx [unit] (paired WEB-UI change): the list's budget_exhausted run shows Review and publish after its status; a running run shows none"
+      - "e2e/web/authoring/authoring.spec.ts [browser]: learner opening both paths sees not-found, and the stubbed routes receive no request; the owner reaches the G1 screen from the course menu and the G2 screen from the lesson page's link"
   - id: FR-AUTHORING-2
     text: >-
       **G1 read.** The G1 screen reads `GET /api/courses/{course_id}/sectors` (SRV-PIPELINE FR-PIPELINE-35, with the
       proposed `lessons` membership of `authoring_revision`). It shows, in this order: the approved view (`version`, the
-      sectors, `approved_at`) or "No approved sectors yet"; then the newest proposal, whatever its state. Lesson ids in a
-      proposal's sectors are named by the membership's titles (plan order). A proposal whose lesson ids differ from the
-      membership is stale (FR-AUTHORING-4). A `409 lesson_inactive` answer (archived course) shows the archived text of
-      FR-AUTHORING-4 and hides every control. The approved taxonomy and a proposal are never one list. [unit] the shapes
-      (no approval, approval with a newer proposal, a proposal stale by membership, an archived course); [story] the
+      sectors, `approved_at`) or "No approved sectors yet"; then the newest proposal, whatever its state. The lesson ids
+      in a sector (plan_lesson_ids, FR-PIPELINE-34) are named by the membership's titles, listed in the membership's
+      order (`lessons.ordinal`). A lesson id with no membership entry (an approved taxonomy or a proposal naming a
+      lesson deleted since) is shown in its place as "A lesson no longer in this course" (no id, no title). A proposal is
+      stale when the set union of all its sectors' lesson ids differs from the set of the membership's
+      `plan_lesson_id`s, the comparison the server makes on approve (gates.py:268-269); see FR-AUTHORING-3. A
+      `409 lesson_inactive` answer (archived course) shows the archived text of FR-AUTHORING-4 and hides every control.
+      The approved taxonomy and a proposal are never one list. [unit] the shapes (no approval, approval with a newer
+      proposal, a proposal stale by membership, a lesson id with no membership entry, an archived course); [story] the
       same, Light and Dark.
     tests_planned:
-      - "web/src/authoring/sectors/SectorsReview.test.tsx [unit]: approved view and newest proposal rendered separately; titles from the membership; a stale proposal detected; an archived 409 hides controls; no request to any other route"
-      - "web/src/authoring/sectors/SectorsReview.stories.tsx [story]: none approved, approved with a newer proposal, stale, archived; Light and Dark"
+      - "web/src/authoring/sectors/SectorsReview.test.tsx [unit]: approved view and newest proposal rendered separately; titles from the membership in ordinal order; a lesson id missing from the membership shows the no-longer-in-course text; stale by set union (a reordered proposal with equal sets is not stale; a missing and an extra id are); an archived 409 hides controls; no request to any other route"
+      - "web/src/authoring/sectors/SectorsReview.stories.tsx [story]: none approved, approved with a newer proposal, stale, a deleted lesson in the approved view, archived; Light and Dark"
   - id: FR-AUTHORING-3
     text: >-
       **G1 decision.** Approve and Reject appear only on a proposal whose state is `proposed` and that is not stale by
@@ -120,7 +132,9 @@ requirements:
   - id: FR-AUTHORING-6
     text: >-
       **Refused and failed proposals.** A `refused` proposal shows the text for its stored `refused` code (VEC-AUTHORING-2
-      lists the codes: `proposal_input_too_large` and the budget codes of SRV-AGENT). A code with no mapping shows "The
+      lists the codes: `proposal_input_too_large`, `budget_exhausted` for the proposal's own $1 run cap
+      (sectors.py:262, ledger.py:64) with a G1 text that names no cap (the proposal body carries none), and the task,
+      daily and monthly budget codes of SRV-AGENT). A code with no mapping shows "The
       proposal was refused." and no code text. A `failed` proposal (the read's derived state, FR-PIPELINE-35) shows "The
       proposal stopped before it finished." and "Propose sectors". Neither state has Approve or Reject. [unit] each mapped
       code, the unmapped fallback, the failed text; [story] refused and failed.
@@ -130,26 +144,41 @@ requirements:
   - id: FR-AUTHORING-7
     text: >-
       **G2 read and state.** The G2 screen reads `GET /api/compiles/{run_id}` (SRV-PIPELINE FR-PIPELINE-11, -36). The
-      body has `state`, `g2_state`, `g2` (nullable: `publishable`, `failing` (a list of codes), `labs_sha256`,
-      `blocking_open`, `prerequisites`, `withdrawn`), `latest_sha256`, `lesson_id`, `spent_usd`, `steps`, `cap_usd`,
-      `refusals` and `error`. It has no findings list and no published sha. The screen maps `g2_state` as VEC-AUTHORING-1
-      defines:
+      body has `state`, `g2_state`, `g2`, `latest_sha256`, `lesson_id`, `spent_usd`, `steps`, `cap_usd`, `refusals`
+      and `error`. It has no findings list and no published sha. `g2` (runs.py:426 passes the stored value through) has
+      one of three shapes:
+      - null: the run is unfinished or cancelled;
+      - `{publishable: false, failing: [], blocking_open: 0}`: the run was refused for budget before any notebook
+        (steps.py:838);
+      - `{publishable, failing, labs_sha256, blocking_open, prerequisites, withdrawn}`: the run reached `findings`
+        (g2.py `report()` gives the first three; steps.py:890-893 add `blocking_open` (an integer), `prerequisites`
+        (FR-PIPELINE-33's kb object, or null when the run had no prerequisites step) and `withdrawn` (an integer)).
+        A run finished before SRV-PIPELINE's graded revision has no `prerequisites` and no `withdrawn`.
+      The client therefore requires only `publishable`, `failing` (a list of codes) and `blocking_open` and treats
+      `labs_sha256`, `prerequisites` and `withdrawn` as optional; the screen reads none of the three. The screen maps
+      `g2_state` as VEC-AUTHORING-1 defines:
       - `waiting`: Publish is enabled (FR-AUTHORING-8).
-      - `not_publishable`: each code of `g2.failing` is shown through the catalogue (VEC-AUTHORING-2), the count
-        `g2.blocking_open` as "<n> blocking findings are open", and a link "Open the lesson" to `/lessons/<lesson_id>`;
-        Publish is disabled with its reason on the same line.
+      - `not_publishable`: each code of `g2.failing` is shown through the catalogue (VEC-AUTHORING-2); when
+        `g2.blocking_open` is above 0, "<n> blocking findings are open" (a plural message; no line when it is 0); a
+        link "Open the lesson" to `/lessons/<lesson_id>`; Publish is disabled with the reason "The review did not
+        pass, so this revision cannot be published." on its reason line.
       - `stale`: FR-AUTHORING-8's stale rule (the run and the latest run, below).
       - `published`: "Published" with no sha on a fresh read (the body has no published sha); the sha is shown from the
         200 publish answer of this page.
-      - `null`: the screen shows the run's state through FR-UI-15's CompileControl status (VEC-AUTHORING-1). When the
-        run is finished and has no report, it says "This run has no review report."
-      `g2.prerequisites` is shown read-only as a list (ADR-0041: the learner-route requirements; no control). The screen
-      never shows "Published" from anything but the read or a 200 publish answer (INV-AUTHORING-2). [unit] every row of
-      VEC-AUTHORING-1; each `g2.failing` code's text; the null-g2 text; the prerequisites list read-only; [story] waiting,
-      not publishable, stale, published, running, cancelled.
+      - `null`: the screen shows the run's state through FR-AUTHORING-9 (FR-UI-15's CompileControl status, or the
+        cancelled text). A finished run always has a `g2` today (both finishing paths store one), so "This run has no
+        review report." is a defensive text for a finished run whose `g2` is null.
+      **Precedence.** A `budget_exhausted` run is finished, so its `g2_state` is set (runs.py:331-334): the screen shows
+      FR-UI-15's CompileControl status first (its "Compile stopped:" copy and its Compile button), then the G2 block of
+      its `g2_state` below it. `converged` and `open_findings` show the G2 block alone; the run state does not decide
+      Publish (an `open_findings` run stopped at the loop limit with a clean report is `waiting`, runs.py:361-366
+      against :333). The screen never shows "Published" from anything but the read or a 200 publish answer
+      (INV-AUTHORING-2). [unit] every row of VEC-AUTHORING-1; each `g2.failing` code's text; no blocking line at 0;
+      the three `g2` shapes parse (and one with no `prerequisites` or `withdrawn`); the null-g2 text; [story] waiting,
+      not publishable, stale, published, budget-stopped with its G2 block, running, cancelled.
     tests_planned:
-      - "web/src/authoring/review/LessonReview.test.tsx [unit]: each row of VEC-AUTHORING-1 renders its state and control enablement; each failing code has its text; g2 null text; prerequisites read-only; Published absent for every other state"
-      - "web/src/authoring/review/LessonReview.stories.tsx [story]: waiting, not publishable with failing codes, stale, published, running, cancelled; Light and Dark"
+      - "web/src/authoring/review/LessonReview.test.tsx [unit]: each row of VEC-AUTHORING-1 renders its state and control enablement; each failing code has its text; the blocking line is absent at 0; the three g2 shapes and a pre-graded one parse; budget_exhausted shows CompileControl's status above the G2 block; g2 null text; Published absent for every other state"
+      - "web/src/authoring/review/LessonReview.stories.tsx [story]: waiting, not publishable with failing codes, stale, published, budget-stopped, running, cancelled; Light and Dark"
   - id: FR-AUTHORING-8
     text: >-
       **G2 publish.** "Publish this revision" opens a confirm dialog (assumption A1): it names the lesson and states that
@@ -179,7 +208,8 @@ requirements:
       is `drafting`, and never in a background tab (the TanStack Query rule of FR-UI-15). Polling stops after
       `COMPILE_POLL_MAX_MS` (30 min) from the query's last start, with the Refresh button of FR-UI-15. For `stage_failed`
       and `budget_exhausted` the screen renders FR-UI-15's `CompileControl` status, with its Retry and Compile buttons and
-      its copy, unchanged (not restated here); `converged` and `open_findings` are read through the G2 state of FR-AUTHORING-7;
+      its copy, unchanged (not restated here); a `budget_exhausted` run then also shows its G2 block (FR-AUTHORING-7's
+      precedence); `converged` and `open_findings` are read through the G2 state of FR-AUTHORING-7;
       `cancelled` shows "This compile was cancelled." A failed read keeps the last progress shown, marked "may be out of
       date" (INV-AUTHORING-2). Progress is announced by a `role="status"` line naming the stage only (WCAG 4.1.3). [unit]
       fake timers: a read every 5000 ms while running, none once finished or in a hidden tab, the Refresh button after
@@ -194,9 +224,12 @@ requirements:
       Events are named (`event: <kind>`), so the hook registers `addEventListener(kind, ...)` for each entry of
       `WAKE_KINDS`; it does not use `onmessage`. Each named event's data is parsed as the generated `ReaderEvent`
       (`web/src/events/types.ts`, FR-EVENTS-47); unparseable data is ignored and never throws. Each event triggers a re-read
-      of the screen's routes. `WAKE_KINDS` is declared `as const satisfies readonly EventKind[]` with these entries, provided
-      by B4 wiring (V/wiring; the names are under review and may change): `pipeline.g1_waiting`, `pipeline.g2_waiting`,
-      `pipeline.stage_done`, `pipeline.published`. The typecheck proves each entry is a registered kind: B2's Green starts after
+      of the screen's routes. `WAKE_KINDS` is declared `as const satisfies readonly EventKind[]` with exactly the three
+      kinds B4 wiring (V/wiring) registers: `pipeline.stage_done`, `pipeline.g1_waiting`, `pipeline.g2_waiting`. There is
+      no publish kind: the screen's own publish and decision answers already trigger their re-read (FR-AUTHORING-3,
+      -8). B4 emits `pipeline.g2_waiting` only for a run that finishes with a publishable report, so a run that
+      finishes otherwise (not publishable, budget-stopped) is seen through the `pipeline.stage_done` of its last step
+      and the poll of FR-AUTHORING-9. The typecheck proves each entry is a registered kind: B2's Green starts after
       B4 is merged (assumption A2). Polling (FR-AUTHORING-9) stays as the fallback. A payload is never rendered, stored or
       logged (INV-AUTHORING-6). [unit] a fake EventSource that dispatches named events: a named event of a listed kind
       triggers one re-read; an unlisted kind and unparseable data trigger none; the source closes on unmount; [typecheck]
@@ -209,15 +242,17 @@ requirements:
       **Reconnect.** The browser's automatic reconnect sends `Last-Event-ID` with the last SSE `id` it received (SRV-EVENTS
       FR-EVENTS-44); the hook does nothing for it. An `EventSource` cannot expose the HTTP status of a failed answer, so
       the hook treats every CLOSED source alike: it waits the backoff of `bounds` (3000 ms, doubling to 60000 ms) and
-      reopens. The backoff resets on the source's `open` event. A manual reopen cannot set `Last-Event-ID`, so the screen
-      re-reads all its routes at each manual reopen before it trusts the stream (INV-AUTHORING-3). Session end is not
-      read from the stream: the next route read's 401 reaches the shell through `Services.http`'s 401 hook (WEB-UI
-      FR-UI-5), which shows the shell's session-ended text and unmounts the screen, closing the source. [unit] a fake
-      EventSource that goes CLOSED: reopens after 3000 ms, then 6000 ms, capped at 60000 ms; a reopen re-reads; the open
-      event resets the backoff; the hook sets no `Last-Event-ID` header; a 401 on a route read leaves the hook to the
-      shell; [browser] `/api/events` stubbed to fail, then answer, updates the page without a reload.
+      reopens. The backoff resets on the source's `open` event. Events may be missed while no source is open (before
+      the first open, and across any reconnect, automatic or manual; a manual reopen cannot set `Last-Event-ID`), so
+      the screen re-reads all its routes on every `open` event, the first one included, before it trusts the stream
+      (INV-AUTHORING-3). Session end is not read from the stream: the next route read's 401 reaches the shell through
+      `Services.http`'s 401 hook, and FR-UI-5's sign-in redirect navigates the whole page to `/api/auth/signin`
+      (AppRoot.tsx:98), which closes the source. [unit] a fake EventSource that goes CLOSED: reopens after 3000 ms,
+      then 6000 ms, capped at 60000 ms; every open event, the first included, triggers one re-read; the open event
+      resets the backoff; the hook sets no `Last-Event-ID` header; a 401 on a route read leaves the hook to the shell;
+      [browser] `/api/events` stubbed to fail, then answer, updates the page without a reload.
     tests_planned:
-      - "web/src/authoring/live.test.ts [unit]: backoff 3000, 6000, cap 60000 across CLOSED sources; the open event resets it; a manual reopen triggers one re-read; no Last-Event-ID header; the hook does not handle 401 itself"
+      - "web/src/authoring/live.test.ts [unit]: backoff 3000, 6000, cap 60000 across CLOSED sources; the open event resets it; each open event, the first included, triggers one re-read; no Last-Event-ID header; the hook does not handle 401 itself"
       - "e2e/web/authoring/authoring.spec.ts [browser]: /api/events fails then answers; the screen recovers and shows the state read after the reopen"
   - id: FR-AUTHORING-12
     text: >-
@@ -266,7 +301,7 @@ invariants:
   - id: INV-AUTHORING-2
     text: The screen shows "approved", "Published" or "Publish this revision" only from the latest successful read or decision answer. After a failed read it shows the last state marked "may be out of date" and disables every decision control until a read succeeds.
   - id: INV-AUTHORING-3
-    text: A live message never changes displayed state by itself; it only triggers a re-read. After a manual reopen (FR-AUTHORING-11) the screen re-reads before it trusts the stream again.
+    text: A live message never changes displayed state by itself; it only triggers a re-read. On every open of the source, the first included (FR-AUTHORING-11), the screen re-reads before it trusts the stream again.
   - id: INV-AUTHORING-4
     text: After a network error on a decision the screen never re-posts blindly; it re-reads first and offers the decision again only when the read still allows it.
   - id: INV-AUTHORING-5
@@ -285,7 +320,7 @@ vectors:
     source: SRV-PIPELINE FR-PIPELINE-6 (run states), FR-PIPELINE-36 (g2_state) and FR-UI-15 (the CompileControl statuses); each row's screen is FR-AUTHORING-7 or -9
     file: spec/fixtures/WEB-AUTHORING/g2-screen-states.yaml
   - id: VEC-AUTHORING-2
-    source: the codes the spec shows, each checked against server/src (pipeline/routes.py, pipeline/gates.py, pipeline/runs.py, pipeline/g2.py, agent/errors.py); a fixture row names its source line
+    source: the codes the spec shows, each checked against server/src (pipeline/routes.py, pipeline/gates.py, pipeline/runs.py, pipeline/g2.py, pipeline/sectors.py, agent/errors.py, agent/ledger.py); a fixture row names its source line
     file: spec/fixtures/WEB-AUTHORING/codes.yaml
 
 defers:
@@ -293,24 +328,23 @@ defers:
   - "Lesson-level G1 for an imported material (the G1 screen is per course; SRV-PLAN's plan confirm stays on /import)."
   - "Registering the compile and gate event kinds is B4's (V/wiring, SRV-PIPELINE Q5); this spec only names them in WAKE_KINDS."
   - "Per-lesson cost on this screen (SRV-PIPELINE FR-PIPELINE-37 has the route; the cost card belongs to WEB-NOTEBOOK or a later revision)."
+  - "The run's prerequisites batch (`g2.prerequisites`): FR-PIPELINE-33's `publishable` reads neither it nor `withdrawn`, and the batch has its own G2 action (SRV-KB FR-KB-12), whose screen is WEB-KB's at /concepts. This screen does not show it."
 
 owner_notes:
   - "Publish is the owner's act only; the screen offers it with no override, as ADR-0009 stage 7 requires."
 
 paired_changes:
-  - "SRV-PIPELINE (proposed, `authoring_revision` in SRV-PIPELINE.yaml): FR-PIPELINE-35's GET sectors also returns `lessons: [{plan_lesson_id, lesson_id, title}]`, the current membership in plan order (FR-AUTHORING-2). Not yet approved; the G1 screen waits for it."
-  - "WEB-UI (route table, web/src/app/routes.tsx): adds `/courses/$courseId/sectors` (G1) and `/compiles/$runId/review` (G2) as owner-only lazy routes (FR-AUTHORING-1). Written in this branch at Green."
-  - "WEB-UI (I18N_AREAS, web/src/ui/i18n.ts): adds the area `authoring` (FR-AUTHORING-13). Written in this branch at Green."
-  - "WEB-UI FR-UI-15 (CompileControl, web/src/app/compile/): adds the 'Review and publish' link when `g2_state` is not null (FR-AUTHORING-1). Written in this branch at Green."
-  - "WEB-MANAGE (course actions): adds 'Review sectors' to the owner's course actions (FR-AUTHORING-1). Written in this branch at Green."
-  - "B4 wiring (V/wiring, SRV-EVENTS registry and the SRV-PIPELINE Q5 seam): registers `pipeline.g1_waiting`, `pipeline.g2_waiting`, `pipeline.stage_done` and `pipeline.published` (names under review; WAKE_KINDS follows them, FR-AUTHORING-10)."
+  - "SRV-PIPELINE (proposed, `authoring_revision` in SRV-PIPELINE.yaml): FR-PIPELINE-35's GET sectors also returns `lessons: [{plan_lesson_id, lesson_id, title}]`, the current membership in `lessons.ordinal` order (FR-AUTHORING-2). Not yet approved; the G1 screen waits for it."
+  - "WEB-UI (proposed `authoring_revision` in WEB-UI.yaml): new FR-UI-37 (the two owner-only lazy routes in web/src/app/routes.tsx with FR-UI-3's id check; the area `authoring` in I18N_AREAS), FR-UI-30's area list, and FR-UI-15 (`g2_state` in the client's CompileStatus, web/src/app/api.ts; the 'Review and publish' link). Traced tests that change with it (H2): web/src/ui/i18n.test.ts (the area list), web/src/app/compile.test.tsx (the link). Not yet approved."
+  - "WEB-NOTEBOOK (proposed `authoring_revision` in WEB-NOTEBOOK.yaml): FR-NOTEBOOK-12's published page adds the control's line for a `converged` or `open_findings` run whose `g2_state` is not null, holding only the 'Review and publish' link (today it adds nothing). Traced test that changes: web/src/notebook/compile.test.tsx. Not yet approved."
+  - "WEB-MANAGE (proposed `authoring_revision` in WEB-MANAGE.yaml): FR-MANAGE-3's course actions gain 'Review sectors' (a link item to the G1 route). Traced test that changes: web/src/manage/course.test.tsx (the menu lists). Not yet approved."
+  - "B4 wiring (V/wiring, SRV-EVENTS registry and the SRV-PIPELINE Q5 seam): registers `pipeline.stage_done`, `pipeline.g1_waiting` and `pipeline.g2_waiting`, the last only for a publishable report; no publish kind (coordinator decision). WAKE_KINDS lists exactly these three (FR-AUTHORING-10)."
 
 assumptions:
   - "A1. Publish replaces the lesson's live revision, so Publish opens a confirm dialog (FR-AUTHORING-8). The owner can reverse this by removing the dialog; nothing else in the spec depends on it."
   - "A2. B2's Green starts after B4 is merged, so that the WAKE_KINDS typecheck (FR-AUTHORING-10) compiles against the registered kinds."
 
-review: "Draft by the coordinator's B2 run (2026-12-08) on V/web-authoring from V/wave5 0b892ae7. Round 1 (2026-12-08, Opus, VERDICT changes: 12 blocking, 12 non-blocking): all 24 findings applied in this revision. Blocking: the sector GET's membership (paired SRV-PIPELINE revision); named SSE events (addEventListener); CLOSED handled alike with session end from the 401 hook; the g2 body fields and the g2 states; publish 409 lesson_inactive; the archived sectors 409; every run state with CompileControl's copy; the stale rule; the two entry-point links; the two fixture files with codes checked against server/src; lang and Intl; COMPILE_POLL_MS and COMPILE_POLL_MAX_MS. Non-blocking: proposal_decided text, the Propose confirm, the stale proposal check, one button name, one 404 behaviour, the B4 names with the typecheck, the shell's session wording, INV-6 wording, WCAG 2.4.3 and 3.1.2, g2.prerequisites read-only, and this entry. Not reviewed again. Approving any spec is complex work (AGENTS.md): deep-reviewer must return VERDICT approve before status approved. Not approved."
+review: "Draft by the coordinator's B2 run (2026-12-08) on V/web-authoring from V/wave5 0b892ae7. Round 1 (2026-12-08, Opus, VERDICT changes: 12 blocking, 12 non-blocking): all 24 findings applied in this revision. Blocking: the sector GET's membership (paired SRV-PIPELINE revision); named SSE events (addEventListener); CLOSED handled alike with session end from the 401 hook; the g2 body fields and the g2 states; publish 409 lesson_inactive; the archived sectors 409; every run state with CompileControl's copy; the stale rule; the two entry-point links; the two fixture files with codes checked against server/src; lang and Intl; COMPILE_POLL_MS and COMPILE_POLL_MAX_MS. Non-blocking: proposal_decided text, the Propose confirm, the stale proposal check, one button name, one 404 behaviour, the B4 names with the typecheck, the shell's session wording, INV-6 wording, WCAG 2.4.3 and 3.1.2, g2.prerequisites read-only, and this entry. Round 2 (2026-12-08, Opus, on d7dc7ef9, VERDICT changes: 5 blocking, 7 non-blocking; round-1 items 2, 3, 5, 6, 8, 11, 12 held): all 12 applied in this revision. Blocking: (1) WAKE_KINDS is exactly stage_done, g1_waiting, g2_waiting, no publish kind, the hedge gone (FR-AUTHORING-10, paired_changes); (2) the three stored g2 shapes quoted from steps.py:838 and :890-893 and g2.py report(), labs_sha256, prerequisites and withdrawn optional, budget_exhausted's g2_state set with CompileControl first and the G2 block below, no blocking line at 0, fixture rows fixed and added (budget-stopped before a notebook, converged not publishable, open_findings waiting), open question 1 deleted; (3) the Review and publish link reached from the lesson page's latestCompile source, since GET /api/compiles lists no finished run (runs.py:466), with g2_state added to the client's CompileStatus and the tests rewritten against the page source; (4) g2.prerequisites dropped from the screen, a defers line to WEB-KB (SRV-KB FR-KB-12); (5) paired proposed blocks `authoring_revision` in WEB-UI.yaml (FR-UI-37, FR-UI-30, FR-UI-15), WEB-MANAGE.yaml (FR-MANAGE-3) and WEB-NOTEBOOK.yaml (FR-NOTEBOOK-12), each naming its traced tests. Non-blocking: (6) FR-UI-5's sign-in redirect wording; (7) budget_exhausted as a G1 refusal with a cap-free text, stages.missing_* sourced to g2.py:28; (8) the stale check as set union against membership plan_lesson_ids, and the text for a lesson id with no membership entry; (9) $courseId and $runId checked against FR-UI-3's pattern; (10) SRV-PIPELINE's revision in the `revisions` shape, plan order as lessons.ordinal (sectors.py:144), the archived 409 in its tests; (11) a re-read on every open event, the first included (INV-AUTHORING-3); (12) a run that finishes not publishable is seen through stage_done and polling. Also: both fixtures now parse as YAML (unquoted `: ` in seven `screen` values). Approving any spec is complex work (AGENTS.md): deep-reviewer must return VERDICT approve before status approved. Not approved."
 
 open_questions:
-  - "1. The g2 body's key set (`blocking_open`, `prerequisites`, `withdrawn`) is taken from the coordinator's read of the run body; server/src/reader/pipeline/g2.py's report() returns only publishable, failing and labs_sha256. Confirm the stored key set from SRV-PIPELINE's FR-PIPELINE-8 and FR-PIPELINE-33 before the Red tests."
-  - "2. ADR-0009 and ADR-0015 are proposed; this spec cites them as SRV-PIPELINE already does. No ADR status is changed here."
+  - "1. ADR-0009 and ADR-0015 are proposed; this spec cites them as SRV-PIPELINE already does. No ADR status is changed here."
