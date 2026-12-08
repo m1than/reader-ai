@@ -15,6 +15,8 @@ from ruamel.yaml import YAML
 from learner.conftest import (  # noqa: F401 - shared Postgres/world fixtures
     client,
     make_world,
+    pg,
+    pg_container,
     scalar,
     seed_session,
 )
@@ -48,7 +50,7 @@ def instant(offset: int, hhmm: str) -> datetime:
 
 
 @pytest.fixture
-async def habit_world(pg: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+async def habit_world(pg: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:  # noqa: F811
     """Mount Habit locally while A6 owns production route/migration registries."""
     migration_registry = importlib.import_module("reader.db")
     app_registry = importlib.import_module("reader.api.app")

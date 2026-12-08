@@ -20,10 +20,6 @@ from typing import Any
 
 import pytest
 
-# SRV-HABIT's fixtures come from learner's conftest (integration note 2026-12-08, wave5: pytest_plugins may only be
-# declared in the top-level conftest, so the declaration moved from tests/habit/conftest.py).
-pytest_plugins = ("learner.conftest",)
-
 
 def package_scope(nodeid: str) -> str:
     """`tests/<package>` for a test inside a package; the file itself for a top-level test file."""

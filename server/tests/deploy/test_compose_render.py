@@ -113,8 +113,8 @@ COPY_ALLOW_LIST = {
         "web/package.json", "web/package-lock.json", "web/vendor", "web/index.html", "web/vite.config.ts",
         "web/tsconfig.json", "web/src", "/web/dist",
         # WEB-UI FR-UI-36: Storybook's config, the fixtures its stories import, and its build.
-        "web/.storybook", "spec/fixtures/SRV-GOAL/web-bodies.json", "spec/fixtures/WEB-FRESH/bodies.json",
-        "/web/storybook-static",
+        "web/.storybook", "spec/fixtures/SRV-GOAL/web-bodies.json", "spec/fixtures/WEB-DIAGRAM/lesson.json",
+        "spec/fixtures/WEB-FRESH/bodies.json", "/web/storybook-static",
     },
     # Paired SRV-SEARCH change (FR-DEPLOY-2, ADR-0028): only the embed module files and the hash lock.
     "embed.Dockerfile": {

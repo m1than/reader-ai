@@ -28,6 +28,8 @@
 #     manage changes. After A6 merges, a separate paired SRV-AUTH amendment adds only Habit's migration and route
 #     registry entries, declared-list tests, FR-AUTH-1/FR-AUTH-10 notes and DoD route assignments. Until then tests
 #     mount Habit ROUTES through a route-local app fixture and add its migration location only in the test DB fixture.
+#     Integration note 2026-12-08 (wave5 merge of A5): the test package imports learner's Postgres fixtures (`pg`,
+#     `pg_container`) by name in its conftest; no `pytest_plugins` declaration (pytest allows it only at top level).
 #
 # ADR-0046 (accepted) row 11: the intention form is prefilled from the goal's `obstacle` and `if_then`. The
 # intention therefore carries the WOOP pair too (`obstacle`, `if_then`, each at most 500 characters, SRV-GOAL's cap,
