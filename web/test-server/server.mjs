@@ -187,6 +187,32 @@ const uploadRoute = (method, path, firstRun) => {
   return null;
 };
 
+// WEB-SESSION (paired WEB-UI session_revision change): the session routes answer with the shapes of the real routes
+// (VEC-SESSION-1 and VEC-SESSION-2's bodies, in short). A fresh owner has a resume step, no due card, no offered route.
+const SESSION_DAY = '2026-12-08';
+const sessionRoute = (method, path, body) => {
+  const ok = (value) => [200, value];
+  if (method === 'GET' && path === '/api/habit/plan')
+    return ok({ day: SESSION_DAY, intention: null, studied_today: false, missed_yesterday: false, plan: 'normal', minutes: 30, entry: { kind: 'resume' } });
+  if (method === 'GET' && path === '/api/habit/tracker') return ok({ day: SESSION_DAY, days: [] });
+  if (method === 'GET' && path === '/api/habit/metrics')
+    return ok({ days_studied: 0, misses: 0, double_misses: 0, longest_run_days: 0, cue: { sessions: 0, on_time: 0 }, first_action: { count: 0, within_nfr: 0, median_ms: null }, recall_accuracy: null });
+  if (method === 'GET' && path === '/api/habit/intention') return ok({ intention: null, prefill: { obstacle: null, if_then: null } });
+  if (method === 'POST' && path === '/api/habit/intention') return ok({ course_id: 'c', cue_time: body.cue_time ?? null });
+  if (method === 'POST' && path === '/api/habit/entries') return [201, { id: body.id, status: 'inserted' }];
+  if (method === 'GET' && path === '/api/learner/routes') return ok({ routes: [] });
+  if (method === 'GET' && path === '/api/learner/state') return ok({ concepts: [] });
+  if (method === 'GET' && path === '/api/learner/diagnoses') return ok({ diagnoses: [] });
+  if (method === 'GET' && path === '/api/recall/due') return ok({ day: SESSION_DAY, due_count: 0, reviewed_today: 0, cards: [] });
+  if (method === 'GET' && path === '/api/recall/cards') return ok({ day: SESSION_DAY, rated_count: 0, cards: [] });
+  if (method === 'POST' && path === '/api/learner/sessions')
+    return ok({ session_id: body.session_id, session_kind: 'lesson', lesson_id: body.lesson_id, revision_sha256: null, diagram_roles: null, rules_version: 1, registry_version: 1, served: [] });
+  if (method === 'POST' && /^\/api\/learner\/sessions\/[^/]+\/end$/.test(path)) return ok({ session_id: path.split('/')[4], ended: true });
+  if (method === 'POST' && path === '/api/learner/events')
+    return ok({ results: (body.events ?? []).map((e) => ({ id: e.id ?? null, status: 'inserted', outcome: null, attempt: 1 })) });
+  return null;
+};
+
 const planRoute = (method, path, body) => {
   if (method === 'POST' && path === '/api/plans/preview') return [200, planPreview(body)];
   if (method === 'POST' && path === '/api/plans/confirm')
@@ -398,6 +424,7 @@ createServer((req, res) => {
         uploadRoute(req.method, path, firstRun) ??
         compileRoute(req.method, path) ??
         planRoute(req.method, path, parsed) ??
+        sessionRoute(req.method, path, parsed) ??
         api(req.method, path);
       res.writeHead(status, body === null ? {} : { 'Content-Type': 'application/json' });
       res.end(body === null ? undefined : JSON.stringify(body));

@@ -31,7 +31,7 @@ function Crumbs({ lesson }: { lesson: LessonSummary }) {
     <Breadcrumbs.Root aria-label={t('crumbs.label')} className="crumbs">
       <Breadcrumbs.List>
         <Breadcrumbs.Item>
-          <Breadcrumbs.Link render={<Link to="/" />}>{t('crumbs.lessons')}</Breadcrumbs.Link>
+          <Breadcrumbs.Link render={<Link to="/lessons" />}>{t('crumbs.lessons')}</Breadcrumbs.Link>
         </Breadcrumbs.Item>
         <Breadcrumbs.Item>
           <Breadcrumbs.Link render={<Link to="/" hash={`course-${lesson.course_id}`} lang={textLang(lesson.course_title)} />}>
@@ -82,7 +82,7 @@ const Failed = ({ error, retry }: { error: unknown; retry: () => void }) => {
                 {t('page.retry')}
               </Button>
             )}
-            <Link to="/" className="state-link">
+            <Link to="/lessons" className="state-link">
               {t('page.back')}
             </Link>
           </>

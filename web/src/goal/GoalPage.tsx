@@ -163,7 +163,7 @@ export function GoalPage({ courseId }: { courseId: string }) {
           <>
             <p>{t('page.unknown')}</p>
             <p>
-              <Link to="/">{t('page.to_list')}</Link>
+              <Link to="/lessons">{t('page.to_list')}</Link>
             </p>
           </>
         ) : (

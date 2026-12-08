@@ -36,7 +36,16 @@ describe('session routes (FR-UI-3)', () => {
   });
 
   it('a /#course-<id> URL lands on /lessons#course-<id>', async () => {
-    await mount('/#course-c1', { '/api/me': () => json(200, me), '/api/lessons': () => json(200, { lessons: [] }) });
+    // Green note 2026-12-08 (WEB-UI session_revision): the browser history starts at /#course-c1, so window.location shows the redirect.
+    window.history.replaceState(null, '', '/#course-c1');
+    const { AppRoot } = await load(() => import('./AppRoot'));
+    const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      return url === '/api/me' ? json(200, me) : url === '/api/lessons' ? json(200, { lessons: [] }) : json(404, { error: 'not_found' });
+    });
+    await act(async () => {
+      render(<AppRoot fetch={fetchFn as unknown as typeof fetch} navigateAway={vi.fn()} />);
+    });
     await waitFor(() => expect(window.location.pathname + window.location.hash).toBe('/lessons#course-c1'));
   });
 

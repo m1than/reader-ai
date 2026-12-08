@@ -6,7 +6,7 @@
 import { Button } from '@acme/ui/button';
 import { Skeleton } from '@acme/ui/skeleton';
 import { useQuery } from '@tanstack/react-query';
-import { createRootRoute, createRoute, createRouter, Link, Outlet, useNavigate, useRouterState, type RouterHistory } from '@tanstack/react-router';
+import { createRootRoute, createRoute, createRouter, Link, Outlet, redirect, useNavigate, useRouterState, type RouterHistory } from '@tanstack/react-router';
 import { lazy, Suspense, useContext, useEffect, useState } from 'react';
 import { useLocale, useT, withAreas } from '../ui/i18n';
 import { SearchOffIcon, WarningIcon } from '../ui/icons';
@@ -76,7 +76,7 @@ function NotFound() {
         icon={<SearchOffIcon size={20} />}
         title={t('shell.not_found.title')}
         actions={
-          <Link to="/" className="state-link">
+          <Link to="/lessons" className="state-link">
             {t('shell.not_found.back')}
           </Link>
         }
@@ -159,12 +159,19 @@ function Shell() {
   );
 }
 
+/** The home at `/` (WEB-SESSION FR-SESSION-4). Until its session module lands, the owner's first-run decision runs here. */
+function HomeRoute() {
+  const { api } = useServices();
+  const q = useQuery(queries(api).lessons());
+  useFirstRun(q.data?.lessons);
+  return <div className="page" />;
+}
+
 function ListPage() {
   const { api } = useServices();
   const q = useQuery(queries(api).lessons());
   const hash = useRouterState({ select: (s) => s.location.hash });
   const focusCourse = hash.startsWith('course-') ? hash.slice('course-'.length) : null;
-  useFirstRun(q.data?.lessons);
   const t = useAppT();
   const { formatLocale } = useLocale();
   return (
@@ -194,7 +201,18 @@ function ListPage() {
 
 const rootRoute = createRootRoute({ component: Shell, notFoundComponent: NotFound });
 
-const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', component: ListPage });
+// WEB-UI FR-UI-3 (session revision): `/#course-<id>` (the course links of WEB-NOTEBOOK and WEB-MANAGE) moves to
+// `/lessons#course-<id>` by a history replace, so the group's expansion keeps working.
+const indexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/',
+  beforeLoad: ({ location }) => {
+    if (location.hash.startsWith('course-')) throw redirect({ to: '/lessons', hash: location.hash, replace: true });
+  },
+  component: HomeRoute,
+});
+
+const lessonsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/lessons', component: ListPage });
 
 const lessonRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -367,6 +385,7 @@ const goalRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
+  lessonsRoute,
   lessonRoute,
   importRoute,
   signupsRoute,
