@@ -697,6 +697,14 @@ diagram_revision:
     diagram kinds (FR-LEARNER-5), in server/src/reader/learner. The in-force database tests that pinned rules_version 1
     now follow the fixture (test_reads_db.py, test_diagnose_db.py: the rules version and the diagnosis id's version are
     2). The database layer (migration learner_0002, events, sessions, export, diagnose's route, observability) follows.
+  red: >-
+    Red, database layer (2026-12-08, V/learning-rev): the database tests of this block carry their @trace in new
+    files, because the in-force files that tests_planned names are not changed (H2): tests/learner/
+    test_migration_0002_db.py (FR-LEARNER-2), test_diagram_sessions_db.py (FR-LEARNER-3, -24, -25),
+    test_diagram_events_db.py (FR-LEARNER-5, -6, -26), test_diagram_export_db.py (FR-LEARNER-17, INV-LEARNER-3),
+    test_diagram_idempotency_db.py (INV-LEARNER-2), test_diagram_observability_db.py (FR-LEARNER-20) and
+    test_diagram_diagnose_db.py (FR-LEARNER-11, -13). The requirement texts are unchanged; the tests fail on the
+    missing modules until their Green groups land.
   promotion: >-
     Promoted from this block (2026-12-08): FR-LEARNER-25, FR-LEARNER-26, FR-LEARNER-27 and VEC-LEARNER-4 joined
     `requirements` and `vectors` as stubs; their `proposed_requirements` and `proposed_vectors` texts are normative.

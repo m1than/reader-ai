@@ -931,6 +931,10 @@ diagram_revision:
     Green, pure layer (2026-12-08): VEC-LESSON-1's schema (cell.schema.json, byte-identical in the package), FR-LESSON-1
     step 7d, FR-LESSON-34's `graded_items` graph and `cell_diagrams`, and FR-LESSON-36's fallback, in
     server/src/reader/lessons/schema.py; the database layer (FR-LESSON-2, -4 write and revert, the reads) follows.
+  red: >-
+    Red, database layer (2026-12-08, V/learning-rev): the database tests of this block carry their @trace in the new
+    file tests/lessons/test_lessons_diagrams_db.py (FR-LESSON-2, -4, -34), because the in-force files are not changed
+    (H2). The requirement texts are unchanged; the tests fail until the Green group for each lands.
   promotion: >-
     Promoted from this block (2026-12-08): FR-LESSON-36 joined `requirements` and VEC-LESSON-5 joined `vectors` as
     stubs; their `proposed_requirements` and `proposed_vectors` texts are normative. The revised ids keep their
