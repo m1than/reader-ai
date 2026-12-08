@@ -897,6 +897,12 @@ requirements:
       `spent_usd` values, and each `by_task` entry is the sum of the runs' task amounts, all from the same rows.
     tests_planned:
       - "test_gates_db.py [db]: a settlement committed on a second connection after the first ledger read of the request does not appear in that response (a test seam, `reader.pipeline.gates.after_first_ledger_read`, is called once and holds the second connection's commit); the response's lesson total equals the sum of its run totals and its by_task equals the per-task sums; the next request shows the settlement"
+# Green note 2026-12-08 (code review round 1), FR-PIPELINE-43..45 (tests/pipeline/test_events_db.py): the replay test
+# re-runs a recorded step and checks that no event is added; a failed stage_done append leaves no step row and no
+# event; a second connection sees neither the step row nor its event before the commit; a run cancelled during its
+# findings step (cancel in the same transaction, before the guarded UPDATE) and a budget-refused run append no
+# pipeline.g2_waiting and write no publishable report; a g2 event has its delivery row for a linked chat; status
+# reads append nothing.
   - id: FR-PIPELINE-43
     text: >-
       **Stage progress.** Each step that writes a `compile_steps` row (a `pipeline.stage` or `pipeline.verify` step
