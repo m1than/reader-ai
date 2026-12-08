@@ -62,7 +62,7 @@ async def habit_world(pg: Any, tmp_path: Path) -> Any:  # noqa: F811
 
 
 @asynccontextmanager
-async def serving_jobs(pg: Any, kinds: list[Any]) -> AsyncIterator[Any]:
+async def serving_jobs(pg: Any, kinds: list[Any]) -> AsyncIterator[Any]:  # noqa: F811
     """SRV-EVENTS' job harness with `reader.jobs.running()` set, as a worker sets it while it serves: the
     habit handlers enqueue `habit.send_cue` through it (FR-HABIT-11)."""
     from jobs.conftest import jobs_env
