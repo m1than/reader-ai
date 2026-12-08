@@ -37,8 +37,8 @@ export interface LessonSessions {
   current: () => SessionBody | null;
   /** Ends the held session (one argument to the end call) and forgets it, after an open in flight. */
   end: () => Promise<void>;
-  /** Ends the held session unless it is on `lessonId`; a session still opening counts by the lesson it was opened for. */
-  endUnless: (lessonId: string) => Promise<void>;
+  /** Ends the held session unless it is on `lessonId` (a session still opening counts by its lesson); true when it ended. */
+  endUnless: (lessonId: string) => Promise<boolean>;
   /** Lets go of the view: ends the held session with keepalive and forgets it. */
   leave: () => Promise<void>;
 }
@@ -90,8 +90,9 @@ export const createLessonSessions = ({ api, newId }: { api: SessionCalls; newId:
       await endCall(release(), false);
     },
     async endUnless(lessonId) {
-      if (slot === null || slotLesson === lessonId) return;
+      if (slot === null || slotLesson === lessonId) return false;
       await endCall(release(), false);
+      return true;
     },
     async leave() {
       await endCall(release(), true);

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../ui/i18n';
 import * as sapi from './api';
 import { getRevision, type CardRow, type CardsBody, type DueBody, type OpenBody, type SessionBody } from './api';
+import { checksOf, ServedChecks, type RevisionSource } from './checks';
 import { faceOf } from './cells';
 import { errorKey } from './codes';
 import { useCourse } from './course';
@@ -21,6 +22,7 @@ const deckApi: DeckApi = {
   openSession: sapi.openSession,
   endSession: sapi.endSession,
   postEvent: poster.post,
+  revision: getRevision,
 };
 
 /** The recall deck at `/recall`, for the course the home studies. */
@@ -39,6 +41,7 @@ export interface DeckApi {
   openSession: (body: OpenBody) => Promise<SessionBody>;
   endSession: (sessionId: string, init?: { keepalive?: boolean }) => Promise<unknown>;
   postEvent: (event: LearnerEvent) => Promise<PostResult>;
+  revision?: RevisionSource;
 }
 
 interface Face {
@@ -54,6 +57,7 @@ export function RecallDeck({ courseId, api }: { courseId: string; api: DeckApi }
   const [revealed, setRevealed] = useState(false);
   const [message, setMessage] = useState('');
   const [faces, setFaces] = useState<Readonly<Record<string, Face>>>({});
+  const [opened, setOpened] = useState<SessionBody | null>(null);
   const firstRating = useRef<HTMLButtonElement>(null);
   const reveal = useRef<HTMLButtonElement>(null);
 
@@ -83,13 +87,19 @@ export function RecallDeck({ courseId, api }: { courseId: string; api: DeckApi }
   const currentLesson = current?.lesson_id ?? null;
   const currentCell = current?.cell_id ?? null;
 
-  // One session at a time: reaching a card of another lesson ends the open session and opens one on its lesson.
+  // One session at a time: reaching a card of another lesson ends the open session and opens one on its lesson. The
+  // session's served checks show before the card (FR-SESSION-7, FR-SESSION-18).
   useEffect(() => {
     if (currentLesson === null) return;
-    const open = sessions.current();
-    if (open && open.lesson_id === currentLesson) return;
+    let alive = true;
+    setOpened(null);
     void sessions.endUnless(currentLesson);
-    void sessions.open(currentLesson);
+    void sessions.open(currentLesson).then((body) => {
+      if (alive) setOpened(body);
+    });
+    return () => {
+      alive = false;
+    };
   }, [sessions, currentLesson]);
 
   // The card's face comes from its own revision (cached per sha256 by api.ts); a failed read leaves the face empty.
@@ -151,6 +161,9 @@ export function RecallDeck({ courseId, api }: { courseId: string; api: DeckApi }
         </p>
       ) : null}
       {message ? <p role="status">{message}</p> : null}
+      {opened !== null ? (
+        <ServedChecks key={opened.session_id} checks={checksOf(opened)} session_id={opened.session_id} postEvent={api.postEvent} revision={api.revision} />
+      ) : null}
       {current === null && due !== null ? (
         <p>{!serverEmpty ? t('recall.done_for_now') : nextDue === null ? t('recall.empty') : t('recall.next_due', { date: nextDue })}</p>
       ) : null}

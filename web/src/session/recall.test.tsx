@@ -55,6 +55,24 @@ describe('recall deck (FR-SESSION-7)', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show answer' })));
   });
 
+  it('shows the session served checks above the card, one check at a time', async () => {
+    const served = [
+      { serve_id: 'v5', served_as: 'recheck', lesson_id: 'l1', revision_sha256: 'a'.repeat(64), cell_id: 'c9', item_id: 'q9', type: 'number' },
+      { serve_id: 'v6', served_as: 'dispute', lesson_id: 'l1', revision_sha256: 'a'.repeat(64), cell_id: 'c9', item_id: 'q8', type: 'exact' },
+    ];
+    const api = {
+      due: vi.fn(async () => due([card('r1', 'l1')])),
+      openSession: vi.fn(async () => ({ session_id: 's1', served })),
+      endSession: vi.fn(async () => ({})),
+      postEvent: vi.fn(async () => ({ status: 'inserted' })),
+      revision: vi.fn(async () => ({ cells: [] })),
+    };
+    render(<RecallDeck courseId="c1" api={api as never} />);
+    expect(await screen.findByRole('heading', { name: 'Checks for today' })).toBeTruthy();
+    expect(document.querySelectorAll('input[type="number"]').length).toBe(1);
+    expect(document.querySelectorAll('input[type="text"]').length).toBe(0);
+  });
+
   it('leaving the deck ends its session, one still opening included', async () => {
     let resolveOpen: (value: unknown) => void = () => undefined;
     const api = {

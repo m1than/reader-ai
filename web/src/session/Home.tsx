@@ -3,10 +3,11 @@
 // (useCourse) is shared with the recall deck, the review route and the progress page.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '../ui/i18n';
 import * as sapi from './api';
-import type { CardRow, HabitPlan, LessonRow } from './api';
+import type { CardRow, HabitPlan, SessionBody } from './api';
+import { ServedChecks, checksOf } from './checks';
 import { cellsOf, faceOf, type Cell } from './cells';
 import { useCourse } from './course';
 import { useFirstRun } from './firstRun';
@@ -99,10 +100,13 @@ function ReviewStep({ routeId, minutes }: { routeId: string; minutes: MinutesLin
 
 /** FR-SESSION-6: the home ends its session when the next step names another lesson (a recall card of another lesson, or a
  * resume into one). A session still opening counts too (LessonSessions.endUnless). */
-export function EndOtherLesson({ lessonId, sessions }: { lessonId: string | null; sessions: LessonSessions }) {
+export function EndOtherLesson({ lessonId, sessions, onEnded }: { lessonId: string | null; sessions: LessonSessions; onEnded?: (() => void) | undefined }) {
   useEffect(() => {
-    if (lessonId !== null) void sessions.endUnless(lessonId);
-  }, [lessonId, sessions]);
+    if (lessonId === null) return;
+    void sessions.endUnless(lessonId).then((ended) => {
+      if (ended) onEnded?.();
+    });
+  }, [lessonId, sessions, onEnded]);
   return null;
 }
 
@@ -172,12 +176,23 @@ export function SessionHome() {
     [],
   );
   useEffect(() => () => void sessions.leave(), [sessions]);
+  // The home's served checks (FR-SESSION-6, FR-SESSION-18): shown after the rating, until the session ends.
+  const [held, setHeld] = useState<SessionBody | null>(null);
+  const [rated, setRated] = useState(false);
   const openLesson: RecallEntryProps['openLesson'] = async (lessonId) => {
     const body = await sessions.open(lessonId);
     if (body === null) throw new Error('session_open_refused');
+    setHeld(body);
     return { session_id: body.session_id };
   };
-  const onRated = () => void client.invalidateQueries({ queryKey: ['session'] });
+  const onSessionEnded = useCallback(() => {
+    setHeld(null);
+    setRated(false);
+  }, []);
+  const onRated = () => {
+    setRated(true);
+    void client.invalidateQueries({ queryKey: ['session'] });
+  };
 
   const plan = useQuery({ queryKey: ['session', 'plan', courseId], queryFn: () => sapi.getHabitPlan(courseId!), enabled: courseId !== null });
   const routes = useQuery({ queryKey: ['session', 'routes', courseId], queryFn: () => sapi.getRoutes(courseId!), enabled: courseId !== null });
@@ -230,7 +245,8 @@ export function SessionHome() {
   const stepLesson = step.kind === 'recall' ? step.card.lesson_id : step.kind === 'resume' ? step.lesson_id : null;
   return (
     <>
-      <EndOtherLesson lessonId={stepLesson} sessions={sessions} />
+      <EndOtherLesson lessonId={stepLesson} sessions={sessions} onEnded={onSessionEnded} />
+      {rated && held !== null ? <ServedChecks key={held.session_id} checks={checksOf(held)} session_id={held.session_id} postEvent={poster.post} revision={sapi.getRevision} /> : null}
       <section aria-label={t('home.region')} className="home-step">
         <h1>{t('home.region')}</h1>
         <StepView step={step} courseId={courseId} openLesson={openLesson} onRated={onRated} />

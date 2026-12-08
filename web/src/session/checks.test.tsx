@@ -29,13 +29,53 @@ describe('served checks (FR-SESSION-18)', () => {
 
   it('the lesson view block and the session bar count the unanswered checks', () => {
     render(<ServedChecks checks={[{ serve_id: 'v1', lesson_id: 'l1', revision_sha256: 'a'.repeat(64), cell_id: 'c1', item_id: 'q1', served_as: 'recheck', type: 'number' }]} postEvent={vi.fn()} session_id="s1" bar />);
-    expect(screen.getByText('1', { exact: false })).toBeTruthy();
+    expect(screen.getByText('Unanswered: 1')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Checks for today' })).toBeTruthy();
   });
 
-  it('no second session opens while one is open', () => {
-    const openSession = vi.fn();
-    render(<ServedChecks checks={[]} postEvent={vi.fn()} session_id="s1" openSession={openSession} />);
-    expect(openSession).not.toHaveBeenCalled();
+  it('shows one check at a time, Next brings the next, and the bar count falls with each answer', async () => {
+    const revision = vi.fn(async () => REVISION);
+    const postEvent = vi.fn(async () => ({ status: 'inserted', outcome: 'correct' }));
+    const checks = [
+      { serve_id: 'v1', lesson_id: 'l1', revision_sha256: 'a'.repeat(64), cell_id: 'c1', item_id: 'q1', served_as: 'recheck', type: 'choice' },
+      { serve_id: 'v2', lesson_id: 'l1', revision_sha256: 'a'.repeat(64), cell_id: 'c1', item_id: 'q2', served_as: 'dispute', type: 'choice' },
+    ];
+    render(<ServedChecks checks={checks} postEvent={postEvent} session_id="s1" bar revision={revision} />);
+    expect(await screen.findByText('First question?')).toBeTruthy();
+    expect(screen.queryByText('Second question?')).toBeNull();
+    expect(screen.getByText('Unanswered: 2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Safety' }));
+    await waitFor(() => expect(screen.getByText('Unanswered: 1')).toBeTruthy());
+    expect(screen.queryByText('Second question?')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Second question?')).toBeTruthy();
+    expect(screen.queryByText('First question?')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Liveness' }));
+    await waitFor(() => expect(screen.getByText('Unanswered: 0')).toBeTruthy());
+  });
+
+  it('answers post into the session the checks were served in', async () => {
+    const postEvent = vi.fn(async () => ({ status: 'inserted', outcome: 'correct' }));
+    render(<ServedChecks checks={[{ serve_id: 'v7', lesson_id: 'l1', revision_sha256: 'a'.repeat(64), cell_id: 'c1', item_id: 'q1', served_as: 'recheck', type: 'number' }]} postEvent={postEvent} session_id="s-served" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await waitFor(() => expect(postEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'answer', session_id: 's-served', serve_id: 'v7' })));
   });
 });
+
+// Two choice items of one check cell, for the one-at-a-time case.
+const REVISION = {
+  cells: [
+    {
+      id: 'c1',
+      metadata: {
+        reader: {
+          kind: 'check',
+          items: [
+            { id: 'q1', text: 'First question?', answer: { type: 'choice', options: ['Safety', 'Liveness'], correct: 0 } },
+            { id: 'q2', text: 'Second question?', answer: { type: 'choice', options: ['Safety', 'Liveness'], correct: 1 } },
+          ],
+        },
+      },
+    },
+  ],
+};

@@ -63,6 +63,9 @@ export function CheckItem({
   );
 }
 
+/** The served checks of one session, one at a time in served order. An attempt's outcome (correct, wrong or skipped) takes
+ * the check out of the unanswered count; "Next" after the outcome brings the next check. A check never opens a session:
+ * its answers post into `session_id`. */
 export function ServedChecks({
   checks,
   session_id,
@@ -76,19 +79,37 @@ export function ServedChecks({
   /** The session bar's form: a count of the unanswered checks, linking to the block. */
   bar?: boolean | undefined;
   revision?: RevisionSource | undefined;
-  /** Accepted for the review view's call; a check never opens a session of its own. */
-  openSession?: unknown;
 }) {
   const t = useT('session', en);
+  const [position, setPosition] = useState(0);
+  const [answered, setAnswered] = useState<readonly string[]>([]);
   if (checks.length === 0) return null;
+  const unanswered = checks.filter((c) => !answered.includes(c.serve_id)).length;
+  const current = checks[position];
   const session = { session_id };
   return (
     <section aria-labelledby="checks-title" className="served-checks">
       <h2 id="checks-title">{t('checks.title')}</h2>
-      {bar ? <a href="#checks-title">{t('checks.bar', { count: checks.length })}</a> : null}
-      {checks.map((check) => (
-        <CheckItem key={check.serve_id} check={check} session={session} postEvent={postEvent} revision={revision} />
-      ))}
+      {bar ? <a href="#checks-title">{t('checks.bar', { count: unanswered })}</a> : null}
+      {current !== undefined ? (
+        <>
+          <CheckItem
+            key={current.serve_id}
+            check={current}
+            session={session}
+            postEvent={postEvent}
+            revision={revision}
+            onOutcome={(next) => {
+              if (next !== 'refused' && next !== 'failed') setAnswered((a) => [...a, current.serve_id]);
+            }}
+          />
+          {answered.includes(current.serve_id) ? (
+            <button type="button" onClick={() => setPosition((p) => p + 1)}>
+              {t('review.next')}
+            </button>
+          ) : null}
+        </>
+      ) : null}
     </section>
   );
 }

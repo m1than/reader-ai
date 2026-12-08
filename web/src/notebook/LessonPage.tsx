@@ -210,7 +210,9 @@ function Lesson({
           </div>
         ) : null}
         {session !== null && session.revision_sha256 !== latest ? <p className="muted">{t('session.newer')}</p> : null}
-        {session !== null ? <ServedChecks checks={checksOf(session)} session_id={session.session_id} postEvent={poster.post} revision={sapi.getRevision} /> : null}
+        {session !== null ? (
+          <ServedChecks key={session.session_id} checks={checksOf(session)} session_id={session.session_id} postEvent={poster.post} revision={sapi.getRevision} bar />
+        ) : null}
         {manageSlot ? (
           <ManagedLessonView lessonId={lessonId} lesson={lesson} notebook={notebook} controller={controller} aside={aside} crumbs={<Crumbs lesson={lesson} />} />
         ) : (
