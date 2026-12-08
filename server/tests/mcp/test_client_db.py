@@ -1,6 +1,7 @@
-"""SRV-MCP through an in-process MCP client (protocol 2026-07-28): the catalog, every tool and resource, the six
-ADR-0015 capabilities through brain/v1, argument and scope refusals, budgets, the propose limit, and the
-invariants INV-MCP-1 (walk), -2 (owner isolation), -3 (scope, in-process), -5 (unreviewed findings). [mcp]
+"""SRV-MCP through an in-process MCP client (protocol 2026-07-28): the catalog, every tool and
+resource, the six ADR-0015 capabilities through brain/v1, argument and scope refusals, budgets, the
+propose limit, and the invariants INV-MCP-1 (walk), -2 (owner isolation), -3 (scope, in-process),
+-5 (unreviewed findings). [mcp]
 
 @trace FR-MCP-4 FR-MCP-5 FR-MCP-8 INV-MCP-1 INV-MCP-2 INV-MCP-3 INV-MCP-5
 """
@@ -45,38 +46,39 @@ async def test_catalog_tools_and_capabilities(
         ]
         # list_sectors -> brain_map
         err, m = await _call(c, "brain_map")
-        assert (
-            not err
-            and m["root"] == TOP
-            and m["sectors"] == [{"id": "top:crypto", "title": "Crypto", "findings": 2, "children": 2}]
-            and m["sectors_total"] == 1
-        )
+        assert not err
+        assert m["root"] == TOP
+        assert m["sectors"] == [{"id": "top:crypto", "title": "Crypto", "findings": 2, "children": 2}]
+        assert m["sectors_total"] == 1
         assert {s["id"] for s in m["sources"]} == {f"src:{SHA_A}", f"src:{SHA_B}"}
         assert m["how"].startswith("This is the reader-ai knowledge base")
         # get_sector -> open(top:<id>); the root lists every top sector
         err, root = await _call(c, "open", {"id": TOP})
-        assert not err and root["cards"][0]["next"] == ["top:crypto"]
+        assert not err
+        assert root["cards"][0]["next"] == ["top:crypto"]
         err, sec = await _call(c, "open", {"id": "top:crypto"})
         card = sec["cards"][0]
-        assert card["layer"] == "topic" and card["title"] == "Crypto"
+        assert card["layer"] == "topic"
+        assert card["title"] == "Crypto"
         assert card["next"][:2] == ["top:crypto/hash", "top:crypto/sig"]
         assert set(card["next"][2:]) == {f"fnd:{w.findings['hash']}", f"fnd:{w.findings['sig']}"}
         # get_finding -> open(fnd:)
         err, f = await _call(c, "open", {"id": f"fnd:{w.findings['hash']}"})
-        assert (
-            not err
-            and f["cards"][0]["layer"] == "L4"
-            and f["cards"][0]["text"] == "Hash functions are one-way."
-        )
+        assert not err
+        assert f["cards"][0]["layer"] == "L4"
+        assert f["cards"][0]["text"] == "Hash functions are one-way."
         # get_lesson_outline -> open(les:)
         err, les = await _call(c, "open", {"id": f"les:{w.lessons['ivan']}"})
         lc = les["cards"][0]
-        assert lc["layer"] == "lesson" and lc["next"] == ["top:crypto/hash", f"fnd:{w.findings['hash']}"]
+        assert lc["layer"] == "lesson"
+        assert lc["next"] == ["top:crypto/hash", f"fnd:{w.findings['hash']}"]
         assert lc["text"].endswith("· 1 · draft")
         # search -> find (L4 from the port on the mcp routes)
         err, found = await _call(c, "find", {"query": "Hash functions"})
-        assert not err and f"fnd:{w.findings['hash']}" in [x["id"] for x in found["cards"]]
-        assert found["budget"] == 4000 and found["judge_ran"] is False
+        assert not err
+        assert f"fnd:{w.findings['hash']}" in [x["id"] for x in found["cards"]]
+        assert found["budget"] == 4000
+        assert found["judge_ran"] is False
         # propose_finding -> propose
         err, p = await _call(
             c,
@@ -88,17 +90,21 @@ async def test_catalog_tools_and_capabilities(
                 "sectors": ["crypto/agent"],
             },
         )
-        assert not err and p["status"] == "proposed" and p["id"].startswith("fnd:")
+        assert not err
+        assert p["status"] == "proposed"
+        assert p["id"].startswith("fnd:")
         # other typed ids pass through to SRV-SEARCH's open on channel mcp
         for cid in (f"src:{SHA_B}", w.shareable[0][0]):
             err, o = await _call(c, "open", {"id": cid})
-            assert not err and o["cards"], cid
+            assert not err, cid
+            assert o["cards"], cid
         res = await c.read_resource("reader://card/" + urllib.parse.quote("top:crypto", safe=""))
         assert json.loads(res.contents[0].text)["cards"][0]["id"] == "top:crypto"
         res = await c.read_resource("reader://brain_map")
         assert json.loads(res.contents[0].text)["root"] == TOP
     lines = [r.getMessage() for r in caplog.records if r.name == "reader.mcp"]
-    assert lines and all(line.startswith("mcp.call tool=") and "Hash" not in line for line in lines)
+    assert lines
+    assert all(line.startswith("mcp.call tool=") and "Hash" not in line for line in lines)
     await w.engine.dispose()
 
 
@@ -115,7 +121,8 @@ async def test_refusals_budget_and_rate_limit(pg: Pg, tmp_path: Path) -> None:
             ("propose", {"kind": "conclusion", "body": "b", "citations": "x", "sectors": []}),
         ]:
             err, body = await _call(c, tool, args)
-            assert err and body == {"error": "arguments_invalid"}, (tool, args)
+            assert err, (tool, args)
+            assert body == {"error": "arguments_invalid"}, (tool, args)
         for args, code in [
             ({"id": "nope"}, "id_invalid"),
             ({"id": "top:Bad"}, "id_invalid"),
@@ -126,9 +133,11 @@ async def test_refusals_budget_and_rate_limit(pg: Pg, tmp_path: Path) -> None:
             ({"id": TOP, "budget": 10}, "budget_invalid"),
         ]:
             err, body = await _call(c, "open", args)
-            assert err and body == {"error": code}, args
+            assert err, args
+            assert body == {"error": code}, args
         err, body = await _call(c, "find", {"query": "   "})
-        assert err and body == {"error": "query_invalid"}
+        assert err
+        assert body == {"error": "query_invalid"}
         err, small = await _call(c, "open", {"id": "top:crypto", "budget": 400})
         assert not err
         text_len = len(json.dumps(small, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
@@ -149,7 +158,8 @@ async def test_refusals_budget_and_rate_limit(pg: Pg, tmp_path: Path) -> None:
         assert not (await _call(c, "propose", args))[0]
         assert not (await _call(c, "propose", {**args, "body": "c"}))[0]
         err, body = await _call(c, "propose", {**args, "body": "d"})
-        assert err and body == {"error": "rate_limited"}
+        assert err
+        assert body == {"error": "rate_limited"}
     await w.engine.dispose()
 
 
@@ -166,7 +176,8 @@ async def test_scope_isolation_and_unreviewed(pg: Pg, tmp_path: Path) -> None:
             "propose",
             {"kind": "conclusion", "body": "b", "citations": [w.shareable[0][0]], "sectors": ["crypto"]},
         )
-        assert err and body == {"error": "scope_insufficient"}
+        assert err
+        assert body == {"error": "scope_insufficient"}
     async with client(w, writer) as c:
         for tool, args in [("brain_map", {}), ("find", {"query": "hash"}), ("open", {"id": TOP})]:
             assert await _call(c, tool, args) == (True, {"error": "scope_insufficient"})
@@ -216,8 +227,8 @@ async def test_scope_isolation_and_unreviewed(pg: Pg, tmp_path: Path) -> None:
 
 
 async def test_walk_personal_use_bound_and_shareable_reach(pg: Pg, tmp_path: Path) -> None:
-    """INV-MCP-1 on the mixed fixture: no 301-character substring of a personal-use span leaves, no L1 card of it,
-    its cited and guessed spans are refused, and every shareable span is reached."""
+    """INV-MCP-1 on the mixed fixture: no 301-character substring of a personal-use span leaves, no
+    L1 card of it, its cited and guessed spans are refused, and every shareable span is reached."""
     w = await world(pg, tmp_path)
     who = await principal(w, "ivan", ["kb:read"])
     personal_texts = [t for _, t in PERSONAL]

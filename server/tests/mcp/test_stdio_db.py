@@ -1,4 +1,5 @@
-"""SRV-MCP FR-MCP-7: `reader-server --role mcp --stdio` with READER_MCP_TOKEN, over pipes; a revoked token stops
+"""SRV-MCP FR-MCP-7: `reader-server --role mcp --stdio` with READER_MCP_TOKEN, over pipes; a revoked
+token stops
 the next call; bad tokens and argument errors. [db]
 
 @trace FR-MCP-7 INV-MCP-3
@@ -99,7 +100,8 @@ async def test_stdio_round_trip_and_revocation(pg: Pg, tmp_path: Path) -> None:
         async with w.engine.begin() as conn:
             await tokens.revoke(conn, w.users["ivan"], row.id)
         refused = _send(proc, {**call, "id": 3})
-        assert refused["result"]["isError"] and json.loads(refused["result"]["content"][0]["text"]) == {
+        assert refused["result"]["isError"]
+        assert json.loads(refused["result"]["content"][0]["text"]) == {
             "error": "token_invalid"
         }
     finally:
@@ -113,7 +115,8 @@ async def test_stdio_bad_token(pg: Pg, tmp_path: Path, secret: str | None) -> No
     w = await world(pg, tmp_path)
     proc = _spawn(_env(pg, tmp_path, secret), "--stdio")
     out, err = proc.communicate(timeout=120)
-    assert proc.returncode == 1 and out == b""
+    assert proc.returncode == 1
+    assert out == b""
     assert err.decode().strip().splitlines()[-1] == "reader-server: token_invalid"
     await w.engine.dispose()
 

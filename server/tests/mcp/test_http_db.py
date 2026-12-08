@@ -1,5 +1,6 @@
-"""SRV-MCP FR-MCP-6: the Streamable HTTP app with the bearer middleware, driven through httpx's ASGI transport:
-401 before any MCP processing for missing, malformed, revoked, disabled and not-active tokens; a tools/call with
+"""SRV-MCP FR-MCP-6: the Streamable HTTP app with the bearer middleware, driven through httpx's ASGI
+transport: 401 before any MCP processing for missing, malformed, revoked, disabled and not-active
+tokens; a tools/call with
 the 2026-07-28 headers; the Host allow-list; secrets in no log record. [mcp]
 
 @trace FR-MCP-6 FR-MCP-2 INV-MCP-3 INV-MCP-4
@@ -50,7 +51,12 @@ async def http(w: Any) -> AsyncIterator[httpx.AsyncClient]:
 
 def _call(tool: str, args: dict[str, Any]) -> tuple[dict[str, str], dict[str, Any]]:
     headers = {**HEADERS, "Mcp-Method": "tools/call", "Mcp-Name": tool}
-    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args, **ENVELOPE}}
+    body = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": tool, "arguments": args, **ENVELOPE},
+    }
     return headers, body
 
 
@@ -74,10 +80,12 @@ async def test_http_auth_and_call(pg: Pg, tmp_path: Path, caplog: pytest.LogCapt
         r = await c.post("/mcp", headers={**headers, "Authorization": f"Bearer {good}"}, json=body)
         assert r.status_code == 200, r.text
         result = r.json()["result"]
-        assert not result.get("isError") and json.loads(result["content"][0]["text"])["root"] == "top:"
+        assert not result.get("isError")
+        assert json.loads(result["content"][0]["text"])["root"] == "top:"
         h2, b2 = _call("find", {"query": "Hash functions"})
         r = await c.post("/mcp", headers={**h2, "Authorization": f"Bearer {good}"}, json=b2)
-        assert r.status_code == 200 and not r.json()["result"].get("isError")
+        assert r.status_code == 200
+        assert not r.json()["result"].get("isError")
         r = await c.post(
             "/mcp", headers={**headers, "Authorization": f"Bearer {good}", "Host": "evil.example"}, json=body
         )

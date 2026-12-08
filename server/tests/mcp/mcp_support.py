@@ -95,7 +95,8 @@ async def principal(w: World, handle: str, scopes: list[str]) -> Any:
 
 
 def shipped_policy() -> tuple[Any, str]:
-    """The shipped retrieval policy and its version with no judge slots (no reader.yaml in the test process)."""
+    """The shipped retrieval policy and its version with no judge slots (no reader.yaml in the test
+    process)."""
     from reader.search import policy as policy_mod
 
     loaded = policy_mod.load()

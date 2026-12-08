@@ -1,4 +1,5 @@
-"""SRV-MCP FR-MCP-3: the token routes through the ASGI app, their gates, status map and log lines. [db]
+"""SRV-MCP FR-MCP-3: the token routes through the ASGI app, their gates, status map and log lines.
+[db]
 
 @trace FR-MCP-3 INV-MCP-4
 """
@@ -30,13 +31,16 @@ async def test_token_routes(pg: Pg, tmp_path: Path, caplog: pytest.LogCaptureFix
         r = await c.post(
             "/api/mcp/tokens", json={"label": "Секретный ноутбук", "scopes": ["kb:read", "kb:write"]}
         )
-        assert r.status_code == 201 and r.headers["cache-control"] == "no-store"
+        assert r.status_code == 201
+        assert r.headers["cache-control"] == "no-store"
         body = r.json()
         assert set(body) == {"id", "label", "scopes", "created_at", "token"}
         token, tid = body["token"], body["id"]
-        assert body["scopes"] == ["kb:read", "kb:write"] and token.startswith("rpat_")
+        assert body["scopes"] == ["kb:read", "kb:write"]
+        assert token.startswith("rpat_")
         listed = (await c.get("/api/mcp/tokens")).json()["tokens"]
-        assert [x["id"] for x in listed] == [tid] and set(listed[0]) == {
+        assert [x["id"] for x in listed] == [tid]
+        assert set(listed[0]) == {
             "id",
             "label",
             "scopes",
@@ -57,7 +61,8 @@ async def test_token_routes(pg: Pg, tmp_path: Path, caplog: pytest.LogCaptureFix
             r = await c.post(f"/api/mcp/tokens/{bad}/revoke")
             assert (r.status_code, r.json()) == (404, {"error": "token_not_found"})
         r = await c.post(f"/api/mcp/tokens/{tid}/revoke")
-        assert r.status_code == 200 and r.json()["revoked_at"] is not None
+        assert r.status_code == 200
+        assert r.json()["revoked_at"] is not None
     async with client(w, "ivan") as c:  # another user's token
         assert (await c.post(f"/api/mcp/tokens/{tid}/revoke")).status_code == 404
         for _ in range(20):
@@ -82,7 +87,9 @@ async def test_token_routes(pg: Pg, tmp_path: Path, caplog: pytest.LogCaptureFix
         assert (await c.get("/api/mcp/tokens")).status_code == 200
         assert (await c.post(f"/api/mcp/tokens/{tid}/revoke")).status_code == 200
     messages = [r.getMessage() for r in caplog.records if r.name == "reader.mcp"]
-    assert messages and all(any(p.fullmatch(m) for p in LOGS) for m in messages), messages
+    assert messages, messages
+    assert all(any(p.fullmatch(m) for p in LOGS) for m in messages), messages
     every = "\n".join(r.getMessage() for r in caplog.records)
-    assert token not in every and "Секретный" not in every
+    assert token not in every
+    assert "Секретный" not in every
     await w.engine.dispose()

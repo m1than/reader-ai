@@ -309,4 +309,6 @@ review: "deep-reviewer (Fable), 2026-12-07. Spec round 1 on 0631263d: changes â€
   the SDK's modern era requires, a bare `_meta` beside `params` is not one; test_tokens_db.py asserted that anna
   owns no data, but make_world gives her a course and a lesson (SRV-AUTH FR-AUTH-40), so the assertion now checks
   that owns_data is true because of those rows, and that mcp_tokens is in OWN_TABLES. The stdio bad-token exit is
-  fixed in serve/main.py (the mcp role's token was a local name in a nested function, UnboundLocalError)."
+  fixed in serve/main.py (the mcp role's token was a local name in a nested function, UnboundLocalError).
+  Third Green pass (2026-12-08): tests reformatted for ruff, no behaviour change (long lines wrapped, compound
+  asserts split into one assertion each, in tests/mcp/)."

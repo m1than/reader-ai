@@ -1,5 +1,5 @@
-"""SRV-MCP tokens in the database: issue, list, revoke, limits and pruning, verification and recheck, the
-migration's trigger, and the account delete (paired SRV-AUTH FR-AUTH-40/-43). [db]
+"""SRV-MCP tokens in the database: issue, list, revoke, limits and pruning, verification and recheck,
+the migration's trigger, and the account delete (paired SRV-AUTH FR-AUTH-40/-43). [db]
 
 @trace FR-MCP-1 FR-MCP-2 INV-MCP-4
 """
@@ -34,16 +34,24 @@ async def test_issue_list_revoke_verify(pg: Pg, tmp_path: Path) -> None:
     w = await make_world(pg, tmp_path)
     ivan, anna = w.users["ivan"], w.users["anna"]
     row, secret = await _issue(w.engine, ivan, ["kb:write", "kb:read"])
-    assert row.scopes == ("kb:read", "kb:write") and row.revoked_at is None
+    assert row.scopes == ("kb:read", "kb:write")
+    assert row.revoked_at is None
     async with w.engine.connect() as conn:
         stored = (await conn.execute(text("SELECT * FROM mcp_tokens"))).mappings().all()
-        assert len(stored) == 1 and secret not in str(dict(stored[0]))
+        assert len(stored) == 1
+        assert secret not in str(dict(stored[0]))
         assert stored[0]["secret_sha256"] == t.digest(secret)
         p = await t.verify(conn, secret)
-        assert (p.token_id, p.owner_id, p.role, p.scopes) == (row.id, ivan, "owner", ("kb:read", "kb:write"))
+        assert (p.token_id, p.owner_id, p.role, p.scopes) == (
+            row.id,
+            ivan,
+            "owner",
+            ("kb:read", "kb:write"),
+        )
         assert await t.recheck(conn, row.id) == p
         listed = await t.tokens(conn, ivan)
-        assert [x.id for x in listed] == [row.id] and not hasattr(listed[0], "secret_sha256")
+        assert [x.id for x in listed] == [row.id]
+        assert not hasattr(listed[0], "secret_sha256")
         assert await t.tokens(conn, anna) == []
         for bad in ("", secret[:-1], secret + "x", "rpat_" + "A" * 43, secret.upper()):
             assert await t.verify(conn, bad) is None
@@ -55,9 +63,11 @@ async def test_issue_list_revoke_verify(pg: Pg, tmp_path: Path) -> None:
     async with w.engine.begin() as conn:
         first = await t.revoke(conn, ivan, row.id)
         again = await t.revoke(conn, ivan, row.id)
-    assert first.revoked_at is not None and again == first
+    assert first.revoked_at is not None
+    assert again == first
     async with w.engine.connect() as conn:
-        assert await t.verify(conn, secret) is None and await t.recheck(conn, row.id) is None
+        assert await t.verify(conn, secret) is None
+        assert await t.recheck(conn, row.id) is None
     for label, scopes, code in [
         ("", ["kb:read"], "token_label_invalid"),
         ("x", [], "token_scopes_invalid"),
@@ -78,13 +88,15 @@ async def test_user_state_and_disable_stop_tokens(pg: Pg, tmp_path: Path) -> Non
     async with w.engine.begin() as conn:
         await conn.execute(text("UPDATE users SET disabled_at = now() WHERE id = :u"), {"u": anna})
     async with w.engine.connect() as conn:
-        assert await t.verify(conn, secret) is None and await t.recheck(conn, row.id) is None
+        assert await t.verify(conn, secret) is None
+        assert await t.recheck(conn, row.id) is None
     async with w.engine.begin() as conn:
         await conn.execute(
             text("UPDATE users SET disabled_at = NULL, state = 'pending' WHERE id = :u"), {"u": anna}
         )
     async with w.engine.connect() as conn:
-        assert await t.verify(conn, secret) is None and await t.recheck(conn, row.id) is None
+        assert await t.verify(conn, secret) is None
+        assert await t.recheck(conn, row.id) is None
     await w.engine.dispose()
 
 
@@ -104,7 +116,8 @@ async def test_limits_pruning_and_concurrency(pg: Pg, tmp_path: Path) -> None:
     async with anyio.create_task_group() as tg:
         for _ in range(50):
             tg.start_soon(one)
-    assert codes.count("ok") == 20 and codes.count("token_limit") == 30
+    assert codes.count("ok") == 20
+    assert codes.count("token_limit") == 30
     async with w.engine.begin() as conn:  # revoke all, then fill to the row bound and beyond
         for row in await t.tokens(conn, ivan):
             await t.revoke(conn, ivan, row.id)
@@ -149,7 +162,8 @@ async def test_trigger_and_account_delete(pg: Pg, tmp_path: Path) -> None:
 
     assert "mcp_tokens" in OWN_TABLES
     async with w.engine.connect() as conn:
-        assert await owns_data(conn, anna)  # her course and lesson; the token is a credential, listed in OWN_TABLES
+        # her course and lesson; the token is a credential, listed in OWN_TABLES
+        assert await owns_data(conn, anna)
     from reader.auth.manage import _DELETE_ACCOUNT
 
     assert any("mcp_tokens" in str(s) for s in _DELETE_ACCOUNT)

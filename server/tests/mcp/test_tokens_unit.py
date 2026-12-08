@@ -1,5 +1,5 @@
-"""SRV-MCP pure parts: the token format and checks (FR-MCP-1, -2), the declared catalog (FR-MCP-4) and the fixed
-brain_map text (VEC-MCP-1). [unit]
+"""SRV-MCP pure parts: the token format and checks (FR-MCP-1, -2), the declared catalog (FR-MCP-4)
+and the fixed brain_map text (VEC-MCP-1). [unit]
 
 @trace FR-MCP-1 FR-MCP-2 FR-MCP-4 VEC-MCP-1
 """
@@ -20,7 +20,8 @@ def test_token_format_and_hash() -> None:
     seen = {t.new_token() for _ in range(200)}
     assert len(seen) == 200
     for token in seen:
-        assert re.fullmatch(r"rpat_[A-Za-z0-9_-]{43}", token) and t.shape_ok(token)
+        assert re.fullmatch(r"rpat_[A-Za-z0-9_-]{43}", token)
+        assert t.shape_ok(token)
         assert t.digest(token) == hashlib.sha256(token.encode("ascii")).hexdigest()
     good = next(iter(seen))
     for bad in (
@@ -37,10 +38,13 @@ def test_token_format_and_hash() -> None:
 
 def test_label_and_scopes() -> None:
     t = need("reader.mcp.tokens")
-    assert t.label_ok("Claude Code") and t.label_ok("x" * 64) and t.label_ok("  ноутбук ")
+    assert t.label_ok("Claude Code")
+    assert t.label_ok("x" * 64)
+    assert t.label_ok("  ноутбук ")
     for bad in ("", "   ", "x" * 65, "a\x00b", "a\nb", "a\ud800", "a͸b", 5, None):
         assert not t.label_ok(bad), bad
-    assert t.scopes_ok(["kb:read"]) and t.scopes_ok(["kb:write", "kb:read"])
+    assert t.scopes_ok(["kb:read"])
+    assert t.scopes_ok(["kb:write", "kb:read"])
     for bad in ([], ["kb:admin"], ["kb:read", "kb:read"], "kb:read", None, [1]):
         assert not t.scopes_ok(bad), bad
 
