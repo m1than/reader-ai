@@ -83,24 +83,26 @@ async def run_stdio(engine: AsyncEngine, token_id: uuid.UUID, stop: asyncio.Even
     # The SDK diverts fd 0 only when it claims stdin itself; passing `stdin` explicitly skips that claim.
     flags = fcntl.fcntl(0, fcntl.F_GETFL)
     fcntl.fcntl(0, fcntl.F_SETFL, flags | os.O_NONBLOCK)
-    lines, transport = await _stdin_lines()
-    stdin = cast("anyio.AsyncFile[str]", lines)
-
-    async def serve() -> None:
-        async with stdio_server(stdin=stdin) as (read, write):
-            await built.run(read, write, built.create_initialization_options())
-
-    serving = asyncio.create_task(serve())
-    stopped = asyncio.create_task(stop.wait())
     try:
-        done, _ = await asyncio.wait((serving, stopped), return_when=asyncio.FIRST_COMPLETED)
-        if serving in done:
-            await serving
+        lines, transport = await _stdin_lines()
+        stdin = cast("anyio.AsyncFile[str]", lines)
+
+        async def serve() -> None:
+            async with stdio_server(stdin=stdin) as (read, write):
+                await built.run(read, write, built.create_initialization_options())
+
+        serving = asyncio.create_task(serve())
+        stopped = asyncio.create_task(stop.wait())
+        try:
+            done, _ = await asyncio.wait((serving, stopped), return_when=asyncio.FIRST_COMPLETED)
+            if serving in done:
+                await serving
+        finally:
+            stopped.cancel()
+            serving.cancel()
+            await asyncio.gather(stopped, serving, return_exceptions=True)
+            transport.close()
     finally:
-        stopped.cancel()
-        serving.cancel()
-        await asyncio.gather(stopped, serving, return_exceptions=True)
-        transport.close()
         fcntl.fcntl(0, fcntl.F_SETFL, flags)
 
 

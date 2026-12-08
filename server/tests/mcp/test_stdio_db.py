@@ -168,10 +168,10 @@ async def test_the_token_leaves_the_environment(
 
 
 async def test_a_stop_cancels_an_in_flight_propose(pg: Pg, tmp_path: Path) -> None:
-    """FR-MCP-8: a stop during a `propose` held on a table lock logs `outcome=cancelled`, exits 0, and
-    leaves the finding either saved or not (propose is not idempotent: the log does not say which)."""
+    """FR-MCP-8: a stop during a `propose` held on a table lock logs `token=<id> outcome=cancelled`,
+    exits 0, and saves no finding: the cancelled insert never commits."""
     w = await world(pg, tmp_path)
-    secret, _ = await token(w, "ivan", ["kb:read", "kb:write"])
+    secret, row = await token(w, "ivan", ["kb:read", "kb:write"])
     proc = _spawn(_env(pg, tmp_path, secret), "--stdio")
     holder = await w.engine.connect()
     lock = await holder.begin()
@@ -199,7 +199,10 @@ async def test_a_stop_cancels_an_in_flight_propose(pg: Pg, tmp_path: Path) -> No
             async with w.engine.connect() as conn:
                 waiting = (
                     await conn.execute(
-                        text("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
+                        text(
+                            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                            " AND datname = current_database()"
+                        )
                     )
                 ).scalar()
             if waiting:
@@ -214,13 +217,12 @@ async def test_a_stop_cancels_an_in_flight_propose(pg: Pg, tmp_path: Path) -> No
         proc.wait()
         await lock.rollback()
         await holder.close()
-    assert "mcp.call tool=propose token=" in err
-    assert "outcome=cancelled" in err
+    assert f"mcp.call tool=propose token={row.id} outcome=cancelled" in err
     async with w.engine.connect() as conn:
         saved = (
             await conn.execute(text("SELECT count(*) FROM kb_findings WHERE body = 'Held idea.'"))
         ).scalar()
-    assert saved in (0, 1)
+    assert saved == 0
     await w.engine.dispose()
 
 

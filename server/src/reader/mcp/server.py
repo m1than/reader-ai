@@ -396,8 +396,7 @@ def build(engine: AsyncEngine, *, principal: PrincipalFn, policy: PolicyFn | Non
     logging.getLogger("mcp").setLevel(logging.WARNING)  # FR-MCP-8: no SDK record carries a URI
     versions = policy or policy_mod.current
 
-    async def run(name: str, args: Any, writes: bool) -> tuple[Principal | None, dict[str, Any]]:
-        who = await principal()
+    async def run(name: str, args: Any, writes: bool, who: Principal | None) -> dict[str, Any]:
         if who is None:
             raise Refused("token_invalid")
         if _BY_NAME[name]["scope"] not in who.scopes:
@@ -411,18 +410,19 @@ def build(engine: AsyncEngine, *, principal: PrincipalFn, policy: PolicyFn | Non
         async with connect as conn:
             brain = Brain(conn, who, loaded, version)
             if name == "brain_map":
-                return who, await brain.brain_map()
+                return await brain.brain_map()
             if name == "find":
-                return who, await brain.find(args)
+                return await brain.find(args)
             if name == "open":
-                return who, await brain.open(args)
-            return who, await brain.propose(args)
+                return await brain.open(args)
+            return await brain.propose(args)
 
     async def guarded(name: str, args: Any) -> tuple[str, dict[str, Any] | None]:
         tid = "-"
         try:
-            who, payload = await run(name, args, writes=name == "propose")
+            who = await principal()
             tid = str(who.token_id) if who else "-"
+            payload = await run(name, args, writes=name == "propose", who=who)
             # FR-MCP-5 (a): a brain_map whose sources were cut says so in the log line
             cut = name == "brain_map" and bool(payload and payload.get("truncated"))
             log.info(
@@ -434,8 +434,6 @@ def build(engine: AsyncEngine, *, principal: PrincipalFn, policy: PolicyFn | Non
             )
             return "ok", payload
         except Refused as refused:
-            current = await _safe(principal)
-            tid = str(current.token_id) if current else "-"
             log.info("mcp.call tool=%s token=%s outcome=%s cards=0", name, tid, refused.code)
             return refused.code, None
         except Exception as failure:  # FR-MCP-8: a bug answers `internal`, logging the type only
@@ -508,8 +506,3 @@ def build(engine: AsyncEngine, *, principal: PrincipalFn, policy: PolicyFn | Non
     )
 
 
-async def _safe(principal: PrincipalFn) -> Principal | None:
-    try:
-        return await principal()
-    except Exception:
-        return None
