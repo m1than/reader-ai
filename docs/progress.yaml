@@ -5551,7 +5551,7 @@ tasks:
       what: "WEB-SESSION Green on V/web-session (2026-12-08): the route move (WEB-UI session_revision), the home (next step,
         resume pointer and fallback, the owner's first-run decision), lesson sessions and the post queue, recall deck and the
         home's inline recall, review routes, disputes and declines, session close, served checks, habit setup and progress,
-        the answer controls (WEB-NOTEBOOK answer_controls_revision: AnswerItem, LabCell, RecallCard, DiagramSlot), and the
+        the answer controls (WEB-NOTEBOOK answer_controls_revision: AnswerItem, RecallCard, DiagramSlot), and the
         lesson view wired to sessions (LessonPage opens the session in parallel with the latest revision, pins the open
         body's revision, the newer-version line, the checks block; check items, lab_run, diagram slots and recall cards in
         lesson sessions). pinned.test.tsx moved to the AppRoot harness (WEB-NOTEBOOK green note). Final checks: typecheck,
