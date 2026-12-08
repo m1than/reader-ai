@@ -26,7 +26,7 @@ export interface Mark {
 export interface Measure {
   key: (event: MeasureKey) => void;
   click: () => void;
-  /** An in-app navigation resolved. One made through a step control continues the window; any other restarts it. */
+  /** An in-app navigation started. One made through a step control continues the window; any other restarts it. */
   navigate: (options: { viaStepControl: boolean }) => void;
   /** A step control (FR-SESSION-4's primary control, FR-SESSION-5's resume) is being activated (`false`: it is done). */
   stepControl: (active: boolean) => void;
@@ -72,8 +72,12 @@ export const createMeasure = ({ now, post }: MeasureDeps): Measure => {
       interactions += 1;
     },
     navigate({ viaStepControl }) {
-      // The activation stays open (stepControl(false) closes it): the home's unmount ends its session after this navigation.
-      if (!viaStepControl) restart(0);
+      // A step control's navigation leaves the activation open: the home's unmount ends its session after it, and that end
+      // still counts the activation. Any other navigation restarts the window and closes the activation.
+      if (!viaStepControl) {
+        restart(0);
+        activation = false;
+      }
     },
     stepControl(active) {
       activation = active;

@@ -22,7 +22,8 @@ export interface DataUrlRow {
 }
 
 // Row 1's version is the installed package.json's "0.0.0": the vendored tarball (web/vendor/acme-ui-v0.1.0.tgz, release
-// v0.1.0) does not stamp its release in package.json, so a new release is caught by the pinned site counts instead.
+// v0.1.0) does not stamp its release in package.json, so a new release is caught by the pinned lockfile entry (`lock`:
+// the tarball's resolved path and sha512 integrity) and by the pinned site counts.
 export const DATA_URL_SITES: readonly DataUrlRow[] = [
   { id: 'library-sort-mask', literal: 'data:image/svg+xml,%3Csvg', package: '@acme/ui', version: '0.0.0', file: 'dist/styles.css', fileSites: 1, buildSites: 2, lock: { resolved: 'file:vendor/acme-ui-v0.1.0.tgz', integrity: 'sha512-oKw8/cgBLoTm8LXQ5Q7VkfNqXAgkLDZU21SAUgkdFNmFuoKhFMNPdhktFY/kA1DqaoNa7GbLAxDdE/9GQ6FXHg==' } },
   { id: 'codemirror-highlight-tab', literal: 'data:image/svg+xml,<svg', package: '@codemirror/view', version: '6.43.15', file: 'dist/index.js', fileSites: 1, buildSites: 1 },

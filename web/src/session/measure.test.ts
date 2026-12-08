@@ -82,6 +82,19 @@ describe('first-action measurement (FR-SESSION-14)', () => {
     expect(m.snapshot()).toEqual({ interactions: 0, windowStart: 200 });
   });
 
+  it('only the first navigation after a step control is its own: a later navigation closes the activation, and a leave end then counts 0', () => {
+    let now = 0;
+    const m = createMeasure({ now: () => now, post: async () => undefined });
+    m.click();
+    m.stepControl(true);
+    m.navigate({ viaStepControl: true });
+    now = 50;
+    m.navigate({ viaStepControl: false }); // Back
+    now = 60;
+    m.endSession(); // the lesson's leave end
+    expect(m.snapshot()).toEqual({ interactions: 0, windowStart: 60 });
+  });
+
   it('a second session 40 minutes later in the same page measures from its own window', () => {
     const posts: { session_id: string; interactions: number; elapsed_ms: number }[] = [];
     let now = 0;

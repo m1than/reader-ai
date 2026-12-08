@@ -17,7 +17,8 @@ const A1 = 'a1000000-0000-4000-8000-000000000001';
 const A2 = 'a1000000-0000-4000-8000-000000000002';
 
 // `focused`: the item renders in place with its field focused (VEC-SESSION-2), so typing waits for that field.
-type Step = { click: string; role?: 'link' | 'button' } | { focused: string } | { type: string } | { press: string };
+// `visible`: a button is on the page; `back`: the browser's Back (a navigation that is no step control's).
+type Step = { click: string; role?: 'link' | 'button' } | { visible: string } | { back: true } | { focused: string } | { type: string } | { press: string };
 interface Path {
   id: string;
   /** The test server's named learner state (`POST /__test__/<state>`), `reset` for its default. */
@@ -40,6 +41,8 @@ const PATHS: Path[] = [
   { id: 'review-exact', state: 'review-exact', steps: [{ click: 'Start review' }, { focused: 'Your answer' }, { type: 'Raft' }, { press: 'Enter' }], interactions: 2, entries: 1, budget: true },
   { id: 'review-self', state: 'review-self', steps: [{ click: 'Start review' }, { click: 'Show the answer' }, { click: 'I was right' }], interactions: 3, entries: 1, budget: false },
   { id: 'second-card-other-lesson', state: 'recall-a2-then-a1', steps: [{ click: 'Show answer' }, { click: 'Good' }, { click: 'Show answer' }, { click: 'Good' }], interactions: 2, entries: 2, budget: true },
+  // Back right after the resume starts a new window: the second Resume and Run are 2, not 3 (FR-SESSION-14).
+  { id: 'resume-back-resume', state: 'no-route', pointer: { lesson_id: A2, cell_id: 'lab-a2' }, steps: [resume, { visible: 'Run' }, { back: true }, resume, { click: 'Run' }], interactions: 2, entries: 1, budget: true },
   // The card and the resume are one lesson: the home ends the card's session at the resume navigation (FR-SESSION-14).
   {
     id: 'recall-then-resume-same-lesson',
@@ -89,6 +92,8 @@ const run = async (page: Page, request: APIRequestContext, path: Path): Promise<
   await page.reload();
   for (const step of path.steps) {
     if ('click' in step) await page.getByRole(step.role ?? 'button', { name: step.click }).first().click();
+    else if ('visible' in step) await expect(page.getByRole('button', { name: step.visible }).first()).toBeVisible();
+    else if ('back' in step) await page.goBack();
     else if ('focused' in step) await expect(page.getByLabel(step.focused)).toBeFocused();
     else if ('type' in step) await page.keyboard.type(step.type);
     else await page.keyboard.press(step.press);

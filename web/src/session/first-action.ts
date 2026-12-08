@@ -14,7 +14,7 @@ export const setEntryPost = (post: EntryPost): void => {
 
 export const firstAction = createMeasure({ now: () => performance.now(), post: (entry) => entryPost(entry) });
 
-/** How long a step control's activation stays open when no navigation ends it. */
+/** How long a step control's activation stays open when no later (non-step) navigation closes it. */
 const ACTIVATION_MS = 1500;
 let stepActive = false;
 let activationTimer: ReturnType<typeof setTimeout> | undefined;
@@ -34,7 +34,10 @@ export const stepControl = (): void => {
 /** An in-app navigation to another path started (not the first load). The activation stays open until its timer: a session
  * the navigation ends (the home's unmount) restarts the window with the activation counted. */
 export const navigated = (): void => {
-  firstAction.navigate({ viaStepControl: stepActive });
+  // Only the first navigation after the step control is its own: a Back press or any later navigation restarts the window.
+  const viaStepControl = stepActive;
+  stepActive = false;
+  firstAction.navigate({ viaStepControl });
 };
 
 /** Listens to pointer clicks, keys and visibility on the document. A click made by the keyboard (`detail` 0) is the key's. */

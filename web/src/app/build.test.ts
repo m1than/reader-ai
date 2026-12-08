@@ -157,7 +157,7 @@ describe('build (FR-UI-9)', () => {
     const initial = chunks.find((c) => c.initial && c.asset.endsWith('.js'))!;
     const injected = (c: Chunk, extra: string, sources: string[] = c.sources) => chunks.map((x) => (x === c ? { ...c, text: `${c.text};${extra}`, sources } : x));
     expect(siteFindings(rows, injected(initial, 'var u="data:image/png;base64,AAAA"')).join('\n')).toContain(`site outside the rows: ${initial.asset}`);
-    for (const shape of ['var u="data:,hello"', 'var u="DATA:image/png;base64,AAAA"']) expect(siteFindings(rows, injected(initial, shape)).join('\n')).toContain(`site outside the rows: ${initial.asset}`);
+    for (const shape of ['var u="data:,hello"', 'var u="data:;base64,AAAA"', 'var u="DATA:image/png;base64,AAAA"']) expect(siteFindings(rows, injected(initial, shape)).join('\n')).toContain(`site outside the rows: ${initial.asset}`);
     // a literal of a lazy row in an initial chunk whose map lists that row's package
     expect(siteFindings(rows, injected(initial, 'var u="data:font/woff2;base64,AAAA"', [...initial.sources, 'x/node_modules/@excalidraw/excalidraw/dist/prod/chunk-EIO257PC.js'])).join('\n')).toContain(
       `row ${rows[5]!.id} site in an initial chunk`,
