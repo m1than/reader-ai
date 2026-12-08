@@ -13,9 +13,10 @@ RUN npm ci --no-audit --no-fund --ignore-scripts
 COPY web/index.html web/vite.config.ts web/tsconfig.json /web/
 COPY web/src /web/src
 RUN npx vite build
-# Storybook (WEB-UI FR-UI-36): its configuration and the two spec fixtures stories import from outside web/.
+# Storybook (WEB-UI FR-UI-36): its configuration and the spec fixtures stories import from outside web/.
 COPY web/.storybook /web/.storybook
 COPY spec/fixtures/SRV-GOAL/web-bodies.json /spec/fixtures/SRV-GOAL/web-bodies.json
+COPY spec/fixtures/WEB-DIAGRAM/lesson.json /spec/fixtures/WEB-DIAGRAM/lesson.json
 COPY spec/fixtures/WEB-FRESH/bodies.json /spec/fixtures/WEB-FRESH/bodies.json
 RUN STORYBOOK_DISABLE_TELEMETRY=1 npx storybook build --quiet -o /web/storybook-static
 

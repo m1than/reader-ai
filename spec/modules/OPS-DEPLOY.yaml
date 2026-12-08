@@ -144,8 +144,9 @@ requirements:
       `web/index.html`, `web/vite.config.ts`, `web/tsconfig.json` and `web/src` into a pinned node build stage, then
       the built `/web/dist` into the pinned caddy image at `/srv/spa`; for Storybook (WEB-UI FR-UI-36, V/ops-gaps
       2026-12-07) the same stage also copies exactly `web/.storybook` and the spec fixtures that stories import from
-      outside web/ (today `spec/fixtures/SRV-GOAL/web-bodies.json` and `spec/fixtures/WEB-FRESH/bodies.json`, each to
-      the same relative path under `/`, so the stories' `../../../spec/…` imports resolve; the [config] test derives
+      outside web/ (today `spec/fixtures/SRV-GOAL/web-bodies.json`, `spec/fixtures/WEB-DIAGRAM/lesson.json` (integration
+      note 2026-12-08, wave5 merge: WEB-DIAGRAM's story import) and `spec/fixtures/WEB-FRESH/bodies.json`, each
+      to the same relative path under `/`, so the stories' `../../../spec/…` imports resolve; the [config] test derives
       the set from the relative import lines of every non-test module under `web/src` and `web/.storybook` and
       requires it to equal the copied fixtures), runs `storybook build`
       with telemetry off into `/web/storybook-static`, and the runtime stage copies that to `/srv/storybook`; no
