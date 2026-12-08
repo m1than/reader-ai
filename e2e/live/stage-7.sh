@@ -9,8 +9,9 @@
 #
 # Zero credit: no route here calls a model (MCP `find` runs under the never_judge gate, as stage-6.sh requires).
 # Writes, all owner-scoped and stated: two personal access tokens (revoked on exit, also on failure), one `propose`
-# finding in the review queue (rejected again by this script), and the export archive in OUT/export. The MCP checks need
-# the `mcp` service, which `reader up` does not start yet (its compose profile is never chosen); the precheck says so.
+# finding in the review queue, and the export archive in OUT/export. The probe finding is rejected again by this script,
+# which leaves a permanent rejected conclusion row; that row can appear in exports. The MCP checks need the `mcp`
+# service, which `reader up` always starts (its compose profile is always chosen, FR-CLI-5); the precheck says so.
 # The re-import into a scratch instance and the `claude mcp add` form are gap lines. The judge-gate guard reads the
 # checkout's policy.json, so it holds only for a stack built from this checkout. --out must be outside the repository
 # (the archive holds the owner's notes and book text). Output: one PASS/FAIL line per check, then `STAGE 7: PASS|FAIL`.
@@ -175,7 +176,7 @@ mcp_stdio_tools() {
 }
 
 section "MCP (SRV-MCP; tools/call over HTTP /mcp, tools/list over stdio)"
-check "the mcp service is running (compose profile mcp; reader up does not start it yet)" test -n "$(mcp_container)"
+check "the mcp service is running (compose profile mcp)" test -n "$(mcp_container)"
 
 mcp_anonymous_refused() {   # no Authorization: 401, the WWW-Authenticate prefix, and no resource_metadata (FR-MCP-6)
   local h

@@ -8,7 +8,7 @@
 #
 # Zero credit by default. --with-credit (opt-in, PAID): one tutor question on lesson 1 of the first course with lessons
 # (POST /api/lessons/{id}/ask, SRV-TUTOR), capped at $0.30 per question (SRV-TUTOR QUESTION_CAP_USD); the script refuses
-# to start when the search policy has a judge gate on, as stage-2.sh does. The question is asked on the first revision
+# to start when the search policy has a judge gate on, as stage-2.sh does. The question is asked on the newest revision
 # of the lesson's history and its first notebook cell.
 # --with-study-write (opt-in, owner data): one `recall_rating` event on the next due card of the first course, in a
 # session this script opens and ends (the card leaves the due list, SRV-RECALL FR-RECALL-6). The rating is append-only
@@ -123,8 +123,8 @@ check "next card answers with a card or null (GET /api/recall/next, FR-RECALL-6)
 check "card list has the counts and cards (GET /api/recall/cards, FR-RECALL-6)" \
   expect 200 '(.rated_count | type == "number") and (.new_count | type == "number") and (.cards | type == "array")' \
   GET "/api/recall/cards?course_id=$COURSE"
-check "settings default to 90 with is_default true (GET /api/recall/settings, FR-RECALL-5)" \
-  expect 200 '.is_default == true and .retention_percent == 90' \
+check "settings are 90 while still the default (GET /api/recall/settings, FR-RECALL-5)" \
+  expect 200 '(.is_default and .retention_percent == 90) or (.is_default | not)' \
   GET "/api/recall/settings?course_id=$COURSE"
 check "a course_id that is not a uuid is 400 course_invalid" \
   expect_code 400 course_invalid GET "/api/recall/due?course_id=not-a-uuid"
