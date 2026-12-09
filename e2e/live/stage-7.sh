@@ -194,12 +194,36 @@ FIND_RAW="$(mcp_call "$READ_TOKEN" find "$(jq -cn --arg q "$FIND_QUERY" '{query:
 printf '  INFO MCP find round trip: %s s (record for stage 9)\n' "$(($(date +%s) - T0))"
 FIND_CODE="$(code_of "$FIND_RAW")"
 FIND_BODY="$(body_of "$FIND_RAW")"
-mcp_find_ok() {   # the answer must carry a span (`spn:`) to cite: an empty cards array does not pass (FR-MCP-5 b)
-  [[ "$FIND_CODE" == 200 ]] && jq -e '.result.isError != true and ([.result.structuredContent.cards[]?.id | select(startswith("spn:"))] | length > 0)' \
+# brain_map with the same token: the sources' licenses (SRV-MCP FR-MCP-5 a), so a card can be judged against INV-MCP-1 (a).
+MAP_RAW="$(mcp_call "$READ_TOKEN" brain_map '{}' || true)"
+MAP_BODY="$(body_of "$MAP_RAW")"
+# MAP_LICENSES: {"<sha>": "<license>"} of every active pack; SHAREABLE_COUNT: the sources whose license is not personal-use.
+MAP_LICENSES="$(jq -c '[.result.structuredContent.sources[]? | {key: (.id | ltrimstr("src:")), value: .license}] | from_entries' \
+  <<<"$MAP_BODY" 2>/dev/null || echo '{}')"
+SHAREABLE_COUNT="$(jq -r '[.[] | select(. != "personal-use")] | length' <<<"$MAP_LICENSES" 2>/dev/null || echo 0)"
+# The find answer is well formed (FR-MCP-5 b) and holds no L1 span card of a personal-use source (SRV-SEARCH
+# FR-SEARCH-30; SRV-MCP INV-MCP-1 a). Personal-use material alone legitimately answers `cards: []` (phase C 2026-12-09).
+mcp_find_ok() {
+  [[ "$FIND_CODE" == 200 ]] && jq -e --argjson lic "$MAP_LICENSES" '
+    .result.isError != true and (.result.structuredContent.cards | type == "array")
+    and ([.result.structuredContent.cards[] | .id | select(startswith("spn:"))
+          | split(":")[1] | select(($lic[.] // "personal-use") == "personal-use")] | length == 0)' \
     <<<"$FIND_BODY" >/dev/null
 }
-check "tools/call find with a kb:read token answers a span card (FR-MCP-5 b)" mcp_find_ok
-CITE="$(jq -r '[.result.structuredContent.cards[]?.id | select(startswith("spn:"))][0] // empty' <<<"$FIND_BODY" 2>/dev/null || true)"
+check "tools/call find with a kb:read token answers 200, cards an array, no span card of a personal-use source (FR-MCP-5 b, INV-MCP-1 a)" mcp_find_ok
+mcp_find_span_ok() {   # the positive half: a span card of a shareable source
+  [[ "$FIND_CODE" == 200 ]] && jq -e '[.result.structuredContent.cards[]?.id | select(startswith("spn:"))] | length > 0' \
+    <<<"$FIND_BODY" >/dev/null
+}
+if ((SHAREABLE_COUNT > 0)); then
+  check "tools/call find answers a span card of a shareable source (FR-MCP-5 b)" mcp_find_span_ok
+else
+  gap "tools/call find answers a span card: needs shareable material (FR-SEARCH-30: personal-use L1 is never served on mcp)"
+fi
+# The citation for propose comes from the owner channel (a free POST /api/search, no judge): SRV-KB's create_finding
+# accepts any span of the owner's active packs whatever its license, and the proposal is rejected again below.
+CITE="$(body_of "$(api POST /api/search "$(jq -cn --arg q "$FIND_QUERY" '{q: $q, k: 1}')" || true)" \
+  | jq -r '[.results[]?.span_id | select(startswith("spn:"))][0] // empty' 2>/dev/null || true)"
 SECTOR="$(body_of "$(api GET /api/kb/sectors || true)" | jq -r '.sectors[0].id // empty' 2>/dev/null || true)"
 
 mcp_read_propose_refused() {   # scope is checked before the arguments, so the refusal comes whatever they are (FR-MCP-4)
@@ -226,7 +250,11 @@ if [[ -n "$CITE" && -n "$SECTOR" ]]; then
   check "the probe finding is rejected again (POST /api/kb/findings/{id}/reject, cleanup)" \
     expect 200 '' POST "/api/kb/findings/$FINDING/reject"
 else
-  gap "propose with kb:write (the find returned no span to cite, or the taxonomy has no sector)"
+  if [[ -z "$SECTOR" ]]; then
+    gap "propose with kb:write: needs a sector in the taxonomy (GET /api/kb/sectors is empty; a sector is created by accepting a finding, a write)"
+  else
+    gap "propose with kb:write: needs a span to cite (the owner channel's POST /api/search returned none)"
+  fi
 fi
 
 check "the read token is revoked (POST /api/mcp/tokens/{id}/revoke, 200)" expect 200 '' POST "/api/mcp/tokens/$READ_ID/revoke"
