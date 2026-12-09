@@ -2026,6 +2026,7 @@ vectors:
   - id: VEC-OBS-2
     source: "spikes/cli-otel-content/results/20261124T002020/report.json, mode agent-env: the bundled CLI 2.1.330's span names, attribute keys and resource keys under FR-OBS-6's environment (stub upstream, fake credential); the WebSearch run's tool spans from spikes/web-search-otel/results/20261124T122933/report.json, mode content-off"
     file: spec/fixtures/SRV-OBS/cli-span-keys.yaml
+    phase_c: "2026-12-09: llm_request gains request_id and gen_ai.response.id (set from the request-id response header); source: the live trace tr-b89135f5463c608f0603365925afe78c and the [image] canary run recorded in phase_c_amendments."
   - id: VEC-OBS-3
     source: "Hand-derived from FR-OBS-10 and SRV-AGENT FR-AGENT-9: seeded agent_spend, compile_runs/compile_steps, tutor_questions and job_keys rows, including a failed step attempt that billed money (a settle row with settled_usd > 0 on an attempt whose job ended failed) and an unsettled reserve, with the expected summary JSON"
     file: spec/fixtures/SRV-OBS/summary.yaml
