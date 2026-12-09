@@ -214,12 +214,13 @@ def credit_checks(c: httpx.Client, owner: str) -> None:
     """--with-credit: one tutor question (spends Agent SDK credit; the question stays in the tutor history)."""
     h = {"Cookie": f"{COOKIE}={owner}", "Origin": APP}
     lessons = c.get(f"{APP}/api/lessons", headers=h).json().get("lessons", [])
-    lesson = next((x for x in lessons if x.get("status") == "published"), lessons[0] if lessons else None)
+    # GET /api/lessons (FR-LESSON-7) names the id `lesson_id`; a lesson with a revision has `latest_sha256`.
+    lesson = next((x for x in lessons if x.get("latest_sha256")), lessons[0] if lessons else None)
     if not rep(lesson is not None, "credit: a lesson exists to ask about"):
         return
     canary = "obscanary-" + secrets.token_hex(6)
     asked = time.time()
-    r = c.post(f"{APP}/api/lessons/{lesson['id']}/ask", headers=h, json={"question": f"What is a block? ({canary})"})
+    r = c.post(f"{APP}/api/lessons/{lesson['lesson_id']}/ask", headers=h, json={"question": f"What is a block? ({canary})"})
     if not rep(r.status_code == 202, "credit: the question is accepted", str(r.status_code)):
         return
     qid = r.json()["question_id"]
@@ -227,7 +228,7 @@ def credit_checks(c: httpx.Client, owner: str) -> None:
     deadline = time.time() + 300
     while state in ("queued", "running") and time.time() < deadline:
         time.sleep(3)
-        q = c.get(f"{APP}/api/lessons/{lesson['id']}/questions/{qid}", headers=h)
+        q = c.get(f"{APP}/api/lessons/{lesson['lesson_id']}/questions/{qid}", headers=h)
         state = q.json().get("state", "?") if q.status_code == 200 else "?"
     finished = time.time()
     rep(state == "answered", "credit: the question is answered", state)
@@ -269,7 +270,7 @@ def credit_checks(c: httpx.Client, owner: str) -> None:
     rep(canary not in json.dumps(trace), "credit: the canary is absent from the trace JSON")
     # FR-OBS-12 (e): the job.session marker made the lesson the trace's session, not the CLI's own session id.
     meta = (trace["trace"].get("trace_info") or {}).get("trace_metadata") or {}
-    rep(meta.get("mlflow.trace.session") == lesson["id"], "credit: the trace's session is the lesson id",
+    rep(meta.get("mlflow.trace.session") == lesson["lesson_id"], "credit: the trace's session is the lesson id",
         str(meta.get("mlflow.trace.session")))
     cost_oracle(trace, "credit: ")
 
