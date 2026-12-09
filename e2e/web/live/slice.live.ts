@@ -255,6 +255,8 @@ test('session pages load and pass the axe scan (WEB-SESSION home, progress, habi
 });
 
 test('lesson renders: markdown, references, open finding', async () => {
+  // The session pages' test leaves the page on /recall; the lesson link is on the list (WEB-UI session_revision).
+  await page.goto('/lessons');
   await page.getByRole('link', { name: LESSON.title }).first().click();
   if (LESSON.path) await expect(page).toHaveURL(new RegExp(`${LESSON.path}$`));
   await expect(page.getByRole('heading', { name: LESSON.heading })).toBeVisible();
