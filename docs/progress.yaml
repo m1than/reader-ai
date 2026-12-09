@@ -6,7 +6,11 @@
 #   blocked tasks carry `reason` and `ask` (what the owner must do); done tasks carry `pr` and, for spikes, `result`.
 
 budget:
-  live_runs_usd: 90      # Agent SDK credit the agent may spend on spikes and live checks before stage 9; owner can raise
+  live_runs_usd: 100     # Agent SDK credit the agent may spend on spikes and live checks before stage 9; owner can raise. Owner 2026-12-09 (in the session, "Поднять до $100"): 90 -> 100 for the four paid follow-ups (M3, diagram-cost, principle-pair re-test, mission-cost; caps sum $46)
+  goal_tutor_bench_by_agent: "owner 2026-12-09 (in the session, 'Все три'): the agent may run the M3 goal tutor bench (V.goal-tutor-bench: two bench runs, arms off and all, through reader up and e2e/live/slice.sh's tutor-bench step) after its pre-registration has deep-reviewer approval; at most $6 in total from live_runs_usd, each run recorded in the ledger."
+  principle_pair_cost_by_agent: "owner 2026-12-09 (in the session, 'Все три'): the agent may run the principle-pair-cost re-test (A1 on, 64,000 cap; its own runner under spikes/, named in its pre-registration) after deep-reviewer approval of a new dated pre-registration; Keychain read inside the spike container only (never printed); lifetime cap $16 from live_runs_usd, recorded in the ledger. Replaces what was left of prereq_cost_by_agent for this test."
+  mission_cost_by_agent: "owner 2026-12-09 (in the session, 'Все три'): the agent may run the mission-cost spike (ADR-0046 D9; only after the principle-pair re-test has passed) after deep-reviewer approval of its pre-registration; Keychain read inside the spike container only (never printed); cap $8 from live_runs_usd, recorded in the ledger."
+  provider_token_note: "owner 2026-12-09 (in the session, 'Оставить до конца'): the dedicated phase C token stays in the Keychain item reader-ai/claude-oauth-token until the four paid follow-ups are done; the agent tells the owner when, and the owner revokes it."
   daily_cap_usd: { date: 2026-11-20, usd: 40, by: owner }   # "only 40 dollars for the full flow run today"
   compile_cap_usd: { usd: 8, per: "one lesson compile (all stages)", date: 2026-11-22, by: owner,
     why: "owner 'accept everything' on the compile budget; spike L02 cost $2.42–$2.97 per run, $8 matches the spike's own cap" }
@@ -35,7 +39,7 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 50.645514   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 53.359409   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn. 2026-12-09: set to the ledger's sum (the phase C rows were missing)
                          # (+ V.spike.prerequisites-cost re-measure 4.586662, 2026-12-06)
                          # (+ V.spike.thinking-probe probe 3 0.009116, 2026-12-06)
                          # (+ V.spike.thinking-probe 0.0117, 2026-12-05)
