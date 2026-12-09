@@ -9,6 +9,8 @@
 # Zero credit by default. --with-credit (opt-in, PAID) passes --with-credit to obs.sh: one tutor question, capped by
 # SRV-TUTOR's per-question cap of $0.30, to check the job → agent.call → CLI span chain. The script refuses to start
 # when this checkout's search policy has a judge gate on (then obs.sh's owner `find` could call the judge).
+# Writes this stage makes (all free): one owner session row (deleted on exit); `dev.ping` events (3 per run) and one
+# `dev.slept` event with a `dev.sleep` job row (1 s) through the loopback-only dev routes; the owner's events log keeps them.
 # --out must be outside the repository (obs.sh's screenshots show lesson titles). Output: one PASS/FAIL line per
 # check, then `STAGE 2: PASS|FAIL`. Nothing here prints a secret, a token or the environment.
 set -euo pipefail
@@ -74,9 +76,14 @@ sse_read() {
 ping_pos() { body_of "$(api POST /api/dev/ping "$(jq -cn --arg n "$1" '{nonce: $n}')")" | jq -er '.pos'; }
 
 sse_ping_arrives() {   # a ping appended while a stream is open arrives as `event: dev.ping` with that nonce
-  local nonce="s2-$(openssl rand -hex 4)" file="$OUT/sse-ping.txt" pos
+  local nonce file="$OUT/sse-ping.txt" pos i
+  nonce="s2-$(openssl rand -hex 4)"
+  : >"$file" 2>/dev/null || true
   sse_read 8 "$file" &
-  sleep 2
+  for ((i = 0; i < 40; i++)); do   # the stream is open once its first `id: <start>` line is written
+    grep -q '^id: ' "$file" 2>/dev/null && break
+    sleep 0.25
+  done
   pos="$(ping_pos "$nonce")"
   wait
   grep -q '^event: dev.ping$' "$file" && grep -q "^id: $pos\$" "$file" && grep -q "\"nonce\":\"$nonce\"" "$file"
@@ -84,18 +91,25 @@ sse_ping_arrives() {   # a ping appended while a stream is open arrives as `even
 check "SSE: a dev ping arrives on GET /api/events over curl -N (SRV-EVENTS FR-EVENTS-44, -45)" sse_ping_arrives
 
 sse_resume_no_gap() {   # two pings appended while no stream is open; a stream resumed after the first shows the second, not the first
-  local a="s2-$(openssl rand -hex 4)" b="s2-$(openssl rand -hex 4)" file="$OUT/sse-resume.txt" pos_a pos_b
+  local a b file="$OUT/sse-resume.txt" pos_a pos_b
+  a="s2-$(openssl rand -hex 4)"
+  b="s2-$(openssl rand -hex 4)"
   pos_a="$(ping_pos "$a")" && pos_b="$(ping_pos "$b")" || return 1
   sse_read 4 "$file" "$pos_a"
   grep -q "^id: $pos_b\$" "$file" && grep -q "\"nonce\":\"$b\"" "$file" && ! grep -q "\"nonce\":\"$a\"" "$file"
 }
 check "SSE: resuming with Last-Event-ID shows the missed event and no repeat (SRV-EVENTS FR-EVENTS-44)" sse_resume_no_gap
-check "SSE: a malformed Last-Event-ID is 400 last_event_id_invalid before the stream opens (FR-EVENTS-44)" \
-  test "$(curl -sS -k -o /dev/null -w '%{http_code}' -H 'Last-Event-ID: +5' \
-    -K <(printf 'cookie = "%s=%s"\n' "$COOKIE_NAME" "$SESSION") "$READER_URL/api/events")" = 400
+malformed_last_event_id() {   # --max-time: a server that accepted the header would stream for ever
+  local out
+  out="$(curl -sS -k --max-time 5 -H 'Last-Event-ID: +5' -w '\n%{http_code}' \
+    -K <(printf 'cookie = "%s=%s"\n' "$COOKIE_NAME" "$SESSION") "$READER_URL/api/events")" || return 1
+  [[ "$(code_of "$out")" == 400 ]] && grep -q 'last_event_id_invalid' <<<"$(body_of "$out")"
+}
+check "SSE: a malformed Last-Event-ID is 400 last_event_id_invalid before the stream opens (FR-EVENTS-44)" malformed_last_event_id
 
 sleep_job_completes_once() {   # a 1 s dev.sleep job ends succeeded with exactly one dev.slept event (FR-EVENTS-46)
-  local nonce="s2-$(openssl rand -hex 4)" i
+  local nonce i
+  nonce="s2-$(openssl rand -hex 4)"
   [[ "$(code_of "$(api POST /api/dev/sleep "$(jq -cn --arg n "$nonce" '{seconds: 1, nonce: $n}')")")" == 202 ]] || return 1
   for ((i = 0; i < 30; i++)); do
     body_of "$(api GET "/api/dev/sleep/$nonce")" | jq -e '.status == "succeeded" and .slept == 1' >/dev/null && return 0
