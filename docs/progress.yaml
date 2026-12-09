@@ -2869,7 +2869,16 @@ tasks:
       what: "ADR-0046 D9 M3 outcome B (SRV-TUTOR NFR-TUTOR-3 as revised by goal_tutor_revision): the 40-question bench
         twice on two UTC days, goal_framing `all` with a synthetic goal pre-registered before the run, and `off`;
         lost − gained ≤ 2 lets the owner switch the framing to `m3`. Paid (two runs, each under the $3.00 tutor daily
-        cap); the owner's go" }
+        cap); the owner's go",
+      branch: V/m3-bench,
+      worktree: "../reader-ai-m3 (git worktree add ../reader-ai-m3 -b V/m3-bench <commit>; every command and commit of
+        both days from there; spikes/goal-tutor-bench/README.md 'Own worktree and branch')",
+      review: "2026-12-09: V.goal-tutor and V.goal-obs-auth code review by deep-reviewer (Opus) instead of Luna (owner,
+        paid_followups_confirm (2)): round 1 changes (2 test gaps), fixed 35f506c7, round 2 approve; 65 goal tests, 0
+        skipped. Bench steps (unit 08b, 85d3cec4 + d07c7038) and the pre-registration (815b15be, 93258edc, ce5a3655):
+        deep-reviewer (Opus) approve. approved_tree is recorded on the M3 worktree's own commit, at day 1",
+      waits_for: "the owner (O4): whether the Bashir course has goal versions, a goal draft or an open re-ask; the bench
+        refuses to start otherwise, since it cannot restore them" }
   - { id: V.spike.goal-route-order, stage: 6, kind: spike, status: todo,
       needs: [V.owner.adr-0046, V.spike.learner-rules-1b, S6.SRV-LEARNER],
       what: "ADR-0046 Decision 9, slice 2: $0 simulation on the learner-rules harness after part 1b, at the owner's
