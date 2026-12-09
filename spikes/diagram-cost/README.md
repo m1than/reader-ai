@@ -106,3 +106,5 @@ $4.00 draft task budget. RESULT.md states this.
 ## Review
 
 ## Run log
+- 2026-12-09T17:07:29Z, agent, `bash spikes/diagram-cost/run.sh` (1e588d99389f): pass passed, F 7.2074. cost $3.30
+- 2026-12-09T17:15:55Z, agent, `bash spikes/diagram-cost/run.sh` (8f85058ec501): pass passed, F 7.4225. cost $2.41

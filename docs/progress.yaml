@@ -40,7 +40,7 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 60.638297  # total_cost_usd as reported by the CLI; not reconciled against the credit drawn. 2026-12-09: set to the ledger's sum (the phase C rows were missing)
+  spent_usd: 66.347212 # total_cost_usd as reported by the CLI; not reconciled against the credit drawn. 2026-12-09: set to the ledger's sum (the phase C rows were missing)
                          # (+ V.spike.prerequisites-cost re-measure 4.586662, 2026-12-06)
                          # (+ V.spike.thinking-probe probe 3 0.009116, 2026-12-06)
                          # (+ V.spike.thinking-probe 0.0117, 2026-12-05)
@@ -215,6 +215,8 @@ budget:
           not reached" }
     - { task: V.spike.principle-pair-retest, usd: 2.824860, date: 2026-12-09, funding: live_runs_usd, what: "pp-retest-2026-12-09 run 20261209T161656Z (principle_pair_cost_by_agent): passed; results/20261209T161656Z" }
     - { task: V.spike.principle-pair-retest, usd: 4.454028, date: 2026-12-09, funding: live_runs_usd, what: "pp-retest-2026-12-09 run 20261209T162429Z (principle_pair_cost_by_agent): passed; results/20261209T162429Z" }
+    - { task: V.spike.diagram-cost, usd: 3.298172, date: 2026-12-09, funding: live_runs_usd, what: "diagram-cost-2026-12-09 run 20261209T165821Z (diagram_cost_by_agent): passed; results/20261209T165821Z" }
+    - { task: V.spike.diagram-cost, usd: 2.410743, date: 2026-12-09, funding: live_runs_usd, what: "diagram-cost-2026-12-09 run 20261209T170730Z (diagram_cost_by_agent): passed; results/20261209T170730Z" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
@@ -3249,7 +3251,7 @@ tasks:
         (no separate task; WEB-DIAGRAM FR-DIAGRAM-14's graph-item scenario stays Red until it lands). WEB-DIAGRAM
         reaches Green with rows 2 and 6 and that revision; until row 4 serves roles and the event routes, WEB-UI's test
         server stubs them (spec header) and every learner gets the worked role (ADR-0047 first slice)" }
-  - { id: V.spike.diagram-cost, stage: V, kind: spike, status: todo,
+  - { id: V.spike.diagram-cost, stage: V, kind: spike, status: done,
       needs: [V.owner.adr-0047, V.spike.prerequisites-cost],
       what: "ADR-0047: paid compile with diagrams (at most 3 per lesson) and graph items; pass rule in the ADR; at most
         $16, run after the prerequisites-cost re-run so its formula includes the measured prerequisites stage and the
@@ -3262,7 +3264,11 @@ tasks:
         2026-12-09, no blocking; non-blocking for RESULT.md: the Pass is a gate only while A1 is not enabled in the
         product (code reads only the runs' a1); tokens per diagram sums every notebook call, so also report per call.
         Runner covered by diagram_cost_by_agent (owner confirm 2026-12-09); runs after principle-pair-retest (same
-        container label)" }
+        container label)",
+      result: "pass; gate pass (ADR-0047 D2; valid while A1 is not enabled; a joint diagrams + A1 run is decided later by
+        the owner). 20261209T165821Z (1e588d99): pass, F 7.2074, $3.298172, 1 loop. 20261209T170730Z (8f85058e): pass, F
+        7.4225, $2.410743, 0 loops. Total $5.708915 (ledger). 3 diagrams per run, 15 of 15 edges supported in both. G2
+        rating pending (owner). spikes/diagram-cost/RESULT.md" }
   - { id: V.events-learner-diagnose, stage: 6, kind: module, status: done, needs: [V.adr-learner-model],
       branch: V/learner-diagnose-g2 (merged into V/wave3),
       what: "ADR-0041 Rework row 1: SRV-EVENTS requirement for a published insert of a job_keys row (ON CONFLICT DO
