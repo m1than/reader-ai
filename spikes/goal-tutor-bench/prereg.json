@@ -1,0 +1,8 @@
+{"task": "V.goal-tutor-bench", "tag": "m3-2026-12-09",
+ "permission": ["goal_tutor_bench_by_agent", "paid_followups_confirm"],
+ "funding": "live_runs_usd", "kind": "bench", "run_cap_usd": 3.15, "lifetime_cap_usd": 6.30, "runs": 2,
+ "voids_allowed": 0, "stop_after_fail": false, "inputs": ["spikes/goal-tutor-bench/goal.json"],
+ "clean_paths": ["spikes/goal-tutor-bench", "spikes/_lib", "spikes/embeddings-local", "e2e", "server", "web",
+                 "spec", "deploy", "sandbox", "pilot"],
+ "dirty_allowed": ["server/src/reader/tutor/params.py"], "controls": [],
+ "mission_required": false, "requires": null}
