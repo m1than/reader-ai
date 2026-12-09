@@ -4,9 +4,14 @@ import { createHash } from 'node:crypto';
 
 export const APPROVE_FILE = 'approve-goal.json';
 export const RESTORE_FILE = 'restore-goal.json';
-// The sidecar's stamp is the run file's stamp (tutor-bench-<stamp>.json), so the two always pair.
+// One stamp for the run file (tutor-bench-<stamp>.json) and its sidecar (goal-sidecar-<stamp>.json): YYYYMMDDTHHMMSSmmmZ,
+// i.e. the ISO time with the hyphens, colons and dot removed. The sidecar pattern below matches exactly this.
+export const runStamp = (date: Date): string => date.toISOString().replace(/[-:.]/g, '');
+export const STAMP = /^\d{8}T\d+Z$/;
 export const SIDECAR_FILE = /^goal-sidecar-\d{8}T\d+Z\.json$/;
+export const REFUSED_FILE = /^restore-refused-\d{8}T\d+Z\.json$/;
 export const sidecarName = (stamp: string): string => `goal-sidecar-${stamp}.json`;
+export const refusedName = (stamp: string): string => `restore-refused-${stamp}.json`;
 
 export type GoalVersionRow = { version: number; source: string };
 // GET /api/goal (goal/routes.py page): the fields the bench reads.

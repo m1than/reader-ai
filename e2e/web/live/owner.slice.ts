@@ -69,8 +69,8 @@ import {
   summaryFile, type BenchHeader, type BenchRecord,
 } from '../../../web/src/tutor/bench.ts';
 import {
-  APPROVE_FILE, framingPrecondition, goalPrecondition, isOpen, RESTORE_FILE, restoreGuard, sha256Hex, sidecarName,
-  statementSha, utcDayOpen, type ApproveRecord, type GoalPage,
+  APPROVE_FILE, framingPrecondition, goalPrecondition, isOpen, refusedName, RESTORE_FILE, restoreGuard, runStamp, sha256Hex,
+  sidecarName, statementSha, utcDayOpen, type ApproveRecord, type GoalPage,
 } from './bench-goal.ts';
 
 const OUT = resolve(process.env.READER_LIVE_OUT ?? 'out');
@@ -1132,7 +1132,7 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
   const dir = benchDir();
   mkdirSync(dir, { recursive: true });
   const from = Number(process.env.READER_TUTOR_BENCH_FROM ?? '0');
-  const stamp = new Date().toISOString().replace(/[:.]/g, '');
+  const stamp = runStamp(new Date());
   const runFile = resolve(dir, `tutor-bench-${stamp}.json`);
   // goal_tutor_revision: the arm (off, all) or none for a run that predates the goal steps
   const framing = (process.env.READER_TUTOR_BENCH_FRAMING || undefined) as 'off' | 'all' | undefined;
@@ -1298,11 +1298,13 @@ test('tutor-bench-goal: approve the synthetic goal (consent.tutor) for the bench
   const fields = JSON.parse(raw) as { statement: string };
   const write = await post('/api/goal/versions', { course_id: courseId, base_version: null, action: 'edit', fields });
   expect(write.status(), 'POST /api/goal/versions').toBe(201);
+  const posted = ((await write.json()) as { version: number }).version;
   const after = await goalGet();
   expect(Number.isInteger(after.current?.version), 'approved version is an integer').toBe(true);
+  expect(after.current?.version, 'the GET shows the version the POST answered').toBe(posted);
   expect(after.current?.consent?.tutor, 'consent.tutor after approval').toBe(true);
   const approve: ApproveRecord = {
-    course_id: courseId, version: after.current!.version, goal_file_sha256: sha256Hex(raw),
+    course_id: courseId, version: posted, goal_file_sha256: sha256Hex(raw),
     statement_sha256: statementSha(fields.statement), at: new Date().toISOString(),
   };
   const dir = benchDir();
@@ -1325,7 +1327,9 @@ test('tutor-bench-restore: delete the synthetic goal alone, behind the guard', a
   if (done?.deleted === true && before.versions.length === 0) return;
   const verdict = restoreGuard(readJsonOr<ApproveRecord>(resolve(dir, APPROVE_FILE)), courseId, before);
   if (!verdict.ok) {
-    writeFileSync(restoreFile, `${JSON.stringify({ deleted: false, refused: verdict.refused, versions: before.versions.length }, null, 2)}\n`);
+    // A refusal never touches restore-goal.json, so a success record cannot be erased by a later refusal.
+    writeFileSync(resolve(dir, refusedName(runStamp(new Date()))),
+      `${JSON.stringify({ deleted: false, refused: verdict.refused, versions: before.versions.length }, null, 2)}\n`);
     throw new Error(`restore refused: not the synthetic goal alone (${verdict.refused})`);
   }
   const me = await api.get('/api/me');
