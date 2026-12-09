@@ -1,0 +1,61 @@
+{
+ "prereg": "diagram-cost-2026-12-09",
+ "task": "V.spike.diagram-cost",
+ "task_outcome": "pass",
+ "gate": "pass",
+ "p_max_usd": 0.444936,
+ "runs": [
+  {
+   "run_id": "20261209T165821Z",
+   "outcome": "pass",
+   "checks": {
+    "stop_completes": true,
+    "formula_le_8": true,
+    "no_notebook_truncation": true,
+    "diagram_on_g2": true,
+    "edges_supported_80": true
+   },
+   "report": {
+    "formula_usd": 7.2074,
+    "first_pass_usd": 1.672579,
+    "loop_usd": 1.696615,
+    "loop_measured": true,
+    "prerequisites_usd": 0.444936,
+    "p_max_usd": 0.444936,
+    "tokens_per_diagram": 1043.1,
+    "first_try_rule_failures": 0,
+    "loops": 1,
+    "diagrams_final": 3,
+    "edges_before_strip": 15,
+    "edge_supported_last": 15,
+    "total_cost_usd": 3.298172
+   }
+  },
+  {
+   "run_id": "20261209T170730Z",
+   "outcome": "pass",
+   "checks": {
+    "stop_completes": true,
+    "formula_le_8": true,
+    "no_notebook_truncation": true,
+    "diagram_on_g2": true,
+    "edges_supported_80": true
+   },
+   "report": {
+    "formula_usd": 7.4225,
+    "first_pass_usd": 1.997587,
+    "loop_usd": 1.66,
+    "loop_measured": false,
+    "prerequisites_usd": 0.413156,
+    "p_max_usd": 0.444936,
+    "tokens_per_diagram": 419.0,
+    "first_try_rule_failures": 0,
+    "loops": 0,
+    "diagrams_final": 3,
+    "edges_before_strip": 15,
+    "edge_supported_last": 15,
+    "total_cost_usd": 2.410743
+   }
+  }
+ ]
+}

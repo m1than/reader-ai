@@ -1,0 +1,9 @@
+{"step": "skills_plan", "loop": 0, "plan": null, "a1": false}
+{"step": "rules", "loop": 0, "failures": 0, "rows": []}
+{"step": "fact_check", "loop": 0, "verdicts": 117, "supported": 114, "failing": 3, "forced": 0, "fails": true}
+{"step": "loop_rule", "loop": 0, "left": 6.8434, "planned_usd": 4.1775, "admitted": true}
+{"step": "rules", "loop": 1, "failures": 0, "rows": []}
+{"step": "fact_check", "loop": 1, "verdicts": 114, "supported": 114, "failing": 0, "forced": 0, "fails": false}
+{"step": "adversarial_review", "loop": 1, "findings": 4, "blocking": 0, "fails": false}
+{"step": "prerequisites", "loop": 1, "edges": 22, "sourced": 19, "dropped": {"invalid": 0, "self": 0, "duplicate": 0, "cycle": 0, "over_cap": 0}, "outside_teaches": 12}
+{"step": "findings", "loop": 1, "removed_pair_cells": 0, "arm_invariant": true}
