@@ -41,7 +41,7 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 66.347212 # total_cost_usd as reported by the CLI; not reconciled against the credit drawn. 2026-12-09: set to the ledger's sum (the phase C rows were missing)
+  spent_usd: 69.501995# total_cost_usd as reported by the CLI; not reconciled against the credit drawn. 2026-12-09: set to the ledger's sum (the phase C rows were missing)
                          # (+ V.spike.prerequisites-cost re-measure 4.586662, 2026-12-06)
                          # (+ V.spike.thinking-probe probe 3 0.009116, 2026-12-06)
                          # (+ V.spike.thinking-probe 0.0117, 2026-12-05)
@@ -218,6 +218,7 @@ budget:
     - { task: V.spike.principle-pair-retest, usd: 4.454028, date: 2026-12-09, funding: live_runs_usd, what: "pp-retest-2026-12-09 run 20261209T162429Z (principle_pair_cost_by_agent): passed; results/20261209T162429Z" }
     - { task: V.spike.diagram-cost, usd: 3.298172, date: 2026-12-09, funding: live_runs_usd, what: "diagram-cost-2026-12-09 run 20261209T165821Z (diagram_cost_by_agent): passed; results/20261209T165821Z" }
     - { task: V.spike.diagram-cost, usd: 2.410743, date: 2026-12-09, funding: live_runs_usd, what: "diagram-cost-2026-12-09 run 20261209T170730Z (diagram_cost_by_agent): passed; results/20261209T170730Z" }
+    - { task: V.spike.mission-cost, usd: 3.154783, date: 2026-12-09, funding: live_runs_usd, what: "mission-cost-2026-12-09 run 20261209T183201Z (mission_cost_by_agent): passed; results/20261209T183201Z" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
@@ -2884,7 +2885,7 @@ tasks:
       needs: [V.owner.adr-0046, V.spike.learner-rules-1b, S6.SRV-LEARNER],
       what: "ADR-0046 Decision 9, slice 2: $0 simulation on the learner-rules harness after part 1b, at the owner's
         cap and order; focus shares 10/30/60%; decides O1 (tie-break) vs O2 (second key)" }
-  - { id: V.spike.mission-cost, stage: V, kind: spike, status: todo,
+  - { id: V.spike.mission-cost, stage: V, kind: spike, status: in_progress,
       needs: [V.owner.adr-0046, V.spike.principle-pair-retest],
       what: "ADR-0046 Decision 9: one L02 run with A11 mission far cases forced to the mission surface, after
         principle-pair-cost; $8 cap; needs budget.live_runs_usd raised (caps $16 + $1 + $8 = $25 against $23.32 left);
@@ -2894,7 +2895,9 @@ tasks:
       review: "pre-registration spikes/mission-cost (6bc6a225): deep-reviewer (Opus) round 1 approve 2026-12-09, no
         blocking; coordinator deviation same_harness_as V.spike.diagram-cost (the harness gained the reviewed
         usage_missing fix after principle-pair-retest ran) judged acceptable. Waits for the owner's mission file
-        ~/reader-live/mission.md (paid_followups_confirm (5)) and, after the run, the owner's G2 flags" }
+        ~/reader-live/mission.md (paid_followups_confirm (5)) and, after the run, the owner's G2 flags",
+      result: "measured; line 3 undecided pending the owner's G2 flags. 20261209T183201Z (60190c78): stop passed, 1 loop,
+        F 5.6501, $3.154783; lines 1 and 2 pass. spikes/mission-cost/RESULT.md" }
   - { id: V.learning-skills, stage: V, kind: design, status: done, needs: [V.adr-learner-model],
       branch: V/learning-skills,
       owner_decision: "2026-12-04, confirm round 3 (docs/decisions/2026-12-04-owner-confirm-3.md): ADR-0044 accepted

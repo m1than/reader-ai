@@ -116,3 +116,4 @@ sha256), flags, thresholds, prompt or model is a new dated pre-registration, com
 ## Review
 
 ## Run log
+- 2026-12-09T18:40:42Z, agent, `bash spikes/mission-cost/run.sh` (60190c780d9f): undecided passed, F 5.6501. cost $3.15
