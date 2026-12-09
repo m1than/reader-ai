@@ -159,19 +159,58 @@ assert A1_REVIEW in REVIEW
 REVIEW_NO_A1 = REVIEW.replace(A1_REVIEW, KEYS_REVIEW)
 
 
-def draft(plan: dict[str, object] | None) -> str:
-    """The drafter prompt; `plan` None is the configuration without A1 (no A1 text, no `principle_pair` kind)."""
-    return DRAFT.format(graded=GRADED, a1=a1(plan) if plan else "",
+DIAGRAMS = """Diagrams (ADR-0047 Decision 2). A diagram is a small graph of ideas from the source. Put the diagrams in the top-level
+list `diagrams`: [{"id", "title", "nodes", "edges"}]. `id` is "dia:" followed by letters, digits, `_` or `-`, unique in the
+lesson.
+
+- `nodes`: 2-12 items {"id", "label", "concept"?, "cite"?}. A node `id` starts with a lowercase letter and continues with
+  lowercase letters, digits, `_` or `-`, at most 32 characters. `label` is one line.
+- `edges`: 1-16 items {"id", "from", "to", "rel", "label"?, "cite"}. `from` and `to` are node ids of this diagram. `rel` is
+  one of causes, part_of, produces, flows_to, contrasts. An edge never joins a node to itself; no two edges share (from,
+  to, rel); no two `contrasts` edges join the same two nodes in either direction.
+- Every edge carries `cite`: {"span": "<alias>"}, the source block that states the relation. Each edge is a claim
+  "<from label> <rel> <to label>" that is judged against that block.
+
+A cell shows at most one diagram: an `explain` or `tradeoff` cell may carry "diagram": "<diagram id>". No other cell
+carries one, and a diagram is shown by at most one cell.
+
+A check item may name a diagram instead, as a graph item: {"id", "text", "concepts": [one concept of teaches], "answer":
+{"type": "graph", "diagram": "<diagram id>", "rel": "<rel>"}}. Its `text` asks the learner to draw every arrow of that
+relation between the diagram's nodes. `rel` is never contrasts. A diagram that a graph item names is shown by no cell. Use
+at most one graph item per concept and two per lesson. Graph items do not count toward the two machine-graded items each
+concept needs."""
+
+DIAGRAMS_FACT_CHECK = """Each edge of `diagrams` is a claim "<from label> <rel> <to label>"; judge it against its `cite` span; key it
+{"cell": "diagram:<diagram id>", "claim": "<edge id>"}."""
+
+DIAGRAMS_REVIEW = "Review the diagrams as part of the lesson."
+
+
+def draft(plan: dict[str, object] | None, diagrams: int = 0) -> str:
+    """The drafter prompt; `plan` None is the configuration without A1 (no A1 text, no `principle_pair` kind).
+    `diagrams` (cfg key, ADR-0047 D2) is the number of diagrams to write; 0 adds nothing."""
+    text = DRAFT.format(graded=GRADED, a1=a1(plan) if plan else "",
                         pp_kind="- `principle_pair`: (below).\n" if plan else "")
+    if diagrams:
+        text += f"\n\n{DIAGRAMS}\n\nWrite exactly {diagrams} diagrams."
+    return text
 
 
-def revise(plan: dict[str, object] | None) -> str:
-    return REVISE.format(graded=GRADED, a1=a1(plan) if plan else "",
+def revise(plan: dict[str, object] | None, diagrams: int = 0) -> str:
+    text = REVISE.format(graded=GRADED, a1=a1(plan) if plan else "",
                          pp_kind="`principle_pair` (below), " if plan else "")
+    if diagrams:
+        text += f"\n\n{DIAGRAMS}\n\nKeep the diagrams; fix the ones a finding names; never add a fourth."
+    return text
 
 
-def review(plan: dict[str, object] | None) -> str:
-    return REVIEW if plan else REVIEW_NO_A1
+def fact_check(diagrams: int = 0) -> str:
+    return f"{FACT_CHECK}\n\n{DIAGRAMS_FACT_CHECK}" if diagrams else FACT_CHECK
+
+
+def review(plan: dict[str, object] | None, diagrams: int = 0) -> str:
+    text = REVIEW if plan else REVIEW_NO_A1
+    return f"{text}\n\n{DIAGRAMS_REVIEW}" if diagrams else text
 
 
 def a1(plan: dict[str, object]) -> str:

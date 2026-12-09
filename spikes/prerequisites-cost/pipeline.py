@@ -81,10 +81,16 @@ class Run:
         if not self.a1:
             self.policy["max_concepts"] = 0
         self.plan = R.skills_plan(self.policy) if self.a1 else None
-        self.instructions = {"draft": prompts.draft(self.plan), "revise": prompts.revise(self.plan),
-                             "fact_check": prompts.FACT_CHECK, "adversarial_review": prompts.review(self.plan),
+        # ADR-0047 D2: `diagrams` is the number of diagrams the drafter writes; absent or 0 changes nothing below.
+        self.diagrams = int(cfg.get("diagrams", 0))
+        self.instructions = {"draft": prompts.draft(self.plan, self.diagrams),
+                             "revise": prompts.revise(self.plan, self.diagrams),
+                             "fact_check": prompts.fact_check(self.diagrams),
+                             "adversarial_review": prompts.review(self.plan, self.diagrams),
                              "prerequisites": prompts.PREREQUISITES}
         self.calls: list[dict[str, Any]] = []
+        self.first_try: int | None = None  # the diagram rule failures on the draft's M'
+        self.fact_reports: list[tuple[str, dict[str, int]]] = []  # (nb_sha, edge verdict counts), in call order
 
     # -- money ------------------------------------------------------------------------------------------------
     def reserve(self, stage: str, prompt_chars: int) -> tuple[float, float]:
@@ -110,7 +116,8 @@ class Run:
 
     # -- one model stage ----------------------------------------------------------------------------------------
     async def stage(self, stage: str, user: dict[str, Any], after: list[str], nb_chars: int,
-                    check: Callable[[Any], Any], measure_only: bool = False) -> tuple[Any, Any, dict[str, Any]]:
+                    check: Callable[[Any], Any], measure_only: bool = False,
+                    tag: dict[str, Any] | None = None) -> tuple[Any, Any, dict[str, Any]]:
         """A model stage under the per-run cap. limit = cap - spent - the R of the stages still planned (`after`); the
         call is refused when limit < R; it runs with max_budget_usd = max(0.01, min(limit - R_rec, R)), so the CLI,
         which checks that value on every message, stops after the request that crosses it (that request costs at
@@ -171,6 +178,8 @@ class Run:
                     outcome = f"output_invalid: {type(e).__name__}"
             row["outcome"] = outcome
             row["measure_only"] = measure_only
+            if outcome == "ok" and tag:  # a valid report's record (ADR-0047 D2; `tag` is None with the key absent)
+                row.update(tag)
             self.log(row)
             print(json.dumps({k: row[k] for k in ("seq", "stage", "loop", "attempt", "total_cost_usd",
                                                   "output_tokens", "outcome", "spent_run")}), flush=True)
@@ -188,18 +197,57 @@ class Run:
             fh.write(json.dumps({"step": name, "loop": self.loop, **row}) + "\n")
 
     def build(self, raw: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        nb, strips, _arms_dropped = R.build_notebook(raw, self.aliases)  # M': model-written arms dropped
+        nb, strips, _arms_dropped = R.build_notebook(raw, self.aliases, self.diagrams > 0)  # M': arms dropped
         return nb, strips
 
     def rules(self, nb: dict[str, Any], strips: list[dict[str, Any]]) -> list[dict[str, Any]]:
         try:
-            return R.run_rules(nb, strips, self.policy)
+            return R.run_rules(nb, strips, self.policy, self.diagrams > 0)
         except CHECK_ERRORS as e:  # a value the rules did not foresee is a rule failure, never a crash
             return [{"rule": "rule_check_error", "cell": None, "item": type(e).__name__, "concept": None}]
 
     @staticmethod
     def compact(nb: dict[str, Any]) -> dict[str, Any]:
-        return {"teaches": nb.get("teaches"), "cells": nb["cells"]}
+        out: dict[str, Any] = {"teaches": nb.get("teaches"), "cells": nb["cells"]}
+        if "diagrams" in nb:  # the model steps see the diagrams (ADR-0047 D2); absent with the key absent
+            out["diagrams"] = nb["diagrams"]
+        return out
+
+    # -- diagrams (ADR-0047 D2; every method below is inert with the cfg key absent) -----------------------------
+    def nb_sha(self, nb: dict[str, Any]) -> str:
+        return R.sha256_text(json.dumps(self.compact(nb), sort_keys=True))
+
+    def fact_tag(self, nb: dict[str, Any]) -> dict[str, Any] | None:
+        """The record a valid fact report carries: the notebook it judged (B7)."""
+        return {"nb_sha": self.nb_sha(nb)} if self.diagrams else None
+
+    def judged(self, nb: dict[str, Any], raw: Any) -> None:
+        """Keeps a valid fact report's edge verdicts, keyed by the notebook it judged."""
+        if self.diagrams:
+            self.fact_reports.append((self.nb_sha(nb), R.edge_verdicts(raw, self.aliases)))
+
+    def controls(self) -> dict[str, bool]:
+        """Every enabled key's control: each holds when the prompt says what the key asks for. The one place that
+        writes summary["controls"]; a key adds its entry here."""
+        out: dict[str, bool] = {}
+        if self.diagrams:
+            out["diagram_request"] = f"Write exactly {self.diagrams} diagrams." in self.instructions["draft"]
+        return out
+
+    def diagram_block(self, nb: dict[str, Any] | None) -> dict[str, Any]:
+        """summary["diagrams"]: what the diagram rules and the rule-3 measurement need (ADR-0047 D2, B7)."""
+        if nb is None:
+            return {"requested": self.diagrams, "first_try_rule_failures": self.first_try, "final_count": None,
+                    "edges_before_strip": None, "edge_claims": None, "edge_supported_last": None,
+                    "edge_verdicts_last": None, "last_report_on_final": False}
+        sha = self.nb_sha(nb)
+        last = [v for s, v in self.fact_reports if s == sha]
+        verdicts = last[-1] if last else None
+        return {"requested": self.diagrams, "first_try_rule_failures": self.first_try,
+                "final_count": len(nb.get("diagrams", [])), "edges_before_strip": nb.get("_edges_before_strip"),
+                "edge_claims": sum(1 for k in R.claim_keys(nb) if k["cell"].startswith("diagram:")),
+                "edge_supported_last": verdicts["supported"] if verdicts else None, "edge_verdicts_last": verdicts,
+                "last_report_on_final": verdicts is not None}
 
     def nb_chars(self, nb: dict[str, Any]) -> int:
         return len(json.dumps(self.compact(nb), ensure_ascii=False))
@@ -218,6 +266,8 @@ class Run:
                                                      ["fact_check", "adversarial_review", "prerequisites"],
                                                      self.stages["draft"][1] * 2, self.build)
             row["parts"] = R.part_chars(nb)
+            if self.diagrams:  # the draft's M' before any revision: summary["diagrams"]["first_try_rule_failures"]
+                self.first_try = sum(1 for x in self.rules(nb, strips) if x["rule"] in R.DIAGRAM_RULES)
             while True:
                 n = self.nb_chars(nb)
                 failed: tuple[str, Any] | None = None
@@ -231,7 +281,8 @@ class Run:
                     raw, fr, _ = await self.stage(
                         "fact_check", {"notebook": self.compact(nb), "claims": keys},
                         ["adversarial_review", "prerequisites"], n,
-                        lambda x: R.check_fact_report(x, keys, self.aliases))
+                        lambda x: R.check_fact_report(x, keys, self.aliases), tag=self.fact_tag(nb))
+                    self.judged(nb, raw)
                     self.step("fact_check", fr)
                     last_checks.append("fact_check")
                     if fr["fails"]:
@@ -288,7 +339,10 @@ class Run:
                 chk = (lambda x: R.check_fact_report(x, keys, self.aliases)) if name == "fact_check" \
                     else R.check_review
                 try:
-                    _, rep, _ = await self.stage(name, user, rest, n, chk, measure_only=True)
+                    raw_m, rep, _ = await self.stage(name, user, rest, n, chk, measure_only=True,
+                                                     tag=self.fact_tag(nb) if name == "fact_check" else None)
+                    if name == "fact_check":
+                        self.judged(nb, raw_m)
                     ran.add(name)
                     self.step(f"{name}_measurement_only", rep)
                 except Stop as s:
@@ -296,6 +350,21 @@ class Run:
                     if s.code in ("void_provider", "stage_failed"):
                         stop, stop_stage = s.code, s.stage
                         break
+            if self.diagrams and stop in MEASURE_AFTER:
+                # ADR-0047 B7: rule 3 judges the final M'. A fact report on an earlier revision does not count, so a
+                # measurement-only fact_check runs on the final M' before prerequisites. Its stop is recorded in
+                # `unmeasured` and never changes the run's stop.
+                if not any(sha == self.nb_sha(nb) for sha, _ in self.fact_reports):
+                    keys = R.claim_keys(nb)
+                    try:
+                        raw_f, rep, _ = await self.stage(
+                            "fact_check", {"notebook": self.compact(nb), "claims": keys}, ["prerequisites"], n,
+                            lambda x: R.check_fact_report(x, keys, self.aliases), measure_only=True,
+                            tag=self.fact_tag(nb))
+                        self.judged(nb, raw_f)
+                        self.step("fact_check_final_measurement_only", rep)
+                    except Stop as s:
+                        unmeasured.append(f"fact_check_final:{s.code}")
             if stop in MEASURE_AFTER:
                 teaches = [c for c in nb["teaches"] if isinstance(c, str)] if isinstance(nb.get("teaches"), list) \
                     else []
@@ -337,6 +406,13 @@ class Run:
                    "unmeasured": unmeasured, "total_cost_usd": round(self.spent, 6),
                    "wall_s": round(time.monotonic() - t0, 1), "prerequisites": prereq, "final": final,
                    "calls": self.calls}
+        if "config_tree" in self.cfg:  # A13: carried only when the driver sends it
+            summary["config_tree"] = self.cfg["config_tree"]
+        if self.diagrams:
+            summary["diagrams"] = self.diagram_block(nb)
+        ctl = self.controls()
+        if ctl:
+            summary["controls"] = ctl
         (self.numbers / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
         return summary
 
@@ -357,6 +433,8 @@ async def compile_lesson(cfg: dict[str, Any], provider: Provider, numbers: Path,
         summary = {"run_id": cfg["run_id"], "commit": cfg["commit"], "prereg": cfg.get("prereg"),
                    "status": "void", "stop": "source_mismatch",
                    "total_cost_usd": 0.0, "calls": []}
+        if "config_tree" in cfg:  # A13
+            summary["config_tree"] = cfg["config_tree"]
         (numbers / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
         return summary
     return await run.compile()

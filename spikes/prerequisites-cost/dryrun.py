@@ -100,17 +100,19 @@ class Fake:
     invalid | budget_flag | budget_flag_bad | budget_recovery | dear | hang."""
 
     def __init__(self, script: dict[str, list[str]], extra: float = 0.0, thinking: int | None = 0,
-                 a1: bool = True) -> None:
-        self.script, self.extra, self.thinking, self.a1 = script, extra, thinking, a1
+                 a1: bool = True, dia: bool = False) -> None:
+        self.script, self.extra, self.thinking, self.a1, self.dia = script, extra, thinking, a1, dia
         self.n: dict[str, int] = {}
         self.calls: list[tuple[str, float, str]] = []
         self.caps: list[tuple[str, int, str]] = []   # (stage, max_output_tokens, system prompt) per call
+        self.payloads: list[tuple[str, dict[str, Any]]] = []  # (stage, user JSON) per call
 
     @staticmethod
     def stage_of(system: str) -> str:
+        # `in`, not endswith: the diagram instructions (cfg `diagrams`) are appended after a stage's text
         for name, text in (("prerequisites", prompts.PREREQUISITES), ("fact_check", prompts.FACT_CHECK),
                            ("adversarial_review", prompts.REVIEW), ("adversarial_review", prompts.REVIEW_NO_A1)):
-            if system.endswith(text):
+            if text in system:
                 return name
         return "revise" if "You are revising" in system else "draft"
 
@@ -125,10 +127,13 @@ class Fake:
         if how == "hang":
             await asyncio.sleep(5)
         payload = json.loads(user)
+        self.payloads.append((stage, payload))
         out: Any
         is_error, subtype, stop, messages = False, "success", "end_turn", 1
         if stage in ("draft", "revise"):
-            out = notebook(self.a1)
+            out = diagram_notebook() if self.dia else notebook(self.a1)
+            if how in ("edit", "dear_edit"):  # a revision that differs from the last one (a new notebook hash)
+                out["cells"][0]["source"] = f"revised {self.n[stage]}"
             if how == "pair":   # an A1 cell in a run without A1: the rules flag it (skill_unplanned)
                 out = notebook(self.a1)
                 out["cells"].insert(3, copy.deepcopy(next(c for c in notebook()["cells"]
@@ -143,6 +148,11 @@ class Fake:
                                  "credibility": 2, "note": "n"} for k in keys]}
             if how == "unsupported":
                 out["verdicts"][0].update(verdict="unsupported", spans=[], credibility=4)
+            if how == "edge_unsupported":  # the first diagram edge is judged unsupported
+                for v in out["verdicts"]:
+                    if v["cell"].startswith("diagram:"):
+                        v.update(verdict="unsupported", spans=[], credibility=4)
+                        break
         elif stage == "adversarial_review":
             out = {"findings": [{"cell": "e-alpha", "claim": None, "blocking": how == "blocking", "text": "t"}]}
         else:
@@ -174,7 +184,7 @@ class Fake:
         p = PRICES[model]
         in_tokens = math.ceil((len(system) + len(user)) / 2.5)
         cost = (in_tokens * p["cache_write_1h"] + out_tokens * p["output"]) / 1e6
-        if how == "dear":
+        if how in ("dear", "dear_edit"):
             cost += self.extra
         return {"text": text, "usage": {"input_tokens": 3, "cache_creation_input_tokens": in_tokens,
                                         "output_tokens": out_tokens}, "cost": round(cost, 6), "stop_reason": stop,
@@ -183,8 +193,9 @@ class Fake:
 
 
 def config(src: Path, run_id: str, cap: float = 8.0, sha: str | None = None,
-           remeasure: bool = False) -> dict[str, Any]:
-    """The 2026-12-05 configuration, or with `remeasure` the keys driver.prep adds for the re-measure."""
+           remeasure: bool = False, diagrams: int = 0) -> dict[str, Any]:
+    """The 2026-12-05 configuration, or with `remeasure` the keys driver.prep adds for the re-measure, or with
+    `diagrams` the cfg key of ADR-0047 D2 (absent when 0)."""
     import yaml
     catalogue = yaml.safe_load((driver.REPO / "spec/fixtures/SRV-SKILLS/skills.yaml").read_text(encoding="utf-8"))
     cfg = {"run_id": run_id, "commit": "dry-run", "cap_usd": cap, "source_dir": str(src), "source_sha256": sha,
@@ -192,14 +203,16 @@ def config(src: Path, run_id: str, cap: float = 8.0, sha: str | None = None,
            "pricing": PRICES}
     if remeasure:
         cfg |= {"prereg": driver.PREREG, "a1": driver.A1, "notebook_cap": driver.NOTEBOOK_CAP}
+    if diagrams:
+        cfg["diagrams"] = diagrams
     return cfg
 
 
 def run(tmp: Path, src: Path, run_id: str, script: dict[str, list[str]], cap: float = 8.0,
         sha: str | None = None, extra: float = 0.0, thinking: int | None = 0,
-        remeasure: bool = False) -> tuple[dict[str, Any], Fake]:
-    fake = Fake(script, extra, thinking, a1=not remeasure)
-    s = asyncio.run(pipeline.compile_lesson(config(src, run_id, cap, sha, remeasure), fake,
+        remeasure: bool = False, diagrams: int = 0) -> tuple[dict[str, Any], Fake]:
+    fake = Fake(script, extra, thinking, a1=not remeasure, dia=diagrams > 0)
+    s = asyncio.run(pipeline.compile_lesson(config(src, run_id, cap, sha, remeasure, diagrams), fake,
                                             tmp / "results" / run_id, tmp / "text" / run_id))
     return s, fake
 
@@ -674,6 +687,224 @@ def remeasure_cases(tmp: Path, src: Path) -> None:
            "prep writes the re-measure configuration")
 
 
+# ---------------------------------------------------------------- diagrams (ADR-0047 D2, D3; cfg key `diagrams`)
+
+DIAGRAMS_ON = 3
+
+
+def diagram_notebook() -> dict[str, Any]:
+    """notebook() with three diagrams: dia:one is shown by e-alpha, dia:two by e-bravo, and dia:three is named by the
+    graph item g-charlie (shown by no cell)."""
+    nb = notebook()
+    cells = {c["id"]: c for c in nb["cells"]}
+    cells["e-alpha"]["diagram"] = "dia:one"
+    cells["e-bravo"]["diagram"] = "dia:two"
+    cells["check"]["items"].append({"id": "g-charlie", "text": "?", "concepts": ["con:charlie"],
+                                   "answer": {"type": "graph", "diagram": "dia:three", "rel": "causes"}})
+
+    def node(i: str) -> dict[str, str]:
+        return {"id": i, "label": i.upper()}
+
+    def edge(i: str, a: str, b: str, rel: str, span: str) -> dict[str, Any]:
+        return {"id": i, "from": a, "to": b, "rel": rel, "cite": {"span": span}}
+
+    nb["diagrams"] = [
+        {"id": "dia:one", "title": "One", "nodes": [node("a"), node("b"), node("c")],
+         "edges": [edge("e1", "a", "b", "causes", "s2"), edge("e2", "b", "c", "part_of", "s3")]},
+        {"id": "dia:two", "title": "Two", "nodes": [node("p"), node("q"), node("r")],
+         "edges": [edge("e1", "p", "q", "produces", "s4"), edge("e2", "q", "r", "flows_to", "s5")]},
+        {"id": "dia:three", "title": "Three", "nodes": [node("m"), node("n"), node("o")],
+         "edges": [edge("e1", "m", "n", "causes", "s6"), edge("e2", "n", "o", "causes", "s6")]},
+    ]
+    return nb
+
+
+def dia_mutations() -> list[tuple[Callable[[dict[str, Any]], None], str]]:
+    """One mutation per diagram rule name; each must give exactly that rule (diagram_rules) on diagram_notebook()."""
+    cell = lambda nb, cid: next(c for c in nb["cells"] if c["id"] == cid)  # noqa: E731
+    dia = lambda nb, did: next(d for d in nb["diagrams"] if d["id"] == did)  # noqa: E731
+    graph = lambda nb: next(i for i in cell(nb, "check")["items"] if i["id"] == "g-charlie")  # noqa: E731
+
+    def node(i: str) -> dict[str, str]:
+        return {"id": i, "label": i.upper()}
+
+    def contrast(i: str, a: str, b: str) -> dict[str, Any]:
+        return {"id": i, "from": a, "to": b, "rel": "contrasts", "cite": {"span": "s4"}}
+
+    return [
+        (lambda nb: dia(nb, "dia:one").update(title=5), "diagram_schema"),
+        (lambda nb: nb["diagrams"].append(copy.deepcopy(dia(nb, "dia:one")) | {"id": "dia:four"}), "diagram_count"),
+        (lambda nb: (cell(nb, "e-alpha").pop("diagram"), dia(nb, "dia:two").update(id="dia:one"),
+                     cell(nb, "e-bravo").update(diagram="dia:one")), "diagram_id_dup"),
+        (lambda nb: dia(nb, "dia:one")["nodes"].extend(node(f"z{k}") for k in range(1, 12)), "node_count"),
+        (lambda nb: dia(nb, "dia:one").update(edges=[]), "edge_count"),
+        (lambda nb: dia(nb, "dia:one")["edges"][0].update(rel="sits_on"), "edge_rel"),
+        (lambda nb: dia(nb, "dia:one")["edges"][0].update(to="a"), "edge_self_loop"),
+        (lambda nb: dia(nb, "dia:one")["edges"].append(dict(dia(nb, "dia:one")["edges"][0], id="e9")), "edge_dup"),
+        (lambda nb: dia(nb, "dia:two")["edges"].extend([contrast("e3", "p", "q"), contrast("e4", "q", "p")]),
+         "contrasts_dup"),
+        (lambda nb: dia(nb, "dia:one")["edges"][0].pop("cite"), "edge_uncited"),
+        (lambda nb: cell(nb, "e-bravo").update(diagram="dia:nope"), "cell_diagram_unknown"),
+        (lambda nb: cell(nb, "e-bravo").update(diagram="dia:one"), "diagram_shown_twice"),
+        (lambda nb: (cell(nb, "e-bravo").pop("diagram"), cell(nb, "check").update(diagram="dia:two")),
+         "diagram_on_lab_or_check"),
+        (lambda nb: graph(nb)["answer"].update(diagram="dia:nope"), "graph_diagram_unknown"),
+        (lambda nb: graph(nb)["answer"].update(diagram="dia:one"), "graph_shows_cell_diagram"),
+        (lambda nb: graph(nb)["answer"].update(rel="contrasts"), "graph_rel_contrasts"),
+        (lambda nb: graph(nb)["answer"].update(rel="produces"), "graph_rel_no_edge"),
+        (lambda nb: graph(nb).update(concepts=["con:zulu"]), "graph_concept_not_taught"),
+        (lambda nb: cell(nb, "check")["items"].append(copy.deepcopy(graph(nb)) | {"id": "g-charlie-2"}),
+         "graph_per_concept"),
+        (lambda nb: cell(nb, "check")["items"].extend(
+            copy.deepcopy(graph(nb)) | {"id": i, "concepts": [c]}
+            for i, c in (("g-alpha", "con:alpha"), ("g-bravo", "con:bravo"))), "graph_per_lesson"),
+    ]
+
+
+def poke_random(rng: random.Random, x: Any, odd: list[Any]) -> Any:
+    """A copy of x with one random value replaced by a wrongly typed one."""
+    def paths(v: Any, at: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:
+        found = [at] if at else []
+        if isinstance(v, dict):
+            for k, w in v.items():
+                found += paths(w, at + (k,))
+        elif isinstance(v, list):
+            for k, w in enumerate(v):
+                found += paths(w, at + (k,))
+        return found
+
+    y = copy.deepcopy(x)
+    target = rng.choice(paths(y))
+    holder = y
+    for k in target[:-1]:
+        holder = holder[k]
+    holder[target[-1]] = rng.choice(odd)
+    return y
+
+
+def fuzz_diagrams(policy: dict[str, Any], rounds: int = 200) -> int:
+    """Wrongly typed values in the model's `diagrams`: build_notebook, the rules, claim_keys and part_chars raise
+    Invalid or return failures, never another exception."""
+    rng = random.Random(20261209)
+    odd: list[Any] = [None, 7, 1.5, True, "x", [], ["s1", "s2"], {}, {"id": "dia:one"}, [{"a": 1}], "dia:one",
+                      {"span": "s2"}, ["dia:one"]]
+    aliases = {f"s{k}": 1 for k in range(1, 13)}
+    base = diagram_notebook()
+
+    def built(x: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        return R.build_notebook(x, aliases, diagrams=True)[:2]
+
+    for _ in range(rounds):
+        for fn in (lambda: R.run_rules(*built(poke_random(rng, base, odd)), policy, diagrams=True),
+                   lambda: R.claim_keys(built(poke_random(rng, base, odd))[0]),
+                   lambda: R.part_chars(built(poke_random(rng, base, odd))[0]),
+                   lambda: R.diagram_rules(built(poke_random(rng, base, odd))[0])):
+            try:
+                fn()
+            except R.Invalid:
+                pass
+            except Exception as e:  # noqa: BLE001
+                where = traceback.extract_tb(e.__traceback__)[-1]
+                expect(False, f"fuzz diagrams: {type(e).__name__}: {e} at {Path(where.filename).name}:{where.lineno}")
+        CHECKS["ok"] += 1
+    return rounds
+
+
+def diagram_cases(tmp: Path, src: Path, runs: dict[str, dict[str, Any]]) -> None:
+    policy = R.a1_policy(config(src, "x")["catalogue"])
+    aliases = {f"s{k}": 1 for k in range(1, 13)}
+    # 1. the key absent: no diagram, control or config tree field in any summary of the baseline scenarios
+    for name, s in runs.items():
+        expect("diagrams" not in s and "controls" not in s and "config_tree" not in s,
+               f"{name}: no diagram keys with the cfg key absent")
+    base = diagram_notebook()
+    # 2. a valid notebook with 3 diagrams and a graph item passes; every edge is a claim key; graph needs the flag
+    expect(R.run_rules(base, [], policy, diagrams=True) == [], "the diagram notebook passes every rule")
+    expect("answer_invalid" in {x["rule"] for x in R.run_rules(base, [], policy)},
+           "a graph answer is refused without diagrams")
+    edge_keys = {(k["cell"], k["claim"]) for k in R.claim_keys(base) if k["cell"].startswith("diagram:")}
+    expect(edge_keys == {(f"diagram:{d}", e) for d in ("dia:one", "dia:two", "dia:three") for e in ("e1", "e2")},
+           "claim keys cover every edge")
+    # 3. one mutation per rule name gives exactly that rule
+    for fn, rule in dia_mutations():
+        nb = copy.deepcopy(base)
+        fn(nb)
+        got = {x["rule"] for x in R.diagram_rules(nb)}
+        expect(got == {rule}, f"diagram rule {rule} alone (got {sorted(got)})")
+        expect(rule in {x["rule"] for x in R.run_rules(nb, [], policy, diagrams=True)}, f"{rule} reaches run_rules")
+    # 4. an unknown edge alias is stripped: edge_uncited; the count before stripping includes it, the claims do not
+    raw = copy.deepcopy(base)
+    raw["diagrams"][0]["edges"][0]["cite"] = {"span": "s999"}
+    nb, strips = R.build_notebook(raw, aliases, diagrams=True)[:2]
+    expect({"cell": "diagram:dia:one", "where": "edge:e1"} in strips, "an unknown edge alias is stripped")
+    expect("edge_uncited" in {x["rule"] for x in R.diagram_rules(nb)}, "the stripped edge gives edge_uncited")
+    expect(nb["_edges_before_strip"] == 6 and sum(1 for k in R.claim_keys(nb) if k["cell"].startswith("diagram:")) == 5,
+           "edges before strip counts it; edge claims do not")
+    # 5. a fake run with diagrams on (A6): fact_check, review, revise and prerequisites see them; F.json holds them
+    s, f = run(tmp, src, "d05-fake", {"adversarial_review": ["blocking", "ok"]}, diagrams=DIAGRAMS_ON)
+    expect(s["stop"] == "passed" and s["loops"] == 1, "d05 a loop runs with the diagrams on")
+    for stage, payload in f.payloads:
+        if stage in ("fact_check", "adversarial_review", "prerequisites", "revise"):
+            expect(len(payload["notebook"].get("diagrams", [])) == 3, f"d05 {stage} sees the diagrams")
+    final_f = json.loads((tmp / "text" / "d05-fake" / "F.json").read_text(encoding="utf-8"))
+    expect(len(final_f.get("diagrams", [])) == 3 and s["diagrams"]["final_count"] == 3, "d05 F holds 3 diagrams")
+    # 6. an edge judged unsupported starts a loop; all supported: the last report on the final M' supports every edge
+    s6, _ = run(tmp, src, "d06-edge", {"fact_check": ["edge_unsupported", "ok"]}, diagrams=DIAGRAMS_ON)
+    d6 = s6["diagrams"]
+    expect(s6["loops"] == 1 and d6["edge_claims"] == 6 and d6["edge_supported_last"] == d6["edge_claims"],
+           "d06 an unsupported edge loops; the last report supports every edge")
+    expect(d6["edge_verdicts_last"] == {"supported": 6, "unsupported": 0, "contradicted": 0}
+           and d6["last_report_on_final"] is True, "d06 verdict counts on the final M'")
+    shas = [c["nb_sha"] for c in s6["calls"] if c["stage"] == "fact_check"]
+    final_sha = R.sha256_text(json.dumps(pipeline.Run.compact(R.build_notebook(base, aliases, diagrams=True)[0]),
+                                         sort_keys=True))
+    expect(len(shas) == 2 and shas == [final_sha, final_sha],
+           "each valid fact report records the notebook it judged (the fake revise returns the same notebook)")
+    # 7. B7: loop 2's fact_check is refused; a measurement-only fact_check then judges the final M'; if that is
+    # refused too, last_report_on_final is False and the stop is unchanged. The reserves come from a probe run.
+    script7 = {"draft": ["ok"], "fact_check": ["ok"], "adversarial_review": ["blocking", "blocking", "ok"]}
+    s0, _ = run(tmp, src, "d07-rehearsal", {**script7, "revise": ["ok", "edit"]}, cap=1000.0, diagrams=DIAGRAMS_ON)
+    probe = pipeline.Run(config(src, "d07-probe", diagrams=DIAGRAMS_ON), Fake({}, dia=True), tmp / "probe7",
+                         tmp / "probe7-text")
+    n = probe.nb_chars(R.build_notebook(base, aliases, diagrams=True)[0])
+    need2 = probe.planned(["revise", "fact_check", "adversarial_review", "prerequisites"], n)
+    r_pre, r_fc = probe.planned(["prerequisites"], n), probe.planned(["fact_check"], n)
+    expect(stages(s0)[6] == "revise", "d07 the rehearsal's second revise is call 7")
+    spent_before, second_revise = sum(c["total_cost_usd"] for c in s0["calls"][:6]), s0["calls"][6]["total_cost_usd"]
+    # the draft is planned against twice its output cap (compile), so the cap covers that too; `slack` is the cap
+    # above the spend before the second revise, which is what the window below is set against
+    slack = max(need2 + 0.01, probe.planned(["draft", "fact_check", "adversarial_review", "prerequisites"],
+                                            pipeline.STAGES["draft"][1] * 2))
+    cap7 = spent_before + slack
+    for name, left, measured in (("d07-measured", r_pre + r_fc + 0.05, True), ("d07-refused", r_pre + 0.5 * r_fc, False)):
+        s7, _ = run(tmp, src, name, {**script7, "revise": ["ok", "dear_edit"]}, cap=cap7,
+                    extra=slack - second_revise - left, diagrams=DIAGRAMS_ON)
+        expect(s7["stop"] == "budget_refused" and s7["stop_stage"] == "fact_check" and s7["loops"] == 2,
+               f"{name}: loop 2's fact_check is refused")
+        expect(s7["diagrams"]["last_report_on_final"] is measured, f"{name}: the measurement on the final M'")
+        if measured:
+            expect(stages(s7)[-2:] == ["fact_check", "prerequisites"] and s7["calls"][-2]["measure_only"]
+                   and s7["unmeasured"] == [], f"{name}: the measurement-only fact_check runs before prerequisites")
+        else:
+            expect(s7["unmeasured"] == ["fact_check_final:refused"] and s7["prerequisites"] is not None,
+                   f"{name}: a refused measurement is unmeasured; prerequisites still run")
+    # 8. controls: the diagram request, only with the key on
+    s8, _ = run(tmp, src, "d08-controls", {}, diagrams=DIAGRAMS_ON)
+    expect(s8["controls"] == {"diagram_request": True}, "controls hold the diagram request")
+    # 9. wrongly typed diagrams values
+    fuzz_diagrams(policy)
+    # 10. config_tree (A13) is carried by summary.json, the normal and the source_mismatch writers, only when in cfg
+    cfg = config(src, "a13-tree") | {"config_tree": "0" * 64}
+    asyncio.run(pipeline.compile_lesson(cfg, Fake({}), tmp / "a13" / "results", tmp / "a13" / "text"))
+    expect(json.loads((tmp / "a13" / "results" / "summary.json").read_text())["config_tree"] == "0" * 64,
+           "A13 config_tree in summary.json")
+    mismatch = cfg | {"source_sha256": "0" * 64, "run_id": "a13-mismatch"}
+    asyncio.run(pipeline.compile_lesson(mismatch, Fake({}), tmp / "a13m" / "results", tmp / "a13m" / "text"))
+    expect(json.loads((tmp / "a13m" / "results" / "summary.json").read_text())["stop"] == "source_mismatch"
+           and json.loads((tmp / "a13m" / "results" / "summary.json").read_text())["config_tree"] == "0" * 64,
+           "A13 config_tree on the source_mismatch early return")
+
+
 # ---------------------------------------------------------------- the harness baseline (review A12)
 
 BASELINE = Path(__file__).with_name("dryrun_baseline.json")
@@ -749,6 +980,7 @@ def main() -> None:
         evaluator_cases(runs)
         driver_cases(tmp, runs)
         remeasure_cases(tmp, src)
+        diagram_cases(tmp, src, runs)
         summaries = list((tmp / "results").glob("*/summary.json"))
         n_calls = sum(len(json.loads(p.read_text())["calls"]) for p in summaries)
     expect(BASELINE.exists(), "dryrun_baseline.json is missing: run dryrun.py --write-baseline")

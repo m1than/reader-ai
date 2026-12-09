@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,18 @@ TEACHES_MAX, CHECK_ITEMS_MAX, ITEMS_PER_CONCEPT = 10, 20, 2  # ADR-0041 Decision
 PREREQ_PER_CONCEPT_MAX = 5  # chosen for the spike: bounds the prerequisites output
 NOTEBOOK_KINDS = {"diagnostic", "route", "explain", "changed", "erratum", "tradeoff", "lab", "recall", "notes", "open",
                   "check", "principle_pair"}
+# ADR-0047 D2 and D3 (cfg key `diagrams`); the limits are ADR-0047's (chosen values there)
+REL_VALUES = ("causes", "part_of", "produces", "flows_to", "contrasts")
+DIAGRAM_ID_RE = re.compile(r"^dia:[A-Za-z0-9_-]{1,60}$")  # `dia:` and at most 64 characters
+ELEMENT_ID_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")  # node and edge ids
+DIAGRAMS_MAX = 3
+NODES_MIN, NODES_MAX, EDGES_MIN, EDGES_MAX = 2, 12, 1, 16
+GRAPH_PER_CONCEPT_MAX, GRAPH_PER_LESSON_MAX = 1, 2
+DIAGRAM_RULES = frozenset({
+    "diagram_schema", "diagram_count", "diagram_id_dup", "node_count", "edge_count", "edge_rel", "edge_self_loop",
+    "edge_dup", "contrasts_dup", "edge_uncited", "cell_diagram_unknown", "diagram_shown_twice",
+    "diagram_on_lab_or_check", "graph_diagram_unknown", "graph_shows_cell_diagram", "graph_rel_contrasts",
+    "graph_rel_no_edge", "graph_concept_not_taught", "graph_per_concept", "graph_per_lesson"})
 
 
 class Invalid(Exception):
@@ -80,10 +93,13 @@ def parse_json(text: str) -> Any:
         raise Invalid(f"json: {e.msg} at {e.pos}") from None
 
 
-def build_notebook(raw: Any, aliases: dict[str, int]) -> tuple[dict[str, Any], list[dict[str, Any]], bool]:
+def build_notebook(raw: Any, aliases: dict[str, int], diagrams: bool = False
+                   ) -> tuple[dict[str, Any], list[dict[str, Any]], bool]:
     """Compact output -> M' (FR-PIPELINE-3 shape plus `teaches`): validates the envelope, strips citations of unknown
     aliases (FR-PIPELINE-7, recorded as the strip list) and drops model-written `arms`, `provenance`, `verified` and
-    `credibility` (FR-PIPELINE-3; ADR-0044 Decision 7). Returns (notebook, strip list, arms_dropped)."""
+    `credibility` (FR-PIPELINE-3; ADR-0044 Decision 7). With `diagrams` the model's `diagrams` are kept (ADR-0047 D2),
+    their edge cites stripped the same way, and the edge count before stripping is kept as `_edges_before_strip`
+    (a harness-only key that `Run.compact` drops). Returns (notebook, strip list, arms_dropped)."""
     if not isinstance(raw, dict) or not isinstance(raw.get("cells"), list) or not raw["cells"]:
         raise Invalid("notebook: no cells")
     arms_dropped = "arms" in raw
@@ -108,7 +124,34 @@ def build_notebook(raw: Any, aliases: dict[str, int]) -> tuple[dict[str, Any], l
                     kept.append(c)
             holder["citations"] = kept
         nb["cells"].append(cell)
+    if diagrams:
+        ds = raw.get("diagrams")
+        if not isinstance(ds, list):
+            raise Invalid("notebook: diagrams")
+        before, dia_strips = _strip_diagram_cites(ds, aliases)
+        nb["diagrams"] = ds
+        nb["_edges_before_strip"] = before
+        strips += dia_strips
     return nb, strips, arms_dropped
+
+
+def _strip_diagram_cites(diagrams: list[Any], aliases: dict[str, int]) -> tuple[int, list[dict[str, Any]]]:
+    """An edge cite whose span is not a known alias is removed; returns (edges before stripping, strip list)."""
+    before, strips = 0, []
+    for d in diagrams:
+        if not isinstance(d, dict) or not isinstance(d.get("edges"), list):
+            continue
+        before += len(d["edges"])
+        for e in d["edges"]:
+            if not isinstance(e, dict):
+                continue
+            cite = e.get("cite")
+            if isinstance(cite, dict) and isinstance(cite.get("span"), str) and cite["span"] in aliases:
+                continue
+            if "cite" in e:
+                e.pop("cite")
+                strips.append({"cell": f"diagram:{d.get('id')}", "where": f"edge:{e.get('id')}"})
+    return before, strips
 
 
 def _citation_holders(cell: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
@@ -158,10 +201,13 @@ def a1_concepts(teaches: Any, max_concepts: int = A1_MAX_CONCEPTS) -> list[str]:
 
 # ---------------------------------------------------------------- rules (code, $0)
 
-def _answer_ok(a: Any) -> bool:
+def _answer_ok(a: Any, graph: bool = False) -> bool:
     if not isinstance(a, dict):
         return False
     t = a.get("type")
+    if t == "graph":  # ADR-0047 D3: a check item's answer, accepted only with the `diagrams` key; not in MACHINE
+        return graph and set(a) == {"type", "diagram", "rel"} and isinstance(a["diagram"], str) \
+            and isinstance(a["rel"], str)
     if t == "choice":
         o, c = a.get("options"), a.get("correct")
         return (set(a) == {"type", "options", "correct"} and isinstance(o, list) and 2 <= len(o) <= 10
@@ -196,12 +242,16 @@ def _safe(x: Any) -> str | None:
     return x if isinstance(x, str) and ID_SAFE_RE.match(x) else None
 
 
-def run_rules(nb: dict[str, Any], strips: list[dict[str, Any]], policy: dict[str, Any]) -> list[dict[str, Any]]:
-    """The spike's `rules` stage over M'. A non-empty list fails the check. Ids in the rows are id-shaped or null."""
-    return [{k: (v if k == "rule" else _safe(v)) for k, v in row.items()} for row in _rules(nb, strips, policy)]
+def run_rules(nb: dict[str, Any], strips: list[dict[str, Any]], policy: dict[str, Any],
+              diagrams: bool = False) -> list[dict[str, Any]]:
+    """The spike's `rules` stage over M'. A non-empty list fails the check. Ids in the rows are id-shaped or null.
+    `diagrams` (cfg key) adds the graph answer type and the ADR-0047 diagram rules."""
+    return [{k: (v if k == "rule" else _safe(v)) for k, v in row.items()}
+            for row in _rules(nb, strips, policy, diagrams)]
 
 
-def _rules(nb: dict[str, Any], strips: list[dict[str, Any]], policy: dict[str, Any]) -> list[dict[str, Any]]:
+def _rules(nb: dict[str, Any], strips: list[dict[str, Any]], policy: dict[str, Any],
+           diagrams: bool = False) -> list[dict[str, Any]]:
     f: list[dict[str, Any]] = []
 
     def fail(rule: str, cell: str | None = None, item: str | None = None, concept: str | None = None) -> None:
@@ -265,7 +315,7 @@ def _rules(nb: dict[str, Any], strips: list[dict[str, Any]], policy: dict[str, A
         if con is None or not isinstance(iid, str) or not SLUG_RE.match(iid) or not isinstance(it.get("text"), str):
             fail("item_invalid", cid, iid)
             continue
-        if not _answer_ok(it.get("answer")):
+        if not _answer_ok(it.get("answer"), diagrams):
             fail("answer_invalid", cid, iid, con)
             continue
         if con not in taught:
@@ -276,6 +326,8 @@ def _rules(nb: dict[str, Any], strips: list[dict[str, Any]], policy: dict[str, A
         if graded.get(con, 0) < ITEMS_PER_CONCEPT:
             fail("concept_items_missing", None, None, con)
     f.extend(a1_rules(nb, a1_concepts(teaches, policy.get("max_concepts", A1_MAX_CONCEPTS)), policy))
+    if diagrams:
+        f.extend(diagram_rules(nb))
     return f
 
 
@@ -347,6 +399,147 @@ def a1_rules(nb: dict[str, Any], planned: list[str], policy: dict[str, Any]) -> 
     return out
 
 
+# ---------------------------------------------------------------- diagrams (ADR-0047 D2, D3; cfg key `diagrams`)
+
+def diagram_rules(nb: dict[str, Any]) -> list[dict[str, Any]]:
+    """The diagram specs, the cells that show them and the graph items that name them, over M' (rows as in _rules).
+    A diagram whose shape is broken fails `diagram_schema` and is not checked further."""
+    out: list[dict[str, Any]] = []
+
+    def fail(rule: str, cell: str | None = None, item: str | None = None, concept: str | None = None) -> None:
+        out.append({"rule": rule, "cell": cell, "item": item, "concept": concept})
+
+    diagrams = nb.get("diagrams")
+    if not isinstance(diagrams, list):
+        fail("diagram_schema")
+        return out
+    if len(diagrams) > DIAGRAMS_MAX:
+        fail("diagram_count")
+    known: dict[str, dict[str, Any]] = {}
+    for d in diagrams:
+        did = d.get("id") if isinstance(d, dict) else None
+        if not isinstance(did, str):
+            fail("diagram_schema")
+            continue
+        if did in known:
+            fail("diagram_id_dup", f"diagram:{did}")
+        else:
+            known[did] = d
+        if not DIAGRAM_ID_RE.match(did) or not _well_formed(d):
+            fail("diagram_schema", f"diagram:{did}")
+            continue
+        _check_diagram(d, fail)
+    taught = {x for x in nb["teaches"] if isinstance(x, str)} if isinstance(nb.get("teaches"), list) else set()
+    shown: dict[str, list[Any]] = {}
+    for c in nb["cells"]:
+        if "diagram" not in c:
+            continue
+        if c.get("kind") not in ("explain", "tradeoff"):
+            fail("diagram_on_lab_or_check", c.get("id"))
+            continue
+        did = c["diagram"]
+        if not isinstance(did, str) or did not in known:
+            fail("cell_diagram_unknown", c.get("id"))
+            continue
+        shown.setdefault(did, []).append(c.get("id"))
+    for did, cids in shown.items():
+        if len(cids) > 1:
+            fail("diagram_shown_twice", f"diagram:{did}")
+    per_concept: dict[str, int] = {}
+    graphs = 0
+    for c in nb["cells"]:
+        for it in (c["items"] if c.get("kind") == "check" and isinstance(c.get("items"), list) else []):
+            ans = it.get("answer") if isinstance(it, dict) else None
+            if not isinstance(ans, dict) or ans.get("type") != "graph":
+                continue
+            iid, con = it.get("id"), _one_concept(it)
+            graphs += 1
+            if con is not None:
+                per_concept[con] = per_concept.get(con, 0) + 1
+                if con not in taught:
+                    fail("graph_concept_not_taught", None, iid, con)
+            gid, rel = ans.get("diagram"), ans.get("rel")
+            if not isinstance(gid, str) or gid not in known:
+                fail("graph_diagram_unknown", None, iid, con)
+                continue
+            if gid in shown:
+                fail("graph_shows_cell_diagram", f"diagram:{gid}", iid, con)
+            if rel == "contrasts":
+                fail("graph_rel_contrasts", f"diagram:{gid}", iid, con)
+            elif not any(isinstance(e, dict) and e.get("rel") == rel for e in _edges_of(known[gid])):
+                fail("graph_rel_no_edge", f"diagram:{gid}", iid, con)
+    for con, k in per_concept.items():
+        if k > GRAPH_PER_CONCEPT_MAX:
+            fail("graph_per_concept", None, None, con)
+    if graphs > GRAPH_PER_LESSON_MAX:
+        fail("graph_per_lesson")
+    return out
+
+
+def _edges_of(d: dict[str, Any]) -> list[Any]:
+    return d["edges"] if isinstance(d.get("edges"), list) else []
+
+
+def _well_formed(d: Any) -> bool:
+    """The shape of one diagram spec: id-shaped node and edge ids, labels and titles as strings, every edge between
+    two of the diagram's nodes, unique node and edge ids."""
+    if not isinstance(d, dict) or not isinstance(d.get("title"), str):
+        return False
+    nodes, edges = d.get("nodes"), d.get("edges")
+    if not isinstance(nodes, list) or not isinstance(edges, list):
+        return False
+    if not all(isinstance(n, dict) and isinstance(n.get("id"), str) and ELEMENT_ID_RE.match(n["id"])
+               and isinstance(n.get("label"), str) for n in nodes):
+        return False
+    node_ids = [n["id"] for n in nodes]
+    if len(set(node_ids)) != len(node_ids):
+        return False
+    if not all(isinstance(e, dict) and all(isinstance(e.get(k), str) for k in ("id", "from", "to", "rel"))
+               and ELEMENT_ID_RE.match(e["id"]) and e["from"] in node_ids and e["to"] in node_ids for e in edges):
+        return False
+    edge_ids = [e["id"] for e in edges]
+    return len(set(edge_ids)) == len(edge_ids)
+
+
+def _check_diagram(d: dict[str, Any], fail: Callable[..., None]) -> None:
+    cid = f"diagram:{d['id']}"
+    if not NODES_MIN <= len(d["nodes"]) <= NODES_MAX:
+        fail("node_count", cid)
+    if not EDGES_MIN <= len(d["edges"]) <= EDGES_MAX:
+        fail("edge_count", cid)
+    triples: set[tuple[str, str, str]] = set()
+    pairs: set[frozenset[str]] = set()
+    for e in d["edges"]:
+        eid, a, b, rel = e["id"], e["from"], e["to"], e["rel"]
+        if rel not in REL_VALUES:
+            fail("edge_rel", cid, eid)
+        if a == b:
+            fail("edge_self_loop", cid, eid)
+        if (a, b, rel) in triples:
+            fail("edge_dup", cid, eid)
+        triples.add((a, b, rel))
+        if rel == "contrasts":  # symmetric: the reverse pair is a duplicate too
+            if frozenset((a, b)) in pairs:
+                fail("contrasts_dup", cid, eid)
+            pairs.add(frozenset((a, b)))
+        cite = e.get("cite")
+        if not (isinstance(cite, dict) and isinstance(cite.get("span"), str)):
+            fail("edge_uncited", cid, eid)  # no cite, or one stripped for an unknown alias
+
+
+def edge_verdicts(raw: dict[str, Any], aliases: dict[str, int]) -> dict[str, int]:
+    """The verdict counts of the diagram edges in a fact report that check_fact_report has accepted: a `supported`
+    verdict without a known span is counted as `unsupported`, as check_fact_report forces it."""
+    out = {"supported": 0, "unsupported": 0, "contradicted": 0}
+    for v in raw["verdicts"]:
+        if v["cell"].startswith("diagram:"):
+            verdict = v["verdict"]
+            if verdict == "supported" and (not v["spans"] or any(s not in aliases for s in v["spans"])):
+                verdict = "unsupported"
+            out[verdict] += 1
+    return out
+
+
 # ---------------------------------------------------------------- fact-check, review, prerequisites reports
 
 def claim_keys(nb: dict[str, Any]) -> list[dict[str, Any]]:
@@ -362,6 +555,15 @@ def claim_keys(nb: dict[str, Any]) -> list[dict[str, Any]]:
         elif c["kind"] == "check" and isinstance(c.get("items"), list):
             keys += [{"cell": c["id"], "claim": it["id"]} for it in c["items"]
                      if isinstance(it, dict) and isinstance(it.get("principle"), dict) and isinstance(it.get("id"), str)]
+    # ADR-0047 D2: each diagram edge is a claim with its cite. The harness resolves an edge cite by alias, as for
+    # claims; there is no quote_sha256 (V.diagram-server open_points). A stripped cite is no claim.
+    ds = nb.get("diagrams")
+    for d in ds if isinstance(ds, list) else []:
+        if not isinstance(d, dict) or not isinstance(d.get("id"), str):
+            continue
+        keys += [{"cell": f"diagram:{d['id']}", "claim": e["id"]} for e in _edges_of(d)
+                 if isinstance(e, dict) and isinstance(e.get("id"), str) and isinstance(e.get("cite"), dict)
+                 and isinstance(e["cite"].get("span"), str)]
     return keys
 
 
@@ -468,7 +670,10 @@ def strip_arms(nb: dict[str, Any], policy: dict[str, Any]) -> tuple[dict[str, An
     removed = [c["id"] for c in nb["cells"] if c["kind"] == "principle_pair" and "A1" in policy["arm_skills"]
                and arms.get(_one_concept(c) or "") == "control"]
     cells = [c for c in nb["cells"] if c["id"] not in removed]
-    return {"teaches": teaches, "arms": arms, "cells": cells}, removed
+    out: dict[str, Any] = {"teaches": teaches, "arms": arms, "cells": cells}
+    if "diagrams" in nb:
+        out["diagrams"] = nb["diagrams"]
+    return out, removed
 
 
 def arm_invariant(f: dict[str, Any]) -> bool:
@@ -488,9 +693,14 @@ def part_chars(nb: dict[str, Any]) -> dict[str, Any]:
     pairs = [c for c in nb["cells"] if c["kind"] == "principle_pair"]
     items = [it for c in nb["cells"] if c["kind"] == "check" and isinstance(c.get("items"), list)
              for it in c["items"]]
-    return {"total": size({"teaches": nb.get("teaches"), "cells": nb["cells"]}),
-            "a1_cells": sum(size(p) for p in pairs), "a1_concepts": len({_one_concept(p) for p in pairs} - {None}),
-            "items": sum(size(i) for i in items), "n_items": len(items),
-            "teaches": len(nb["teaches"]) if isinstance(nb.get("teaches"), list) else 0,
-            "cells": len(nb["cells"]),
-            "kinds": {k: sum(1 for c in nb["cells"] if c["kind"] == k) for k in sorted(NOTEBOOK_KINDS)}}
+    # With the `diagrams` key (ADR-0047) the diagrams are part of the lesson's characters, so the total includes them.
+    lesson = {"teaches": nb.get("teaches"), "cells": nb["cells"]}
+    out = {"total": size(lesson | ({"diagrams": nb["diagrams"]} if "diagrams" in nb else {})),
+           "a1_cells": sum(size(p) for p in pairs), "a1_concepts": len({_one_concept(p) for p in pairs} - {None}),
+           "items": sum(size(i) for i in items), "n_items": len(items),
+           "teaches": len(nb["teaches"]) if isinstance(nb.get("teaches"), list) else 0,
+           "cells": len(nb["cells"]),
+           "kinds": {k: sum(1 for c in nb["cells"] if c["kind"] == k) for k in sorted(NOTEBOOK_KINDS)}}
+    if "diagrams" in nb:
+        out["diagrams"] = size(nb["diagrams"])
+    return out
