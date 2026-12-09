@@ -48,6 +48,9 @@ MISSION_CONTEXTS_MAX = 3
 MISSION_WHERE_MAX = 120
 MISSION_HOW_MAX = 200
 NOTEBOOK_CAP_MAX = 64000
+# The three files prep reads from the working tree (skills, pricing, lesson); each must be a prereg input.
+PREP_READS = ("spec/fixtures/SRV-SKILLS/skills.yaml", "spec/fixtures/SRV-AGENT/pricing.yaml",
+              "spikes/compile-cost/lesson-L02.json")
 
 
 # ---------------------------------------------------------------- prereg
@@ -65,6 +68,12 @@ def load_prereg(path: Path) -> dict[str, Any]:
     missing = sorted(TOP_REQUIRED - set(p))
     if missing:
         raise ValueError(f"prereg: key(s) {missing} are required")
+    for key in ("run_cap_usd", "lifetime_cap_usd"):
+        if not _is_number(p[key]):
+            raise ValueError(f"prereg: {key} must be a number")
+    for key in ("runs", "voids_allowed"):
+        if not (isinstance(p[key], int) and not isinstance(p[key], bool)):
+            raise ValueError(f"prereg: {key} must be an integer")
     if kind == "compile":
         missing = sorted(COMPILE_ONLY - set(p))
         if missing:
@@ -80,6 +89,10 @@ def load_prereg(path: Path) -> dict[str, Any]:
     p.setdefault("requires", None)
     p.setdefault("same_harness_as", None)
     return p
+
+
+def _is_number(x: Any) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
 
 
 def _check_cfg(cfg: Any) -> None:
@@ -124,7 +137,9 @@ def harness_tree(prereg: dict[str, Any], repo: Path, commit: str) -> str:
 
 
 def clean(prereg: dict[str, Any], repo: Path) -> list[str]:
-    out = _git(repo, "status", "--porcelain", "--untracked-files=all", "--", *prereg["clean_paths"])
+    # review BLOCKING 2: the config tree covers the inputs too, so a dirty input is dirty
+    paths = list(prereg["clean_paths"]) + list(prereg["inputs"])
+    out = _git(repo, "status", "--porcelain", "--untracked-files=all", "--", *paths)
     allowed = set(prereg["dirty_allowed"])
     return [line[3:] for line in out.splitlines() if line[3:] not in allowed]
 
@@ -155,6 +170,11 @@ def _task_rows(progress: dict[str, Any], prereg: dict[str, Any]) -> list[dict[st
     return [r for r in progress["budget"]["ledger"] if r.get("task") == prereg["task"]]
 
 
+def _names_run(run_id: str, what: str) -> bool:
+    """True when `what` names run_id as a whole word (run R1 is not named by a row for R10)."""
+    return re.search(rf"(?<!\w){re.escape(run_id)}(?!\w)", what) is not None
+
+
 def unledgered(results: Path, progress: dict[str, Any], prereg: dict[str, Any]) -> float:
     """Spend of the run dirs in results/ that no ledger row of this task names (by run id in `what`)."""
     if not results.exists():
@@ -162,7 +182,7 @@ def unledgered(results: Path, progress: dict[str, Any], prereg: dict[str, Any]) 
     rows = _task_rows(progress, prereg)
     total = 0.0
     for d in sorted(results.iterdir()):
-        if d.is_dir() and not any(d.name in str(r.get("what", "")) for r in rows):
+        if d.is_dir() and not any(_names_run(d.name, str(r.get("what", ""))) for r in rows):
             total += spent_in(d, prereg)
     return total
 
@@ -243,13 +263,14 @@ def _harness_void(s: dict[str, Any], prereg: dict[str, Any], results: Path) -> b
 def _config_chain(runs: list[dict[str, Any]], head_tree: str, prereg: dict[str, Any],
                   results: Path) -> tuple[list[str], dict[str, Any] | None]:
     """Allowed tree changes (their log lines), and the run after which a change is blocked, if any."""
-    measured_exists = any(not voids(s, prereg) for s in runs)
     seq = runs + [{"run_id": "HEAD", "config_tree": head_tree}]
     lines: list[str] = []
-    for prev, nxt in zip(seq, seq[1:]):
+    for i, (prev, nxt) in enumerate(zip(seq, seq[1:])):
         if prev["config_tree"] == nxt["config_tree"]:
             continue
-        if measured_exists or not _harness_void(prev, prereg, results):
+        # review BLOCKING 1: "no measured run yet" is judged up to and including prev, not over all runs
+        measured_before = any(not voids(s, prereg) for s in runs[: i + 1])
+        if measured_before or not _harness_void(prev, prereg, results):
             return lines, prev
         lines.append(f"config tree {prev['config_tree'][:12]} -> {nxt['config_tree'][:12]} "
                      f"after harness void {prev['run_id']}")
@@ -287,7 +308,9 @@ def decide(summaries: list[dict[str, Any]], verdicts: dict[str, str], progress: 
             return f"blocked:harness tree {got} is not the approved harness tree of {other}"
     _, bad = _config_chain(runs, head_tree, prereg, results)  # line 3
     if bad is not None:
-        paths = changed(str(bad.get("commit", ""))) if changed else []
+        if not bad.get("commit"):
+            return f"blocked:run {bad['run_id']} has no commit"
+        paths = changed(str(bad["commit"])) if changed else []
         return (f"blocked:configuration changed after run {bad['run_id']} (paths {' '.join(paths)}): "
                 "a new pre-registration")
     measured = [s for s in runs if not voids(s, prereg)]
@@ -376,6 +399,9 @@ def prep(prereg: dict[str, Any], out: Path, run_id: str, commit: str, tree: str,
     if prereg["kind"] != "compile":
         raise SystemExit("prep is for kind compile; a bench prereg is run by its bench runner "
                          "(e2e/live/slice.sh, the tutor-bench step)")
+    for read in PREP_READS:  # review BLOCKING 2: what prep reads from the working tree must be in the tree
+        if read not in prereg["inputs"]:
+            raise SystemExit(f"prep reads {read}, which is not in the prereg inputs")
     if prereg["mission_required"] and mission is None:
         raise SystemExit("mission: this prereg requires --mission FILE")
     mission_obj = None
@@ -387,9 +413,10 @@ def prep(prereg: dict[str, Any], out: Path, run_id: str, commit: str, tree: str,
             raise SystemExit("mission: the private dir is inside the repository")
         if _inside_repo(out):
             raise SystemExit("mission: the config file is inside the repository; it holds the mission")
-    catalogue = yaml.safe_load((REPO / "spec/fixtures/SRV-SKILLS/skills.yaml").read_text(encoding="utf-8"))
-    pricing = yaml.safe_load((REPO / "spec/fixtures/SRV-AGENT/pricing.yaml").read_text(encoding="utf-8"))["models"]
-    lesson = json.loads((REPO / "spikes/compile-cost/lesson-L02.json").read_text(encoding="utf-8"))
+    skills_path, pricing_path, lesson_path = PREP_READS
+    catalogue = yaml.safe_load((REPO / skills_path).read_text(encoding="utf-8"))
+    pricing = yaml.safe_load((REPO / pricing_path).read_text(encoding="utf-8"))["models"]
+    lesson = json.loads((REPO / lesson_path).read_text(encoding="utf-8"))
     inputs = {p: hashlib.sha256((REPO / p).read_bytes()).hexdigest() for p in prereg["inputs"]}
     cfg: dict[str, Any] = {
         "run_id": run_id, "commit": commit, "config_tree": tree, "prereg": prereg["tag"],
@@ -442,7 +469,10 @@ def bench_spend(bench_dir: Path, run_dir: Path) -> float:
     for r in records:
         state = r.get("state")
         r_usd = float(r.get("usd") or 0)
-        if state not in TERMINAL or (state == "expired" and r_usd == 0):
+        if state not in TERMINAL:  # bench.ts mayAsk: a non-terminal record counts max(usd, the question cap)
+            usd += max(r_usd, BENCH_BOUND_USD)
+            charged_at_bound += 1
+        elif state == "expired" and r_usd == 0:
             usd += BENCH_BOUND_USD
             charged_at_bound += 1
         else:
@@ -489,6 +519,9 @@ def _evaluate(spike: Path) -> Any | None:
 def log_line(prereg: dict[str, Any], run_dir: Path, who: str, command: str, commit: str, outcome: str) -> str:
     # Coordinator 2026-12-09 #3: the driver defines no F. The spike's evaluate.py may define F(summary) -> float | None
     # (the name chosen here); when it does not, the log says n/a. The formula lives only in each spike's evaluate.py.
+    cfg_file = run_dir / "config.json"  # review: the run's own commit, from its config.json, when there is one
+    if cfg_file.exists():
+        commit = str(json.loads(cfg_file.read_text(encoding="utf-8")).get("commit", commit))
     s = _summary(run_dir)
     stop = s.get("stop") if s is not None else "no_summary"
     mod = _evaluate(run_dir.parent.parent)  # run dirs are <spike>/results/<run_id>
@@ -525,11 +558,20 @@ def _load_summaries(results: Path, prereg: dict[str, Any]) -> list[dict[str, Any
     return out
 
 
+def _results_of(prereg_path: Path, given: Path) -> Path:
+    """The results directory is always <spike>/results, the one beside prereg.json; another path is refused."""
+    expected = prereg_path.resolve().parent / "results"
+    if given.resolve() != expected:
+        raise SystemExit(f"results must be {expected}, not the path given")
+    return expected
+
+
 def _cmd_next(a: argparse.Namespace) -> int:
     # Coordinator 2026-12-09 #6: the spike directory is the one holding prereg.json; its evaluate.py gives the verdicts.
+    results = _results_of(a.prereg, a.results)
     prereg = load_prereg(a.prereg)
     progress = yaml.safe_load(a.progress.read_text(encoding="utf-8"))
-    summaries = _load_summaries(a.results, prereg)
+    summaries = _load_summaries(results, prereg)
     mod = _evaluate(a.prereg.parent)
     if mod is None or not hasattr(mod, "run_outcome"):
         raise SystemExit("next: the spike's evaluate.py must define run_outcome(summary, all_summaries)")
@@ -537,12 +579,13 @@ def _cmd_next(a: argparse.Namespace) -> int:
     head = _head()
     head_tree = config_tree(prereg, REPO, head)
     head_h = harness_tree(prereg, REPO, head) if prereg["same_harness_as"] else None
-    for line in config_change_lines(summaries, head_tree, prereg, a.results):
+    for line in config_change_lines(summaries, head_tree, prereg, results):
         print(line, file=sys.stderr)
-    print(decide(summaries, verdicts, progress, prereg, a.results, head_tree,
-                 lifetime_spent(a.results, progress, prereg), unledgered(a.results, progress, prereg),
+    config_paths = list(prereg["clean_paths"]) + list(prereg["inputs"])
+    print(decide(summaries, verdicts, progress, prereg, results, head_tree,
+                 lifetime_spent(results, progress, prereg), unledgered(results, progress, prereg),
                  datetime.now(UTC).date(), head_harness_tree=head_h,
-                 changed=lambda c: _git(REPO, "diff", "--name-only", c, "HEAD").split()))
+                 changed=lambda c: _git(REPO, "diff", "--name-only", c, "HEAD", "--", *config_paths).split()))
     return 0
 
 
@@ -617,10 +660,11 @@ def main(argv: list[str] | None = None) -> int:
         print(round(spent_in(a.run_dir, load_prereg(a.prereg)), 6))
         return 0
     if a.cmd == "covered":
+        results = _results_of(a.prereg, a.results)
         prereg = load_prereg(a.prereg)
         progress = yaml.safe_load(a.progress.read_text(encoding="utf-8"))
-        why = covered(progress, prereg, lifetime_spent(a.results, progress, prereg),
-                      unledgered(a.results, progress, prereg), datetime.now(UTC).date())
+        why = covered(progress, prereg, lifetime_spent(results, progress, prereg),
+                      unledgered(results, progress, prereg), datetime.now(UTC).date())
         print("covered" if why is None else f"blocked:{why}")
         return 0
     if a.cmd == "clean":

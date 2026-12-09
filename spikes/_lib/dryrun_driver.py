@@ -25,6 +25,8 @@ TAG = "t-2026"
 SHA = "ab" * 32
 TODAY = date(2026, 12, 10)
 RESULTS: list[tuple[str, bool]] = []
+READS = ("spec/fixtures/SRV-SKILLS/skills.yaml", "spec/fixtures/SRV-AGENT/pricing.yaml",
+         "spikes/compile-cost/lesson-L02.json")  # the three files prep reads; default prereg inputs
 
 
 def check(name: str, cond: bool) -> None:
@@ -52,7 +54,7 @@ def mk_prereg(**kw: Any) -> dict[str, Any]:
     p: dict[str, Any] = {
         "task": "V.test", "tag": TAG, "permission": ["k"], "funding": "live_runs_usd", "kind": "compile",
         "run_cap_usd": 8.0, "lifetime_cap_usd": 16.0, "runs": 2, "voids_allowed": 1, "stop_after_fail": True,
-        "source_sha256": SHA, "source_pages": 25, "inputs": [], "clean_paths": [], "dirty_allowed": [],
+        "source_sha256": SHA, "source_pages": 25, "inputs": list(READS), "clean_paths": [], "dirty_allowed": [],
         "cfg": {"a1": False, "notebook_cap": 64000, "diagrams": 3, "measure_revise": False},
         "controls": ["diagram_request"], "mission_required": False, "requires": None, "same_harness_as": None,
     }
@@ -80,6 +82,14 @@ def mk_progress(*, live: float = 100.0, spent: float = 0.0, ledger: list[dict[st
 
 def cov(progress: dict[str, Any], p: dict[str, Any], lifetime: float = 0.0, unl: float = 0.0) -> str | None:
     return D.covered(progress, p, lifetime, unl, TODAY)
+
+
+def covered_why(progress: dict[str, Any], p: dict[str, Any], lifetime: float, unl: float) -> str | None:
+    return cov(progress, p, lifetime, unl)
+
+
+def covered_ok(progress: dict[str, Any], p: dict[str, Any], lifetime: float, unl: float) -> bool:
+    return cov(progress, p, lifetime, unl) is None
 
 
 def write_rows(run_dir: Path, rows: list[dict[str, Any]]) -> None:
@@ -198,6 +208,23 @@ def case_lifetime() -> None:
         ])
         check("6 ledgered A excluded; other task's row does not count; C 2.0 + D 1.5 = 3.5",
               abs(D.unledgered(res, prog, p) - 3.5) < 1e-9)
+        # review: covered's left does not subtract the ledgered run A a second time (spent 7 once; left 93)
+        big = mk_bench(run_cap_usd=93.0, lifetime_cap_usd=100.0)
+        prog_a = mk_progress(spent=7.0, permission_text="$100 cap", ledger=[
+            {"task": "V.test", "usd": 7.0, "what": f"run {runA}"}])
+        with tmp() as only_a:
+            write_rows(only_a / "results" / runA, [completed(1, 7.0)])
+            unl_a = D.unledgered(only_a / "results", prog_a, big)
+        check("6b covered left = 100 - 7 = 93 with A ledgered (no double count)",
+              covered_ok(prog_a, big, 0.0, unl_a))
+        check("6c left 93.01 refused and names 93.00",
+              "93.00" in str(covered_why(prog_a, mk_bench(run_cap_usd=93.01, lifetime_cap_usd=100.0), 0.0, unl_a)))
+    # review: unledgered matches the run id on word boundaries (run R1 is not named by a row for run R10)
+    with tmp() as root:
+        res = root / "results"
+        write_rows(res / "R1", [completed(1, 2.0)])
+        prog = mk_progress(ledger=[{"task": "V.test", "usd": 9.0, "what": "t run R10 (k): passed; results/R10"}])
+        check("6d a row for R10 does not name R1", abs(D.unledgered(res, prog, p) - 2.0) < 1e-9)
     # 7. spent_in
     with tmp() as root:
         d = root / "run"
@@ -227,6 +254,13 @@ def case_load_and_voids() -> None:
         check("8d unknown top-level key refused", raised(lambda: load({**base, "extra": 1}), "extra"))
         check("8e cfg diagrams True refused (strict int)",
               raised(lambda: load({**base, "cfg": {**base["cfg"], "diagrams": True}}), "diagrams"))
+        # review: scalar types. Numbers for the caps (not bool, not str); ints for runs and voids_allowed (not bool)
+        for key, bad_value in (("run_cap_usd", "8"), ("lifetime_cap_usd", True), ("runs", True),
+                               ("voids_allowed", True), ("runs", "2")):
+            check(f"8f {key}={bad_value!r} refused",
+                  raised(lambda k=key, v=bad_value: load({**base, k: v}), key))
+        check("8g numeric caps as ints still load",
+              load({**base, "run_cap_usd": 8, "lifetime_cap_usd": 16})["run_cap_usd"] == 8)
     # 9. voids
     p = mk_prereg()
     check("9a void_provider gives exactly its stop", D.voids({"status": "void", "stop": "void_provider"}, p) == ["void_provider"])
@@ -277,6 +311,15 @@ def case_decide() -> None:
         check("10-3c measured R1, void R2 at T, HEAD changed blocks",
               dec([summ("R1"), harness_run("R2", "T")], res, head="T2").startswith(
                   "blocked:configuration changed after run R2"))
+        # review 2026-12-09 BLOCKING 1: a harness void and its fix, then a measured run, must not block for good
+        check("10-3d void@T, measured@T2, HEAD T2 runs",
+              dec([harness_run("R1", "T"), summ("R2", tree="T2")], res, head="T2") == "run")
+        check("10-3e void@T, measured@T2, HEAD T3 still blocked",
+              dec([harness_run("R1", "T"), summ("R2", tree="T2")], res, head="T3").startswith(
+                  "blocked:configuration changed after run R2"))
+        check("10-3f a change with no commit on the run is a clear block",
+              dec([summ("R1", commit="")], res, head="T2", changed=lambda c: ["x"]) == (
+                  "blocked:run R1 has no commit"))
         # 11: a README/results-only change keeps the tree, so run 1 stays measured and run 2 is allowed
         with tempfile.TemporaryDirectory() as gd:
             repo = Path(gd)
@@ -452,6 +495,12 @@ def case_bench_ledger_property() -> None:
         (bd2 / "tutor-bench-20261210T000001Z.json").write_text(json.dumps({"records": recs2}), encoding="utf-8")
         check("15c expired with usd 0 charged 0.30, refused at its usd",
               abs(D.bench_spend(bd2, root / "run2") - 0.4) < 1e-9)
+        bd3 = root / "bench3"
+        bd3.mkdir()
+        (bd3 / "tutor-bench-20261210T000002Z.json").write_text(
+            json.dumps({"records": [{"state": None, "usd": 0.5}]}), encoding="utf-8")
+        check("15d a non-terminal record charges max(usd, 0.30) (bench.ts mayAsk)",
+              abs(D.bench_spend(bd3, root / "run3") - 0.5) < 1e-9)
     # 16: ledger_row round trip
     p = mk_prereg()
     with tmp() as root:
@@ -481,6 +530,50 @@ def case_bench_ledger_property() -> None:
     check("17 covered is None iff every inequality holds (300 tuples)", bad == 0)
 
 
+def case_inputs_and_cli() -> None:
+    # review BLOCKING 2: an uncommitted edit to a file prep reads must make the run dirty
+    with tempfile.TemporaryDirectory() as gd:
+        repo = Path(gd)
+        git(repo, "init", "-q")
+        (repo / "spikes/x").mkdir(parents=True)
+        (repo / "spec/fixtures").mkdir(parents=True)
+        (repo / "spikes/x/evaluate.py").write_text("a\n", encoding="utf-8")
+        (repo / "spec/fixtures/pricing.yaml").write_text("p: 1\n", encoding="utf-8")
+        commit_all(repo, "base")
+        p = mk_prereg(clean_paths=["spikes/x"], inputs=["spec/fixtures/pricing.yaml"])
+        check("B2a committed tree is clean", D.clean(p, repo) == [])
+        (repo / "spec/fixtures/pricing.yaml").write_text("p: 2\n", encoding="utf-8")
+        check("B2b an uncommitted input edit is listed", D.clean(p, repo) == ["spec/fixtures/pricing.yaml"])
+        exempt = mk_prereg(clean_paths=["spikes/x"], inputs=["spec/fixtures/pricing.yaml"],
+                           dirty_allowed=["spec/fixtures/pricing.yaml"])
+        check("B2c dirty_allowed exempts it", D.clean(exempt, repo) == [])
+    # review BLOCKING 2: prep reads three files; each must be a declared input
+    with tmp() as root:
+        partial = mk_prereg(inputs=["spec/fixtures/SRV-AGENT/pricing.yaml"])
+        check("B2d prep refuses when skills.yaml is not an input",
+              raised(lambda: D.prep(partial, root / "c.json", "RUN1", "c1", "T", None, None), "skills.yaml"))
+        full = mk_prereg(inputs=["spec/fixtures/SRV-SKILLS/skills.yaml", "spec/fixtures/SRV-AGENT/pricing.yaml",
+                                 "spikes/compile-cost/lesson-L02.json"])
+        check("B2e prep with all three inputs runs",
+              D.prep(full, root / "c2.json", "RUN1", "c1", "T", None, None) == {"config_tree": "T"})
+    # review: log-line stamps the run's config.json commit
+    with tmp() as root:
+        rd = root / "spike" / "results" / "R1"
+        rd.mkdir(parents=True)
+        (rd / "config.json").write_text(json.dumps({"commit": "abcdef012345xyz"}), encoding="utf-8")
+        line = D.log_line(mk_prereg(), rd, "agent", "cmd", "ZZZZ0000", "measured")
+        check("L1 log line carries the config commit", "(abcdef012345)" in line and "ZZZZ0000" not in line)
+    # review: next/covered refuse a results path other than <spike>/results
+    with tmp() as root:
+        spike = root / "spike"
+        spike.mkdir()
+        pj = spike / "prereg.json"
+        pj.write_text(json.dumps(mk_prereg()), encoding="utf-8")
+        (root / "p.yaml").write_text(yaml.safe_dump(mk_progress()), encoding="utf-8")
+        check("R1 covered refuses another results path",
+              raised(lambda: D.main(["covered", str(pj), str(root / "elsewhere"), str(root / "p.yaml")]), "results"))
+
+
 def main() -> int:
     case_covered()
     case_lifetime()
@@ -489,6 +582,7 @@ def main() -> int:
     case_zero_evidence_and_close()
     case_prep()
     case_bench_ledger_property()
+    case_inputs_and_cli()
     failed = [n for n, ok in RESULTS if not ok]
     if failed:
         for n in failed:
