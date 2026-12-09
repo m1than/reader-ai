@@ -25,6 +25,7 @@ CHECKS = {"ok": 0}
 # 30,000 output tokens extrapolate to 30,000 (fits) or to 75,000 (over 64,000) with these parts (evaluate.H.extrapolation)
 PARTS_FITS = {"total": 1000, "a1_cells": 100, "items": 200, "teaches": 10, "a1_concepts": 4}
 PARTS_OVER = {"total": 1000, "a1_cells": 0, "items": 1000, "teaches": 4, "a1_concepts": 4}
+PARTS_NO_A1 = {"total": 1000, "a1_cells": 100, "items": 200, "teaches": 10, "a1_concepts": 0}  # not measurable
 
 
 def expect(cond: bool, what: str) -> None:
@@ -103,6 +104,10 @@ def main() -> None:
     # 3. (case 1's over-64,000 run is the fail; the fits run passes). Under the cap is not a truncation.
     expect(E.run_checks(s1, 0.5)["no_notebook_truncation"] is True,
            "case 3: 30,000 output tokens is not a truncation")
+    # 3b. a valid measure-only revise with no A1 cell is not measurable, so it fails line 3 (not undecided; review B1)
+    s3b = summary("R3b", zero_loop_calls(revise_out=30000, revise_parts=PARTS_NO_A1))
+    expect(E.run_checks(s3b, 0.5)["extrapolation_fits"] is False and E.run_outcome(s3b, [s3b]) == "fail",
+           "case 3b: an unmeasurable valid revise (a1_concepts 0) fails rule 3")
 
     # 4. rule 4: planned concepts 3 is measured (not void); 0 planned fails rule 4; a control False voids
     s4a = summary("R4a", zero_loop_calls(),

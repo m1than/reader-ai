@@ -563,6 +563,9 @@ def case_inputs_and_cli() -> None:
         (rd / "config.json").write_text(json.dumps({"commit": "abcdef012345xyz"}), encoding="utf-8")
         line = D.log_line(mk_prereg(), rd, "agent", "cmd", "ZZZZ0000", "measured")
         check("L1 log line carries the config commit", "(abcdef012345)" in line and "ZZZZ0000" not in line)
+        (rd / "summary.json").write_text(json.dumps({"commit": "fedcba987654xyz", "stop": "passed"}), encoding="utf-8")
+        line = D.log_line(mk_prereg(), rd, "agent", "cmd", "ZZZZ0000", "measured")
+        check("L2 log line prefers the summary's commit", "(fedcba987654)" in line and "abcdef012345" not in line)
     # review: next/covered refuse a results path other than <spike>/results
     with tmp() as root:
         spike = root / "spike"

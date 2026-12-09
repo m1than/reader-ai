@@ -71,10 +71,12 @@ def run_checks(s: dict[str, Any], p_max: float | None) -> dict[str, bool | None]
     truncation_free = all(not c["truncated"] and c.get("outcome") != "truncated" and c["output_tokens"] < cap
                           for c in notebook)
     revise = [H.extrapolation(c) for c in s["calls"] if c["stage"] == "revise" and c.get("outcome") == "ok"]
-    if any(x is not None and x["measurable"] and x["extrapolated_10"] > cap for x in revise):
-        fits: bool | None = False
-    elif not revise or any(x is None or not x["measurable"] for x in revise):
-        fits = None  # no valid revise call (a failed measure-only revise), or one that cannot be measured
+    fits: bool | None
+    if not revise:
+        fits = None  # no valid revise call (a failed measure-only revise): undecided (B1)
+    elif any(x is None or not x["measurable"] or x["extrapolated_10"] > cap for x in revise):
+        # an unmeasurable call is not measurable, so it fails (prerequisites-cost README rule 3, capped form)
+        fits = False
     else:
         fits = True
     return {

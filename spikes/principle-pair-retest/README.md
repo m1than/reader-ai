@@ -45,7 +45,7 @@ line. Rule 3 adds a constraint only when teaches < 10.
 ## Metrics (N = 2 runs; per run, no pooling)
 - F_r = first_r + 3 x loop_r + P, as defined in spikes/prerequisites-cost/README "Decision rules": loop_r is the
   largest measured loop, else ADR-0039's $1.66 floor; P is the larger valid prerequisites cost of this spike's
-  measured runs. Measure-only calls are excluded from loop_r and from first_r.
+  measured runs. The measurement-only revise is excluded from F. Measurement-only fact_check and review calls enter only as the cited fallback (prerequisites-cost README, Decision rules).
 - Notebook truncation: every draft and revise call, measure-only included.
 - The 10-concept extrapolation on every valid revise call (measure-only included): out - A - I + 4a + 10i
   (prerequisites-cost README rule 3, the capped form). The literal 10(a + i) is reported.
@@ -113,8 +113,18 @@ flags, thresholds, data, prompt or model is a new dated pre-registration, commit
 - `bash spikes/principle-pair-retest/run.sh --dry-run` ($0).
 - `SOURCE_DIR=<checkout>/data/spikes/compile-cost/source bash spikes/principle-pair-retest/run.sh`. The agent runs
   it under budget.principle_pair_cost_by_agent; this file names the script.
+- Before any re-invocation of run.sh, results/ and results/verdict-*.json must be committed: driver.py's clean()
+  refuses otherwise. Until they are committed, a run's spend counts as unledgered in every money check.
 
 ## Revisions (before any run)
+- 2026-12-09, deep-reviewer pre-registration round 1 (Opus; blocking findings 1 and 2, and two non-blocking items):
+  1. Decision rule 3: a valid revise call that is not measurable (no A1 cell or no taught concept) fails line 3, as
+     prerequisites-cost README rule 3 states. Undecided remains only when no valid revise call exists (a failed
+     measure-only revise, B1). The evaluator and a dry-run case (3b) were changed to match.
+  2. Metrics: "Measure-only calls are excluded from loop_r and from first_r" is replaced. Only the measurement-only
+     revise is excluded from F; measurement-only fact_check and review calls enter only as the cited fallback.
+  3. `log-line` (spikes/_lib/driver.py) takes the commit from the run's summary when present (dry-run case L2).
+  4. How to run: results/ and results/verdict-*.json are committed before any re-invocation of run.sh.
 
 ## Review
 

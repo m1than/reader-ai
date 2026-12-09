@@ -519,10 +519,12 @@ def _evaluate(spike: Path) -> Any | None:
 def log_line(prereg: dict[str, Any], run_dir: Path, who: str, command: str, commit: str, outcome: str) -> str:
     # Coordinator 2026-12-09 #3: the driver defines no F. The spike's evaluate.py may define F(summary) -> float | None
     # (the name chosen here); when it does not, the log says n/a. The formula lives only in each spike's evaluate.py.
-    cfg_file = run_dir / "config.json"  # review: the run's own commit, from its config.json, when there is one
-    if cfg_file.exists():
-        commit = str(json.loads(cfg_file.read_text(encoding="utf-8")).get("commit", commit))
     s = _summary(run_dir)
+    cfg_file = run_dir / "config.json"  # review: the run's own commit, from its config.json, when there is one
+    if s is not None and "commit" in s:  # review (2026-12-09): the summary carries the run's commit
+        commit = str(s["commit"])
+    elif cfg_file.exists():
+        commit = str(json.loads(cfg_file.read_text(encoding="utf-8")).get("commit", commit))
     stop = s.get("stop") if s is not None else "no_summary"
     mod = _evaluate(run_dir.parent.parent)  # run dirs are <spike>/results/<run_id>
     f_value = getattr(mod, "F", None) if mod is not None else None
