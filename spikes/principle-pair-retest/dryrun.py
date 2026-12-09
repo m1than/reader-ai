@@ -181,12 +181,16 @@ def main() -> None:
     rev8b = zero_loop_calls()
     rev8b[4] = {**zero_usage(rev8b[4], 30000), "parts": PARTS_OVER}  # the bound extrapolates to 75,000: over 64,000
     s8b = summary("R8b", rev8b)
-    expect(E.run_checks(s8b, 0.5)["extrapolation_fits"] is False and E.run_outcome(s8b, [s8b]) == "fail",
-           "case 8b: rule 3 fails on the bound (30,000 bound extrapolates to 75,000)")
+    expect(E.run_checks(s8b, 0.5)["extrapolation_fits"] is None and E.run_outcome(s8b, [s8b]) == "undecided",
+           "case 8b: a bound over the cap is undecided for rule 3, never a fail (the count is not known)")
     draft8 = zero_loop_calls()
-    draft8[0] = zero_usage(draft8[0], BIG)  # a bound that reaches the cap is not below it: rule 2 fails
+    draft8[0] = {**zero_usage(draft8[0], BIG), "truncated": True}  # the pipeline cut it: rule 2 fails
     expect(E.run_checks(summary("R8c", draft8), 0.5)["no_notebook_truncation"] is False,
-           "case 8c: a zero-usage notebook call whose bound reaches the cap fails rule 2")
+           "case 8c: a zero-usage notebook call the pipeline cut (truncated) fails rule 2")
+    draft8u = zero_loop_calls()
+    draft8u[0] = {**zero_usage(draft8u[0], BIG), "truncation_unknown": True}
+    expect(E.run_checks(summary("R8d", draft8u), 0.5)["no_notebook_truncation"] is None,
+           "case 8d: an unknown truncation of a zero-usage call is undecided for rule 2")
 
     print(json.dumps({"dry_run": "PASS", "checks": CHECKS["ok"], "network": False, "keychain": False,
                       "spend_usd": 0}))

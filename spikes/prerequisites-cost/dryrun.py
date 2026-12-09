@@ -98,7 +98,7 @@ def notebook(a1: bool = True) -> dict[str, Any]:
 class Fake:
     """Answers by stage (recognised from the system prompt's instructions); `script[stage]` is a list of behaviours
     consumed per call (the last repeats): ok | bad_nb | arms | unsupported | blocking | truncated | transient |
-    invalid | budget_flag | budget_flag_bad | budget_recovery | budget_zero_usage | dear | hang.
+    invalid | budget_flag | budget_flag_bad | budget_recovery | budget_zero_usage | zero_usage_success | dear | hang.
     `extra` is added to the cost of dear, dear_edit and budget_zero_usage."""
 
     def __init__(self, script: dict[str, list[str]], extra: float = 0.0, thinking: int | None = 0,
@@ -205,7 +205,7 @@ class Fake:
         if how in ("dear", "dear_edit", "budget_zero_usage"):
             cost += self.extra
         usage = ({"input_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
-                  "output_tokens": 0, "inference_geo": ""} if how == "budget_zero_usage" else
+                  "output_tokens": 0, "inference_geo": ""} if how in ("budget_zero_usage", "zero_usage_success") else
                  {"input_tokens": 3, "cache_creation_input_tokens": in_tokens, "output_tokens": out_tokens})
         return {"text": text, "usage": usage, "cost": round(cost, 6), "stop_reason": stop,
                 "subtype": subtype, "is_error": is_error, "num_turns": 1, "assistant_messages": messages,
@@ -1242,21 +1242,50 @@ def budget_zero_cases(tmp: Path, src: Path) -> None:
     expect(row["output_tokens_max"] == math.floor(row["total_cost_usd"] * 1e6 / out_price)
            and 0 < row["output_tokens_max"] < row["max_output_tokens"] and row["truncated"] is False,
            "r19 output_tokens_max = floor(cost x 1e6 / output price), below the cap: not truncated")
+    expect(row["truncation_unknown"] is True and row["max_budget_usd"] >= row["max_output_tokens"] * out_price / 1e6,
+           "r19 end_turn under a budget at or above cap x output price: truncation unknown, not cut")
     expect(not any(c.get("usage_missing") for c in s["calls"] if c is not row),
            "r19 only the zero-usage row carries usage_missing")
     v = E.run_verdict(s, 0.5)
     expect(all(x["seq"] != row["seq"] for x in v["extrapolation"]) and v["headroom"]["notebook_output_max"] is not None
            and v["headroom"]["notebook_output_max"] > 0 and v["checks"]["extrapolation_fits"] is True,
            "r19 evaluator: no extrapolation entry for the zero-usage revise; its bound judges rule 3 and is reported")
-    # r20: the cost bound reaches the output cap of the revise (64,000 at 20 $/M): a truncation, the run stops
+    # r20: the bound reaches the revise's cap on an end_turn answer, under a budget at or above cap x output price
+    # (32,000 at 20 $/M is $0.64): the stop cannot tell a complete answer from a recovery behind it, so the call is
+    # not cut, its truncation is unknown, and rule 2 is undecided (not failed)
     s, _ = run(tmp, src, "r20-zero-cap", {"draft": ["bad_nb"], "revise": ["budget_zero_usage"]}, extra=0.7)
     row = next(c for c in s["calls"] if c["stage"] == "revise")
     expect(row["usage_missing"] is True and row["output_tokens_max"] >= row["max_output_tokens"]
-           and row["truncated"] is True and s["stop"] == "truncated" and s["stop_stage"] == "revise",
-           "r20 a bound at the output cap is a truncation, and the run stops truncated")
+           and row["max_budget_usd"] >= row["max_output_tokens"] * out_price / 1e6 and row["truncated"] is False
+           and row["truncation_unknown"] is True and s["stop"] == "passed",
+           "r20 end_turn, bound at the cap, budget at or above cap x price: not cut, truncation unknown, run passed")
     v = E.run_verdict(s, 0.5)
-    expect(v["checks"]["no_notebook_truncation"] is False and row["seq"] in v["truncated_calls"],
-           "r20 evaluator: the bound at the cap fails rule 2")
+    expect(v["checks"]["no_notebook_truncation"] is None and row["seq"] not in v["truncated_calls"],
+           "r20 evaluator: rule 2 is undecided, and the call is not in the truncated list")
+    # (e): rule 3 on a bound over the cap is undecided; on a measured count over the cap it fails; a bound that fits holds
+    over = {"stage": "revise", "usage_missing": True, "measurable": True, "extrapolated_10": 40000}
+    expect(E.fits_verdict([over], E.OUT_CAP) is None and E.fits_verdict([{**over, "usage_missing": False}], E.OUT_CAP)
+           is False and E.fits_verdict([{**over, "extrapolated_10": 1000}], E.OUT_CAP) is True,
+           "(e) rule 3: a bound over the cap is undecided, a counted one over the cap fails, a fitting bound holds")
+    # r21: a complete success with zero usage and a cost is not a budget stop: the row is unchanged
+    s, _ = run(tmp, src, "r21-zero-success", {"draft": ["bad_nb"], "revise": ["zero_usage_success"]})
+    row = next(c for c in s["calls"] if c["stage"] == "revise")
+    expect(row["outcome"] == "ok" and row["output_tokens"] == 0
+           and not any(k in row for k in ("usage_missing", "output_tokens_max", "truncation_unknown")),
+           "r21 a success with zero usage is not usage_missing: its row keeps the baseline's keys")
+    # (a)-(d): the decision on a usage_missing call (pipeline.budget_zero_truncation): cap x price is the threshold
+    # ($0.64 for 32,000 at $20/M; $1.28 for 64,000)
+    small, large = 0.01, 1.0
+    expect(pipeline.budget_zero_truncation("end_turn", 40000, 32000, small, 20.0) == (False, False),
+           "(a) end_turn, bound at the cap, small budget: not truncated, not unknown (rule 2 then holds)")
+    expect(pipeline.budget_zero_truncation("max_tokens", 100, 32000, small, 20.0) == (True, False)
+           and pipeline.budget_zero_truncation("max_tokens", 100, 32000, large, 20.0) == (True, False),
+           "(b) max_tokens: truncated, at any budget")
+    expect(pipeline.budget_zero_truncation(None, 40000, 32000, small, 20.0) == (True, False),
+           "(c) no stop_reason, bound at the cap, small budget: truncated")
+    expect(pipeline.budget_zero_truncation("end_turn", 70000, 64000, 1.28, 20.0) == (False, True)
+           and pipeline.budget_zero_truncation("end_turn", 70000, 64000, 1.27, 20.0) == (False, False),
+           "(d) end_turn, budget at or above $1.28 (64,000 at $20/M): truncation unknown; below it: not unknown")
     print(json.dumps({"budget_zero_usage": "PASS"}))
 
 

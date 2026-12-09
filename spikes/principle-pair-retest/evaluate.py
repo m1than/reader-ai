@@ -68,22 +68,15 @@ def run_checks(s: dict[str, Any], p_max: float | None) -> dict[str, bool | None]
     fin = s.get("final") or {}
     formula = _formula(H.components(strip_measure(s)), p_max)
     notebook = [c for c in s["calls"] if c["stage"] in H.NOTEBOOK]  # unfiltered: measure-only calls included (A10)
-    truncation_free = all(not c["truncated"] and c.get("outcome") != "truncated" and H.output_bound(c) < cap
-                          for c in notebook)  # a usage_missing call is judged on its cost bound (H.output_bound)
     revise = [H.extrapolation(c) for c in s["calls"] if c["stage"] == "revise" and c.get("outcome") == "ok"]
-    fits: bool | None
-    if not revise:
-        fits = None  # no valid revise call (a failed measure-only revise): undecided (B1)
-    elif any(x is None or not x["measurable"] or x["extrapolated_10"] > cap for x in revise):
-        # an unmeasurable call is not measurable, so it fails (prerequisites-cost README rule 3, capped form)
-        fits = False
-    else:
-        fits = True
     return {
         "stop_completes": s["stop"] not in H.FAILED_STOPS,
         "formula_le_8": None if formula is None else formula <= CAP_USD,
-        "no_notebook_truncation": truncation_free,
-        "extrapolation_fits": fits,
+        # Rule 2 on the pipeline's flags (H.notebook_truncation); a usage_missing call's bound is not a count
+        "no_notebook_truncation": H.notebook_truncation(notebook, cap),
+        # Rule 3 (prerequisites-cost README, capped form): no revise is undecided (B1); a measured one that does not
+        # fit, or is unmeasurable, fails; a usage_missing one that does not fit is undecided (H.fits_verdict)
+        "extrapolation_fits": H.fits_verdict(revise, cap),
         # Rule 4: at least one planned concept and no A1 rule failure (never a void); the arm invariant on F
         "a1_rules_on_M": None if not fin else fin.get("a1_concepts_planned", 0) >= 1
         and fin.get("a1_rule_failures") == 0,

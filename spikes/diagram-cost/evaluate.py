@@ -90,13 +90,11 @@ def run_checks(s: dict[str, Any], p_max: float | None) -> dict[str, bool | None]
     cap = s["notebook_cap"]
     formula = _formula(H.components(strip_measure(s)), p_max)
     notebook = [c for c in s["calls"] if c["stage"] in H.NOTEBOOK]  # unfiltered (A10)
-    truncation_free = all(not c["truncated"] and c.get("outcome") != "truncated" and H.output_bound(c) < cap
-                          for c in notebook)  # a usage_missing call is judged on its cost bound (H.output_bound)
     dg = s.get("diagrams") or {}
     return {
         "stop_completes": s["stop"] not in H.FAILED_STOPS,
         "formula_le_8": None if formula is None else formula <= CAP_USD,
-        "no_notebook_truncation": truncation_free,
+        "no_notebook_truncation": H.notebook_truncation(notebook, cap),  # H: the pipeline's flags, bound not a count
         "diagram_on_g2": _diagram_on_g2(dg),
         "edges_supported_80": _edges_supported(dg),
     }

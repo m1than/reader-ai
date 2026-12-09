@@ -57,6 +57,18 @@ class Stop(Exception):
 Provider = Callable[[str, str, str, int, float], Awaitable[dict[str, Any]]]
 
 
+def budget_zero_truncation(stop_reason: str | None, out_max: int, cap: int, budget: float,
+                           price_out: float) -> tuple[bool, bool]:
+    """(truncated, truncation_unknown) of a usage_missing call: a budget stop with all-zero usage, whose output count is
+    bounded only by its cost (out_max, in tokens, at most the cost over the output price). Below cap x output price
+    ($/M) the budget admits one request: its stop_reason decides, and a missing stop_reason falls back to the bound.
+    At or above it, a recovery may hide behind the budget stop: the call is cut only on max_tokens, and otherwise
+    the truncation is unknown."""
+    if budget < cap * price_out / 1e6:
+        return stop_reason == "max_tokens" or (stop_reason is None and out_max >= cap), False
+    return stop_reason == "max_tokens", stop_reason != "max_tokens"
+
+
 class Run:
     def __init__(self, cfg: dict[str, Any], provider: Provider, numbers: Path, text: Path) -> None:
         self.cfg, self.provider, self.numbers, self.text = cfg, provider, numbers, text
@@ -162,13 +174,16 @@ class Run:
             # A budget stop (error_max_budget_usd) can return a complete answer with all-zero usage and a real cost
             # (principle-pair-retest seq 6). Then the output count is unknown, and the cost bounds it: every output
             # token is paid at the output price and the input costs are added on top, so out_max is an upper bound.
-            usage_missing = float(res.get("cost") or 0) > 0 and not any(
+            usage_missing = res.get("subtype") == "error_max_budget_usd" and float(res.get("cost") or 0) > 0 and not any(
                 usage.get(k) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens",
                                        "output_tokens"))
             out_max = math.floor(cost * 1e6 / self.prices[model]["output"]) if usage_missing else out
             # A recovery shows as summed output >= the cap (the result's usage sums every request, FR-AGENT-9), so a
-            # budget-stopped recovery is caught by out_max >= cap as before.
-            truncated = out_max >= cap or res.get("stop_reason") == "max_tokens"
+            # budget-stopped recovery is caught by out >= cap as before.
+            truncated, unknown = out >= cap or res.get("stop_reason") == "max_tokens", False
+            if usage_missing:  # the count is unknown: the cost and the budget decide (budget_zero_truncation)
+                truncated, unknown = budget_zero_truncation(res.get("stop_reason"), out_max, cap, budget,
+                                                            self.prices[model]["output"])
             text = res.get("text") or ""
             (self.text / f"{self.seq:02d}-{stage}.json").write_text(text, encoding="utf-8")
             row = {"seq": self.seq, "stage": stage, "inv": self.inv, "loop": self.loop, "attempt": attempt,
@@ -181,7 +196,7 @@ class Run:
                    "assistant_messages": res.get("assistant_messages"), "wall_s": res.get("wall_s"),
                    "output_chars": len(text), "truncated": truncated, "spent_run": round(self.spent, 6)}
             if usage_missing:  # written only on these rows: every other row keeps the baseline's keys
-                row |= {"usage_missing": True, "output_tokens_max": out_max}
+                row |= {"usage_missing": True, "output_tokens_max": out_max, "truncation_unknown": unknown}
             if self.mission_part and stage in ("draft", "revise"):  # unit 04: the control's evidence, per call
                 row["mission_sent"] = "mission" in user
             self.calls.append(row)

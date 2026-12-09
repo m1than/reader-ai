@@ -80,6 +80,29 @@ def output_bound(call: dict[str, Any]) -> int:
     return int(call["output_tokens_max"]) if call.get("usage_missing") else int(call["output_tokens"])
 
 
+def notebook_truncation(calls: list[dict[str, Any]], cap: int) -> bool | None:
+    """Rule 2 over notebook calls: False when a call was cut (its flag, its outcome, or a measured count at the cap);
+    None when no call was cut but a usage_missing call's truncation is unknown (pipeline.budget_zero_truncation);
+    True otherwise. A usage_missing call is judged by its flag alone: its cost bound is not a count."""
+    cut = any(c["truncated"] or c.get("outcome") == "truncated"
+              or (not c.get("usage_missing") and int(c["output_tokens"]) >= cap) for c in calls)
+    if cut:
+        return False
+    return None if any(c.get("truncation_unknown") for c in calls) else True
+
+
+def fits_verdict(rows: list[dict[str, Any] | None], cap: int) -> bool | None:
+    """Rule 3 over the notebook revise's extrapolations: False when a measured one does not fit, is unmeasurable or is
+    missing; None when only usage_missing ones fail to fit or are unmeasurable (their bound is not a count); True when
+    every one fits; None when there are none."""
+    if not rows:
+        return None
+    if any(x is None or (not x["usage_missing"] and not (x["measurable"] and x["extrapolated_10"] <= cap))
+           for x in rows):
+        return False
+    return None if any(not x["measurable"] or x["extrapolated_10"] > cap for x in rows) else True
+
+
 def extrapolation(call: dict[str, Any]) -> dict[str, Any] | None:
     """ADR-0044 Decision 8's 10-concept extrapolation for one notebook-stage call, in the capped form of the owner's
     answer (at most 4 A1 concepts): out - A - I + 4 a + 10 i. A and I are the call's A1-cell and check-item tokens:
@@ -112,6 +135,7 @@ def run_verdict(s: dict[str, Any], p_max: float | None) -> dict[str, Any]:
         formula = round(comp["first_pass"] + LOOPS * comp["loop"] + p_max, 4)
     nb_calls = [c for c in s["calls"] if c["stage"] in NOTEBOOK]
     truncated = [c["seq"] for c in nb_calls if c["truncated"] or c.get("outcome") == "truncated"]
+    truncation = notebook_truncation(nb_calls, s.get("notebook_cap", OUT_CAP))
     extra_all = [x for c in nb_calls if c.get("outcome") == "ok" and (x := extrapolation(c)) is not None]
     judged = [x for x in extra_all if x["stage"] == "revise"]   # ADR-0044: "the measured revise output"; a bound judges
     extra = [x for x in extra_all if not x["usage_missing"]]    # reported: a count only, never a bound
@@ -120,9 +144,8 @@ def run_verdict(s: dict[str, Any], p_max: float | None) -> dict[str, Any]:
     checks = {
         "stop_completes": not failed_stop,
         "formula_le_8": None if formula is None else formula <= CAP_USD,
-        "no_notebook_truncation": not truncated,
-        "extrapolation_fits": None if not judged else all(x["measurable"] and x["extrapolated_10"] <= OUT_CAP
-                                                          for x in judged),
+        "no_notebook_truncation": truncation,
+        "extrapolation_fits": fits_verdict(judged, OUT_CAP),
         "a1_rules_on_M": fin.get("a1_concepts_planned", 0) > 0 and fin.get("a1_rule_failures") == 0,
         "arm_invariant_on_F": fin.get("arm_invariant") is True,
     }

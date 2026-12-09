@@ -198,9 +198,13 @@ def main() -> None:
         return {**row, "usage_missing": True, "output_tokens": None, "thinking_tokens": None, "output_tokens_max": bound}
 
     draft13 = zero_loop_calls()
-    draft13[0] = zero_usage(draft13[0], BIG)  # a bound that reaches the 64,000 cap is not below it: rule 2 fails
+    draft13[0] = {**zero_usage(draft13[0], BIG), "truncated": True}  # the pipeline cut it: rule 2 fails
     expect(E.run_checks(summary("R13a", draft13), 0.5)["no_notebook_truncation"] is False,
-           "case 13: a zero-usage notebook call whose bound reaches the cap fails rule 2")
+           "case 13: a zero-usage notebook call the pipeline cut fails rule 2")
+    draft13u = zero_loop_calls()
+    draft13u[0] = {**zero_usage(draft13u[0], BIG), "truncation_unknown": True}
+    expect(E.run_checks(summary("R13u", draft13u), 0.5)["no_notebook_truncation"] is None,
+           "case 13a: an unknown truncation is undecided for rule 2, not a fail")
     rev13 = zero_usage(call(5, "revise", 0.88, 5, loop=1, parts=PARTS), 30000)
     s13 = summary("R13b", zero_loop_calls() + [rev13])
     expect(E.run_checks(s13, 0.5)["no_notebook_truncation"] is True,
