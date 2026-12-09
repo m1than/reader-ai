@@ -60,3 +60,12 @@ def test_vec_obs_2_shape() -> None:
     assert "authorization" not in VEC["otlp_request_headers"]
     for span in VEC["spans"].values():
         assert not any("cost" in key for key in span["keys"])
+
+
+def test_llm_request_keys_hold_the_request_id_of_the_real_api() -> None:
+    """VEC-OBS-2 amendment 2026-12-09: CLI 2.1.330 exports the `request-id` response header as two keys."""
+    keys = set(VEC["spans"]["claude_code.llm_request"]["keys"])
+    assert {"request_id", "gen_ai.response.id"} <= keys
+    assert not {"client_request_id", "status_code"} & keys  # never observed
+    stub = (REPO / "server" / "tests" / "obs" / "cli_canary" / "stub.py").read_text(encoding="utf-8")
+    assert 'send_header("request-id"' in stub  # the harness measures the key set the real API produces

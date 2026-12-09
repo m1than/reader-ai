@@ -155,6 +155,7 @@ class Handler(BaseHTTPRequestHandler):
     def _send(self, status: int, data: bytes, ctype: str) -> None:
         self.send_response(status)
         self.send_header("Content-Type", ctype)
+        self.send_header("request-id", "req_stub")  # the real API always sends it; CLI 2.1.330 exports it as request_id
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
